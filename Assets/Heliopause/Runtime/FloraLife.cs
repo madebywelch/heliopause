@@ -46,7 +46,7 @@ namespace Heliopause
             if(world==2 && species==0) plant.scale=Mathf.Max(Wickwood.Minimum,plant.scale);
             if(plant.ecology.Role==FloraRole.Cushion)
                 plant.scale=Mathf.Clamp(plant.scale,.15f,plant.adultScale);
-            plant.root.y=plant.ground-Burial(species)*plant.scale;
+            Seat(ref plant,species);
             if(plant.solid!=0) Solid(in plant).transform.localScale=Vector3.one*plant.scale;
         }
 

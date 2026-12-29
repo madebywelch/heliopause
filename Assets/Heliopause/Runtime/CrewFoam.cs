@@ -68,7 +68,7 @@ namespace Heliopause
                     w.Write(p.x); w.Write(p.y); w.Write(p.z);
                     for(int a=0;a<3;a++) w.Write((sbyte)Mathf.RoundToInt(Mathf.Clamp(up[a],-1,1)*127));
                     w.Write((byte)Mathf.Clamp(Mathf.RoundToInt(waiting[i].Seconds*500),1,255));
-                    w.Write((byte)((waiting[i].Cold?1:0)|(waiting[i].Outer?2:0)));
+                    w.Write((byte)((waiting[i].Cold?1:0)|(waiting[i].Outer?2:0)|((int)waiting[i].Tint<<2)));
                 }
             }));
         }
@@ -78,6 +78,7 @@ namespace Heliopause
             int was=c.Ship;
             c.Ship=Name(was);
             w.Write((byte)Word.Lump);
+            w.Write((byte)c.Tint);
             c.Write(w);
             c.Ship=was;
         });
@@ -129,10 +130,13 @@ namespace Heliopause
                 var word=(Word)r.ReadByte();
                 if(word==Word.Lump)
                 {
+                    var tint=(FoamTint)r.ReadByte();
+                    if(tint>FoamTint.Green) return Verdict.Malformed;
                     var c=FoamClump.Read(r);
                     if(c==null || c.Ship==FoamClump.Mine) return Verdict.Malformed;
                     if(source==crew.LocalPeer) return Verdict.Ignored;
                     c.Ship=Known(c.Ship);
+                    c.Tint=tint;
                     // Nobody else knows better what sits on this hull.
                     if(c.Ship==FoamClump.Mine || c.Ship>=0 && c.Ship!=source && source!=0) return Verdict.Ignored;
                     game.Foam.Replace(c);
@@ -176,16 +180,18 @@ namespace Heliopause
                 var turn=Quaternion.identity;
                 bool here=source!=crew.LocalPeer && Pilot(source)!=null && (on!=FoamClump.Planet ||
                     !game.InOrbit && CrewCoordinates.Relative(crew.Berth,spot,out origin,out turn));
+                Span<FoamYard.Drop> drops=stackalloc FoamYard.Drop[n];
                 for(int i=0;i<n;i++)
                 {
                     var p=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
                     var up=new Vector3(r.ReadSByte(),r.ReadSByte(),r.ReadSByte());
                     float seconds=r.ReadByte()/500f;
                     byte flags=r.ReadByte();
-                    if(!(p.sqrMagnitude<10000) || up.sqrMagnitude<100 || flags>3) return Verdict.Malformed;
-                    if(here) game.Foam.Take(Known(on),new FoamYard.Drop { At=origin+turn*p, Normal=(turn*up).normalized, Seconds=seconds,
-                        Cold=(flags&1)!=0, Outer=(flags&2)!=0 });
+                    if(!(p.sqrMagnitude<10000) || up.sqrMagnitude<100 || flags>>2>(int)FoamTint.Green) return Verdict.Malformed;
+                    drops[i]=new FoamYard.Drop { Tint=(FoamTint)(flags>>2), At=origin+turn*p, Normal=(turn*up).normalized, Seconds=seconds,
+                        Cold=(flags&1)!=0, Outer=(flags&2)!=0 };
                 }
+                if(here) foreach(var drop in drops) game.Foam.Take(Known(on),drop);
                 return here ? Verdict.Applied : Verdict.Ignored;
             }
             catch(EndOfStreamException) { return Verdict.Malformed; }

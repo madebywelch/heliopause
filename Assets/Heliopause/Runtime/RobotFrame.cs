@@ -51,7 +51,7 @@ namespace Heliopause
                 RobotCode.CanPair(site,out _,out _))
             {
                 foreach(var c in site.Crews.Values)
-                    if(c.Pad!=0 || c.Units[0].Task!=RobotTask.Frame || c.Units[1].Task!=RobotTask.Frame) return why;
+                    if(c.Pad!=0 || !System.Array.TrueForAll(c.Units,u=>u.Task==RobotTask.Frame)) return why;
                 if(!world.CanReserve(site)) return HomeRefusal.Busy;
                 var paid=Pay(site,edit.Peer,kg,world,ref carried);
                 if(paid==HomeRefusal.None) { site.Queued=frame; site.Delay=why; }
@@ -216,7 +216,7 @@ namespace Heliopause
             foreach(var c in site.Crews.Values)
             {
                 if(!site.Fittings.TryGetValue(c.Id,out var bay)) continue;
-                for(int r=0;r<RobotCrew.Many;r++)
+                for(int r=0;r<c.Units.Length;r++)
                 {
                     var u=c.Units[r];
                     if(u.Out || !u.Stands || u.Displaced || !c.CanFit(r,key)) continue;

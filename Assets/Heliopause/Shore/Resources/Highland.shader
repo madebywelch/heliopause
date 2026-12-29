@@ -128,6 +128,7 @@ Shader "Heliopause/Highland"
                 float footprint = Footprint(dist), eye = max(.03,_WaterPlane.w+AirTangent(_WorldSpaceCameraPos).y);
                 float3 p = ArcPoint(arc);
                 Upland u = ReadUpland(arc,normalize(p+float3(0,_SphereOrigin.w,0)),footprint);
+                float surveyed = u.height;
                 u.height = Shoreline(i,u.height);
                 float coverage = Coverage(i,ray,dist,eye,u.height);
                 clip(coverage-.004);
@@ -137,6 +138,7 @@ Shader "Heliopause/Highland"
                 float2 crags = Crags(arc,u.height,u.slope,footprint);
                 float3 up = normalize(float3(-u.slope.x,1,-u.slope.y));
                 float3 rock = UplandRock(p,footprint,arc,up,u,true);
+                float2 relief = u.slope*(1+.6*smoothstep(3,20,footprint))+.16*crags;
                 // The survey's cut is positive on ribs and negative in gullies.
                 // Expose pale broken rock on steep shoulders between the contact
                 // mesh and the planet. Leave valley soil and snow alone.
@@ -147,12 +149,30 @@ Shader "Heliopause/Highland"
                     float3 q = Domain(p,_WorldVariant);
                     float joint = Field(RotateBand(q)*.014)-.5;
                     float split = (Field(q*.041)-.5)*(1-smoothstep(4,12,footprint));
-                    float rib = smoothstep(-.12,.33,u.cut+.58*joint+.28*split);
+                    // Use the four metre survey before ReadUpland starts to
+                    // blend in the coarser map, and before the shore meets the mesh.
+                    float near = smoothstep(328,640,UplandEdge(arc,0))*(1-smoothstep(2,5,footprint));
+                    float spur = 0;
+                    [branch] if (near>0)
+                    {
+                        const float radius = 32, d = radius/(4*UPLAND_SIZE);
+                        float3 uv = UplandUV(arc,0);
+                        float2 plus = float2(UplandTap(uv+float3(d,0,0)),UplandTap(uv+float3(0,d,0)));
+                        float2 minus = float2(UplandTap(uv-float3(d,0,0)),UplandTap(uv-float3(0,d,0)));
+                        // Pick out the sides of a spur across the fall of the hill.
+                        float2 fall = (plus-minus)/(2*radius);
+                        float2 across = float2(fall.y,-fall.x)*rsqrt(dot(fall,fall)+.04);
+                        relief += face*near*(1.6*across*dot(across,u.slope)+.27*crags);
+                        float mean = .25*(plus.x+plus.y+minus.x+minus.y);
+                        spur = near*clamp((surveyed-mean)/7,-1,1);
+                    }
+                    float rib = smoothstep(-.12,.33,u.cut+.58*joint+.28*split+spur*.28);
                     rock *= 1-.39*face*smoothstep(.04,.52,-u.cut);
                     rock = lerp(rock,float3(.178,.169,.151)*(.94+.55*joint+.43*split),.65*face*rib);
+                    // Rain leaves broken ledges exposed but stains the channels.
+                    float ledge = smoothstep(-.08,.18,split+.45*joint+.38*spur);
+                    rock *= 1+face*(.42*spur+.61*near*(ledge-.5));
                 }
-                // Texels round off the far ridges. Give the light their true relief.
-                float2 relief = u.slope*(1+.6*smoothstep(3,20,footprint))+.16*crags;
                 float3 normal = TransformObjectToWorldDir(normalize(float3(-relief.x,1,-relief.y)));
                 float4 scar = ExcavatedStone(float3(arc.x,u.height,arc.y),footprint,-1,false,0);
                 rock = HighlandLight(lerp(rock,scar.rgb,scar.a),dot(normal,_MainLightPosition.xyz),CloudBeam(i.world),u);

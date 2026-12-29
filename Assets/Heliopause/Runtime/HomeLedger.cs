@@ -135,7 +135,7 @@ namespace Heliopause
             {
                 int kg=0;
                 foreach(var p in Parts.Values) kg+=HomeShape.Kg(p);
-                foreach(var f in Fittings.Values) kg+=HomeShape.Kg(f.Kind);
+                foreach(var f in Fittings.Values) kg+=HomeShape.Kg(f);
                 foreach(var pad in Pads.Values) kg+=pad.Count*(int)PadWork.PlateKg;
                 return kg;
             }
@@ -1151,7 +1151,7 @@ namespace Heliopause
                 Unload(site,world);
             }
             change.Kind=fitting.Kind;
-            Pay(site,edit.Peer,-HomeShape.Kg(fitting.Kind)-plates*(int)PadWork.PlateKg,world,!site.Standing && site.Fittings.Count==0);
+            Pay(site,edit.Peer,-HomeShape.Kg(fitting)-plates*(int)PadWork.PlateKg,world,!site.Standing && site.Fittings.Count==0);
             return HomeRefusal.None;
         }
 

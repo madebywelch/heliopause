@@ -184,11 +184,15 @@ namespace Heliopause
             return box;
         }
 
-        internal RobotModel[] Robots(ushort charger,Expedition game)
+        internal RobotModel[] Robots(ushort charger,int count,Expedition game)
         {
-            if(Models.TryGetValue(charger,out var pair)) return pair;
-            pair=new RobotModel[RobotCrew.Many];
-            var solid=new Collider[RobotCrew.Many];
+            if(Models.TryGetValue(charger,out var pair))
+            {
+                if(pair.Length==count) return pair;
+                Drop(charger);
+            }
+            pair=new RobotModel[count];
+            var solid=new Collider[count];
             for(int i=0;i<pair.Length;i++)
             {
                 var box=Box("Robot body",new Vector3(RobotModel.Size.x,RobotModel.Size.y-.06f,RobotModel.Size.z));
@@ -299,9 +303,9 @@ namespace Heliopause
             foreach(var crew in site.Crews.Values)
             {
                 if(!site.Fittings.TryGetValue(crew.Id,out var charger)) continue;
-                var robots=yard.Robots(crew.Id,game);
+                var robots=yard.Robots(crew.Id,crew.Units.Length,game);
                 var pad=Job(site,crew,out var spot);
-                for(int i=0;i<RobotCrew.Many;i++)
+                for(int i=0;i<crew.Units.Length;i++)
                 {
                     var state=Pose(v,crew,charger,i,spot,pad,dt);
                     if(crew.Units[i].Task==RobotTask.Frame) FrameStock(v,crew.Units[i],ref state);
@@ -559,7 +563,7 @@ namespace Heliopause
                 if(u.Waits<.7f && u.Pace>.02f || u.Leg>=u.Legs.Count) return s;
                 // It looks at whom it waits for.
                 (s.Job,s.Share)=(RobotJob.Watch,Clamp01(u.Waits/4));
-                var other=crew.At[1-i];
+                var other=crew.Solo?at+RobotPlan.Course(crew.Yaw[i]):crew.At[1-i];
                 s.Target=new Vector3(other.x,s.Position.y+.5f,other.y);
                 if(!u.Held) return s;
                 float near=9;

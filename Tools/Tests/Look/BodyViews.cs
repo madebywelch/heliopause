@@ -635,6 +635,33 @@ namespace Heliopause
                 yield return Still("body-turn-outside",Of(2,.65f,.3f),Of(0,.72f,0),body.up,48);
                 yield break;
             }
+            if(Only=="body-table")
+            {
+                if(game.Hull!=ShipType.Dray) throw new InvalidOperationException("Run body-table on Dray.");
+                typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Window});
+                yield return Frames(40);
+                Face(KestrelLounge.Yaw(KestrelLounge.Aft),52);
+                var fittings=new byte[game.joinery.FittingCount];
+                game.joinery.CaptureFittings(fittings);
+                var keys=(System.Collections.Generic.Dictionary<string,int>)Get(game.joinery,"keys");
+                Vector3 SeatPoint(float x,float y,float z) => game.pilot.TransformPoint(x,y,z);
+                foreach(bool folded in new[]{false,true})
+                {
+                    fittings[keys["Table"]]=folded?(byte)255:(byte)0;
+                    game.joinery.FollowFittings(fittings,true);
+                    yield return Frames(40);
+                    foreach(var outfit in new[]{Outfit.None,Outfit.Field})
+                    {
+                        game.Suits.Dress(game.pilot,outfit);
+                        yield return Frames(24);
+                        string label=$"body-table-{(folded?"lap":"out")}-{outfit}";
+                        Save(label+"-eyes");
+                        var target=SeatPoint(0,folded?.73f:.82f,.35f);
+                        yield return Still(label+"-side",SeatPoint(-.88f,folded?.8f:.86f,.34f),target,31);
+                    }
+                }
+                yield break;
+            }
             if(Only=="body-lap")
             {
                 if(Fleet.Active!=ShipType.Kestrel) throw new InvalidOperationException("Run body-lap on Kestrel, away from a dining table.");

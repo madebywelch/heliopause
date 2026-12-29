@@ -106,7 +106,7 @@ namespace Heliopause
         // The blobs of one part as a clump of their own.
         internal FoamClump Tear(int hold)
         {
-            var n=new FoamClump { Ship=Ship, At=At, Spot=Spot, Turn=Turn, Lean=Lean, Age=Age, Cold=Cold, Outer=Outer, Up=Up, Scanned=Scanned, Stirred=Age, until=until };
+            var n=new FoamClump { Ship=Ship, Tint=Tint, At=At, Spot=Spot, Turn=Turn, Lean=Lean, Age=Age, Cold=Cold, Outer=Outer, Up=Up, Scanned=Scanned, Stirred=Age, until=until };
             for(int i=Blobs.Count-1;i>=0;i--)
             {
                 if(on[i]!=hold) continue;
@@ -599,7 +599,7 @@ namespace Heliopause
         void Spill(FoamClump c,Vector3 at,Quaternion turn,float toss=.25f)
         {
             if(scraped.Count==0) return;
-            if(!c.Wet) { Crunch(c,at); foreach(var (p,_) in scraped) Chips(at+turn*p,2); }
+            if(!c.Wet) { Crunch(c,at); foreach(var (p,_) in scraped) Chips(at+turn*p,2,c.Tint); }
             else
             {
                 Squeeze(at);
@@ -607,7 +607,7 @@ namespace Heliopause
                 for(int i=0;i<scraped.Count;i+=every)
                 {
                     if(blobs.Count>60) blobs.RemoveAt(0);
-                    blobs.Add(new Blob { p=at+turn*(scraped[i].at+c.Up*.02f), v=turn*c.Up*toss+.8f*toss*Ball(), r=Clamp(.55f*scraped[i].r,.012f,.036f), seed=9*(float)random.NextDouble(), age=2, falls=true });
+                    blobs.Add(new Blob { tint=c.Tint, p=at+turn*(scraped[i].at+c.Up*.02f), v=turn*c.Up*toss+.8f*toss*Ball(), r=Clamp(.55f*scraped[i].r,.012f,.036f), seed=9*(float)random.NextDouble(), age=2, falls=true });
                 }
             }
             scraped.Clear();
@@ -635,7 +635,7 @@ namespace Heliopause
                 r.lightProbeUsage=LightProbeUsage.Off;
             }
             if(!web.activeSelf) web.SetActive(true);
-            points.Clear(); normals.Clear(); faces.Clear();
+            points.Clear(); normals.Clear(); dyes.Clear(); faces.Clear();
             const int rings=12, sides=7;
             for(int s=strands.Count-1;s>=0;s--)
             {
@@ -649,7 +649,7 @@ namespace Heliopause
                     // It gives in the middle. A drop falls from it.
                     strands.RemoveAt(s);
                     if(blobs.Count>60) blobs.RemoveAt(0);
-                    blobs.Add(new Blob { p=.5f*(a+b)+.05f*g.normalized*length, v=.1f*Ball(), r=.009f, seed=t.Seed, age=2, falls=true });
+                    blobs.Add(new Blob { tint=t.A.Tint, p=.5f*(a+b)+.05f*g.normalized*length, v=.1f*Ball(), r=.009f, seed=t.Seed, age=2, falls=true });
                     continue;
                 }
                 if(length<1e-4f) continue;
@@ -662,6 +662,7 @@ namespace Heliopause
                     float u=i/(float)rings, end=Abs(2*u-1);
                     var p=Vector3.Lerp(a,b,u)+g.normalized*(sag*4*u*(1-u));
                     float w=thin*(.55f+1.9f*end*end*end)*(1+.22f*Sin(u*23+t.Seed));
+                    var dye=Vector4.Lerp(Dye(t.A.Tint),Dye(t.B.Tint),u);
                     int first=points.Count;
                     for(int k=0;k<sides;k++)
                     {
@@ -669,6 +670,7 @@ namespace Heliopause
                         var d=x*Cos(q)+y*Sin(q);
                         points.Add(p+d*w);
                         normals.Add(d);
+                        dyes.Add(dye);
                     }
                     if(i==0) continue;
                     for(int k=0;k<sides;k++)
@@ -682,6 +684,7 @@ namespace Heliopause
             strings.Clear();
             strings.SetVertices(points);
             strings.SetNormals(normals);
+            strings.SetUVs(1,dyes);
             strings.SetTriangles(faces,0);
             strings.RecalculateBounds();
         }

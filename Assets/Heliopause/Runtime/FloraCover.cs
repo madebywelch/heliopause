@@ -1,0 +1,90 @@
+using System;
+using Unity.Mathematics;
+using UnityEngine;
+using static Heliopause.OceanWorld;
+
+namespace Heliopause
+{
+    // Low plants under a growing heap. The survey of the dug ground follows a
+    // stroke while the hand still pours, one quarter metre cell after the other.
+    // Each plant sinks into the soil as its own cell is covered. Only the
+    // published record takes it away for good. Without one it comes up again.
+    public sealed partial class FloraField
+    {
+        const float CoverTime=.45f, CoverLook=.1f;
+        bool pouring,looking;
+        float soilTime,lookTime,soilStep;
+
+        void WatchSoil()
+        {
+            float now=Time.time;
+            soilStep=Mathf.Max(0,now-soilTime)/CoverTime;
+            soilTime=now;
+            looking=now-lookTime>=CoverLook || now<lookTime;
+            if(looking) lookTime=now;
+            pouring=false;
+            if(!looking || GroundLedger.Current is not { live: { Count: >0 } live }) return;
+            foreach(var change in live) pouring|=change.Kind==GroundKind.Fill;
+        }
+
+        // Whether a heap that a hand is working on reaches this patch.
+        bool Poured(Patch patch,Layer layer)
+        {
+            var ground=GroundLedger.Current;
+            float half=layer.side*.5f;
+            for(int id=ground.log.Count;id<ground.ops.Count;id++)
+            {
+                var op=ground.ops[id];
+                if(op.kind!=GroundKind.Fill) continue;
+                op.Reach(out var low,out var high);
+                float reach=half+math.max(math.cmax(math.abs(low.xz)),math.cmax(math.abs(high.xz)));
+                if(Math.Abs(op.x-(patch.x*(double)layer.side+half))<reach &&
+                    Math.Abs(Math.IEEERemainder(op.z-(patch.z*(double)layer.side+half),2*Math.PI*Radius))<reach) return true;
+            }
+            return false;
+        }
+
+        // Soil that came up over the root. A pit or a crater leaves nothing to
+        // sink into, and what grew there has to go at once.
+        static bool Covered(double x,double z,float ground)
+        {
+            return GroundLedger.Disturbed(x,z) && TryFloor(x,z,out float floor) && floor>ground-.02f;
+        }
+
+        void Seat(ref Specimen plant,int species)
+        {
+            plant.root.y=plant.ground-Burial(species)*plant.scale;
+            if(plant.cover>0) plant.root.y-=1.1f*plant.cover*plant.scale*Body(plant.line).Height;
+        }
+
+        void Cover(Patch patch,Layer layer,int species)
+        {
+            int prior=patch.count;
+            patch.covering=false;
+            for(int i=prior-1;i>=0;i--)
+            {
+                ref var plant=ref patch.plants[i];
+                if(looking && !plant.doomed)
+                {
+                    double x=patch.x*(double)layer.side+plant.root.x,z=patch.z*(double)layer.side+plant.root.z;
+                    // The floor costs a job. Once covered, the survey is enough.
+                    plant.buried=plant.buried?GroundLedger.Disturbed(x,z):Covered(x,z,plant.ground);
+                }
+                float cover=Mathf.MoveTowards(plant.cover,plant.buried?1:0,soilStep);
+                if(cover!=plant.cover)
+                {
+                    plant.cover=cover;
+                    Seat(ref plant,species);
+                }
+                patch.covering|=plant.buried || cover>0;
+                if(!plant.doomed || cover<1) continue;
+                Retire(ref plant);
+                plant=patch.plants[--patch.count];
+                patch.plants[patch.count]=default;
+            }
+            if(prior==patch.count) return;
+            if(species is 2 or 3) RestoreBrowse(patch,species);
+            Measure(patch);
+        }
+    }
+}

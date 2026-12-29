@@ -325,7 +325,7 @@ namespace Heliopause
             if(r.ReadBoolean() && !PadWork.Read(r.ReadBytes(PadWork.Bytes),out id,out pad)) return false;
             if(!RobotCrew.Read(r,out var word) || pad!=null && word.Pad!=id || !End(r)) return false;
             if(site==null) return true;
-            if(!word.MatchesFrames(site)) return false;
+            if(!word.MatchesFrames(site) || site.Fittings.TryGetValue(word.Id,out var bay) && bay.Solo!=word.Solo) return false;
             if(pad!=null && site.Pads.TryGetValue(id,out var known))
             {
                 if(!site.Fittings.TryGetValue(id,out var f) || !pad.Bind(f)) return false;
@@ -805,8 +805,9 @@ namespace Heliopause
                 }
                 else foreach(var (key,crew) in site.Crews)
                 {
-                    if(current.Crews.TryGetValue(key,out var had)) had.Take(crew);
-                    else current.Crews.Add(key,crew);
+                    // The number of a charger that was packed can come back with another count.
+                    if(current.Crews.TryGetValue(key,out var had) && had.Solo==crew.Solo) had.Take(crew);
+                    else current.Crews[key]=crew;
                 }
                 site=current;
             }

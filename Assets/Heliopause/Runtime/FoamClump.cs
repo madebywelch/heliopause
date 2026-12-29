@@ -34,6 +34,7 @@ namespace Heliopause
         internal const int Mine=-1, Planet=-2;
 
         internal int Ship=Mine;
+        internal FoamTint Tint;
         internal Vector3 At;        // Deck metres, or where Spot is now
         internal Place Spot;
         internal Quaternion Turn=Quaternion.identity;
@@ -213,6 +214,7 @@ namespace Heliopause
             look??=new MaterialPropertyBlock();
             look.SetFloat(RoomId,room?.75f:0); // As the walls of a hold
             look.SetFloat(SeedId,Seed);
+            FoamYard.Colour(look,Tint);
             look.SetFloat(WobbleId,0);
             look.SetFloat(YieldId,Solid?0:1);
             look.SetFloat(ColdId,Cold?saturate((Age-.6f)*.6f):0);

@@ -43,6 +43,9 @@ namespace Heliopause
         internal const float Step=.05f, Turn=15;
         // Shade is something in the way of the sun or the wind, as last seen.
         internal const byte On=1, Shade=2, Stopped=4, Socketed=8;
+        // A charger with one robot. Every charger from before has state zero and two.
+        internal const byte OneBay=16;
+        internal readonly bool Solo => Kind==HomeKind.Charger && State==OneBay;
         internal ushort Id;
         internal HomeKind Kind;
         internal byte State;
@@ -120,6 +123,7 @@ namespace Heliopause
         internal static bool Framable(HomeKind kind) => kind is >=HomeKind.Deck and <=HomeKind.Roof;
         // What a part weighs as it stands, and what it still takes to close it.
         internal const int FrameKg=5;
+        internal static int Kg(in HomeFitting f) => f.Solo?Kg(f.Kind)/2:Kg(f.Kind);
         internal static int Kg(in HomePart part) => part.Framed?FrameKg:Kg(part.Kind);
         internal static int Due(in HomePart part) => part.Framed?Kg(part.Kind)-FrameKg:0;
         // Everything but a frame and a flight of steps keeps the weather out.

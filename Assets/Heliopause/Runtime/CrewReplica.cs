@@ -100,13 +100,13 @@ namespace Heliopause
             new("Cells",Flow.State,Writer.Host,3,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
-            new("Homes",Flow.Log,Writer.Host,12,(c,g)=>new CrewHomes(c,g)),
+            new("Homes",Flow.Log,Writer.Host,13,(c,g)=>new CrewHomes(c,g)),
             new("Chat",Flow.Log,Writer.Host,1,(c,g)=>new CrewChat(c,g)),
             new("Crane",Flow.State,Writer.Owner,1,(c,g)=>new CrewCrane(c,g),250),
-            new("Foam",Flow.Log,Writer.Owner,1,(c,g)=>new CrewFoam(c,g)),
+            new("Foam",Flow.Log,Writer.Owner,2,(c,g)=>new CrewFoam(c,g)),
             new("Makers",Flow.State,Writer.Owner,2,(c,g)=>new CrewMakers(c,g),250),
             new("Closets",Flow.Log,Writer.Owner,1,(c,g)=>new CrewClosets(c,g)),
-            new("Wells",Flow.Log,Writer.Host,1,(c,g)=>new CrewWells(c,g))
+            new("Wells",Flow.Log,Writer.Host,2,(c,g)=>new CrewWells(c,g))
         };
 
         const int Header=7, MaxRecord=16384;

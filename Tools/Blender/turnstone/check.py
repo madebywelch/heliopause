@@ -317,3 +317,4 @@ def fit():
 
 for f in ONLY: dict(motion=poses, orders=orders, ranges=ranges, walk=walk, gaps=gaps, paths=paths, flicker=flicker, fit=fit)[f]()
 print("ALL GOOD" if not FAILED else f"{len(FAILED)} FAILED")
+if FAILED: raise SystemExit(1)

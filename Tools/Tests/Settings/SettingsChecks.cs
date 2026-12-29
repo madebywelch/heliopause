@@ -251,6 +251,16 @@ namespace Heliopause
             KeyMap.Reset(s);
             Require(s.keys=="" && KeyMap.Tell("E   Open hatch")=="E   Open hatch","reset brings the printed keys back");
 
+            Require(KeyMap.Mend("ship.pulse=N")=="ship.pulse=N;ship.scanMode=Tab" &&
+                KeyMap.Mend("ship.pulse=N;ship.hover=Tab")=="ship.hover=Tab;ship.pulse=N;ship.scanMode=H",
+                "an older helm keeps N and the scanner gets the unoccupied key");
+            Require(KeyMap.Mend("ship.pulse=N;ship.scanMode=N")=="","explicit duplicate scanner keys are invalid");
+            Require(KeyMap.Assign(s,Deed("ship.scanMode"),Key.Tab)==null &&
+                KeyMap.Now(KeyMap.Place.Helm,"N")=="Tab" && KeyMap.Now(KeyMap.Place.Helm,"Tab")=="N" &&
+                KeyMap.Now(KeyMap.Place.Trike,"N")=="N" && KeyMap.Now(KeyMap.Place.Foot,"Tab")=="Tab",
+                "swapping scanner mode and pulse leaves the trike and inventory alone");
+            KeyMap.Reset(s);
+
             // Move everything, then read every hint in the game.
             var spare=new[]{Key.F5,Key.F6,Key.F7,Key.F8,Key.F9,Key.F10,Key.F11,Key.F12,Key.Insert,Key.Home,Key.End,Key.PageUp,Key.PageDown,Key.Delete,
                 Key.Comma,Key.Period,Key.Slash,Key.Semicolon,Key.Quote,Key.LeftBracket,Key.RightBracket,Key.Backslash,Key.Minus,Key.Equals,Key.Backquote,Key.Backspace,

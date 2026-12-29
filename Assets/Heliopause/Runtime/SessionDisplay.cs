@@ -15,6 +15,7 @@ namespace Heliopause
             if(shade) Destroy(shade);
             if(plain) Destroy(plain);
             if(aperture) Destroy(aperture);
+            pulseMask?.Dispose();
             if(stylus) Destroy(stylus);
         }
 

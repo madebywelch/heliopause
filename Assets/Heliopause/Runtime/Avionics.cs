@@ -379,7 +379,7 @@ namespace Heliopause
                 0 when NoCourse || game.InOrbit && LocalFreight && !game.Route.OrbitalHop => power,
                 0 when game.InOrbit => power && game.DriveReady && game.PowerPercent>=Transfer.WarpReserve &&
                     (!game.Route.WaitRequired || game.Route.CanWait),
-                0 when LifeMap => power && Detector?.Count>0,
+                0 when LifeMap => power && (OreMode?Minerals.Count>0:Detector?.Count>0),
                 0 => power,
                 1 => game.DriveReady,
                 2 => game.DriveReady && (game.Hovering || game.InOrbit),
@@ -414,6 +414,7 @@ namespace Heliopause
                 dragging=false;
                 focus=-1;
             }
+            game.weather.Minerals.Tick(game);
             if(game.Halted) return;
             if(board==null && game.ObservedHull.Boards.Length>0)
             {
@@ -713,13 +714,14 @@ namespace Heliopause
             string back=WeatherChart?"< WX":"< NAV";
             if(LifeMap)
             {
-                Tab(p,WorldTab,WorldFocus,scanning?"AUTO ON":"AUTO OFF",scanning);
+                if(OreMode) Tab(p,WorldTab,WorldFocus,ScanLabel("TAB","PULSE"),Minerals.Running);
+                else Tab(p,WorldTab,WorldFocus,scanning?"AUTO ON":"AUTO OFF",scanning);
                 Tab(p,LifeTab,LifeFocus,WorldSurvey?"< WORLD":back);
             }
             else
             {
                 Tab(p,WorldTab,WorldFocus,WorldSurvey?back:"WORLD",false);
-                Tab(p,LifeTab,LifeFocus,"LIFE",scanning || Detector?.Pulsing==true || Detector?.Holding==true);
+                Tab(p,LifeTab,LifeFocus,"SCAN",OreMode?Minerals.Active:scanning || Detector?.Pulsing==true || Detector?.Holding==true);
             }
         }
 

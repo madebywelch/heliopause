@@ -93,6 +93,7 @@ namespace Heliopause
         public static void Start(Expedition game,uint sessionSeed,bool poor=false)
         {
             if(!Solo(game)) return;
+            game.ClearScan();
             LifeLedger.Clear();
             game.weather.GetComponent<FloraField>()?.RestoreDamage(null);
             game.Drill.Open(LandingSite.Current);
@@ -324,6 +325,7 @@ namespace Heliopause
         internal void RestoreJourney(JourneyRecord state,FlightRecord flight=default,bool ashore=false)
         {
             bool here=flight.Present && !ashore;
+            ClearScan();
             GroundLog.Restore(state.Ground);
             Drill.Open(LandingSite.Current,state.Wells);
             if(!LifeLedger.Load(state.Life)) Debug.LogWarning("The herds of this journey could not be read. They live on as the seed has them.");

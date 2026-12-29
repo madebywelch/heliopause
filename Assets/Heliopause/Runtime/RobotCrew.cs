@@ -8,7 +8,7 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // A charger and the two robots that belong to it. What they do is in their units,
+    // A charger and the one or two robots that belong to it. What they do is in their units,
     // where they are follows from that.
     internal sealed class RobotCrew
     {
@@ -17,16 +17,23 @@ namespace Heliopause
         internal ushort Pad;
         internal int Source=None;
         internal int Revision;                       // Rises with every word that the others need.
-        internal readonly RobotUnit[] Units={ new(), new() };
-        internal readonly Vector2[] At=new Vector2[Many];
+        internal readonly RobotUnit[] Units;
+        internal readonly Vector2[] At;
         internal readonly (Vector2 push,float speed,float depth)[] Hit=new (Vector2,float,float)[Many];
         internal readonly float[] Yaw=new float[Many];
         internal readonly HashSet<(int,int)> Trodden=new();
         internal float Left=9, Asked;                // Seconds since one set out, and since the source was looked for.
 
-        internal RobotCrew(ushort id) => Id=id;
-        internal bool Fitting => Units[0].Task==RobotTask.Frame || Units[1].Task==RobotTask.Frame;
-        internal bool Idle => !Units[0].Out && !Units[1].Out;
+        internal RobotCrew(ushort id,bool solo=false)
+        {
+            Id=id;
+            Units=solo?new RobotUnit[]{ new() }:new RobotUnit[]{ new(), new() };
+            At=new Vector2[Units.Length];
+        }
+        internal bool Solo => Units.Length==1;
+        internal RobotUnit Mate(int i) => Solo?null:Units[1-i];
+        internal bool Fitting => Units[0].Task==RobotTask.Frame || Mate(0)?.Task==RobotTask.Frame;
+        internal bool Idle => !Units[0].Out && Mate(0)?.Out!=true;
         internal int Drawing { get { int n=0; foreach(var u in Units) if(!u.Out && u.Charging) n++; return n; } }
 
         // A frame owns one rack. A pad still owns the whole pair.
@@ -34,7 +41,7 @@ namespace Heliopause
         internal bool CanFit(int i,ushort key)
         {
             if(Pad!=0) return false;
-            var other=Units[1-i];
+            if(Mate(i) is not RobotUnit other) return true;
             return other.Task switch
             {
                 RobotTask.Parked=>true,
@@ -89,16 +96,21 @@ namespace Heliopause
         {
             using var bytes=new MemoryStream(96);
             using var w=new BinaryWriter(bytes);
+            // No fitting has the number zero. In front it says that one robot
+            // follows, and the bytes of a pair stay as they always were.
+            if(Solo) w.Write((ushort)0);
             w.Write(Id); w.Write(Pad); w.Write(Source);
             foreach(var u in Units) u.Write(w);
             return bytes.ToArray();
         }
         internal static bool Read(BinaryReader r,out RobotCrew crew,bool strict=false)
         {
-            crew=new RobotCrew(r.ReadUInt16()) { Pad=r.ReadUInt16(), Source=r.ReadInt32() };
+            ushort id=r.ReadUInt16();
+            bool solo=id==0;
+            crew=new RobotCrew(solo?r.ReadUInt16():id,solo) { Pad=r.ReadUInt16(), Source=r.ReadInt32() };
             if(crew.Id==0 || crew.Source<None) return false;
             foreach(var u in crew.Units) if(!u.Read(r,strict)) return false;
-            for(int i=0;i<Many;i++)
+            for(int i=0;i<crew.Units.Length;i++)
                 if(crew.Units[i].Task==RobotTask.Frame && !crew.CanFit(i,crew.Units[i].Frame.Key)) return false;
             return true;
         }
@@ -111,7 +123,7 @@ namespace Heliopause
         internal void Take(RobotCrew other)
         {
             (Pad,Source)=(other.Pad,other.Source);
-            for(int i=0;i<Many;i++)
+            for(int i=0;i<Units.Length;i++)
             {
                 var old=Units[i];
                 var next=Units[i]=other.Units[i];
@@ -130,7 +142,7 @@ namespace Heliopause
     {
         // Pads and crews of a home, the same bytes in the save and on the wire.
         // A paid order belongs to the site until a rack can take it.
-        static bool Pair(RobotCrew c) => c.Fitting && c.Units[0].Out && c.Units[1].Out;
+        static bool Pair(RobotCrew c) => c.Fitting && c.Units[0].Out && c.Mate(0)?.Out==true;
         internal static bool Extended(HomeSite site)
         {
             if(site.Queued.HasValue) return true;
@@ -164,7 +176,7 @@ namespace Heliopause
             if(site.Queued is HomePart waiting && (!waiting.Framed ||
                 !site.Parts.TryGetValue(waiting.Key,out var part) || part.Kind!=waiting.Kind || part.State!=waiting.State))
                 return false;
-            for(int i=0;i<RobotCrew.Many;i++)
+            for(int i=0;i<crew.Units.Length;i++)
             {
                 var u=crew.Units[i];
                 if(u.Way.Length>RobotWay.Most || u.Out && (u.Way.Length==0 || u.Charging)) return false;
@@ -250,9 +262,9 @@ namespace Heliopause
                 queued=part;
             }
             if(!RobotCrew.Read(r,out var c,combined) || c.Pad!=0 || r.BaseStream.Position!=r.BaseStream.Length ||
-                !Layout(site,c.Id,id,pad) || !site.Fittings.TryGetValue(c.Id,out var charger) ||
+                !Layout(site,c.Id,id,pad) || !site.Fittings.TryGetValue(c.Id,out var charger) || charger.Solo!=c.Solo ||
                 !c.MatchesFrames(site) || count==0 && !Pair(c)) return false;
-            for(int i=0;i<2;i++)
+            for(int i=0;i<c.Units.Length;i++)
             {
                 var u=c.Units[i];
                 if(u.Task==RobotTask.Parked) { if(u.Laden) return false; continue; }
@@ -343,14 +355,21 @@ namespace Heliopause
                     var far=HomeLedger.Following(first);
                     if(other.X!=far.X || other.Z!=far.Z || other.Yaw!=far.Yaw) return false;
                 }
+                bool solo=false, twice=false;
                 for(int n=r.ReadByte();n>0;n--)
                 {
                     if(!RobotCrew.Read(r,out var crew) || Pair(crew)) return false;
-                    if(!site.Fittings.TryGetValue(crew.Id,out var f) || f.Kind!=HomeKind.Charger) continue;
-                    if(!crew.MatchesFrames(site)) return false;
-                    if(site.Crews.TryGetValue(crew.Id,out var had)) had.Take(crew); else site.Crews[crew.Id]=crew;
+                    solo|=crew.Solo;
+                    if(!site.Fittings.TryGetValue(crew.Id,out var f) || f.Kind!=HomeKind.Charger)
+                    {
+                        if(crew.Solo) return false;
+                        continue;
+                    }
+                    if(crew.Solo!=f.Solo || !crew.MatchesFrames(site)) return false;
+                    if(site.Crews.TryGetValue(crew.Id,out var had)) { twice=true; had.Take(crew); } else site.Crews[crew.Id]=crew;
                 }
-                return true;
+                // Pairs alone are read as leniently as ever. A yard with a solo is exact.
+                return !solo || !twice && r.BaseStream.Position==r.BaseStream.Length;
             }
             catch(Exception e) when(e is EndOfStreamException or ArgumentException or IndexOutOfRangeException) { return false; }
         }
@@ -456,7 +475,7 @@ namespace Heliopause
                 if(!site.Fittings.TryGetValue(crew.Id,out var charger)) continue;
                 if(!away) Bill(site,crew,dt);
                 crew.Left+=dt;
-                for(int i=0;i<RobotCrew.Many;i++) Work(v,crew,charger,i,dt,away);
+                for(int i=0;i<crew.Units.Length;i++) Work(v,crew,charger,i,dt,away);
             }
             if(Host && site.Stock!=stock && game.Crew?.Active==true) game.Crew.Get<CrewHomes>().Racked(site);
         }
@@ -569,7 +588,8 @@ namespace Heliopause
             Vector2 a=RobotPlan.Bay(charger,0,RobotPlan.Front), b=RobotPlan.Bay(charger,1,RobotPlan.Front), left=pad.Out(spot,RobotPlan.Stand(0)), right=pad.Out(spot,RobotPlan.Stand(1));
             float Way(int half) => (a-(half==0?left:right)).magnitude+(b-(half==0?right:left)).magnitude;
             int first=Way(0)<=Way(1)?0:1;
-            (crew.Units[0].Half,crew.Units[1].Half)=((byte)first,(byte)(1-first));
+            crew.Units[0].Half=(byte)first;
+            if(crew.Mate(0) is RobotUnit mate) mate.Half=(byte)(1-first);
         }
 
         bool Room(View v,Vector2 at,float yaw)
@@ -641,10 +661,12 @@ namespace Heliopause
                 bool help=crew.Source==RobotCrew.None && u.Charge<RobotUnit.Ready;
                 if(help!=u.Help) { u.Help=help; crew.Revision++; }
                 if(pad?.Grading==true) { Grade(v,crew,charger,i,spot,pad,dt); return; }
+                // Alone it lays both halves, one after the other.
+                if(crew.Solo && pad!=null && pad.Pile[u.Half]==0 && pad.Pile[1-u.Half]>0) { u.Half=(byte)(1-u.Half); crew.Revision++; }
                 if(pad==null || pad.Full || pad.Pile[u.Half]==0 || Wanted(pad,u.Half)<0 || u.Charge<(crew.Source==RobotCrew.None?RobotUnit.Low*1.5f:RobotUnit.Ready) || crew.Left<2.6f) return;
                 // The other one is still rolling past the bay.
-                var gone=crew.Units[1-i];
-                if(gone.Out && gone.Task!=RobotTask.Plate && RobotWay.Gap(crew.At[1-i],RobotPlan.Bay(charger,i),RobotPlan.Bay(charger,i,RobotPlan.Front+.9f))<1.5f) return;
+                var gone=crew.Mate(i);
+                if(gone?.Out==true && gone.Task!=RobotTask.Plate && RobotWay.Gap(crew.At[1-i],RobotPlan.Bay(charger,i),RobotPlan.Bay(charger,i,RobotPlan.Front+.9f))<1.5f) return;
                 Send(v,crew,charger,i,RobotTask.Out,RobotPlan.Bay(charger,i),charger.Yaw*HomeFitting.Turn,spot,pad);
                 crew.Left=0;
                 return;
@@ -685,8 +707,8 @@ namespace Heliopause
             }
             var leg=u.Legs[u.Leg];
             if(!frame && leg.Kind==RobotLeg.Sort.Weld && u.Time<=0 && (pad==null || !RobotPlan.Joins(pad,leg.Seam))) { u.Leg++; return; }
-            var other=crew.Units[1-i];
-            bool gated=leg.Gate && u.Time<=0 && Between(other);
+            var other=crew.Mate(i);
+            bool gated=leg.Gate && u.Time<=0 && other!=null && Between(other);
             if(Host && (u.Since-=dt)<=0)
             {
                 u.Since=.1f;
@@ -777,7 +799,7 @@ namespace Heliopause
         void Next(View v,RobotCrew crew,in HomeFitting charger,int i,in HomeFitting spot,PadWork pad)
         {
             var u=crew.Units[i];
-            var other=crew.Units[1-i];
+            var other=crew.Mate(i);
             if(u.Task==RobotTask.Blade) { Spread(v,crew,charger,i,spot,pad); return; }
             if(u.Task==RobotTask.Home)
             {
@@ -796,9 +818,11 @@ namespace Heliopause
                 return;
             }
             // The other one lies on its side or is empty, so this one does its half too.
-            if(fit && open && Wanted(pad,1-u.Half)>=0 && pad.Pile[1-u.Half]>0 && (!other.Stands || other.Help || !other.Out && other.Charge<RobotUnit.Ready) && !Between(other))
+            if(fit && open && Wanted(pad,1-u.Half)>=0 && pad.Pile[1-u.Half]>0 &&
+                (other==null || (!other.Stands || other.Help || !other.Out && other.Charge<RobotUnit.Ready) && !Between(other)))
             {
-                (u.Half,other.Half)=(other.Half,u.Half);
+                u.Half=(byte)(1-u.Half);
+                if(other!=null) other.Half=(byte)(1-u.Half);
                 Send(v,crew,charger,i,RobotTask.Out,crew.At[i]-u.Slip,crew.Yaw[i],spot,pad);
                 return;
             }
@@ -879,7 +903,7 @@ namespace Heliopause
             // A fresh order can leave beside a returning builder, but
             // turning to take steel needs more room than the straight lane.
             if(u.Task==RobotTask.Frame && u.Leg==1 && leg.Kind==RobotLeg.Sort.Turn &&
-                crew.Units[1-i] is { Task:RobotTask.Home } back && back.Leg==back.Legs.Count-1 &&
+                crew.Mate(i) is { Task:RobotTask.Home } back && back.Leg==back.Legs.Count-1 &&
                 (crew.At[1-i]-at).sqrMagnitude<RobotWay.Passing*RobotWay.Passing)
                 thing=true;
             if(u.Task==RobotTask.Frame && leg.Kind==RobotLeg.Sort.Weld) thing|=!FrameClear(v.Site,u.Frame);
@@ -900,8 +924,8 @@ namespace Heliopause
         static bool Companion(RobotCrew crew,int i,Vector2 way,float left)
         {
             var u=crew.Units[i];
-            var other=crew.Units[1-i];
-            if(u.Task==RobotTask.Plate && other.Task==RobotTask.Plate) return false;
+            var other=crew.Mate(i);
+            if(other==null || u.Task==RobotTask.Plate && other.Task==RobotTask.Plate) return false;
             var at=crew.At[i];
             var beside=crew.At[1-i];
             float ahead=Vector2.Dot(beside-at,way);
@@ -926,8 +950,8 @@ namespace Heliopause
         bool PassWithLoad(View v,RobotCrew crew,in HomeFitting bay,int i,in RobotLeg leg)
         {
             var u=crew.Units[i];
-            var other=crew.Units[1-i];
-            if(!u.Laden || u.Waits<1 || !other.Held || other.Laden ||
+            var other=crew.Mate(i);
+            if(other==null || !u.Laden || u.Waits<1 || !other.Held || other.Laden ||
                 other.Task is not (RobotTask.Frame or RobotTask.Home)) return false;
             u.Retry=u.Waits+3.5f;
 
@@ -975,18 +999,18 @@ namespace Heliopause
         bool Detour(View v,RobotCrew crew,int i,Vector2 goal,bool peer)
         {
             var u=crew.Units[i];
-            var other=crew.Units[1-i];
-            bool mobile=other.Out && other.Charge>0 && other.Stands;
+            var other=crew.Mate(i);
+            bool mobile=other!=null && other.Out && other.Charge>0 && other.Stands;
             if(peer && mobile && !other.Held) return false;
             if(u.Waits<(peer?(i==1?.5f:1f):3.5f)) return false;
             u.Retry=u.Waits+3.5f;
             var at=crew.At[i];
-            var beside=crew.At[1-i];
+            Vector2? beside=other==null?null:crew.At[1-i];
             RobotWay.Free free=p=>Passes(v,p,crew.Id);
             if(!ways.Find(at,goal,free,turns,beside))
             {
                 if(!peer || !mobile || other.Task is not (RobotTask.Out or RobotTask.Home) ||
-                    Vector2.Dot(u.Driving,other.Driving)>=-.5f || !ways.PullOver(at,goal,beside,u.Driving,free,turns)) return false;
+                    Vector2.Dot(u.Driving,other.Driving)>=-.5f || !ways.PullOver(at,goal,beside.Value,u.Driving,free,turns)) return false;
             }
             // Keep the order, load and charge. Only the host-authored
             // route changes, in the same corners used by saves and guests.
@@ -1022,7 +1046,7 @@ namespace Heliopause
             foreach(var pair in v.Yard.Solid)
             {
                 if(!v.Site.Crews.TryGetValue(pair.Key,out var crew)) continue;
-                for(int i=0;i<RobotCrew.Many;i++)
+                for(int i=0;i<Min(crew.Units.Length,pair.Value.Length);i++)
                 {
                     var body=pair.Value[i];
                     if(body && body.enabled && (body.transform.position-centre).sqrMagnitude<=reach*reach)
@@ -1172,7 +1196,7 @@ namespace Heliopause
             foreach(var (wheel,angle,size,_) in wheels)
                 if(Abs(wheel.y-y)<2 && HomeShape.Crossed(at,yaw,half,new(wheel.x,wheel.z),angle,size)) return "Move the vehicle";
             foreach(var other in site.Crews.Values)
-                for(int r=0;r<RobotCrew.Many;r++)
+                for(int r=0;r<other.Units.Length;r++)
                     if((other!=crew || r!=i) && HomeShape.Crossed(at,yaw,half,other.At[r],other.Yaw[r],new(.475f,.76f))) return "Waiting for another robot";
             if(Solidly(v,new(at.x,y,at.y),yaw,new(half.x,.5f,half.y),true,out _,crew.Pad)) return "Path blocked";
             return null;
@@ -1277,7 +1301,7 @@ namespace Heliopause
         {
             foreach(var v in order)
                 if(v.Yard!=null) foreach(var pair in v.Yard.Solid)
-                    for(int i=0;i<RobotCrew.Many;i++)
+                    for(int i=0;i<pair.Value.Length;i++)
                         if(pair.Value[i]==other) { (view,which)=(v,(pair.Key,i)); return true; }
             (view,which)=(null,default);
             foreach(var v in order) if(v.Yard!=null && v.Yard.Piles.Contains(other)) return true;
@@ -1326,7 +1350,8 @@ namespace Heliopause
             }
             if(f.Kind!=HomeKind.Charger || !site.Crews.TryGetValue(f.Id,out var crew)) return null;
             string from=crew.Source==RobotCrew.None?"No power. Needs a home with power or a ship within 60 m":crew.Source==RobotCrew.Home?"Power from the home":"Power from the ship";
-            return $"{100*crew.Units[0].Charge:0}%  {100*crew.Units[1].Charge:0}%    {from}";
+            string charge=$"{100*crew.Units[0].Charge:0}%"+(crew.Mate(0) is RobotUnit mate?$"  {100*mate.Charge:0}%":"");
+            return $"{charge}    {from}";
         }
 
         internal bool Right(View v,ushort charger,int robot)

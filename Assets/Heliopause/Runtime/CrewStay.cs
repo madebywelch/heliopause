@@ -198,6 +198,7 @@ namespace Heliopause
         // The crew's clock, sky and ground run already. This is only the own ship.
         internal void RestoreCrew(JourneyRecord state,FlightRecord flight,bool wake)
         {
+            ClearScan();
             Manifest.RestoreCrew(state,FreightPeer);
             Stand(flight);
             if(flight.Lies==FlightRecord.Rest.Buried) Local.Restore(flight.Course.Pose);

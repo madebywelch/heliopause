@@ -1,0 +1,143 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed partial class Avionics
+    {
+        internal bool OreMode {get;private set;}
+        internal OreSweep Minerals => game.weather.Minerals;
+        bool CanPulse => OreSweep.AtHelm(game) && CanSurvey && MapMount;
+        string ScanLabel(string key,string label)
+        {
+            if(game.Hands.OnPad) return label;
+            if(!KeyMap.Changed) return key+"  "+label;
+            return KeyMap.Told+KeyMap.Now(KeyMap.Place.Helm,key).ToUpperInvariant()+"  "+label;
+        }
+
+        string PulseHint => game.Hands.OnPad?"MORE / SCAN PULSE":ScanLabel("TAB","PULSE");
+
+        internal void ResetScan()
+        {
+            OreMode=LifeMap=fullScope=false;
+            lifeZoom=0;
+            selected=null;
+            next=0;
+        }
+
+        internal void SwitchScan()
+        {
+            if(!CanPulse || OreMode && Detector==null) return;
+            OreMode=!OreMode;
+            LifeMap=true;
+            fullScope=false;
+            if(!OreMode) Minerals.Clear();
+            game.SwitchSound(true);
+            next=0;
+        }
+
+        float OreScale
+        {
+            get
+            {
+                float span=game.ObservedHull.OreRange;
+                if(fullScope || Minerals.Count==0 || Minerals.Running) return span;
+                float near=Minerals[Minerals.Target].Offset(game).magnitude;
+                while(span>=200 && near<span*.42f) span*=.5f;
+                return span;
+            }
+        }
+
+        Vector2 OnScope(Vector2 offset,float heading,float span) =>
+            Scope+Vector2.ClampMagnitude(Drift(new Vector3(offset.x,0,offset.y),Direction(heading))/span,1)*ScopeRadius;
+
+        int EchoAt(Vector2 cursor)
+        {
+            var sweep=Minerals;
+            if(sweep.Count>1 && NextTrack.Contains(cursor)) return NextFocus;
+            float heading=TerrainChart.Heading(game), span=OreScale;
+            int index=-1;
+            float best=12*12;
+            for(int i=0;i<sweep.Count;i++)
+            {
+                var point=OnScope(sweep[i].Offset(game),heading,span);
+                float d=(point-cursor).sqrMagnitude;
+                if(d>=best) continue;
+                best=d;
+                index=PlotFocus+i;
+            }
+            return index;
+        }
+
+        string OreAction(bool click)
+        {
+            if(focus==WorldFocus)
+            {
+                if(click) Pulse();
+                return "Scan ore and underground liquids";
+            }
+            var sweep=Minerals;
+            if(sweep.Count==0) return null;
+            int choice=focus==NextFocus?(sweep.Target+1)%sweep.Count:focus-PlotFocus;
+            if((uint)choice>=sweep.Count) return null;
+            if(click)
+            {
+                sweep.Target=choice;
+                game.SwitchSound(true);
+                next=0;
+            }
+            return focus==NextFocus?"Next deposit":"Track "+sweep[choice].Name;
+        }
+
+        void OreDisplay(Panel p)
+        {
+            var sweep=Minerals;
+            bool high=game.InOrbit || game.Local.Clearance>game.ObservedHull.OreRange;
+            bool waiting=!game.Drill.Store.SurveyReady;
+            string status=high?"OUT OF RANGE":waiting?"SYNCING":sweep.Failed?"RETRY":sweep.Running?"SCANNING":
+                !sweep.Active?"READY":sweep.Count==0?"NO DEPOSITS":sweep.Count==1?"1 DEPOSIT":$"{sweep.Count} DEPOSITS";
+            NavigationHeader(p,status,high || sweep.Failed);
+            float heading=TerrainChart.Heading(game),span=OreScale;
+            for(int i=1;i<=4;i++)
+                p.Circle(Scope,ScopeRadius*i*.25f,i==4?2:1.5f,i==4?Muted:Grid);
+            Compass(p,Scope,ScopeRadius,heading);
+            if(sweep.Active && sweep.Running)
+                p.Circle(Scope,Mathf.Max(2,ScopeRadius*sweep.Across),2.5f,Cyan);
+            Bow(p,Scope);
+            p.Bar(-235,-108,470,1.5f,Grid);
+            Tab(p,ModeTab,ModeFocus,ScanLabel("N","ORE"));
+            p.Text(-62,-135,$"{span:0} M",16,White,false,60);
+
+            if(sweep.Count==0)
+            {
+                Readout(p,55,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
+                Readout(p,-8,"RESOURCES","ORE + LIQUIDS",Cyan);
+                Readout(p,-71,high?"DESCEND TO SCAN":"SURFACE PULSE",
+                    high?$"BELOW {game.ObservedHull.OreRange:0} M":waiting?"SYNCING":sweep.Running?"SCANNING":PulseHint,high?Gold:White);
+                return;
+            }
+
+            for(int i=0;i<sweep.Count;i++)
+            {
+                var hit=sweep[i];
+                Vector2 point=OnScope(hit.Offset(game),heading,span);
+                bool chosen=sweep.Target==i;
+                var tint=focus==PlotFocus+i?White:hit.Tint;
+                if(hit.Liquid) p.Circle(point,3.5f,2,tint);
+                else p.Bar(point.x-2.5f,point.y,5,5,tint);
+                if(chosen) p.Circle(point,8,2,White);
+            }
+            var fix=sweep[sweep.Target];
+            var delta=fix.Offset(game);
+            p.Text(0,73,fix.Name.ToUpperInvariant(),23,fix.Tint,false,232);
+            p.Text(0,46,fix.Liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",17,White,false,232);
+            bool deep=fix.Liquid && fix.Pool.Depth>WellState.Reach;
+            float angle=Mathf.DeltaAngle(heading,Bearing(delta));
+            string turn=delta.magnitude<1?"HERE":Mathf.Abs(angle)<1?"AHEAD":$"{Mathf.Abs(angle):0}° "+(angle<0?"LEFT":"RIGHT");
+            p.Bar(0,26,232,1.5f,Grid);
+            Readout(p,-10,"STEER",turn,White);
+            Readout(p,-72,"GROUND RANGE",$"{delta.magnitude:0} M",White);
+            p.Text(0,-135,deep?"TOO DEEP":$"{sweep.Target+1} / {sweep.Count}",17,deep?Gold:White,false,126);
+            if(sweep.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");
+        }
+    }
+}

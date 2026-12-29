@@ -1,0 +1,295 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace Heliopause
+{
+    // One robot on a charger beside the pairs of every older save.
+    public static partial class HomeChecks
+    {
+        static void Solos() => All(PairBytes,MixedYard,SoloQueue,SoloSpoiled,SoloFile,SoloWire,SoloPrice,SoloPad);
+
+        static readonly ushort SoloFace=K(0,0,2,HomeShape.South), PairFace=K(0,1,2,HomeShape.South);
+
+        // The bay of one robot is number 1, a pair has number 2 and half a pad.
+        static HomeLedger SoloYard(out HomeSite site,bool pair)
+        {
+            var ledger=Room(new Hill(),out var yard,1,1,1200,0);
+            site=yard;
+            void Bay(ushort id,float x,byte state)
+            {
+                var bay=new HomeFitting { Id=id, Kind=HomeKind.Charger, Mount=HomeMount.Ground, State=state };
+                bay.Set(new Vector3(x,0,-7),0);
+                yard.Fittings.Add(id,bay);
+                yard.Crews[id]=new RobotCrew(id,bay.Solo);
+            }
+            Bay(1,0,HomeFitting.OneBay);
+            site.Crews[1].Units[0].Charge=.93651f;
+            if(!pair) return ledger;
+            Bay(2,8,0);
+            var bed=new HomeFitting { Id=3, Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            bed.Set(new Vector3(20,0,0),0);
+            site.Fittings.Add(3,bed);
+            site.Pads[3]=new PadWork { Laid=7, Seams=1, Sided=true };
+            var crew=site.Crews[2];
+            crew.Pad=3;
+            (crew.Units[0].Charge,crew.Units[1].Charge)=(.71234f,.86133f);
+            var u=crew.Units[1];
+            u.Begin(RobotTask.Plate);
+            (u.Half,u.Order,u.Laden,u.Leg)=(1,2,true,2);
+            return ledger;
+        }
+        static HomeRefusal Send(HomeLedger ledger,HomeSite site,ushort key) => ledger.Commit(new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision,
+            Key=key, Found=site.Parts[key].Kind, FoundState=site.Parts[key].State },new BuilderYard(),out _);
+        static int SchemaOf(HomeRecord homes) => new JourneyRecord { Version=JourneyRecord.Schema, Homes=homes }.SchemaForOrders();
+        static HomeRecord Saved(HomeRecord record) => JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(record));
+
+        static void PairBytes()
+        {
+            // Build 0159 wrote these 51 bytes for a parked pair (work/firstcrew160, base.log).
+            var site=new HomeSite { Id=1 };
+            var crew=site.Crews[1]=new RobotCrew(1);
+            (crew.Units[0].Charge,crew.Units[1].Charge)=(.93651f,.86133f);
+            using var sha=SHA256.Create();
+            var bytes=RobotCode.Write(site);
+            string hash=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+            Check(bytes.Length==51 && hash=="b130ff34d63105560016a77eaf2163195d3056816024c5634dcdd11a575b7fc7","a pair has the same bytes as in build 0159");
+
+            var ledger=SoloYard(out site,true);
+            site.Fittings.Remove(1);
+            site.Crews.Remove(1);
+            using var old=new MemoryStream();
+            using var w=new BinaryWriter(old);
+            var pad=new byte[PadWork.Bytes];
+            site.Pads[3].Write(pad,3);
+            w.Write((byte)1); w.Write((byte)1); w.Write(pad); w.Write((byte)1);
+            w.Write((ushort)2); w.Write((ushort)3); w.Write(RobotCrew.None);
+            foreach(var u in site.Crews[2].Units) u.Write(w);
+            var record=Saved(HomeRecord.Capture(ledger,0));
+            Check(old.ToArray().SequenceEqual(Convert.FromBase64String(record.Sites[0].Works)) && SchemaOf(record)==14 && !record.Sites[0].Chargers[0].Single,
+                "a working pair with its pad is still schema 14, byte for byte");
+            record.Sites[0].Chargers=null;
+            Check(HomeRecord.Read(record.Sites[0],0,out var back) && back.Crews[2].Units[1].Laden && back.Pads[3].Laid==7 && SchemaOf(record)==14,
+                "and a yard of pairs without a battery record still loads");
+        }
+
+        static void MixedYard()
+        {
+            var ledger=SoloYard(out var site,true);
+            Quiet(Send(ledger,site,SoloFace)==HomeRefusal.None,"the solo takes a frame");
+            var one=site.Crews[1].Units[0];
+            one.Laden=true;
+            var record=Saved(HomeRecord.Capture(ledger,0));
+            Check(SchemaOf(record)==17,"a solo beside a pair needs schema 17");
+            var restored=new HomeLedger();
+            HomeRecord.Restore(record,restored,0,new BuilderYard());
+            Quiet(restored.Unread.Count==0,"the mixed yard is read");
+            var yard=restored.Sites.Single();
+            var solo=yard.Crews[1].Units;
+            var pair=yard.Crews[2].Units;
+            Check(solo.Length==1 && solo[0].Laden && solo[0].Frame.Key==SoloFace && solo[0].Charge==one.Charge &&
+                pair.Length==2 && pair[0].Charge==.71234f && pair[1].Charge==.86133f && pair[1].Laden && pair[1].Order==2 && pair[1].Leg==2 &&
+                yard.Crews[2].Pad==3 && yard.Pads[3].Laid==7 && yard.Pads[3].Seams==1 && yard.Stock==site.Stock && restored.Stock(0)==ledger.Stock(0) &&
+                yard.StandingKg==site.StandingKg,"charges, loads, plates and stock of a solo and a pair come back");
+            Check(JsonUtility.ToJson(HomeRecord.Capture(restored,0).Sites[0].Works)==JsonUtility.ToJson(record.Sites[0].Works) &&
+                HomeRecord.Capture(restored,0).Sites[0].Works==record.Sites[0].Works,"and the next save has the same robots");
+        }
+
+        static void SoloQueue()
+        {
+            var ledger=SoloYard(out var site,false);
+            int stock=ledger.Stock(0);
+            Quiet(Send(ledger,site,SoloFace)==HomeRefusal.None && Send(ledger,site,PairFace)==HomeRefusal.None,"one order and one that waits");
+            Check(site.Queued?.Key==PairFace && ledger.Stock(0)==stock-60 && SchemaOf(HomeRecord.Capture(ledger,0))==17,"a solo keeps one paid order waiting");
+            var restored=new HomeLedger();
+            HomeRecord.Restore(Saved(HomeRecord.Capture(ledger,0)),restored,0,new BuilderYard());
+            var yard=restored.Sites.Single();
+            Check(yard.Crews[1].Solo && yard.WorkingOn(SoloFace)==yard.Crews[1].Units[0] && yard.Queued?.Key==PairFace && restored.Stock(0)==stock-60,"and Continue has both");
+        }
+
+        static void SoloSpoiled()
+        {
+            var ledger=SoloYard(out _,true);
+            string json=JsonUtility.ToJson(HomeRecord.Capture(ledger,0));
+            void Spoil(string what,Func<HomeRecord.SiteRecord,HomeRecord.SiteRecord> with)
+            {
+                var record=JsonUtility.FromJson<HomeRecord>(json);
+                record.Sites[0]=with(record.Sites[0]);
+                Quiet(!HomeRecord.Read(record.Sites[0],0,out _),what+" is turned down");
+                Quiet(SchemaOf(record)==-1,what+" is never written as a flight");
+                var kept=new HomeLedger();
+                HomeRecord.Restore(record,kept,0,new BuilderYard());
+                Quiet(kept.Sites.Count==0 && JsonUtility.ToJson(HomeRecord.Capture(kept,0).Sites[0])==JsonUtility.ToJson(record.Sites[0]),what+" stays as it was");
+            }
+            void Batteries(string what,Func<HomeRecord.ChargerRecord[],HomeRecord.ChargerRecord[]> with) =>
+                Spoil(what,s=> { s.Chargers=with(s.Chargers); return s; });
+            void Battery(string what,int at,Func<HomeRecord.ChargerRecord,HomeRecord.ChargerRecord> with) =>
+                Batteries(what,b=> { b[at]=with(b[at]); return b; });
+            Batteries("no batteries",_=>null);
+            for(int at=0;at<2;at++)
+            {
+                int i=at;
+                string who=i==0?"solo":"pair";
+                Batteries($"the battery of the {who} twice",b=>new[]{b[i],b[i]});
+                Batteries($"the battery of the {who} alone",b=>new[]{b[i]});
+                Batteries($"the battery of the {who} once more",b=>new[]{b[0],b[1],b[i]});
+                Battery($"a {who} battery for nobody",i,b=> { b.Id=9; return b; });
+                Battery($"a {who} battery with a wrapped number",i,b=> { b.Id+=1<<16; return b; });
+                Battery($"another charge of the {who}",i,b=> { b.Left-=.1f; return b; });
+                Battery($"another second charge of the {who}",i,b=> { b.Right+=.1f; return b; });
+                Battery($"no number as a charge of the {who}",i,b=> { b.Left=float.NaN; return b; });
+                Battery($"the wrong count on the battery of the {who}",i,b=> { b.Single=!b.Single; return b; });
+                Spoil($"the wrong count on the bay of the {who}",s=>
+                {
+                    var f=Convert.FromBase64String(s.Fittings);
+                    f[i*HomeCode.FittingBytes+3]^=HomeFitting.OneBay;
+                    s.Fittings=Convert.ToBase64String(f);
+                    return s;
+                });
+                Spoil($"no bay for the {who}",s=>
+                {
+                    var f=Convert.FromBase64String(s.Fittings).ToList();
+                    f.RemoveRange(i*HomeCode.FittingBytes,HomeCode.FittingBytes);
+                    s.Fittings=Convert.ToBase64String(f.ToArray());
+                    return s;
+                });
+            }
+            Check(true,"a battery that is missing, doubled or of another charger spoils nothing but its own load");
+            int length=Convert.FromBase64String(JsonUtility.FromJson<HomeRecord>(json).Sites[0].Works).Length;
+            for(int n=0;n<=length+1;n++)
+            {
+                if(n==length) continue;
+                int size=n;
+                Spoil($"{n} of {length} bytes",s=> { var b=Convert.FromBase64String(s.Works); Array.Resize(ref b,size); s.Works=Convert.ToBase64String(b); return s; });
+            }
+            Check(true,$"all {length} short records and a long one are turned down whole");
+        }
+
+        static void SoloFile()
+        {
+            var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
+            try
+            {
+                var ledger=SoloYard(out _,true);
+                var data=new JourneyRecord { Version=JourneyRecord.Schema, Seed=7, Sounder=true, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
+                    Port=new Mooring { World=1, East=40, North=-90, Deck=6, Pose=Quaternion.identity }, Cargo=Array.Empty<Shipment>(), Strikes=Array.Empty<HullDamage.StrikeRecord>(),
+                    Pack=(ItemStack[])new Inventory().Store.Slots.Clone(), Homes=HomeRecord.Capture(ledger,0) };
+                Quiet(new JourneyStore(dir.FullName).Write(data),"the flight is written");
+                var loaded=new JourneyStore(dir.FullName).Latest;
+                Check(loaded is { Version:17 } && loaded.Homes.Sites[0].Works==data.Homes.Sites[0].Works,"a flight with a solo is written as schema 17 and opens again");
+                loaded.Homes.Sites[0].Chargers[1].Id=1;
+                string file=Path.Combine(dir.FullName,"Journey.sav");
+                var payload=Encoding.UTF8.GetBytes(JsonUtility.ToJson(loaded));
+                using(var sha=SHA256.Create()) File.WriteAllBytes(file,payload.Concat(sha.ComputeHash(payload)).ToArray());
+                var before=File.ReadAllBytes(file);
+                var store=new JourneyStore(dir.FullName);
+                Check(store.Latest==null && !store.Recovered && store.Problem=="Invalid queued work","a flight with a doubled battery is not opened, nor an older one in its place");
+                Check(!store.Write(loaded) && File.ReadAllBytes(file).SequenceEqual(before),"and nothing is written over it");
+            }
+            finally { dir.Delete(true); }
+        }
+
+        static void SoloWire()
+        {
+            var ledger=SoloYard(out var site,true);
+            var guest=new HomeLedger();
+            HomeRecord.Restore(Saved(HomeRecord.Capture(ledger,0)),guest,0,new BuilderYard());
+            var far=guest.Sites.Single();
+            bool Hear(RobotCrew crew)
+            {
+                using var r=new BinaryReader(new MemoryStream(CrewHomes.Robots(site,crew)));
+                r.ReadByte();
+                return CrewHomes.Hears(guest,r);
+            }
+            site.Crews[1].Units[0].Charge=.5f;
+            site.Crews[2].Units[1].Charge=.25f;
+            Check(Hear(site.Crews[1]) && Hear(site.Crews[2]) && Hear(site.Crews[1]) && far.Crews[1].Units.Length==1 && far.Crews[2].Units.Length==2 &&
+                Mathf.Abs(far.Crews[1].Units[0].Charge-.5f)<.003f && Mathf.Abs(far.Crews[2].Units[1].Charge-.25f)<.003f,"a guest hears of a solo and of a pair");
+            Check(!Hear(new RobotCrew(2,true)) && !Hear(new RobotCrew(1)) && far.Crews[1].Units.Length==1 && far.Crews[2].Units.Length==2,
+                "and turns down one robot for a pair and two for a solo");
+        }
+
+        static void SoloPrice()
+        {
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            int before=ledger.Stock(0)+site.Stock;
+            var no=Fit(ledger,hill,site,HomeKind.Charger,new Vector3(0,-.4f,-9),0,HomeMount.Ground);
+            Quiet(no==HomeRefusal.None,"a charger beside the deck, "+no);
+            var bay=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Charger);
+            Check(!bay.Solo && site.Crews[bay.Id].Units.Length==2 && before-ledger.Stock(0)-site.Stock==240,"an order is still two robots for 240 kg");
+            int stands=site.StandingKg;
+            bay.State=HomeFitting.OneBay;
+            site.Fittings[bay.Id]=bay;
+            site.Crews[bay.Id]=new RobotCrew(bay.Id,true);
+            Check(site.StandingKg==stands-120,"a charger with one robot weighs half");
+            before=ledger.Stock(0)+site.Stock;
+            no=ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=bay.Id, Found=HomeKind.Charger },hill,out _);
+            Check(no==HomeRefusal.None && ledger.Stock(0)+site.Stock-before==120 && site.Crews.Count==0,"and gives 120 kg back, "+no);
+        }
+
+        static void SoloPad()
+        {
+            var game=new GameObject("Pilot").AddComponent<Expedition>();
+            game.weather=new GameObject("Hull").AddComponent<Weather>();
+            using var home=new HomeField(game);
+            var saved=OceanWorld.FloorProbe;
+            try
+            {
+                OceanWorld.FloorProbe=(double east,double north,out float y)=>{ y=20; return true; };
+                home.TestSoloPad(Quiet,new BuilderYard());
+            }
+            finally
+            {
+                OceanWorld.FloorProbe=saved;
+                Object.DestroyImmediate(game.weather.gameObject);
+                Object.DestroyImmediate(game.gameObject);
+                home.ClearTestRoot();
+            }
+            Debug.Log("PASS one robot lays both halves of a pad");
+        }
+    }
+
+    internal sealed partial class HomeField
+    {
+        // Unattended, with a save and a Continue while a plate is on its rack.
+        internal void TestSoloPad(Action<bool,string> check,IHomeWorld world)
+        {
+            var bay=new HomeFitting { Id=1, Kind=HomeKind.Charger, Mount=HomeMount.Ground, State=HomeFitting.OneBay };
+            bay.Set(new Vector3(0,0,-9),0);
+            var site=new HomeSite { Id=1, Stock=1000, Name="Sample", Revision=1, Anchor=new HomeAnchor { World=OceanWorld.World, Level=20 } };
+            site.Fittings[1]=bay;
+            site.Fittings[2]=new HomeFitting { Id=2, Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            site.Crews[1]=new RobotCrew(1,true);
+            site.Pads[2]=new PadWork { Sided=true, Lift=80 };
+            Ledger.Adopt(site,world);
+            var v=new View { Site=site };
+            int lanes=0, tick=0;
+            bool resumed=false;
+            for(;tick<24000;tick++)
+            {
+                Builders(v,.05f,true);
+                var (crew,pad)=(site.Crews[1],site.Pads[2]);
+                var u=crew.Units[0];
+                if(u.Laden) lanes|=1<<u.Half;
+                if(pad.Full && crew.Idle) break;
+                if(resumed || !u.Laden || pad.Count<pad.Capacity/2) continue;
+                resumed=true;
+                int stock=site.Stock;
+                check(HomeRecord.Read(HomeRecord.Capture(Ledger,0).Sites.Single(),0,out var next) && next.Crews[1].Units[0].Laden && next.Stock==stock,"half a pad and the plate on the rack are saved");
+                Ledger.Clear();
+                Ledger.Adopt(next,world);
+                v=new View { Site=site=next };
+            }
+            var done=site.Pads[2];
+            var robot=site.Crews[1];
+            check(done.Full && robot.Idle && lanes==3 && resumed && site.Stock==1000-done.Capacity*30,
+                $"one robot lays the whole pad, {done.Count} plates, {site.Stock} kg, {robot.Units[0].Task}, held {robot.Units[0].Held}, charge {robot.Units[0].Charge}");
+            Debug.Log($"HOME solo pad {done.Count} plates in {tick*.05f:F0} s");
+        }
+    }
+}

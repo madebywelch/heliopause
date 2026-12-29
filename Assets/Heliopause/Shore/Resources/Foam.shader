@@ -5,6 +5,7 @@ Shader "Heliopause/Foam"
     // cracks along its cells and falls off cell by cell.
     Properties
     {
+        _Pigment("Foam dye",Vector)=(0,0,0,0)
         _Age("Dried",Range(0,1))=0
         _Wet("Fresh",Range(0,1))=1
         _Cold("Frozen in vacuum",Range(0,1))=0
@@ -21,6 +22,7 @@ Shader "Heliopause/Foam"
         #pragma target 4.5
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
+        float4 _Pigment;
         float _Age, _Wet, _Cold, _Metal, _Room, _Wobble, _Seed, _Yield;
         CBUFFER_END
         // Boots, shins and trunk of the pilot, as boxes with round edges. See FoamYard.Tread.
@@ -113,7 +115,7 @@ Shader "Heliopause/Foam"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
 
-            struct Attributes { float3 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; };
+            struct Attributes { float3 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 dye : TEXCOORD1; };
             struct Varyings
             {
                 float4 clip : SV_POSITION;
@@ -121,6 +123,7 @@ Shader "Heliopause/Foam"
                 float3 rest : TEXCOORD1;
                 float3 normal : TEXCOORD2;
                 float2 uv : TEXCOORD3;
+                half4 dye : TEXCOORD4;
             };
 
             Varyings Vert(Attributes v)
@@ -131,6 +134,8 @@ Shader "Heliopause/Foam"
                 o.rest=v.position;
                 o.normal=v.normal;
                 o.uv=v.uv;
+                // Streams can carry several colours. Clumps use one per renderer.
+                o.dye=any(v.dye.rgb) ? v.dye : _Pigment;
                 return o;
             }
 
@@ -194,6 +199,7 @@ Shader "Heliopause/Foam"
                     half3 crust=lerp(half3(.58,.37,.12),half3(.34,.19,.07),saturate(.6*smear+.5*crease));
                     crust=lerp(crust,half3(.46,.36,.22),.55*old*r1.z);
                     s.albedo=lerp(wet,crust,dry);
+                    s.albedo=lerp(s.albedo,s.albedo.r*i.dye.rgb,i.dye.a);
                     s.smoothness=lerp(lerp(.62,.93,_Wet)-.15*froth*fine,.12,dry);
                     s.occlusion=1-.45*crease*mid-.2*froth*fine;
                     through=lerp(.52,.06,dry)*(1-.6*_Cold);

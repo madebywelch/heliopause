@@ -197,6 +197,9 @@ namespace Heliopause
         // even after a ship is gone. Zero is the old Surveyor rig, and also what
         // a save written before ship numbers reads as.
         public int Id {get;private set;}
+        // Scanner radii in metres. Older hulls carry the Swift array.
+        internal float OreRange {get;private set;}=1500;
+        internal float WildlifeRange {get;private set;}=LifeDetector.Range;
         public string Name {get;private set;}
         public string Role {get;private set;}
         // As the instruments and the title write it, made once for the frame loop.
@@ -390,6 +393,7 @@ namespace Heliopause
 
         public static readonly ShipType Kestrel=new()
         {
+            OreRange=3500, WildlifeRange=212,
             Id=1, Name="Kestrel", Role="Survey cutter", Model="Kestrel",
             Size=new(11.9f,6.0f,27.0f), DryKg=14500, LoadKg=3000,
             Deck=Layout.Cutter, Air=new(new(160,29,14),ShipAir.CutterDoors,ShipAir.CutterPlan), legs=cutterLegs, Shoe=cutterShoe,
@@ -407,6 +411,7 @@ namespace Heliopause
 
         public static readonly ShipType Sounder=new()
         {
+            OreRange=4000, WildlifeRange=218,
             Id=2, Name="Sounder", Role="Freighter", Model="Sounder", Donor=Kestrel,
             // The wider freighter presents more area to the air. Its hold hangs
             // aft of the gear, so freight there also resists a turn.
@@ -434,6 +439,7 @@ namespace Heliopause
 
         public static readonly ShipType Dray=new()
         {
+            OreRange=4500, WildlifeRange=224,
             Id=3, Name="Dray", Role="Hauler", Model="Dray", Fitout="DrayInside", Plan="DrayPlan",
             Size=new(13.08f,7.48f,33.86f), DryKg=34000, LoadKg=24000, Drag=1.6f, CargoArm=.95f, CargoInertia=.6f,
             Balance=1.979f, Heart=2.762f, Inertia=new(84.4f,90.8f,10.6f),
@@ -477,6 +483,7 @@ namespace Heliopause
         // the two tanks.
         public static readonly ShipType Turnstone=new()
         {
+            OreRange=3000, WildlifeRange=206,
             Id=4, Name="Turnstone", Role="Driller", Model="Turnstone", Plan="TurnstonePlan",
             Size=new(11.68f,7.42f,22.39f), DryKg=25000, Drag=1.4f, CargoArm=-6.17f, CargoInertia=.4f,
             Balance=-1.721f, Heart=1.641f, Inertia=new(29.6f,34f,6.4f),

@@ -9,6 +9,8 @@ namespace Heliopause
     // the resulting tank and drawdown together. No guest writes a quantity.
     internal sealed class CrewWells : CrewReplica
     {
+        // Host records are distinct from every one-byte pilot order.
+        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready }
         sealed class Rig
         {
             internal string Pilot;
@@ -22,8 +24,49 @@ namespace Heliopause
         internal bool Taken {get;private set;}
         internal CrewWells(CrewSession crew,Expedition game):base(crew,game)
         {
-            if(crew.IsHost && game.Hull==ShipType.Turnstone) ships.Add(crew.LocalPeer,new Rig());
+            if(!crew.IsHost) { Interrupted(); return; }
+            game.Drill.Store.Availability+=ChangedBed;
+            if(game.Hull==ShipType.Turnstone) ships.Add(crew.LocalPeer,new Rig());
         }
+
+        // A replacement line starts from a fresh Reset, even if the last
+        // line broke partway through a replay.
+        internal void Interrupted()
+        {
+            game.Drill.Store.Survey=PoolStore.Replay.Waiting;
+        }
+
+        public override void Dispose()
+        {
+            if(crew.IsHost) game.Drill.Store.Availability-=ChangedBed;
+            else game.Drill.Store.Survey=PoolStore.Replay.Local;
+        }
+
+        void ChangedBed(Pool bed,int used) => Send(BedReport(bed,used));
+
+        // The expedition keeps its first seep even if the berth was surveyed
+        // elsewhere on reload. Usually both sides already know the address.
+        static byte[] Reset(in Pool first)
+        {
+            if(!first.Seep || first.Key==Drilling.Starter(LandingSite.Host).Key) return new[]{(byte)Report.Reset};
+            using var stream=new MemoryStream(9);
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)Report.Reset);
+            w.Write(first.East);
+            w.Write(first.North);
+            return stream.ToArray();
+        }
+
+        static byte[] BedReport(in Pool bed,int used)
+        {
+            using var stream=new MemoryStream(15);
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)Report.Bed);
+            w.Write((byte)bed.Kind); w.Write(bed.East); w.Write(bed.North); w.Write(bed.Seep);
+            w.Write(used);
+            return stream.ToArray();
+        }
+
         internal WellState See(int peer) => peer==crew.LocalPeer ? game.Drill.Own :
             ships.TryGetValue(peer,out var rig) ? rig.State : default;
 
@@ -38,11 +81,16 @@ namespace Heliopause
         internal override void Joined(int peer)
         {
             if(!crew.IsHost) return;
+            // A resumed guest may have missed a refill. Replay only dry sites,
+            // then let attached rigs supply their normal pressure readings.
+            Send(Reset(game.Drill.Finder.First),peer);
+            foreach(var row in game.Drill.Store.Capture())
+                if(row.Grams==row.Bed.Stock) Send(BedReport(row.Bed,row.Grams),peer);
             if(Pilot(peer) is { } pilot && pilot.Hull==ShipType.Turnstone && !ships.ContainsKey(peer))
             {
                 // As with home stores, returning guests are known by pilot
                 // name. A second pilot cannot spend the same load.
-                if(!captains.TryAdd(pilot.Name,peer)) Send(new byte[]{0},peer);
+                if(!captains.TryAdd(pilot.Name,peer)) Send(new[]{(byte)Report.Taken},peer);
                 else
                 {
                     game.Drill.Visitors.TryGetValue(pilot.Name,out var state);
@@ -51,6 +99,9 @@ namespace Heliopause
                 }
             }
             foreach(var pair in ships) Tell(pair.Key,peer);
+            // History can take several frames to deliver. An empty bed list
+            // is authoritative only after the last record has arrived.
+            Send(new[]{(byte)Report.Ready},peer);
         }
 
         internal override void Left(int peer)
@@ -104,13 +155,14 @@ namespace Heliopause
 
         void Tell(int peer,int to=-1)
         {
-            Send(Encode(peer,See(peer)),to);
+            Send(Encode(peer,game.Drill.Measured(See(peer))),to);
         }
 
         internal static byte[] Encode(int peer,in WellState ship)
         {
             using var stream=new MemoryStream(48);
             using var w=new BinaryWriter(stream);
+            w.Write((byte)Report.Rig);
             w.Write((ushort)peer);
             w.Write((byte)ship.Bed.Kind);
             w.Write(ship.Bed.East); w.Write(ship.Bed.North); w.Write(ship.Bed.Seep);
@@ -138,11 +190,32 @@ namespace Heliopause
             }
 
             if(source!=0) return Verdict.Malformed;
-            if(r.BaseStream.Length==1)
+            switch((Report)r.ReadByte())
             {
-                if(r.ReadByte()!=0) return Verdict.Malformed;
-                Taken=true;
-                return Verdict.Applied;
+                case Report.Taken when r.BaseStream.Length==1:
+                    Taken=true;
+                    return Verdict.Applied;
+                case Report.Reset when r.BaseStream.Length is 1 or 9:
+                    var first=r.BaseStream.Length==1 ? Drilling.Starter(LandingSite.Host) :
+                        new Pool { Kind=Pool.Oil, Seep=true, East=r.ReadInt32(), North=r.ReadInt32() };
+                    if(first.Kind!=0 && !first.Valid) return Verdict.Malformed;
+                    game.Drill.Finder.First=first;
+                    game.Drill.Store.Restore(null);
+                    game.Drill.Store.Survey=PoolStore.Replay.Receiving;
+                    return Verdict.Applied;
+                case Report.Ready when r.BaseStream.Length==1 && game.Drill.Store.Survey==PoolStore.Replay.Receiving:
+                    game.Drill.Store.Survey=PoolStore.Replay.Complete;
+                    return Verdict.Applied;
+                case Report.Bed when r.BaseStream.Length==15:
+                    var bed=new Pool { Kind=r.ReadByte(), East=r.ReadInt32(), North=r.ReadInt32() };
+                    byte seep=r.ReadByte();
+                    bed.Seep=seep==1;
+                    int used=r.ReadInt32();
+                    if(seep>1 || !bed.Valid || used<0 || used>bed.Stock) return Verdict.Malformed;
+                    game.Drill.Store.SetUsed(bed,used);
+                    return Verdict.Applied;
+                case Report.Rig: break;
+                default: return Verdict.Malformed;
             }
             int owner=r.ReadUInt16();
             var state=new WellState
@@ -154,6 +227,7 @@ namespace Heliopause
             };
             if(!state.Valid || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
             if(Pilot(owner)?.Hull!=ShipType.Turnstone) return Verdict.Ignored;
+            if(state.Attached) game.Drill.Store.SetUsed(state.Bed,state.Used);
             if(owner==crew.LocalPeer) { waiting=0; game.Drill.Own=state; }
             else
             {

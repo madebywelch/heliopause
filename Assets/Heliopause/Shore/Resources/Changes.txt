@@ -1,3 +1,12 @@
+0163
+- Press N at the helm for Wildlife or Ore, then Tab to scan
+- The Mac launcher loads every new build, a few megabytes each
+- Darker gullies and brighter ledges stand out on Vesper's ridges
+- Homes can keep a charger with one robot beside older pairs
+- Both hands rest higher on the dining table
+- Grass sinks into a growing heap instead of vanishing at once
+- Swift and Turnstone checks now exit 1 on failure
+
 0162
 - Hearthkeepers stop and sit up while Rime covers the sun
 - The hard dark circle under your ship over Vesper is gone

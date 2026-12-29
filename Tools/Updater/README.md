@@ -1,6 +1,6 @@
 # Heliopause updater
 
-[Install on Windows](../../docs/flight-guide.md#install-and-update) or build the launcher from this directory. The Rust client targets Windows x64 and Apple silicon. The [local Mac launcher](../Launcher/README.md) uses a different feed format.
+[Install on Windows](../../docs/flight-guide.md#install-and-update) or build the launcher from this directory. The Rust client targets Windows x64 and Apple silicon. The earlier [local Mac launcher](../Launcher/README.md) uses a different feed format.
 
 ## Build from an Apple silicon Mac
 
@@ -14,7 +14,15 @@ source "$HOME/heliopause-tools/env"
 
 The output contains `HeliopauseSetup.exe` and `Heliopause Launcher.app`. The Mac app gets a local signature unless `SIGN_AS` names a Developer ID identity. Building a client does not publish anything.
 
-The default client reads updates from `https://heliopause-dl.madebywelch.com`. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
+Windows and Mac read separate feeds, so a release for one cannot disturb the other. The Mac feed lies below the Windows one. Build the Mac app with its address and leave the installer from that run aside:
+
+```sh
+FEED_URL=https://heliopause-dl.madebywelch.com/mac ./build.sh ../../Build/Updater-Mac
+```
+
+A local signature is enough on the Mac that builds the app. An app that others download needs a Developer ID signature and Apple's notarization.
+
+The default client reads the Windows feed at `https://heliopause-dl.madebywelch.com`. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
 
 ## Test changes
 

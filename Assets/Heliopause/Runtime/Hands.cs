@@ -20,7 +20,7 @@ namespace Heliopause
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal, Distance,
         Dig, Pour, Even, Wider, Narrower,
-        Grab
+        Grab, FoamColour, ScanMode
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -189,12 +189,14 @@ namespace Heliopause
             new(Act.Distance,Ctx.Trike,Btn.Square,"Outside camera nearer, farther",0,g=>g.Behind),
             new(Act.Inspect,Ctx.Trike,Btn.R1,"Look closely"),
             // The list
+            new(Act.FoamColour,Ctx.Foot|Ctx.Space,Btn.List,"Change foam colour",0,g=>g.Foam?.Ready==true),
             new(Act.LimitUp,Ctx.Flight,Btn.List,"Speed limit up"),
             new(Act.LimitDown,Ctx.Flight,Btn.List,"Speed limit down"),
             new(Act.Level,Ctx.Flight,Btn.List,"Level the ship",0,g=>g.Flying),
             new(Act.Ramp,Ctx.Flight,Btn.List,"Stern ramp",0,g=>g.CargoRamp!=null && !g.Crew.Visiting),
             new(Act.Time,Ctx.Flight,Btn.List,"Time 30×",0,g=>g.InOrbit),
-            new(Act.Pulse,Ctx.Flight,Btn.List,"Life scan"),
+            new(Act.Pulse,Ctx.Flight,Btn.List,"Scan pulse"),
+            new(Act.ScanMode,Ctx.Flight,Btn.List,"Scanner mode"),
             new(Act.Survey,Ctx.Flight|Ctx.Seat|Ctx.Trike|Ctx.Build|Ctx.Kit|Ctx.Earth,Btn.List,"Hull scan"),
             new(Act.Service,Ctx.Earth,Btn.List,"Charger and air, winch"),
             new(Act.View,Ctx.Earth,Btn.List,"Outside camera"),
@@ -231,12 +233,12 @@ namespace Heliopause
             (Act.Run,new[]{Key.LeftShift,Key.RightShift}), (Act.Jump,new[]{Key.Space}), (Act.Crouch,new[]{Key.LeftCtrl,Key.RightCtrl}),
             (Act.Stir,new[]{Key.W,Key.S,Key.A,Key.D}), (Act.Use,new[]{Key.E}), (Act.Mount,new[]{Key.F}), (Act.Steps,new[]{Key.B}),
             (Act.View,new[]{Key.V}), (Act.Survey,new[]{Key.O}), (Act.Pack,new[]{Key.Tab}), (Act.Service,new[]{Key.R}),
-            (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.Parts,new[]{Key.Q}),
+            (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.FoamColour,new[]{Key.T}), (Act.Parts,new[]{Key.Q}),
             (Act.Colour,new[]{Key.R}), (Act.Copy,new[]{Key.C}), (Act.Free,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.RollLeft,new[]{Key.Q}), (Act.RollRight,new[]{Key.E}), (Act.Rise,new[]{Key.Space}), (Act.Sink,new[]{Key.C,Key.LeftCtrl}),
             (Act.Boost,new[]{Key.LeftShift}), (Act.Brake,new[]{Key.X}), (Act.Hover,new[]{Key.H}), (Act.Cruise,new[]{Key.Z}),
             (Act.Leave,new[]{Key.F}), (Act.Gear,new[]{Key.L}), (Act.Engine,new[]{Key.I}), (Act.Warp,new[]{Key.J}),
-            (Act.Level,new[]{Key.R}), (Act.Time,new[]{Key.T}), (Act.Pulse,new[]{Key.Tab}), (Act.Drive,new[]{Key.W}),
+            (Act.Level,new[]{Key.R}), (Act.Time,new[]{Key.T}), (Act.Pulse,new[]{Key.Tab}), (Act.ScanMode,new[]{Key.N}), (Act.Drive,new[]{Key.W}),
             (Act.Reverse,new[]{Key.S}), (Act.TrikeBrake,new[]{Key.Space}), (Act.Dismount,new[]{Key.F}), (Act.Power,new[]{Key.I}),
             (Act.Lamp,new[]{Key.L}), (Act.Page,new[]{Key.Tab}), (Act.Goal,new[]{Key.N}), (Act.Distance,new[]{Key.C}),
             (Act.Even,new[]{Key.R}), (Act.Wider,new[]{Key.RightBracket}), (Act.Narrower,new[]{Key.LeftBracket}), (Act.Grab,new[]{Key.F}),
@@ -275,6 +277,7 @@ namespace Heliopause
         {
             // The keyboard and mouse also serve tools that poll outside the pilot's update.
             if(Context==Ctx.Entry && act is not (Act.Menu or Act.Enter or Act.Window or Act.Picture)) return false;
+            if(act==Act.ScanMode && Context!=Ctx.Flight) return false;
             if(fired[(int)act]) return true;
             if(act==Act.Window) return Shift && Board.escapeKey.wasPressedThisFrame;
             if(MouseButton(act)?.wasPressedThisFrame==true) return true;
@@ -285,7 +288,7 @@ namespace Heliopause
 
         public bool Held(Act act)
         {
-            if(Context==Ctx.Entry) return false;
+            if(Context==Ctx.Entry || act==Act.ScanMode && Context!=Ctx.Flight) return false;
             if(kept[(int)act]) return true;
             if(MouseButton(act)?.isPressed==true) return true;
             if(Board is Keyboard k && byAct[(int)act] is Key[] keys)

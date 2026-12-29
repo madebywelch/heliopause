@@ -92,8 +92,8 @@ namespace Heliopause
                 typeof(CrewSession).GetProperty("Pilots").SetValue(crew,new[]{home,pilot});
                 return new CrewWells(crew,game);
             }
-            var host=Machine(true);
-            var guest=Machine(false);
+            using var host=Machine(true);
+            using var guest=Machine(false);
             static Verdict Hear(CrewWells side,int from,params byte[] payload)
             {
                 using var r=new BinaryReader(new MemoryStream(payload));
@@ -108,7 +108,9 @@ namespace Heliopause
             for(int i=0;i<100;i++) host.Tick(1,false);
             var loaded=host.See(1);
             var bytes=CrewWells.Encode(1,loaded);
-            Require(loaded.Grams>0 && Hear(guest,1,bytes)==Verdict.Malformed &&
+            // Both machines share the fixture. Empty the guest view before replay.
+            game.Drill.Store.Restore(null);
+            Require(loaded.Grams>0 && Hear(guest,1,bytes)==Verdict.Malformed && game.Drill.Store.Used(loaded.Bed)==0 &&
                 Hear(guest,0,bytes)==Verdict.Applied && guest.See(1).Grams==loaded.Grams &&
                 loaded.Grams==game.Drill.Store.Used(loaded.Bed),$"only the host can deliver the load {loaded.Grams} g");
             host.Left(1);

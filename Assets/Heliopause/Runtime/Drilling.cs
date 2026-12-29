@@ -44,10 +44,12 @@ namespace Heliopause
             return well;
         }
 
+        internal static Pool Starter(in LandingSite landing) => landing.World==0 ?
+            new Pool { Kind=Pool.Oil, East=(int)Math.Round(landing.East), North=(int)Math.Round(landing.North), Seep=true } : default;
+
         internal void Open(in LandingSite landing,WellRecord saved=default)
         {
-            Finder.First=saved.First.Kind!=0 ? saved.First : landing.World==0 ?
-                new Pool { Kind=Pool.Oil, East=(int)Math.Round(landing.East), North=(int)Math.Round(landing.North), Seep=true } : default;
+            Finder.First=saved.First.Kind!=0 ? saved.First : Starter(landing);
             Store.Restore(saved.Beds);
             Visitors.Clear();
             if(saved.Guests!=null) foreach(var row in saved.Guests) Visitors.Add(row.Pilot,Measured(row.Ship));

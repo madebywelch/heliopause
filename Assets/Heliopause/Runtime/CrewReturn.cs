@@ -78,6 +78,7 @@ namespace Heliopause
             pilots.Clear();
             if(!Returning)
             {
+                Get<CrewWells>()?.Interrupted();
                 lostAt=now;
                 tries=0;
                 refusedAt=0;

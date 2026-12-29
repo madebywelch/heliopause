@@ -169,7 +169,9 @@ namespace Heliopause
         public static void SetPreviewSeed(int world, uint? seed)
         {
             uint selected = seed ?? DefaultSeed(world);
-            if (selected != Seed(world)) Profiles[world] = new Crust(world, selected);
+            if (selected == Seed(world)) return;
+            ReliefMap.Drain(world);
+            Profiles[world] = new Crust(world, selected);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

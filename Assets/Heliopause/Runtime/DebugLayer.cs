@@ -563,10 +563,11 @@ namespace Heliopause
         }
 
         // A herd is a thousand lines. IMGUI would draw every one by itself.
-        void Plot(float w,float h)
+        void Plot(float w,float h,Material pen=null)
         {
             if(lines.Count==0) return;
-            Ink();
+            if(!pen) Ink();
+            else if(!pen.SetPass(0)) return;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0,w,h,0);
             GL.Begin(GL.QUADS);

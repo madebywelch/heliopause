@@ -675,7 +675,7 @@ namespace Heliopause
             foreach(var f in Fittings.Values)
             {
                 if(f.Kind==HomeKind.Pad && !Pads.ContainsKey(f.Id)) Pads[f.Id]=PadWork.Survey(this,f,world,out var pad)==HomeRefusal.None?pad:new PadWork { Shape=f.State, Lift=80 };
-                if(f.Kind==HomeKind.Charger && !Crews.ContainsKey(f.Id)) Crews[f.Id]=new RobotCrew(f.Id);
+                if(f.Kind==HomeKind.Charger && !Crews.ContainsKey(f.Id)) Crews[f.Id]=new RobotCrew(f.Id,f.Solo);
             }
             Prune(Pads,HomeKind.Pad);
             Prune(Crews,HomeKind.Charger);
@@ -940,7 +940,7 @@ namespace Heliopause
         // Hands on both handles of one that cannot get up by itself.
         HomeRefusal Lift(HomeSite site,in HomeEdit edit,IHomeWorld world)
         {
-            if(!site.Crews.TryGetValue(edit.Fitting,out var crew) || edit.Key>1) return HomeRefusal.Changed;
+            if(!site.Crews.TryGetValue(edit.Fitting,out var crew) || edit.Key>=crew.Units.Length) return HomeRefusal.Changed;
             var u=crew.Units[edit.Key];
             if(u.Stands || u.Rising) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,new Vector3(crew.At[edit.Key].x,site.Fittings[edit.Fitting].Position.y,crew.At[edit.Key].y))) return HomeRefusal.Reach;

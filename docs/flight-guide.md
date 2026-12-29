@@ -56,7 +56,7 @@ Reserve a tank on the freight board. Vesper supplies oil and Ochre supplies lith
 
 ### Drill a well in Turnstone
 
-In solo play on a planet, press **F4** and choose **Turnstone**. Press **M** and select **Find liquids and ore** to see the survey. Coloured rock and loose stones lead to solid ore.
+In solo play on a planet, press **F4** and choose **Turnstone**. Press **M** and select **Find liquids and ore** to see the survey. To find a pool from the air, [scan for ore and liquids](#scan-for-ore-and-liquids).
 
 **At the helm.** From the side hatch, go through the workshop door and up the steps. Aim at the pilot’s chair and press **E** to sit. Hold **Option** on Mac or **Alt** on Windows and click **WELL** on the centre screen.
 
@@ -293,11 +293,24 @@ The spoken **Terrain** and **Pull up** calls share the prediction on the navigat
 - **In orbit** the left picture shows your orbit to scale, looking straight down on it. The lit half of the planet faces the star, the small gold dot. The arrowhead is your ship, a dim stretch of the line lies in the planet’s shadow, and a gold cross marks where you would hit the ground. **L** and **H** mark the lowest and highest point of a long orbit. The numbers beside it give height, speed, lowest and highest point, the time for one round and **TRACK**, the way you move over the ground. The right picture is the ground below with your nose up. Compare **HDG** (where the nose points) with **TRACK**.
 - Below the pictures Navigation lists up to three places on this world with an arrow, bearing and distance: your freight stop first, then the pin you track, then the nearest of the others. Next to it you see whether it is day or night below, how long that lasts and where the air begins. The bottom line says how to come down. Above 500 km the star’s bearing, distance to its surface and incident solar flux replace the ground readings.
 - Hold **Option** or **Alt** and click **WORLD** at the top of Navigation. Compare the air pressure, oxygen partial pressure and gravity at the ship with the sea-level reference for the ground below. The oxygen percentage describes the planet’s atmosphere even when the ship is in vacuum. The survey also reports terrain or ocean depth, wind, storm intensity and sunlight. Click **NAV** or **WX** to return.
-- Press **Tab** at the helm for one life sweep. Hold **Option** or **Alt** and double-click Navigation to enlarge it. Use **Back** or **Esc** to return. On Ochre, **WX** tracks moving storm eyes and funnels. Strong winds can overturn the ship and acid rain damages exposed surfaces.
-- Click **LIFE** for a continuous sweep every 2.4 seconds out to 200 m. Terrain and tree trunks can block a return. Click a contact or **NEXT**. The white ring marks the last fix and the arrow shows travel direction. Bearing is relative to the bow and facing is relative to true north. Use **FULL** for all 200 m or **AUTO** to follow the selected contact.
-- Within 64 m, **LIFE** identifies species. For land animals, read life stage, herd role, diet and activity. **FAVORS** names a preferred food. **EATING** reports an actual meal. Watch gold Riftstalker contacts stalk, chase or pounce on grazers. A marine contact reports depth.
-- The scanner draws 280 W while operating. Returning to the previous page keeps it running. Click **SCAN ON** to turn it off. An empty sweep only tells you what the detector can see.
+- Hold **Option** or **Alt** and double-click Navigation to enlarge it. Use **Back** or **Esc** to return. On Ochre, **WX** tracks moving storm eyes and funnels. Strong winds can overturn the ship and acid rain damages exposed surfaces.
+- Click **SCAN** on Navigation. In **Wildlife** mode, **AUTO ON** means the detector sweeps every 2.4 seconds. If you see **AUTO OFF**, click it to start. Swift reaches 200 m. Terrain and tree trunks can block a return. Click a contact or **NEXT**. The white ring marks the last fix and the arrow shows travel direction. Bearing is relative to the bow and facing is relative to true north. Use **FULL** for the whole range or **AUTO** to follow the selected contact.
+- Within 64 m, the wildlife detector identifies species. For land animals, read life stage, herd role, diet and activity. **FAVORS** names a preferred food. **EATING** reports an actual meal. Watch gold Riftstalker contacts stalk, chase or pounce on grazers. A marine contact reports depth.
+- The wildlife detector draws 280 W while operating. Returning to the previous page keeps it running. Click **AUTO ON** to stop the sweeps. An empty sweep only tells you what the detector can see.
 - **Habitat** shows power, temperature in Fahrenheit, pressure and door status. Hold **Option** or **Alt** and click **CABIN**, **GALLEY**, **READING**, **CHART**, **DECK** or **UTILITY** to switch that lighting circuit. **LANDING** controls the forward beams and ground floods. **PORCH** controls the hatch and step lights. **EXT** also toggles Porch. Use **HEATER** and **VENTILATION** for the cabin climate. **INST** switches the instruments.
+
+### Scan for ore and liquids
+
+1. **Choose a mode.** Each flight starts in **Wildlife**. At the helm, press **N** to switch to **Ore** on the left screen. It finds mineral deposits, light oil on Vesper and lithium brine on Ochre. Press **N** again to return to Wildlife.
+2. **Press Tab to send one pulse.** Check **Scanner mode** and **Scan pulse** under **Keys** if you changed the bindings.
+3. **Choose a deposit.** Each silhouette glows for ten seconds, then a marker remains. On the left screen, rings mark liquids and squares mark solid ore. Hold **Option** or **Alt** and click a dot to select it. With several deposits, **NEXT** cycles through them.
+4. **Fly toward the marker.** Follow **STEER** until it reads **AHEAD** and watch **GROUND RANGE** fall. For liquids, check the depth. If you see **TOO DEEP**, try another pool.
+
+**Controller.** At the helm, press **Down** on the D-pad to open **More**. Choose **Scanner mode** with **Cross** (Xbox **A**) to switch to Ore. Open **More** again and choose **Scan pulse**. Press **Square** (Xbox **X**) to open the pointer. The D-pad now moves between buttons. Press **Cross** on **WILDLIFE** or **ORE** to switch modes, or on **PULSE** to scan for ore.
+
+To scan with the mouse, hold **Option** or **Alt** and click **SCAN** on Navigation. Click **WILDLIFE** to switch to **ORE**, then click **PULSE**.
+
+If the scanner reads **OUT OF RANGE**, descend and send another pulse. Ore range is **1.5 km** on Swift, **3 km** on Turnstone, **3.5 km** on Kestrel, **4 km** on Sounder and **4.5 km** on Dray. For solid ore, land and [dig](#dig-the-ground). For liquid, [use WELL on Turnstone](#drill-a-well-in-turnstone) to check depth and line up the drill.
 
 ### Fly the Swift
 
@@ -370,7 +383,7 @@ Press **Tab** to open the pack. Drag items between the storage slots and the num
 
 ### Finding life on Lumen
 
-Fly low along the edge of the snow and use **LIFE** at the helm. The sweep reaches 200 m. Get within 64 m to identify a contact. On foot, equip the life detector with **3** and hold right click to inspect a plant or animal.
+Fly low along the edge of the snow and open **SCAN** at the helm in **Wildlife** mode. The sweep reaches at least 200 m. Get within 64 m to identify a contact. On foot, equip the life detector with **3** and hold right click to inspect a plant or animal.
 
 - **Lowmanes** graze in family herds on cold, gently sloping ground. Look for Raintripe on rock and Stovecushion berries. During a storm the adults can close ranks around the calves. Watch them spread out again when the weather clears.
 - **Hearthkeepers** work around vent openings on milder ground. Aim the detector at a worker or at the hearth itself. Look for clumps of Wickwood with several stems growing from one root.
@@ -550,7 +563,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | G | | Open or close the stern ramp |
 | R | Connect or disconnect a vehicle's service line in the hold | Level pitch and bank |
 | J | | Align and warp, cancel guidance or exit warp in place |
-| T | | Toggle 30× orbital time |
+| T | With sealing foam in hand, cycle through cream, coral, blue and green. Hold left click to spray. All colours seal equally well. | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
 | F4 | Test ships in solo play, change local weather, add building stock or try three ways to walk | Test ships in solo play, change local weather or add building stock |
@@ -558,7 +571,8 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Y | Show what is new in this build | Show what is new in this build |
 | Hold left or right button | With the earth mover: take earth, give earth. The wheel sets the width | |
 | R | With the earth mover: level, or dig again | |
-| Tab | Inventory | Life scan |
+| N | | Switch between Wildlife and Ore |
+| Tab | Inventory | Send a scan pulse |
 | M | Open or close the star map | Open or close the star map and freight board |
 | K | Mark the spot you stand on | Mark the ground below the ship |
 | Hold O | Inspect damage | Inspect damage |
@@ -590,9 +604,11 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 | **Create** | Take a picture | Take a picture | Take a picture | Take a picture |
 | **Options** | Pause | Pause | Pause | Pause |
 
+With sealing foam in hand, press **down** and choose **Change foam colour**. Hold **R2** to spray.
+
 With the earth mover, **R2** takes and **L2** gives, **left** and **right** set the width, and pressing the right stick switches between digging and levelling. The outside camera, the hull scan and the charger move to the list under **down**. Everything else is as on foot.
 
-- **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, life scan, hull scan, boarding steps, suit refill, marking a spot, crew, test menu, sound names and what is new. You keep flying while it is open.
+- **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, Scanner mode, Scan pulse, hull scan, boarding steps, suit refill, marking a spot, crew, test menu, sound names and what is new. You keep flying while it is open.
 - **The screens.** **Square** at the helm brings a pointer that the right stick moves. It slows down over a key and settles on it. The directions jump from key to key. **Cross**, **Square** or **R1** presses, so you can hold **R1** and turn the speed dial. Push against the edge to turn your head. **Circle** puts the pointer away.
 - **Outside in orbit.** Hold **L2** to haul in along the line and **R2** to hold on to the hull. The left stick fires the air jets by degree, or climbs while you hold on. **Cross** pushes off or goes up, **Square** goes down, **Circle** brakes with air, **L1** and **R1** roll and **Triangle** levels with the ship. Right looks closely. Hull scan, inventory, map and list stay where they are on foot. While the air rushes out, **Circle** braces you.
 - **The wheel of parts.** Hold **L1** with the builder in hand, push the right stick towards a part and let go of **L1**. **R1** turns the page. A short **L1** goes back to the part before.

@@ -674,7 +674,12 @@ namespace Heliopause
             SyncFreight();
             int next=Visiting?Me.Aboard:-1;
             bool change=next!=riding;
-            if(change) display.Board(next<0?null:Find(next));
+            if(change)
+            {
+                // Two pilots can share a hull model without sharing a survey.
+                game.ClearScan();
+                display.Board(next<0?null:Find(next));
+            }
             if(change && riding>=0) game.ReturnToShip(Me.Frame);
             if(next>=0) game.Ride(Find(next).Frame,change);
             if(change)

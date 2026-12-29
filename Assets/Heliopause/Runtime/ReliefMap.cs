@@ -32,6 +32,9 @@ namespace Heliopause
         internal const int Current = 1;
         internal static int Revision { get; private set; }
 #if UNITY_EDITOR
+        // Editor reload and preview changes can bypass Weather.SelectTerrain.
+        internal static event Action<int> BeforeChange;
+        internal static void Drain(int world) => BeforeChange?.Invoke(world);
         internal static int NewFlight { get; set; } = Current;
 #else
         internal static int NewFlight => Current;
@@ -134,6 +137,7 @@ namespace Heliopause
         {
             if (!nodes.IsCreated) return;
 #if UNITY_EDITOR
+            Drain(0);
             UnityEditor.EditorApplication.quitting -= Release;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= Release;
 #endif

@@ -238,7 +238,7 @@ namespace Heliopause
             var held=new List<GroundChange>(GroundLedger.Current?.live ?? new());
             try
             {
-                var robot=yard.Robots(1,null)[0];
+                var robot=yard.Robots(1,RobotCrew.Many,null)[0];
                 yard.Solid[1][1].enabled=false;
                 var box=(BoxCollider)robot.Own;
                 var hull=robot.Root.Find("Hull");

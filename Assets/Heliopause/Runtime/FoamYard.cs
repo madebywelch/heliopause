@@ -9,6 +9,9 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    // Stored in journeys and in two bits of each crew drop.
+    internal enum FoamTint : byte { Cream, Coral, Blue, Green }
+
     // Sealing foam: the can in the hand, the stream, and every lump of it that
     // sits on a hull, on a home or on the ground, until it has dried and gone.
     internal sealed partial class FoamYard : IDisposable
@@ -19,10 +22,11 @@ namespace Heliopause
             internal Vector3 At, Normal;
             internal float Seconds;
             internal bool Cold, Outer;
+            internal FoamTint Tint;
         }
-        struct Bead { internal Vector3 p, v; internal float age, wide; internal bool gap; internal int number; }
-        struct Blob { internal Vector3 p, v; internal float r, age, seed; internal bool falls; }
-        struct Flake { internal Vector3 p, v, axis; internal float turn, spin, size, age, floor; }
+        struct Bead { internal FoamTint tint; internal Vector3 p, v; internal float age, wide; internal bool gap; internal int number; }
+        struct Blob { internal FoamTint tint; internal Vector3 p, v; internal float r, age, seed; internal bool falls; }
+        struct Flake { internal FoamTint tint; internal Vector3 p, v, axis; internal float turn, spin, size, age, floor; }
 
         const float Rate=75, Gulp=.06f, Reach=9;
         const int Clumps=90;
@@ -51,6 +55,17 @@ namespace Heliopause
         internal CrewFoam Wire;
         // Zero at rest, one with the valve open. The hand shakes with it.
         internal float Force { get; private set; }
+
+        FoamTint selected;
+        static readonly int Pigment=Shader.PropertyToID("_Pigment");
+        internal static void Colour(MaterialPropertyBlock look,FoamTint tint) => look.SetVector(Pigment,Dye(tint));
+        static Vector4 Dye(FoamTint tint) => tint switch
+        {
+            FoamTint.Coral=>new Vector4(1,.09f,.045f,1),
+            FoamTint.Blue=>new Vector4(.04f,.35f,1,1),
+            FoamTint.Green=>new Vector4(.08f,.86f,.24f,1),
+            _=>Vector4.zero
+        };
 
         static Material material;
         internal static Material Material
@@ -171,7 +186,13 @@ namespace Heliopause
             Drawn.Tick(Ready || beads.Count+blobs.Count>0);
             if(clumps.Count>0 || Ready) Drawn.Sync();
             Drawn.Homes(Ready || beads.Count+blobs.Count>0);
-            bool on=Ready && !game.Pack.Open && !game.Paused && k?.Held(Act.Click)==true && game.Tools.Spout && Filler.Held<=0;
+            bool free=Ready && !game.Pack.Open && !game.Paused && Filler.Held<=0;
+            if(free && k?.Context is Ctx.Foot or Ctx.Space && k.Down(Act.FoamColour))
+            {
+                selected=selected==FoamTint.Green ? FoamTint.Cream : selected+1;
+                game.CrewNotice($"Sealing foam   {selected}",2);
+            }
+            bool on=free && k?.Held(Act.Click)==true && game.Tools.Spout;
             bool empty=on && (slot<0 || game.Pack.Store.Slots[slot].Charge>=Items.Can);
             if(empty && !told)
             {
@@ -222,7 +243,7 @@ namespace Heliopause
             var from=game.Tools.Spout.position;
             var v=game.eyes.transform.forward*.35f;
             sent+=2;
-            for(int i=0;i<3;i++) beads.Add(new Bead { p=from-v*(.012f*i), v=v*(1-.1f*i), number=sent++, wide=.7f-.15f*i });
+            for(int i=0;i<3;i++) beads.Add(new Bead { tint=selected, p=from-v*(.012f*i), v=v*(1-.1f*i), number=sent++, wide=.7f-.15f*i });
             sent+=2;
         }
 
@@ -252,7 +273,7 @@ namespace Heliopause
                 bool gap=PerlinNoise(at*19,7.7f)<.17f+.3f*Clamp01(1-left*9);
                 var side=eye.right*(PerlinNoise(at*6.1f,2)-.5f)+eye.up*(PerlinNoise(at*7.7f,4)-.5f)+.35f*Ball();
                 var v=(way+side*.045f)*(speed*press);
-                beads.Add(new Bead { p=from+v*ahead, v=v, gap=gap, number=sent++, wide=(gap?.35f:1)*(.75f+.6f*(float)random.NextDouble()) });
+                beads.Add(new Bead { tint=selected, p=from+v*ahead, v=v, gap=gap, number=sent++, wide=(gap?.35f:1)*(.75f+.6f*(float)random.NextDouble()) });
             }
         }
         Vector3 Ball() => new((float)random.NextDouble()-.5f,(float)random.NextDouble()-.5f,(float)random.NextDouble()-.5f);
@@ -285,7 +306,7 @@ namespace Heliopause
                 if(Cast(b.p,step.normalized,step.magnitude+.004f,out var hit))
                 {
                     beads.RemoveAt(i--);
-                    Splash(hit,step.normalized,b.gap?.4f/Rate:1/Rate);
+                    Splash(hit,step.normalized,b.gap?.4f/Rate:1/Rate,b.tint);
                     continue;
                 }
                 b.p+=step;
@@ -301,11 +322,11 @@ namespace Heliopause
         }
 
         // Several gulps make one lump, so that a second of spray is some fifteen.
-        void Splash(in RaycastHit hit,Vector3 way,float seconds)
+        void Splash(in RaycastHit hit,Vector3 way,float seconds,FoamTint tint)
         {
             carry+=seconds;
             if(carry<Gulp) return;
-            Land(hit.collider,Skin(hit.point,way),way,game.Outside?(hit.normal-way).normalized:hit.normal,carry);
+            Land(hit.collider,Skin(hit.point,way),way,game.Outside?(hit.normal-way).normalized:hit.normal,carry,tint);
             carry=0;
         }
 
@@ -313,17 +334,17 @@ namespace Heliopause
         Vector3 Skin(Vector3 at,Vector3 way) => game.Outside && game.damage.LocalHull && game.damage.skin.Surface(at-way*1.2f,way,out var seen) &&
             (seen-at).sqrMagnitude<1.2f*1.2f ? seen : at;
 
-        void Land(Collider what,Vector3 at,Vector3 way,Vector3 normal,float seconds,bool quiet=false)
+        void Land(Collider what,Vector3 at,Vector3 way,Vector3 normal,float seconds,FoamTint tint,bool quiet=false)
         {
             int ship=Owner(what,at);
             bool inside=!game.Outside;
             var damage=game.damage;
             if(ship!=Deck || damage==null)
             {
-                Leave(ship,new Drop { At=at, Normal=normal, Seconds=seconds, Outer=true, Cold=Vacuum },what,quiet);
+                Leave(ship,new Drop { Tint=tint, At=at, Normal=normal, Seconds=seconds, Outer=true, Cold=Vacuum },what,quiet);
                 return;
             }
-            var drop=new Drop { At=at, Normal=normal, Seconds=seconds, Outer=!inside, Cold=!inside && Vacuum };
+            var drop=new Drop { Tint=tint, At=at, Normal=normal, Seconds=seconds, Outer=!inside, Cold=!inside && Vacuum };
             var mouth=damage.Draw(at,way,inside,out int cell);
             if(mouth!=null)
             {
@@ -337,7 +358,7 @@ namespace Heliopause
                 if(inside && mouth.Fill[cell]>.3f*mouth.Need && random.Next(3)==0)
                 {
                     float far=.02f+.09f*mouth.Choke*(float)random.NextDouble();
-                    Leave(ship,new Drop { At=mouth.Hole.Point+mouth.Cells[cell]*.7f-mouth.Hole.Normal*far+.03f*Ball(),
+                    Leave(ship,new Drop { Tint=tint, At=mouth.Hole.Point+mouth.Cells[cell]*.7f-mouth.Hole.Normal*far+.03f*Ball(),
                         Normal=-mouth.Hole.Normal, Seconds=seconds*.8f, Outer=true, Cold=Vacuum });
                 }
             }
@@ -372,7 +393,7 @@ namespace Heliopause
             float near=FoamClump.Span;
             foreach(var c in clumps)
             {
-                if(c.Ship!=ship || c.Outer!=d.Outer || c.Age>60 || c.Blobs.Count>=FoamClump.Most || c.Loose || (c.Riding ? c.Carrier.Body!=hold.Body : mover)) continue;
+                if(c.Ship!=ship || c.Outer!=d.Outer || c.Tint!=d.Tint || c.Age>60 || c.Blobs.Count>=FoamClump.Most || c.Loose || (c.Riding ? c.Carrier.Body!=hold.Body : mover)) continue;
                 // Round a corner another one begins.
                 if(Vector3.Dot((ship==FoamClump.Planet?c.Turn:c.Lean)*c.Up,d.Normal)<.55f) continue;
                 float far=(c.At-d.At).magnitude;
@@ -382,7 +403,7 @@ namespace Heliopause
             }
             if(into==null)
             {
-                into=new FoamClump { Ship=ship, At=d.At, Cold=d.Cold, Outer=d.Outer, Up=d.Normal };
+                into=new FoamClump { Ship=ship, Tint=d.Tint, At=d.At, Cold=d.Cold, Outer=d.Outer, Up=d.Normal };
                 if(ship==FoamClump.Planet)
                 {
                     var berth=Berth;
@@ -500,7 +521,7 @@ namespace Heliopause
             for(int i=clumps.Count-1;i>=0;i--)
             {
                 var old=clumps[i];
-                if(old.Ship==c.Ship && old.Outer==c.Outer && (c.Ship==FoamClump.Planet
+                if(old.Ship==c.Ship && old.Outer==c.Outer && old.Tint==c.Tint && (c.Ship==FoamClump.Planet
                     ? old.Spot.World==c.Spot.World && Place.Distance(old.Spot,c.Spot)<.05 : (old.At-c.At).sqrMagnitude<.0225f)) Remove(i);
             }
             Keep(c);
@@ -580,12 +601,12 @@ namespace Heliopause
             if(stream.activeSelf!=any) stream.SetActive(any);
             if(!any) return;
             const int sides=8;
-            points.Clear(); normals.Clear(); faces.Clear();
+            points.Clear(); normals.Clear(); dyes.Clear(); faces.Clear();
             bool joined=false;
             // It hangs on the nozzle for as long as the valve is open.
             var last=beads[^1];
             bool open=Force>0 && last.age<.04f && last.number==sent-1 && game.Tools.Spout;
-            if(open) beads.Add(new Bead { p=game.Tools.Spout.position, v=last.v, wide=1, number=sent });
+            if(open) beads.Add(new Bead { tint=last.tint, p=game.Tools.Spout.position, v=last.v, wide=1, number=sent });
             for(int i=0;i<beads.Count;i++)
             {
                 var b=beads[i];
@@ -596,6 +617,7 @@ namespace Heliopause
                 var y=Vector3.Cross(way,x);
                 // It leaves the nozzle thin and thickens on the way.
                 float w=Lerp(.0075f,.0165f,Clamp01(b.age*7))*b.wide*(joined && next?1:.35f);
+                var dye=Dye(b.tint);
                 int first=points.Count;
                 for(int k=0;k<sides;k++)
                 {
@@ -603,6 +625,7 @@ namespace Heliopause
                     var d=x*Cos(a)+y*Sin(a);
                     points.Add(b.p+d*(w*bump));
                     normals.Add(d);
+                    dyes.Add(dye);
                 }
                 if(joined) for(int k=0;k<sides;k++)
                 {
@@ -616,9 +639,11 @@ namespace Heliopause
             jet.Clear();
             jet.SetVertices(points);
             jet.SetNormals(normals);
+            jet.SetUVs(1,dyes);
             jet.SetTriangles(faces,0);
         }
         readonly List<Vector3> points=new(), normals=new();
+        readonly List<Vector4> dyes=new();
         readonly List<int> faces=new();
 
         // Without weight the stream breaks up and balls together.
@@ -627,7 +652,7 @@ namespace Heliopause
             if(blobs.Count>0)
             {
                 var last=blobs[^1];
-                if(last.age<.5f && last.r<.047f && (last.p-b.p).sqrMagnitude<.16f*.16f)
+                if(last.tint==b.tint && last.age<.5f && last.r<.047f && (last.p-b.p).sqrMagnitude<.16f*.16f)
                 {
                     float was=last.r*last.r*last.r, more=.0125f*.0125f*.0125f*b.wide;
                     last.v=Vector3.Lerp(last.v,b.v,more/(was+more));
@@ -638,7 +663,7 @@ namespace Heliopause
                 }
             }
             if(blobs.Count>60) blobs.RemoveAt(0);
-            blobs.Add(new Blob { p=b.p, v=b.v, r=.0125f, seed=(float)random.NextDouble()*9 });
+            blobs.Add(new Blob { tint=b.tint, p=b.p, v=b.v, r=.0125f, seed=(float)random.NextDouble()*9 });
         }
 
         void Drift(float dt)
@@ -655,7 +680,7 @@ namespace Heliopause
                 if(step>0 && Cast(b.p,b.v/(step/dt),step+swollen*.6f,out var hit))
                 {
                     blobs.RemoveAt(i);
-                    Land(hit.collider,Skin(hit.point,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900,b.falls);
+                    Land(hit.collider,Skin(hit.point,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900,b.tint,b.falls);
                     continue;
                 }
                 b.p+=b.v*dt;
@@ -668,6 +693,7 @@ namespace Heliopause
                 look.SetFloat("_Cold",Vacuum?Clamp01(b.age/6):0);
                 look.SetFloat("_Age",0);
                 look.SetFloat("_Metal",0);
+                Colour(look,b.tint);
                 Paint(ball,Matrix4x4.TRS(b.p,Quaternion.AngleAxis(b.age*40,new Vector3(Sin(b.seed),1,Cos(b.seed))),Vector3.one*(swollen/.04f)));
             }
         }
@@ -690,15 +716,15 @@ namespace Heliopause
 
         void Shed(FoamClump c,float speed)
         {
-            if(c.Crumb(random,out var at)) Chips(at,1,speed);
+            if(c.Crumb(random,out var at)) Chips(at,1,c.Tint,speed);
         }
-        void Chips(Vector3 at,int count,float speed=.9f)
+        void Chips(Vector3 at,int count,FoamTint tint=default,float speed=.9f)
         {
             if(flakes.Count>90) return;
             float floor=12;
             var g=Pull(at);
             if(g!=Vector3.zero && Cast(at,g.normalized,12,out var hit)) floor=hit.distance;
-            for(int i=0;i<count;i++) flakes.Add(new Flake { p=at, v=Ball()*speed+(speed>1?Vector3.zero:g.normalized*.05f), axis=Ball().normalized, spin=400*((float)random.NextDouble()-.5f),
+            for(int i=0;i<count;i++) flakes.Add(new Flake { tint=tint, p=at, v=Ball()*speed+(speed>1?Vector3.zero:g.normalized*.05f), axis=Ball().normalized, spin=400*((float)random.NextDouble()-.5f),
                 size=.55f+.9f*(float)random.NextDouble(), floor=floor });
         }
 
@@ -730,6 +756,7 @@ namespace Heliopause
                 }
                 flakes[i]=f;
                 look.SetFloat("_Seed",f.size*5);
+                Colour(look,f.tint);
                 Paint(chip,Matrix4x4.TRS(f.p,Quaternion.AngleAxis(f.turn,f.axis),Vector3.one*(f.size*Clamp01((5-f.age)*.8f))));
             }
         }
@@ -783,9 +810,17 @@ namespace Heliopause
             using var w=new BinaryWriter(bytes);
             w.Write(Format);
             var kept=clumps.FindAll(c=>(c.Ship is FoamClump.Mine or FoamClump.Planet) && (c.Foamy || c.Seal.Any));
-            w.Write((byte)Min(255,kept.Count));
-            for(int i=0;i<Min(255,kept.Count);i++) kept[i].Write(w);
+            int count=Min(255,kept.Count);
+            w.Write((byte)count);
+            bool coloured=false;
+            for(int i=0;i<count;i++)
+            {
+                kept[i].Write(w);
+                coloured|=kept[i].Tint!=FoamTint.Cream;
+            }
             w.Write(Filler.Reserve);
+            // Older readers stop at the reserve. Keep plain saves byte-identical.
+            if(coloured) for(int i=0;i<count;i++) w.Write((byte)kept[i].Tint);
             w.Flush();
             return Convert.ToBase64String(bytes.ToArray());
         }
@@ -811,6 +846,12 @@ namespace Heliopause
                     clumps.Add(c);
                 }
                 if(format>1 && r.ReadSingle() is >=0 and <=FoamFiller.Full and float left) Filler.Reserve=left;
+                if(format==2 && r.BaseStream.Length-r.BaseStream.Position==clumps.Count)
+                    foreach(var c in clumps)
+                    {
+                        var tint=(FoamTint)r.ReadByte();
+                        if(tint<=FoamTint.Green) c.Tint=tint;
+                    }
             }
             catch(Exception e) when(e is FormatException or IOException)
             {

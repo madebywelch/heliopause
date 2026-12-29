@@ -57,7 +57,7 @@ namespace Heliopause
                 bool gap=!Aim(.125f,out _);
                 bool grip=Aim(FreightCase.Handle.y,out var hit) && drawn.Of(hit.collider,out var hold) && hold.Body==root &&
                     hit.distance is >.180f and <.184f && Vector3.Dot(hit.normal,root.forward)<0;
-                if(grip) land.Invoke(game.Foam,new object[]{hit.collider,hit.point,root.forward,hit.normal,.075f,true});
+                if(grip) game.Foam.CoatForTest(hit,root.forward);
                 yield return Play(.2f);
                 bool stuck=game.Foam.All.Any(c=>!c.Loose && c.Holds.Any(h=>h.Body==root));
                 Say($"crate {order.Kind} gap {gap} grip {grip} at {hit.distance:F4} stuck {stuck}");
@@ -86,7 +86,7 @@ namespace Heliopause
                 var hit=(RaycastHit)args[3];
                 bool ok=met && drawn.Of(hit.collider,out var hold) && hold.Body==expected && Vector3.Dot(hit.normal,way)<0;
                 Say($"fuel {expected.name} got {hit.collider} at {hit.distance:F4} match {ok}");
-                if(ok && stick) land.Invoke(game.Foam,new object[]{hit.collider,hit.point,way,hit.normal,.075f,true});
+                if(ok && stick) game.Foam.CoatForTest(hit,way);
                 return ok;
             }
             var mounted=mount.Find("Fuel cell Cell");
@@ -139,7 +139,7 @@ namespace Heliopause
                     if(sign!=0 && met && drawn.Of(hit.collider,out var hold) && hold.Body==arm &&
                         hit.distance is >.015f and <.034f && Vector3.Dot(way,hit.normal)<0)
                     {
-                        if(legs++==0) land.Invoke(game.Foam,new object[]{hit.collider,hit.point,way,hit.normal,.075f,true});
+                        if(legs++==0) game.Foam.CoatForTest(hit,way);
                         continue;
                     }
                     Say($"miss {end}{side} {arm.name} leg {sign} got {hit.collider} at {hit.distance:F4}");

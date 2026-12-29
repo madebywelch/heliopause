@@ -2,17 +2,20 @@
 using System;
 using System.Collections;
 using System.Linq;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
+    sealed partial class FoamYard
+    {
+        internal void CoatForTest(RaycastHit hit,Vector3 way) =>
+            Land(hit.collider,hit.point,way,hit.normal,.075f,FoamTint.Cream,true);
+    }
+
     // Foam on everything that opens, wet and dry, three times each.
     static partial class FoamTrial
     {
-        static readonly MethodInfo land=typeof(FoamYard).GetMethod("Land",Any), find=typeof(FoamYard).GetMethod("Find",Any);
-
         static int Coat(Vector3 from,Vector3 center,Vector3 a,Vector3 b,int across=11,int up=5)
         {
             int n=0;
@@ -22,7 +25,7 @@ namespace Heliopause
                 var to=center+a*(2f*i/(across-1)-1)+b*(up>1?2f*j/(up-1)-1:0);
                 var way=(to-from).normalized;
                 if(!Physics.Raycast(from,way,out var hit,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider is CharacterController) continue;
-                land.Invoke(game.Foam,new object[]{ hit.collider,hit.point,way,hit.normal,.075f,true });
+                game.Foam.CoatForTest(hit,way);
                 n++;
             }
             return n;

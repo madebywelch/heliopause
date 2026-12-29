@@ -2140,7 +2140,7 @@ namespace Heliopause
             for(int i=0;i<30;i++) e.Fauna.Tick(1f/60,false);
         }
 
-        // The detector reaches 200 m. The herd of the first landing can stand
+        // The detector reaches at least 200 m. The herd of the first landing can stand
         // farther off, so go to the next one that has some of a herd closer by.
         static uint LandBesideHerd(Expedition e)
         {
@@ -2524,7 +2524,7 @@ namespace Heliopause
                     var offset=e.Rotation*fish.Position;
                     float azimuth=Mathf.Atan2(offset.x,offset.z)*Mathf.Rad2Deg-e.Attitude.x;
                     bool close=offset.magnitude<=LifeDetector.IdentificationRange;
-                    if(offset.magnitude>LifeDetector.Range || Vector3.Distance(hit.Position,fish.Position)>.02f ||
+                    if(offset.magnitude>e.ObservedHull.WildlifeRange || Vector3.Distance(hit.Position,fish.Position)>.02f ||
                         Mathf.Abs(hit.Range-new Vector2(offset.x,offset.z).magnitude)>.02f ||
                         Mathf.Abs(Mathf.DeltaAngle(azimuth,hit.Bearing))>.1f || !hit.HasPrevious ||
                         Mathf.Abs(hit.Depth-fish.Depth)>.02f || Mathf.Abs(hit.Speed-fish.Speed)>.01f ||
@@ -2565,7 +2565,7 @@ namespace Heliopause
                         throw new InvalidOperationException($"Invalid {animal.Name} reading {hit.Activity}, heading {hit.Heading:F1}/{heading:F1}, " +
                             $"course {hit.Course:F1}/{course:F1}, speed {animal.Speed:F2}, food {animal.FeedingOn}");
                 }
-                if(delta.magnitude>LifeDetector.Range || Vector3.Distance(hit.Position,animal.Position)>.02f ||
+                if(delta.magnitude>e.ObservedHull.WildlifeRange || Vector3.Distance(hit.Position,animal.Position)>.02f ||
                     Mathf.Abs(hit.Range-range)>.02f || Mathf.Abs(Mathf.DeltaAngle(bearing,hit.Bearing))>.1f ||
                     Mathf.Abs(hit.Speed-animal.Speed)>.01f || hit.Age>LifeDetector.SweepSeconds+.01f ||
                     !hit.HasPrevious || (identify?hit.Name!=animal.Name:hit.Name!=null || hit.Activity!=null || hit.Animal.HasValue))
@@ -2575,7 +2575,7 @@ namespace Heliopause
             for(int i=0;i<field.Count;i++)
             {
                 company|=field[i].Position.magnitude<LifeDetector.IdentificationRange-6;
-                reached|=field[i].Position.magnitude<LifeDetector.Range-10;
+                reached|=field[i].Position.magnitude<e.ObservedHull.WildlifeRange-10;
             }
             Check((named>0 || !company) && (seen.Count>0 || !reached) && seen.Count<=field.Count+e.Marine.Count,
                 $"life detector tracks {seen.Count} visible animals out of {field.Count+e.Marine.Count}, {named} close enough to identify");
@@ -3253,7 +3253,7 @@ namespace Heliopause
                     e.Marine.Tick(.1f,false);
                     animals.Tick(.1f,false);
                     Check(e.Marine.Count==0 && !radar.Operating && radar.Count==0 && radar.LoadKW==0,
-                        $"world {world} scanner drops returns above its 200 m range");
+                        $"world {world} scanner drops returns above its {e.ObservedHull.WildlifeRange} m range");
                 }
                 for(int world=2;world<OceanWorld.PlanetCount;world++)
                 {
@@ -3267,7 +3267,7 @@ namespace Heliopause
                     {
                         var a=animals[i];
                         if(a.Position.magnitude<LifeDetector.IdentificationRange-6) close++;
-                        if(a.Position.magnitude<LifeDetector.Range-10) reached++;
+                        if(a.Position.magnitude<e.ObservedHull.WildlifeRange-10) reached++;
                         if(!OceanWorld.TryFloor(a.East,a.North,out float floor) ||
                             Mathf.Abs(floor-site.Deck-a.Position.y)>.02f)
                             throw new InvalidOperationException($"Invalid {a.Name} on {OceanWorld.Name(world)} at {a.Position}");

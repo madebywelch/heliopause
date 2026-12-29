@@ -50,6 +50,10 @@ namespace Heliopause
                     placeTags.Add(caption);
                 }
             }
+            bool pilot=game.Seat==Expedition.Station.Helm;
+            if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
+                (pilot || game.Outside && Inventory.OnFoot(game)))
+                ScanMarks(w,h,scale,pilot);
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (game.Seat==Expedition.Station.Riding?game.Mounted?.Inside==false:game.Outside && Inventory.OnFoot(game)))
                 DrawAround(w,h,scale,index);

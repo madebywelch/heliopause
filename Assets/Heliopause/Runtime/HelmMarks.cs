@@ -41,7 +41,11 @@ namespace Heliopause
             Tab(0,WorldTab);
             Tab(0,LifeTab);
             if(game.Route.DestinationSet && !WorldSurvey && !WeatherChart && !LifeMap) Tab(0,DropTab);
-            if(LifeMap && Detector?.Count>1) Tab(0,NextTrack);
+            if(LifeMap)
+            {
+                Tab(0,ModeTab);
+                if(OreMode?Minerals.Count>1:Detector?.Count>1) Tab(0,NextTrack);
+            }
         }
     }
 }

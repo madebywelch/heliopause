@@ -19,7 +19,8 @@ namespace Heliopause
         // Builds that know less must see a newer flight instead of a broken one.
         // 14: the terrain on which the ship, homes and ore surveys stand.
         // 15: overlapping frame orders. 16: those orders beside a completed pad.
-        internal const int Schema=14, LatestSchema=16, Sized=5;
+        // 17: a charger with one robot.
+        internal const int Schema=14, LatestSchema=17, Sized=5;
         public int Terrain;
         public int Version;
         public uint Seed;
@@ -299,13 +300,16 @@ namespace Heliopause
                 byte[] bytes;
                 try { bytes=Convert.FromBase64String(s.Works??""); }
                 catch(FormatException) { return -1; }
-                if(bytes.Length==0) continue;
+                bool solo=HomeRecord.Solo(s);
+                if(!solo && (bytes.Length==0 || bytes[0]==1)) continue;
+                if(solo && (!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out _))) return -1;
+                if(solo) schema=17;
                 if(bytes[0]==1) continue;
                 if(bytes[0] is not (2 or 3) || !Homes.Present || Homes.Stock is <0 or >1000000 ||
                     !HomeRecord.Read(s,0,out var site) || s.Chargers?.Length!=1) return -1;
                 var battery=s.Chargers[0];
                 if(!site.Crews.TryGetValue((ushort)battery.Id,out var pair) || battery.Id!=pair.Id ||
-                    battery.Left!=pair.Units[0].Charge || battery.Right!=pair.Units[1].Charge) return -1;
+                    battery.Left!=pair.Units[0].Charge || battery.Right!=(pair.Mate(0)?.Charge??0)) return -1;
                 schema=Math.Max(schema,bytes[0]==3?16:15);
             }
             return schema;
@@ -708,13 +712,14 @@ namespace Heliopause
         {
             public int Id;
             public float Left, Right;
+            public bool Single; // One robot, whose charge is Left.
             internal static ChargerRecord[] Capture(HomeSite site)
             {
                 if(site.Crews.Count==0) return null;
                 var pairs=new ChargerRecord[site.Crews.Count];
                 int i=0;
                 foreach(var crew in site.Crews.Values)
-                    pairs[i++]=new ChargerRecord { Id=crew.Id, Left=crew.Units[0].Charge, Right=crew.Units[1].Charge };
+                    pairs[i++]=new ChargerRecord { Id=crew.Id, Left=crew.Units[0].Charge, Right=crew.Mate(0)?.Charge??0, Single=crew.Solo };
                 return pairs;
             }
 
@@ -726,8 +731,13 @@ namespace Heliopause
                     if(charge is >=0 and <=1 && Mathf.RoundToInt(charge*250)==Mathf.RoundToInt(u.Charge*250)) u.Charge=charge;
                 }
                 RestoreOne(crew.Units[0],Left);
-                RestoreOne(crew.Units[1],Right);
+                if(crew.Mate(0) is RobotUnit mate) RestoreOne(mate,Right);
             }
+
+            // After Restore. A battery that is not the one in Works has not been taken over.
+            internal readonly bool Matches(HomeSite site) => Id is >0 and <=ushort.MaxValue &&
+                site.Crews.TryGetValue((ushort)Id,out var crew) && Single==crew.Solo &&
+                Left==crew.Units[0].Charge && Right==(crew.Mate(0)?.Charge??0);
         }
 
         [Serializable]
@@ -785,6 +795,29 @@ namespace Heliopause
             }
         }
 
+        // By the fittings and by the batteries, so that a record which has lost one of them is noticed.
+        internal static bool Solo(in SiteRecord saved)
+        {
+            if(saved.Chargers!=null) foreach(var battery in saved.Chargers) if(battery.Single) return true;
+            var bytes=new byte[(saved.Fittings?.Length??0)/4*3];
+            if(!Convert.TryFromBase64String(saved.Fittings??"",bytes,out int size)) return false;
+            for(int i=0;i+HomeCode.FittingBytes<=size;i+=HomeCode.FittingBytes)
+                if(HomeCode.Read(bytes.AsSpan(i),out var f) && f.Solo) return true;
+            return false;
+        }
+
+        // A yard with a solo is exact: one battery for each charger, pairs included, and none
+        // twice. Yards of pairs alone go on without the ones that do not fit.
+        static bool Batteries(in SiteRecord saved,HomeSite site)
+        {
+            int chargers=0;
+            foreach(var f in site.Fittings.Values) if(f.Kind==HomeKind.Charger) chargers++;
+            if(site.Crews.Count!=chargers || saved.Chargers?.Length!=chargers) return false;
+            var ids=new HashSet<int>();
+            foreach(var battery in saved.Chargers) if(!ids.Add(battery.Id) || !battery.Matches(site)) return false;
+            return true;
+        }
+
         internal static bool Read(in SiteRecord saved,int owner,out HomeSite site)
         {
             var anchor=saved.Anchor;
@@ -804,6 +837,7 @@ namespace Heliopause
                 Convert.FromBase64String(saved.Power??"");
                 if(!RobotCode.Read(site,Convert.FromBase64String(saved.Works??""))) return false;
                 if(saved.Chargers?.Length==site.Crews.Count) foreach(var pair in saved.Chargers) pair.Restore(site);
+                if(Solo(saved) && !Batteries(saved,site)) return false;
             }
             catch(FormatException) { return false; }
             if(saved.Lockers!=null)

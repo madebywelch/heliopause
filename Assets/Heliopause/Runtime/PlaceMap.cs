@@ -157,15 +157,19 @@ namespace Heliopause
         public int AddPlace(int world,double latitude,double longitude,string name,PlaceKind kind) =>
             AddPlace(world,new Landmark { Latitude=latitude,Longitude=longitude,Name=name,Kind=kind });
 
-        // Another name for a place that still has the old one. A name that somebody gave it stays.
-        internal void NamePlace(int world,double latitude,double longitude,string old,string name)
+        // A pilot may have renamed the outcrop or replaced it with a flag.
+        internal bool NameOre(double latitude,double longitude,string name)
         {
-            int index=Occupied(world,new Landmark { Latitude=latitude,Longitude=longitude });
-            if(index<0 || pins[world][index].Name!=old) return;
-            var place=pins[world][index];
-            place.Name=Landmark.Clean(name);
-            pins[world][index]=place;
-            Changed();
+            int index=Occupied(0,new Landmark { Latitude=latitude,Longitude=longitude });
+            if(index<0 || pins[0][index].Kind!=PlaceKind.Ore) return false;
+            var place=pins[0][index];
+            if(place.Name==Expedition.Unknown)
+            {
+                place.Name=name;
+                pins[0][index]=place;
+                Changed();
+            }
+            return true;
         }
 
         internal int AddPlace(int world,Landmark place)
@@ -950,6 +954,8 @@ namespace Heliopause
                 return null;
             }
 
+            string scan=pad?$"{Hands.Sign(Btn.Down)}  Scanner mode  /  Scan pulse":
+                $"{KeyMap.Now(KeyMap.Place.Helm,"N")} for Ore  /  {KeyMap.Now(KeyMap.Place.Helm,"Tab")} to scan";
             bool marked=rows.Exists(r=>r.World==OceanWorld.World && r.Index>=0 && r.Place.Kind==PlaceKind.Ore && r.Place.Name==Expedition.Unknown);
             if(wells)
             {
@@ -972,23 +978,16 @@ namespace Heliopause
                 var (cue,step)=Avionics.WellCue(game,frame,bed,above);
                 Line(cue);
                 if(step!=null) Line(step);
-                Line(marked?"Solid ore   /   Track Unknown ore.":"Solid ore   /   Follow stones uphill.",true);
+                Line(scan,true);
             }
             else
             {
-                Line("Find a deposit",true);
-                if(game.ObservedHull.OreEye)
-                {
-                    Line("Swift's right screen marks surface ore");
-                    Line("automatically. Climb for a wider view.");
-                }
-                else
-                {
-                    Line("Look for streaks of colour in bare rock.");
-                    Line("Follow loose stones uphill to the vein.");
-                }
-                Line(marked?"Select Unknown ore above to track it.":"Fly toward a coloured spot and land.");
-                Line(marked?"Follow the marker on foot or by ship.":"Walk to the stained rock.");
+                Line("At the helm   /   Ore and liquids",true);
+                Line(scan);
+                Line("Outlines fade to markers after 10 s.");
+                Line("On the left, choose a dot or NEXT.");
+                Line("Follow STEER until it reads AHEAD.");
+                Line(marked?"Track Unknown ore above to find it.":"Land near the marker to dig for ore.");
             }
 
             if(Equip(Inventory.Tool.Detector) is string detector)

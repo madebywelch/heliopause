@@ -502,6 +502,17 @@ namespace Heliopause
         {
             Require(!game.EngineOn,"the engines are off");
             yield return Shot("5-helm-parked");
+            l2=r2=.1f;
+            Send();
+            yield return Frames(3);
+            for(int i=0;i<4;i++)
+            {
+                Require(game.Hands.Held(Act.Rise) && game.Hands.Held(Act.Sink) &&
+                    !game.Hands.Down(Act.Rise) && !game.Hands.Down(Act.Sink),"steady triggers do not press again");
+                yield return null;
+            }
+            Rest();
+            yield return Frames(2);
             yield return Tap(Btn.Left);
             Require(game.EngineOn,"left starts the engines");
             yield return Until(() => game.EngineSpool>=1,20,"the turbines spin up");
@@ -702,6 +713,13 @@ namespace Heliopause
             Require(game.damage.Surveying,"the hull scan stays on from the list");
             yield return Tap(Btn.Circle);
             Require(!game.damage.Surveying,"until Circle");
+            // Change over and back before trying the wildlife pulse.
+            for(int i=0;i<2;i++)
+            {
+                yield return Choose(Act.ScanMode);
+                yield return Tap(Btn.Cross);
+                Require(game.Hands.Line<0 && reached.Contains(Act.ScanMode),"scanner mode from the flight list");
+            }
             yield return Choose(Act.Pulse);
             yield return Tap(Btn.Cross);
             Require(game.avionics.LifeMap,"life scan");
@@ -978,6 +996,11 @@ namespace Heliopause
             Require(game.Pack.Scanner.Aiming,"L2 aims the scanner");
             Set(Btn.L2,false);
             yield return Hold(Inventory.Tool.None,Btn.L1);
+            yield return Hold(Inventory.Tool.Foam,Btn.L1);
+            yield return Choose(Act.FoamColour);
+            yield return Tap(Btn.Cross);
+            Require(game.Hands.Line<0 && reached.Contains(Act.FoamColour),"foam colour from the tool list");
+            yield return Hold(Inventory.Tool.None,Btn.R1);
             // Loose ends on foot that the walk did not need.
             yield return Tap(Btn.R2);
         }

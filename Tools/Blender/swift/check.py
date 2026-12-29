@@ -277,6 +277,7 @@ def main():
     for name, run in (("moves", lambda: moves(D)), ("legs", lambda: legs(D)), ("yokes", lambda: yokes(a.res)), ("walk", lambda: walk(plan)), ("seals", lambda: seals(load(a.res, "Swift"), plan)), ("aft", lambda: aft(a.res)), ("bell", lambda: bell(a.res)), ("jamb", lambda: jamb(a.res)), ("flicker", lambda: flicker(load(a.res, "Swift")))):
         if not a.what or name in a.what: run()
     print("ALL GOOD" if not FAILED else f"{len(FAILED)} FAILED", flush=True)
+    if FAILED: raise SystemExit(1)
 
 
 if __name__ == "__main__":

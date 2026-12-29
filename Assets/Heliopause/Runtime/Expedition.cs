@@ -297,9 +297,18 @@ namespace Heliopause
         Quaternion cabinLook;
         float cabinFov;
 
+        // The same hull and ground can belong to a different flight.
+        internal void ClearScan()
+        {
+            if(weather) weather.Minerals.Clear();
+            Fauna?.Detector.Reset();
+            if(avionics) avionics.ResetScan();
+        }
+
         public void OpenTitle()
         {
             if(AtTitle) return;
+            ClearScan();
             cabinEye=eyes.transform.localPosition;
             cabinLook=eyes.transform.localRotation;
             cabinFov=eyes.fieldOfView;
@@ -564,7 +573,9 @@ namespace Heliopause
                 if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }
-            if(!Paused && !Lost && Seat==Station.Helm && k.Down(Act.Pulse))
+            if(!Paused && !Lost && Seat==Station.Helm && k.Down(Act.ScanMode))
+                avionics.SwitchScan();
+            else if(!Paused && !Lost && Seat==Station.Helm && k.Down(Act.Pulse))
                 avionics.Pulse();
             else if(Pack.Handle(this,k))
             {

@@ -120,10 +120,30 @@ namespace Heliopause
             return -1;
         }
 
+        static void PulseEdges()
+        {
+            double r=OceanWorld.RadiusOf(0);
+            float range=ShipType.Swift.OreRange;
+            foreach(var (name,latitude,longitude) in LandingSite.Showings(null))
+            {
+                PulseVeins.Search(0,latitude*r,longitude*r,range,near);
+                var ore=Enum.Parse<Matter>(name);
+                var body=near.Find(b=>b.ore==ore);
+                if(body.ore!=ore) throw new InvalidOperationException($"No {name} at its Vesper marker");
+                PulseVeins.Search(0,body.x-range,body.z,range,near);
+                if(!near.Contains(body)) throw new InvalidOperationException($"{name} missing at {range} m");
+                PulseVeins.Search(0,body.x-range-.01,body.z,range,near);
+                if(near.Contains(body)) throw new InvalidOperationException($"{name} still visible beyond {range} m");
+            }
+        }
+
         // Ground that the scanner names must have the body right under it, and a
         // body without a mark must not come near the surface.
         public static void Truth()
         {
+            // Strata includes bodies that overlap the rim. The ship reports
+            // only centres in range, even when the next pulse reuses the list.
+            if(OceanWorld.Seed(0)==OceanWorld.DefaultSeed(0)) PulseEdges();
             for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 surveyed=world;

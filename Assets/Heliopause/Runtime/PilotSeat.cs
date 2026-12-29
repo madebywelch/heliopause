@@ -128,8 +128,6 @@ namespace Heliopause
 
         sealed class Arm
         {
-            // Half the thickness of the cuff ring.
-            const float Rest=.052f;
             // Open the bare hand around Swift's 47 mm rubber grip. First joint of
             // each finger, index through little finger, then the opposing thumb.
             static readonly Quaternion[] SwiftKnuckles={
@@ -162,6 +160,9 @@ namespace Heliopause
                 bool padded=lounge && Table==null && outfit!=Outfit.None;
                 bool swift=control && Fleet.Active==ShipType.Swift;
                 bool suited=swift && outfit!=Outfit.None;
+                // The curled fingertips reach below the cuff ring. In body-table
+                // the Field glove extends 71 mm below the wrist pivot.
+                float tableRest=outfit==Outfit.None?.064f:.072f;
                 Vector3 cuff;
                 if(control)
                 {
@@ -194,9 +195,7 @@ namespace Heliopause
                     }
                     cuff=grip.TransformPoint(ToolGrip.Cuff);
                 }
-                // The heel of the hand and the tips of the fingers touch the top, and the
-                // sleeve lies over its edge.
-                else if(lounge && Table is {} top) cuff=body.TransformPoint(side*.185f,top.x+Rest,Mathf.Max(.36f,top.y+.13f));
+                else if(lounge && Table is {} top) cuff=body.TransformPoint(side*.185f,top.x+tableRest,Mathf.Max(.36f,top.y+.13f));
                 else if(padded)
                 {
                     // Measured at the fingertips against each suit's knee pads in body-lap.
@@ -216,7 +215,7 @@ namespace Heliopause
                     joint=new Vector3(side*.332f,height+Mathf.Max(0,height-local.y),local.z-.245f);
                 }
                 else if(padded) joint=new Vector3(side*.286f,.830f,.034f);
-                else if(lounge && Table is {} edge) joint=new Vector3(side*.315f,edge.x+Rest+.015f,Mathf.Clamp(local.z-.262f,-.02f,.10f));
+                else if(lounge && Table is {} edge) joint=new Vector3(side*.315f,edge.x+tableRest+.015f,Mathf.Clamp(local.z-.262f,-.02f,.10f));
                 Reach(body,shoulder,elbow,body.TransformPoint(joint));
                 Reach(body,elbow,wrist,cuff);
                 if(!control)

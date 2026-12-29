@@ -72,6 +72,7 @@ namespace Heliopause
         const int Capacity=FaunaField.Capacity+MarineField.Capacity;
         Track[] tracks=new Track[Capacity], prior=new Track[Capacity];
         bool enabled;
+        float lastRange;
         float pulse,hold;
         public bool Pulsing => pulse>0;
         public bool Holding => hold>0;
@@ -115,6 +116,7 @@ namespace Heliopause
         public void Reset()
         {
             Operating=false;
+            lastRange=0;
             pulse=hold=0;
             Count=0;
             Bearing=azimuth=0;
@@ -193,8 +195,11 @@ namespace Heliopause
 
         public void Tick(Expedition game,FaunaField fauna,float dt)
         {
+            float reach=game.ObservedHull?.WildlifeRange??Range;
+            if(lastRange!=0 && lastRange!=reach) Reset();
+            lastRange=reach;
             if((!Enabled && !Pulsing && !Holding) || game.AtTitle || game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active ||
-                game.Local.Clearance>Range || !game.systems.IsOn("Instruments"))
+                game.Local.Clearance>reach || !game.systems.IsOn("Instruments"))
             {
                 Reset();
                 return;
@@ -222,10 +227,14 @@ namespace Heliopause
             if(game.Paused || !(dt>0) || !float.IsFinite(dt)) return;
             if(handheld && !Operating) azimuth=heading-6;
             Operating=!Holding;
-            float range=handheld?IdentificationRange:Range;
+            float range=handheld?IdentificationRange:game.ObservedHull?.WildlifeRange??Range;
             // Reproject the last measured positions during a single-shot
             // hold, without sampling motion or behaviour again.
             float arc=Holding?0:360*(dt/SweepSeconds);
+            // Rounding the timer and the bearing separately can leave north
+            // just outside the last step of a single revolution.
+            if(!handheld && !Enabled && Pulsing && dt==pulse)
+                arc+=Mathf.Max(0,Mathf.DeltaAngle(azimuth+arc,0));
             azimuth=Mathf.Repeat(azimuth+arc,360);
             Bearing=Mathf.Repeat(azimuth-heading,360);
 

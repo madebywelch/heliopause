@@ -31,6 +31,8 @@ namespace Heliopause
         readonly Vector4[] banks=new Vector4[OceanWorld.WorldCount];
         readonly Vector4[] gyres=new Vector4[OceanWorld.WorldCount];
         IslandStream islands;
+        internal bool TerrainReady => isActiveAndEnabled && islands!=null && !quitting;
+        internal readonly OreSweep Minerals=new();
         Texture2D pressureShell;
         KestrelModel vessel;
         public Vector2 GroundObserver { get; private set; }
@@ -78,6 +80,7 @@ namespace Heliopause
         internal void SelectTerrain(int revision)
         {
             if (islands != null && revision == ReliefMap.Revision) return;
+            Minerals.Clear();
             islands?.Dispose();
             ReliefMap.Use(revision);
             var shelf = landscape.Find("Basalt shelf");
@@ -438,15 +441,29 @@ namespace Heliopause
 
         internal void Part(Collider body,bool open) => islands?.Part(body,open);
 
+#if UNITY_EDITOR
+        void ChangingTerrain(int world)
+        {
+            if(Minerals.Origin.World==world) Minerals.Clear();
+        }
+#endif
+
         void OnEnable()
         {
+#if UNITY_EDITOR
+            ReliefMap.BeforeChange+=ChangingTerrain;
+#endif
             if(pressureShell) BindShell();
         }
 
         // The last save still needs the live revision during OnApplicationQuit.
         // Release the survey after the tile workers have stopped reading it.
         bool quitting;
-        void OnApplicationQuit() => quitting=true;
+        void OnApplicationQuit()
+        {
+            quitting=true;
+            Minerals.Clear();
+        }
 
         void OnDestroy()
         {
@@ -457,6 +474,7 @@ namespace Heliopause
             clouds?.Dispose();
             fronts.Dispose();
             Crash.Dispose();
+            Minerals.Clear();
             islands?.Dispose();
             if (quitting) ReliefMap.Release();
             Snow?.Dispose();
@@ -464,6 +482,10 @@ namespace Heliopause
 
         void OnDisable()
         {
+#if UNITY_EDITOR
+            ReliefMap.BeforeChange-=ChangingTerrain;
+#endif
+            Minerals.Clear();
             DebugPanel.Clear();
             fronts.Hide();
             Shader.SetGlobalFloat("_KestrelWeather",0);

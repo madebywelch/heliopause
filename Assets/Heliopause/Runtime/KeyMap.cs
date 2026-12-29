@@ -40,7 +40,7 @@ namespace Heliopause
             new(Place.Foot,"foot.hose","Charger and air, builder: color, earth mover: level",Key.R),
             new(Place.Foot,"foot.pack","Inventory",Key.Tab),
             new(Place.Foot,"foot.parts","Builder: all parts",Key.Q),
-            new(Place.Foot,"foot.next","Builder: next place",Key.T),
+            new(Place.Foot,"foot.next","Builder: next place, foam: change colour",Key.T),
             new(Place.Foot,"foot.takeBack","Builder: take back, send the ship on",Key.Z),
             new(Place.Foot,"foot.undo","Builder: take down",Key.X),
             new(Place.Foot,"foot.copy","Builder: copy",Key.C),
@@ -63,7 +63,8 @@ namespace Heliopause
             new(Place.Helm,"ship.warp","Warp",Key.J),
             new(Place.Helm,"ship.time","Fast time in orbit",Key.T),
             new(Place.Helm,"ship.stand","Leave the helm",Key.F),
-            new(Place.Helm,"ship.pulse","Life pulse",Key.Tab),
+            new(Place.Helm,"ship.pulse","Scan pulse",Key.Tab),
+            new(Place.Helm,"ship.scanMode","Scanner mode",Key.N),
             new(Place.Helm,"ship.point","Pointer for the screens",Key.LeftAlt),
             new(Place.Trike,"trike.ahead","Drive forward",Key.W),
             new(Place.Trike,"trike.back","Reverse",Key.S),
@@ -159,11 +160,25 @@ namespace Heliopause
         static Key[] Decode(string text)
         {
             var keys=Normals();
+            int mode=Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode");
+            keys[mode]=Key.None;
             foreach(var part in (text??"").Split(';'))
             {
                 int at=part.IndexOf('=');
                 int deed=at<0?-1:Array.FindIndex(Deeds,d=>d.Id==part[..at]);
                 if(deed>=0 && Enum.TryParse(part[(at+1)..],out Key key) && Enum.IsDefined(typeof(Key),key) && Allowed(key)) keys[deed]=key;
+            }
+            // Older pilots could already have assigned N at the helm.
+            // Follow the displaced defaults to the key they left free.
+            if(keys[mode]==Key.None)
+            {
+                keys[mode]=Deeds[mode].Normal;
+                for(int i=0;i<keys.Length;i++)
+                {
+                    int taken=Holder(keys,keys[mode],Place.Helm,mode);
+                    if(taken<0) break;
+                    keys[mode]=Deeds[taken].Normal;
+                }
             }
             for(int i=0;i<keys.Length;i++) if(Holder(keys,keys[i],Deeds[i].Place,i)>=0) return Normals();
             return keys;

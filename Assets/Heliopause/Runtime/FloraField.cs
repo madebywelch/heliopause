@@ -57,6 +57,9 @@ namespace Heliopause
             public byte drawn;
             // See FloraShy.cs. The moments are seconds of the shared clock.
             public bool shy,meltOnly,frozen;
+            // See FloraCover.cs. How much of it soil hides, and whether that lasts.
+            public bool buried,doomed;
+            public float cover;
             public byte plumes;
             public double felt,until;
             // One more than its index in trunks. Workers cannot hold objects.
@@ -66,7 +69,7 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count;
-            public bool recovering,disturbed,submitted,cut,trodden,shy,refill;
+            public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering;
             public float born,cover,litter,low,high;
             public double nextGrowth,dawn;
             public Raintripe.Film rain,melt;
@@ -597,6 +600,13 @@ namespace Heliopause
                 ref var plant=ref patch.plants[i];
                 double x=patch.x*(double)layer.side+plant.root.x,z=patch.z*(double)layer.side+plant.root.z;
                 bool gone=Scoured(x,z) || Homes.Overgrown(world,x,z,species);
+                // Fresh soil covers low plants. They go once they are out of sight.
+                if(gone && species!=0 && plant.cover<1 && Covered(x,z,plant.ground) && !Homes.Overgrown(world,x,z,species))
+                {
+                    plant.buried=plant.doomed=true;
+                    patch.covering=true;
+                    continue;
+                }
                 // In an opened square the turf that is left has not moved.
                 if(!gone && (species==0 || !GroundLedger.Open(x,z)) && TryFloor(x,z,out var floor))
                 {
@@ -724,7 +734,7 @@ namespace Heliopause
             patch.z=j;
             patch.count=0;
             patch.recovering=false;
-            patch.refill=patch.disturbed=false;
+            patch.refill=patch.disturbed=patch.covering=false;
             if(lichen) patch.rain=patch.melt=default;
             if(world==2 && species==0) patch.wick=default;
             bool cushion=world==2 && species==1;
@@ -1245,6 +1255,8 @@ namespace Heliopause
                     // centre. Recheck the same rim as a newly arrived visitor.
                     if(patch.refill || patch.disturbed && world==2 && species==1) Grow(patch,i,j,species,layer);
                     else if(patch.disturbed) Reground(patch,layer,species);
+                    // Stovecushions are solid and grow anew as a whole patch above.
+                    if(species!=0 && !(world==2 && species==1) && (patch.covering || pouring && Poured(patch,layer))) Cover(patch,layer,species);
                     if(refreshes>0 && patch.count>0 &&
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
                     {
@@ -1377,6 +1389,7 @@ namespace Heliopause
                 if(viewer && !game.Halted) Settle();
                 Herd(game.Fauna);
             }
+            WatchSoil();
             Shader.SetGlobalVector("_FloraEast",Axis(inv*Vector3.right,east));
             Shader.SetGlobalVector("_FloraNorth",Axis(inv*Vector3.forward,north));
             Shader.SetGlobalVector("_FloraUp",new Vector4((inv*Vector3.up).x,(inv*Vector3.up).y,(inv*Vector3.up).z,height));

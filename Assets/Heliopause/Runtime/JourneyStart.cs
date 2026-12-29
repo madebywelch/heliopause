@@ -35,7 +35,37 @@ namespace Heliopause
         internal void NameFinds(string ore)
         {
             if(!Poor) return;
-            foreach(var (name,latitude,longitude) in LandingSite.Showings(null)) if(name==ore) Map.NamePlace(0,latitude,longitude,Unknown,ore);
+            foreach(var (name,latitude,longitude) in LandingSite.Showings(null)) if(name==ore) Map.NameOre(latitude,longitude,ore);
+        }
+
+        // Aim at the surveyed outcrop only if the scanned body passes through
+        // that column. The centre of a dipping sheet can be tens of metres away.
+        internal bool RevealOre(in Lode body,in Place origin,float radius,out double east,out double north)
+        {
+            east=body.x;
+            north=body.z;
+            if(!Poor || origin.World!=0 || !float.IsFinite(radius) || radius<=0 ||
+                body.ore is not (Matter.Copper or Matter.Quartz or Matter.Graphite) || !(body.show>0 && body.rich>0)) return false;
+            bool InRange(double x,double z) => x*x+z*z<=(double)radius*radius;
+            if(!InRange(east-origin.East,north-origin.North)) return false;
+            string ore=Crafting.Plain(body.ore);
+            double size=OceanWorld.RadiusOf(0);
+            foreach(var (name,latitude,longitude) in LandingSite.Showings(null))
+            {
+                if(name!=ore) continue;
+                double x=Math.Round(latitude*size), z=Math.Round(longitude*size);
+                if(!InRange(x-origin.East,z-origin.North) || Math.Abs(x-east)>body.Girth || Math.Abs(z-north)>body.Girth) continue;
+                float top=OceanWorld.IntactHeight(0,x,z,0)-body.y;
+                for(float depth=.5f;depth<=6;depth+=.5f)
+                {
+                    if(!body.Holds(new((float)(x-east),top-depth,(float)(z-north)),depth)) continue;
+                    if(!Map.NameOre(latitude,longitude,name)) return false;
+                    east=x;
+                    north=z;
+                    return true;
+                }
+            }
+            return false;
         }
 
         // Said once, when he sees the cabin for the first time.
