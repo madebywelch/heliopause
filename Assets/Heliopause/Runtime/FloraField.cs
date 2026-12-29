@@ -503,7 +503,7 @@ namespace Heliopause
 
         // Scouring and relief are independent. A raised bank can cancel a
         // second gouge in elevation without restoring the displaced plants.
-        static bool Scoured(double x,double z)
+        internal static bool Scoured(double x,double z)
         {
             if(GroundLedger.Disturbed(x,z)) return true;
             float amount=ImpactField.Intensity(x,z);
@@ -1585,6 +1585,7 @@ namespace Heliopause
                 DrawSilver(camera,inv);
                 DrawHeath(camera,inv);
                 if(world==0 && sedges.Count>0 && !hidden) DrawPasture(camera,inv);
+                if(world==0 && !hidden) DrawBedMark(inv);
                 shreds.Draw(game,inv,east,north,height,farParams);
             }
             if(!game.Halted && (height>=LocalRange || height>60 && velocity.y<0)) WarmApproach();
@@ -1621,6 +1622,8 @@ namespace Heliopause
             if(feltMesh) Destroy(feltMesh);
             foreach(var mark in sodMarks) if(mark) Destroy(mark);
             if(sodEarth) Destroy(sodEarth);
+            if(bedRing) Destroy(bedRing);
+            foreach(var light in bedLight) if(light) Destroy(light);
             if(sulphur) Destroy(sulphur);
             foreach(var soil in soils) soil?.Dispose();
             if(hooves.IsCreated) hooves.Dispose();

@@ -6,12 +6,12 @@ import { round } from "../../lib/source";
 // Runtime/FreightBoard.cs.
 export default {
   name: "Oil and brine",
-  keywords: ["fluids", "petroleum", "salt water"],
+  keywords: ["fluids", "petroleum", "oil canister", "salt water"],
   since: "0119",
-  changed: "0236",
+  changed: "0238",
   related: ["turnstone", "wells", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
-  action: "Find a bed with the ore scanner, land the Turnstone over it and drill.",
+  action: "Collect oil by hand at the first seep or drill for either liquid in Turnstone.",
   facts: wells
     ? [
         ["Oil, depth in reach", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
@@ -35,6 +35,15 @@ export default {
       picture: {
         src: "/oil-seep.webp",
         alt: "A black slick spreads among grey stones beside the ship’s landing foot on Vesper.",
+      },
+    },
+    {
+      // Runtime/Substance.cs (Print.Table), Items.cs (OilCapacity), GroundHand.cs (Dip), HeldTools.cs.
+      heading: "Fill an oil canister",
+      body: "As captain, print an Oil canister from 3 steel aboard ship. Stand at the seep with the canister in hand. Aim at the wet centre within 2.5 m and hold the left mouse button. Watch the amber gauge rise to 20 L in about 4 seconds. The oil comes from the same bed as the drill.",
+      picture: {
+        src: "/oil-canister.webp",
+        alt: "A white canister held over black oil shows 8.5 L above a partly filled amber bar.",
       },
     },
     {

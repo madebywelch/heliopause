@@ -543,6 +543,14 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
+        // How far a held key has come, under the dot.
+        void HoldBar(float x,float h,float share)
+        {
+            if(share<=0) return;
+            Fill(x-41,h*.5f+22,82,6,new Color(0,0,0,.5f));
+            Fill(x-40,h*.5f+23,80*Clamp01(share),4,Brass);
+        }
+
         // The part in hand, what it weighs and what is left, or why it will not go there.
         void DrawBuild(float w,float h)
         {
@@ -551,11 +559,7 @@ namespace Heliopause
             float x=w*.5f;
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
             Fill(x-2,h*.5f-2,4,4,no?Brass:Ivory);
-            if(build.Undoing>0)
-            {
-                Fill(x-41,h*.5f+22,82,6,new Color(0,0,0,.5f));
-                Fill(x-40,h*.5f+23,80*Clamp01(build.Undoing),4,Brass);
-            }
+            HoldBar(x,h,build.Undoing);
             const float wide=740;
             float left=x-wide/2, y=h-150;
             if(game.Prompt.Length>0) y-=39;

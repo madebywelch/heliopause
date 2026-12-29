@@ -125,6 +125,34 @@ namespace Heliopause
             Page(true);
             game.Goods.Restore(new JourneyRecord { Learned=new[]{0} });
             Tell($"start: {Holds(game.Pack.Store)}");
+            if(only=="power-craft-plate")
+            {
+                var goods=game.Goods;
+                var pack=game.Pack.Store;
+                int row=Heliopause.Print.Row(Tool.HullPlate)-1;
+                Require(row>=0 && !goods.Knows(Heliopause.Print.Table[row]),"plate recipe starts hidden");
+                while(pack.Take(Tool.Steel)) {}
+                while(game.Stores.Take(Tool.Steel)) {}
+                pack.Add(ItemStack.Of(Tool.Steel,3));
+                yield return frames(20);
+                Require(goods.Knows(Heliopause.Print.Table[row]),"steel reveals the plate");
+                Require(!goods.Begin(row) && goods.Has(Substance.Steel)==3 && goods.State.Recipe==0,"one bar short keeps all steel");
+                game.Stores.Add(Tool.Steel);
+                Require(goods.Begin(row) && goods.Has(Substance.Steel)==0,"pay four steel across pack and stores");
+                for(int i=0;i<2000 && !goods.State.Finished;i++) yield return frames(1);
+                Require(goods.State.Finished,"plate ready");
+                game.Pack.Unlock(game,goods);
+                yield return frames(10);
+                yield return hold("craft-plate");
+                Require(goods.Take() && !goods.Take() && pack.Holds(Tool.HullPlate)==1,"take one plate");
+                var saved=new JourneyRecord();
+                game.Pack.Capture(saved);
+                goods.Capture(saved);
+                var restored=new Inventory();
+                restored.Restore(saved);
+                Require(Inventory.ValidPack(saved) && restored.Store.Holds(Tool.HullPlate)==1 && saved.Printing==0,"reload one plate with empty tray");
+                yield break;
+            }
             if(only=="power-craft-hose")
             {
                 var goods=game.Goods;

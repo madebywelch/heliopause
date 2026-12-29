@@ -135,6 +135,18 @@ namespace Heliopause
                     }
                     Ingot(-27,15,0); Ingot(27,15,0); Ingot(0,46,4);
                     break;
+                case Tool.HullPlate:
+                    palette=new[]{finish(0x58626c,.8f,.42f),finish(0xb2bcc2,.75f,.54f),finish(0xe39228,.2f,.36f)};
+                    c.Body(0,new(0,78,0),236,156,8,18,2);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        c.Body(1,new(0,78,side*5),194,116,6,12,2);
+                        for(int y=48;y<=108;y+=30) c.Body(0,new(0,y,side*9),152,12,6,6,2);
+                        for(int x=-104;x<=104;x+=208)
+                            for(int y=14;y<=142;y+=128) c.Body(1,new(x,y,side*5),12,12,4,6,1);
+                        c.Body(2,new(0,146,side*4),78,9,2,2,.5f);
+                    }
+                    break;
                 case Tool.Strap:
                     // Orange webbing on a roll, its end in the ratchet.
                     palette=new[]{finish(0xd8661f,0,.2f),finish(0xa94a12,0,.15f),finish(0xbac3c5,.8f,.6f),finish(0x23282b,.05f,.35f)};

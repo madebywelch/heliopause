@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -100,6 +101,135 @@ namespace Heliopause
             var bed=At(set.Bed);
             yield return Still("pasture-set",bed+up*.49f-ahead*.87f+side*.16f,bed+up*.19f,up,43);
             game.enabled=true;
+        }
+
+        // The same by the keys of a player: quick taps, a hold, the choice of a bed,
+        // and the oil by the ship, where nothing may happen.
+        [LookView("pasture-hands")]
+        static IEnumerator PastureHands(Vector3 spot,Vector3 light)
+        {
+            deadline+=600;
+            Helmet(false);
+            var field=game.weather.GetComponent<FloraField>();
+            game.Pack.Stow();
+            game.enabled=true;
+            var hud=Layer(false);
+            hud.enabled=true;
+            game.Settings.numbers=0;
+            void Expect(bool good,string what)
+            {
+                if(!good) throw new InvalidOperationException("pasture hands: "+what+", prompt '"+game.Prompt+"', message '"+game.Message+"'");
+                Debug.Log("LOOK pasture hands: "+what);
+            }
+            double East(Vector3 p) => game.Latitude*OceanWorld.Radius+(game.Rotation*p).x;
+            double North(Vector3 p) => game.SurfaceAngle*OceanWorld.Radius+(game.Rotation*p).z;
+            Vector3 At(double e,double n) => Place(e,n,OceanWorld.Height(e,n));
+            Vector3 Bed((int,int,int) site) { FloraField.SedgePoint(site,out double e,out double n); return At(e,n); }
+            var target=Vector3.zero;
+            IEnumerator Look(int frames)
+            {
+                for(int i=0;i<frames;i++)
+                {
+                    var d=(target-game.eyes.transform.position).normalized;
+                    Face(Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg,-Mathf.Asin(d.y)*Mathf.Rad2Deg);
+                    yield return Frames(1);
+                }
+            }
+            IEnumerator Taps(int count)
+            {
+                for(int i=0;i<count;i++) { Press(Key.E); yield return Look(1); Press(); yield return Look(3); }
+            }
+            CrewPlants.Change Find(Vector3 round,float near,float far,Func<CrewPlants.Change,bool> good)
+            {
+                for(int i=0;i<4000;i++)
+                {
+                    float angle=i*2.4f,r=Mathf.Lerp(near,far,i/4000f);
+                    var p=round+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*r;
+                    if(field.AimSedge(East(p),North(p),out var move,out _) && good(move)) return move;
+                }
+                throw new InvalidOperationException("pasture hands: nothing between "+near+" and "+far);
+            }
+            var away=Vector3.ProjectOnPlane(light,Vector3.up).normalized;
+            var tuft=Find(new Vector3(14,0,4),0,14,m=>m.size>.8f && m.clipped>=1);
+            target=Bed(tuft.Bed)+Vector3.up*.03f;
+            Place(target-away*1.25f,0);
+            yield return Look(60);
+            Expect(game.Prompt.StartsWith("Hold E"),"the tuft says what E does");
+            yield return Taps(20);
+            Expect(field.sedges.Count==0 && !field.InHand(out _),"twenty quick taps in the meadow lift nothing");
+            Press(Key.E);
+            yield return Look(1);
+            // Input is stepped by hand. One more step and the key is held, not new.
+            InputSystem.Update();
+            for(int i=0;i<600 && game.Uprooting<.5f;i++) yield return Look(1);
+            Save("pasture-hands-1-lift");
+            for(int i=0;i<600 && !field.InHand(out _);i++) yield return Look(1);
+            yield return Look(40);
+            Expect(field.InHand(out _) && field.sedges.Count==1,"a hold lifts one tuft and no more");
+            Press();
+            target+=away*3;
+            yield return Look(40);
+            Save("pasture-hands-2-carry");
+            Expect(game.Prompt.Contains("Ribbon Sedge"),"the prompt names what is in hand");
+
+            // Over the oil by the ship.
+            var seep=game.Drill.Seep(0,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
+            var vent=At(game.Latitude*OceanWorld.Radius+seep.x,game.SurfaceAngle*OceanWorld.Radius+seep.y);
+            target=vent-new Vector3(1.2f,0,1.2f);
+            Place(target-new Vector3(1,0,1),45);
+            yield return Look(60);
+            Expect(game.Prompt.Contains("oil"),"oil says that nothing grows there");
+            Save("pasture-hands-3-oil");
+            yield return Taps(20);
+            Expect(field.InHand(out _) && field.sedges.Count==1,"twenty taps on the oil set nothing");
+
+            // A bad bed warns once, a good one is ringed in green.
+            var bad=Find(new Vector3(14,0,4),0,40,m=>!m.suitable);
+            target=Bed(bad.Bed);
+            Place(target-away*1.25f,0);
+            yield return Look(60);
+            Save("pasture-hands-4-wilts");
+            Expect(game.Prompt.Contains("will wilt"),"the bad bed says so");
+            yield return Taps(1);
+            yield return Look(20);
+            Expect(field.InHand(out _) && game.Message.Contains("will wilt"),"one tap on a bad bed only warns");
+            var good=Find(new Vector3(14,0,4),0,20,m=>m.suitable && m.Bed!=tuft.Bed);
+            target=Bed(good.Bed);
+            Place(target-away*1.25f,0);
+            yield return Look(60);
+            Save("pasture-hands-5-place");
+            Expect(game.Prompt.Contains("will root"),"the good bed says so");
+            yield return Taps(20);
+            yield return Look(30);
+            Expect(!field.InHand(out _) && field.sedges.Count==1 && field.sedges[tuft.Donor].carrier==-2,"twenty taps set it, press it and stop");
+            Save("pasture-hands-6-set");
+
+            // The host answers a guest the same way, and an old save keeps what stands in oil.
+            (int,int,int) oily=default;
+            bool found=false;
+            const double step=FloraField.GrassSide/(double)FloraField.GrassRows;
+            int row=(int)Math.Floor(North(vent)/step),col=(int)Math.Floor(East(vent)/step);
+            int cx=(int)Math.Floor(col/(double)FloraField.GrassRows),cz=(int)Math.Floor(row/(double)FloraField.GrassRows);
+            for(int a=0;a<FloraField.GrassRows*FloraField.GrassRows && !found;a++)
+            {
+                FloraField.SedgePoint((cx,cz,a),out double e,out double n);
+                if(found=game.Drill.Barren(0,e,n)) oily=(cx,cz,a);
+            }
+            Expect(found,"a root of the lattice lies in the oil");
+            var guest=tuft;
+            guest.carrier=3;
+            guest.time=game.EcologyTime;
+            (guest.x,guest.z,guest.site)=oily;
+            (guest.bedX,guest.bedZ,guest.bedSite)=oily;
+            var asked=guest;
+            Expect(!field.AcceptSedge(ref asked,3),"the host refuses a guest who lifts from oil");
+            guest.carrier=-2;
+            field.PutSedge(guest);
+            var saved=field.CaptureDamage();
+            field.RestoreDamage(saved);
+            Expect(field.sedges.Count==2 && field.sedges[oily].carrier==-2 && field.sedgeBeds.ContainsKey(oily),"a save keeps sedge that stands in oil");
+            field.RestoreDamage(null);
+            hud.enabled=false;
         }
 
         // The first evening of a farm on Vesper from the eyes of the one who planted:

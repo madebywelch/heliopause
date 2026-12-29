@@ -105,5 +105,96 @@ namespace Heliopause
             field.enabled=true;
             game.enabled=true;
         }
+
+        // The same town an hour and a half after sunset: a bed in the lamp, one flower
+        // close by, and the same flower when the sand is too cold for wings.
+        [LookView("duskflake-flowers")]
+        static IEnumerator DuskflakeFlowers(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            World=Ochre;
+            var towns=new List<LifeTown>();
+            while(!LifeTown.Around(-1170155,2025325,80,towns)) yield return Frames(1);
+            var town=towns[0];
+            double x=town.East,z=town.North,lat=x/Radius,lon=z/Radius;
+            if(!Bare(x,z,out float y)) throw new InvalidOperationException("No chimney ground");
+            var plan=new DuskflakeSwarm(town);
+            while(!plan.Scan(1000)) { }
+            var day=WorldClimate.DayAt(World,lat,lon,y,0);
+            if(!plan.Evening(day.Sunset+3*3600)) throw new InvalidOperationException("No evening");
+            double time=plan.Dusk+2400;
+            var vent=Vector3.up*.39f;
+            // The flower with the most guests that stands 4 to 14 m from the chimney.
+            int best=0,guests=-1;
+            for(double t=time;t<time+3600;t+=60)
+                for(int i=0;i<plan.Flowers.Count;i++)
+                {
+                    float away=new Vector2(plan.Flowers[i].Heart.x,plan.Flowers[i].Heart.z).magnitude;
+                    if(away is <4 or >14) continue;
+                    int n=0;
+                    for(int k=0;k<plan.Count;k++)
+                    {
+                        var f=plan.At(k,t,vent,default);
+                        if(f.Place==DuskflakeSwarm.Place.Flower && (f.At-plan.Flowers[i].Heart).sqrMagnitude<.0016f) n++;
+                    }
+                    if(n>guests) (guests,best,time)=(n,i,t);
+                }
+            var flower=plan.Flowers[best];
+            BinarySystem.Reset(time);
+            game.Local.ManualEntry((x+62)/Radius,lon,y+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var air=game.weather.Airflow;
+            var point=Point(lat,lon);
+            float calm=0,least=float.PositiveInfinity;
+            for(int i=0;i<4096 && least>=2;i++)
+            {
+                float peak=0;
+                for(int j=0;j<=4;j++) peak=Mathf.Max(peak,new Squall.FrontReading(World,point,i*37+j,y).SurfaceWind.magnitude);
+                if(peak<least) (calm,least)=(i*37,peak);
+            }
+            var lamp=UnityEngine.Object.Instantiate(Part<Light>(game.Tools,"beam"),game.eyes.transform);
+            lamp.transform.localPosition=new Vector3(.10f,-.04f,.04f);
+            lamp.transform.localRotation=Quaternion.identity;
+            lamp.enabled=true;
+            lamp.gameObject.SetActive(true);
+            var field=game.weather.GetComponent<FloraField>();
+            field.enabled=false;
+            var turn=Quaternion.Inverse(game.Rotation);
+            var heart=flower.Heart;
+            var outward=new Vector3(heart.x,0,heart.z).normalized;
+            var record=new System.Text.StringBuilder();
+            record.AppendLine($"town {town.Seed} {x:F2} {z:F2} flowers {plan.Flowers.Count} flakes {plan.Count} of a brood {LifeTown.Brood(town.Scraps)} evening {plan.Dusk:F0} to {plan.Home:F0}");
+            foreach(var (label,at,back,high,fov,power) in new[]{("bed",time,2.6f,1.55f,50f,25f),("flower",time,.42f,.20f,38f,2.5f),("frost",plan.Home+300,2.6f,1.55f,50f,25f)})
+            {
+                BinarySystem.Reset(at);
+                Set("Sun",SolarSystem.Observe(game));
+                lamp.intensity=power;
+                var middle=Place(x,z,town.Height);
+                var aim=label=="flower"?heart:heart-outward*1.6f+Vector3.up*.25f;
+                var eye=middle+turn*(heart+(label=="flower"?Quaternion.AngleAxis(35,Vector3.up)*outward:outward)*back+Vector3.up*(high-.066f));
+                game.eyes.fieldOfView=fov;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(middle+turn*aim-eye,turn*Vector3.up));
+                int shown=0;
+                air.Seek(calm,y,point);
+                for(int i=0;i<180 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    field.Refresh(true);
+                    game.Fauna.Cellars(1f/60);
+                    shown=game.Fauna.Colonies.Duskflakes();
+                    yield return Frames(1);
+                }
+                record.AppendLine($"{label} epoch {at:F2} ground {town.Sand(at):F2} C wind {air.Front(lat,lon).SurfaceWind.magnitude:F2} m/s guests {guests} drawn {shown}");
+                Debug.Log($"LOOK {label} drawn {shown}");
+                if((shown>0)!=(label!="frost")) throw new InvalidOperationException($"Unexpected Duskflakes at {label}");
+                Save("duskflake-flowers-"+label);
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,"duskflake-flowers.txt"),record.ToString());
+            UnityEngine.Object.Destroy(lamp.gameObject);
+            field.enabled=true;
+            game.enabled=true;
+        }
     }
 }

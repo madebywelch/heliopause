@@ -87,11 +87,18 @@ namespace Heliopause
             return -1;
         }
 
+        // Oil is no ground. What an older flight planted there stays as it is.
+        bool OnOil(Site site)
+        {
+            SedgePoint(site,out double e,out double n);
+            return game.Drill.Barren(0,e,n);
+        }
+
         // The host serialises lift, set and press. A distant pilot can be
         // outside its streamed turf, but never override an existing move.
         internal bool AcceptSedge(ref Change move,int peer)
         {
-            if(!move.Valid() || move.seed!=Seed(0)) return false;
+            if(!move.Valid() || move.seed!=Seed(0) || OnOil(move.Bed)) return false;
             double now=game.EcologyTime;
             bool known=sedges.TryGetValue(move.Donor,out var old);
             if(move.carrier>=0)
@@ -197,9 +204,16 @@ namespace Heliopause
             bool sun=sky[0]>=.55f,damp=habitat.Moisture>=.45f,level=normal.y>=.82f;
             bool soil=y>0 && habitat.Soil>=.25f && habitat.Suitable(3) && !OverlapsRock(e,n,.16f);
             suitable=sun && damp && level && soil;
-            return (sun?"Sun":"Shade")+", "+(damp?"damp":"dry")+", "+(level?"gentle":"steep")+
-                ", "+(soil?"good soil":"poor soil")+(suitable?"   Will root":"   Will wilt");
+            if(suitable) return "will root here";
+            string faults="";
+            if(!sun) faults+=", too shady";
+            if(!damp) faults+=", too dry";
+            if(!level) faults+=", too steep";
+            if(!soil) faults+=", poor soil";
+            return "will wilt here: "+faults.Substring(2);
         }
+
+        internal string Reading(Site site) => BedReading(site,out _);
 
         internal bool AimSedge(double east,double north,out Change move,out string prompt)
         {
@@ -207,6 +221,11 @@ namespace Heliopause
             move=default;
             if(world!=0 || !Foraging) return false;
             bool setting=CarriedSedge(Gardener,out var held);
+            if(game.Drill.Barren(0,east,north))
+            {
+                if(setting) prompt="Ribbon Sedge in hand     Nothing grows on oil";
+                return false;
+            }
             double best=setting?.42*.42:.29*.29;
             const double spacing=GrassSide/(double)GrassRows;
             int col=(int)Math.Floor(east/spacing),row=(int)Math.Floor(north/spacing);
@@ -220,7 +239,7 @@ namespace Heliopause
                 double d=(east-e)*(east-e)+(north-n)*(north-n);
                 if(d>=best) continue;
                 int index=ShootAt(site,out var patch);
-                if(patch==null) continue;
+                if(patch==null || game.Drill.Barren(0,e,n)) continue;
                 if(setting)
                 {
                     if(index>=0 || sedgeBeds.TryGetValue(site,out var key) && key!=held.Donor) continue;
@@ -253,12 +272,12 @@ namespace Heliopause
             {
                 string reading=BedReading(move.Bed,out move.suitable);
                 if(reading==null) return false;
-                prompt="E   Set Ribbon Sedge     "+reading;
+                prompt="E   Set Ribbon Sedge     It "+reading;
             }
             else if(move.carrier==-2) prompt="E   Press soil around Ribbon Sedge";
             else
             {
-                prompt="E   Lift Ribbon Sedge with roots";
+                prompt="Hold E   Lift Ribbon Sedge with roots";
                 if(sedges.TryGetValue(move.Donor,out var plug))
                     prompt+=!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
             }
@@ -277,6 +296,7 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
+        const float Digging=.6f;
         Change sedgeMove;
         RaycastHit sedgeHit;
 
@@ -286,17 +306,58 @@ namespace Heliopause
                 !GroundBed.Terrain(hit.collider)) return false;
             var point=Rotation*hit.point;
             if(!weather.GetComponent<FloraField>().AimSedge(Latitude*Radius+point.x,SurfaceAngle*Radius+point.z,
-                out sedgeMove,out string hint)) return false;
+                out sedgeMove,out string hint))
+            {
+                if(hint!=null) Prompt=hint;
+                return false;
+            }
             sedgeHit=hit;
             Prompt=hint;
+            if(sedgeMove.carrier!=-2) weather.GetComponent<FloraField>().MarkBed(sedgeMove.Bed,
+                sedgeMove.carrier>=0?FloraField.BedMark.Lift:sedgeMove.suitable?FloraField.BedMark.Roots:FloraField.BedMark.Wilts);
             return true;
         }
+
+        bool SedgeInHand => Outside && World==0 && Pack.Held==Inventory.Tool.None && !Pack.Open &&
+            weather.GetComponent<FloraField>().InHand(out _);
+
+        // How far the held key has loosened the roots, 0 when nobody digs.
+        internal float Uprooting { get; private set; }
+        Site uprooted;
+        float wiltTold=float.NegativeInfinity;
 
         void HandleSedge()
         {
             var move=sedgeMove;
+            if(move.carrier>=0)
+            {
+                // Lifting takes a hold that began on this tuft. A tap only shows the bar.
+                uprooted=move.Bed;
+                Uprooting=.001f;
+                Tools.Touch.Begin(sedgeHit);
+                return;
+            }
+            if(move.carrier==-1 && !move.suitable && Time.time>wiltTold+25)
+            {
+                wiltTold=Time.time;
+                Notify("Ribbon Sedge "+weather.GetComponent<FloraField>().Reading(move.Bed)+".   E again to set it anyway",6);
+                return;
+            }
+            // Quick presses must not run past the warning before it is read.
+            if(move.carrier==-1 && !move.suitable && Time.time<wiltTold+1) return;
+            if(move.carrier==-1) wiltTold=float.NegativeInfinity;
             Tools.Touch.Begin(sedgeHit);
             Tools.Touch.Then(()=>weather.GetComponent<FloraField>().MoveSedge(move));
+        }
+
+        void Uproot(bool held,float dt)
+        {
+            if(Uprooting<=0) return;
+            if(!held || focus!=Use.Sedge || sedgeMove.carrier<0 || sedgeMove.Bed!=uprooted) { Uprooting=0; return; }
+            Uprooting+=dt/Digging;
+            if(Uprooting<1) return;
+            Uprooting=0;
+            weather.GetComponent<FloraField>().MoveSedge(sedgeMove);
         }
     }
 }

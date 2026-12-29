@@ -199,8 +199,25 @@ namespace Heliopause
     internal static class PanewortPlant
     {
         internal const int Flower=10;
+        // Middle of the open flower, as Bloom builds it on the largest pane.
+        internal static readonly Vector3 Heart=new(.066f,.066f,0);
+        internal static bool Blooms(uint site) => OceanWorld.Hash(site+4)<.02f;
+        internal static Quaternion Turn(uint site,Vector3 normal) =>
+            Quaternion.FromToRotation(up,normal)*Quaternion.AngleAxis(360*OceanWorld.Hash(site+3),up);
+
         // The shade around a skirt ends here, in widths of the skirt.
         internal const float Hem=1.4f;
+
+        // Rock is the material of the ground, which covers the skirt.
+        internal static Material Paint(Material rock,out Texture2D quartz)
+        {
+            var plant=new Material(Resources.Load<Shader>("FloraPanewort")) {enableInstancing=true};
+            foreach(var map in new[]{"_BaseMap","_Micro"}) plant.SetTexture(map,rock.GetTexture(map));
+            quartz=Grains();
+            plant.SetTexture("_Quartz",quartz);
+            plant.SetTexture("_Ice",Resources.Load<Texture2D>("VisorFrost"));
+            return plant;
+        }
 
         // The camera primes depth, so an opaque edge can only be cut. This copy
         // draws the second submesh of a skirt after the ground, without depth.

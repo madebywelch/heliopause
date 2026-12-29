@@ -1,5 +1,6 @@
 import { omitted } from "../../lib/game";
 import { hose } from "../../lib/ground";
+import { oreRate } from "../../lib/ores";
 import { round } from "../../lib/source";
 // Facts: lib/ground.ts, from GroundTool.cs, GroundHand.cs, GroundJudge.cs and GroundField.cs.
 // Rules: GroundTool.Veto and docs/flight-guide.md. Vibration: HandsFeel.cs, Rumble.cs.
@@ -9,13 +10,14 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0231",
+  changed: "0238",
   related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
     "Press 7 outside. Hold the left button to take ground away and the right one to put it back.",
   facts: hose
     ? [
+        oreRate ? ["Continuous digging in ore", `about ${oreRate}`, "kg/min"] : omitted,
         ["Reach", String(hose.reach), "m"],
         ["Width, set with the wheel", `${hose.narrow} to ${hose.wide}`, "m"],
         ["Canister", String(hose.holds), "m³"],

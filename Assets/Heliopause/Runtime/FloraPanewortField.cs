@@ -23,8 +23,8 @@ namespace Heliopause
             {
                 (this.x,this.z,this.y,this.site)=(x,z,y,site);
                 this.cell=cell;
-                turn=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.AngleAxis(360*Hash(site+3),Vector3.up);
-                form=Hash(site+4)<.02f?PanewortPlant.Flower:Math.Min(9,(int)(Hash(site+5)*10));
+                turn=PanewortPlant.Turn(site,normal);
+                form=PanewortPlant.Blooms(site)?PanewortPlant.Flower:Math.Min(9,(int)(Hash(site+5)*10));
                 lod=Hash(site+6);
             }
         }
@@ -38,21 +38,13 @@ namespace Heliopause
 
             internal PaneBed(LifeTown town) => this.town=town;
 
-            // Scatter the work over the whole bed while approaching. The odd stride
-            // visits each half-metre cell of the 64 m square exactly once.
             internal void Grow(double until)
             {
-                while(cursor<128*128)
+                while(cursor<LifeTown.Roots)
                 {
                     if((cursor&15)==0 && Time.realtimeSinceStartupAsDouble>=until) return;
-                    int cell=cursor++*7919 & 16383;
-                    int i=cell%128-64,j=cell/128-64;
-                    uint site=unchecked(town.Seed+0x9e3779b9u*(uint)cell);
-                    double dx=i*.5+.09+.32*Hash(site+1),dz=j*.5+.09+.32*Hash(site+2);
-                    double radial=(dx*dx+dz*dz)/(town.Radius*town.Radius);
-                    if(radial>1) continue;
-                    // One guaranteed candidate per square metre, up to three more.
-                    if(((i|j)&1)!=0 && Hash(site)>=(1-radial)*(town.Alive?1:.5)) continue;
+                    int cell=LifeTown.Cell(cursor);
+                    if(!town.Root(cursor++,out double dx,out double dz,out uint site)) continue;
                     double x=town.East+dx,z=ImpactField.Wrap(Ochre,town.North+dz);
                     if(town.Grows(x,z) && TryLand(x,z,out float deck,out var normal))
                         roots.Add(new PaneRoot(x,z,deck+LandingGear.Feet[0].y,normal,site,cell));
@@ -107,10 +99,7 @@ namespace Heliopause
 
         void PreparePanes()
         {
-            glass=new Material(Resources.Load<Shader>("FloraPanewort")) {enableInstancing=true};
-            quartz=PanewortPlant.Grains();
-            glass.SetTexture("_Quartz",quartz);
-            glass.SetTexture("_Ice",Resources.Load<Texture2D>("VisorFrost"));
+            glass=PanewortPlant.Paint(game.weather.Rock,out quartz);
             hem=PanewortPlant.Edge(glass);
             for(int i=0;i<PaneForms;i++) paneShades[i]=FloraGeometry.PanewortShade(i);
             for(int i=0;i<Crack;i++)

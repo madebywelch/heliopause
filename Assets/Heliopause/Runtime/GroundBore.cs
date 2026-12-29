@@ -5,8 +5,10 @@ namespace Heliopause
 {
     // The host advances one tripod on the well clock. Its owner supplies the
     // actual power at the plug and the ground box beneath the lip each step.
-    internal sealed class GroundBore
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    internal sealed partial class GroundBore
     {
+        internal static event Action<int,double3,Matter> Cut;
         internal const int Reach=40, KW=31;
         const float Radius=.22f;
         internal enum State { Off, Tilted, Buried, Dry, Box, Rod, Bottom, Feeding, Sorting, Blocked }
@@ -82,6 +84,7 @@ namespace Heliopause
                 Contact=got.ore>0?got.best:got.rock>0?Matter.Rock:got.Volume>0?Matter.Soil:Matter.Air;
                 Depth++;
                 Feed=0;
+                if(Contact!=Matter.Air) Cut?.Invoke(world,collar,Contact);
             }
             else Feed+=WellState.Step;
             // Feeding and conveying overlap. Never bank idle time in barren rock.

@@ -10,7 +10,7 @@ const subjects: Record<string, RegExp> = {
   system:
     /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
   "first-flight":
-    /\b(?:monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
+    /\b(?:idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
   freight:
     /\b(?:cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace: /\b(?:large printer|order a suit)\b/i,
@@ -30,7 +30,7 @@ const subjects: Record<string, RegExp> = {
   ores: /\b(?:ore|banded iron|load of iron|reusable straps)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.
   robot: /\b(?:robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
-  "sealing-foam": /\bfoam\b/i,
+  "sealing-foam": /\b(?:foam|hull holes)\b/i,
   "soil-hose": /\b(?:dig outside|digging now give brief controller taps)\b/i,
   wells: /\bwell screen\b|\bWELL\b/,
   dray: ladderCargo,

@@ -99,8 +99,10 @@ namespace Heliopause
         {
             cellars.Clear();
             chimneys.Clear();
+            swarms.Clear();
             if(silver) Object.Destroy(silver);
-            silver=null;
+            if(plume) Object.Destroy(plume);
+            silver=plume=null;
             crowds.Clear();
             tracks.Clear();
             ring.Clear();

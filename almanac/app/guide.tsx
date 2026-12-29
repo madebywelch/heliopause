@@ -266,8 +266,8 @@ function Air() {
         <p className="mt-6">
           You start in the field suit. It refills in {limits.refill} seconds aboard with the doors
           shut, or in {limits.openRefill} minutes in good open air. Outside its range of warmth a
-          suit uses air faster. Without any suit you have {limits.noAir} seconds where there is no
-          air.
+          suit uses air faster. In vacuum without a suit, you black out in about{" "}
+          {`${limits.noAir} seconds`}.
         </p>
       )}
     </section>
@@ -395,8 +395,14 @@ function Keys() {
       <p className="mt-6">
         <Key>Esc</Key> opens the menu. Under <b>Keys</b> you can move every key in these lists. On a
         Mac, Alt is Option. A PlayStation or Xbox controller works as soon as you press a button on
-        it. Choose <b>Swap buttons on foot</b> and select two buttons in turn. The hints follow your
-        layout. Select the same button twice to cancel.
+        it. You can leave it connected while you walk with the keyboard. Choose{" "}
+        <b>Swap buttons on foot</b> and select two buttons in turn. The hints follow your layout.
+        Select the same button twice to cancel.
+      </p>
+      <p>
+        With a PlayStation controller, open the menu during flight. Select <b>Quit</b> and press
+        Cross. Press Cross again on <b>End flight and quit</b> to confirm, or choose <b>Cancel</b>{" "}
+        to stay.
       </p>
       <p>{refresh}</p>
       <div className="grid md:grid-cols-2 gap-8 mt-8">

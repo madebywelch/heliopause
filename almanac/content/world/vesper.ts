@@ -5,13 +5,13 @@ import { facts } from "../../lib/source";
 // Visor: OutsideAir.cs and docs/flight-guide.md. Cold: WorldClimate.cs.
 // Vesper predates numbered releases. 0008 is the first numbered Standalone build in git.
 // Storm sound on foot: StormAudio.cs (Walk).
-// Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
+// Shore/Regional.hlsl (WindCrust), Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
 export default {
   name: "Vesper",
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0236",
+  changed: "0238",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -33,7 +33,7 @@ export default {
     {
       // Runtime/Drilling.cs (Starter, Seep), Shore/Lodes.hlsl.
       heading: "Black bubbles beside the ship",
-      body: "A bubbling oil seep marks the edge of a bed of light oil beneath your first landing site. Turnstone can drill into the bed.",
+      body: "A bubbling oil seep marks the edge of a bed of light oil beneath your first landing site. The captain can fill an oil canister at the seep. Turnstone can drill into the bed.",
       picture: {
         src: "/oil-seep.webp",
         alt: "Black oil pools beside a landing leg at the edge of the grass.",
@@ -59,7 +59,7 @@ export default {
     },
     {
       heading: "Above the trees",
-      body: "As you climb into colder air, trees give way to ferns, then grass. Dark bands of rock cross the snowy slopes where wind strips the snow away. Deep snow fills sheltered valleys.",
+      body: "As you climb into colder air, trees give way to ferns, then grass. Dark bands of rock cross the snowy slopes where wind strips the snow away. On flat valley floors, look for broad streaks of light and dark snow running with the wind.",
       picture: {
         src: "/basin.webp",
         alt: "A band of woodland thins out on the hills above a coastal valley.",

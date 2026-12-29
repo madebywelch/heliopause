@@ -25,7 +25,10 @@ namespace Heliopause
         Takes opens, closes, chairs, bunks, pressed, released, relays, lifts;
         Takes leafOpen, leafClose, lockerOpen, lockerClose, stow, clamp, locks, latches, thuds;
         readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
-        AudioSource weight, crush, sedge;
+        AudioSource weight, crush, sedge, bit;
+        AudioLowPassFilter bitAir;
+        Takes bitEarth, bitRock, bitOre, lastBit;
+        float repeatUntil;
         AudioClip sedgeLift, sedgeSet, sedgePress;
         AudioClip rampDown, rampUp, stairsOut, stairsIn, flushing;
         AudioSource stairs, handling, bowl;
@@ -136,6 +139,14 @@ namespace Heliopause
             walls=hull.AddComponent<AudioLowPassFilter>();
             walls.enabled=false;
             handling=Voice();
+            bit=Voice(false,Group("Tripod bit"));
+            bit.spatialBlend=1;
+            bit.dopplerLevel=0;
+            bit.minDistance=2;
+            bitAir=bit.gameObject.AddComponent<AudioLowPassFilter>();
+            bitEarth=new Takes("Outdoors/BitEarth",3);
+            bitRock=new Takes("Outdoors/BitRock",3);
+            bitOre=new Takes("Outdoors/BitOre",3);
             sedge=Voice();
             sedgeLift=Resources.Load<AudioClip>("Sedge/SedgeLift");
             sedgeSet=Resources.Load<AudioClip>("Sedge/SedgeSet");
@@ -244,6 +255,32 @@ namespace Heliopause
         internal void Scrape(float gain) => Handle((scrapes??=new Takes("Footsteps/ScuffLoose",3)).Next(),gain);
         Takes scrapes;
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
+
+        void OnEnable() => GroundBore.Cut+=Bit;
+
+        // Contact survives a stalled feed. Only a new cut earns a hit.
+        void Bit(int world,Unity.Mathematics.double3 collar,Matter contact)
+        {
+            if(!Listening || game.AtTitle || Playing>=Voices || bit.isPlaying) return;
+            var foot=new Perch { World=world, East=collar.x, Level=(float)collar.y, North=collar.z, Pose=Quaternion.identity };
+            if(!foot.Locate(game,out var pose)) return;
+            float distance=Vector3.Distance(pose.position,game.eyes.transform.position);
+            float density=game.weather.LocalAir.Density;
+            float gain=game.Settings.engine*Hearing.Level(density)*Others*Yield*Mathf.InverseLerp(60,40,distance);
+            if(gain<=0) return;
+            var home=game.Home.Reach(pose.position);
+            float exposure=game.Outside || game.Exterior ? 1 : StormAudio.Aperture(game);
+            var family=contact switch { Matter.Soil=>bitEarth, Matter.Rock=>bitRock, _=>bitOre };
+            // One metre per second, with up to two more seconds to sort a lump.
+            if(lastBit==family && Time.time<repeatUntil) gain*=.501187f;
+            lastBit=family;
+            repeatUntil=Time.time+4;
+            bit.transform.position=pose.position;
+            bit.volume=gain*home.Gain*Mathf.Lerp(.14f,1,exposure);
+            float cutoff=Hearing.Cutoff(distance,density,game.Outside?game.Visor.Worn:0);
+            bitAir.cutoffFrequency=Mathf.Min(home.Cutoff,Hearing.Aperture(cutoff,exposure));
+            Cue(bit,family.Next());
+        }
 
         internal void Sedge(Vector3 point,int carrier)
         {
@@ -773,6 +810,9 @@ namespace Heliopause
 
         void OnDisable()
         {
+            GroundBore.Cut-=Bit;
+            if(bit) bit.Stop();
+            lastBit=null;
             if(!music) return;
             if(vent) vent.volume=0;
             foreach(var voice in vehicles.Values) voice.Stop();

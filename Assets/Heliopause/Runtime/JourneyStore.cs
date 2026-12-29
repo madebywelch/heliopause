@@ -69,7 +69,8 @@ namespace Heliopause
                 }
                 int diskVersion=record?.Version??0;
                 // Reject a bad list on write. On read keep the flight and its other work.
-                if(record!=null && ((record.Version==JourneyRecord.ParkedShips)!=(record.Parked?.Length>0) ||
+                if(record!=null && (record.Version==JourneyRecord.ParkedShips && !(record.Parked?.Length>0) ||
+                    record.Version<JourneyRecord.ParkedShips && record.Parked?.Length>0 ||
                     !record.ValidParked()))
                 {
                     Debug.LogWarning("Invalid parked ships. Continuing the flight without them.");
@@ -179,7 +180,7 @@ namespace Heliopause
 
         static byte[] Pack(JourneyRecord record)
         {
-            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips ||
+            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips or JourneyRecord.CrewCharge ||
                 record.Version is >JourneyRecord.Schema and <JourneyRecord.ParkedShips && record.Parked?.Length>0)
                 record.Version=record.SchemaForOrders();
             if(!record.Valid()) throw new InvalidDataException("Invalid flight state");

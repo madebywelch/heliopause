@@ -58,6 +58,25 @@ namespace Heliopause
             return new Vector4(x,z,3*Mathf.Sqrt(left),1);
         }
 
+        // Distance from the vent as SeepFilm in Lodes.hlsl bends it, with the
+        // two noise bands that break up the outline.
+        internal static float Film(Vector2 q)
+        {
+            float broad=OceanWorld.Noise(new Vector3(q.x*1.3f,q.y*1.3f,2));
+            float fine=OceanWorld.Noise(new Vector3(q.x*6,q.y*6,7));
+            return q.magnitude*(.85f+.24f*broad+.06f*fine);
+        }
+
+        internal const float Apron=4.6f;
+
+        // Oil and the dead rim around it, which stays when the vent runs dry.
+        internal bool Barren(int world,double east,double north)
+        {
+            var seep=Seep(world,east,north);
+            var q=new Vector2(-seep.x,-seep.y);
+            return seep.w>0 && q.sqrMagnitude<36 && Film(q)<Apron;
+        }
+
         internal void Open(in LandingSite landing,WellRecord saved=default)
         {
             Finder.First=saved.First.Kind!=0 ? saved.First : Starter(landing);

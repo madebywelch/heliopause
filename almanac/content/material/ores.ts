@@ -4,6 +4,7 @@ import {
   boxLumps,
   lumpKg,
   materials,
+  oreRate,
   ores,
   prints,
   pulse,
@@ -14,7 +15,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0232",
+  changed: "0238",
   related: ["soil-hose", "dray", "freight", "liquids", "swift", "vesper", "ochre", "lumen", "rime"],
   summary: "Ores are the rocks you dig up and melt into steel, glass, wire and more.",
   action:
@@ -33,6 +34,7 @@ export default {
     ["Cellarer chimney scan range", "12", "m"],
     ["Depth sampled by Cellarers", "2 to 4", "m"],
     scannerReach ? ["Reach of the hand scanner", String(scannerReach), "m"] : omitted,
+    oreRate ? ["Continuous digging in ore", `about ${oreRate}`, "kg/min"] : omitted,
     lumpKg ? ["One lump", String(lumpKg), "kg"] : omitted,
     boxLumps && lumpKg ? ["A full ore box", String(boxLumps * lumpKg), "kg of ore"] : omitted,
   ],

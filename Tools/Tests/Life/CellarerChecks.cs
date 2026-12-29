@@ -41,11 +41,13 @@ namespace Heliopause
             try
             {
                 World=Ochre;
-                // CELLARER_PART=places or lives runs one half, so two machines can share them.
+                // CELLARER_PART=places, lives or flakes runs one part, so machines can share them.
                 string part=Environment.GetEnvironmentVariable("CELLARER_PART");
-                if(part!="places")
+                if(part is not ("places" or "lives"))
+                    foreach(var (east,north) in new[]{(-1170155,2025325),(-633424,1236345)}) Flakes(LifeTown.Guest(east,north));
+                if(part is not ("places" or "flakes"))
                     foreach(var (east,north) in new[]{(-1170155,2025325),(-633424,1236345)}) Lives(LifeTown.Guest(east,north));
-                if(part!="lives") Places();
+                if(part is not ("lives" or "flakes")) Places();
                 if(Setting("TOWN_POINTS",0) is >0 and var points) Points(Setting("TOWN_SEED",5),points);
                 if(Setting("TOWN_BLOCKS",0) is >0 and var blocks) Blocks(Setting("TOWN_SEED",5),blocks);
                 Debug.Log("PASS completed");
@@ -167,6 +169,83 @@ namespace Heliopause
                 if(!a.Seats[i].Under) most=Mathf.Max(most,(a.Seats[i].At-b.Seats[i].At).magnitude);
             }
             return most;
+        }
+
+        // One evening of every Duskflake of a town in steps of two seconds: what
+        // their flying costs against what the flowers of the bed give.
+        static void Flakes(LifeTown town)
+        {
+            var swarm=new DuskflakeSwarm(town);
+            while(!swarm.Scan(1000)) { }
+            int flowers=swarm.Flowers.Count,flakes=swarm.Count;
+            Check(DuskflakeSwarm.Fed(0)==0 && flowers>0 && flakes>0 && flakes<=LifeTown.Brood(town.Scraps) &&
+                flakes*DuskflakeSwarm.Ration<=flowers*DuskflakeSwarm.Sugar*DuskflakeSwarm.Share+.01f,
+                $"{flakes} Duskflakes on the nectar of {flowers} flowers, scraps would raise {LifeTown.Brood(town.Scraps)}");
+
+            var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,0);
+            double night=day.Sunset+6*3600;
+            Check(swarm.Evening(night-3*3600),"Somebody may be out three hours after sunset");
+            double dusk=swarm.Dusk,home=swarm.Home,hours=(home-dusk)/3600;
+            var guest=new DuskflakeSwarm(town);
+            while(!guest.Scan(3)) { }
+            Check(guest.Evening(home-60) && Math.Abs(guest.Dusk-dusk)<1 && Math.Abs(guest.Home-home)<15,
+                $"A guest who comes at the end has the same evening, {hours:F2} h, sand from {town.Sand(dusk):F1} to {town.Sand(home):F1} C");
+            Check(town.Sand(home)>=11.9f && !swarm.Evening(home+1) && !swarm.Evening(dusk+.45*day.Length),"Nobody out below 12 C, nor at night");
+
+            const float dt=2;
+            var vent=Vector3.up*.39f;
+            float air=0,worst=0,fast=0;
+            int most=0,column=0,early=0,visits=0,jumps=0;
+            var touched=new HashSet<int>();
+            var clock=Stopwatch.StartNew();
+            double thought=0;
+            for(int k=0;k<flakes;k++)
+            {
+                float flown=0;
+                var last=default(DuskflakeSwarm.Flake);
+                for(double t=dusk;t<home;t+=dt)
+                {
+                    var f=swarm.At(k,t,vent,default);
+                    if(f.Place is DuskflakeSwarm.Place.Column or DuskflakeSwarm.Place.Flying) flown+=dt;
+                    if(f.Place==DuskflakeSwarm.Place.Flower && last.Place!=DuskflakeSwarm.Place.Flower)
+                    {
+                        visits++;
+                        int near=0;
+                        for(int i=1;i<flowers;i++)
+                            if((swarm.Flowers[i].Heart-f.At).sqrMagnitude<(swarm.Flowers[near].Heart-f.At).sqrMagnitude) near=i;
+                        if((swarm.Flowers[near].Heart-f.At).magnitude>.03f) throw new InvalidOperationException("Drinks beside a flower");
+                        touched.Add(near);
+                    }
+                    if(f.Place is DuskflakeSwarm.Place.Flying or DuskflakeSwarm.Place.Flower && last.Place is DuskflakeSwarm.Place.Flying or DuskflakeSwarm.Place.Flower)
+                    {
+                        float speed=(f.At-last.At).magnitude/dt;
+                        fast=Mathf.Max(fast,speed);
+                        if(speed>3) jumps++;
+                    }
+                    last=f;
+                }
+                if(swarm.At(k,home-.5,vent,default).Place!=DuskflakeSwarm.Place.Below) throw new InvalidOperationException("Out when the cold comes");
+                air+=flown;
+                worst=Mathf.Max(worst,flown);
+            }
+            thought=clock.Elapsed.TotalMilliseconds;
+            float Need(float seconds) => (DuskflakeSwarm.FlightHeat*seconds/3600+DuskflakeSwarm.RestHeat*(float)day.Length/3600)/DuskflakeSwarm.SugarHeat;
+            float asked=(DuskflakeSwarm.FlightHeat*air/3600+flakes*DuskflakeSwarm.RestHeat*(float)day.Length/3600)/DuskflakeSwarm.SugarHeat;
+            float given=flowers*DuskflakeSwarm.Sugar*DuskflakeSwarm.Share;
+            Check(asked<=given && Need(worst)<=DuskflakeSwarm.Ration,
+                $"They burn {asked:F0} mg of the {given:F0} mg of sugar, {air/flakes/3600:F2} h in the air each, the busiest {worst/3600:F2} h or {Need(worst):F1} mg");
+            Check(jumps==0,$"No leaps between flowers, fastest {fast:F2} m/s");
+            Check(touched.Count>flowers*.95f,$"{touched.Count} of {flowers} flowers visited in {visits} visits");
+            for(int k=0;k<flakes;k++)
+            {
+                if(swarm.At(k,dusk+500,vent,default).Place==DuskflakeSwarm.Place.Column) column++;
+                if(swarm.At(k,dusk+7200,vent,default).Place==DuskflakeSwarm.Place.Flower) most++;
+                var a=swarm.At(k,dusk+7200,vent,default);
+                var b=guest.At(k,dusk+7200,vent,default);
+                if((a.At-b.At).magnitude>.05f || a.Place!=b.Place) early++;
+            }
+            Check(column==flakes && most>flakes/4 && early==0,$"All {column} over the chimney after sunset, {most} at flowers two hours later, the guest sees the same");
+            Debug.Log($"RELIEF flakes {thought/(flakes*(home-dusk)/dt)*1000:F3} us each");
         }
 
         // The rules of a day, an alarm and a lamp, without a scene.

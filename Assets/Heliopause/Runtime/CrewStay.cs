@@ -82,6 +82,15 @@ namespace Heliopause
             if(coming.Stay.Unpaid!=null) unpaid.AddRange(coming.Stay.Unpaid);
             flight=coming.Now.At(FlightRecord.Now);
             Begin(0,0,Math.Max(flight.Course.Epoch,coming.Epoch),0,null);
+            // CrewCells has issued the trike cells. Include the Drover before
+            // the first guest sees the ledger. Old flights have no readings.
+            if(Me.Trike && coming?.Cells is { Length:>0 } cells)
+            {
+                var ledger=game.Cells.Ledger;
+                ledger.Equip(LocalPeer,1);
+                foreach(var saved in cells)
+                    if(ledger.Find(saved.Id) is FuelCell cell) cell.Charge=saved.Charge;
+            }
         }
 
         internal static bool GuestFlight(in CrewWelcome welcome,JourneyRecord saved,out JourneyRecord flight)
@@ -179,6 +188,17 @@ namespace Heliopause
                             game.steps.OnLadder(pilot.Frame.Feet) && gear.For(pilot.Peer).OnBack)
                             (climbers??=new()).Add(pilot.Peer);
                     own.Stay.Climbers=climbers?.ToArray();
+                }
+                if(Me.Trike)
+                {
+                    // Return borrowed cells to their original mounts on disk only.
+                    // Match by issue ID even when the guest is carrying one.
+                    var mounts=new CellLedger();
+                    mounts.Issue(LocalPeer);
+                    mounts.Equip(LocalPeer,1);
+                    foreach(var cell in mounts.All)
+                        if(game.Cells.Ledger.Find(cell.Id) is FuelCell live) cell.Charge=live.Charge;
+                    own.Cells=mounts.Snapshot();
                 }
                 own.Stay.PilotHashes=new string[issued];
                 foreach(var pair in known) own.Stay.PilotHashes[pair.Value-1]=pair.Key;

@@ -4,7 +4,7 @@ const one = (file: string, pattern: RegExp) => number(find(text(file), pattern)[
 
 // Dressing.cs, OutsideAir.cs, Expedition.cs, HullDamage.cs and FlightHint in Instruments.cs.
 export const limits = readGame("flight limits", () => ({
-  noAir: one("Dressing", /Airless=(\d+)/),
+  noAir: one("Dressing", /submerged\?\d+:(\d+)/),
   refill: one("Expedition", /RefillTime=(\d+)/),
   openRefill: one("Expedition", /OpenRefill=(\d+)/) / 60,
   legs: one("Expedition", /GearStowSpeed=(\d+)/),

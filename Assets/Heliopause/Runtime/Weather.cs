@@ -32,6 +32,7 @@ namespace Heliopause
         readonly Vector4[] banks=new Vector4[OceanWorld.WorldCount];
         readonly Vector4[] gyres=new Vector4[OceanWorld.WorldCount];
         IslandStream islands;
+        internal Material Rock { get; private set; } // of the ground, with its scanned grain
         internal bool TerrainReady => isActiveAndEnabled && islands!=null && !quitting;
         internal readonly OreSweep Minerals=new();
         Texture2D pressureShell;
@@ -85,7 +86,8 @@ namespace Heliopause
             islands?.Dispose();
             ReliefMap.Use(revision);
             var shelf = landscape.Find("Basalt shelf");
-            islands = new IslandStream(shelf.Find("Tide pools").GetComponent<Renderer>().sharedMaterial);
+            Rock = shelf.Find("Tide pools").GetComponent<Renderer>().sharedMaterial;
+            islands = new IslandStream(Rock);
         }
 
         // Fit the rain and the sky to this ship, one heavy piece for each call.

@@ -1,3 +1,11 @@
+0242
+- Panewort skirts blend into the sand, rock or snow beneath them
+- Duskflakes drink at Panewort flowers after sunset on Ochre
+- Print a replacement hull plate aboard ship for four steel bars
+- Hold E to lift sedge, a ring shows where it roots, never on oil
+- The host's fuel cells keep their charge across crew restarts
+- Hear the tripod drill change as it cuts soil, rock and ore
+
 0241
 - Fewer hitches when you first get up, dig, build or place a robot
 - Without a suit, you gasp, cough or shiver as conditions change

@@ -134,9 +134,8 @@ namespace Heliopause
 
         Bank Ground(RaycastHit hit, GroundBed.Kind surface)
         {
-            // Match SeepFilm in Lodes.hlsl, including the two noise bands
-            // that break up the outline. Only the outer apron stays damp
-            // as the vent drains. Exposed ground inside it is dry again.
+            // Only the outer apron stays damp as the vent drains.
+            // Exposed ground inside it is dry again.
             var seep = game.Drill.Seep(OceanWorld.World, game.Latitude * OceanWorld.Radius, game.SurfaceAngle * OceanWorld.Radius);
             if (seep.w > 0 && hit.collider.name != "Fractured basalt")
             {
@@ -145,11 +144,9 @@ namespace Heliopause
                 float up = (game.Rotation * hit.normal).y;
                 if (q.sqrMagnitude < 36 && up > .58f)
                 {
-                    float broad = OceanWorld.Noise(new Vector3(q.x * 1.3f, q.y * 1.3f, 2));
-                    float fine = OceanWorld.Noise(new Vector3(q.x * 6, q.y * 6, 7));
-                    float d = q.magnitude * (.85f + .24f * broad + .06f * fine);
+                    float d = Drilling.Film(q);
                     if (d < seep.z && up > .78f) return oil;
-                    if (d >= 3 && d < 4.6f) return bitumen;
+                    if (d >= 3 && d < Drilling.Apron) return bitumen;
                 }
             }
             return surface switch

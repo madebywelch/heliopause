@@ -10,15 +10,18 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("panewort-bed")]
-        static IEnumerator BedFlight(Vector3 spot,Vector3 light) => BedSite(false);
+        static IEnumerator BedNear(Vector3 spot,Vector3 light) => BedSite(0,"",false);
+
+        [LookView("panewort-bed-south")]
+        static IEnumerator BedSouth(Vector3 spot,Vector3 light) => BedSite(1,"-south",false);
 
         [LookView("panewort-bed-cost")]
-        static IEnumerator BedCost(Vector3 spot,Vector3 light) => BedSite(true);
+        static IEnumerator BedCost(Vector3 spot,Vector3 light) => BedSite(0,"",true);
 
         [LookView("panewort-lamp")]
-        static IEnumerator BedLamp(Vector3 spot,Vector3 light) => BedSite(false,true);
+        static IEnumerator BedLamp(Vector3 spot,Vector3 light) => BedSite(0,"",false,true);
 
-        static IEnumerator BedSite(bool measure,bool night=false)
+        static IEnumerator BedSite(int skip,string suffix,bool measure,bool night=false)
         {
             Helmet(false);
             game.enabled=false;
@@ -29,84 +32,80 @@ namespace Heliopause
             {
                 while(!LifeTown.Around(e,n,100,sites)) yield return Frames(1);
                 Debug.Log($"LOOK town {e} {n} found {sites.Count} judge {LifeTown.Judge(e,n,out _)} seed {Seed(World)} world {World}");
-                if(sites.Count==1) break;
+                if(sites.Count==1 && skip--==0) break;
+                sites.Clear();
             }
             if(sites.Count!=1) throw new InvalidOperationException("No recorded towns in this world");
             double x=sites[0].East,z=sites[0].North;
             if(!TryLand(x,z,out float deck,out _)) throw new InvalidOperationException("Missing town ground");
             float ground=deck+LandingGear.Feet[0].y;
             var day=WorldClimate.DayAt(World,x/Radius,z/Radius,ground,0);
-            BinarySystem.Reset(day.Sunrise+(night?29:2.4)*3600);
             game.Local.ManualEntry((x+44)/Radius,z/Radius,ground+2,Vector3.zero);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
-            Set("Sun",SolarSystem.Observe(game));
             var field=game.weather.GetComponent<FloraField>();
             field.enabled=false;
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,up).normalized;
             var target=Place(x,z,ground);
             game.eyes.fieldOfView=49;
-            void Aim(float back,float above)
+            var times=night?new[]{("night",29d)}:new[]{("dawn",-.4),("morning",2.4),("noon",12.5)};
+            foreach(var (label,hours) in times)
             {
-                var eye=target-sun*back+up*above;
-                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
-            }
-            if(night) Aim(1.8f,1.55f);
-            else Aim(30,4);
-            for(int k=0;k<240 || UnityEditor.ShaderUtil.anythingCompiling;k++)
-            {
-                game.weather.Simulate(game,1f/60);
-                field.Refresh(true);
-                yield return Frames(1);
-            }
-            // The clock jumped, so the first maps may hold the snow of another hour.
-            var snow=game.weather.Snow;
-            float early=snow.On(x,z,ground,Vector3.up).depth;
-            for(int k=0;!snow.SettleMaps();k++)
-            {
-                if(k>=1800) throw new TimeoutException("Snow maps still pending");
-                yield return Frames(1);
-            }
-            var hour=WorldClimate.DayAt(World,x/Radius,z/Radius,ground,BinarySystem.Time);
-            Debug.Log($"LOOK bed snow {snow.On(x,z,ground,Vector3.up).depth:F3}, before the maps settled {early:F3}, ground {hour.Now:F1} C, day {hour.Low:F1} to {hour.High:F1}, plant {PanewortPlant.State(hour.Now)}");
-            Debug.Log($"LOOK observer {game.Latitude*Radius} {game.SurfaceAngle*Radius} altitude {game.Local.Position.y} world {World} orbit {game.InOrbit}");
-            field.CheckBed();
-            if(night)
-            {
-                var eye=game.eyes.transform;
-                var lamp=UnityEngine.Object.Instantiate(Part<Light>(game.Tools,"beam"),eye);
-                lamp.gameObject.SetActive(true);
-                lamp.enabled=true;
-                foreach(bool side in new[]{false,true})
+                if(measure && label!="noon") continue;
+                BinarySystem.Reset(day.Sunrise+hours*3600);
+                Set("Sun",SolarSystem.Observe(game));
+                var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,up).normalized;
+                void Aim(float back,float above)
                 {
-                    var source=side?target+eye.right*1.8f+up*1.55f:eye.position+eye.right*.16f-eye.up*.12f;
-                    lamp.transform.SetPositionAndRotation(source,Quaternion.LookRotation(target-source,up));
-                    lamp.intensity=3.2f*(target-source).sqrMagnitude;
-                    for(int k=0;k<90 || UnityEditor.ShaderUtil.anythingCompiling;k++)
+                    var eye=target-sun*back+up*above;
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
+                }
+                IEnumerator Run(int frames)
+                {
+                    for(int k=0;k<frames || UnityEditor.ShaderUtil.anythingCompiling;k++)
                     {
                         game.weather.Simulate(game,1f/60);
                         field.Refresh(true);
                         yield return Frames(1);
                     }
-                    Save(side?"panewort-side":"panewort-lamp");
                 }
-                UnityEngine.Object.Destroy(lamp.gameObject);
-            }
-            else if(measure) yield return MeasurePanewort(field.SubmitBed);
-            else
-            {
-                for(int k=0;k<=160;k++)
+                if(night) Aim(1.8f,1.55f);
+                else Aim(30,4);
+                yield return Run(120);
+                // The clock jumped, so the first maps may hold the snow of another hour.
+                var snow=game.weather.Snow;
+                for(int k=0;!snow.SettleMaps();k++)
                 {
-                    float t=Mathf.Clamp01((k-12)/132f);
-                    Aim(Mathf.Lerp(48,1.25f,t),Mathf.Lerp(17,1.55f,t));
-                    game.weather.Simulate(game,1f/60);
-                    field.Refresh(true);
+                    if(k>=1800) throw new TimeoutException("Snow maps still pending");
                     yield return Frames(1);
-                    if(k==12 || k==64 || k==160)
+                }
+                yield return Run(120);
+                var hour=WorldClimate.DayAt(World,x/Radius,z/Radius,ground,BinarySystem.Time);
+                Debug.Log($"LOOK bed{suffix} {label} snow {snow.On(x,z,ground,Vector3.up).depth:F3}, ground {hour.Now:F1} C, day {hour.Low:F1} to {hour.High:F1}, plant {PanewortPlant.State(hour.Now)}");
+                field.CheckBed();
+                if(night)
+                {
+                    var eye=game.eyes.transform;
+                    var lamp=UnityEngine.Object.Instantiate(Part<Light>(game.Tools,"beam"),eye);
+                    lamp.gameObject.SetActive(true);
+                    lamp.enabled=true;
+                    foreach(bool side in new[]{false,true})
                     {
-                        Debug.Log($"LOOK bed frame {k} triangles {field.BedTriangles()}");
-                        Save(k==12?"panewort-flight":k==64?"panewort-30m":"panewort-2m");
+                        var source=side?target+eye.right*1.8f+up*1.55f:eye.position+eye.right*.16f-eye.up*.12f;
+                        lamp.transform.SetPositionAndRotation(source,Quaternion.LookRotation(target-source,up));
+                        lamp.intensity=3.2f*(target-source).sqrMagnitude;
+                        yield return Run(90);
+                        Save(side?"panewort-side":"panewort-lamp");
                     }
+                    UnityEngine.Object.Destroy(lamp.gameObject);
+                    break;
+                }
+                if(measure) { yield return MeasurePanewort(field.SubmitBed); break; }
+                foreach(var (name,back,above) in new[]{("30m",29.6f,10.9f),("2m",1.25f,1.55f)})
+                {
+                    Aim(back,above);
+                    yield return Run(30);
+                    Debug.Log($"LOOK bed{suffix} {label} {name} triangles {field.BedTriangles()}");
+                    Save($"panewort{suffix}-{label}-{name}");
                 }
             }
             field.enabled=true;
@@ -125,8 +124,11 @@ namespace Heliopause
             game.enabled=false;
             Set("InOrbit",false);
             World=Ochre;
-            const double x=1317647.298,z=-2734484.929;
-            if(!TryLand(x,z,out float deck,out _)) throw new InvalidOperationException("Missing rim A");
+            // In the first town, as beds stand in the sand sea only. Its own plants stay away.
+            var field=game.weather.GetComponent<FloraField>();
+            field.enabled=false;
+            const double x=-1170155,z=2025325.2;
+            if(!TryLand(x,z,out float deck,out _)) throw new InvalidOperationException("Missing sand");
             float ground=deck+LandingGear.Feet[0].y;
             var day=WorldClimate.DayAt(World,x/Radius,z/Radius,ground,0);
             BinarySystem.Reset(day.Sunrise);
@@ -136,10 +138,7 @@ namespace Heliopause
             var lamp=UnityEngine.Object.Instantiate(Part<Light>(game.Tools,"beam"),game.eyes.transform);
             lamp.transform.localPosition=new Vector3(.10f,-.04f,.04f);
             lamp.transform.localRotation=Quaternion.identity;
-            var material=new Material(Resources.Load<Shader>("FloraPanewort")) {enableInstancing=true};
-            var quartz=PanewortPlant.Grains();
-            material.SetTexture("_Quartz",quartz);
-            material.SetTexture("_Ice",Resources.Load<Texture2D>("VisorFrost"));
+            var material=PanewortPlant.Paint(game.weather.Rock,out var quartz);
             var draw=new RenderParams(material) {layer=Sightlines.Landscape,receiveShadows=true,
                 shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off};
             var cast=draw;
@@ -253,6 +252,7 @@ namespace Heliopause
             UnityEngine.Object.Destroy(hem);
             UnityEngine.Object.Destroy(quartz);
             UnityEngine.Object.Destroy(lamp.gameObject);
+            field.enabled=true;
             game.enabled=true;
         }
 

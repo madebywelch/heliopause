@@ -6,6 +6,9 @@ Shader "Heliopause/FloraPanewort"
         [HideInInspector] _Edge ("Edge",Float)=0
         [HideInInspector] _Behind ("Behind",Float)=0
         [HideInInspector] _Solid ("Solid",Float)=1
+        // Of the ground, see Weather.Rock.
+        _BaseMap ("Rock",2D)="gray" {}
+        _Micro ("Rock normals (linear)",2D)="gray" {}
     }
     SubShader
     {
@@ -14,11 +17,15 @@ Shader "Heliopause/FloraPanewort"
         HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "../../Shaders/AerialPerspective.hlsl"
-            // Metal knows a sampler only beside its own texture, which nothing reads here.
-            #define sampler_WeatherVolume sampler_LinearRepeat
-            #include "../../Shaders/Snow.hlsl"
-            #include "../../Shaders/Geology.hlsl"
+            #include "../ShoreReflection.hlsl"
+            #include "../SeaState.hlsl"
+            #include "../../Shaders/CloudShadow.hlsl"
+            // The vertex pass reads snow maps without sampling the weather volume on Metal.
+            #if defined(SHADER_STAGE_VERTEX)
+                #define sampler_WeatherVolume sampler_LinearRepeat
+            #endif
+            #include "../Regional.hlsl"
+            #include "../SandPass.hlsl"
             #include "../../Shaders/SurfaceBRDF.hlsl"
 
             TEXTURE2D(_Quartz); SAMPLER(sampler_Quartz);
@@ -43,21 +50,17 @@ Shader "Heliopause/FloraPanewort"
                 float3 east:TEXCOORD3;
                 float3 north:TEXCOORD4;
                 half4 tint:COLOR;
-                float2 snow:TEXCOORD5;
             };
 
-            // The share of the ground here that snow hides, and its brightness. Beds
-            // stand in the sand sea only, so match SnowOnDune. Snow outlasts the frost.
-            float3 SnowHere(float3 p)
+            float SnowHere(float3 p)
             {
                 float2 xz=AirTangent(p).xz;
                 [branch] if(!SnowAbout(xz)) return 0;
                 float3 at=ArcPoint(xz),q=Domain(at,_WorldVariant);
                 float warm=SnowWarmer(q,dot(_SnowPlane,float4(p,1)),float3(0,1,0),0,0,0,SnowSun(_WorldVariant));
                 float depth=SnowDepth(ReadSnow(at/_SphereOrigin.w+float3(0,1,0),_WorldVariant),warm);
-                float tone=Field(RotateBand(q)*.00027);
                 // Metres of loose snow, as in SnowField.Powder.
-                return float3(.93*SnowHeld(depth,1,lerp(tone,Field(q*.13),.4)),.80+.34*tone,.2*depth);
+                return .2*depth;
             }
 
             Output Vert(Input v)
@@ -67,14 +70,13 @@ Shader "Heliopause/FloraPanewort"
                 if(v.data.w>1.5 && v.data.w<2.5) v.p.y=lerp(-.004,v.p.y,_Opening);
                 // Snow is painted on the dunes. Lower the plant by its depth at
                 // the root, shared by the skirt, glass, shards and shadow.
-                float3 snow=SnowHere(TransformObjectToWorld(float3(0,0,0)));
-                o.snow=snow.xy;
+                float snow=SnowHere(TransformObjectToWorld(float3(0,0,0)));
                 float3 up=TransformObjectToWorldDir(float3(0,1,0));
                 // The blended hem has a depth bias, so close it with the dome.
                 // Only the taller flower stands above it.
                 float top=v.data.w>1.5 && v.data.w<2.5 ? .073 : .015;
-                v.p*=1-smoothstep(top-.009,top,snow.z);
-                o.p=TransformObjectToWorld(v.p)-up*snow.z;
+                v.p*=1-smoothstep(top-.009,top,snow);
+                o.p=TransformObjectToWorld(v.p)-up*snow;
                 o.clipPos=TransformWorldToHClip(o.p);
                 if(_Edge>0)
                 {
@@ -160,8 +162,27 @@ Shader "Heliopause/FloraPanewort"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            // Beds stand in the sand sea only. What drifts over a skirt is the ground
+            // that would show here without the plant: sand, stone or snow, in its own light.
+            float3 Ground(Output i,float2 at,float height,float2 dx,float2 dy,float beam,float ao)
+            {
+                DuneSample dune=ReadDunes(at,dx,dy);
+                SandScene scene=(SandScene)0;
+                scene.normal=normalize(float3(-dune.slope.x,1,-dune.slope.y));
+                scene.view=DuneDirection(GetWorldSpaceNormalizeViewDir(i.p));
+                scene.sun=DuneDirection(_MainLightPosition.xyz);
+                scene.dist=distance(_WorldSpaceCameraPos,i.p);
+                scene.height=height;
+                scene.shadow=beam*CloudBeam(i.p);
+                scene.ao=ao;
+                scene.tread.sky=scene.tread.sun=1;
+                return DuneSurface(dune,at,dx,dy,scene,i.p,scene.normal,GetNormalizedScreenSpaceUV(i.clipPos));
+            }
+
             half4 Frag(Output i):SV_Target
             {
+                float3 local=DuneDirection(i.p-_DuneFrame._m03_m13_m23);
+                float2 dx=ddx(local.xz),dy=ddy(local.xz);
                 float3 view=GetWorldSpaceNormalizeViewDir(i.p);
                 float3 n=normalize(i.n);
                 float2 p=i.data.xy;
@@ -171,7 +192,7 @@ Shader "Heliopause/FloraPanewort"
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p),i.p,half4(1,1,1,1),true,false);
                 float3 dye=i.tint.rgb;
                 float gloss=.38, cover=1, shade=0;
-                float buried=0, retro=0;
+                float drift=0, retro=0;
                 if(i.data.w<.5)
                 {
                     // From the rim 0, at the end of the skirt 1. The shade goes on to 1.4.
@@ -181,19 +202,16 @@ Shader "Heliopause/FloraPanewort"
                     float2 at=p+radius*900+7;
                     float mottle=.6*Lumps(at*170)+.4*Lumps(at*430);
                     dye*=lerp(1,.78+.44*mottle,wax);
-                    // Sand, or the snow that lies on it, gathers in the channels
-                    // first and covers the whole edge.
+                    // The ground gathers in the channels first and covers the whole edge.
                     float bed=out01+.22*saturate(4.7*(.37-i.tint.g))*wax+.34*(mottle-.5)*saturate(6*(out01-.08));
-                    float drift=smoothstep(.22,.72,bed)*wax;
-                    dye=lerp(dye,lerp(float3(.35,.21,.11),SnowTint*i.snow.y,i.snow.x),lerp(.85,1,i.snow.x)*drift);
-                    buried=i.snow.x*drift*(1-frost);
+                    drift=smoothstep(.22,.72,bed)*wax;
+                    shade=.20*(1-smoothstep(.1,1.3,out01));
                     if(_Edge>0)
                     {
                         // At .5 the solid part begins, so there it covers fully.
                         float hold=saturate(5*(out01-.5));
                         cover=(1-smoothstep(.5,.95,lerp(out01,bed,hold)))*(1-smoothstep(.8,1,out01));
                         cover=lerp(1,cover,saturate(12*(out01-.5)));
-                        shade=.30*(1-smoothstep(.72,1.4,out01))*(1-.6*max(frost,i.snow.x));
                     }
                     // The same crust as on the ground, whiter on the keels.
                     float crust=saturate(2.6*i.tint.g);
@@ -241,11 +259,9 @@ Shader "Heliopause/FloraPanewort"
                     dye=lerp(float3(.62,.62,.48),float3(.042,.027,.014),smoothstep(.02,.07,split));
                 }
                 DielectricSurface surface=Dielectric(n,view,gloss,.035);
-                // Snow around the plant takes the blue of the sky, so its frost does too.
-                float3 sky=GroundLight()*lerp(.55,float3(.36,.46,.62),frost);
                 AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.clipPos),false);
-                float3 color=dye*sky*ao.indirectAmbientOcclusion+SurfaceLight(sun,surface,n,view,dye,0);
-                color=lerp(color,SnowTint*i.snow.y*TerrainLight(dot(n,sun.direction),sun.shadowAttenuation),buried);
+                // The share of the sky in TerrainLight, so frost is as white as snow.
+                float3 color=dye*GroundLight()*(.59*ao.indirectAmbientOcclusion)+SurfaceLight(sun,surface,n,view,dye,0);
                 if(i.data.w>.5 && i.data.w<1.5)
                 {
                     // Broaden the reflected sun as individual quartz grains become subpixel.
@@ -276,6 +292,8 @@ Shader "Heliopause/FloraPanewort"
                         }
                     LIGHT_LOOP_END
                 #endif
+                [branch] if(drift>0)
+                    color=lerp(color,Ground(i,local.xz,local.y,dx,dy,sun.shadowAttenuation,ao.indirectAmbientOcclusion)*(1-shade),drift);
                 // Where the skirt ends only its shade is left on the ground.
                 return half4(color*cover,1-(1-cover)*(1-shade));
             }

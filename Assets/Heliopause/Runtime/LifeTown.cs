@@ -73,6 +73,23 @@ namespace Heliopause
             return x*x+z*z<=Radius*Radius && Loose(east,north) && Floor(east,north,out var up)>.5f && up.y>=.9f;
         }
 
+        // The bed is a square of 64 m in cells of half a metre, each for one plant at
+        // most. The odd stride scatters the work and visits every cell once. Metres
+        // from the middle. Whether the ground there grows anything is not asked.
+        internal const int Roots=128*128;
+        internal static int Cell(int cursor) => cursor*7919 & Roots-1;
+        internal bool Root(int cursor,out double dx,out double dz,out uint site)
+        {
+            int cell=Cell(cursor),i=cell%128-64,j=cell/128-64;
+            site=unchecked(Seed+0x9e3779b9u*(uint)cell);
+            dx=i*.5+.09+.32*Hash(site+1);
+            dz=j*.5+.09+.32*Hash(site+2);
+            double radial=(dx*dx+dz*dz)/(Radius*Radius);
+            if(radial>1) return false;
+            // One guaranteed candidate per square metre, up to three more.
+            return ((i|j)&1)==0 || Hash(site)<(1-radial)*(Alive?1:.5);
+        }
+
         // Why no town can have its heart here. The cheap questions come first.
         internal static Refusal Judge(double east,double north,out float height)
         {

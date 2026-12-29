@@ -14,12 +14,12 @@ export default {
     "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
     "rumble vibration vibrate gamepad playstation PS5 DualSense red light bar xbox screenshot picture photo shot note review",
-    "breathe oxygen air cold heat die death crash lost",
+    "breathe oxygen air cold heat shiver gasp thin air vacuum blackout quit Cross die death crash lost",
     ...deeds.map((d) => d.title),
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0237",
+  changed: "0239",
   related: ["swift", "vesper"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -101,7 +101,7 @@ export default {
     {
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "Your suit carries air. The panel at the lower left shows how much time is left. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "Without a suit you shiver in the cold and gasp in thin air. If your vision turns grey at the edges, get back to breathable air. With a suit on, check the lower left panel for remaining air. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

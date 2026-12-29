@@ -53,10 +53,17 @@ const share = (id: string) =>
 
 export type Part = { ore: string; or?: string; share: number };
 export const lumpKg = readGame("lump weight", () => number(find(substance, /LumpKg=(\d+)/)[0]));
+// OreBox.cs, OreFlight sends one lump per beat while digging continuously.
+export const oreRate =
+  lumpKg &&
+  readGame("ore collection rate", () =>
+    Math.round((60 * lumpKg) / number(find(text("OreBox"), /Beat=([.\d]+)f/)[0])),
+  );
 export const boxLumps = readGame("ore box capacity", () =>
   number(find(text("OreBox"), /Most=(\d+)/)[0]),
 );
 const things: Record<string, string> = {
+  "Tool.Canister": "Oil canister",
   "Tool.Lamp": "Hand lamp",
   "Tool.Cartridge": "Spare air",
   'Named("Foam")': "Sealing foam",

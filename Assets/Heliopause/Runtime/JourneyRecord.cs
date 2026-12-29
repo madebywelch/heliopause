@@ -76,7 +76,8 @@ namespace Heliopause
         // 18: crew pilot numbers and pending freight shares.
         // 19: larger homes, including wide pad links, pad counts and battery banks.
         // 20: ships left at home. Empty flights keep their earlier format.
-        internal const int Schema=14, CrewShares=18, LargeHomes=19, ParkedShips=20, LatestSchema=ParkedShips, Sized=5;
+        // 21: charge of the host ship’s cells across a crew restart, with or without parked ships.
+        internal const int Schema=14, CrewShares=18, LargeHomes=19, ParkedShips=20, CrewCharge=21, LatestSchema=CrewCharge, Sized=5;
         internal const int ParkedLimit=8;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
@@ -413,7 +414,8 @@ namespace Heliopause
         {
             if(Version>LatestSchema || Version<1) return -1;
             int schema=Stay.Present && Version>=CrewShares ? CrewShares : Schema;
-            if(Parked?.Length>0) schema=ParkedShips;
+            if(schema==CrewShares && Cells?.Length>0) schema=CrewCharge;
+            else if(Parked?.Length>0) schema=ParkedShips;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)

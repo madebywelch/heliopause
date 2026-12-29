@@ -21,6 +21,7 @@ Shader "Heliopause/LifeDuskflake"
             float4x4 _Chimney;
             float4 _Flight;
             float _Visibility;
+            float4 _Climb[300]; // Who it is, and how much of it shows
 
             struct Wing
             {
@@ -34,7 +35,8 @@ Shader "Heliopause/LifeDuskflake"
             {
                 // Integer cycles per 64 s keep the paths continuous at clock wrap.
                 float t=_Flight.z/64;
-                float3 seed=frac((id+1)*float3(.618034,.414214,.754878)+_Flight.w);
+                float2 climb=_Climb[id].xy;
+                float3 seed=frac((climb.x+1)*float3(.618034,.414214,.754878)+_Flight.w);
                 float u=frac(seed.x+t*(6+floor(5*seed.y)));
                 float h=5.6*u;
                 float a=6.283185*(seed.z+t*(14+floor(21*seed.x)));
@@ -73,7 +75,7 @@ Shader "Heliopause/LifeDuskflake"
                 }
                 #endif
                 float fade=smoothstep(0,.025,u)*(1-smoothstep(.78,1,u));
-                o.tint=float4(light,fade*_Visibility*lerp(.22,.92,o.detail));
+                o.tint=float4(light,fade*climb.y*_Visibility*lerp(.22,.92,o.detail));
                 return o;
             }
 

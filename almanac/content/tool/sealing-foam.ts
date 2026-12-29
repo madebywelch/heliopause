@@ -17,11 +17,11 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0237",
+  changed: "0238",
   related: ["soil-hose", "ores", "swift", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
-    "Aboard ship, hold O to find the leak. Aim at the hole and hold the left button until the hiss stops.",
+    "Aboard ship, hold O to find the leak. Aim at the hole and hold the left button to spray sealing foam.",
   facts: sealing
     ? [
         ["One can", String(sealing.spray), "seconds of spray"],
@@ -37,9 +37,9 @@ export default {
   },
   sections: [
     {
-      // Runtime/FieldCasting.cs and HeldTools.cs.
-      heading: "Find the foam gun",
-      body: "Look for the white can with a short nozzle and a blue gauge. Aim at the leak and hold the left mouse button to spray.",
+      // Runtime/HullDamage.cs (UpdateVent), DamageSurvey.cs, FieldCasting.cs and HeldTools.cs.
+      heading: "A silent hole in the hull",
+      body: "On Vesper a hole goes quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Spray the hole and check that the count drops.",
       picture: {
         src: "/tool-foam.webp",
         alt: "A gloved hand holds the foam gun with its blue gauge facing the pilot.",

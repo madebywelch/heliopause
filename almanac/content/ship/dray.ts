@@ -12,7 +12,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0234",
+  changed: "0239",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
@@ -43,6 +43,15 @@ export default {
       heading: "When the engine won’t start",
       body: "Check the Drive switch at the helm. Drive circuit OPEN means propulsion is isolated. Guests see the same state as the pilot. Switch the circuit back to CLOSED before trying ignition again.",
       picture: { src: "/dray-helm.webp", alt: "Dray’s flight controls at the front of the cab." },
+    },
+    // Runtime/DrayWalls.cs, DrayRamp.cs and Expedition.cs (ToggleCargoRamp).
+    {
+      heading: "Keep rain out of the hold",
+      body: "Wind can drive rain up the open stern ramp. Clear the ramp and press E at the wall control beside it to close it.",
+      picture: {
+        src: "/dray-ramp.webp",
+        alt: "The open stern ramp seen from inside Dray’s hold.",
+      },
     },
     // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
     {

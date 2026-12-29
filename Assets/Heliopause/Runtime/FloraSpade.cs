@@ -53,6 +53,67 @@ namespace Heliopause
             }
         }
 
+        internal enum BedMark { Lift, Roots, Wilts }
+        (int,int,int) markedBed;
+        BedMark bedMark;
+        int markedFrame=-1;
+        Mesh bedRing;
+        readonly Material[] bedLight=new Material[3];
+
+        // The tuft or the bed that E is about to change.
+        internal void MarkBed((int,int,int) site,BedMark mark) => (markedBed,bedMark,markedFrame)=(site,mark,Time.frameCount);
+
+        void DrawBedMark(Quaternion inv)
+        {
+            if(markedFrame!=Time.frameCount) return;
+            SedgePoint(markedBed,out double e,out double n);
+            if(!CachedFloor(e,n,out float y,out var normal)) return;
+            if(!bedRing) bedRing=BedRing();
+            ref var light=ref bedLight[(int)bedMark];
+            if(!light) light=new Material(Resources.Load<Shader>("HomeOutline")){hideFlags=HideFlags.HideAndDontSave,
+                color=bedMark switch
+                {
+                    BedMark.Lift=>new Color(1.1f,1.05f,.9f,.8f),
+                    BedMark.Roots=>new Color(.06f,2.4f,.68f,.84f),
+                    _=>new Color(2,.38f,.03f,.85f)
+                }};
+            var position=new Vector3((float)(e-east),y-height,(float)(n-north))+normal*.03f;
+            var pose=Matrix4x4.TRS(inv*position,inv*Quaternion.FromToRotation(Vector3.up,normal),Vector3.one);
+            Graphics.RenderMesh(new RenderParams(light){layer=Sightlines.Landscape,receiveShadows=false,
+                shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off},bedRing,0,pose);
+        }
+
+        // Lines for HomeOutline.shader: along in the normal, half width in the uv.
+        static Mesh BedRing()
+        {
+            const int sides=48;
+            const float radius=.19f,half=.005f;
+            var points=new List<Vector3>();
+            var along=new List<Vector3>();
+            var widths=new List<Vector2>();
+            var faces=new List<int>();
+            for(int i=0;i<=sides;i++)
+            {
+                float a=2*PI*i/sides;
+                for(int side=-1;side<=1;side+=2)
+                {
+                    points.Add(new Vector3(Sin(a),0,Cos(a))*radius);
+                    along.Add(new Vector3(Cos(a),0,-Sin(a)));
+                    widths.Add(new Vector2(side*half,0));
+                }
+                if(i==sides) break;
+                int p=2*i;
+                faces.AddRange(new[]{p,p+1,p+2,p+2,p+1,p+3});
+            }
+            var mesh=new Mesh{name="Bed ring",hideFlags=HideFlags.HideAndDontSave};
+            mesh.SetVertices(points);
+            mesh.SetNormals(along);
+            mesh.SetUVs(0,widths);
+            mesh.SetTriangles(faces,0);
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+
         internal Mesh SedgeMesh(int line) => Build(line,0);
     }
 
@@ -91,6 +152,8 @@ namespace Heliopause
                 surface.sharedMaterial=field.leaves;
                 var block=new MaterialPropertyBlock();
                 block.SetVector("_PlantCoverage",new Vector4(1,0,0,0));
+                // Oil on the ground below does not reach what is carried over it.
+                block.SetVector("_OilSeep",Vector4.zero);
                 surface.SetPropertyBlock(block);
                 sod.localRotation=Quaternion.Inverse(Glove);
                 sod.localPosition=sod.localRotation*new Vector3(-.05f,.006f,.024f);
