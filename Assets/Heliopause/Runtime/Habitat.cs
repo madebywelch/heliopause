@@ -29,7 +29,7 @@ namespace Heliopause
             _ => Rock>.55f ? "Frozen rock" : Region.Marsh>.5f ? "Ice flats" : "Frost plain"
         };
         public readonly float Richness, Wetland;
-        readonly float grove, barren, canopy, lichen, glade, youth;
+        readonly float grove, barren, canopy, lichen, glade, youth, mat;
         internal readonly float Fringe;
         // See PlantLine. The degrees that decide what can grow.
         readonly float warmth;
@@ -46,7 +46,12 @@ namespace Heliopause
         // The turf that the cold leaves standing, whatever the soil.
         internal float Turf => World==2 ? PlantLine.Mantle(Zone.Celsius) : PlantLine.Hold(3,warmth);
         // The same if no place were too cold for it.
-        internal float Crowding(int kind) => kind==0 ? Stand(0)*(1-.94f*glade) : Stand(kind);
+        internal float Crowding(int kind) => kind switch
+        {
+            0 => Stand(0)*(1-.94f*glade),
+            2 => Mathf.Lerp(Stand(2),1,mat),
+            _ => Stand(kind)
+        };
         // The wood as a whole, glades and all. The herds were settled on it, so
         // an opening a few crowns wide must not move them.
         internal float Wooded => World==2 ? Abundance(0) : Stand(0)*PlantLine.Hold(0,warmth);
@@ -68,7 +73,7 @@ namespace Heliopause
         }
         // The last ones before the cold stay low.
         internal float Stature(int kind) => World==2 ? 1.08f+.18f*Grass : PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*
-            Mathf.Lerp(.55f,1,PlantLine.Hold(kind,warmth))*(kind==0 ? 1-.60f*youth : 1);
+            Mathf.Lerp(.55f,1,PlantLine.Hold(kind,warmth))*(kind==0 ? 1-.60f*youth : kind==2 ? 1+.42f*mat : 1);
         readonly bool arid;
         internal readonly int Variety;
         // The ground shader takes zero grass, rock and cracks for a rock stack,
@@ -207,6 +212,14 @@ namespace Heliopause
             Wetland=Mathf.Max(Region.Marsh,World==2 ? (1-Ramp(3,18,height))*Moisture : 0);
             Richness=World!=0?0:Fertile*(1-Zone.Frost-Zone.Heat)*(1-Region.Heath)*
                 (1-Ramp(.22f,.58f,Wind))*Ramp(.40f,.64f,Moisture+.11f*Wetland);
+            // Lantern mats spread across damp pockets of fine soil at the outer
+            // fringe and under young crowns. Leave the centre of a glade open.
+            mat=0;
+            if(highland && Richness>0)
+            {
+                float edge=Mathf.Max(Fringe,canopy*youth)*(1-glade);
+                mat=edge*Ramp(.05f,.45f,Richness)*Ramp(.42f,.62f,fines+.35f*(Moisture-.6f));
+            }
             grove=Ramp(.26f,.70f,.46f*lee+.34f*fines+.20f*Region.Woodland);
 
             // Relative water stress selects the local variety. Compare with

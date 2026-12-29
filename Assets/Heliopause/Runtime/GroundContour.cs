@@ -342,7 +342,9 @@ namespace Heliopause
             if(surface) { normal=up; depth=0; }
             var inside=field.Evaluate(ex-normal.x*.05,ey-normal.y*.05f,ez-normal.z*.05,c);
             float sky=Light(local+normal*.3f)*(.72f+.28f*normal.y);
-            Add(local,normal,cover,float4(depth,c.height-c.head,Mark+1-sky,inside.spoil?1:0),ey,c.moved,rock);
+            // Negative loose thickness marks the ice face for Strata.hlsl.
+            bool ice=field.pit.active && !inside.spoil && abs(field.pit.Cut(ex,ey,ez,c.height))<.12f;
+            Add(local,normal,cover,float4(depth,ice?-1:c.height-c.head,Mark+1-sky,inside.spoil?1:0),ey,c.moved,rock);
         }
 
         // Light changes slowly. Measure it on a coarse lattice in the open air

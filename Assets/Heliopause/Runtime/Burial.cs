@@ -789,31 +789,6 @@ namespace Heliopause
             return CurrentSurface(p.x,p.z)+Mathf.Max(0,IslandStream.Late(east+p.x,north+p.z))-p.y;
         }
 
-        // A crew that cannot open a hatch digs. The slope starts at the sill and
-        // comes up to the surface, away from the hull. How the ship lies decides
-        // whether the sill or the head of the hatch is the deeper of the two.
-        internal bool DigOut(Quaternion pose,Vector3 sill,Vector3 outward)
-        {
-            float deep=Mathf.Max(SoilOver(pose,sill),SoilOver(pose,sill+Vector3.up*1.9f));
-            return deep>0 && DigOut(pose,sill,outward,deep,1);
-        }
-
-        // One scoop takes a share of what lay there before the first.
-        internal bool DigOut(Quaternion pose,Vector3 sill,Vector3 outward,float deep,float part)
-        {
-            var head=sill+Vector3.up*1.9f;
-            var p=pose*(.5f*(sill+head));
-            var way=pose*outward;
-            var flat=new Vector2(way.x,way.z);
-            flat=flat.sqrMagnitude>.01f ? flat.normalized : Vector2.right;
-            float run=2+1.5f*deep;
-            var far=new Vector2(p.x,p.z)+flat*.8f;
-            // The stroke ends at the sill, its deepest point, and starts outside.
-            return ImpactField.Lay(OceanWorld.World,new GroundStroke(GroundStroke.Op.Pit,OceanWorld.World,
-                east+far.x,ImpactField.Wrap(north+far.y),part*(deep+.5f),2.4f+.38f*deep,-flat,run,.10f,
-                part*.10f*deep,2+.6f*deep))!=ImpactField.Laid.Refused;
-        }
-
         void Unearth()
         {
             if(Embedded) Wreck.Clear();

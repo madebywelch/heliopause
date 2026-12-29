@@ -20,7 +20,7 @@ namespace Heliopause
                 pack[3]=ItemStack.Of(Tool.Kit,3);
                 pack[3].Charge=1.375;
                 pack[31]=ItemStack.Of(Tool.Detector);
-                return new CrewGear.State { Pack=pack,Selected=31,Equipped=Tool.Monocular,Held=Tool.Monocular,Scoped=true,OnSuit=true,Suit=461.875 };
+                return new CrewGear.State { Pack=pack,Selected=31,Equipped=Tool.Monocular,Held=Tool.Monocular,Scoped=true,Outfit=Outfit.Cold,OnSuit=true,Suit=461.875 };
             }
             var gear=Fresh();
             static bool Read(byte[] packet,out CrewGear.State value)
@@ -33,6 +33,7 @@ namespace Heliopause
 
             using var buffer=new MemoryStream();
             using var writer=new BinaryWriter(buffer);
+            if(!gear.Valid) throw new InvalidOperationException("Invalid gear before writing the packet");
             gear.Write(writer);
             var bytes=buffer.ToArray();
             if(!Read(bytes,out var restored) || !gear.Same(restored) || restored[31]!=Tool.Detector ||
@@ -43,10 +44,10 @@ namespace Heliopause
             if(Read(bytes,out _) || Read(new byte[27],out _) || Read(new byte[29],out _))
                 throw new InvalidOperationException("Gear accepted unknown flags or invalid size");
             var invalid=gear;
-            invalid.Pack[3].Count=5;
+            invalid.Pack[3].Count=CrateShelf.Stack+1;
             if(invalid.Valid) throw new InvalidOperationException("Overfull stack accepted");
             invalid=Fresh();
-            invalid.Pack[9]=new ItemStack { Item=(Tool)77, Count=1 };
+            invalid.Pack[9]=new ItemStack { Item=(Tool)byte.MaxValue, Count=1 };
             if(invalid.Valid) throw new InvalidOperationException("Unknown item accepted");
             invalid=gear=Fresh();
             invalid.Suit=double.NaN;

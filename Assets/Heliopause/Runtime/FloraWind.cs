@@ -10,6 +10,9 @@ namespace Heliopause
         float last, water;
         int world = -1;
 
+        // Slow surface wind towards the east and north.
+        internal Vector2 Flow => new(trunk.x, trunk.z);
+
         public void Apply(Squall air, Quaternion inverse) =>
             Apply(air.Seconds, air.SurfaceWind, air.Drift, air.Rain, inverse);
 

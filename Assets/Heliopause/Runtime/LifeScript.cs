@@ -23,6 +23,8 @@ namespace Heliopause
             public ushort site;
             public LifeStation station;
             public FaunaAct act;
+            public double warms;     // When a Lowmane stops feeding to cool, or 0
+            public FaunaAct ActAt(double now) => warms>0 && now>=warms?FaunaAct.Stand:act;
             public bool walks,settled,staying;
             public double Length => end-start;
         }
@@ -307,7 +309,7 @@ namespace Heliopause
             plan.ActLeft=(float)(s.end-now);
             plan.Station=s.station;
             plan.Site=s.site;
-            plan.Act=s.act;
+            plan.Act=s.ActAt(now);
             plan.Moving=s.walks;
             return true;
         }
@@ -336,7 +338,7 @@ namespace Heliopause
             mn+=side*Cos(a);
             east+=(me-east)*tied;
             north+=(mn-north)*tied;
-            if(tied>.5f) (heading,act)=(mh,mothers is FaunaAct.Graze or FaunaAct.Drink or FaunaAct.Wade or FaunaAct.Watch && LifeHash.Unit(h.key,213,(uint)seat,(uint)(long)(now/53))<.45f?FaunaAct.Stand:mothers);
+            if(tied>.5f) (heading,act)=(mh,mothers is FaunaAct.Graze or FaunaAct.Drink or FaunaAct.Wade or FaunaAct.Watch && LifeHash.Unit(h.key,213,(uint)seat,(uint)(long)(now/53))<.45f?Idle(h):mothers);
         }
 
         // One while a calf is under a year old, then nothing over the next months.
@@ -382,6 +384,10 @@ namespace Heliopause
             return ref c;
         }
 
+        // Between mouthfuls. A Lowmane that stands is cooling and nothing else,
+        // so the player can read heat from it.
+        static FaunaAct Idle(HerdHome h) => h.species==Lowmane?FaunaAct.Watch:FaunaAct.Stand;
+
         static bool Bull(HerdHome h,int seat) => h.species is Reedhart or Frostback or Ledgehorn && seat>=h.seats-3;
 
         // The place of a seat as if it had no mother. Everyone walks the same line,
@@ -395,7 +401,7 @@ namespace Heliopause
             double then=now-lag;
             var s=Recall(h,then);
             Middle(in s,then,out east,out north);
-            act=s.act;
+            act=s.ActAt(then);
             float along=Atan2((float)(s.toEast-s.fromEast),(float)(s.toNorth-s.fromNorth));
             if(bull) { Bachelor(h,seat,now,then,in s,ref east,ref north,out heading,ref act); return; }
             if(s.walks)
@@ -423,8 +429,8 @@ namespace Heliopause
             float whim=LifeHash.Unit(s.visit,223,(uint)seat,(uint)(int)(age/beat));
             heading=float.IsNaN(s.turn)?a+2.4f*LifeHash.Unit(s.visit,224,(uint)seat,act==FaunaAct.Lie?0:(uint)(int)(age/beat)):s.turn+.5f*(whim-.5f);
             if(guard && act is FaunaAct.Graze or FaunaAct.Drink or FaunaAct.Wade or FaunaAct.Lie or FaunaAct.Lick) { heading=a; act=FaunaAct.Watch; }
-            else if(act is FaunaAct.Graze or FaunaAct.Drink or FaunaAct.Wade && whim<.16f) act=FaunaAct.Stand;
-            else if(act is FaunaAct.Lie or FaunaAct.Bask && whim<.05f) act=FaunaAct.Stand;
+            else if(act is FaunaAct.Graze or FaunaAct.Drink or FaunaAct.Wade && whim<.16f) act=Idle(h);
+            else if(act is FaunaAct.Lie or FaunaAct.Bask && whim<.05f) act=Idle(h);
         }
 
         // Grown males keep their distance from the band. In the rut they hold the

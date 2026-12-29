@@ -77,6 +77,9 @@ namespace Heliopause
         internal static bool AtConsole(Vector3 feet) => feet.x< -1.17f && Mathf.Abs(feet.y-.18f)<.4f &&
             (feet-new Vector3(-1.53f,.18f,2.8f)).sqrMagnitude<=1;
 
+        internal static Place Axis(in CrewFrame ship) =>
+            Place.Of(ship).Offset(ship.Rotation*new Vector3(0,0,2.35f));
+
         // The hole is under the drill, not under the ship's centre or the helm.
         internal bool Locate(in CrewFrame ship,out Pool bed,out Vector3 offset)
         {
@@ -84,8 +87,7 @@ namespace Heliopause
             offset=default;
             if(ship.Orbit || ship.InTransfer || ship.Altitude>3000 || !CrewCoordinates.Valid(ship) ||
                 (uint)ship.World>=OceanWorld.WorldCount) return false;
-            var axis=Place.Of(ship).Offset(ship.Rotation*new Vector3(0,0,2.35f));
-            return Finder.Near(axis,out bed,out offset);
+            return Finder.Near(Axis(ship),out bed,out offset);
         }
 
         internal static bool Settled(in CrewFrame ship) => ship.Landed && !ship.Afloat && !ship.Lost &&

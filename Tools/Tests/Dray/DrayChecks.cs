@@ -342,6 +342,7 @@ namespace Heliopause
             }
             Require(Fleet.Active==Ship && game.Model.Type==Ship && game.Hull==Ship,"the pilot flies the Dray");
             yield return Standing();
+            yield return Shifting();
             Rain();
             yield return Inside();
             yield return Hands();
@@ -402,6 +403,48 @@ namespace Heliopause
 
         // The upper aisle starts to starboard of the lower doorway. Follow the
         // line checked against the mesh in dray/check_inside.py, in both directions.
+        // The Drover pushed over the deck a little each frame. The kilograms stay the
+        // same, and she still leans to the side where it stands.
+        static IEnumerator Shifting()
+        {
+            var rover=game.Drover;
+            var (home,turn)=(rover.Root.position,rover.Root.rotation);
+            float kilograms=game.Mass.Kilograms, port=0, starboard=0, back=0;
+            // How far the starboard shoes are pushed in beyond those to port, in millimetres.
+            float Lean() => -1000*(game.Rotation*(Ship.Gear.Feet[1]-Ship.Gear.Feet[0])).y;
+            IEnumerator Push(float x)
+            {
+                float height=game.Local.Position.y, highest=height;
+                var at=rover.Root.position;
+                while(at.x!=x)
+                {
+                    at.x=Mathf.MoveTowards(at.x,x,.02f);
+                    if(!rover.RestorePark(new(at.x,home.y,home.z),turn)) Require(false,$"room for the Drover at {at.x:F2}");
+                    Input();
+                    yield return null;
+                    highest=Mathf.Max(highest,game.Local.Position.y);
+                    if(game.Hovering) Require(false,"she stays on the ground while the load moves");
+                }
+                yield return Until(()=>game.Local.Seated,8,"she comes to rest again");
+                var (pose,rest)=(game.Rotation,game.Local.Position.y);
+                for(float t=0;t<2;t+=Frame)
+                {
+                    Input();
+                    yield return null;
+                    if(!game.Local.Seated || game.Rotation!=pose || game.Local.Position.y!=rest) Require(false,"and stays still");
+                }
+                Require(highest-height<.02f && game.damage.LegsIntact==4,$"without a hop, {(highest-height)*1000:F1} mm up at most");
+            }
+            port=Lean();
+            yield return Push(-home.x);
+            starboard=Lean();
+            yield return Push(home.x);
+            back=Lean();
+            Require(Mathf.Abs(game.Mass.Kilograms-kilograms)<3,"nothing was loaded or unloaded");
+            // A third of a tonne under 37 moves the shoes by less than a millimetre.
+            Require(starboard>port+.3f && back<starboard-.3f && Near(back,port,.3f),$"the shoes on the side of the load go in, {port:F1} mm, {starboard:F1} mm, {back:F1} mm for {rover.Kilograms:F0} kg");
+        }
+
         static IEnumerator Landing(float x,float z)
         {
             var corner=game.Model.Rig.Solid("Cab","Toilet wall aft of the door");

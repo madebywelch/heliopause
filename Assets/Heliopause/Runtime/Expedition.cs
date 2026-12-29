@@ -46,7 +46,7 @@ namespace Heliopause
         public FaunaField Fauna {get; private set;}
         public BoardingSteps steps;
         public double SurfaceAngle => InOrbit?Path.Angle:Local.Longitude;
-        public bool ChangingSeat => standing>0 || digging>0 || Passing || Bunk?.Moving==true;
+        public bool ChangingSeat => standing>0 || Passing || Bunk?.Moving==true;
         public void SwitchSound(bool engaged)
         {
             if(sounds) sounds.Panel(engaged,Seat!=Station.Helm);
@@ -200,7 +200,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 69;
-        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof }
         Use focus;
 
         void Start()
@@ -529,6 +529,7 @@ namespace Heliopause
                 if(!Paused || Crew.Active) Simulate(null,Time.deltaTime);
                 return;
             }
+            if(Halted && !AtTitle && !Crew.Active) Pipelines.Build(0);
             if(Lost) SetPointer(true);
             // The open settings use keys and buttons first.
             if(GetComponent<Instruments>()?.MenuInput(k)==true)
@@ -703,6 +704,7 @@ namespace Heliopause
                 {
                     var start=transform.position;
                     Feet.Walk(k,dt,!Exterior);
+                    if(!Exterior) StepOut(k);
                     // A turn on the steps can reverse the crossing. Opening the
                     // hatch and stepping away on the same side leaves it alone.
                     if(open && Model && !Crew.Visiting && !Aloft && (steps.Kestrel || steps.Hoisted))
@@ -765,7 +767,7 @@ namespace Heliopause
                 if (k.Down(Act.Time)) HelmAction("Warp");
                 if (k.Down(Act.Warp)) HelmAction("Jump");
             }
-            if (!Crew.Visiting && !Exterior && Target==null && focus is (Use.Hatch or Use.Dig or Use.ClimbOut) && NeedsService && k.Down(Act.Mount))
+            if (!Crew.Visiting && !Exterior && Target==null && focus is (Use.Hatch or Use.Earth or Use.ClimbOut) && NeedsService && k.Down(Act.Mount))
             {
                 damage.Patch();
                 Journey.Save(this);
@@ -849,7 +851,6 @@ namespace Heliopause
                 eyes.transform.SetPositionAndRotation(eye,Quaternion.Slerp(seatedLook,transform.rotation*Quaternion.Euler(pitch,0,0),t));
                 if(!ChangingSeat && suit) suit.gameObject.SetActive(true);
             }
-            if(digging>0) Dig(calm);
             if(Passing) Pass(calm);
             Marine.Tick(calm);
             Fauna.Tick(calm);
@@ -1027,7 +1028,7 @@ namespace Heliopause
             switch (focus)
             {
                 case Use.Closet: UseCloset(); break;
-                case Use.Dig: DigOut(); break;
+                case Use.Earth: OpenOntoEarth(); break;
                 case Use.ClimbOut: ClimbOut(); break;
                 case Use.ClimbIn: ClimbIn(); break;
                 case Use.Roof: UseRoof(); break;
@@ -1496,9 +1497,12 @@ namespace Heliopause
             Torque=Vector2.ClampMagnitude(Rolled(demand-turnRate,-Bank)/23,1);
             RollTorque=Mathf.Clamp((bankDemand-rollRate)/31,-1,1);
             var mass=Mass;
-            float responseScale=resting || Route.Assisting || Leveling || trim ? 1 : mass.TurnScale;
+            bool assisted=resting || Route.Assisting || Leveling;
+            float responseScale=assisted || trim ? 1 : mass.TurnScale;
             float alpha=1-Mathf.Exp(-dt*4.8f*responseScale);
-            turnRate=new(Mathf.Lerp(turnRate.x,demand.x,water?.35f*alpha:alpha),Mathf.Lerp(turnRate.y,demand.y,alpha));
+            // Hover trim levels pitch and roll. Freight still resists stopping a manual yaw.
+            float yawAlpha=!assisted && mass.FreightYawScale is float scale ? 1-Mathf.Exp(-dt*4.8f*scale) : alpha;
+            turnRate=new(Mathf.Lerp(turnRate.x,demand.x,water?.35f*yawAlpha:yawAlpha),Mathf.Lerp(turnRate.y,demand.y,alpha));
             rollRate=Mathf.Lerp(rollRate,bankDemand,alpha);
             if(mouseAim.sqrMagnitude>0) mouseAim=Vector2.MoveTowards(mouseAim,Vector2.zero,turnRate.magnitude*dt);
             var a=Attitude+turnRate*dt;

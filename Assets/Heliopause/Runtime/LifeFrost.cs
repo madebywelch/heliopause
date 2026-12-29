@@ -173,6 +173,24 @@ namespace Heliopause
             var p=c.lake.Crack(c.set,c.angle);
             (c.east,c.north)=(c.lake.East+p.x,c.lake.North+p.y);
             c.height=LifeLake.Floor(c.east,c.north);
+            foreach(var m in c.lake.Mouths)
+            {
+                if(m.Set!=c.set || m.Tower) continue;
+                var centre=new Vector3((float)(m.East-c.east),m.Height-c.height-LifeLake.Hall+.04f,
+                    (float)ImpactField.Wrap(LifeLake.Home,m.North-c.north));
+                int start=c.points.Count;
+                c.points.Add(centre);
+                c.normals.Add(Vector3.up);
+                for(int i=0;i<32;i++)
+                {
+                    float a=i*PI/16;
+                    c.points.Add(centre+3.1f*new Vector3(Cos(a),0,Sin(a)));
+                    c.normals.Add(Vector3.up);
+                    c.dark.Add(start);
+                    c.dark.Add(start+1+(i+1)%32);
+                    c.dark.Add(start+1+i);
+                }
+            }
         }
 
         // Metres along the crack to the closest mouth.
@@ -202,7 +220,14 @@ namespace Heliopause
                 float Rag(int i) => OceanWorld.Hash(unchecked(c.lake.Seed+(uint)(i*37+(c.set?5:0))));
                 float ragged=SmoothStep(Rag(knot),Rag(knot+1),s-knot);
                 float half=Max(tip*(.045f+.07f*ragged),t<1?.5f*LifeLake.Broad*Sqrt(1-t*t)*(.92f+.16f*ragged):0),lip=.05f+.12f*tip*(.5f+ragged);
-                if(!Ground(e,n,out _)) { c.joined=false; continue; }
+                // The painted strip may be built before the terrain arrives.
+                // Keep it off the shaft even then.
+                bool shaft=false;
+                if(near<1.3f)
+                    foreach(var m in c.lake.Mouths)
+                        if(m.Set==c.set && !m.Tower && Abs((float)(e-m.East))<2 &&
+                            Abs((float)ImpactField.Wrap(LifeLake.Home,n-m.North))<2) { shaft=true; break; }
+                if(shaft || !Ground(e,n,out _)) { c.joined=false; continue; }
                 Vector3 Point(float across,float up)
                 {
                     double x=e+side.x*across,z=n+side.y*across;

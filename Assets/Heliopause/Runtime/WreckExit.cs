@@ -114,9 +114,22 @@ namespace Heliopause
             if(Outside)
             {
                 if(steps.Ready && !steps.Fallback || !NearHatch()) return false;
-                focus=cover>Passable ? Use.Dig : Use.ClimbIn;
-                Prompt=cover>Passable ? $"E   Dig     {cover:0.0} m of {Cover} over the hatch" :
-                    HatchCrowded ? "E   Squeeze in through the gap" : "E   Climb aboard";
+                if(cover>Passable)
+                {
+                    // Back in the way he came, from the hollow that he has dug.
+                    if(WayDug)
+                    {
+                        if((HatchMiddle-transform.position).sqrMagnitude>5*5) return false;
+                        focus=Use.ClimbIn;
+                        Prompt="E   Climb aboard";
+                        return true;
+                    }
+                    if(Vector3.Dot(ray.direction,(HatchMiddle-ray.origin).normalized)<.7f) return false;
+                    Prompt=$"{cover:0.0} m of {Cover} over the hatch     {DigHint}";
+                    return true;
+                }
+                focus=Use.ClimbIn;
+                Prompt=HatchCrowded ? "E   Squeeze in through the gap" : "E   Climb aboard";
                 return true;
             }
             // Earth that came in through the doorway may lie before the door, and it
@@ -126,8 +139,9 @@ namespace Heliopause
             if(!Physics.Raycast(ray,out var hit,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 hit.collider!=seal && !(GroundBed.Terrain(hit.collider) && (seal.Raycast(ray,out _,2.45f) || frame.Contains(hit.point)))) return false;
             if(steps.Ready && !steps.Fallback && cover<=Passable) return false;
-            focus=cover>Passable ? Use.Dig : Use.ClimbOut;
-            Prompt=cover>Passable ? $"E   Dig     {cover:0.0} m of {Cover} holds the hatch shut" :
+            bool hollow=cover>Passable && open && FindHollow(out _);
+            focus=cover<=Passable || hollow ? Use.ClimbOut : open ? Use.Hatch : Use.Earth;
+            Prompt=hollow ? "E   Climb out" : cover>Passable ? open ? $"E   Close hatch     {DigHint}" : $"E   Open hatch     {cover:0.0} m of {Cover} behind it" :
                 HatchCrowded ? "E   Squeeze out through the gap" : "E   Climb out";
             if(NeedsService) Prompt+="      F   "+damage.PatchAction;
             return true;
@@ -155,6 +169,8 @@ namespace Heliopause
             return true;
         }
 
+        string DigHint => Pack.Held==Inventory.Tool.Mover ? "Dig a way through" : $"The {Items.Of(Inventory.Tool.Mover).Name} digs a way through";
+
         // Earth that a pilot can still get past.
         const float Passable=.25f;
         string Cover => OceanWorld.World==3 ? "snow" : GroundMatter.Sandy(OceanWorld.World,Latitude*OceanWorld.Radius,SurfaceAngle*OceanWorld.Radius) ? "sand" : "earth";
@@ -180,54 +196,70 @@ namespace Heliopause
             lineCrash=Local.Crashes;
         }
 
-        // The earth goes in three scoops, and the hatch gives with the last one.
-        const int Scoops=3;
-        const float Scoop=.34f;
-        float digging, deep;
-        internal bool DiggingOut => digging>0;
-        int dug;
-
-        void DigOut()
+        // The leaf slides into its pocket whatever leans on it. Behind it the earth
+        // stands as a wall, and only the tool takes that away.
+        void OpenOntoEarth()
         {
-            deep=HatchCover;
-            if(!Local.DigOut(Rotation,HatchSill,Hull.Side.Out,deep,1f/Scoops))
-            {
-                Notify(CargoRamp!=null ? "Solid ground holds the hatch. Try the stern ramp" : "Solid ground holds the hatch. Pull the ship free");
-                return;
-            }
-            dug=0;
-            digging=Scoops*Scoop;
-            scooped=eyes.transform.rotation;
-            Scooped();
+            doorsLocked=false;
+            RequestHatch(true);
         }
-        Quaternion scooped;
 
-        void Scooped()
+        // Within reach of the earth in the open doorway, where the tool works too.
+        internal bool AtEarth => !Outside && Local.Embedded && !Crew.Visiting && !Hovering && HatchAperture>.9f &&
+            (transform.position-new Vector3(Hull.Entry.Out*Hull.Entry.Seal,0,Hull.Entry.Z)).sqrMagnitude<2.4f*2.4f;
+
+        // Somebody has dug a way up to the door, under however much of a roof.
+        bool WayDug
         {
-            dug++;
-            sounds.Scrape(1);
-            weather.Crash.Crumble(this,HatchMiddle+Hull.Side.Out*.7f,10);
+            get
+            {
+                var p=Rotation*(HatchMiddle+.4f*Hull.Side.Out);
+                return GroundLedger.Gap(Latitude*OceanWorld.Radius+p.x,Local.Position.y+p.y,SurfaceAngle*OceanWorld.Radius+p.z) is >.2f;
+            }
         }
 
         Vector3 HatchMiddle => .5f*(HatchSill+HatchHead);
 
-        // The first person is thrown forward with each scoop and draws it back.
-        void Dig(float dt)
+        // The hollow that the tool digs from an open hatch: from where its round front
+        // touches the doorway to where a body stands in it. A hatch that looks up at the
+        // sky has nothing but the cabin below it, so there it bends aside.
+        internal const float HollowRadius=1.25f;
+        internal (Vector3 from,Vector3 to) Hollow
         {
-            digging=Mathf.Max(0,digging-dt);
-            float gone=Scoops*Scoop-digging,stroke=Mathf.Repeat(gone/Scoop,1);
-            if(dug<Scoops && gone>=dug*Scoop)
+            get
             {
-                Local.DigOut(Rotation,HatchSill,Hull.Side.Out,deep,1f/Scoops);
-                Scooped();
+                var way=Hull.Side.Out;
+                var up=Feet.LocalUp;
+                float lies=Mathf.Max(0,Vector3.Dot(way,up));
+                var aside=Vector3.ProjectOnPlane(way,up);
+                aside=aside.sqrMagnitude>.01f ? aside.normalized : Vector3.forward;
+                return (HatchMiddle-HollowRadius*way,HatchMiddle+1.6f*way+1.4f*lies*aside);
             }
-            float reach=Mathf.Sin(Mathf.PI*stroke)*Mathf.Min(1,digging/.15f);
-            var way=(HatchMiddle-eyes.transform.position).normalized;
-            eyes.transform.SetPositionAndRotation(transform.TransformPoint(new Vector3(0,Height,.11f))+way*(.16f*reach)-transform.up*(.10f*reach),
-                scooped*Quaternion.Euler(6*reach,0,(dug%2==0?3:-3)*reach));
-            if(digging>0) return;
-            sounds.Hatch(true);
-            Notify(HatchCover>Passable ? $"{HatchCover:0.0} m of {Cover} still lies on the hatch" : "The hatch is clear enough to squeeze through");
+        }
+
+        // Where he can stand upright in what has been dug before the hatch.
+        internal bool FindHollow(out Vector3 feet)
+        {
+            feet=default;
+            var up=Feet.LocalUp;
+            var middle=Hollow.to;
+            if(Physics.Linecast(HatchMiddle,middle,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                !Physics.Raycast(middle,-up,out var floor,2.2f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                Vector3.Dot(floor.normal,up)<.6f) return false;
+            feet=floor.point+.06f*up;
+            return Beyond(feet) && !Physics.CheckCapsule(feet+up*(motor.radius+.12f),feet+up*(Feet.StandingHeight-motor.radius),
+                motor.radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
+
+        // Between the deck and the hollow down changes, and a body that walks across is
+        // caught in the frame. Whoever walks into the open doorway climbs through it.
+        void StepOut(Hands k)
+        {
+            if(!AtEarth || HatchCover<=Passable) return;
+            var door=Hull.Entry;
+            if(transform.position.x*door.Out<door.Seal-.35f || Mathf.Abs(transform.position.z-door.Z)>door.Reach ||
+                transform.TransformDirection(k.Walk).x*door.Out<.3f || !FindHollow(out _)) return;
+            ClimbOut();
         }
 
         // The way through the hatch, from where the pilot stands to where he will.
@@ -242,8 +274,8 @@ namespace Heliopause
         WayThrough passage;
         bool Passing => passage.span>0;
 
-        // The door slides out of the way first. A long line or a deep hole takes longer.
-        const float DoorSlide=.3f;
+        // The door is this far into its pocket before he moves, and gone when his head is there.
+        const float DoorAside=.6f;
 
         void Squeeze(Vector3 feet,bool into,Vector3? stern=null)
         {
@@ -281,10 +313,9 @@ namespace Heliopause
         void Pass(float dt)
         {
             ref var p=ref passage;
-            if(p.line && open && slide<.98f) return;
+            if(!p.stern && open && slide<(p.line ? .98f : DoorAside)) return;
             p.time+=dt;
-            float delay=p.stern || p.line ? 0 : DoorSlide;
-            float u=Mathf.Clamp01((p.time-delay)/p.span);
+            float u=Mathf.Clamp01(p.time/p.span);
             // Hand over hand, in three pulls.
             float s=Mathf.Clamp01(Mathf.SmoothStep(0,1,u)-.012f*Mathf.Sin(6*Mathf.PI*u));
             if(p.pulls<3 && u>.05f+.3f*p.pulls)
@@ -305,9 +336,18 @@ namespace Heliopause
             transform.SetPositionAndRotation(Way(p.feet,sill,p.end),Quaternion.Slerp(p.turn,p.facing,s));
             var ahead=Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
             var final=p.facing*Quaternion.Euler(p.pitch,0,0);
-            var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(delay+.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
+            var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
             float effort=Mathf.Sin(Mathf.PI*u);
-            eyes.transform.SetPositionAndRotation(ClearBank(Way(p.eye,p.gap,top)),look*Quaternion.Euler(2*effort*Mathf.Sin(6*Mathf.PI*u),0,5*effort*Mathf.Sin(3*Mathf.PI*u)));
+            // Outside the way swings wide round the frame when it goes along the hull.
+            var seen=Way(p.eye,p.gap,top);
+            bool leaving=Beyond(p.end);
+            if(!p.line && !p.stern && leaving==s>=.5f)
+            {
+                float k=leaving ? 2*s-1 : 2*s;
+                var aside=Vector3.ProjectOnPlane((leaving ? top : p.eye)-p.gap,Hull.Side.Out);
+                seen+=Hull.Side.Out*(4*k*(1-k)*Mathf.Min(.8f,.3f*aside.magnitude));
+            }
+            eyes.transform.SetPositionAndRotation(ClearBank(seen),look*Quaternion.Euler(2*effort*Mathf.Sin(6*Mathf.PI*u),0,5*effort*Mathf.Sin(3*Mathf.PI*u)));
             if(u<1) return;
             (yaw,pitch)=(p.yaw,p.pitch);
             p.span=0;
@@ -366,7 +406,7 @@ namespace Heliopause
 
         void ClimbOut()
         {
-            if(!FindFooting(out var feet))
+            if(!(HatchCover>Passable && FindHollow(out var feet)) && !FindFooting(out feet))
             {
                 Notify(CargoRamp!=null ? "No footing outside the hatch. Try the stern ramp" : "No footing outside the hatch. Pull the ship free");
                 return;

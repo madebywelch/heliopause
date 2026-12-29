@@ -12,11 +12,14 @@ namespace Heliopause
     // a speed. Cold holds Space from the moment the engine is switched on, save writes the
     // journey half way out and loads it, again falls into the same pit once more, peer shows
     // the pull to a second pilot who is parked beside, log skips the pictures and stay leaves the walk out.
+    // Door goes from the helm out through the buried crew door with the tool, and back to the helm. Lee turns
+    // the roll round, so that the door lies underneath.
     public static partial class CrashChecks
     {
         // crash-coastsave, Swift or Dray, site seed 1. The submerged end of
-        // this bank used to catch the bow like a wall at 30 Hz.
-        static IEnumerator CoastSave(Expedition e)
+        // this bank used to catch the bow like a wall at 30 Hz. With film a camera
+        // that stands beside the bank takes every fourth step.
+        static IEnumerator CoastSave(Expedition e,Camera shoot,bool film)
         {
             const double x=15825,z=39410;
             const float grade=.1941423f, dt=1f/30;
@@ -44,10 +47,22 @@ namespace Heliopause
                 Judge(!legs.Moving && !e.GearDown && !e.EngineOn,"gear stowed and drive off before impact");
                 Drop(y-bottom+.92f,new Vector3(0,-40*grade-4.2f,40));
                 bool saved=false;
+                float jolt=0;
+                string when="";
                 for(int i=0;i<120;i++)
                 {
+                    var (was,way)=(f.Position,f.Velocity);
                     e.weather.Simulate(e,dt);
                     Call(e,"Flight",null,dt);
+                    var place=new Vector3((float)(f.Latitude*OceanWorld.Radius-x),f.Position.y,(float)(f.Longitude*OceanWorld.Radius-z));
+                    float lost=(way-f.Velocity).magnitude;
+                    if(lost>jolt) (jolt,when)=(lost,$"step {i}, {place.z:F1} m down the bank");
+                    Debug.Log($"LOOK coastsave {i} at {place:F2}, step {(f.Position-was).magnitude:F2} m, speed {f.Velocity:F2}, lost {lost:F2}, up {(e.Rotation*Vector3.up).y:F3}, sea {f.WaveHeight:F2}, tumbling {f.Tumbling}, afloat {f.Waterborne}, hull {e.damage.Integrity:F1}");
+                    if(film && i%4==0)
+                    {
+                        var turn=Quaternion.Inverse(e.Rotation);
+                        yield return shoot($"crash-coastsave-{e.Hull.Name.ToLowerInvariant()}-{i:000}",turn*(new Vector3(62,y+16,45)-place),turn*(new Vector3(0,y-6,45)-place),turn*Vector3.up,64);
+                    }
                     if(saved || !f.Skidding || !f.Tumbling || f.Waterborne) continue;
                     var (at,v,spin,pose)=(f.Position,f.Velocity,f.AngularVelocity,e.Rotation);
                     float hull=e.damage.Integrity;
@@ -64,7 +79,7 @@ namespace Heliopause
                 }
                 double travel=f.Longitude*OceanWorld.Radius-z;
                 Judge(saved && f.Waterborne && travel>30 && e.damage.Integrity>95,
-                    $"{e.Hull} carried {travel:F1} m down the bank, afloat {f.Waterborne}, hull {e.damage.Integrity:F1}");
+                    $"{e.Hull} carried {travel:F1} m down the bank, afloat {f.Waterborne}, hull {e.damage.Integrity:F1}, most speed lost in a step {jolt:F2} m/s at {when}");
             }
             finally { e.enabled=enabled; }
         }
@@ -230,6 +245,9 @@ namespace Heliopause
                 {
                     var p=frame.MultiplyPoint3x4(points[i]);
                     if(p.y is <.1f or >1.9f || !HullForm.Current.Inside(p,.45f)) continue;
+                    // A drill room is open to the ground, and what lies in it belongs there. The cut
+                    // edge of that ground ends in the metal of the bulkheads, a few centimetres on.
+                    if(e.Hull.Walls!=null && Array.Exists(e.Hull.Walls.Yards,yard=>yard.SqrDistance(p)<.05f*.05f)) continue;
                     if(found++%400==0 && where.Length<160) where+=$" {p:F2}";
                 }
             }
@@ -359,8 +377,9 @@ namespace Heliopause
                     }
                     yield return Tap(Key.E);
                     yield return Wait(.2f);
-                    for(int i=0;i<300 && (e.ChangingSeat || e.DiggingOut);i++) yield return null;
+                    for(int i=0;i<300 && e.ChangingSeat;i++) yield return null;
                     if(e.Message.Length>0) said+=$" ({e.Message})";
+                    if(out_ && e.HatchCover>.25f) yield return Hose(e,12,()=>e.Outside || e.HatchCover<=.25f);
                 }
                 var stood=e.transform.position;
                 float steep=OceanWorld.TryLand(e.Latitude*OceanWorld.Radius+(e.Rotation*stood).x,e.SurfaceAngle*OceanWorld.Radius+(e.Rotation*stood).z,out _,out var normal) ? normal.y : 0;
@@ -383,6 +402,184 @@ namespace Heliopause
                 Put(e,stood,0,4);
                 motor.enabled=!e.Feet.GravityWalk;
             }
+        }
+
+        static void Mouse(bool down)
+        {
+            var state=new MouseState { position=new Vector2(Screen.width,Screen.height)*.5f };
+            InputSystem.QueueStateEvent(UnityEngine.InputSystem.Mouse.current,down ? state.WithButton(MouseButton.Left) : state);
+            InputSystem.Update();
+        }
+
+        static void Toward(Expedition e,Vector3 at)
+        {
+            var way=Quaternion.Inverse(e.Feet.Facing(0))*(at-e.eyes.transform.position).normalized;
+            typeof(Expedition).GetField("yaw",Hidden).SetValue(e,Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg);
+            typeof(Expedition).GetField("pitch",Hidden).SetValue(e,Mathf.Clamp(-Mathf.Asin(way.y)*Mathf.Rad2Deg,-45,45));
+        }
+
+        // The tool in hand, the button held and W, out through the doorway and up.
+        static IEnumerator Hose(Expedition e,float limit,Func<bool> done)
+        {
+            int key=Array.FindIndex(e.Pack.Store.Slots,s=>s.Item==Inventory.Tool.Mover);
+            if(key<0) { Judge(false,"the tool is on the belt"); yield break; }
+            if(e.Pack.Held!=Inventory.Tool.Mover) yield return Tap(Key.Digit1+key);
+            yield return Wait(.5f);
+            // Held up by the hull he turns aside, first a little and then more, as anybody would.
+            var stood=e.transform.position;
+            float moved=Time.time;
+            int turns=0;
+            for(float until=Time.time+limit;Time.time<until && !done();)
+            {
+                if((e.transform.position-stood).magnitude>.5f) { stood=e.transform.position; moved=Time.time; }
+                else if(Time.time-moved>2) { turns++; moved=Time.time; }
+                var up=Quaternion.Inverse(e.Rotation)*Vector3.up;
+                var away=Vector3.ProjectOnPlane(e.Hull.Side.Out,up).normalized;
+                // Through the frame first, then up to the open.
+                away=Quaternion.AngleAxis((turns+1)/2*(turns%2==0 ? -40 : 40),up)*away;
+                Toward(e,e.Outside ? e.eyes.transform.position+3*away+1.3f*up : Door(e,e.Hull.Side.Sill.x*e.Hull.Entry.Out+1.2f,1.15f));
+                Keys(Key.W);
+                Mouse(true);
+                yield return null;
+            }
+            Mouse(false);
+            Keys();
+            yield return null;
+        }
+
+        // From the helm out through the buried crew door, and back to the helm.
+        static IEnumerator Doorway(Expedition e,Camera shoot,string label,bool quiet)
+        {
+            var eyes=e.eyes.transform;
+            int soil=0,hull=0,frames=0;
+            string worst="";
+            bool watching=true;
+            var beside=new Collider[16];
+            IEnumerator Watch()
+            {
+                while(watching)
+                {
+                    yield return new WaitForEndOfFrame();
+                    frames++;
+                    var p=e.Rotation*eyes.position;
+                    double x=e.Latitude*OceanWorld.Radius+p.x, z=e.SurfaceAngle*OceanWorld.Radius+p.z;
+                    float y=e.Local.Position.y+p.y;
+                    bool under=e.Hull.Walls.Outside(eyes.position) && OceanWorld.TryFloor(x,z,out var bed) && y<bed && GroundLedger.Gap(x,y,z) is not >0;
+                    string plate=null;
+                    int n=Physics.OverlapSphereNonAlloc(eyes.position,.03f,beside,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                    for(int i=0;i<n;i++) if(beside[i] is not CharacterController && !GroundBed.Terrain(beside[i]) && !beside[i].transform.IsChildOf(e.transform)) plate=beside[i].name;
+                    if(under) soil++;
+                    if(plate!=null) hull++;
+                    if((under || plate!=null) && worst.Length<400) worst+=$" {(under ? "soil" : plate)} {eyes.position:F2}";
+                }
+            }
+            var watch=e.StartCoroutine(Watch());
+            string Now() => FormattableString.Invariant($"at {e.transform.position:F1}, outside {e.Outside}, up {(e.Rotation*Vector3.up).y:F2}, cover {e.HatchCover:F2}, door {e.HatchAperture:F2}, feet {Under(e):F2}, says '{e.Prompt}' '{e.Message}'");
+            IEnumerator Go(Vector3 to,float near,float limit)
+            {
+                for(float until=Time.time+limit;Time.time<until && (e.transform.position-to).magnitude>near;)
+                {
+                    Toward(e,to+1.1f*Vector3.up);
+                    Keys(Key.W);
+                    yield return null;
+                }
+                Keys();
+                yield return Wait(.3f);
+            }
+            IEnumerator Use(Predicate<string> offer,int most)
+            {
+                for(int i=0;i<most && !offer(e.Prompt);i++) yield return null;
+                if(!offer(e.Prompt)) yield break;
+                yield return Tap(Key.E);
+                for(int i=0;i<300 && e.ChangingSeat;i++) yield return null;
+                yield return Wait(.4f);
+            }
+            var chair=e.transform.position;
+            yield return Tap(Key.F);
+            yield return Wait(1);
+            Judge(e.Seat==Expedition.Station.Walking,$"{label} stands up from the helm, {Now()}");
+            if(e.Seat!=Expedition.Station.Walking) { watching=false; yield break; }
+            var stand=e.transform.position;
+            var inside=Door(e,1.1f,.04f);
+            yield return Go(inside,.7f,9);
+            bool walked=(e.transform.position-inside).magnitude<1.2f;
+            Debug.Log($"LOOK {label} {(walked ? "walked" : "was put")} to the door, {Now()}");
+            if(!walked) { watching=false; Put(e,inside+.3f*(Quaternion.Inverse(e.Rotation)*Vector3.up),90*e.Hull.Entry.Out,4); yield return Wait(.6f); watching=true; watch=e.StartCoroutine(Watch()); }
+            float before=e.HatchCover;
+            Toward(e,Door(e,2.5f,1.1f));
+            yield return Wait(.3f);
+            Debug.Log($"LOOK {label} at the door, {Now()}");
+            if(before>.25f)
+            {
+                yield return Use(p=>p.Contains("Open hatch"),30);
+                yield return Wait(1.6f);
+                Judge(e.HatchAperture>.9f && !e.Outside,$"{label} the door opens onto the earth, {Now()}");
+                if(!quiet) yield return shoot(label+"-earth",eyes.position,eyes.position+eyes.forward,eyes.up,64);
+            }
+            int records=GroundLog.Order.Count;
+            for(int round=0;round<4 && !(e.Outside && Under(e) is >-.4f);round++)
+            {
+                if(e.HatchCover>.25f || e.Outside) 
+                {
+                    var was=e.transform.position;
+                    int had=GroundLog.Order.Count;
+                    bool Way() => e.Prompt.Contains("Climb out") || e.Prompt.Contains("out through");
+                    yield return Hose(e,e.Outside ? 14 : 6,()=>e.Outside ? Under(e) is >-.4f : e.HatchCover<=.25f || Way());
+                    if(round>0 && !Way() && had==GroundLog.Order.Count && (e.transform.position-was).magnitude<.3f) break;
+                }
+                Debug.Log($"LOOK {label} dug, {GroundLog.Order.Count-records} records, {Now()}");
+                if(!quiet && round==0) yield return shoot(label+"-dug",eyes.position,eyes.position+eyes.forward,eyes.up,64);
+                if(e.Outside) continue;
+                Toward(e,Door(e,e.Hull.Side.Sill.x*e.Hull.Entry.Out+1.2f,1.1f));
+                yield return Wait(.2f);
+                // W into the doorway may have begun the climb already.
+                if(!e.ChangingSeat) yield return Use(p=>p.Contains("Climb out") || p.Contains("out through"),30);
+                for(int i=0;i<300 && e.ChangingSeat;i++) yield return null;
+                // No earth and no prompt: the door stands free, and he walks.
+                if(!e.Outside && e.HatchCover<=.25f) yield return Go(Door(e,e.Hull.Side.Sill.x*e.Hull.Entry.Out+1.4f,0),.8f,5);
+                Debug.Log($"LOOK {label} through the door, {Now()}");
+            }
+            yield return Wait(1);
+            Judge(e.Outside && e.Feet.Grounded && Under(e) is >-.5f,$"{label} is out on the open ground, {Now()}");
+            bool went=e.Outside;
+            Judge(before<=.25f || GroundLog.Order.Count>records,$"{label} the tool dug {GroundLog.Order.Count-records} records, {before:F2} m lay there");
+            if(!quiet) yield return shoot(label+"-outside",eyes.position,e.weather.transform.TransformPoint(Door(e,3f,1f)),eyes.up,64);
+            for(int round=0;round<4 && e.Outside;round++)
+            {
+                if(!e.Prompt.Contains("Climb aboard")) yield return Go(Door(e,e.Hull.Side.Sill.x*e.Hull.Entry.Out+.4f,.1f),.7f,6);
+                Toward(e,Door(e,1.5f,1.1f));
+                yield return Wait(.2f);
+                Debug.Log($"LOOK {label} before the door from outside, {Now()}");
+                yield return Use(p=>p.Contains("Climb aboard") || p.Contains("in through") || p.Contains("Open hatch"),10);
+                if(e.Outside) yield return Go(inside,.7f,3);
+            }
+            Judge(went && !e.Outside,$"{label} is back aboard, {Now()}");
+            Judge(went && (e.HatchCover<=.25f || !Physics.Raycast(Door(e,1.2f,1.1f),e.Hull.Side.Out,out var stop,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || !GroundBed.Terrain(stop.collider)),$"{label} the way he dug stays open");
+            yield return Go(chair,1.1f,9);
+            if((e.transform.position-chair).magnitude>1.9f) { Debug.Log($"LOOK {label} was put beside the helm, {Now()}"); Put(e,stand,0,4); yield return Wait(.5f); }
+            foreach(var c in UnityEngine.Object.FindObjectsByType<Collider>())
+            {
+                if(e.Seat==Expedition.Station.Helm) break;
+                if(c.name!="Helm" || c.isTrigger) continue;
+                Toward(e,c.bounds.center);
+                yield return null;
+                yield return null;
+                if(e.Prompt.Contains("helm") && !e.Prompt.Contains("door")) yield return Use(p=>true,1);
+            }
+            for(int i=0;i<48 && e.Seat!=Expedition.Station.Helm;i++)
+            {
+                typeof(Expedition).GetField("yaw",Hidden).SetValue(e,(i%8-4)*14f);
+                typeof(Expedition).GetField("pitch",Hidden).SetValue(e,10f+15*(i/8%3));
+                yield return null;
+                yield return null;
+                // A shut door stands before the seat on some decks.
+                if(e.Prompt.Contains("Open door to the helm")) { yield return Use(p=>true,1); yield return Wait(1.2f); yield return Go(chair,.8f,4); }
+                else if(e.Prompt.Contains("helm") && !e.Prompt.Contains("door")) yield return Use(p=>true,1);
+            }
+            Judge(e.Seat==Expedition.Station.Helm,$"{label} is back at the helm, {Now()}");
+            watching=false;
+            e.StopCoroutine(watch);
+            Judge(soil==0 && hull==0,$"{label} eye inside soil in {soil} and inside the hull in {hull} of {frames} frames.{worst}");
         }
 
         // The journey as the disk would have it, put back into the same game.
@@ -534,7 +731,7 @@ namespace Heliopause
 
         static IEnumerator Trial(Expedition e,Camera shoot,Predicate<string> has,string label,float speed)
         {
-            var (way,pitch,path,roll)=has("flat") ? ("flat",4f,20f,0f) : has("belly") ? ("belly",0,84,0) : has("roll") ? ("roll",12,40,115) : ("nose",70,72,0);
+            var (way,pitch,path,roll)=has("flat") ? ("flat",4f,20f,0f) : has("belly") ? ("belly",0,84,0) : has("tail") ? ("tail",-70,80,0) : has("roll") ? ("roll",12,40,has("lee") ? -115 : 115) : ("nose",70,72,0);
             double x,z;
             string ground=has("slope") ? "slope" : has("coast") ? "coast" : has("sand") ? "sand" : has("dune") ? "dune" : has("snow") ? "snow" : has("rock") ? "rock" : "soil";
             ImpactField.Reset();
@@ -567,6 +764,7 @@ namespace Heliopause
                     for(int i=0;i<900 && e.weather.Crash.DustCount>0;i++) e.weather.Crash.Tick(e,1f/20);
                     yield return shoot(name+"-rest",turn*(new Vector3(-24,11,-22)+Vector3.up*top),turn*(new Vector3(0,1,0)+Vector3.up*top),turn*Vector3.up,56);
                 }
+                if(has("door")) { yield return Doorway(e,shoot,name,quiet); yield break; }
                 if(has("peer")) { yield return Watched(e,shoot,name); yield break; }
                 if(home!=null)
                 {

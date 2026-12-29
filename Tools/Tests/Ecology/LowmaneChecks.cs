@@ -77,6 +77,35 @@ namespace Heliopause
             if(!LifeScript.Where(LifeAtlas.Home(warm),666300,out var cool) ||
                 cool.Station!=LifeStation.Lookout || cool.Act!=FaunaAct.Stand)
                 throw new InvalidOperationException("No windward retreat above 5 C.");
+            // Find a round that warms while they graze. Nobody may jump, and one
+            // who asks for the first time then gets the same answer.
+            var home=LifeAtlas.Home(warm);
+            double came=0;
+            for(double t=0;t<12*SolarSystem.DayOf(2) && came==0;t+=60)
+                if(LifeScript.Where(home,t,out var p) && !p.Moving && p.Station==LifeStation.Feed && p.Act==FaunaAct.Stand && p.ActAge>120 && p.ActLeft>120 &&
+                    LifeScript.Where(home,t-60,out var before) && before.Act==FaunaAct.Graze) came=t;
+            if(came==0) throw new InvalidOperationException("No family warms while it grazes.");
+            LifeScript.Where(home,came-60,out var fed);
+            if(fed.Act!=FaunaAct.Graze) throw new InvalidOperationException($"{fed.Act} before the heat.");
+            var spots=new (double e,double n,FaunaAct act)[home.seats];
+            for(int k=0;k<=160;k++)
+            for(int j=0;j<home.seats;j++)
+            {
+                LifeScript.Stand(home,j,came-60+k,out double e,out double n,out _,out var act);
+                if(k>0 && Math.Abs(e-spots[j].e)+Math.Abs(n-spots[j].n)>2) throw new InvalidOperationException($"Seat {j} jumped in the heat.");
+                spots[j]=(e,n,act);
+            }
+            LifeAtlas.Forget();
+            LifeAtlas.Survey(LifeAtlas.DemeOf(warm));
+            home=LifeAtlas.Home(warm);
+            int cooling=0;
+            for(int j=0;j<home.seats;j++)
+            {
+                LifeScript.Stand(home,j,came+100,out double e,out double n,out _,out var act);
+                if((e,n,act)!=spots[j]) throw new InvalidOperationException($"Seat {j} differs for a late arrival.");
+                if(act==FaunaAct.Stand) cooling++;
+            }
+            if(cooling<8) throw new InvalidOperationException($"Only {cooling} cool.");
             Debug.Log("LOOK Lowmane ten family members, eight single morning births and a windward refuge.");
         }
     }

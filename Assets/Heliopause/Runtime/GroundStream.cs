@@ -50,6 +50,18 @@ namespace Heliopause
 
         internal GroundStream(Expedition game) => this.game=game;
 
+        internal static Mesh Clod()
+        {
+            var clod=new Mesh { name="Loose earth" };
+            System.Collections.Generic.List<Vector3> points=new(), normals=new();
+            var indices=new System.Collections.Generic.List<int>();
+            Rubble.Lump(points,normals,indices,Vector3.zero,Quaternion.identity,new Vector3(.5f,.38f,.45f),0,11);
+            clod.SetVertices(points);
+            clod.SetNormals(normals);
+            clod.SetTriangles(indices,0);
+            return clod;
+        }
+
         // Made with the flight and not with the first press, which would hold up its frame.
         internal void Ready()
         {
@@ -58,13 +70,7 @@ namespace Heliopause
             rock=new Material(soil) { enableInstancing=true };
             powder=new Material(Resources.Load<Shader>("JetDust"));
             ember=new Material(Resources.Load<Shader>("Spark"));
-            clod=new Mesh { name="Loose earth" };
-            System.Collections.Generic.List<Vector3> points=new(), normals=new();
-            var indices=new System.Collections.Generic.List<int>();
-            Rubble.Lump(points,normals,indices,Vector3.zero,Quaternion.identity,new Vector3(.5f,.38f,.45f),0,11);
-            clod.SetVertices(points);
-            clod.SetNormals(normals);
-            clod.SetTriangles(indices,0);
+            clod=Clod();
             ParticleSystem Make(string name,Material material)
             {
                 var go=new GameObject(name) { layer=LayerMask.NameToLayer("TransparentFX") };

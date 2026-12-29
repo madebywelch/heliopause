@@ -240,7 +240,7 @@ namespace Heliopause
                             {
                                 if(p.Number%10!=1 || pilot.Peer==p.Number || !pilot.Heard || pilot.Peer%50!=7 && pilot.Peer%7==1) continue;
                                 int rank=p.Near.Pilots.FindIndex(x=>x.Pilot==pilot.Peer);
-                                (rank<CrewInterest.Nearest?first:rank<CrewInterest.Closest?ages:rest).Add(t-pilot.Frame.Epoch);
+                                (rank<0?rest:rank<CrewInterest.Nearest?first:rank<CrewInterest.Closest?ages:rest).Add(t-pilot.Frame.Epoch);
                             }
                             else if(pilot.Peer!=p.Number && pilot.Heard && pilot.Peer%4>=2)
                             {

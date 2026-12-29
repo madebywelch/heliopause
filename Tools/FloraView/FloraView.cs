@@ -34,9 +34,10 @@ namespace Heliopause
         readonly string[] speciesNames=new string[5];
         readonly string[] varieties=new string[3];
         const float Side=328;
-        internal const int ShipSlot=5, FaunaSlot=6;
+        internal const int ShipSlot=5, FaunaSlot=6, SurfSlot=7;
         bool Vessel => species==ShipSlot;
         bool Animal => species==FaunaSlot;
+        bool Surfgrass => species==SurfSlot;
         static readonly string[] Motions=Array.ConvertAll((FaunaPose[])Enum.GetValues(typeof(FaunaPose)),
             pose=>pose switch {
                 FaunaPose.Walk=>"Walk forward", FaunaPose.Reverse=>"Walk back",
@@ -108,6 +109,7 @@ namespace Heliopause
 
         void Select(int w,int s,int v,int p)
         {
+            if(s==SurfSlot && w!=0) s=0; // It grows on Vesper alone.
             if(s!=species || w!=world) ResetView();
             world=w;
             species=s;
@@ -129,6 +131,12 @@ namespace Heliopause
                 habitat=Territory[w];
                 traits=hunter?"Solitary carnivore   /   Hunts "+Grazers[w]:Anatomy[w];
             }
+            else if(Surfgrass)
+            {
+                nameplate="Backsilver";
+                habitat="Marsh shallows in the lee of rocks";
+                traits="Ribbons that a passing wave folds over";
+            }
             else if(s==4)
             {
                 nameplate=speciesNames[4];
@@ -146,7 +154,7 @@ namespace Heliopause
                 traits=family.Traits;
                 for(int i=0;i<3;i++) varieties[i]=FloraLineage.For(w,s,i).Name.Split(' ')[0];
             }
-            if(!Vessel) traits=StageName+"   /   "+(Animal?"":Forms[(int)mutation]+"   /   ")+traits;
+            if(!Vessel) traits=StageName+"   /   "+(Animal || Surfgrass?"":Forms[(int)mutation]+"   /   ")+traits;
             stage.Show(world,species,variant,population,sounder,hunter,age,mutation);
             dimensions=stage.Height<1?$"{stage.Height*100:0.#} cm":$"{stage.Height:0.00} m";
             dimensions+=$"     /     {stage.Triangles:N0} triangles";
@@ -174,7 +182,11 @@ namespace Heliopause
                 {
                     int step=(k.downArrowKey.wasPressedThisFrame?1:0)-(k.upArrowKey.wasPressedThisFrame?1:0);
                     int next=(k.rightArrowKey.wasPressedThisFrame?1:0)-(k.leftArrowKey.wasPressedThisFrame?1:0);
-                    if(step!=0 || next!=0) Select(world,(species+step+5)%5,(variant+next+3)%3,population);
+                    if(step!=0 || next!=0) {
+                        // Backsilver follows the caps on Vesper.
+                        int rows=world==0?6:5, row=((Surfgrass?5:species)+step+rows)%rows;
+                        Select(world,row==5?SurfSlot:row,(variant+next+3)%3,population);
+                    }
                     if(k.wKey.wasPressedThisFrame) Select((world+1)%OceanWorld.PlanetCount,species,variant,population);
                 }
             }
@@ -295,7 +307,7 @@ namespace Heliopause
         {
             string item=Vessel?$"{nameplate} / stairs {stairs:P0}"+(sounder?$" / ramp {ramp:P0}":""):$"{Worlds[world]} / {nameplate} / "+
                 StageName+" / "+(Animal?MotionName(motion):Forms[(int)mutation]+" / "+
-                    (species==4?varieties[variant]:$"Population {(population==0?"A":"B")}"));
+                    (Surfgrass?"in the surf":species==4?varieties[variant]:$"Population {(population==0?"A":"B")}"));
             GUIUtility.systemCopyBuffer=FormattableString.Invariant(
                 $"Heliopause {Instruments.BuildNumber} / {item} / wind {speed:0.0} m/s toward {bearing:0} deg / rain {rain:P0} / orbit {yaw:0}, elevation {pitch:0}, zoom {zoom:0.00}, rise {rise:0.00}, pan {pan:0.00} m");
             copiedUntil=Time.unscaledTime+1.6f;
@@ -332,9 +344,12 @@ namespace Heliopause
             else if(!Vessel)
             {
                 for(int i=0;i<5;i++)
-                    if(Button(x,159+i*34,w,speciesNames[i],i==species,true) && species!=i) Select(world,i,variant,0);
-                Label(x,344,w,species==4?"COLONY":"VARIETY",12,Cyan);
-                for(int i=0;i<3;i++)
+                    if(Button(x,153+i*31,w,speciesNames[i],i==species,true) && species!=i) Select(world,i,variant,0);
+                if(world==0 && Button(x,308,w,"Backsilver",Surfgrass,true) && !Surfgrass) Select(world,SurfSlot,variant,0);
+                Label(x,344,w,species==4?"COLONY":Surfgrass?"PLANT":"VARIETY",12,Cyan);
+                if(Surfgrass) for(int i=0;i<3;i++)
+                    if(Button(x+i*95,373,90,$"No. {i+1}",i==variant) && variant!=i) Select(world,species,i,0);
+                if(!Surfgrass) for(int i=0;i<3;i++)
                     if(Button(x+i*95,373,90,varieties[i],i==variant) && variant!=i) Select(world,species,i,population);
                 if(species<4)
                 {
@@ -365,7 +380,7 @@ namespace Heliopause
                     age=(age+1)%4;
                     Select(world,species,variant,population);
                 }
-                if(!Animal && Button(x+142,494,138,"Form   /   "+Forms[(int)mutation],true))
+                if(!Animal && !Surfgrass && Button(x+142,494,138,"Form   /   "+Forms[(int)mutation],true))
                 {
                     mutation=(FloraMutation)(((int)mutation+1)%4);
                     Select(world,species,variant,population);

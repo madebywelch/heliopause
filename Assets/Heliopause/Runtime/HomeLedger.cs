@@ -262,15 +262,32 @@ namespace Heliopause
 
         internal void Clock(double epoch,double weather) => (Epoch,Weather)=(epoch,weather);
 
-        // Air units, and the shelter doors that hold one, counted by room.
-        internal void Machines()
+        ushort RoomId(ushort cell) => Cells.TryGetValue(cell,out var room)?room.Id:HomeAir.Outdoors;
+
+        ushort Side(ushort key,int side)
+        {
+            if(HomeShape.Slot(key)!=HomeShape.Floor)
+                return HomeShape.Beside(key,side,out var cell)?RoomId(cell):HomeAir.Outdoors;
+            if(side==0) return RoomId(key);
+            return HomeShape.Storey(key)>0?RoomId((ushort)(key-(1<<10))):HomeAir.Outdoors;
+        }
+
+        // Count air units and collect leaks in the same pass over the panels.
+        internal void Machines(List<HomeAir.Door> openings=null)
         {
             foreach(var g in Air.Rooms) g.Units=0;
             foreach(var f in Fittings.Values)
                 if(f.Kind==HomeKind.AirUnit && Air.At(RoomAt(f.Position+Vector3.up*.3f)) is HomeAir.Gas gas) gas.Units++;
             foreach(var p in Parts.Values)
+            {
+                if(openings!=null && p.Condition==PanelCondition.Torn)
+                {
+                    ushort a=Side(p.Key,0), b=Side(p.Key,1);
+                    if(a!=b) openings.Add(new HomeAir.Door { A=a, B=b, Aperture=1 });
+                }
                 if(p.Kind==HomeKind.FieldDoor && HomeShape.Beside(p.Key,p.Is(HomePart.Flipped)?1:0,out var cell) &&
                     Cells.TryGetValue(cell,out var room) && Air.At(room) is HomeAir.Gas gas) gas.Units++;
+            }
         }
 
         // The number that the cell ledger knows a socket by.
@@ -357,6 +374,18 @@ namespace Heliopause
         {
             foreach(var s in sites) if(s.Id==id) return s;
             return null;
+        }
+
+        internal bool SetTorn(byte id,ushort key,bool torn)
+        {
+            var site=Find(id);
+            if(site==null || !site.Parts.TryGetValue(key,out var part) || !part.CanTear ||
+                (part.Condition==PanelCondition.Torn)==torn) return false;
+            part.Condition=torn?PanelCondition.Torn:PanelCondition.Patched;
+            site.Parts[key]=part;
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.Set, Key=key, Kind=part.Kind });
+            return true;
         }
 
         internal int Stock(int peer) => stores.TryGetValue(peer,out int kg)?kg:0;
@@ -778,7 +807,11 @@ namespace Heliopause
                 if(now.Kind!=HomeKind.None && !HomeShape.Fits(now.Kind,now.Key)) { No(HomeRefusal.Loose); continue; }
                 now.State=(byte)(now.Kind==HomeKind.None?0:now.State&(HomePart.Flipped|(HomeShape.Painted(now.Kind)?HomePart.Paint:0)|(HomeShape.Framable(now.Kind)?HomePart.Frame:0)));
                 // Only another door in the same place stays open or locked.
-                if(was.Kind==now.Kind && !was.Framed && !now.Framed) now.State|=(byte)(was.State&(HomePart.Open|HomePart.Locked));
+                if(was.Kind==now.Kind && !was.Framed && !now.Framed)
+                {
+                    now.State|=(byte)(was.State&(HomePart.Open|HomePart.Locked));
+                    now.Condition=was.Condition;
+                }
                 if(was.Kind==now.Kind && was.State==now.State) { No(HomeRefusal.Changed); continue; }
                 if(was.Kind==HomeKind.None && count>=HomeShape.Parts) { No(HomeRefusal.Full); continue; }
                 var no=Check(site,edit.Peer,was,now,world);
@@ -943,7 +976,9 @@ namespace Heliopause
             var no=Test(site,edit,world);
             if(no!=HomeRefusal.None) return no;
             site.Parts.Remove(edit.From);
-            site.Parts[edit.Key]=new HomePart(edit.Key,edit.Kind,(byte)(edit.State&HomePart.Flipped|part.State&((HomeShape.Painted(part.Kind)?HomePart.Paint:0)|(HomeShape.Framable(part.Kind)?HomePart.Frame:0))));
+            part.Key=edit.Key;
+            part.State=(byte)(edit.State&HomePart.Flipped|part.State&((HomeShape.Painted(part.Kind)?HomePart.Paint:0)|(HomeShape.Framable(part.Kind)?HomePart.Frame:0)));
+            site.Parts[edit.Key]=part;
             Bear(site,world);
             return HomeRefusal.None;
         }

@@ -52,30 +52,7 @@ namespace Heliopause
 
         static bool Exposed(int world,in Lode body,double east,double north)
         {
-            // Mining samples the triangle underfoot, including the depth of
-            // soil over the rock. The continuous height alone can miss a vein.
-            float2 Node(double x,double z)
-            {
-                float H(int i,int j) => IntactHeight(world,x+i*Spacing,z+j*Spacing,0);
-                float h=H(0,0);
-                var normal=new UnityEngine.Vector3(H(-1,0)-H(1,0),2*Spacing,H(0,-1)-H(0,1)).normalized;
-                return new float2(h,Strata.Soil(world,x,z,h,normal));
-            }
-            double x=Math.Floor(east/Spacing)*Spacing, z=Math.Floor(north/Spacing)*Spacing;
-            float u=(float)((east-x)/Spacing), v=(float)((north-z)/Spacing);
-            var b=Node(x+Spacing,z);
-            var c=Node(x,z+Spacing);
-            float2 ground;
-            if(u+v<=1)
-            {
-                var a=Node(x,z);
-                ground=a+u*(b-a)+v*(c-a);
-            }
-            else
-            {
-                var d=Node(x+Spacing,z+Spacing);
-                ground=d+(u-1)*(d-c)+(v-1)*(d-b);
-            }
+            var ground=Strata.Layers(world,east,north);
             var p=new float3((float)(east-body.x),0,(float)(north-body.z));
             for(float depth=.5f;depth<=6;depth+=.25f)
             {

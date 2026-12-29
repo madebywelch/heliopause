@@ -242,6 +242,17 @@ namespace Heliopause
             yield return Look("swift-leg",At(4.4f,1.0f,5.6f),At(1.4f,.5f,3.5f),36);
             yield return Look("swift-belly",At(4.2f,.35f,3.4f),At(-.2f,.7f,-.4f),60);
             yield return Look("swift-top",At(6.5f,7.5f,7.5f),At(0,1.8f,0),36);
+            // Shape review
+            foreach(float away in new[]{30f,80})
+            {
+                float lens=Mathf.Clamp(600/away,8,20);
+                yield return Look($"swift-shape-side-{away:0}",At(away,1.75f,0),At(0,1.7f,0),lens);
+                yield return Look($"swift-shape-aft-{away:0}",At(.62f*away,1.75f,-.78f*away),At(0,1.7f,0),lens);
+                yield return Look($"swift-shape-fore-{away:0}",At(-.62f*away,1.75f,.78f*away),At(0,1.7f,0),lens);
+            }
+            yield return Look("swift-shape-walk",At(20,1.75f,-22),At(0,1.7f,0),60);
+            yield return Look("swift-shape-side-near",At(9,1.75f,0),At(0,1.7f,0),60);
+            yield return Look("swift-shape-under",At(5.5f,.5f,-6),At(0,.8f,0),55);
             state="flight";
             yield return Look("swift-flight",At(7.6f,.35f,9.8f),At(.1f,1.55f,.05f),40);
             yield return Look("swift-flight-belly",At(3.4f,.15f,2.2f),At(.1f,.7f,1.6f),70);

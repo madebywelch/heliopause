@@ -213,9 +213,9 @@ namespace Heliopause
             w.Write((byte)change.Action); w.Write(change.Key); w.Write(change.Fitting); w.Write((byte)change.Kind); w.Write(change.State);
             var set=new List<HomePart>();
             foreach(var p in site.Parts.Values)
-                if(whole || !parts.TryGetValue(p.Key,out var had) || had.Kind!=p.Kind || had.State!=p.State) set.Add(p);
+                if(whole || !parts.TryGetValue(p.Key,out var had) || had.Kind!=p.Kind || had.State!=p.State || had.Condition!=p.Condition) set.Add(p);
             w.Write((ushort)set.Count);
-            foreach(var p in set) { w.Write(p.Key); w.Write((byte)p.Kind); w.Write(p.State); }
+            foreach(var p in set) { w.Write(p.Key); w.Write((byte)p.Kind); w.Write(p.State); w.Write((byte)p.Condition); }
             var lost=new List<ushort>();
             if(!whole) foreach(var key in parts.Keys) if(!site.Parts.ContainsKey(key)) lost.Add(key);
             w.Write((ushort)lost.Count);
@@ -768,8 +768,8 @@ namespace Heliopause
             for(int n=r.ReadUInt16();n>0;n--)
             {
                 racks=false;
-                var part=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte());
-                if(!HomeShape.Fits(part.Kind,part.Key)) return false;
+                var part=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte()) { Condition=(PanelCondition)r.ReadByte() };
+                if(!part.ValidCondition || !HomeShape.Fits(part.Kind,part.Key)) return false;
                 if(!site.Parts.TryGetValue(part.Key,out var was)) was=new HomePart(part.Key,HomeKind.None);
                 if(!was.Alike(part)) faces.Add((was,part));
                 site.Parts[part.Key]=part;

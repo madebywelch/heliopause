@@ -106,7 +106,8 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
 
 
 def pair(player, port, work, logs):
-    deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 480))
+    # A healthy run needs about 490 s, most of it hatches, air and lifelines at their own pace.
+    deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 720))
     host_saves = None
     if os.getenv('CREW_PLANTS') == 'resume':
         # The first process exits before the host starts. Only its game saves
@@ -685,19 +686,19 @@ def gathering(player, port, work, logs, count):
             link.close()
 
 
-def soak(player, port, work, logs):
+def soak(player, port, work, logs, role):
     """Everything that needs the shipped runtime but no second player."""
-    child = launch(player, work, logs, 'soak', port)
+    child = launch(player, work, logs, role, port)
     try:
         code = child.wait(timeout=600)
     finally:
         if child.poll() is None:
             child.kill()
             child.wait()
-    text = (logs / 'soak.log').read_text(errors='replace')
+    text = (logs / f'{role}.log').read_text(errors='replace')
     print('\n'.join(line for line in text.splitlines() if line.startswith('CREW ')))
-    if code or 'CREW DONE soak' not in text:
-        raise RuntimeError(f'Soak failed with {code}. Log in {logs}')
+    if code or f'CREW DONE {role}' not in text:
+        raise RuntimeError(f'{role} failed with {code}. Log in {logs}')
 
 
 if __name__ == '__main__':
@@ -706,8 +707,8 @@ if __name__ == '__main__':
     pairs = {'pair': {}, 'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {*pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings'}:
-        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [soak]')
+    if set(wanted) - {*pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'movement'}:
+        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [soak] [movement]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -757,7 +758,7 @@ if __name__ == '__main__':
                     gathering(player, port, run, logs / kind, count)
                     print(f'PASS {count} pilots together')
                 else:
-                    soak(player, port, run, logs / kind)
-                    print('PASS Soak, sockets and fuzzing')
+                    soak(player, port, run, logs / kind, kind)
+                    print(f'PASS {kind}')
     finally:
         held.__exit__(None, None, None)

@@ -86,8 +86,11 @@ namespace Heliopause
     internal sealed class PilotBody : MonoBehaviour
     {
         // Where he is not reaching for anything his arms hang as arms do. The suit holds
-        // its sleeves out in front.
-        static readonly Vector3 HangUpper=new Vector3(.150f,-.985f,-.035f).normalized, HangFore=new Vector3(-.045f,-.945f,.325f).normalized;
+        // its sleeves out in front. Left, then right, each with X away from the body:
+        // nobody's arms are mirror images. The forearms lead out a little, or the
+        // fingertips would be in his shorts.
+        static readonly Vector3[] HangUpper={new Vector3(.150f,-.985f,-.100f).normalized,new Vector3(.170f,-.985f,-.120f).normalized},
+            HangFore={new Vector3(.085f,-.970f,.150f).normalized,new Vector3(.070f,-.970f,.200f).normalized}, HangThumb={new(-.30f,.05f,.95f),new(-.18f,.05f,.98f)};
         static readonly Vector3 Eyes=new(0,1.4f,.1f);
         const float Rise=.083f, Sole=.171f;
 
@@ -501,13 +504,15 @@ namespace Heliopause
             Vector3 Mine(Vector3 v) => new(side*v.x,v.y,v.z);
             var swing=Turn(l.Arm);
             var bent=Turn(l.Elbow);
-            Vector3 down=swing*Mine(HangUpper), low=bent*Mine(HangFore);
+            int own=side<0?0:1;
+            Vector3 down=swing*Mine(HangUpper[own]), low=bent*Mine(HangFore[own]);
             var elbow=shoulder+down*a;
             // Half dressed, the arm comes out of the sleeve.
             if(outfit!=Outfit.None) (elbow,low)=(At(l.Elbow),(At(l.Wrist)-At(l.Elbow)).normalized);
             var wrist=elbow+low*b;
             var fingers=(low+.10f*(bent*Vector3.forward)).normalized;
-            var palm=Quaternion.LookRotation(fingers,bent*new Vector3(-side*.42f,.05f,.90f));
+            var hang=Quaternion.LookRotation(fingers,bent*Mine(HangThumb[own]));
+            var palm=hang;
             Glove.Shape open=Glove.Shape.Relaxed, shut=open;
             float closed=0, size=1;
 
@@ -539,7 +544,7 @@ namespace Heliopause
                 {
                     float t=SmoothStep(0,1,l.Busy);
                     wrist=Vector3.Lerp(elbow+low*b,wrist,t);
-                    palm=Quaternion.Slerp(Quaternion.LookRotation(fingers,bent*new Vector3(-side*.42f,.05f,.90f)),palm,t);
+                    palm=Quaternion.Slerp(hang,palm,t);
                 }
             }
             else if(l.Busy>0)

@@ -32,12 +32,13 @@ namespace Heliopause
             service.Coupling=Vector3.right;
             Verify(!Accept(service.Write(),out _),"parked service cannot feed a suit hose");
             service.Connected=false;
+            service.Coupling=default;
             service.Docked=false;
             Verify(!Accept(service.Write(),out _),"an undocked trike cannot draw from the hold");
             service.Docked=true;
             service.Position=new(1.45f,TrikeModel.Deck,-10.9f);
-            Verify(CargoTrike.InBay(service.Position,service.Rotation) && !Accept(service.Write(),out _),
-                "a parked receiver beyond the reel's reach cannot charge");
+            Verify(Accept(service.Write(),out pumping) && pumping.Servicing && !pumping.Changed(service),
+                "a trike parked across the hold can charge from a reachable reel");
             service=pose;
             service.Scope.Active=true;
             Verify(!Accept(service.Write(),out _),"dismount clears the LIFE page");

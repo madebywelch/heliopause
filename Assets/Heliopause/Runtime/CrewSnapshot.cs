@@ -91,7 +91,7 @@ namespace Heliopause
 
             internal readonly Dictionary<int,Track> Tracks=new();
             // The same tracks in the order of the last list.
-            internal readonly List<Track> Beside=new();
+            internal readonly List<(Track track,Interest who)> Beside=new();
             internal int Version=-1;
             internal readonly Dictionary<int,Keep[]> Keys=new();
             internal readonly Flight[] Ring=new Flight[Window];
@@ -313,24 +313,23 @@ namespace Heliopause
                     everybody.Clear();
                     foreach(var source in order) if(source.Pilot!=except) everybody.Add(new() { Pilot=source.Pilot,Aboard=true });
                 }
+                else near.Gather(everybody);
                 bool whole=true;
-                foreach(var who in near?.Pilots??everybody)
+                foreach(var who in everybody)
                 {
                     // Someone who has not said where they are yet.
-                    if(!sources.TryGetValue(who.Pilot,out var source)) { beside.Add(null); whole=false; continue; }
+                    if(!sources.TryGetValue(who.Pilot,out var source)) { beside.Add(default); whole=false; continue; }
                     if(!link.Tracks.TryGetValue(who.Pilot,out var track) || track.Source!=source) link.Tracks[who.Pilot]=track=new Track(source);
-                    beside.Add(track);
+                    beside.Add((track,who));
                 }
                 link.Version=near!=null && whole ? near.Version : -1;
             }
-            var interest=near?.Pilots??everybody;
-            if(due.Length<interest.Count) { Array.Resize(ref due,2*interest.Count); Array.Resize(ref turn,2*interest.Count); }
+            if(due.Length<beside.Count) { Array.Resize(ref due,2*beside.Count); Array.Resize(ref turn,2*beside.Count); }
             int count=0,total=0;
-            for(int n=0;n<interest.Count;n++)
+            for(int n=0;n<beside.Count;n++)
             {
-                var track=beside[n];
+                var (track,who)=beside[n];
                 if(track==null || track.Source.Gone) continue;
-                var who=interest[n];
                 if(!Pick(track,who,now,out due[count])) continue;
                 // The eight closest, then anyone new, then whoever has waited
                 // longest for their share.

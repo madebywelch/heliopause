@@ -37,8 +37,8 @@ namespace Heliopause
         internal float Brush { get; private set; }=.8f;
         internal Work Doing { get; private set; }
         internal bool Lit => spot && spot.enabled;
-        // Out in the hand, on open ground.
-        internal bool Ready => game.Pack.Held==Inventory.Tool.Mover && game.Outside && Inventory.OnFoot(game) && !game.Pack.Open && !game.InOrbit;
+        // Out in the hand, on open ground or at the earth in an open hatch.
+        internal bool Ready => game.Pack.Held==Inventory.Tool.Mover && (game.Outside || game.AtEarth) && Inventory.OnFoot(game) && !game.Pack.Open && !game.InOrbit;
         internal bool Free => Ready && !game.Paused && game.Walk?.Floating!=true;
 
         internal static uint Clock(Expedition game) => (uint)Math.Max(0,game.EcologyTime);

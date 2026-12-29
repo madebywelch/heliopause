@@ -61,39 +61,10 @@ namespace Heliopause
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null)
                 throw new InvalidOperationException("Viewer capture requires a graphics device. Remove -nographics.");
 
-            int plants=0;
-            for (int w=0;w<OceanWorld.PlanetCount;w++)
-            for (int s=0;s<=4;s++)
-            for (int v=0;v<FloraLineage.Varieties;v++)
-            for (int p=0;p<(s==4 ? 1 : FloraLineage.Populations);p++)
-            {
-                Select(w,s,v,p);
-                yield return null;
-                CheckSelection(w,s,v,p);
-                plants++;
-            }
-            Select(0,ShipSlot,0,0);
-            yield return null;
-            CheckSelection(0,ShipSlot,0,0);
-            for (int w=0;w<OceanWorld.PlanetCount;w++)
-            {
-                Select(w,FaunaSlot,0,0);
-                int favorite=Forage.Favorite(w);
-                if(favorite<0 || favorite>=4 || string.IsNullOrEmpty(forage))
-                    throw new InvalidOperationException($"Invalid forage for {w}");
-                for(int m=0;m<Motions.Length;m++)
-                {
-                    SetMotion(m);
-                    yield return null;
-                    CheckSelection(w,FaunaSlot,0,0);
-                    if(motion!=m || paused) throw new InvalidOperationException($"Pose {m} unavailable");
-                    CheckMotion(w,stage.Motion);
-                }
-                Select(w,favorite,0,0);
-                yield return null;
-                CheckSelection(w,favorite,0,0);
-            }
-            Debug.Log($"FLORA CHECK surveyed {plants} plants, the ship and {OceanWorld.PlanetCount} animals in {Motions.Length} poses with favorite plants");
+            // Names after the folder limit the run to those pictures.
+            var args=Environment.GetCommandLineArgs();
+            var named=args.Skip(Array.IndexOf(args,"--viewer-check")+2).TakeWhile(a=>!a.StartsWith("-")).ToArray();
+            if(named.Length==0) foreach(var frame in Survey()) yield return frame;
 
             // All stills include the native Player composition. In
             // particular, rendering the stage camera alone would skip IMGUI.
@@ -103,6 +74,8 @@ namespace Heliopause
                 ("amber-cushion",1,2,2,1,default),
                 ("crown-spire",1,0,0,1,default),
                 ("vesper-fungi",0,4,2,0,default),
+                ("backsilver-young",0,SurfSlot,0,0,default),
+                ("backsilver-old",0,SurfSlot,0,0,default),
                 ("ship",0,ShipSlot,0,0,default),
                 ("entry",0,ShipSlot,0,0,default),
                 ("closed",0,ShipSlot,0,0,default),
@@ -135,6 +108,7 @@ namespace Heliopause
             byte[] visible=null;
             foreach (var (name,w,s,v,p,pose) in shots)
             {
+                if(named.Length>0 && !named.Contains(name)) continue;
                 hidden=name=="hidden";
                 if (!hidden)
                 {
@@ -143,7 +117,7 @@ namespace Heliopause
                     stairs=name is "closed" or "sounder"?0:1;
                     ramp=name=="hold"?1:0;
                     hunter=name=="riftstalker";
-                    age=name switch { "sprout" or "young"=>0, "elder"=>3, _=>2 };
+                    age=name switch { "sprout" or "young" or "backsilver-young"=>0, "elder" or "backsilver-old"=>3, _=>2 };
                     mutation=name switch {
                         "broad"=>FloraMutation.Broad,"pale"=>FloraMutation.Pale,
                         "dwarf"=>FloraMutation.Dwarf,_=>FloraMutation.None
@@ -197,6 +171,51 @@ namespace Heliopause
                 if (hidden && samples.SequenceEqual(visible))
                     throw new InvalidOperationException("Hiding the controls left the frozen screen unchanged.");
             }
+        }
+
+        IEnumerable Survey()
+        {
+            int plants=0;
+            for (int w=0;w<OceanWorld.PlanetCount;w++)
+            for (int s=0;s<=4;s++)
+            for (int v=0;v<FloraLineage.Varieties;v++)
+            for (int p=0;p<(s==4 ? 1 : FloraLineage.Populations);p++)
+            {
+                Select(w,s,v,p);
+                yield return null;
+                CheckSelection(w,s,v,p);
+                plants++;
+            }
+            for(age=0;age<4;age++)
+            {
+                Select(0,SurfSlot,0,0);
+                yield return null;
+                CheckSelection(0,SurfSlot,0,0);
+                Debug.Log($"FLORA CHECK Backsilver {StageName} {stage.Triangles} triangles");
+            }
+            age=2;
+            Select(0,ShipSlot,0,0);
+            yield return null;
+            CheckSelection(0,ShipSlot,0,0);
+            for (int w=0;w<OceanWorld.PlanetCount;w++)
+            {
+                Select(w,FaunaSlot,0,0);
+                int favorite=Forage.Favorite(w);
+                if(favorite<0 || favorite>=4 || string.IsNullOrEmpty(forage))
+                    throw new InvalidOperationException($"Invalid forage for {w}");
+                for(int m=0;m<Motions.Length;m++)
+                {
+                    SetMotion(m);
+                    yield return null;
+                    CheckSelection(w,FaunaSlot,0,0);
+                    if(motion!=m || paused) throw new InvalidOperationException($"Pose {m} unavailable");
+                    CheckMotion(w,stage.Motion);
+                }
+                Select(w,favorite,0,0);
+                yield return null;
+                CheckSelection(w,favorite,0,0);
+            }
+            Debug.Log($"FLORA CHECK surveyed {plants} plants, the ship and {OceanWorld.PlanetCount} animals in {Motions.Length} poses with favorite plants");
         }
 
         // Validate the actual steering and posture channels independent of

@@ -101,9 +101,9 @@ Shader "Heliopause/Man"
 
         // Where hair grows is painted beside the colour of the skin. From further
         // off a few thicker strands stand for many, so none is thinner than a pixel.
-        float Strand(Fit i,out float root)
+        float Strand(Fit i,float grows,out float root)
         {
-            float t=i.place.z, grows=SAMPLE_TEXTURE2D(_Skin,sampler_Skin,i.place.xy).a;
+            float t=i.place.z;
             float2 q=i.place.xy*2100;
             float px=max(length(ddx(q)),length(ddy(q)));
             float step_=exp2(floor(max(0,log2(max(px,1.e-3)*1.35))));
@@ -118,17 +118,22 @@ Shader "Heliopause/Man"
             return there*step(t,reach)*step(length(f-off),thick*(1.25-.70*t/reach));
         }
 
-        void Trim(Fit i)
+        struct Hair { float root; float4 scalp; };
+        Hair Trim(Fit i)
         {
+            Hair hair;
+            hair.root=.5;
+            hair.scalp=0;
             if(_Layer>4.5)
             {
                 clip(SAMPLE_TEXTURE2D_BIAS(_Fringe,sampler_Fringe,i.place.xy,-.7).r-.44);
             }
             else if(_Layer>3.5 && i.place.z>.001)
             {
-                float root;
-                clip(Strand(i,root)-.5);
+                hair.scalp=SAMPLE_TEXTURE2D(_Skin,sampler_Skin,i.place.xy);
+                clip(Strand(i,hair.scalp.a,hair.root)-.5);
             }
+            return hair;
         }
 
         half4 Depth(Fit i) : SV_Target
@@ -242,7 +247,7 @@ Shader "Heliopause/Man"
 
             half4 Shade(Fit i,bool front : SV_IsFrontFace) : SV_Target
             {
-                Trim(i);
+                Hair hair=Trim(i);
                 Wear worn=Worn();
                 float3 v=GetWorldSpaceNormalizeViewDir(i.p);
                 float3 n=normalize(i.n), restN=normalize(i.restN.xyz), r=i.rest.xyz;
@@ -312,14 +317,21 @@ Shader "Heliopause/Man"
                 }
                 else if(_Layer<4.5)
                 {
-                    float root=.5, t=i.place.z;
-                    if(t>.001) Strand(i,root);
+                    float t=i.place.z, root=hair.root;
                     float tone=Lumps(r*float3(60,60,60)).x;
                     f.albedo*=lerp(.75,1.6,root)*(.8+.4*tone);
                     // Between the hairs it is dark, and grey comes at the temples first.
                     f.open*=t>.001?lerp(.42,1,t):.8;
                     float grey=step(.985-.02*smoothstep(.05,.075,abs(r.x)),root)*smoothstep(1.74,1.68,r.y);
                     f.albedo=lerp(f.albedo,half3(.32,.30,.28),.45*grey);
+                    // Sparse shafts cover only part of a pixel at the hairline.
+                    // Keep the distant single-layer cap opaque.
+                    if(t>.001)
+                    {
+                        float cover=smoothstep(0,.76,hair.scalp.a);
+                        f.albedo=lerp(hair.scalp.rgb,f.albedo,cover);
+                        f.open=lerp(1,f.open,cover);
+                    }
                     f.slope+=(Lumps(r*400).yzw)*.018;
                     f.smooth=.16;
                     f.gloss=.35;

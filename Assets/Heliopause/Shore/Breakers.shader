@@ -258,8 +258,10 @@ Shader "Heliopause/Breakers"
                 float path = dist*(LinearEyeDepth(raw,_ZBufferParams)/max(.01,-TransformWorldToView(i.pos).z)-1);
                 float3 behind = TransformWorldToObject(i.pos)-v*path;
                 bool ground = raw!=UNITY_RAW_FAR_CLIP_VALUE;
-                // Its foot fades into the bed, which refraction has lifted.
-                float solid = ground && path<30 ? smoothstep(.05,.24,behind.y-_SurfDomain.x-SeaBed(behind.xz).x-.01*dist) : 0;
+                // Its foot fades into the bed, which refraction has lifted by a
+                // share of the depth. In the shallows that is next to nothing.
+                float lifted = clamp(.5*depth,.12,1);
+                float solid = ground && path<30 ? smoothstep(.05*lifted,.24*lifted,behind.y-_SurfDomain.x-SeaBed(behind.xz).x-.01*dist) : 0;
                 float footprint = dist*1.25/max(1,_ScreenParams.y);
                 float2 place = i.seaUV+_WaveOffset.zw;
                 Suds suds = SurfFoam(surge,i.seaUV,depth,-column);

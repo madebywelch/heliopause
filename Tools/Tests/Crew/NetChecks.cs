@@ -24,6 +24,9 @@ namespace Heliopause
             Probe();
             Playback();
             Lists();
+            Transitions();
+            Spread(9);
+            Spread(99);
             Adrift();
             Collisions();
             Fuzz();
@@ -149,7 +152,8 @@ namespace Heliopause
 
         static void Places()
         {
-            double turn=2*Math.PI*OceanWorld.RadiusOf(0), other=2*Math.PI*OceanWorld.RadiusOf(1);
+            double radius=OceanWorld.RadiusOf(0);
+            double turn=2*Math.PI*radius, other=2*Math.PI*OceanWorld.RadiusOf(1);
             var over=new Place(0,turn*.25+100,50,3);
             verify(Math.Abs(over.East-(turn*.25-100))<1e-6 && Math.Abs(Math.Abs(over.North)-(turn*.5-50))<1e-6 &&
                 Math.Abs(new Place(1,0,other*.5+7,0).North-(7-other*.5))<1e-6 && Place.Valid(0,over.East,over.North),
@@ -181,14 +185,15 @@ namespace Heliopause
             foreach(double longitude in new[]{1.5646,Math.PI})
             foreach(float metres in new[]{60f,-400f})
             {
-                var berth=Parked(1,latitude*OceanWorld.Radius,longitude*OceanWorld.Radius-30);
-                var next=Parked(2,latitude*OceanWorld.Radius+20,longitude*OceanWorld.Radius-30+metres);
+                var berth=Parked(1,latitude*radius,longitude*radius-30);
+                var next=Parked(2,latitude*radius+20,longitude*radius-30+metres);
                 if(!CrewCoordinates.Relative(berth,next,out var hull,out _) || !CrewCoordinates.Relative(berth,Place.Of(next),out var boots,out _)) throw new InvalidOperationException("lost a neighbour");
                 var grid=new Vector2(20,metres);
                 foreach(var met in new[]{hull,boots}) adrift=Math.Max(adrift,(new Vector2(met.x,met.z)-grid).magnitude);
             }
             verify(adrift<.06,$"a neighbour stands on the ground they landed on, within {adrift*1000:F0} mm at any latitude");
-            var high=new Place(0,1.3*OceanWorld.Radius,0,OceanWorld.LocalRange);
+            double level=OceanWorld.Shape(0).Contact+(OceanWorld.LocalRange-OceanWorld.ContactHeight);
+            var high=new Place(0,1.3*radius,0,level);
             verify(CrewCoordinates.Translate(high,new Place(0,high.East,400,high.Level),out var aloft,out _) &&
                 Math.Abs(aloft.z-400*Math.Cos(1.3))<.2,$"ships above the terrain fly round the sphere, {aloft.z:F1} m apart");
 
@@ -374,7 +379,7 @@ namespace Heliopause
             // Welcome 2: the number of landings is no longer four but sent along.
             // Frame 5 and welcome 3: a fifth world, and one that is wider.
             // Welcome 4: a returning flight retains its terrain revision.
-            const string golden="5:2d078694 4:a4d5dce1 4:a4634675 head:251fb4aa";
+            const string golden="5:2d078694 8:dc731f16 4:a4634675 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.
@@ -661,7 +666,7 @@ namespace Heliopause
                 }
             var change=Fly(t=>t<1012?1/15d:t<1025?1:1/15d,false);
             verify(change.slow>.5 && change.quick<1.6,$"going from 15 poses a second to one and back stays between {change.slow*100:F0} and {change.quick*100:F0}% of the speed");
-            var pole=Fly(t=>.2,false,Math.PI*.5*OceanWorld.Radius-399);
+            var pole=Fly(t=>.2,false,Math.PI*.5*OceanWorld.RadiusOf(0)-399);
             verify(pole.slow>.6 && pole.quick<1.5,$"and over a pole between {pole.slow*100:F0} and {pole.quick*100:F0}%");
             var silent=Fly(t=>1/15d,false,1200,1015,2);
             verify(silent.jump<4,$"a silence of 2 s ends without a jump, the largest step is {silent.jump:F1} m where a normal one is 1.0");
@@ -690,6 +695,84 @@ namespace Heliopause
             verify(Place.Distance(Place.Of(drawn),Place.Of(parked))<1e-6 && drawn.Rotation==parked.Rotation,"a landed ship stays exactly where it stands");
         }
 
+        // Same eight neighbours for listener zero. Add distant ships in pairs,
+        // one on this planet and one on another. Time a shared survey and
+        // every listener's sort separately from encoding 30 s of moving ships.
+        static void Spread(int count)
+        {
+            var pilots=new CrewPilot[count];
+            var lists=new CrewInterest.List[count];
+            for(int i=0;i<count;i++)
+            {
+                var f=Parked(i,i<9?1000+10*i:10000+3000*(i/2));
+                if(i>=9) f.World=i%2;
+                pilots[i]=new CrewPilot { Peer=i,Aboard=i,Heard=true,Frame=f };
+                lists[i]=new();
+            }
+            var interest=new CrewInterest();
+            void Round()
+            {
+                interest.Clear();
+                foreach(var p in pilots) interest.Add(p,p);
+                for(int i=0;i<count;i++) interest.Make(lists[i],i,10);
+            }
+            for(int i=0;i<50;i++) Round();
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            for(int i=0;i<1000;i++) Round();
+            watch.Stop();
+            var frames=new CrewSnapshots();
+            var link=new CrewSnapshots.Link(true);
+            int bytes=0;
+            for(int tick=0;tick<450;tick++)
+            {
+                double now=10+tick/15d;
+                foreach(var p in pilots)
+                {
+                    p.Frame.Epoch=now;
+                    p.Frame.Altitude+=.01;
+                    frames.Observe(p.Peer,p.Frame,now);
+                }
+                bytes+=frames.Write(link,now,1,0,lists[0]).Length;
+                link.Acknowledge((ushort)(link.Next-1));
+            }
+            verify(lists[0].Pilots.Count==8 && frames.Unfit==0,"only eight neighbours enter the sort and all poses fit");
+            Debug.Log($"CREW spread {count} sorted {lists[0].Pilots.Count} survey+sort {watch.Elapsed.TotalMilliseconds/count:F3} us/listener motion {bytes} B/30s");
+        }
+
+        static void Transitions()
+        {
+            var reader=new CrewPilot { Peer=1,Aboard=1,Heard=true,Frame=Parked(1) };
+            var friend=new CrewPilot { Peer=2,Aboard=2,Heard=true,Frame=Parked(2) };
+            var interest=new CrewInterest();
+            var near=new CrewInterest.List();
+            void Survey()
+            {
+                interest.Clear();
+                interest.Add(reader,reader.Aboard==1?reader:friend);
+                interest.Add(friend,friend);
+            }
+            reader.Frame.Longitude=Math.PI-10/OceanWorld.RadiusOf(0);
+            friend.Frame.Longitude=-reader.Frame.Longitude;
+            friend.Frame.Outside=true;
+            friend.Frame.Feet=new(0,0,6000);
+            Survey();
+            interest.Make(near,1,10);
+            verify(near.Pilots.Count==1 && near.Pilots[0].Metres<21 && interest.Apart(1,2)>5000,
+                "a distant walker's parked hull is visible across the longitude seam");
+            reader.Frame.Longitude=friend.Frame.Longitude;
+            reader.Frame.World=1;
+            Survey();
+            verify(interest.Stale(near,1,10),"changing planet invalidates the old neighbourhood immediately");
+            interest.Make(near,1,10);
+            verify(near.Pilots.Count==0,"the old planet leaves the local list");
+            reader.Aboard=2;
+            Survey();
+            verify(interest.Stale(near,1,10),"boarding invalidates the old neighbourhood immediately");
+            interest.Make(near,1,10);
+            verify(near.Pilots.Count==1 && near.Pilots[0].Aboard && near.Pilots[0].Every==0,
+                "boarding follows the captain even with a ship left on another planet");
+        }
+
         // Who gets what, without a session around it.
         static void Lists()
         {
@@ -710,8 +793,10 @@ namespace Heliopause
             foreach(var p in pilots) interest.Add(p,pilots.Find(d=>d.Peer==p.Aboard));
             var near=new CrewInterest.List();
             interest.Make(near,0,10);
-            float Every(int peer) => near.Pilots.Find(p=>p.Pilot==peer).Every;
-            verify(near.Pilots.Count==pilots.Count-1 && near.Pilots[0].Pilot==73 && near.Pilots[1].Pilot==1 && Every(1)==0 && Every(20)>.1f && Every(20)<.2f &&
+            var all=new List<CrewSnapshots.Interest>();
+            near.Gather(all);
+            float Every(int peer) => all.Find(p=>p.Pilot==peer).Every;
+            verify(all.Count==pilots.Count-1 && near.Pilots.Count==62 && near.Pilots[0].Pilot==73 && near.Pilots[1].Pilot==1 && Every(1)==0 && Every(20)>.1f && Every(20)<.2f &&
                 Every(50)==.2f && Every(70)==.2f && Every(71)==5 && Every(72)==15,
                 "whoever shares the deck comes first, then the nearest, and a friend on another planet costs a sample every 15 s");
             verify(interest.Lowest(40,180)==0 && interest.Lowest(71,180)==71 && double.IsPositiveInfinity(interest.Apart(0,72)) && Math.Abs(interest.Apart(0,10)-5)<.001,
@@ -737,7 +822,7 @@ namespace Heliopause
             verify(Round(11).Count==1 && sent[0]==hull,"a whole that is newer than its amendment makes that unnecessary");
             facts.Keep(2,~0,2,frost);
             verify(Round(12).Count==1 && sent[0]==frost && Round(13).Count==0,"a later amendment follows it once");
-            pilots.Find(p=>p.Peer==70).Frame.Latitude=(1000+50)/OceanWorld.Radius;
+            pilots.Find(p=>p.Peer==70).Frame.Latitude=(1000+50)/OceanWorld.RadiusOf(0);
             interest.Clear();
             foreach(var p in pilots) interest.Add(p,pilots.Find(d=>d.Peer==p.Aboard));
             interest.Make(near,0,14);

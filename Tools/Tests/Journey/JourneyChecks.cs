@@ -489,10 +489,12 @@ namespace Heliopause
                 saved.Charge==data.Charge && saved.Cooling && saved.Heat==.67f,"ship wear and power survive");
             var pack=new Inventory();
             pack.Restore(saved);
-            Require(pack[1]==Inventory.Tool.None && pack[20]==Inventory.Tool.Monocular && pack.Selected==20 &&
-                pack.Reserve==101.75,"tool placement and partial cartridge survive");
-            Require(pack[0]==Inventory.Tool.Cartridge && pack[2]==Inventory.Tool.Detector && pack[3]==Inventory.Tool.Builder && pack[4]==Inventory.Tool.Kit &&
-                pack.Store.Used==5,"a 0027 pack gains the builder and one shelter kit on their own keys");
+            Require(pack[0]==Inventory.Tool.Cartridge && pack.Reserve==101.75,"partial cartridge survives");
+            Require(pack[20]==Inventory.Tool.Monocular && pack.Selected==20 && pack[2]==Inventory.Tool.Detector,
+                "tool placement and selection survive");
+            Require(pack[3]==Inventory.Tool.Builder && pack[4]==Inventory.Tool.Kit && pack[6]==Inventory.Tool.Mover &&
+                pack[1]==Inventory.Tool.Foam && pack.Store.Used==Items.Count-1,
+                "a 0027 pack gains the builder, kit and soil hose on their own keys and foam in the first free slot");
             var crowded=Sample();
             (crowded.Slots[2],crowded.Slots[4])=(Inventory.Tool.None,Inventory.Tool.Detector);
             pack.Restore(crowded);

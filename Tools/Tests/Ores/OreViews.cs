@@ -35,10 +35,12 @@ namespace Heliopause
             game.GetComponent<Instruments>().enabled=true;
             yield return Frames(60);
             BinarySystem.Reset(30.9384);
-            void Hover()
+            void Hover(float back=0)
             {
-                game.Local.ManualEntry(-.012785869533655184,-.030847966909291112,33.00755,Vector3.zero);
-                game.StopTurn(new Quaternion(-.086092f,-.119984f,-.011815f,.988965f));
+                var turn=new Quaternion(-.086092f,-.119984f,-.011815f,.988965f);
+                var ahead=turn*Vector3.forward*back;
+                game.Local.ManualEntry(-.012785869533655184-ahead.x/OceanWorld.Radius,-.030847966909291112-ahead.z/OceanWorld.Radius,33.00755,Vector3.zero);
+                game.StopTurn(turn);
             }
             Hover();
             Set(game,"InOrbit",false);
@@ -54,6 +56,12 @@ namespace Heliopause
             Set(game,"yaw",24f);
             yield return Frames(5);
             Save("reservoir-helm");
+            // The sill hides the whole rim at shot 148. From 30 m back it crosses the glass.
+            Hover(30);
+            Set(game,"yaw",0f);
+            yield return Frames(5);
+            Save("reservoir-glass");
+            Hover();
             Set(game,"Exterior",true);
             Set(game,"azimuth",61f);
             Set(game,"elevation",44f);

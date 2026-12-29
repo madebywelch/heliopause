@@ -17,6 +17,8 @@ Shader "Heliopause/Flora"
         float4 _FloraWind, _FloraUp, _FloraEast, _FloraNorth;
         float4 _JetMouth8[8], _JetDirection8[8];
         float _RainAmount;
+        float4 _FloraLeeMap; // ring position of the ship, rings per metre
+        TEXTURE2D(_FloraLee);
 
         UNITY_INSTANCING_BUFFER_START(PlantDraw)
             UNITY_DEFINE_INSTANCED_PROP(float4, _PlantCoverage)
@@ -829,9 +831,15 @@ Shader "Heliopause/Flora"
             float grass = step(2.5,v.joint.w);
             // Gusts can only scale pressure along the filtered wind direction.
             // The canopy absorbs the short band before it reaches the trunk.
-            float3 trunk = Deflection(_TrunkWind.xyz*(.038*(1+.43*bank))+.42*jet);
-            float3 bough = Deflection(_BoughWind.xyz*(.051*(1+.54*bank+.22*detail.x))+.79*jet);
-            float3 twig = Deflection(_FloraWind.xyz*(.064*(1+.62*bank+.51*eddy))+jet);
+            // Behind standing crowns the wind loses its push, see FloraLee.cs. The
+            // crowns themselves reach into the open air. Downwash comes from above.
+            float open = 1;
+            if (_FloraLeeMap.z>0)
+                open -= lerp(.85,.35,tree)*SAMPLE_TEXTURE2D_LOD(_FloraLee,sampler_LinearRepeat,_FloraLeeMap.xy+
+                    _FloraLeeMap.z*float2(dot(root,_FloraEast.xyz),dot(root,_FloraNorth.xyz)),0).r;
+            float3 trunk = Deflection(_TrunkWind.xyz*(open*.038*(1+.43*bank))+.42*jet);
+            float3 bough = Deflection(_BoughWind.xyz*(open*.051*(1+.54*bank+.22*detail.x))+.79*jet);
+            float3 twig = Deflection(_FloraWind.xyz*(open*.064*(1+.62*bank+.51*eddy))+jet);
             float3 trunkFlow = lerp(lerp(bough,twig,grass),trunk,tree);
             float lift = max(0,v.pos.y);
             float stiffness = lerp(.043,.0051,tree);

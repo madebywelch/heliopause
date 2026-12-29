@@ -35,7 +35,7 @@ namespace Heliopause
             rover.Serial=0;
             Verify(!Accept(rover.Write(),out _),"serial zero belongs to the trike");
             rover.Serial=3;
-            rover.Kind=(VehicleKind)9;
+            rover.Kind=(VehicleKind)2; // Only the low three bits carry the kind.
             Verify(!Accept(rover.Write(),out _),"reject an unknown kind");
             rover.Kind=VehicleKind.Drover;
             rover.Loose=true;
@@ -47,7 +47,7 @@ namespace Heliopause
             var parked=new CrewTrikes.Pose { Kind=VehicleKind.Drover, Serial=1, Position=berth.position, Rotation=berth.rotation, Docked=true, Servicing=true, Air=300, Charge=2 };
             Verify(Accept(parked.Write(),out seen) && seen.Servicing && !seen.Changed(parked),"it fills up from its own reel in the hold");
             (parked.Position,parked.Rotation)=(new(1.3f,TrikeModel.Deck,-16.25f),Quaternion.identity);
-            Verify(Vehicle.InBay(VehicleSpec.Drover,parked.Position,parked.Rotation) && !Accept(parked.Write(),out _),"but not from the far end of the hold");
+            Verify(Accept(parked.Write(),out seen) && seen.Servicing && !seen.Changed(parked),"the rover can also charge at the far end of the hold");
 
             var ledger=new CellLedger();
             ledger.Issue(1);
@@ -198,7 +198,8 @@ namespace Heliopause
                 yield return Tap(Key.E);
             }
             yield return Wait("it is back in the helper's hands",()=>game.Freight[0]?.Carrier==Handler);
-            yield return Wait("and off the bed",()=>!root.Find("Chassis/Case receiver 2").GetChild(0).gameObject.activeInHierarchy);
+            // The bed gives up its case for good, nothing hidden stays behind.
+            yield return Wait("and off the bed",()=>root.Find("Chassis/Case receiver 2").childCount==0);
             yield return Sync("unstrapped");
         }
     }

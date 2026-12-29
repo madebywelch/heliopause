@@ -122,6 +122,10 @@ namespace Heliopause
         readonly MaterialPropertyBlock browse = new();
         readonly Vector4[] muzzle = new Vector4[FloraField.GrazerLimit*FloraField.PoseStride];
         readonly Renderer leavesRenderer;
+        readonly Material foliage;
+        Material ribbons;
+        FloraViewSurf surf;
+        bool wet;
         FaunaModels animals;
         FaunaPreview preview;
         float Facing => Ship ? -126 : animal ? -104 : 0;
@@ -170,6 +174,7 @@ namespace Heliopause
             rim.type = LightType.Point;
             rim.color = new Color(.69f,.86f,1);
 
+            foliage = leaves;
             plant = Surface("Growth", leaves, null);
             slate = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             slate.SetColor("_BaseColor",new Color(.25f,.30f,.32f));
@@ -247,6 +252,13 @@ namespace Heliopause
             Ship = species == FloraView.ShipSlot;
             animal = species == FloraView.FaunaSlot;
             tree = species == 0;
+            wet = species == FloraView.SurfSlot;
+            if(wet)
+            {
+                ribbons ??= Backsilver.Skin();
+                surf ??= new FloraViewSurf();
+            }
+            leavesRenderer.sharedMaterial = wet ? ribbons : foliage;
             vessel?.Show(false);
             if(Ship)
             {
@@ -284,6 +296,21 @@ namespace Heliopause
                     // The tail and head sweep unequal arcs around the hips.
                     var reach = Vector3.Max(bounds.max,-bounds.min);
                     radius = new Vector2(reach.x,reach.z).magnitude;
+                }
+                else if (wet)
+                {
+                    growth = Backsilver.Build(age switch { 0=>0, 1=>.36f, 2=>.72f, _=>1 },(uint)(variant+1));
+                    plant.sharedMesh = growth;
+                    Triangles = (int)growth.GetIndexCount(0)/3;
+                    // The ribbons swing to both sides of the pose they are built in.
+                    bounds = new Bounds(Vector3.zero,Vector3.zero);
+                    radius = 0;
+                    foreach (var p in growth.vertices)
+                    {
+                        bounds.Encapsulate(p);
+                        radius = Max(radius,new Vector2(p.x,p.z).magnitude);
+                    }
+                    bounds.Encapsulate(new Vector3(-bounds.max.x,0,-bounds.max.z));
                 }
                 else
                 {
@@ -364,6 +391,7 @@ namespace Heliopause
                 elapsed += dt;
                 drift += wind*dt;
             }
+            if (wet) surf.Tick(elapsed);
             if (animal)
             {
                 if (animate) preview.Step(dt,elapsed);
@@ -474,6 +502,8 @@ namespace Heliopause
             FreightCase.Dispose();
             // Scene unload can remove the mesh filters before the viewer.
             animals?.Dispose();
+            surf?.Dispose();
+            Object.Destroy(ribbons);
             Object.Destroy(growth);
             Object.Destroy(platform);
             Object.Destroy(horizon);

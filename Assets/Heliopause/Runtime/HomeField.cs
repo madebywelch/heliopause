@@ -744,8 +744,10 @@ namespace Heliopause
         void Refresh(View v,double away,float share)
         {
             v.Asleep=0;
-            if(!(away>0) || !(share>.01f)) return;
+            if(!(away>0)) return;
             Openings(v);
+            // A breach vents even while the air units have no power.
+            if(!(share>.01f) && openings.Count==v.Doors.Count) return;
             const int steps=64;
             double time=Math.Min(away,HomeShape.Parts*30);
             for(int i=0;i<steps;i++) v.Site.Air.Step(time/steps,Ambient,openings,share,v.Open.Fresh);
@@ -768,11 +770,14 @@ namespace Heliopause
             return false;
         }
 
+        internal bool Tear(byte site,ushort key) => Host && Ledger.SetTorn(site,key,true);
+        internal bool Mend(byte site,ushort key) => Host && Ledger.SetTorn(site,key,false);
+
         void Openings(View v)
         {
             openings.Clear();
             foreach(var d in v.Doors) openings.Add(new HomeAir.Door { A=d.Inner, B=d.Outer, Aperture=d.Aperture });
-            v.Site.Machines();
+            v.Site.Machines(openings);
         }
 
         void Breathe(View v,float dt)

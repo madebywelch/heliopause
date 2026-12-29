@@ -80,6 +80,7 @@ namespace Heliopause
             internal readonly Dictionary<(int x,int z),Plot> plots=new();
             internal readonly HashSet<(int x,int z)> open=new();
             internal readonly HashSet<int3> chunks=new();
+            internal readonly HashSet<(double,double)> mouths=new();
             internal readonly HashSet<int3> dirty=new();
             // Fresh banks and the chunks they are still sliding through.
             internal readonly List<(int id,HashSet<int3> chunks)> sliding=new();
@@ -460,24 +461,25 @@ namespace Heliopause
             op.side=math.max(op.side,side);
         }
 
+        static void Wake(World world,HashSet<int3> woken,double x0,float y0,double z0,double x1,float y1,double z1)
+        {
+            const float rim=.5f;
+            for(int i=Cell(x0-rim,Chunk);i<=Cell(x1+rim,Chunk);i++)
+            for(int k=Cell(z0-rim,Chunk);k<=Cell(z1+rim,Chunk);k++)
+            for(int j=Cell(y0-rim,Chunk);j<=Cell(y1+rim,Chunk);j++)
+            {
+                var key=new int3(i,j,k);
+                world.chunks.Add(key);
+                world.dirty.Add(key);
+                woken?.Add(key);
+            }
+        }
+
         // Hand the squares above a stroke to the volume and wake every chunk
         // whose surface it can have changed.
         static void Uncover(int planet,World world,in GroundOp op,HashSet<int3> woken)
         {
-            void Wake(double x0,float y0,double z0,double x1,float y1,double z1)
-            {
-                const float rim=.5f;
-                for(int i=Cell(x0-rim,Chunk);i<=Cell(x1+rim,Chunk);i++)
-                for(int k=Cell(z0-rim,Chunk);k<=Cell(z1+rim,Chunk);k++)
-                for(int j=Cell(y0-rim,Chunk);j<=Cell(y1+rim,Chunk);j++)
-                {
-                    var key=new int3(i,j,k);
-                    world.chunks.Add(key);
-                    world.dirty.Add(key);
-                    woken.Add(key);
-                }
-            }
-            Wake(op.x+op.low.x,op.y+op.low.y,op.z+op.low.z,op.x+op.high.x,op.y+op.high.y,op.z+op.high.z);
+            Wake(world,woken,op.x+op.low.x,op.y+op.low.y,op.z+op.low.z,op.x+op.high.x,op.y+op.high.y,op.z+op.high.z);
             op.Reach(out var low,out var high);
             int left=Cell(op.x+low.x-1,Spacing), back=Cell(op.z+low.z-1,Spacing);
             int side=math.max(Cell(op.x+high.x+1,Spacing)-left,Cell(op.z+high.z+1,Spacing)-back)+2;
@@ -519,7 +521,7 @@ namespace Heliopause
                 world.open.Add((i,j));
                 if(op.side>0) lowest=math.min(lowest,op.y+op.loose);
                 if(op.kind==GroundKind.Fill) highest=math.max(highest,op.y+op.high.y);
-                Wake(x,lowest,z,x+Spacing,highest,z+Spacing);
+                Wake(world,woken,x,lowest,z,x+Spacing,highest,z+Spacing);
                 Doubt(world,Cell(x,Chunk),Cell(z,Chunk),op.x+low.x,op.x+high.x,op.z+low.z,op.z+high.z);
             }
         }
@@ -644,6 +646,8 @@ namespace Heliopause
                 nodes=new NativeArray<GroundNode>(side*side,Allocator.Persistent,NativeArrayOptions.UninitializedMemory) } };
             for(int b=0;b<side;b++)
             for(int a=0;a<side;a++) plot.field.nodes[b*side+a]=Node(planet,world,plot.field.x+a,plot.field.z+b);
+            if(planet==LifeLake.Home && LifeLake.Nearest((i+.5)*Chunk,(j+.5)*Chunk,11,out var mouth)!=null && !mouth.Tower)
+                plot.field.pit=new RimePit(mouth);
             Gather(world,ref plot.field);
             Scars(planet,world,plot.field.x*Spacing,plot.field.z*Spacing,(side-1)*Spacing+1,Allocator.Persistent,ref plot.field);
             world.plots.Add((i,j),plot);
@@ -1003,7 +1007,7 @@ namespace Heliopause
             var world=For(planet);
             var field=At(planet,world,Cell(east,Chunk),Cell(north,Chunk)).field;
             // Most of an opened square is still as it was. That needs no job.
-            return Surveyed(world,east,north,32)?field.At(east,north).height:field.Ask(GroundField.Query.Top,east,north);
+            return !field.pit.active && Surveyed(world,east,north,32)?field.At(east,north).height:field.Ask(GroundField.Query.Top,east,north);
         }
         public static float Top(double east,double north,float intact) => Top(OceanWorld.World,east,north,intact);
 

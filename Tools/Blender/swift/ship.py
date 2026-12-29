@@ -24,6 +24,11 @@ AFT_CASE = ARCH["x"] - .062
 POD = dict(r=.415, x=1.77, fore=.50, aft=.50, bell=.10)              # from the pivot to the lip and to the end of the nozzle
 YOKE_X = 2.37                                                        # outboard face of the pivot bush
 DOOR = dict(y=0.0, z=2.085, hy=.65, hz=1.085, slide=1.40, out=.135)
+BEAM = (ARCH["y"][1] + ARCH["r"] - .025, ARCH["y"][0] - ARCH["r"] + .025)
+STAIR_CLEAR = DOOR["hy"] + .04
+# Stay inboard of the swept jet for the first 1.25 m from each pivot.
+JET_CLEAR = (POD["x"] - POD["r"] * .66 - .016, 1.31 - ARCH["r"])
+CHANNEL, BRIDGE = (.755, .955, .110), (.842, .935, .046)
 LIP = dict(y=(-2.10, .82), z=3.225, out=.20)
 FORE, AFT, STERN = (1.10, 1.16), (-1.16, -1.10), (-3.84, -3.78)      # bulkheads
 HOLE = dict(x=-.10, half=.48, r=.22)                                 # the door in both bulkheads
@@ -240,6 +245,7 @@ def skins(slid=1.0, roof=0.0):
                      [lambda *p: arch(*p, .055), lambda *p: door(*p, .070)] + [lambda *p, fn=fn, r=r: r + .012 + fn(*p) for fn, r, _ in windows] + [lambda *p, fn=w[0]: fn(*p, .03) for w in WELLS] + fittings)
     top = lambda s, y: V(hullwork.along(hull, s * .68, y)[0]); bow = min(y for y in np.linspace(2.2, 3.2, 101) if any(can(*[np.array([v]) for v in top(s, y)])[0] > -.10 for s in (1, -1)))
     hullwork.silhouette(hull, [(L, min(ARCH["y"], key=lambda y: abs(y - L[0][:, 1].mean()))) for L in rings[arch]], -4.234, (-3.752, bow))
+    hullwork.side_beams(hull, belly, *BEAM, STAIR_CLEAR, CHANNEL, BRIDGE, JET_CLEAR)
     for L in rings[arch]: t.trim(L, .085, .040, "rubber"); t.trim(L, .018, .042, "dark2", .004, inset=.03)
     for L in rings[door]: t.trim(L, .060, .016, "orange2"); t.trim(L, .016, .018, "rubber", .004, inset=-.026)
     for y in ARCH["y"]:                                               # the arch is the circle in which the engine turns

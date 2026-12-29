@@ -54,14 +54,15 @@ namespace Heliopause
             (flight,low)=(0,false);
             if(p.Predator) return Ken;
             var temper=FaunaTemper.Of(p.Species);
-            float clear=FaunaSight.Clear(in p),share=clear*Fear(p.Trust)*(Night?.75f:1);
+            float clear=FaunaSight.Clear(in p),share=clear*Fear(p.Trust)*(Night?.75f:1),pursuit=1;
             if(cueCount>0 && cues[0].Id==1)
             {
                 var to=To(in p,cues[0].East,cues[0].North);
                 share=clear*Share(in p,0,Downwind(to,to.magnitude));
                 low=bearers[0].low;
+                if(!p.Running) pursuit=Pursuit(in p,0,to);
             }
-            flight=temper.Leave*share*(low?clear:1);
+            flight=temper.Leave*share*(low?clear:1)*pursuit;
             return temper.Look*share;
         }
 

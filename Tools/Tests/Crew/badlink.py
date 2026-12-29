@@ -9,6 +9,11 @@ import threading
 import time
 
 
+def ordered_arrival(last, at, size, rate):
+    """A delayed chunk holds every later byte, including on a capped line."""
+    return max(last, at) + (size / rate if rate else 0)
+
+
 class BadLink:
     """Accepts on its own port and forwards to target. Times are in seconds, each way."""
 
@@ -78,9 +83,7 @@ class BadLink:
                 at = now + self.delay + self.jitter * self.random.random()
                 if self.loss and self.random.random() < self.loss:
                     at += self.retry
-                if self.rate:
-                    at = max(at, last) + len(data) / self.rate
-                last = max(last, at)
+                last = ordered_arrival(last, at, len(data), self.rate)
                 if data and self.corrupt == way:
                     self.corrupt = None
                     data = bytes(b ^ 0xff for b in data)

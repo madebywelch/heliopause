@@ -383,6 +383,38 @@ namespace Heliopause
             Debug.Log("LOOK nobody did "+label);
         }
 
+        [LookView("thimbleback")]
+        static IEnumerator Thimbleback(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            double x=0,z=0;
+            yield return Settle(9,(e,n)=>Grade(e,n)<2 && Shorn(e,n),12,2,(e,n)=>(x,z)=(e,n));
+            Bare(x,z,out float y);
+            var at=Place(x,z,y);
+            var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,Vector3.up).normalized;
+            var front=Quaternion.Euler(0,36,0)*sun;
+            var a=new FaunaContact {Species=FaunaKinds.Thimbleback,Id=1,Scale=FaunaModels.Build(FaunaKinds.Thimbleback).Size,Forward=front,
+                Travel=Vector2.up,Normal=Vector3.up,Up=Vector3.up,Maturity=1,Vitality=1,
+                Act=FaunaAct.Carry,ActAge=1,Speed=.10f};
+            var models=new FaunaModels();
+            game.eyes.fieldOfView=18;
+            for(int i=-36;i<=6;i++)
+            {
+                a.Phase=i*Mathf.PI/12;
+                a.Position=at+front*(i*a.Stride/24);
+                var target=a.Position+Vector3.up*.048f+front*.025f;
+                var eye=target+Quaternion.Euler(0,-26,0)*sun*.55f+Vector3.up*.10f;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                models.Look(game.eyes);
+                models.Draw(in a,true,20+i/60f);
+                models.Flush();
+                yield return Frames(1);
+            }
+            Save("thimbleback");
+            models.Dispose();
+            game.enabled=true;
+        }
+
         [LookView("mender")]
         static IEnumerator Mender(Vector3 spot,Vector3 light)
         {
@@ -400,6 +432,10 @@ namespace Heliopause
                 Travel=Vector2.up,Normal=Vector3.up,Up=Vector3.up,Maturity=1,Vitality=1};
             var models=new FaunaModels();
             game.eyes.fieldOfView=30;
+            // The camera stays put: 6 and 12 share one tripod, 12 and 18 the other.
+            var target=at+Vector3.up*.125f+front*.14f;
+            var eye=target+Vector3.ProjectOnPlane(sun,Vector3.up).normalized*1.30f+Vector3.up*.39f;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
             for(int i=-40;i<=18;i++)
             {
                 if(i>=0)
@@ -408,15 +444,12 @@ namespace Heliopause
                     a.Phase=i*Mathf.PI/12;
                     a.Position=at+front*(i*.16f/24);
                 }
-                var target=a.Position+Vector3.up*.125f+front*.08f;
-                var eye=target+Vector3.ProjectOnPlane(sun,Vector3.up).normalized*1.30f+Vector3.up*.39f;
-                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
                 models.Look(game.eyes);
                 models.Draw(in a,true,20+i/48f);
                 models.Flush();
                 yield return Frames(1);
                 if(i==-1) Save("mender-stand");
-                if(i==6 || i==18) Save("mender-walk-"+i);
+                if(i is 6 or 12 or 18) Save("mender-walk-"+i);
             }
             models.Dispose();
             game.enabled=true;

@@ -549,6 +549,7 @@ namespace Heliopause
             else if(done.Flight is Departure.Solo or Departure.Settle) Begin();
             // Nobody was there to see it begin.
             if(!Application.isFocused && !Application.isEditor) SetPaused(true);
+            Pipelines.Arrive();
             Debug.Log(done.Report());
         }
     }

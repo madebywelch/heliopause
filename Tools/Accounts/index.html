@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heliopause | Mega server</title>
+<style>
+  body { background: #091520; color: #edfaf9; font: 17px/1.5 system-ui; margin: 12vh auto; max-width: 25rem; padding: 1rem }
+  header { color: #91ded9; letter-spacing: .15em; text-transform: uppercase; font-size: .8rem }
+  input, button { box-sizing: border-box; font: inherit; width: 100%; padding: .65rem; margin: .4rem 0; border-radius: .4rem; border: 1px solid #65949d }
+  input { background: #112431; color: inherit }
+  button { background: #91ded9; color: #091520; cursor: pointer }
+  button:disabled { opacity: .6 }
+  p { overflow-wrap: anywhere }
+</style>
+<header>Heliopause / Mega server</header>
+<h1>Player account</h1>
+<form hidden>
+  <label>Email address<input type="email" required autocomplete="email"></label>
+  <button>Send code</button>
+</form>
+<form hidden>
+  <p id="delivery"></p>
+  <label>Six-digit code<input required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code"></label>
+  <button>Sign in</button>
+  <button type="button" id="back">Request another code</button>
+</form>
+<section hidden>
+  <p id="identity"></p>
+  <p>Account ID <code></code></p>
+  <button>Sign out</button>
+</section>
+<p role="status">Checking account...</p>
+<script type="module">
+  const [send, verify] = document.forms
+  const [email, otp] = document.querySelectorAll("input")
+  const account = document.querySelector("section")
+  const status = document.querySelector('[role="status"]')
+
+  function show(view) {
+    for (const panel of [send, verify, account]) panel.hidden = panel !== view
+    status.textContent = ""
+    otp.value = ""
+    view.querySelector("input")?.focus()
+  }
+
+  async function auth(path, body, success) {
+    const buttons = document.querySelectorAll("button")
+    for (const button of buttons) button.disabled = true
+    status.textContent = ""
+    try {
+      const response = await fetch("/api/auth/" + path, body && {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      if (response.ok) success(await response.json())
+      else if (response.status === 429) status.textContent = "Wait a minute and try again."
+      else if (path === "sign-in/email-otp" && response.status === 400)
+        status.textContent = "Code invalid or expired. Try again or request another code."
+      else status.textContent = "Account request failed. Please try again."
+    } catch {
+      status.textContent = "Could not reach the account service. Reload to try again."
+    } finally {
+      for (const button of buttons) button.disabled = false
+    }
+  }
+
+  function session(data) {
+    if (!data) return show(send)
+    document.querySelector("#identity").textContent = data.user.email
+    account.querySelector("code").textContent = data.user.id
+    show(account)
+  }
+
+  send.onsubmit = event => {
+    event.preventDefault()
+    const address = email.value
+    auth("email-otp/send-verification-otp", { email: address, type: "sign-in" }, () => {
+      email.value = address
+      document.querySelector("#delivery").textContent = "Code sent to " + address
+      show(verify)
+    })
+  }
+  verify.onsubmit = event => {
+    event.preventDefault()
+    auth("sign-in/email-otp", { email: email.value, otp: otp.value }, session)
+  }
+  document.querySelector("#back").onclick = () => show(send)
+  account.querySelector("button").onclick = () => auth("sign-out", {}, () => {
+    account.querySelector("code").textContent = ""
+    document.querySelector("#identity").textContent = ""
+    show(send)
+  })
+  auth("get-session", undefined, session)
+</script>
+</html>

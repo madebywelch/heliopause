@@ -56,6 +56,15 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     float footprint = dist*1.25/max(1,_ScreenParams.y);
     float4 broad = CutGrain(local,8,footprint), middle = CutGrain(local.zxy,2,footprint);
     float4 grain = CutGrain(local.yzx+.11*middle.r,.5,footprint);
+    // GroundContour marks the exposed lid and bell with negative thickness.
+    if (ground.y<0)
+    {
+        float frost = 1-smoothstep(.1,1.3,ground.x+.18*(middle.g-.5));
+        o.albedo = lerp(float3(.045,.125,.165),float3(.54,.72,.79),frost)*(.72+.36*broad.b+.2*grain.r);
+        o.gloss = lerp(.72,.32,frost);
+        o.bump = .08*(grain.rgb-.5);
+        return o;
+    }
     float biome = Biome(_WorldVariant);
     float depth = ground.x, loose = ground.y;
     float level = depth+.30*(broad.r-.5)+.14*(middle.g-.5);

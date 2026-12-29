@@ -35,8 +35,15 @@ namespace Heliopause
         Vector3 sway;
         // Seconds at rest, seconds left alone, and the jets' share given up.
         float seatedMass,calm,idle,relief;
+        // Where the load stood when she came to rest: metres to starboard and ahead.
+        Vector2 seatedLoad;
         // Depth below the resting height when another solver took over.
         float sag;
+
+        // Measured against the load she settled under, not that of the last frame,
+        // so a case pushed slowly over the deck counts as much as one that is dropped.
+        bool Reloaded(in ShipMass mass) => Mathf.Abs(mass.Kilograms-seatedMass)>3 ||
+            (new Vector2(mass.List,mass.Trim)-seatedLoad).sqrMagnitude>.002f*.002f;
 
         void Unload()
         {
@@ -276,10 +283,12 @@ namespace Heliopause
             // Weigh the gas alone. Drag in the seals also balances a slow creep.
             force=Push(ground,rotation,centre,(float)(altitudeMetres-elevation),Vector3.zero,Vector3.zero,
                 gravity,out torque,out _,out _);
-            if(Mathf.Abs(force-gravity)<.001f*gravity && torque.sqrMagnitude<1e-6f*gravity*gravity)
+            // A looser balance of the moments would swallow a load moved across the deck.
+            if(Mathf.Abs(force-gravity)<.001f*gravity && torque.sqrMagnitude<6e-8f*gravity*gravity)
             {
                 Seated=true;
                 seatedMass=mass.Kilograms;
+                seatedLoad=new(mass.List,mass.Trim);
                 Velocity=sway=Vector3.zero;
                 game.StopTurn(rotation*Quaternion.Inverse(SeaRotation));
             }

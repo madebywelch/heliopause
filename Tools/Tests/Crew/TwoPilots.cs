@@ -55,7 +55,15 @@ namespace Heliopause
         int Other=>IsHost?guest:host;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void Silence() => AudioListener.volume=0;
+        static void Silence()
+        {
+            AudioListener.volume=0;
+            // The title and loading screens restore volume from flight preferences.
+            if(Application.isBatchMode || Application.identifier!="test.crew.expedition") return;
+            var settings=FlightSettings.Read();
+            settings.volume=0;
+            settings.Save();
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -336,7 +344,9 @@ namespace Heliopause
 
         IEnumerator PersonalStorage(bool reconnect)
         {
-            const int belt=1, locker=Inventory.SlotCount-1;
+            const int belt=1;
+            // A field suit has fewer places than the grid.
+            int locker=Inventory.BeltSize+Outfits.Of(Outfit.Field).Pack-1;
             if(!reconnect && !IsHost)
             {
                 yield return Wait("guest can repack after returning",()=>Inventory.OnFoot(game));
@@ -411,9 +421,20 @@ namespace Heliopause
             Verify(!game.Outside,"standing on the shared deck");
         }
 
+        // Whoever leaves from another deck wakes up there, in the same party (CrewStay.Rouse).
+        IEnumerator BackAboard()
+        {
+            yield return Wait("both pilots connected",()=>crew.Pilots?.Length==2,60);
+            yield return Wait("returning helper wakes on the captain's deck in the same party",()=>
+                crew.LocalPeer==(IsHost?host:guest) && Find(host)?.Aboard==host && Find(guest)?.Aboard==host &&
+                Find(guest).Leader==host && Find(guest).InvitedBy<0 && crew.Visiting==!IsHost);
+            yield return Wait("both are close enough to share the captain's animals",()=>
+                crew.Nearby(host,guest,30) && crew.Authority(guest,30)==host);
+        }
+
         IEnumerator JoinFreighter(string id)
         {
-            if(Helper) Act(CrewAction.Board,Owner);
+            if(Helper && crew.Me.Aboard!=Owner) Act(CrewAction.Board,Owner);
             yield return Wait("freight crew aboard",()=>Find(Handler).Aboard==Owner &&
                 game.Freight!=null && game.ObservedHull==Find(Owner).Hull && game.FreightLanded);
             if(Helper)
@@ -521,12 +542,8 @@ namespace Heliopause
             if(!Reverse)
             {
                 if(Helper) yield return Connect();
-                yield return Roster();
+                yield return BackAboard();
                 yield return ReplayedWorld();
-                if(IsHost) Act(CrewAction.Invite,guest);
-                yield return Wait("helper invited back",()=>Find(guest).InvitedBy==host);
-                if(Helper) Act(CrewAction.Accept,host);
-                yield return Wait("helper back in party",()=>Find(guest).Leader==host);
             }
             yield return JoinFreighter("again");
             yield return Wait("same case after return",()=>game.Freight[0]?.Id==id);

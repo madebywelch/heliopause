@@ -182,6 +182,7 @@ namespace Heliopause
             var ground=h.summer;
             var bed=ground.sites[Bed];
             const double duration=1800;
+            const float heat=5;
             double lead=duration*LifeHash.Unit(h.key,910);
             int round=(int)Math.Floor((now+lead)/duration);
             double start=round*duration-lead,end=start+duration,time=Math.Max(0,start);
@@ -191,7 +192,7 @@ namespace Heliopause
                 at=Math.Max(0,at);
                 var sky=WorldClimate.DayAt(2,lat,lon,bed.Height,at);
                 night=!sky.Sunlit;
-                if(sky.Now>5) return HerdHome.Lookout;
+                if(sky.Now>heat) return HerdHome.Lookout;
                 if(night && math.dot(Orbit.Radial(lat,lon),BinarySystem.Separation(2,3,at))<=RadiusOf(2)) return Bed;
                 return FeedA;
             }
@@ -212,7 +213,19 @@ namespace Heliopause
             double back=end-(hot?0:night?90:240);
             double arrive=settled?start:start+walk,leave=staying?back:back-walk;
             if(now<arrive) return Leg(h,ground,Bed,feed,start,walk,now);
-            if(now<leave) return StayAt(feed,hot?FaunaAct.Stand:FaunaAct.Graze,arrive,leave);
+            if(now<leave)
+            {
+                var stay=StayAt(feed,hot?FaunaAct.Stand:FaunaAct.Graze,arrive,leave);
+                // The round was chosen in the cool. When the bed passes the same
+                // heat before it ends, they cool where they fed. One stay, so
+                // nobody changes place. The next round takes them to the wind.
+                if(!hot)
+                {
+                    double warms=time+WorldClimate.DayAt(2,lat,lon,bed.Height,time).Until(heat,true);
+                    if(warms<leave) stay.warms=warms;
+                }
+                return stay;
+            }
             if(now<back) return Leg(h,ground,feed,Bed,back-walk,walk,now);
             return StayAt(Bed,FaunaAct.Lie,back,end);
 

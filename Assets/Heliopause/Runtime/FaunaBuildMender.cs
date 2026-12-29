@@ -38,28 +38,49 @@ namespace Heliopause
                 a.Speed=i==Steps?0:.32f;
                 a.Phase=i*(2*PI/Steps);
                 var rows=frames[i]=new Vector4[3*bones.Length];
-                Put(rows,0,Quaternion.identity,Vector3.zero);
+                var trunk=bones[0].Pivot;
+                Carry(a,i==Steps,out var lean,out var shift);
+                Put(rows,0,lean,trunk+shift-lean*trunk);
                 for(int leg=0;leg<6;leg++)
                 {
                     // Each chain in mender.py is upper, shin, foot. The two
                     // spades stay parallel to the ice throughout the stroke.
                     int hip=1+3*leg;
-                    var start=bones[hip].Pivot;
-                    var knee=bones[hip+1].Pivot;
+                    var socket=bones[hip].Pivot;
+                    var start=trunk+shift+lean*(socket-trunk);
+                    var knee=start+lean*(bones[hip+1].Pivot-socket);
                     var ankle=bones[hip+2].Pivot;
                     var step=FaunaModels.Step(a,leg)-FaunaModels.Foot(a.Species,leg);
                     var aim=ankle+step-start;
                     float d=aim.magnitude;
-                    float along=((knee-start).sqrMagnitude-(ankle-knee).sqrMagnitude+d*d)/(2*d);
+                    float thigh=(knee-start).sqrMagnitude, shank=(ankle-bones[hip+1].Pivot).sqrMagnitude;
+                    float along=(thigh-shank+d*d)/(2*d);
                     var bend=Vector3.ProjectOnPlane(knee-start,aim).normalized;
-                    var joint=start+aim.normalized*along+bend*Sqrt(Max(0,(knee-start).sqrMagnitude-along*along));
-                    var upper=Quaternion.FromToRotation(knee-start,joint-start);
-                    var shin=Quaternion.FromToRotation(ankle-knee,ankle+step-joint);
-                    Put(rows,hip,upper,start-upper*start);
-                    Put(rows,hip+1,shin,joint-shin*knee);
+                    var joint=start+aim.normalized*along+bend*Sqrt(Max(0,thigh-along*along));
+                    var upper=Quaternion.FromToRotation(knee-start,joint-start)*lean;
+                    var shin=Quaternion.FromToRotation(ankle-bones[hip+1].Pivot,ankle+step-joint);
+                    Put(rows,hip,upper,start-upper*socket);
+                    Put(rows,hip+1,shin,joint-shin*bones[hip+1].Pivot);
                     Put(rows,hip+2,Quaternion.identity,step);
                 }
             }
+        }
+
+        // Front and rear foot of one side stand with the middle foot of the
+        // other. The shell settles while the load changes tripods and is highest
+        // midway through a stance, as measured in walking flies
+        // (elifesciences.org/articles/65878). It leans over the feet that carry
+        // it and dips towards the middle one, which stands alone on its side.
+        static void Carry(in FaunaContact a,bool still,out Quaternion lean,out Vector3 shift)
+        {
+            (lean,shift)=(Quaternion.identity,Vector3.zero);
+            if(still) return;
+            float load=0;
+            for(int leg=0;leg<6;leg++) load+=(leg is 0 or 3 or 4?1:-1)*FaunaModels.Stance(a,leg)/3;
+            float held=SmoothStep(0,1,Abs(load));
+            load=Sign(load)*held;
+            shift=new(-.005f*load,Lerp(-.008f,.004f,held),0);
+            lean=Quaternion.Euler(0,0,-1.5f*load);
         }
 
         static void Put(Vector4[] rows,int bone,Quaternion turn,Vector3 shift)

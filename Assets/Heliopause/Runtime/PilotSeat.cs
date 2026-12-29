@@ -7,6 +7,7 @@ namespace Heliopause
     {
         internal static readonly Vector3 Neck=new(0,1.18f,-.044f);
         readonly Transform body;
+        readonly Expedition game;
         readonly MeshRenderer helmet;
         readonly BubbleHelmet dome;
         readonly Arm left, right;
@@ -40,13 +41,14 @@ namespace Heliopause
             helmet.RotateAround(seat.TransformPoint(Neck),seat.right,12);
             PilotBody.Recline(suit,12);
             game.pilot=seat;
-            return new PilotSeat(seat,ToolGrip.MakeGlove());
+            return new PilotSeat(game,seat,ToolGrip.MakeGlove());
         }
 
         // Crew avatars clone the installed mesh, including its fitted sleeves
         // and glove pair. Only the original owns the generated mesh.
-        public PilotSeat(Transform body, Mesh glove=null)
+        public PilotSeat(Expedition game,Transform body, Mesh glove=null)
         {
+            this.game=game;
             this.body=body;
             this.glove=glove;
             helmet=body.Find("PilotHelmet").GetComponent<MeshRenderer>();
@@ -65,13 +67,14 @@ namespace Heliopause
         public void Pose(Vector3 seat,bool externalDeck)
         {
             bool lounge=KestrelLounge.Contains(seat);
-            float rise=lounge ? KestrelLounge.Heel(seat) : 0;
+            bool sill=lounge && KestrelLounge.Same(seat,KestrelLounge.Sill);
+            float rise=Support(seat,lounge,sill,externalDeck);
             if(reclined!=lounge || heel!=rise)
             {
                 (reclined,heel)=(lounge,rise);
                 var suit=body.Find("Suit");
-                PlantBoot(body,suit,"Left",-1,lounge,rise);
-                PlantBoot(body,suit,"Right",1,lounge,rise);
+                PlantBoot(body,suit,"Left",-1,lounge,sill,rise);
+                PlantBoot(body,suit,"Right",1,lounge,sill,rise);
             }
             // A table may be folded away while somebody sits at it.
             if(lounge && Time.time>=due)
@@ -82,8 +85,9 @@ namespace Heliopause
             }
             var outfit=dome?dome.Style:Outfit.Field;
             bool controls=!lounge;
-            left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge,outfit);
-            right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge,outfit);
+            bool passenger=Fleet.Active==ShipType.Swift && KestrelLounge.Same(seat,KestrelLounge.Aft);
+            left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge,outfit,passenger);
+            right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge,outfit,passenger);
         }
 
         float due;
@@ -115,14 +119,33 @@ namespace Heliopause
             end.localScale=Vector3.one/start.lossyScale.x;
         }
 
-        static void PlantBoot(Transform body,Transform suit,string prefix,int side,bool lounge,float drop)
+        // Height under the sole relative to the seat origin. The drill window
+        // has its own foot rail, well above the cab floor.
+        float Support(Vector3 seat,bool lounge,bool sill,bool externalDeck)
+        {
+            var deck=Fleet.Active.Deck;
+            if(deck==ShipType.Layout.Van)
+            {
+                if(!sill) return -seat.y;
+                // The rubber strips stand 1 mm above the upper step.
+                float lift=externalDeck ? 0 : game.Model.Rig.Works["steps lift"];
+                return -.329f+lift-seat.y;
+            }
+            if(deck==ShipType.Layout.Hauler) return deck.Helm.y-seat.y;
+            if(deck==ShipType.Layout.Driller && !lounge) return .003f;
+            return .030f+(lounge ? KestrelLounge.Heel(seat) : 0);
+        }
+
+        static void PlantBoot(Transform body,Transform suit,string prefix,int side,bool lounge,bool sill,float support)
         {
             // The heel sits just ahead of the end of the chair track.
             var thigh=suit.Find(prefix+"Leg pivot");
             var knee=thigh.Find(prefix+"Shin pivot");
             var ankle=knee.Find(prefix+"Boot pivot");
-            Reach(body,thigh,knee,body.TransformPoint(side*.146f,lounge?.604f:.549f,lounge?.447f:.465f));
-            Reach(body,knee,ankle,body.TransformPoint(side*.158f,.0315f+.171f+drop,lounge?.561f:.598f));
+            // Draw the heels back over the 360 mm tread and bend the knees as it rises.
+            float kneeHeight=sill ? .604f+Mathf.Max(0,support-.216f)*.5f : lounge?.604f:.549f;
+            Reach(body,thigh,knee,body.TransformPoint(side*.146f,kneeHeight,lounge?.447f:.465f));
+            Reach(body,knee,ankle,body.TransformPoint(side*.158f,.171f+.0015f+support,sill?.397f:lounge?.561f:.598f));
             ankle.rotation=body.rotation*Quaternion.Euler(0,side*5,0);
         }
 
@@ -153,7 +176,7 @@ namespace Heliopause
                 if(mesh) grip.localScale=new Vector3(side*1.10f,1,1.04f);
             }
 
-            public void Pose(Transform body,Transform control,bool externalDeck,bool lounge,Outfit outfit)
+            public void Pose(Transform body,Transform control,bool externalDeck,bool lounge,Outfit outfit,bool passenger)
             {
                 if(grip.gameObject.activeSelf!=(bool)control) grip.gameObject.SetActive(control);
                 if(open.enabled==(bool)control) open.enabled=!control;
@@ -213,6 +236,13 @@ namespace Heliopause
                 {
                     float height=outfit switch { Outfit.Cabin=>.832f, Outfit.Cold=>.860f, _=>.847f };
                     joint=new Vector3(side*.332f,height+Mathf.Max(0,height-local.y),local.z-.245f);
+                }
+                else if(passenger && Table==null)
+                {
+                    // The pad peaks at .816 m. Turn sleeves in over its inner edge.
+                    // Bare arms use the joint as a bend direction for the two-bone solve.
+                    float height=outfit switch { Outfit.Cabin=>.895f, Outfit.Cold=>.946f, _=>.921f };
+                    joint=padded ? new Vector3(side*.248f,height,.068f) : new Vector3(side*.36f,.94f,.04f);
                 }
                 else if(padded) joint=new Vector3(side*.286f,.830f,.034f);
                 else if(lounge && Table is {} edge) joint=new Vector3(side*.315f,edge.x+tableRest+.015f,Mathf.Clamp(local.z-.262f,-.02f,.10f));

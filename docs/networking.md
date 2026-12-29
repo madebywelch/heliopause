@@ -86,7 +86,7 @@ The pilot simulates, the host judges, and the host alone commits anything of sha
 
 The host saves pilot numbers by a hash of each greeting secret and records the case and pay limit when forwarding a helper's request. A guest captain saves each claim with the completed delivery. The host checks it against that work, saves the payment and confirms it. The helper saves the balance and shipment receipt before confirming. Each sender repeats unconfirmed shares on rejoin, including after a restart. Only the captain, host and helper exchange these 26-byte records. No payment depends on the clock or a local copy of a departed ship.
 
-**Lists.** Twice a second [`CrewInterest`](../Assets/Heliopause/Runtime/CrewInterest.cs) sorts everybody for each listener by how large they look. A ship counts from twelve times as far as a suit.
+**Lists.** The host shares a grid of feet and hulls across listeners, following [Epic's replication graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/replication-graph-in-unreal-engine). [`CrewInterest`](../Assets/Heliopause/Runtime/CrewInterest.cs) uses planet-centred metres so neighbours across the longitude seam stay together. Twice a second, or immediately after boarding or changing planet, each listener ranks deck mates first and sorts pilots within 2.2 km of their feet by apparent size. A ship counts from twelve times as far as a suit. Distant map updates and shared facts still scan the roster in unsorted order. The grid stays on the host and adds no wire bytes.
 
 | Who | Samples a second |
 | --- | --- |

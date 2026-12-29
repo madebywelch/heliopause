@@ -80,3 +80,34 @@ The fixture positions the helper at the actual rack and terminal. It skips the d
 After delivery, the helper vents the cabin. The fixture sets up an unobstructed departure orbit. J must refuse warp until the captain seals the cabin. The captain then presses J to warp and presses J again to drop out in deep space. Both players must see the same primary and altitude and be able to target that primary. The captain starts a new return warp. The runner kills its own host process during the crossing and requires the guest to reach the title and start a solo session.
 
 The first line gives the directory containing `build.log` and one folder of player logs per check. Check `CREW FAIL` and the last passing stage on each player. `Crew link closed` lines hold the traffic of every link. The runner removes its temporary project and app on exit.
+
+## Movement during repair
+
+Generate both traces locally and pass them to one muted player on a Studio.
+
+```sh
+trace=$(uv run --no-project --with aioquic==1.10.0 python -B Tools/Tests/Crew/movement.py) &&
+orrery studio "CREW_MOVEMENT='$trace' python3 -B Tools/Tests/Crew/run.py movement"
+```
+
+The host moves one metre per second for three seconds and writes four scars.
+At 15 Hz it sends a sequence and three floats (16 bytes). Each scar is a
+29-byte GroundRecord. The link takes 30 ms each way. Hold the packet with
+pose 15 and the second scar for another 200 ms. TCP uses the ordered pause
+from badlink.py. The other run passes encrypted packets between two aioquic
+endpoints on a virtual clock. One connection carries replaceable poses in
+[QUIC DATAGRAM](https://www.rfc-editor.org/rfc/rfc9221.html#section-5.4)
+and the scars on a reliable stream under the same congestion controller.
+
+The player reads the received ground log and draws the latest sequence with
+CrewPlayback at 60 Hz, without gliding as in cabin playback. After half a
+second of warmup it counts frames below 10% of reported speed as still (Gathering.See), checks
+for reversal and reports peak age of the newest available sample. Only QUIC
+should draw past one metre before the second scar arrives.
+
+Both send 836 application bytes. TCP adds four bytes per record. The QUIC
+counter includes packet protection, acknowledgments and retransmission in
+both directions after setup. The TCP model has no packet counter, so these
+totals cannot establish a difference in physical link usage. This isolates
+delivery with self-contained poses. Live CrewSnapshots still need reliable
+keys and a recoverable final resting pose before switching transports.

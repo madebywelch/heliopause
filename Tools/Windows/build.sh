@@ -20,11 +20,12 @@ out=$(cd "$(dirname "$out")" && pwd)/$(basename "$out")
 for part in Assets Packages ProjectSettings; do rsync -a --delete "$root/$part/" "$project/$part/"; done
 cp "$root/Tools/Windows/WindowsBuilder.cs" "$project/Assets/Heliopause/Editor/"
 cp "$root/Tools/Windows/"{GraphicsCheck,InterfaceLight}.cs "$project/Assets/Heliopause/Runtime/"
-# The list of prepared pipelines in the project is written for Metal. No other graphics API can read it, and without
-# one each pipeline is built at its first draw. PipelineRecorder.cs records one for Windows.
-list=Assets/Heliopause/Shore/Resources/Pipelines.graphicsstate
-if [[ -f "$root/Tools/Windows/Pipelines.graphicsstate" ]]; then cp "$root/Tools/Windows/Pipelines.graphicsstate" "$project/$list"
-else rm -f "$project/$list" "$project/$list.meta"; fi
+# Only ship recordings made for Windows. Metal lists cannot be used here.
+for name in Pipelines.graphicsstate PipelinesFirst.graphicsstate; do
+    list="$project/Assets/Heliopause/Shore/Resources/$name"
+    if [[ -f "$root/Tools/Windows/$name" ]]; then cp "$root/Tools/Windows/$name" "$list"
+    else rm -f "$list" "$list.meta"; fi
+done
 [[ "${WINDOWS_RECORD:-}" != 1 ]] || cp "$root/Tools/Windows/PipelineRecorder.cs" "$project/Assets/Heliopause/Runtime/"
 [[ "${WINDOWS_PROBE:-}" != 1 ]] || cp "$root/Tools/Windows/GroundProbe.cs" "$project/Assets/Heliopause/Runtime/"
 stage=$(mktemp -d "$(dirname "$out")/.windows.XXXXXXXX")

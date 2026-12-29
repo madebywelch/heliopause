@@ -814,8 +814,6 @@ namespace Heliopause
                 listening=true;
                 ImpactField.Changed+=Touched;
             }
-            // The last scoop clears the window.
-            if(game.DiggingOut) return;
             // The new ground is published over the next few frames.
             if(!dirty && !flight.Opening && Time.frameCount%30!=0) return;
             dirty=false;

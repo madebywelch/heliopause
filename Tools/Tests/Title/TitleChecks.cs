@@ -124,7 +124,7 @@ namespace Heliopause
             Require(!plants.Growing && plants.Raised.ready==plants.Raised.all && plants.Raised.all>50,
                 $"{when}: all {plants.Raised.all} plant patches and meshes are there");
             Require(game.Fauna.Rigged,$"{when}: every animal has its meshes");
-            Require(Pipelines.Ready,$"{when}: the listed shaders are built");
+            Require(Pipelines.Ready,$"{when}: the shaders for the first minute are built");
             Require(sky.ready==sky.all,$"{when}: clouds and reflections have settled");
             Require(voices.ready==voices.all && game.sounds.Prepared,$"{when}: the sounds are loaded");
             Require(game.eyes.GetComponent<CameraResponse>()?.Settled!=false,$"{when}: the exposure has settled");

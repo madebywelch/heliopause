@@ -338,43 +338,38 @@ def rocker():
 
 def hull():
     b, d = Part(.004), Part(.002)
-    paint = lambda q: (.35 + .25 * ramp(.30, .52, abs(q.y) / 1.2), 0, .25 * ramp(.46, .36, q.z), .35 + .5 * ramp(.42, .34, q.z))  # noqa: E731
-    b.used, d.used = (0, 0, .2, .8), paint
-    b.prism([(-.52, .15), (-.57, .22), (-.57, .37), (.50, .37), (.575, .30), (.575, .20), (.50, .13)], "x", -.243, .243, "iron")
-    b.used = paint
-    b.prism(rounded([(-.575, .352), (-.585, .47), (-.555, .515), (.10, .515), (.20, .485), (.575, .475), (.625, .435), (.625, .36), (.59, .335)], .022), "x", -.262, .262, "ochre")
+    # Keep the belly between the belts and carry the turret on its own plinth.
+    b.used = (0, 0, .2, .8)
+    b.prism([(-.52, .15), (-.57, .22), (-.57, .325), (.575, .325), (.575, .20), (.50, .13)], "x", -.243, .243, "iron")
+    b.used = (.35, 0, .1, .45)
+    b.prism(rounded([(-.58, .312), (-.58, .353), (.555, .353), (.58, .312)], .009), "x", -.26, .26, "ochre")
+    b.span(-.245, .245, .535, .625, .35, .427, "ochre")
+    b.lathe(TURRET, Z, [(0, -.12), (.17, -.12), (.17, -.098), (.145, -.075), (.145, -.006), (0, -.006)], "ochre", 36)
     for s in (-1, 1):
-        # Mudguards in three plates
-        b.used = lambda q: (.30, 0, .2, .55)
-        for y0, y1, m in ((-.60, -.205, "ochre"), (-.195, .215, "ochre2"), (.225, .56, "ochre")):
-            b.span(s * .258, s * .475, y0, y1, .358, .370, m, .0025)
-            b.span(s * .465, s * .475, y0, y1, .318, .360, m, .002)
-            d.bolts([(s * x, y, .370) for x in (.285, .452) for y in (y0 + .03, y1 - .03)], Z, .007, "steel", .005)
-        for y0, y1, z1 in ((.56, .67, .300), (-.60, -.70, .295)):
-            b.slab([V((s * .262, y0, .358)), V((s * .475, y0, .358)), V((s * .475, y1, z1)), V((s * .262, y1, z1))], .011 if (y1 - y0) * s > 0 else -.011, "ochre", .0025)
-        for y in (.67, -.70):
-            b.box((s * .368, y + (.004 if y > 0 else -.004), .235), (.205, .008, .13), "gum", None, 0)
-        # Side above the guards: louvres and a bolted panel
-        d.used = (.2, 0, .3, .6)
-        for i in range(7):
-            d.box((s * .264, -.47 + i * .030, .440), (.012, .017, .072), "iron", Matrix.Rotation(radians(24 * s), 3, "Z"), 0)
-        d.used = (.15, 0, .3, .3)
-        d.span(s * .260, s * .268, -.20, .055, .385, .500, "ochre2")
-        d.bolts([(s * .268, y, z) for y in (-.185, .040) for z in (.398, .487)], X * s, .006, "steel", .004)
-        # Handles to lift or right it by
+        # Short cheeks outside the moving shoes, hung from the ends of the spine.
+        b.used = (.35, 0, .1, .45)
+        b.span(s * .224, s * .26, -.542, -.498, .35, .37, "ochre", .002)
+        for end, (y, z, r) in ((1, IDLER), (-1, SPROCKET)):
+            angles = np.linspace(-.15, pi / 2, (12, 7, 5, 3)[level[0]])
+            cheek = [(y + end * radius * cos(a), z + radius * sin(a))
+                     for radius, arc in ((r + .014, angles), (r + .054, reversed(angles))) for a in arc]
+            b.prism(cheek, "x", s * .463, s * .470, "ochre", .002)
+            b.span(s * .24, s * .47, y - .022, y + .022, z + r + .042, z + r + .054, "ochre", .002)
+            d.bolts([(s * .470, y + end * (r + .034), z)], X * s, .008, "steel", .005)
+        # Keep the handhold at RobotModel.Grip with its feet on the lower spine.
         d.used = (.1, 0, 0, 0)
-        d.tube([(s * .280, .235, .482), (s * .305, .236, .515), (s * .328, .242, .547), (s * .336, .264, .562), (s * .336, .401, .562), (s * .328, .423, .547), (s * .305, .429, .515), (s * .280, .43, .482)], .0115, "hot", 9, 2)
+        d.tube([(s * .225, .235, .35), (s * .32, .235, .522), (s * .336, .264, .562),
+                (s * .336, .401, .562), (s * .32, .43, .522), (s * .225, .43, .35)], .0115, "hot", 9, 2)
         for y in (.235, .43):
-            d.lathe(V((s * .272, y, .473)), V((s, 0, 1)), [(.022, 0), (.022, .014), (.014, .020), (0, .020)], "iron", 14)
+            d.cyl((s * .225, y, .35), (s * .236, y, .37), .022, "iron", 14)
         # Rails of the rack: channel, rubber, two holding magnets each
         b.used = (.30, 0, 0, .45)
         b.span(s * .225, s * .275, -.60, .14, .548, .580, "iron", .0025)
         d.used = (0, 0, 0, .4)
         d.span(s * .232, s * .268, -.595, .135, .580, .592, "gum")
         d.used = (.3, 0, 0, .3)
-        for y in (-.52, -.24, .06):
-            d.span(s * .235, s * .265, y - .025, y + .025, .505, .550, "alloy")
-        for y in (-.42, -.08):
+        for y, lean in ((-.42, .085), (-.08, -.085)):
+            b.beam((s * .22, y + lean, .345), (s * .25, y, .56), .035, .044, "alloy")
             d.box((s * .25, y, .589), (.062, .085, .014), "alloy")
             d.box((s * .25, y, .5975), (.044, .066, .005), "steel", None, 0)
             d.box((s * .25, y, .598), (.012, .068, .006), "copper", None, 0)
@@ -383,8 +378,8 @@ def hull():
         # Frame between the runs of the belt
         x = s * TX
         b.used = (.15, 0, .5, .95)
-        b.prism(rounded([(.45, .160), (.47, .205), (.40, .235), (-.38, .235), (-.45, .205), (-.43, .165)], .02, 2), "x", x - .036, x - .0145, "ochre2")
-        b.prism(rounded([(.45, .160), (.47, .205), (.40, .235), (-.38, .235), (-.45, .205), (-.43, .165)], .02, 2), "x", x + .0145, x + .036, "ochre2")
+        b.prism(rounded([(.45, .160), (.47, .205), (.40, .235), (-.38, .235), (-.45, .205), (-.43, .165)], .02, 2), "x", x - .036, x - .0145, "iron")
+        b.prism(rounded([(.45, .160), (.47, .205), (.40, .235), (-.38, .235), (-.45, .205), (-.43, .165)], .02, 2), "x", x + .0145, x + .036, "iron")
         for y in (.225, -.225):
             b.beam((s * .24, y, .19), (x, y, .19), .05, .045, "iron")
         for y0 in ROLLERS:
@@ -394,16 +389,14 @@ def hull():
         d.cyl((x - s * .026, .36, .185), (x - s * .026, .50, .185), .010, "steel", 10)
         # Eyes that the blade swings on
         d.box((s * .225, .345, .185), (.030, .070, .070), "iron")
-    # Deck: the lid over the cell, cooling fins, tie points
-    d.used = (.4, 0, 0, .8)
-    b.used = (.2, 0, 0, .9)
-    b.span(-.195, .195, -.555, -.255, .512, .532, "alloy", .002)
-    d.box((0, -.405, .536), (.355, .265, .010), "ochre2")
-    d.bolts([(x, y, .541) for x in (-.16, .16) for y in (-.51, -.30)], Z, .008, "steel", .005)
-    for i in range(11):
-        d.box((-.165 + i * .033, -.105, .530), (.006, .215, .034), "iron", None, 0)
-    d.span(-.185, .185, -.222, -.214, .512, .552, "alloy", 0)
-    d.span(-.185, .185, .002, .010, .512, .552, "alloy", 0)
+    # Open ladder cradle over a sealed battery cassette.
+    b.used = (.30, 0, 0, .45)
+    for y in (-.54, .08):
+        b.span(-.226, .226, y - .018, y + .018, .55, .578, "iron", .002)
+    d.used = (.4, 0, 0, .3)
+    b.span(-.192, .192, -.525, .115, .352, .375, "alloy", .003)
+    d.span(-.173, .173, -.506, .096, .375, .381, "iron", .001)
+    d.bolts([(x, y, .375) for x in (-.182, .182) for y in (-.49, -.205, .08)], Z, .006, "steel", .004)
     # Back: two copper shoes for the charger
     d.used = (.3, 0, .2, .6)
     b.prism([(-.20, .20), (.20, .20), (.20, .345), (-.20, .345)], "y", -.588, -.566, "alloy")
@@ -428,7 +421,7 @@ def blade():
     b, d = Part(.003), Part(.002)
     worn = lambda q: (1.0 * ramp(.150, .035, q.z) + .35, 0, 0, .15)  # noqa: E731
     steps = 9 if level[0] == 0 else 5 if level[0] == 1 else 3
-    prof = [(.735 + .055 * ((z - .100) / .09) ** 2, z) for z in np.linspace(.010, .190, steps)]
+    prof = [(.735 + .055 * ((z - .100) / .09) ** 2, z) for z in np.linspace(.010, .160, steps)]
     back = [(y - .013, z) for y, z in reversed(prof)]
     b.used = worn
     for x0, x1 in ((-.49, -.1655), (-.1625, .1625), (.1655, .49)):
@@ -438,7 +431,7 @@ def blade():
     d.bolts([(x, .779, .036) for x in np.linspace(-.44, .44, 9)], V((0, .92, .38)).normalized(), .009, "cast", .007)
     b.used = d.used = (.2, 0, .3, .7)
     for x in (-.30, -.05, .05, .30):
-        b.slab([V((x - .006, .737, .03)), V((x - .006, .737, .175)), V((x - .006, .690, .135)), V((x - .006, .690, .07))], .012, "alloy", 0)
+        b.slab([V((x - .006, .730, .03)), V((x - .006, .730, .155)), V((x - .006, .690, .135)), V((x - .006, .690, .07))], .012, "alloy", 0)
     b.beam((-.40, .695, .100), (.40, .695, .100), .035, .055, "iron")
     for s in (-1, 1):
         b.beam((s * .2525, .335, .186), (s * .2525, .700, .100), .018, .050, "alloy")

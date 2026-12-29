@@ -1,3 +1,4 @@
+using Unity.Collections;
 using UnityEngine;
 using static Heliopause.TurnstoneModel;
 
@@ -5,7 +6,7 @@ namespace Heliopause
 {
     // One reversible movement for packing, drilling and making up the string.
     // Pausing halfway through a joint leaves the pipe in the same hand.
-    internal sealed class WellMotion
+    internal sealed class WellMotion : System.IDisposable
     {
         float clock,front;
         internal WellCopy Remote;
@@ -13,19 +14,115 @@ namespace Heliopause
         Held stringLoad,port,starboard,head=Held.Head;
         bool active;
 
+        internal string Ground { get; private set; }
+        Place bore;
+        float surface,rockTop,top,placer,sand;
+        NativeArray<Lode> lodes;
+        Matter last;
+        Material chips;
+        Mesh clod;
+        Matrix4x4[] flight;
+
+        void ClearBore()
+        {
+            if(lodes.IsCreated) lodes.Dispose();
+            Ground=null;
+            last=Matter.Air;
+        }
+
+        public void Dispose()
+        {
+            ClearBore();
+            Object.Destroy(chips);
+            Object.Destroy(clod);
+            Remote?.Dispose();
+        }
+
+        // The feet stay fixed through every pipe change. Survey the column once.
+        void Survey(Place axis)
+        {
+            bore=axis;
+            int world=bore.World;
+            double x=bore.East,z=bore.North;
+            var near=new System.Collections.Generic.List<Lode>();
+            Strata.Near(world,x,z,2,near);
+            lodes=new NativeArray<Lode>(near.ToArray(),Allocator.Persistent);
+            if(world==OceanWorld.World && GroundLedger.TryField(x,z,out var field))
+            {
+                var column=field.At(x,z);
+                surface=column.height;
+                rockTop=column.head;
+            }
+            else
+            {
+                var layers=Strata.Layers(world,x,z);
+                surface=layers.x;
+                rockTop=surface-layers.y;
+            }
+            top=GroundLedger.Top(world,x,z,surface);
+            placer=Strata.Placer(world,x,z,surface);
+            sand=Strata.Sand(world,x,z,surface);
+            if(chips) return;
+            chips=new Material(Resources.Load<Shader>("PackedSoil")) { enableInstancing=true };
+            clod=GroundStream.Clod();
+            flight=new Matrix4x4[56];
+        }
+
+        void Cut(Transform root,in CrewFrame frame,in WellState well)
+        {
+            if(!lodes.IsCreated) Survey(Drilling.Axis(frame));
+            double x=bore.East,z=bore.North;
+            float y=top-well.Depth;
+            bool spoil=bore.World==OceanWorld.World && GroundLedger.TryField(x,z,out var field) &&
+                field.Evaluate(x,y,z,field.At(x,z)).spoil;
+            var matter=Lode.At(x,y,z,surface,rockTop,spoil,placer,lodes,out _,sand);
+            if(last!=matter)
+            {
+                last=matter;
+                Ground=matter switch
+                {
+                    Matter.Soil=>GroundMatter.Sandy(bore.World,x,z)?"SAND":"SOIL",
+                    Matter.Rock=>"ROCK", Matter.Spoil=>"SPOIL",
+                    _=>Ore.Of(matter).Name.ToUpperInvariant()
+                };
+                var tint=matter>=Matter.Quartz ? OreEye.Tint(matter).linear :
+                    CrashPlume.Tint(bore.World,x,z,matter==Matter.Rock?1:0);
+                chips.SetVector("_Tint",CrashPlume.Lit(tint));
+            }
+            if(well.FeedTime<WellState.Joint) return;
+
+            // A short spinning spray through the open jaws at the top of the stack.
+            var matrix=root.localToWorldMatrix;
+            for(int i=0;i<flight.Length;i++)
+            {
+                float t=Mathf.Repeat(clock*(1.6f+.1f*(i%5))+i*.618f,1);
+                float angle=i*2.4f+clock*6;
+                float r=.056f+t*(.12f+.035f*(i%7));
+                var p=new Vector3(r*Mathf.Cos(angle),1.53f+(1.15f+.17f*(i%6))*t*(1-t),2.35f+r*Mathf.Sin(angle));
+                float size=(.014f+.004f*(i%5))*Mathf.Clamp01((1-t)*6);
+                flight[i]=matrix*Matrix4x4.TRS(p,Quaternion.Euler(i*31,t*530,i*73),new Vector3(size,size*.6f,size));
+            }
+            Graphics.RenderMeshInstanced(new RenderParams(chips) { shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off },
+                clod,0,flight);
+        }
+
         static float Share(float time,float start,float length) => Mathf.Clamp01((time-start)/length);
         static float Ease(float time,float start,float length) => Mathf.SmoothStep(0,1,Share(time,start,length));
 
-        internal void Show(ShipRig ship,TurnstoneModel model,in WellState well,float dt)
+        internal void Show(ShipRig ship,TurnstoneModel model,in WellState well,float dt,CrewFrame? frame=null)
         {
             if(!well.Attached && well.Grams==0 && !active) return;
             active=well.Attached || well.Grams>0;
             var rig=ship.Works;
             float fill=well.Volume/WellState.Litres;
             rig["tank 1"]=rig["tank 2"]=fill;
-            if(!well.Attached && clock==0 && stock>=0) { rig.Pose(); return; }
+            if(!well.Attached && clock==0 && stock>=0 && Ground==null) { rig.Pose(); return; }
             clock=!well.Running || Mathf.Abs(clock-well.Clock)>1 ? well.Clock :
                 Mathf.MoveTowards(clock,well.Clock,dt*(well.Phase==Pump.Lifting?2:1));
+            if(well.Phase==Pump.Sinking && well.Depth>0 && frame is CrewFrame pose &&
+                pose.World==well.Bed.World && CrewCoordinates.Valid(pose))
+                Cut(ship.Root,pose,well);
+            else if(Ground!=null) ClearBore();
             // The foot screws hold before the seal comes down. Only then
             // can the chute clear, the hose seat and the drill descend.
             rig["screws"]=1-Share(clock,0,5);

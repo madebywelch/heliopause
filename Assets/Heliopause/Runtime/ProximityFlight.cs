@@ -986,13 +986,13 @@ namespace Heliopause
             {
                 if(!game.InOrbit)
                 {
-                    // Freight rolling aboard, a lost leg or a hole dug beside
+                    // Freight rolling aboard or across the deck, a lost leg or a hole dug beside
                     // it disturbs a ship that has already come to rest.
                     bool plates=Sprung && floorRevision!=RobotYard.FloorRevision;
                     floorRevision=RobotYard.FloorRevision;
                     bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=plates || hull.SupportChanged(game) || dug || game.Jacking;
                     if(woke) (dug,bedFirm)=(false,true);
-                    if(shifted || Mathf.Abs(mass.Kilograms-seatedMass)>3) Seated=false;
+                    if(shifted || Reloaded(mass)) Seated=false;
                     if(shifted || Sprung && !Seated)
                     {
                         Physics.SyncTransforms();

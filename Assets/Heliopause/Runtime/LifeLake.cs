@@ -28,7 +28,7 @@ namespace Heliopause
         // of warm land.
         const double Block=5656;
         const float Shelf=4;                 // the crack runs this far inside the shore
-        const float Hall=6.5f;               // from the snow at the lowest mouth to the water
+        internal const float Hall=6.5f;               // from the snow at the lowest mouth to the water
         const float Rough=34;                // relief that one lid of ice can still lie under
 
         internal struct Mouth

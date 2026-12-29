@@ -369,8 +369,10 @@ namespace Heliopause
             Call("SetStation",Expedition.Station.Walking);
             yield return Frames(60);
             Debug.Log(FormattableString.Invariant($"LOOK exit {label} station {e.Seat} cover {e.HatchCover:F1} ready {e.steps.Ready} hint {e.steps.HatchHint}"));
-            Call("DigOut");
-            yield return Frames(30);
+            Put(e,Door(e,1.3f,.1f),90*e.Hull.Entry.Out,4);
+            Call("OpenOntoEarth");
+            yield return Wait(1.6f);
+            yield return Hose(e,14,()=>e.Outside || e.HatchCover<=.25f);
             Debug.Log(FormattableString.Invariant($"LOOK exit {label} dug, cover {e.HatchCover:F1}, open {e.SideHatchOpen}"));
             if(!e.Outside) Call("ClimbOut");
             yield return Frames(90);
@@ -792,7 +794,12 @@ namespace Heliopause
                 }
                 Judge(clock is >.5f and <2.2f && step<1.1f && turn<24,$"{label} {name}: {clock:F2} s, at most {step*100:F0} cm and {turn:F0} degrees in a frame of 1/30 s, {(e.Outside ? "outside" : "aboard")} at {e.transform.position:F1}, cover {e.HatchCover:F2}, says '{e.Message}' and '{e.Prompt}'");
             }
-            if(e.HatchCover>.25f) yield return Act("dig","DigOut");
+            if(e.HatchCover>.25f)
+            {
+                Call(e,"OpenOntoEarth");
+                yield return Wait(1.6f);
+                yield return Hose(e,14,()=>e.Outside || e.HatchCover<=.25f);
+            }
             yield return Act("out","ClimbOut");
             yield return Wait(1);
             Judge(e.Outside && e.Feet.Grounded,label+" the pilot stands outside");
@@ -932,7 +939,7 @@ namespace Heliopause
             var words=view.Split('-');
             bool Has(string word) => Array.IndexOf(words,word)>=0;
             bool quiet=Has("log");
-            if(Has("coastsave")) { yield return CoastSave(e); continue; }
+            if(Has("coastsave")) { yield return CoastSave(e,shoot,Has("film")); continue; }
             if(Has("seats")) { yield return Seats(e); continue; }
             if(Has("trial")) { yield return Trial(e,shoot,Has,view,Array.Find(words,w=>float.TryParse(w,out _)) is string pace ? float.Parse(pace) : 90); continue; }
             if(Has("pits")) { yield return Pits(e,shoot,grounds,Has,quiet); continue; }

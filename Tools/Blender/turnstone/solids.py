@@ -92,7 +92,7 @@ def floors():
     # Decks: beside the hatch, two steps down, and beside the tanks
     both("Deck", 1.30, 2.50, .08, 4.66, CE + .02, 3.472, use="floor"); both("Deck step", 1.45, 2.40, -.66, .13, 3.0, 3.29, use="floor"); both("Deck step", 1.45, 2.40, -1.08, -.66, 2.86, 3.10, use="floor"); both("Aft deck", .9, 2.42, -7.0, -1.08, 2.80, 2.925, use="floor")
     A = F.AIRSTAIR; x0, z0 = A["x"] + .02, A["top"] - .04; a = atan2(z0 - .02, A["run"]); l = hypot(A["run"], z0 - .02) + .10; c = (x0 + A["run"] / 2 + .02 - .05 * sin(a), F.OUTER["y"], (z0 + .02) / 2 + .035 - .05 * cos(a))
-    SOLIDS.append(dict(name="Stair slope", shape="box", center=c, size=(l, 2 * A["half"], .10), turn=(degrees(a), (0, 1, 0)), use="floor", body="Stair", room="")); box("Stair head", 2.52, 2.90, F.OUTER["y"] - .42, F.OUTER["y"] + .42, 1.09, F1 - .02, "floor")
+    SOLIDS.append(dict(name="Stair slope", shape="box", center=c, size=(l, 2 * A["half"], .10), turn=(degrees(a), (0, 1, 0)), use="floor", body="Stair", room="")); box("Stair head", 2.52, 2.983, F.OUTER["y"] - .42, F.OUTER["y"] + .42, 1.09, F1 + .008, "floor")
 
 
 def rooms():

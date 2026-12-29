@@ -24,7 +24,7 @@ namespace Heliopause
 
         struct Person
         {
-            internal int Peer,Aboard,World;
+            internal int Peer,Aboard,World,NextDeck,NextFeet,NextHull;
             internal bool Placed,Outside,Down;
             internal double3 Feet,Hull;
         }
@@ -41,11 +41,44 @@ namespace Heliopause
             return new(r*Math.Sin(p.Latitude),r*cos*Math.Cos(p.Longitude),r*cos*Math.Sin(p.Longitude));
         }
 
-        internal void Clear() { count=0; index.Clear(); }
+        // Build once on the first request after a survey. Other surveys (for
+        // example for wildlife authority) never need the spatial index.
+        readonly Dictionary<int4,int> cells=new();
+        readonly Dictionary<int,int> decks=new();
+        bool ready;
+        float[] look=new float[16];
+        int[] who=new int[16];
+
+        static int3 Cell(double3 position) => (int3)math.floor(position/(2*Sight));
+
+        void Build()
+        {
+            cells.Clear();
+            decks.Clear();
+            // Zero ends a chain. Positive entries point to feet, negative to hulls.
+            for(int i=count-1;i>=0;i--)
+            {
+                ref var p=ref people[i];
+                decks.TryGetValue(p.Aboard,out p.NextDeck);
+                decks[p.Aboard]=i+1;
+                if(!p.Placed) continue;
+                var feet=new int4(Cell(p.Feet),p.World);
+                cells.TryGetValue(feet,out p.NextFeet);
+                cells[feet]=i+1;
+                var hull=new int4(Cell(p.Hull),p.World);
+                if(hull.Equals(feet)) continue;
+                cells.TryGetValue(hull,out p.NextHull);
+                cells[hull]=-i-1;
+            }
+            ready=true;
+        }
+
+        internal void Clear() { count=0; index.Clear(); ready=false; }
 
         // Once per round, everybody. A deck gives the place of whoever is on it.
         internal void Add(CrewPilot pilot,CrewPilot deck)
         {
+            ready=false;
             if(count==people.Length) Array.Resize(ref people,2*count);
             index[pilot.Peer]=count;
             ref var p=ref people[count++];
@@ -91,8 +124,24 @@ namespace Heliopause
             internal int Version;
             internal double Due=double.NegativeInfinity;
             internal int Aboard=-1,World=-2;
-            internal float[] Look=new float[16];
-            internal int[] Who=new int[16];
+            internal readonly HashSet<int> Local=new();
+            internal CrewInterest Survey;
+
+            // Only for rebuilding a link's delivery records. Distant pilots
+            // share roster order and never enter the listener's proximity sort.
+            internal void Gather(System.Collections.Generic.List<CrewSnapshots.Interest> all)
+            {
+                all.Clear();
+                all.AddRange(Pilots);
+                if(Survey==null) return;
+                for(int i=0;i<Survey.count;i++)
+                {
+                    ref var p=ref Survey.people[i];
+                    if(Local.Contains(p.Peer)) continue;
+                    var ring=p.Placed && World==p.World ? Ring.Far : Ring.Away;
+                    all.Add(new() { Pilot=p.Peer,Every=Every[(int)ring],Metres=float.PositiveInfinity });
+                }
+            }
         }
 
         // At once after boarding or a new planet, otherwise twice a second.
@@ -102,6 +151,8 @@ namespace Heliopause
         internal void Make(List list,int reader,double now)
         {
             list.Pilots.Clear();
+            list.Local.Clear();
+            list.Survey=null;
             list.Version++;
             if(!index.TryGetValue(reader,out int me)) return;
             ref var eye=ref people[me];
@@ -109,35 +160,57 @@ namespace Heliopause
             list.Due=now+Rebuild*(.8+(reader&7)*.05);
             list.Aboard=eye.Aboard;
             list.World=eye.World;
-            if(list.Look.Length<count) { list.Look=new float[2*count]; list.Who=new int[2*count]; }
-            bool Aboard(in Person p,in Person e) => p.Aboard==e.Aboard || p.Peer==e.Aboard;
+            if(!ready) Build();
+            list.Survey=this;
+            list.Local.Add(reader);
             int n=0;
-            for(int i=0;i<count;i++)
+            void Include(int i,float size)
             {
-                if(i==me) continue;
-                ref var p=ref people[i];
-                float look=float.PositiveInfinity;
-                if(Aboard(p,eye)) look=-1;
-                else if(p.Placed && eye.Placed && p.World==eye.World)
-                {
-                    look=(float)math.distance(eye.Feet,p.Hull)/Ship;
-                    // Whoever sits inside is hidden by the ship.
-                    if(p.Outside) look=Math.Min(look,(float)math.distance(eye.Feet,p.Feet));
-                }
-                list.Look[n]=look;
-                list.Who[n++]=i;
+                if(!list.Local.Add(people[i].Peer)) return;
+                if(n==look.Length) { Array.Resize(ref look,2*n); Array.Resize(ref who,2*n); }
+                look[n]=size;
+                who[n++]=i;
             }
-            Array.Sort(list.Look,list.Who,0,n);
+            if(index.TryGetValue(eye.Aboard,out int captain)) Include(captain,-1);
+            decks.TryGetValue(eye.Aboard,out int mate);
+            while(mate!=0)
+            {
+                Include(mate-1,-1);
+                mate=people[mate-1].NextDeck;
+            }
+            if(eye.Placed)
+            {
+                var low=Cell(eye.Feet-Sight);
+                var high=Cell(eye.Feet+Sight);
+                for(int x=low.x;x<=high.x;x++)
+                for(int y=low.y;y<=high.y;y++)
+                for(int z=low.z;z<=high.z;z++)
+                {
+                    cells.TryGetValue(new int4(x,y,z,eye.World),out int node);
+                    while(node!=0)
+                    {
+                        int i=Math.Abs(node)-1;
+                        ref var p=ref people[i];
+                        node=node>0?p.NextFeet:p.NextHull;
+                        double hull=math.distancesq(eye.Feet,p.Hull),feet=math.distancesq(eye.Feet,p.Feet);
+                        if(Math.Min(hull,feet)>Sight*Sight) continue;
+                        float size=(float)Math.Sqrt(hull)/Ship;
+                        if(p.Outside) size=Math.Min(size,(float)Math.Sqrt(feet));
+                        Include(i,size);
+                    }
+                }
+            }
+            Array.Sort(look,who,0,n);
             for(int k=0;k<n;k++)
             {
-                ref var p=ref people[list.Who[k]];
-                float look=list.Look[k];
-                bool aboard=look<0;
-                double metres=float.IsPositiveInfinity(look) ? look : aboard ? 0 : Math.Min(math.distance(eye.Feet,p.Hull),math.distance(eye.Feet,p.Feet));
-                var ring=aboard || k<Closest && look<=CloseRange ? Ring.Close :
-                    k<Closest+Nearby && look<=NearRange && metres<Sight ? Ring.Near :
+                ref var p=ref people[who[k]];
+                float size=look[k];
+                bool aboard=size<0;
+                double metres=aboard ? 0 : Math.Min(math.distance(eye.Feet,p.Hull),math.distance(eye.Feet,p.Feet));
+                var ring=aboard || k<Closest && size<=CloseRange ? Ring.Close :
+                    k<Closest+Nearby && size<=NearRange && metres<Sight ? Ring.Near :
                     k<Drawn && metres<Sight ? Ring.Middle :
-                    double.IsPositiveInfinity(metres) ? Ring.Away : Ring.Far;
+                    Ring.Far;
                 float every=aboard || ring==Ring.Close && k<Nearest ? 0 : Every[(int)ring];
                 list.Pilots.Add(new() { Pilot=p.Peer,Every=every,Metres=(float)metres,Aboard=aboard });
             }

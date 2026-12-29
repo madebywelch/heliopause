@@ -149,7 +149,8 @@ namespace Heliopause
             {
                 p.Bar(-227,4,189,5,Grid);
                 if(state.Depth>0) p.Bar(-227,4,189*state.Depth/bed.Depth,5,Cyan);
-                p.Text(-227,-23,$"{state.Head*100:0}% YIELD",16,Muted);
+                string ground=state.Phase==Pump.Sinking && game.Model.Works is TurnstoneModel rig ? rig.Cuttings : null;
+                p.Text(-227,-23,ground??$"{state.Head*100:0}% YIELD",16,ground==null?Muted:Gold,false,205);
             }
             else if(found && bed.Depth<=WellState.Reach)
             {

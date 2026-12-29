@@ -94,7 +94,7 @@ namespace Heliopause
                 if(game.Model)
                 {
                     seatedPilot.localRotation=Quaternion.identity;
-                    chair=new PilotSeat(seatedPilot);
+                    chair=new PilotSeat(game,seatedPilot);
                 }
                 helmet=seatedPilot.Find("PilotHelmet");
                 if(helmet)

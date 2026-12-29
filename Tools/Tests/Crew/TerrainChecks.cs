@@ -200,34 +200,44 @@ namespace Heliopause
             float turf=OceanWorld.IntactHeight(x,z);
             var cut=new GroundChange(GroundKind.Dig,x,turf-1.2f,z,new Unity.Mathematics.float3(3,-1,1),1.1f);
             int before=GroundLedger.Count;
-            if(IsHost)
+            if(!IsHost)
             {
-                var got=GroundJudge.Now(0,cut);
-                Verify(got.Volume>3 && GroundLedger.Count==before+1,$"host digs {got.Volume:F1} m3");
-                got=GroundJudge.Now(0,cut);
-                Verify(got.Volume==0 && GroundLedger.Count==before+1,"the same stroke again frees nothing and is not recorded");
-            }
-            else
-            {
-                Verify(GroundLedger.Submit(new GroundChange(GroundKind.Dig,x+4,turf-1,z,default,1)) && GroundLedger.Count==0,
+                Verify(GroundLedger.Submit(new GroundChange(GroundKind.Dig,x+4,turf-1,z,default,1)) && GroundLedger.Count==before,
                     "guest asks and waits for the owner of the ground");
                 using var bytes=new MemoryStream(new byte[32]);
                 using var reader=new BinaryReader(bytes);
                 Verify(crew.Get<CrewTerrain>().Receive(host,reader)==Verdict.Malformed,"a malformed change is refused");
             }
-            yield return Wait("the host's trench on both ships",()=>GroundLedger.Count==1);
+            yield return Sync("guest-asked-aboard");
+            // Fallen pieces get their own records after the original cut.
+            string file=Path.Combine(Run,"trench-count");
+            if(IsHost)
+            {
+                var got=GroundJudge.Now(0,cut);
+                int after=GroundLedger.Count;
+                Verify(got.Volume>3 && after>before && GroundLedger.Log(0)[before].Equals(cut),
+                    $"host digs {got.Volume:F1} m3, ledger {before} to {after}");
+                got=GroundJudge.Now(0,cut);
+                Verify(got.Volume==0 && GroundLedger.Count==after,
+                    $"repeat frees {got.Volume} m3, ledger {after} to {GroundLedger.Count}");
+                File.WriteAllText(file+".part",after.ToString());
+                File.Move(file+".part",file);
+            }
+            yield return Wait("the host records the trench",()=>File.Exists(file));
+            int records=int.Parse(File.ReadAllText(file));
+            yield return Wait("the host's trench on both ships",()=>GroundLedger.Count==records);
             // Its bank slides for two seconds. What a late guest finds is the ground at rest.
             yield return Wait("the trench has come to rest",()=>GroundDigest.Ready,60);
             trench=GroundLedger.Top(x+1,z,OceanWorld.IntactHeight(x+1,z));
-            Verify(trench<turf-1.5f && GroundLedger.Log(0)[0].Equals(cut),"both ships hold the same record and the same trench");
-            yield return Sync("ground-dug");
-            Verify(GroundLedger.Count==1,"a stroke from inside a parked ship never lands");
-            yield return GuestDigs();
+            Verify(trench<turf-1.5f && GroundLedger.Log(0)[before].Equals(cut),"both ships hold the same record and the same trench");
+            yield return Exchange("ground-dug",GroundDigest.Of(x,z),"both ships agree on the trench and fallen pieces");
+            Verify(GroundLedger.Count==records,"a stroke from inside a parked ship never lands");
+            yield return GuestDigs(records);
         }
 
         // On foot beside his ship the guest digs and pours. The host decides,
         // keeps the hopper and answers, and both hold the same list.
-        IEnumerator GuestDigs()
+        IEnumerator GuestDigs(int records)
         {
             var aboard=game.transform.position;
             if(!IsHost)
@@ -254,7 +264,7 @@ namespace Heliopause
                 Verify(game.Cutter.Hopper<held-.3f,$"the pour is on the bill, {held:F2} m3 before and {game.Cutter.Hopper:F2} m3 after it. {game.Message}");
                 Verify(GroundLedger.Submit(new GroundChange(GroundKind.Dig,x+40,turf-.2,z,default,.8f)),"guest asks for a bite out of reach");
             }
-            yield return Wait("the guest's bite and heap on both ships",()=>GroundLedger.Count>=3);
+            yield return Wait("the guest's bite and heap on both ships",()=>GroundLedger.Count>=records+2);
             yield return Sync("guest-dug");
             if(!IsHost) Place(aboard);
             yield return new WaitForSeconds(1);

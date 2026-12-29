@@ -404,6 +404,7 @@ namespace Heliopause
             BinarySystem.Reset(0);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             if(only=="power-loads-rules") { LoadRules(); yield break; }
+            if(only=="power-loads-printer") { yield return PrinterPickup(); yield break; }
             if(only is "power-loads" or "power-loads-legs")
             {
                 yield return Legs();

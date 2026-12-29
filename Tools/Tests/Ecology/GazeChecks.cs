@@ -112,6 +112,67 @@ namespace Heliopause
             }
         }
 
+        // At one pace, distance and gaze a Lowmane runs from a walker who comes at it and
+        // only watches one who goes past. The others run from both.
+        [EcologyCheck]
+        static void Passing(Expedition game)
+        {
+            foreach(int species in new[]{0,FaunaKinds.Lowmane})
+            {
+                bool lowmane=species==FaunaKinds.Lowmane;
+                string name=FaunaBuild.All[species].Name;
+                using var plain=new Plain(game,lowmane?2:species);
+                var field=plain.Field;
+                Blow(game,Vector2.zero);
+                field.Put(923,species,0,plain.East,plain.North,.7f,false,.5f,-1);
+                for(int i=0;i<40;i++) Advance(field,923);
+                float at=.75f*FaunaTemper.Of(species).Leave;
+                float direct=field.Meeting(0,at,0,2,0,0),past=field.Meeting(0,at,PI/2,2,0,0),away=field.Meeting(0,at,PI,2,0,0);
+                Expect(direct>=1 && (lowmane?past>=FaunaField.Stare && past<1 && away<1:past>=1 && away>=1),
+                    FormattableString.Invariant($"{name} at {at:F1} m: straight in {direct:F2}, past {past:F2}, away {away:F2}"));
+                // Who stops is judged by the way he came. Who was never seen to walk counts as coming.
+                float close=.55f*FaunaTemper.Of(species).Leave;
+                float halted=field.Meeting(0,close,0,2,4,0),paused=field.Meeting(0,close,PI/2,2,4,0),first=field.Meeting(0,close,0,0,1,0);
+                Expect(halted>=1 && first>=1 && (lowmane?paused>=FaunaField.Stare && paused<1:paused>=1),
+                    FormattableString.Invariant($"{name} at {close:F1} m: stopped on the way in {halted:F2}, on the way past {paused:F2}, first seen standing {first:F2}"));
+                float blind=field.Meeting(0,close,0,2,0,PI);
+                Expect(blind==0,FormattableString.Invariant($"{name} does not see him come from behind ({blind:F2})"));
+            }
+            // The same with eyes, lines of sight and minds at work.
+            using(var plain=new Plain(game,2))
+            {
+                const int species=FaunaKinds.Lowmane,tries=12;
+                var field=plain.Field;
+                FaunaField.Director=(herd,now)=>new HerdPlan{Herd=herd,Species=species,Seats=1,Season=LifeSeason.Plenty,Station=LifeStation.Feed,Act=FaunaAct.Graze,East=plain.East,North=plain.North};
+                var ran=new int[2];
+                var looked=new int[2];
+                foreach(int past in new[]{0,1})
+                    for(int k=0;k<tries;k++)
+                    {
+                        field.Fresh();
+                        plain.Person(-300,0);
+                        Blow(game,Vector2.zero);
+                        field.Put(924,species,0,plain.East,plain.North,.5f*k,k%2==0,.35f+.02f*k,-1);
+                        for(int i=0;i<(12+k)/Step;i++) Advance(field,924);
+                        var nose=field[0].Direction;
+                        Vector2 ahead=nose.normalized,side=new(ahead.y,-ahead.x);
+                        double e=field[0].East-plain.East,n=field[0].North-plain.North;
+                        bool run=false,look=false;
+                        for(float s=-45;s<(past==1?45:-3) && !run;s+=1.4f*Step)
+                        {
+                            var w=past==1?17*ahead+s*side:-s*ahead;
+                            plain.Person(e+w.x,n+w.y);
+                            Advance(field,924);
+                            look|=field[0].Notice!=Vector2.zero;
+                            run=field[0].Running;
+                        }
+                        if(run) ran[past]++;
+                        if(look) looked[past]++;
+                    }
+                Expect(ran[0]==tries && ran[1]==0 && looked[1]>=tries/2,$"Lowmane, {tries} walks each: {ran[0]} run from one who walks in, {ran[1]} from one who passes at 17 m, {looked[1]} look at him");
+            }
+        }
+
         // One of a crew hides behind a bank close by and must not cloak another, who
         // walks in over the open ground.
         [EcologyCheck]
@@ -230,6 +291,29 @@ namespace Heliopause
             cues[0]=new FaunaCue{Kind=FaunaCueKind.Person,East=a.pose.East+at.x,North=a.pose.North+at.y,Height=a.ground+up+1.5f,Loud=loud,Id=1};
             bearers[0]=new Bearer{reach=1,stir=1};
             (a.mind.cue,a.mind.seen,a.mind.known)=(1,true,known?1:0);
+            return Level(in a,0,out _);
+        }
+
+        // What somebody means to it who has walked for so many seconds, at an angle off
+        // the straight way in, to a place so far away, and then stood there. No sound.
+        internal float Meeting(int index,float metres,float off,float walked,float stood,float angle)
+        {
+            ref var a=ref animals[index];
+            a.pose.Gaze.Bow=a.pose.Gaze.Shut=0;
+            var nose=a.pose.Gaze.Facing;
+            float bearing=Atan2(nose.x,nose.y)+angle;
+            var at=Bearing(bearing)*metres;
+            var way=Bearing(bearing+PI+off)*1.4f;
+            const float dt=.05f;
+            known[0]=default;
+            for(float t=-walked;t<=stood;t+=dt)
+            {
+                cueCount=0;
+                var w=at+way*Min(t,0);
+                Person(0,Relative(a.pose.East+w.x,a.pose.North+w.y,a.ground),false,FaunaCueKind.Person,1,dt);
+            }
+            cues[0].Loud=0;
+            (a.mind.cue,a.mind.seen,a.mind.known)=(1,true,0);
             return Level(in a,0,out _);
         }
 

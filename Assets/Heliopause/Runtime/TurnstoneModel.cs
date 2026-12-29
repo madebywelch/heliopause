@@ -313,9 +313,11 @@ namespace Heliopause
         }
 
         readonly WellMotion wellMotion=new();
+        internal string Cuttings => wellMotion.Ground;
+
         private protected override void Tend()
         {
-            wellMotion.Show(Parts.Rig,this,game.Well,Time.deltaTime);
+            wellMotion.Show(Parts.Rig,this,game.Well,Time.deltaTime,game.WellFrame);
             float up=LadderGoal(), now=Rig["ladders"];
             if(now!=up) Rig.Send("ladders",up,Mathf.MoveTowards(now,up,.5f*Time.deltaTime));
             // The rails stand up for whoever is on the deck.
@@ -339,6 +341,7 @@ namespace Heliopause
         private protected override void OnDestroy()
         {
             base.OnDestroy();
+            wellMotion.Dispose();
             hose?.Dispose();
         }
     }

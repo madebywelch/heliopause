@@ -107,20 +107,24 @@ namespace Heliopause
             }
             yield return Wait("a locker on both machines",()=>mine.Lockers.Count==1);
             ushort id=mine.Lockers.Keys.First();
+            // A building crate would join the stock of the home, so a used can goes in.
+            int slot=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Foam);
+            const double used=3;
             if(!IsHost)
             {
-                int slot=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Kit);
+                Verify(slot>=0,"the guest has a can of foam");
+                game.Pack.Store.Slots[slot].Charge=used;
                 game.Pack.Unlock(game,mine,id);
                 game.Pack.Remote=crew.Get<CrewHomes>().Swap;
-                Verify(slot>=0 && game.Pack.BeginDrag(slot) && game.Pack.Drop(Inventory.SlotCount+3) && game.Pack.Store.Holds(Tool.Kit)==0,"the guest hands a kit over");
+                Verify(game.Pack.BeginDrag(slot) && game.Pack.Drop(Inventory.SlotCount+3) && game.Pack.Store.Holds(Tool.Foam)==0,"the guest hands the can over");
             }
-            yield return Wait("both see it in the locker",()=>mine.Lockers[id].Slots[3].Item==Tool.Kit);
+            yield return Wait("both see it in the locker",()=>mine.Lockers[id].Slots[3] is { Item:Tool.Foam, Charge:used });
             yield return Sync("home-locker");
             if(!IsHost)
             {
                 yield return new WaitForSeconds(.3f);
-                Verify(game.Pack.BeginDrag(Inventory.SlotCount+3) && game.Pack.Drop(4),"the guest reaches for it again");
-                yield return Wait("and has it",()=>game.Pack.Store.Holds(Tool.Kit)==1);
+                Verify(game.Pack.BeginDrag(Inventory.SlotCount+3) && game.Pack.Drop(slot),"the guest reaches for it again");
+                yield return Wait("and has it",()=>game.Pack.Store.Holds(Tool.Foam)==1 && game.Pack.Store.Slots[slot].Charge==used);
                 game.Pack.Close(game);
             }
             yield return Wait("the locker is empty for both",()=>mine.Lockers[id].Empty);

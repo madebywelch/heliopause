@@ -225,10 +225,6 @@ namespace Heliopause
                 $"the saved wreck lies in its hole again, {flight.Buried:P0} in the ground");
             Require(ImpactField.TryPress(port.World,port.East,port.North,20,out var press) && press.depth>4,
                 "the restored ground still holds the hull");
-            var sill=new Vector3(4.5f,.05f,KestrelWalk.Entrance);
-            float over=flight.SoilOver(pose,sill);
-            if(over>0) Require(flight.DigOut(pose,sill,Vector3.right) && flight.SoilOver(pose,sill)<over-.2f*over,
-                $"digging lowers {over:F1} m of ground over the hatch to {flight.SoilOver(pose,sill):F1} m");
             CheckPull(game,port);
             ImpactField.Reset();
             game.damage.Service();

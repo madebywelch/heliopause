@@ -423,9 +423,12 @@ namespace Heliopause
                     {
                         Log($"ladder {way} {taken.Count:00} {stop} at {at} feet {game.transform.position:F3}");
                         foreach(var (key,gap) in gaps) if(gap<3 || key.Contains("Grip") || key.Contains("Boot")) Log($"ladder {way} {stop} {key} {gap:F1} mm");
-                        // Level with his hips, from ahead of the door, where the open leaf is not.
                         var middle=new Vector3(rungs.Edge.x,0,rungs.Edge.z)+rungs.Out*.28f+Vector3.up*(game.transform.position.y+.95f);
-                        yield return Film($"doors-ladder-{way}-{taken.Count:00}-{stop}",middle+Vector3.forward*3.1f+rungs.Out*.9f,middle,44);
+                        // Turnstone's door slides forward. Look down from aft and outboard to see the gloves clear the rails.
+                        var offset=game.Hull==ShipType.Turnstone
+                            ? Vector3.back*2.1f+rungs.Out*2.3f+Vector3.up*.9f
+                            : Vector3.forward*3.1f+rungs.Out*.9f;
+                        yield return Film($"doors-ladder-{way}-{taken.Count:00}-{stop}",middle+offset,middle,44);
                     }
                     Press(Key.W);
                     yield return Frames(1);

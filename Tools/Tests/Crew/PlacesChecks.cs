@@ -67,7 +67,8 @@ namespace Heliopause
             Verify(map.Open,"the map opens in a crew flight");
             IEnumerator Edit(string name)
             {
-                for(int row=0;row<3 && !(map.Naming && map.Draft==name);row++)
+                // Homes stand above the places in the list.
+                for(int row=0;row<3+Land.Sites.Count && !(map.Naming && map.Draft==name);row++)
                 {
                     if(map.Naming) yield return Tap(Key.Escape);
                     var at=new MouseState { position=map.RowPixels(row).center };

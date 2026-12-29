@@ -68,10 +68,11 @@ namespace Heliopause
                 internal uint[] Stamp;
             }
             internal readonly Dictionary<int,Given> Pilots=new();
-            internal readonly List<Given> Beside=new();
+            internal readonly List<(Given given,CrewSnapshots.Interest who)> Beside=new();
             internal int Version=-1;
         }
 
+        readonly List<CrewSnapshots.Interest> everybody=new();
         readonly float[] reach;
         readonly Dictionary<int,Owner> owners=new();
         uint stamp;
@@ -121,20 +122,20 @@ namespace Heliopause
             {
                 link.Version=near.Version;
                 beside.Clear();
-                foreach(var who in near.Pilots)
+                near.Gather(everybody);
+                foreach(var who in everybody)
                 {
                     if(!link.Pilots.TryGetValue(who.Pilot,out var given) || given.Owner.Gone) link.Pilots[who.Pilot]=given=new() { Owner=Of(who.Pilot) };
-                    beside.Add(given);
+                    beside.Add((given,who));
                 }
             }
             for(int n=0;n<beside.Count;n++)
             {
-                var given=beside[n];
+                var (given,who)=beside[n];
                 var owner=given.Owner;
                 // Whoever has left is on the list until the next one, but no
                 // longer in the roster, and a guest hangs up on a stranger.
                 if(owner.Gone || owner.Newest==given.All || now<given.Due) continue;
-                var who=near.Pilots[n];
                 float metres=who.Metres;
                 Array.Resize(ref given.Stamp,owner.Entries.Count);
                 bool all=true;

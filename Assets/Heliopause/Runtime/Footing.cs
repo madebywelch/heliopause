@@ -1286,7 +1286,9 @@ namespace Heliopause
                     float rise = Mathf.Clamp((under[j].y-under[i].y)/(under[j].x-under[i].x),-.55f,.55f);
                     // A slope too steep for the ankle leaves the lower end in the air.
                     float at = Mathf.Max(under[i].y+rise*(ankle-under[i].x),under[j].y+rise*(ankle-under[j].x));
-                    if (at > best) (best,slope) = (at,rise);
+                    // Over a lip under the ankle several lines are equally high. The
+                    // steeper ones run through the floor before the toe.
+                    if (at > best+1e-5f || at > best-1e-5f && rise > slope) (best,slope) = (at,rise);
                 }
                 if (float.IsNegativeInfinity(best)) return;
                 // The middle ray is at the pivot. If the flat tread continues past

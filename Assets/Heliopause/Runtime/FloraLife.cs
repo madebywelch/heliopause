@@ -58,10 +58,46 @@ namespace Heliopause
             return patch.x==col && patch.z==row && patch.count>0 ? patch : null;
         }
 
-        // Cohorts share soil and shade. Aggregate once per stand, not with
-        // an all-pairs neighbour search on every blade. A patch is never its
-        // own nutrient source. Ground cover locks in water, trees cast shade,
-        // and fungal colonies release minerals from fallen leaves and stems.
+        // Average sky transmission under Tidewillow boughs. Rebuild from the
+        // standing trees each growth tick so cuts and streamed patches need no cache.
+        void CrownLight(Patch patch,Span<float> transmission)
+        {
+            transmission.Fill(1);
+            var plants=patch.plants;
+            int side=patch.layer.side;
+            double x=patch.x*(double)side,z=patch.z*(double)side;
+            // Allow for the longest bough at full scale on either side of a seam.
+            const int margin=12;
+            int west=(int)Math.Floor((x-margin)/TreeSide),east=(int)Math.Floor((x+side+margin)/TreeSide);
+            int south=(int)Math.Floor((z-margin)/TreeSide),north=(int)Math.Floor((z+side+margin)/TreeSide);
+            var trees=layers[0];
+            for(int j=south;j<=north;j++)
+            for(int i=west;i<=east;i++)
+            {
+                var stand=trees.At(i,j);
+                if(stand.x!=i || stand.z!=j || stand.count==0) continue;
+                var stems=stand.plants;
+                for(int k=0;k<stand.count;k++)
+                {
+                    ref readonly var tree=ref stems[k];
+                    ref readonly var line=ref lines[tree.line];
+                    float radius=(line.Variant==1?2.28f:2.85f)*line.Spread*tree.scale*1.25f;
+                    float cx=(float)(i*(double)TreeSide-x)+tree.root.x;
+                    float cz=(float)(j*(double)TreeSide-z)+tree.root.z;
+                    if(radius<=0 || cx< -radius || cx>side+radius || cz< -radius || cz>side+radius ||
+                        Fallen(stand,trees,tree.site)) continue;
+                    float inverse=1/(radius*radius);
+                    for(int n=0;n<transmission.Length;n++)
+                    {
+                        float dx=plants[n].root.x-cx,dz=plants[n].root.z-cz;
+                        float edge=(dx*dx+dz*dz)*inverse;
+                        if(edge<1) transmission[n]*=1-.90f*(1-edge);
+                    }
+                }
+            }
+        }
+
+        // Soil, moisture and litter stay shared across the stand.
         void Nourish(Patch patch,int species)
         {
             var layer=layers[species];
@@ -77,8 +113,11 @@ namespace Heliopause
             float keep=.14f*(bed?.cover??0)+.05f*(ferns?.cover??0);
             var sun=game.Sun;
             // What grows here is made for the light of its own world.
+            bool local=world==0 && species is >=1 and <=3;
+            Span<float> transmission=stackalloc float[local?patch.count:0];
+            if(local) CrownLight(patch,transmission);
             float light=Mathf.Clamp01(sun.Irradiance/WorldClimate.MeanLight(world)*sun.Visibility)*(1-.60f*rain)*
-                (1-.52f*(canopy?.cover??0))*(1-.20f*(ferns?.cover??0));
+                (local?1:1-.52f*(canopy?.cover??0))*(1-.20f*(ferns?.cover??0));
             double now=game.EcologyTime;
             float cover=0,litter=0;
             bool marked=species!=0 && tread.Any(world,seed,patch.x*(double)layer.side,patch.z*(double)layer.side,layer.side);
@@ -112,6 +151,7 @@ namespace Heliopause
                 float water=Mathf.Clamp01(plant.water*(.84f+keep)+rain*.29f);
                 float nutrients=Mathf.Clamp01(plant.humus+compost);
                 float exposure=light*Mathf.Max(0,Vector3.Dot(sun.Direction,plant.rotation*Vector3.up));
+                if(local) exposure*=transmission[i];
                 FloraEcology Live(in Specimen shoot,double when) => species==4
                     ? FloraEcology.Fungus(world,shoot.lineageSite,exposure,water,nutrients,when)
                     : FloraEcology.At(in lines[shoot.line],shoot.lineageSite,exposure,water,nutrients,when);

@@ -11,6 +11,8 @@ namespace Heliopause
         // How far the body keeps from the rungs, and how far its hips hang below the
         // upper boot, in steps.
         internal const float Off=.385f, Low=.8f, Clear=.07f;
+        // How far a boot is drawn back to pass a rung with its toe.
+        const float Draw=.13f;
         // Lowest first. The last is the edge that one steps over, and the first is the
         // ground where a boot reaches it.
         internal readonly List<Vector3> Treads=new();
@@ -69,12 +71,29 @@ namespace Heliopause
         internal (Vector3 left,Vector3 right,float swing) Boots(float u)
         {
             int i=FloorToInt(u+1e-4f);
-            float t=u-i, go=SmoothStep(0,1,InverseLerp(.08f,.80f,t));
+            float t=u-i;
             // The boot on an odd step is the right one.
             bool right=(i&1)==0;
-            Vector3 moving=Vector3.Lerp(Place(i-1),Place(i+1),go)+(Out*.075f+Vector3.up*.05f)*Sin(PI*go), still=Place(i);
-            var side=Across*.105f;
+            Vector3 moving=Crest ? Swing(i,SmoothStep(0,1,InverseLerp(.08f,.80f,t))) : Pass(i,InverseLerp(.04f,.88f,t)), still=Place(i);
+            var side=Across*(Crest ? .105f : .098f);
             return right ? (still-side,moving+side,t) : (moving-side,still+side,t);
+        }
+        Vector3 Swing(int i,float go) => Vector3.Lerp(Place(i-1),Place(i+1),go)+(Out*.075f+Vector3.up*.05f)*Sin(PI*go);
+
+        // The toe lies on through the ladder. It is drawn off its rung, goes up before
+        // the one that the other boot stands on, and comes in again over its own.
+        Vector3 Pass(int i,float t)
+        {
+            float Part(float from,float to) => SmoothStep(0,1,InverseLerp(from,to,t));
+            float Away(Vector3 p) => Vector3.Dot(p-Edge,Out);
+            Vector3 from=Place(i-1), to=Place(i+1);
+            // The rails stand over the outermost section. The rungs of another one may hang
+            // beside those that he steps on.
+            float clear=Away(RailFoot)+Toe+Draw;
+            float away=Lerp(Lerp(Away(from),clear,Part(0,.30f)),Away(to),Part(.66f,1));
+            var at=to+Out*(away-Away(to));
+            at.y=Lerp(from.y,to.y+.02f,Part(.10f,.80f))-.02f*Part(.80f,1);
+            return at;
         }
         // A sole lies on the round of the rung.
         Vector3 Place(int i) => At(Max(i,0))+(i<=0 && Grounded ? Out*(Far+Clear) : Out*Toe+(i<Last ? .014f : 0)*Vector3.up);

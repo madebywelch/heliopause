@@ -1,3 +1,25 @@
+0170
+- Lantern mats grow in groups along damp woodland edges on Vesper
+- Descend through Rime's frost collars to black water below the ice
+- Dray has an engine of her own: a deep, heavy electric drone
+- Torn home and shelter panels leak air until patched
+- The pilot's hair fades softly into the forehead
+- Side beams now link Swift's front and rear engine mounts
+- Turnstone drill chips match the ground named on the WELL screen
+- Builders ride lower on exposed tracks with an open plate rack
+- You reach the cabin sooner on the first launch
+- Dig out of a buried side door with the Earth mover, and back in
+- Swift passenger elbows and sleeves now clear the armrests
+- Seated boots rest on bare decks and Swift's moving step
+- The pilot's bare arms hang loosely, hands beside his thighs
+- Your boots no longer cut through the rungs of a door ladder
+- Lowmanes flee a direct approach but only watch you pass from afar
+- Lowmanes stop grazing and turn their flank to the wind in the heat
+- Vesper plants grow faster in gaps left by fallen trees
+- Grass and ferns behind a wood now sway gently, out of the wind
+- A parked ship leans toward the side where you move a heavy load
+- Spread cargo makes the Dray slower to start and stop a turn
+
 0169
 - Press E at the charger to add a second builder and dock for 120 kg
 - The first ore scan no longer freezes the game for seconds

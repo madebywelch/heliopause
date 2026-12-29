@@ -163,6 +163,7 @@ namespace Heliopause
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
                 if(CutTree(tree,take,hands,dt)) take=false;
                 if(!take || blocked) { plane=bound=false; grading=null; }
+                if(!take) hollowed=false;
                 if(!take && !give || blocked)
                 {
                     Close(dig);
@@ -171,6 +172,7 @@ namespace Heliopause
                     if(blocked) rowing=0;
                 }
                 else if(give) Give(dt);
+                else if(game.AtEarth && Hollow(dt)) { }
                 else if(Levels) Even(dt);
                 else if(Rowing(hands,dt)) Bore(dt);
                 else Take(dt);
@@ -481,6 +483,34 @@ namespace Heliopause
             if(step<=0 && rowing<.5f) Doing=Work.None;
             moved+=4.4f*step*(aimed && distance<5?1:0)*GroundJudge.Bulk;
             Follow(dig,.035f);
+        }
+
+        // The deck of a wreck leans and a passage does not, so nobody fits from one into the
+        // other. From an open hatch the tool cuts a round hollow in which a body can stand
+        // whichever way is up. It grows out of the doorway like any other stroke.
+        bool hollowed;
+        bool Hollow(float dt)
+        {
+            if(hollowed) return false;
+            var (sill,end)=game.Hollow;
+            var last=Planet(end);
+            if(!dig.Is(GroundKind.Dig,GroundForm.Round,Expedition.HollowRadius))
+            {
+                if(!aimed || game.FindHollow(out _)) return false;
+                Close(dig);
+                Close(fill);
+                dig.Start(GroundKind.Dig,GroundForm.Round,Expedition.HollowRadius,0,Planet(sill));
+            }
+            Doing=Work.Bore;
+            var left=(float3)(last-dig.now);
+            float far=math.length(left), step=Mathf.Min(far,Opening*dt);
+            if(far>1e-4f) dig.now+=(double3)(left/far*step);
+            moved+=math.PI*Expedition.HollowRadius*Expedition.HollowRadius*step*GroundJudge.Bulk;
+            Follow(dig,.05f);
+            if(far-step>.01f) return true;
+            Close(dig);
+            hollowed=true;
+            return true;
         }
 
         // Where a passage goes on: from the end of the last one, if that is just in

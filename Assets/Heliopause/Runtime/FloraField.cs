@@ -373,6 +373,7 @@ namespace Heliopause
             canopy=new Texture2D(span,span,TextureFormat.R8,false,true) {
                 name="Tree sites",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Repeat
             };
+            InitialiseLee();
             changed=true;
             nearParams=new RenderParams(leaves){shadowCastingMode=ShadowCastingMode.On,receiveShadows=true,
                 lightProbeUsage=LightProbeUsage.Off,layer=Scenery};
@@ -389,6 +390,8 @@ namespace Heliopause
             reservationEpoch=LandingSite.ReservationEpoch;
             pressure.Reset();
             Array.Clear(crowns,0,crowns.Length);
+            Array.Clear(bulk,0,bulk.Length);
+            bulkChanged=true;
             firstView=true;
             changed=true;
             foreach(var layer in layers)
@@ -474,6 +477,7 @@ namespace Heliopause
                     if(!fallen.ContainsKey((world,seed,x+col,z+row)))
                         crowns[origin+col+row*span]=(byte)(2+lines[tree.line].Variant);
                 }
+            Sail(patch,loaded);
             changed=true;
         }
 
@@ -1261,6 +1265,7 @@ namespace Heliopause
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
                     {
                         Nourish(patch,species);
+                        if(species==0) Sail(patch,true);
                         refreshes--;
                     }
                     continue;
@@ -1431,7 +1436,11 @@ namespace Heliopause
             }
             if(!game.Halted && (height>=LocalRange || height>60 && velocity.y<0)) WarmApproach();
             if(height<6000) Canopy(target.east,target.north,draw);
-            if(draw) firstView=false;
+            if(draw)
+            {
+                Lee(target.east,target.north);
+                firstView=false;
+            }
         }
 
         void OnEnable()
@@ -1448,6 +1457,7 @@ namespace Heliopause
             GroundLedger.Published-=Impact;
             pressure.Reset();
             Shader.SetGlobalFloat("_CanopySpan",0);
+            Shader.SetGlobalVector(LeeMap,Vector4.zero);
             if(forest) forest.gameObject.SetActive(false);
         }
 
@@ -1460,6 +1470,7 @@ namespace Heliopause
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             shreds.Clear();
             ForgetDoors();
+            DisposeLee();
             if(canopy) Destroy(canopy);
             if(cushionShell) Destroy(cushionShell);
             if(forest) Destroy(forest.gameObject);

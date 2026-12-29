@@ -1,0 +1,15 @@
+{
+  "name": "heliopause-accounts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node local.js",
+    "test": "node check.js"
+  },
+  "dependencies": {
+    "better-auth": "1.7.32",
+    "esbuild": "0.28.2",
+    "miniflare": "4.20260730.0",
+    "playwright-core": "1.66.1"
+  }
+}

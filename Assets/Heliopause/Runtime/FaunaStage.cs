@@ -242,6 +242,7 @@ namespace Heliopause
                     {
                         float ahead=4*dt;
                         LifeScript.Stand(b.home,s,fresh?now:now+ahead,out double e,out double n,out float heading,out var act);
+                        heading=Aired(b,act,fresh?heading:b.heading[s],heading);
                         n=LifeLand.Nearest(n,eyeZ);
                         ref var shift=ref b.shift[s];
                         if(b.fright>0) shift=Vector2.ClampMagnitude(shift+b.flight*(4.6f*(.8f+.4f*b.figure[s].Boldness)*ahead),60);
@@ -367,6 +368,14 @@ namespace Heliopause
             return end+(u-1)*(end-top)+(v-1)*(end-right);
         }
 
+        // A Lowmane that cools has its flank to the wind, seen from afar or on arrival.
+        float Aired(Troupe b,FaunaAct act,float held,float heading)
+        {
+            if(b.home.species!=FaunaKinds.Lowmane || act!=FaunaAct.Stand) return heading;
+            var to=Broadside(Bearing(held));
+            return Atan2(to.x,to.y);
+        }
+
         // The whole herd starts to act from where it was drawn. False while the
         // ground under it has not arrived.
         bool Enter(Troupe b,double now,bool landed)
@@ -377,6 +386,7 @@ namespace Heliopause
                 if(landed)
                 {
                     LifeScript.Stand(b.home,s,now,out b.east[s],out b.north[s],out b.heading[s],out b.act[s]);
+                    b.heading[s]=Aired(b,b.act[s],b.heading[s],b.heading[s]);
                     b.north[s]=LifeLand.Nearest(b.north[s],eyeZ);
                     b.pace[s]=default;
                     b.phase[s]=Tau*LifeHash.Unit(b.figure[s].Id,303);

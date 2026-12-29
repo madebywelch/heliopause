@@ -65,8 +65,165 @@ namespace Heliopause
         }
 
 
+        // One steady wind across a Vesper wood, then the same wind from the other side. The
+        // same tufts at the same edge have to calm down behind the crowns and stir in front.
+        [LookView("vesper-lee")]
+        static IEnumerator VesperLee(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            var plants=game.weather.GetComponent<FloraField>();
+            object Read(string name) => typeof(FloraField).GetField(name,Instance).GetValue(plants);
+            var wind=new Vector3(9,0,5);
+            // The border of the closest dense stand: crowded upwind, open downwind.
+            static float Trees(double x,double z)
+            {
+                float h=OceanWorld.Height(x,z);
+                var normal=new Vector3(OceanWorld.Height(x-4,z)-OceanWorld.Height(x+4,z),8,OceanWorld.Height(x,z-4)-OceanWorld.Height(x,z+4)).normalized;
+                var life=Habitat.Sample(x,z,h,normal);
+                return h>3 && normal.y>.92f && life.Suitable(0) ? life.Abundance(0) : 0;
+            }
+            typeof(Expedition).GetMethod("MoveSite",Instance).Invoke(game,new object[]{LandingSite.First});
+            double east=0, north=0;
+            float dense=float.NegativeInfinity;
+            for(int j=-50;j<=50;j++) for(int i=-50;i<=50;i++)
+            {
+                double x=LandingSite.Current.East+i*40, z=LandingSite.Current.North+j*40;
+                float full=0;
+                for(int k=1;k<=4;k++) full+=Trees(x-.874*18*k,z-.486*18*k)-.5f*Trees(x+.874*18*k,z+.486*18*k);
+                if(full>dense) (dense,east,north)=(full,x,z);
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK LEE wood at {east:F0},{north:F0} score {dense:F2} of 4"));
+            game.enabled=false;
+            void Stand()
+            {
+                game.StopTurn(Quaternion.identity);
+                game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,OceanWorld.Height(east,north)+12,Vector3.zero);
+            }
+            void Blow(Vector3 flow)
+            {
+                var air=game.weather.LocalAir;
+                var elapsed=typeof(Squall).GetField("elapsed",Instance);
+                elapsed.SetValue(air,Convert.ChangeType(Convert.ToDouble(elapsed.GetValue(air))+1/60d,elapsed.FieldType));
+                object now=air.Conditions;
+                typeof(Squall.FrontReading).GetField("SurfaceWind").SetValue(now,flow);
+                typeof(Squall).GetProperty("Conditions").SetValue(air,now);
+                typeof(Squall).GetProperty("Drift").SetValue(air,air.Drift+flow/60);
+            }
+            float[] Map() => ((Unity.Collections.NativeArray<float>)Read("lee")).ToArray();
+            IEnumerator Steady(Vector3 flow,int frames)
+            {
+                for(int i=0;i<frames;i++) { Blow(flow); yield return Frames(1); }
+                ((Unity.Jobs.JobHandle)Read("leeJob")).Complete();
+            }
+            Stand();
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            for(int i=0;i<200;i++) { Stand(); game.weather.Simulate(game,1f/60); yield return Frames(1); }
+            yield return Steady(wind,360);
+            var a=Map();
+            yield return Steady(-wind,20);
+            var early=Map();
+            yield return Steady(-wind,340);
+            var b=Map();
+            int span=(int)Read("span"), best=-1;
+            const float cell=64/7f;
+            int At(double x) => (int)(((long)Math.Floor(x/cell)%span+span)%span);
+            int i0=At(east), j0=At(north), bestX=0, bestZ=0;
+            float seam=0, inner=0;
+            int seams=0, inners=0;
+            for(int dz=-20;dz<=20;dz++) for(int dx=-20;dx<=20;dx++)
+            {
+                int x=((i0+dx)%span+span)%span, z=((j0+dz)%span+span)%span, n=x+z*span;
+                float step=Mathf.Abs(a[(x+1)%span+z*span]-a[n]);
+                if((x+1)%7==0) { seam+=step; seams++; } else { inner+=step; inners++; }
+                float height=OceanWorld.Height(east+dx*cell,north+dz*cell);
+                if(height<3 || ((byte[])Read("bulk"))[n]>0 || best>=0 && a[n]-b[n]<=a[best]-b[best]) continue;
+                (best,bestX,bestZ)=(n,dx,dz);
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK LEE mean {a.Average():F3} and {b.Average():F3} reversed, most {a.Max():F2}, step between sites {inner/inners:F3}, across patch seams {seam/seams:F3}, a third of a second after the turn at the edge {a[best]:F2} -> {early[best]:F2} -> {b[best]:F2}"));
+            string line="LOOK LEE along the wind";
+            for(int k=-6;k<=8;k++)
+            {
+                int x=((i0+bestX+Mathf.RoundToInt(.874f*k))%span+span)%span, z=((j0+bestZ+Mathf.RoundToInt(.486f*k))%span+span)%span;
+                line+=FormattableString.Invariant($" {k*cell:F0}m:{a[x+z*span]:F2}/{b[x+z*span]:F2}/{((byte[])Read("bulk"))[x+z*span]/255f:F1}");
+            }
+            Debug.Log(line+" (wind/reversed/crown)");
+            // Middle of the texel, a few metres above the ground.
+            east=(Math.Floor(east/cell)+bestX+.5)*cell;
+            north=(Math.Floor(north/cell)+bestZ+.5)*cell;
+            Stand();
+            yield return Steady(-wind,300);
+            HideShip(true);
+            float ground=OceanWorld.Height(east,north)-game.Local.Position.y;
+            var eyes=game.eyes.transform;
+            bool off=false;
+            void Begin(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera)
+            {
+                Shader.SetGlobalVector("_CloudSpan",Vector4.zero);
+                if(off) Shader.SetGlobalVector("_FloraLeeMap",Vector4.zero);
+            }
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=Begin;
+            game.eyes.fieldOfView=50;
+            foreach(bool bare in new[]{true,false})
+                foreach(int sign in new[]{1,-1})
+                {
+                    off=bare;
+                    eyes.SetPositionAndRotation(new Vector3(-1.6f,ground+1.7f,-1.6f),Quaternion.LookRotation(new Vector3(1.6f,-1.6f,1.6f)));
+                    yield return Steady(sign*wind,300);
+                    double sum=0;
+                    byte[] last=null;
+                    for(int k=0;k<20;k++)
+                    {
+                        yield return Steady(sign*wind,6);
+                        var now=Grab(out _,out _);
+                        if(last!=null) for(int n=0;n<now.Length;n+=7) sum+=Math.Abs(now[n]-last[n]);
+                        last=now;
+                    }
+                    Debug.Log(FormattableString.Invariant($"LOOK LEE {(bare?"without":"with")} shelter, tufts {(sign>0?"behind":"in front of")} the wood move {sum/(19*(last.Length/7)):F3} steps of 255 in a tenth of a second"));
+                }
+            Save("vesper-lee-tufts");
+            eyes.SetPositionAndRotation(new Vector3(0,ground+1.8f,0),Quaternion.LookRotation(new Vector3(-.87f,.02f,-.49f)));
+            game.eyes.fieldOfView=60;
+            yield return Steady(wind,300);
+            Save("vesper-lee-wood");
+            var timing=new FrameTiming[1];
+            var chip=new[]{new List<double>(),new List<double>()};
+            for(int i=0;i<480;i++)
+            {
+                off=i/60%2==1;
+                Blow(wind);
+                FrameTimingManager.CaptureFrameTimings();
+                yield return Frames(1);
+                if(i%60>12 && FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0) chip[off?1:0].Add(timing[0].gpuFrameTime);
+            }
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=Begin;
+            var march=typeof(FloraField).GetMethod("Lee",Instance);
+            var finish=typeof(FloraField).GetMethod("FinishLee",Instance);
+            var main=new List<double>();
+            var whole=new List<double>();
+            for(int i=0;i<200;i++)
+            {
+                Blow(wind);
+                double from=Worked;
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                march.Invoke(plants,new object[]{east,north});
+                double sent=Worked-from;
+                ((Unity.Jobs.JobHandle)Read("leeJob")).Complete();
+                whole.Add(clock.Elapsed.TotalMilliseconds);
+                from=Worked;
+                finish.Invoke(plants,null);
+                main.Add(sent+Worked-from);
+            }
+            double Middle(List<double> list) { list.Sort(); return list.Count==0?0:list[list.Count/2]; }
+            Debug.Log(FormattableString.Invariant($"LOOK LEE cost: main thread {Middle(main):F3} ms, map ready after {Middle(whole):F3} ms, graphics {Middle(chip[0]):F2} ms with and {Middle(chip[1]):F2} without"));
+            HideShip(false);
+            game.enabled=true;
+        }
+
         // The living lakes of Rime from above: a count over the whole belt, the same
         // answers across the seam of longitude, and one end of a lake by day and by night.
+        [LookView("rime-pit")]
+        static IEnumerator RimePitStudy(Vector3 spot,Vector3 light) => RimeLake(spot,light);
+
         [LookView("rime-lake")]
         static IEnumerator RimeLake(Vector3 spot,Vector3 light)
         {
@@ -197,6 +354,25 @@ namespace Heliopause
             var inward=-shown.Way;
             BinarySystem.Reset(noon);
             Land(open,0);
+            if(Wanted("rime-pit"))
+            {
+                var side=new Vector2(-open.Along.y,open.Along.x);
+                yield return Picture("rime-pit",open,side*.76f,1.6f,.2f,67,270);
+                Physics.SyncTransforms();
+                var down=Quaternion.Inverse(game.Rotation)*Vector3.down;
+                var start=Place(open.East,open.North,open.Height+1);
+                float depth=float.PositiveInfinity;
+                foreach(var hit in Physics.SphereCastAll(start,.35f,down,9,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    if(hit.collider.name is "Ocean island" or "Fractured basalt") depth=Mathf.Min(depth,hit.distance-.65f);
+                double x=open.East+side.x*.9,z=open.North+side.y*.9;
+                float rim=Felt(Place(x,z,LifeLake.Floor(x,z)+1),down,2,out var contact)?contact.distance-1:float.PositiveInfinity;
+                float cap=GroundLedger.Top(tower.East,tower.North,tower.Height);
+                Debug.Log(FormattableString.Invariant($"LOOK rime-pit open {open.East:F3},{open.North:F3} sphere depth {depth:F3} rim error {rim:F3} tower {tower.East:F3},{tower.North:F3} drop {tower.Height-cap:F3}"));
+                if(Mathf.Abs(depth-LifeLake.Hall)>.2f || Mathf.Abs(rim)>.15f || cap!=tower.Height)
+                    throw new InvalidOperationException("Rime mouth contact disagrees with its collar");
+                game.enabled=true;
+                yield break;
+            }
             yield return Picture("rime-mouth-day",open,inward*2.6f+open.Along*1.4f,1.5f,0,48,150);
             yield return Picture("rime-crack",open,open.Along*-9+inward*2.5f,1.8f,22,55);
             var door=new Vector2(-tower.Along.y,tower.Along.x);

@@ -24,14 +24,14 @@ namespace Heliopause
         const float Top=.86f;
         const float Drawer=Length+.04f;
 
-        // Where it hangs: ship metres out from the keel line, the wall behind it and
-        // the height of its hinge against the sill.
+        // Where it hangs: ship metres out from the keel line, the wall behind it, the
+        // height of its hinge against the sill, and where the floor of the door ends.
         readonly struct Seat
         {
-            internal readonly float Hinge, Wall, Height, Edge, Sill;
-            internal Seat(float hinge,float wall,float height,float edge,float sill) => (Hinge,Wall,Height,Edge,Sill)=(hinge,wall,height,edge,sill);
+            internal readonly float Hinge, Wall, Height, Edge, Sill, Floor;
+            internal Seat(float hinge,float wall,float height,float edge,float sill,float floor) => (Hinge,Wall,Height,Edge,Sill,Floor)=(hinge,wall,height,edge,sill,floor);
         }
-        static readonly Seat dray=new(2.80f,2.57f,-.225f,2.52f,0), turnstone=new(2.955f,2.903f,-.022f,2.78f,0);
+        static readonly Seat dray=new(2.80f,2.57f,-.225f,2.52f,0,2.57f), turnstone=new(2.955f,2.903f,-.022f,2.78f,0,2.51f);
 
         readonly ShipType ship;
         readonly Seat seat;
@@ -84,6 +84,10 @@ namespace Heliopause
             float back=-(seat.Hinge-seat.Wall)*1000, front=-28, depth=front-back, mid=.5f*(front+back);
             c.Body(Body,new(0,24,mid),540,12,depth,3,1.5f);
             c.Body(Body,new(0,-128,mid),540,12,depth,3,1.5f);
+            // A tread from the floor of the door to the housing, level with it. The plan
+            // has it as the solid "Stair head".
+            float gap=(seat.Wall-seat.Floor)*1000;
+            if(gap>0) c.Body(Grip,new(0,24,back-.5f*gap),840,12,gap,3,1.5f);
             for(int s=-1;s<=1;s+=2) c.Body(Body,new(s*264,-52,mid),12,152,depth,3,1.5f);
             c.Body(Rubber,new(0,-52,back+4),520,144,6,2,1);
             for(int s=-1;s<=1;s+=2)

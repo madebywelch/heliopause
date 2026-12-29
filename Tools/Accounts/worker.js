@@ -1,0 +1,23 @@
+import { betterAuth } from "better-auth"
+import { issuer, options } from "./auth.js"
+import page from "./index.html"
+
+const paths = new Set([
+  "/api/auth/email-otp/send-verification-otp",
+  "/api/auth/sign-in/email-otp",
+  "/api/auth/get-session",
+  "/api/auth/sign-out",
+])
+
+export default {
+  fetch(request, env) {
+    const url = new URL(request.url)
+    const baseURL = env.LOCAL && url.hostname === "127.0.0.1" ? url.origin : issuer
+    if (url.origin !== baseURL) return new Response(null, { status: 403 })
+    if (url.pathname === "/") {
+      return new Response(page, { headers: { "Content-Type": "text/html;charset=utf-8" } })
+    }
+    if (!paths.has(url.pathname)) return new Response(null, { status: 404 })
+    return betterAuth(options(env, baseURL)).handler(request)
+  },
+}

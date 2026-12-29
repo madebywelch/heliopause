@@ -44,9 +44,12 @@ namespace Heliopause
         internal float Trim => (ship.Balance*(Kilograms-StoreKg-PayloadKg)+moment.y)/(Kilograms-StoreKg);
         // Metres that the load moves her centre to starboard.
         internal float List => moment.x/(Kilograms-StoreKg);
-        public float TurnScale => (Reference-Stocked)/(Kilograms-StoreKg+ship.CargoInertia*PayloadKg);
+        float TurnKg => Kilograms-StoreKg+ship.CargoInertia*PayloadKg;
+        public float TurnScale => (Reference-Stocked)/TurnKg;
+        readonly float? yawAdjustmentKg;
+        internal float? FreightYawScale => (Reference-Stocked)/(TurnKg+yawAdjustmentKg);
 
-        internal ShipMass(ShipType ship,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0,UnityEngine.Vector2? moment=null,float? rated=null)
+        internal ShipMass(ShipType ship,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0,UnityEngine.Vector2? moment=null,float? rated=null,float? yawAdjustmentKg=null)
         {
             this.ship=ship;
             WaterKg=(float)(water.Fresh+water.Grey+water.Black);
@@ -56,6 +59,7 @@ namespace Heliopause
             StoreKg=storeKg;
             this.trail=trail;
             RatedKg=rated??ship.LoadKg;
+            this.yawAdjustmentKg=yawAdjustmentKg;
             this.moment=moment??new UnityEngine.Vector2(0,ship.CargoArm*(trikeKg+cargoKg+cellKg));
         }
 
@@ -95,6 +99,7 @@ namespace Heliopause
                 // Only the manifest adds freight, never its visual duplicates.
                 float cargo=ship==ShipType.Turnstone ? Well.Kg : 0;
                 if(cargo>0) Weigh(cargo,null);
+                float? yawAdjustmentKg=null;
                 var manifest=Freight;
                 if(manifest!=null)
                     for(int i=0;i<manifest.Capacity;i++)
@@ -111,6 +116,13 @@ namespace Heliopause
                         else if(job.Stage==FreightStage.Strapped && !Berthed(owner,job.Bed/VehicleBed.Receivers)) continue;
                         else if(job.Stage==FreightStage.Slung && !LoadSlings.Borne(job)) continue;
                         cargo+=job.Kilograms;
+                        if(ship==ShipType.Dray && job.Aboard)
+                        {
+                            // Replace the fixed cargo allowance with m*r² about the dry hull's
+                            // yaw axis, in equivalent kg using its moment per unit mass.
+                            float x=job.Rest.x, z=job.Rest.z-LandingSupport.Midships-ship.Balance;
+                            yawAdjustmentKg=(yawAdjustmentKg??0)+job.Kilograms*((x*x+z*z)/ship.Inertia.y-ship.CargoInertia);
+                        }
                         Weigh(job.Kilograms,job.Aboard ? job.Rest : job.Stage==FreightStage.Slung && ship.Slings is { } bay && job.Bed<bay.Count ? LoadSlings.Along(bay,job,job.Haul).position : job.Stage==FreightStage.Strapped ? Owned(job.Bed/VehicleBed.Receivers)?.Root.position : null);
                     }
                 // Spares count in the dock, on the deck and in a pilot's hands.
@@ -127,7 +139,7 @@ namespace Heliopause
                 if(!visiting) goods+=Stores.Kg;
                 if(!Outside || riding && within) goods+=Pack.Store.Kg;
                 if(Crew?.Active==true) goods+=Crew.Get<CrewMakers>()?.GuestKg(owner)??0;
-                return new ShipMass(ship,systems.Water,bike,cargo,spares,goods,Trailing,moment,!visiting && Poor && ship==ShipType.Swift?PoorLoad:null);
+                return new ShipMass(ship,systems.Water,bike,cargo,spares,goods,Trailing,moment,!visiting && Poor && ship==ShipType.Swift?PoorLoad:null,yawAdjustmentKg);
             }
         }
 

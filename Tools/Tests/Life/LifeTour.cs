@@ -44,6 +44,13 @@ namespace Heliopause
         public static void StartTests()
         {
             if(!Application.isBatchMode || string.IsNullOrEmpty(Output)) throw new InvalidOperationException("Run through Tools/Tests/Pilot/run.py.");
+            if(Part=="thatchcurl")
+            {
+                ThatchcurlProof();
+                Debug.Log("PASS completed Thatchcurl survey");
+                EditorApplication.Exit(0);
+                return;
+            }
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
             Application.runInBackground=true;
             SessionState.SetBool(Running,true);
@@ -401,6 +408,57 @@ namespace Heliopause
             if(game.EngineOn) game.IsolateDrive();
             Sit(Expedition.Station.Walking);
             yield return Settle(site);
+        }
+
+        static void ThatchcurlProof()
+        {
+            OceanWorld.World=2;
+            bool cold=false,dry=false,found=false;
+            int families=0;
+            for(int j=0;j<256;j++) for(int i=0;i<256;i++)
+            {
+                int x=1322+i-128,z=13980+j-128;
+                if(!HearthRange.Find(x,z,out var site)) continue;
+                families++;
+                if(site.Thatchcurls(-1,0)!=0 || site.Thatchcurls(4,0)!=0)
+                    throw new Exception("Living heap or bud admitted");
+                for(int slot=0;slot<4;slot++)
+                {
+                    if(!site.Relic(slot,out var p)) continue;
+                    double east=site.East+p.x,north=site.North+p.z;
+                    float ground=site.Height+p.y;
+                    var bed=Habitat.Sample(east,north,ground,Vector3.up);
+                    int count=site.Thatchcurls(slot,0);
+                    string where=$"cell {x},{z} slot {slot} E {east} N {north} mean {bed.Zone.Celsius:F2} C moisture {bed.Moisture:F3}";
+                    if(bed.Zone.Celsius<6 || bed.Moisture<.55f)
+                    {
+                        if(count!=0) throw new Exception("Unsuitable ring occupied "+where);
+                        if(!cold && bed.Zone.Celsius<6 && bed.Moisture>.56f)
+                        {
+                            Debug.Log("PASS cold refused "+where);
+                            cold=true;
+                        }
+                        if(!dry && bed.Zone.Celsius>=6 && bed.Moisture<.55f)
+                        {
+                            Debug.Log("PASS dry refused "+where);
+                            dry=true;
+                        }
+                    }
+                    else if(!found && count>0)
+                    {
+                        if(count>3 || !HearthRange.Find(x,z,out var again) || again.Thatchcurls(slot,0)!=count)
+                            throw new Exception("Population or repeat failed "+where);
+                        Debug.Log($"PASS {count} Thatchcurl at epoch 0, local hour {site.Hour(0):F2}, {where}");
+                        found=true;
+                    }
+                    if(cold && dry && found)
+                    {
+                        Debug.Log($"PASS living hearths and buds refused in {families} families");
+                        return;
+                    }
+                }
+            }
+            throw new Exception($"Survey incomplete in {families} families, cold {cold}, dry {dry}, occupied {found}");
         }
 
         // Repeat on a fresh bank as a joining pilot would. This writes

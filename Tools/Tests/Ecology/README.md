@@ -6,7 +6,7 @@ The runner reuses the flight verifier to snapshot saved assets, disable graphics
 
 The checks compare deterministic recruitment on Vesper and Lumen with dry-world controls, measure ground-cover geometry and compare visible submissions at level and downward viewing angles. These are workload counts. Frame rate still needs a rendered playtest.
 
-The simulation starts on Vesper with landing seed `151023`. It sets the ship down beside a real herd and follows it, its food and the recovery of a grazed root across a three-minute clock advance. Plant lifecycle checks sample all four worlds. The hunt trials place known animals on local terrain for repeatable pursuits. An obstruction tests loss of sight, then a clear run follows the same quarry through capture and the hunter through feeding and rest. The tests check both mesh detail levels and shader compilation. They do not judge visual quality.
+The simulation starts on Vesper with landing seed `151023`. A wild herd can be outside the active range at startup. The runner logs the local count and herd distances. Checks that need a live herd visit one or place their own animals. Plant lifecycle checks sample all four worlds. The hunt trials place known animals on local terrain for repeatable pursuits. An obstruction tests loss of sight, then a clear run follows the same quarry through capture and the hunter through feeding and rest. The tests check both mesh detail levels and shader compilation. They do not judge visual quality.
 
 ## Who lives where
 

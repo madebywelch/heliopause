@@ -266,7 +266,7 @@ namespace Heliopause
 
             public override void Dispose()
             {
-                wellMotion.Remote?.Dispose();
+                wellMotion.Dispose();
                 base.Dispose();
             }
 
@@ -276,7 +276,7 @@ namespace Heliopause
             {
                 Inner(peer,frame);
                 if(model.Type==ShipType.Turnstone)
-                    wellMotion.Show(rig,null,owner.game.Crew.Get<CrewWells>()?.See(peer)??default,dt);
+                    wellMotion.Show(rig,null,owner.game.Crew.Get<CrewWells>()?.See(peer)??default,dt,frame);
                 if(model.Type.Turning)
                     ShipJoints.Follow(rig.Works,shafts,frame.Engine && !frame.Landed ? Mathf.Clamp(frame.Translation.z,-1,1) : 0,frame.Orbit,dt);
                 var eyes=owner.game.eyes;

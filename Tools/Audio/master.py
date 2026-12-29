@@ -6,6 +6,8 @@ Vorbis encoder:
 Loops are joined with an equal power crossfade. One-shots are cut to the first
 event, faded and levelled. The best of the takes is chosen by measurement:
 an even level and a quiet seam for a loop, one clean attack for a one-shot.
+A recipe can name its take, counted from 0, where the level alone picks wrong:
+a drifting tone can be as even as a steady one.
 Each clip takes the loudness of its synthesised stand-in, if Build/Audio/Standins
 has one, so replacing a sound does not upset the mix.
 Clips over five seconds are stored as Vorbis, shorter ones as 16-bit PCM.
@@ -139,6 +141,8 @@ def main(manifests):
                     source = request_path(clip, number + take * variants)
                     if not source.is_file():
                         break
+                    if take != clip.get("take", take):
+                        continue
                     x = decode(source)
                     if music:
                         scored.append((0, x))

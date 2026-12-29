@@ -85,6 +85,20 @@ def rooms():
 
 def outside():
     P = W.POD
+    for s in (1, -1):
+        aft, fore = W.BEAM
+        limit, run = W.JET_CLEAR
+        cuts = (aft, aft + run, -W.STAIR_CLEAR, W.STAIR_CLEAR, fore - run, fore)
+        for a, b in zip(cuts, cuts[1:]):
+            bridge = s > 0 and a < 0 < b
+            low, high, depth = W.BRIDGE if bridge else W.CHANNEL
+            x = W.hull.half(0, high) + depth
+            if a == aft or b == fore:
+                x, low, high = limit, W.belly(limit - .22, (a + b) / 2) - depth, max(W.belly(limit, y) for y in (a, b))
+            elif b <= -W.STAIR_CLEAR or a >= W.STAIR_CLEAR:
+                low = W.belly(limit - .18, a if b < 0 else b) - depth
+            box("Side beam", s * 1.26, s * x, a, b, low, high)
+            box("Side beam", s * 1.26, s * x, a, b, low, high, "sweep", into=SWEEP)
     for k, e in enumerate(("fore", "aft")):
         for s, t in ((1, "starboard"), (-1, "port")): x, y = s * P["x"], W.ARCH["y"][k]; capsule(f"Engine {e} {t}", (x, y - .54, W.ARCH["z"]), (x, y + .54, W.ARCH["z"]), P["r"], body=f"Engine {e} {t}")
         for s in (1, -1):

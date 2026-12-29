@@ -16,6 +16,8 @@ namespace Heliopause
     }
     internal enum HomeMount : byte { Floor, Wall, Ceiling, Ground }
 
+    internal enum PanelCondition : byte { Intact, Torn, Patched }
+
     // One face of the lattice. The key is the address, so two parts in one
     // place, a gap or a wall with two names cannot be written down.
     internal struct HomePart
@@ -28,7 +30,14 @@ namespace Heliopause
         internal ushort Key;
         internal HomeKind Kind;
         internal byte State;
-        internal HomePart(ushort key,HomeKind kind,byte state=0) { Key=key; Kind=kind; State=state; }
+        internal PanelCondition Condition;
+        internal HomePart(ushort key,HomeKind kind,byte state=0)
+        {
+            Key=key; Kind=kind; State=state; Condition=PanelCondition.Intact;
+        }
+        internal readonly bool CanTear => HomeShape.Tight(this) && !HomeShape.Doorway(Kind);
+        internal readonly bool ValidCondition => Condition==PanelCondition.Intact ||
+            Condition is PanelCondition.Torn or PanelCondition.Patched && CanTear;
         internal readonly bool Is(byte flag) => (State&flag)!=0;
         // The kind comes first, since a shelter's door has its socket number in that bit.
         internal readonly bool Framed => (State&Frame)!=0 && HomeShape.Framable(Kind);

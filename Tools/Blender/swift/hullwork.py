@@ -41,6 +41,34 @@ def strake(b, hull, a, y0, y1, profile, run=.10):
     b.loft(out, "hull")
 
 
+def side_beams(hull, belly, aft, fore, stair, channel, neck, clearance):
+    """Flanged titanium channels. Fill the web at each arch and lift the starboard lower flange over the folding treads."""
+    beam = Bit("Yoke", .003, 1)
+    limit, run = clearance
+    for side in (1, -1):
+        loops = []
+        for y in (aft, aft + .19, aft + .34, aft + run, -1.38, -stair - .23, -stair, 0, stair, stair + .23, fore - run, fore - .34, fore - .19, fore):
+            distance = min(y - aft, fore - y)
+            node = distance < .20
+            bridge = side > 0 and abs(y) <= stair
+            low, high, depth = neck if bridge else channel
+            web = depth if node else depth * .55
+            back = -.095 if node else -.018
+            profile = [(0, back), (0, depth), (.17, depth), (.24, web), (.76, web), (.83, depth), (1, depth), (1, back)]
+            loop = []
+            for t, out in profile:
+                # Roll the channel under the belly before it reaches a pod.
+                if distance <= run + .001:
+                    x = limit - (1 - t) * (.22 if node else .18)
+                    z = belly(x, y) - out
+                else:
+                    z = low + t * (high - low)
+                    x = hull.half(y, z) + out
+                loop.append(V((side * x, y, z)))
+            loops.append(loop)
+        beam.loft(loops, "bare")
+
+
 def silhouette(hull, arches, hoop, ends):
     """The deep pressings that one still reads from thirty metres: a drip rail along the edge of the roof, a sill rail above the belly, a keel,
     a stiffening ring before the stern and a flare over every wheel arch. arches are (loop, middle y), ends the reach of the drip rails."""

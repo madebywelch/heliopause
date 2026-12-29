@@ -10,8 +10,8 @@ namespace Heliopause
             foreach(var (spec,far,yaw) in new[]{(VehicleSpec.Trike,new Vector3(1.2f,TrikeModel.Deck,-11.2f),180f),(VehicleSpec.Drover,new(1.3f,TrikeModel.Deck,-16.25f),0)})
             {
                 var (berth,home)=(spec.Hold.Start.position,spec.Hold.Start.rotation);
-                Verify(Vehicle.InRange(spec,berth,home) && Vehicle.InBay(spec,far,Quaternion.Euler(0,yaw,0)) && !Vehicle.InRange(spec,far,Quaternion.Euler(0,yaw,0)) && !Vehicle.InRange(spec,berth+Vector3.up,home),
-                    $"the {spec.Name}'s service reel reaches it in its berth, only on the deck and within hose length");
+                Verify(Vehicle.InRange(spec,berth,home) && Vehicle.InBay(spec,far,Quaternion.Euler(0,yaw,0)) && Vehicle.InRange(spec,far,Quaternion.Euler(0,yaw,0)) && !Vehicle.InRange(spec,berth+Vector3.up,home),
+                    $"the {spec.Name} can charge in its berth and across the deck, never above it");
             }
             var top=VehicleSpec.Drover.Shape.Masts[0].y;
             TrikeService.Route(VehicleSpec.Drover.Hold.Outlet,VehicleSpec.Drover.Hold.Start.position+VehicleSpec.Drover.Hold.Start.rotation*VehicleSpec.Drover.Hold.Socket,path);
@@ -31,7 +31,7 @@ namespace Heliopause
             Verify(near>.03f,$"the trike's passes {1000*near:F0} mm clear of the fuel cell dock");
 
             bool safe=true;
-            int served=0,limited=0;
+            int served=0;
             for(int i=0;i<24;i++)
             {
                 float half=i*Mathf.PI/24;
@@ -43,12 +43,12 @@ namespace Heliopause
                     var p=new Vector3(x*.44f,TrikeModel.Deck,-13.6f+z*.5f);
                     if(!CargoTrike.InBay(p,facing)) continue;
                     var socket=p+facing*bike.Hold.Socket;
-                    float length=TrikeService.Route(bike.Hold.Outlet,socket,path);
+                    var outlet=VehicleHold.Freighter.Outlet(bike,socket);
+                    float length=TrikeService.Route(outlet,socket,path);
                     bool inRange=Vehicle.InRange(bike,p,facing);
-                    safe&=inRange==(length<=TrikeService.Reach);
-                    if(!inRange) { limited++; continue; }
+                    safe&=inRange && length<=TrikeService.Reach;
                     served++;
-                    safe&=path[0]==bike.Hold.Outlet && path[^1]==socket &&
+                    safe&=path[0]==outlet && path[^1]==socket &&
                         path[1].x==path[0].x && path[^2].z==socket.z &&
                         length>=Vector3.Distance(path[0],socket);
                     foreach(var point in path)
@@ -63,7 +63,7 @@ namespace Heliopause
                     }
                 }
             }
-            Verify(safe && served>500 && limited>0,"service hose clears saddle, steering and swivel across parking headings");
+            Verify(safe && served>500,"service hose clears saddle, steering and swivel across parking headings");
         }
     }
 }

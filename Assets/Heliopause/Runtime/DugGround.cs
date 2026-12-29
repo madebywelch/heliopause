@@ -178,7 +178,7 @@ namespace Heliopause
             clock.Restart();
             Grains(east+observer.x,north+observer.z);
             GroundLedger.Tend();
-            var current=GroundLedger.Current;
+            var current=OceanWorld.World==LifeLake.Home?GroundLedger.RimeWorld:GroundLedger.Current;
             if(world!=current || planet!=OceanWorld.World)
             {
                 Clear();
@@ -241,6 +241,7 @@ namespace Heliopause
         {
             GroundLedger.Release();
             GroundLedger.Settle(world);
+            if(moved && planet==LifeLake.Home) GroundLedger.Rime(world,x,z);
             // A stale column always comes with dirty chunks. One that is still left
             // lies out of range and waits until the pilot has moved.
             if(!moved && world.dirty.Count==0 && world.news.Count==0) return;

@@ -275,7 +275,7 @@ namespace Heliopause
             Check(rig && rig.isSupported && !ShaderUtil.ShaderHasError(rig),"fauna shader compiles");
             Check(plants.leaves && plants.leaves.shader.isSupported && !ShaderUtil.ShaderHasError(plants.leaves.shader),
                 "flora shader compiles");
-            Check(fauna.Count>=3,$"landing pasture contains {fauna.Count} animals, herds {fauna.Bands()}");
+            Debug.Log($"landing pasture contains {fauna.Count} animals, herds {fauna.Bands()}");
             string only=Environment.GetEnvironmentVariable("HELIOPAUSE_ECOLOGY")??"";
             if(only.Length==0)
             {

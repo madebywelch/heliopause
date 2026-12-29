@@ -13,7 +13,7 @@ namespace Heliopause
         const int Sights=3;                           // Lines tested in one tick, in rotation
 
         // How a person or a machine carries itself. A still one is soon forgotten.
-        struct Bearer { public float reach,still,stir; public bool low; public double east,north; }
+        struct Bearer { public float reach,still,stir; public bool low; public double east,north; public Vector2 drift,course; }
 
         // How far a call of alarm carries, to animals and to the player's ears, and
         // how fast the heads come up along the way. Sound alone would be seven
@@ -34,10 +34,10 @@ namespace Heliopause
         bool Night => SunHeight<-6;
         Vector2 Air; // The wind at the ground, for every nose in this tick
 
-        void Notice(in FaunaCue cue,float reach=1,float still=0,float stir=1,bool low=false)
+        void Notice(in FaunaCue cue,float reach=1,float still=0,float stir=1,bool low=false,Vector2 course=default)
         {
             if(cueCount==cues.Length) return;
-            bearers[cueCount]=new Bearer{reach=reach,still=still,stir=stir,low=low};
+            bearers[cueCount]=new Bearer{reach=reach,still=still,stir=stir,low=low,course=course};
             cues[cueCount++]=cue;
         }
 
@@ -49,15 +49,19 @@ namespace Heliopause
             ref var b=ref known[slot];
             double e=east+feet.x,n=north+feet.z;
             float moved=Sqrt(DistanceSq(e-b.east,n-b.north)),speed=moved/Max(dt,.001f);
+            // The way he goes, smoothed like his pace. It stays known when he stops, for
+            // to stand still is not to come nearer. Nought while nobody has seen him walk.
+            b.drift=Vector2.Lerp(new Vector2((float)(e-b.east),(float)(n-b.north))/Max(dt,.001f),b.drift,Exp(-3*dt));
             (b.east,b.north)=(e,n);
-            if(speed>30) speed=0; // Stepped out of a hatch, or carried by the ship
+            if(speed>30) { speed=0; b.drift=b.course=Vector2.zero; } // Stepped out of a hatch, or carried by the ship
+            if(b.drift.sqrMagnitude>.05f*.05f) b.course=b.drift.normalized;
             b.reach=Lerp(speed,b.reach,Exp(-3*dt)); // Pace, smoothed over a stride
             b.still=b.reach<.2f?Min(120,b.still+dt):0;
             // Boots set down with care from a crouch are heard only close by.
             float loud=kind==FaunaCueKind.Trike?30+9*b.reach:crouched?1.2f+1.1f*b.reach:3+9*b.reach;
             float reach=crouched?.33f*Lerp(.4f,1,b.reach/1.3f):b.reach<1?.6f:1;
             reach*=Lerp(1,.36f,b.still/60);
-            Notice(new FaunaCue{Kind=kind,East=e,North=n,Height=height+feet.y+(crouched?1:1.5f),Loud=loud,Id=id},reach,b.still,Clamp01(b.reach/2.4f),crouched);
+            Notice(new FaunaCue{Kind=kind,East=e,North=n,Height=height+feet.y+(crouched?1:1.5f),Loud=loud,Id=id},reach,b.still,Clamp01(b.reach/2.4f),crouched,b.course);
         }
 
         // Everything there is to notice. A guest needs the list too, for the towns
@@ -205,6 +209,7 @@ namespace Heliopause
                 // A shape low in the grass is stared at, but none runs from it on a glance
                 // from the corner of the eye or over a mouthful.
                 if(bearers[c].low && !a.member.Running) near*=eye;
+                if(!a.member.Running) near*=Pursuit(in p,c,to);
                 if(held>0) level=d>far*1.15f?0:d>far?.2f:d>near?Lerp(.38f,.98f,(far-d)/Max(.1f,far-near)):1;
             }
             // Out of sight he still has a footfall and a scent. They raise the head,
@@ -227,6 +232,18 @@ namespace Heliopause
         // What is left of the distances in its temper for this one, as it carries itself now.
         float Share(in FaunaContact p,int c,float downwind) =>
             bearers[c].reach*Fear(p.Trust)*(Night?.75f:1)*(downwind<-.5f?.6f:1);
+
+        // A Lowmane lets a walker who goes past come nearer than one who comes straight
+        // at it. Cooper and Whiting (Ethology 2007) compared such paths on lizards. The
+        // half is ours. One whose way is not known yet counts as coming.
+        const float Sidelong=.5f;
+        float Pursuit(in FaunaContact p,int c,Vector2 to)
+        {
+            var course=bearers[c].course;
+            if(p.Species!=FaunaKinds.Lowmane || cues[c].Kind!=FaunaCueKind.Person || course==Vector2.zero) return 1;
+            float closing=Clamp01(-Vector2.Dot(course,to)/Max(.01f,to.magnitude));
+            return Lerp(Sidelong,1,closing*closing);
+        }
 
         // Trust runs from -1, shot at, to 1, long used to people.
         internal static float Fear(float trust) => trust>=0?1-.5f*Min(1,trust):1-Max(-1,trust);

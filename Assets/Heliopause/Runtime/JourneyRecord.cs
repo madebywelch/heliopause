@@ -695,6 +695,8 @@ namespace Heliopause
             public string Name;
             // Four bytes for a panel, twelve for a fitting, ten for a room.
             public string Panels, Fittings, Air;
+            // One byte per panel in Panels order. Absent when every face is intact.
+            public string Conditions;
             // Clocks of the planets and the weather, and the charge of every store.
             public double Epoch, Weather;
             // Last unattended builder settlement in UTC. Zero before this was recorded.
@@ -760,7 +762,7 @@ namespace Heliopause
                 foreach(var pair in site.Lockers) lockers.Add(new LockerRecord { Id=pair.Key, Slots=(ItemStack[])pair.Value.Slots.Clone(),
                     Fire=site.Furnaces.TryGetValue(pair.Key,out var fire)?fire.Capture():default });
                 sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.RadiusOf(site.Anchor.World), Name=site.Name,
-                    Panels=Convert.ToBase64String(HomeCode.Panels(site)), Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
+                    Panels=Convert.ToBase64String(HomeCode.Panels(site,out var conditions)), Conditions=conditions, Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
                     Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)),
                     BuilderTime=field?.BuilderTime(site)??0, Chargers=ChargerRecord.Capture(site),
@@ -833,7 +835,8 @@ namespace Heliopause
             if(saved.Id is <1 or >255 || saved.Stock is <0 or >1000000 || !anchor.Valid) return false;
             try
             {
-                if(!HomeCode.Panels(site,Convert.FromBase64String(saved.Panels??"")) || !HomeCode.Fittings(site,Convert.FromBase64String(saved.Fittings??""))) return false;
+                if(!HomeCode.Panels(site,Convert.FromBase64String(saved.Panels??""),Convert.FromBase64String(saved.Conditions??"")) ||
+                    !HomeCode.Fittings(site,Convert.FromBase64String(saved.Fittings??""))) return false;
                 Convert.FromBase64String(saved.Air??"");
                 Convert.FromBase64String(saved.Power??"");
                 if(!RobotCode.Read(site,Convert.FromBase64String(saved.Works??""))) return false;
@@ -859,8 +862,11 @@ namespace Heliopause
     {
         internal const int PanelBytes=4, FittingBytes=12, RoomBytes=10;
 
-        internal static byte[] Panels(HomeSite site)
+        internal static byte[] Panels(HomeSite site) => Panels(site,out _);
+
+        internal static byte[] Panels(HomeSite site,out string conditions)
         {
+            byte[] states=null;
             var bytes=new byte[site.Parts.Count*PanelBytes];
             int i=0;
             foreach(var p in site.Parts.Values)
@@ -868,18 +874,26 @@ namespace Heliopause
                 BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i),p.Key);
                 bytes[i+2]=(byte)p.Kind;
                 bytes[i+3]=(byte)p.State;
+                if(p.Condition!=PanelCondition.Intact)
+                {
+                    states??=new byte[site.Parts.Count];
+                    states[i/PanelBytes]=(byte)p.Condition;
+                }
                 i+=PanelBytes;
             }
+            conditions=states==null?null:Convert.ToBase64String(states);
             return bytes;
         }
 
-        internal static bool Panels(HomeSite site,ReadOnlySpan<byte> bytes)
+        internal static bool Panels(HomeSite site,ReadOnlySpan<byte> bytes,ReadOnlySpan<byte> conditions=default)
         {
+            if(!conditions.IsEmpty && conditions.Length*PanelBytes!=bytes.Length) return false;
             if(bytes.Length%PanelBytes!=0 || bytes.Length>HomeShape.Parts*PanelBytes) return false;
             for(int i=0;i<bytes.Length;i+=PanelBytes)
             {
                 var part=new HomePart(BinaryPrimitives.ReadUInt16LittleEndian(bytes[i..]),(HomeKind)bytes[i+2],bytes[i+3]);
-                if(!HomeShape.Fits(part.Kind,part.Key) || !site.Parts.TryAdd(part.Key,part)) return false;
+                if(!conditions.IsEmpty) part.Condition=(PanelCondition)conditions[i/PanelBytes];
+                if(!part.ValidCondition || !HomeShape.Fits(part.Kind,part.Key) || !site.Parts.TryAdd(part.Key,part)) return false;
             }
             return true;
         }

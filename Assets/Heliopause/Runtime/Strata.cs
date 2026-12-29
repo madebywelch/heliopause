@@ -351,6 +351,35 @@ namespace Heliopause
             results.Sort((a,b)=>((a.x-x)*(a.x-x)+(a.z-z)*(a.z-z)).CompareTo((b.x-x)*(b.x-x)+(b.z-z)*(b.z-z)));
         }
 
+        internal static float2 Layers(int world,double east,double north)
+        {
+            // Mining samples the triangle underfoot, including the depth of
+            // soil over the rock. The continuous height alone can miss a vein.
+            float2 Node(double x,double z)
+            {
+                float H(int i,int j) => IntactHeight(world,x+i*Spacing,z+j*Spacing,0);
+                float h=H(0,0);
+                var normal=new UnityEngine.Vector3(H(-1,0)-H(1,0),2*Spacing,H(0,-1)-H(0,1)).normalized;
+                return new float2(h,Strata.Soil(world,x,z,h,normal));
+            }
+            double x=Math.Floor(east/Spacing)*Spacing, z=Math.Floor(north/Spacing)*Spacing;
+            float u=(float)((east-x)/Spacing), v=(float)((north-z)/Spacing);
+            var b=Node(x+Spacing,z);
+            var c=Node(x,z+Spacing);
+            float2 ground;
+            if(u+v<=1)
+            {
+                var a=Node(x,z);
+                ground=a+u*(b-a)+v*(c-a);
+            }
+            else
+            {
+                var d=Node(x+Spacing,z+Spacing);
+                ground=d+(u-1)*(d-c)+(v-1)*(d-b);
+            }
+            return ground;
+        }
+
         // Depth of the loose layer at one lattice corner. Hollows collect it
         // and steep or scoured ground has lost it. A dune is sand all the way.
         internal static float Soil(int world,double east,double north,float height,Vector3 normal)

@@ -23,6 +23,17 @@ namespace Heliopause
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
+            if(Role=="movement")
+            {
+                try
+                {
+                    Movement.Run(Environment.GetEnvironmentVariable("CREW_MOVEMENT"));
+                    Debug.Log("CREW DONE movement");
+                    Application.Quit(0);
+                }
+                catch(Exception e) { Debug.Log("CREW FAIL movement "+e); Application.Quit(1); }
+                return;
+            }
             if(Role=="soak")
             {
                 int code=1;

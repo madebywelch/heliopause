@@ -444,7 +444,7 @@ namespace Heliopause
             Id=3, Name="Dray", Role="Hauler", Model="Dray", Fitout="DrayInside", Plan="DrayPlan",
             Size=new(13.08f,7.48f,33.86f), DryKg=34000, LoadKg=24000, Drag=1.6f, CargoArm=.95f, CargoInertia=.6f,
             Balance=1.979f, Heart=2.762f, Inertia=new(84.4f,90.8f,10.6f),
-            Drive=1.45f, Tone=.68f, Agility=.62f, LiftKN=784, Waterplane=new(5.4f,24),
+            Drive=1.45f, Agility=.62f, LiftKN=784, Waterplane=new(5.4f,24),
             Deck=Layout.Hauler, Entry=new(-1,2.51f,6.5f,.92f,2.0f,3.0f),
             Side=new(new(-2.6f,1.27f,7.295f),new(-3.9f,1.08f,6.5f),new(-1.6f,.05f,6.5f),new(-2.9f,.05f,6.5f),Vector3.left),
             Aft=new(new(1.97f,1.2f,-8.57f),new(0,1.25f,-9.2f),new(0,.05f,-7.1f),new(0,0,-8.6f),Vector3.back),

@@ -101,13 +101,13 @@ Press **F4** on a planet to open the test menu at the top right. In solo play yo
 
 Open **Heliopause Viewer.app** separately. Check the build number in the upper right before comparing. The viewer renders the meshes locally and keeps its own weather clock. **Copy view details** copies the selection, weather and camera settings for a feedback message. It sends nothing.
 
-- Choose **Flora** and a world, species, variety and population. The up and down arrows change species, left and right change varieties, and **W** switches worlds. Use **Age** to follow a plant from sprout to senescence. **Form** compares the base plant with pale, broad and dwarf mutations. For fungi, choose a single cap, pair or triple.
+- Choose **Flora** and a world, species, variety and population. The up and down arrows change species, left and right change varieties, and **W** switches worlds. Use **Age** to follow a plant from sprout to senescence. **Form** compares the base plant with pale, broad and dwarf mutations. For fungi, choose a single cap, pair or triple. On Vesper, **Backsilver** stands in the game's own waves, with the sea behind the turntable.
 - Choose **Ship** to compare Kestrel and Sounder. Use **Entry** and scrub **Side stairs** to inspect the panels. On Sounder, switch to **Stern** and drag **Stern ramp** to inspect the hold. Flight, displays, damage, ocean physics and the planetary sky run in the game.
 - Choose **Fauna** and press **W** to switch between worlds. Compare the local grazer and Riftstalker at four ages. Click a motion or cycle with left and right. Compare forward walking with backing up, sidesteps with turns, and lying down with rising. Click **Forage** on a grazer to inspect its preferred plant. **Tab** cycles through Flora, Ship and Fauna.
 - Drag to orbit, scroll to zoom, and Shift-drag to move the subject vertically. **R** resets the camera. **H** hides the interface and **Esc** restores it.
 - Wind speed, direction and rain carry between selections. The bearing points downwind in the scene. **Space** pauses the simulation while the camera remains free. Changing a weather slider resumes animation.
 
-Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 108 botanical selections, both ships, the four grazers in 12 poses, the predator and selected life stages, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Keep the Unity log outside that directory.
+Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 108 botanical selections, both ships, the four grazers in 12 poses, the predator and selected life stages, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Names of pictures after the directory, such as `backsilver-old`, take only those. Keep the Unity log outside that directory.
 
 ## Animals
 

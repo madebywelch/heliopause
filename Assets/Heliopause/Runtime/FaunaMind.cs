@@ -504,6 +504,20 @@ namespace Heliopause
             else Begin(ref a,best);
         }
 
+        // At the windward stand, or where it fed when the heat came. Each
+        // follows on its own beat, as the script has it.
+        bool Cooling(in FaunaContact p,in Will mind,Band band) => p.Species==FaunaKinds.Lowmane && !band.march &&
+            (band.plan.Station==LifeStation.Lookout || band.plan.Act==FaunaAct.Stand &&
+                !(mind.slotted && mind.slotAct is FaunaAct.Graze or FaunaAct.Watch));
+
+        // The nearer flank turned to the wind, where it carries off most heat.
+        Vector2 Broadside(Vector2 facing)
+        {
+            var wind=game.weather.LocalAir.SurfaceWind;
+            var side=new Vector2(wind.z,-wind.x).normalized;
+            return side==Vector2.zero?facing:Vector2.Dot(facing,side)>0?side:-side;
+        }
+
         // What an act is worth to this animal now. Nought means it cannot be done.
         float Want(FaunaAct act,int index,ref Animal a,Band band)
         {
@@ -517,7 +531,7 @@ namespace Heliopause
             bool waiting=band.pool is Pool.Halt or Pool.First;
             if(p.Species==FaunaKinds.Lowmane && !band.march)
             {
-                if(station==LifeStation.Lookout) return act==FaunaAct.Stand?1.6f:act==FaunaAct.Watch?.9f:0;
+                if(Cooling(in p,in mind,band)) return act==FaunaAct.Stand?1.6f:act==FaunaAct.Watch?.9f:0;
                 if(station==LifeStation.Bed && act==FaunaAct.Lie && !near.sentinel && Bedded(in a)) return 1.35f;
                 if(station==LifeStation.Feed && act==FaunaAct.Graze && m.hungry) return 1.08f+habit;
             }
@@ -681,13 +695,12 @@ namespace Heliopause
                     if(mind.age>2.6f) mind.done=true;
                     break;
                 case FaunaAct.Stand:
-                    if(p.Species==FaunaKinds.Lowmane && Station(band)==LifeStation.Lookout)
+                    if(Cooling(in p,in mind,band))
                     {
-                        var wind=game.weather.LocalAir.SurfaceWind;
-                        var side=new Vector2(wind.z,-wind.x).normalized;
-                        p.Focus=Vector2.zero;
-                        if(mind.slotted && !Arrive(ref a,mind.slotEast,mind.slotNorth,walk,1.1f)) a.shown=FaunaAct.Walk;
-                        else m.Facing=Vector2.Dot(p.Direction,side)>0?side:-side;
+                        // On the pasture it stops where it stands, within the leash of a grazer.
+                        float leash=Station(band)==LifeStation.Lookout?1.1f:9.5f;
+                        if(mind.slotted && !Arrive(ref a,mind.slotEast,mind.slotNorth,walk,leash)) a.shown=FaunaAct.Walk;
+                        else m.Facing=Broadside(p.Direction);
                         break;
                     }
                     var body=To(in p,band.lostEast,band.lostNorth);

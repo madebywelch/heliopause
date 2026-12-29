@@ -75,6 +75,7 @@ namespace Heliopause
         [ReadOnly] public NativeArray<float> scars;
         public int3 origin, size;                   // Of the blocks
         public int x, z, side, scarX, scarZ, scarSide;
+        internal RimePit pit;
         public bool rest;                           // Ask for the shape after every bank has come to rest
         public bool bare;                           // Leave out what a hand is still working on
 
@@ -405,6 +406,7 @@ namespace Heliopause
         // Whether any stroke can matter within reach of a place.
         internal bool Bare(double east,float y,double north,float reach)
         {
+            if(pit.active && y+reach>=pit.water && pit.Cut(east,pit.water,north,pit.water+LifeLake.Hall)<=reach) return false;
             if(blocks.Length==0) return true;
             var low=int3((int)Math.Floor((east-reach)/Block),(int)floor((y-reach)/Block),(int)Math.Floor((north-reach)/Block))-origin;
             var high=int3((int)Math.Floor((east+reach)/Block),(int)floor((y+reach)/Block),(int)Math.Floor((north+reach)/Block))-origin;
@@ -418,6 +420,11 @@ namespace Heliopause
         public Sample Evaluate(double east,float y,double north,in Column c)
         {
             var s=new Sample { distance=(y-c.height)*c.steep, touch=1e3f };
+            if(pit.active)
+            {
+                s.touch=pit.Cut(east,y,north,c.height);
+                s.distance=max(s.distance,-s.touch);
+            }
             if(!Find(east,y,north,out int at,out int end,out bool open)) return s;
             if(open) { s.distance=Clear; s.touch=0; }
             var grain=new Grain();
@@ -476,14 +483,17 @@ namespace Heliopause
         {
             var c=At(east,north);
             var b=int3((int)Math.Floor(east/Block),size.y-1,(int)Math.Floor(north/Block))-int3(origin.x,0,origin.z);
-            if(blocks.Length==0) return c.height;
+            bool mouth=pit.active && pit.Cut(east,c.height,north,c.height)<0;
+            float intact=mouth?pit.water:c.height;
+            if(blocks.Length==0) return intact;
             while(b.y>=0 && !Changed(b)) b.y--;
-            if(b.y<0) return c.height;
+            if(b.y<0) return intact;
             float y=max(c.height,(origin.y+b.y+1)*Block)+.2f, low=origin.y*Block;
+            if(mouth) low=min(low,pit.water-.1f);
             for(int i=0;i<2000 && y>low;i++)
             {
                 b.y=(int)floor(y/Block)-origin.y;
-                if(!Changed(b))
+                if(!mouth && !Changed(b))
                 {
                     // Plain air or plain rock. Cross it in one step.
                     float bed=(b.y+origin.y)*Block;

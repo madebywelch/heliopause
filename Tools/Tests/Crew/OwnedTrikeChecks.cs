@@ -9,7 +9,7 @@ namespace Heliopause
 
         void CheckOwnedTrike()
         {
-            var port=new Vector3(-1.12f,.02f,-14.52f);
+            var port=new Vector3(-1.6f,TrikeModel.Deck,-14.52f);
             var angle=Quaternion.Euler(0,168,0);
             Verify(CargoTrike.InBay(port,angle) && !CargoTrike.InBay(port,Quaternion.Euler(0,90,0)) &&
                 !CargoTrike.InBay(new Vector3(0,.02f,-16.6f),angle),

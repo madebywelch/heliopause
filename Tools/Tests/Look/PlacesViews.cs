@@ -326,6 +326,90 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // The heat comes in the middle of a round: before it, after it, and for
+        // somebody who only arrives at that same second.
+        [LookView("lowmane-heat")]
+        static IEnumerator LowmaneHeat(Vector3 spot,Vector3 light)
+        {
+            OceanWorld.World=2;
+            LifeAtlas.Forget();
+            Watch w=null;
+            float best=.12f;
+            // The rim is cold and its sun is low. Take the brightest such hour.
+            foreach(uint family in new[]{3668717792u,RunChecks.RimFamily})
+            {
+                LifeAtlas.Survey(LifeAtlas.DemeOf(family));
+                var h=LifeAtlas.Home(family);
+                bool fed=false;
+                for(double t=0;t<8*SolarSystem.DayOf(2);t+=30)
+                {
+                    LifeScript.Where(h,t,out var p);
+                    bool warmed=fed && !p.Moving && p.Station==LifeStation.Feed && p.Act==FaunaAct.Stand && p.ActAge>120 && p.ActLeft>200;
+                    fed=p.Act==FaunaAct.Graze;
+                    if(!warmed) continue;
+                    double n0=LifeLand.Nearest(p.North,0);
+                    var sun=SolarSystem.Surface(2,p.East/OceanWorld.Radius,n0/OceanWorld.Radius,20,t);
+                    Debug.Log($"LOOK heat for {family} at {t:F0}, sun {sun.Direction.y:F2}, seen {sun.Visibility:F2}");
+                    if(sun.Direction.y<=best || sun.Visibility<.95f) continue;
+                    float there=OceanWorld.IntactHeight(p.East,n0),score=float.NegativeInfinity;
+                    Watch at=null;
+                    for(int i=0;i<32;i++)
+                    {
+                        var way=new Vector2(Mathf.Sin(i*Mathf.PI/16),Mathf.Cos(i*Mathf.PI/16));
+                        double e=p.East+way.x*19,n=n0+way.y*19;
+                        float here=OceanWorld.IntactHeight(e,n),room=1;
+                        if(here<1.5f) continue;
+                        for(int k=1;k<20;k++)
+                            room=Mathf.Min(room,Mathf.Lerp(here+1.7f,there+.8f,k/20f)-OceanWorld.IntactHeight(e+(p.East-e)*k/20,n+(n0-n)*k/20));
+                        float behind=Vector2.Dot(way,new Vector2(sun.Direction.x,sun.Direction.z).normalized);
+                        float value=2*Mathf.Min(room,.4f)-Mathf.Abs(behind-.6f);
+                        if(value<=score) continue;
+                        score=value;
+                        at=new Watch{home=h,time=t,east=e,north=n,toEast=p.East,toNorth=n0,ground=here,aim=there};
+                    }
+                    if(at!=null) (w,best)=(at,sun.Direction.y);
+                }
+            }
+            if(w==null) throw new InvalidOperationException("No family warms by day while it grazes.");
+            int Cooling(string when)
+            {
+                int stand=0,broad=0;
+                string acts="";
+                var wind=game.weather.LocalAir.SurfaceWind;
+                for(int i=0;i<game.Fauna.Count;i++)
+                {
+                    var a=game.Fauna[i];
+                    if(a.Herd!=w.home.key) continue;
+                    acts+=$" {a.Act}";
+                    if(a.Act!=FaunaAct.Stand) continue;
+                    stand++;
+                    if(Mathf.Abs(Vector2.Dot(a.Direction,new Vector2(wind.x,wind.z).normalized))<.35f) broad++;
+                }
+                LifeScript.Where(w.home,LifeClock.Now,out var p);
+                Debug.Log($"LOOK heat {when} at {LifeClock.Now:F0}: script {p.Act}, {stand} stand, {broad} broadside,{acts}");
+                return broad;
+            }
+            // Found within 30 s after the heat came.
+            double came=w.time,late=came+80;
+            w.time=came-60;
+            yield return Attend(w,30);
+            yield return Still("lowmane-heat-before",w,50);
+            int before=Cooling("before");
+            yield return Elapse(w,(float)(late-LifeClock.Now));
+            yield return Still("lowmane-heat-after",w,50);
+            int after=Cooling("after");
+            // Go away until the family has left the stage, then land at the same second.
+            var away=new Watch{home=w.home,time=late-6,east=w.east+6000,north=w.north,toEast=w.toEast+6000,toNorth=w.toNorth,ground=w.ground,aim=w.aim};
+            yield return Attend(away,2);
+            for(int i=0;i<game.Fauna.Count;i++) if(game.Fauna[i].Herd==w.home.key) throw new InvalidOperationException("The family never left the stage.");
+            w.time=late-4;
+            yield return Attend(w,4);
+            yield return Still("lowmane-heat-late",w,50);
+            int arrived=Cooling("late arrival");
+            if(before!=0 || after<5 || arrived<5) throw new InvalidOperationException($"Cooling {before} before, {after} after, {arrived} on a late arrival.");
+            game.enabled=true;
+        }
+
         [LookView("water")]
         static IEnumerator AtWater(Vector3 spot,Vector3 light)
         {
@@ -350,7 +434,7 @@ namespace Heliopause
         [LookView("frostback-home")]
         static IEnumerator FrostbackHome(Vector3 spot,Vector3 light)
         {
-            var w=Await(3,3,30,p=>p.Act==FaunaAct.Graze && p.Station==LifeStation.Feed && p.ActAge>40 && p.ActLeft>40,(here,there,slope)=>slope<14 && Mathf.Abs(here-there)<6);
+            var w=Await(0,3,30,p=>p.Act==FaunaAct.Graze && p.Station==LifeStation.Feed && p.ActAge>40 && p.ActLeft>40,(here,there,slope)=>slope<14 && Mathf.Abs(here-there)<6);
             yield return Attend(w,4);
             yield return Still("frostback-home",w,50,.8f);
             game.enabled=true;
