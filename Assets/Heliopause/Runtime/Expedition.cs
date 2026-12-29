@@ -723,7 +723,9 @@ namespace Heliopause
                 Target=Crew.CabinControl(click);
             else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam or Use.Closet or Use.Roof) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
-                Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
+                if(focus==Use.None && Hull==ShipType.Turnstone)
+                    Target=avionics.RigPoint(eyes.transform.position,eyes.transform.forward,click);
+                Target??=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
                 if (localSwitch!=null)
                 {

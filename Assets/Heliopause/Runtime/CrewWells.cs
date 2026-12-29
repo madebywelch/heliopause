@@ -128,7 +128,10 @@ namespace Heliopause
                 if(order>WellOrder.Return || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
                 if(!ships.TryGetValue(source,out var rig) || Pilot(source) is not CrewPilot p ||
                     p.Hull!=ShipType.Turnstone || p.Away || p.Aboard!=source) return Verdict.Ignored;
-                bool done=p.Frame.Seated && !p.Frame.Outside && game.Drill.Ask(ref rig.State,Frame(p),order);
+                // Only the host-accepted deck pose can put a walking owner at the controls.
+                bool station=p.Frame.Seated || p.Heard && !p.Frame.Floating && !p.Frame.Lost && p.Frame.Power>0 &&
+                    Drilling.AtConsole(p.Frame.Feet) && crew.Get<CrewSystems>()?.IsOn(source,"Instruments",false)==true;
+                bool done=station && !p.Frame.Outside && game.Drill.Ask(ref rig.State,Frame(p),order);
                 game.Drill.Visitors[rig.Pilot]=rig.State;
                 Tell(source,source);
                 return done ? Verdict.Applied : Verdict.Ignored;

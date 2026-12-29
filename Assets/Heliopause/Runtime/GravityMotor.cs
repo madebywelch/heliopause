@@ -209,9 +209,16 @@ namespace Heliopause
             }
             high+=delta;
             if(!Sweep(high,-Up,height+.025f,out var support)) return false;
-            // A step has a top to stand on just behind its edge. A wall that leans away has none.
-            if(!WalkableFace(support) && !Hull(support.collider) && !(Physics.Raycast(support.point+delta.normalized*.03f+Up*.06f,-Up,
-                out var top,.12f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && WalkableFace(top))) return false;
+            if(!WalkableFace(support) && !Hull(support.collider))
+            {
+                // Until the toe rolls onto a walkable normal the lower tread must
+                // stay in reach. Allow for skin at both contacts. Mount takes taller edges.
+                float toe=Radius*(1-Walkable)-2*Skin;
+                if(Vector3.Dot(support.point-high,Up)>toe) return false;
+                // A wall that leans away has no top just behind its edge.
+                if(!Physics.Raycast(support.point+delta.normalized*.03f+Up*.06f,-Up,
+                    out var top,.12f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || !WalkableFace(top)) return false;
+            }
             feet=high-Up*Mathf.Max(0,support.distance-Skin);
             return true;
         }

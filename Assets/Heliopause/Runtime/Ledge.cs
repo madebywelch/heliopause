@@ -31,10 +31,21 @@ namespace Heliopause
                 float rise=Vector3.Dot(top.point-feet,up);
                 if(rise>most || rise<least || Moves(top.collider)) continue;
                 // The boots go a little behind the edge, where that is still ground.
-                var stand=top.point+up*.012f;
+                var lip=top.point+up*.012f;
+                var stand=lip;
                 if(Physics.Raycast(top.point+way*.24f+up*.35f,-up,out var behind,.6f,Layers,Solid) && Vector3.Dot(behind.normal,up)>.74f) stand=behind.point+up*.012f;
                 float thin=radius-.05f;
-                if(Physics.CheckCapsule(stand+up*(thin+.2f),stand+up*(height-thin),thin,Layers,Solid)) continue;
+                // Hoist hands the landing straight to the motor. Beside a wall
+                // the full capsule must fit or its first sweep can miss that wall.
+                bool home=top.collider.name=="Home shell";
+                float fit=home?radius+GravityMotor.Skin:thin;
+                bool Blocked(Vector3 p) => Physics.CheckCapsule(p+up*(fit+.2f),p+up*(height-fit),fit,Layers,Solid);
+                if(Blocked(stand))
+                {
+                    // A post may still have room on its near edge.
+                    if(!home || stand==lip || Blocked(lip)) continue;
+                    stand=lip;
+                }
                 // Straight up in front of it, and over.
                 if(Physics.SphereCast(feet+up*(height-thin),thin-.04f,up,out _,Mathf.Max(0,Vector3.Dot(stand-feet,up)),Layers,Solid)) continue;
                 var over=feet+up*(Vector3.Dot(stand-feet,up)+height*.6f);

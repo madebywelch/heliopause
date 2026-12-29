@@ -65,6 +65,42 @@ namespace Heliopause
             lifting=Active=true;
         }
 
+        bool awaitingDeck;
+        // Terrain recovery runs before homes load. A raised floor can be above
+        // the shoe probes, so verify the saved stance against the restored panels.
+        internal bool ResumeDeck(in Mooring port,System.Collections.Generic.IReadOnlyList<HomeSite> sites)
+        {
+            if(port.Buried || port.World!=OceanWorld.World || port.Deck<altitudeMetres ||
+                System.Math.Abs(east-port.East)>.001 || System.Math.Abs(north-port.North)>.001) return false;
+            const float edge=HomeShape.Cell*.5f+.001f;
+            foreach(var site in sites)
+            {
+                if(site.Anchor.World!=port.World) continue;
+                int count=0;
+                foreach(var foot in LandingGear.Feet)
+                {
+                    var offset=port.Pose*foot;
+                    var p=site.Local(port.East+offset.x,port.North+offset.z);
+                    foreach(var part in site.Parts.Values)
+                    {
+                        if(part.Framed || !HomeShape.Level(part.Kind)) continue;
+                        var at=HomeShape.Centre(part.Key);
+                        if(Mathf.Abs(p.x-at.x)>edge || Mathf.Abs(p.y-at.z)>edge) continue;
+                        float travel=port.Deck+offset.y-site.Anchor.Level-at.y;
+                        if(travel<LandingGear.LoadedStop || travel>LandingGear.UnloadedTravel) continue;
+                        count++;
+                        break;
+                    }
+                }
+                if(count!=4) continue;
+                awaitingDeck=true;
+                altitudeMetres=port.Deck;
+                groundNormal=HoldNormal=port.Pose*Vector3.up;
+                return true;
+            }
+            return false;
+        }
+
         public void Park(LandingSite site)
         {
             Unearth();
@@ -94,6 +130,7 @@ namespace Heliopause
             ImpactCount=0;
             WaterImpact=Impact=ContactSpeed=0;
             ResetTrim();
+            awaitingDeck=false;
             altitudeMetres=altitude;
             east=latitude*OceanWorld.Radius;
             north=longitude*OceanWorld.Radius;
@@ -893,6 +930,12 @@ namespace Heliopause
             CourseChange=0;
             Impact=Mathf.MoveTowards(Impact,0,dt*2);
             if(dt<=0) return;
+            // Home.Tick publishes the first shell after this flight step.
+            if(awaitingDeck)
+            {
+                awaitingDeck=false;
+                if(!Active) return;
+            }
             WaterImpact=Mathf.MoveTowards(WaterImpact,0,dt*.25f);
             ResetTrim();
             if(folds>0) Fold(game,dt);

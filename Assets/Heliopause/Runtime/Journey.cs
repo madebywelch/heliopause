@@ -288,6 +288,39 @@ namespace Heliopause
             return (float)(away>600 && now>turn ? now%turn : now);
         }
 
+        // Walking feet were saved in ship axes. The landing gear can settle at a
+        // different height or angle, while the floor under those feet stays put.
+        void ResumeFloor(in FlightRecord flight)
+        {
+            var pilot=flight.Pilot;
+            if(flight.Lies!=FlightRecord.Rest.Landed || !pilot.Present || (Station)pilot.Seat!=Station.Walking ||
+                pilot.Tether.Present || pilot.Overboard.Present || !Outside || Home.Ledger.Sites.Count==0) return;
+            var port=flight.Mark;
+            if(port.World!=OceanWorld.World) return;
+            var offset=port.Pose*pilot.Feet;
+            float height=motor.height, skin=motor.skinWidth;
+            foreach(var site in Home.Ledger.Sites)
+            {
+                if(site.Anchor.World!=port.World) continue;
+                var p=site.Local(port.East+offset.x,port.North+offset.z);
+                float y=port.Deck-site.Anchor.Level+offset.y;
+                foreach(var part in site.Parts.Values)
+                {
+                    if(!HomeShape.Level(part.Kind)) continue;
+                    var at=HomeShape.Centre(part.Key);
+                    // Either panel can carry the boots on a seam. A platform
+                    // clear of the pilot's head belongs to the next storey.
+                    const float edge=HomeShape.Cell*.5f+.001f;
+                    if(Mathf.Abs(p.x-at.x)>edge || Mathf.Abs(p.y-at.z)>edge || y>at.y+2*skin || y+height<=at.y) continue;
+                    float sole=skin+height*.5f-motor.center.y;
+                    var feet=new Vector3(p.x,Mathf.Max(y,at.y+sole),p.y);
+                    if(way!=null) way.Floor=(site,feet);
+                    StandAtHome(site,feet);
+                    return;
+                }
+            }
+        }
+
         internal void RestoreJourney(JourneyRecord state,FlightRecord flight=default,bool ashore=false)
         {
             bool here=flight.Present && !ashore;
@@ -331,6 +364,11 @@ namespace Heliopause
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             Goods.Restore(state);
             HomeRecord.Restore(state.Homes,Home.Ledger,FreightPeer,Home);
+            if(state.LostGear==0 && Home.Ledger.Sites.Count>0 && (!here || flight.Lies==FlightRecord.Rest.Landed))
+            {
+                var mark=here?flight.Mark:state.Port;
+                if(Local.ResumeDeck(mark,Home.Ledger.Sites)) StopTurn(mark.Pose);
+            }
             Home.Ledger.Provision(FreightPeer,Home.Ledger.Stock(FreightPeer)+HomeLedger.Unpack(Stores));
             // Homes slept as well. Their clocks stay as far behind as they were.
             float sky=Sky(state.Weather,flight.Away);
@@ -368,6 +406,7 @@ namespace Heliopause
             {
                 Restart(flight);
                 Wake(flight.Pilot);
+                ResumeFloor(flight);
             }
             // Replace the title camera's landscape before the first rendered frame.
             weather.Simulate(this,.0001f);

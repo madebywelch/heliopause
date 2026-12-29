@@ -63,6 +63,7 @@ namespace Heliopause
         readonly bool background=Application.runInBackground;
         // The session has begun behind the screen, and how long ago.
         internal bool Aboard, Left;
+        internal (HomeSite site,Vector3 feet)? Floor;
         internal float Settling, Resting;
         internal int Frames, Steady;
         // What a frame takes here, so that a pause stands out on any machine.
@@ -406,6 +407,13 @@ namespace Heliopause
 
         void CountShaders() => way.Count(WayIn.Step.Shaders,Pipelines.Progress,1,Pipelines.Ready);
 
+        void StandAtHome(HomeSite site,Vector3 feet)
+        {
+            Home.Locate(site,out var at,out var turn);
+            var place=at+turn*feet;
+            if(place!=transform.position) Feet.Stay(place);
+        }
+
         // The flight runs behind the screen, without its pilot, until its image
         // is the one that the player will go on seeing.
         void Settle(float dt,bool cut)
@@ -429,7 +437,7 @@ namespace Heliopause
             eyes.fieldOfView=ViewAngle;
             Hasten();
             // The body finds its stance on the deck or the ground before it is seen.
-            // The floor of a home may come later, so nobody is moved.
+            // Keep the saved position even before a home has its shell.
             if(!held && way.Flight==Departure.Resume && Seat==Station.Walking && GroundLaid)
             {
                 var place=transform.position;
@@ -437,6 +445,7 @@ namespace Heliopause
                 Feet.Stay(place);
             }
             Simulate(null,Time.deltaTime);
+            if(!held && Seat==Station.Walking && way.Floor is { } floor) StandAtHome(floor.site,floor.feet);
             if(held && turning) eyes.transform.rotation*=Quaternion.Euler(0,90*way.Frames,0);
             // The first outside view can stall on Metal. Draw the glass once under cover.
             // From inside it only casts a shadow, so the colour pass stays cold.

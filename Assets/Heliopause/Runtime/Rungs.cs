@@ -191,7 +191,7 @@ namespace Heliopause
             // Which one it is: 0 the door, then the ladders of the plan.
             int which;
             // The key that took him over the edge goes on down with him until it is let go.
-            bool onward, pressed;
+            bool onward, pressed, leaving;
             Vector3 pace;
             float u, t, wait, told=float.NegativeInfinity, heading, turned;
             int count, step;
@@ -233,7 +233,7 @@ namespace Heliopause
                 onward&=control && input.z>.25f;
                 if(phase==Phase.None)
                 {
-                    if(!Begin(input,fast,control)) return false;
+                    if(!Begin(input,fast,jump,control)) return false;
                 }
                 else if((body.position-held).sqrMagnitude>.04f || game.Seat!=Expedition.Station.Walking) { Leave(false); return false; }
                 var next=Way(which);
@@ -288,8 +288,10 @@ namespace Heliopause
                 return true;
             }
 
-            bool Begin(Vector3 input,bool fast,bool control)
+            bool Begin(Vector3 input,bool fast,bool jump,bool control)
             {
+                bool crossing=leaving;
+                leaving=control && fast && input.z>.25f;
                 if(!control || game.ObservedHull.Plan==null || game.InOrbit || game.Fall?.Active==true || game.steps.Overturned || feet.haul>=0 || feet.beaching>0) return false;
                 var go=body.TransformDirection(input);
                 int ladders=ShipPlan.Load(game.ObservedHull.Plan).ladders?.Length ?? 0;
@@ -307,8 +309,16 @@ namespace Heliopause
                     if(above)
                     {
                         // Out over the sill at a walk. Whoever runs or jumps goes his own way.
-                        if(at.y>found.Edge.y+.5f || Abs(aside)>.42f || away<-.40f || away>.35f || fast || wait>0 || !feet.Grounded ||
+                        if(at.y>found.Edge.y+.5f || Abs(aside)>.42f || away<-.40f || away>.35f || wait>0 ||
                             Vector3.Dot(go,found.Out)<.5f || found.Edge.y-found.Ground<.62f) continue;
+                        if(i==0)
+                        {
+                            // Wait for the edge. Leave the jump its windup and the
+                            // runner his stride even if he lets go of Shift.
+                            leaving=fast || jump || feet.wound>=0 || feet.asked>0 || crossing && Vector3.Dot(feet.momentum,found.Out)>0;
+                            if(leaving || away<0) continue;
+                        }
+                        if(fast || !feet.Grounded) continue;
                         if(Full()) return false;
                         Take(i,found,Phase.Turn);
                         return true;

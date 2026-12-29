@@ -204,6 +204,16 @@ namespace Heliopause
             airTime=0;
             momentum=Vector3.zero;
             Bow(haul<.62f ? .85f : .3f,haul<.62f ? 15 : 11,dt);
+            // Hand the motor a capsule that fits below the roof. Starting the
+            // sweep inside the shell can hide a wall on that same mesh.
+            if(haul>=1 && edgeAhead.Shape!=null && edgeAhead.Shape.name=="Home shell" &&
+                Physics.SphereCast(to+up*(StandingHeight-CrouchDrop-motor.radius),motor.radius,up,out var roof,
+                    CrouchDrop,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+            {
+                float fit=Mathf.Clamp01(1-(roof.distance-.05f)/CrouchDrop);
+                Resize(Mathf.Max(stance,.5f-Mathf.Sin(Mathf.Asin(1-2*fit)/3)));
+                stoop=0;
+            }
             gait=Mathf.MoveTowards(gait,0,dt/.2f);
             airborne=Mathf.Lerp(airborne,haul<.7f ? 1 : 0,1-Mathf.Exp(-12*dt));
             Limber(dt);

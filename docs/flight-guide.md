@@ -56,7 +56,21 @@ Reserve a tank on the freight board. Vesper supplies oil and Ochre supplies lith
 
 ### Drill a well in Turnstone
 
-To try drilling right away, press **F4** in a solo flight on a planet and choose **Turnstone**. At the helm, select **WELL** to survey for oil on Vesper or brine on Ochre. Settle on level ground with all four landing feet intact. When a compatible deposit is within reach, choose **DRILL**. Use **STOP** to pause and **RESUME** to continue. Select **RECOVER** and let the drill retract before takeoff. Extracted liquid adds to the ship’s mass. Freight terminals supply their own tanks separately.
+In solo play on a planet, press **F4** and choose **Turnstone**. Press **M** and select **Find liquids and ore** to see the survey. Coloured rock and loose stones lead to solid ore.
+
+**At the helm.** From the side hatch, go through the workshop door and up the steps. Aim at the pilot’s chair and press **E** to sit. Hold **Option** on Mac or **Alt** on Windows and click **WELL** on the centre screen.
+
+1. **Find liquid.** Fly below 3,000 m on Vesper for light oil or Ochre for lithium brine. WELL scans within 3 km of the drill. Keep flying if there is no signal. If a bed is deeper than the 275 m drill limit, look for another.
+2. **Line up.** Depth tells you how far the drill must go underground. The distance to the centre runs across the ground from the drill. For example, if light oil is 18 m deep and the centre is 1 m left and 10 m aft, move left and backwards. Watch the distance fall until the drill is inside the indicated radius. The first oil bed on Vesper has a 6 m radius.
+3. **Land and pump.** Lower the gear and settle on level ground on all four feet. Select **DRILL** in **WELL**. The rig anchors, drills and starts pumping automatically. Use **STOP** to pause and **RESUME** to continue. Select **RECOVER** and let the drill retract before takeoff.
+
+**At the rig.** Press **F** to leave the helm. Go down the steps and through the workshop door into the airlock. The side hatch also opens into the airlock. Open the **drill room door** and walk around the drill to the sloping console on the far side. Aim at a button and press **E**, or left-click with empty hands. If the screen is dark, check battery power and the **INST** switch at the helm.
+
+Both screens control the same well. You can stop at the rig and resume at the helm. In multiplayer, use your own ship. Liquid adds to the ship’s mass. Freight terminals supply their own tanks separately.
+
+**Changed your keys?** Check **Keys** for **Use, sit or lie down**, **Leave the helm**, **Pointer for the screens**, **Star map** and **Test menu**.
+
+**Controller.** Press **Square** (Xbox **X**) to use a button on foot or open the helm pointer. Move the pointer with the right stick and select with **Cross** (Xbox **A**). **Triangle** (Xbox **Y**) leaves the chair.
 
 ### Find the pickup from Vesper orbit
 

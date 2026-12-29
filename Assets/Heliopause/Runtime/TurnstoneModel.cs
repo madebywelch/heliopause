@@ -268,11 +268,55 @@ namespace Heliopause
 
         internal void Solidify() => Parts.Rig.Solidify(transform,default);
 
+        // The two slides share a drive. Keep both down if either landing
+        // slopes away or the second fixed grip (.63 m) is beyond a 2 m reach.
+        RaycastHit[] ladderHits=new RaycastHit[8];
+        float ladderCheck,ladderGoal;
+        float LadderGoal()
+        {
+            if(game.Aloft) { ladderCheck=0; return 1; }
+            // The slide takes two seconds. Watch for digging underneath
+            // without surveying both landings on every rendered frame.
+            if(Time.time>=ladderCheck)
+            {
+                ladderCheck=Time.time+.25f;
+                ladderGoal=ShortLadders() ? 1 : 0;
+            }
+            return ladderGoal;
+        }
+
+        bool ShortLadders()
+        {
+            if((game.Rotation*Vector3.up).y<.93f) return false;
+            foreach(var ladder in Parts.Rig.Plan.ladders)
+            {
+                float low=float.PositiveInfinity, high=float.NegativeInfinity;
+                // The climber's stance and its four corners.
+                var stance=ladder.foot;
+                stance.x+=Mathf.Sign(stance.x)*(Rungway.Off+Rungway.Clear-.3f);
+                for(int i=0;i<5;i++)
+                {
+                    var at=stance;
+                    if(i>0)
+                    {
+                        at.x+=i<=2 ? -.15f : .15f;
+                        at.z+=(i&1)==0 ? -.15f : .15f;
+                    }
+                    float y=at.y+LandingGear.Height(at,ref ladderHits,Vector3.up);
+                    if(!float.IsFinite(y) || .63f-y>2) return false;
+                    low=Mathf.Min(low,y);
+                    high=Mathf.Max(high,y);
+                }
+                if(high-low>.12f) return false;
+            }
+            return true;
+        }
+
         readonly WellMotion wellMotion=new();
         private protected override void Tend()
         {
             wellMotion.Show(Parts.Rig,this,game.Well,Time.deltaTime);
-            float up=game.Aloft ? 1 : 0, now=Rig["ladders"];
+            float up=LadderGoal(), now=Rig["ladders"];
             if(now!=up) Rig.Send("ladders",up,Mathf.MoveTowards(now,up,.5f*Time.deltaTime));
             // The rails stand up for whoever is on the deck.
             float flat=Array.Exists(Parts.Rig.Plan.ladders,game.OnTop) ? 0 : 1;

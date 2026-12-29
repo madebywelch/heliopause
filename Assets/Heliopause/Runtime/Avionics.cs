@@ -106,6 +106,15 @@ namespace Heliopause
                 Place(screens[i],face,look,scale,fitted);
                 Place(keys[i],strip,pitch,scale,fitted && hull.Strips);
             }
+            if(hull==ShipType.Turnstone)
+            {
+                // Sloping 700 x 360 mm desk in turnstone/within.py, drill_room.
+                rigPanel??=Mount("Drill console");
+                var normal=new Vector3(-.4f,.92f,0).normalized;
+                Place(rigPanel,new Vector3(-.99f,1.11f,2.8f)+normal*.054f,
+                    Quaternion.LookRotation(-normal,Vector3.right),1.08f,true);
+            }
+            else rigPanel?.Mount.gameObject.SetActive(false);
             board?.Dispose();
             board=null;
             focus=-1;
@@ -118,6 +127,7 @@ namespace Heliopause
         void OnDestroy()
         {
             board?.Dispose();
+            rigPanel?.Dispose();
             foreach(var p in screens) p?.Dispose();
             foreach(var p in keys) p?.Dispose();
             if(ink) Destroy(ink);
@@ -452,6 +462,12 @@ namespace Heliopause
                 Navigation(screens[0]);
                 Flight(screens[1]);
                 if(!Swift) Environment(screens[2]);
+            }
+            if(rigPanel!=null && rigPanel.Mount.gameObject.activeSelf)
+            {
+                if(power && game.PowerPercent>0 && !game.Exterior &&
+                    (game.eyes.transform.position-rigPanel.Mount.position).sqrMagnitude<25) ShowWell(rigPanel);
+                rigPanel.Present();
             }
             for(int i=0;i<3;i++)
             {

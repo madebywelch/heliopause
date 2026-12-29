@@ -926,17 +926,20 @@ namespace Heliopause
             }
         }
 
+        static bool WellGuide(Expedition game) => game.Hull==ShipType.Turnstone && game.Crew?.Visiting!=true;
+
         void DrawOreHelp(Expedition game)
         {
-            float y=ListEnd+5;
+            bool wells=WellGuide(game);
+            float y=ListEnd+5, height=wells?18:20;
             bool pad=game.Hands.OnPad;
             string use=pad?Hands.Sign(Btn.Square).ToString():KeyMap.Now(KeyMap.Place.Foot,"E");
             string pack=pad?Hands.Sign(Btn.Up).ToString():KeyMap.Now(KeyMap.Place.Foot,"Tab");
             void Line(string text,bool heading=false)
             {
                 if(heading) y+=5;
-                Text(new Rect(Left,y,ListWidth,20),text,14,heading?gold:paper,bold:heading);
-                y+=20;
+                Text(new Rect(Left,y,ListWidth,height),text,14,heading?gold:paper,bold:heading);
+                y+=height;
             }
             string Equip(Inventory.Tool tool)
             {
@@ -947,20 +950,46 @@ namespace Heliopause
                 return null;
             }
 
-            Line("Find a deposit",true);
-            if(game.ObservedHull.OreEye)
+            bool marked=rows.Exists(r=>r.World==OceanWorld.World && r.Index>=0 && r.Place.Kind==PlaceKind.Ore && r.Place.Name==Expedition.Unknown);
+            if(wells)
             {
-                Line("Swift's right screen marks surface ore");
-                Line("automatically. Climb for a wider view.");
+                var frame=game.WellFrame;
+                Line($"Open WELL at the helm   /   {OceanWorld.Name(frame.World)}",true);
+                var state=game.Well;
+                bool found=game.Drill.Locate(frame,out var bed,out var offset);
+                if(state.Attached) bed=state.Bed;
+                bool above=found && offset.sqrMagnitude<=bed.Radius*bed.Radius;
+                if(found || state.Attached) Line($"{Pool.Name(bed.Kind)}   /   {bed.Depth:0} m deep");
+                if(found && !state.Attached && bed.Depth<=WellState.Reach)
+                {
+                    Line($"Drill to centre   {offset.magnitude:0.0} m across");
+                    if(!above)
+                    {
+                        var (side,axis)=Avionics.WellBearing(frame,offset);
+                        Line($"{side}   {axis}".Trim());
+                    }
+                }
+                var (cue,step)=Avionics.WellCue(game,frame,bed,above);
+                Line(cue);
+                if(step!=null) Line(step);
+                Line(marked?"Solid ore   /   Track Unknown ore.":"Solid ore   /   Follow stones uphill.",true);
             }
             else
             {
-                Line("Look for streaks of colour in bare rock.");
-                Line("Follow loose stones uphill to the vein.");
+                Line("Find a deposit",true);
+                if(game.ObservedHull.OreEye)
+                {
+                    Line("Swift's right screen marks surface ore");
+                    Line("automatically. Climb for a wider view.");
+                }
+                else
+                {
+                    Line("Look for streaks of colour in bare rock.");
+                    Line("Follow loose stones uphill to the vein.");
+                }
+                Line(marked?"Select Unknown ore above to track it.":"Fly toward a coloured spot and land.");
+                Line(marked?"Follow the marker on foot or by ship.":"Walk to the stained rock.");
             }
-            bool marked=rows.Exists(r=>r.World==OceanWorld.World && r.Index>=0 && r.Place.Kind==PlaceKind.Ore && r.Place.Name==Expedition.Unknown);
-            Line(marked?"Select Unknown ore above to track it.":"Fly toward a coloured spot and land.");
-            Line(marked?"Follow the marker on foot or by ship.":"Walk to the stained rock.");
 
             if(Equip(Inventory.Tool.Detector) is string detector)
             {
@@ -1000,7 +1029,9 @@ namespace Heliopause
             Button(MarkHere,"K   Here",game.Standing(out _,out _,out _),size:14);
             Button(MarkShip,"S   Ship",game.Moored(out _,out _,out _),size:14);
             Button(Undoes,"Z   Undo",deleted.Count>0,size:14);
-            Button(FindOre,oreHelp?"Hide ore guide":"Find ore",primary:oreHelp,size:15);
+            string help=WellGuide(game) ? oreHelp?"Hide liquids and ore":"Find liquids and ore" :
+                oreHelp?"Hide ore guide":"Find ore";
+            Button(FindOre,help,primary:oreHelp,size:15);
             if(oreHelp) DrawOreHelp(game);
             for(int shown=0;shown<Math.Min(rows.Count,RowsShown);shown++)
             {

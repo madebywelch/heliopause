@@ -71,6 +71,10 @@ namespace Heliopause
             return saved;
         }
 
+        // The port stand marked Clamp in TurnstonePlan, on the open drill deck.
+        internal static bool AtConsole(Vector3 feet) => feet.x< -1.17f && Mathf.Abs(feet.y-.18f)<.4f &&
+            (feet-new Vector3(-1.53f,.18f,2.8f)).sqrMagnitude<=1;
+
         // The hole is under the drill, not under the ship's centre or the helm.
         internal bool Locate(in CrewFrame ship,out Pool bed,out Vector3 offset)
         {
@@ -128,9 +132,14 @@ namespace Heliopause
         internal WellState Well => Crew?.Visiting==true ? Crew.Get<CrewWells>()?.See(Crew.Me.Aboard)??default : Drill.Own;
         internal bool DrillLocked => Drill.Own.Attached || Crew?.Get<CrewWells>()?.Awaiting==true;
 
+        internal bool AtWellConsole => Seat==Station.Walking && Hull==ShipType.Turnstone && Crew?.Visiting!=true &&
+            !Exterior && !Outside && !ChangingSeat && !Dressing && !Walk.Floating && !Fall.Loose && !Lost &&
+            Drilling.AtConsole(transform.position);
+
         internal bool WellAction(WellOrder order)
         {
-            if(Hull!=ShipType.Turnstone || Crew?.Visiting==true || Seat!=Station.Helm) return false;
+            if(Hull!=ShipType.Turnstone || Crew?.Visiting==true) return false;
+            if(Seat!=Station.Helm && (!AtWellConsole || PowerPercent<=0 || !systems.IsOn("Instruments"))) return false;
             return Crew?.Active==true && !Crew.IsHost ? Crew.Get<CrewWells>().Request(order) :
                 Drill.Ask(ref Drill.Own,WellFrame,order);
         }

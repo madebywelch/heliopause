@@ -1,3 +1,13 @@
+0158
+- Continue on the floor of your home with the ship on its pad
+- Sprint and jump onto power posts without passing through walls
+- Step onto raised decks at low frame rates
+- Run or jump clear of a low hatch without grabbing the ladder
+- Turnstone stows its roof ladders when the handholds are in reach
+- Follow WELL to find light oil on Vesper or brine on Ochre
+- Control the same pump from the helm and the drill console
+- Holding a controller trigger no longer repeats a flight command
+
 0157
 - Give each builder a different wall beside a finished landing pad
 - Queue a third frame and the next free robot takes it

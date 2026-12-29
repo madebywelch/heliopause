@@ -187,12 +187,14 @@ namespace Heliopause
             if((Context & Ctx.Focus)!=0) arriving=true;
         }
 
+        const float TriggerDead=.06f;
+
         void Sticks(Expedition game,bool live)
         {
             leftWas=left;
             left=live?Shape(pad.leftStick.ReadUnprocessedValue()):Vector2.zero;
             right=live?Shape(pad.rightStick.ReadUnprocessedValue()):Vector2.zero;
-            float Trigger(ButtonControl t) => live ? Mathf.InverseLerp(.06f,.98f,t.ReadValue()) : 0;
+            float Trigger(ButtonControl t) => live ? Mathf.InverseLerp(TriggerDead,.98f,t.ReadValue()) : 0;
             left2=pad!=null?Trigger(pad.leftTrigger):0;
             right2=pad!=null?Trigger(pad.rightTrigger):0;
             // A stick that is still tilted from flying must not cancel the
@@ -222,8 +224,12 @@ namespace Heliopause
         {
             var c=Control(pad,b);
             if(c==null) return false;
-            // Half way down for a trigger, and clearly up before it counts again.
-            if(b is Btn.L2 or Btn.R2) return c.ReadValue()>(fingers[(int)b].Down?.12f:(Context & (Ctx.Helm|Ctx.Bike|Ctx.Crane))!=0?.08f:.38f);
+            // At the helm a held trigger releases when it reaches the dead zone.
+            if(b is Btn.L2 or Btn.R2)
+            {
+                if(fingers[(int)b].Down) return c.ReadValue()>((Context & Ctx.Helm)!=0?TriggerDead:.12f);
+                return c.ReadValue()>((Context & (Ctx.Helm|Ctx.Bike|Ctx.Crane))!=0?.08f:.38f);
+            }
             // A tap can begin and end between two frames.
             return c.isPressed || c.wasPressedThisFrame;
         }
