@@ -215,11 +215,7 @@ namespace Heliopause
             bool landed=Grounded;
             if(!landed) manualStow=false;
             // Over nothing at all the treads lie level with the deck.
-            if(game.SpaceSteps && Deployment<1)
-            {
-                if(Gangway) (pitch,extension)=(-11,0);
-                else pitch=Grade;
-            }
+            if(game.SpaceSteps && Deployment<1) pitch=Grade;
             var site=game.weather.landscape;
             var position=site.gameObject.activeInHierarchy ? site.position : game.Local.Position;
             bool moved=landed && (!sampled || (lastPosition-position).sqrMagnitude>.000004f
@@ -228,9 +224,8 @@ namespace Heliopause
             {
                 lastPosition=position;
                 lastRotation=game.Rotation;
-                parked=!Gangway && game.Local.Embedded && !Overturned && ((game.Rotation*Vector3.up).y<.93f || !RoomForStairs());
-                if(Gangway) FitGangway();
-                else if(Parked)
+                parked=game.Local.Embedded && !Overturned && ((game.Rotation*Vector3.up).y<.93f || !RoomForStairs());
+                if(Parked)
                 {
                     // The folded deck covers the door. Park it beyond the
                     // sill toward the keel, clear of the opening and terrain.
@@ -258,7 +253,7 @@ namespace Heliopause
                 return;
             }
             if(Deployment==goal && !moved) return;
-            float duration=Gangway ? Travel(hoist,pitch,extension) : Moves ? 3.2f : Duration;
+            float duration=Moves ? 3.2f : Duration;
             Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/duration);
             Pose();
             FitDrop();
@@ -478,7 +473,6 @@ namespace Heliopause
 
         void Pose()
         {
-            if(Gangway) { RampTip=PoseGangway(hoist,Deployment,pitch,extension,deck); return; }
             if(Folding) { PoseFold(); return; }
             if(Kestrel) { PoseKestrel(); return; }
             // Unfold the nested deck, slide the tongue, swing the rails upright,

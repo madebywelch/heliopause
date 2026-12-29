@@ -260,8 +260,6 @@ namespace Heliopause
             {
                 // The legs carry their own, which follow the ground.
                 if(Leg(solid.body)) continue;
-                // The gangway is one continuous slope, extended by PoseGangway.
-                if(Plan.Gangway && solid.body==Plan.stair.second && solid.name==Plan.stair.second) continue;
                 // The fitted suit closet replaces both blocks in Heron's store.
                 if(Works?.Plan is HeronPlan && solid.name is "Store locker" or "Store low locker") continue;
                 var part=new GameObject(Named(solid.name)).transform;

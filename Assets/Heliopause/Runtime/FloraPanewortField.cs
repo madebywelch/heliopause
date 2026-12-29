@@ -96,6 +96,7 @@ namespace Heliopause
             glass=new Material(Resources.Load<Shader>("FloraPanewort")) {enableInstancing=true};
             quartz=PanewortPlant.Grains();
             glass.SetTexture("_Quartz",quartz);
+            glass.SetTexture("_Ice",Resources.Load<Texture2D>("VisorFrost"));
             for(int i=0;i<Dot;i++)
                 panes[i]=FloraGeometry.Panewort(i%PaneForms,(i/PaneForms&1)!=0,i>=2*PaneForms);
             panes[Dot]=FloraGeometry.PaneDisc(false);

@@ -5,17 +5,19 @@ using static UnityEngine.Mathf;
 namespace Heliopause
 {
     // A recessed slide like the Osculati 49.544.04. The sill hides the stack.
-    // Four short sections let it drop even with the landing gear pulled in.
+    // Short sections fit under a lowered hull. Heron's tall legs need two more for slopes.
     internal sealed class BoardingLadder
     {
         internal const string Name="Boarding ladder";
         // Metres. A section, how far each one runs out of the last, and the steps
         // between the rungs, which start at the sill.
-        internal const float Length=.54f, Shift=.46f, Full=(Sections-1)*Shift, Pitch=.23f;
-        const int Sections=4;
+        internal const float Length=.54f, Shift=.46f, Pitch=.23f;
+        int Sections => sections.Length;
+        internal float Full => (Sections-1)*Shift;
+        internal float Sill => seat.Sill;
         const float StepDown=.62f;
         // Keep the wire stroke of the original two moving sections.
-        internal const float TravelScale=Full/(2*Shift);
+        internal float TravelScale => Full/(2*Shift);
         // The sections lie behind each other, so that rungs pass rungs.
         const float Lane=.032f, Half=.205f, Rail=.47f, Shaft=.013f, Lap=.040f;
         // The hands' rails end this far above the sill.
@@ -30,11 +32,12 @@ namespace Heliopause
             internal Seat(float hinge,float wall,float height,float edge,float sill,float floor) => (Hinge,Wall,Height,Edge,Sill,Floor)=(hinge,wall,height,edge,sill,floor);
         }
         static readonly Seat dray=new(2.80f,2.48f,-.225f,2.52f,0,2.57f), turnstone=new(2.955f,2.51f,-.022f,2.78f,0,2.51f);
+        static readonly Seat heron=new(2.18f,1.82f,2.40f,1.95f,HeronWalls.Deck,1.95f);
 
         readonly ShipType ship;
         readonly Seat seat;
         readonly Transform frame, slide, swing;
-        readonly Transform[] sections=new Transform[Sections], rails=new Transform[2];
+        readonly Transform[] sections, rails=new Transform[2];
         readonly BoxCollider shape;
         readonly List<Mesh> meshes=new();
         readonly List<Material> paints=new();
@@ -57,9 +60,10 @@ namespace Heliopause
         internal BoardingLadder(Transform root,ShipType ship)
         {
             this.ship=ship;
-            seat=ship==ShipType.Turnstone ? turnstone : dray;
+            seat=ship==ShipType.Heron ? heron : ship==ShipType.Turnstone ? turnstone : dray;
+            sections=new Transform[ship==ShipType.Heron ? 6 : 4];
             // The first rung under the hinge that keeps the even step down from the sill.
-            first=seat.Height;
+            first=seat.Height-Sill;
             while(first<.17f) first+=Pitch;
             frame=new GameObject(Name).transform;
             frame.SetParent(root,false);
@@ -124,7 +128,7 @@ namespace Heliopause
                     return near<.02f ? .55f+.45f*SmoothStep(1,0,Abs(p.x)/Half) : .3f*Clamp01((-p.y-.3f)/.2f);
                 });
             }
-            float high=Top-seat.Height-.065f;
+            float high=Sill+Top-seat.Height-.065f;
             for(int i=0;i<2;i++)
             {
                 rails[i]=new GameObject("Ladder rail").transform;
@@ -133,7 +137,7 @@ namespace Heliopause
                 float stem=depth+(i==0 ? 0 : Lap*1000);
                 c=new FreightCasting();
                 // Stems land outside the opening. Return to the narrower glove spacing.
-                float offset=(i==0 ? 1 : -1)*(ship==ShipType.Turnstone ? 60 : 110);
+                float offset=(i==0 ? 1 : -1)*(ship==ShipType.Heron ? 30 : ship==ShipType.Turnstone ? 60 : 110);
                 foreach(float y in new[]{0,high*1000})
                 {
                     c.Body(Body,new(offset,y,-stem*.5f),30,30,stem+16,10,2);
@@ -202,7 +206,7 @@ namespace Heliopause
             shape.size=new(2*Half+.03f,bottom,(Sections-1)*Lane+.026f);
         }
 
-        static float Slide(int i,float gone) => Max(0,gone-(Sections-1-i)*Shift);
+        float Slide(int i,float gone) => Max(0,gone-(Sections-1-i)*Shift);
 
         // Judge the last reachable rung even before the drawer opens.
         internal bool CanLand(float depth) => depth-(Full+first+Pitch)<StepDown;
@@ -228,7 +232,7 @@ namespace Heliopause
         }
 
         // Boots here stand before it or are on it.
-        internal bool Holds(Vector3 feet) => Rails>0 && Abs(feet.z-ship.Entry.Z)<.6f && feet.x*Side>seat.Edge-.3f && feet.x*Side<seat.Hinge+.62f && feet.y<.6f;
+        internal bool Holds(Vector3 feet) => Rails>0 && Abs(feet.z-ship.Entry.Z)<.6f && feet.x*Side>seat.Edge-.3f && feet.x*Side<seat.Hinge+.62f && feet.y<Sill+.6f;
 
         // The rungs as they hang now. depth is what Depth said.
         internal Rungway Refresh(float depth)
@@ -239,10 +243,10 @@ namespace Heliopause
             w.Edge=new(seat.Edge*Side,seat.Sill,z);
             // Leave the heel inside Turnstone's raised door seal.
             w.SealLift=ship==ShipType.Turnstone ? .12f : 0;
-            w.Stand=new((seat.Edge-(w.SealLift>0 ? .51f : .40f))*Side,.035f,z);
+            w.Stand=new((seat.Edge-(w.SealLift>0 ? .51f : .40f))*Side,Sill+.035f,z);
             w.Rail=Rail;
-            w.RailFoot=new(x,.12f,z);
-            w.RailTop=Top-.06f;
+            w.RailFoot=new(x,Sill+.12f,z);
+            w.RailTop=Sill+Top-.06f;
             w.RailLane=Lap;
             w.Crest=false;
             // The ball of the foot on the rung and the hips well out, or the shins go

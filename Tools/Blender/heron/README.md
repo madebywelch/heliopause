@@ -14,7 +14,7 @@ blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/heron/check.p
 
 A full export checks the staged pack in a clean Blender before installing it. For a single detail level, pass `-- --level 0 --out DIR` with a directory outside Unity Assets.
 
-Run `check.py` after every change of shape, size or motion. The `bearings` check follows both handrails, the gangway guides and the eight trolley wheels through their travel.
+Run `check.py` after every change of shape, size or motion. The `bearings` check follows the eight trolley wheels through their travel.
 
 | File | What is in it |
 |---|---|
@@ -39,16 +39,14 @@ Run `check.py` after every change of shape, size or motion. The `bearings` check
 ## The frame
 
 Blender (x, y, z) is (x, z, y) in the game: X starboard, Y up from level ground under parked feet, Z ahead. Every mesh lies as in the
-state `drawn`: engines aft, frame in the jaws, everything shut and the gangway level. That is a state to draw in, not one to stand in.
+state `drawn`: engines aft, frame in the jaws, everything shut. That is a state to draw in, not one to stand in.
 Begin with `parked`, `kneeling`, `flight` or `hover`. A turn changes its sign between the two frames, `table.py` takes care of that.
 
 ## Traps
 
 - **Ask `Rig.Refusal` before a key or switch moves a channel.** Setting a channel directly ignores the rules.
 - **The frame turns and changes its size only with a metre of line out.** Higher up its guides run into the trolley.
-- **One door of the lock is always shut,** and the outer one waits for the gangway.
-- **The gangway folds like a parallelogram.** Treads and posts turn against it, and the posts slide together. Its second length may only
-  come out at the steepest angle, because its treads turn level on the way out for that angle alone.
+- **One door of the lock is always shut.** The game fits the boarding ladder to the sill.
 - **A new moving part needs its holds.** `check.py ranges` sends every channel everywhere and plays with them at random.
 - **A body and what carries it may touch.** The check does not look at such a pair, so look at it yourself.
 - **The lines are not in the files.** The game draws them from the table `lines`.

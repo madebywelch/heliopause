@@ -46,7 +46,7 @@ def kin(a, b):
 
 
 TOUCH = {frozenset(q) for q in [("Frame end aft", "Lifting frame"), ("Frame end fore", "Lifting frame"), ("Frame beam", "Frame end aft"), ("Frame beam", "Frame end fore"), ("Frame beam", "Corner"), ("Frame beam", "Carriage"), ("Frame beam", "Frame beam"), ("Carriage", "Frame end aft"), ("Carriage", "Frame end fore"), ("Carriage", "Lifting frame"),
-         ("Corner", "Frame end aft"), ("Corner", "Frame end fore"), ("Corner", "Lifting frame"), ("Pin", "Corner"), ("Hoist block", "Lifting frame"), ("Handrail", "Handrail end"), ("Handrail", "Post"), ("Handrail end", "Post"), ("Drop", "Drop lid"), ("Jaw", "Cross slide"), ("Trolley", "Cross slide")]}
+         ("Corner", "Frame end aft"), ("Corner", "Frame end fore"), ("Corner", "Lifting frame"), ("Pin", "Corner"), ("Hoist block", "Lifting frame"), ("Drop", "Drop lid"), ("Jaw", "Cross slide"), ("Trolley", "Cross slide")]}
 
 
 def touching(values, near=None):
@@ -64,7 +64,7 @@ def touching(values, near=None):
 
 
 # Parts of the hull that a body is fitted to: the rod in its sleeve, the engine on its mount, the trolley on its rails
-FIT = {**{n: ("Leg sleeves", "Mount", *(f"Arm {i}" for i in range(1, 5))) for n in LEGS}, "Engine": ("Mount",), "Trolley": ("Spine frames",), "Gangway": ("Sill",), "Lock door": ("Room",), "Store door": ("Room",), "Pilot seat": ("Room",), "Crane seat": ("Room",), "Leg lever": ("Room",), "Crane leg lever": ("Room",), "Land": ("Room",), "Take": ("Room",), "Set down": ("Room",), "Drop": ("Room",), "Drop lid": ("Room",)}
+FIT = {**{n: ("Leg sleeves", "Mount", *(f"Arm {i}" for i in range(1, 5))) for n in LEGS}, "Engine": ("Mount",), "Trolley": ("Spine frames",), "Lock door": ("Room",), "Store door": ("Room",), "Pilot seat": ("Room",), "Crane seat": ("Room",), "Leg lever": ("Room",), "Crane leg lever": ("Room",), "Land": ("Room",), "Take": ("Room",), "Set down": ("Room",), "Drop": ("Room",), "Drop lid": ("Room",)}
 SKIP = ("tilt", "bell", "fans", "take", "set down", "land", "drop", "leg lever", "crane leg lever")
 
 
@@ -175,9 +175,7 @@ def clear(solid, p, rad=RAD, low=None, tall=TALL, skip=()):
     return least, who
 
 
-GROUND = -LEG["kneel"]                                                                     # where level ground lies in her frame while she kneels
-def ramp(l): a = radians(M.KNEEL); return STAIR["x"] + l * cos(a), STAIR["z"] - l * sin(a)
-ROUTES = {"gangway to the lock, kneeling": ([(5.4, 9.70), (4.4, 9.70), (3.0, 9.70), (2.0, 9.70), (1.10, 9.72)], GROUND), "lock to the aisle": ([(1.10, 9.72), (1.05, 9.72), (-.10, 9.70), (-.33, 9.70)], CAB["floor"]), "aisle to the pilot's seat": ([(-.33, 9.70), (-.30, 10.30)], CAB["floor"]), "aisle to the crane seat": ([(-.33, 9.70), (-.28, 8.60), (-.13, 7.85)], CAB["floor"]),
+ROUTES = {"sill to the lock": ([(1.93, 9.70), (1.10, 9.72)], CAB["floor"]), "lock to the aisle": ([(1.10, 9.72), (1.05, 9.72), (-.10, 9.70), (-.33, 9.70)], CAB["floor"]), "aisle to the pilot's seat": ([(-.33, 9.70), (-.30, 10.30)], CAB["floor"]), "aisle to the crane seat": ([(-.33, 9.70), (-.28, 8.60), (-.13, 7.85)], CAB["floor"]),
           "aisle to the store": ([(-.13, 7.85), (.52, 7.83), (.95, 7.85), (.95, 8.20)], CAB["floor"]), "along the bench": ([(-.60, 8.45), (-.66, 9.4), (-.60, 10.3)], CAB["floor"])}
 
 
@@ -189,7 +187,6 @@ def walk():
             n = max(2, int(hypot(b[0] - a[0], b[1] - a[1]) / .05))
             for i in range(n + 1):
                 x, y = a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n; f = floor(solid, x, y, z)
-                if name.startswith("gangway") and (f is None or f < GROUND) and z < GROUND + .3: f = GROUND
                 if f is None: miss += 1; continue
                 rise = max(rise, f - z); z = f; at = (round(x, 2), round(y, 2), round(z, 2)); d, who = clear(solid, (x, y, z)); worst = min(worst, (d, who, at), key=lambda q: q[0]); d, who = clear(seen, (x, y, z), low=.52); sight = min(sight, (d, who, at), key=lambda q: q[0])
         ok = worst[0] >= RAD - .004 and not miss and rise <= STEP; say(ok, f"way on foot, {name}: solids {min(worst[0], RAD):.3f}, what is drawn {min(sight[0], RAD):.3f}, highest step {rise:.2f}", "" if ok else (worst, "no floor", miss), "" if sight[0] > .29 else sight)
@@ -245,47 +242,6 @@ def loose():
 def bearings():
     """Check the contacts the collision tests deliberately leave out."""
     from seams import TOUCH as bearing_gap
-    s = STAIR
-    worst = 0.0
-    witness = None
-
-    def contact(body, target, centre, radius):
-        nonlocal worst, witness
-        rel = pose[target].inverted() @ pose[body]
-        # A bearing often touches halfway across a flat face. Its bevel
-        # vertices alone can all stand clear even when the faces meet.
-        sample = []
-        for _, tree, _, _ in moved(body, Matrix()):
-            on, _, _, _ = tree.find_nearest(centre, radius)
-            if on is not None: sample.append(rel @ on)
-        for _, points, _ in D[body]:
-            nearby = np.linalg.norm(points - np.array(centre), axis=1) < radius
-            sample.extend(rel @ V(p) for p in points[nearby])
-        support = moved(target, Matrix())
-        gap = min((tree.find_nearest(p)[3] for _, tree, _, _ in support for p in sample), default=float("inf"))
-        if gap > worst:
-            worst, witness = gap, (body, target, value)
-
-    for value in range(M.up, int(M.steep) + 1):
-        pose = M.solve(dict(M.STATES["drawn"], gangway=value))
-        pose[""] = Matrix()
-        for sign, offset, suffix in RAILS:
-            side = V((0, sign, 0))
-            for i, distance in enumerate(s["posts"]):
-                post = f"Post {i + 1 + offset}"
-                pin = V(M.o) + V((distance, 0, 0)) + side * (s["half"] + .036)
-                contact(post, "Gangway", pin, .028)
-                contact(post, ("Handrail end" if i == 2 else "Handrail") + suffix, pin + V((0, 0, s["rail"])), .032)
-            inside = V(M.o) + V((s["rail2"][0], 0, s["rail"])) + side * (s["half"] + .072)
-            contact("Handrail end" + suffix, "Handrail" + suffix, inside, .03)
-        contact("Gangway", "", V(M.o) + V((0, s["half"], 0)), .07)
-    for value in np.linspace(0, M.MORE, 38):
-        pose = M.solve(dict(M.STATES["drawn"], gangway=M.steep, **{"gangway end": value}))
-        for sign, _, _ in RAILS:
-            shoe = V(M.o) + V((s["long"] - .10, sign * (s["half"] - .024), -s["under"]))
-            contact("Gangway", "Gangway end", shoe, .07)
-    say(worst < bearing_gap, f"gangway pivots and slides stay coupled, largest gap {worst * 1000:.2f} mm", witness)
-
     rollers = np.concatenate([v for name, v, _ in D["Trolley"] if name == "Rollers"])
     rail = next(tree for name, tree, _, _ in moved("", Matrix()) if name == "Spine frames")
     along = M.CHANNELS["trolley along"]
@@ -326,7 +282,7 @@ def flicker():
 
 def fit():
     """The boxes for flight and crash against the outline in flight."""
-    m = M.solve(M.STATES["hover"]); P = np.vstack([T4(m.get(b, Matrix()), v) for b, q in D.items() if not b.startswith(("Gangway", "Tread", "End", "Post", "Hand", "Hoist", "Lift", "Corner", "Pin", "Guide", "Frame", "Carr", "Jaw", "Cross", "Trol")) for n, v, t in q]); out = np.full(len(P), 9.0)
+    m = M.solve(M.STATES["hover"]); P = np.vstack([T4(m.get(b, Matrix()), v) for b, q in D.items() if not b.startswith(("Hoist", "Lift", "Corner", "Pin", "Guide", "Frame", "Carr", "Jaw", "Cross", "Trol")) for n, v, t in q]); out = np.full(len(P), 9.0)
     for s in S.SWEEP: c, h = np.array(s["center"]), np.array(s["size"]) / 2; out = np.minimum(out, np.linalg.norm(np.maximum(np.abs(P - c) - h, 0), axis=1))
     far = P[np.argmax(out)]; r = max(np.linalg.norm(np.abs(np.array(s["center"])) + np.array(s["size"]) / 2) for s in S.SWEEP); say((out > .25).mean() < .02, f"{len(S.SWEEP)} boxes for flight hold {100 * (out < .02).mean():.1f} percent of the outline, {100 * (out > .25).mean():.2f} percent lie more than 0.25 m outside, farthest {out.max():.2f} m at {far.round(2)}, reach from the origin {r:.2f} m")
 

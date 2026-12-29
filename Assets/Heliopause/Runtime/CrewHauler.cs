@@ -109,12 +109,9 @@ namespace Heliopause
             private protected float lastDoor=-1;
             readonly BoardingLadder ladder;
             readonly Vector3 shoe;
-            Vector3 gangwayTip;
             internal (Vector3 tip,Vector3 start) StepEnds()
             {
                 var body=rig.Body(rig.Plan.stair.body);
-                if(rig.Plan.Gangway)
-                    return (rig.Root.TransformPoint(gangwayTip),body.TransformPoint(shoe+Vector3.right*rig.Works["gangway end"]));
                 return (body.TransformPoint(rig.Plan.stair.foot),body.TransformPoint(shoe));
             }
             internal override BoardingLadder Ladder => ladder;
@@ -132,7 +129,7 @@ namespace Heliopause
                 if(!rig.Plan.FoldingSteps) ladder=new(owner.root,model.Type);
                 // The rendered shoe exists before walking range builds the colliders.
                 else shoe=BoardingSteps.Shoe(rig.Plan.Find(rig.Plan.colliders,
-                    s=>s.body==rig.Plan.stair.body && s.name==(rig.Plan.Gangway ? "Gangway" : "Stair slope"),"stair slope"));
+                    s=>s.body==rig.Plan.stair.body && s.name=="Stair slope","stair slope"));
             }
 
             public override void Dispose()
@@ -177,8 +174,7 @@ namespace Heliopause
                 if(walk && solids==null)
                 {
                     rig.Solidify(owner.root,model.Type.Walls.Plates);
-                    if(rig.Plan.Gangway) stair=BoardingSteps.GangwayDeck(rig);
-                    else if(rig.Plan.FoldingSteps) stair=rig.Solid(rig.Plan.stair.body,"Steps");
+                    if(rig.Plan.FoldingSteps) stair=rig.Solid(rig.Plan.stair.body,"Steps");
                     solids=owner.root.GetComponentsInChildren<Collider>(true);
                 }
                 if(walk!=solid)
@@ -200,8 +196,7 @@ namespace Heliopause
                 }
                 if(deployment>.999f) deployment=1;
                 // The host sends its rails in the place of a stair's slope.
-                if(ladder!=null) ladder.Pose(float.IsFinite(pitch)?Mathf.Clamp01(pitch):0,deployment,extension*BoardingLadder.TravelScale);
-                else if(rig.Plan.Gangway) gangwayTip=BoardingSteps.PoseGangway(rig,deployment,pitch,extension,walk ? stair : null);
+                if(ladder!=null) ladder.Pose(float.IsFinite(pitch)?Mathf.Clamp01(pitch):0,deployment,extension*ladder.TravelScale);
                 else BoardingSteps.Fold(rig,deployment,extension,deployment==1,walk ? stair : null);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;

@@ -1216,7 +1216,7 @@ namespace Heliopause
         void RequestHatch(bool value)
         {
             if(open==value) return;
-            if(value && (InnerHatchHeld || steps.Gangway && Model.Rig.Works.Refusal("door",1)!=null)) return;
+            if(value && InnerHatchHeld) return;
             open=value;
             sounds.Hatch(open);
         }

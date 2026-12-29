@@ -104,6 +104,7 @@ namespace Heliopause
             var material=new Material(Resources.Load<Shader>("FloraPanewort")) {enableInstancing=true};
             var quartz=PanewortPlant.Grains();
             material.SetTexture("_Quartz",quartz);
+            material.SetTexture("_Ice",Resources.Load<Texture2D>("VisorFrost"));
             var draw=new RenderParams(material) {layer=Sightlines.Landscape,receiveShadows=true,
                 shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off};
             var batches=new List<(Mesh skirt,Mesh pane,List<Matrix4x4> poses)>();

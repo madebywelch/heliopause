@@ -110,22 +110,6 @@ namespace Heliopause
             rig.Pose();
         }
 
-        // Down to wheel contact = length*sin(angle) + drop*cos(angle) + wheel.
-        // Extend the second flight only after the hinge reaches its lower stop.
-        internal static (float angle,float more)? Reach(ShipPlan.Flight stair,float down)
-        {
-            if(!float.IsFinite(down) || down<0 || stair==null || stair.length<=0 || stair.steepest<=0) return null;
-            float high=down-stair.wheel, steep=stair.steepest*Mathf.Deg2Rad;
-            float length=(high-stair.drop*Mathf.Cos(steep))/Mathf.Sin(steep);
-            if(length>stair.longest+.00001f) return null;
-            if(length>=stair.length) return (stair.steepest,Mathf.Min(length,stair.longest)-stair.length);
-            float radius=Mathf.Sqrt(stair.length*stair.length+stair.drop*stair.drop);
-            float angle=Mathf.Asin(high/radius)-Mathf.Atan2(stair.drop,stair.length);
-            return (angle*Mathf.Rad2Deg,0);
-        }
-
-        internal (float angle,float more)? Reach(float down) => Reach(Plan.stair,down);
-
         internal bool FrameWarned;
         internal bool Parked => !Rig.Working && Rig["lines"]==0 && Rig["jaws"]==0 && Rig["pins"]==0 &&
             Rig["trolley across"]==0 && Rig["trolley along"]==0 && Rig["slew"]==0;

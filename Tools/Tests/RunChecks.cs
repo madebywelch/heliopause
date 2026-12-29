@@ -9223,8 +9223,10 @@ namespace Heliopause
         {
             // A generated Vesper ridge, about twenty degrees uphill. Start
             // behind the crest and cut ignition before the first tree or rock.
-            const int east=19916,north=-3812;
-            Check(OceanWorld.TryLand(east,north,out float deck,out var slope) && slope.y is >.89f and <.96f,
+            const int east=-26240,north=-57652;
+            Check(OceanWorld.TryLand(east,north,out float deck,out var slope),
+                $"Vesper land at ({east}, {north}) for mountain crash");
+            Check(slope.y is >.89f and <.96f,
                 $"mountainside at ({east}, {north}) rises {Vector3.Angle(slope,Vector3.up):F1}°");
             var uphill=new Vector3(-slope.x,0,-slope.z).normalized;
             var across=new Vector3(-slope.z,0,slope.x).normalized;

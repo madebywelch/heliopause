@@ -64,9 +64,8 @@ namespace Heliopause
         [Serializable] public sealed class Gate { public Vector3 hinge,toe; public float slope,width; public Fold[] schedule; }
         [Serializable] public sealed class Flight
         {
-            public string body,second;
+            public string body;
             public Vector3 top,foot;
-            public float length,longest,steepest,step,wheel,drop,stowed;
         }
         [Serializable] public sealed class Weight { public Vector3 centreEmpty; }
         [Serializable] public sealed class Screen
@@ -163,8 +162,7 @@ namespace Heliopause
         public Opening[] openings;
         public Gate ramp;
         public Flight stair;
-        internal bool Gangway => stair?.body=="Gangway";
-        internal bool FoldingSteps => stair?.body=="Steps" || Gangway;
+        internal bool FoldingSteps => stair?.body=="Steps";
         public Weight balance;
         public Screen[] screens;
         public Lamp[] lamps;
@@ -216,7 +214,7 @@ namespace Heliopause
                 throw new System.IO.InvalidDataException($"{name}.json has no bodies, solids or legs. Run Tools/Blender/dray/export.py");
             // Dray and Turnstone now use a ladder. Keep the folding treads on Swift.
             plan.colliders=Array.FindAll(plan.colliders,s=>s.body!=Stair);
-            if(plan.Gangway) plan.ConnectPanels();
+            if(name==ShipType.Heron.Plan) plan.ConnectPanels();
             if(name==ShipType.Dray.Plan) plan.Binnacle=new(plan,ShipType.Dray.Deck.Helm+ShipType.Dray.Deck.Eye);
             return plan;
         }

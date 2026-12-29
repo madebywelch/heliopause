@@ -9,8 +9,8 @@ namespace Heliopause
     {
         // HELIOPAUSE_SHIP=Heron HELIOPAUSE_LOOK_VIEWS=heron. Run before the outdoor views move the pilot.
         // Pick individual groups with heron-day,heron-cabin,heron-bunk,heron-rig,heron-lock,heron-flight.
-        // Extras: heron-walk crosses the gangway in both directions. heron-kneel lowers the hull on its
-        // legs. heron-extend also cuts a shallow trench under the gangway before raising the hull.
+        // Extras: heron-ladder keeps one exterior picture. heron-walk climbs the ladder in both directions. heron-kneel lowers the hull on its
+        // legs. heron-extend also cuts a shallow trench under the ladder before raising the hull.
         // heron-light tries the room switches. heron-boards reads the three displays at the crane seat.
         // heron-peer takes the walk and checks a second ship from ashore, without a network session.
         // heron-low walks ashore after kneeling, heron-rain drives rain through an open lock.
@@ -34,7 +34,7 @@ namespace Heliopause
             internal static IEnumerator Run()
             {
                 foreach(var group in Only.Split(','))
-                    if(group is not ("heron" or "heron-trip" or "heron-day" or "heron-cabin" or "heron-bunk" or "heron-rig" or "heron-lock" or "heron-walk" or "heron-kneel" or "heron-extend" or "heron-flight" or "heron-light" or "heron-boards" or "heron-peer" or "heron-low" or "heron-rain"))
+                    if(group is not ("heron" or "heron-trip" or "heron-day" or "heron-cabin" or "heron-bunk" or "heron-rig" or "heron-lock" or "heron-ladder" or "heron-walk" or "heron-kneel" or "heron-extend" or "heron-flight" or "heron-light" or "heron-boards" or "heron-peer" or "heron-low" or "heron-rain"))
                         throw new ArgumentException("Unknown Heron view group "+group);
                 if(game.Hull!=ShipType.Heron || game.Model?.Rig?.Works?.Plan is not HeronPlan)
                     throw new InvalidOperationException("Use HELIOPAUSE_SHIP=Heron with the Heron rig.");
@@ -80,7 +80,7 @@ namespace Heliopause
                 if(Wanted("heron-light")) yield return Lights();
                 if(Asked("bunk")) yield return Rooms();
                 if(Asked("bunk") || Wanted("heron-boards")) yield return Crane();
-                bool ashore=Trip || Wanted("heron-walk") || Wanted("heron-peer");
+                bool ashore=Wanted("heron-ladder") || Trip || Wanted("heron-walk") || Wanted("heron-peer");
                 if(Wanted("heron-low"))
                 {
                     yield return Lower();
@@ -116,8 +116,7 @@ namespace Heliopause
                 for(int i=0;i<120;i++)
                 {
                     var d=Vector3.ProjectOnPlane(to-Feet,Vector3.up);
-                    // Shore pace is 2.65 m/s on the shallow gangway. Brake sooner than in the cab.
-                    if(d.magnitude<(Wanted("heron-low") && game.Outside ? .32f : .11f)) break;
+                    if(d.magnitude<.11f) break;
                     Face(Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg,8);
                     Press(Key.W);
                     yield return Frames(1);
@@ -284,7 +283,7 @@ namespace Heliopause
                 if(!Check(game.Seat==Expedition.Station.Helm,"taking helm to lower")) yield break;
                 yield return Tap(Key.L);
                 for(int i=0;i<510 && (game.GearDown || game.Jacking || !game.Local.Settled || !game.steps.Ready);i++) yield return Frames(1);
-                Check(!game.GearDown && Rig["gangway"] is >=10 and <35,"did not kneel");
+                Check(!game.GearDown && game.Local.Settled,"did not kneel");
                 yield return Tap(Key.F);
                 yield return Frames(30);
                 Check(game.Seat==Expedition.Station.Walking && !game.Outside,"leaving helm while kneeling");
@@ -317,21 +316,12 @@ namespace Heliopause
                 var bay=game.Bay.Door;
                 var air=game.Atmosphere;
                 yield return Walk(-.27f,inner.center.z);
-                for(int i=0;i<420 && !steps.Ready;i++) yield return Frames(1);
-                if(!Check(steps.Ready,"gangway not ready, "+steps.HatchHint)) yield break;
-                yield return Tap(Key.B);
-                for(int i=0;i<420 && !steps.Stowed;i++) yield return Frames(1);
-                Check(steps.Stowed && Rig["gangway"]==-90 && Rig["gangway end"]==0,"gangway did not fold");
-                yield return Outside("heron-folded",new(6.4f,2.3f,13.4f),new(1.78f,3.42f,9.7f),49);
-                yield return Tap(Key.B);
-                for(int i=0;i<420 && !steps.Ready;i++) yield return Frames(1);
-                if(!Check(steps.Ready && Rig["gangway"] is >=10 and <=66 && Rig.Refusal("door",1)==null,"gangway deployment, "+steps.HatchHint)) yield break;
-                Debug.Log($"LOOK Heron gangway {Rig["gangway"]:F2} degrees, {Rig["gangway end"]:F2} m extension, toe {steps.RampTip:F2}");
+                if(!Check(steps.Laddered && steps.Stowed && Rig.Refusal("door",1)==null,"hatch unavailable")) yield break;
 
                 yield return Use(inner.center);
                 yield return Frames(42);
                 if(!Check(bay.Aperture==1 && Rig["lock door"]==1,"inner door did not open")) yield break;
-                if(!Trip) yield return Still("heron-lock",game.eyes.transform.position,new(1.28f,3.47f,9.75f),Vector3.up,83);
+                if(!Trip && !Wanted("heron-ladder")) yield return Still("heron-lock",game.eyes.transform.position,new(1.28f,3.47f,9.75f),Vector3.up,83);
                 yield return Walk(1.05f,inner.center.z);
                 if(!Check(!game.Outside && game.AirRoom==ShipAir.Room.Engineering,"entering lock")) yield break;
                 yield return Use(outer.center);
@@ -351,23 +341,37 @@ namespace Heliopause
                     Mathf.Abs(cabin-air.Pressure(ShipAir.Room.Cabin))<.1f,"lock vented the cab");
                 Debug.Log($"LOOK Heron hatch open, lock {air.Pressure(ShipAir.Room.Engineering):F1} kPa, cabin {air.Pressure(ShipAir.Room.Cabin):F1} kPa");
                 if(Wanted("heron-rain")) Rain(true);
-                yield return Outside("heron-gangway",new(5.65f,1.6f,13.5f),new(2.55f,2.24f,9.68f),59);
+                for(int i=0;i<120 && steps.Deployment<1;i++) yield return Frames(1);
+                var way=steps.Rungs();
+                if(!Check(steps.LadderReady && way.Grounded,"ladder short of ground")) yield break;
+                Debug.Log($"LOOK Heron ladder {way.Treads.Count} steps from {way.Ground:F3} to {way.Edge:F3}, tip {steps.RampTip:F3}");
+                yield return Outside("heron-ladder",new(9.4f,1.6f,15.8f),new(1.2f,3.1f,8.7f),44);
                 if(ashore)
                 {
-                    var toe=steps.RampTip;
-                    yield return Walk(toe.x+.4f,toe.z);
+                    IEnumerator Climb(bool down)
+                    {
+                        Face(down ? 90 : -90,8);
+                        yield return Until("Heron ladder",()=>game.Feet.OnDoorLadder,90,Key.W);
+                        yield return Until("off Heron ladder",()=>!game.Feet.OnDoorLadder,400,Key.W);
+                        Press();
+                        yield return Frames(10);
+                        Debug.Log($"LOOK Heron climb down {down}, feet {Feet:F3}, outside {game.Outside}");
+                    }
+                    yield return Climb(true);
+                    if(!Check(game.Outside && game.Feet.Grounded,"failed to descend")) yield break;
+                    yield return Walk(3.15f,inner.center.z);
                     yield return Frames(48);
-                    if(!Check(game.Outside && !game.SideHatchOpen,"failed to disembark and seal")) yield break;
-                    Look(outer.center);
-                    if(!Trip) yield return Settle("heron-ashore");
-                    if(Wanted("heron-low")) yield return Walk(3.10f,toe.z);
                     if(Wanted("heron-peer")) Peer();
-                    yield return Use(outer.center);
-                    yield return Frames(65);
-                    if(!Check(game.HatchAperture==1,"outer door from ashore")) yield break;
+                    if(!game.SideHatchOpen)
+                    {
+                        yield return Use(outer.center);
+                        yield return Frames(90);
+                    }
+                    yield return Climb(false);
+                    if(!Check(!game.Outside && game.Feet.Grounded,"failed to board")) yield break;
                     yield return Walk(1.05f,inner.center.z);
                 }
-                else yield return Use(outer.center);
+                if(game.HatchRequested) yield return Use(outer.center);
                 yield return Frames(65);
                 if(!Check(!game.Outside && !game.SideHatchOpen && Rig["door"]==0 && !air.Exposed(ShipAir.Room.Engineering),"outer did not seal")) yield break;
                 if(Wanted("heron-rain")) Rain(false);
@@ -385,27 +389,26 @@ namespace Heliopause
                 // Drive the same two halves of a received pose while the local walker stays put.
                 using var peer=new CrewShip(game);
                 var plan=game.Model.Rig.Plan;
-                var stair=plan.stair;
                 var at=game.eyes.transform.position;
                 at.y=0;
-                float home=Rig["gangway"];
+                float home=game.steps.Deployment,homeDoor=Rig["door"];
                 const float dt=1f/30;
                 void Show(float metres,float ramp,float hatch=0,float inner=0)
                 {
                     var frame=new CrewFrame { World=OceanWorld.World,Rotation=Quaternion.identity,Gear=true,Landed=true,
-                        Door=hatch,BayProgress=inner,RampProgress=ramp,RampPitch=-stair.steepest,RampExtension=.989f };
+                        Door=hatch,BayProgress=inner,RampProgress=ramp,RampPitch=ramp,RampExtension=.92f*ramp };
                     peer.Show(at+Vector3.right*metres,frame.Rotation,frame.Gear,frame.Door,0,dt,
                         ramp:frame.RampProgress,rampPitch:frame.RampPitch,rampExtension:frame.RampExtension);
                     peer.Aft(3,frame,null,dt,null);
                 }
                 Show(36,0);
                 var root=GameObject.Find("Remote Heron")?.transform;
-                if(!Check(root && !peer.Stair && peer.Ladder==null,"unexpected remote hull or stair outside 35 m")) return;
+                if(!Check(root && peer.Ladder!=null,"unexpected remote hull or ladder outside 35 m")) return;
                 var bodies=root.Find("Bodies");
-                var slope=bodies.Find(stair.body);
+                var ladder=peer.Ladder;
                 var door=bodies.Find("Door");
                 var inner=bodies.Find("Lock door");
-                Check(Vector3.Dot(slope.right,Vector3.up)>.999f && door.localPosition==Vector3.zero && inner.localPosition==Vector3.zero,"remote hull did not arrive stowed and sealed");
+                Check(ladder.Out==0 && ladder.Rails==0 && door.localPosition==Vector3.zero && inner.localPosition==Vector3.zero,"remote hull did not arrive stowed and sealed");
                 for(int i=1;i<=4;i++)
                 {
                     var engine=bodies.Find("Engine "+i);
@@ -421,21 +424,18 @@ namespace Heliopause
                         Check(found==1,$"remote {name} has {found} controls at {panel.position:F3}");
                     }
                 Show(34,.5f);
-                var deck=peer.Stair;
-                if(!Check(deck && !deck.enabled,"remote stair must be insubstantial while moving")) return;
+                Check(ladder.Out==.5f,"remote ladder did not move");
                 for(int i=1;i<=2;i++)
                 {
                     Show(34,1,1);
-                    Check(peer.Stair==deck && deck.enabled && slope.GetComponentsInChildren<Collider>(true).Length==1 &&
-                        Mathf.Abs(deck.size.x-stair.longest+.01f)<.001f && Mathf.Abs(2*deck.center.x-stair.longest+stair.length)<.001f,
-                        "expected one extended stair on approach "+i);
+                    Check(ladder.Out==1 && ladder.Rails==1 && Mathf.Abs(ladder.Reach-ladder.Full)<.001f,"remote ladder extension "+i);
                     Check(door.localPosition.z>1 && inner.localPosition==Vector3.zero,"remote outer door");
-                    Show(34,1,0,1);
+                    Show(34,0,0,1);
                     Check(door.localPosition==Vector3.zero && inner.localPosition.z>.69f,"remote inner door");
-                    Show(36,1);
-                    Check(!deck.enabled && inner.localPosition==Vector3.zero,"remote stair still solid or lock open beyond 35 m");
+                    Show(36,0);
+                    Check(ladder.Out==0 && inner.localPosition==Vector3.zero,"remote ladder still out or lock open beyond 35 m");
                 }
-                Check(Rig["gangway"]==home && Rig["door"]==0 && Rig["lock door"]==0,"visitor moved owner's rig");
+                Check(game.steps.Deployment==home && Rig["door"]==homeDoor && Rig["lock door"]==0,"visitor moved owner's rig");
                 using var suit=new CrewSuit(game,3);
                 foreach(bool seated in new[]{false,true})
                 {
@@ -444,7 +444,7 @@ namespace Heliopause
                     var helmet=GameObject.Find("Crew 3/"+path)?.GetComponent<MeshRenderer>();
                     Check(helmet && helmet.enabled && helmet.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.On,"hidden remote "+path);
                 }
-                Debug.Log($"LOOK Heron peer at 36/34/36/34/36 m, stair {deck.size.x:F2} m, hatch, lock and cloned helmets");
+                Debug.Log($"LOOK Heron peer at 36/34/36/34/36 m, ladder {ladder.Full:F2} m, hatch, lock and cloned helmets");
             }
 
             static IEnumerator Kneel()
@@ -455,12 +455,12 @@ namespace Heliopause
                     bool Ready() => game.GearDown==down && !game.Jacking && game.Local.Settled && game.steps.Ready;
                     for(int i=0;i<510 && !Ready();i++) yield return Frames(1);
                     Check(Ready(),"landing gear did not settle, "+game.steps.HatchHint);
-                    Debug.Log($"LOOK Heron gear down {game.GearDown}, height {game.Local.Position.y:F2}, gangway {Rig["gangway"]:F2} degrees, extension {Rig["gangway end"]:F2} m, toe {game.steps.RampTip:F2}");
+                    Debug.Log($"LOOK Heron gear down {game.GearDown}, height {game.Local.Position.y:F2}");
                 }
                 float height=game.Local.Position.y;
-                var foot=game.Local.Position+game.Rotation*game.steps.RampTip;
+                var foot=game.Local.Position+game.Rotation*game.steps.Ladder.Hinge-Vector3.up*game.steps.Ladder.Depth(8);
                 yield return Legs(false);
-                Check(height-game.Local.Position.y>1 && Rig["gangway"] is >=10 and <35,"gangway did not follow kneeling hull");
+                Check(height-game.Local.Position.y>1,"hull did not kneel");
                 foreach(var leg in game.Model.Rig.Plan.legs) Check(Rig["leg "+leg.name]>.99f,leg.name+" did not kneel");
                 yield return Outside("heron-kneeling",new(8.1f,2.8f,15.1f),new(2,3,9.72f),49);
                 if(Wanted("heron-extend"))
@@ -471,10 +471,10 @@ namespace Heliopause
                     Check(cut.Volume>0 && GroundDigest.Ready,"trench at toe, "+cut.refusal);
                 }
                 yield return Legs(true);
-                Check(Mathf.Abs(game.Local.Position.y-height)<.25f && Rig["gangway"]>40,"hull did not stand again");
+                Check(Mathf.Abs(game.Local.Position.y-height)<.25f,"hull did not stand again");
                 if(Wanted("heron-extend"))
                 {
-                    Check(Rig["gangway"]>=65.9f && Rig["gangway end"]>.1f && !game.steps.Fallback,"second gangway section failed to reach ground");
+                    Check(game.steps.Ladder.CanLand(game.steps.Ladder.Depth(8)),"ladder failed to reach ground");
                     yield return Outside("heron-extended",new(5.5f,1.6f,14.1f),new(2.6f,1.45f,9.7f),55);
                 }
             }
@@ -510,7 +510,7 @@ namespace Heliopause
                 for(int i=0;i<120;i++) { Press(Key.Space); yield return Frames(1); }
                 for(int i=0;i<80;i++) { Press(Key.W); yield return Frames(1); }
                 Press();
-                Check(!game.GearDown && game.steps.Stowed && Rig["gangway"]==-90 && game.PilotSpeed>1 && !game.Lost,"gear, stairs or thrust in flight");
+                Check(!game.GearDown && game.steps.Stowed && game.PilotSpeed>1 && !game.Lost,"gear, ladder or thrust in flight");
                 var engines=((HeronPlan)Rig.Plan).engines;
                 for(int i=0;i<engines.Length;i++)
                 {

@@ -1,5 +1,5 @@
-"""The Heron, base builder. Heron() draws the whole outside once: parked, engines aft, the frame in the jaws, everything shut
-and the gangway level. Every piece knows its moving body, and motion.py says how that moves.
+"""The Heron, base builder. Heron() draws the whole outside once: parked, engines aft, the frame in the jaws, everything shut.
+Every piece knows its moving body, and motion.py says how that moves.
 
 Colour says what a thing does: cream is hull, teal is belly and machinery, orange moves the load or is held by a hand, graphite is a joint."""
 import hullwork
@@ -34,7 +34,7 @@ class Heron:
     def __init__(self, name="Heron"):
         self.lamps, self.eyes, self.lines = [], [], []
         self.col = into(name)
-        self.spine(); self.arms(); self.legs(); self.engines(); self.cab(); self.steps(); self.trolley(); self.head(); self.small()
+        self.spine(); self.arms(); self.legs(); self.engines(); self.cab(); self.sill(); self.trolley(); self.head(); self.small()
 
     # ------------------------------------------------------------ hull
     def spine(self):
@@ -240,7 +240,7 @@ class Heron:
         for s in (-1, 1): q.tube([(self.side(z=2.7 + 1.5 * t, y=9.70 + s * .60) + o_, 9.70 + s * .60, 2.7 + 1.5 * t) for t, o_ in ((0, -.02), (0.02, .07), (.5, .07), (.98, .07), (1, -.02))], .017, "orange", 10, 5)
         xr = self.side(9.7, 4.66); q.box((xr + .05, 9.70, 4.68), (.16, 1.15, .03), "graphite", Matrix.Rotation(radians(12), 3, "Y"))
         self.lamp_at((xr + .07, 9.70, 4.62), (.35, 0, -1), .05, 25, 110, q, "door")
-        # Power port for the home's cable, right beside the steps. Orange ring, small cover
+        # Power port for the home's cable, right beside the sill. Orange ring, small cover
         x = self.side(8.86, 2.95); q.lathe((x - .02, 8.86, 2.95), X, [(0, 0), (.15, 0), (.15, .035), (.125, .05), (0, .05)], "orange", 36); q.lathe((x + .03, 8.86, 2.95), X, [(0, 0), (.10, 0), (.10, .03), (0, .035)], "graphite", 32)
         # Head lamps under the chin, wipers, sensor
         for s in (-1, 1):
@@ -274,61 +274,11 @@ class Heron:
         R = spline(K, 600); i = int(np.argmin(abs(R[:, 0] - y))); zc, w, up, dn, nu, nd = R[i, 1:]; h = z - zc; e, k = (up, nu) if h > 0 else (dn, nd)
         return w * max(0, 1 - min(1, abs(h) / e) ** k) ** (1 / k)
 
-    def steps(self):
-        """A gangway on a hinge at the sill. Drawn level. Its treads and posts turn against it, so it is a gentle stair when she
-        kneels and a steep one when she stands. For flight it stands up against the door, with the treads flat in its plane."""
-        q = part("Sill", .004, 2); G = STAIR; y0 = CAB["door"][0]; hw, x0, z0 = G["half"], G["x"], G["z"]; xb = self.side(y0, z0) - .06
-        q.box(((xb + x0 - .050) / 2, y0, z0 + .012), (x0 - .050 - xb, .84, .035), "tread"); q.box((x0 - .055, y0, z0 + .014), (.014, .84, .040), "orange")
-        for r in (-1, 1): q.beam((xb, y0 + r * .36, z0 - .12), (x0 - .04, y0 + r * .36, z0 - .025), .035, .07, "graphite")
-        q.cyl((x0, y0 - hw - .07, z0), (x0, y0 + hw + .07, z0), .020, "steel", 20)
-        for r in (-1, 1): q.box((x0 - .03, y0 + r * (hw + .06), z0), (.09, .03, .07), "graphite")
-        xs = self.side(y0, 4.63)
-        for r in (-1, 1): q.box(((xs + 1.955) / 2 - .01, y0 + r * (hw + .012), 4.635), (1.955 - xs + .02, .045, .07), "graphite")          # it rests on these two for flight
+    def sill(self):
+        q = part("Sill", .004, 2); y0 = CAB["door"][0]; x0, z0 = SILL_X, SILL_Z; xb = self.side(y0, z0) - .06
+        q.box(((xb + x0) / 2, y0, z0 + .012), (x0 - xb, .84, .035), "tread"); q.box((x0 - .005, y0, z0 + .014), (.014, .84, .040), "orange")
+        for r in (-1, 1): q.beam((xb, y0 + r * .36, z0 - .12), (x0 + .01, y0 + r * .36, z0 - .025), .035, .07, "graphite")
         q.emit()
-        o = V((x0, y0, z0)); L = G["long"]; w2 = hw - .037; drop = Z * -G["under"]
-        with on("Gangway"):
-            g = part("Gangway", .004, 2)
-            # Both stringers hinge on one sleeve around the fixed sill pin.
-            hinge = part("Gangway hinge", 0)
-            end = hw + .016
-            hinge.lathe(o, Y, [(.0215, -end), (.028, -end), (.028, end), (.0215, end)], "graphite", 24, True)
-            hinge.emit()
-            for r in (-1, 1):
-                # The post pins run between the lips of a guide on the outside face.
-                for start, finish in zip(G["folded"], G["posts"]):
-                    track = o + X * ((start + finish) / 2) + Y * r * (hw + .017)
-                    for sign in (-1, 1):
-                        g.box(track + Z * sign * .016, (finish - start + .039, .009, .011), "rail")
-                g.beam(o + X * .022 + Y * r * hw, o + X * L + Y * r * hw, .03, .09, "graphite"); [g.box(o + X * l + Y * r * (hw - .010) - Z * .10, (.034, .026, .20), "graphite") for l in (1.298, L - .10)]          # these carry the second length
-            g.emit()
-        with on("Gangway end"):
-            g = part("Gangway end", .004, 2)
-            for r in (-1, 1): g.beam(o + X * (L - G["second"]) + Y * r * w2 + drop, o + X * L + Y * r * w2 + drop, .03, .09, "graphite"); e = o + X * L + Y * r * w2 + drop; g.cyl(e - Y * .022, e + Y * .022, .055, "rubber", 24)
-            g.cyl(o + X * (L - .03) - Y * w2 + drop, o + X * (L - .03) + Y * w2 + drop, .012, "graphite", 12); g.emit()
-        def step(name, l, w, down):
-            with on(name): t = part("Tread", .004, 2)
-            c = o + X * l + Z * down; t.box(c, (.20, 2 * w - .024, .026), "tread"); t.box(c + X * .105, (.014, 2 * w - .024, .030), "orange"); t.emit()
-        for n, l in enumerate(G["treads"]): step(f"Tread {n + 1}", l, hw, 0)
-        for n, l in enumerate(G["treads2"]): step(f"End tread {n + 1}", l, w2, G["hang"])
-        # Independent handrails telescope as the three feet on each stringer draw together.
-        for r, offset, suffix in RAILS:
-            side = Y * r
-            for n, l in enumerate(G["posts"]):
-                with on(f"Post {n + 1 + offset}"): p = part("Post", 0, 1)
-                c = o + X * l + side * (hw + .036); top = c + Z * G["rail"]
-                p.cyl(c, top, .012, "graphite", 16)
-                p.cyl(c - side * .022, c + side * .016, .010, "steel", 12)
-                p.cyl(top - side * .015, top + side * (.025 if n == 2 else .019), .009, "steel", 12)
-                p.emit()
-            h = o + side * (hw + .072) + Z * G["rail"]
-            with on("Handrail" + suffix): p = part("Handrail", 0, 1)
-            a, b = G["rail1"]
-            p.lathe(h, X, [(.0135, a), (.018, a), (.018, b - .025), (.020, b - .022), (.020, b), (.0135, b)], "orange", 20, True)
-            p.emit()
-            with on("Handrail end" + suffix): p = part("Handrail", 0, 1)
-            a, b = G["rail2"]
-            p.cyl(h + X * a, h + X * b, .0115, "orange", 16)
-            p.emit()
 
     # ------------------------------------------------------------ lifting gear
     def hang(self):

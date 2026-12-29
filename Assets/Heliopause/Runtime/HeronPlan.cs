@@ -28,26 +28,16 @@ namespace Heliopause
         public Engine[] engines;
         public Eye[] cameras;
         public Panel[] panels;
-        public ShipPlan.Flight stair;
         public Hoist load;
-
-        [NonSerialized] internal float HingeRate,ExtensionRate;
 
         internal static HeronPlan Load()
         {
             var plan=Load<HeronPlan>("HeronPlan");
-            if(plan.engines is not {Length:4} || plan.lines is not {Length:8} || plan.load==null || plan.stair==null)
-                throw new System.IO.InvalidDataException("Heron needs four engines, eight lines, a frame and a gangway");
+            if(plan.engines is not {Length:4} || plan.lines is not {Length:8} || plan.load==null)
+                throw new System.IO.InvalidDataException("Heron needs four engines, eight lines and a frame");
             foreach(var engine in plan.engines)
                 engine.shaft??=Array.Find(plan.channels,c=>c.name==engine.channel) ??
                     throw new System.IO.InvalidDataException("Heron has no channel "+engine.channel);
-            float Rate(string name)
-            {
-                var channel=Array.Find(plan.channels,c=>c.name==name);
-                return channel is {speed:>0} ? channel.speed : throw new System.IO.InvalidDataException($"Invalid Heron rate for {name}");
-            }
-            plan.HingeRate=Rate("gangway");
-            plan.ExtensionRate=Rate("gangway end");
             return plan;
         }
     }

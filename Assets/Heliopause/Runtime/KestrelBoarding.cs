@@ -36,10 +36,7 @@ namespace Heliopause
             Mathf.Abs(game.transform.position.z-EntryZ)<1.30f;
 
         // Allow a stride at both ends, across the landing and turning at the foot.
-        // The telescoping gangway can end well short of the full walking sweep.
-        // Clear the hatch once both boots are past the wheels or inside the lock.
-        internal bool OnOuterStair(Vector3 feet) => OnDrop(feet) || (Folding ? Grounded && Ready && OwnFlight(feet) &&
-            (!Gangway || feet.x>game.Hull.Entry.Seal && feet.x<RampTip.x+.3f) :
+        internal bool OnOuterStair(Vector3 feet) => OnDrop(feet) || (Folding ? Grounded && Ready && OwnFlight(feet) :
             (Kestrel || flight.Count>0) && Grounded && Ready &&
             Mathf.Abs(feet.z-RampStart.z)<1 && ((deck.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f ||
                 (toe.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f));

@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0195",
+  changed: "0217",
   related: ["system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -40,10 +40,19 @@ export default {
     },
     {
       heading: "Above the trees",
-      body: "As you climb into colder air, trees give way to ferns, then grass. Wind exposes patches of rock on the slopes while deep snow fills sheltered valleys. From orbit, look for bright cloud tops with shaded edges along the coast. Near the first landing the banks span about 45 km.",
+      body: "As you climb into colder air, trees give way to ferns, then grass. Wind exposes patches of rock on the slopes while deep snow fills sheltered valleys.",
       picture: {
         src: "/basin.webp",
         alt: "A band of woodland thins out on the hills above a coastal valley.",
+      },
+    },
+    {
+      // Shaders/FarLand.hlsl (FarGround, HighlandRadiance).
+      heading: "Vesper from orbit",
+      body: "Look through breaks in the clouds for long ridges with one slope in sunlight and the other in shade. Along the coast, bright cloud banks with dark edges stretch about 45 km across near the first landing.",
+      picture: {
+        src: "/vesper-ridges.webp",
+        alt: "Pale ridges run inland from Vesper’s blue coast beneath a break in the clouds.",
       },
     },
     {

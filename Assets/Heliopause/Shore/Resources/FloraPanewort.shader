@@ -8,9 +8,11 @@ Shader "Heliopause/FloraPanewort"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/MarineSky.hlsl"
+            #include "../../Shaders/Snow.hlsl"
             #include "../../Shaders/SurfaceBRDF.hlsl"
 
             TEXTURE2D(_Quartz); SAMPLER(sampler_Quartz);
+            TEXTURE2D(_Ice); SAMPLER(sampler_Ice);
             float2 _PupilFrost;
             float _Opening;
 
@@ -55,6 +57,25 @@ Shader "Heliopause/FloraPanewort"
                 float dust=InterleavedGradientNoise(floor(i.data.xy*1500),0);
                 clip(smoothstep(0,.003,i.height)-dust);
                 return dust;
+            }
+
+            // The ice that Tools/Frost grew for the visor, wound once around the
+            // pane. It sets out from the resin and thins toward the middle. The
+            // logarithm keeps its feathers in shape. Every size of plant cuts
+            // its own piece from the strip.
+            float4 Feathers(float2 p,float radius)
+            {
+                const float turn=200; // texels in one radian
+                float rho=max(.02,length(p)/radius);
+                float2 at=float2(atan2(p.y,p.x)*turn,-log(rho)*turn);
+                at.x+=4096*frac(.618*round((radius-.02)/.0025));
+                float texels=max(length(ddx(p)),length(ddy(p)))*turn/(rho*radius);
+                float lod=log2(max(1,texels));
+                float2 size=float2(4096,512);
+                float4 ice=SAMPLE_TEXTURE2D_LOD(_Ice,sampler_Ice,at/size,lod);
+                // Older ice lies across the line where the strip ends.
+                float4 next=SAMPLE_TEXTURE2D_LOD(_Ice,sampler_Ice,(at+float2(TWO_PI*turn,0))/size,lod);
+                return lerp(next,ice,smoothstep(-PI,-PI+.45,atan2(p.y,p.x)));
             }
         ENDHLSL
 
@@ -102,11 +123,15 @@ Shader "Heliopause/FloraPanewort"
                 float gloss=.38;
                 if(i.data.w<.5)
                 {
-                    float dust=Sand(i);
+                    Sand(i);
                     float wax=smoothstep(radius+.006,radius+.008,length(p));
                     gloss=lerp(.73,.38,wax);
                     dye=lerp(dye,float3(.51,.31,.15),.65*smoothstep(1.6,2.6,length(p)/radius));
-                    dye=lerp(dye,float3(.83,.87,.88),frost*.9)*(.78+.32*dust);
+                    dye*=.94;
+                    // The same crust as on the ground, whiter on the keels.
+                    float crust=saturate(1.8*i.tint.g);
+                    dye=lerp(dye,SnowTint*lerp(float3(.80,.85,.91),1.06,crust),frost*lerp(.8,1,wax));
+                    gloss=lerp(gloss,.18,frost);
                 }
                 else if(i.data.w<1.5)
                 {
@@ -127,12 +152,19 @@ Shader "Heliopause/FloraPanewort"
                     dye*=1-.84*smoothstep(.79,1.02,length(q));
                     dye=lerp(dye,float3(.33,.39,.12),.17*grain.a)*(.64+.36*grain.b);
                     dye+=float3(.19,.31,.33)*(.09+Pow4(1-saturate(dot(n,view))));
-                    float2 uv=p/radius;
-                    float angle=atan2(uv.y,uv.x);
-                    float spokes=pow(saturate(.5+.5*cos(6*angle)),12);
-                    float crystal=saturate(spokes+pow(saturate(cos(12*angle+27*length(uv))),6)*.6);
-                    dye=lerp(dye,float3(.71,.86,.94)*(.43+.65*crystal),frost);
-                    gloss=lerp(.9,.23,frost);
+                    gloss=.9;
+                    [branch] if(frost>0)
+                    {
+                        float4 ice=Feathers(p,radius);
+                        float ridge=saturate(ice.g*2.1);
+                        // Fine rime lies between the feathers and leaves the eye dim.
+                        float film=lerp(.38,.72,saturate(1.6*(1-ice.r)));
+                        dye=lerp(dye,SnowTint*lerp(.72,1.25,ridge),frost*lerp(film,1,ridge));
+                        float2 lean=2*ice.ba-1, inward=-SafeNormalize(float3(p,0)).xy;
+                        lean=lean.x*float2(inward.y,-inward.x)+lean.y*inward;
+                        n=normalize(lerp(n,normalize(i.n),.8*frost)+frost*.7*(i.east*lean.x+i.north*lean.y));
+                        gloss=lerp(.9,.30,frost);
+                    }
                 }
                 else if(i.data.w>3.5)
                 {
@@ -141,11 +173,16 @@ Shader "Heliopause/FloraPanewort"
                 }
                 else if(i.data.w>2.5)
                 {
-                    dye=lerp(float3(.065,.094,.04),float3(.37,.24,.12),smoothstep(.31,.47,length(p)));
-                    dye=lerp(dye,float3(.76,.82,.84),frost);
+                    float skirt=smoothstep(.31,.47,length(p));
+                    dye=lerp(float3(.065,.094,.04),float3(.37,.24,.12),skirt);
+                    // As white as the near skirt, with the pane a little dimmer.
+                    dye=lerp(dye,SnowTint*.95,frost*lerp(.65,1,skirt));
+                    gloss=lerp(gloss,.18,frost);
                 }
                 DielectricSurface surface=Dielectric(n,view,gloss,.035);
-                float3 color=dye*GroundLight()*.55+SurfaceLight(sun,surface,n,view,dye,0);
+                // Snow around the plant takes the blue of the sky, so its frost does too.
+                float3 sky=GroundLight()*lerp(.55,float3(.36,.46,.62),frost);
+                float3 color=dye*sky+SurfaceLight(sun,surface,n,view,dye,0);
                 if(i.data.w>.5 && i.data.w<1.5)
                 {
                     // Broaden the reflected sun as individual quartz grains become subpixel.

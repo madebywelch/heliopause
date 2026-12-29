@@ -1,6 +1,6 @@
 """What a person bumps into and walks on, and the boxes for flight: boxes and capsules only. Metres in Blender's frame.
 
-use: solid, floor, stair, ladder, ceiling, or guard, which is not drawn. A solid with a body rides on it. The furniture comes from rooms.py."""
+use: solid, floor, ladder, ceiling, or guard, which is not drawn. A solid with a body rides on it. The furniture comes from rooms.py."""
 from math import atan2, cos, degrees, hypot, radians, sin
 from size import *
 from shape import spline
@@ -45,7 +45,7 @@ def build(blocks):
             if s > 0 and a == d0: continue
             x = min(half(CABK, q, z) for q in (a, b) for z in (2.85, 4.35)) - .11; box(f"Cab wall {n} {a:.1f}", s * x, s * (x + .24), a, b, 2.25, 4.95)
     box("Cab wall under the door", xd - .16, xd + .04, d0, d1, 2.10, D[2]); box("Cab wall over the door", xd - .20, xd + .04, d0, d1, D[3], 4.95)
-    box("Door", xd - .07, xd + .006, d0 + .01, d1 - .01, D[2] + .01, D[3] - .01, body="Door"); box("Sill", xd - .16, STAIR["x"] + .02, d0 + .05, d1 - .05, STAIR["z"] - .10, STAIR["z"] + .035, use="floor")
+    box("Door", xd - .07, xd + .006, d0 + .01, d1 - .01, D[2] + .01, D[3] - .01, body="Door"); box("Sill", xd - .16, SILL_X, d0 + .05, d1 - .05, SILL_Z - .10, SILL_Z + .035, use="floor")
     plank("Nose pane", (12.93, 2.55), (12.45, 4.45), 1.25, .10); t, l = AFT_TOP, AFT_LOW; plank("Rear pane", (l[0] + .02, l[1]), (t[0] + .02, t[1]), 1.78, .10)
     box("Cab roof", -1.5, 1.5, 8.3, 11.7, 4.92, 5.06)
     # Neck and spine. The bunk is hollow, and so is the bay the trolley runs in
@@ -60,8 +60,6 @@ def build(blocks):
         capsule("Leg rod " + low, (x, y, .30), (x, y, 5.33), r[1], body=n); capsule("Ankle " + low, (x, y, .05), (x, y, .72), .24, body=n + " foot")
         for k in (0, 45): box(f"Foot {low} {k}", x - .57, x + .57, y - .57, y + .57, 0, .13, body=n + " foot", turn=(k, (0, 0, 1)))
         capsule("Engine " + low, (s * E["x"], y - 1.45, E["z"]), (s * E["x"], y + 1.75, E["z"]), .72, body=f"Engine {i + 1}"); capsule("Bell " + low, (s * E["x"], y - 2.0, E["z"]), (s * E["x"], y - .9, E["z"]), .52, body=f"Bell {i + 1}"); capsule("Mount " + low, (x, y, E["z"] - .12), (s * 6.1, y, E["z"] - .06), .30)
-    S = STAIR; o = (S["x"], D[0], S["z"]); w = S["half"]
-    box("Gangway", o[0] + .01, o[0] + S["long"], o[1] - w, o[1] + w, o[2] - .045, o[2] + .013, use="stair", body="Gangway"); box("Gangway end", o[0] + S["long"] - S["second"], o[0] + S["long"], o[1] - w + .04, o[1] + w - .04, o[2] - .175, o[2] - .137, use="stair", body="Gangway end")
     H, F = HOIST, FRAME; y, z = LOAD_Y, H["roof"] + F["stand"]
     box("Trolley", -1.65, 1.65, y - H["fall_y"] - .11, y - H["fall_y"] + .11, 5.32, 5.48, body="Cross slide"); box("Trolley fore", -1.65, 1.65, y + H["fall_y"] - .11, y + H["fall_y"] + .11, 5.27, 5.48, body="Cross slide"); box("Winches", -.60, .60, y - 1.7, y + 1.7, 5.43, 6.05, body="Trolley")
     box("Hoist block", -1.10, 1.10, y - 1.5, y + 1.5, H["head_z"] - .28, H["head_z"] + .18, body="Hoist block"); box("Lifting frame", -.76, .76, y - .75, y + .75, z + .06, z + .34, body="Lifting frame")

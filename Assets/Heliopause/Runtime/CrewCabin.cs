@@ -35,7 +35,7 @@ namespace Heliopause
                 Orbit=InOrbit, Warp=Warp, Holding=Holding, Afloat=Afloat,
                 Landed=!InOrbit && !Hovering && !WaterSite, Gear=GearDown,
                 Lights=systems.IsOn("Landing"),
-                Ramp=steps.Deployment, RampPitch=steps.Incline, RampExtension=steps.Laddered ? steps.Reach/BoardingLadder.TravelScale : steps.Reach,
+                Ramp=steps.Deployment, RampPitch=steps.Incline, RampExtension=steps.Laddered ? steps.Reach/steps.Ladder.TravelScale : steps.Reach,
                 RampFallback=steps.Fallback, RampStowed=steps.ManuallyStowed, RampBlocked=steps.Blocked,
                 // Swift uses the ramp control and its stroke for the roof window.
                 RampProgress=Skylight?.Progress??CargoRamp?.Progress??0, RampSlope=CargoRamp?.SlopeDegrees??0,
@@ -414,7 +414,7 @@ namespace Heliopause
             manualStow=frame.RampStowed;
             pathBlocked=frame.RampBlocked;
             Fallback=frame.RampFallback;
-            if(Laddered) { Set(frame.RampPitch,frame.Ramp,frame.RampExtension*BoardingLadder.TravelScale); return; }
+            if(Laddered) { Set(frame.RampPitch,frame.Ramp,frame.RampExtension*ladder.TravelScale); return; }
             float deployment=frame.Ramp>.999f ? 1 : frame.Ramp;
             if(Deployment!=deployment || pitch!=frame.RampPitch || extension!=frame.RampExtension)
             {

@@ -34,9 +34,6 @@ def far(b, level):
     if w == "Pin": return "Corner " + b.split()[-1]
     if b in R.BODIES: return b if "door" in b else ""
     if level == 3: return b
-    if w in ("Post", "Handrail"): return None
-    if w == "Tread": return "Gangway"
-    if b.startswith("End tread"): return "Gangway end"
     if w == "Jaw": return "Cross slide"
     if w == "Guide": return f"Corner {(int(b.split()[-1]) + 1) // 2}"
     if w == "Carriage": return "Corner " + b.split()[-1]
@@ -153,7 +150,7 @@ def gather(level):
         b = far(body, level)
         if b is None: continue
         if whole: where = np.full(len(P), "Afar", object)
-        elif b: where = np.full(len(P), "Frame" if b.startswith(("Lifting", "Frame", "Carriage", "Corner", "Pin", "Guide")) else "Gangway" if b.startswith(("Gangway", "Tread", "End tread", "Post", "Handrail")) else b, object)
+        elif b: where = np.full(len(P), "Frame" if b.startswith(("Lifting", "Frame", "Carriage", "Corner", "Pin", "Guide")) else b, object)
         elif name == "Doubler": where = np.full(len(P), "Sheet", object)
         elif paint == "inner frame": where = np.full(len(P), "Bunk" if name == "Porthole" else "Cab", object)
         elif f == "walls": where = np.full(len(P), "Bunk" if name in ("Spine", "Porthole sleeve") or paint == "bunk lining" else "Cab", object)          # never cut at a wall, or light shows through the cut
@@ -238,7 +235,7 @@ def generate(out, selected):
         print("LEVEL", level[0], "TRIANGLES", sum(len(q[2]) for q in b), "BATCHES", len(b), "BYTES", p.stat().st_size, f"{time.time() - t:.0f} s", sorted(by.items(), key=lambda q: -q[1])[:40], flush=True)
         rows.append(dict(asset=level[0], slack=level[1], whole=level[5], triangles=sum(len(q[2]) for q in b), batches=len(b)))
         if i == 0:
-            v = np.concatenate([q[1][:, :3] for q in b if not q[0][2].startswith(("Gangway", "Tread", "End", "Post", "Hand"))])
+            v = np.concatenate([q[1][:, :3] for q in b])
             import table; facts = table.facts(h, v.min(0), v.max(0))
     if selected is None: import table; table.write(out, facts, rows)
 

@@ -12,13 +12,13 @@ export default {
     "Mac macOS Windows requirements take off lift off launch",
     "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
-    "rumble vibration vibrate gamepad playstation xbox screenshot picture photo shot note review",
+    "rumble vibration vibrate gamepad playstation PS5 DualSense red light bar xbox screenshot picture photo shot note review",
     "breathe oxygen air cold heat die death crash lost",
     ...deeds.map((d) => d.title),
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0207",
+  changed: "0216",
   related: ["swift", "vesper"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -33,6 +33,13 @@ export default {
   hero: {
     src: "/start-hover.webp",
     alt: "Swift hovers low over the grass beside a line of trees.",
+  },
+  // Runtime/HandsFeel.cs (Feel, Calm), Expedition.cs (AirWarning, RefillingSuit).
+  drawing: {
+    src: "/suit-air.svg",
+    alt: "PS5 DualSense light bars on either side of the touchpad",
+    caption:
+      "When your suit runs low on air, the PS5 controller lights turn red even with rumble off. Return to the ship and shut the door. Watch the air time rise on the lower left of your screen. The lights turn blue when the warning clears or you pause.",
   },
   sections: [
     {
@@ -50,6 +57,16 @@ export default {
       picture: {
         src: "/ores-field.webp",
         alt: "A ship stands on rust-stained ground over a copper field on Vesper.",
+      },
+    },
+    {
+      // Runtime/Almanac.cs (Input, Back) and AlmanacAsk.cs (Ask, PollAnswer).
+      heading: "Ask the Almanac",
+      keywords: ["question answer sources citations offline search"],
+      body: "On the search screen, type a question and click Ask or press Right then Enter. Only Ask sends your question online. The answer appears on the right. Choose a source on the left and press Enter to read it. Press Esc to return to the answer. Offline, search by name instead.",
+      picture: {
+        src: "/almanac-answer.webp",
+        alt: "The Almanac lists Dray beside an answer about what its crane can lift.",
       },
     },
     {

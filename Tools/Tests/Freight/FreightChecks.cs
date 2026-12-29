@@ -132,8 +132,8 @@ namespace Heliopause
         static IEnumerator Hatch()
         {
             yield return Aim(game.steps.HatchBounds.center);
-            Require(game.Prompt.Contains("Open hatch"),"pressure hatch is in reach");
-            yield return OpenDoor(()=>game.SideHatchOpen);
+            Require(game.Prompt.Contains(game.HatchRequested?"Close hatch":"Open hatch"),"pressure hatch is in reach");
+            if(!game.HatchRequested) yield return OpenDoor(()=>game.HatchRequested);
             for(int i=0;i<80 && game.HatchAperture<1;i++) yield return null;
             Require(game.HatchAperture==1 && !game.seal.enabled,"pressure door opens");
         }
@@ -640,7 +640,6 @@ namespace Heliopause
                 "loading cargo leaves the waypoint alone");
             if(!sounder)
             {
-                for(int i=0;i<50 && game.SideHatchOpen;i++) yield return null;
                 yield return Walk(1.35f,KestrelWalk.Entrance);
                 yield return Hatch();
             }
