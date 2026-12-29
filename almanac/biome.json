@@ -2,6 +2,7 @@
   "files": {
     "includes": [
       "ask/**",
+      "!ask/guide.json",
       "app/**",
       "lib/**",
       "content/**",

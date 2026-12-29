@@ -3,6 +3,14 @@ import { system } from "../lib/source";
 import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
 
 const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
+// Runtime/Snapshots.cs, ShotReview.cs and SettingsMenu.cs.
+export const shotReview =
+  "Press U or Create on a PlayStation controller. Flying solo, middle-click or press Create again while the shot number is visible. You can also choose Review feedback in Settings. Select Read everything to see the full report, including your position and frame times. Nothing is sent. Closing the review discards your note and keeps the picture in Shots.";
+
+// Runtime/FlightOptions.cs and SettingsTable.cs.
+export const refresh =
+  "In Display, Match the screen times each frame to the screen refresh. On Mac it switches on once when older settings are updated. You can turn it off again.";
+
 const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
 // README.md and Tools/Windows/build.sh describe the public download.
@@ -390,6 +398,7 @@ function Keys() {
         it. Choose <b>Swap buttons on foot</b> and select two buttons in turn. The hints follow your
         layout. Select the same button twice to cancel.
       </p>
+      <p>{refresh}</p>
       <div className="grid md:grid-cols-2 gap-8 mt-8">
         <div>
           <h3>Feel the ship</h3>
@@ -402,13 +411,7 @@ function Keys() {
         </div>
         <div>
           <h3>Take a picture</h3>
-          <p>
-            Press <Key>U</Key> or Create on a PlayStation controller. Flying alone, middle-click or
-            press Create again while the shot number is visible. You can also choose
-            <b> Review feedback</b> in Settings. Check the ship, world and frame rate or write a
-            note. Nothing is sent. Closing the review discards the note and keeps the picture in
-            <b> Shots</b>.
-          </p>
+          <p>{shotReview}</p>
         </div>
       </div>
     </section>

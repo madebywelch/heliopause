@@ -14,7 +14,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0197",
+  changed: "0220",
   related: ["soil-hose", "dray", "liquids", "swift", "vesper", "ochre", "lumen", "rime"],
   summary: "Ores are the rocks you dig up and melt into steel, glass, wire and more.",
   action:
@@ -30,6 +30,8 @@ export default {
       ? ["Useful in the furnace", String(ores.filter((o) => o.makes.length).length), "of them"]
       : omitted,
     pulse ? ["Pulse from a ship", `${pulse.least} to ${pulse.most}`, "km"] : omitted,
+    ["Cellarer chimney scan range", "12", "m"],
+    ["Depth sampled by Cellarers", "2 to 4", "m"],
     scannerReach ? ["Reach of the hand scanner", String(scannerReach), "m"] : omitted,
     lumpKg ? ["One lump", String(lumpKg), "kg"] : omitted,
     boxLumps && lumpKg ? ["A full ore box", String(boxLumps * lumpKg), "kg of ore"] : omitted,
@@ -48,8 +50,9 @@ export default {
       },
     },
     {
+      // Runtime/ColonyCellarer.cs (Spoil, Chimney) and HandheldScanner.cs (ReadOre).
       heading: "On foot",
-      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. Aim the life detector at bare rock to read the ore and its grade. If it says ALTERED, there is no ore on top, but some may lie below.",
+      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. Aim the life detector at bare rock to read the ore and its grade. If it says ALTERED, there is no ore on top, but some may lie below. On Ochre, step within 12 m of a Cellarer chimney. Press 3 and hold the right mouse button over the crumbs. The detector shows the ore with the highest grade sampled 2 to 4 m below the chimney, along with its grade.",
       picture: {
         src: "/ores-line.webp",
         alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",

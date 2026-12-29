@@ -1,6 +1,6 @@
 import { shipFacts } from "../../lib/ships";
 
-// Runtime/ShipType.cs, ShipMass.cs, Expedition.cs, ShipCargo.cs and LandingStruts.cs.
+// Runtime/ShipType.cs, ShipMass.cs, Expedition.cs, ShipCargo.cs and LandingStruts.cs, KestrelBoarding.cs and Rungs.cs.
 // First public Kestrel playtest in git history, 645d2317.
 export default {
   name: "Kestrel",
@@ -12,7 +12,7 @@ export default {
       "M0 6H9L15 2 55 0 81 2 95 8 100 15 95 20 81 23H76L79 29H81V30H73V29H75L72 23H26L23 29H25V30H17V29H19L22 22 9 20 0 21Z M78 5L89 8 96 14H81Z M45 6H64V10H45Z",
   },
   since: "0008",
-  changed: "0170",
+  changed: "0226",
   summary: "Kestrel is a survey cutter with room for two guests on the settee.",
   action: "Scan for ore and bring back cases on the cabin deck.",
   facts: shipFacts("Kestrel"),
@@ -21,7 +21,7 @@ export default {
   sections: [
     {
       heading: "Land beside the pickup",
-      body: "Press H to brake and R to level. Below 70 m/s, lower the gear with L. Hold C to settle, leaving clear ground for the side steps.",
+      body: "Press H to brake and R to level. Below 70 m/s, lower the gear with L. Hold C to settle, leaving clear ground for the side ladder.",
       picture: {
         src: "/kestrel-helm.webp",
         alt: "The view over Kestrel’s instruments from the pilot’s chair.",
@@ -29,7 +29,7 @@ export default {
     },
     {
       heading: "Keep the aisle open",
-      body: "Press F to stand. Take the side steps down to collect a case. As you come back aboard, look left for the rack. Set cases down gently so their feet grip the deck. While parked, Kestrel leans towards the heavier side.",
+      body: "Press F to stand. Press E at the side hatch. The cover slides aside and the ladder drops. Walk over the sill to climb down. Face the ladder and walk forward with a case. It swings onto your back as you climb. As you come back aboard, look left for the rack. Set cases down gently so their feet grip the deck. While parked, Kestrel leans towards the heavier side.",
       picture: {
         src: "/kestrel-salon.webp",
         alt: "The aisle beside Kestrel’s lounge leads back toward the hatch.",
@@ -38,8 +38,8 @@ export default {
   ],
   drawing: {
     src: "/cutter.svg",
-    alt: "From the helm, walk aft past the lounge to the side steps.",
+    alt: "From the helm, walk aft past the lounge to the side ladder.",
     caption:
-      "The side hatch serves both people and freight. Leave a path from the steps to the helm.",
+      "The side hatch serves both people and freight. Leave a path from the ladder to the helm.",
   },
 };

@@ -35,7 +35,7 @@ namespace Heliopause
                 }
                 int host=0;
                 Verify(Follow(host,s=>s) && !Follow(host,s=>99) &&
-                    !Follow(host,s=>s==ShipType.Sounder.Id?ShipType.Kestrel.Id:ShipType.Sounder.Id) && !Follow(4711,s=>s),
+                    !Follow(host,s=>s==ShipType.Dray.Id?ShipType.Kestrel.Id:ShipType.Dray.Id) && !Follow(4711,s=>s),
                     "a roster cannot name an unknown ship or change a pilot's ship");
                 return;
             }
@@ -64,6 +64,10 @@ namespace Heliopause
                 return gone && pending.GetType().GetField("Pilot",inside).GetValue(pending)==null;
             }
             Verify(Refused(99),"a pilot in an unknown ship is turned away");
+            // The retired freighter's number is never given to another ship.
+            const int retired=2;
+            Verify(ShipType.Dray.Id==3 && ShipType.Kestrel.Id==1 && (ShipType.Find(retired)!=null || Refused(retired)),
+                "without its ship, number 2 is refused like any unknown one");
         }
     }
 }

@@ -8,6 +8,9 @@ namespace Heliopause
 {
     public sealed partial class TwoPilots
     {
+        // The lever of a cutter, or the plate at the helm of a hull with a plan.
+        void Breaker() { if(game.Hull.Plan!=null) game.Bay.Isolate(); else game.Bay.Toggle(); }
+
         IEnumerator Systems()
         {
             var replica=crew.Get<CrewSystems>();
@@ -34,7 +37,7 @@ namespace Heliopause
             {
                 game.systems.Toggle("Cabin");
                 game.systems.Toggle("Heater");
-                game.Bay.Toggle();
+                Breaker();
             }
             yield return Wait("passenger sees dimmed cabin, heater and isolated drive",()=>
                 !game.systems.IsOn("Cabin") && game.systems.IsOn("Heater") && game.Bay.Isolated &&
@@ -45,12 +48,14 @@ namespace Heliopause
             if(IsHost)
             {
                 yield return new WaitForSeconds(.35f);
-                game.Bay.Toggle();
+                Breaker();
                 game.systems.Toggle("Heater");
                 game.systems.Toggle("Cabin");
             }
             yield return Wait("owner restores circuits",()=>game.systems.IsOn("Cabin") &&
                 !game.systems.IsOn("Heater") && !game.Bay.Isolated);
+            // The galley drawer is a cutter's.
+            if(Hauls(game.ObservedHull)) { yield return Sync("circuits-restored"); yield break; }
             var aisle=game.transform.position;
             var drawer=game.Interior.Root.Find("Pan41");
             var bounds=game.Interior.Envelope("Pan41");

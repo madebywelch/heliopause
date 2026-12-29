@@ -273,7 +273,7 @@ namespace Heliopause
                 return p.x*Ship.Entry.Out<Ship.Entry.Seal+.15f ? .02f : float.NegativeInfinity;
             }
             if(p.z<CargoRamp.Hinge.z) return Abs(p.x)<1.9f && p.z>-24.9f ? .02f : float.NegativeInfinity;
-            return p.x<4.42f ? .02f : float.NegativeInfinity;
+            return p.x<4.66f ? .02f : float.NegativeInfinity;
         }
 
         // Without slack there is only one shape left.

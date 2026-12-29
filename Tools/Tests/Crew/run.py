@@ -109,7 +109,16 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
                             env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
 
-PARTS = ('homes', 'deck', 'walks', 'freight', 'transit')
+PARTS = ('homes', 'deck', 'hold', 'walks', 'freight', 'transit')
+
+
+def hulls(part):
+    """The ships of host and guest. Only two of one plan can board each other."""
+    if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit'):
+        return 'Dray', 'Dray'
+    if part == 'homes' or os.getenv('CREW_LANDED') == '1' or os.getenv('CREW_PLANTS'):
+        return 'Dray', 'Kestrel'
+    return 'Kestrel', 'Kestrel'
 
 
 def freight_logs(logs):
@@ -165,7 +174,7 @@ def pair(player, port, work, logs, part=''):
     if os.getenv('CREW_PLANTS') == 'resume':
         # The first process exits before the host starts. Only its game saves
         # cross that boundary. The guest always gets a different directory.
-        writer = launch(player, work, logs, 'host', port, name='writer', HELIOPAUSE_SHIP='Sounder', CREW_PLANTS='save')
+        writer = launch(player, work, logs, 'host', port, name='writer', HELIOPAUSE_SHIP=hulls(part)[0], CREW_PLANTS='save')
         try:
             if writer.wait(timeout=deadline-time.monotonic()) != 0 or 'CREW DONE host' not in (logs / 'writer.log').read_text(errors='replace'):
                 raise RuntimeError('The first host failed to save plant damage. See writer.log')
@@ -186,10 +195,10 @@ def pair(player, port, work, logs, part=''):
         return f'No crew stage recorded for {role}'
 
     def start(role):
-        matched = role == 'host' or os.getenv('CREW_MATCHED') == '1'
+        ships = hulls(part)
         return launch(player, work, logs, role, link.port if link and role == 'guest' else port,
                       saves=host_saves if role == 'host' else None,
-                      CREW_PART=part, HELIOPAUSE_SHIP='Sounder' if matched else 'Kestrel')
+                      CREW_PART=part, CREW_HULLS=','.join(ships), HELIOPAUSE_SHIP=ships[role == 'guest'])
 
     host = start('host')
     guest = None
@@ -228,21 +237,21 @@ def pair(player, port, work, logs, part=''):
             link.close()
 
 
-def restart(player, port, work, logs, mode, hull='Sounder'):
+def restart(player, port, work, logs, mode, hull='Dray', rig=False):
     """Keep only each pilot's saves across a graceful restart of both players."""
     deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 480))
     phases = [('save', 'writer-'), ('resume', '')]
-    if mode == 'CREW_FREIGHT' and hull == 'Sounder':
+    if mode == 'CREW_FREIGHT' and not rig:
         phases.append(('paid', 'paid-'))
     for phase, prefix in phases:
         run = work / phase
         run.mkdir()
-        if hull != 'Sounder':
+        if rig:
             prefix = hull + '-' + prefix
 
         def start(role):
             return launch(player, run, logs, role, port, name=prefix+role, seen=False, saves=work / role,
-                          HELIOPAUSE_SHIP=hull, CREW_MATCHED='1', **{mode: phase})
+                          HELIOPAUSE_SHIP=hull, CREW_HULLS=f'{hull},{hull}', CREW_MATCHED='1', CREW_RIG='1' if rig else '0', **{mode: phase})
 
         waiting = {'host': start('host')}
         joined = False
@@ -321,7 +330,7 @@ def crowd(player, port, work, logs, count):
     def start(i, name=None):
         players[i] = launch(player, work, logs, names[i], links[i-1].port if i else port, name,
                             # The last pilot brings a trike to the meeting.
-                            HELIOPAUSE_SHIP='Sounder' if i == 3 else 'Kestrel', CREW_COUNT=str(count))
+                            HELIOPAUSE_SHIP='Dray' if i == 3 else 'Kestrel', CREW_COUNT=str(count))
 
     def until(what, ready, limit=120):
         end = time.monotonic() + limit
@@ -538,7 +547,7 @@ def gathering(player, port, work, logs, count):
     def start(i):
         # With CREW_SEE the host and two walkers get a window.
         players[i] = launch(player, work, logs, names[i], links[i-1].port if i else port, seen=i in (0, 2, 3), CREW_COUNT=str(count),
-                            HELIOPAUSE_SHIP='Sounder' if i in (3, 5, 6) else 'Kestrel')
+                            HELIOPAUSE_SHIP='Dray' if i in (3, 5, 6) else 'Kestrel')
 
     def again(i):
         """The same player starts the game anew."""
@@ -766,7 +775,7 @@ if __name__ == '__main__':
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
     if set(wanted) - {'pair', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'openings', 'touch', 'ladder', 'hose', 'movement'}:
-        sys.exit('usage: run.py [pair] [homes] [deck] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [openings] [touch] [ladder] [hose] [soak] [movement]')
+        sys.exit('usage: run.py [pair] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [openings] [touch] [ladder] [hose] [soak] [movement]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -800,10 +809,12 @@ if __name__ == '__main__':
                         continue
                     print(f'PASS Crew world sync, equipment, ship systems, flight, freight, rejoin and host loss, {kind}')
                 elif kind == 'freightkeep':
-                    for hull in ('Sounder', 'Swift', 'Dray'):
-                        (run / hull).mkdir()
-                        restart(player, port, run / hull, logs / kind, 'CREW_FREIGHT', hull)
-                        print(f'PASS Crew {hull} freight and restart')
+                    # Cases on the deck, then below Swift and on the crane of the Dray.
+                    for hull, rig in (('Dray', False), ('Swift', True), ('Dray', True)):
+                        hold = run / f'{hull}-{"rig" if rig else "deck"}'
+                        hold.mkdir()
+                        restart(player, port, hold, logs / kind, 'CREW_FREIGHT', hull, rig)
+                        print(f'PASS Crew {hull} freight {"in its rig" if rig else "on deck"} and restart')
                 elif kind == 'earlyboard':
                     restart(player, port, run, logs / kind, 'CREW_EARLYBOARD')
                     print('PASS Host boarded early and resumed the crew flight after both players restarted')

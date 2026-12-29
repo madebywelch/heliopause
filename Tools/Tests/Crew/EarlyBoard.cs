@@ -53,12 +53,12 @@ namespace Heliopause
 
         IEnumerator CircuitReturn()
         {
-            // Put a reachable switch in the Sounder hold on both decks.
-            var target=new Vector3(.7f,1.5f,-11.15f);
+            // Put a reachable switch in the hold on both decks.
+            var target=new Vector3(.7f,1.5f,-1.5f);
             game.systems.AddFixture("Reading",target,Vector3.one*.25f);
             if(!IsHost)
             {
-                Place(new Vector3(0,.09f,-11.15f));
+                Place(new Vector3(0,.09f,-1.5f));
                 yield return AimControl(target);
                 yield return Wait("guest reaches reading switch",()=>game.systems.Target(game.eyes.transform.position,game.eyes.transform.forward)=="Reading");
             }
@@ -177,7 +177,7 @@ namespace Heliopause
             var flight=ReadSave();
             Verify(flight!=null,$"crew save exists after departure from {(first?"visitor":"own")} deck");
             Verify(flight.Stay.Aboard==(first&&IsHost?guest:-1) && flight.Tanks.Fresh==ownWater &&
-                flight.Hull==ShipType.Sounder,"parked ship retained its own supplies and identity");
+                flight.Hull==game.Hull,"parked ship retained its own supplies and identity");
             var path=flight.Now.Course.Path;
             double radius=OceanWorld.RadiusOf(path.World);
             var saved=new Place(path.World,path.Latitude*radius,path.Angle*radius,path.Altitude);

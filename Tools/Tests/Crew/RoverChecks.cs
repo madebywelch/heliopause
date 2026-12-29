@@ -16,7 +16,7 @@ namespace Heliopause
             {
                 using var bytes=new MemoryStream(packet);
                 using var reader=new BinaryReader(bytes);
-                return CrewTrikes.Pose.Read(reader,out decoded) && bytes.Position==bytes.Length;
+                return CrewTrikes.Pose.Read(reader,out decoded,VehicleHold.Hauler) && bytes.Position==bytes.Length;
             }
             const int before=49; // Build 0027, one trike a pilot
             var trike=new CrewTrikes.Pose { Position=new(20,-2,5), Rotation=Quaternion.identity };
@@ -43,10 +43,10 @@ namespace Heliopause
             rover.Speed=rover.Throttle=0;
             rover.Rotation=Quaternion.Euler(0,0,110);
             Verify(Accept(rover.Write(),out seen) && seen.Loose && Quaternion.Angle(seen.Rotation,rover.Rotation)<.05f,"a rollover shows as it lies");
-            var berth=VehicleSpec.Drover.Hold.Start;
+            var berth=VehicleHold.Hauler.Start(VehicleSpec.Drover);
             var parked=new CrewTrikes.Pose { Kind=VehicleKind.Drover, Serial=1, Position=berth.position, Rotation=berth.rotation, Docked=true, Servicing=true, Air=300, Charge=2 };
             Verify(Accept(parked.Write(),out seen) && seen.Servicing && !seen.Changed(parked),"it fills up from its own reel in the hold");
-            (parked.Position,parked.Rotation)=(new(1.3f,TrikeModel.Deck,-16.25f),Quaternion.identity);
+            (parked.Position,parked.Rotation)=(new(1.2f,0,-5.8f),Quaternion.Euler(0,180,0));
             Verify(Accept(parked.Write(),out seen) && seen.Servicing && !seen.Changed(parked),"the rover can also charge at the far end of the hold");
             parked.Position.y+=1;
             Verify(!Accept(parked.Write(),out _),"a rover above the deck cannot charge");
@@ -100,14 +100,14 @@ namespace Heliopause
 
         bool Owns(int peer) => Find(peer).Trike;
 
-        // Whoever flies a Sounder brings a Drover in its berth. The captain takes
+        // Whoever flies a Dray brings a Drover in its berth. The captain takes
         // theirs for a drive beside the ship while the other pilot watches.
         IEnumerator CheckRovers()
         {
-            Verify(game.Drover!=null==crew.Me.Trike && game.Vehicles.Count==(crew.Me.Trike?2:0),"a Sounder has a Drover, a Kestrel none");
+            Verify(game.Drover!=null==crew.Me.Trike && game.Vehicles.Count==(crew.Me.Trike?2:0),"a Dray has a Drover, a Kestrel none");
             var bike=game.Drover;
             if(bike!=null) Verify(bike is { Serial:1, Docked:true, Fitted:2 } && bike.Air==TrikeTether.Capacity,"it starts in the hold, charged and with full bottles");
-            var berth=VehicleSpec.Drover.Hold.Start;
+            var berth=VehicleHold.Hauler.Start(VehicleSpec.Drover);
             if(Owns(Other))
             {
                 yield return Wait("the other pilot's Drover stands in their hold with its cells",()=>Remote(Other,1)?.GetComponent<BoxCollider>()?.enabled==true &&
@@ -118,6 +118,7 @@ namespace Heliopause
             Verify(CellLedger.Valid(game.Cells.Ledger.Snapshot()) && (Remote(crew.LocalPeer,1)==null || !Remote(crew.LocalPeer,1).gameObject.activeInHierarchy),
                 "every cell has one place and nobody sees their own twice");
             yield return Sync("rovers-ready");
+            if(!Owns(host)) yield break;
             var tracks=crew.Get<CrewTrikes>();
             if(IsHost)
             {
@@ -180,11 +181,15 @@ namespace Heliopause
             {
                 float height=Remote(Owner,1).InverseTransformPoint(Remote(Owner,1).Find("Chassis/Case receiver 2").position).y;
                 Verify(height is >.8f and <1.05f,$"the captain's Drover stands quietly on the deck, bed at {height:F2} m");
-                Place(new Vector3(.6f,.09f,-16.9f));
+                Place(new Vector3(.6f,.09f,3.6f));
                 yield return null;
                 Verify(!crew.RequestFreight(0,FreightAction.Strap,on),"nobody straps a case down from the far end of the hold");
-                Place(new Vector3(-.45f,.09f,-11.585f));
-                yield return AimControl(new Vector3(-.45f,.80f,-12.255f));
+                var rover=Remote(Owner,1);
+                var receiver=rover.Find("Chassis/Case receiver 2").position;
+                var beside=receiver+rover.rotation*Vector3.back*.67f;
+                beside.y=.09f;
+                Place(beside);
+                yield return AimControl(receiver);
                 yield return Wait("the bed takes the case in hand",()=>game.Prompt.Contains("Strap down"));
                 yield return Tap(Key.E);
             }

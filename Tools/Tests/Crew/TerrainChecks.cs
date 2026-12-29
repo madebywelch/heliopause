@@ -72,9 +72,15 @@ namespace Heliopause
                 z=Math.Round(own.Longitude*OceanWorld.Radius+80*Math.Sin(angle));
                 if(OceanWorld.TryLand(x,z,out var deck,out _) && deck>9 && !ImpactField.Intersects(x-24,z-24,x+24,z+24)) break;
             }
-            double bank=x+7;
             int before=ImpactField.Count;
+            // Each side knows this berth to its own rounding. The guest's choice counts.
+            string site=Path.Combine(Run,"wreck.place");
+            if(!IsHost) File.WriteAllText(site,FormattableString.Invariant($"{x:R} {z:R}"));
             yield return Sync("wreck-site");
+            var chosen=Array.ConvertAll(File.ReadAllText(site).Split(' '),part=>double.Parse(part,System.Globalization.CultureInfo.InvariantCulture));
+            Debug.Log(FormattableString.Invariant($"CREW wreck site {x} {z}, chosen {chosen[0]} {chosen[1]}, strokes {before}"));
+            (x,z)=(chosen[0],chosen[1]);
+            double bank=x+7;
             if(!IsHost) Verify(ImpactField.Lay(0,new GroundStroke(GroundStroke.Op.Press,0,x,z,6,4,Vector2.up,8,1,1.4f,10))==
                 ImpactField.Laid.Asked,"guest asks the host for the ground its hull pushed up");
             yield return Wait("soil swells round the guest's hull on both ships",()=>

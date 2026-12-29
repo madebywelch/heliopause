@@ -159,7 +159,7 @@ Nobody stood still or jumped in more than 0.2% of the pictures, and nobody was m
 - Nothing is encrypted. Play on a private network.
 - The transport is still TCP. One lost packet delays everything behind it, so poor and distant lines feel worse than they need to.
 - Beyond 672 pilots in sight of one listener the farthest are heard every 5 s only, and may be drawn standing.
-- Fuel cells travel as one list with room for 227. After about 56 Sounders a further one starts without cells, sooner if they own more vehicles.
+- Fuel cells travel as one list with room for 227. After about 56 Drays a further one starts without cells, sooner if they own more vehicles.
 - A reconnect sends the whole history again. Most of it is trodden ground, up to 160 KB. It comes in pieces behind live news and does no harm twice, but a cursor per pilot would save it.
 - What a guest asked in the last moment before its line broke can be lost. The world stays the same for everybody.
 - From the fifth pilot on, each group of four new landings clears trees and rocks there, and every machine lays its plants out again once.

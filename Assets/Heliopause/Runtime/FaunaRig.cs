@@ -138,7 +138,9 @@ namespace Heliopause
             Skin[] skins;
             (bones,skins)=reading.Result;
             rows=new Vector4[(Slots+Poses)*bones.Length*3];
-            buffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,rows.Length,16) {name=name+" bones"};
+            // A player without a screen poses animals and draws none.
+            if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
+                buffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,rows.Length,16) {name=name+" bones"};
             levels=new Level[skins.Length];
             for(int k=0;k<skins.Length;k++)
             {
@@ -164,12 +166,12 @@ namespace Heliopause
                     shadowCastingMode=k<3?ShadowCastingMode.On:ShadowCastingMode.Off,
                     receiveShadows=true,lightProbeUsage=LightProbeUsage.Off,matProps=new MaterialPropertyBlock()
                 };
-                level.render.matProps.SetBuffer(Bones,buffer);
+                if(buffer!=null) level.render.matProps.SetBuffer(Bones,buffer);
             }
             crowdRender=levels[^1].render;
             crowdRender.shadowCastingMode=ShadowCastingMode.Off;
             crowdRender.matProps=new MaterialPropertyBlock();
-            crowdRender.matProps.SetBuffer(Bones,buffer);
+            if(buffer!=null) crowdRender.matProps.SetBuffer(Bones,buffer);
             return levels;
         }
 
@@ -210,7 +212,7 @@ namespace Heliopause
                 mind.Advance(in a,1+i);
                 mind.Write(rows.AsSpan((Slots+i)*size,size));
             }
-            buffer.SetData(rows,(Slots+first)*size,(Slots+first)*size,(until-first)*size);
+            buffer?.SetData(rows,(Slots+first)*size,(Slots+first)*size,(until-first)*size);
         }
 
         internal void DrawFar(uint id,in Matrix4x4 pose,int stance,float young,float old)
@@ -257,7 +259,7 @@ namespace Heliopause
                 gathered=0;
             }
             if(used==0) return;
-            buffer.SetData(rows,0,0,used*bones.Length*3);
+            buffer?.SetData(rows,0,0,used*bones.Length*3);
             foreach(var level in levels)
             {
                 if(level.count==0) continue;

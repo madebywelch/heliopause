@@ -250,8 +250,8 @@ namespace Heliopause
                 pilot.Frame.Longitude=north/OceanWorld.Radius;
                 return pilot;
             }
-            var me=Join(0,ShipType.Sounder,0);
-            var first=Join(1,ShipType.Sounder,60);
+            var me=Join(0,ShipType.Dray,0);
+            var first=Join(1,ShipType.Dray,60);
             var second=Join(2,ShipType.Kestrel,-60);
             try
             {
@@ -269,7 +269,7 @@ namespace Heliopause
                 cells.Joined(1);
                 cells.Joined(2);
                 Verify(ledger.All.Count==8 && ledger.Count(CellPlace.Dock,1)==2 && ledger.Count(CellPlace.Dock,2)==0,
-                    "each Sounder brings its own four cells and a Kestrel brings none");
+                    "each Dray brings its own four cells and a Kestrel brings none");
                 bool Ask(CrewPilot who,CellRequest q)
                 {
                     int revision=ledger.Find(q.Id).Revision;
@@ -280,7 +280,7 @@ namespace Heliopause
                 CellRequest Take(FuelCell c) => new() { Id=c.Id, Revision=c.Revision, Action=CellAction.Take };
                 var spare=ledger.At(CellPlace.Dock,0,0);
                 first.Aboard=second.Aboard=0;
-                var beside=CellDock.Center+new Vector3(1.1f,-1.2f,0);
+                var beside=ShipType.Dray.Garage.Cells+new Vector3(1.1f,-1.2f,0);
                 first.Frame.Feet=beside+Vector3.back*9;
                 second.Frame.Feet=beside+Vector3.forward*.4f;
                 Verify(!Ask(first,Take(spare)) && spare.Place==CellPlace.Dock,"a guest across the ship cannot take a docked cell");

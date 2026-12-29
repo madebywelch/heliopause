@@ -9,8 +9,8 @@ namespace Heliopause
             const ShipAir.Room bay=ShipAir.Room.Cargo;
             var power=new PowerSupply();
             var gas=new ShipAir();
-            double charge=0,air=0;
-            void Fill(float dt) => CargoTrike.Transfer(gas,ShipType.Sounder.Air,power,ref charge,ref air,dt);
+            double charge=0,air=0,share=(double)ShipType.Dray.Volumes.Cabin/ShipType.Dray.Volumes.Hold;
+            void Fill(float dt) => CargoTrike.Transfer(gas,ShipType.Dray.Air,power,ref charge,ref air,dt);
             static void Close(double actual,double expected,string reason)
             {
                 if(!(Math.Abs(actual-expected)<.0001))
@@ -23,7 +23,7 @@ namespace Heliopause
             Close(power.Charge,PowerSupply.CapacityKWh,"Invalid service tick charged the pack");
             Close(air+charge,0,"Invalid service tick delivered something");
 
-            gas.Step(.01f,100,true,ShipType.Sounder.Air,ramp:.1f);
+            gas.Step(.01f,100,true,ShipType.Dray.Air,ramp:.1f);
             Fill(1);
             Close(air,0,"Exposed bay supplied oxygen");
             Close(charge,.06,"Charger stalled with open ramp");
@@ -39,7 +39,7 @@ namespace Heliopause
             Fill(1);
             Close(air,10,"Compressor throughput");
             Close(charge,.06,"Charger throughput");
-            Close(gas.Oxygen(bay),100-10*25d/600*160/64,"Bottled gas missing from hold balance");
+            Close(gas.Oxygen(bay),100-10*25d/600*share,"Bottled gas missing from hold balance");
             Close(gas.Pressure(bay),gas.Oxygen(bay)*1.013,"Hold pressure did not follow gas extraction");
             Close(gas.Oxygen(ShipAir.Room.Engineering),100,"Closed bulkhead supplied gas");
             Close(power.Charge,PowerSupply.CapacityKWh-.0825,"Service energy was free");
@@ -50,8 +50,12 @@ namespace Heliopause
             Close(power.Draw,0,"Idle service load persisted");
 
             Fill(500);
+            Close(air,TrikeTether.Capacity,"Compressor stopped short of a full bottle");
+            // One bottle leaves her large hold breathable. A second one meets the limit.
+            air=0;
+            Fill(500);
             Close(gas.Oxygen(bay),80,"Compressor deprived crew of breathable air");
-            Close(air,192,"Unventilated bay supplied unlimited oxygen");
+            Close(air,20*600/(25*share)-TrikeTether.Capacity,"Unventilated bay supplied unlimited oxygen");
             Close(charge,CargoTrike.BatteryKWh,"Charge exceeded capacity");
             double remaining=power.Charge;
             Fill(1);
@@ -64,7 +68,7 @@ namespace Heliopause
             for(int i=0;i<640;i++)
             {
                 Fill(.25f);
-                gas.Step(.25f,101.3f,true,ShipType.Sounder.Air);
+                gas.Step(.25f,101.3f,true,ShipType.Dray.Air);
                 power.Tick(.25,0,false,0,0);
             }
             Close(charge,CargoTrike.BatteryKWh,"Repeated charge");

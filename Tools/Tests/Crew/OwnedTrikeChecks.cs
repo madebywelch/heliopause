@@ -9,16 +9,17 @@ namespace Heliopause
 
         void CheckOwnedTrike()
         {
-            var port=new Vector3(-1.6f,TrikeModel.Deck,-14.52f);
+            var port=new Vector3(-1.6f,0,-1.5f);
             var angle=Quaternion.Euler(0,168,0);
             var across=Quaternion.Euler(0,90,0);
-            Verify(CargoTrike.InBay(port,angle),"angled trike parks beside the port liner");
-            // Sideways, the 1.10 m half-length leaves 1.44 m to centre (2.19 m wall plus .35 m give).
-            Verify(CargoTrike.InBay(new Vector3(-1.43f,port.y,port.z),across),
+            static bool InBay(Vector3 p,Quaternion r) => VehicleHold.Hauler.Holds(VehicleSpec.Trike,p,r);
+            Verify(InBay(port,angle),"angled trike parks beside the port liner");
+            // Sideways, the 1.10 m half-length leaves 1.37 m to centre (2.12 m wall plus .35 m give).
+            Verify(InBay(new Vector3(-1.36f,port.y,port.z),across),
                 "sideways trike parks just inside the liner allowance");
-            Verify(!CargoTrike.InBay(new Vector3(-1.45f,port.y,port.z),across),
+            Verify(!InBay(new Vector3(-1.38f,port.y,port.z),across),
                 "sideways trike cannot park beyond the liner allowance");
-            Verify(!CargoTrike.InBay(new Vector3(0,TrikeModel.Deck,-16.6f),angle),
+            Verify(!InBay(new Vector3(0,0,-7.8f),angle),
                 "angled trike cannot park over the ramp");
             var incoming=new Vector3(3,0,-7);
             var glance=CargoTrike.Deflect(incoming,Vector3.forward,true,out float impact);
@@ -50,7 +51,7 @@ namespace Heliopause
         void CheckVisitingTrike()
         {
             if(!crew.Visiting) return;
-            VerifyGuestTrikeProxy();
+            if(Owns(host)) VerifyGuestTrikeProxy();
             Verify(originalTrike==game.Trike && (game.Trike==null ||
                 !game.Trike.Available && !game.Trike.Root.gameObject.activeInHierarchy &&
                 !game.Trike.Mount() && !game.Trike.Tether.Connected && !game.Trike.Servicing),

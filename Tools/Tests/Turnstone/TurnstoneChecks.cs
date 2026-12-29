@@ -256,16 +256,37 @@ namespace Heliopause
             {
                 rig.Tick(well,1,WellState.Step);
                 if(rig.Strike) joints++;
-                if(rig.Oil+rig.Draw>0 || rig.Feed>0 && well.StrokeShare==0)
-                    throw new InvalidOperationException($"well sounds before movement at {tick}");
+                if((rig.Oil+rig.Draw>0)!=(well.Front>0) || rig.Feed>0 && well.StrokeShare==0)
+                    throw new InvalidOperationException($"well sound disagrees with movement at {tick}");
                 well.Advance(store,true,true);
             }
             rig.Tick(well,1,WellState.Step);
-            Require(joints==6 && well.Grams==7262 && rig.Oil>0 && rig.Draw==0,$"head and five pipes, full flow only on arrival");
+            Require(joints==6 && well.Grams==7262 && rig.Oil>0 && rig.Draw==0,$"head and five pipes, full flow on arrival");
             well.Throttled=true;
             well.Advance(store,true,true);
             rig.Tick(well,1,WellState.Step);
             Require(rig.Oil>0 && rig.Draw>0,$"half flow mixes rush and draw");
+            var pull=well;
+            var draining=rig;
+            pull.Order(WellOrder.Pull,store,bed,true);
+            while(pull.Front>0)
+            {
+                float level=draining.Oil+draining.Draw;
+                pull.Advance(store,true,true);
+                draining.Tick(pull,1,WellState.Step);
+                float next=draining.Oil+draining.Draw;
+                if(next>=level || (next>0)!=(pull.Front>0))
+                    throw new InvalidOperationException($"oil did not fade with the glass at {pull.Front}");
+            }
+
+            var back=well;
+            var reverse=new RigSound();
+            back.Order(WellOrder.Return,store,bed,true);
+            reverse.Tick(back,1,WellState.Step);
+            back.Advance(store,true,true);
+            reverse.Tick(back,1,WellState.Step);
+            Require(back.Grams<well.Grams && reverse.Oil>0 && reverse.Draw>0,$"oil pumped back through the glass");
+
             store.Restore(new[]{new Drawdown { Bed=bed, Grams=bed.Stock-300 }});
             well.Throttled=false;
             well.Advance(store,true,true);

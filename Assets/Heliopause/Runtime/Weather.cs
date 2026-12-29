@@ -347,8 +347,19 @@ namespace Heliopause
             // sunlight can still reach the ship above the night-side horizon.
             float eclipse = Mathf.Lerp(1,star.Visibility,clearBeam);
             float skylight = sunset * Mathf.Lerp(.24f,1,eclipse);
-            float fair=clearBeam*star.Visibility*(1-space)*(1-.86f*beamCoverage)*
-                (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.76f,air.Storm)));
+            // The distant haze spans the whole front. A dry break in Vesper's
+            // high banks can light the ground without lighting all that air.
+            float beam=clearBeam*star.Visibility*(1-space)*(1-.86f*beamCoverage);
+            float regional=beam*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.76f,air.Storm)));
+            float fair=regional;
+            if(OceanWorld.World==0)
+            {
+                // Preserve Squall's clear and rainy departure ranges.
+                float front=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.42f,.76f,air.Storm));
+                float rain=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.34f,air.Conditions.Rain));
+                float local=beam*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.76f,beamCoverage)));
+                fair=Mathf.Lerp(regional,Mathf.Max(regional,local),front*(1-rain));
+            }
             Color shade = Color.Lerp(new Color(.046f,.070f,.126f),Color.white,skylight);
             shade = Color.Lerp(shade,new Color(.92f,.49f,.32f),twilight*.82f);
             // The sky is as bright as the star makes it. Match SkyPower.
@@ -374,7 +385,7 @@ namespace Heliopause
             daylightFog=Color.Lerp(daylightFog,new Color32(133,119,83,255),acid);
             Color haze = Color.Lerp(new Color32(19,27,45,255),daylightFog,skylight);
             haze = Color.Lerp(haze,new Color32(232,172,104,255),twilight*.71f);
-            haze=Color.Lerp(haze,Color.Lerp(new Color(.87f,.88f,.89f),new Color(1,.81f,.62f),dust),fair*.85f);
+            haze=Color.Lerp(haze,Color.Lerp(new Color(.87f,.88f,.89f),new Color(1,.81f,.62f),dust),regional*.85f);
             haze=Color.Lerp(haze,new Color(.60f,.635f,.675f)*Mathf.Lerp(.16f,1,skylight),.9f*white);
             float glow = Mathf.Pow(power,1/2.2f); // These colours are not linear yet.
             glow *= skyShare;

@@ -7,7 +7,7 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction"],
   since: "0067",
-  changed: "0202",
+  changed: "0219",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
@@ -38,7 +38,7 @@ export default {
     },
     {
       heading: "Fit out the floor",
-      body: "On Living, pick a locker for supplies or a suit closet to change with E. Keep furniture clear of the doorway. Turn with the wheel, lift with F, copy with C or hold X to recover stock.",
+      body: "On Living, pick a locker for supplies or a suit closet. The closet stays open. Aim at a suit and press E to trade it for yours. Keep furniture clear of the doorway. Turn with the wheel, lift with F, copy with C or hold X to recover stock.",
       picture: photos.inside,
     },
   ],

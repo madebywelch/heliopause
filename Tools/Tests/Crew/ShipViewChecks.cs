@@ -2,6 +2,12 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    public sealed partial class CrewShip
+    {
+        internal SternGate Gate => kestrel?.ramp;
+        internal Transform Root => root;
+    }
+
     public sealed partial class TwoPilots
     {
         static void CheckTrikeDash(Expedition game)
@@ -27,18 +33,18 @@ namespace Heliopause
                 "empty receiver does not invent a detectable animal");
             if(game.Trike is not CargoTrike trike || trike.Model.Fork.Find("Trike instruments")) return;
             using var dash=new TrikeDash(trike.Model,game);
-            dash.Render(true,true,trike.Gauges,4.6f,75,CargoRamp.Hinge);
+            dash.Render(true,true,trike.Gauges,4.6f,75,game.Hull.Garage.Hinge);
             var screen=trike.Model.Fork.Find("Trike instruments");
             var mesh=screen.GetComponent<MeshFilter>().sharedMesh;
             bool Fits() => mesh.vertexCount>100 && mesh.bounds.min.x>=-.1055f && mesh.bounds.max.x<=.1055f &&
                 mesh.bounds.min.y>=-.0535f && mesh.bounds.max.y<=.0535f;
             Verify(Fits(),"trike gauges fit the glass face");
             int navigation=mesh.vertexCount;
-            dash.Render(true,true,new TrikeDash.Bays { Port=1, Starboard=-1 },4.6f,12,CargoRamp.Hinge,scan:new TrikeDash.Scan
+            dash.Render(true,true,new TrikeDash.Bays { Port=1, Starboard=-1 },4.6f,12,game.Hull.Garage.Hinge,scan:new TrikeDash.Scan
                 { Active=true, Count=1, Kind=3, Range=640, Bearing=270, Sweep=359 });
             Verify(Fits() && mesh.vertexCount!=navigation,"peer LIFE replaces NAV without waiting for redraw");
             int life=mesh.vertexCount;
-            dash.Render(false,false,default,0,12,CargoRamp.Hinge,controls:false,inside:true,servicing:true);
+            dash.Render(false,false,default,0,12,game.Hull.Garage.Hinge,controls:false,inside:true,servicing:true);
             Verify(Fits() && mesh.vertexCount<life,"parked service view replaces the rider controls");
             dash.Hide();
             Verify(!screen.gameObject.activeSelf,"parked trike blanks its display");
@@ -48,6 +54,7 @@ namespace Heliopause
         {
             CheckTrikeDash(game);
             if(!game.Model) return;
+            if(Hauls(game.Hull)) { CheckHaulerView(game); return; }
             using var ship=new CrewShip(game);
             var position=Vector3.right*26;
             var orientation=Quaternion.Euler(0,39,0);
@@ -87,15 +94,35 @@ namespace Heliopause
             Verify(leaf.localPosition==EngineeringDoor.LeafOffset(1) &&
                 root.Find("Accommodation/Privacy0").localPosition==Joinery.PrivacyOffset(0,1),
                 "peer mechanisms follow both room apertures");
-            if(game.Hull==ShipType.Sounder)
-            {
-                var gate=root.Find("Accommodation/Sounder cargo gate");
-                Verify(gate && Mathf.Abs(gate.GetChild(0).localPosition.x)>.75f &&
-                    ship.Stern.Open && ship.Stern.SlopeDegrees==22,"cargo gate and stern follow the same deck");
-            }
             CheckPeerDamage(game,ship,root,frame);
             ship.Show(new Vector3(float.NaN,0,0),orientation,true,0,0,.05f);
             Verify(!root.gameObject.activeSelf,"invalid deck pose hides renderers and contacts together");
+        }
+
+        // The same for a hull with a plan, whose doors, legs and ramp are named bodies.
+        static void CheckHaulerView(Expedition game)
+        {
+            using var ship=new CrewShip(game);
+            var position=Vector3.right*26;
+            var orientation=Quaternion.Euler(0,39,0);
+            void Show(int lost) => ship.Show(position,orientation,true,1,.15f,.05f,lights:true,ramp:1,rampPitch:1,lostGear:lost);
+            Show(1);
+            Verify(!ship.Shoe(0) && ship.Shoe(1),"peer missing shoe disables its contact");
+            Transform Body(string name) => System.Array.Find(ship.Root.GetComponentsInChildren<Transform>(true),t=>t.name==name);
+            var frame=new CrewFrame { Lights=true,DeckLight=true };
+            ship.Aft(-1,frame,game.Manifest,.05f,null);
+            var (cell,hold)=(Body("Cell door").localPosition,Body("Hold door").localPosition);
+            Verify(ship.Gate.Safe,"peer ramp starts shut");
+            frame.BayProgress=frame.CargoDoorProgress=frame.WetProgress=1;
+            frame.RampProgress=1;
+            frame.RampSlope=15;
+            Show(0);
+            ship.Aft(-1,frame,game.Manifest,.05f,null);
+            Verify(ship.Shoe(0),"repair restores peer hardware without rebuilding the hull");
+            Verify((Body("Cell door").localPosition-cell).magnitude>1 && (Body("Hold door").localPosition-hold).magnitude>1 &&
+                ship.Gate.Open && ship.Gate.SlopeDegrees==15,"both inner doors and the ramp follow the same deck");
+            ship.Show(new Vector3(float.NaN,0,0),orientation,true,0,0,.05f);
+            Verify(!ship.Root.gameObject.activeSelf,"invalid deck pose hides renderers and contacts together");
         }
     }
 }

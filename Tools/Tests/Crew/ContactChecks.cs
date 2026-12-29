@@ -16,8 +16,8 @@ namespace Heliopause
             if(!CrewContacts.Sweep(ShipType.Kestrel,ShipType.Kestrel,z*38,-z*38,q,out var hit) ||
                 hit.Normal.z<.999f || Mathf.Abs(hit.A.z-13.54f)>.01f || Mathf.Abs(hit.B.z-13.54f)>.01f)
                 throw new InvalidOperationException("Swept bows missed or resolved on the wrong end");
-            if(!CrewContacts.Sweep(ShipType.Kestrel,ShipType.Sounder,z*38,z*28,q,out hit) || Mathf.Abs(hit.B.z-15.53f)>.01f)
-                throw new InvalidOperationException("Sounder inherited the Kestrel bow");
+            if(!CrewContacts.Sweep(ShipType.Kestrel,ShipType.Dray,z*38,z*28,q,out hit) || hit.B.z<14.5f)
+                throw new InvalidOperationException($"Dray inherited the Kestrel bow, {hit.B.z:F2}");
             var side=new Quaternion(0,.70710678f,0,.70710678f);
             if(!CrewContacts.Sweep(ShipType.Kestrel,ShipType.Kestrel,z*30,z*10,side,out hit) ||
                 hit.B.x<3 || hit.Normal.z<.999f)

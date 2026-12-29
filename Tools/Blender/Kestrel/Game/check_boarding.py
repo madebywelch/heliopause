@@ -81,7 +81,7 @@ def wind(t):
 
 # Only mating surfaces at the shutter runners and seals.
 mates={frozenset(pair) for pair in (
-    ('Runner','Crown rail'),('Runner','Keel rail'),('Sill seal','Stile'),
+    ('Runner','Crown rail'),('Runner','Shutter track'),('Sill seal','Stile'),
     ('Sill seal','Bottom sweep'),('Sill seal','Pressure web'),('Sill seal','Pressure edge'),
     ('Compression seal','Pressure edge'))}
 

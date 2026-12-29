@@ -6,8 +6,10 @@ import {
   dangers,
   friends,
   groups,
+  refresh,
   replaceSave,
   requirements,
+  shotReview,
   suitRows,
 } from "../app/guide";
 import { parts, printerCosts } from "../app/kinds/material";
@@ -127,6 +129,8 @@ function tables(id: string) {
       temperatures(id).map((r) => row(r.place, hours, r.values)),
     );
   if (id === "first-flight") {
+    add("review", "Take a picture", [shotReview]);
+    add("refresh", "Match the screen", [refresh]);
     add("install", "Windows and Mac requirements", [requirements]);
     add("replace-save", "Replace a saved flight", [replaceSave]);
     add("friends", "Play with friends", [friends.network, friends.host, friends.join]);

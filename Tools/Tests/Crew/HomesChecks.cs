@@ -33,7 +33,7 @@ namespace Heliopause
             var ask=new HomeEdit { Action=HomeAction.Bundle, Kind=HomeKind.FieldFloor, Key=HomeShape.Origin, Amount=2, Anchor=new HomeAnchor { World=2, East=1200, North=-800, Level=5.2f } };
             if(ledger.Commit(ask,new Flat(),out var site)!=HomeRefusal.None) throw new InvalidOperationException("No home for the solo flight");
             site.Name="Far Camp";
-            var data=new JourneyRecord { Version=JourneyRecord.Schema, Seed=7, Sounder=true, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
+            var data=new JourneyRecord { Version=JourneyRecord.Schema, Seed=7, Ship=ShipType.Dray.Id, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
                 Port=new Mooring { World=1, East=40, North=-90, Deck=6, Pose=Quaternion.identity }, Cargo=Array.Empty<Shipment>(), Strikes=Array.Empty<HullDamage.StrikeRecord>(),
                 Pack=(ItemStack[])new Inventory().Store.Slots.Clone(), Homes=HomeRecord.Capture(ledger,0) };
             var store=new JourneyStore(Saves);
@@ -283,7 +283,7 @@ namespace Heliopause
                 game.Home.Submit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Battery, Site=site.Id, Revision=site.Revision,
                     Spot=new HomeFitting { Kind=HomeKind.Battery, Mount=HomeMount.Floor, X=18, Z=-18 } });
                 yield return Wait("the guest's battery stands",()=>site.Has(HomeKind.Battery));
-                var port=game.Home.Into(site,PowerPort.Beside.Contact);
+                var port=game.Home.Into(site,game.Hull.Port.Contact);
                 bool set=false;
                 string why="";
                 for(int i=0;i<200 && !set;i++)
@@ -310,7 +310,9 @@ namespace Heliopause
             yield return Wait("both see the plug in the guest's hands",()=>site.Cable.Carrier==guest && (IsHost || game.Home.Carried==site));
             if(!IsHost)
             {
-                Place(new Vector3(5.6f,-2,-1.9f));
+                // On the ground in front of the socket of whatever ship this is.
+                var socket=game.Hull.Port;
+                Place(socket.Contact+socket.Facing*Vector3.forward*1.28f+Vector3.down*1.43f);
                 yield return new WaitForSeconds(.5f);
                 game.Home.Ask(site,CableAsk.Connect,guest,HomeLever.FromShip);
             }

@@ -26,8 +26,10 @@ namespace Heliopause
     {
         static readonly string FreightPhase=Environment.GetEnvironmentVariable("CREW_FREIGHT");
         static bool FreightRun=>FreightPhase is "save" or "resume" or "paid";
-        static readonly Pose Stowed=new(new Vector3(-1.5f,.2f,-11.15f),Quaternion.Euler(0,-90,0));
-        static readonly Pose Parcel=new(new Vector3(.65f,.2f,-11.15f),Quaternion.Euler(0,90,0));
+        // The captain's crane holds a case in one of the two runs.
+        static bool RigRun=>Environment.GetEnvironmentVariable("CREW_RIG")=="1";
+        static readonly Pose Stowed=new(new Vector3(1.5f,.2f,.3f),Quaternion.Euler(0,-90,0));
+        static readonly Pose Parcel=new(new Vector3(.65f,.2f,-1.5f),Quaternion.Euler(0,90,0));
         static int Cases=>IsHost?4:CourierManifest.Limit;
 
         void LoadHold()
@@ -83,7 +85,7 @@ namespace Heliopause
             yield return Sync("arrival");
             if(!IsHost)
             {
-                Place(new Vector3(0,.09f,-11.15f));
+                Place(new Vector3(-.3f,.09f,-1.5f));
                 Verify(crew.RequestFreight(0,FreightAction.Release),"guest takes the host's box");
             }
             yield return Wait("one case held by the visitor",()=>game.Freight[0]?.Carrier==guest);
@@ -168,15 +170,15 @@ namespace Heliopause
             yield return Wait("two landed ships",()=>!game.Boarding && crew.Pilots.Length==2 && !crew.Visiting &&
                 Find(host)?.Frame.Landed==true && Find(guest)?.Frame.Landed==true && game.FreightLanded,60);
             var m=game.Manifest;
-            if(game.Hull!=ShipType.Sounder) yield return Rigging(first,prior);
-            else yield return SounderHolds(first,paid,prior);
-            if(!first && game.Hull==ShipType.Dray) yield return LashBox();
+            if(RigRun) yield return Rigging(first,prior);
+            else yield return Holds(first,paid,prior);
+            if(!first && RigRun && game.Hull==ShipType.Dray) yield return LashBox();
             yield return Sync("handled");
             crew.Keep(true);
             var state=crew.SavedForTest;
             Verify(state.Cargo.Length==m.Count && state.Credits==m.Credits && state.Cargo[0].Id==m[state.Cargo[0].Slot].Id,
                 "disk contains this captain's cargo and balance");
-            if(first && game.Hull==ShipType.Sounder) Verify(game.Freight[0].Carrier==guest && state.Cargo[0].Carrier==-1,
+            if(first && !RigRun) Verify(game.Freight[0].Carrier==guest && state.Cargo[0].Carrier==-1,
                 "saving releases the helper only on disk");
             Debug.Log($"CREW ACCOUNT {game.Hull.Name} {Role} {FreightPhase} live={m.Count} credits={m.Credits} disk={state.Cargo.Length} saved={state.Credits} peer={Find(Other)?.Freight?.Length}");
             yield return Sync("written");
@@ -188,7 +190,7 @@ namespace Heliopause
             Application.Quit(0);
         }
 
-        IEnumerator SounderHolds(bool first,bool paid,JourneyRecord prior)
+        IEnumerator Holds(bool first,bool paid,JourneyRecord prior)
         {
             var m=game.Manifest;
             if(first)

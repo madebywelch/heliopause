@@ -5,23 +5,26 @@ type Change = { text: string; ids: string[] };
 type Build = { number: string; date?: string; changes: Change[] };
 
 // Words the notes use for an entry other than its full name.
+const ladderCargo = /\b(?:cargo.*ladders|ladders.*cargo)\b/i;
 const subjects: Record<string, RegExp> = {
   system:
     /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
   "first-flight":
-    /\b(?:ask the Almanac|review a saved shot|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
-  freight: /\b(?:secure cargo|reusable straps|old freight orders)\b/i,
+    /\b(?:ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
+  freight:
+    /\b(?:cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|old freight orders)\b/i,
   furnace: /\b(?:large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
-  "vesper-plants": /\b(?:Hollowheath|lantern mats?)\b/i,
+  "vesper-plants": /\b(?:Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
+  ochre: /\bPanewort\b/i,
   vesper: /\bfootsteps again once thunder fades\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
   drilling: /\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
   home: /\b(?:(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
-  room: /\bhome doors stay open\b/i,
+  room: /\b(?:home doors stay open|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
   liquids: /\b(?:oil|brine)\b/i,
   ores: /\b(?:ore|banded iron|reusable straps)\b/i,
@@ -30,6 +33,8 @@ const subjects: Record<string, RegExp> = {
   "sealing-foam": /\bfoam\b/i,
   "soil-hose": /\b(?:dig outside|digging now give brief controller taps)\b/i,
   wells: /\bwell screen\b|\bWELL\b/,
+  dray: ladderCargo,
+  turnstone: ladderCargo,
   swift:
     /^(?:All five ships have|Board on folding steps or climb out through the roof|Ridges between the landing legs)/i,
 };

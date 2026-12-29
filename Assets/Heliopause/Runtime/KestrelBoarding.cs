@@ -7,7 +7,7 @@ namespace Heliopause
     {
         const float EntryZ=-4.10f, SealX=2.6815f, ClearHalf=.816f;
         static readonly Vector3 SealCenter=new(SealX,1.016f,EntryZ);
-        static readonly Bounds Threshold=new(new(3.505f,-.6f,EntryZ),new(1.83f,1.2f,1.85f));
+        static readonly Bounds Threshold=new(new(3.625f,-.62f,EntryZ),new(2.07f,1.24f,1.85f));
         Transform leadingSeal;
         Transform[] shutter;
         // On the fore jamb of the hatch, and on the wall of the porch before it.
@@ -15,7 +15,7 @@ namespace Heliopause
         static readonly ShipPlan.Panel[] hatchPanels={ new(){position=new(2.466f,1.2f,EntryZ+1.025f),normal=Vector3.left}, new(){position=new(3.15f,1.3f,EntryZ+.914f),normal=Vector3.back} };
 
         public bool Kestrel => leadingSeal;
-        // The fixed porch fills the space under the first few old treads.
+        // The porch and the hull under it fill the space of the first few old treads.
         internal Vector3 ResumePorch(Vector3 feet) =>
             Kestrel && feet.x>=3.79f && feet.y<0 && Threshold.Contains(feet)
                 ? new(4.02f,.035f,EntryZ) : feet;
@@ -43,7 +43,8 @@ namespace Heliopause
             // The ladder hangs before the opening and is no obstacle to the hand.
             if(!Kestrel || !outside ||
                ray.direction.x>-.25f || ray.origin.x<4.60f) return false;
-            var cover=new Bounds(new(game.SideHatchOpen ? 4.80f : 4.53f,.46f,EntryZ),new(.11f,3.16f,1.95f));
+            // Shut, the hull under the sill takes the hand too. Its face stands at 4.66.
+            var cover=new Bounds(new(game.SideHatchOpen ? 4.80f : 4.65f,.46f,EntryZ),new(.11f,3.16f,1.95f));
             return cover.IntersectRay(ray,out float d) && d>0 && d<clear;
         }
 

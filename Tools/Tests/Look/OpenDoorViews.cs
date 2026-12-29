@@ -398,7 +398,13 @@ namespace Heliopause
             if(porch) game.SetHabit(ShipAir.Control.Hatch,false);
             var target=game.steps.RampStart+Vector3.down*.04f;
             var eye=target+new Vector3(5.2f,.42f,2.25f);
-            if(porch) yield return Film("doors-kestrel-shut",eye,target,52);
+            // Across the pad, where one judges the hull round the door.
+            var pad=target+new Vector3(9.4f,.25f,3.4f);
+            if(porch)
+            {
+                yield return Film("doors-kestrel-shut",eye,target,52);
+                yield return Film("doors-kestrel-shut-10m",pad,target,40);
+            }
             yield return Tap(Key.E);
             yield return Frames(90);
             Expect(game.HatchAperture>.99f,"crew hatch opened");
@@ -406,6 +412,7 @@ namespace Heliopause
             {
                 yield return Until("ladder down",()=>game.steps.Ladder.Out==1,100);
                 yield return Film("doors-kestrel-open",eye,target,52);
+                yield return Film("doors-kestrel-open-10m",pad,target,40);
             }
             if(!loads) { yield return LadderTrip(); yield break; }
 

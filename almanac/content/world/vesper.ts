@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0217",
+  changed: "0225",
   related: ["system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -24,7 +24,7 @@ export default {
   sections: [
     {
       heading: "The iron trail",
-      body: "Look ahead of Swift for rust-red rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "On a new flight, look across the landing clearing for a herd within walking distance. Look ahead of Swift for rust-red rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
         src: "/reef.webp",
         alt: "Red rock breaks through the soil in a line between the trees.",
@@ -32,7 +32,7 @@ export default {
     },
     {
       heading: "Woodland and marshes",
-      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows line the edges. Beside the grass, patches of bare mud break up the gravel. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
+      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows line the edges. On bare soil, look for the short shadows of small basalt stones. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
       picture: {
         src: "/vesper-glade.webp",
         alt: "Ferns, grass and orange-budded plants cover an open glade ringed by drooping Tidewillows below a bare ridge.",
@@ -40,7 +40,7 @@ export default {
     },
     {
       heading: "Above the trees",
-      body: "As you climb into colder air, trees give way to ferns, then grass. Wind exposes patches of rock on the slopes while deep snow fills sheltered valleys.",
+      body: "As you climb into colder air, trees give way to ferns, then grass. Dark bands of rock cross the snowy slopes where wind strips the snow away. Deep snow fills sheltered valleys.",
       picture: {
         src: "/basin.webp",
         alt: "A band of woodland thins out on the hills above a coastal valley.",
@@ -48,8 +48,8 @@ export default {
     },
     {
       // Shaders/FarLand.hlsl (FarGround, HighlandRadiance).
-      heading: "Vesper from orbit",
-      body: "Look through breaks in the clouds for long ridges with one slope in sunlight and the other in shade. Along the coast, bright cloud banks with dark edges stretch about 45 km across near the first landing.",
+      heading: "Above the ridges",
+      body: "Fly below the cloud banks to see distant ridges with one slope in sunlight and the other in shade. Along the coast, bright cloud banks with dark edges stretch about 45 km across near the first landing.",
       picture: {
         src: "/vesper-ridges.webp",
         alt: "Pale ridges run inland from Vesper’s blue coast beneath a break in the clouds.",

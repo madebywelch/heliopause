@@ -20,11 +20,13 @@ namespace Heliopause
         internal void Tick(in WellState well,int peer,float dt,bool stone=false)
         {
             var before=last;
-            bool continuous=Same(well,peer) && dt>0 && dt<.6f && well.Clock>=before.Clock;
+            bool continuous=Same(well,peer) && dt>0 && dt<.6f;
             last=well;
             owner=peer;
             Strike=false;
-            if(!continuous || well.Returning || well.Phase is not (Pump.Sinking or Pump.Drawing))
+            bool lifting=well.Phase==Pump.Lifting;
+            if(!continuous || well.Phase is not (Pump.Sinking or Pump.Drawing or Pump.Lifting) ||
+                !lifting && well.Clock<before.Clock)
             {
                 age=0;
                 Feed=Stone=Oil=Draw=0;
@@ -36,7 +38,7 @@ namespace Heliopause
             age+=dt;
             if(age>.55f) Feed=Stone=Oil=Draw=0;
             // A short last stroke can seat and reach bottom in one update.
-            if(well.Phase==Pump.Sinking || well.Clock>before.Clock && well.Front<1)
+            if(well.Phase==Pump.Sinking || well.Phase==Pump.Drawing && well.Clock>before.Clock && well.Front<1)
             {
                 if(well.Clock==before.Clock) return;
                 bool forward=well.Clock-before.Clock<=1 && age<.8f;
@@ -52,23 +54,29 @@ namespace Heliopause
                 bool cutting=pressing && well.Phase==Pump.Sinking;
                 Feed=cutting && !stone ? .14f : 0;
                 Stone=cutting && stone ? .20f : 0;
-                return;
+                if(well.Phase==Pump.Sinking || well.Front==0) return;
             }
 
             Feed=Stone=0;
-            int received=well.Grams-before.Grams;
-            if(well.Bed.Kind!=Pool.Oil || well.Front<1 || received<0)
+            int received=well.Returning ? before.Grams-well.Grams : well.Grams-before.Grams;
+            if(well.Bed.Kind!=Pool.Oil || well.Front==0 || received<0)
             {
                 Oil=Draw=0;
                 return;
             }
-            if(received==0) return;
+            // The glass moves before the first transfer. Keep the same blend
+            // through that handoff and fade it with the column on withdrawal.
+            bool moving=lifting ? well.Front<before.Front : well.Front>before.Front;
+            if(!moving && received==0) return;
             age=0;
             // Multiple steps can arrive together. Bound the observed intake by
             // the open valve's rate, never by render time.
-            float flow=Math.Clamp(Math.Min(well.Rate,received/WellState.Step)/well.Bed.Rate,0,1);
+            float rate=received>0 ? Math.Min(well.Rate,received/WellState.Step) : well.Rate;
+            float flow=Math.Clamp(rate/well.Bed.Rate,0,1);
             float full=Math.Clamp((flow-.04f)/.95f,0,1);
-            float gain=.31f*MathF.Sqrt(Math.Min(1,flow/.04f))*(.7f+.3f*full);
+            // Leave enough attack through the emitter fade, even at half flow.
+            float power=lifting ? well.Front : .25f+.75f*well.Front;
+            float gain=.31f*MathF.Sqrt(power*Math.Min(1,flow/.04f))*(.7f+.3f*full);
             Oil=gain*MathF.Sqrt(full);
             Draw=gain*MathF.Sqrt(1-full);
             // At the same delivery, a throttled fresh bed sounds steadier

@@ -18,7 +18,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0216",
+  changed: "0230",
   related: ["swift", "vesper"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -45,7 +45,7 @@ export default {
     {
       // Runtime/FaunaMind.cs, FaunaShy.cs and FaunaHunt.cs govern wild animals.
       heading: "Take a walk",
-      body: "Press F to leave the chair. Walk back from the helm: the side door is on your left. Look at it and press E. It opens and the steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. You can watch wild animals, but you can’t tame them or keep them as pets. Red rock near the ship is iron. Hold Shift to run uphill and press Space to jump without losing speed or changing direction.",
+      body: "Press F to leave the chair. Walk back from the helm and press E at the left door. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. You can watch wild animals, but you can’t tame them or keep them as pets. Red rock near the ship is iron. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. Your footsteps soften until you pause or change surfaces.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
@@ -54,7 +54,7 @@ export default {
     {
       // Runtime/Expedition.cs (UnderSight), Almanac.cs (Follow, Input), Hands.cs.
       heading: "Open the Almanac",
-      body: "Point at a ship or a machine in your home. Press F1 or hold the touchpad to read its entry. A current scan takes priority. With nothing in sight, you get your last matching scan. On the search screen, type a name or press R1 for the on-screen keyboard.",
+      body: "Point at a ship or a machine in your home. Press F1 or hold the touchpad to read its entry. A current scan takes priority. With nothing in sight, you get your last matching scan. If the Almanac is from another build, its number appears under the title. On the search screen, type a name or press R1 for the on-screen keyboard.",
       picture: {
         src: "/ores-field.webp",
         alt: "A ship stands on rust-stained ground over a copper field on Vesper.",
@@ -64,16 +64,25 @@ export default {
       // Runtime/Almanac.cs (Input, Back) and AlmanacAsk.cs (Ask, PollAnswer).
       heading: "Ask the Almanac",
       keywords: ["question answer sources citations offline search"],
-      body: "On the search screen, type a question and click Ask or press Right then Enter. Only Ask sends your question online. The answer appears on the right. Choose a source on the left and press Enter to read it. Press Esc to return to the answer. Offline, search by name instead.",
+      body: "On the search screen, ask in your own words how to take off, free a stuck ship or join friends. Click Ask or press Right then Enter. Only Ask sends your question online. Unanswered questions are kept without your name to help fill gaps in the guide. Ask a follow-up in the same search box. If two suggestions appear, click one or use Up and Down, then Enter. Choose a source on the left and press Enter to read it. Press Esc to return to the answer. Offline, search by name instead.",
       picture: {
         src: "/almanac-answer.webp",
         alt: "The Almanac lists Dray beside an answer about what its crane can lift.",
       },
     },
     {
+      // Runtime/DoorHabits.cs (Linger, CloseBehind), VesselAudio.cs.
+      heading: "Close behind me",
+      body: "Ship doors stay open. Face one and press F to make it shut 1.6 seconds after the last person clears it. In orbit, a clear hatch or ramp closes automatically if a passenger runs low on air. Listen for the hatch as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
+      picture: {
+        src: "/heron-lock.webp",
+        alt: "Heron’s green inner door stands open beside the closed outer hatch.",
+      },
+    },
+    {
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "It brings its own air wherever there is none to breathe. The panel at the lower left shows how much time is left. Go back inside, shut the door and it fills up again. To change suits, look at one on the rail by the bunk and press E. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "Your suit carries air. The panel at the lower left shows how much time is left. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

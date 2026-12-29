@@ -11,6 +11,10 @@ namespace Heliopause
     {
         internal void CoatForTest(RaycastHit hit,Vector3 way) =>
             Land(hit.collider,hit.point,way,hit.normal,.075f,FoamTint.Cream,true);
+
+        internal bool SupportedForTest(Vector3 at) =>
+            Physics.CheckSphere(at,.045f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Collide) ||
+            Drawn.Ready && Drawn.Touches(at,.03f,out _);
     }
 
     // Foam on everything that opens, wet and dry, three times each.
@@ -42,8 +46,7 @@ namespace Heliopause
                 {
                     all++;
                     var at=c.At+(c.Ship==FoamClump.Planet?c.Turn:c.Lean)*c.Foot(i);
-                    bool near=Physics.CheckSphere(at,.045f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Collide);
-                    if(!near) loose++;
+                    if(!game.Foam.SupportedForTest(at)) loose++;
                 }
             }
             return $"{game.Foam.All.Count} lumps {all} blobs, {loose} in the air, riding {string.Join(",",game.Foam.All.Where(c=>c.Riding && c.Carrier.Here).Select(c=>c.Carrier.Body.name).Distinct())}, falling {game.Foam.All.Count(c=>c.Loose)}, leaks {game.damage.LeakCount}";

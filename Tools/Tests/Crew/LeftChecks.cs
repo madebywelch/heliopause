@@ -26,6 +26,7 @@ namespace Heliopause
         // Compare by hand over what the wire says and what is drawn.
         IEnumerator LeftTrike(string when)
         {
+            if(!Owns(host)) yield break;
             string file=Path.Combine(Run,"spot."+when);
             if(IsHost)
             {
@@ -77,7 +78,7 @@ namespace Heliopause
         // A guest who leaves takes what they own along, as they do their ship.
         IEnumerator GuestLeaves()
         {
-            if(!Matched) yield break;
+            if(!Owns(guest)) yield break;
             if(!IsHost)
             {
                 Verify(Beside(game.Trike),"the guest's trike stands outside as well");
@@ -89,6 +90,7 @@ namespace Heliopause
 
         IEnumerator FetchTrike()
         {
+            if(!Owns(host)) yield break;
             if(IsHost) Verify(game.Trike.ToBerth() && game.Trike.Docked && game.Trike.Left==null,"the captain's trike is winched home");
             yield return Wait("and is in the hold for both",()=>IsHost || crew.Get<CrewTrikes>().TryPose(host,0,out var pose) && pose.Docked && !pose.Left);
             yield return Sync("trike-home");

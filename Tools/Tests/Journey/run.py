@@ -1,14 +1,31 @@
 """Run the solo save, restart and recovery checks in an isolated, muted Unity project."""
+import errno
 import os
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent))
 import verify
+
+
+def remove_project(project):
+    # A shader writer can repopulate a directory after the editor exits.
+    for delay in (0, 0.1, 0.5):
+        if delay:
+            time.sleep(delay)
+        try:
+            shutil.rmtree(project)
+            return
+        except OSError as error:
+            if error.errno != errno.ENOTEMPTY:
+                raise
+            last = error
+    print(f"Warning: could not remove {project} after retries: {last}", file=sys.stderr)
 
 
 def run(only="", ship=""):
@@ -20,8 +37,8 @@ def run(only="", ship=""):
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseJourney.", dir=os.getenv("HELIOPAUSE_JOURNEY_OUTPUT")))
     print(f"Unity logs at {logs}", flush=True)
-    with tempfile.TemporaryDirectory(dir=logs, prefix="journey-") as work:
-        project = Path(work)
+    project = Path(tempfile.mkdtemp(dir=logs, prefix="journey-"))
+    try:
         verify.mirror(project, files)
         journey = project / "Build/Journey"
         steps = [
@@ -52,6 +69,8 @@ def run(only="", ship=""):
             if code or failure or last != expected:
                 raise RuntimeError(f"{method} failed ({code}), see {log}. {failure}")
             print(f"{method} in {vessel} passed, {count-1} checks", flush=True)
+    finally:
+        remove_project(project)
 
 
 if __name__ == "__main__":

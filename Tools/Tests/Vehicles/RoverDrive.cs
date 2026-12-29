@@ -95,10 +95,25 @@ namespace Heliopause
             return n;
         }
 
+        // The crash trials leave craters, and Moor then takes the next clearing the
+        // game finds, which may be another one in every build. A degree of slope is
+        // enough to change these numbers, so they have a place of their own, nearly level
+        // and 6 m above the sea. The floor under the steep ramp lies below the ground.
+        const int MadeEast=-17280, MadeNorth=2840;
+        static void Settle()
+        {
+            if(!LandingSite.Claim(MadeEast,MadeNorth))
+                throw new InvalidOperationException($"The clearing at {MadeEast}, {MadeNorth} for the drives on made ground is no longer fit to land on");
+            var site=LandingSite.Current;
+            game.Local.Park(site);
+            game.StopTurn(site.Pose);
+        }
+
         static IEnumerator RoverDrives()
         {
-            Moor();
-            yield return null;
+            Settle();
+            // Rocks and trunks leave the clearing while its tiles are laid again.
+            for(int i=0;i<90;i++) yield return null;
             Require(Outside(game,rover) && rover.Serial==1 && !rover.Inside,$"it stands on the ground beside the ship at {rover.Root.position:F1}");
             rover.ShowCells(.1f);
             yield return null;
@@ -117,7 +132,7 @@ namespace Heliopause
             yield return null;
             yield return null;
             game.enabled=false;
-            Moor();
+            Settle();
             flat=Quaternion.FromToRotation(Vector3.up,Quaternion.Inverse(game.Rotation)*Vector3.up);
             int home=OceanWorld.World;
             try
@@ -571,7 +586,9 @@ namespace Heliopause
                 Go(1.5f,W,dt:1f/hz);
                 var end=Spot;
                 if(hz==144) first=end;
-                Note(Vector3.Distance(end,first)<.2f,$"{hz} Hz ends at {end:F3}, {Vector3.Distance(end,first):F3} m from 144 Hz");
+                // The slope of the ship only changes the rounding here. That alone moved the end by up
+                // to 0.34 m on 15 of 16 clearings, and by 0.57 m on one.
+                Note(Vector3.Distance(end,first)<.4f,$"{hz} Hz ends at {end:F3}, {Vector3.Distance(end,first):F3} m from 144 Hz");
             }
         }
 
@@ -597,14 +614,36 @@ namespace Heliopause
         static readonly RaycastHit[] below=new RaycastHit[8];
         static string scrape;
 
-        // Use the ramp as deployed at the recorded clearing. The retired
-        // Sounder's mechanical stop is beyond the Dray ramp's travel.
+        // The trike leaves past a parked Drover. Then the Drover goes up the
+        // Sounder's own stern ramp into its berth and out again, from the real
+        // ground and at the steepest that the ramp of the Dray reaches. No ship a
+        // player can fly has a steeper one. At 35 degrees the light worlds let a
+        // vehicle fly off the hinge, and how it lands is chance.
+        static float Steepest => ShipPlan.Load(ShipType.Dray.Plan).ramp.slope+
+            (float)typeof(DrayRamp).GetField("Give",Hidden|System.Reflection.BindingFlags.Static).GetValue(null);
+
         static void Aboard()
         {
             if(field) Object.DestroyImmediate(field);
             var ramp=game.CargoRamp;
             Require(ramp.CanDeploy(game),"the stern ramp reaches the ground");
-            ramp.Pose(1,ramp.SlopeDegrees);
+            Climb(ramp,ramp.SlopeDegrees);
+            // Only the hold and the ramp matter here, so the real ground stands aside.
+            var ground=new List<Collider>();
+            foreach(var c in Object.FindObjectsByType<MeshCollider>()) if(c.name=="Ocean island" && c.enabled) { c.enabled=false; ground.Add(c); }
+            ramp.Pose(1,Steepest);
+            field=Lay("Ocean island",Flat,12,-14,1,.5f,new Vector3(0,ramp.Tip.y-.01f,ramp.Tip.z),Quaternion.identity);
+            Climb(ramp,Steepest);
+            Object.DestroyImmediate(field);
+            foreach(var c in ground) c.enabled=true;
+            game.Trike.Return();
+            game.Trike.Solid=true;
+            ramp.Pose(0,0);
+        }
+
+        static void Climb(SternGate ramp,float slope)
+        {
+            ramp.Pose(1,slope);
             Physics.SyncTransforms();
             Vector3 toe=ramp.Tip;
             float lane=rover.Spec.Hold.Start.position.x;
@@ -636,9 +675,6 @@ namespace Heliopause
             t=Go(14,None,()=> { Steer(Key.S); return rover.Root.position.z<finish; });
             Go(1,Halt);
             Note(stuck==0 && rover.Root.position.z<finish && !rover.Inside && !rover.OnShip && belly>.10f,$"and down in {t:F1} s to {rover.Root.position:F2}, blocked {stuck} frames, {1000*belly:F0} mm of daylight");
-            game.Trike.Return();
-            game.Trike.Solid=true;
-            ramp.Pose(0,0);
         }
 
         // On nothing but the forward pedal, with the Drover standing in the hold.

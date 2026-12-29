@@ -117,7 +117,7 @@ namespace Heliopause
             Expect(clean.CommonPrefix(patched)==0 && !clean.Scour.Any && clean.LostGear==0 && clean.LostLights.Length==0,
                 "full repair resets retained damage");
 
-            Expect(KestrelLiner.SternSeal(new Vector3(1.927f,1,-17.6f),Vector3.forward,20,out var gasket),
+            Expect(ShipType.Dray.Walls.Seal(new Vector3(1.95f,1.4f,-8.7f),Vector3.forward,30,true,out var gasket),
                 "stern strike intersects cargo seal");
             var aft=Read(CrewDamage.Encode(new CrewDamage.Snapshot { Revision=14, Holes=new[]{
                 HullDamage.Hole(gasket,Vector3.forward,HullDamage.Pane.None,true)}}));
@@ -125,14 +125,14 @@ namespace Heliopause
                 HullDamage.Hole(new Vector3(2.749f,1,-4.1f),Vector3.left,HullDamage.Pane.None,true).Fault=="Hatch gasket ruptured",
                 "stern and side hatch hints name their own pressure boundary");
             var air=new ShipAir();
-            air.Step(3,0,true,ShipType.Sounder.Air,holes:aft.Holes);
+            air.Step(3,0,true,ShipType.Dray.Air,holes:aft.Holes);
             Expect(air.Leaking(Room.Cargo) && !air.Pumping(Room.Cargo) && air.Pressure(Room.Cargo)<80 &&
                 air.Pressure(Room.Engineering)>101 && air.Pumping(Room.Engineering) &&
                 air.Pressure(Room.Cabin)>101 && air.Pressure(Room.WetRoom)>101,"isolated hold breach");
-            air.Step(1,0,true,ShipType.Sounder.Air,cargo:1,holes:aft.Holes);
+            air.Step(1,0,true,ShipType.Dray.Air,cargo:1,holes:aft.Holes);
             Expect(air.Leaking(Room.Engineering) && air.Pressure(Room.Engineering)<95 &&
                 !air.Leaking(Room.Cabin) && air.Pressure(Room.Cabin)>101,"breach stops at next sealed door");
-            air.Step(12,0,true,ShipType.Sounder.Air,holes:clean.Holes);
+            air.Step(12,0,true,ShipType.Dray.Air,holes:clean.Holes);
             Expect(!air.Leaking(Room.Cargo) && air.Pressure(Room.Cargo)>101,"repair allows cargo pressure recovery");
 
             var ice=new IceLoad();

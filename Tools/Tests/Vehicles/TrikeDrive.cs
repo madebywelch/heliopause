@@ -23,6 +23,16 @@ namespace Heliopause
             Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",First.ToString());
             original[0]=uplands[0]=new Start(DriveEast,DriveNorth,default,default,default);
         }
+
+        // A given clearing, kept free like one the game has chosen.
+        internal static bool Claim(int east,int north)
+        {
+            if(!Survey(0,east,north,OceanWorld.Height(east,north),out var site,out _)) return false;
+            Reserve(null);
+            Current=site;
+            ReservationEpoch++;
+            return true;
+        }
     }
 
     // One fixed drive with scripted controls, frame lengths, road and gravity.

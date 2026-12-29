@@ -373,7 +373,8 @@ namespace Heliopause
                 CrewRequest.Walk(w.Write(),ref old);
                 verify(!w.Ok,$"retired freight action {retired} has no encoding");
             }
-            var hello=new CrewHello { Build="0021",Protocol=77,Name="Rowan",Secret=new Guid(1,2,3,4,5,6,7,8,9,10,11),Ship=ShipType.Sounder.Id };
+            const int freighter=2; // The freighter these golden bytes were first taken from. Only the encoding counts.
+            var hello=new CrewHello { Build="0021",Protocol=77,Name="Rowan",Secret=new Guid(1,2,3,4,5,6,7,8,9,10,11),Ship=freighter };
             CrewHello.Head(w.Write(),ref hello);
             uint head=Hash(w.Written);
             CrewHello.Rest(w,ref hello);
@@ -396,7 +397,7 @@ namespace Heliopause
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.
-            var seat=new CrewSession.CrewSeat { Dock=3,Ship=ShipType.Sounder.Id,Leader=1,Aboard=2,InvitedBy=-1,Name="Rowan" };
+            var seat=new CrewSession.CrewSeat { Dock=3,Ship=freighter,Leader=1,Aboard=2,InvitedBy=-1,Name="Rowan" };
             CrewSession.CrewSeat.Walk(w.Write(),ref seat);
             uint roster=Hash(w.Written);
             uint change=0;

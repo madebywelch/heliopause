@@ -29,6 +29,8 @@ namespace Heliopause
             bool watching=true;
             float shaken=0,sunk=0;
             string astray=null;
+            // Dray's cab lies seven steps above her lock.
+            float top=Hauls(game.ObservedHull) ? 1.7f : .7f;
             IEnumerator Watch()
             {
                 while(watching)
@@ -37,7 +39,7 @@ namespace Heliopause
                     var feet=game.transform.position;
                     shaken=Mathf.Max(shaken,game.weather.Crash.Trauma);
                     if(game.Local.InGround) sunk+=Time.deltaTime;
-                    if(astray==null && (game.Outside || Mathf.Abs(feet.x)>2.2f || feet.y is < -.3f or >.7f))
+                    if(astray==null && (game.Outside || Mathf.Abs(feet.x)>2.2f || feet.y< -.3f || feet.y>top))
                         astray=$"{feet:F2}, outside {game.Outside}, embedded {game.Local.Embedded}, altitude {game.Local.Position.y:F1}";
                 }
             }

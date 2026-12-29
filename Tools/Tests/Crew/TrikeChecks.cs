@@ -13,11 +13,11 @@ namespace Heliopause
             {
                 using var bytes=new MemoryStream(packet);
                 using var reader=new BinaryReader(bytes);
-                return CrewTrikes.Pose.Read(reader,out decoded) && bytes.Position==bytes.Length;
+                return CrewTrikes.Pose.Read(reader,out decoded,VehicleHold.Hauler) && bytes.Position==bytes.Length;
             }
+            var berth=VehicleHold.Hauler.Start(VehicleSpec.Trike);
             var pose=new CrewTrikes.Pose {
-                Position=new(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),
-                Rotation=new(0,1,0,0), Air=TrikeTether.Capacity, Docked=true
+                Position=berth.position, Rotation=berth.rotation, Air=TrikeTether.Capacity, Docked=true
             };
             Verify(Accept(pose.Write(),out var stowed) && !pose.Changed(stowed),"parked trike uses its bay");
             var tied=pose;
@@ -41,10 +41,10 @@ namespace Heliopause
             service.Docked=false;
             Verify(!Accept(service.Write(),out _),"an undocked trike cannot draw from the hold");
             service.Docked=true;
-            service.Position=new(1.45f,TrikeModel.Deck,-10.9f);
+            service.Position=new(1.2f,0,2.75f);
             Verify(Accept(service.Write(),out pumping) && pumping.Servicing && !pumping.Changed(service),
                 "a trike parked across the hold can charge from a reachable reel");
-            service.Position.z=-8;
+            service.Position.z=5;
             Verify(!Accept(service.Write(),out _),"a trike outside the hold cannot charge");
             service=pose;
             service.Scope.Active=true;
@@ -55,7 +55,7 @@ namespace Heliopause
             pose.Rotation=new(1,0,0,0);
             Verify(!Accept(pose.Write(),out _),"upturned trike cannot be docked");
             pose.Rotation=Quaternion.identity;
-            pose.Position=Vector3.zero;
+            pose.Position=new(0,0,-12);
             Verify(!Accept(pose.Write(),out _),"cannot claim a deployed trike is docked");
             var stray=new CrewTrikes.Pose { Kind=VehicleKind.Drover,Serial=1,Left=true,Rotation=new(0,1,0,0),Air=300,Charge=2,
                 Spot=new Perch { World=3,East=-1234.5678901,North=98765.4321012,Level=12.375f,Pose=new(0,1,0,0) } };
@@ -213,7 +213,7 @@ namespace Heliopause
             Verify(deck && !replica.Riding(captain) && replica.TryPose(captain,out var still) && still.Docked,
                 "visiting crew sees captain's parked trike");
             var bike=deck.transform.Find("Cargo trike");
-            var berth=new Vector3(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth);
+            var berth=Find(captain).Hull.Garage.Start(VehicleSpec.Trike).position;
             Verify(bike && (bike.position-berth).sqrMagnitude<.0001f &&
                 bike.GetComponent<BoxCollider>().enabled && !deck.transform.Find("Trike traverse") &&
                 !bike.Find("Chassis/Steering head/Driving beam").GetComponent<Light>().enabled,
@@ -273,18 +273,19 @@ namespace Heliopause
                 Verify(bike.Servicing && !bike.Tether.Connected && !bike.Mount(),
                     "docked trike uses the service reel and locks out riding");
             }
-            if(!IsHost || Matched)
+            if(Owns(Other))
                 yield return Wait("remote service plug, hose and charge gauges visible",()=>RemoteService(Other,true));
             yield return Sync("trikes-connected");
         }
 
         IEnumerator DisconnectTrikes()
         {
+            if(!Owns(host)) yield break;
             if(!IsHost) Verify(RemoteService(host,true),"captain's service stays live while a visitor boards");
             yield return Sync("trikes-boarded");
             if(IsHost)
             {
-                if(Matched) yield return Wait("boarding releases the visitor's own hose",()=>RemoteService(guest,false));
+                if(Owns(guest)) yield return Wait("boarding releases the visitor's own hose",()=>RemoteService(guest,false));
                 game.Trike.ToggleService();
                 Verify(!game.Trike.Servicing,"captain releases the hose");
             }

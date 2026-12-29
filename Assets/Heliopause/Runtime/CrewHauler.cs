@@ -6,6 +6,12 @@ namespace Heliopause
 {
     public sealed partial class CrewShip
     {
+        internal void Stand(Vector3 position,Quaternion rotation)
+        {
+            Show(position,rotation,true,0,0,0,rampExtension:0);
+            kestrel?.ParkedDetail();
+        }
+
         // The outside of somebody else's complete hull, and what moves on it.
         abstract class HullPeer : IDisposable
         {
@@ -29,6 +35,7 @@ namespace Heliopause
 
             internal abstract void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
                 float extension,int lostGear);
+            internal virtual void ParkedDetail() { }
             internal abstract void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage);
 
             // A leg on the ground, in the dent that it presses there.
@@ -280,6 +287,11 @@ namespace Heliopause
                     wellMotion.Show(rig,null,owner.game.Crew.Get<CrewWells>()?.See(peer)??default,dt,frame);
                 if(model.Type.Turning)
                     ShipJoints.Follow(rig.Works,shafts,frame.Engine && !frame.Landed ? Mathf.Clamp(frame.Translation.z,-1,1) : 0,frame.Orbit,dt);
+                ParkedDetail();
+            }
+
+            internal override void ParkedDetail()
+            {
                 var eyes=owner.game.eyes;
                 detail.Torn=owner.applied is { } state && (state.Strikes.Length>0 || state.Frames.Length>0 || state.Scour.Any);
                 detail.Refresh(eyes.transform.position,2000*Mathf.Tan(.5f*Mathf.Deg2Rad*eyes.fieldOfView)/Mathf.Max(1,eyes.pixelHeight));
@@ -317,6 +329,9 @@ namespace Heliopause
                 }
                 ramp=new DrayRamp(rig,false);
             }
+
+            internal override void ParkedDetail() =>
+                Detail(HullLevels.Seen(HullLevels.Close(owner.root,owner.game),false,false,false));
 
             // Coarser from afar, and the rooms only as far as a glance through the
             // glass or an open door can reach.

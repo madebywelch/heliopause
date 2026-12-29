@@ -54,7 +54,7 @@
     "peakDb": -9.8,
     "lowCut": 39,
     "variants": 1,
-    "use": "Oil entering the tank. Dense flow side of a .31 equal-power blend, falling with delivery."
+    "use": "Oil moving in the glass. Dense side of a .31 equal-power blend. Power follows column height during priming and withdrawal, then delivery at the tank."
   },
   {
     "file": "Resources/Ship/RigDraw.wav",
@@ -65,6 +65,6 @@
     "peakDb": -5,
     "lowCut": 39,
     "variants": 1,
-    "use": "Oil entering the tank. Hollow intake side of the same blend, strongest below 4 percent of full flow."
+    "use": "Oil moving in the glass. Hollow intake side of the same blend, strongest below 4 percent of full flow."
   }
 ]

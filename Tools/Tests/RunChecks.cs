@@ -1704,18 +1704,29 @@ namespace Heliopause
             e.StageWeather(false);
             e.BeginSession();
             Check(e.weather.Airflow.Rain<.01f,"a calm hour starts a dry flight");
-            // Select a passing shower from the real forecast, then move
-            // only the listener. This works across different session seeds.
+            // A clear departure can have no showers for miles. Find a dry
+            // edge of a real front, then keep both observers on the same clock.
+            var air=e.weather.Airflow;
+            float departure=air.Seconds;
+            double latitude=e.Latitude, longitude=e.SurfaceAngle;
+            var origin=OceanWorld.Point(latitude,longitude);
             Vector3 rainSite=default;
-            for(int distance=250;distance<=10000 && rainSite==default;distance+=250)
-            for(int azimuth=0;azimuth<360;azimuth+=10)
+            for(int ahead=0;ahead<86400 && rainSite==default;ahead+=600)
             {
-                var offset=Quaternion.Euler(0,azimuth,0)*Vector3.forward*distance;
-                var weather=e.weather.Airflow.Forecast(e.Local.Latitude+offset.x/OceanWorld.Radius,
-                    e.Local.Longitude+offset.z/(OceanWorld.Radius*Math.Cos(e.Local.Latitude)));
-                if(weather.Rain>.22f) { rainSite=offset; break; }
+                if(air.Forecast(latitude,longitude,ahead).Rain>0) continue;
+                for(int distance=500;distance<=10000 && rainSite==default;distance+=500)
+                for(int azimuth=0;azimuth<360;azimuth+=10)
+                {
+                    var offset=Quaternion.Euler(0,azimuth,0)*Vector3.forward*distance;
+                    var weather=air.Forecast(latitude+offset.x/OceanWorld.Radius,
+                        longitude+offset.z/(OceanWorld.Radius*Math.Cos(latitude)),ahead);
+                    if(weather.Rain<=.22f) continue;
+                    rainSite=offset;
+                    air.Seek(departure+ahead,e.Local.Position.y,origin);
+                    break;
+                }
             }
-            Check(rainSite!=default,"a localized passing shower is within 10 km of the dry departure");
+            Check(rainSite!=default,$"a passing shower is within 10 km of the dry ship at {air.Seconds:F0} s");
             Station(e,Expedition.Station.Walking);
             e.GetComponent<CharacterController>().enabled=false;
             e.transform.position=Quaternion.Inverse(e.Rotation)*rainSite;
@@ -1728,6 +1739,7 @@ namespace Heliopause
             Station(e,Expedition.Station.Helm);
             e.weather.Simulate(e,1f/60);
             Check(Shader.GetGlobalFloat("_RainAmount")<.01f,"returning to the helm restores local weather");
+            air.Seek(departure,e.Local.Position.y,origin);
             yield return Tap(Key.I);
             yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);
             Check(e.DriveReady,"drive ready for the dry hover");

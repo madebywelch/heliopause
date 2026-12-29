@@ -8,11 +8,11 @@ import { facts } from "../../lib/source";
 // ground by 4 °C, so a pan fogs only in air below about 4 °C. AerialPerspective.hlsl, PanColumn: 5 m. WeatherFog.cs: lamp.
 export default {
   name: "Ochre",
-  keywords: ["sand planet", "hottest world"],
+  keywords: ["sand planet", "hottest world", "Panewort", "Cellarer chimney"],
   order: 1,
   since: "0008",
-  changed: "0223",
-  related: ["system", "vesper", "lumen", "rime"],
+  changed: "0230",
+  related: ["cellarer", "ores", "system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
   facts: facts("ochre"),
@@ -24,7 +24,7 @@ export default {
     // Runtime/ColonyCellarer.cs (Crumbs, Chimney), HandheldScanner.cs, CellarerCrowd.cs.
     {
       heading: "Cellarer towns",
-      body: "Look for pale Cellarers crossing the sand between low, dark rings. Even when the animals hide, their chimneys give away what lies underground. Aim the handheld scanner at the crumbs on a chimney to read the ore and its grade.",
+      body: "Look for pale Cellarers crossing the sand between low, dark rings. The towns stay in place as the weather changes. At dusk, watch for silver Duskflakes rising from the central chimney. Even when the animals hide, their chimneys give away what lies underground. Aim the handheld scanner at the crumbs on a chimney to read the ore and its grade.",
       picture: {
         src: "/cellarer-shut.webp",
         alt: "A closed Cellarer entrance with a dark rim on the golden sand.",
@@ -63,8 +63,17 @@ export default {
         alt: "Before dawn on Ochre a lamp lights snow and red rocks, and thin fog dulls the rocks beyond under orange clouds.",
       },
     },
-    // Runtime/FloraDawnflush.cs (Survey.Read, Colour).
     {
+      // Runtime/FloraPanewort.cs, FloraPanewortField.cs, CrewPlants.cs.
+      heading: "Panewort",
+      body: "Look for glints of low sunlight around Cellarer towns. The glassy discs sit low in the sand. In frost, feathers of ice spread across the glass and the skirt turns white. If your crew cracks a plant, the damage is still there when you return.",
+      picture: {
+        src: "/panewort-frost-low.webp",
+        alt: "White ice branches inward from the rim of a round Panewort, leaving a green centre.",
+      },
+    },
+    {
+      // Runtime/FloraDawnflush.cs (Survey.Read, Colour).
       heading: "Dawnflush",
       body: "After sunrise, walk the damp rim of a salt pan. As the ground warms above freezing, patches of firm soil turn wine red. The colour starts to fade at 32 °C and disappears at 40 °C.",
       picture: {

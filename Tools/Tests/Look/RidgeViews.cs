@@ -30,7 +30,7 @@ namespace Heliopause
                 var eye=KestrelHelm.Seat+KestrelHelm.Eye;
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.identity);
                 for(int i=0;i<120;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
-                Debug.Log($"LOOK ridge {x},{z} ground {ground} agl {agl} hour {air.Seconds} cover {air.Coverage} rain {air.Rain} visibility {air.Visibility}");
+                Debug.Log($"LOOK ridge {x},{z} ground {ground} agl {agl} hour {air.Seconds} storm {air.Storm} cover {air.Coverage} beamCover {Shader.GetGlobalVector("_LocalSun").w} rain {air.Rain} visibility {air.Visibility}");
                 yield return Still("ridge-after-"+agl,eye,eye+Vector3.forward,Vector3.up,66);
             }
             FarOwner();

@@ -849,20 +849,24 @@ namespace Heliopause
             yield return Until(() => !game.RampRequested && !game.CargoRamp.Moving && !game.CargoRamp.Open,30,"and closes again");
             yield return Tap(Btn.Triangle);
             yield return Until(() => game.Seat==Expedition.Station.Walking && !game.ChangingSeat,5,"and to leave the chair");
-            // Boarding steps from the list, then the hatch and down on foot.
-            for(int i=game.steps.Requested?0:1;i<2;i++)
+            if(!game.steps.Laddered)
             {
-                yield return Choose(Act.Steps);
-                yield return Tap(Btn.Cross);
-                yield return Frames(20);
+                for(int i=game.steps.Requested?0:1;i<2;i++)
+                {
+                    yield return Choose(Act.Steps);
+                    yield return Tap(Btn.Cross);
+                    yield return Frames(20);
+                }
+                yield return Until(() => game.steps.Requested && game.steps.CanOpen,20,"the list lowers the steps");
             }
-            yield return Until(() => game.steps.Requested && game.steps.CanOpen,20,"the list lowers the steps");
             yield return Walk(0,KestrelWalk.Entrance);
             yield return Walk(1.35f,KestrelWalk.Entrance);
             yield return Aim(game.steps.HatchBounds.center);
             Require(game.Prompt.Contains("Open hatch"),"the hatch is in reach");
             yield return Tap(Btn.Square);
             yield return Until(() => game.HatchAperture==1,5,"Square opens the hatch");
+            if(game.steps.Laddered)
+                yield return Until(() => game.steps.Deployment==1,5,"the ladder drops with the hatch on the ground");
             yield return Walk(game.steps.RampTip.x+1.5f,KestrelWalk.Entrance);
             // Walk checks horizontal distance. The ground can drop away past the last tread.
             yield return Until(() => game.Outside && game.Feet.Grounded,5,"the player walks out on to the ground");
@@ -1268,12 +1272,12 @@ namespace Heliopause
             yield return Tap(Btn.Circle);
             yield return Frames(12);
             Require(game.Feet.Crouched,"Circle braces while the air goes out");
-            yield return Until(() => game.HatchAperture>.99f && game.steps.Deployment==1,60,"the hatch is open");
+            yield return Until(() => game.HatchAperture>.99f && (game.steps.Laddered ? game.steps.Stowed : game.steps.Deployment==1),60,"the hatch is open for a spacewalk");
             yield return Tap(Btn.Circle);
             yield return Frames(12);
             var walk=game.Walk;
             yield return Walk(4.6f,KestrelWalk.Entrance);
-            Require(walk.State==Spacewalk.Phase.Clipped && game.CrewOutside,"the line is on and the pilot on the steps");
+            Require(walk.State==Spacewalk.Phase.Clipped && game.CrewOutside,"the line is on and the pilot outside");
             // The welcome of each place stops after a while. This one is wanted in the picture.
             typeof(Instruments).GetField("greetings",Any).SetValue(game.GetComponent<Instruments>(),0);
             yield return Aim(game.eyes.transform.position+new Vector3(1,.35f,.2f));
@@ -1927,6 +1931,7 @@ namespace Heliopause
         void Reached()
         {
             var alone=new HashSet<Act> { Act.Crew };
+            if(game.steps.Laddered) { alone.Add(Act.Steps); Debug.Log("PAD Steps not tried, the hatch controls the ladder"); }
             // Only a hull with a crane has something to grab with.
             if(game.Cargo.Crane==null) { alone.Add(Act.Grab); Debug.Log("PAD Grab not tried, this ship has no crane"); }
             // Only the Dray has rails for a strap. Her own run ties one.

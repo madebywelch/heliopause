@@ -34,8 +34,9 @@ namespace Heliopause
         static readonly Seat dray=new(2.80f,2.48f,-.225f,2.52f,0,2.57f), turnstone=new(2.955f,2.51f,-.022f,2.78f,0,2.51f);
         static readonly Seat heron=new(2.18f,1.82f,2.40f,1.95f,HeronWalls.Deck,1.95f);
 
-        // The cutter has a deep porch. The guides reach beyond the shutter track.
-        static readonly Seat cutter=new(4.77f,4.40f,-.025f,4.42f,0,4.42f);
+        // The cutter has a deep porch. The guides reach over the shutter track and hang
+        // the stack clear of the hull plates under the sill.
+        static readonly Seat cutter=new(4.80f,4.40f,-.025f,4.42f,0,4.42f);
         readonly ShipType ship;
         readonly Seat seat;
         readonly Transform frame, slide, swing;

@@ -252,8 +252,10 @@ namespace Heliopause
         // the lever and refresh the panel, never touching their parked drive.
         internal void FollowIsolator(bool isolated,bool boarding)
         {
-            if(display==null || (!boarding && Isolated==isolated)) return;
+            if(!boarding && Isolated==isolated) return;
+            // A hull with a plan has only the plate, which reads this.
             Isolated=isolated;
+            if(display==null) return;
             if(boarding)
             {
                 stroke=isolated?1:0;

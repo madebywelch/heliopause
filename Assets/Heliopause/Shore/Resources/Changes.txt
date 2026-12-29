@@ -1,3 +1,9 @@
+0233
+- Guests aboard a Dray now see when her drive is isolated
+- Kestrel's hull closes below her side door, the ladder has a slot
+- Sunlight reaches Vesper's ridges through gaps in storm clouds
+- Hear oil rise and drain in Turnstone's glass
+
 0232
 - Less delay when you first use the builder and place a robot
 - Morning snow on Ochre now gathers on Panewort's skirt

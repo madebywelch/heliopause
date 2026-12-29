@@ -3,13 +3,13 @@
 On macOS with Python 3.9+ and the Unity version in `ProjectSettings/ProjectVersion.txt`, run
 
 ```sh
-python3 Tools/Tests/Crew/run.py              # five independent host and guest pairs
+python3 Tools/Tests/Crew/run.py              # six independent host and guest pairs
 python3 Tools/Tests/Crew/run.py transit      # just warp and host loss
 python3 Tools/Tests/Crew/run.py crowd        # four players on bad links
 python3 Tools/Tests/Crew/run.py ten          # ten players at once
 python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 100 simulated pilots
 python3 Tools/Tests/Crew/run.py pair matched reverse far
-python3 Tools/Tests/Crew/run.py freightkeep  # restart both players with freight on Sounder, Swift and Dray
+python3 Tools/Tests/Crew/run.py freightkeep  # restart both players with freight on the deck of a Dray, below Swift and on the crane
 python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one ship
 python3 Tools/Tests/Crew/run.py openings     # both scan a mat lid and a burrow, and must see the same mats hide from a walk and a run
 python3 Tools/Tests/Crew/run.py touch        # each sees the hand of the other on the hatch plate
@@ -17,17 +17,20 @@ python3 Tools/Tests/Crew/run.py ladder       # the captain sees what his guest c
 python3 Tools/Tests/Crew/run.py hose         # needs CREW_SEE. The captain sees and hears the guest dig soil and rock and pour
 ```
 
-The default `pair` builds once and starts five pairs together. Each has its own loopback port, saves, barriers and player logs under `pair/<part>/`. The runner reports each result as it finishes and fails if any part fails. Pass a part name to run just that pair.
+The default `pair` builds once and starts six pairs together. Each has its own loopback port, saves, barriers and player logs under `pair/<part>/`. The runner reports each result as it finishes and fails if any part fails. Pass a part name to run just that pair.
 
-| Part | Checks |
-| --- | --- |
-| `homes` | Shared terrain, wildlife, vehicles, building and world replay on rejoin |
-| `deck` | Chat, boarding, ship systems, hatches, flight and returning to the parked ship |
-| `walks` | One and two pilots outside in orbit, lifelines and drive locks |
-| `freight` | Loading, disconnect with a case, rejoin and ship mass |
-| `transit` | Open stern, warp, dropout and host loss with a passenger outside |
+| Part | Host, guest | Checks |
+| --- | --- | --- |
+| `homes` | Dray, Kestrel | Shared terrain, wildlife, vehicles, building, a refused crossing between two plans and world replay on rejoin |
+| `deck` | Kestrel, Kestrel | Chat, boarding, cabin systems, hatches, flight and returning to the parked ship |
+| `hold` | Dray, Dray | The same visit with the hold, its ramp and the vehicles |
+| `walks` | Kestrel, Kestrel | One and two pilots outside in orbit, lifelines and drive locks |
+| `freight` | Dray, Dray | Loading, disconnect with a case, rejoin and ship mass |
+| `transit` | Dray, Dray | Open stern, warp, dropout and host loss with a passenger outside |
 
-`matched` gives both players a Sounder, `reverse` has the guest captain the freight run and `far` puts 200 ms between them. These variants still run the full sequence with one pair. One build serves every check named. See [the networking contract](../../../docs/networking.md) for what they protect.
+Only ships with the same plan share a deck, so every part that boards flies two of one class. `hulls` in [run.py](run.py) picks them. [Decks.cs](Decks.cs) holds the places to stand and reach on each.
+
+`matched` gives both players a Dray instead of a Kestrel, `reverse` has the guest captain the freight run and `far` puts 200 ms between them. These variants still run the full sequence with one pair. One build serves every check named. See [the networking contract](../../../docs/networking.md) for what they protect.
 
 | Setting | Effect |
 | --- | --- |
@@ -68,9 +71,9 @@ A golden check that fails means the bytes on the wire changed. Raise the layout 
 
 ## Two players
 
-Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub. Set `CREW_REVERSE=1` to have the guest captain the ship and the host handle the ore box. Set `CREW_MATCHED=1` to give both players a Sounder.
+Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub. Set `CREW_REVERSE=1` to have the guest captain the ship and the host handle the ore box. Set `CREW_MATCHED=1` to give both players a Dray.
 
-The runner builds a disposable, muted, graphics-disabled copy with its own app identifier, save folders, two pilot identities, a fixed terrain seed and a temporary loopback port. The Sounder host and guest (Kestrel by default) exchange game data through the production transport. Strangers then knock with a wrong build, other channels, a bad name and a stolen place, and each hears its own refusal. Empty marker files only synchronize assertions.
+The runner builds a disposable, muted, graphics-disabled copy with its own app identifier, save folders, two pilot identities, a fixed terrain seed and a temporary loopback port. Host and guest exchange game data through the production transport. Strangers then knock with a wrong build, other channels, a bad name and a stolen place, and each hears its own refusal. Empty marker files only synchronize assertions.
 
 [ChatPair.cs](ChatPair.cs) follows the chat through the whole visit: 20 m and 300 m apart, in a party, aboard, in a warp, after leaving and after coming back. Both players write at the same moment, and a second line proves that a missing one was never sent. Every key of the ship is pressed while each of them writes. [ChatChecks.cs](ChatChecks.cs) holds the rules without a game. [ChatCrowd.cs](ChatCrowd.cs) lets the four players of `crowd` write over their bad links: two parties, two on one ship, a mute, two pilots in flight, two walkers 2.5 km out, six lines during a stall and a friend who comes back late.
 
@@ -80,13 +83,13 @@ Both pilots check hull damage history and contact geometry. The host makes a cra
 
 The guest operates a galley drawer while aboard. Sending the same request twice must open the drawer once. Both pilots verify the latch, the handheld detector and the distinction between their own and the other ship's equipment.
 
-The guest boards the host's Sounder, operates the galley tap and opens and closes the wet room. Both players must see the same water use. The guest's parked ship keeps its own supply. The fixture also rejects malformed tank, air and door snapshots.
+On Kestrel the guest boards the host's ship, operates the galley tap and opens and closes the wet room. Both players must see the same water use. The guest's parked ship keeps its own supply. The fixture also rejects malformed tank, air and door snapshots.
 
-The guest opens engineering and the cargo bulkhead, then closes the bulkhead from inside the hold and steps onto the ramp while it extends. Only the hold vents. The guest uses suit oxygen while the helm and wet room stay pressurized. The captain can switch the loading light off and on while the ramp is occupied. The captain cannot close the ramp or take off while someone stands on it. The fixture then places the guest beside the exterior control to seal and reopen the stern.
+On Dray the guest opens engineering and the cargo bulkhead, then closes the bulkhead from inside the hold and steps onto the ramp while it extends. Only the hold vents. The guest uses suit oxygen while the helm and wet room stay pressurized. The captain can switch the loading light off and on while the ramp is occupied. The captain cannot close the ramp or take off while someone stands on it. The fixture then places the guest beside the exterior control to seal and reopen the stern.
 
 The guest opens the side hatch by looking at it and pressing E. The captain cannot seal the ship with someone in the doorway. Both players fly with the side hatch and stern open. The captain seals and locks the ship in flight. The captain then flies into the ground with the guest standing in the cabin. Both must lie in the same hole, nobody may leave the cabin, and the captain pulls the ship free again. Touchdown must preserve that lock until the captain releases it. The guest then operates the hatch again, returns to their own ship and reconnects.
 
-On Sounder, compare the parked trike, service hose, tank readings and dashboard on both clients. Boarding disconnects a live service line. Before connecting, each client checks the fuel cell ledger, its packets and the host's decisions when two guests ask for one cell, swap one in a stranded trike or disconnect while carrying. The transport checks also exercise service range and reject invalid scan readings.
+On Dray, compare the parked trike, service hose, tank readings and dashboard on both clients. Boarding disconnects a live service line. Before connecting, each client checks the fuel cell ledger, its packets and the host's decisions when two guests ask for one cell, swap one in a stranded trike or disconnect while carrying. The transport checks also exercise service range and reject invalid scan readings.
 
 The helper picks up an ore box, sets it down on deck and removes it again. Both players check the box and the ship's mass. When the helper disconnects or returns to their own ship, the box returns to the hold.
 

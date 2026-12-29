@@ -5,7 +5,7 @@ export default {
   name: "Reedhart",
   keywords: ["six legs", "long neck", "striped deer"],
   since: "0008",
-  changed: "0110",
+  changed: "0229",
   related: ["vesper", "vesper-plants", "riftstalker", "frostback"],
   summary:
     "The Reedhart is a striped, long-necked grazer on six legs that lives in herds on the wet meadows of Vesper.",
@@ -22,6 +22,15 @@ export default {
       picture: {
         src: "/reedhart-graze.webp",
         alt: "A Reedhart bends its long neck down to a tuft of grass on a green plain.",
+      },
+    },
+    {
+      // Runtime/FaunaPasture.cs (Tempt, Guarded).
+      heading: "Watch one feed",
+      body: "Plant Ribbon Sedge near the herd by day. Once the tuft takes root, move away and keep your trike back too. A hungry Reedhart may leave the herd to graze there. Standing still beside the plant keeps it away.",
+      picture: {
+        src: "/pasture-bite-2.webp",
+        alt: "A striped Reedhart walks between boulders and low ferns in a green valley.",
       },
     },
     {

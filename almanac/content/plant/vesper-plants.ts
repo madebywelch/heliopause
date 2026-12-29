@@ -5,8 +5,8 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees"],
   since: "0008",
-  changed: "0188",
-  related: ["vesper", "lumen-plants", "soil-hose"],
+  changed: "0230",
+  related: ["vesper", "reedhart", "lumen-plants", "soil-hose"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
     "Take the life detector with 3, hold right click on a plant and read its name, its age and what it needs.",
@@ -33,7 +33,15 @@ export default {
     },
     {
       heading: "Tidewillow",
-      body: "The only tree here. Its fronds hang from the boughs like curtains. Look for it on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges it grows short fronds to one side. To fell one, aim the soil hose at the trunk from within 3 m and hold the left button for a second and a half. It falls away from you. Plants grow faster in the gap. Grass returns before ferns.",
+      body: "The only tree here. Its fronds hang from the boughs like curtains. Look for it on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges it grows short fronds to one side. Old trees lose their fronds but stay standing.",
+      picture: {
+        src: "/tidewillow-bare.webp",
+        alt: "A bare Tidewillow stands between green trees with long, trailing fronds.",
+      },
+    },
+    {
+      heading: "Fell a Tidewillow",
+      body: "To fell one, aim the soil hose at the trunk from within 3 m and hold the left button for a second and a half. It falls away from you. Plants grow faster in the gap. Grass returns before ferns.",
       picture: {
         src: "/plants-tidewillow.webp",
         alt: "The sun shines through the hanging fronds of a Tidewillow in front of a mountain.",
@@ -41,7 +49,7 @@ export default {
     },
     {
       heading: "Rainfern",
-      body: "Arched stems with leaves hanging from both sides. It needs damp soil and grows in the shade of the trees. The tallest stand in wet hollows and reach a pilot’s head.",
+      body: "Look for clumps separated by open ground in meadows. Leaves hang from both sides of each arching stem. It needs damp soil and grows in the shade of the trees. The tallest stand in wet hollows and reach a pilot’s head.",
       picture: {
         src: "/plants-rainfern.webp",
         alt: "A Rainfern arches over wet ground with small orange bulbs around it.",
@@ -63,8 +71,17 @@ export default {
         alt: "Long blades of Ribbon Sedge seen from close to the ground.",
       },
     },
-    // Runtime/FloraBacksilver.cs (BacksilverSite), Backsilver.cs (length, turning in the waves).
     {
+      // Runtime/FloraPasture.cs (BedReading, RootSeconds), CrewPlants.cs (Rooted).
+      heading: "Replant Ribbon Sedge",
+      body: "With empty hands, aim at the base of a tuft and press E to lift it. Your crew can see you carrying it. Look for damp soil on a gentle, sunny slope. When you see Will root, press E to set the tuft down. Press E again to firm the soil. Check for Rooted after 30 seconds. Step away so a wild Reedhart can feed.",
+      picture: {
+        src: "/pasture-carry.webp",
+        alt: "A gloved hand holds a tuft of green Ribbon Sedge with soil around the roots.",
+      },
+    },
+    {
+      // Runtime/FloraBacksilver.cs (BacksilverSite), Backsilver.cs (length, turning in the waves).
       heading: "Backsilver",
       body: "A grass that grows under water. Wade along a calm marsh shore where rocks break the waves and look on their landward side, in water 15 to 50 cm deep. The tufts stand in a curved row. Each wave folds the green ribbons over and shows their silver backs.",
       picture: {
