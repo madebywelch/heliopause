@@ -14,6 +14,15 @@ namespace Heliopause
         public bool RampBlocked => OccupiedRamp(false);
         public bool RampSweepBlocked => OccupiedRamp(true);
 
+        internal bool RoofBlocked(float radius)
+        {
+            if(!Active || Visiting) return false;
+            // A pose carries a crouch flag, not the height mid-stride. Allow room to stand.
+            foreach(var p in Pilots)
+                if(Guest(p,Me) && game.Skylight.Occupied(p.Frame.Feet,game.Feet.StandingHeight,radius)) return true;
+            return false;
+        }
+
         bool OccupiedRamp(bool lowering)
         {
             if(!Active || Visiting || game.CargoRamp==null) return false;
@@ -113,8 +122,8 @@ namespace Heliopause
             if(!Guest(Me,captain)) return false;
             var eye=game.eyes.transform;
             var ray=new Ray(eye.position,eye.forward);
-            if(what is CrewAsk.Hatch or CrewAsk.Gate && captain.Frame.DoorsLocked) return false;
-            if(what==CrewAsk.Gate && VisitingRamp?.Aim(ray)!=true) return false;
+            if((what==CrewAsk.Hatch || what==CrewAsk.Gate && game.Skylight==null) && captain.Frame.DoorsLocked) return false;
+            if(what==CrewAsk.Gate && !(game.Skylight?.Aim(ray)??VisitingRamp?.Aim(ray)??false)) return false;
             if(what==CrewAsk.Hatch && !game.CrewHatchAim(ray,game.Outside)) return false;
             if(what==CrewAsk.Bay && (game.Outside || !game.Bay.Door.Aim(ray))) return false;
             if(what==CrewAsk.Cargo && (game.Outside || !(captain.Hull?.Volumes.Hold>0) || game.Bay.CargoDoor?.Aim(ray)!=true)) return false;
@@ -155,6 +164,12 @@ namespace Heliopause
                     return game.HatchRequested==r.Open || r.Open && game.Venting ? CrewAnswer.Done :
                         r.Open && !game.steps.CanOpen ? CrewAnswer.Moving : CrewAnswer.Blocked;
                 case CrewAsk.Gate:
+                    if(game.Skylight is RoofWindow roof)
+                    {
+                        if(roof.Open==r.Open) return CrewAnswer.Done;
+                        if(!roof.Aim(ray)) return CrewAnswer.Reach;
+                        return Now(game.MoveRoof(r.Open));
+                    }
                     if(game.CargoRamp==null) return CrewAnswer.Unfit;
                     if(game.RampRequested==r.Open) return CrewAnswer.Done;
                     if(game.DoorsLocked) return CrewAnswer.Locked;
@@ -183,7 +198,7 @@ namespace Heliopause
                     if(!(door switch
                     {
                         ShipAir.Control.Hatch=>game.CrewHatchAim(ray,suit.Outside),
-                        ShipAir.Control.Ramp=>game.CargoRamp?.Aim(ray)==true,
+                        ShipAir.Control.Ramp=>game.Skylight?.Aim(ray)??game.CargoRamp?.Aim(ray)??false,
                         ShipAir.Control.Engineering=>!suit.Outside && game.Bay.Door.Aim(ray),
                         ShipAir.Control.Cargo=>!suit.Outside && game.Bay.CargoDoor?.Aim(ray)==true,
                         _=>!suit.Outside && game.joinery.AimWet(ray)

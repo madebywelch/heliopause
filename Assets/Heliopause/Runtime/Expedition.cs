@@ -892,7 +892,7 @@ namespace Heliopause
             var yoke=Rolled(turnRate,-Bank);
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
             Joints?.Tick(this,dt);
-            Skylight?.Tick(dt);
+            if(!Crew.Visiting) Skylight?.Tick(dt);
             UpdateView(dt);
             closets.Follow(this,dt);
             closets.Tick();

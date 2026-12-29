@@ -707,7 +707,7 @@ namespace Heliopause
             if(World==Ochre && draw && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<60)
             {
                 Gardens();
-                Colonies.Cellars(dt);
+                Cellars(dt);
             }
             if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost || !HasHerds(World))
             {

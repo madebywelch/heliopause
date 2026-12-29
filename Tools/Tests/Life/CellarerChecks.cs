@@ -41,23 +41,32 @@ namespace Heliopause
             try
             {
                 World=Ochre;
-                Refused(Refusal.Rock,-1683167,-324520,"Sandstone at a mild mean");
-                Refused(Refusal.Hot,53328,1241878,"Mean of 32 C");
-                Refused(Refusal.Cold,-1498167,1220826,"Mean of 20 C");
-                Refused(Refusal.Dry,1413047,-3179357,"Open plain of dry sand");
-                Refused(Refusal.Dry,1283845,4575914,"Second open plain");
-                Refused(Refusal.Crest,-395643,215533,"Dune crest");
-                Refused(Refusal.Noon,1041199,-344122,"Noon above 78 C");
-                Refused(Refusal.Water,1183679,-1574699,"Sea");
-                Doors();
-                Place(-633424,1236345,true);
-                Place(-1170155,2025325,true);
-                Place(536359,-3086461,false);
+                // CELLARER_PART=places or lives runs one half, so two machines can share them.
+                string part=Environment.GetEnvironmentVariable("CELLARER_PART");
+                if(part!="places")
+                    foreach(var (east,north) in new[]{(-1170155,2025325),(-633424,1236345)}) Lives(LifeTown.Guest(east,north));
+                if(part!="lives") Places();
                 if(Setting("TOWN_POINTS",0) is >0 and var points) Points(Setting("TOWN_SEED",5),points);
                 if(Setting("TOWN_BLOCKS",0) is >0 and var blocks) Blocks(Setting("TOWN_SEED",5),blocks);
                 Debug.Log("PASS completed");
             }
             finally { World=original; GroundLedger.Release(); }
+        }
+
+        static void Places()
+        {
+            Refused(Refusal.Rock,-1683167,-324520,"Sandstone at a mild mean");
+            Refused(Refusal.Hot,53328,1241878,"Mean of 32 C");
+            Refused(Refusal.Cold,-1498167,1220826,"Mean of 20 C");
+            Refused(Refusal.Dry,1413047,-3179357,"Open plain of dry sand");
+            Refused(Refusal.Dry,1283845,4575914,"Second open plain");
+            Refused(Refusal.Crest,-395643,215533,"Dune crest");
+            Refused(Refusal.Noon,1041199,-344122,"Noon above 78 C");
+            Refused(Refusal.Water,1183679,-1574699,"Sea");
+            Doors();
+            Place(-633424,1236345,true);
+            Place(-1170155,2025325,true);
+            Place(536359,-3086461,false);
         }
 
         static void Refused(Refusal why,double east,double north,string what)
@@ -71,6 +80,7 @@ namespace Heliopause
             Check(new LifeTown.Door(4.99f,6).Plug==.30f && new LifeTown.Door(46,46).Plug==.30f,"Frost and sustained heat seal the shaft");
             Check(new LifeTown.Door(46,44).Depth==.02f && new LifeTown.Door(46,44).Plug==0,"Lid first in the glare");
             Check(new LifeTown.Door(5,4).Depth>.30f && new LifeTown.Door(45,46).Depth>.30f,"Open at both limits");
+            Check(new LifeTown.Door(12,13).Depth>.30f && new LifeTown.Door(11.9f,13).Plug==.30f,"Shut for the night below 12 C, before the frost");
             using var empty=new NativeArray<Lode>(0,Allocator.Temp);
             Check(new LifeTown.Spoil(0,0,2,8,0,0,empty).Ore==Matter.Air,"No ore in barren sand");
             var sand=new LifeTown.Spoil(0,0,2,8,0,1,empty);
@@ -98,9 +108,10 @@ namespace Heliopause
                 double now=day.Sunrise+hour*3600;
                 var m=t.Mouths[0];
                 var door=t.At(m,now);
-                float ground=WorldClimate.DayAt(Ochre,m.East/Radius,m.North/Radius,m.Height,now).Now;
+                float Ground(double at) => WorldClimate.DayAt(Ochre,m.East/Radius,m.North/Radius,m.Height,at).Now;
+                float ground=Ground(now);
                 var late=guest.At(guest.Mouths[0],now);
-                if((door.Depth>.35f)!=(ground is >=5 and <=45) || late.Depth!=door.Depth || late.Plug!=door.Plug)
+                if((door.Depth>.35f)!=(ground<=45 && ground>=(ground>=Ground(now-900)?5:12)) || late.Depth!=door.Depth || late.Plug!=door.Plug)
                     throw new InvalidOperationException($"Door disagrees at {hour} h, {ground} C");
             }
             var spoil=t.Crumbs();
@@ -115,6 +126,162 @@ namespace Heliopause
             Check(t.Mouths.Length is >=8 and <=10 && t.Area is >=1500 and <=3000 && t.Grows(t.East,t.North) && !t.Grows(t.East+32,t.North),"Ring and bed");
             // Compare this number between machines.
             Debug.Log($"RELIEF town {t.East:F1} {t.North:F1} sum {sum:R}, area {t.Area:F0}, radius {t.Radius:F1}, mouths {t.Mouths.Length}, {Day(t)}");
+        }
+
+        static int Out(CellarerCrowd crowd)
+        {
+            int n=0;
+            foreach(var s in crowd.Seats) if(!s.Under) n++;
+            return n;
+        }
+
+        static float Apart(CellarerCrowd a,CellarerCrowd b)
+        {
+            float most=0;
+            for(int i=0;i<CellarerCrowd.Most;i++)
+            {
+                if(a.Seats[i].Under!=b.Seats[i].Under) return 99;
+                if(!a.Seats[i].Under) most=Mathf.Max(most,(a.Seats[i].At-b.Seats[i].At).magnitude);
+            }
+            return most;
+        }
+
+        // The rules of a day, an alarm and a lamp, without a scene.
+        static void Lives(LifeTown town)
+        {
+            const float dt=1f/20;
+            double dawn=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,0).Sunrise+49.7*3600;
+            string where=$"{town.East:F0}";
+
+            // The whole day in steps of ten seconds.
+            var day=new CellarerCrowd(town);
+            int most=0,hours=0,licks=0,loads=0,early=0;
+            float least=99,hot=-99,low=99,far=0;
+            var up=new double[CellarerCrowd.Most];
+            var trip=new int[CellarerCrowd.Most];
+            double longest=0;
+            var clock=Stopwatch.StartNew();
+            for(int k=0;k<49.7*360;k++)
+            {
+                double now=dawn+k*10;
+                day.Step(now,10,default);
+                int n=Out(day);
+                float ground=town.Sand(now);
+                most=Math.Max(most,n);
+                bool warming=town.Warming(now);
+                if(n>0) { hot=Mathf.Max(hot,ground); if(warming) low=Mathf.Min(low,ground); else least=Mathf.Min(least,ground); }
+                if(town.Awake(now) && town.Awake(now-2400) && town.Awake(now+2400)) { hours++; if(n<6) early++; }
+                if(!town.Awake(now) && n>0) throw new InvalidOperationException($"{n} in the open at {ground} C");
+                for(int i=0;i<up.Length;i++)
+                {
+                    ref readonly var s=ref day.Seats[i];
+                    if(s.Under) { up[i]=0; continue; }
+                    // Guards relieve each other between two of these steps.
+                    if(up[i]==0 || trip[i]!=s.Trip) (up[i],trip[i])=(now,s.Trip);
+                    longest=Math.Max(longest,now-up[i]);
+                    far=Mathf.Max(far,(s.At-day.Mouths[day.Nearest(s.At)]).magnitude);
+                    if(s.Act==FaunaAct.Lick) { if(warming) licks++; }
+                    if(s.Carries) { if(warming) throw new InvalidOperationException("Skins in the morning"); loads++; }
+                }
+            }
+            Debug.Log($"RELIEF day {where}: {clock.Elapsed.TotalMilliseconds/(49.7*360):F4} ms a step, {hours/360f:F1} h at work, morning from {low:F1} C, hottest {hot:F1}, evening to {least:F1}, most {most}, below six {early} of {hours}, longest {longest:F0} s, farthest {far:F1} m");
+            Check(most is >=8 and <=12 && hours>0 && early<hours/20,"Eight to twelve in the open while the ground allows it");
+            Check(hot<45 && low>=5 && least>=12,"In before 45 C and before 12 C, out after the thaw");
+            Check(longest<=CellarerCrowd.Longest+20 && far<=25,"Trips of 20 minutes at most within 25 m of a mouth");
+            Check(licks>0 && loads>0,"They lick in the morning and carry in the evening");
+            for(double h=dawn;h<dawn+49.7*3600;h+=3600)
+            {
+                if(town.Sand(h)<=46) continue;
+                var noon=new CellarerCrowd(town);
+                noon.Step(h,dt,default);
+                if(Out(noon)!=0 || noon.Lid(0)<1) throw new InvalidOperationException("Somebody out at noon");
+            }
+
+            // A walker comes up from outside. A guest sees it at another frame rate
+            // and a fifth of a second late.
+            double morning=dawn;
+            while(!town.Awake(morning) || !town.Awake(morning-3600)) morning+=600;
+            var host=new CellarerCrowd(town);
+            var guest=new CellarerCrowd(town);
+            var gate=town.Mouths[0];
+            var away=host.Mouths[0].normalized;
+            double t=morning,moved=morning;
+            double Stand(float d,out double north) { north=gate.North+away.y*d; return gate.East+away.x*d; }
+            void Both(float d,int steps)
+            {
+                for(int k=0;k<steps;k++)
+                {
+                    t+=dt;
+                    if(d>=0) { double e=Stand(d,out double n); host.Walker(e,n,moved); if(t-moved>.2) guest.Walker(e,n,moved+.2); }
+                    host.Step(t,dt,default);
+                    guest.Step(t,dt/2,default);
+                    guest.Step(t+dt/2,dt/2,default);
+                }
+            }
+            Both(-1,20);
+            int before=Out(host);
+            for(float d=40;d>25.2f;d-=1.4f*dt*4) { moved=t; Both(d,4); }
+            Check(before>=8 && !host.Alarmed && Out(host)>=6,$"{before} out, none runs from 25.2 m");
+            var from=new Vector2[CellarerCrowd.Most];
+            var ran=new bool[CellarerCrowd.Most];
+            for(int i=0;i<from.Length;i++) (from[i],ran[i])=(host.Seats[i].At,!host.Seats[i].Under && host.Seats[i].Pitch==0 && host.Seats[i].Act!=FaunaAct.Lie);
+            moved=t;
+            Both(24.5f,1);
+            Check(host.Alarmed && host.Call==CellarerAudio.Signal.Foot,"A walker at 24.5 m is knocked for");
+            for(int i=0;i<from.Length;i++)
+            {
+                ref readonly var s=ref host.Seats[i];
+                if(ran[i] && !s.Under && s.refuge!=host.Nearest(from[i])) throw new InvalidOperationException("Not to the nearest mouth");
+            }
+            double began=t;
+            float differ=0;
+            bool Shut(CellarerCrowd c) { for(int m=0;m<c.Mouths.Length;m++) if(c.Lid(m)<1) return false; return true; }
+            while(Out(host)>0 && t<began+30)
+            {
+                Both(24.5f,1);
+                for(int i=0;i<CellarerCrowd.Most;i++)
+                    if(!host.Seats[i].Under && !guest.Seats[i].Under) differ=Mathf.Max(differ,(host.Seats[i].At-guest.Seats[i].At).magnitude);
+            }
+            double empty=t-began;
+            while((!Shut(host) || !Shut(guest)) && t<began+40) Both(24.5f,1);
+            Check(empty<9 && t-began<10 && differ<1.2f,$"All down in {empty:F1} s, every lid shut in {t-began:F1} s, the guest differs by {differ:F2} m on the run");
+            Both(24.5f,(int)((moved+179-t)/dt));
+            Check(Shut(host) && Out(host)==0,"Shut for 179 s of quiet");
+            while(Shut(host) && t<moved+200) Both(24.5f,1);
+            double first=t-moved;
+            while(Out(host)==0 && t<moved+260) Both(24.5f,1);
+            Check(first is >=179.9 and <181,$"First lid up after {first:F1} s, first nose after {t-moved:F1} s");
+            Both(24.5f,(int)(400/dt));
+            var late=new CellarerCrowd(town);
+            late.Step(t,dt,default);
+            float with=Apart(host,guest),anew=Apart(host,late);
+            Check(Out(host)>=6 && with<.05f && anew<.05f,$"{Out(host)} at work again beside him, guest within {with:F3} m, a late one within {anew:F3} m");
+            moved=t;
+            Both(24.4f,1);
+            Check(host.Alarmed,"One more step and they run again");
+
+            // A ship empties the town too.
+            var under=new CellarerCrowd(town);
+            under.Step(t,dt,default);
+            under.Ship(town.East+60,town.North,town.Height+40,t);
+            under.Step(t+dt,dt,default);
+            Check(under.Alarmed && under.Call==CellarerAudio.Signal.Ship,"A ship at 60 m is drummed for");
+
+            // A lamp on one at work.
+            var lit=new CellarerCrowd(town);
+            lit.Step(t,dt,default);
+            int who=-1;
+            for(int i=0;i<CellarerCrowd.Most;i++)
+                if(!lit.Seats[i].Under && !lit.Seats[i].Guard && lit.Seats[i].Pitch==0 && lit.Seats[i].End-t>400) who=i;
+            Check(who>=0,"Somebody to shine at");
+            var at=lit.Seats[who].At;
+            var lamp=new[]{new CellarerCrowd.Beam(town.East+at.x+5,town.North+at.y,Vector2.left,30,.77f)};
+            float shifted=0;
+            for(int k=0;k<59/dt;k++) { t+=dt; lit.Step(t,dt,lamp); shifted=Mathf.Max(shifted,(lit.Seats[who].At-at).magnitude); }
+            Check(shifted<.02f && Vector2.Dot(new Vector2(Mathf.Sin(lit.Seats[who].Heading),Mathf.Cos(lit.Seats[who].Heading)),Vector2.left)>.99f,
+                "Still for a minute with its back to the lamp");
+            for(int k=0;k<120/dt;k++) { t+=dt; lit.Step(t,dt,lamp); }
+            Check(lit.Seats[who].Mode==CellarerCrowd.Mode.Timetable && !lit.Alarmed,"Then it works on in the light");
         }
 
         // Open ground every four hours from sunrise.

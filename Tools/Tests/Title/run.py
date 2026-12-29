@@ -12,7 +12,8 @@ sys.path.insert(0, str(HERE.parent))
 import verify
 
 
-SHIPS = ("Swift", "Kestrel", "Sounder", "Dray", "Turnstone")
+# Sounder saves reopen in Dray. OldSaveChecks covers that transfer.
+SHIPS = ("Swift", "Kestrel", "Dray", "Turnstone")
 
 
 def run(ships=SHIPS):

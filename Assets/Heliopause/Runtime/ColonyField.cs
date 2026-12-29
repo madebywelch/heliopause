@@ -97,7 +97,7 @@ namespace Heliopause
         // A town at a place of our own choosing, for a test or a picture.
         internal void Settle(LifeSite site) { fixture=site; survey=0; }
 
-        static float Roll(uint key,uint a,uint b=0) => Herd.Vigilance(unchecked(key*747796405u+a*2891336453u+b*277803737u+0x5bd1e995u));
+        internal static float Roll(uint key,uint a,uint b=0) => Herd.Vigilance(unchecked(key*747796405u+a*2891336453u+b*277803737u+0x5bd1e995u));
         static Vector2 Bearing(float angle) => new(Sin(angle),Cos(angle));
 
         internal void Clear()
@@ -894,6 +894,7 @@ namespace Heliopause
         partial void TickColonies(float dt,bool draw) =>
             Colonies.Tick(models,dt,draw,east,north,height,eyeX,eyeZ,inverse,avoid,walking,pilot);
         partial void ClearColonies() => colonies?.Clear();
+        internal void Cellars(float dt) => Colonies.Cellars(dt,models);
 
         // What a town can see from its mounds besides the ship and its pilot.
         internal void Rouse(ColonyField town,float floor)

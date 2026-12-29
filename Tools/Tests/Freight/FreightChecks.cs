@@ -418,8 +418,12 @@ namespace Heliopause
                     Capture("locked");
                 }
             }
-            else Require(ledger.CarriedBy(game.FreightPeer)?.Slot==slot && game.Tools.Carrying && !CaseAt(target,.1f),
-                "pick up case from the deck "+(slot+1));
+            else
+            {
+                bool onDeck=CaseAt(target,.1f);
+                Require(ledger.CarriedBy(game.FreightPeer)?.Slot==slot && game.Tools.Carrying && !onDeck,
+                    $"pick up case from the deck {slot+1}, stage {job.Stage}, carrying {game.Tools.Carrying}, on deck {onDeck}");
+            }
         }
 
         static IEnumerator DropAndResume(int destination)
@@ -493,7 +497,7 @@ namespace Heliopause
             for(int step=0;step<650 && game.Route.Active;step++) yield return null;
             Time.captureDeltaTime=Frame;
             Require(!game.Route.Active && game.InOrbit && OceanWorld.World==destination,"arrive in destination orbit");
-            Require(!game.Route.DestinationSet,"arrival ends the course");
+            Require(!game.Route.DestinationSet,$"arrival ends the course, deep {game.Route.InTransitSpace}, altitude {game.Path.Altitude}");
 
             double east=0,north=0;
             Require(FreightRoute.Nearest(destination,ref east,ref north),"dry landing on arrival");

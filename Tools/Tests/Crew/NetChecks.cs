@@ -391,7 +391,8 @@ namespace Heliopause
             // Welcome 2: the number of landings is no longer four but sent along.
             // Frame 5 and welcome 3: a fifth world, and one that is wider.
             // Welcome 4: a returning flight retains its terrain revision.
-            const string golden="5:2d078694 10:b347fa8b 4:a4634675 head:251fb4aa";
+            // Frame 6 carries five automatic door closers. Request 11 adds Habit before Party.
+            const string golden="6:066ee86d 11:f83fdbbe 4:a4634675 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

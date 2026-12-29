@@ -6547,7 +6547,13 @@ namespace Heliopause
             yield return new WaitForSeconds(1.1f);
             Check(e.steps.Stowed && !e.DoorOpen && e.seal.enabled,"manual stow leaves the hatch sealed");
             CheckRampProtection(e);
+            bool wasWarned=e.Forewarned;
             yield return Tap(Key.E);
+            if(!wasWarned && e.Forewarned)
+            {
+                Check(e.steps.Stowed && !e.DoorOpen && e.seal.enabled,"exposure warning leaves the hatch and ramp secured");
+                yield return Tap(Key.E);
+            }
             Check(e.steps.Requested && !e.steps.CanOpen && !e.DoorOpen && e.seal.enabled,
                 "using the stowed hatch deploys the ramp before allowing exit");
             yield return new WaitForSeconds(1.7f);

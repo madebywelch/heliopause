@@ -440,7 +440,8 @@ namespace Heliopause
             if(!fitted) return floor;
 
             var up=Quaternion.Inverse(pose)*Vector3.up;
-            if(support.crests.Count>0 && floor==elevation+support.CrestFloor(up,out var crest))
+            // Adding the site elevation rounds the floor. Match the timber contact tolerance.
+            if(support.crests.Count>0 && Mathf.Abs(elevation+support.CrestFloor(up,out var crest)-floor)<.001f)
             {
                 localPoint=crest.Point;
                 var offset=pose*localPoint;

@@ -65,7 +65,7 @@ namespace Heliopause
                     {
                         game.weather.Simulate(game,1f/60);
                         if(i>=60 && i<160) clock.Start();
-                        game.Fauna.Colonies.Cellars(1f/60);
+                        game.Fauna.Cellars(1f/60);
                         clock.Stop();
                         yield return Frames(1);
                     }
@@ -76,6 +76,131 @@ namespace Heliopause
                 }
             }
             System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,"cellarer-town.txt"),record.ToString());
+            game.enabled=true;
+        }
+
+        // One town: at work in the morning, shut before a walker, the first lid
+        // up when he has kept still, and noon.
+        [LookView("cellarer-work")]
+        static IEnumerator CellarerWork(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            OceanWorld.World=OceanWorld.Ochre;
+            var towns=new System.Collections.Generic.List<LifeTown>();
+            while(!LifeTown.Around(-1170155,2025325,80,towns)) yield return Frames(1);
+            var town=towns[0];
+            var day=WorldClimate.DayAt(OceanWorld.World,town.East/OceanWorld.Radius,town.North/OceanWorld.Radius,town.Height,0);
+            double time=day.Sunrise+5*3600;
+            var record=new System.Text.StringBuilder();
+            CellarerCrowd crowd=null;
+            void Tick(float dt)
+            {
+                BinarySystem.Reset(time+=dt);
+                game.weather.Simulate(game,dt);
+                game.Fauna.Cellars(dt);
+            }
+            IEnumerator Settle(double at)
+            {
+                time=at;
+                BinarySystem.Reset(time);
+                game.Local.ManualEntry((town.East+62)/OceanWorld.Radius,town.North/OceanWorld.Radius,town.Height+2,Vector3.zero);
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                Set("Sun",SolarSystem.Observe(game));
+                for(int i=0;i<100 || UnityEditor.ShaderUtil.anythingCompiling;i++) { Tick(1f/60); yield return Frames(1); }
+                if(!game.Fauna.Colonies.TryCrowd(town,out crowd)) throw new InvalidOperationException("No Cellarers");
+            }
+            void Aim(Vector2 at,Vector2 from,float high,float fov)
+            {
+                double x=town.East+at.x,z=town.North+at.y,ex=x+from.x,ez=z+from.y;
+                if(!Bare(x,z,out float y) || !Bare(ex,ez,out float floor)) throw new InvalidOperationException("Missing town ground");
+                var target=Place(x,z,y+.06f);
+                var eye=Place(ex,ez,floor+high);
+                game.eyes.fieldOfView=fov;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
+            }
+            void Note(string label)
+            {
+                int out_=0,shut=0;
+                foreach(var s in crowd.Seats) if(!s.Under) out_++;
+                for(int m=0;m<crowd.Mouths.Length;m++) if(crowd.Lid(m)>=1) shut++;
+                record.AppendLine($"{label} epoch {time:F1} ground {town.Sand(time):F1} C, {out_} in the open, {shut} of {crowd.Mouths.Length} lids shut");
+                Save("cellarer-work-"+label);
+            }
+            yield return Settle(time);
+            var sun=SolarSystem.Surface(OceanWorld.World,town.East/OceanWorld.Radius,town.North/OceanWorld.Radius,town.Height,time).Direction;
+            var side=(Vector2)(Quaternion.AngleAxis(50,Vector3.forward)*new Vector2(sun.x,sun.z).normalized);
+            // Over the back of one at work to the one that is nearest to it.
+            (int who,int other) Pair(bool loaded)
+            {
+                var best=(0,0);
+                float near=float.MaxValue;
+                for(int i=0;i<CellarerCrowd.Most;i++)
+                for(int j=0;j<CellarerCrowd.Most;j++)
+                {
+                    var a=crowd.Seats[i];
+                    var b=crowd.Seats[j];
+                    if(i==j || a.Under || b.Under || a.Guard || a.Pitch!=0 || b.Pitch!=0 || loaded && !a.Carries) continue;
+                    float d=(a.At-b.At).magnitude;
+                    if(d>.6f && d<near) (near,best)=(d,(i,j));
+                }
+                return best;
+            }
+            void Over((int who,int other) pair)
+            {
+                var at=crowd.Seats[pair.who].At;
+                var way=(crowd.Seats[pair.other].At-at).normalized;
+                var back=(Vector2)(Quaternion.AngleAxis(28,Vector3.forward)*-way);
+                Aim(at+way*.45f,back*1.7f,.62f,40);
+            }
+            var clock=new System.Diagnostics.Stopwatch();
+            var pair=Pair(false);
+            int who=pair.who;
+            for(int i=0;i<60;i++)
+            {
+                Over(pair);
+                BinarySystem.Reset(time+=1f/60);
+                game.weather.Simulate(game,1f/60);
+                clock.Start();
+                game.Fauna.Cellars(1f/60);
+                clock.Stop();
+                yield return Frames(1);
+            }
+            record.AppendLine($"CPU ms/frame {clock.Elapsed.TotalMilliseconds/60:F4}, shared Studio");
+            Note("morning");
+            int door=crowd.Nearest(crowd.Seats[who].At);
+            var stand=crowd.Mouths[door]+side*2;
+            double moved=time;
+            Aim(crowd.Mouths[door],side*.9f,.6f,38);
+            void Walker() => crowd.Walker(town.East+stand.x,town.North+stand.y,moved);
+            for(int i=0;i<12*30;i++) { Walker(); Tick(1f/30); if(i%6==0) yield return Frames(1); }
+            Note("shut");
+            bool Up() { foreach(var s in crowd.Seats) if(!s.Under && s.Depth<.16f) return true; return false; }
+            while(!Up() && time<moved+300) { Walker(); Tick(1f/20); if(time<moved+175 ? (int)(time*20)%40==0 : true) yield return Frames(1); }
+            int first=System.Array.FindIndex(crowd.Seats,s=>!s.Under);
+            if(first<0) throw new InvalidOperationException("Nobody came back");
+            for(int i=0;i<30;i++) { Aim(crowd.Mouths[crowd.Nearest(crowd.Seats[first].At)],side*.9f,.5f,38); Tick(1f/60); yield return Frames(1); }
+            record.AppendLine($"first nose {time-moved:F1} s after the last step");
+            Note("back");
+            yield return Settle(day.Sunrise+day.Length/4);
+            for(int i=0;i<40;i++) { Aim(crowd.Mouths[door],side*2.4f,1.1f,45); Tick(1f/60); yield return Frames(1); }
+            Note("noon");
+            double evening=time;
+            while(!town.Awake(evening) || !town.Awake(evening-3600)) evening+=600;
+            yield return Settle(evening);
+            for(int i=0;i<4000 && !crowd.Seats[Pair(true).who].Carries;i++) { Tick(1f/20); if(i%40==0) yield return Frames(1); }
+            pair=Pair(true);
+            for(int i=0;i<50;i++)
+            {
+                var s=crowd.Seats[pair.who];
+                var front=new Vector2(Mathf.Sin(s.Heading),Mathf.Cos(s.Heading));
+                Aim(s.At+front*.1f,front*.75f+new Vector2(front.y,-front.x)*.65f,.36f,36);
+                Tick(1f/60);
+                yield return Frames(1);
+            }
+            Note("evening");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,"cellarer-work.txt"),record.ToString());
             game.enabled=true;
         }
 

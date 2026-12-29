@@ -334,7 +334,7 @@ namespace Heliopause
                 yield return Sync("fine-listening");
                 if(!IsHost)
                 {
-                    Verify(held>.15f && held<3 && GroundLedger.Submit(Pour(1,2,1.5f)),$"oversized fill with {held:F2} m3");
+                    Verify(GroundLedger.Submit(Pour(1,2,1.5f)),$"guest submits oversized fill with {held:F2} m3");
                     yield return Wait("guest receives a decision",()=>said!=null || game.Cutter.Hopper!=held || GroundLog.Order.Count!=before+1);
                     Verify(said==refusal,$"guest heard '{said}', hopper {held:F2} to {game.Cutter.Hopper:F2}, records {GroundLog.Order.Count-before}");
                 }

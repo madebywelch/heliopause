@@ -37,8 +37,9 @@ namespace Heliopause
                 Lights=systems.IsOn("Landing"),
                 Ramp=steps.Deployment, RampPitch=steps.Incline, RampExtension=steps.Laddered ? steps.Reach/BoardingLadder.TravelScale : steps.Reach,
                 RampFallback=steps.Fallback, RampStowed=steps.ManuallyStowed, RampBlocked=steps.Blocked,
-                RampProgress=CargoRamp?.Progress??0, RampSlope=CargoRamp?.SlopeDegrees??0,
-                RampRequested=RampRequested, BayOpen=Bay.Door.Open, BayProgress=Bay.Door.Progress,
+                // Swift uses the ramp control and its stroke for the roof window.
+                RampProgress=Skylight?.Progress??CargoRamp?.Progress??0, RampSlope=CargoRamp?.SlopeDegrees??0,
+                RampRequested=Skylight?.Open??RampRequested, BayOpen=Bay.Door.Open, BayProgress=Bay.Door.Progress,
                 CargoDoorOpen=Bay.CargoDoor?.Open==true, CargoDoorProgress=Bay.CargoDoor?.Progress??0,
                 WetOpen=joinery.WetOpen, WetProgress=joinery.WetProgress,
                 DeckLight=systems.IsOn("Deck"), DoorsLocked=DoorsLocked, Closers=(byte)Closers,
@@ -182,6 +183,7 @@ namespace Heliopause
                 // consumes movement input. RiderMotion can apply only once.
                 if(Seat==Station.Walking && !ChangingSeat) Feet.Ride(ramp);
             }
+            Skylight?.Follow(frame.RampRequested,frame.RampProgress,changed);
             Bay.Door.Follow(frame.BayOpen,frame.BayProgress,changed);
             Bay.CargoDoor?.Follow(frame.CargoDoorOpen,frame.CargoDoorProgress,changed);
             joinery.FollowWet(frame.WetOpen,frame.WetProgress,changed);

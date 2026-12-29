@@ -463,7 +463,7 @@ namespace Heliopause
             bool any=false;
             foreach(var part in game.Model.Parts)
             {
-                if(ship.Plan!=null ? HaulerSkin.Inside(part) : !part.Path.StartsWith("Kestrel/Upper aeroshell") && !part.Path.StartsWith("Kestrel/Lower monocoque") && !part.Path.StartsWith("Sounder")) continue;
+                if(ship.Plan!=null ? HaulerSkin.Inside(part) : !part.Path.StartsWith("Kestrel/Upper aeroshell") && !part.Path.StartsWith("Kestrel/Lower monocoque")) continue;
                 if(any) hull.Encapsulate(part.Bounds); else hull=part.Bounds;
                 any=true;
             }
@@ -541,9 +541,16 @@ namespace Heliopause
         {
             game.OpenTitle();
             yield return NoPicker(saved);
+            var root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
+            var file=Path.Combine(root,"Journey.sav");
+            var before=File.ReadAllBytes(file);
+            var backup=File.Exists(file+".bak") ? File.ReadAllBytes(file+".bak") : null;
             yield return Cancel(saved==ShipType.Swift ? WayIn.Step.Flight : WayIn.Step.Ship,saved);
-            Require(new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")).Latest?.Ship==saved.Id,
-                "cancel leaves the solo flight on disk");
+            Require(File.ReadAllBytes(file).AsSpan().SequenceEqual(before),"cancel leaves the solo flight unchanged on disk");
+            Require(backup==null ? !File.Exists(file+".bak") : File.ReadAllBytes(file+".bak").AsSpan().SequenceEqual(backup),
+                "cancel leaves the backup unchanged");
+            var disk=new JourneyStore(root);
+            Require(!disk.Recovered && disk.Latest?.Hull==saved,"the primary save reopens in "+saved.Name);
             game.RequestContinue();
             Require(game.Way?.Ship==saved,"continue requests the saved rig");
             yield return Arrive(true);

@@ -568,7 +568,7 @@ namespace Heliopause
             Note(game.systems.IsOn("Basin tap"),"basin runs");
             yield return Aim(tap);
             yield return Tap(Key.E,Btn.Square);
-            Note(!game.systems.IsOn("Basin tap"),"tap shuts");
+            yield return Until(()=>!game.systems.IsOn("Basin tap"),1,"tap shuts");
             yield return Walk(.85f,-1.55f);
             yield return Use(plan.touch.Single(t=>t.name=="Stores drawer").grip,"Open ship stores");
             yield return Real(()=>game.Pack.Open && game.Pack.Beside==game.Stores,4,"the drawer gives access to ship stores");

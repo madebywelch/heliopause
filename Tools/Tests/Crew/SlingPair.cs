@@ -35,6 +35,40 @@ namespace Heliopause
         void Hand(string what) => typeof(Expedition).GetMethod(what,BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,null);
         string Offered() { Hand("Focus"); return game.Prompt; }
 
+        IEnumerator RoofPlate()
+        {
+            var roof=game.Skylight;
+            var aisle=game.transform.position;
+            var panel=game.Model.Rig.Plan.Door(RoofWindow.Leaf).panels[0].position;
+            if(!IsHost)
+            {
+                Place(new(-.15f,.04f,-2.45f));
+                yield return AimControl(panel);
+                yield return Wait("guest sees roof plate",()=>Offered().Contains("Open roof window") && game.Prompt.Contains("F   Stay open"));
+                typeof(Expedition).GetMethod("TurnHabit",BindingFlags.Instance|BindingFlags.NonPublic)
+                    .Invoke(game,new object[]{ShipAir.Control.Ramp});
+            }
+            yield return Wait("both see close behind me",()=>game.ClosesBehind(ShipAir.Control.Ramp));
+            yield return Sync("roof-setting");
+            if(!IsHost)
+            {
+                Verify(Offered().Contains("F   Close behind me"),"guest sees the new setting");
+                Hand("Interact");
+            }
+            yield return Wait("both see the pane move",()=>roof.Aperture>0 && roof.Aperture<1);
+            yield return Wait("both see the open roof",()=>roof.Aperture==1 && roof.Open);
+            yield return Sync("roof-open");
+            if(!IsHost) Place(roof.Middle+Vector3.down*1.2f);
+            else
+            {
+                yield return Wait("captain sees guest below pane",()=>game.RoofBlocked);
+                Verify(!game.MoveRoof(false),"guest blocks closing");
+            }
+            yield return Sync("roof-blocked");
+            if(!IsHost) Place(aisle);
+            yield return Wait("both see the roof close after passage",()=>!roof.Open && roof.Aperture==0);
+        }
+
         IEnumerator PairOfSlings()
         {
             // It runs in windows, where the game sets the volume itself.
@@ -73,6 +107,7 @@ namespace Heliopause
             if(!IsHost) Act(CrewAction.Board,host);
             yield return Wait("guest aboard",()=>Find(guest).Aboard==host && (IsHost || game.Freight.Count==4 && game.FreightLanded));
             yield return Sync("aboard");
+            if(game.Hull==ShipType.Swift) yield return RoofPlate();
             if(!IsHost)
             {
                 yield return Wait("he has slings on this deck",()=>game.Cargo.Slings!=null);

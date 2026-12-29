@@ -293,19 +293,29 @@ namespace Heliopause
             trike.Tether.Restore(789);
             Journey.Save(game);
             var store=new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"));
-            var saved=store.Latest;
-            Require(saved!=null && saved.Valid() && saved.Drover.Parked && saved.Cells.Length==6 && saved.Cargo.Length==2 && saved.Cargo[1].Bed==3,"the journey is on disk with both vehicles, six cells and the strapped cases");
-            string text=JsonUtility.ToJson(saved);
+            var dray=store.Latest;
+            Require(dray!=null && dray.Valid() && dray.Hull==ShipType.Dray && dray.Trike.Parked && dray.Drover.Parked &&
+                dray.Trike.Position==dray.Hull.Garage.Start(trike.Spec).position && dray.Drover.Position==dray.Hull.Garage.Start(rover.Spec).position &&
+                dray.Cells.Length==6 && dray.Cargo.Length==2 && dray.Cargo[0].Bed==2 && dray.Cargo[1].Bed==3,
+                "the saved Sounder opens in Dray with both vehicles in their berths, six cells and both strapped cases");
+
+            // The scene still has the Sounder hold. Round-trip its own coordinates before migration.
+            string text=JsonUtility.ToJson(Journey.Portrait(game));
             trike.Return();
             rover.Return();
             rover.RestoreCharge(1);
             rover.Tether.Restore(1);
             Cases();
-            game.RestoreJourney(JsonUtility.FromJson<JourneyRecord>(text));
+            var saved=JsonUtility.FromJson<JourneyRecord>(text);
+            Require(saved.Valid() && saved.Hull==game.Hull,"the parked vehicles belong to this hold");
+            game.RestoreJourney(saved);
             Require(game.Manifest.Restore(saved.Cargo,saved.Credits),"cargo restored");
             yield return null;
-            Require(Vector3.Distance(rover.Root.position,there)<.001f && Vector3.Distance(trike.Root.position,here)<.001f && Mathf.Abs(rover.ChargeKWh-3.3f)<.001f &&
-                rover.Air==456 && trike.Air==789 && rover.Loaded && rover.FreightKg>0 && ledger.All.Count==6,"continue puts them back where they stood, with their charge, air and cases");
+            Require(Vector3.Distance(rover.Root.position,there)<.001f && Vector3.Distance(trike.Root.position,here)<.001f,
+                $"restored Drover at {rover.Root.position:F4} expected {there:F4}, trike at {trike.Root.position:F4} expected {here:F4}");
+            Require(Mathf.Abs(rover.ChargeKWh-3.3f)<.001f && rover.Air==456 && trike.Air==789 && ledger.All.Count==6,
+                $"restored {rover.ChargeKWh} kWh, air {rover.Air} and {trike.Air}, {ledger.All.Count} cells");
+            Require(rover.Loaded && rover.FreightKg==10,$"both cases back on the Drover, {rover.FreightKg} kg");
 
             // The Drover outside at the save, the trike in its berth.
             var astray=JsonUtility.FromJson<JourneyRecord>(text);

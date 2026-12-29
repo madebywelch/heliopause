@@ -156,10 +156,11 @@ namespace Heliopause
                 Show(control,stroke);
             }
 
-            string Leaf(ShipAir.Control control) => model.Type.Air.Leaf(control);
+            string Leaf(ShipAir.Control control) => control==ShipAir.Control.Ramp && model.Type==ShipType.Swift ? RoofWindow.Leaf : model.Type.Air.Leaf(control);
 
             private protected void Inner(int peer,in CrewFrame frame)
             {
+                if(model.Type==ShipType.Swift) Open(ShipAir.Control.Ramp,frame.RampProgress);
                 Open(ShipAir.Control.Engineering,frame.BayProgress);
                 if(Leaf(ShipAir.Control.Cargo)!=null) Open(ShipAir.Control.Cargo,frame.CargoDoorProgress);
                 Open(ShipAir.Control.WetRoom,frame.WetProgress);

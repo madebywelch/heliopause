@@ -14,19 +14,24 @@ namespace Heliopause
             internal readonly float Depth,Plug;
             internal Door(float ground,float earlier)
             {
-                bool open=ground is >=5 and <=45;
-                Plug=ground<5 || (ground>45 && earlier>45)?.30f:0;
+                bool open=Mild(ground,earlier);
+                Plug=!open && (ground<=45 || earlier>45)?.30f:0;
                 Depth=open?.40f:.02f+Plug;
             }
         }
 
-        internal Door At(Mouth mouth,double now)
-        {
-            float Sand(double time) => WorldClimate.Celsius(Home,mouth.East/RadiusOf(Home),mouth.North/RadiusOf(Home),
-                mouth.Height,mouth.Height,time);
-            float ground=Sand(now);
-            return new Door(ground,ground>45?Sand(now-900):ground);
-        }
+        // They wait for the thaw in the morning, and in the evening go in while
+        // the ground is still warm enough to move on. Earlier is 15 minutes ago.
+        internal static bool Mild(float ground,float earlier) => ground<=45 && ground>=(ground>=earlier?5:12);
+
+        static float Sand(double east,double north,float height,double time) =>
+            WorldClimate.Celsius(Home,east/RadiusOf(Home),north/RadiusOf(Home),height,height,time);
+        internal float Sand(double time) => Sand(East,North,Height,time);
+        internal bool Warming(double time) => Sand(time)>=Sand(time-900);
+        internal bool Awake(double time) => Alive && Mild(Sand(time),Sand(time-900));
+
+        internal Door At(Mouth mouth,double now) => new(Sand(mouth.East,mouth.North,mouth.Height,now),
+            Sand(mouth.East,mouth.North,mouth.Height,now-900));
 
         // Ask the same column and the same pay rule as a drill. Loose sand can
         // cover rock completely at this depth and still carry heavy beach grains.
@@ -71,10 +76,35 @@ namespace Heliopause
         float nextLook;
         double lookedEast,lookedNorth;
         uint lookedSeed;
+        readonly Dictionary<uint,CellarerCrowd> crowds=new();
+        readonly List<LifeTown> distant=new();
+        readonly List<uint> gone=new();
+        readonly List<Visitor> visitors=new();
+        readonly Dictionary<int,(double east,double north,double moved)> tracks=new();
+        readonly List<Vector3> ring=new();
+        readonly Matrix4x4[] skins=new Matrix4x4[CellarerCrowd.Most];
+        CellarerCrowd.Beam[] beams=new CellarerCrowd.Beam[4];
+        CellarerCrowd sounding;
+        int sounder,lamps;
+        CellarerAudio knocks;
+        Mesh skin;
+        MaterialPropertyBlock husk;
+        float nextDistant,sunCheck;
+        bool night;
+
+        // A player or a ship that a town can notice, in metres of the globe.
+        struct Visitor { internal double east,north,moved; internal bool walks,flies; internal float height; }
 
         void ClearCellars()
         {
             cellars.Clear();
+            crowds.Clear();
+            tracks.Clear();
+            ring.Clear();
+            sounding=null;
+            nextDistant=sunCheck=0;
+            if(skin) Object.Destroy(skin);
+            skin=null;
             nextLook=0;
             foreach(var mesh in new[]{rim,disc,sand,vent,ruin,grain}) if(mesh) Object.Destroy(mesh);
             rim=disc=sand=vent=ruin=grain=null;
@@ -118,7 +148,172 @@ namespace Heliopause
             return x*x+z*z;
         }
 
-        internal void Cellars(float dt)
+        void Visit(int peer,double east,double north,Vector3 facing,double now)
+        {
+            north=ImpactField.Wrap(north);
+            // A step is half a metre. To turn on the spot is none.
+            if(!tracks.TryGetValue(peer,out var track) || track.moved>now ||
+                RangeSquared(east-track.east,north-track.north)>.5*.5) track=(east,north,now);
+            tracks[peer]=track;
+            visitors.Add(new Visitor {east=east,north=north,moved=track.moved,walks=true});
+            // The work light comes on by itself in the dark. See GroundHand.
+            if(night) Shine(east,north,facing,30,.77f);
+        }
+
+        void Shine(double east,double north,Vector3 facing,float range,float narrow)
+        {
+            if(lamps==beams.Length) System.Array.Resize(ref beams,2*lamps);
+            beams[lamps++]=new(east,north,new Vector2(facing.x,facing.z),range,narrow);
+        }
+
+        void Hull(double east,double north,float height,Quaternion turn,bool powered,bool lights)
+        {
+            visitors.Add(new Visitor {east=east,north=ImpactField.Wrap(north),height=height,flies=powered});
+            if(night && lights) Shine(east,north,turn*Vector3.forward,45,.5f);
+        }
+
+        // Everybody works out the same alarm from where all the players are, so
+        // no message is needed. One far from me may be at a town that I walk to next.
+        void Alarms(float dt,double now)
+        {
+            visitors.Clear();
+            lamps=0;
+            double east=game.Latitude*Radius,north=game.SurfaceAngle*Radius;
+            if((sunCheck-=dt)<=0)
+            {
+                sunCheck=1;
+                night=SolarSystem.Surface(World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,now).Direction.y<.02f;
+            }
+            Hull(east,north,game.Local.Position.y,game.Rotation,game.Output>.01f || game.Local.Velocity.sqrMagnitude>1,game.systems && game.systems.IsOn("Landing"));
+            if(game.Outside)
+            {
+                var feet=game.Rotation*game.transform.position;
+                Visit(-1,east+feet.x,north+feet.z,game.Rotation*game.eyes.transform.forward,now);
+            }
+            int own=visitors.Count;
+            if(game.Crew is {Active:true} crew)
+                foreach(var pilot in crew.Pilots)
+                {
+                    if(pilot.Peer==crew.LocalPeer || pilot.Frame.Lost) continue;
+                    if(crew.Pilot(pilot.Aboard) is not {} captain) continue;
+                    ref var frame=ref captain.Frame;
+                    if(frame.World!=World || frame.Orbit || frame.InTransfer || frame.Lost) continue;
+                    double e=frame.Latitude*Radius,n=frame.Longitude*Radius;
+                    if(RangeSquared(e-east,n-north)>3000*3000) continue;
+                    if(pilot==captain) Hull(e,n,(float)frame.Altitude,frame.Rotation,frame.Output>.01f || frame.Velocity.sqrMagnitude>1,frame.Lights);
+                    if(!pilot.Frame.Outside) continue;
+                    var feet=frame.Rotation*pilot.Frame.Feet;
+                    Visit(pilot.Peer,e+feet.x,n+feet.z,frame.Rotation*(pilot.Frame.Facing*Vector3.forward),now);
+                }
+
+            foreach(var town in cellars) Meet(town,now);
+            if((nextDistant-=dt)<=0)
+            {
+                nextDistant=.8f;
+                for(int i=own;i<visitors.Count;i++)
+                {
+                    if(!LifeTown.Around(visitors[i].east,visitors[i].north,100,distant)) nextDistant=0;
+                    foreach(var town in distant) Meet(town,now);
+                }
+            }
+            gone.Clear();
+            foreach(var (seed,crowd) in crowds)
+            {
+                if(System.Math.Abs(now-crowd.Seen)>5) { gone.Add(seed); continue; }
+                foreach(var v in visitors)
+                {
+                    if(v.flies) crowd.Ship(v.east,v.north,v.height,now);
+                    if(v.walks) crowd.Walker(v.east,v.north,v.moved);
+                }
+                crowd.Step(now,dt,new System.ReadOnlySpan<CellarerCrowd.Beam>(beams,0,lamps));
+            }
+            foreach(uint seed in gone) crowds.Remove(seed);
+        }
+
+        void Meet(LifeTown town,double now)
+        {
+            if(!town.Alive) return;
+            if(!crowds.TryGetValue(town.Seed,out var crowd)) crowds[town.Seed]=crowd=new CellarerCrowd(town);
+            (crowd.Town,crowd.Seen)=(town,now);
+        }
+
+        // One voice for all towns. The mouth nearest to the danger knocks first.
+        void Knock(float dt)
+        {
+            foreach(var crowd in crowds.Values)
+            {
+                if(crowd.Call is not {} signal) continue;
+                crowd.Call=null;
+                if(!cellars.Contains(crowd.Town)) continue;
+                knocks??=new CellarerAudio(game.weather.transform);
+                var before=(sounding,sounder);
+                (sounding,sounder)=(crowd,crowd.Caller);
+                Ring();
+                if(knocks.Call(signal,ring)) continue;
+                (sounding,sounder)=before;
+            }
+            if(sounding!=null && !cellars.Contains(sounding.Town)) sounding=null;
+            Ring();
+            knocks?.Tick(game,dt);
+        }
+
+        void Ring()
+        {
+            ring.Clear();
+            if(sounding==null) return;
+            var mouths=sounding.Town.Mouths;
+            for(int i=0;i<mouths.Length;i++)
+            {
+                var m=mouths[(sounder+i)%mouths.Length];
+                ring.Add(Surface(m.East,m.North,m.Height,Vector3.up,game).GetPosition());
+            }
+        }
+
+        // The mound round a mouth, as Shape turns it.
+        static float Lip(float d) => d<.08f?Lerp(.044f,.054f,d/.08f):d<.125f?Lerp(.054f,.042f,(d-.08f)/.045f):
+            d<.20f?Lerp(.042f,.016f,(d-.125f)/.075f):Lerp(.016f,0,(d-.20f)/.04f);
+
+        void Folk(CellarerCrowd crowd,FaunaModels models,Vector3 eye)
+        {
+            var town=crowd.Town;
+            var inverse=Quaternion.Inverse(game.Rotation);
+            int carried=0;
+            for(int i=0;i<crowd.Seats.Length;i++)
+            {
+                ref readonly var s=ref crowd.Seats[i];
+                if(s.Under) continue;
+                double e=town.East+s.At.x,n=town.North+s.At.y;
+                if(!Dry(e,n,out float y,out var up)) continue;
+                y+=Lip((s.At-crowd.Mouths[crowd.Nearest(s.At)]).magnitude);
+                var frame=Surface(e,n,y,up,game);
+                var at=frame.GetPosition();
+                float range=(at-eye).sqrMagnitude;
+                if(range>45*45 || !GeometryUtility.TestPlanesAABB(frustum,new Bounds(at,Vector3.one*.6f))) continue;
+                var normal=inverse*up;
+                var way=Bearing(s.Heading);
+                var forward=Vector3.ProjectOnPlane(inverse*new Vector3(way.x,0,way.y),normal).normalized;
+                float lift=s.Pitch*Deg2Rad;
+                var pose=new FaunaContact {
+                    Species=FaunaKinds.Cellarer,Herd=town.Seed,Id=town.Seed+(uint)i,Scale=1,FullScale=1,Maturity=1,Vitality=1,
+                    Position=at-normal*s.Depth,Normal=normal*Cos(lift)-forward*Sin(lift),Forward=forward*Cos(lift)+normal*Sin(lift),
+                    Up=inverse*Vector3.up,Act=s.Act,ActAge=s.Age,Speed=s.Speed,Phase=s.Phase
+                };
+                models.Draw(in pose,range<16*16);
+                if(s.Carries)
+                    skins[carried++]=Matrix4x4.TRS(at+forward*.185f+normal*.042f,
+                        Quaternion.LookRotation(forward,normal)*Quaternion.Euler(28,50*i,14),Vector3.one);
+            }
+            if(carried==0) return;
+            if(!skin) skin=Burrows.Lathe("Shed skin",new[]{0,.018f,.027f,.021f,0},new[]{.004f,.009f,.016f,.003f,-.003f},(_,_)=>Color.black,11,.22f);
+            var pale=render;
+            pale.matProps=husk??=new MaterialPropertyBlock();
+            husk.SetVector(SoilId,new Vector4(.60f,.43f,.22f,1));
+            Graphics.RenderMeshInstanced(pale,skin,0,skins,carried);
+        }
+
+        internal bool TryCrowd(LifeTown town,out CellarerCrowd crowd) => crowds.TryGetValue(town.Seed,out crowd);
+
+        internal void Cellars(float dt,FaunaModels models)
         {
             var eye=game.eyes.transform.position;
             var offset=game.Rotation*eye;
@@ -128,23 +323,39 @@ namespace Heliopause
                 (lookedEast,lookedNorth,lookedSeed)=(x,z,Seed(World));
                 nextLook=LifeTown.Around(x,z,100,cellars)?.8f:0;
             }
+            double now=BinarySystem.Time;
+            Alarms(dt,now);
+            Knock(dt);
             if(cellars.Count==0) return;
             if(!rim) Shape();
             GeometryUtility.CalculateFrustumPlanes(game.eyes,frustum);
+            bool any=false;
+            foreach(var crowd in crowds.Values)
+            {
+                if(!cellars.Contains(crowd.Town)) continue;
+                if(!any) models.Look(game.eyes);
+                any=true;
+                Folk(crowd,models,eye);
+            }
+            if(any) models.Flush();
             foreach(var town in cellars)
             {
                 int mouths=0,caps=0,filled=0;
-                foreach(var m in town.Mouths)
+                crowds.TryGetValue(town.Seed,out var home);
+                for(int i=0;i<town.Mouths.Length;i++)
                 {
+                    var m=town.Mouths[i];
                     if(RangeSquared(m.East-x,m.North-z)>40*40 ||
                         !Dry(m.East,m.North,out float y,out var up)) continue;
                     var frame=Surface(m.East,m.North,y,up,game);
                     if(!GeometryUtility.TestPlanesAABB(frustum,new Bounds(frame.GetPosition(),Vector3.one*.6f))) continue;
                     shown[mouths++]=frame;
                     if(!town.Alive) continue;
-                    var door=town.At(m,BinarySystem.Time);
+                    var door=town.At(m,now);
+                    float lid=home?.Lid(i)??0;
                     if(door.Plug>0) stopped[filled++]=frame*Matrix4x4.Translate(Vector3.up*(door.Plug-.30f));
-                    else if(door.Depth<.052f) lids[caps++]=frame*Matrix4x4.Translate(Vector3.up*(.052f-door.Depth));
+                    // It comes up to 2 cm below the edge out of the dark of the throat.
+                    else if(lid>0) lids[caps++]=frame*Matrix4x4.Translate(Vector3.up*Lerp(-.006f,.032f,lid));
                 }
                 if(mouths>0)
                 {

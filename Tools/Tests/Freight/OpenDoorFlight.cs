@@ -65,8 +65,16 @@ namespace Heliopause
             var stood=game.Rotation*game.transform.position+game.Local.Position;
             yield return Until(()=>(game.Rotation*game.transform.position+game.Local.Position-stood).magnitude>2.5f,6,"where they can walk",Key.W);
             yield return Turned(sounder?Vector3.back:Vector3.right);
-            Require(game.Prompt.Contains("Emergency return") || game.Prompt.Contains("Climb aboard"),"with a way back, "+game.Prompt);
-            yield return Tap(Key.E);
+            if(game.Prompt.Contains("Call the ship"))
+            {
+                yield return Until(()=>!game.Outside,4,"hold E for pickup",Key.E);
+                yield return Until(()=>game.Recovery==0,4,"back on the deck");
+            }
+            else
+            {
+                Require(game.Prompt.Contains("Climb aboard"),"with a way back, "+game.Prompt);
+                yield return Tap(Key.E);
+            }
             Require(!game.Outside && Falling=="Aboard" && !game.Lost,"E takes it");
 
             if(!sounder)
@@ -140,7 +148,8 @@ namespace Heliopause
                 yield return Hatch();
                 yield return Walk(0,KestrelWalk.Entrance);
             }
-            float before=Above(game.steps.RampTip);
+            var foot=game.steps.RampTip;
+            float before=Above(foot);
             yield return TakeHelm();
             yield return Tap(Key.I);
             yield return Until(()=>game.DriveReady && !game.Starting,30,"engines run");
@@ -152,7 +161,6 @@ namespace Heliopause
                 yield return Until(()=>game.CargoRamp.Open,25,"the stern opens in the air");
             }
             double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
-            var foot=game.steps.RampTip;
             float feet=LandingGear.Feet[0].y;
             bool found=false;
             for(int i=0;i<90000 && !found;i++)
@@ -168,7 +176,17 @@ namespace Heliopause
                 }
                 bool firm=true;
                 foreach(var pad in LandingGear.Feet) firm&=Mathf.Abs(Off(new Vector3(pad.x,feet,pad.z)))<.12f;
-                if(!firm || !sounder && Mathf.Abs(Off(foot)-before) is <.35f or >1) continue;
+                if(!firm) continue;
+                if(sounder)
+                {
+                    // Check the ground across the stern toe too. It reaches well beyond the gear.
+                    var toe=game.CargoRamp.Tip;
+                    for(int side=-1;side<=1;side++)
+                        firm&=Mathf.Abs(Off(new Vector3(side*game.CargoRamp.Foot.y,feet,toe.z)))<.06f;
+                    if(!firm) continue;
+                }
+                // The old stair position must miss the new ground by more than the contact tolerance.
+                else if(Mathf.Abs(Off(foot)-before) is <=.12f or >1) continue;
                 (east,north,found)=(x,z,true);
             }
             Require(found,"other ground to land on");

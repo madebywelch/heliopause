@@ -1,3 +1,8 @@
+0223
+- Guests can use Swift's roof window and set it to close behind them
+- Cellarers on Ochre work by the hour and run from you under lids
+- Ridges between the landing legs now hit the keel
+
 0222
 - Small basalt stones cast shadows on Vesper's bare soil
 

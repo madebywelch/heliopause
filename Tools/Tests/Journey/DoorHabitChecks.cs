@@ -155,7 +155,7 @@ namespace Heliopause
             var read=new CrewWire();
             CrewFrame.Walk(CrewFrame.Part.Doors,read.Read(write.Written.ToArray()),ref heard);
             Expect(write.Ok && read.Finished && heard.Closers==both && heard.HatchOpen && heard.BayOpen==!lockDoor && heard.WetOpen &&
-                heard.CargoDoorOpen==(game.Bay.CargoDoor!=null) && heard.RampRequested==(game.CargoRamp!=null),$"{ship}: a guest sees the same doors and settings");
+                heard.CargoDoorOpen==(game.Bay.CargoDoor!=null) && heard.RampRequested==(game.CargoRamp!=null || roof),$"{ship}: a guest sees the same doors and settings");
 
             Set(game,"InOrbit",false);
             game.SetHabit(Control.Engineering,false);

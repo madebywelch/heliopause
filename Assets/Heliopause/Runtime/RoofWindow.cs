@@ -16,6 +16,7 @@ namespace Heliopause
         readonly TouchPlate plate;
         readonly AudioSource motor;
         float progress;
+        internal float Progress => progress;
         internal bool Open {get;private set;}
         internal float Aperture => Mathf.SmoothStep(0,1,progress);
 
@@ -70,6 +71,8 @@ namespace Heliopause
         }
 
         internal bool Owns(Collider hit) => plate?.Owns(hit)==true;
+        internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,2.6f,Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore) && Owns(hit.collider);
         // After landing on the bunk the eyes may be in the opening itself.
         internal bool Through(Ray ray,out float d) => new Bounds(opening.center,new(.80f,.30f,1.15f)).IntersectRay(ray,out d);
 
@@ -80,15 +83,19 @@ namespace Heliopause
             if(loud) EngineeringDoor.Play(game,motor,open,.88f);
         }
 
-        internal void Settle(bool open)
+        internal void Settle(bool open) => Follow(open,open ? 1 : 0,true);
+
+        internal void Follow(bool open,float stroke,bool boarding)
         {
-            Open=open;
-            progress=open ? 1 : 0;
+            Set(open,!boarding);
+            if(!boarding && progress==stroke) return;
+            progress=stroke;
             Pose();
         }
 
         internal void Tick(float dt)
         {
+            if(!Open && progress>0 && game.RoofBlocked) Set(true);
             float next=Mathf.MoveTowards(progress,Open ? 1 : 0,dt/Duration);
             if(next==progress) return;
             progress=next;
@@ -196,7 +203,7 @@ namespace Heliopause
 
         bool AimRoof(Ray ray)
         {
-            if(Skylight==null || Crew.Visiting) return false;
+            if(Skylight==null) return false;
             if(Feet.AtWindow)
             {
                 focus=Use.Roof;
@@ -208,6 +215,7 @@ namespace Heliopause
             if(Outside && !above) return false;
             bool contact=Physics.Raycast(ray,out var hit,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             bool plate=contact && Skylight.Owns(hit.collider);
+            if(Crew.Visiting && !plate) return false;
             if(plate || above && !Skylight.Open && ray.direction.y<-.4f)
             {
                 focus=Use.Roof;
@@ -224,18 +232,23 @@ namespace Heliopause
         }
         bool climbs;
 
+        internal bool RoofBlocked => Feet.AtWindow || Skylight.Occupied(transform.position,motor.height,motor.radius) ||
+            Crew?.RoofBlocked(motor.radius)==true;
+
+        internal bool MoveRoof(bool open)
+        {
+            if(open ? RoofHeld || RoofCover>.12f : RoofBlocked) return false;
+            Skylight.Set(open);
+            return true;
+        }
+
         void UseRoof()
         {
             if(Feet.AtWindow) { Feet.DropWindow(); return; }
             if(!climbs)
             {
-                if(!Skylight.Open && (RoofHeld || RoofCover>.12f)) { Deny(Prompt); return; }
-                if(Skylight.Open && Skylight.Occupied(transform.position,motor.height,motor.radius))
-                {
-                    Deny("Step clear of the roof window");
-                    return;
-                }
-                Skylight.Set(!Skylight.Open);
+                if(Crew.Visiting) Crew.RequestRamp();
+                else if(!MoveRoof(!Skylight.Open)) Deny(Skylight.Open ? "Step clear of the roof window" : Prompt);
                 return;
             }
             bool into=Outside;

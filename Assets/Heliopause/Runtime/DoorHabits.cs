@@ -68,7 +68,7 @@ namespace Heliopause
         bool Occupied(Control door) => door switch
         {
             Control.Hatch=>HatchBlocked || steps.OnOuterStair(transform.position) || AwayAloft,
-            Control.Ramp=>CargoRamp!=null ? RampBlocked || AwayAloft : Feet.AtWindow || Skylight.Occupied(transform.position,motor.height,motor.radius),
+            Control.Ramp=>CargoRamp!=null ? RampBlocked || AwayAloft : RoofBlocked,
             Control.Engineering=>Bay.Door.Occupied,
             Control.Cargo=>Bay.CargoDoor.Occupied,
             _=>Seat==Station.Walking && joinery.BlocksWet(transform.position,0) || Crew?.WetDoorBlocked(0)==true
