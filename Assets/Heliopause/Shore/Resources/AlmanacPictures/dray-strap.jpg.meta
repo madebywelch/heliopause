@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: fc05a4d66b67404fb8bf95242a36fee8
+guid: b8a80f76194b58f078004f8e929710e2
 TextureImporter:
   serializedVersion: 13
   mipmaps:
@@ -12,8 +12,20 @@ TextureImporter:
     aniso: 1
     wrapU: 1
     wrapV: 1
-  npotScale: 0
-  textureCompression: 2
+  nPOTScale: 0
+  alphaUsage: 0
+  textureType: 0
+  textureShape: 1
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 1
+    overridden: 0
   userData:
   assetBundleName:
   assetBundleVariant:

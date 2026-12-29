@@ -45,7 +45,7 @@ namespace Heliopause
 
     // One session per instance. Only the worker owns sockets. The caller
     // exchanges copies of bounded binary frames, never game objects.
-    public sealed class CrewTransport : IDisposable
+    public sealed partial class CrewTransport : IDisposable
     {
         public const int MaxPayload=64*1024;
         // Strangers wait in a pool of their own. A silent socket can only

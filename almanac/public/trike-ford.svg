@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230" font-family="system-ui, sans-serif" font-size="16">
+  <path d="M0 116H360V190H0Z" fill="#2c6f86" opacity=".55"/>
+  <path d="M0 190H360V230H0Z" fill="#6b5136"/>
+  <path d="M269 161L246 88H232M250 100L214 132H140M214 132L204 108H146M140 112H88M110 161L146 132" fill="none" stroke="#88dbdc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M146 104H204" stroke="#f5f3eb" stroke-width="9" stroke-linecap="round"/>
+  <g fill="#1c2a35" stroke="#a9bec8" stroke-width="3"><circle cx="110" cy="161" r="29"/><circle cx="269" cy="161" r="29"/></g>
+  <g fill="#ffc47d"><circle cx="110" cy="161" r="9"/><circle cx="269" cy="161" r="4"/></g>
+  <path d="M0 116H360" stroke="#ffc47d" stroke-width="2" stroke-dasharray="6 5"/>
+  <path d="M40 118V188M34 125L40 118 46 125M34 181L40 188 46 181" fill="none" stroke="#f5f3eb" stroke-width="2"/>
+  <text x="50" y="158" fill="#f5f3eb" font-size="15">74</text>
+  <text x="12" y="30" fill="#ffc47d">Deeper: the motors fill and stop</text>
+  <text x="12" y="215" fill="#f5f3eb">Up to 74 cm: ride through</text>
+</svg>

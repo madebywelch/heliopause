@@ -112,6 +112,21 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
 PARTS = ('homes', 'deck', 'walks', 'freight', 'transit')
 
 
+def freight_logs(logs):
+    # The release report outlives the Studio's temporary logs.
+    for role in ('host', 'guest'):
+        path = logs / (role + '.log')
+        try:
+            lines = path.read_text(errors='replace').splitlines()
+            stages = [line for line in lines if line.startswith(('CREW PASS ', 'CREW FAIL '))]
+            links = [line for line in lines if line.startswith(('CREW LINK ', 'Crew link closed.', 'Crew line restored'))]
+            print(f'{role} last steps', *stages[-6:], *links[-3:], sep='\n', flush=True)
+            if os.getenv('OUT'):
+                shutil.copyfile(path, Path(os.environ['OUT']) / f'freight-{role}.log')
+        except OSError as error:
+            print(f'Could not retain {role} log: {error}', flush=True)
+
+
 def parallel_pair(player, work, logs, parts):
     # Reserve all ports together so no two parts draw the same one.
     with ExitStack() as stack:
@@ -136,6 +151,8 @@ def parallel_pair(player, work, logs, parts):
             except Exception as error:
                 failures.append(part)
                 print(f'FAIL {part} ({elapsed:.1f}s) {error}', flush=True)
+                if part == 'freight':
+                    freight_logs(logs / part)
             else:
                 print(f'PASS {part} ({elapsed:.1f}s)', flush=True)
     if failures:

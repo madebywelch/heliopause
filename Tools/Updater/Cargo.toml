@@ -68,6 +68,12 @@ opt-level = 3
 [profile.release.package.tiny-skia]
 opt-level = 3
 
+# Stands in for the game in tests/starter.rs.
+[[bin]]
+name = "sample-game"
+path = "tests/bench/game.rs"
+required-features = ["sample"]
+
 [[test]]
 name = "update"
 required-features = ["sample"]

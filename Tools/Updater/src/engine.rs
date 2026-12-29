@@ -77,9 +77,18 @@ impl Engine {
     fn watch(&self) {
         let running = !platform::games(&self.store.builds()).is_empty();
         if running { self.download.pause(Why::Playing); } else { self.download.resume(Why::Playing); }
-        if self.deck.lock().unwrap().running != running {
-            self.set(|d| { d.running = running; if running { d.said = None; d.trouble = None; } });
+        // The monitor and child.wait() can both observe the same exit.
+        let mut deck = self.deck.lock().unwrap();
+        if deck.running == running { return; }
+        deck.running = running;
+        if running {
+            deck.said = None;
+            deck.trouble = None;
+        } else if !deck.leaving {
+            let _ = self.jobs.send(Job::Check);
         }
+        drop(deck);
+        (self.wake)();
     }
 
     /// Progress as the window shows it. Called while it draws.
@@ -136,12 +145,12 @@ impl Engine {
         if self.store.current().is_some() && !self.deck.lock().unwrap().leaving { self.place(false); }
         loop {
             // A connection that was gone is tried again every ten seconds, without a word.
-            // A launcher that stays open looks for a new build every half hour.
+            // A launcher that stays open looks for a new build every five minutes.
             let job = match inbox.recv_timeout(Duration::from_secs(10)) {
                 Ok(job) => job,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     let deck = self.deck.lock().unwrap();
-                    let due = deck.trouble.as_ref().map_or(last.elapsed().as_secs() > 1800, |t| t.passes());
+                    let due = deck.trouble.as_ref().map_or(last.elapsed() >= Duration::from_secs(5 * 60), |t| t.passes());
                     if deck.phase == Phase::Idle && !deck.running && !deck.leaving && due { Job::Check } else { continue }
                 }
                 Err(_) => return,
@@ -169,7 +178,13 @@ impl Engine {
             self.set(|d| {
                 if d.phase != Phase::Starting { d.phase = Phase::Idle; }
                 d.paused = false;
-                match result { Ok(()) => if d.trouble.as_ref().is_some_and(|t| t.passes()) || job != Job::Check { d.trouble = None }, Err(t) if t.kind == Kind::Stopped => {}, Err(t) => d.trouble = Some(t) }
+                match result {
+                    Ok(()) => if d.trouble.as_ref().is_some_and(|t| t.passes()) || job != Job::Check { d.trouble = None },
+                    Err(t) if t.kind == Kind::Stopped => {}
+                    // The look after a game that closed by itself must not take its button away.
+                    Err(_) if job == Job::Check && d.trouble.as_ref().is_some_and(|t| !t.passes()) => {}
+                    Err(t) => d.trouble = Some(t),
+                }
             });
             if play { self.act(Action::Play); }
         }

@@ -313,6 +313,117 @@ fn one_that_is_held_for_a_moment_is_opened_later() {
     s.works(3);
 }
 
+/// Launcher and game in one evening: the one before brings the next, that one starts the game, and the build that came out
+/// meanwhile is here when the game ends, without a click. HELIOPAUSE_BEFORE and HELIOPAUSE_NEXT name real launchers with their
+/// own numbers, on a Mac the programs inside the apps. That build then closes by itself without a line to the feed, and one
+/// button plays the one before. HELIOPAUSE_GAME names sample-game on another computer.
+#[test]
+fn a_build_that_came_while_playing_is_here_after_the_game() {
+    use launcher::feed::{hash, SYSTEM};
+    let real = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let mut s = Seat::new("played");
+    let number = |program: &PathBuf| String::from_utf8(Command::new(program).arg("--number").output().unwrap().stdout).unwrap().trim().parse::<u32>().unwrap();
+    /// Every file of an app, or the one program. The first is the one that runs.
+    fn files(program: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+        let Some(app) = program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) else { return vec![(PROGRAM.into(), fs::read(program).unwrap())] };
+        let (mut found, mut open) = (vec![], vec![app.to_path_buf()]);
+        while let Some(folder) = open.pop() {
+            for path in fs::read_dir(folder).unwrap().map(|e| e.unwrap().path()) {
+                if path.is_dir() { open.push(path); } else { found.push((path.strip_prefix(app.parent().unwrap()).unwrap().to_str().unwrap().to_string(), fs::read(&path).unwrap())); }
+            }
+        }
+        found.sort_by_key(|f| !f.0.ends_with("MacOS/Heliopause"));
+        found
+    }
+    if let Some(before) = real("HELIOPAUSE_BEFORE") {
+        let own = s.b.root.join("Downloads");
+        for (path, data) in files(&before) {
+            let path = own.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            // Copied, so that the program keeps the right to run.
+            fs::write(&path, data).unwrap();
+            platform::program(&path, path.ends_with(PROGRAM)).unwrap();
+        }
+        s.icon = own.join(&files(&before)[0].0);
+    }
+    let (first, next) = (number(&s.icon), real("HELIOPAUSE_NEXT").map_or(2, |p| number(&p)));
+    assert!(next > first);
+
+    let game = real("HELIOPAUSE_GAME").unwrap_or(env!("CARGO_BIN_EXE_sample-game").into());
+    let run = if cfg!(windows) { "Game.exe" } else { "Game.app/Contents/MacOS/Heliopause" };
+    let plist = r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.madebywelch.heliopause.samplegame</string><key>CFBundleExecutable</key><string>Heliopause</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>"#;
+    let build = |s: &Seat, build: u32| s.b.publish(build, &[(run, fs::read(&game).unwrap()), ("Game.app/Contents/Info.plist", plist.into()), ("Build.txt", build.to_string().into_bytes())]);
+
+    let new = real("HELIOPAUSE_NEXT").map_or_else(|| vec![(PROGRAM.to_string(), fs::read(&s.icon).unwrap()), ("Heliopause.number".into(), b"2".to_vec())], |p| files(&p));
+    let (_, launcher) = s.b.publish(next, &new.iter().map(|(p, d)| (p.as_str(), d.clone())).collect::<Vec<_>>());
+    let offer = |s: &Seat, number: u32| {
+        let (envelope, release) = build(s, number);
+        s.b.change(&envelope, |feed| { feed.games = [(SYSTEM.to_string(), release)].into(); feed.launchers = [(SYSTEM.to_string(), launcher.clone())].into(); });
+    };
+    let press = |s: &mut Seat| { std::thread::sleep(Duration::from_secs(1)); fs::write(s.b.root.join("press"), "0").unwrap(); };
+    let current = |s: &Seat| fs::read(s.b.root.join("state.json")).ok().and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok()).and_then(|v| v["current"].as_str().map(|c| c[..4].to_string())).unwrap_or_default();
+
+    offer(&s, 72);
+    s.click();
+    s.wait("the next launcher on trial", |s| s.turn()["trial"]["number"] == next && s.turn()["stage"] == "Waiting");
+    press(&mut s);
+    s.wait("the first build", |s| current(s) == "0072");
+    println!("launcher {first} brought launcher {next} and build 0072");
+    s.close();
+    s.click();
+    s.wait("the next launcher to be good", |s| s.turn()["good"]["number"] == next && s.turn()["doubt"] == 0 && s.running().len() == 1);
+    let place = s.b.root.join("launcher").join(s.turn()["good"]["place"].as_str().unwrap());
+    let ids = platform::games(&place);
+    assert_eq!(ids.len(), 1, "the launcher that runs is the new one");
+    let program = place.join(&new[0].0);
+    assert!(number(&program) == next && hash(&fs::read(&program).unwrap()) == hash(&new[0].1));
+    println!("launcher {next} replaced launcher {first}");
+
+    press(&mut s);
+    let builds = s.b.store.root.join("builds");
+    s.wait("the game", |_| !platform::games(&builds).is_empty());
+    std::thread::sleep(Duration::from_secs(4));
+    offer(&s, 73);
+    s.b.host.asked.store(0, std::sync::atomic::Ordering::Relaxed);
+    std::thread::sleep(Duration::from_secs(12));
+    assert_eq!((s.b.host.asked.load(std::sync::atomic::Ordering::Relaxed), current(&s).as_str()), (0, "0072"), "nothing is asked while somebody plays");
+    assert!(!platform::games(&builds).is_empty());
+    let folder = fs::read_dir(&builds).unwrap().flatten().map(|e| e.path()).find(|p| p.is_dir()).unwrap();
+    fs::write(folder.join(run).with_extension("end"), "").unwrap();
+    s.wait("the end of the game", |_| platform::games(&builds).is_empty());
+    let ended = Instant::now();
+    // Far less than the five minutes of the clock, so it was the end of the game.
+    s.wait("the build that came meanwhile", |s| current(s) == "0073");
+    println!("build 0073 is here {:.1} s after the game", ended.elapsed().as_secs_f64());
+    assert_eq!(platform::games(&place), ids, "the launcher stayed open");
+
+    let program = |s: &Seat| { let v: serde_json::Value = serde_json::from_slice(&fs::read(s.b.root.join("state.json")).unwrap()).unwrap(); builds.join(v["current"].as_str().unwrap()).join(run) };
+    let old = folder.join(run);
+    fs::remove_file(old.with_extension("end")).unwrap();
+    press(&mut s);
+    s.wait("the new build", |_| !platform::games(&builds).is_empty());
+    std::thread::sleep(Duration::from_secs(2));
+    let host = s.b.host.clone();
+    host.status.store(503, std::sync::atomic::Ordering::Relaxed);
+    host.asked.store(0, std::sync::atomic::Ordering::Relaxed);
+    fs::write(program(&s).with_extension("bad"), "").unwrap();
+    s.wait("the look after the crash", |_| platform::games(&builds).is_empty() && host.asked.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    std::thread::sleep(Duration::from_secs(3));
+    if let Some(picture) = real("HELIOPAUSE_PICTURE") { fs::copy(&picture, picture.with_extension("crash.png")).unwrap(); }
+    press(&mut s);
+    s.wait("a game after the button", |_| !platform::games(&builds).is_empty());
+    assert_eq!((current(&s).as_str(), program(&s)), ("0072", old.clone()), "the button plays the build before");
+    println!("build 0073 closed by itself, the button played build 0072");
+    host.status.store(0, std::sync::atomic::Ordering::Relaxed);
+    host.asked.store(0, std::sync::atomic::Ordering::Relaxed);
+    std::thread::sleep(Duration::from_secs(9));
+    fs::write(old.with_extension("end"), "").unwrap();
+    s.wait("the look after the build before", |_| platform::games(&builds).is_empty() && host.asked.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(current(&s), "0072", "the bad build does not come back");
+    print!("{}", fs::read_to_string(s.b.root.join("launcher.log")).unwrap_or_default());
+}
+
 /// The real way of a Mac: apps, one of them in the folder for downloads, and the icon that the launcher makes itself.
 #[cfg(target_os = "macos")]
 #[test]

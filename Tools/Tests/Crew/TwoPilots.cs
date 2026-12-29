@@ -13,6 +13,34 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
 {
+    public sealed partial class CrewTransport
+    {
+        // A closed socket can still have a goodbye waiting for the next game tick.
+        internal string PendingDeparture(int socket,byte bye)
+        {
+            lock(gate)
+            {
+                bool open=active.TryGetValue(socket,out var connection);
+                bool leaving=false;
+                string closed=null;
+                foreach(var e in events)
+                {
+                    if(e.Link!=socket) continue;
+                    if(e.Kind==CrewEventKind.Data && e.Payload.Length==1 && e.Payload[0]==bye) leaving=true;
+                    if(e.Kind==CrewEventKind.Disconnected) closed=e.Error;
+                }
+                return $"worker={worker?.IsAlive} open={open} in={connection?.Traffic.BytesIn} out={connection?.Traffic.BytesOut} pending={events.Count} bye={leaving} closed={closed??"none"}";
+            }
+        }
+    }
+
+    public sealed partial class CrewSession
+    {
+        internal string FreightLink(int peer) => link!=null && members.TryGetValue(peer,out var member)
+            ? link.PendingDeparture(member.Socket,(byte)Kind.Bye)
+            : $"active={Active} returning={Returning} absent={Absent(peer)} no member";
+    }
+
     // The two standalones exchange game data exclusively via the production transport.
     // Empty files serve as test barriers to let both processes observe short-lived states.
     public sealed partial class TwoPilots : MonoBehaviour
@@ -82,6 +110,8 @@ namespace Heliopause
         {
             if(finished) return;
             finished=true;
+            if(Part=="freight" && crew!=null)
+                Debug.Log($"CREW LINK {Role} {crew.FreightLink(Other)}");
             Debug.Log("CREW FAIL "+Role+" at "+stage+" "+reason+" "+(crew?.Status??""));
             Application.Quit(1);
         }
@@ -559,6 +589,7 @@ namespace Heliopause
             }
             else if(Helper)
             {
+                Debug.Log($"CREW LINK {Role} leaving {crew.FreightLink(Owner)}");
                 crew.Disconnect();
                 yield return Title();
             }
