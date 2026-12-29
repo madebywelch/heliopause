@@ -8,7 +8,9 @@ set -euo pipefail
 source_root=$(cd "$1" && pwd -P); cache=$2
 folder=$source_root/Assets/Heliopause/Models/Resources/Title
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
-for ship in ${3:-Kestrel Sounder Dray Turnstone Swift Heron}; do
+ships="Kestrel Dray Turnstone Swift Heron"
+for ship in ${3:-$ships}; do
+    [[ " $ships " == *" $ship "* ]] || { echo "Unknown title ship $ship" >&2; exit 2; }
     # A new ship has no picture to open the menu with. Any other one stands in while hers is made.
     for part in .png .png.meta Depth.png Depth.png.meta; do
         [[ -f "$folder/$ship$part" ]] || LC_ALL=C sed -E "s/^guid: .*/guid: $(uuidgen | tr -d - | tr A-F a-f)/" "$folder/Kestrel$part" >"$folder/$ship$part"

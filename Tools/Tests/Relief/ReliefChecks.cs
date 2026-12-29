@@ -109,10 +109,10 @@ namespace Heliopause
         {
             string root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
             string samples=Environment.GetEnvironmentVariable("HELIOPAUSE_OLD_SAVES");
-            foreach(var ship in new[]{ShipType.Sounder,ShipType.Kestrel})
+            foreach(var (fixture,ship) in new[]{("Sounder",ShipType.Dray),("Kestrel",ShipType.Kestrel)})
             {
                 var dir=Directory.CreateDirectory(Path.Combine(root,ship.Name)).FullName;
-                File.Copy(Path.Combine(samples,ship.Name+".sav"),Path.Combine(dir,"Journey.sav"));
+                File.Copy(Path.Combine(samples,fixture+".sav"),Path.Combine(dir,"Journey.sav"));
                 var store=new JourneyStore(dir);
                 var state=store.Latest;
                 Check(state?.Terrain==0 && state.Hull==ship && Highland(0),$"{ship.Name} predates revisions and opens without changing the active ground");

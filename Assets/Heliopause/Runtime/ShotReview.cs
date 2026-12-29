@@ -17,6 +17,7 @@ namespace Heliopause
         static JObject Facts(in Record shot,string[] lines,IReadOnlyCollection<string> folders,IReadOnlyCollection<string> names)
         {
             static JValue Num(double v,int digits=3) => ShotReport.Num(v,digits);
+            static JArray Stick(Vector2 v) => new(Num(v.x),Num(v.y));
             static JArray At(Vector3 v) => ShotReport.Vector(v);
             string Clean(string text) => GameLog.Clean(text??"",folders,names);
             var s=shot.Settings;
@@ -57,6 +58,9 @@ namespace Heliopause
                     {
                         ["Ago"]=Num(m.Ago), ["Seconds"]=Num(m.Seconds), ["Frames"]=m.Frames, ["Milliseconds"]=Num(m.Milliseconds,1),
                         ["RenderScale"]=Num(m.RenderScale), ["Unfocused"]=m.Unfocused, ["Paused"]=m.Paused, ["Walking"]=m.Walking,
+                        ["RawLeft"]=Stick(m.RawLeft), ["RawRight"]=Stick(m.RawRight),
+                        ["ShapedLeft"]=Stick(m.ShapedLeft), ["ShapedRight"]=Stick(m.ShapedRight),
+                        ["MoveKeys"]=m.MoveKeys, ["Devices"]=m.Devices, ["OnPad"]=m.OnPad, ["Causes"]=m.Causes,
                         ["Position"]=At(m.Position), ["Velocity"]=At(m.Velocity), ["Attitude"]=ShotReport.Turn(m.Attitude)
                     };
                     if(m.Walking) moment["Feet"]=At(m.Feet);

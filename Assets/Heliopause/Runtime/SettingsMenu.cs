@@ -558,6 +558,8 @@ namespace Heliopause
             if(confirmQuit && !game.AtTitle)
                 Text(RowsLeft,y+6,game.TestFlight?"Discard this test flight?":game.Crew.Active?"Leave this crew flight?":"Continue puts you back right here.",15,amber,250);
             if(confirmQuit && FootButton(new Rect(right-250,y,82,42),"Cancel")) confirmQuit=false;
+            // Quit stays last when the confirmation replaces Reset and Report with Cancel.
+            if(foot>footDrawn) foot=footDrawn;
             if(FootButton(new Rect(right-160,y,160,42),confirmQuit?"End flight and quit":"Quit",false,confirmQuit))
             {
                 if(confirmQuit || game.AtTitle) Quit();

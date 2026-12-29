@@ -1,3 +1,10 @@
+0239
+- An idle controller no longer makes you walk on keyboard
+- You shiver in the cold, gasp in thin air and black out in vacuum
+- Hear roots tear and soil pat as you transplant Ribbon Sedge
+- Wind can blow rain into the Dray's open hold
+- Quit stays selected so a second press of Cross confirms it
+
 0238
 - You can open both of Heron's airlock doors at once
 - Ochre's Paneworts shine back green in your lamp, like cats' eyes

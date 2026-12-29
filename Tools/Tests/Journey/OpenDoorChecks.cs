@@ -134,7 +134,8 @@ namespace Heliopause
             return saved;
         }
 
-        static readonly Vector3 AtHatch=new(1.9f,.05f,-4.1f), InHold=new(.9f,.05f,-14.6f);
+        static Vector3 AtHatch => Fleet.Active.Side.Landing;
+        static Vector3 InHold => Fleet.Active.Aft.Landing+Vector3.forward*1.5f;
 
         static void CheckOpenDoors(Expedition game)
         {
@@ -149,20 +150,20 @@ namespace Heliopause
             int credits=game.Manifest.Credits;
             var cells=game.Cells.Ledger.Snapshot();
             Set(game,"Local",new ProximityFlight());
-            bool sounder=game.CargoRamp!=null;
+            bool hasRamp=game.CargoRamp!=null;
             try
             {
-                Part(()=>CheckNoRefusal(game,sounder));
+                Part(()=>CheckNoRefusal(game,hasRamp));
                 Part(()=>CheckWarpAt(game,Rail.Hatch));
-                if(sounder) Part(()=>CheckWarpAt(game,Rail.Stern));
-                if(sounder) Part(()=>CheckWarpHold(game));
+                if(hasRamp) Part(()=>CheckWarpAt(game,Rail.Stern));
+                if(hasRamp) Part(()=>CheckWarpHold(game));
                 Part(()=>CheckSentOn(game));
-                Part(()=>CheckWind(game,site,sounder));
+                Part(()=>CheckWind(game,site,hasRamp));
                 Part(()=>CheckStepOut(game,site));
-                Part(()=>CheckSea(game,sounder));
-                if(sounder) Part(()=>CheckTipped(game,site));
-                Part(()=>CheckBent(game,site,sounder));
-                CheckDoorAbuse(game,site,sounder);
+                Part(()=>CheckSea(game,hasRamp));
+                if(hasRamp) Part(()=>CheckTipped(game,site));
+                Part(()=>CheckBent(game,site,hasRamp));
+                CheckDoorAbuse(game,site,hasRamp);
             }
             finally
             {
@@ -200,18 +201,18 @@ namespace Heliopause
         }
 
         // Every place and state in which 0055 or an earlier build still said no.
-        static void CheckNoRefusal(Expedition game,bool sounder)
+        static void CheckNoRefusal(Expedition game,bool hasRamp)
         {
             void Opens(string where)
             {
-                foreach(var room in sounder?new[]{Room.Cabin,Room.Cargo}:new[]{Room.Cabin})
+                foreach(var room in hasRamp?new[]{game.Hull.Air.Entry,Room.Cargo}:new[]{game.Hull.Air.Entry})
                 {
                     Doors(game,false,false);
-                    Ashore(game,room==Room.Cabin?AtHatch:new Vector3(1.6f,.05f,-16.6f));
+                    Ashore(game,room==game.Hull.Air.Entry?AtHatch:new Vector3(1.6f,.05f,-7.6f));
                     string offer=game.SpacePrompt(room);
                     void Press()
                     {
-                        if(room==Room.Cabin) Call(game,"ToggleHatch",false);
+                        if(room==game.Hull.Air.Entry) Call(game,"ToggleHatch",false);
                         else game.ToggleCargoRamp();
                     }
                     Press();
@@ -221,15 +222,15 @@ namespace Heliopause
                         Press();
                     }
                     float clock=0;
-                    while(clock<16 && !(room==Room.Cabin?game.HatchRequested:game.RampRequested))
+                    while(clock<16 && !(room==game.Hull.Air.Entry?game.HatchRequested:game.RampRequested))
                     {
                         Unfold(game,1);
                         Call(game,"TickSpaceDoor",Tick);
                         Call(game,"SimulateAir",Tick);
                         clock+=Tick;
                     }
-                    bool opened=room==Room.Cabin?game.HatchRequested:game.RampRequested;
-                    Expect(opened && offer.StartsWith("E   Open the "),$"{where} the {(room==Room.Cabin?"hatch":"stern")} opens in {clock:F1} s, \"{offer}\"");
+                    bool opened=room==game.Hull.Air.Entry?game.HatchRequested:game.RampRequested;
+                    Expect(opened && offer.StartsWith("E   Open the "),$"{where} the {(room==game.Hull.Air.Entry?"hatch":"stern")} opens in {clock:F1} s, \"{offer}\"");
                     game.Atmosphere.Reset((float)ShipAir.Standard,100);
                 }
                 Doors(game,false,false);
@@ -244,7 +245,7 @@ namespace Heliopause
             Orbiting(game);
             Ashore(game,AtHatch);
             Field(game,"suitSeconds",90d);
-            Expect(game.SpacePrompt(Room.Cabin).Contains("suit air") && game.OpenToSpace() && game.Venting,"with 90 s in the suit it warns and opens, "+game.SpacePrompt(Room.Cabin));
+            Expect(game.SpacePrompt(game.Hull.Air.Entry).Contains("suit air") && game.OpenToSpace() && game.Venting,"with 90 s in the suit it warns and opens, "+game.SpacePrompt(game.Hull.Air.Entry));
             Crossing(game,true);
             Opens("in warp");
             Crossing(game,false);
@@ -263,10 +264,10 @@ namespace Heliopause
             // from a line, or the end of somebody's air, still shuts them.
             Orbiting(game);
             Set(game,"Path",falling);
-            Doors(game,true,sounder);
+            Doors(game,true,hasRamp);
             Ashore(game,new Vector3(0,.05f,3));
             for(int i=0;i<120;i++) Call(game,"TickSpaceDoor",Tick);
-            Expect(game.HatchRequested && (!sounder || game.RampRequested),"falling into the air, doors that are open stay open");
+            Expect(game.HatchRequested && (!hasRamp || game.RampRequested),"falling into the air, doors that are open stay open");
             Doors(game,false,false);
         }
 
@@ -287,16 +288,17 @@ namespace Heliopause
         static void CheckWarpAt(Expedition game,Rail rail)
         {
             bool stern=rail==Rail.Stern;
-            var room=stern?Room.Cargo:Room.Cabin;
+            var room=stern?Room.Cargo:game.Hull.Air.Entry;
             foreach(var how in new[]{"standing","braced","loose"})
             {
                 Orbiting(game);
                 Doors(game,!stern,stern);
-                Ashore(game,stern?InHold:AtHatch+Vector3.left*1.1f);
+                Ashore(game,stern?InHold:AtHatch-game.Hull.Side.Out*1.1f);
                 game.Atmosphere.Reset((float)ShipAir.Standard,100);
                 for(int i=0;i<400;i++) Call(game,"SimulateAir",Tick);
                 var from=game.transform.position;
-                float inner=game.Atmosphere.Pressure(Room.Engineering);
+                var adjacent=room==Room.Engineering?Room.Cabin:Room.Engineering;
+                float inner=game.Atmosphere.Pressure(adjacent);
                 Crossing(game,true);
                 bool rescued=false;
                 float hardest=0;
@@ -306,7 +308,7 @@ namespace Heliopause
                     {
                         // The one way to be without it: the hook is off and they are over the sill.
                         game.Walk.Release();
-                        Put(game,stern?new Vector3(0,.05f,-18.6f):new Vector3(4.6f,.05f,-4.1f));
+                        Put(game,stern?game.Hull.Aft.Sill+Vector3.back:game.Hull.Side.Sill+game.Hull.Side.Out*.15f);
                     }
                     game.Feet.Walk(Vector3.zero,false,false,how=="braced",Tick,true);
                     game.Walk.Depart(false);
@@ -322,11 +324,11 @@ namespace Heliopause
                 var at=game.transform.position;
                 string told=$"from {from:F1} to {at:F1}, pull {hardest:F0} m/s2, line {game.Walk.Line.On}";
                 if(how=="braced") Expect(!rescued && (at-from).magnitude<.6f && hardest>8,$"a warp with the {rail} open leaves whoever holds on, {told}");
-                else if(how=="standing") Expect(!rescued && game.Walk.Holds(rail) && !game.Outside && (stern?at.z<-16.2f:at.x>1.9f),
+                else if(how=="standing") Expect(!rescued && game.Walk.Holds(rail) && !game.Outside && Vector3.Dot(at-game.Hull.Way(rail).Landing,game.Hull.Way(rail).Out)>0,
                     $"a warp with the {rail} open drags them to the sill and the line holds, {told}");
                 else Expect(rescued && !game.Outside && game.Seat==Expedition.Station.Walking,"without the line they are lost to the emergency return, "+told);
-                Expect(game.Atmosphere.Pressure(room)<1 && Mathf.Abs(game.Atmosphere.Pressure(Room.Engineering)-inner)<2,
-                    $"the open room is airless at {game.Atmosphere.Pressure(room):F1} kPa and the closed one next to it keeps {game.Atmosphere.Pressure(Room.Engineering):F0}");
+                Expect(game.Atmosphere.Pressure(room)<1 && Mathf.Abs(game.Atmosphere.Pressure(adjacent)-inner)<2,
+                    $"the open room is airless at {game.Atmosphere.Pressure(room):F1} kPa and the closed one next to it keeps {game.Atmosphere.Pressure(adjacent):F0}");
                 Crossing(game,false);
                 game.Walk.Release();
                 Call(game,"TickSpaceDoor",Tick);
@@ -360,10 +362,10 @@ namespace Heliopause
                 ledger.Equip(0,1);
                 var spare=ledger.At(CellPlace.Dock,0,1);
                 Expect(ledger.Take(spare.Id,spare.Revision,0) && ledger.SetDown(spare.Id,spare.Revision,0,
-                    new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-13) }),"a spare cell stands on the deck of the hold");
+                    new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-4) }),"a spare cell stands on the deck of the hold");
                 Expect(game.Manifest.Restore(new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried),Case(2,FreightStage.Strapped)},500),"one case racked, one in hand, one strapped to the Drover");
                 string held=game.Manifest[1].Id;
-                if(adrift) game.Drover.Root.position=new Vector3(0,game.Drover.Root.position.y,-19.5f);
+                if(adrift) game.Drover.Root.position=new Vector3(0,game.Drover.Root.position.y,-10.5f);
                 Ashore(game,InHold);
                 for(int i=0;i<240;i++) Call(game,"SimulateAir",Tick);
                 Crossing(game,true);
@@ -408,9 +410,9 @@ namespace Heliopause
             Set(game,"EngineSpool",1f);
             Set(game,"ThrustCut",false);
             Field(game,"sentOff",float.NegativeInfinity);
-            Ashore(game,new Vector3(3.6f,.05f,-4.1f));
+            Ashore(game,game.Hull.Side.Sill);
             game.Walk.Tick(Tick);
-            game.Walk.Begin(new Vector3(2,.2f,.2f));
+            game.Walk.Begin(game.Hull.Side.Out*2+new Vector3(0,.2f,.2f));
             for(int i=0;i<90;i++) game.Walk.Tick(Tick);
             Expect(game.CrewOutside && !game.SendOn() && !game.Cruising && game.CrewOutside && Said(game).Contains("Z again"),"alone outside the drives stay locked, "+Said(game));
             Expect(game.SendOn() && game.Cruising && !game.CrewOutside && game.Walk.Left && game.Walk.Line.On==Rail.None,"asked a second time the ship goes");
@@ -426,7 +428,7 @@ namespace Heliopause
         }
 
         // Where the wind takes whom, and what the ship pays for it.
-        static void CheckWind(Expedition game,(double east,double north) site,bool sounder)
+        static void CheckWind(Expedition game,(double east,double north) site,bool hasRamp)
         {
             float wind=0;
             foreach(var (speed,crouch,falls) in new[]{(0f,false,false),(45f,false,false),(150f,false,true),(150f,true,false)})
@@ -435,23 +437,23 @@ namespace Heliopause
                 Set(game,"Cruising",speed>0);
                 Field(game,"cruiseSpeed",Mathf.Max(Expedition.SlowestCruise,speed));
                 game.SetLimiter(Expedition.LimiterAt(Mathf.Max(20,speed)));
-                Doors(game,!sounder,sounder);
-                var from=sounder?new Vector3(.3f,.05f,-17.1f):new Vector3(2.35f,.05f,-4.1f);
+                Doors(game,!hasRamp,hasRamp);
+                var from=hasRamp?game.Hull.Aft.Sill+Vector3.forward*.5f:AtHatch+game.Hull.Side.Out*.7f;
                 Ashore(game,from);
                 game.Atmosphere.Reset(game.AmbientPressure,90);
                 bool fell=false;
                 Live(game,3,crouch:crouch,until:()=>{ wind=Mathf.Max(wind,game.Feet.Draught.magnitude); return fell|=game.Fall.Active || game.Recovery>0; });
-                Expect(fell==falls,$"at {game.Local.Velocity.magnitude:F0} m/s, {(crouch?"crouched":"standing")} at the {(sounder?"stern":"hatch")}, {(falls?"the wind takes them out":"they stay")}, pull {wind:F0} m/s2, now {game.transform.position:F1}");
+                Expect(fell==falls,$"at {game.Local.Velocity.magnitude:F0} m/s, {(crouch?"crouched":"standing")} at the {(hasRamp?"stern":"hatch")}, {(falls?"the wind takes them out":"they stay")}, pull {wind:F0} m/s2, now {game.transform.position:F1}");
                 if(!falls) continue;
                 float drop=game.Fall.Height;
                 Live(game,60,until:()=>!game.Fall.Active);
                 Expect(game.Recovery>0 && !game.Outside && !game.Lost,$"they fall {drop:F0} m, and the emergency return brings them back to a ship that flies on at {game.PilotSpeed:F0} m/s");
             }
             // The drag of an open door is part of the hull while it is open.
-            Doors(game,true,sounder);
+            Doors(game,true,hasRamp);
             float open=game.Mass.DragScale;
             Doors(game,false,false);
-            Expect(open>game.Mass.DragScale*(sounder?1.9f:1.2f),$"open doors drag, {open/game.Mass.DragScale:F2} times the shut hull");
+            Expect(open>game.Mass.DragScale*(hasRamp?1.9f:1.2f),$"open doors drag, {open/game.Mass.DragScale:F2} times the shut hull");
             Set(game,"Cruising",false);
             game.SetLimiter(1);
         }
@@ -465,8 +467,8 @@ namespace Heliopause
             Set(game,"Holding",true);
             Doors(game,true,false);
             Live(game,1.5f,until:()=>false);
-            Ashore(game,new Vector3(6.4f,-1.5f,-4.1f));
-            game.Face(90);
+            Ashore(game,game.steps.RampTip+Vector3.up*.05f);
+            game.Face(90*game.Hull.Side.Out.x);
             Live(game,4,Vector3.forward,until:()=>game.Fall.Active);
             Expect(game.Fall.Active,$"walking off the last tread in flight leaves the ship, at {game.transform.position:F1}");
             Live(game,6,until:()=>game.Fall.Afoot || game.Recovery>0);
@@ -491,8 +493,8 @@ namespace Heliopause
             ReturnToShip(game);
             Expect(!game.Fall.Active && !game.Outside,"back aboard");
             // And one who is left there while the ship flies away.
-            Ashore(game,new Vector3(6.9f,-1.9f,-4.1f));
-            game.Fall.Begin(Vector3.right);
+            Ashore(game,game.steps.RampTip+game.Hull.Side.Out*.5f);
+            game.Fall.Begin(game.Hull.Side.Out);
             Live(game,5,until:()=>game.Fall.Afoot);
             game.Local.ManualEntry(site.east/OceanWorld.Radius,site.north/OceanWorld.Radius,ground+400,new Vector3(0,0,240));
             Set(game,"Holding",false);
@@ -504,7 +506,7 @@ namespace Heliopause
         }
 
         // Off the steps of a floating ship, a swim, and back up them.
-        static void CheckSea(Expedition game,bool sounder)
+        static void CheckSea(Expedition game,bool hasRamp)
         {
             var water=Sea();
             Fly(game,water.east,water.north,1,Vector3.zero);
@@ -514,12 +516,12 @@ namespace Heliopause
             Live(game,3);
             Expect(game.Afloat,"the ship floats");
             Set(game,"Holding",true);
-            Doors(game,true,sounder);
-            foreach(var rail in sounder?new[]{Rail.Hatch,Rail.Stern}:new[]{Rail.Hatch})
+            Doors(game,true,hasRamp);
+            foreach(var rail in hasRamp?new[]{Rail.Hatch,Rail.Stern}:new[]{Rail.Hatch})
             {
                 bool stern=rail==Rail.Stern;
-                Ashore(game,stern?new Vector3(0,.05f,-22.5f):new Vector3(6.2f,-1.45f,-4.1f));
-                game.Face(stern?180:90);
+                Ashore(game,stern?game.CargoRamp.Tip+Vector3.up*.05f:game.steps.RampTip+Vector3.up*.05f);
+                game.Face(stern?180:90*game.Hull.Side.Out.x);
                 Live(game,12,Vector3.forward,until:()=>game.Feet.Swimming);
                 Expect(game.Feet.Swimming && !game.Fall.Active && game.Outside,$"over the edge of the {rail} is the sea, and they swim, {game.Feet.Water:F1} m deep");
                 var place=game.Rotation*game.transform.position;
@@ -563,7 +565,7 @@ namespace Heliopause
             }
             // Let go, she drifts, and the way back does not depend on catching her.
             Set(game,"Holding",false);
-            Ashore(game,new Vector3(27,-2,-4.1f));
+            Ashore(game,game.Hull.Side.Sill+game.Hull.Side.Out*24+Vector3.down*2);
             Live(game,2,rise:true);
             Call(game,"Focus");
             Expect(game.Outside && game.Prompt.Contains("Call the ship"),$"a swimmer whom the ship has left has a way back, \"{game.Prompt}\", {game.transform.position:F1}");
@@ -587,7 +589,7 @@ namespace Heliopause
                 if(spare!=null)
                 {
                     ledger.Take(spare.Id,spare.Revision,0);
-                    ledger.SetDown(spare.Id,spare.Revision,0,new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-13) });
+                    ledger.SetDown(spare.Id,spare.Revision,0,new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-4) });
                 }
                 Fly(game,site.east,site.north,420,new Vector3(0,0,60));
                 game.StopTurn(Quaternion.Euler(-nose,0,0));
@@ -598,7 +600,7 @@ namespace Heliopause
                 int id=loose.Id;
                 for(float t=0;t<8 && ledger.Find(id).Place==CellPlace.Deck;t+=Tick) Call(game,"Slide",Tick);
                 var end=ledger.Find(id);
-                if(nose<20) { Expect(end.Place==CellPlace.Deck && end.Position.z>-13.1f,$"{nose:F0} degrees nose up it stays where it stands"); continue; }
+                if(nose<20) { Expect(end.Place==CellPlace.Deck && end.Position.z>-4.1f,$"{nose:F0} degrees nose up it stays where it stands"); continue; }
                 bool wet=!OceanWorld.TryGround(end.East,end.North,out float floor);
                 double away=Math.Sqrt(Math.Pow(end.East-site.east,2)+Math.Pow(end.North-site.north,2));
                 Expect(end.Place==CellPlace.Lost || end.Place==CellPlace.Ground && !wet && Mathf.Abs(end.Position.y-floor)<.2f && away is >60 and <1500 && end.Valid,
@@ -609,21 +611,21 @@ namespace Heliopause
         }
 
         // Past the speed at which a real one tears.
-        static void CheckBent(Expedition game,(double east,double north) site,bool sounder)
+        static void CheckBent(Expedition game,(double east,double north) site,bool hasRamp)
         {
             game.damage.Service();
             foreach(var (speed,bends) in new[]{(150f,false),(290f,true)})
             {
                 Fly(game,site.east,site.north,300,new Vector3(0,0,speed));
-                Doors(game,!sounder,sounder);
+                Doors(game,!hasRamp,hasRamp);
                 int leaks=game.damage.LeakCount;
                 float frame=game.damage.Integrity;
                 for(float t=0;t<4;t+=Tick) Call(game,"Strain",Tick);
                 bool bent=game.damage.LeakCount>leaks;
                 Expect(bent==bends && (!bends || game.damage.Integrity<frame && game.damage.LeakCount==leaks+1),
-                    $"at {speed:F0} m/s an open {(sounder?"stern":"hatch")} {(bends?"bends once":"holds")}, {game.damage.Integrity:F0}% frame, {game.damage.StrongestLeak.Fault}, {Said(game)}");
+                    $"at {speed:F0} m/s an open {(hasRamp?"stern":"hatch")} {(bends?"bends once":"holds")}, {game.damage.Integrity:F0}% frame, {game.damage.StrongestLeak.Fault}, {Said(game)}");
             }
-            Expect(game.damage.StrongestLeak.Hatch && Mathf.Abs(game.damage.LeakPoint.z-(sounder?-17.6f:-4.1f))<1.5f,"it leaks at that door until it is patched");
+            Expect(game.damage.StrongestLeak.Hatch && Mathf.Abs(game.damage.LeakPoint.z-(hasRamp?game.Hull.Aft.Sill.z:AtHatch.z))<1.5f,"it leaks at that door until it is patched");
             SealLeaks(game.damage);
             Expect(game.damage.CanSeal,"and a patch makes it tight");
             Doors(game,false,false);

@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees"],
   since: "0008",
-  changed: "0230",
+  changed: "0234",
   related: ["vesper", "reedhart", "lumen-plants", "soil-hose"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
@@ -72,9 +72,9 @@ export default {
       },
     },
     {
-      // Runtime/FloraPasture.cs (BedReading, RootSeconds), CrewPlants.cs (Rooted).
+      // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, CrewPlants.cs (Rooted).
       heading: "Replant Ribbon Sedge",
-      body: "With empty hands, aim at the base of a tuft and press E to lift it. Your crew can see you carrying it. Look for damp soil on a gentle, sunny slope. When you see Will root, press E to set the tuft down. Press E again to firm the soil. Check for Rooted after 30 seconds. Step away so a wild Reedhart can feed.",
+      body: "With empty hands, aim at the base of a tuft and press E to lift it. Roots hang from the torn clump of dark soil. Your crew can see you carrying it. Look for damp soil on a gentle, sunny slope. When you see Will root, press E to set the tuft down. Press E again to firm the soil. Check for Rooted after 30 seconds. Step away so a wild Reedhart can feed.",
       picture: {
         src: "/pasture-carry.webp",
         alt: "A gloved hand holds a tuft of green Ribbon Sedge with soil around the roots.",

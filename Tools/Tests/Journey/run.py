@@ -44,7 +44,7 @@ def run(only="", ship=""):
         steps = [
             ("JourneyChecks.CheckFiles", "Kestrel", "journey storage checks completed", journey),
             ("JourneyPlayChecks.WriteFlight", "Kestrel", "journey written", journey),
-            ("JourneyPlayChecks.ReadFlight", "Sounder", "journey resumed", journey),
+            ("JourneyPlayChecks.ReadFlight", "Dray", "journey resumed", journey),
         ]
         for saved, expected, vessel in (("Kestrel", "Kestrel", "Dray"), ("Sounder", "Dray", "Kestrel")):
             root = project / "Build" / f"Old{expected}"
@@ -52,7 +52,7 @@ def run(only="", ship=""):
             shutil.copyfile(HERE / "Saves" / f"{saved}.sav", root / "Journey.sav")
             steps.append(("OldSaveChecks.Resume", vessel, "old journey resumed", root))
         steps += [("JourneyPlayChecks.DoorHabits", vessel, "door habits checked", project / "Build" / f"Doors{vessel}")
-                  for vessel in ("Swift", "Dray", "Turnstone", "Kestrel", "Heron", "Sounder", "Surveyor")]
+                  for vessel in ("Swift", "Dray", "Turnstone", "Kestrel", "Heron", "Surveyor")]
         for method, vessel, expected, saves in steps:
             if only not in method or ship not in vessel:
                 continue

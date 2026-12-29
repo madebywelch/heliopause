@@ -10,7 +10,10 @@ namespace Heliopause
         static readonly string LadderPhase=Environment.GetEnvironmentVariable("CREW_LADDER_KEEP");
         static bool LadderRestart=>LadderPhase is "save" or "resume";
 
-        bool KitOnBack()=>crew.Get<CrewGear>().For(guest).OnBack && Loads("kit")==1 && Strapped(guest)=="Kit";
+        static readonly string LoadKind=Environment.GetEnvironmentVariable("CREW_LOAD")??"kit";
+
+        bool LadderLoad()=>crew.Get<CrewGear>().For(guest).OnBack && Loads(LoadKind)==1 &&
+            Strapped(guest) is string shown && !shown.Contains(" and ") && (LoadKind!="kit" || shown=="Kit");
 
         IEnumerator LadderReturn()
         {
@@ -29,9 +32,32 @@ namespace Heliopause
                 if(!IsHost)
                 {
                     float gap=Vector3.Distance(old.Now.Pilot.Feet,game.transform.position);
-                    Verify(game.Feet.OnDoorLadder && game.Feet.OnBack && game.Pack.KitInHand && gap<.05f,$"kit on back at saved rung, gap={gap:F3} ready={game.steps.LadderReady} climbing={game.Feet.OnDoorLadder} kit={game.Pack.KitInHand}");
+                    Verify(game.Feet.OnDoorLadder && game.Feet.OnBack && gap<.05f,$"saved rung, gap={gap:F3} climbing={game.Feet.OnDoorLadder}");
+                    Verify(game.Pack.KitInHand==(LoadKind=="kit"),"only the kit stays in hand");
                 }
-                else yield return Wait("one kit on the guest's back",KitOnBack);
+                if(LoadKind=="kit")
+                {
+                    if(IsHost) yield return Wait("one kit on the guest's back",LadderLoad);
+                }
+                else
+                {
+                    if(LoadKind=="box")
+                    {
+                        yield return Wait("one box secured aboard",()=>game.Freight?.Count==1 && game.Freight[0]?.Stage==FreightStage.Secured);
+                        Verify(game.Freight[0].Carrier==-1,"box has no carrier");
+                        Verify(IsHost ? old.Cargo.Length==1 && old.Cargo[0].Id==game.Freight[0].Id :
+                            old.Cargo.Length==0 && game.Manifest.Count==0,"only the captain owns the saved box");
+                    }
+                    else
+                    {
+                        var ledger=game.Cells.Ledger;
+                        yield return Wait("both ships have cells",()=>ledger.At(CellPlace.Bay,guest,0)!=null && ledger.At(CellPlace.Bay,host,0)!=null);
+                        var cell=ledger.At(CellPlace.Bay,host,0);
+                        Verify(cell.Id==1 && cell.Home==host && CellLedger.Valid(ledger.All),"one captain's cell in the first trike bay");
+                        Debug.Log($"CREW READ returned cell {cell.Id} charge={cell.Charge} count={ledger.All.Count}");
+                    }
+                    Verify(Loads(LoadKind)==0 && (!IsHost || Strapped(guest)==null),"no second load on the guest");
+                }
                 yield return Sync("resumed");
                 finished=true;
                 Debug.Log("CREW DONE "+Role);
@@ -65,13 +91,35 @@ namespace Heliopause
             }
             yield return Wait("the ladder hangs",()=>game.steps.LadderReady && game.steps.Deployment==1,40);
             yield return Sync("ladder");
+            if(IsHost && LoadKind=="box")
+            {
+                var box=Box(0,FreightStage.Carried);
+                box.Carrier=guest;
+                box.Rest=SharedFloor;
+                Verify(game.Manifest.Restore(new[]{box},1000),"guest carries the captain's box");
+            }
+            if(IsHost && LoadKind=="cell")
+            {
+                var ledger=game.Cells.Ledger;
+                var cell=ledger.At(CellPlace.Bay,host,0);
+                cell.Charge=2;
+                Verify(cell.Id==1 && ledger.Take(cell.Id,cell.Revision,guest),"guest carries the captain's first cell");
+            }
             if(!IsHost)
             {
                 Place(new Vector3(door.Out*(door.Seal-.94f),.045f,door.Z));
-                game.Pack.Store.Clear();
-                Verify(game.Pack.Store.Add(Inventory.Tool.Kit),"a building crate picked up aboard");
-                game.Pack.Use(game,0);
-                yield return Wait("kit in hand",()=>game.Pack.KitInHand);
+                if(LoadKind=="kit")
+                {
+                    game.Pack.Store.Clear();
+                    Verify(game.Pack.Store.Add(Inventory.Tool.Kit),"a building crate picked up aboard");
+                    game.Pack.Use(game,0);
+                }
+                yield return Wait(LoadKind+" in hand",()=>LoadKind switch
+                {
+                    "kit"=>game.Pack.KitInHand,
+                    "box"=>game.Freight?.CarriedBy(guest)!=null,
+                    _=>game.Cells.Held?.Id==1
+                });
                 LookAt(game.eyes.transform.position+new Vector3(door.Out,-.3f,0));
                 yield return Wait("the guest takes the ladder",()=>{ KeyState(Key.W); return game.Feet.OnDoorLadder; },15);
                 var way=game.steps.Rungs();
@@ -87,7 +135,7 @@ namespace Heliopause
                 });
                 Verify(game.Feet.OnDoorLadder && game.Feet.OnBack,"the guest stopped on the ladder");
             }
-            else yield return Wait("the captain sees one kit on the guest's back",KitOnBack,25);
+            else yield return Wait("the captain sees one load on the guest's back",LadderLoad,25);
             yield return Sync("climbing");
             if(IsHost) crew.Disconnect();
             yield return Title();

@@ -238,7 +238,7 @@ def pair(player, port, work, logs, part=''):
             link.close()
 
 
-def restart(player, port, work, logs, mode, hull='Dray', rig=False):
+def restart(player, port, work, logs, mode, hull='Dray', rig=False, load=''):
     """Keep only each pilot's saves across a graceful restart of both players."""
     deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 480))
     phases = [('save', 'writer-'), ('resume', '')]
@@ -252,7 +252,7 @@ def restart(player, port, work, logs, mode, hull='Dray', rig=False):
 
         def start(role):
             return launch(player, run, logs, role, port, name=prefix+role, seen=False, saves=work / role,
-                          HELIOPAUSE_SHIP=hull, CREW_HULLS=f'{hull},{hull}', CREW_MATCHED='1', CREW_RIG='1' if rig else '0', **{mode: phase})
+                          CREW_LOAD=load, HELIOPAUSE_SHIP=hull, CREW_HULLS=f'{hull},{hull}', CREW_MATCHED='1', CREW_RIG='1' if rig else '0', **{mode: phase})
 
         waiting = {'host': start('host')}
         joined = False
@@ -838,8 +838,17 @@ if __name__ == '__main__':
                     aboard(player, port, run, logs / kind, 'CREW_LADDER', 'Dray', seen=False)
                     print('PASS The captain sees what his guest carries up the ladder')
                 elif kind == 'ladderkeep':
-                    restart(player, port, run, logs / kind, 'CREW_LADDER_KEEP', 'Dray')
-                    print('PASS Guest resumed with a kit on the Dray ladder')
+                    for load in ('box', 'cell', 'kit'):
+                        (run / load).mkdir()
+                        (logs / kind / load).mkdir()
+                        restart(player, port, run / load, logs / kind / load, 'CREW_LADDER_KEEP', load=load)
+                        if load == 'cell':
+                            for role in ('host', 'guest'):
+                                log = (logs / kind / load / (role + '.log')).read_text(errors='replace')
+                                for line in log.splitlines():
+                                    if line.startswith('CREW READ returned cell'):
+                                        print(role, line)
+                        print(f'PASS Dray ladder restart with one {load}')
                 elif kind == 'hose':
                     if not os.environ.get('CREW_SEE'):
                         raise RuntimeError('Both players of the hose check need a window. Set CREW_SEE')

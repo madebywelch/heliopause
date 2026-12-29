@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0231",
+  changed: "0234",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
@@ -50,9 +50,19 @@ export default {
       body: "In daylight place Machines 3 outside in full sun. At night connect Swift through a power post (Machines 5). Press 4 to stow the Builder. At the home panel, read supply on the left and demand on the right. Press E to check each source. A rising battery reading means you have power to spare.",
       picture: photos.board,
     },
+    {
+      // Runtime/HomeWheel.cs, HomeFrames.cs and HomeOutline.cs.
+      heading: "Check the space for Dray",
+      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground. Walk through the full-size green outline to check the clearance around your home. It costs nothing. Aim at the green beacon to move or remove it.",
+      picture: {
+        src: "/home-dray-hill.webp",
+        alt: "A green outline of Dray towers over a single room among the trees.",
+      },
+    },
   ],
   drawing: flow,
   related: [
+    "dray",
     "room",
     "shelter",
     "air-unit",

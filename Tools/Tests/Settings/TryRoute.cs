@@ -406,7 +406,7 @@ namespace Heliopause
 
         IEnumerator Ride()
         {
-            if(game.Trike is not {Available:true} trike) { Debug.Log("ROUTE no trike aboard, try HELIOPAUSE_SHIP=Sounder"); yield break; }
+            if(game.Trike is not {Available:true} trike) { Debug.Log("ROUTE no trike aboard, try HELIOPAUSE_SHIP=Dray"); yield break; }
             yield return Mount();
             var (from,course)=(trike.Root.position,trike.Root.eulerAngles.y);
             var root=trike.Root;

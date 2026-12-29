@@ -38,7 +38,7 @@ namespace Heliopause
         internal float Haze => Mathf.InverseLerp(.3f,1,Body);
 
         float next, hush;
-        bool warned, failing, yard;
+        bool warned, yard;
 
         internal static float Work(Outfit worn,float celsius) => Mathf.Min(3,Mathf.Abs(Outfits.Beyond(worn,celsius))/Heater);
         // The suit cannot go on like this.
@@ -48,31 +48,29 @@ namespace Heliopause
         {
             if(!(dt>0) || game.AtTitle || game.Lost) return;
             if((next-=dt)<=0) { next=.5f; Look(game); }
-            float beyond=Outfits.Beyond(game.Outfit,Felt), push;
-            bool bare=game.Outfit==Outfit.None;
-            Strain=bare ? 0 : Work(game.Outfit,Felt);
-            push=bare ? Mathf.Abs(beyond)/Endurance : Mathf.Max(0,Strain-Limit)*Rate;
-            if(push>0) Warmth=Mathf.Clamp(Warmth+Mathf.Sign(beyond)*push*dt,-1,1);
-            else Warmth=Mathf.MoveTowards(Warmth,0,dt*Relief*(1-Strain/Limit));
-            if(push<=0 && Body<=.02f) warned=failing=false;
-            // Halfway into a suit is no time to complain.
+            float push=Step(game.Outfit,Felt,dt);
             hush-=dt;
-            if(push>0 && hush<=0) Warn(game,bare,beyond>0);
-            if(Body>=1) game.Faint(Hot?"The heat was too much.":"The cold was too much.");
-        }
-
-        void Warn(Expedition game,bool bare,bool hot)
-        {
-            if(!warned && (!bare || Body>.1f))
+            bool bare=game.Outfit==Outfit.None;
+            if(push>0 && hush<=0 && !warned && (!bare || Body>.1f))
             {
                 warned=true;
-                // Whoever has just heard it at the door knows.
+                bool hot=Felt>Outfits.Of(game.Outfit).High;
                 if(!game.Forewarned) game.CrewNotice(bare ? hot?"You are getting too hot without a suit":"You are getting cold without a suit" :
                     (hot?"The heat":"The cold")+" is more than the suit can take. "+(!game.Outside && !yard ? "Shut the ship" : hot?"Find shade or go inside":"Find shelter or go inside"));
             }
-            if(failing || Body<=.55f || Warmth>0!=hot) return;
-            failing=true;
-            game.CrewNotice(hot?"Heat stroke is close. Get out of the heat":"You are freezing. Get inside");
+            if(Body>=1) game.Faint(Hot?"The heat was too much.":"The cold was too much.");
+        }
+
+        internal float Step(Outfit outfit,float felt,float dt)
+        {
+            float beyond=Outfits.Beyond(outfit,felt), push;
+            bool bare=outfit==Outfit.None;
+            Strain=bare ? 0 : Work(outfit,felt);
+            push=bare ? Mathf.Abs(beyond)/Endurance : Mathf.Max(0,Strain-Limit)*Rate;
+            if(push>0) Warmth=Mathf.Clamp(Warmth+Mathf.Sign(beyond)*push*dt,-1,1);
+            else Warmth=Mathf.MoveTowards(Warmth,0,dt*Relief*(1-Strain/Limit));
+            if(push<=0 && Body<=.02f) warned=false;
+            return push;
         }
 
         // Weak, but well enough to stay awake.

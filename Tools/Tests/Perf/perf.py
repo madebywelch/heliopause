@@ -142,8 +142,7 @@ def record(app, out, ship, legs):
     # A failed route can still write a partial collection in Finish.
     os.environ["HELIOPAUSE_SHIP"] = ship
     os.environ["HELIOPAUSE_PERF_LEGS"] = legs
-    # With both vehicles on four worlds, Sounder reaches its first crash
-    # just before the ordinary 25-minute limit. Leave room for all three.
+    # Leave room for both vehicles on four worlds and all three crashes.
     play(app, out, patience=1800, timeout=2100)
     state = out / "Pipelines.graphicsstate"
     log = (out / "player.log").read_text(errors="replace")
@@ -288,7 +287,7 @@ def survey(app, out, source):
     # The starter's first minute is a list of its own and the seed of the whole
     # one, which the longer routes with their own machinery add to.
     start, state = first(app, out / "Swift")
-    for ship in ("Kestrel", "Sounder", "Dray", "Turnstone"):
+    for ship in ("Kestrel", "Dray", "Turnstone"):
         os.environ["HELIOPAUSE_PERF_STATES"] = str(state)
         state = record(app, out / ship, ship, "cabin,foot,dig,climb,survey,crash")
     renew(state, source / PIPELINES)

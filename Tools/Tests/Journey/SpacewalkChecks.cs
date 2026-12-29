@@ -72,25 +72,25 @@ namespace Heliopause
             game.Local.Exit();
             Set(game,"InOrbit",true);
             Set(game,"Path",new Orbit(.4,.2,0));
-            Require(game.Path.OrbitSafe && game.SpacePrompt(ShipAir.Room.Cabin).Contains("air"),"a stable orbit offers the hatch and says what happens to the air");
+            Require(game.Path.OrbitSafe && game.SpacePrompt(game.Hull.Air.Entry).Contains("air"),"a stable orbit offers the hatch and says what happens to the air");
             // He stopped a warp half way between two worlds, and the hatch told him to reach an orbit first.
             var nowhere=new Orbit(.4,.2,0);
             nowhere.Thrust(new Vector3(0,14000,0));
             Set(game,"Path",nowhere);
-            Require(!game.Path.OrbitSafe && !game.Path.IsBound && game.SpacePrompt(ShipAir.Room.Cabin).StartsWith("E   Open the hatch"),"on a path that never comes back the hatch opens as well");
+            Require(!game.Path.OrbitSafe && !game.Path.IsBound && game.SpacePrompt(game.Hull.Air.Entry).StartsWith("E   Open the hatch"),"on a path that never comes back the hatch opens as well");
             foreach(float speed in new[]{300f,3000,30000})
             {
                 var falling=new Orbit(.4,.2,0);
                 falling.Thrust(new Vector3(0,-speed,0));
                 Set(game,"Path",falling);
                 bool close=game.UntilAir<1.5f*Expedition.Fetched;
-                Require(!(game.UntilAir<=0) && close==game.SpacePrompt(ShipAir.Room.Cabin).Contains("wind"),$"falling at {speed:F0} m/s the air is {game.UntilAir:F0} s away and the hatch opens, {(close?"with":"without")} a warning");
+                Require(!(game.UntilAir<=0) && close==game.SpacePrompt(game.Hull.Air.Entry).Contains("wind"),$"falling at {speed:F0} m/s the air is {game.UntilAir:F0} s away and the hatch opens, {(close?"with":"without")} a warning");
             }
             Set(game,"Path",new Orbit(.4,.2,0));
             CheckDrift(new Orbit(.4,0,0));
 
             // The hatch, by its own rules: valve, steps, then the door.
-            Put(game,new Vector3(1.4f,.05f,-4.1f));
+            Put(game,AtHatch-game.Hull.Side.Out*.65f);
             game.OpenToSpace();
             Require(game.Venting && !game.HatchRequested,"the first press lets the air out before the hatch moves");
             Field(game,"open",true);
@@ -100,31 +100,31 @@ namespace Heliopause
             typeof(Expedition).GetMethod("MoveHatch",Hidden).Invoke(game,null);
             walk.Tick(Tick);
             Require(walk.State==Phase.Aboard,"no line in the middle of the cabin");
-            Put(game,new Vector3(2.3f,.05f,-4.1f));
+            Put(game,AtHatch+game.Hull.Side.Out*.6f);
             walk.Tick(Tick);
             Require(walk.State==Phase.Clipped && walk.Holds(Rail.Hatch) && !game.Outside && game.HatchBlocked,
                 "the line is on its rail before the first step outside, and the hatch cannot shut on it");
-            Around(game,Rail.Hatch,Vector3.right,new Vector3(4.9f,.05f,-4.1f));
+            Around(game,Rail.Hatch,game.Hull.Side.Out,game.Hull.Side.Sill+game.Hull.Side.Out*.4f);
 
             if(game.CargoRamp!=null)
             {
                 walk.Release();
                 game.CargoRamp.Pose(1,0);
-                Put(game,new Vector3(0,.05f,-16.8f));
+                Put(game,game.Hull.Aft.Sill+Vector3.forward*.8f);
                 Set(game,"RampRequested",true);
                 walk.Tick(Tick);
                 Require(walk.Holds(Rail.Stern) && !game.RampBlocked,"the stern has its own rail, and whoever stands inside may still shut it");
-                Put(game,new Vector3(0,.05f,-19));
+                Put(game,game.Hull.Aft.Sill+Vector3.back*1.4f);
                 walk.Tick(Tick);
                 Require(walk.Holds(Rail.Stern) && game.Outside && game.RampBlocked,"it stays open for whoever is out on the ramp");
-                Around(game,Rail.Stern,Vector3.back,new Vector3(0,.05f,-24));
+                Around(game,Rail.Stern,Vector3.back,game.CargoRamp.Tip);
                 CheckSternAir(game);
                 CheckRush(game);
             }
             CheckComfort(game);
 
             // Drives and time are safe the moment anyone is over the sill.
-            Put(game,new Vector3(3.6f,.05f,-4.1f));
+            Put(game,game.Hull.Side.Sill);
             typeof(Expedition).GetProperty("EngineOn").SetValue(game,true);
             foreach(var name in new[]{"Cruising","Holding","Leveling"}) Set(game,name,true);
             Set(game,"Warp",30);
@@ -137,16 +137,16 @@ namespace Heliopause
 
             // Low air brings a pilot home without a key, also from the steps.
             walk.Release();
-            Put(game,new Vector3(4.6f,.05f,-4.1f));
+            Put(game,game.Hull.Side.Sill+game.Hull.Side.Out*.15f);
             walk.Tick(Tick);
-            walk.Begin(new Vector3(2,.3f,.4f));
+            walk.Begin(game.Hull.Side.Out*2+new Vector3(0,.3f,.4f));
             for(int i=0;i<60*12;i++) walk.Tick(Tick);
             double full=game.SuitSeconds;
             Field(game,"suitSeconds",80d);
             float clock=0;
             while(walk.Floating && clock<60) { walk.Steer(Vector3.zero); walk.Tick(Tick); clock+=Tick; }
             Require(!walk.Floating && !game.Outside && clock<30,$"with 80 s of air the reel has them on the deck in {clock:F0} s by itself");
-            foreach(var tread in new[]{new Vector3(6.05f,-1.40f,-4.1f),new Vector3(4.6f,-.45f,-4.1f),new Vector3(2.5f,.05f,-4.1f)})
+            foreach(var tread in new[]{game.Hull.Side.Sill+Vector3.down*1.4f,game.Hull.Side.Sill+Vector3.down*.5f,AtHatch+game.Hull.Side.Out*.7f})
             {
                 walk.Release();
                 Field(game,"suitSeconds",full);
@@ -173,9 +173,9 @@ namespace Heliopause
             Field(game,"open",true);
             Field(game,"slide",1f);
             Unfold(game,1);
-            Put(game,new Vector3(4.6f,.05f,-4.1f));
+            Put(game,game.Hull.Side.Sill+game.Hull.Side.Out*.15f);
             walk.Tick(Tick);
-            walk.Begin(Vector3.right*2);
+            walk.Begin(game.Hull.Side.Out*2);
             for(int i=0;i<120;i++) walk.Tick(Tick);
             Set(game,"InOrbit",false);
             walk.Tick(Tick);
@@ -200,7 +200,7 @@ namespace Heliopause
             Field(game,"open",true);
             Field(game,"slide",1f);
             Unfold(game,1);
-            Put(game,new Vector3(4.9f,.05f,-4.1f));
+            Put(game,game.Hull.Side.Sill+game.Hull.Side.Out*.4f);
             walk.Tick(Tick);
             walk.Begin(Vector3.zero);
             var at=typeof(Spacewalk).GetField("at",Hidden);
@@ -280,7 +280,7 @@ namespace Heliopause
             Field(game,"slide",0f);
             typeof(Expedition).GetMethod("MoveHatch",Hidden).Invoke(game,null);
             game.Atmosphere.Reset((float)ShipAir.Standard,100);
-            Put(game,new Vector3(1.4f,.05f,-4.1f));
+            Put(game,AtHatch-game.Hull.Side.Out*.65f);
             game.RefreshAir();
             Field(game,"suitSeconds",Expedition.LeastAir+1d);
             Require(game.OpenToSpace() && game.Venting,"enough suit air to start letting the cabin air out");
@@ -307,8 +307,8 @@ namespace Heliopause
             typeof(Expedition).GetMethod("EnsureVehicles",Hidden).Invoke(game,null);
             var root=game.Trike.Root;
             var (parked,heading)=(root.position,root.rotation);
-            root.SetPositionAndRotation(new Vector3(0,root.position.y,-19.6f),Quaternion.Euler(0,180,0));
-            Put(game,new Vector3(1.45f,.05f,-19.6f));
+            root.SetPositionAndRotation(new Vector3(0,root.position.y,-10.6f),Quaternion.Euler(0,180,0));
+            Put(game,new Vector3(1.45f,.05f,-10.6f));
             walk.Tick(Tick);
             Require(walk.Holds(Rail.Stern) && game.Outside,"on the line beside a trike on the ramp");
             game.eyes.transform.rotation=Quaternion.LookRotation(root.position+Vector3.up*.55f-game.eyes.transform.position);
@@ -349,7 +349,7 @@ namespace Heliopause
                 walk.Release();
                 Field(game,"open",false);
                 Set(game,"RampRequested",true);
-                Put(game,new Vector3(0,.05f,-20));
+                Put(game,new Vector3(0,.05f,-11));
                 walk.Tick(Tick);
                 if(adrift) walk.Begin(new Vector3(.4f,.3f,-2.5f));
                 for(int i=0;i<60*10 && adrift;i++) walk.Tick(Tick);
@@ -376,7 +376,7 @@ namespace Heliopause
                 Set(game,"RampRequested",false);
                 ramp.Pose(0,0);
                 game.Atmosphere.Reset((float)ShipAir.Standard,100);
-                Put(game,new Vector3(1.05f,.05f,-16.65f));
+                Put(game,new Vector3(1.05f,.05f,-7.65f));
                 game.Feet.Reset();
                 Require(game.ToggleCargoRamp() && game.Venting && !game.RampRequested,"the stern lets its air out first");
                 if(hurry) game.ToggleCargoRamp();
@@ -417,7 +417,7 @@ namespace Heliopause
                 Field(game,"open",true);
                 Field(game,"slide",1f);
                 Unfold(game,1);
-                Put(game,new Vector3(4.9f,.05f,-4.1f));
+                Put(game,game.Hull.Side.Sill+game.Hull.Side.Out*.4f);
                 Field(game,"yaw",0f);
                 Field(game,"pitch",0f);
                 walk.Tick(Tick);
@@ -460,7 +460,7 @@ namespace Heliopause
             // Fast at the open door without a hand on the line.
             Out(new Vector3(2.5f,.2f,0));
             for(int i=0;i<150;i++) walk.Tick(Tick);
-            walk.Shove((new Vector3(4.05f,1.08f,-4.1f)-walk.Position).normalized*5);
+            walk.Shove((game.Hull.Side.Doorway-walk.Position).normalized*5);
             for(int i=0;i<300 && walk.State==Phase.Adrift;i++) walk.Tick(Tick);
             knock=0;
             float came=walk.Velocity.magnitude;
@@ -498,7 +498,7 @@ namespace Heliopause
                 // Spread evenly round the hull and drop the ones inside it.
                 double z=2*random.NextDouble()-1,turn=2*Math.PI*random.NextDouble(),ring=Math.Sqrt(1-z*z);
                 var way=new Vector3((float)(ring*Math.Cos(turn)),(float)z,(float)(ring*Math.Sin(turn)));
-                var place=(rail==Rail.Stern?new Vector3(0,.8f,-14):new Vector3(0,.8f,-2))+
+                var place=(rail==Rail.Stern?new Vector3(0,.8f,-5):new Vector3(0,.8f,6.5f))+
                     Vector3.Scale(way,new Vector3(9,7,13))*(.55f+.6f*(float)random.NextDouble());
                 if(walk.Clearance(place)<.7f || Vector3.Distance(place,game.Hull.Way(rail).Hook)>27) continue;
                 tried++;
@@ -509,7 +509,7 @@ namespace Heliopause
                 walk.Tick(Tick);
                 walk.Begin(Vector3.zero);
                 // Round the outside, not back past the open door, which would take them in.
-                var centre=new Vector3(0,.8f,rail==Rail.Stern?-14:-2);
+                var centre=new Vector3(0,.8f,rail==Rail.Stern?-5:6.5f);
                 var first=(step+Vector3.up+outward*4-centre).normalized;
                 var last=(place-centre).normalized;
                 for(int leg=0;leg<=8;leg++)
@@ -576,9 +576,9 @@ namespace Heliopause
             Field(game,"open",true);
             Field(game,"slide",1f);
             Unfold(game,1);
-            Put(game,new Vector3(4.6f,.05f,-4.1f));
+            Put(game,game.Hull.Side.Sill+game.Hull.Side.Out*.15f);
             game.Walk.Tick(Tick);
-            game.Walk.Begin(Vector3.right*2);
+            game.Walk.Begin(game.Hull.Side.Out*2);
             for(int i=0;i<300;i++) game.Walk.Tick(Tick);
             double full=game.SuitSeconds;
             game.Atmosphere.Reset(0,0);

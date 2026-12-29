@@ -775,11 +775,11 @@ namespace Heliopause
 
         static IEnumerator Button()
         {
-            Stand(new Vector3(1.05f,.05f,-16.65f),90,0);
+            Stand(new Vector3(1.05f,.05f,-7.65f),90,0);
             for(int i=0;i<8;i++)
             {
                 yield return Frames(4);
-                var to=CargoRamp.InsideButton-game.eyes.transform.position;
+                var to=game.Model.Rig.Plan.Door("Ramp").panels[0].position-game.eyes.transform.position;
                 Face(Mathf.Atan2(to.x,to.z)*Mathf.Rad2Deg,-Mathf.Asin(to.normalized.y)*Mathf.Rad2Deg);
             }
         }
@@ -799,9 +799,9 @@ namespace Heliopause
             Note("thrown");
             Expect(Phase=="Adrift" && Pace.magnitude>2,"a full hold throws an unbraced pilot out");
             yield return Frames(20);
-            yield return Turn(()=>new Vector3(0,.5f,-16),40);
+            yield return Turn(()=>new Vector3(0,.5f,-7),40);
             yield return Still("blown-2-looking-back");
-            yield return Beside("blown-3-outside",new Vector3(9,3.5f,-30),Vector3.Lerp(Suit,new Vector3(0,0,-18),.5f),56);
+            yield return Beside("blown-3-outside",new Vector3(9,3.5f,-21),Vector3.Lerp(Suit,new Vector3(0,0,-9),.5f),56);
             for(int i=0;i<240;i++) yield return Frames(1);
             Set(game,"suitSeconds",121d);
             yield return Until("the reel",()=>(bool)Get(Walk,"Returning"),90);
@@ -843,18 +843,18 @@ namespace Heliopause
             for(int i=0;i<40;i++) { Press(Key.W); yield return Frames(1); }
             Note("ramp");
             yield return Still("stern-04-on-the-ramp");
-            yield return Beside("stern-05-outside-on-the-ramp",new Vector3(7.5f,2.6f,-26),new Vector3(.4f,.7f,-18.5f),50);
-            yield return Beside("stern-05-hook",new Vector3(.9f,1.6f,-18.2f),new Vector3(1.8f,1.15f,-17.4f),40);
+            yield return Beside("stern-05-outside-on-the-ramp",new Vector3(7.5f,2.6f,-17),new Vector3(.4f,.7f,-9.5f),50);
+            yield return Beside("stern-05-hook",new Vector3(.9f,1.6f,-9.2f),new Vector3(1.8f,1.15f,-8.4f),40);
             yield return Until("the end of the ramp",()=>Phase=="Adrift",400,Key.W);
             Note("off the end");
             for(int i=0;i<60;i++) { Press(Key.W); yield return Frames(1); }
-            yield return Turn(()=>new Vector3(0,1,-17),70);
+            yield return Turn(()=>new Vector3(0,1,-8),70);
             yield return Still("stern-06-looking-back");
             for(int i=0;i<900 && !(Way>25 && Pace.magnitude<.15f);i++) { if(i%90==0) Note("drift"); Press(); yield return Frames(1); }
             Note("end of line");
             yield return Still("stern-07-end-of-the-line");
-            yield return Beside("stern-08-outside",Suit+new Vector3(3.5f,2,-4.5f),Vector3.Lerp(Suit,new Vector3(0,0,-14),.25f),56);
-            yield return Reel("stern-09",()=>new Vector3(0,1.3f,-16.5f));
+            yield return Beside("stern-08-outside",Suit+new Vector3(3.5f,2,-4.5f),Vector3.Lerp(Suit,new Vector3(0,0,-5),.25f),56);
+            yield return Reel("stern-09",()=>new Vector3(0,1.3f,-7.5f));
         }
 
         static IEnumerator Tethered()

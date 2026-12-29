@@ -75,7 +75,7 @@ namespace Heliopause
             return read.GetData<Color>().ToArray();
         }
 
-        static void Enclose(KestrelModel model,SternGate gate)
+        static void Enclose(KestrelModel model)
         {
             walls.Clear();
             yard=new GameObject("Walls");
@@ -88,8 +88,6 @@ namespace Heliopause
             if(model)
             {
                 foreach(var part in model.Parts) parts.Add((part.Mesh,Matrix4x4.identity));
-                // The leaves of a hull with a plan are parts of its model.
-                if(gate is CargoRamp) Take(gate.Root);
             }
             else { Take(game.damage.skin.transform); Take(game.avionics.transform); }
             foreach(var (mesh,pose) in parts)
@@ -486,7 +484,7 @@ namespace Heliopause
             float bow=game.weather.sea ? BowAt() : 13;
             yield return Judge(label+"-helm",new(-.56f,1.66f,bow-4.8f),new(0,.6f,bow),64);
             yield return Judge(label+"-bow",new(2.2f,3.4f,bow+3),new(0,.2f,bow-2.5f),60);
-            if(game.Model && game.Model.Type.Stern) yield return Judge(label+"-hold",new(.6f,1.7f,-10.2f),new(0,.9f,-17),70);
+            if(game.Model && game.Model.Type==ShipType.Dray) yield return Judge(label+"-hold",new(.6f,1.7f,-1.2f),new(0,.9f,-8),70);
             yield return Judge(label+"-port",new(-15,4,6),new(0,.4f,0),60);
             yield return Judge(label+"-stern",new(6,5,-24),new(0,.6f,-9),58);
             yield return Judge(label+"-above",new(.5f,17,1),new(0,0,0),70);
@@ -513,7 +511,7 @@ namespace Heliopause
             RenderPipelineManager.beginCameraRendering+=Enqueue;
             bool backfaces=Physics.queriesHitBackfaces;
             Physics.queriesHitBackfaces=true;
-            Enclose(game.Model,game.CargoRamp);
+            Enclose(game.Model);
             SurveyDecks();
             if(!Within(new Vector3(0,1.4f,3))) Fault("the cabin of the reference survey is open");
             yard.SetActive(false);
@@ -533,7 +531,7 @@ namespace Heliopause
                 yard.SetActive(false);
                 if(room && depth>-.1f) Fault($"the room at {p:F1} is open to the sea, {depth:F2} m from the hull");
             }
-            if(game.Model && game.Model.Type.Stern) yield return Owned();
+            if(game.Model && game.Model.Type==ShipType.Dray) yield return Owned();
             yield return Dams();
             yield return Waves();
             yield return Poses();
@@ -691,12 +689,12 @@ namespace Heliopause
         static IEnumerator Neighbour()
         {
             var berth=new GameObject("Other ship").transform;
-            var model=KestrelModel.Load(berth,game.Model.Type==ShipType.Sounder ? ShipType.Kestrel : ShipType.Sounder);
+            var model=KestrelModel.Load(berth,game.Model.Type==ShipType.Dray ? ShipType.Kestrel : ShipType.Dray);
             berth.gameObject.SetActive(false);
             var ports=KestrelDrives.BuildPorts(model,model.transform);
             var ship=new CrewShip(game,model);
             Object.Destroy(yard);
-            Enclose(model,ship.Stern);
+            Enclose(model);
             yard.SetActive(false);
             float longest=0;
             var offset=new Vector3(19,.2f,7);

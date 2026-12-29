@@ -2,7 +2,7 @@
 
 [Development](development.md) · [Flying and hauling](flight-guide.md)
 
-Start with a job the pilot can finish. Kestrel carries one case beside its side hatch. On Sounder the pilot walks through engineering, enters the hold, seals the cargo bulkhead and lowers the stern ramp to load three pallet stations. That route determines where the reactor, doors and controls fit.
+Start with a job the pilot can finish. On Kestrel, carry a case through the side hatch. On Dray, walk from the lock into the hold, seal the bulkhead and lower the ramp to drive a loaded vehicle onto the ground. Trace the route before placing controls.
 
 ## Inspect the current ships
 
@@ -13,7 +13,7 @@ python3 Tools/Blender/shipyard.py list
 python3 Tools/Blender/shipyard.py verify
 ```
 
-The [Unity check](../Tools/Tests/Shipyard/verify.py) loads the registered ships in a muted, isolated editor. Compare matching views in `Logs/Shipyard/unity/`. Use `pressure` and `open` for the side hatch. For Sounder, compare `cargo-forward` with `cargo-passage` from engineering, then check `cargo-seal` from the hold.
+The [Unity check](../Tools/Tests/Shipyard/verify.py) loads Kestrel in a muted, isolated editor and checks the fleet registry. Compare matching views in `Logs/Shipyard/unity/`. Use `pressure` and `open` for the side hatch, `ramp` and `shutter` for the ladder.
 
 Use `verify --out Logs/Shipyard/before` to save a baseline. Check `report.json` in the output folder. A failed run can leave earlier images in place.
 
@@ -21,10 +21,10 @@ Use `verify --out Logs/Shipyard/before` to save a baseline. Check `report.json` 
 
 Sketch a side view, deck plan and pilot's view. Mark the cargo route, sightlines, hinge axes, landing pads and exhaust paths. Check clearance throughout door and gear travel.
 
-- **Derivative.** Reuse a compatible deck, helm and boarding rig. [Sounder](../Tools/Blender/Sounder/export.py) preserves Kestrel's outboard drive mounts while [cutting away the stern](../Tools/Blender/Sounder/shipcut.py) aft of Z = −9.30 m. Its `SND1` header lists removed parts by collection path, part name and material name. [Unity](../Assets/Heliopause/Runtime/KestrelModel.cs) matches all three before loading replacements.
+- **Derivative.** Reuse a compatible deck, helm and boarding rig.
 - **New hull.** If the route or propulsion layout demands a different structure, export a complete `KST1` model like [Kestrel](../Tools/Blender/Kestrel/Game/export.py).
 
-Each ship has one entry in [ShipType.cs](../Assets/Heliopause/Runtime/ShipType.cs) with its number, name, model, size, dry weight, drag, seats, rooms and doors, walls, contact sections, jet ports, legs, cargo places, the outline of its landing shoes and the weight of its stern ramp. The marks on the ground follow from the last two and the dry weight. Ask that entry for what you need to know. Never ask which ship it is, because the next hull gives the wrong answer. `Hull` is the pilot's own ship and `ObservedHull` the one they stand in. The menu, saves and LAN messages use the number. Never change or reuse one. Saves of a ship numbered above Sounder carry a version that older builds refuse, so they cannot open it as a Kestrel. The title shows any number of ships. Add the new one to `ShipType.Offered` and run `Tools/Title/bake.sh` to make its picture for the menu. Run it again after a change of her shape, paint or lamps. One other class at a time shapes the plants around it.
+Each ship has one entry in [ShipType.cs](../Assets/Heliopause/Runtime/ShipType.cs) with its number, name, model, size, dry weight, drag, seats, rooms and doors, walls, contact sections, jet ports, legs, cargo places and the outline of its landing shoes. Shoe shape and load determine the marks on the ground. Ask that entry for what you need to know. Never ask which ship it is, because the next hull gives the wrong answer. `Hull` is the pilot's own ship and `ObservedHull` the one they stand in. The menu, saves and LAN messages use the number. Never change or reuse one. Number 2 is reserved. Old saves using it reopen in Dray. The title shows any number of ships. Update `WeatherDebug.Choice` and the title bake list and run `Tools/Title/bake.sh` to make its picture for the menu. Run it again after a change of her shape, paint or lamps. One other class at a time shapes the plants around it.
 
 [Dray](../Tools/Blender/dray/README.md) shares no parts with Kestrel. Its exporter writes a table beside the model, and the entry names it as `Plan`. [ShipPlan](../Assets/Heliopause/Runtime/ShipPlan.cs) reads bodies, colliders, contact boxes, legs, outlets, doors and lamps from it, and [ShipRig](../Assets/Heliopause/Runtime/ShipRig.cs) hangs every part on the body that moves it. A hull of that kind brings these pieces of its own:
 
@@ -34,7 +34,7 @@ Each ship has one entry in [ShipType.cs](../Assets/Heliopause/Runtime/ShipType.c
 
 A few numbers stand in code as well, because the game needs them before Unity reads files. The [Dray checks](../Tools/Tests/Dray/DrayChecks.cs) compare both. Run them with `HELIOPAUSE_SHIP=Dray bash Tools/Tests/flight-tests.sh`. [HullLevels](../Assets/Heliopause/Runtime/HullLevels.cs) picks its level of detail and the rooms that are drawn. Only another Dray can board it.
 
-The Unity check also writes down what the game believes about each ship and compares it with the [stored records](../Tools/Tests/Sounder). It names the first line that differs. After an intended change, copy the new records over the stored ones.
+The Unity check compares Kestrel’s geometry and flight data with the [stored record](../Tools/Tests/Shipyard/Kestrel.txt). It names the first line that differs. Review the diff before replacing the record.
 
 A bay in the belly becomes a place for freight when the plan has `slings`: the box of the bay (`tray`) and its `eyes`, a pair for each sling across from aft to fore and two pairs at the ends, starboard first. [LoadSlings](../Assets/Heliopause/Runtime/LoadSlings.cs) draws the frames, lines and straps, takes four cases into each sling on the side without the door, and weighs them where they hang. The model shows only the empty bay and the eyes. Keep that side free up to a metre over the ground. The words `slings in` and `slings out` make the touch plate.
 
@@ -47,7 +47,7 @@ Every door between occupied spaces separates two pressure compartments. This app
 3. Match the plan in [ShipAir](../Assets/Heliopause/Runtime/ShipAir.cs). Give the ship its own `Air` in ShipType with a `Room` and a positive free volume for every independent space, and use the closed leaf positions for the zones of its plan. Add one `Door` per opening with its own `Control`. Feed actual aperture into `Step` throughout travel. Reuse a layout only when its rooms, volumes and door positions still match.
 4. Carry each room's pressure and breathable air through saves, boarding and multiplayer. Use the same boundary for suit supply, leaks, sound and the habitat display. Keep moving door poses and obstruction checks synchronized between the captain and visitors.
 
-On Sounder the side hatch opens into the cabin. Separate doors lead from the cabin to the utility room and engineering. Engineering has a second door into the hold. Opening the stern ramp with that door closed must leave engineering, the cabin and the utility room pressurized.
+On Dray the side hatch opens into the airlock. Separate doors lead to the crew cabin and the hold. Lowering the stern ramp with the hold door closed must leave the lock and cabin pressurized.
 
 ## Check hull seams
 
@@ -58,7 +58,7 @@ blender -b -noaudio --factory-startup --python-exit-code 1 -P Tools/Blender/part
 blender -b -noaudio --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.py -- Swift
 ```
 
-The fleet check covers Dray, Kestrel, Swift, Turnstone and every additional ship with a `*Plan.json` in Resources. Sounder is an overlay on Kestrel and Surveyor is procedural. Neither has an independent closed model to inspect. Use `--res DIR` to check another set of packed models.
+The fleet check covers Dray, Kestrel, Swift, Turnstone and every additional ship with a `*Plan.json` in Resources. Surveyor is procedural and has an independent closed model to inspect. Use `--res DIR` to check another set of packed models.
 
 A failed check exits nonzero. Read the first failing category and inspect the named parts at the reported point. Coordinates are metres across, forward and up from the deck. Use `--look cabin:x,y,z` with Unity coordinates to list visible seams from a particular eye. Repair the drawing and rerun the check. Each intentional opening in [openings.json](../Tools/Blender/parts/openings.json) has a location and a reason.
 
@@ -73,11 +73,11 @@ Work in metres. Blender `(x, y, z)` maps to ship `(-y, z - 2.25, -x)`. In Unity,
 Add a `Hull` to `SHIPS` in [shipyard.py](../Tools/Blender/shipyard.py). Use repository-relative paths for the scene, exporter and optional test. Include imported helpers in `inputs`. Set `donor="Kestrel"` when reading Kestrel's export. Resolve [Resources](../Assets/Heliopause/Models/Resources/) from the exporter's `__file__` to keep `<Ship>.bytes` in the temporary project.
 
 ```sh
-python3 Tools/Blender/shipyard.py build sounder --unity
+python3 Tools/Blender/shipyard.py build kestrel --unity
 python3 Tools/Blender/shipyard.py check
 ```
 
-`build sounder --unity` processes Kestrel first and tests both ships before replacing changed `.bytes` files. An open editor can import those changes. Builds reuse verified exports until inputs change or you pass `--fresh`.
+`build kestrel --unity` tests Kestrel before replacing changed `.bytes` files. An open editor can import those changes. Builds reuse verified exports until inputs change or you pass `--fresh`.
 
 `check` always rebuilds, compares bytes and leaves packaged assets untouched. If identical inputs produce different exports, try explicit triangles in `Mesh.from_pydata` to stabilize face order.
 
@@ -93,5 +93,5 @@ Run the [flight checks](development.md#freight-and-solo-progress) at a repeatabl
 
 Record the failing pose or seed, expected result and test command in the ship's README. Two regression tests from build 0016 show where to capture the lesson.
 
-- A triangle can span a cargo opening even when all three corners lie outside it. [The crop test](../Tools/Tests/Sounder/check_crop.py) verifies the remaining area and face orientation.
+- Check for triangles spanning an opening even when all three corners lie outside it.
 - Choosing a ship on the title must not touch the rig that stands ready behind it. [The title test](../Tools/Tests/Title/TitleChecks.cs) checks both directions and verifies that no second hull or collider appears.

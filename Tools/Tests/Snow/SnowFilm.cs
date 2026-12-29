@@ -143,7 +143,7 @@ namespace Heliopause
                     Press();
                 }
 
-            if(Wanted("snow-live-trike") && Fleet.Active.Stern)
+            if(Wanted("snow-live-trike") && Fleet.Active==ShipType.Dray)
                 foreach(var (name,kind) in new[]{("snow",WeatherPreset.Rain),("blizzard",WeatherPreset.Squall)})
                 {
                     Front(kind,14);
@@ -205,7 +205,7 @@ namespace Heliopause
                     }
             }
 
-            if(Wanted("snow-live-ramp") && Fleet.Active.Stern)
+            if(Wanted("snow-live-ramp") && Fleet.Active==ShipType.Dray)
             {
                 game.CargoRamp.Pose(1,game.CargoRamp.SlopeDegrees);
                 game.ToggleCargoRamp();
@@ -215,11 +215,11 @@ namespace Heliopause
                     yield return frames(60);
                     var wind=Level*game.weather.Airflow.SurfaceWind;
                     Log($"wind in the ship {wind:F1}");
-                    Stand(new Vector3(0,.05f,-11.4f),180,2);
+                    Stand(new Vector3(0,.05f,-2.4f),180,2);
                     yield return Reel($"ramp-{name}-hold",3);
-                    Stand(new Vector3(0,.05f,-13.4f),180,-6);
+                    Stand(new Vector3(0,.05f,-4.4f),180,-6);
                     yield return Reel($"ramp-{name}-mouth",1.5f);
-                    Stand(On(4.5f,-31,.05f),-9,0);
+                    Stand(On(4.5f,-22,.05f),-9,0);
                     yield return Reel($"ramp-{name}-outside",1.5f,1);
                 }
             }

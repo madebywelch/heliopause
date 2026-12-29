@@ -95,8 +95,6 @@ namespace Heliopause
                 ("ship",0,ShipSlot,0,0,default),
                 ("entry",0,ShipSlot,0,0,default),
                 ("closed",0,ShipSlot,0,0,default),
-                ("sounder",0,ShipSlot,0,0,default),
-                ("hold",0,ShipSlot,0,0,default),
                 ("young",0,FaunaSlot,0,0,FaunaPose.Walk),
                 ("elder",0,FaunaSlot,0,0,FaunaPose.Watch),
                 ("riftstalker",0,FaunaSlot,0,0,FaunaPose.Walk),
@@ -129,9 +127,7 @@ namespace Heliopause
                 if (!hidden)
                 {
                     paused=false;
-                    sounder=name is "sounder" or "hold";
-                    stairs=name is "closed" or "sounder"?0:1;
-                    ramp=name=="hold"?1:0;
+                    stairs=name=="closed"?0:1;
                     hunter=name=="riftstalker";
                     age=name switch { "sprout" or "young" or "backsilver-young" or "hollowheath-young"=>0, "elder" or "backsilver-old" or "hollowheath-old"=>3, _=>2 };
                     mutation=name switch {
@@ -141,8 +137,7 @@ namespace Heliopause
                     // Capture the rise on the same animal just seen resting.
                     if(pose!=FaunaPose.Rise) Select(w,s,v,p);
                     if(name is "entry" or "closed") EntryView();
-                    if(name=="hold") VesselView(126,10,0,1.38f);
-                    if(name is "sounder" or "sprout" or "young" or "riftstalker" or "reedhart") ResetView();
+                    if(name is "sprout" or "young" or "riftstalker" or "reedhart") ResetView();
                     if (Animal)
                     {
                         SetMotion((int)pose);

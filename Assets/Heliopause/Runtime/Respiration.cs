@@ -10,7 +10,7 @@ namespace Heliopause
         const float Inhale=.4f;
         // The fan keeps up with any work lighter than this.
         internal const float Easy=.4f;
-        float phase, body, held;
+        float phase, body, held, exertion;
         bool felt, suited;
         // Exertion from 0 at rest to 1 at a full sprint, lagging the legs.
         internal float Effort { get; private set; }
@@ -30,12 +30,21 @@ namespace Heliopause
 
         // Work is relative to a full sprint. Chill is how readily breath
         // condenses, and draught is the relative strength of the visor fan.
-        internal void Step(float dt,float work,float chill,float draught=1)
+        internal void Step(float dt,float work,float chill,float draught=1) =>
+            StepBody(dt,work,chill,draught,0,false);
+
+        internal void StepBody(float dt,float work,float chill,float draught,float pant,bool heldBreath)
         {
             if(!(dt>0)) return;
             dt=Min(dt,.25f);
             work=Clamp01(work);
-            Effort=Lerp(Effort,work,1-Exp(-dt/(work>Effort?12:35)));
+            exertion=Lerp(exertion,work,1-Exp(-dt/(work>exertion?12:35)));
+            Effort=Max(exertion,pant);
+            if(heldBreath)
+            {
+                phase=Flow=Volume=0;
+                return;
+            }
             phase=Repeat(phase+dt*Lerp(13,38,Effort)/60,1);
             // Hard breathing leaves no pause before the next inhalation.
             float exhale=Lerp(.5f,.6f,Effort);

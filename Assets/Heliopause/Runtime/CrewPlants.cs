@@ -323,7 +323,7 @@ namespace Heliopause
                 if(change.seed!=Seed(change.planet)) continue;
                 if(change.kind==Change.Sedge)
                 {
-                    if(!crew.IsHost) field.PutSedge(change);
+                    if(!crew.IsHost) field.PutSedge(change,live:true);
                     else if(change.time<=now+3 && change.time>=now-15 && change.WithinReach(vessel.Frame,pilot.Frame) &&
                         field.AcceptSedge(ref change,source)) outgoing.Add(change);
                     continue;

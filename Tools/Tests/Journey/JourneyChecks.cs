@@ -34,7 +34,7 @@ namespace Heliopause
             job.DropNorth=-407500;
             var data=new JourneyRecord
             {
-                Version=JourneyRecord.Schema, Seed=uint.MaxValue, Ship=ShipType.Sounder.Id, Sounder=true,
+                Version=JourneyRecord.Schema, Seed=uint.MaxValue, Ship=ShipType.Dray.Id,
                 Port=new Mooring { World=1, East=18.67891234, North=-406712.120145,
                     Deck=6.272f, Pose=Quaternion.Euler(0,73,0) },
                 Credits=1200, Focus=2, Charge=2027.004113, Heat=.67f, Cooling=true,
@@ -113,7 +113,12 @@ namespace Heliopause
         {
             string file=Path.Combine(root,"Journey.sav");
             var input=Sample();
-            input.Trike=new TrikeRecord { Present=true, Fuel=2 };
+            input.Ship=JourneyRecord.SounderId;
+            input.Sounder=true;
+            var trike=VehicleHold.Freighter.Start(VehicleSpec.Trike);
+            var drover=VehicleHold.Freighter.Start(VehicleSpec.Drover);
+            input.Trike=new TrikeRecord { Present=true, Fuel=2, Parked=true, Position=trike.position, Rotation=trike.rotation };
+            input.Drover=new TrikeRecord { Present=true, Parked=true, Position=drover.position, Rotation=drover.rotation };
             input.Now=new FlightRecord
             {
                 Present=true, Hatch=true, Slide=1, Stern=true, Ramp=1,
@@ -136,6 +141,10 @@ namespace Heliopause
                 saved.Now.Present && saved.Now.Course.Pose==input.Port.Pose && saved.Now.Course.Position.Equals(input.Now.Course.Position) &&
                 saved.Now.Pilot.Feet==ShipType.Dray.Deck.Spawn && saved.Now.Pilot.Hand==1 && saved.Now.Pilot.Heading==73 &&
                 saved.Now.Hatch && saved.Now.Stern && saved.Now.Ramp==1,"loaded backup keeps course, doors and pilot on a safe deck");
+            Require(saved.Trike.Parked && saved.Trike.Position==VehicleHold.Hauler.Start(VehicleSpec.Trike).position &&
+                saved.Trike.Rotation==VehicleHold.Hauler.Start(VehicleSpec.Trike).rotation &&
+                saved.Drover.Parked && saved.Drover.Position==VehicleHold.Hauler.Start(VehicleSpec.Drover).position,
+                "both parked vehicles move to the Dray berths");
             var cells=new CellLedger();
             Require(cells.Restore(saved.Cells) && Math.Abs(cells.Stored(CellPlace.Bay,0,0)-input.Trike.KWh)<.0001,
                 "old tank becomes a quarter charge before the flag clears");
@@ -156,7 +165,7 @@ namespace Heliopause
             var old=JsonUtility.ToJson(state).Replace("\"Trike\":"+JsonUtility.ToJson(state.Trike)+",","");
             var legacy=JsonUtility.FromJson<JourneyRecord>(old);
             Require(!old.Contains("\"Trike\":") && legacy.Valid() && !legacy.Trike.Parked &&
-                legacy.Trike.KWh==CargoTrike.BatteryKWh,"earlier Sounder save starts charged in the default berth");
+                legacy.Trike.KWh==CargoTrike.BatteryKWh,"earlier save starts charged in the default berth");
             state.Trike=new TrikeRecord { Present=true, Fuel=2 };
             Require(state.Valid() && state.Trike.KWh==CargoTrike.BatteryKWh*.25f,
                 "a quarter tank in an earlier save becomes a quarter charge");
@@ -171,12 +180,12 @@ namespace Heliopause
             Require(empty.Valid() && !empty.Trike.Parked && empty.Trike.KWh==0,
                 "a flat trike on the surface stays flat when recalled to the ship");
             state.Trike.Parked=true;
-            state.Trike.Position=new Vector3(TrikeModel.ParkX+.18f,TrikeModel.Deck,TrikeModel.Berth+.1f);
+            state.Trike.Position=VehicleHold.Hauler.Start(VehicleSpec.Trike).position+new Vector3(.18f,0,.1f);
             Require(!state.Valid(),"zero rotation rejected");
             state.Trike.Rotation=Quaternion.Euler(0,174,0);
             var outside=state.Trike;
             outside.Position.z=-40;
-            Require(!outside.Valid(VehicleHold.Freighter) && !state.Trike.Valid(null),"outside berth and wrong ship rejected");
+            Require(!outside.Valid(VehicleHold.Hauler) && !state.Trike.Valid(null),"outside berth and wrong ship rejected");
             state.Trike.Charge=CargoTrike.BatteryKWh*.375f;
             Require(state.Valid(),"partially charged trike parked away from default berth");
         }
@@ -263,12 +272,12 @@ namespace Heliopause
             Require(!old.Contains("Drover") && !former.Contains("\"Bed\"") && old.Contains(former),"a journey as build 0030 wrote it");
             var legacy=JsonUtility.FromJson<JourneyRecord>(old);
             Require(legacy.Valid() && !legacy.Drover.Present && legacy.Cargo[0].Bed==0,"still loads, without a Drover on record");
-            var berth=VehicleSpec.Drover.Hold.Start;
+            var berth=VehicleHold.Hauler.Start(VehicleSpec.Drover);
             state.Drover=new TrikeRecord { Present=true, Parked=true, Position=berth.position, Rotation=berth.rotation };
             state.DroverAir=311.5f;
-            Require(state.Valid() && !state.Drover.Valid(null,VehicleSpec.Drover),"the Drover parks in a Sounder's hold only");
+            Require(state.Valid() && !state.Drover.Valid(null,VehicleSpec.Drover),"the Drover parks only in a vehicle hold");
             state.Drover.Position.x=-1.9f;
-            Require(state.Drover.Valid(VehicleHold.Freighter) && !state.Valid(),"not through the port wall, where the narrower trike would still fit");
+            Require(state.Drover.Valid(VehicleHold.Hauler) && !state.Valid(),"not through the port wall, where the narrower trike would still fit");
             state.Drover.Position.x=berth.position.x;
             state.DroverAir=float.NaN;
             Require(!state.Valid(),"non-finite air rejected");
@@ -536,7 +545,7 @@ namespace Heliopause
             state.Cells[0].Ship=3;
             Require(!state.Valid(),"a solo journey has no other ship to hold a cell");
             state.Cells=kept.Snapshot();
-            state.Sounder=false;
+            state.Ship=ShipType.Kestrel.Id;
             Require(!CellRecord.Valid(state.Cells,false),"a Kestrel carries no fuel cells");
             int slot=3<<4|5;
             var left=kept.Held(0);
@@ -544,11 +553,11 @@ namespace Heliopause
             left.Charge=3.3125;
             state.Cells=new[]{left.Copy()};
             var parked=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state));
-            Require(CellRecord.Valid(parked.Cells,false) && parked.Cells[0].Charge==3.3125 && parked.Cells[0].Slot==slot,"a Kestrel flies on while a Sounder's cell stays at home");
+            Require(CellRecord.Valid(parked.Cells,false) && parked.Cells[0].Charge==3.3125 && parked.Cells[0].Slot==slot,"a Kestrel flies on while a Dray cell stays at home");
             kept.Orphan(n=>false);
             Require(kept.Missing(0)?.Charge==3.3125,"a cell whose home is gone waits with the freight");
             state.Cells=kept.Snapshot();
-            state.Sounder=true;
+            state.Ship=ShipType.Dray.Id;
             Require(state.Valid(),"saved cells accepted");
         }
 
@@ -600,7 +609,7 @@ namespace Heliopause
             Require(!store.Write(bad),"non-finite freight rejected");
             var systems=Sample();
             var atmosphere=new ShipAir();
-            atmosphere.Step(2,0,true,ShipType.Sounder.Air,ramp:1);
+            atmosphere.Step(2,0,true,ShipType.Dray.Air,ramp:1);
             systems.Air=atmosphere.Capture();
             systems.Tanks=WaterState.Full;
             systems.Tanks.Draw(60,false,true,true);
@@ -619,8 +628,8 @@ namespace Heliopause
             CheckDrover(systems);
             Require(store.Write(systems),"save distinct compartment and tank states");
             var restored=new JourneyStore(root).Latest;
-            Require(restored.Trike.Parked && restored.Trike.Position==VehicleHold.Hauler.Start(VehicleSpec.Trike).position &&
-                restored.Trike.Rotation==VehicleHold.Hauler.Start(VehicleSpec.Trike).rotation &&
+            Require(restored.Trike.Parked && restored.Trike.Position==systems.Trike.Position &&
+                restored.Trike.Rotation==systems.Trike.Rotation &&
                 restored.Trike.KWh==systems.Trike.Charge,"trike keeps its charge in the Dray berth");
             Require(restored.Drover.Parked && restored.Drover.Position==VehicleHold.Hauler.Start(VehicleSpec.Drover).position && restored.DroverAir==311.5f &&
                 restored.Cargo[0].Stage==FreightStage.Strapped && restored.Cargo[0].Bed==3,"the Drover's berth, its air and the case on its bed survive restart");

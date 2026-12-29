@@ -12,11 +12,13 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0221",
+  changed: "0234",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
-  action: "Use the crane to move cases or lift a trike or a loaded Drover.",
+  // Runtime/FreightBoard.cs (IronOrder).
+  action:
+    "Use the crane to lift cases and vehicles, or haul banded iron to Lumen for building crates.",
   facts: shipFacts("Dray"),
-  related: ["freight", "drover", "kestrel"],
+  related: ["freight", "lumen", "ores", "drover", "kestrel", "home", "turnstone"],
   hero: {
     src: "/dray.webp",
     alt: "Dray at low sun with an orange frame around the hold and a white cab out front.",
@@ -33,8 +35,14 @@ export default {
     },
     {
       heading: "Choose a long clearing",
-      body: "Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Hold C until the flight display reads LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
-      picture: { src: "/dray-helm.webp", alt: "The view from Dray’s high central pilot seat." },
+      body: "Use the Builder’s free Dray outline to check how much space the ship needs. Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Hold C until the flight display reads LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
+      picture: { src: "/dray.webp", alt: "Dray’s long hull rests on its landing legs." },
+    },
+    // Runtime/CrewSystems.cs, Engineering.cs, DrayPanel.cs, TouchBoard.cs and Expedition.cs.
+    {
+      heading: "When the engine won’t start",
+      body: "Check the Drive switch at the helm. Drive circuit OPEN means propulsion is isolated. Guests see the same state as the pilot. Switch the circuit back to CLOSED before trying ignition again.",
+      picture: { src: "/dray-helm.webp", alt: "Dray’s flight controls at the front of the cab." },
     },
     // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
     {

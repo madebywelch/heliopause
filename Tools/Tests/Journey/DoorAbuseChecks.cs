@@ -12,21 +12,21 @@ namespace Heliopause
     // no way out, then thousands of random ones in every place a ship can be.
     public static partial class JourneyPlayChecks
     {
-        static void CheckDoorAbuse(Expedition game,(double east,double north) site,bool sounder)
+        static void CheckDoorAbuse(Expedition game,(double east,double north) site,bool hasRamp)
         {
             int world=OceanWorld.World;
             var whole=Kept(game);
             game.damage.Service();
-            if(sounder) Part(()=>CheckTwoValves(game));
+            if(hasRamp) Part(()=>CheckTwoValves(game));
             Part(()=>CheckLockedOut(game));
-            Part(()=>CheckDeadHelm(game,sounder));
-            Part(()=>CheckFullHands(game,site,sounder));
+            Part(()=>CheckDeadHelm(game,hasRamp));
+            Part(()=>CheckFullHands(game,site,hasRamp));
             Part(()=>CheckBeach(game));
-            if(sounder) Part(()=>CheckRider(game));
-            if(sounder) Part(()=>CheckValveIsNoDoor(game));
-            if(sounder) Part(()=>CheckOnTheTreads(game,site));
-            if(sounder) Part(()=>CheckLongFall(game,site));
-            Part(()=>CheckMonkey(game,world,sounder));
+            if(hasRamp) Part(()=>CheckRider(game));
+            if(hasRamp) Part(()=>CheckValveIsNoDoor(game));
+            if(hasRamp) Part(()=>CheckOnTheTreads(game,site));
+            if(hasRamp) Part(()=>CheckLongFall(game,site));
+            Part(()=>CheckMonkey(game,world,hasRamp));
             Part(()=>CheckLastBreath(game,whole));
             OceanWorld.World=world;
         }
@@ -79,7 +79,7 @@ namespace Heliopause
         }
 
         // With the bus dead the hand controls work, so G must not be silent.
-        static void CheckDeadHelm(Expedition game,bool sounder)
+        static void CheckDeadHelm(Expedition game,bool hasRamp)
         {
             var power=game.Power;
             var flat=new PowerSupply(new Reactor());
@@ -93,7 +93,7 @@ namespace Heliopause
                 Call(game,"ToggleHatch",false);
                 Settle(game,12,()=>game.HatchRequested);
                 Expect(!game.Power.Live && game.HatchRequested,"without power the hatch opens by hand");
-                if(!sounder) return;
+                if(!hasRamp) return;
                 game.Atmosphere.Reset((float)ShipAir.Standard,100);
                 Set(game,"Seat",Expedition.Station.Helm);
                 game.HelmAction("Ramp");
@@ -109,11 +109,11 @@ namespace Heliopause
         }
 
         // Out of a hovering ship with a case or a fuel cell in the hands.
-        static void CheckFullHands(Expedition game,(double east,double north) site,bool sounder)
+        static void CheckFullHands(Expedition game,(double east,double north) site,bool hasRamp)
         {
             OceanWorld.TryGround(site.east,site.north,out float ground);
             var ledger=game.Cells.Ledger;
-            foreach(bool cell in sounder?new[]{false,true}:new[]{false})
+            foreach(bool cell in hasRamp?new[]{false,true}:new[]{false})
             {
                 Fly(game,site.east,site.north,ground+6.5f,Vector3.zero);
                 Set(game,"Holding",true);
@@ -128,8 +128,8 @@ namespace Heliopause
                 }
                 else game.Manifest.Restore(new[]{Case(0,FreightStage.Carried)},500);
                 // Keep the hover fixed while the loaded pilot falls clear of the treads.
-                Ashore(game,new Vector3(10,-1.9f,-4.1f));
-                game.Fall.Begin(Vector3.right);
+                Ashore(game,game.Hull.Side.Sill+game.Hull.Side.Out*7+Vector3.down*2);
+                game.Fall.Begin(game.Hull.Side.Out);
                 for(float t=0;t<5 && game.Fall.Loose;t+=Tick) game.Fall.Tick(Tick);
                 Field(game,"pitch",0f);
                 Call(game,"Focus");
@@ -161,8 +161,8 @@ namespace Heliopause
             typeof(ProximityFlight).GetProperty("Active").SetValue(game.Local,false);
             typeof(ProximityFlight).GetProperty("Offshore").SetValue(game.Local,true);
             Doors(game,true,false);
-            Ashore(game,new Vector3(6.2f,-1.45f,-4.1f));
-            game.Fall.Begin(Vector3.right);
+            Ashore(game,game.steps.RampTip+Vector3.up*.05f);
+            game.Fall.Begin(game.Hull.Side.Out);
             double off=8;
             while(off<40 && OceanWorld.Height(x-off,z)>-3) off++;
             typeof(Overboard).GetField("at",Hidden).SetValue(game.Fall,new Falling { East=x-off, North=z, Height=0 });
@@ -223,8 +223,8 @@ namespace Heliopause
             game.Cells.Join(true);
             var spare=ledger.At(CellPlace.Dock,0,1);
             ledger.Take(spare.Id,spare.Revision,0);
-            ledger.SetDown(spare.Id,spare.Revision,0,new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-13) });
-            Ashore(game,new Vector3(1.6f,.05f,-16.2f));
+            ledger.SetDown(spare.Id,spare.Revision,0,new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-4) });
+            Ashore(game,new Vector3(1.6f,.05f,-7.2f));
             Crossing(game,true);
             Settle(game,.5f);
             game.ToggleCargoRamp();
@@ -254,11 +254,11 @@ namespace Heliopause
                 game.Cells.Join(true);
                 var spare=ledger.At(CellPlace.Dock,0,1);
                 ledger.Take(spare.Id,spare.Revision,0);
-                ledger.SetDown(spare.Id,spare.Revision,0,new FuelCell { Place=CellPlace.Deck, Position=new Vector3(.4f,.12f,-20) });
+                ledger.SetDown(spare.Id,spare.Revision,0,new FuelCell { Place=CellPlace.Deck, Position=new Vector3(.4f,.12f,-11) });
                 if(what=="closing") { Set(game,"RampRequested",false); game.CargoRamp.Pose(.5f,0); }
                 for(float t=0;t<20;t+=Tick) Call(game,"Slide",Tick);
                 var end=ledger.Find(spare.Id);
-                Expect(what=="open" ? end.Place is CellPlace.Ground or CellPlace.Lost : end.Place==CellPlace.Deck && end.Position.z is >-17.1f and <-15,
+                Expect(what=="open" ? end.Place is CellPlace.Ground or CellPlace.Lost : end.Place==CellPlace.Deck && end.Position.z is >-8.1f and <-6,
                     $"with the stern {what} a cell on the ramp does not stay behind the ship, {end.Place} {end.Position:F1}");
             }
             Doors(game,false,false);
@@ -319,7 +319,7 @@ namespace Heliopause
             return false;
         }
 
-        static void CheckMonkey(Expedition game,int world,bool sounder)
+        static void CheckMonkey(Expedition game,int world,bool hasRamp)
         {
             var ledger=game.Cells.Ledger;
             var tally=new SortedDictionary<string,int>();
@@ -375,18 +375,18 @@ namespace Heliopause
                 foreach(var vehicle in game.Vehicles) vehicle.Return();
                 ledger.Clear();
                 // Every third time the hands hold a fuel cell instead of a case.
-                bool heavy=sounder && round%3==2;
-                game.Manifest.Restore(heavy?new[]{Case(0,FreightStage.Secured)}:sounder?new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried)}:new[]{Case(0,FreightStage.Carried)},500);
-                if(sounder)
+                bool heavy=hasRamp && round%3==2;
+                game.Manifest.Restore(heavy?new[]{Case(0,FreightStage.Secured)}:hasRamp?new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried)}:new[]{Case(0,FreightStage.Carried)},500);
+                if(hasRamp)
                 {
                     game.Cells.Join(true);
                     ledger.Equip(0,1);
                     var spare=ledger.At(CellPlace.Dock,0,1);
                     ledger.Take(spare.Id,spare.Revision,0);
-                    if(!heavy) ledger.SetDown(spare.Id,spare.Revision,0,new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-13) });
+                    if(!heavy) ledger.SetDown(spare.Id,spare.Revision,0,new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-4) });
                 }
                 int cells=ledger.All.Count;
-                Ashore(game,random.Next(2)==0 || !sounder?AtHatch:InHold);
+                Ashore(game,random.Next(2)==0 || !hasRamp?AtHatch:InHold);
                 string wound=null;
                 void Watch()
                 {
@@ -394,7 +394,7 @@ namespace Heliopause
                     if(game.Lost) wound??="lost";
                     if(!(feet.sqrMagnitude<14000f*14000f)) wound??=$"the pilot is at {feet}";
                     if(ledger.All.Count!=cells || !CellLedger.Valid(ledger.All)) wound??="the fuel cells do not add up";
-                    if(sounder && game.Manifest[0]?.Stage!=FreightStage.Secured) wound??="the racked case is gone";
+                    if(hasRamp && game.Manifest[0]?.Stage!=FreightStage.Secured) wound??="the racked case is gone";
                     if(game.Seat==Expedition.Station.Walking && !game.ChangingSeat)
                     {
                         Call(game,"Focus");
@@ -416,7 +416,7 @@ namespace Heliopause
                     switch(what)
                     {
                         case 0: case 1: last="hatch"; if(!game.Outside) Call(game,"ToggleHatch",false); break;
-                        case 2: case 3: last="stern"; if(sounder) game.ToggleCargoRamp(); break;
+                        case 2: case 3: last="stern"; if(hasRamp) game.ToggleCargoRamp(); break;
                         case 4: last="G"; AtTheHelm(game,()=>game.HelmAction("Ramp")); break;
                         case 5: last="seal"; AtTheHelm(game,()=>game.SealDoors()); break;
                         case 6: last="J";
@@ -431,12 +431,12 @@ namespace Heliopause
                         case 7: last="Z"; game.SendOn(); break;
                         case 8: last="E"; Call(game,"Focus"); if(game.Fall.Active || game.Walk.Left) { ReturnToShip(game); Count("returns"); } break;
                         case 9: last="to the hatch"; if(!game.Outside && game.Seat==Expedition.Station.Walking) { Put(game,AtHatch); game.Feet.Reset(); } break;
-                        case 10: last="to the hold"; if(sounder && !game.Outside && game.Seat==Expedition.Station.Walking) { Put(game,InHold); game.Feet.Reset(); } break;
+                        case 10: last="to the hold"; if(hasRamp && !game.Outside && game.Seat==Expedition.Station.Walking) { Put(game,InHold); game.Feet.Reset(); } break;
                         case 14: case 15: last="over the edge";
                             if(game.Outside || game.Seat!=Expedition.Station.Walking || game.ChangingSeat) break;
                             bool aft=game.CargoRamp?.Open==true;
                             if(!aft && game.HatchAperture<1) break;
-                            Put(game,aft?new Vector3(0,.05f,-22.5f):new Vector3(6.2f,-1.45f,-4.1f));
+                            Put(game,aft?game.CargoRamp.Tip+Vector3.up*.05f:game.steps.RampTip+Vector3.up*.05f);
                             game.Feet.Reset();
                             game.Face(aft?180:90);
                             walk=Vector3.forward;
@@ -449,8 +449,8 @@ namespace Heliopause
                             Call(game,"SetStation",Expedition.Station.Walking);
                             break;
                         case 12: last="the Drover";
-                            if(!sounder || !game.CargoRamp.Open || !game.Drover.Docked) break;
-                            game.Drover.Root.position=new Vector3(0,game.Drover.Root.position.y,-18.2f);
+                            if(!hasRamp || !game.CargoRamp.Open || !game.Drover.Docked) break;
+                            game.Drover.Root.position=new Vector3(0,game.Drover.Root.position.y,-9.2f);
                             Physics.SyncTransforms();
                             Count("vehicles on the ramp");
                             break;
@@ -488,7 +488,7 @@ namespace Heliopause
                     // One that stands on the ramp keeps it open until it is winched in.
                     Call(game,"Winch");
                     AtTheHelm(game,()=>{ if(!game.SealDoors()) wound??="the helm cannot shut the doors"; });
-                    Live(game,75,until:()=>!game.DoorOpen && !game.OnSuit && game.Atmosphere.Pressure(Room.Cabin)>90 && (!sounder || game.Atmosphere.Pressure(Room.Cargo)>90));
+                    Live(game,75,until:()=>!game.DoorOpen && !game.OnSuit && game.Atmosphere.Pressure(Room.Cabin)>90 && (!hasRamp || game.Atmosphere.Pressure(Room.Cargo)>90));
                     if(wound==null && (game.DoorOpen || game.OnSuit) && !game.damage.CanPatch) wound="the ship does not fill with air again";
                     Watch();
                 }

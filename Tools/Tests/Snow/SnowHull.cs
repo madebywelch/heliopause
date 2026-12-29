@@ -45,7 +45,7 @@ namespace Heliopause
         // Around the ship, from both sides of the wind and into the cab.
         static IEnumerator Round(string label)
         {
-            float reach=Fleet.Active.Stern ? 21 : 14;
+            float reach=Fleet.Active.Size.z*.65f;
             var wind=Level*game.weather.Airflow.SurfaceWind;
             wind.y=0;
             wind.Normalize();

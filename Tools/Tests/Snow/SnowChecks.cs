@@ -420,7 +420,7 @@ namespace Heliopause
                 Count(rooms,"_SnowCheck","_SnowToCheck",ref places,ref open);
             }
             Require(places>20000 && open==0,$"no flake reaches any of {places} places in {rooms.Count} sealed rooms from 17 directions");
-            if(!Fleet.Active.Stern) yield break;
+            if(Fleet.Active!=ShipType.Dray) yield break;
 
             // Lower the ramp and let the wind blow in over it.
             var ramp=game.ObservedRamp;
@@ -558,12 +558,12 @@ namespace Heliopause
                 yield return Shot("snow-suit",chest+ahead*1.7f+game.transform.right*.8f+Vector3.up*.45f,chest+Vector3.up*.1f,44);
                 yield return Shot("snow-prints",On(lit*13-sunward.x*3,6-sunward.y*3,1.6f),On(lit*13-sunward.x*7,6-sunward.y*7),52);
             }
-            if(Fleet.Active.Stern && (Wanted("snow-trike") || Wanted("snow-ramp") || Wanted("snow-hold")))
+            if(Fleet.Active==ShipType.Dray && (Wanted("snow-trike") || Wanted("snow-ramp") || Wanted("snow-hold")))
             {
                 var ramp=game.ObservedRamp;
                 ramp.Pose(1,ramp.SlopeDegrees);
-                yield return Shot("snow-ramp",On(3.6f,-30,1.8f),new Vector3(0,1.1f,-17),52);
-                yield return Shot("snow-hold",new Vector3(.4f,1.6f,-10.6f),new Vector3(0,1.0f,-19),66);
+                yield return Shot("snow-ramp",On(3.6f,-21,1.8f),new Vector3(0,1.1f,-8),52);
+                yield return Shot("snow-hold",new Vector3(.4f,1.6f,-1.6f),new Vector3(0,1.0f,-10),66);
                 var root=game.Trike.Root;
                 root.SetPositionAndRotation(On(lit*12,-6),Quaternion.Euler(0,40,0));
                 var coat=new SnowCoat(root,true);

@@ -368,7 +368,8 @@ namespace Heliopause
             appeared=Time.time;
             if(Boarding) eyes.enabled=true; else ClosePicture();
             Wear(Outfit.Field);
-            (Breath,suitSeconds)=(1,SuitCapacity);
+            breathing=default;
+            suitSeconds=SuitCapacity;
             FurnishCloset();
             Pack.Reset();
             Route.LeaveOrbit();
@@ -437,7 +438,7 @@ namespace Heliopause
         void OnApplicationFocus(bool focused)
         {
             // No frame may follow in which the motors could be stopped.
-            if(!focused) hands.Still();
+            if(!focused) { hands.LostFocus(); hands.Still(); }
             if(Application.isBatchMode) return;
             if(FlightSettings.Desktop)
                 PictureOptions.Pace(Settings,focused);

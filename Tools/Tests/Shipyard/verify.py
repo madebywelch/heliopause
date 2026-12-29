@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True
 from Tools.Tests import verify as flight
 from Tools.Blender.shipyard import SHIPS as HULLS
 
-CHECK = Path("Tools/Tests/Sounder/SounderChecks.cs")
+CHECK = Path("Tools/Tests/Shipyard/KestrelChecks.cs")
 INJECT = {path: Path("Assets/Heliopause/Runtime") / path.name for path in
           (CHECK, CHECK.with_name("FleetChecks.cs"), CHECK.with_name("ShipRecord.cs"), CHECK.with_name("EngineChecks.cs"),
            Path("Tools/Tests/Shipyard/PressureChecks.cs"),
@@ -28,8 +28,7 @@ MODELS = Path("Assets/Heliopause/Models/Resources")
 SHIPS = tuple(HULLS)
 VIEWS = ("side", "front", "stern", "nose", "helm", "ramp", "flight", "shutter", "under",
          "quarter", "pressure", "open", "engineering", "manifold")
-HOLD_VIEWS = ("bay", "cargo-seal", "cargo-forward", "cargo-passage")
-COMPLETE = "PASS ship geometry, controls, lamps, switch, visitor and deck clearance"
+COMPLETE = "PASS ship geometry, controls, lamps, switch and deck clearance"
 
 
 @contextmanager
@@ -116,7 +115,6 @@ def evidence(staged, code):
         if not any(line.startswith(f"PASS {ship} main engines") for line in checks):
             raise RuntimeError(f"Missing engine seat check for {ship}")
     images = [f"{ship}-{view}.png" for ship in SHIPS for view in VIEWS]
-    images += [f"Sounder-{view}.png" for view in HOLD_VIEWS]
     digests = {}
     for name in images:
         image = staged / name
@@ -126,8 +124,6 @@ def evidence(staged, code):
         digests[name] = hashlib.sha256(data).digest()
     for ship in SHIPS:
         pairs = [("ramp", "shutter"), ("pressure", "open"), ("front", "flight")]
-        if ship == "Sounder":
-            pairs.append(("cargo-forward", "cargo-passage"))
         for a, b in pairs:
             if digests[f"{ship}-{a}.png"] == digests[f"{ship}-{b}.png"]:
                 raise RuntimeError(f"{ship} {a} and {b} views are identical")
@@ -180,7 +176,7 @@ def run(source, output, cache, assets, timeout):
                        HELIOPAUSE_SAVE_ROOT=str(staged / "profile"))
             command = [binary, "-batchmode", "-disable-audio", "-job-worker-count", "2", "-quit",
                        "-projectPath", str(project), "-logFile", str(staged / "unity.log"),
-                       "-executeMethod", "Heliopause.SounderChecks.Run"]
+                       "-executeMethod", "Heliopause.KestrelChecks.Run"]
             print(f"Checking {', '.join(SHIPS)} in {project}", flush=True)
             code = flight.unity(command, env, timeout)
             checks, images = evidence(staged, code)
@@ -210,7 +206,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=ROOT)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--assets", type=Path, help="Candidate Kestrel.bytes and/or Sounder.bytes")
+    parser.add_argument("--assets", type=Path, help="Candidate Kestrel.bytes")
     parser.add_argument("--cache", type=Path, default=os.environ.get("HELIOPAUSE_SHIPYARD_CACHE"))
     args = parser.parse_args()
     cache = args.cache or args.project / "Build/ShipyardCache"

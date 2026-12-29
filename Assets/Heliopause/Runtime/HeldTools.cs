@@ -390,7 +390,7 @@ namespace Heliopause
             // gravity walker bypasses it entirely. Use the boots' actual gait.
             float sway=SmoothStep(0,1,game.Feet.Gait);
             float phase=game.Feet.StridePhase*PI;
-            lift=MoveTowards(lift,1,dt/.24f);
+            lift=MoveTowards(lift,1,dt*game.HandSpeed/.24f);
             float raised=SmoothStep(0,1,lift);
             var grip=new Vector3(Min(.28f,.243f*span),
                 half*(-.123f-.57f*(1-raised)+.016f*sway*Sin(2*phase)),.551f);
@@ -486,7 +486,7 @@ namespace Heliopause
             if(!Visible) return;
             if(Current==Tool.Mover) { Move(dt); return; }
             // The wheel of parts is in front, and the hand makes room for it.
-            lift=MoveTowards(lift,Current==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt/.19f);
+            lift=MoveTowards(lift,Current==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt*game.HandSpeed/.19f);
             float raised=SmoothStep(0,1,lift);
             var cam=game.eyes;
             var eye=cam.transform;
@@ -536,6 +536,7 @@ namespace Heliopause
                 turn=Quaternion.LookRotation(center,Vector3.up)*Quaternion.Euler(-2-1.4f*shake+shake*(PerlinNoise(t*23,1)-.5f)*1.7f,-27+shake*(PerlinNoise(t*19,5)-.5f)*1.5f,2-14*(1-raised));
                 center+=new Vector3(0,0,-.012f*shake)+new Vector3(PerlinNoise(t*27,2)-.5f,PerlinNoise(t*25,8)-.5f,0)*(.0035f*shake);
             }
+            center+=(Vector3)game.Tremor*.009f;
             var pivot=detector?ScreenCenter:new Vector3(0,.125f,0);
 
             // Slide back along the same viewing ray near a wall. Screen and
@@ -635,7 +636,7 @@ namespace Heliopause
         float strain, recoil;
         void Move(float dt)
         {
-            lift=MoveTowards(lift,1,dt/.34f);
+            lift=MoveTowards(lift,1,dt*game.HandSpeed/.34f);
             float raised=SmoothStep(0,1,lift);
             var doing=game.Cutter.Doing;
             strain=MoveTowards(strain,doing==GroundTool.Work.None?0:1,dt*5);
@@ -645,6 +646,7 @@ namespace Heliopause
             float sway=SmoothStep(0,1,game.Feet.Gait), phase=game.Feet.StridePhase*PI, breath=game.Visor.Lungs.Swell-.5f, give=game.Settings.Motion;
             float shiver=strain*give*(.0011f+.0014f*game.Cutter.Hard);
             var grip=new Vector3(Min(.235f,.205f*span),half*(-.44f-.75f*(1-raised)+.011f*breath+.014f*sway*Sin(2*phase)),.40f+.016f*recoil);
+            grip+=(Vector3)game.Tremor*.009f;
             grip+=new Vector3(PerlinNoise1D(Time.time*31)-.5f,PerlinNoise1D(Time.time*37+9)-.5f,PerlinNoise1D(Time.time*29+4)-.5f)*(2*shiver);
             var heave=game.Feet.Heave;
             grip+=new Vector3(heave.x-.5f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.04f*give);

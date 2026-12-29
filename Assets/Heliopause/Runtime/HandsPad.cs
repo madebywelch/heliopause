@@ -118,6 +118,7 @@ namespace Heliopause
             Sticks(game,live);
             if(live) Press(game,blurred);
             else Array.Clear(fingers,0,Count);
+            ReadWalk(awake);
             blurred=!awake;
             Latch(game,live);
             Steps();
@@ -194,11 +195,19 @@ namespace Heliopause
 
         const float TriggerDead=.06f;
 
+        internal Vector2 RawLeft,RawRight,ShapedLeft,ShapedRight;
+        internal int Devices => (Board!=null?1:0)|(Mouse.current!=null?2:0)|(Math.Min(31,Gamepad.all.Count)<<2);
+
         void Sticks(Expedition game,bool live)
         {
             leftWas=left;
-            left=live?Shape(pad.leftStick.ReadUnprocessedValue()):Vector2.zero;
-            right=live?Shape(pad.rightStick.ReadUnprocessedValue()):Vector2.zero;
+            var observed=pad??Gamepad.current;
+            RawLeft=observed?.leftStick.ReadUnprocessedValue()??Vector2.zero;
+            RawRight=observed?.rightStick.ReadUnprocessedValue()??Vector2.zero;
+            ShapedLeft=Shape(RawLeft);
+            ShapedRight=Shape(RawRight);
+            left=live?ShapedLeft:Vector2.zero;
+            right=live?ShapedRight:Vector2.zero;
             float Trigger(ButtonControl t) => live ? Mathf.InverseLerp(TriggerDead,.98f,t.ReadValue()) : 0;
             left2=pad!=null?Trigger(pad.leftTrigger):0;
             right2=pad!=null?Trigger(pad.rightTrigger):0;

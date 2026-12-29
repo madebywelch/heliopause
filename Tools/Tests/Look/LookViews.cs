@@ -1907,13 +1907,13 @@ namespace Heliopause
             Vector3 port=root.TransformPoint(-.18f,.594f,-.02f);
             yield return Shot("cell-bay-fitted",root.TransformPoint(-.78f,.92f,.20f),port,46);
             yield return Shot("cell-bay-side",root.TransformPoint(-1.5f,1.35f,.55f),root.TransformPoint(0,.55f,-.02f),50);
-            var dock=new Vector3(-2.0f,1.22f,-15.62f);
-            yield return Shot("cell-dock",new(-.72f,1.60f,-15.15f),dock,48);
-            yield return Shot("cell-dock-near",new(-1.42f,1.42f,-15.36f),new(-2.0f,1.21f,-15.68f),44);
+            var dock=game.Hull.Garage.Cells;
+            yield return Shot("cell-dock",dock+new Vector3(1.28f,.38f,.47f),dock,48);
+            yield return Shot("cell-dock-near",dock+new Vector3(.58f,.2f,.26f),dock,44);
 
             Take(spare);
             spare.Charge=FuelCell.Capacity*.87;
-            var spot=new FuelCell { Place=CellPlace.Deck, Ship=game.FreightPeer, Position=new(.15f,.0982f,-15.1f),
+            var spot=new FuelCell { Place=CellPlace.Deck, Ship=game.FreightPeer, Position=new(.15f,.0982f,-6.1f),
                 Rotation=Quaternion.Euler(0,38,0) };
             if(!ledger.SetDown(spare.Id,spare.Revision,game.FreightPeer,spot)) throw new InvalidOperationException("Set down");
             spare=ledger.Find(spare.Id);
@@ -1925,7 +1925,7 @@ namespace Heliopause
             Take(At(CellPlace.Bay,0));
             yield return Frames(40);
             var held=ledger.Held(game.FreightPeer);
-            spot.Position=new(.9f,.0982f,-16.6f);
+            spot.Position=new(.9f,.0982f,-7.6f);
             ledger.SetDown(held.Id,held.Revision,game.FreightPeer,spot);
             yield return Frames(20);
             yield return Shot("cell-bay-empty",root.TransformPoint(-.78f,.92f,.20f),port,46);
@@ -1942,7 +1942,7 @@ namespace Heliopause
             Take(ledger.Find(held.Id));
             if(Wanted("cell-carry"))
             {
-                Board(new(.45f,.05f,-15.0f),310,14);
+                Board(new(.45f,.05f,-6.0f),310,14);
                 yield return Frames(60);
                 yield return Hold("cell-carry");
                 // Full stride and a hard turn, where the sway is greatest.
@@ -1957,14 +1957,14 @@ namespace Heliopause
                 var carried=ledger.Held(game.FreightPeer);
                 for(int i=0;i<30;i++)
                 {
-                    suit.Show(new(.35f,.02f,-14.1f+i*.03f),Quaternion.Euler(0,0,0),6,Vector3.forward*.9f,false,false,1f/30);
+                    suit.Show(new(.35f,.02f,-5.1f+i*.03f),Quaternion.Euler(0,0,0),6,Vector3.forward*.9f,false,false,1f/30);
                     typeof(CrewSuit).GetMethod("Haul",Instance).Invoke(suit,new object[]{carried});
                     yield return Frames(1);
                 }
                 // The pilot's own gloves travel with the camera.
                 var own=game.eyes.GetComponentsInChildren<MeshRenderer>();
                 foreach(var part in own) part.enabled=false;
-                yield return Shot("cell-crew",new(1.75f,1.35f,-12.6f),new(.45f,.85f,-13.2f),46);
+                yield return Shot("cell-crew",new(1.75f,1.35f,-3.6f),new(.45f,.85f,-4.2f),46);
                 foreach(var part in own) part.enabled=true;
                 suit.Dispose();
             }
@@ -1992,17 +1992,17 @@ namespace Heliopause
             for(int i=0;i<32;i++) { yield return Frames(1); if(i%3==0) Save("cell-probe-out"+i); }
             for(int i=0;i<30;i++) { yield return Frames(1); if(i is 2 or 6 or 11 or 29) Save("cell-probe-hand"+i); }
             Log("released");
-            Board(new(0,.05f,-16.2f),180,52);
+            Board(new(0,.05f,-7.2f),180,52);
             yield return Frames(20);
             Log("aim ramp sill");
-            Board(new(-.1f,.05f,-15.3f),180,50);
+            Board(new(-.1f,.05f,-6.3f),180,50);
             yield return Frames(20);
             Log("aim floor");
             yield return Tap(Key.E);
             for(int i=0;i<20;i++) { yield return Frames(1); if(i is 3 or 8 or 12) Save("cell-probe-lower"+i); }
             Log("set down");
             Save("cell-probe-floor");
-            Board(new(.9f,.05f,-15.5f),0,0);
+            Board(new(.9f,.05f,-6.5f),0,0);
             yield return Frames(4);
             for(int i=0;i<3;i++) { Look(ledger.Find(spare.Id).Position); yield return Frames(1); }
             Log("aim spare");
@@ -2028,9 +2028,9 @@ namespace Heliopause
             third=ledger.Held(game.FreightPeer);
             ledger.Fit(third.Id,third.Revision,game.FreightPeer,CellPlace.Dock,game.FreightPeer,0);
             yield return Frames(30);
-            Board(new(-1.15f,.05f,-15.62f),270,20);
+            Board(new(-1.15f,.05f,game.Hull.Garage.Cells.z),270,20);
             yield return Frames(10);
-            Look(new(-2.0f,1.264f,-15.82f));
+            Look(game.Hull.Garage.Cells+Vector3.back*.2f);
             yield return Frames(2);
             Log("aim dock 1");
             double before=ledger.At(CellPlace.Dock,game.FreightPeer,0)?.Charge??0;
@@ -3928,12 +3928,12 @@ namespace Heliopause
                 yield return Hold("cabin-"+percent);
                 RenderScale.Apply(pipeline,1);
             }
-            if(Fleet.Active==ShipType.Sounder)
+            if(Fleet.Active==ShipType.Dray)
             {
-                yield return Shot("hold",new(0,1.62f,-16.4f),new(0,1.2f,-9),62);
-                yield return Shot("hold-near",new(.35f,1.15f,-15.2f),new(1.45f,.35f,-13.5f),48);
+                yield return Shot("hold",new(-.9f,1.62f,4.1f),new(.2f,.95f,-6),62);
+                yield return Shot("hold-near",new(.35f,1.15f,-6.2f),new(-1.2f,.65f,-3.9f),48);
             }
-            if(Fleet.Active==ShipType.Sounder) yield return Trike();
+            if(Fleet.Active==ShipType.Dray) yield return Trike();
             yield return Marks("sounds");
             yield return Breach();
             if(Wanted("mirror")) yield return Mirror();
@@ -3942,8 +3942,8 @@ namespace Heliopause
             yield return Shot("engine",new(0,1.60f,-5.75f),new(.25f,1.0f,-8.6f),66);
             yield return Shot("engine-port",new(.45f,1.55f,-6.0f),new(-1.2f,1.0f,-7.8f),60);
             if(Wanted("springs")) Springs();
-            if(Fleet.Active==ShipType.Sounder) yield return Ride(light);
-            if(Fleet.Active==ShipType.Sounder) yield return Cells();
+            if(Fleet.Active==ShipType.Dray) yield return Ride(light);
+            if(Fleet.Active==ShipType.Dray) yield return Cells();
             // Look along the sunlit flank from just outside the hatch.
             float lit=light.x>0 ? 1 : -1;
             yield return Shot("hull",new(lit*11,2.6f,3.5f),new(lit*3,1.4f,-2.5f),42);
@@ -4041,7 +4041,7 @@ namespace Heliopause
                 Time.timeScale=1;
             }
             else Debug.Log("LOOK no animals nearby");
-            if(Fleet.Active==ShipType.Sounder) yield return Rescue(start,sunward);
+            if(Fleet.Active==ShipType.Dray) yield return Rescue(start,sunward);
             yield return Wearer(start,sunward);
             yield return Bubble(start,light,sunward);
             yield return Visor(start,sunward);

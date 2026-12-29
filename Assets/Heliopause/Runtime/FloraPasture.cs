@@ -54,10 +54,11 @@ namespace Heliopause
             sedgeBeds.Clear();
         }
 
-        internal void PutSedge(Change plug)
+        internal void PutSedge(Change plug,bool live=false)
         {
             if(sedges.TryGetValue(plug.Donor,out var old))
             {
+                if(old.carrier==plug.carrier && old.Bed==plug.Bed) live=false;
                 if(old.carrier>=0) hands.Remove(old.carrier);
                 sedgeBeds.Remove(old.Bed);
                 DisturbSedge(old.Bed);
@@ -67,6 +68,14 @@ namespace Heliopause
             sedgeBeds[plug.Bed]=plug.Donor;
             if(plug.carrier>=0) hands[plug.carrier]=plug.Donor;
             DisturbSedge(plug.Bed);
+
+            // A lifted transplant keeps its last bed. Its original donor may be far away.
+            if(!live || world!=0 || !game.sounds || !game.Outside) return;
+            SedgePoint(plug.Bed,out double e,out double n);
+            float x=(float)(e-east),z=(float)(n-north);
+            var eye=game.Rotation*game.eyes.transform.position;
+            if((x-eye.x)*(x-eye.x)+(z-eye.z)*(z-eye.z)>=12*12 || !CachedFloor(e,n,out float y,out _)) return;
+            game.sounds.Sedge(Quaternion.Inverse(game.Rotation)*new Vector3(x,y-height,z),plug.carrier);
         }
 
         int ShootAt(Site site,out Patch patch)
@@ -133,7 +142,7 @@ namespace Heliopause
             }
             move.bitten=0;
             move.time=now;
-            PutSedge(move);
+            PutSedge(move,live:true);
             return true;
         }
 

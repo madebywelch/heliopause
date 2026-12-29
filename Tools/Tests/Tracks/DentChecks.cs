@@ -13,24 +13,19 @@ namespace Heliopause
     {
         static float Sunk(int i) => Undercarriage.Sunk(i);
 
-        static void Report(string name) => Log($"{name}: ramp toe {1000*game.CargoRamp.Sunk:F1} mm, shoes {1000*Sunk(0):F1} {1000*Sunk(1):F1} {1000*Sunk(2):F1} {1000*Sunk(3):F1} mm, {Land().Heavy.Count} dents");
+        static void Report(string name) => Log($"{name}: shoes {1000*Sunk(0):F1} {1000*Sunk(1):F1} {1000*Sunk(2):F1} {1000*Sunk(3):F1} mm, {Land().Heavy.Count} dents");
 
         static void Plates()
         {
             GroundBed sand=new(0,.05f,.9f,.35f,0), soil=new(0,.05f,.9f,.64f,0), mud=new(0,.05f,.9f,.9f,0), snow=new(0,.1f,.6f,.5f,.72f),
                 turf=new(.9f,.05f,.9f,.7f,0), gravel=new(0,.3f,.2f,.5f,0), rock=new(0,1,0,.5f,0);
-            var lip=new Footprints.Sole(default,Quaternion.identity,new(1.788f,.15f),0,true);
-            var shoe=new Footprints.Sole(default,Quaternion.identity,new(.446f,.7245f),.163f,false);
-            float quarter=ShipType.Sounder.ParkedKg/4;
-            float Toe(GroundBed b) => 1000*Footprints.Even(b.Bear,CargoRamp.ToeKg,lip,.32f);
+            var shoe=new Footprints.Sole(default,Quaternion.identity,new(.8f,.8f),.469f,false);
+            float quarter=ShipType.Dray.ParkedKg/4;
             float Foot(GroundBed b) => 1000*Footprints.Even(b.Bear,quarter,shoe,0);
-            Log($"level ground, ramp then shoe in mm: sand {Toe(sand):F0} {Foot(sand):F0}, mud {Toe(mud):F0} {Foot(mud):F0}, snow {Toe(snow):F0} {Foot(snow):F0}, soil {Toe(soil):F0} {Foot(soil):F0}, turf {Toe(turf):F0} {Foot(turf):F0}, gravel {Toe(gravel):F0} {Foot(gravel):F0}, rock {Toe(rock):F1} {Foot(rock):F1}");
-            Require(Toe(sand) is >=30 and <=60 && Toe(mud) is >=30 and <=60 && Toe(soil) is >=10 and <=30 && Toe(turf) is >=10 and <=30 && Toe(gravel) is >2 and <15 && Toe(rock)<.5f,
-                "the ramp sinks 3 to 6 cm in sand and mud, 1 to 3 in soil and turf, scrapes gravel and never enters rock");
-            Require(Foot(sand)>Toe(sand) && Foot(mud)>Toe(mud) && Foot(rock)<.5f && Foot(sand)<1000*Footprints.Bearing.Limit,"a shoe with a quarter of the ship on it goes deeper than the ramp in loose ground");
+            Log($"shoe depth in mm: sand {Foot(sand):F0}, mud {Foot(mud):F0}, snow {Foot(snow):F0}, soil {Foot(soil):F0}, turf {Foot(turf):F0}, gravel {Foot(gravel):F0}, rock {Foot(rock):F1}");
+            Require(Foot(sand)>Foot(rock) && Foot(mud)>Foot(rock) && Foot(rock)<.5f,"a loaded shoe sinks deeper in loose ground than on rock");
             Require(sand.Hard==0 && turf.Hard==0 && gravel.Hard==0 && rock.Hard==1,"only bare rock is scratched");
-            Require(Mathf.Abs(Footprints.Even(sand.Bear,4*CargoRamp.ToeKg,lip,.32f)/Footprints.Even(sand.Bear,CargoRamp.ToeKg,lip,.32f)-2)<.001f &&
-                Mathf.Abs(Footprints.Even(sand.Bear,2*quarter,shoe,0)/Footprints.Even(sand.Bear,quarter,shoe,0)-2)<.001f,"depth follows the weight, by the square root under a slanted lip");
+            Require(Mathf.Abs(Footprints.Even(sand.Bear,2*quarter,shoe,0)/Footprints.Even(sand.Bear,quarter,shoe,0)-2)<.001f,"depth follows the weight on a level shoe");
 
             // The ground carries the same weight wherever it touches.
             float[] flat=new float[8], corner={0,.03f,.03f,.03f,.03f,.03f,.03f,.03f}, slope={0,.01f,.02f,.03f};
@@ -73,7 +68,6 @@ namespace Heliopause
                 // Three of these grounds share a world. Start each one clean.
                 Land()?.Heavy.Clear();
                 yield return Land(site);
-                var ramp=(CargoRamp)game.CargoRamp;
                 float deck=game.Local.Position.y;
                 var pose=game.Rotation;
                 yield return Gate(true);
@@ -82,35 +76,7 @@ namespace Heliopause
                 Report(name);
                 var land=Land();
                 Require(game.Local.Position.y==deck && game.Rotation==pose,name+": the ship stands exactly as before");
-                // Colliders. Boots still meet the ramp where the solver put it.
-                var tread=CargoRamp.Hinge+ramp.Tilt*new Vector3(.4f,ramp.RunLength-.3f,0);
-                Require(Physics.Raycast(tread+Vector3.up*.4f,Vector3.down,out var solid,.9f) && ramp.IsTread(solid) &&
-                    Mathf.Abs(Vector3.Dot(solid.point-ramp.Tip,ramp.Tilt*Vector3.forward))<.001f,name+": the solid ramp has not moved");
-                float drawn=0;
-                foreach(var part in ramp.Root.GetComponentsInChildren<MeshRenderer>())
-                    if(part.name=="Stern / Load slide 5") drawn=Vector3.Dot(ramp.Tip-part.transform.TransformPoint(0,1.76f,0),Level*Vector3.up);
-                Require(Mathf.Abs(drawn-ramp.Sunk)<.0015f,FormattableString.Invariant($"{name}: the drawn toe stands {1000*drawn:F1} mm lower, its dent is {1000*ramp.Sunk:F1} mm"));
-
-                // The trough under the lip, seen from beside it.
-                var lip=ramp.Tip-ramp.Tilt*new Vector3(0,.03f,.038f);
                 game.enabled=false;
-                game.eyes.transform.position=On(Flat(lip+new Vector3(2.2f,0,-1)),1.6f);
-                yield return frames(4);
-                float most=0,rim=0;
-                for(int i=-3;i<=3;i++)
-                {
-                    var m=Read(Flat(lip+new Vector3(.5f*i,0,0)),.16f);
-                    most=Mathf.Max(most,-m.low);
-                    rim=Mathf.Max(rim,m.high);
-                }
-                Log($"{name}: map at the lip {1000*most:F1} mm deep, bank {1000*rim:F1} mm");
-                if(kind==Kind.Rock) Require(ramp.Sunk<.001f && most is >.0003f and <.006f && rim<.008f,"rock only takes a scratch and a few chips");
-                else
-                {
-                    Require(most>.75f*ramp.Sunk && most<1.6f*ramp.Sunk+.004f && rim>.08f*ramp.Sunk,name+" has a trough and a bank");
-                    if(kind is Kind.Sand or Kind.Mud) Require(ramp.Sunk is >.028f and <.065f,name+" takes 3 to 6 cm");
-                    if(kind is Kind.Soil or Kind.Grass) Require(ramp.Sunk is >.009f and <.034f,name+" takes 1 to 3 cm");
-                }
                 for(int i=0;i<4;i++)
                 {
                     var shoe=Undercarriage.Parts(i)[0].position;
@@ -124,57 +90,27 @@ namespace Heliopause
                 if(kind==Kind.Grass)
                 {
                     int Worn(Vector3 p) { var f=Flat(p); return Flora.tread.Look(world,OceanWorld.Seed(world),East+f.x,North+f.y,0).wear; }
-                    var side=Vector3.Cross(KestrelGear.Toe(2),Vector3.up);
+                    var side=Vector3.right;
                     var sole=LandingGear.Feet[2];
                     int least=255;
-                    for(int i=-2;i<=2;i++) least=Mathf.Min(least,Mathf.Min(Worn(sole+KestrelGear.Toe(2)*(.25f*i)),Worn(ramp.Tip+new Vector3(.8f*i,0,.12f))));
-                    int beside=Mathf.Max(Mathf.Max(Worn(sole+side),Worn(sole-side)),Worn(ramp.Tip-new Vector3(0,0,.6f)));
-                    Require(least>=80 && beside==0,$"grass: the shoe and the lip grind down what grew under them, wear {least}, and nothing beside them, wear {beside}");
+                    for(int i=-2;i<=2;i++) least=Mathf.Min(least,Worn(sole+Vector3.forward*(.25f*i)));
+                    int beside=Mathf.Max(Worn(sole+side),Worn(sole-side));
+                    Require(least>=80 && beside==0,$"grass: the shoe grinds down what grew under it, wear {least}, and nothing beside them, wear {beside}");
                 }
 
                 // A parked ship costs no redraws and its marks do not age.
                 int version=land.Heavy.Version;
-                long heap=GC.GetAllocatedBytesForCurrentThread();
                 yield return frames(90);
-                Require(land.Heavy.Version==version && land.Heavy.Count==5,$"{name}: five dents, redrawn {land.Heavy.Version-version} times in three seconds at rest");
+                Require(land.Heavy.Version==version && land.Heavy.Count==4,$"{name}: four dents, redrawn {land.Heavy.Version-version} times in three seconds at rest");
 
-                float first=ramp.Sunk;
-                if(kind==Kind.Sand)
-                {
-                    // A trike with a case rolls down over the lip.
-                    float before=ramp.Sunk, held=0;
-                    for(int i=0;i<=60;i++)
-                    {
-                        var at=Vector3.Lerp(CargoRamp.Hinge,ramp.Tip,i/60f);
-                        Footprints.Roll(game,2,new RollingGear(at,Quaternion.LookRotation(ramp.Tip-CargoRamp.Hinge),0,1,80),1f/30);
-                        yield return frames(1);
-                        held=Mathf.Max(held,ramp.Sunk);
-                    }
-                    yield return frames(10);
-                    Require(held>1.03f*before && held<1.3f*before,FormattableString.Invariant($"a loaded trike over the lip presses it from {1000*before:F0} to {1000*held:F0} mm"));
-                }
                 yield return Gate(false);
-                Require(ramp.Sunk==0 && land.Heavy.Count==5,name+": the mark stays when the ramp lifts");
                 if(kind==Kind.Rock)
                 {
-                    // A stiff lip meets a ledge in one or two places. Look there.
-                    int touch=0;
-                    for(int i=0;i<Footprints.Dents.Capacity;i++)
-                        if(land.Heavy.Holds(land.Heavy.Newest-i) && land.Heavy.At(land.Heavy.Newest-i) is { lip:true } scar)
-                            for(int k=1;k<4;k++) if(scar.front[k]>scar.front[touch]) touch=k;
-                    var spot=lip+new Vector3(-(touch/1.5f-1)*1.6f,0,0);
-                    Log($"rock touches the lip at {spot.x:F2} m");
+                    var spot=LandingGear.Feet[2];
                     yield return Sun(24);
                     yield return shot("rock-scratch",On(Flat(spot+new Vector3(.35f,0,-.75f)),.55f),On(Flat(spot),0),50);
                 }
                 if(kind!=Kind.Sand) continue;
-
-                int fresh=land.Heavy.Newest;
-                for(int again=0;again<6;again++) { yield return Gate(true); yield return frames(30); if(again<5) yield return Gate(false); }
-                Require(land.Heavy.Count==5 && ramp.Sunk>1.05f*first && ramp.Sunk<=Footprints.Bearing.Limit,FormattableString.Invariant($"seven visits to the same spot work it from {1000*first:F0} to {1000*ramp.Sunk:F0} mm, still one trough"));
-                Require(land.Heavy.Newest>fresh && land.Heavy.At(land.Heavy.Newest).lip,"the last visit lies on top of whatever crossed the trough before it");
-
-                yield return Gate(false);
 
                 // Somebody else sees this ship. Same pose, same ground, same marks.
                 var depths=new float[4];
@@ -189,7 +125,7 @@ namespace Heliopause
                     yield return Park(next);
                     parked=true;
                 }
-                Require(parked && land.Heavy.Count==9,$"the old marks stay when the ship leaves, {land.Heavy.Count} dents");
+                Require(parked && land.Heavy.Count==8,$"the old marks stay when the ship leaves, {land.Heavy.Count} dents");
                 var other=new CrewShip(game);
                 var frame=Quaternion.Inverse(game.Rotation);
                 for(int i=0;i<20;i++)
@@ -202,34 +138,7 @@ namespace Heliopause
                 Log($"own {1000*depths[0]:F1} {1000*depths[1]:F1} {1000*depths[2]:F1} {1000*depths[3]:F1} mm, seen by another player {1000*seen[0]:F1} {1000*seen[1]:F1} {1000*seen[2]:F1} {1000*seen[3]:F1} mm");
                 bool agree=true;
                 for(int i=0;i<4;i++) agree&=Mathf.Abs(seen[i]-depths[i])<.12f*depths[i]+.001f;
-                Require(agree && land.Heavy.Count==9,"another player's copy of the ship finds the same marks from its pose alone");
-                // Its ramp, known by an angle and a slope, on untouched ground.
-                land.Heavy.Clear();
-                var hull=new GameObject("Another Sounder").transform;
-                hull.SetPositionAndRotation(frame*new Vector3((float)(east-East),height-game.Local.Position.y,(float)(north-North)),frame*pose);
-                var twin=new CargoRamp(hull,false);
-                twin.Pose(1,ramp.SlopeDegrees);
-                for(int i=0;i<60;i++) twin.Bed(game,true,1f/30);
-                Require(Mathf.Abs(twin.Sunk-first)<.12f*first,FormattableString.Invariant($"another player sees the toe {1000*twin.Sunk:F1} mm deep, its owner {1000*first:F1} mm"));
-
-                // More visits by others than there is room for do not lift it out again.
-                var visitor=new Footprints.Bearing();
-                for(int i=0;i<Footprints.Dents.Capacity+6;i++)
-                {
-                    visitor.Press(game,new(On(new Vector2(9+1.5f*(i%7),-24+1.5f*(i/7))),Level,new(.446f,.7245f),.163f,false),3000,1);
-                    visitor.Release(game);
-                }
-                var edge=twin.Tip-twin.Tilt*new Vector3(0,.03f,.038f);
-                var lay=Flat(hull.TransformPoint(edge));
-                game.enabled=false;
-                game.eyes.transform.position=On(lay,1.6f);
-                yield return frames(4);
-                float left=-Read(lay,.12f).low;
-                game.enabled=true;
-                Require(left>.75f*twin.Sunk,FormattableString.Invariant($"after a full ring of newer marks the toe still stands in {1000*left:F1} mm"));
-                twin.Depart(game);
-                twin.Dispose();
-                UnityEngine.Object.Destroy(hull.gameObject);
+                Require(agree && land.Heavy.Count==8,"another player's copy of the ship finds the same marks from its pose alone");
                 other.Dispose();
                 yield return frames(3);
 
@@ -312,7 +221,7 @@ namespace Heliopause
             for(int i=0;i<2000;i++) idle();
             Log($"a parked ship with the ramp down costs {(Stopwatch.GetTimestamp()-began)*PerMicro/2000:F1} us of script a frame");
             var gear=new Footprints.Bearing();
-            var sole=new Footprints.Sole(On(Flat(new Vector3(8,0,-20))),Level,new(.446f,.7245f),.163f,false);
+            var sole=new Footprints.Sole(On(Flat(new Vector3(8,0,-20))),Level,new(.8f,.8f),.469f,false);
             gear.Press(game,sole,4000,1f/60);
             long heap=GC.GetAllocatedBytesForCurrentThread(), start=Stopwatch.GetTimestamp();
             for(int i=0;i<2000;i++) gear.Press(game,sole,4000,1f/60);

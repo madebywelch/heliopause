@@ -10,6 +10,8 @@ namespace Heliopause
     {
         // The crew door's seal, the ramp's, and where the tube ends in front.
         const float Plug=-2.51f, Gate=-8.54f, Nose=7.65f;
+        // The cargo rain liner must meet the ramp hinge in DrayPlan.
+        const float SillZ=-8.64f;
         const float Side=2.2f, Ceiling=2.8f, Raised=1.4f, Overhead=3.55f;
 
         internal DrayWalls():base(-8,12.5f) {}
@@ -22,7 +24,7 @@ namespace Heliopause
         internal override bool Outside(Vector3 feet)
         {
             float x=feet.x, y=feet.y, z=feet.z;
-            if(z<-8.64f || z>16.2f) return true;
+            if(z<SillZ || z>16.2f) return true;
             if(z>Nose) return y<Tread(z)-.3f || y>Overhead+.06f || Mathf.Abs(x)>Beam(z);
             if(y<-.22f || y>Ceiling+.06f || x>Side+.1f) return true;
             // The doorway is as deep as the wall. Its plug seals the outer face.
@@ -230,7 +232,7 @@ namespace Heliopause
 
         internal override Bounds[] Dry => dry;
         static readonly Bounds[] dry={
-            Box(-2.45f,2.45f,0,2.8f,4.7f,7.6f), Box(-2.2f,2.2f,0,2.8f,-8.6f,4.6f), Box(-1.28f,1.28f,1.415f,3.535f,9.65f,12.95f),
+            Box(-2.45f,2.45f,0,2.8f,4.7f,7.6f), Box(-2.2f,2.2f,0,2.8f,SillZ,4.6f), Box(-1.28f,1.28f,1.415f,3.535f,9.65f,12.95f),
             Box(-.8f,.8f,.3f,3.5f,7.7f,9.6f), Box(-1.4f,1.4f,1.415f,3.535f,13,14.9f), Box(-.8f,.8f,1.55f,3.25f,14.9f,16)
         };
 

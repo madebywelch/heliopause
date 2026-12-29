@@ -38,7 +38,7 @@ namespace Heliopause
             var ore=new OreSweep.Echo();
             var deep=new OreSweep.Echo { Pool=new Pool { Kind=Pool.Oil } };
             while(deep.Pool.Depth<=WellState.Reach && deep.Pool.East<1000) deep.Pool.East++;
-            foreach(var ship in new[]{ShipType.Swift,ShipType.Kestrel,ShipType.Dray,ShipType.Sounder,ShipType.Turnstone})
+            foreach(var ship in new[]{ShipType.Swift,ShipType.Kestrel,ShipType.Dray,ShipType.Turnstone,ShipType.Heron})
             {
                 bool quiet=ship!=ShipType.Turnstone;
                 foreach(var bed in new[]{oil,brine})

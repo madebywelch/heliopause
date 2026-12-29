@@ -56,19 +56,22 @@ namespace Heliopause
             Physics.SyncTransforms();
         }
 
-        // The same hold for every strip: a case in each rack, two cells and a rolled trike loose.
+        // The same hold for every strip: three cases on deck and two loose cells.
         static void Load(bool loose)
         {
             var jobs=new Shipment[3];
             for(int i=0;i<3;i++)
             {
                 jobs[i]=Shipment.EmptyBox();
+                jobs[i].Rest=new(1.35f,ShipCargo.Feet,1-i);
+                jobs[i].Turn=Quaternion.identity;
+                jobs[i].Lashed=true;
                 (jobs[i].Id,jobs[i].Slot,jobs[i].Stage,jobs[i].LoadedOnce)=(Guid.NewGuid().ToString("N"),i,FreightStage.Secured,true);
             }
             Expect(game.Manifest.Restore(jobs,900),"a full hold");
             if(!loose) return;
             var ledger=Get(Get(game,"Cells"),"Ledger");
-            foreach(var (slot,at) in new[]{(0,new Vector3(-1.1f,.12f,-13.2f)),(1,new Vector3(.9f,.12f,-15.2f))})
+            foreach(var (slot,at) in new[]{(0,new Vector3(-1.1f,.12f,-4.2f)),(1,new Vector3(.9f,.12f,-6.2f))})
             {
                 var cell=(FuelCell)Call(ledger,"At",CellPlace.Dock,0,slot);
                 if(cell==null) continue;
@@ -82,13 +85,13 @@ namespace Heliopause
             InSpace(145000,.35f);
             Load(true);
             Helmet(false);
-            Stand(new Vector3(1.05f,.05f,-15.6f),180,8);
+            Stand(new Vector3(1.05f,.05f,-6.6f),180,8);
             game.OpenToSpace(ShipAir.Room.Cargo);
             yield return Until("an open stern",()=>game.CargoRamp.Open,900);
-            Stand(new Vector3(.2f,.05f,-12.4f),180,8);
+            Stand(new Vector3(.2f,.05f,-3.4f),180,8);
             yield return Frames(30);
             yield return Still("doors-warp-0-before");
-            yield return Film("doors-warp-0-outside",new Vector3(9,4.2f,-29),new Vector3(0,.8f,-15),46);
+            yield return Film("doors-warp-0-outside",new Vector3(9,4.2f,-20),new Vector3(0,.8f,-6),46);
             Expect(game.Route.Select(1),"a world to go to");
             for(int turn=0;turn<12;turn++)
             {
@@ -107,11 +110,11 @@ namespace Heliopause
                 for(;frame<at;frame++) { Press(); yield return Frames(1); }
                 yield return Still($"doors-warp-{at:000}");
                 Log($"doors warp frame {at} {Phase} feet {game.transform.position} pull {Get(game.Feet,"Draught")} said {game.Message}");
-                if(at is 14 or 26 or 60) yield return Film($"doors-warp-{at:000}-outside",new Vector3(9,4.2f,-29),new Vector3(0,.8f,-15),46);
+                if(at is 14 or 26 or 60) yield return Film($"doors-warp-{at:000}-outside",new Vector3(9,4.2f,-20),new Vector3(0,.8f,-6),46);
             }
             Expect(Phase=="Clipped" && !game.Outside,"the line holds the pilot at the sill");
-            yield return Film("doors-warp-held",new Vector3(1.4f,1.9f,-20.6f),new Vector3(0,1,-16.6f),52);
-            yield return Beside("doors-warp-hold-after",new Vector3(.3f,1.75f,-16.9f),new Vector3(0,.9f,-11),70);
+            yield return Film("doors-warp-held",new Vector3(1.4f,1.9f,-11.6f),new Vector3(0,1,-7.6f),52);
+            yield return Beside("doors-warp-hold-after",new Vector3(.3f,1.75f,-7.9f),new Vector3(0,.9f,-2),70);
             Set("Path",game.Route.Drop(game.Path));
             Call(game,"EndTransfer");
             Call(Walk,"Release");
@@ -144,7 +147,7 @@ namespace Heliopause
             Cruise(260,150);
             Ajar(false,true);
             Helmet(false);
-            Stand(new Vector3(.4f,.05f,-12.2f),180,4);
+            Stand(new Vector3(.4f,.05f,-3.2f),180,4);
             yield return Frames(40);
             for(int i=0;i<4;i++)
             {
@@ -152,10 +155,10 @@ namespace Heliopause
                 yield return Still("doors-speed-inside-"+i);
             }
             Log($"doors speed {game.PilotSpeed:F0} m/s ram {Get(game,"Ram")} ramp {game.CargoRamp.SlopeDegrees:F2} drag {game.Mass.DragScale:F2}");
-            yield return Film("doors-speed-outside",new Vector3(11,3.4f,-30),new Vector3(0,.7f,-14),46);
-            yield return Film("doors-speed-outside-low",new Vector3(-7,-2.2f,-26),new Vector3(0,.4f,-17),52);
+            yield return Film("doors-speed-outside",new Vector3(11,3.4f,-21),new Vector3(0,.7f,-5),46);
+            yield return Film("doors-speed-outside-low",new Vector3(-7,-2.2f,-17),new Vector3(0,.4f,-8),52);
             // Walk towards it upright. Boots do not hold.
-            Stand(new Vector3(.2f,.05f,-15.6f),180,12);
+            Stand(new Vector3(.2f,.05f,-6.6f),180,12);
             int n=0;
             for(int i=0;i<260 && Fallen=="Aboard";i++)
             {
@@ -177,14 +180,14 @@ namespace Heliopause
             Cruise(150,0);
             Ajar(false,true);
             Helmet(false);
-            Stand(new Vector3(0,.05f,-21.5f),180,24);
+            Stand(new Vector3(0,.05f,-12.5f),180,24);
             yield return Frames(40);
             yield return Still("doors-step-0-on-the-ramp");
             yield return Until("the edge",()=>Fallen=="Falling",240,Key.W);
             for(int i=0;i<8;i++)
             {
                 yield return Still("doors-step-fall-"+i);
-                if(i==1) yield return Film("doors-step-outside",game.transform.position+new Vector3(5,1.6f,-7),Vector3.Lerp(game.transform.position,new Vector3(0,0,-16),.35f),58);
+                if(i==1) yield return Film("doors-step-outside",game.transform.position+new Vector3(5,1.6f,-7),Vector3.Lerp(game.transform.position,new Vector3(0,0,-7),.35f),58);
                 // Over the shoulder at the ship, then back to the ground.
                 for(int k=0;k<9;k++) { Call(Gone,"Look",new Vector2(i is 2 or 3 ? 9 : i is 5 or 6 ? 9 : 0,i is 2 or 3 ? 4 : i==5 ? -5 : 0)); Press(); yield return Frames(1); }
             }
@@ -195,7 +198,7 @@ namespace Heliopause
             // Low enough to land on the feet.
             Cruise(7,0);
             Ajar(false,true);
-            Stand(new Vector3(0,.05f,-23.4f),180,30);
+            Stand(game.CargoRamp.Tip+new Vector3(0,.05f,.5f),180,30);
             yield return Frames(10);
             yield return Until("the edge",()=>Fallen=="Falling",240,Key.W);
             yield return Until("the ground",()=>Fallen=="Afoot",240);
@@ -219,15 +222,15 @@ namespace Heliopause
             Expect(game.Afloat,"afloat");
             Ajar(true,true);
             Helmet(false);
-            Stand(new Vector3(1.2f,.05f,-4.1f),90,16);
+            Stand(game.Hull.Side.Landing,270,16);
             yield return Frames(20);
             yield return Still("doors-sea-hatch");
-            yield return Film("doors-sea-outside",new Vector3(15,3.4f,-13),new Vector3(3,-.4f,-8),52);
-            Stand(new Vector3(0,.05f,-14.5f),180,10);
+            yield return Film("doors-sea-outside",new Vector3(-15,3.4f,-4),new Vector3(-3,-.4f,6),52);
+            Stand(new Vector3(0,.05f,-5.5f),180,10);
             yield return Frames(20);
             yield return Still("doors-sea-stern");
-            yield return Film("doors-sea-ramp",new Vector3(7,2.4f,-29),new Vector3(0,0,-18),50);
-            Stand(new Vector3(6,-1.4f,-4.1f),90,20);
+            yield return Film("doors-sea-ramp",new Vector3(7,2.4f,-20),new Vector3(0,0,-9),50);
+            Stand(game.steps.RampTip,270,20);
             yield return Until("the water",()=>game.Feet.Swimming,400,Key.W);
             for(int i=0;i<150;i++) { Press(Key.W); yield return Frames(1); }
             for(int i=0;i<45;i++) { Call(Gone,"Look",new Vector2(4,0)); Press(); yield return Frames(1); }
@@ -239,7 +242,7 @@ namespace Heliopause
         static IEnumerator CrewReturn(bool hold)
         {
             if(!game.steps.Hoisted && !game.steps.Kestrel)
-                throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Swift, Kestrel, Sounder, Dray or Turnstone for doors-return");
+                throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Swift, Kestrel, Heron, Dray or Turnstone for doors-return");
             var door=game.Hull.Entry;
             Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
             game.Feet.Reset();

@@ -316,14 +316,34 @@ namespace Heliopause
         // Two opposite keys, as a stick at full tilt.
         static float Pair(Key more,Key less) => Board is Keyboard k ? (k[more].isPressed?1:0)-(k[less].isPressed?1:0) : 0;
 
-        public Vector3 Walk
+        int waitingForRelease;
+        internal int MoveKeys { get; private set; }
+        public Vector3 Walk { get; private set; }
+
+        internal void LostFocus()
         {
-            get
-            {
-                var keys=new Vector3(Pair(Key.D,Key.A),0,Pair(Key.W,Key.S));
-                return keys!=Vector3.zero ? keys.normalized : (Context & Ctx.Feet)!=0 ? new Vector3(left.x,0,left.y) : Vector3.zero;
-            }
+            blurred=true;
+            Walk=Vector3.zero;
         }
+
+        void ReadWalk(bool awake)
+        {
+            int keys=Board is Keyboard k ? (k.wKey.isPressed?1:0)|(k.aKey.isPressed?2:0)|
+                (k.sKey.isPressed?4:0)|(k.dKey.isPressed?8:0) : 0;
+            MoveKeys=awake && (Context & Ctx.World)!=0 && !game.Writing ? keys : 0;
+            // A held flight or menu key must come up before it can start a stride.
+            bool ready=awake && (Context & Ctx.Feet)!=0 && !game.ChangingSeat && !game.Exterior &&
+                !game.weather.DebugPanel.Open && !Down(Act.Weather);
+            waitingForRelease=ready && !blurred ? waitingForRelease & keys : keys;
+            Walk=Vector3.zero;
+            if(!ready) return;
+            int fresh=keys & ~waitingForRelease;
+            int Bit(int bit) => (fresh>>bit)&1;
+            var stride=new Vector3(Bit(3)-Bit(1),0,Bit(0)-Bit(2));
+            if(stride!=Vector3.zero) Walk=stride.normalized;
+            else if(OnPad) Walk=new Vector3(left.x,0,left.y);
+        }
+
         // The crane: across and away in the plane of the deck, the hook up and down.
         internal Vector3 Haul
         {

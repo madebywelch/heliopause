@@ -44,10 +44,10 @@ namespace Heliopause
                     var home=view.Ship;
                     try
                     {
-                        foreach(var ship in ShipType.All.ToArray())
+                        for(int i=0;i<WeatherDebug.ShipCount;i++)
                         {
-                            // The original Surveyor has no title plate.
-                            if(ship==home || ship==ShipType.Surveyor) continue;
+                            var ship=WeatherDebug.Choice(i);
+                            if(ship==home) continue;
                             view.Choose(ship);
                             double end=EditorApplication.timeSinceStartup+20;
                             while(view.Ship!=ship && EditorApplication.timeSinceStartup<end) yield return Frames(1);

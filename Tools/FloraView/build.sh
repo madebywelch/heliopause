@@ -41,9 +41,7 @@ if [[ -z "$(ls -A "$project")" ]]; then touch "$project/.flora-build"; fi
 [[ -f "$project/.flora-build" && ! -e "$project/Temp/UnityLockfile" ]] || fail "Choose an empty or idle viewer cache."
 
 # Stage the models, materials and simulation data used by the viewer. Leave flight audio out.
-for hull in Kestrel Sounder; do
-    [[ -s "$root/Assets/Heliopause/Models/Resources/$hull.bytes" ]] || fail "Missing playable $hull geometry."
-done
+[[ -s "$root/Assets/Heliopause/Models/Resources/Kestrel.bytes" ]] || fail "Missing playable Kestrel geometry."
 # FaunaRig loads each FaunaBuild.Name as a model and Name + "Skin" as a material.
 animals=$(sed -En 's/^.*[[:space:]{,]Name[[:space:]]*=[[:space:]]*"([[:alnum:]_]+)".*/\1/p' \
     "$root"/Assets/Heliopause/Runtime/FaunaBuild*.cs)
@@ -57,7 +55,7 @@ while read -r animal; do
 done <<< "$animals"
 for dir in Assets Packages ProjectSettings; do
     rsync -a --delete --include='/Heliopause/Models/Resources.meta' --include='/Heliopause/Models/Resources/' \
-        --include='/Heliopause/Models/Resources/Kestrel.bytes*' --include='/Heliopause/Models/Resources/Sounder.bytes*' \
+        --include='/Heliopause/Models/Resources/Kestrel.bytes*' \
         "${fauna[@]}" \
         --exclude='/Heliopause/Models/Resources/*' \
         --include='/Heliopause/Shore/Resources.meta' --include='/Heliopause/Shore/Resources/' \

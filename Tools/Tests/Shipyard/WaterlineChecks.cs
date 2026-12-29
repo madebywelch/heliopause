@@ -8,7 +8,7 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    public static partial class SounderChecks
+    public static partial class KestrelChecks
     {
         // Run the same distance function used for clipping, foam and wake.
         // Testing the texture alone misses the box erroneously darkening water.
@@ -17,7 +17,7 @@ namespace Heliopause
             var data=new List<Color>();
             var expected=new List<float>();
             const int Skin=30;
-            const float Metal=-.5f, Gap=2*HullVolume.Cell;
+            const float Gap=2*HullVolume.Cell;
             void Sample(Vector3 p,float clearance)
             {
                 data.Add(new(p.x,p.y,p.z,1));
@@ -36,31 +36,10 @@ namespace Heliopause
             foreach(int side in new[]{-1,1}) Sample(new(side*(hull.max.x+1.3f),0,0),1.1f);
             Sample(new(0,0,hull.max.z+1.3f),1.1f);
             Sample(KestrelHelm.Seat+KestrelHelm.Eye,-1);
-            if(ship.Type==ShipType.Sounder)
-            {
-                Sample(new(0,.31f,14),-1);
-                Sample(new(0,.47f,14),0);
-                Sample(new(1.26f,.9f,12.75f),0);
-                // Vertical intersections of the shipped stem and wheelhouse.
-                // A crest may wash over the deck and under the visor. The
-                // metal under it may never disappear into the surrounding water.
-                foreach(var (x,z,deck,visor) in new[]{
-                    (1.60f,13.00f,.158f,2.246f),
-                    (2.25f,12.48f,.182f,2.245f),
-                    (2.75f,11.85f,.202f,2.200f)})
-                foreach(int side in new[]{-1,1})
-                {
-                    Sample(new(side*x,deck-.06f,z),Metal);
-                    for(float y=deck+.08f;y<visor-.15f;y+=.025f)
-                        Sample(new(side*x,y,z),0);
-                }
-            }
-
-            int count=0,flanks=0,foredeck=0;
+            int count=0;
             foreach(var part in ship.Parts)
             {
-                bool stem=ship.Type==ShipType.Sounder && part.Name=="Lower shell / Sounder / stem";
-                if(!stem && part.Material!="K / silica laminate") continue;
+                if(part.Material!="K / silica laminate") continue;
                 var mesh=part.Mesh;
                 var points=mesh.vertices;
                 var normals=mesh.normals;
@@ -70,19 +49,6 @@ namespace Heliopause
                     int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
                     var p=(points[a]+points[b]+points[c])/3;
                     var n=(normals[a]+normals[b]+normals[c]).normalized;
-                    if(stem)
-                    {
-                        // Keep clear of the overlaps with the donor hull and
-                        // the folded nose lip. Probe the steep enamel belt and
-                        // exposed top independently on both sides of the skin.
-                        if(p.z is >10 and <15.4f && p.y>-.4f && Mathf.Abs(n.y)<.45f) flanks++;
-                        else if(p.z is >13.85f and <15.4f && n.y>.94f) foredeck++;
-                        else continue;
-                        // Metal hides the water in it, so a thin lip may be off by one cell.
-                        Sample(p-n*.04f,Metal);
-                        Shore(p,n);
-                        continue;
-                    }
                     if(p.z<1.31f || p.y<.225f || p.y>2.06f) continue;
                     // Outside it may be off by a cell, but the room behind a pane has to stay dry.
                     Sample(p-n*.04f,-1);
@@ -91,7 +57,6 @@ namespace Heliopause
                 }
             }
             Require(count>1000,"front glazing survey");
-            Require(ship.Type!=ShipType.Sounder || flanks>1000 && foredeck>500,"Sounder stem survey");
 
             var solid=new GameObject("Hull for contact").transform;
             foreach(var part in ship.Parts)
@@ -140,11 +105,11 @@ namespace Heliopause
                 {
                     float d=actual[i];
                     if(float.IsNegativeInfinity(expected[i])) continue;
-                    if(!float.IsFinite(d) || (expected[i]==Metal?d>=HullVolume.Cell:expected[i]<0?d>=0:d<expected[i]))
+                    if(!float.IsFinite(d) || (expected[i]<0?d>=0:d<expected[i]))
                         throw new InvalidOperationException($"{ship.name} waterline at {data[i]:F4} returned {d:F4}, "+
                             (expected[i]<0?"expected dry hull":$"expected open water beyond {expected[i]} m"));
                 }
-                Debug.Log($"PASS {ship.name} waterline on {count} glazing, {flanks} stem and {foredeck} deck triangles, {covered} behind other metal, unshaded perimeter");
+                Debug.Log($"PASS {ship.name} waterline on {count} glazing triangles, {covered} behind other metal, unshaded perimeter");
             }
             finally
             {

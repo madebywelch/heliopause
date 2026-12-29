@@ -1,0 +1,5 @@
+[
+  {"file":"Resources/Sedge/SedgeLift.wav","prompt":"Close dry foley of one small plug of damp turf pulled free by hand. Immediate short fibrous rip of fine grass roots breaking together, a few soft crumbs of soil. Single tight gesture, no leaves, no background or reverb.","seconds":0.36,"decay":0.19,"channels":1,"peakDb":-4,"loudDb":-25},
+  {"file":"Resources/Sedge/SedgeSet.wav","prompt":"Close dry foley of one small plug of damp turf set down by hand on soft soil. Immediate padded low thup with a little gritty compression, swallowed by earth. Single contact, no splash, no bounce, no background or reverb.","seconds":0.28,"decay":0.13,"channels":1,"peakDb":-4,"loudDb":-19},
+  {"file":"Resources/Sedge/SedgePress.wav","prompt":"Close dry foley of a fingertip pressing damp crumbly soil around a small plug of turf. One tiny soft granular pat, immediate muffled compression of moist earth, stops quickly. No lift, no splash, no background or reverb.","seconds":0.21,"decay":0.09,"channels":1,"peakDb":-10,"highCut":2400,"loudDb":-29}
+]

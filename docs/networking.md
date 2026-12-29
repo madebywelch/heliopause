@@ -83,6 +83,8 @@ The pilot simulates, the host judges, and the host alone commits anything of sha
 
 **Order.** Facts go before anything that depends on them. Within one send: roster or cargo, then snapshots, then channels.
 
+**Ship numbers.** A crew seat carries the ship number from [ShipType](../Assets/Heliopause/Runtime/ShipType.cs). Keep number 2 reserved. Old solo saves convert it to Dray before play. Check the [roster reader](../Assets/Heliopause/Runtime/CrewRoster.cs) when changing the fleet.
+
 **Cargo.** The captain sends the landed flag and box count (6 bits), then a 12-bit length and up to 2048 bytes of JSON per box. The host relays the same data in the roster. Placement and contents come from the captain. Neither the clock nor the seed reconstructs them. A visitor keeps their own account. The save returns a visitor's box to the hold and restores a captain's own carried box to their hands.
 
 **Old crew flights.** The host keeps pilot numbers by a hash of each greeting secret. Continue settles old orders locally. Only unpaid claims from old flights can still travel, in 26-byte settlement messages between the captain, host and helper. The host checks a guest captain's claim against saved work and consumes the proof once. The helper saves the balance and receipt before confirming. Reconnecting resends outstanding claims. Moving cargo creates no proof or payment. Message 10 and freight actions 0, 3 and 4 are retired.

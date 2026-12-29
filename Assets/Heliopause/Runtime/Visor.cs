@@ -77,7 +77,7 @@ namespace Heliopause
             Lungs.Feel(dt,game.Outside?outside:game.Atmosphere.Pressure(game.AirRoom),outside,game.OnSuit,
                 !game.Outside && game.Atmosphere.Leaking(game.AirRoom));
             // With the glass up there is nothing to breathe on.
-            Lungs.Step(dt,work,Worn>0?Lungs.Chill(warmth):0,game.Air<25?.6f:1);
+            Lungs.StepBody(dt,work,Worn>0?Lungs.Chill(warmth):0,game.Air<25?.6f:1,game.Pant,game.Breathless);
 
             // A glove that wipes the rain away finishes first.
             // Off once the air around the head is good, and back on before the

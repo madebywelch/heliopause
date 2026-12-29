@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // The sea against the ship. HELIOPAUSE_LOOK_VIEWS=dry-shots stands the owner's
-    // Sounder where it floated in shots 11 to 13, at the same second of the sea clock.
+    // The hull where it floated in shots 11 to 13, at the same second of the sea clock.
     // Compiled beside the game by Look/render.sh.
     public static partial class DryChecks
     {

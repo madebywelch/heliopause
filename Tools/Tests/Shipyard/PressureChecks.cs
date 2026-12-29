@@ -8,7 +8,7 @@ using Room=Heliopause.ShipAir.Room;
 
 namespace Heliopause
 {
-    public static partial class SounderChecks
+    public static partial class KestrelChecks
     {
         static partial void CheckPressure(KestrelModel ship)
         {
@@ -78,11 +78,6 @@ namespace Heliopause
             Probe(Control.Hatch,new(KestrelWalk.Seal,1,KestrelWalk.Entrance),Vector3.right);
             Probe(Control.WetRoom,Centre("Privacy0"),Vector3.right);
             Probe(Control.Engineering,Centre("Bay0"),Vector3.forward);
-            if(ship.Type==ShipType.Sounder)
-            {
-                Probe(Control.Cargo,new(0,1,CargoDoor.Plane),Vector3.forward);
-                Probe(Control.Ramp,CargoRamp.Hinge+Vector3.up,Vector3.forward);
-            }
             Require(tested.Count==doors.Length,$"{ship.name} has an untested pressure door");
             Debug.Log($"PASS {ship.name} pressure boundaries");
         }

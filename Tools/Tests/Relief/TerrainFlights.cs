@@ -51,7 +51,7 @@ namespace Heliopause
             {
                 if(step==1)
                 {
-                    Expect(Journey.SavedShip==ShipType.Sounder && Journey.Terrain==0 && OceanWorld.Highland(0),
+                    Expect(Journey.SavedShip==ShipType.Dray && Journey.Terrain==0 && OceanWorld.Highland(0),
                         "Inspecting an older save keeps the exploration title on its own ground");
                     game.OpenTitle();
                     game.ContinueJourney();
@@ -64,7 +64,7 @@ namespace Heliopause
                     $"Flight {step} saved its terrain revision {ReliefMap.Revision}");
                 if(step==2)
                 {
-                    Expect(game.Hull==ShipType.Sounder && !OceanWorld.Highland(0),"The original Sounder resumed on the old terrain");
+                    Expect(game.Hull==ShipType.Dray && !OceanWorld.Highland(0),"The old flight resumed in Dray on the old terrain");
                     game.OpenTitle();
                     game.NewJourney();
                     return;

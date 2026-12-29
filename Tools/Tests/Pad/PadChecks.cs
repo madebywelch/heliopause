@@ -16,6 +16,7 @@ using UnityEngine.InputSystem.Layouts;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.Utilities;
 using Object=UnityEngine.Object;
+using ButtonKey=UnityEngine.InputSystem.Key;
 
 namespace Heliopause
 {
@@ -325,6 +326,12 @@ namespace Heliopause
             Shapes();
             Require(sony is DualSenseGamepadHID,"a DualSense on a cable is known by its numbers");
             yield return Title();
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_PART")=="drift")
+            {
+                yield return Drift();
+                yield return Quit();
+                yield break;
+            }
             // HELIOPAUSE_PAD_PART=lose tries only the way back after a loss.
             if(System.Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_PART")=="lose")
             {
@@ -341,10 +348,24 @@ namespace Heliopause
                 yield return Quit();
                 yield break;
             }
-            // The hauler is flown for her crane alone.
+            // The hauler carries the vehicles and the crane.
             if(Fleet.Active==ShipType.Dray)
             {
                 yield return Crane();
+                yield return Trike();
+                yield return Drover();
+                Seat(Expedition.Station.Helm);
+                yield return Frames(10);
+                Require(game.Hands.Say("G   Open the stern ramp")==Hands.Sign(Btn.Down)+"   Open the stern ramp","the helm says where the ramp is");
+                yield return Choose(Act.Ramp);
+                yield return Shot("11b-helm-list");
+                yield return Tap(Btn.Cross);
+                Require(game.RampRequested,"the list opens the stern ramp from the helm");
+                yield return Until(() => game.CargoRamp.Open,30,"it comes down");
+                yield return Choose(Act.Ramp);
+                yield return Tap(Btn.Cross);
+                yield return Until(() => !game.RampRequested && !game.CargoRamp.Moving && !game.CargoRamp.Open,30,"and closes again");
+                Seat(Expedition.Station.Walking);
                 yield return Quit();
                 yield break;
             }
@@ -357,8 +378,6 @@ namespace Heliopause
             yield return Map();
             yield return Warp();
             yield return Pack();
-            yield return Trike();
-            yield return Drover();
             yield return Builder();
             yield return Digging();
             yield return Devices();
@@ -838,15 +857,6 @@ namespace Heliopause
             Settle();
             yield return Frames(10);
             yield return Until(() => game.weather.Ground is var ground && ground.ready==ground.all,30,"the ground at the clearing stands");
-            Require(game.Hands.Say("G   Open the stern ramp")==Hands.Sign(Btn.Down)+"   Open the stern ramp","the helm says where the ramp is");
-            yield return Choose(Act.Ramp);
-            yield return Shot("11b-helm-list");
-            yield return Tap(Btn.Cross);
-            Require(game.RampRequested,"the list opens the stern ramp from the helm");
-            yield return Until(() => game.CargoRamp.Open,30,"it comes down");
-            yield return Choose(Act.Ramp);
-            yield return Tap(Btn.Cross);
-            yield return Until(() => !game.RampRequested && !game.CargoRamp.Moving && !game.CargoRamp.Open,30,"and closes again");
             yield return Tap(Btn.Triangle);
             yield return Until(() => game.Seat==Expedition.Station.Walking && !game.ChangingSeat,5,"and to leave the chair");
             if(!game.steps.Laddered)
@@ -1070,7 +1080,6 @@ namespace Heliopause
         IEnumerator Trike()
         {
             var trike=game.Trike;
-            // The Drover stands between it and the cabin.
             Place(trike.Root.position+new Vector3(trike.Root.position.x>0?-1.2f:1.2f,.05f,0));
             yield return Frames(10);
             yield return Aim(trike.Root.position+Vector3.up*.67f);
@@ -1235,9 +1244,9 @@ namespace Heliopause
             // Home by the winch.
             typeof(Expedition).GetProperty("RampRequested").SetValue(game,true);
             yield return Until(() => game.CargoRamp.Open,30,"the ramp is down");
-            Place(new Vector3(.9f,.05f,-15.9f));
+            Place(new Vector3(1,.05f,-7.3f));
             yield return Frames(10);
-            yield return Aim(CargoRamp.InsideButton);
+            yield return Aim(game.Model.Rig.Plan.Door("Ramp").panels[0].position);
             Require(game.Prompt.Contains("Winch") && game.Hands.Say(game.Prompt).Contains(Hands.Sign(Btn.Right)),"right offers the winch: "+Hands.Print(game.Prompt));
             yield return Tap(Btn.Right);
             yield return Frames(4);
@@ -1610,6 +1619,84 @@ namespace Heliopause
             return HomeShape.Slot(key)==1?new Vector3(x-1.5f,0,z):new Vector3(x,0,z-1.5f);
         }
 
+        // HELIOPAUSE_SHIP=Swift HELIOPAUSE_PAD_PART=drift
+        IEnumerator Drift()
+        {
+            IEnumerator Keys(params ButtonKey[] keys)
+            {
+                InputSystem.QueueStateEvent(Keyboard.current,new KeyboardState(keys));
+                InputSystem.Update();
+                yield return Frames(1);
+            }
+            Require(game.Hull==ShipType.Swift,"aboard Swift");
+            left=new(.15f,0);
+            Send();
+            yield return Keys(ButtonKey.W);
+            Require(game.Hands.Walk.z==1,"keyboard takes the stride");
+            yield return Keys();
+            Require(!game.Hands.OnPad && game.Hands.ShapedLeft.x>0 && game.Hands.Walk==Vector3.zero,"a resting .15 stick cannot walk after the keys");
+            left=new(.8f,0);
+            Send();
+            yield return Frames(1);
+            Require(game.Hands.OnPad && game.Hands.Walk.x>.7f,"a push takes over in one frame");
+            Rest();
+            yield return Keys(ButtonKey.D);
+            var awake=Hands.Awake;
+            Hands.Awake=()=>false;
+            yield return Frames(2);
+            Require(game.Hands.Walk==Vector3.zero,"no walking in the background");
+            Hands.Awake=awake;
+            yield return Frames(2);
+            Require(game.Hands.Walk==Vector3.zero,"focus cannot resume a held key");
+            yield return Keys();
+            yield return Keys(ButtonKey.D);
+            Require(game.Hands.Walk.x==1,"release and press walks again");
+            string folder=Path.Combine(Output,"profile","Shots");
+            int number=Snapshots.Next(folder);
+            yield return Keys(ButtonKey.D,ButtonKey.U);
+            yield return Keys();
+            Require(game.Hands.Walk==Vector3.zero,"release during a shot stops the stride");
+            var shot=Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(folder,$"{number:0000}.json")));
+            var latest=shot["Before"][0];
+            Require(((int)latest["MoveKeys"]&8)!=0 && (int)latest["Devices"]>=7 && (int)latest["OnPad"]==0 &&
+                shot["Before"].Any(m=>((int)m["Causes"]&1)!=0),"U includes the latest movement key, devices and walking cause");
+            foreach(var key in new[]{ButtonKey.F4,ButtonKey.M})
+            {
+                yield return Keys(ButtonKey.D,key);
+                yield return Keys(ButtonKey.D);
+                Require((key==ButtonKey.M?game.Map.Open:game.weather.DebugPanel.Open) && game.Hands.Walk==Vector3.zero,$"{key} takes the keys");
+                yield return Keys(ButtonKey.D,key);
+                yield return Keys(ButtonKey.D);
+                Require(!game.Map.Open && !game.weather.DebugPanel.Open && game.Hands.Walk==Vector3.zero,$"no stale stride after {key}");
+                yield return Keys();
+            }
+            Seat(Expedition.Station.Helm);
+            yield return Frames(4);
+            yield return Keys(ButtonKey.W);
+            Seat(Expedition.Station.Walking);
+            yield return Until(()=>!game.ChangingSeat,5,"standing after the helm");
+            yield return Frames(3);
+            Require(game.Hands.Walk==Vector3.zero,"throttle does not become a stride");
+            yield return Keys();
+            // Exercise the deck motor at the reported cruise velocity without rendering 36,000 frames.
+            game.Local.ManualEntry(0,0,42000,Vector3.forward*1574);
+            typeof(Expedition).GetProperty("Cruising").SetValue(game,true);
+            Place(new(.03f,.02f,-.24f));
+            game.Feet.Reset();
+            for(int i=0;i<30;i++) game.Feet.Walk(game.Hands,1f/60,true);
+            var start=game.transform.position;
+            float drift=0;
+            for(int i=0;i<600*60;i++)
+            {
+                if(i%60==0) game.StopTurn(Quaternion.Euler(0,i/60,0));
+                game.Feet.Walk(game.Hands,1f/60,true);
+                drift=Mathf.Max(drift,Vector3.Distance(start,game.transform.position));
+            }
+            Require(game.Feet.Grounded && game.Cruising && drift<.0001f,$"ten minutes on the turning Swift deck, maximum displacement {drift*1000:F4} mm");
+            Settle();
+            yield return Tap(Btn.Circle);
+        }
+
         IEnumerator Devices()
         {
             // A second controller lies on the table with a stick that leans.
@@ -1931,6 +2018,7 @@ namespace Heliopause
         void Reached()
         {
             var alone=new HashSet<Act> { Act.Crew };
+            if(game.Trike==null) alone.UnionWith(new[]{Act.Ramp,Act.Drive,Act.Reverse,Act.TrikeBrake,Act.Dismount,Act.Power,Act.Lamp,Act.Goal,Act.Page,Act.Distance,Act.Inspect});
             if(game.steps.Laddered) { alone.Add(Act.Steps); Debug.Log("PAD Steps not tried, the hatch controls the ladder"); }
             // Only a hull with a crane has something to grab with.
             if(game.Cargo.Crane==null) { alone.Add(Act.Grab); Debug.Log("PAD Grab not tried, this ship has no crane"); }
@@ -1954,6 +2042,8 @@ namespace Heliopause
             if(misses.Count>0) throw new InvalidOperationException($"{misses.Count} checks missed: "+string.Join(" | ",misses));
             Debug.Log("PASS controller checks completed");
             SessionState.SetBool(Done,true);
+            // The report button disappears on confirmation. Select the new last button.
+            yield return Tap(Btn.Right);
             // The second press ends the flight and leaves play mode, which saves it.
             yield return Tap(Btn.Cross);
             yield return Frames(200);

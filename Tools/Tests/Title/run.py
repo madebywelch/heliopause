@@ -13,7 +13,7 @@ import verify
 
 
 # Sounder saves reopen in Dray. OldSaveChecks covers that transfer.
-SHIPS = ("Swift", "Kestrel", "Dray", "Turnstone")
+SHIPS = ("Swift", "Kestrel", "Dray", "Turnstone", "Heron")
 
 
 def run(ships=SHIPS):

@@ -132,6 +132,7 @@ namespace Heliopause
             (picked.Preset,picked.Level)=("Automatic","High");
             Set("Settings",picked);
             Set("Before",Enumerable.Range(0,60).Select(i=>new Snapshots.Moment { Ago=i*.5f, Seconds=.5f, Frames=30, Milliseconds=17.1f, RenderScale=.7f,
+                RawLeft=new(.15f,0), ShapedLeft=new(.047f,0), Devices=7, MoveKeys=2, Causes=1,
                 Walking=i<9, Feet=Vector3.one, Position=new(1234.567f,89.1f,-i), Velocity=Vector3.forward*61.234f, Attitude=Quaternion.Euler(i,30,12) }).ToArray());
             Set("FrameCosts",Enumerable.Range(0,300).Select(i=>new Snapshots.FrameCost { ObservedAgo=i/60d, FrameMs=16.6667, MainMs=9.1234, RenderMs=7.5, GpuMs=11.25, PresentWaitMs=2.125 }).ToArray());
             Set("Contacts",Enumerable.Range(0,10).Select(i=>new HullContacts.Touch { What="Ground", World="VESPER", Time="canary", Ago=i, East=1e5, North=-2e5, Height=3, Speed=4, Cover=300 }).ToArray());
@@ -154,7 +155,10 @@ namespace Heliopause
                 "no path, name, message or local time leaves the record");
             var schema=ShotReport.Schema();
             var good=JObject.Parse(text);
-            Require(ShotReport.Fits(good,schema,schema) && (string)good["Note"]==note && (int)good["Version"]==2,"the written report fits its own rules");
+            Require(ShotReport.Fits(good,schema,schema) && (string)good["Note"]==note && (int)good["Version"]==3,"the written report fits its own rules");
+            var sample=good["Before"][0];
+            Require((double)sample["RawLeft"][0]==.15 && (double)sample["ShapedLeft"][0]==.047 &&
+                (int)sample["Devices"]==7 && (int)sample["MoveKeys"]==2 && (int)sample["Causes"]==1,"movement evidence survives report validation");
             var known=((JObject)schema["properties"]).Properties().Select(p=>p.Name).ToHashSet();
             Require(known.SetEquals(good.Properties().Select(p=>p.Name)) &&
                 known.Count==good.Count && !gone.Append("Pilots").Any(known.Contains),$"a whole report has all {known.Count} fields and no other");

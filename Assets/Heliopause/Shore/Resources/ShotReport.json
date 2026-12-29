@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["Version", "Id", "Build", "Platform", "Log", "Contacts", "Before", "FrameCosts", "Picture", "Note"],
   "properties": {
-    "Version": {"type": "integer", "const": 2},
+    "Version": {"type": "integer", "const": 3},
     "Id": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$", "description": "The first half of the SHA-256 of this report without Id and Note, so one shot always has one name."},
     "Build": {"type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$"},
     "Platform": {"type": "string", "enum": ["Mac", "Windows"]},
@@ -87,7 +87,14 @@
       "type": "array",
       "minItems": 0,
       "maxItems": 60,
-      "items": {"type": "object", "additionalProperties": false, "required": ["Ago", "Seconds", "Frames", "Milliseconds", "RenderScale", "Unfocused", "Paused", "Walking", "Position", "Velocity", "Attitude"], "properties": {"Ago": {"type": "number", "minimum": 0, "maximum": 3600}, "Seconds": {"type": "number", "minimum": 0, "maximum": 3600}, "Frames": {"type": "integer", "minimum": 0, "maximum": 100000}, "Milliseconds": {"type": "number", "minimum": 0, "maximum": 3600000, "description": "The longest frame of the interval."}, "RenderScale": {"type": "number", "minimum": 0, "maximum": 4}, "Unfocused": {"type": "boolean"}, "Paused": {"type": "boolean"}, "Walking": {"type": "boolean"}, "Position": {"$ref": "#/$defs/vector"}, "Velocity": {"$ref": "#/$defs/vector"}, "Attitude": {"$ref": "#/$defs/turn"}, "Feet": {"$ref": "#/$defs/vector"}}},
+      "items": {"type": "object", "additionalProperties": false, "required": ["Ago", "Seconds", "Frames", "Milliseconds", "RenderScale", "Unfocused", "Paused", "Walking", "Position", "Velocity", "Attitude"], "properties": {"Ago": {"type": "number", "minimum": 0, "maximum": 3600}, "Seconds": {"type": "number", "minimum": 0, "maximum": 3600}, "Frames": {"type": "integer", "minimum": 0, "maximum": 100000}, "Milliseconds": {"type": "number", "minimum": 0, "maximum": 3600000, "description": "The longest frame of the interval."}, "RenderScale": {"type": "number", "minimum": 0, "maximum": 4}, "Unfocused": {"type": "boolean"}, "Paused": {"type": "boolean"}, "Walking": {"type": "boolean"}, "Position": {"$ref": "#/$defs/vector"}, "Velocity": {"$ref": "#/$defs/vector"}, "Attitude": {"$ref": "#/$defs/turn"}, "Feet": {"$ref": "#/$defs/vector"},
+        "RawLeft": {"$ref": "#/$defs/stick"}, "RawRight": {"$ref": "#/$defs/stick"},
+        "ShapedLeft": {"$ref": "#/$defs/stick"}, "ShapedRight": {"$ref": "#/$defs/stick"},
+        "MoveKeys": {"type": "integer", "minimum": 0, "maximum": 15, "description": "Logical W A S D held during the interval, bits 1 2 4 8."},
+        "Devices": {"type": "integer", "minimum": 0, "maximum": 127, "description": "Keyboard 1, mouse 2, plus four per controller up to 31."},
+        "OnPad": {"type": "integer", "minimum": 0, "maximum": 1, "description": "Controller active at sample time."},
+        "Causes": {"type": "integer", "minimum": 0, "maximum": 31, "description": "Walking input 1, deck carry or correction 2, ship draught 4, sliding 8, residual motion 16. Flags can overlap."}
+      }},
       "description": "The last half minute, newest first."
     },
     "FrameCosts": {
@@ -106,6 +113,11 @@
     "Note": {"type": "string", "maxLength": 2048, "pattern": "^[^\\u0000-\\u0009\\u000b\\u000c\\u000e-\\u001f\\u007f@\\\\]*$", "description": "At most 2048 bytes in UTF-8. Untrusted words of a player."}
   },
   "$defs": {
+    "stick": {
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": {"type": "number", "minimum": -2, "maximum": 2},
+      "description": "X and Y at the largest raw deflection of this stick during the interval."
+    },
     "vector": {
       "type": "array",
       "minItems": 3,

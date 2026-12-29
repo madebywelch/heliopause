@@ -472,7 +472,12 @@ namespace Heliopause
             if (!motor.enabled)
                 gravityMotor.Move(Vector3.ProjectOnPlane(carry,up),Vector3.Dot(carry,up)-.025f,stepOffset);
             else motor.Move(carry-up*.025f);
+            Causes|=Motion.Deck;
         }
+
+        [System.Flags]
+        internal enum Motion { Input=1, Deck=2, Draught=4, Slide=8, Coast=16 }
+        internal Motion Causes;
 
         Latch running, ducking;
         bool wasMoving;
@@ -535,6 +540,7 @@ namespace Heliopause
             // The ship can also have been put somewhere else altogether.
             if (carry.sqrMagnitude > 9) return;
             motor.Move(carry-body.up*(Grounded ? .04f : 0));
+            Causes|=Motion.Deck;
         }
 
         void LetGo()
@@ -553,6 +559,7 @@ namespace Heliopause
         internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control,bool ascend=false)
         {
             if (dt <= 0) return;
+            if(input!=Vector3.zero) Causes|=Motion.Input;
             // Whoever swims has his hands free for the load again, and for the way back.
             if(Grounded || Swimming) released=false;
             if(AtWindow && ClimbWindow(input.z,jumpPressed,control,dt)) return;
@@ -675,6 +682,8 @@ namespace Heliopause
             Vector3 step = default;
             bool pushing = false;
             float torn=Draught.magnitude-Mathf.Lerp(3.4f,26,stance);
+            if(torn>0) Causes|=Motion.Draught;
+            if(sliding) Causes|=Motion.Slide;
             if (torn>0) { momentum+=Vector3.ProjectOnPlane(Draught,up).normalized*(torn*dt); sliding=true; }
             else if (sliding && supported)
             {
@@ -861,6 +870,10 @@ namespace Heliopause
             }
             Grounded = (flags & CollisionFlags.Below) != 0 && VerticalSpeed <= 0;
             if (gravityWalk && !soft && gravityMotor.Slipping) VerticalSpeed = Mathf.Max(VerticalSpeed,-GravityMotor.SlipSpeed);
+            if(gravityWalk && gravityMotor.Slipping) Causes|=Motion.Slide;
+            if(input==Vector3.zero && !sliding && step!=Vector3.zero) Causes|=Motion.Coast;
+            if(!outside && step==Vector3.zero && Vector3.ProjectOnPlane(body.position-before,up)!=Vector3.zero)
+                Causes|=Motion.Deck;
             blocked=Vector3.zero;
             if (soft) momentum=soil.Kept(momentum);
             else if ((flags & CollisionFlags.Sides)!=0)

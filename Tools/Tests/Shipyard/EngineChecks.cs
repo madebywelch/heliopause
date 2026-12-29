@@ -11,7 +11,7 @@ namespace Heliopause
     // Looks at every main engine from behind, as a pilot in the exterior view
     // does. An engine either stands on the hull with nothing around it, or it
     // sits in the middle of its opening with the gap closed all the way round.
-    public static partial class SounderChecks
+    public static partial class KestrelChecks
     {
         const int EngineLayer=31;
         const float Cell=.02f, Beyond=1.6f;
@@ -23,7 +23,6 @@ namespace Heliopause
             Engines(ship.Type.Name,ship.Parts.Where(Engine).Select(p=>(p.Mesh,none)),
                 ship.Parts.Where(p=>p.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque").Select(p=>(p.Mesh,none)),
                 ship.Type.Outlets.Take(4).Select(bore=>bore.Point).ToArray(),ship.Type.Form.Fairings);
-            if(ship.Type.Stern) return;
 
             // The first ship comes from Hull.fbx and has its own layout.
             var fbx=(GameObject)Object.Instantiate(AssetDatabase.LoadMainAssetAtPath("Assets/Heliopause/Models/Hull.fbx"));

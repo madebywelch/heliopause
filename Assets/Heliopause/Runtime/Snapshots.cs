@@ -62,6 +62,8 @@ namespace Heliopause
             public int Frames;
             public bool Unfocused, Paused, Walking;
             public Vector3 Feet;
+            public Vector2 RawLeft,RawRight,ShapedLeft,ShapedRight;
+            public int MoveKeys,Devices,OnPad,Causes;
             public Vector3 Position, Velocity;
             public Quaternion Attitude;
         }
@@ -152,9 +154,24 @@ namespace Heliopause
 
             internal ref Moment Latest => ref track[(beats-1)%track.Length];
 
+            // Keep brief taps and the largest throw of each stick between samples.
+            internal void Observe(Hands hands,Footing feet)
+            {
+                interval.MoveKeys|=hands.MoveKeys;
+                interval.Devices=hands.Devices;
+                interval.OnPad=hands.OnPad?1:0;
+                if(hands.RawLeft.sqrMagnitude>=interval.RawLeft.sqrMagnitude)
+                    (interval.RawLeft,interval.ShapedLeft)=(hands.RawLeft,hands.ShapedLeft);
+                if(hands.RawRight.sqrMagnitude>=interval.RawRight.sqrMagnitude)
+                    (interval.RawRight,interval.ShapedRight)=(hands.RawRight,hands.ShapedRight);
+                if(feet==null) return;
+                interval.Causes|=(int)feet.Causes;
+                feet.Causes=0;
+            }
+
             // The first position anchors the clock. Only later samples have a rate.
             // A single paused or unfocused frame marks the whole interval.
-            internal bool Advance(double now,float milliseconds,bool focused,bool paused)
+            internal bool Advance(double now,float milliseconds,bool focused,bool paused,bool takingShot=false)
             {
                 interval.Milliseconds=Mathf.Max(interval.Milliseconds,milliseconds);
                 interval.Unfocused|=!focused;
@@ -162,7 +179,7 @@ namespace Heliopause
                 if(beats>0)
                 {
                     interval.Frames++;
-                    if(now-start<Beat) return false;
+                    if(!takingShot && now-start<Beat) return false;
                     interval.Seconds=(float)(now-start);
                 }
                 start=now;
@@ -253,7 +270,10 @@ namespace Heliopause
         void Update()
         {
             PollDelivery();
-            if(history.Advance(Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime*1000,Application.isFocused,game.Paused))
+            // A tap just before U can fall entirely between two half-second samples.
+            bool takingShot=!game.Reading && game.Hands.Down(Act.Picture) && !PrivateScreen;
+            history.Observe(game.Hands,game.Feet);
+            if(history.Advance(Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime*1000,Application.isFocused,game.Paused,takingShot))
             {
                 ref var sample=ref history.Latest;
                 sample.Position=game.Local.Position;
@@ -298,7 +318,7 @@ namespace Heliopause
                 ui.ReviewNotice();
                 return;
             }
-            if(!game.Reading && game.Hands.Down(Act.Picture) && !PrivateScreen) Take();
+            if(takingShot) Take();
         }
 
         bool crewShot;

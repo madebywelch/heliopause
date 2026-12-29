@@ -6,9 +6,18 @@ import { round } from "../../lib/source";
 // Runtime/HomeField.cs (Scour, Seal, Mend), HomeLedger.cs (Machines), HomeLeaks.cs, HullSweep.cs, CrashPlume.cs.
 export default {
   name: "Sealing foam",
-  keywords: ["patch hull", "repair holes", "hissing", "air leak", "Loch", "Rumpf", "repariere"],
+  keywords: [
+    "foam gun",
+    "patch hull",
+    "repair holes",
+    "hissing",
+    "air leak",
+    "Loch",
+    "Rumpf",
+    "repariere",
+  ],
   since: "0080",
-  changed: "0177",
+  changed: "0237",
   related: ["soil-hose", "ores", "swift", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -27,6 +36,15 @@ export default {
     alt: "A can sprays green foam onto a ship’s hull beside lumps of white, red and blue foam.",
   },
   sections: [
+    {
+      // Runtime/FieldCasting.cs and HeldTools.cs.
+      heading: "Find the foam gun",
+      body: "Look for the white can with a short nozzle and a blue gauge. Aim at the leak and hold the left mouse button to spray.",
+      picture: {
+        src: "/tool-foam.webp",
+        alt: "A gloved hand holds the foam gun with its blue gauge facing the pilot.",
+      },
+    },
     {
       heading: "Fill and use a can",
       body: "Print a can from 1 steel and 2 carbon. Hold E at a foam socket aboard or at home to refill it. A foam refill from 1 aluminium and 2 carbon tops up the ship’s supply. Spray a step and wait a minute before standing on it. Foam also holds doors, drawers and cases until something tears it. Dig away the ground below and it settles into the hole.",

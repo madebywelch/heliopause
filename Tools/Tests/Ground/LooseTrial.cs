@@ -13,7 +13,7 @@ namespace Heliopause
         static IEnumerator LooseTrial()
         {
             var job=Shipment.EmptyBox();
-            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,0,new Vector3(.15f,.18f,-15.1f),Quaternion.identity);
+            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,0,new Vector3(.15f,.18f,-6.1f),Quaternion.identity);
             if(!game.Manifest.Restore(new[]{job},5000)) throw new Exception("case restore");
             game.Pack.Stow();
             Stand(job.Rest+new Vector3(0,-.13f,1));
@@ -26,7 +26,7 @@ namespace Heliopause
             var drawn=game.Foam.Drawn;
             var crate=game.Cargo.Body(job);
             var box=crate.GetComponent<BoxCollider>();
-            var centre=new Vector3(.15f,.45f,-15.1f);
+            var centre=new Vector3(.15f,.45f,-6.1f);
             int faults=0;
             void Check(bool pass,string name)
             {

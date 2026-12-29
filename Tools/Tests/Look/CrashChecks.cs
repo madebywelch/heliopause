@@ -13,7 +13,7 @@ namespace Heliopause
     // cost measures. Pull holds Space until she is free and weighs the earth, film shows
     // it and ease lets go again and again. Hatch digs and squeezes out and in.
     // crash-pits looks for holes in pits of every depth, crash-cables for cables that
-    // hang from nothing, crash-owner puts back the Sounder of the first crash at home,
+    // hang from nothing, crash-owner puts back the ship from the first crash at home,
     // with film, ease, steps or hatch. crash-cliff flies into steep faces, crash-trike buries the
     // wheels of a parked trike and its owner. crash-ore flies into bodies of ore,
     // crash-ore-ochre-iron-main into one of them. Several views are separated by commas. Copied into an isolated project by render.sh.
@@ -227,7 +227,7 @@ namespace Heliopause
         // the soil up under them, and as that wreck leaves its hole.
         static IEnumerator Bystanders(Expedition e,Camera shoot)
         {
-            if(e.Trike==null || !Find("soil",0,out double x,out double z)) { Debug.LogError("crash-trike needs a Sounder and level soil"); yield break; }
+            if(e.Trike==null || !Find("soil",0,out double x,out double z)) { Debug.LogError("crash-trike needs Dray and level soil"); yield break; }
             ImpactField.Reset();
             e.damage.Service();
             typeof(Expedition).GetProperty("GearDown").SetValue(e,true);
@@ -553,9 +553,9 @@ namespace Heliopause
                 Physics.SyncTransforms();
             }
             int total=0,loose=0,places=0;
-            bool sounder=Fleet.Active.Stern;
+            bool dray=Fleet.Active==ShipType.Dray;
             e.enabled=false;
-            for(float z=sounder ? -17.7f : -12;z<14;z+=2.6f)
+            for(float z=dray ? -8.7f : -12;z<(dray?22:14);z+=2.6f)
             for(int side=0;side<5;side++)
             {
                 float turn=(side*72+13*z)*Mathf.Deg2Rad;
@@ -583,10 +583,10 @@ namespace Heliopause
                         loose++;
                         if(loose<20) Debug.Log($"LOOK cable {where} at {root:F2}, doors {(open>0 ? "open" : "shut")}, is {off*100:F0} cm from anything, hit at {at.point:F1}");
                     }
-                    if(!quiet && sounder && open>0 && z<-17 && side%3==0)
+                    if(!quiet && dray && open>0 && z<-8 && side%3==0)
                     {
-                        yield return shoot($"crash-cables-stern-{side}",new(.6f,1.65f,-16.4f),new(1.3f,2.2f,-18.4f),Vector3.up,74);
-                        yield return shoot($"crash-cables-behind-{side}",new(5,2.4f,-23),new(0,1.4f,-17),Vector3.up,52);
+                        yield return shoot($"crash-cables-stern-{side}",new(.6f,1.65f,-7.4f),new(1.3f,2.2f,-9.4f),Vector3.up,74);
+                        yield return shoot($"crash-cables-behind-{side}",new(5,2.4f,-14),new(0,1.4f,-8),Vector3.up,52);
                     }
                 }
                 Doors(0);
@@ -600,7 +600,7 @@ namespace Heliopause
         // A place at the side door, metres out from the middle of the ship and up.
         static Vector3 Door(Expedition e,float across,float up) => new(across*e.Hull.Entry.Out,up,e.Hull.Entry.Z);
 
-        // The Sounder that the owner drove into the ground, in his own hole. Another
+        // The ship that the owner drove into the ground, in his own hole. Another
         // ship is hit where her own skin lies nearest.
         static IEnumerator Owned(Expedition e)
         {
@@ -618,13 +618,9 @@ namespace Heliopause
                 (new(-2.75f,-.25f,13.5f),Vector3.back,85.8f),(new(-1.75f,4.09f,-9.75f),new(.77f,-.64f,0),27.6f),(new(1.75f,2.65f,-17.75f),new(0,-.76f,.64f),20.1f),
                 (new(-6.25f,3.85f,-10.25f),new(.61f,-.79f,0),25.4f) })
             {
-                var hit=p;
-                if(!e.Hull.Stern)
-                {
-                    var skin=HullForm.Current.skin;
-                    hit=skin[0].point;
-                    foreach(var s in skin) if((s.point-p).sqrMagnitude<(hit-p).sqrMagnitude) hit=s.point;
-                }
+                var skin=HullForm.Current.skin;
+                var hit=skin[0].point;
+                foreach(var s in skin) if((s.point-p).sqrMagnitude<(hit-p).sqrMagnitude) hit=s.point;
                 e.damage.Contact(hit,n,speed,0);
             }
             e.weather.DebugPanel.Set(e,WeatherPreset.Clear);

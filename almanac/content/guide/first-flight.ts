@@ -19,7 +19,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0231",
+  changed: "0237",
   related: ["swift", "vesper"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -50,6 +50,24 @@ export default {
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs, Items.cs and FieldCasting.cs.
+      heading: "Look through the monocular",
+      body: "Press 2 and hold the right mouse button for a 6× view. You can look through the windows from the pilot’s chair. Press 2 again to put the monocular away.",
+      picture: {
+        src: "/tool-monocular.webp",
+        alt: "The field monocular has a blue eyepiece and a sight on top.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs, Items.cs and HeldTools.cs.
+      heading: "Identify a plant or animal",
+      body: "Press 3 for the life detector. Hold the right mouse button and keep the dot on a plant or animal to read its name. Aim at exposed ore to check its grade.",
+      picture: {
+        src: "/tool-scanner.webp",
+        alt: "The hand detector’s wide screen reads LIFE SCAN above a green sweep.",
       },
     },
     {

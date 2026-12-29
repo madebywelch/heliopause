@@ -10,13 +10,22 @@ export default {
   keywords: ["ice planet", "snow planet"],
   order: 3,
   since: "0008",
-  changed: "0184",
-  related: ["system", "rime", "vesper", "ochre"],
+  changed: "0234",
+  related: ["freight", "dray", "system", "rime", "vesper", "ochre"],
   summary: "Lumen is the largest planet, a cold world far from the star.",
   action: "Fly along the edge of the snow with the Wildlife scanner on to find its herds.",
   facts: facts("lumen"),
   hero: { src: "/lumen-herd.webp", alt: "Shaggy Lowmanes graze on a snowy slope on Lumen." },
   sections: [
+    {
+      // Runtime/FreightBoard.cs (IronOrder, ReturnCrates, NickelLumps).
+      heading: "Iron deliveries and nickel for the return trip",
+      body: "Land Dray on any dry ground on Lumen to trade banded iron for 34 building crates. Open Ship at the helm to check how much iron you have aboard and whether the racks have room. For the trip back, the Turnstone line tracks your nickel against a target of 162 kg.",
+      picture: {
+        src: "/iron-delivery.webp",
+        alt: "The Lumen offer shows the weight of banded iron aboard Dray.",
+      },
+    },
     {
       heading: "Life by the degree",
       body: "Lowmane families graze where the yearly mean is between −7 and 0 °C, nipping open Thawfold fans along meltwater channels and browsing Raintripe on rock. Wickwood trees need ground above freezing and a sheltered, damp hollow.",

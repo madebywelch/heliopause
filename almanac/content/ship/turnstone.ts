@@ -12,7 +12,7 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0221",
+  changed: "0236",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: shipFacts("Turnstone"),
@@ -29,8 +29,9 @@ export default {
       },
     },
     {
+      // Tools/Tests/Turnstone/routes.json (cab to the loft), Runtime/Footing.cs.
       heading: "Land over the bed",
-      body: "Listen for the steady growl of the twin engines. Cross the workshop and climb to the helm. Hold Alt or Option and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L below 70 m/s. Hold C until all four feet settle.",
+      body: "Listen for the steady growl of the twin engines. Walk past the drill and cross the workshop to reach the cab. While parked, hold Ctrl to crouch and climb from the cab to the loft. Hold Alt or Option and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L below 70 m/s. Hold C until all four feet settle.",
       picture: {
         src: "/turnstone-helm.webp",
         alt: "The centre console beneath Turnstone’s forward windows.",
@@ -38,7 +39,7 @@ export default {
     },
     {
       heading: "Watch the load",
-      body: "Select DRILL to start. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill runs quietly in soil and hammers in rock. As the tanks fill, the stern sinks lower. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full. Choose RECOVER and wait for the drill to retract before lifting off.",
+      body: "Select DRILL to start. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill runs quietly in soil and hammers in rock. On Vesper, listen for oil rising in the sight glass before the tanks start to fill. As the tanks fill, the stern sinks lower. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full. Choose RECOVER. The sound fades as the glass drains. Wait for the drill to retract before lifting off.",
       picture: { src: "/tanks.webp", alt: "The tank fittings behind Turnstone’s cab." },
     },
   ],

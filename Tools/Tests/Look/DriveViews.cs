@@ -96,7 +96,7 @@ namespace Heliopause
             }
             if(Asked("peer"))
             {
-                foreach(var type in new[]{ShipType.Kestrel,ShipType.Sounder})
+                foreach(var type in new[]{ShipType.Kestrel,ShipType.Dray})
                 {
                     var store=new GameObject("Peer model");
                     var model=KestrelModel.Load(store.transform,type);

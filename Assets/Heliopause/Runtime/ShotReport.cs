@@ -31,7 +31,7 @@ namespace Heliopause
         {
             var schema=Schema();
             facts=(JObject)facts.DeepClone();
-            facts["Version"]=2;
+            facts["Version"]=(int)schema["properties"]["Version"]["const"];
             using var hash=SHA256.Create();
             facts["Picture"]=new JObject
             {

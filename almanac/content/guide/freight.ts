@@ -6,10 +6,10 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0230",
+  changed: "0236",
   summary: "Ship services show your load, repair bill and building supplies.",
   action: "At the helm, press M and choose Ship. Follow the bearing to SITE for more crates.",
-  related: ["swift", "kestrel", "heron", "dray", "turnstone", "ores", "home"],
+  related: ["swift", "kestrel", "heron", "dray", "turnstone", "ores", "lumen", "home"],
   hero: {
     src: "/dray-deck.webp",
     alt: "Two vehicles beneath the crane rail on Dray’s cargo deck.",
@@ -23,15 +23,33 @@ export default {
   ],
   sections: [
     {
+      // Runtime/FreightBoard.cs (IronOrder, DeliverIron), Substance.cs (LumpKg), Items.cs (KitKg), HomeLedger.cs (Issued).
+      heading: "Trade banded iron for building crates on Lumen",
+      body: "Load 340 lumps of banded iron (1,020 kg) into Dray’s stores or your ore boxes on deck. Leave at most six building crates on the racks. Land on dry ground on Lumen. At the helm, press M and choose Ship, then Deliver iron and Confirm exchange. Only the host can trade in a crew. You get 34 building crates on the racks and the ship’s mass stays the same.",
+      picture: {
+        src: "/iron-delivery.webp",
+        alt: "Dray’s Ship screen shows 1,020 kg aboard and the Deliver iron button.",
+      },
+    },
+    {
+      // Runtime/FreightBoard.cs (NickelLumps, OreAboard), Substance.cs (Smelt, LumpKg).
+      heading: "Track nickel for Turnstone",
+      body: "At Dray’s helm, press M and choose Ship. The Turnstone line counts nickel in ship stores and your own ore boxes aboard. The target of 162 kg covers the nickel for 40 hard alloy bars even at the lowest grade. You also need chromite and titanium. The counter leaves your nickel aboard.",
+      picture: {
+        src: "/dray-helm.webp",
+        alt: "The pilot’s seat at the front of Dray, where you can open Ship to check the load.",
+      },
+    },
+    {
       // Runtime/CourierManifest.cs (ReadBalance) and FreightEconomy.cs (legacy payments).
       heading: "Credits, repairs and supplies",
-      body: "You start with 1,200 credits and can’t earn more money on a new flight. You can’t sell ore, cargo or other items. Land on dry ground for repairs. To buy crates, land within 150 m of your original landing site, marked SITE. It doubles as a depot. Leave room for all ten crates, then select the offer and confirm the price. In a crew, only the host can buy crates.",
+      body: "You start with 1,200 credits and can’t earn more money on a new flight. Land on dry ground for repairs. To buy crates, land within 150 m of your original landing site, marked SITE. It doubles as a depot. Leave room for all ten crates, then select the offer and confirm the price. In a crew, only the host can buy crates.",
       picture: { src: "/helm.webp", alt: "Swift’s helm under the curved windscreen." },
     },
     {
-      // Runtime/Rungs.cs, FlightRecord.cs and Burden.cs (Load includes the pack).
+      // Runtime/Rungs.cs, CrewStay.cs, FlightRecord.cs and Burden.cs (Load includes the pack).
       heading: "Climb with cargo",
-      body: "On Dray, Turnstone, Heron or Kestrel, face the side ladder and walk forward with a case, fuel cell or building crate. It swings onto your back, leaving both hands free for the rungs. Every kilogram slows the climb, including what’s in your pack. Reload mid-climb and you return to the same rung with the load still strapped on. Clear the bottom rung and you take it back in hand at your hip.",
+      body: "On Dray, Turnstone, Heron or Kestrel, face the side ladder and walk forward with a case, fuel cell or building crate. Listen for the straps tightening as the load swings onto your back and easing as you step off. Every kilogram slows the climb, including what’s in your pack. Reload mid-climb and you return to the same rung with the load still strapped on. This works on your captain’s ladder too. Clear the bottom rung and you take it back in hand at your hip.",
       picture: {
         src: "/ladder-load.webp",
         alt: "A pilot grips the ladder below an open hatch with a rectangular load strapped to the pack.",

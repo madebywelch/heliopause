@@ -487,7 +487,7 @@ namespace Heliopause
         {
             const BindingFlags hidden=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
             var belt=game.Debris;
-            string ship=game.Model && game.Model.Type==ShipType.Sounder?"sounder":"kestrel";
+            string ship=game.Hull.Name.ToLowerInvariant();
             OceanWorld.World=0;
             BinarySystem.Reset();
             var path=default(Orbit);

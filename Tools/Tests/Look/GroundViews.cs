@@ -297,7 +297,7 @@ namespace Heliopause
         {
             deadline+=2400;
             using var eye=new SeenGround();
-            var kind=game.Model.Type==ShipType.Sounder?"sounder":"kestrel";
+            var kind=game.Hull.Name.ToLowerInvariant();
             yield return Descend(0.6045972325336366,1.5646359624007833,true);
             yield return Stand(eye,"first spot on Rime");
             yield return Photograph($"ground-{kind}-first",new Vector3(-9.28f,-.41f,30.55f),new Vector3(0,.4f,0),52);
@@ -397,7 +397,7 @@ namespace Heliopause
                 game.ToggleCargoRamp();
                 for(int i=0;i<300 && !game.CargoRamp.Open;i++) yield return Frames(1);
             }
-            if(stern) Board(new Vector3(.9f,.05f,-15.6f),180,10);
+            if(stern) Board(new Vector3(.9f,.05f,-6.4f),180,10);
             else Place(new Vector3(9,0,-4),90);
             yield return Frames(20);
             if(stern && game.Cells.Ledger.At(CellPlace.Dock,game.FreightPeer,1) is FuelCell spare) game.Cells.Ledger.Take(spare.Id,spare.Revision,game.FreightPeer);
@@ -418,7 +418,7 @@ namespace Heliopause
             }
             Press();
             yield return Frames(20);
-            Save($"ground-walk-{(stern?"sounder":"kestrel")}-{place}");
+            Save($"ground-walk-{game.Hull.Name.ToLowerInvariant()}-{place}");
             Expect(outside>least && game.Feet.Grounded && under<.06f && over<.12f,
                 FormattableString.Invariant($"{place} walker stands on the ground for {outside} steps at {game.transform.position:F2}, {under:F2} m under and {over:F2} m over it"));
             float print=0;

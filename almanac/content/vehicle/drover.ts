@@ -4,7 +4,7 @@ import { drover, droverFacts } from "../../lib/vehicles";
 export default {
   name: "Drover",
   since: "0051",
-  changed: "0199",
+  changed: "0234",
   keywords: ["car", "rover", "buggy", "four-wheeler", "vehicle", "drive", "stuck", "rolled over"],
   related: ["dray", "freight", "cell-dock"],
   summary:
@@ -27,8 +27,9 @@ export default {
     },
     // Runtime/ShipCargo.cs, OpenHold.cs, VehicleRoll.cs and VehicleLash.cs.
     {
+      // Runtime/VehicleDrive.cs and DrayRamp.cs.
       heading: "Back in the hold",
-      body: "Press R to charge the cells and fill the air tank. A hard sideways impact can roll a loose Drover over. After each drive, the host can aim at the parked Drover and press L with a cargo strap in their pack. Look for four orange bands.",
+      body: "On Rime you can reverse down Dray’s steep ramp. Back in the hold, press R to charge the cells and fill the air tank. A hard sideways impact can roll a loose Drover over. After each drive, the host can aim at the parked Drover and press L with a cargo strap in their pack. Look for four orange bands.",
       picture: {
         src: "/dray-vehicles.webp",
         alt: "Orange straps hold a Drover and a trike to the rails in Dray’s deck.",

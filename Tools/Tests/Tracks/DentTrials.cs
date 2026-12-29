@@ -30,12 +30,6 @@ namespace Heliopause
             return deepest;
         }
 
-        static Transform Slide()
-        {
-            foreach(var part in game.CargoRamp.Root.GetComponentsInChildren<MeshRenderer>()) if(part.name=="Stern / Load slide 5") return part.transform;
-            return null;
-        }
-
         // What is drawn may stand in its mark and never below it.
         static void Agree(string name)
         {
@@ -72,21 +66,10 @@ namespace Heliopause
                 }
             }
             if(!game.CargoRamp.Open) return;
-            // Along the lip of the last slide, in its own frame.
+            // Sample the lower edge of the hinged toe in its own frame.
             var lip=new Vector3[8];
-            for(int i=0;i<8;i++) lip[i]=new((i/3.5f-1)*1.788f,1.76f,-.038f);
-            float toe=Buried(Slide(),lip);
-            for(int i=0;i<Footprints.Dents.Capacity && game.CargoRamp.Sunk>.01f;i++)
-            {
-                if(!Heavy.Holds(Heavy.Newest-i) || Heavy.At(Heavy.Newest-i) is not { lip:true, held:true } d) continue;
-                float Ahead(Vector3 end)
-                {
-                    var p=game.Rotation*Slide().TransformPoint(end);
-                    return (float)(East+p.x-d.east)*Mathf.Sin(d.yaw)+(float)(North+p.z-d.north)*Mathf.Cos(d.yaw)-d.half.y;
-                }
-                float left=Ahead(lip[0]), right=Ahead(lip[7]);
-                Require(Mathf.Abs(left)<.02f && Mathf.Abs(right)<.02f,$"{name}: the ends of the lip stand {1000*left:F0} and {1000*right:F0} mm from the front wall of the trough");
-            }
+            for(int i=0;i<8;i++) lip[i]=new((i/3.5f-1)*1.9f,.05f,-8.8f);
+            float toe=Buried(game.Model.Rig.Body("Ramp toe"),lip);
             var up=Level*Vector3.up;
             var across=game.CargoRamp.Tip+Vector3.right*1.7f;
             var other=game.CargoRamp.Tip-Vector3.right*1.7f;

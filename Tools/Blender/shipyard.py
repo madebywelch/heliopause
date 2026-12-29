@@ -41,15 +41,6 @@ SHIPS = {
                 "Tools/Blender/parts/openings.json"),
         test="Tools/Blender/Kestrel/Game/check_boarding.py",
     ),
-    "Sounder": Hull(
-        scene="Tools/Blender/Kestrel/Kestrel.blend",
-        exporter="Tools/Blender/Sounder/export.py",
-        inputs=("Tools/Blender/Sounder/*.py", "Tools/Blender/Kestrel/Game/export.py",
-                "Tools/Blender/Kestrel/Source/engineering.py",
-                "Tools/Blender/Kestrel/Source/drives.py"),
-        test="Tools/Tests/Sounder/check_crop.py",
-        donor="Kestrel",
-    ),
 }
 
 
@@ -328,7 +319,7 @@ def main(argv=None):
         epilog="""list     Show available hulls and their donors.
 check    Rebuild and compare without modifying packages.
 build    Validate in scratch, then publish only changed packages.
-verify   Render and test the installed Kestrel and Sounder in muted Unity.""")
+verify   Render and test the installed Kestrel in muted Unity.""")
     parser.add_argument("command", choices=("list", "check", "build", "verify"))
     parser.add_argument("ships", nargs="*", help="Default all. Donors and affected variants are included.")
     parser.add_argument("--out", type=Path, default=ROOT / "Logs/Shipyard", help="Logs, report.json and cache (Logs/Shipyard)")

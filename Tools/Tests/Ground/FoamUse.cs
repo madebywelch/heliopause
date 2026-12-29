@@ -28,11 +28,11 @@ namespace Heliopause
             if(wanted.Contains("fuel")) yield return FuelFaces();
         }
 
-        // dig-trial-foam-use-crate on Sounder. The walking box covers the opening under the grip.
+        // dig-trial-foam-use-crate on Dray. The walking box covers the opening under the grip.
         static IEnumerator CrateFaces()
         {
             var job=Shipment.EmptyBox();
-            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,0,new Vector3(.15f,.18f,-15.1f));
+            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,0,new Vector3(.15f,.18f,-6.1f));
             var ore=new Shipment { Id=Guid.NewGuid().ToString("N"), Slot=1, Name=Shipment.OreBox, Kind=FreightKind.Ore, Origin=-1, Destination=-1,
                 Stage=FreightStage.Secured, LoadedOnce=true, Condition=0, Rest=job.Rest+Vector3.left*.6f };
             var jobs=new[]{job,ore};
@@ -65,7 +65,7 @@ namespace Heliopause
             }
         }
 
-        // dig-trial-foam-use-fuel on Sounder. The folded grip is proud of
+        // dig-trial-foam-use-fuel on Dray. The folded grip is proud of
         // the cabinet. A loose cell has no walking collider at all.
         static IEnumerator FuelFaces()
         {
@@ -95,7 +95,7 @@ namespace Heliopause
             var cell=socket.Cell;
             int peer=game.FreightPeer;
             // Leave one case spacing clear of the trade case in CrateFaces.
-            var spot=new FuelCell { Place=CellPlace.Deck, Ship=peer, Position=new(.75f,.0982f,-15.1f), Rotation=Quaternion.Euler(0,30,0) };
+            var spot=new FuelCell { Place=CellPlace.Deck, Ship=peer, Position=new(.75f,.0982f,-6.1f), Rotation=Quaternion.Euler(0,30,0) };
             if(!ledger.Take(cell.Id,cell.Revision,peer) || !ledger.SetDown(cell.Id,cell.Revision,peer,spot))
                 throw new Exception("Could not set down fuel cell");
             Stand(spot.Position+new Vector3(0,0,1));
@@ -109,7 +109,7 @@ namespace Heliopause
             if(!dock || !grip || !face || !stuck) throw new Exception("Foam missed a fuel cell");
         }
 
-        // dig-trial-foam-use-arms on Sounder. Cross both legs and the opening
+        // dig-trial-foam-use-arms on Dray. Cross both legs and the opening
         // of each wishbone in its own frame. Dimensions from drover.py.
         static IEnumerator Arms()
         {

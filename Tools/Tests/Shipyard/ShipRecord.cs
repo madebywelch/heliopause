@@ -10,7 +10,7 @@ namespace Heliopause
 {
     // Writes down what the game believes about a ship. Moving a number to a new
     // home must not change a line. A deliberate change shows up as a short diff.
-    public static partial class SounderChecks
+    public static partial class KestrelChecks
     {
         static string At(Vector3 p) => Invariant($"{p.x:0.####} {p.y:0.####} {p.z:0.####}");
 

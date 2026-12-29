@@ -259,7 +259,7 @@ namespace Heliopause
             Check(true,$"all {length} short records and a long one are turned down whole");
         }
 
-        static JourneyRecord FlightWith(HomeRecord homes) => new() { Version=JourneyRecord.Schema, Seed=7, Sounder=true, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
+        static JourneyRecord FlightWith(HomeRecord homes) => new() { Version=JourneyRecord.Schema, Seed=7, Ship=ShipType.Dray.Id, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
             Port=new Mooring { World=1, East=40, North=-90, Deck=6, Pose=Quaternion.identity }, Cargo=Array.Empty<Shipment>(), Strikes=Array.Empty<HullDamage.StrikeRecord>(),
             Pack=(ItemStack[])new Inventory().Store.Slots.Clone(), Homes=homes };
 

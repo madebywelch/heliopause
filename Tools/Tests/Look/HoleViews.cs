@@ -130,7 +130,7 @@ namespace Heliopause
                 for(int i=0;i<900 && game.CargoRamp.Progress<1;i++) yield return Frames(1);
                 game.enabled=false;
                 for(int i=0;i<400;i++) { Clock(0,0); yield return Frames(1); }
-                var eye=new Vector3(0,1.62f,-16.4f);
+                var eye=game.Hull.Aft.Landing+Vector3.up*1.57f;
                 yield return Compare("ramp",t=>{ Clock(t,0); game.eyes.transform.SetPositionAndRotation(eye,Quaternion.Euler(-4,180+25*Mathf.Sin(9*t),0)); });
                 var root=game.Trike.Root;
                 var stowed=(root.position,root.rotation);

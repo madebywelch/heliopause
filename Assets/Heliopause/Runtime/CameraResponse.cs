@@ -23,7 +23,8 @@ namespace Heliopause
         Meter meter;
         Submersion water;
         Shimmer shimmer;
-        float baseline, target, previousFov;
+        float baseline, target, previousFov, saturation;
+        bool graded;
         Vector3 previousPosition;
         Quaternion previousRotation;
         bool previousExterior, tracking, pending, discard, snapping;
@@ -51,6 +52,8 @@ namespace Heliopause
             lens.cameraData.stopNaN = true;
             lens.grade = grade;
             lens.volume = volume.profile;
+            lens.saturation = grade.saturation.value;
+            lens.graded = grade.saturation.overrideState;
             lens.target = lens.baseline = grade.postExposure.value;
             if (!volume.profile.TryGet(out lens.blur))
             {
@@ -78,7 +81,12 @@ namespace Heliopause
             water=null;
             shimmer?.Release();
             shimmer=null;
-            if (grade) grade.postExposure.value = baseline;
+            if (grade)
+            {
+                grade.postExposure.value = baseline;
+                grade.saturation.value = saturation;
+                grade.saturation.overrideState = graded;
+            }
             if (blur) blur.intensity.value = 0;
             tracking = false;
             discard = true;
@@ -148,6 +156,9 @@ namespace Heliopause
             bool still = cut || game.Halted || game.Lost || game.ChangingSeat || game.pointer.Free ||
                 Mathf.Abs(fov-previousFov) > .05f || dt <= 0 || dt > .15f;
             float haze = game.Lost || game.Paused || game.Exterior ? 0 : game.Elements.Haze;
+            float grey = game.Lost || game.Paused || game.Exterior ? 0 : game.Grey;
+            grade.saturation.overrideState = graded || grey > 0;
+            grade.saturation.value = Mathf.Lerp(saturation, -100, grey);
             if (haze > 0 && !swim && !volume.TryGet(out swim)) swim = volume.Add<DepthOfField>();
             if (swim)
             {

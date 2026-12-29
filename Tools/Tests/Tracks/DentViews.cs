@@ -27,6 +27,7 @@ namespace Heliopause
         {
             OceanWorld.World=world;
             var random=new System.Random(77+(int)kind);
+            float toe=game.Model.Rig.Plan.ramp.toe.z;
             site=default;
             float best=0;
             // Only the clearings of a new journey keep trees away from the ship.
@@ -34,7 +35,7 @@ namespace Heliopause
             {
                 site=LandingSite.Find(seed);
                 bool turf=true;
-                foreach(var p in new[]{new Vector2(-1.8f,-24.4f),new Vector2(0,-24.4f),new Vector2(1.8f,-24.4f),new Vector2(LandingGear.Feet[2].x,LandingGear.Feet[2].z),new Vector2(LandingGear.Feet[3].x,LandingGear.Feet[3].z)})
+                foreach(var p in new[]{new Vector2(-1.8f,toe),new Vector2(0,toe),new Vector2(1.8f,toe),new Vector2(LandingGear.Feet[2].x,LandingGear.Feet[2].z),new Vector2(LandingGear.Feet[3].x,LandingGear.Feet[3].z)})
                     turf&=Bed(site.East+p.x,site.North+p.y,out _,out _).Surface==kind;
                 if(turf) return true;
             }
@@ -46,10 +47,10 @@ namespace Heliopause
                     var bed=Bed(x+dx,z+dz,out float y,out _);
                     return y>2.5f && bed.Surface==kind;
                 }
-                if(!Same(0,-24.4)) continue;
+                if(!Same(0,toe)) continue;
                 bool all=true;
                 foreach(var foot in LandingGear.Feet) all&=Same(foot.x,foot.z);
-                if(!all || !Same(-1.8,-24.4) || !Same(1.8,-24.4) || !Same(0,-25.4)) continue;
+                if(!all || !Same(-1.8,toe) || !Same(1.8,toe) || !Same(0,toe-1)) continue;
                 if(!LandingSite.Survey(world,x,z,OceanWorld.Height(x,z),out var pad,out _) || pad.Normal.y<=best) continue;
                 (best,site)=(pad.Normal.y,pad);
                 found++;

@@ -104,9 +104,8 @@ namespace Heliopause
     internal sealed class FloraViewStage
     {
         readonly GameObject root = new("Specimen stage");
-        readonly FloraViewShip[] ships=new FloraViewShip[2];
         FloraViewShip vessel;
-        public void PoseShip(float stairs,float ramp) => vessel.Pose(stairs,ramp);
+        public void PoseShip(float stairs) => vessel.Pose(stairs);
         readonly MeshFilter plant, plinth, backdrop;
         readonly Mesh platform, horizon;
         Mesh growth;
@@ -247,7 +246,7 @@ namespace Heliopause
             Triangles=(int)growth.GetIndexCount(0)/3;
         }
 
-        public void Show(int world,int species,int variant,int population,bool sounder,
+        public void Show(int world,int species,int variant,int population,
             bool hunter,int age,FloraMutation mutation)
         {
             OceanWorld.World = world;
@@ -271,7 +270,7 @@ namespace Heliopause
             vessel?.Show(false);
             if(Ship)
             {
-                vessel=ships[sounder?1:0]??=new FloraViewShip(root.transform,sounder?ShipType.Sounder:ShipType.Kestrel);
+                vessel??=new FloraViewShip(root.transform);
                 vessel.Show(true);
             }
             else WeatherShell.Gate(null);
@@ -365,8 +364,7 @@ namespace Heliopause
 
             baseRadius = Ship ? radius*.85f : Max(Height*.29f,radius*1.06f);
             plinth.transform.position = new Vector3(pivot.x,Ground,pivot.z);
-            // Leave the camera orbit unchanged when the stern ramp reaches the floor.
-            plinth.transform.localScale = Vector3.one*(Ship && sounder ? vessel.FloorRadius : baseRadius);
+            plinth.transform.localScale = Vector3.one*baseRadius;
             var facing = Quaternion.Euler(0,Facing,0);
             key.transform.rotation = facing*Quaternion.LookRotation(Ship
                 ? new Vector3(-.53f,-.99f,.95f) : new Vector3(.77f,-.93f,.59f));
@@ -523,7 +521,7 @@ namespace Heliopause
 
         public void Dispose()
         {
-            foreach(var hull in ships) hull?.Dispose();
+            vessel?.Dispose();
             CargoInterior.Release();
             FreightCase.Dispose();
             // Scene unload can remove the mesh filters before the viewer.

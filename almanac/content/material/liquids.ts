@@ -8,7 +8,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "salt water"],
   since: "0119",
-  changed: "0199",
+  changed: "0236",
   related: ["turnstone", "wells", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action: "Find a bed with the ore scanner, land the Turnstone over it and drill.",
@@ -28,17 +28,28 @@ export default {
   },
   sections: [
     {
+      // Runtime/Drilling.cs (Starter, Seep), Shore/Lodes.hlsl (SeepFilm).
+      // Runtime/Footfalls.cs (Release).
+      heading: "The first oil seep",
+      body: "On Vesper, look beside your first landing spot for black oil bubbling between the stones. Step in it and your boots squelch. The sticky sound fades over three more steps. Shallow water or a ladder cuts it short. The bed lies under the landing spot itself. As Turnstone pumps oil out of the bed, the wet patch shrinks.",
+      picture: {
+        src: "/oil-seep.webp",
+        alt: "A black slick spreads among grey stones beside the ship’s landing foot on Vesper.",
+      },
+    },
+    {
       // Runtime/OreSweep.cs (Echo.Warning) and OreDisplay.cs.
       heading: "Find a bed",
-      body: "Press N for Ore and Tab for a pulse. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m. On Vesper your first one lies under the landing site.",
+      body: "Press N for Ore and Tab for a pulse. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
       picture: {
         src: "/well-reservoir.webp",
         alt: "Swift hovers over a glowing blue circle that marks a bed of light oil.",
       },
     },
     {
+      // Runtime/RigSound.cs and WellState.cs.
       heading: "Drill and pump",
-      body: `Land on level ground with all four feet down and press DRILL. ${wells ? `In a bed ${wells.first} m down the first oil comes after about ${round(wells.time(wells.first) / 60, 1)} minutes. ` : ""}The flow gets weaker as the bed empties. Press RECOVER and wait for the drill to come up before you take off.`,
+      body: `Land on level ground with all four feet down and press DRILL. ${wells ? `In a bed ${wells.first} m down the first oil comes after about ${round(wells.time(wells.first) / 60, 1)} minutes. ` : ""}You can hear oil rise in the sight glass before it reaches the tanks. As the bed empties, the flow slows and the pitch drops. Press RECOVER and wait for the drill to come up before you take off.`,
       picture: {
         src: "/well-room.webp",
         alt: "Racks of drill pipe in orange frames stand around the drill, seen from its console.",

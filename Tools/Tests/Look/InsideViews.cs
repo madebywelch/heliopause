@@ -43,12 +43,11 @@ namespace Heliopause
             var places=new List<Vector3>{
                 new(0,.05f,8.5f),new(-2.4f,.05f,3.2f),new(.6f,.05f,1.5f),new(0,.05f,-2.4f),new(-2.6f,.05f,-3.4f),
                 new(1.2f,.05f,KestrelWalk.Entrance),new(2.35f,.05f,-4.4f),new(0,.05f,-5.1f),new(0,.05f,-5.62f),new(.4f,.05f,-6.3f),new(0,.05f,-8.6f)};
-            if(Fleet.Active.Stern) places.AddRange(new Vector3[]{new(0,.05f,-9.65f),new(-.4f,.05f,-11),new(0,.05f,-13.6f),new(.8f,.05f,-16.6f)});
             yield return Sea();
             // Low sun reaches deepest into the rooms and throws the longest
             // shadows of things that stand out of view.
             foreach(string hour in new[]{"high","evening","morning"})
-            foreach(string open in new[]{"nothing","bay","bay+hatch","bay+hatch+cargo+ramp"})
+            foreach(string open in new[]{"nothing","bay","bay+hatch"})
             {
                 if(open=="nothing") yield return Shut(hour);
                 Stand(new Vector3(0,.045f,1),180,0);
@@ -56,13 +55,7 @@ namespace Heliopause
                 Time.timeScale=1;
                 if(open=="bay") game.Bay.Door.Toggle();
                 if(open=="bay+hatch") ToggleHatch();
-                if(open.EndsWith("ramp"))
-                {
-                    if(!Fleet.Active.Stern) continue;
-                    game.Bay.CargoDoor.Toggle();
-                    if(!game.ToggleCargoRamp()) throw new InvalidOperationException("The ramp did not lower");
-                }
-                yield return Frames(open.EndsWith("ramp")?500:140);
+                yield return Frames(140);
                 if(open.Contains("hatch") && !game.SideHatchOpen) throw new InvalidOperationException("The hatch did not open");
                 Time.timeScale=0;
                 game.enabled=false;
@@ -519,8 +512,8 @@ namespace Heliopause
                     yield return Film(place+night,from,to,target,bay.Tick,bay.Toggle,()=>bay.Progress,s=>bay.Follow(s>0,s,true),4);
                 if(game.Bay.CargoDoor is CargoDoor cargo)
                     foreach(var (place,z) in new[]{("cargo-bay",1.9f),("cargo-hold",-1.9f)})
-                        yield return Film(place+night,new(.1f,1.62f,CargoDoor.Plane+z),new(.1f,1.62f,CargoDoor.Plane+z*.8f),
-                            new(0,1.3f,CargoDoor.Plane),cargo.Tick,cargo.Toggle,()=>cargo.Progress,s=>cargo.Follow(s>0,s,true),4);
+                        yield return Film(place+night,new(.1f,1.62f,game.Hull.Air.Bulkhead+z),new(.1f,1.62f,game.Hull.Air.Bulkhead+z*.8f),
+                            new(0,1.3f,game.Hull.Air.Bulkhead),cargo.Tick,cargo.Toggle,()=>cargo.Progress,s=>cargo.Follow(s>0,s,true),4);
                 yield return Fittings(night);
                 game.enabled=true;
                 lens.enabled=true;
@@ -597,7 +590,7 @@ namespace Heliopause
                 ("stairs",new(6.2f,-1.22f,KestrelWalk.Entrance)),("sill",new(2.9f,.05f,KestrelWalk.Entrance)),
                 ("vestibule",new(1.2f,.045f,KestrelWalk.Entrance)),("salon",new(.6f,.045f,1.5f)),
                 ("helm",new(0,.045f,8.5f)),("engine",new(0,.045f,-7.4f))};
-            if(Fleet.Active.Stern) places.Add(("hold",new(0,.05f,-13)));
+            if(game.Hull==ShipType.Dray) places=new(){("lock",game.Hull.Side.Landing),("hold",new(0,.05f,-3)),("helm",new(0,1.4f,13))};
             foreach(var lamp in UnityEngine.Object.FindObjectsByType<Light>())
                 if(lamp.isActiveAndEnabled && lamp.shadows!=LightShadows.None)
                     Debug.Log($"LOOK turn shadows from {lamp.name} at {lamp.transform.position} range {lamp.range}");

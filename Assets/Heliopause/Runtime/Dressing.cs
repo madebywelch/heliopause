@@ -4,12 +4,44 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    internal struct BodyAir
+    {
+        internal float Lack, Grey, Pant;
+        internal bool Held;
+        float thin;
+
+        internal void Step(float dt,bool choking,bool submerged,float pressure,float oxygen)
+        {
+            Held=choking && (submerged || pressure<6 || oxygen<1);
+            bool gasp=choking && !Held;
+            thin=gasp?thin+dt:0;
+            // Above the hard-breath threshold even at rest, or the voice
+            // fades out after the first four breaths.
+            Pant=gasp?Lerp(.66f,1,Lack):0;
+            if(!choking) Lack=MoveTowards(Lack,0,dt/5);
+            else if(Held) Lack=Min(1,Lack+dt/(submerged?60:12));
+            else
+            {
+                // FAA Introduction to Aviation Physiology, table 9. Rough useful
+                // performance times at equivalent oxygen pressures. At Rime's
+                // 12 kPa judgement suffers but the cold gets there first.
+                float seconds=oxygen<6?Lerp(12,90,InverseLerp(1,6,oxygen)):Lerp(90,600,InverseLerp(6,10,oxygen));
+                float minimum=OutsideAir.Least*OutsideAir.SeaLevel/100;
+                float limit=pressure>=OutsideAir.Bends && oxygen<minimum ?
+                    Lerp(1,.18f,InverseLerp(10,minimum,oxygen)):1;
+                Lack=MoveTowards(Lack,limit,dt/(Lack>limit?5:seconds));
+            }
+            float loss=Max(InverseLerp(.15f,.86f,Lack),.42f*InverseLerp(3,16,thin));
+            Grey=MoveTowards(Grey,loss,dt*(loss>Grey?1:.36f));
+        }
+    }
+
     // What the player wears, how he gets in and out of it, and what the place does
     // to him through it. Nothing here forbids anything. It says so once, and then
     // the place does what it does.
     public sealed partial class Expedition
     {
-        const float Airless=12, Held=60;
+        BodyAir breathing;
 
         Outfit outfit=Outfit.Field;
         public Outfit Outfit => outfit;
@@ -18,12 +50,27 @@ namespace Heliopause
         internal ItemStore Closet { get; }=ItemStore.Closet();
 
         // 1 is a full chest and 0 the end of it.
-        internal float Breath { get; private set; }=1;
+        internal float Breath => 1-breathing.Lack;
         internal float Warmth => Elements.Warmth;
         float heeded=float.NegativeInfinity, furnished;
         // He needs a suit here and has none on.
         internal bool Choking { get; private set; }
-        internal float Distress => Max(1-Breath,.85f*Abs(Warmth));
+        internal float Distress => Max(breathing.Pant,Max(breathing.Lack,.85f*Abs(Warmth)));
+        internal float Grey => breathing.Grey;
+        internal bool Breathless => breathing.Held;
+        internal float Pant => breathing.Pant;
+        internal float Mist => outfit==Outfit.None && !Breathless ? InverseLerp(10,-18,Elements.Felt) : 0;
+        internal float HandSpeed => Lerp(1,.46f,InverseLerp(.02f,.78f,-Warmth));
+        internal Vector2 Tremor
+        {
+            get
+            {
+                if(Warmth>=-.02f || Settings.Motion<=0) return default;
+                float t=Time.time, fit=SmoothStep(.28f,1,InverseLerp(.3f,.62f,PerlinNoise(t*1.6f,3.7f)));
+                float shake=Settings.Motion*fit*Lerp(.52f,1,InverseLerp(.02f,.7f,-Warmth));
+                return new Vector2(Sin(t*34),Sin(t*41+1))*shake;
+            }
+        }
         // The regulator and every endurance display share the extra cost
         // of the weather and the water over the helmet.
         internal float SuitLoad => Exposure.SuitDrain+(Waters.Head>0 && Outside ?
@@ -32,33 +79,40 @@ namespace Heliopause
         // RefreshAir has just said whether this breath has to come from a suit.
         void Breathe()
         {
-            bool was=Choking;
             Choking=outfit==Outfit.None && OnSuit;
-            if(!Choking) return;
-            OnSuit=false;
-            if(!was) Notify("No air",2.5f);
+            if(Choking) OnSuit=false;
         }
 
         void TickBody(float dt)
         {
             if((furnished-=dt)<=0) { furnished=.5f; FillClosets(.5f); }
+            bool sea=Choking && Outside && Drowning;
+            float pressure=0, oxygen=0;
             if(Choking)
             {
-                float pressure=Outside?AmbientPressure:HomeRoom is HomeAir.Gas gas?(float)gas.Pressure:Atmosphere.Pressure(AirRoom);
-                bool sea=Outside && Drowning;
-                float share=sea?0:Clamp01((Outside?headAir.Oxygen*100/OutsideAir.SeaLevel:CabinOxygen)/OutsideAir.Least);
-                Breath-=dt/(pressure<6 && !sea?Airless:Held/Max(.12f,1-share));
+                var home=HomeRoom;
+                if(Outside && home==null) (pressure,oxygen)=(AmbientPressure,headAir.Oxygen);
+                else
+                {
+                    pressure=home!=null?(float)home.Pressure:Atmosphere.Pressure(AirRoom);
+                    oxygen=CabinOxygen*OutsideAir.SeaLevel/100;
+                    // Fresh counts only usable air. A room open to Rime
+                    // reads zero there even though each breath still helps.
+                    if(home?.Exposed??Atmosphere.Exposed(AirRoom)) oxygen=Max(oxygen,hullAir.Oxygen);
+                }
             }
-            else Breath=MoveTowards(Breath,1,dt/5);
-            if(Breath<=0) Faint(Outside && Drowning ? "You could not breathe under water." : "There was nothing to breathe.");
+            breathing.Step(dt,Choking,sea,pressure,oxygen);
+            if(Breath<=0) Faint(sea ? "You could not breathe under water." : "There was nothing to breathe.");
         }
 
-        // It comes in fits, a tenth of a degree, and as little as the slider for motion asks.
         void Shiver()
         {
-            float cold=InverseLerp(.25f,.8f,-Warmth)*Settings.Motion*SmoothStep(0,1,InverseLerp(.42f,.62f,PerlinNoise(Time.time*.5f,3.7f)));
-            if(cold<=0 || Exterior || Seat==Station.Riding) return;
-            eyes.transform.localRotation*=Quaternion.Euler(.11f*cold*Sin(Time.time*71),.08f*cold*Sin(Time.time*83+1),0);
+            if(Exterior || Seat==Station.Riding || Settings.Motion<=0) return;
+            var shake=Tremor;
+            float sway=Grey*Settings.Motion;
+            if(shake==default && sway==0) return;
+            eyes.transform.localRotation*=Quaternion.Euler(.34f*shake.y+.55f*sway*Sin(Time.time*1.7f),
+                .24f*shake.x+.85f*sway*Sin(Time.time*1.1f),0);
         }
 
         // What is wrong with what he wears for the place behind this door. Null when it will do.
@@ -66,7 +120,8 @@ namespace Heliopause
         {
             string there=InOrbit ? "Open space" : Settings.Heat(Elements.Open*1.8f+32)+" out there";
             if(outfit!=Outfit.None) return Elements.Loses(outfit,Elements.Outdoors) ? there+". More than this suit can take for long" : null;
-            return InOrbit || !hullAir.Good ? "You wear no suit, and there is nothing to breathe out there" :
+            return InOrbit || hullAir.Oxygen<1 ? "You wear no suit, and there is nothing to breathe out there" :
+                !hullAir.Good ? "You wear no suit. Unsafe air and "+there :
                 Abs(Outfits.Beyond(Outfit.None,Elements.Outdoors))>12 ? "You wear no suit, and it is "+there : null;
         }
 
@@ -105,7 +160,7 @@ namespace Heliopause
             swoon=0;
             bool inside=!Outside;
             Mounted?.ReleaseRider();
-            Breath=1;
+            breathing=default;
             Elements.Revive();
             if(!inside && !InOrbit && Home.Refuge(transform.position.magnitude,out var feet,out float heading))
             {
@@ -318,13 +373,45 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
-        Texture2D narrowing;
+        Texture2D narrowing, vapour;
+
+        void Exhale(float w,float h)
+        {
+            var lungs=game.Visor.Lungs;
+            float mist=game.Mist;
+            if(mist<=0 || lungs.Flow<=0) return;
+            if(!vapour)
+            {
+                const int size=128;
+                var pixels=new Color32[size*size];
+                for(int i=0;i<pixels.Length;i++)
+                {
+                    float x=(i%size+.5f)/size, y=(i/size+.5f)/size;
+                    float rim=Mathf.Clamp01(1-4*((x-.5f)*(x-.5f)+(y-.5f)*(y-.5f)));
+                    float cloud=.7f*Mathf.PerlinNoise(x*5,y*6)+.3f*Mathf.PerlinNoise(x*17,y*19);
+                    pixels[i]=new Color(1,1,1,rim*rim*cloud);
+                }
+                vapour=KitTexture(size,size,pixels,"Exhaled mist");
+            }
+            float outflow=1-lungs.Volume;
+            float spread=h*(.32f+.46f*outflow);
+            GUI.color=new Color(.85f,.93f,1,mist*Mathf.Clamp01(2*lungs.Flow)*(.87f-.38f*outflow));
+            for(int side=-1;side<=1;side+=2)
+            {
+                float center=w*.5f+side*h*(.035f+.18f*outflow);
+                GUI.DrawTexture(new Rect(center-spread*.5f,h*(1.04f-.31f*outflow)-spread*.5f,spread,spread),vapour);
+            }
+            GUI.color=Color.white;
+        }
 
         // The eyes say it themselves, with a suit and without one.
         void DrawBody(float w,float h)
         {
+            Exhale(w,h);
             float lack=1-game.Breath, cold=Mathf.Max(0,-game.Warmth), hot=Mathf.Max(0,game.Warmth);
             float dark=Mathf.Max(Mathf.SmoothStep(0,1,Mathf.InverseLerp(.15f,1,lack)),.8f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.35f,1,Mathf.Max(cold,hot))));
+            float grey=game.Grey;
+            dark=Mathf.Max(dark,.64f*grey);
             if(dark<=0) return;
             if(!narrowing)
             {
@@ -338,6 +425,7 @@ namespace Heliopause
                 narrowing=KitTexture(size,size,pixels,"Narrowing view");
             }
             var tint=Color.Lerp(new Color(.01f,.01f,.015f),cold>lack?new Color(.02f,.035f,.05f):hot>lack?new Color(.07f,.022f,.01f):Color.black,.6f);
+            tint=Color.Lerp(tint,new Color(.25f,.26f,.27f),grey*(1-Mathf.InverseLerp(.5f,.8f,lack)));
             // It closes in from the edge, and only the very end takes the middle.
             float grow=Mathf.Lerp(1.35f,.52f,dark);
             tint.a=Mathf.Clamp01(1.35f*dark);

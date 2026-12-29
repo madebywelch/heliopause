@@ -506,6 +506,11 @@ namespace Heliopause
             var bent=Turn(l.Elbow);
             int own=side<0?0:1;
             Vector3 down=swing*Mine(HangUpper[own]), low=bent*Mine(HangFore[own]);
+            if(this==local && player && outfit==Outfit.None)
+            {
+                var shake=player.Tremor;
+                low=Quaternion.Euler(5*shake.y,0,side*4*shake.x)*low;
+            }
             var elbow=shoulder+down*a;
             // Half dressed, the arm comes out of the sleeve.
             if(outfit!=Outfit.None) (elbow,low)=(At(l.Elbow),(At(l.Wrist)-At(l.Elbow)).normalized);

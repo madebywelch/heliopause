@@ -25,18 +25,21 @@ namespace Heliopause
             Quaternion.identity, Quaternion.Euler(0,90,0), Quaternion.Euler(0,180,0), Quaternion.Euler(0,-90,0),
             Quaternion.Euler(-90,0,0), Quaternion.Euler(90,0,0)
         };
-        static readonly (string name,Vector3 eye)[] Freighter=
+        static readonly (string name,Vector3 eye)[] Cutter=
         {
             ("galley",new(-.5857f,1.65f,2.5435f)), ("galley aft",new(.5f,1.65f,.6f)), ("lounge",new(0,1.62f,5)),
-            ("bridge",new(0,1.6f,7.4f)), ("lock",new(.5f,1.62f,-2.6f)), ("engineering",new(0,1.6f,-6.2f)), ("hold",new(0,1.62f,-13.5f))
+            ("bridge",new(0,1.6f,7.4f)), ("lock",new(.5f,1.62f,-2.6f)), ("engineering",new(0,1.6f,-6.2f))
         };
         static readonly (string name,Vector3 eye)[] Survey=
         {
             ("galley",new(-.16f,1.59f,-.96f)), ("bridge",new(0,1.5f,2.6f)), ("berth",new(.4f,1.59f,.9f)),
             ("lock",new(.5f,1.59f,-3.3f)), ("engineering",new(0,1.5f,-5.3f))
         };
-        // Only the freighter has a hold.
-        (string name,Vector3 eye)[] Rooms => !game.Model ? Survey : game.Model.Type.Stern ? Freighter : Freighter[..^1];
+        static readonly (string name,Vector3 eye)[] Hauler=
+        {
+            ("bridge",new(0,3,13)), ("lock",new(0,1.62f,6.5f)), ("hold",new(.6f,1.62f,-2))
+        };
+        (string name,Vector3 eye)[] Rooms => !game.Model ? Survey : game.Hull==ShipType.Dray ? Hauler : Cutter;
         static readonly string[] Skies={"owner","gust","turning","squall","afloat","flying","hitch"};
 
         Expedition game;
@@ -72,7 +75,7 @@ namespace Heliopause
             game=expedition;
             game.weather.DebugPanel.Set(game,WeatherPreset.Live);
             string folder=Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SOURCE")??"","Tools/Tests/Rain");
-            if(game.Model && game.Model.Type.Stern && File.Exists(Path.Combine(folder,"Journey.sav")))
+            if(game.Model && game.Hull==ShipType.Dray && File.Exists(Path.Combine(folder,"Journey.sav")))
             {
                 game.RestoreJourney(new JourneyStore(folder).Latest);
                 Debug.Log($"LOOK cabin-rain loaded the save, {OceanWorld.Name(OceanWorld.World)} {game.Latitude:F6} {game.SurfaceAngle:F6}");

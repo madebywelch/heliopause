@@ -1,7 +1,7 @@
 #if UNITY_EDITOR
 // Two independent Unity batch processes, sharing an empty HELIOPAUSE_SAVE_ROOT
 // WriteFlight starts with HELIOPAUSE_SHIP=Kestrel and HELIOPAUSE_SITE_SEED=404.
-// ReadFlight uses HELIOPAUSE_SHIP=Sounder to force a real scene reload into Kestrel.
+// ReadFlight uses HELIOPAUSE_SHIP=Dray to force a real scene reload into Kestrel.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -25,7 +25,7 @@ namespace Heliopause
         static void Begin(int step)
         {
             if(!Application.isBatchMode || !Path.IsPathRooted(DirectoryPath) ||
-                Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")!=(step==1?"Kestrel":"Sounder") ||
+                Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")!=(step==1?"Kestrel":"Dray") ||
                 Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED")!=Seed.ToString())
                 throw new InvalidOperationException("Use a disposable save directory, expected airframe and seed in batch mode.");
             if(step==1 && Directory.Exists(DirectoryPath))
@@ -65,7 +65,7 @@ namespace Heliopause
                 {
                     Require(Journey.Available && Journey.Seed==Seed && Journey.SavedShip==ShipType.Kestrel &&
                         Journey.Credits==755,"new process found the correct airframe and wallet");
-                    Require(Fleet.Active==ShipType.Sounder,"different airframe active before continue");
+                    Require(Fleet.Active==ShipType.Dray,"different airframe active before continue");
                     CheckTrikeParking(game);
                     CheckSpacewalk(game);
                     CheckOpenDoors(game);
@@ -97,7 +97,7 @@ namespace Heliopause
             var reserve=bike.Tether.Seconds;
             try
             {
-                Require(initial.Parked,"default Sounder berth is inside the hold");
+                Require(initial.Parked,"default Dray berth is inside the hold");
                 var eye=game.eyes.transform;
                 var eyePosition=eye.position;
                 var look=eye.rotation;
@@ -481,7 +481,7 @@ namespace Heliopause
 
         static void Read(Expedition game)
         {
-            Require(!game.AtTitle && Fleet.Active!=ShipType.Sounder && string.IsNullOrEmpty(game.JourneyError),
+            Require(!game.AtTitle && Fleet.Active==ShipType.Kestrel && string.IsNullOrEmpty(game.JourneyError),
                 "continue switches preview vessel and enters Kestrel");
             Require(OceanWorld.World==1 && game.FreightLanded && !game.EngineOn,"dry restart on destination world");
             Require(game.Route.TargetWorld==3,"interrupted return leg preserves intended non-adjacent world");

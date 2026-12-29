@@ -45,7 +45,7 @@ class Survey(unittest.TestCase):
             self.assertEqual(names(previous) if previous else [], survey + ["warmed"] if survey else [])
             self.ships.append(ship)
             survey.append(ship)
-            if ship == "Sounder" and (failure == "timeout" or failure is None and timeout < 1550):
+            if ship == "Dray" and (failure == "timeout" or failure is None and timeout < 1550):
                 raise subprocess.TimeoutExpired(cmd, timeout)
             out = Path(env["HELIOPAUSE_PERF"])
             log = "PERF recording True\nPERF PASS\nPERF 2 variants, 1 states, saved True\n"
@@ -65,7 +65,7 @@ class Survey(unittest.TestCase):
                 self.assertIn("crash", env["HELIOPAUSE_PERF_LEGS"].split(","))
             if ship == "Dray" and failure == "trace":
                 log = log.replace("recording True", "recording False")
-            if ship == "Sounder" and failure == "exception":
+            if ship == "Dray" and failure == "exception":
                 log += "NullReferenceException: test\n"
             if ship == "Kestrel" and failure == "pass":
                 log = log.replace("PERF PASS", "")
@@ -90,7 +90,7 @@ class Survey(unittest.TestCase):
     def test_bad_capture_cannot_seed_the_next_ship(self):
         for failure, ship in (("trace", "Dray"), ("pass", "Kestrel"), ("wrong ship", "Swift"), ("no return", "Swift"),
                               ("missing walk", "Swift"), ("no draws", "Swift"),
-                              ("exception", "Sounder"), ("empty", "Swift"), ("save", "Turnstone")):
+                              ("exception", "Dray"), ("empty", "Swift"), ("save", "Turnstone")):
             with self.subTest(failure=failure):
                 self.ships = []
                 self.out = self.root / failure
@@ -100,9 +100,9 @@ class Survey(unittest.TestCase):
                 self.assertEqual(self.first.read_text(), "previous")
                 self.assertEqual(self.ships[-1], ship)
 
-    def test_starter_and_slow_sounder_both_in_the_final_list(self):
+    def test_starter_and_slow_dray_both_in_the_final_list(self):
         self.record()
-        self.assertEqual(names(self.asset), ["Swift", "scan", "Kestrel", "Sounder", "Dray", "Turnstone", "warmed"])
+        self.assertEqual(names(self.asset), ["Swift", "scan", "Kestrel", "Dray", "Turnstone", "warmed"])
         self.assertEqual(self.asset.read_bytes(), (self.out / "Turnstone/Pipelines.graphicsstate").read_bytes())
         # What was only built and never drawn is no part of the first minute.
         self.assertEqual(names(self.first), ["Swift"])

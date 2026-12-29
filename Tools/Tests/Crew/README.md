@@ -14,7 +14,7 @@ python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one 
 python3 Tools/Tests/Crew/run.py openings     # both scan a mat lid and a burrow, and must see the same mats hide from a walk and a run
 python3 Tools/Tests/Crew/run.py touch        # each sees the hand of the other on the hatch plate
 python3 Tools/Tests/Crew/run.py ladder       # the captain sees what his guest carries on the ladder
-python3 Tools/Tests/Crew/run.py ladderkeep   # restart both players with a kit on the captain's ladder
+python3 Tools/Tests/Crew/run.py ladderkeep   # restart both players with freight, a cell, then a kit on the captain's ladder
 python3 Tools/Tests/Crew/run.py hose         # needs CREW_SEE. The captain sees and hears the guest dig soil and rock and pour
 ```
 

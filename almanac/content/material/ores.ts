@@ -14,8 +14,8 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0220",
-  related: ["soil-hose", "dray", "liquids", "swift", "vesper", "ochre", "lumen", "rime"],
+  changed: "0232",
+  related: ["soil-hose", "dray", "freight", "liquids", "swift", "vesper", "ochre", "lumen", "rime"],
   summary: "Ores are the rocks you dig up and melt into steel, glass, wire and more.",
   action:
     "Find a deposit from the air, name the rock with the scanner, break it out with the soil hose and carry the lumps to a furnace.",
@@ -58,10 +58,10 @@ export default {
         alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",
       },
     },
-    // Runtime/GroundStream.cs (Iron, Jasper, Hematite).
+    // Runtime/GroundStream.cs (Iron, Jasper, Hematite), FreightBoard.cs (IronOrder).
     {
       heading: "Out of the rock",
-      body: "Hold the left button of the soil hose on the ore. On banded iron, red and grey chips stream from the stripes into the nozzle. Lumps fly off, about one a second, into your pack. Over 60 kg you slow down, so set an ore box within 10 m and they land there instead.",
+      body: "Hold the left button of the soil hose on the ore. On banded iron, red and grey chips stream from the stripes into the nozzle. Lumps fly off, about one a second, into your pack. Over 60 kg you slow down, so set an ore box within 10 m and they land there instead. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",

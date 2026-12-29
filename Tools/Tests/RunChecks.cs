@@ -50,20 +50,20 @@ namespace Heliopause
             bad=air.Capture();
             bad.CargoPressure=0;
             Check(!air.Restore(bad),"vacuum cannot carry a breathable reserve");
-            var layout=ShipType.Sounder.Air;
+            var layout=ShipType.Dray.Air;
             var small=ShipType.Surveyor.Air;
-            Check(layout.At(new(-2,1,-3.2f))==wet && layout.At(new(0,1,-7))==bay &&
-                layout.At(new(0,1,-12))==cargo && small.At(new(-1,1,-3.4f))==wet,
+            Check(layout.At(new(-1,1,10))==wet && layout.At(new(0,1,6.5f))==bay &&
+                layout.At(new(0,1,-2))==cargo && small.At(new(-1,1,-3.4f))==wet,
                 "passengers and leaks use the physical bulkhead planes on both hull families");
 
-            foreach(var hull in new[]{ShipType.Surveyor,ShipType.Kestrel,ShipType.Sounder})
+            foreach(var hull in new[]{ShipType.Surveyor,ShipType.Kestrel})
             {
                 var plan=hull.Air;
                 float leaf=hull!=ShipType.Surveyor?-1.314f:-.745f;
                 float partition=hull!=ShipType.Surveyor?-5.573f:-4.64f;
                 Check(plan.At(new(leaf+.01f,1,-3.4f))==cabin && plan.At(new(leaf-.01f,1,-3.4f))==wet &&
                     plan.At(new(0,1,partition+.01f))==cabin && plan.At(new(0,1,partition-.01f))==bay &&
-                    plan.Doors.Length==(hull==ShipType.Sounder?5:3),"pressure boundaries follow the cabin door leaves");
+                    plan.Doors.Length==3,"pressure boundaries follow the cabin door leaves");
                 var zones=new ShipAir();
                 zones.Step(3,0,false,plan,hatch:1);
                 Check(zones.Pressure(cabin)==0 && zones.Pressure(wet)>101 && zones.Pressure(bay)>101,
@@ -90,9 +90,10 @@ namespace Heliopause
             air.Step(1,0,true,layout,ramp:1,cargo:1,engineering:1);
             Check(air.Exposed(bay) && air.Exposed(cabin) && !air.Pumping(cabin) && air.Pumping(wet) &&
                 !air.Exposed(wet) && air.Oxygen(wet)==100,"wet room stays sealed across a fully vented corridor");
-            air.Step(2,0,false,layout,hatch:1);
+            air.Step(2,0,false,layout,hatch:1,engineering:1);
+            var mix=(air.Pressure(cabin)*layout.Volume(cabin)+air.Pressure(wet)*layout.Volume(wet))/(layout.Volume(cabin)+layout.Volume(wet));
             air.Step(4,0,false,layout,wet:1);
-            Check(air.Pressure(cabin)>1 && air.Oxygen(cabin)>1 && air.Pressure(wet)<10 &&
+            Check(air.Pressure(cabin)>1 && air.Oxygen(cabin)>1 && Math.Abs(air.Pressure(wet)-mix)<.001 &&
                 Math.Abs(air.Pressure(cabin)-air.Pressure(wet))<.001,"wet room shares its air when opened");
             air.Step(30,0,true,layout);
             Check(air.Oxygen(cargo)==100 && air.Oxygen(cabin)==100 && air.Pressure(wet)>101,
@@ -108,15 +109,15 @@ namespace Heliopause
         static void CheckVisorAir()
         {
             const ShipAir.Room cabin=ShipAir.Room.Cabin, bay=ShipAir.Room.Engineering;
-            foreach(var (name,sounder,vented,fresh) in new[]{("engineering",false,cabin,bay),("engineering",true,cabin,bay),
+            foreach(var (name,dray,vented,fresh) in new[]{("engineering",false,cabin,bay),("airlock",true,bay,cabin),
                 ("washroom",false,cabin,ShipAir.Room.WetRoom),("cargo",true,ShipAir.Room.Cargo,bay)})
             {
-                var plan=(sounder?ShipType.Sounder:ShipType.Kestrel).Air;
+                var plan=(dray?ShipType.Dray:ShipType.Kestrel).Air;
                 int most=0;
                 for(int wait=0;wait<=120;wait++)
                 {
                     var air=new ShipAir();
-                    air.Step(1.6f,60,false,plan,hatch:vented==cabin?1:0,ramp:vented==cabin?0:1);
+                    air.Step(1.6f,60,false,plan,hatch:vented==plan.Entry?1:0,ramp:vented==plan.Entry?0:1);
                     bool suited=true;
                     int changes=0;
                     float door=0;
@@ -137,7 +138,7 @@ namespace Heliopause
                     if(suited) throw new InvalidOperationException("The visor never lifted in a sealed cabin");
                     most=Math.Max(most,changes);
                 }
-                Check(most==1,$"{(sounder?"Sounder":"Kestrel")} visor lifts once however soon the {name} door opens after a venting");
+                Check(most==1,$"{(dray?"Dray":"Kestrel")} visor lifts once however soon the {name} door opens after a venting");
             }
         }
 
@@ -148,13 +149,12 @@ namespace Heliopause
             var full=Sightlines.Full(64,2.03f);
             Quaternion Yaw(float y,float x=0) => Quaternion.Euler(x,y,0);
             Sightlines.Window Look(Vector3 eye,Quaternion turn,Sightlines.Openings doors) => Sightlines.Look(eye,turn,full,doors);
-            var shut=new Sightlines.Openings(ShipType.Sounder.Air,false,false,false,false);
-            var open=new Sightlines.Openings(ShipType.Sounder.Air,true,true,true,true);
-            Check(Look(new(0,1.67f,-7.4f),Yaw(180),shut).Empty && Look(new(0,1.67f,-13),Yaw(180),shut).Empty &&
-                Look(new(0,1.67f,-13),Yaw(0),shut).Empty,
+            var shut=new Sightlines.Openings(ShipType.Kestrel.Air,false,false,false,false);
+            var open=new Sightlines.Openings(ShipType.Kestrel.Air,true,true,false,false);
+            Check(Look(new(0,1.67f,-7.4f),Yaw(180),shut).Empty,
                 "closed compartments hide the landscape");
-            Check(!Look(new(0,1.67f,-13),Yaw(180),open).Empty && !Look(new(1.2f,1.67f,-4.1f),Yaw(90),shut).Empty &&
-                !Look(new(0,1.67f,8.5f),Yaw(0),shut).Empty,"the ramp, the hatch pane and the windscreen show it");
+            Check(!Look(new(1.2f,1.67f,-4.1f),Yaw(90),shut).Empty &&
+                !Look(new(0,1.67f,8.5f),Yaw(0),shut).Empty,"the hatch pane and the windscreen show it");
             var glazing=new System.Collections.Generic.List<Vector3>();
             var hull=new GameObject("Glazing check").transform;
             foreach(var part in KestrelModel.Load(hull,ShipType.Kestrel).Parts)
@@ -165,18 +165,16 @@ namespace Heliopause
             float Between(float a,float b) => a+(b-a)*(float)random.NextDouble();
             for(int i=0;i<4000;i++)
             {
-                var room=i%4;
+                var room=i%3;
                 var eye=room switch
                 {
                     0=>new Vector3(Between(-.6f,.6f),Between(1,1.8f),Between(-9.2f,-5.7f)),
-                    1=>new Vector3(Between(-1.8f,1.8f),Between(1,1.8f),Between(-17,-10)),
-                    2=>new Vector3(Between(-.8f,2.3f),Between(1,1.8f),Between(-5.4f,-1)),
+                    1=>new Vector3(Between(-.8f,2.3f),Between(1,1.8f),Between(-5.4f,-1)),
                     _=>new Vector3(Between(-2.5f,2.5f),Between(1,1.8f),Between(0,9))
                 };
                 // Aim at glass or an open door, then check the straight line.
                 Vector3 through;
-                if(i%3==0) through=new(Between(-2,2),Between(0,2.5f),CargoRamp.Hinge.z);
-                else if(i%3==1) through=new(KestrelWalk.Seal,Between(.1f,1.9f),KestrelWalk.Entrance+Between(-.6f,.6f));
+                if(i%2==1) through=new(KestrelWalk.Seal,Between(.1f,1.9f),KestrelWalk.Entrance+Between(-.6f,.6f));
                 else through=glazing[random.Next(glazing.Count)];
                 var ray=through-eye;
                 bool Passes(float plane,float width,float height)
@@ -186,7 +184,7 @@ namespace Heliopause
                     var p=eye+ray*t;
                     return Mathf.Abs(p.x)<width && p.y>.05f && p.y<height;
                 }
-                if(!Passes(-5.573f,.80f,2) || !Passes(CargoDoor.Plane,.74f,2)) continue;
+                if(!Passes(-5.573f,.80f,2)) continue;
                 var turn=Quaternion.LookRotation(ray)*Quaternion.Euler(Between(-25,25),Between(-40,40),0);
                 var local=Quaternion.Inverse(turn)*ray;
                 var at=new Vector2(local.x/local.z,local.y/local.z);
@@ -206,39 +204,34 @@ namespace Heliopause
             Check(shade.Visible(beside,beside.sqrMagnitude,.01f,400) && !shade.Visible(beside,beside.sqrMagnitude,.01f,0),
                 "plants keep their shadows when no opening shows them");
             Check(Sightlines.Daylit(ShipAir.Room.Cabin,shut) && !Sightlines.Daylit(ShipAir.Room.Engineering,shut) &&
-                !Sightlines.Daylit(ShipAir.Room.Cargo,shut) && Sightlines.Daylit(ShipAir.Room.Engineering,open) &&
-                Sightlines.Daylit(ShipAir.Room.Cargo,open),"only a sealed windowless room drops the land's shadows");
+                Sightlines.Daylit(ShipAir.Room.Engineering,open),"only a sealed windowless room drops the land's shadows");
         }
 
         // Missing reflection weight is filled in by the open sky, which once put
         // grass on the engineering door by day and made it glow in the dark.
         static void CheckRoomImages()
         {
-            foreach(bool sounder in new[]{false,true})
+            float least=1;
+            Vector3 at=default;
+            void Sample(Vector3 p)
             {
-                float least=1;
-                Vector3 at=default;
-                void Sample(Vector3 p)
-                {
-                    float share=RoomImages.Indoors(p,sounder);
-                    if(share>=least) return;
-                    least=share;
-                    at=p;
-                }
-                // Every leaf through its whole travel, with its frame and sill.
-                for(float x=-1.55f;x<=1.56f;x+=.05f)
-                for(float y=0;y<=2.13f;y+=.071f)
-                for(float z=-.32f;z<=.33f;z+=.04f)
-                {
-                    Sample(new(x,y,-5.573f+z));
-                    if(sounder) Sample(new(x,y,CargoDoor.Plane+z));
-                    Sample(new(-1.1f+z,y,-3.3f+x));
-                }
-                // The engine room floor, casings and aft wall.
-                for(float x=-2.13f;x<=2.14f;x+=.213f)
-                for(float z=-9.77f;z<-5.4f;z+=.09f) { Sample(new(x,0,z)); Sample(new(x,2.1f,z)); }
-                Check(least>.99f,$"doors and engine room on {(sounder?"Sounder":"Kestrel")} reflect only the ship, least {least:F2} at {at:F2}");
+                float share=RoomImages.Indoors(p,false);
+                if(share>=least) return;
+                least=share;
+                at=p;
             }
+            // Every leaf through its whole travel, with its frame and sill.
+            for(float x=-1.55f;x<=1.56f;x+=.05f)
+            for(float y=0;y<=2.13f;y+=.071f)
+            for(float z=-.32f;z<=.33f;z+=.04f)
+            {
+                Sample(new(x,y,-5.573f+z));
+                Sample(new(-1.1f+z,y,-3.3f+x));
+            }
+            // The engine room floor, casings and aft wall.
+            for(float x=-2.13f;x<=2.14f;x+=.213f)
+            for(float z=-9.77f;z<-5.4f;z+=.09f) { Sample(new(x,0,z)); Sample(new(x,2.1f,z)); }
+            Check(least>.99f,$"doors and engine room on Kestrel reflect only the ship, least {least:F2} at {at:F2}");
         }
 
         // What the hands feel over time, without a controller.
@@ -341,33 +334,30 @@ namespace Heliopause
         // The engine room must read as worked metal and dull paint.
         static void CheckMachinery()
         {
-            foreach(bool sounder in new[]{false,true})
+            var rig=new GameObject("Finish check").transform;
+            try
             {
-                var rig=new GameObject("Finish check").transform;
-                try
+                // Default casts for every light. HullFinish holds the others.
+                const uint any=1, lamplit=any|1<<5, sunlit=any|1<<6;
+                int machines=0, lamp=0, sun=0;
+                foreach(var part in KestrelModel.Load(rig,ShipType.Kestrel).Parts)
                 {
-                    // Default casts for every light. HullFinish holds the others.
-                    const uint any=1, lamplit=any|1<<5, sunlit=any|1<<6;
-                    int machines=0, lamp=0, sun=0;
-                    foreach(var part in KestrelModel.Load(rig,sounder?ShipType.Sounder:ShipType.Kestrel).Parts)
-                    {
-                        var surface=part.Renderer.sharedMaterial;
-                        if(surface.shader.name!="Heliopause/Hull surface") continue;
-                        uint casts=part.Renderer.shadowCastingMode==ShadowCastingMode.Off ? 0 : part.Renderer.renderingLayerMask;
-                        if((casts&lamplit)!=0) lamp++;
-                        if((casts&sunlit)!=0) sun++;
-                        if(!part.Name.Contains("induction compressor") && !part.Name.Contains("drive bank") && !part.Name.Contains("shield and bus")) continue;
-                        machines++;
-                        // Hands polish the rail, and varnish seals the windings.
-                        bool smooth=part.Material.EndsWith("Chromed brass") || part.Material.EndsWith("Annealed copper");
-                        if(surface.GetFloat("_Smoothness")>(smooth?.55f:.43f) || surface.GetFloat("_ClearCoatMask")>0 || surface.GetFloat("_Oil")==0)
-                            throw new InvalidOperationException($"{part.Name} shines in {part.Material}");
-                    }
-                    Check(machines>12,$"{machines} engine room castings are satin or duller on {(sounder?"Sounder":"Kestrel")}");
-                    Check(lamp<700 && sun<1100 && lamp>300 && sun>500,$"{lamp} parts shade cabin lamps and {sun} shade the sun");
+                    var surface=part.Renderer.sharedMaterial;
+                    if(surface.shader.name!="Heliopause/Hull surface") continue;
+                    uint casts=part.Renderer.shadowCastingMode==ShadowCastingMode.Off ? 0 : part.Renderer.renderingLayerMask;
+                    if((casts&lamplit)!=0) lamp++;
+                    if((casts&sunlit)!=0) sun++;
+                    if(!part.Name.Contains("induction compressor") && !part.Name.Contains("drive bank") && !part.Name.Contains("shield and bus")) continue;
+                    machines++;
+                    // Hands polish the rail, and varnish seals the windings.
+                    bool smooth=part.Material.EndsWith("Chromed brass") || part.Material.EndsWith("Annealed copper");
+                    if(surface.GetFloat("_Smoothness")>(smooth?.55f:.43f) || surface.GetFloat("_ClearCoatMask")>0 || surface.GetFloat("_Oil")==0)
+                        throw new InvalidOperationException($"{part.Name} shines in {part.Material}");
                 }
-                finally { Object.DestroyImmediate(rig.gameObject); }
+                Check(machines>12,$"{machines} engine room castings are satin or duller on Kestrel");
+                Check(lamp<700 && sun<1100 && lamp>300 && sun>500,$"{lamp} parts shade cabin lamps and {sun} shade the sun");
             }
+            finally { Object.DestroyImmediate(rig.gameObject); }
         }
 
         static void CheckMirror()

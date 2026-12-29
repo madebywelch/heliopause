@@ -25,7 +25,7 @@ namespace Heliopause
             pitch=5;
             zoom=1.15f;
             species=BroomSlot;
-            stage.Show(1,species,variant,0,false,false,2,default);
+            stage.Show(1,species,variant,0,false,2,default);
             stage.Camera.gameObject.AddComponent<AudioListener>();
             AudioListener.volume=1;
             brush=gameObject.AddComponent<AudioSource>();

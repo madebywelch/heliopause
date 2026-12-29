@@ -12,7 +12,7 @@ export default {
       "M0 6H9L15 2 55 0 81 2 95 8 100 15 95 20 81 23H76L79 29H81V30H73V29H75L72 23H26L23 29H25V30H17V29H19L22 22 9 20 0 21Z M78 5L89 8 96 14H81Z M45 6H64V10H45Z",
   },
   since: "0008",
-  changed: "0226",
+  changed: "0233",
   summary: "Kestrel is a survey cutter with room for two guests on the settee.",
   action: "Scan for ore and bring back cases on the cabin deck.",
   facts: shipFacts("Kestrel"),
@@ -28,8 +28,17 @@ export default {
       },
     },
     {
+      // Runtime/BoardingLadder.cs and Tools/Blender/Kestrel/Game/hullwork.py.
+      heading: "Use the side ladder",
+      body: "Press F to stand. Press E at the side hatch. The cover slides aside and the ladder drops from a narrow slot in the hull just below the sill. Walk over the sill to climb down. Face the ladder and walk forward with a case. It swings onto your back as you climb.",
+      picture: {
+        src: "/kestrel-ladder.webp",
+        alt: "The ladder hangs between white hull panels below Kestrel’s open side hatch.",
+      },
+    },
+    {
       heading: "Keep the aisle open",
-      body: "Press F to stand. Press E at the side hatch. The cover slides aside and the ladder drops. Walk over the sill to climb down. Face the ladder and walk forward with a case. It swings onto your back as you climb. As you come back aboard, look left for the rack. Set cases down gently so their feet grip the deck. While parked, Kestrel leans towards the heavier side.",
+      body: "As you come back aboard, look left for the rack. Set cases down gently so their feet grip the deck. While parked, Kestrel leans towards the heavier side.",
       picture: {
         src: "/kestrel-salon.webp",
         alt: "The aisle beside Kestrel’s lounge leads back toward the hatch.",

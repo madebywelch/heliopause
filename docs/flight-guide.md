@@ -12,7 +12,7 @@ Choose a start on the title screen.
 - **Free flight** starts in Swift at a new landing site with a full pack and building supplies. Choose this to try the [builder robots](#give-the-builders-separate-jobs) right away.
 - **Continue** keeps your saved ship and landing site. Press **Enter** to continue an existing save.
 
-**Try another ship.** In solo play on a planet, press **F4** and click Swift, Kestrel, Sounder (legacy), Dray or [Turnstone](#drill-a-well-in-turnstone). On a controller, press **Down** on the D-pad, choose **Test menu**, then use the D-pad and **Cross** (Xbox **A**) to pick a ship.
+**Try another ship.** In solo play on a planet, press **F4** and click Swift, Kestrel, Dray, Heron or [Turnstone](#drill-a-well-in-turnstone). On a controller, press **Down** on the D-pad, choose **Test menu**, then use the D-pad and **Cross** (Xbox **A**) to pick a ship.
 
 The game saves your current flight before the first test. Each test starts on Vesper. While **TEST** is visible, changes are temporary. Open the test menu and choose **Return to journey** to resume your saved flight. In a stable orbit, the test menu offers only the return action. If there is no saved flight, choose **Return to title**. Switching ships, returning or quitting discards the test.
 
@@ -44,7 +44,7 @@ In space nothing slows the ship when you let go. It coasts. **W** never brakes a
 
 Press **M** at the helm and choose **Ship** to check mass, repair damage or buy building crates. The page shows the distance and bearing to **SITE** when you need to return for supplies. Choose **System map** to go back to the chart.
 
-![View from Sounder's stern with three transit cases secured to the cargo deck](images/hold.webp)
+![Looking aft through Dray’s hold past the trike and Drover to the stern ramp](images/hold.webp)
 
 Swift carries cases in slings under the hull. Use the controls beside the hatch to load and unload from outside. Kestrel and Dray carry them on their cargo decks.
 
@@ -69,7 +69,7 @@ Both screens control the same well. You can stop at the rig and resume at the he
 ### Carry a case aboard
 
 - In **Kestrel**, press **E** at the side hatch to open the cover and lower the ladder. The cargo rack is on your left as you come back aboard.
-- In **Sounder**, open the engineering doors with **E**, walk aft through the machinery and use either wall pad to open the cargo bulkhead. Close it behind you to keep engineering pressurized. Use **E** on the starboard wall control, on your left facing aft. Once the ramp levels, you can step onto it as it extends. Wait for the toe to reach the ground before stepping off. An outside control sits beside the opening.
+- In **Dray**, use **E** at the hold door in the airlock. Close it behind you to keep the airlock pressurized. Walk aft and use the wall control beside the stern ramp. Wait for the ramp to reach the ground. A second control sits outside.
 - In **Kestrel**, **Dray** and **Turnstone**, walk toward the ladder to climb. Walk out over the sill to climb down. A case, fuel cell or building crate straps to your back automatically. Heavier loads slow you down. Once you stand, the load returns to your hands.
 
 Aim at a case and press **E** to pick it up. Carry it aboard, aim at a clear patch of deck and press **E** to set it down. A loose case in hand blocks liftoff.
@@ -78,7 +78,7 @@ Clear both doorways and the ramp before you leave. At the helm, hold **Option** 
 
 ### Ride the cargo trike
 
-Aim at the trike in Sounder's hold and press **F**. A case in your hands locks onto the rear rack. You can drive around the hold in flight, in orbit or on the ground. Lower the stern ramp to drive onto dry land.
+Aim at the trike in Dray's hold and press **F**. A case in your hands locks onto the rear rack. You can drive around the hold in flight, in orbit or on the ground. Lower the stern ramp to drive onto dry land.
 
 - **I** starts and stops the motor. **L** toggles the lamp. Hold **Option** or **Alt** and click the display. Hold the right mouse button for a closer look.
 - **V** shows the trike or the Drover from behind and back. The mouse looks around, and the view swings back behind you as you drive on. The wheel brings it nearer or farther, and **C** steps through three distances. Speed, charge and air stand at the lower right. The game remembers the view you chose.
@@ -92,7 +92,7 @@ Aim at the trike in Sounder's hold and press **F**. A case in your hands locks o
 
 ### Drive the Drover
 
-Every Sounder also carries a **Drover**, an open four-wheeler with one seat and a bed for two cases. It stands ahead of the trike with its nose to the ramp. The trike is nearest the ramp and can leave alone. To take the Drover, move the trike out first. If you prefer it the other way round, park them so and the journey remembers it.
+Dray also carries a **Drover**, an open four-wheeler with one seat and a bed for two cases. It starts closer to the ramp than the trike. Both face forward. Reverse down the ramp or turn around in the hold. The journey remembers where you park them.
 
 - Aim at it and press **F** to drive, and **F** again to step off. The other controls, the display with **NAV** and **LIFE** and the 20 minutes of air are the same as the trike's. Two bottles behind the seat feed the hose.
 - All four wheels drive, and the rear pair help to steer at walking pace. It holds itself on a hill when you let go of **W** and **S**. A case on the bed makes it slower to pull away and wider in a corner.
@@ -118,7 +118,7 @@ The trike and the Drover each run on two removable **fuel cells**, one in a draw
 - One charged cell still drives the trike at about two thirds of its top speed and pull, for about 23 minutes. With none, **W** and **S** push it at walking pace.
 - Aim at a fitted cell and press **E** to release it. The lever opens, the drawer slides out and the cell comes to your hand. Aim at an empty bay and press **E** to fit it. If the bay is occupied, **E** swaps the two cells. The prompt also gives the charge of the cell on the far side. There is room to walk around the parked trike and reach both.
 - A cell takes one hand. You can walk, use doors and jump, but tools stay stowed, you sprint more slowly and you cannot ride. Aim at clear floor or open ground and press **E** to set it down. If a spot will not do, the prompt says why. Press **E** again to pick it up. A cell on the deck stays there in flight, unless [the stern is open](#open-doors). A cell left on the ground of a planet that you leave comes back to you at **SITE**.
-- The **dock** is on the port wall of the hold, below the trike's service reel. It has four slots and a new Sounder starts with two full spares in it. Any docked cell charges from the ship. The dock shares its rate, so one flat cell takes about two minutes and four take eight. A swap gets you moving at once, while the service line needs almost three minutes to fill a flat trike.
+- The **dock** is on the port wall of the hold, between the two service reels. It has four slots and a new Dray starts with two full spares in it. Any docked cell charges from the ship. The dock shares its rate, so one flat cell takes about two minutes and four take eight. A swap gets you moving at once, while the service line needs almost three minutes to fill a flat trike.
 
 **If the trike dies far from the ship**, walk back, take a full cell from the dock and carry it out. With a fresh cell in hand the prompt shows the distance and direction to the nearest vehicle it would help. With a flat one it leads you back to the stern ramp and the dock. You can also set the flat cells down on the way. Come back for them before you leave.
 
@@ -202,7 +202,7 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 ### Step outside in orbit
 
 1. Leave the helm anywhere in space, in orbit or between two worlds. Outside the ship you live on ten minutes of suit oxygen, so let the suit refill first. With less than three and a half minutes the prompt warns you and opens all the same.
-2. Aim at the side hatch and press **E**. A valve lets the cabin air out for about eight seconds before the hatch opens. Step back to cancel. Press **E** again to open at once. The rest of the air then drags you out with it, so hold **Ctrl** to brace. Sounder's stern ramp works the same way from the button beside it. The hold door shuts first, and only the hold loses its air. A passenger can open either door as well, but only the captain can choose not to wait for the air.
+2. Aim at the side hatch and press **E**. A valve lets the cabin air out for about eight seconds before the hatch opens. Step back to cancel. Press **E** again to open at once. The rest of the air then drags you out with it, so hold **Ctrl** to brace. Dray's stern ramp works the same way from the button beside it. Close the hold door first so only the hold loses air. A passenger can open either door as well, but only the captain can choose not to wait for the air.
 3. A 30 m safety line clips itself to the rail beside the opening before you step out. Kestrel’s ladder stays stowed in orbit. Walk off the sill or the end of the ramp, or press **Space** to push off where you look.
 4. Nothing slows you down outside except the line, your air jets and your hands. The line stops you gently at its end and lets you swing.
 5. Hold **F** to haul yourself in. The line leads you round the hull, through the doorway boots first and onto the deck. Look wherever you like on the way. The last one in has the door shut behind them, and the room refills.
@@ -276,7 +276,7 @@ The spoken **Terrain** and **Pull up** calls share the prediction on the navigat
 
 To scan with the mouse, hold **Option** or **Alt** and click **SCAN** on Navigation. Click **WILDLIFE** to switch to **ORE**, then click **PULSE**.
 
-If the scanner reads **OUT OF RANGE**, descend and send another pulse. Ore range is **1.5 km** on Swift, **3 km** on Turnstone, **3.5 km** on Kestrel, **4 km** on Sounder and **4.5 km** on Dray. For solid ore, land and [dig](#dig-the-ground). For liquid, [use WELL on Turnstone](#drill-a-well-in-turnstone) to check depth and line up the drill.
+If the scanner reads **OUT OF RANGE**, descend and send another pulse. Ore range is **1.5 km** on Swift, **3 km** on Turnstone, **3.5 km** on Kestrel and **4.5 km** on Dray. For solid ore, land and [dig](#dig-the-ground). For liquid, [use WELL on Turnstone](#drill-a-well-in-turnstone) to check depth and line up the drill.
 
 ### Fly the Swift
 
@@ -296,7 +296,7 @@ For steel, press **Tab** aboard or beside the landed ship’s hatch. **Building 
 
 ## Inside and on shore
 
-### Stow gear on Kestrel and Sounder
+### Stow gear on Kestrel
 
 Find the utility door on the port side, across the cabin from the side hatch. Step inside and face the drawer under the mirror. Leave room for the drawer to slide toward you. Press **E** on the pull and keep looking at it until **Ship stores** opens. Press **Tab** or **Esc** to close it.
 
@@ -319,13 +319,13 @@ Step clear of the side hatch and aim through the opening to close it. It stays o
 
 ### Keep a room pressurized
 
-Choose **AIR + H2O** on Swift’s left screen or on **Habitat**. Each walk-in room has its own pressure in kPa. **AIR** shows how much oxygen is available compared with the normal supply in that room. A closed door isolates the air on either side. On Sounder, close the cargo bulkhead before lowering the ramp. Listen for the difference between the drive near engineering and the helm behind a closed door.
+Choose **AIR + H2O** on Swift’s left screen or on **Habitat**. Each walk-in room has its own pressure in kPa. **AIR** shows how much oxygen is available compared with the normal supply in that room. A closed door isolates the air on either side. On Dray, close the cargo bulkhead before lowering the ramp. Listen for the difference between the drive near engineering and the helm behind a closed door.
 
 To share air, seal the exterior opening first. Opening an interior door mixes the rooms in proportion to their size. Opening Swift’s utility door shares the air in that room with the cabin. Ventilation restores breathable air to sealed rooms.
 
 ### Manage water
 
-Open **AIR + H2O** to check the flow and tank levels. Swift, Dray and Turnstone have a utility **SINK** that draws 2 L/min. Kestrel and Sounder have a **GALLEY TAP** that draws 3 L/min.
+Open **AIR + H2O** to check the flow and tank levels. Swift, Dray and Turnstone have a utility **SINK** that draws 2 L/min. Kestrel has a **GALLEY TAP** that draws 3 L/min.
 
 Each tap draws from the 160 L fresh tank and drains into the 120 L grey tank. The flow stops when the fresh tank is empty or the grey tank is full. If an older save still holds black water, its gauge stays visible until you pump it out.
 
@@ -335,7 +335,7 @@ Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or 
 
 Press **Space** to jump toward the bed or across a gap. Your knees bend first and take the landing. On Vesper a tap lifts your boots 45 cm, a press 65 cm and holding the key almost 90 cm. A run-up adds a little height and a lot of distance. Outside, jump at an edge up to 1.3 m above your boots and keep going toward it: you catch it and pull yourself up in one motion, out of your own pit, onto a rock or onto your house. From the ground that reaches almost 2 m. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
 
-Press **Tab** to open the pack. Drag items between the storage slots and the numbered quick slots that your suit has. For personal gear, open the utility drawer on [Swift](#stow-gear-on-swift), [Kestrel or Sounder](#stow-gear-on-kestrel-and-sounder) or [Dray or Turnstone](#stow-gear-on-dray-and-turnstone). Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
+Press **Tab** to open the pack. Drag items between the storage slots and the numbered quick slots that your suit has. For personal gear, open the utility drawer on [Swift](#stow-gear-on-swift), [Kestrel](#stow-gear-on-kestrel) or [Dray or Turnstone](#stow-gear-on-dray-and-turnstone). Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
 
 **3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail. It works through every window, on foot, from the lounge and at the helm. Hold still and it reads farther: a grown Reedhart to about 180 m, a calf or a small fish less, a Frostback more. Far away it gives only a name and how certain it is. A dot in the middle of the view means it can read what you are looking at. Otherwise the screen says **HOLD STEADY**, **TOO FAR** with the distance, or **BLOCKED** and by what. Cracked or streaming glass shortens its reach. Aim it at bare rock or stained ground within 64 m, or at the wall of a pit, to name the ore and see its grade. Over a bleached hillside it reads ALTERED: there is no ore at the surface, but there may be a stock below.
 
@@ -357,7 +357,7 @@ Fly low along the edge of the snow and open **SCAN** at the helm in **Wildlife**
 
 ### Weather and tracks
 
-Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Headwinds slow your stride. Crouch to brace against a gust. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away. The ship is heavy too. Its landing shoes and the toe of Sounder’s ramp press into sand, mud and snow, less into soil and turf, and only scratch bare rock. The marks stay behind when you leave and fade like your own.
+Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Headwinds slow your stride. Crouch to brace against a gust. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away. The ship is heavy too. Its landing shoes press into sand, mud and snow, less into soil and turf, and only scratch bare rock. The marks stay behind when you leave and fade like your own.
 
 If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The ladder stays stowed. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
 
@@ -531,7 +531,7 @@ Take the **soil hose** with **7** and stand outside. Every pilot has one. The li
 
 Each ship starts with its reactor online. The reactor supplies up to 650 kW and automatically reduces output at full charge. The battery covers any shortfall. At the aft console you can switch the reactor off or request **Overdrive** for up to 4.2 MW. Arming overdrive leaves the core cool at idle. Demand above 650 kW heats it in proportion to the extra power drawn. Full boost from cold lasts 40 seconds. When the limit trips, watch for smoke at the outlets and the aft console. The vent hisses within five meters of the console. Normal generation continues through the one-minute cooldown.
 
-Walk aft past the hatch. In Kestrel the reactor controls are on the aft bulkhead. In Sounder they are on the starboard side just inside the cargo bay. The engineering door starts closed. Aim at the door or its frame and press **E** from either side. The panels retract into the bulkhead and reopen if you step into the closing doorway. The workshop display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
+Walk aft past the hatch. In Kestrel the reactor controls are on the aft bulkhead. The engineering door starts closed. Aim at the door or its frame and press **E** from either side. The panels retract into the bulkhead and reopen if you step into the closing doorway. The workshop display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
 
 Aim at the drive isolator and press **E** to cut propulsion. Cabin power and diagnostics stay on. **Isolating the drive also cuts powered lift and hold.** The lever locks during a warp crossing. Press **E** at the lever again to reset it, then return to the helm and press **I** to restart.
 
@@ -673,7 +673,7 @@ The limit is 15.9 kPa of oxygen, as on a pass at 2,400 m on Earth. Coming down a
 
 ### Suits and closets
 
-On **Swift**, look for the open suit rail at the foot of the bunk. On Dray and Turnstone the closet is in the airlock. On Kestrel and Sounder it sits beside the side door. Look at a closed closet to raise its shutter.
+On **Swift**, look for the open suit rail at the foot of the bunk. On Dray and Turnstone the closet is in the airlock. On Kestrel it sits beside the side door. Look at a closed closet to raise its shutter.
 
 Aim at a suit and press **E** to put it on immediately. Your old suit takes its place. Press **E** on an empty hanger to take your suit off. In an enclosed closet, press **F** to open the shelf for spare gear.
 

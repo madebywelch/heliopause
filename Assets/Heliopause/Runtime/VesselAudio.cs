@@ -25,7 +25,8 @@ namespace Heliopause
         Takes opens, closes, chairs, bunks, pressed, released, relays, lifts;
         Takes leafOpen, leafClose, lockerOpen, lockerClose, stow, clamp, locks, latches, thuds;
         readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
-        AudioSource weight, crush;
+        AudioSource weight, crush, sedge;
+        AudioClip sedgeLift, sedgeSet, sedgePress;
         AudioClip rampDown, rampUp, stairsOut, stairsIn, flushing;
         AudioSource stairs, handling, bowl;
         float lastStair=1, flushed;
@@ -135,6 +136,10 @@ namespace Heliopause
             walls=hull.AddComponent<AudioLowPassFilter>();
             walls.enabled=false;
             handling=Voice();
+            sedge=Voice();
+            sedgeLift=Resources.Load<AudioClip>("Sedge/SedgeLift");
+            sedgeSet=Resources.Load<AudioClip>("Sedge/SedgeSet");
+            sedgePress=Resources.Load<AudioClip>("Sedge/SedgePress");
             opens=new Takes("Ship/HatchOpen",3,hatchOpen);
             closes=new Takes("Ship/HatchClose",3,hatchClose);
             chairs=new Takes("Ship/Chair",3,chair);
@@ -239,6 +244,18 @@ namespace Heliopause
         internal void Scrape(float gain) => Handle((scrapes??=new Takes("Footsteps/ScuffLoose",3)).Next(),gain);
         Takes scrapes;
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
+
+        internal void Sedge(Vector3 point,int carrier)
+        {
+            if(!Listening) return;
+            float distance=Vector3.Distance(point,game.eyes.transform.position);
+            float gain=Answer*game.Settings.steps*Hearing.Level(Squall.DensityAt(game.Altitude))*
+                Mathf.InverseLerp(12,2,distance);
+            if(gain<=0) return;
+            sedge.volume=gain;
+            SetBearing(sedge,point);
+            Cue(sedge,carrier>=0?sedgeLift:carrier==-1?sedgeSet:sedgePress);
+        }
 
         void Handle(AudioClip clip,float gain=Answer)
         {
@@ -682,7 +699,7 @@ namespace Heliopause
                 while(fauna==null) Prepare();
                 Drive.Tick(Time.deltaTime);
                 var lungs=game.Visor.Lungs;
-                if(!PilotBody.Undressed || game.Distress>.1f) Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
+                if(!game.Breathless && (!PilotBody.Undressed || game.Distress>.1f)) Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
                 Suit.Tick(Time.deltaTime);
                 Rooms.Tick(Time.deltaTime);
                 cells??=new CellVoices(game,this);

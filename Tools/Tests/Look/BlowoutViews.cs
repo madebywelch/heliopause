@@ -90,7 +90,7 @@ namespace Heliopause
             Helmet(false);
             Aloft(height,course,pose);
             bool dray=game.Hull.Plan!=null;
-            if(stern) Stand(new Vector3(dray?1.2f:1.05f,.05f,dray?-6.4f:-15.6f),180,8);
+            if(stern) Stand(new Vector3(1.2f,.05f,-6.4f),180,8);
             else Stand(dray?new Vector3(-1.75f,.05f,6.5f):new Vector3(1.35f,.05f,-4.1f),dray?270:90,4);
             yield return Frames(40);
             Tell(label+" before");
