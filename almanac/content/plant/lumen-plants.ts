@@ -1,3 +1,4 @@
+// Runtime/Forage.cs (OpenFan, FanBase and regrowth).
 // FloraLineage.cs (names, habitats), FloraGeometry.cs (heights, measured by the view vesper-plants),
 // Wickwood.cs, Stovecushion.cs, Raintripe.cs, PlantLine.cs (where they stand and how they answer
 // the weather), Forage.cs and docs/flight-guide.md (Lowmanes).
@@ -5,7 +6,7 @@
 export default {
   name: "Plants of Lumen",
   since: "0119",
-  changed: "0180",
+  changed: "0184",
   related: ["lumen", "lowmane", "vesper-plants"],
   summary:
     "Lumen’s plants live with frost and long nights, and you can read the weather from them.",
@@ -23,7 +24,7 @@ export default {
   sections: [
     {
       heading: "Duskmantle",
-      body: "The moss that colours whole valleys red and olive. It is thickest in wet hollows and thins out on dry ground. Deep snow hides it.",
+      body: "The moss that colours whole valleys red and olive. It is thickest in wet hollows and thins out on dry ground. Deep snow hides it. Two strips of red shoots mark the banks of a meltwater channel.",
       picture: {
         src: "/plants-moss.webp",
         alt: "Pointed red shoots of Duskmantle stand close together on dark wet soil.",
@@ -31,10 +32,10 @@ export default {
     },
     {
       heading: "Thawfold",
-      body: "This form of Duskmantle grows in narrow lines along meltwater channels. The fans flash silver as they fold. Lowmanes crop the tips while the fans are open. The stalks survive and the tips grow back.",
+      body: "This form of Duskmantle grows along the channel floor. Its green fans fold shut as the air cools, showing their silver backs. Lowmanes nip off the outer third of an open fan. The stalk and runner survive to grow a new tip.",
       picture: {
-        src: "/thawfold.webp",
-        alt: "A row of pleated green fans with silver edges stands among red shoots in the snow.",
+        src: "/thawfold-freeze.webp",
+        alt: "A row of narrow silver fans stands above red shoots in fresh snow.",
       },
     },
     {

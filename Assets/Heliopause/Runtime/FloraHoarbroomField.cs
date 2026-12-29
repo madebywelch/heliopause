@@ -101,6 +101,22 @@ namespace Heliopause
                 }
                 return size;
             }
+
+            // Call after a mark is laid. Returns the ice it knocked off, once.
+            // A mark that comes late, or none at all, returns zero.
+            internal float Brush(FloraField field,double now,double lead)
+            {
+                if(!mesh || size<=0) return 0;
+                var hit=field.tread.Look(Ochre,field.seed,x,z,.48f);
+                if(!hit.Live || hit.last<=last || now-hit.last/(double)FloraTread.Ticks>2) return 0;
+                var before=Weather(now,lead,last<0?double.NegativeInfinity:last/(double)FloraTread.Ticks);
+                last=hit.last;
+                next=double.NegativeInfinity; // Draw it bare in the next frame.
+                return before.Brush();
+            }
+
+            // Middle of the fan above the root, leaning the way it grows.
+            internal Vector3 Fan => turn*new Vector3(.3f,.9f,0)*size;
         }
 
         const int BroomSpacing=20;
@@ -108,6 +124,7 @@ namespace Heliopause
         internal readonly Broom[] brooms=new Broom[Across*Across];
         int broomX=int.MinValue,broomZ;
         HoarbroomMesh straw;
+        HoarbroomVoice broomVoice;
         MaterialPropertyBlock broomCover;
 
         void ClearBrooms()
@@ -115,6 +132,23 @@ namespace Heliopause
             foreach(var site in brooms) if(site?.mesh) Destroy(site.mesh);
             Array.Clear(brooms,0,brooms.Length);
             broomX=int.MinValue;
+        }
+
+        void BrushBrooms(double left,double low,double right,double high)
+        {
+            if(world!=Ochre) return;
+            const float pad=.75f;
+            double now=game.EcologyTime;
+            foreach(var site in brooms)
+            {
+                if(site==null || site.x<left-pad || site.x>right+pad || site.z<low-pad || site.z>high+pad) continue;
+                float load=site.Brush(this,now,game.weather.Airflow.SeaTime-now);
+                // Dug away or built over, it is no longer drawn.
+                if(load<=0 || Scoured(site.x,site.z) || Homes.Overgrown(world,site.x,site.z,1)) continue;
+                var at=new Vector3((float)(site.x-game.Latitude*Radius),site.air.Floor-game.Local.Position.y,
+                    (float)(site.z-game.SurfaceAngle*Radius))+site.Fan;
+                (broomVoice??=new HoarbroomVoice(game)).Fall(Quaternion.Inverse(game.Rotation)*at,load);
+            }
         }
 
         void DrawBrooms(Vector3 camera,Quaternion inv)

@@ -4,7 +4,7 @@
 export default {
   name: "Plants of Vesper",
   since: "0008",
-  changed: "0176",
+  changed: "0188",
   related: ["vesper", "lumen-plants", "soil-hose"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
@@ -21,6 +21,15 @@ export default {
     alt: "Orange Lantern Mat bulbs hang over long grass between ferns and drooping trees.",
   },
   sections: [
+    // Runtime/FloraHollowheath.cs (HollowheathSite), Hollowheath.cs (Opening), FloraHeathTread.cs (damage and scanner).
+    {
+      heading: "Hollowheath",
+      body: "On mild heath, look for low shrubs around patches of bare ground. The rolled leaves are dark red in the midday sun. On a damp, mild morning they open flat and turn green. Aim the life detector at a standing shoot to read its name. Boots bend the twigs and snap a few. Trike wheels break most of the shoots in their path.",
+      picture: {
+        src: "/hollowheath.webp",
+        alt: "A gap cuts through a ring of rust-red Hollowheath beside a patch of bare ground.",
+      },
+    },
     {
       heading: "Tidewillow",
       body: "The only tree here. Its fronds hang from the boughs like curtains. Look for it on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges it grows short fronds to one side. To fell one, aim the soil hose at the trunk from within 3 m and hold the left button for a second and a half. It falls away from you. Plants grow faster in the gap. Grass returns before ferns.",

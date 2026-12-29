@@ -1,3 +1,7 @@
+0194
+- Tidefelt hangs in wet chalk strings under the ice of Rime
+- Hear ice patter down when you brush a frosted Hoarbroom on Ochre
+
 0193
 - Closed Thawfold fans show dark pleats and stand out against snow
 - Hemlings graze Rime's ice pools and clamp down at your step

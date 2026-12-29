@@ -8,6 +8,7 @@ Shader "Heliopause/Tidefelt"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "../../Shaders/SurfaceBRDF.hlsl"
+        #include "../../Shaders/TerrainNoise.hlsl"
 
         struct Vertex
         {
@@ -27,13 +28,20 @@ Shader "Heliopause/Tidefelt"
             return o;
         }
 
-        float Folds(Vertex i)
+        // Ragged edges stay inside the tide: they only ever take away.
+        float Fray(Vertex i)
         {
-            float2 q=i.local.xz;
-            float y=i.local.y;
-            float folds=sin(dot(q,float2(11,17))+sin(y*8))+sin(dot(q,float2(27,-21))-y*13);
-            clip(min(i.band.x,1-i.band.x)-.004*abs(folds));
-            return folds;
+            float fray=.65*Field(i.local*3.1)+.35*Field(i.local*11.3);
+            clip(min(i.band.x,1-i.band.x)-.05*fray);
+            return fray-.5;
+        }
+
+        // Metres of slime over the rock: clumps, wrinkles, and drawn out threads
+        // that fade before they are thinner than a pixel.
+        float Slime(float3 p,float threads)
+        {
+            return .034*Field(p*float3(8,5,8))+.013*Field(RotateBand(p)*27)
+                 + threads*.0025*Field(p*float3(90,13,90));
         }
         ENDHLSL
 
@@ -51,17 +59,30 @@ Shader "Heliopause/Tidefelt"
             {
                 float3 p=TransformObjectToWorld(i.local);
                 float3 v=GetWorldSpaceNormalizeViewDir(p);
-                float folds=Folds(i);
-                float2 q=i.local.xz;
-                float y=i.local.y;
-                float threads=sin(193*q.x+folds+y*5)*sin(247*q.y-y*9);
-                float h=i.band.x+.017*folds+.009*threads;
+                float fray=Fray(i);
+                float strand=i.band.y;
+                float3 n=normalize(i.normal);
                 float3 chalk=float3(.79,.72,.60);
-                float3 mat=lerp(float3(.012,.009,.007),chalk,smoothstep(.22,.33,h));
-                mat=lerp(mat,float3(.48,.113,.024),smoothstep(.72,.81,h));
-                mat=lerp(mat,chalk,i.band.y)*(.84+.12*folds+.22*threads);
-                float3 n=TransformObjectToWorldNormal(normalize(i.normal+float3(.09*threads,.07*folds,-.08*threads)));
-                DielectricSurface film=Dielectric(n,v,.72,.035);
+                float3 mat=chalk*strand;
+                float gloss=.8;
+                float threads=saturate(1.6-90*length(fwidth(i.local)));
+                if(strand<=0)
+                {
+                    const float e=.003;
+                    float slime=Slime(i.local,threads);
+                    float3 slope=float3(Slime(i.local+float3(e,0,0),threads),Slime(i.local+float3(0,e,0),threads),
+                                        Slime(i.local+float3(0,0,e),threads))-slime;
+                    slope/=e;
+                    n=normalize(n-slope+n*dot(slope,n));
+                    float thick=smoothstep(.012,.036,slime);
+                    float h=i.band.x+.16*fray+.10*(thick-.5);
+                    float3 rust=lerp(float3(.13,.026,.008),float3(.50,.135,.03),thick);
+                    mat=lerp(float3(.012,.009,.007),chalk*lerp(.10,.62,thick),smoothstep(.22,.30,h));
+                    mat=lerp(mat,rust,smoothstep(.73,.79,h));
+                    gloss=lerp(.93,.82,thick);
+                }
+                n=TransformObjectToWorldNormal(n);
+                DielectricSurface film=Dielectric(n,v,gloss,.035);
                 float3 color=0;
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData=(InputData)0;
@@ -88,7 +109,7 @@ Shader "Heliopause/Tidefelt"
             #pragma fragment Depth
             half4 Depth(Vertex i):SV_Target
             {
-                Folds(i);
+                Fray(i);
                 return i.clipPos.z;
             }
             ENDHLSL
@@ -104,7 +125,7 @@ Shader "Heliopause/Tidefelt"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
             half4 Normals(Vertex i):SV_Target
             {
-                Folds(i);
+                Fray(i);
                 return half4(PackNormalWSToTexture(TransformObjectToWorldNormal(i.normal)),0);
             }
             ENDHLSL

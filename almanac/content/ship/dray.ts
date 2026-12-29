@@ -11,7 +11,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0180",
+  changed: "0186",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   action: "Use the crane to move cases or lift a trike or a loaded Drover.",
   facts: shipFacts("Dray"),
@@ -34,10 +34,10 @@ export default {
         alt: "Two vehicles parked under the overhead crane rail on Dray’s cargo deck.",
       },
     },
-    // Runtime/CaseLash.cs and ShipCargo.cs (OfferLash, Lashable).
+    // Runtime/CaseLash.cs, VehicleLash.cs, Vehicle.cs and ShipCargo.cs (OfferLash, Lashable).
     {
       heading: "Strap it down",
-      body: "Set a case on the hold floor. Aim at it and press R at Lash down. An orange strap runs over it from rail to rail and holds it in a crash. Press R again to undo it. Guests can do both.",
+      body: "On foot in the hold, aim at a case on the floor or a parked trike or Drover. Press L at Lash down. One orange strap holds a case to the rails. Four hold a vehicle. Press L again to release it. Guests can strap and release cases. Only the host can strap vehicles.",
       picture: {
         src: "/dray-strap.webp",
         alt: "An orange strap holds a white case to the slotted rails in Dray’s hold, a loose case behind it.",

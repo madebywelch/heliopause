@@ -1,3 +1,4 @@
+// Runtime/FloraField.cs (ChannelBank, ChannelBottom), Forage.cs (OpenFan).
 import { lumenLife } from "../../lib/lumen-life";
 import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. Life: LifeNiche.cs (Lowmane, ground
@@ -8,7 +9,7 @@ export default {
   name: "Lumen",
   order: 3,
   since: "0008",
-  changed: "0180",
+  changed: "0184",
   related: ["system", "rime", "vesper", "ochre"],
   summary: "Lumen is the largest planet, a cold world far from the star.",
   action: "Fly along the edge of the snow with the Wildlife scanner on to find its herds.",
@@ -21,6 +22,14 @@ export default {
       picture: {
         src: "/lumen-wickwood.webp",
         alt: "Wickwood, several felted stems growing from one root.",
+      },
+    },
+    {
+      heading: "Meltwater channels",
+      body: "Look for two red bands of Duskmantle tracing the banks. Between them, green fans of Thawfold grow along the channel floor. Watch for Lowmanes grazing the open fans.",
+      picture: {
+        src: "/thawfold-day.webp",
+        alt: "Broad green fans with pale rims run between banks of red moss on Lumen.",
       },
     },
     {

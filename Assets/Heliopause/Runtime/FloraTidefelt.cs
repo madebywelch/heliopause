@@ -101,30 +101,55 @@ namespace Heliopause
                     var p=transformToBell.MultiplyPoint3x4(v.position);
                     if(p.y<-.4f || p.y>span+.4f || Abs(new Vector2(p.x,p.z).magnitude-RimePit.Radius)>.32f) continue;
                     Vector3 n=v.normal;
-                    uint seed=unchecked(lip.Seed+(uint)j*7919);
-                    p+=n*(.006f+.012f*OceanWorld.Hash(seed));
+                    // Thickness follows the place, so neighbouring meshes meet without a crack.
+                    p+=n*(.004f+.03f*OceanWorld.Noise(p*4));
                     map[j]=points.Count+1;
                     Add(p,n,0);
-                    if(n.y>-.04f || !tide.Feeds(tide.Low+p.y) || p.y/span is <.34f or >.74f) continue;
-                    var across=Vector3.Cross(n,Vector3.up).normalized;
-                    for(int k=0;k<3;k++)
-                    {
-                        seed+=7;
-                        var root=p+across*(.024f*(k-1));
-                        float drop=Min(p.y,.05f+.35f*OceanWorld.Hash(seed));
-                        var width=across*(.003f+.005f*OceanWorld.Hash(seed+1));
-                        int start=points.Count;
-                        Add(root-width,n,1);
-                        Add(root+width,n,1);
-                        Add(root+Vector3.down*drop+n*.013f,n,1);
-                        faces.Add(start); faces.Add(start+1); faces.Add(start+2);
-                    }
                 }
                 for(int j=0;j<indices.Length;j+=3)
                 {
-                    int a=map[indices[j]],b=map[indices[j+1]],d=map[indices[j+2]];
-                    if(a==0 || b==0 || d==0) continue;
-                    faces.Add(a-1); faces.Add(b-1); faces.Add(d-1);
+                    int a=map[indices[j]]-1,b=map[indices[j+1]]-1,d=map[indices[j+2]]-1;
+                    if(a<0 || b<0 || d<0) continue;
+                    faces.Add(a); faces.Add(b); faces.Add(d);
+                    Hang(a,b,d);
+                }
+            }
+            // Soft strings of sulphur threads. They gather in patches, long
+            // beside long, and end above low water.
+            void Hang(int a,int b,int d)
+            {
+                Vector3 pa=points[a],ab=points[b]-pa,ad=points[d]-pa,middle=pa+(ab+ad)/3;
+                float patch=SmoothStep(0,1,InverseLerp(.38f,.68f,OceanWorld.Noise(new Vector3(middle.x*3,middle.y*5,middle.z*3))));
+                uint seed=unchecked(lip.Seed+(uint)RoundToInt(middle.x*500)*73856093u+
+                    (uint)RoundToInt(middle.y*500)*19349663u+(uint)RoundToInt(middle.z*500)*83492791u);
+                float Next() => OceanWorld.Hash(unchecked(seed+=7919));
+                int strings=FloorToInt(Vector3.Cross(ab,ad).magnitude*.5f*Lerp(50,900,patch)+Next());
+                for(int k=0;k<strings;k++)
+                {
+                    float u=Next(),w=Next();
+                    if(u+w>1) (u,w)=(1-u,1-w);
+                    var root=pa+ab*u+ad*w;
+                    float level=root.y/span;
+                    float reach=Next(),drop=Min(root.y-.03f,.05f+.35f*reach*Lerp(.3f,1,patch));
+                    float girth=.003f+.0035f*Next(),shade=.65f+.35f*Next(),sway=.03f*(Next()-.5f);
+                    if(level is <.3f or >.75f || drop<.04f) continue;
+                    var n=Vector3.Lerp(Vector3.Lerp(normals[a],normals[b],u),normals[d],w).normalized;
+                    var across=Vector3.Cross(n,Vector3.up).normalized;
+                    // Free below an overhang, lying on the wall where it slopes out.
+                    var fall=n.y>0?Vector3.ProjectOnPlane(Vector3.down,n).normalized:Vector3.down;
+                    int start=points.Count;
+                    for(int m=0;m<4;m++)
+                    {
+                        float t=m/3f;
+                        var p=root+fall*(drop*t)+n*(m==0?0:.024f)+across*(sway*t*t);
+                        if(m==3) { Add(p,n,shade); break; }
+                        var side=across*(girth*(1-.2f*m));
+                        Add(p-side,n-across*.8f,shade);
+                        Add(p+side,n+across*.8f,shade);
+                        int q=start+2*m;
+                        faces.Add(q); faces.Add(q+1); faces.Add(q+2);
+                        if(m<2) { faces.Add(q+1); faces.Add(q+3); faces.Add(q+2); }
+                    }
                 }
             }
             feltMesh.Clear();

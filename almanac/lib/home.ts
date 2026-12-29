@@ -23,6 +23,14 @@ export const photos = {
     "home-lived-hearth",
     "The cold furnace has a dark round window above the bar tray.",
   ),
+  printer: photo(
+    "large-printer",
+    "A pilot stands beside a grey printer on the floor. Behind its glowing window a red suit pack takes shape.",
+  ),
+  suit: photo(
+    "suit-print",
+    "A glowing nozzle builds up a red deep cold suit behind the printer’s window. A progress bar shows on the display.",
+  ),
   builder: photo(
     "builder",
     "A yellow tracked robot welds a door panel beside an unfinished steel frame.",

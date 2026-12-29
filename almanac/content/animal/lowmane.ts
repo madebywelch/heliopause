@@ -1,3 +1,4 @@
+// Runtime/HandheldScanner.cs and FaunaStrike.cs follow HeadGraze. Forage.cs sets FanBase.
 import { lumenLife } from "../../lib/lumen-life";
 // Runtime/LifeNiche.cs and LowmaneHerd.cs (habitat, rounds, heat of 5 °C), Forage.cs and
 // FloraLineage.cs (food), FaunaTemper.cs, FaunaSight.cs and FaunaSenses.cs (approach, Sidelong for a walker who passes).
@@ -7,7 +8,7 @@ import { lumenLife } from "../../lib/lumen-life";
 export default {
   name: "Lowmane",
   since: "0142",
-  changed: "0180",
+  changed: "0184",
   related: ["swift", "lumen", "lumen-plants"],
   summary: "The Lowmane is a shaggy brown grazer that lives in family herds on Lumen.",
   action:
@@ -27,10 +28,18 @@ export default {
   sections: [
     {
       heading: "Watch the brow",
-      body: "Watch for a broad brow sweeping side to side beside a meltwater channel. The Lowmane bites off the outer third of an open Thawfold fan and leaves the stalk to grow back. It sees well past its shoulders. Walk past instead of straight at it and it lets you come about twice as close. Crouch behind it and move quietly. Even in its blind spot, a heavy footfall can send it running. A trike doubles the distance at which it bolts.",
+      body: "A grazing Lowmane sweeps its brow from side to side. Aim your hand scanner low as it dips to feed. Scans and hits follow the lowered head. It sees well past its shoulders. Walk past and you can get twice as close as you would head-on. Crouch behind it and move quietly. Even in its blind spot, a heavy footfall can send it running. A trike doubles the distance at which it bolts.",
       picture: {
         src: "/lowmane-brow.webp",
         alt: "A ridged plate reaches out over the Lowmane’s nose between two amber eyes.",
+      },
+    },
+    {
+      heading: "Feeding along the banks",
+      body: "Follow a meltwater channel to find open Thawfold fans. A Lowmane bites off the outer third of each fan it eats. The tip grows back from the surviving stalk.",
+      picture: {
+        src: "/thawfold.webp",
+        alt: "A row of pleated green fans with silver edges stands among red shoots in the snow.",
       },
     },
     {

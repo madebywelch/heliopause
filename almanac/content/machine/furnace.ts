@@ -1,10 +1,12 @@
+// HomeWheel.cs, HomeShape.cs (HomeCost), HomeSources.cs, HomePower.cs (PanelKW), Maker.cs (Deliver, Pass, Benches.StartOrders).
+// Crafting.cs (PromptAt, Begin, Take), MakerDisplay.cs, HomeLedger.cs (Print), Substance.cs (Print.Table: 3 s a bar).
 // Runtime/HomeShape.cs, Maker.cs, MakerFurnace.cs, HomeBoard.cs, HomePower.cs.
-import { flow, photos } from "../../lib/home";
+import { photos } from "../../lib/home";
 import { weight } from "../../lib/stock";
 export default {
   name: "Furnace",
   since: "0098",
-  changed: "0098",
+  changed: "0192",
   hero: photos.furnace,
   summary: "A furnace melts ore into bars for printing.",
   action: "Choose Living 7 and stand it on a finished floor clear of the door.",
@@ -12,12 +14,26 @@ export default {
     weight("Stock", ["Furnace"]),
     ["Maximum draw", "20", "kW"],
     ["Battery reserve", "25", "%"],
+    ["Delivery per furnace", "1", "bar every 2 s"],
+    ["Printer feed", "20", "W"],
+    ["Field suit at full power", "42", "s"],
+    ["Deep cold suit at full power", "93", "s"],
   ],
   sections: [
     {
       heading: "From ore to bars",
-      body: "Empty your hands and press E at the round window. Put ore in the upper rows and collect bars from the lower rows. The window glows as the ore melts. With several ores loaded, the furnace switches between them in batches.",
+      body: "Empty your hands and press E at the round window. Put ore in the upper rows. Collect bars from the lower rows or let a large printer take them. The window glows as the ore melts. With several ores loaded, the furnace switches between them in batches.",
       picture: photos.hearth,
+    },
+    {
+      heading: "Send bars to a large printer",
+      body: "Choose Robots 3 and place the large printer on a finished floor in the same home. It takes 70 kg of blocks, 5 steel, 2 glass and 3 wire. With power on, watch the weight rise beside F. Press F to open its storage.",
+      picture: photos.printer,
+    },
+    {
+      heading: "Print a suit",
+      body: "Press E at the large printer and choose a field suit or a deep cold suit. Choose Print to use bars from the printer, your pack and a nearby ship. Short of bars? Choose Order from furnace. The printer lists the bars it needs and starts once they’re all inside. Leave room for the suit. Press E with two free pack slots to take the finished suit.",
+      picture: photos.suit,
     },
     {
       heading: "If melting slows",
@@ -25,6 +41,11 @@ export default {
       picture: photos.post,
     },
   ],
-  drawing: flow,
-  related: ["home", "power-post", "battery", "room"],
+  drawing: {
+    src: "/furnace-feed.svg",
+    alt: "Ore goes into the furnace. With no orders waiting, the 2 kg printer gets the bar before the 8 kg printer.",
+    caption:
+      "Printers with an order waiting for that bar get priority. Otherwise the bar goes to a printer without a pending order. In either group, the lightest load wins. Printers skip deliveries while printing or when out of room.",
+  },
+  related: ["ores", "home", "power-post", "battery", "room"],
 };

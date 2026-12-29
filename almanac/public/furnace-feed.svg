@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 168" fill="none" stroke="#89d7d7" stroke-width="2" stroke-linejoin="round">
+  <g stroke="#f1c77e">
+    <path d="M11 88l6-17 15-4 11 14-8 10H19Z M17 71l12 9 14 1M29 80l-10 11"/>
+    <rect x="79" y="47" width="60" height="62" rx="6"/>
+    <circle cx="109" cy="74" r="16"/>
+    <path d="M87 99h44M90 47v-6h38v6M156 68h36l-5 10h-36Z" />
+    <path id="printer" d="M239 28h88v45h-88Z M260 28v45M245 39h9M245 45h9M269 36h50v29h-50Z M289 36v4l5 4 5-4v-4"/>
+    <use href="#printer" y="72"/>
+  </g>
+  <path d="M49 78h23l-6-6m6 6-6 6M145 86h65V50h23l-6-6m6 6-6 6"/>
+  <path stroke="#8195a3" stroke-dasharray="4 4" d="M210 86v36h23"/>
+  <g font-family="sans-serif" font-size="15" fill="#fff" stroke="none" text-anchor="middle">
+    <text x="27" y="114">Ore</text><text x="109" y="132">Furnace</text>
+    <text x="174" y="58">1 bar</text><text x="283" y="18">Printers</text>
+    <text x="294" y="59">2 kg</text><text x="294" y="131">8 kg</text>
+  </g>
+</svg>

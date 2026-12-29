@@ -135,6 +135,7 @@ namespace Heliopause
         void Trample(double left,double low,double right,double high,bool driven)
         {
             TrampleHeath(left,low,right,high);
+            BrushBrooms(left,low,right,high);
             double now=game.EcologyTime;
             const float pad=.6f;
             var eye=game.Rotation*game.eyes.transform.position;
