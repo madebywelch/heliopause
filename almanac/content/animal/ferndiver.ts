@@ -3,6 +3,7 @@ import { animalFacts } from "../../lib/fauna";
 // Habitat: LifeNiche.cs. Border, calf, freezing and flight: FaunaShy.cs. Food: Forage.cs.
 export default {
   name: "Ferndiver",
+  keywords: ["white tail", "forest animal"],
   since: "0061",
   changed: "0110",
   related: ["vesper", "vesper-plants", "riftstalker", "ledgehorn"],

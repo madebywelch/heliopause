@@ -3,6 +3,7 @@ import { animalFacts } from "../../lib/fauna";
 // Habitat: LifeNiche.cs, LifeSurvey.cs. Food: Forage.cs. Ring: FaunaRites.cs, Close. Clash: FaunaTemper.cs, FaunaRules.
 export default {
   name: "Frostback",
+  keywords: ["woolly", "curved horns"],
   since: "0008",
   changed: "0110",
   related: ["vesper", "vesper-plants", "riftstalker", "reedhart"],

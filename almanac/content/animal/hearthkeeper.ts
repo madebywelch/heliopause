@@ -6,6 +6,7 @@ import { lumenLife } from "../../lib/lumen-life";
 // The carried Peat mesh is called moss on the detector. No feeding or hunting in Keeper().
 export default {
   name: "Hearthkeeper",
+  keywords: ["mound keeper", "warm nest"],
   since: "0128",
   changed: "0162",
   related: ["lumen", "lowmane", "rime"],

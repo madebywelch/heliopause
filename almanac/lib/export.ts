@@ -3,6 +3,7 @@ import { hours, temperatures, worldNames, worldRows } from "../app/drawings";
 import { columns, comparison } from "../app/fleet";
 import { breathing, dangers, groups, suitRows } from "../app/guide";
 import { parts, printerCosts } from "../app/kinds/material";
+import { indexWords } from "../ask/search";
 import { builds, latest } from "./builds";
 import { entries } from "./entries";
 import { lumpKg, materials, oreName, ores, planets, recipes } from "./ores";
@@ -42,7 +43,9 @@ export const format = z.object({
       }),
     )
     .min(1),
-  words: z.record(z.string(), z.array(z.tuple([key, key, z.number()]))).optional(),
+  words: z
+    .record(z.string(), z.array(z.tuple([key, key.or(z.literal("")), z.number().positive()])))
+    .optional(),
 });
 
 function image({ src, alt }: z.infer<typeof picture>) {
@@ -50,36 +53,39 @@ function image({ src, alt }: z.infer<typeof picture>) {
 }
 
 export function almanac() {
+  const pages = Object.entries(entries).map(([id, e]) => ({
+    id,
+    kind: e.kind,
+    name: e.name,
+    names: e.keywords ?? [],
+    summary: e.summary,
+    action: e.action,
+    facts: e.facts,
+    hero: image(e.hero),
+    sections: [
+      ...e.sections.map(({ heading, body, picture, keywords }) => ({
+        keywords,
+        id: heading
+          .toLowerCase()
+          .replaceAll(/[’']/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, ""),
+        heading,
+        text: body,
+        picture: image(picture),
+      })),
+      ...tables(id),
+      ...(e.drawing ? [{ id: "drawing", heading: e.drawing.alt, text: e.drawing.caption }] : []),
+    ],
+    links: e.related,
+    since: e.since,
+    changed: latest(id),
+  }));
   return format.parse({
     format: 1,
     build: builds[0].number,
-    entries: Object.entries(entries).map(([id, e]) => ({
-      id,
-      kind: e.kind,
-      name: e.name,
-      names: e.keywords ?? [],
-      summary: e.summary,
-      action: e.action,
-      facts: e.facts,
-      hero: image(e.hero),
-      sections: [
-        ...e.sections.map(({ heading, body, picture }) => ({
-          id: heading
-            .toLowerCase()
-            .replaceAll(/[’']/g, "")
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, ""),
-          heading,
-          text: body,
-          picture: image(picture),
-        })),
-        ...tables(id),
-        ...(e.drawing ? [{ id: "drawing", heading: e.drawing.alt, text: e.drawing.caption }] : []),
-      ],
-      links: e.related,
-      since: e.since,
-      changed: latest(id),
-    })),
+    entries: pages,
+    words: indexWords(pages),
   });
 }
 

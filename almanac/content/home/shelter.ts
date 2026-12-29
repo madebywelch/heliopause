@@ -3,6 +3,7 @@ import { flow, photos } from "../../lib/home";
 // Runtime/HullSweep.cs, HomeField.cs, HomeLeaks.cs.
 export default {
   name: "Folding shelter",
+  keywords: ["tent", "portable base", "camping"],
   since: "0047",
   changed: "0177",
   hero: photos.shelter,

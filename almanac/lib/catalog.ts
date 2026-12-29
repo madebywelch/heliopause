@@ -17,7 +17,11 @@ const entry = z
       .min(1)
       .transform((rows) => rows.filter((row) => row !== omitted)),
     hero: picture,
-    sections: z.array(z.strictObject({ heading: text, body: text, picture })).min(2),
+    sections: z
+      .array(
+        z.strictObject({ heading: text, body: text, picture, keywords: z.array(text).optional() }),
+      )
+      .min(2),
     // Worlds and the system are drawn from the numbers of the game instead.
     drawing: z
       .strictObject({
@@ -43,7 +47,15 @@ export function catalog(content: Record<string, unknown>) {
     const [kind, id] = path.split("/");
     if (kind === "ship" && !value.ship) throw Error(`${path}: missing ship profile`);
     if (Object.hasOwn(entries, id)) throw Error(`${path}: duplicate entry id ${id}`);
-    entries[id] = { ...value, kind: kind[0].toUpperCase() + kind.slice(1) };
+    entries[id] = {
+      ...value,
+      keywords: [
+        ...(value.ship ? [value.ship.work] : []),
+        ...(value.keywords ?? []),
+        ...value.sections.flatMap((s) => s.keywords ?? []),
+      ],
+      kind: kind[0].toUpperCase() + kind.slice(1),
+    };
   }
   for (const [id, e] of Object.entries(entries)) {
     for (const link of e.related) {

@@ -4,6 +4,7 @@ import { shipFacts } from "../../lib/ships";
 // First public Kestrel playtest in git history, 645d2317.
 export default {
   name: "Kestrel",
+  keywords: ["survey ship", "passenger ship"],
   order: 6,
   ship: {
     work: "Surveys",

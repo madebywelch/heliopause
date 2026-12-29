@@ -2,6 +2,7 @@ import { wellFact } from "../../lib/ships";
 // Runtime/Pools.cs, Drilling.cs, WellPanel.cs and WellState.cs.
 export default {
   name: "Wells",
+  keywords: ["oil field", "brine deposit"],
   order: 11,
   since: "0119",
   changed: "0171",

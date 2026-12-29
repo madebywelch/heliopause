@@ -8,6 +8,7 @@ const field = suits.find((s) => s.name === "Field suit");
 export default {
   name: "First flight",
   keywords: [
+    "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
     "rumble vibration vibrate gamepad playstation xbox screenshot picture photo shot note review",
     "breathe oxygen air cold heat die death crash lost",
@@ -15,12 +16,14 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0190",
+  changed: "0199",
   related: ["swift", "vesper"],
   summary: "From the download to your first landing in about ten steps.",
   action: "Start the engines, rise above the trees, fly a little way and set the ship down.",
   facts: [
     ["Needs", "Windows 10 or 11", "(64-bit)"],
+    // Runtime/FlightOptions.cs, KeyMap.cs and SettingsMenu.cs (ToggleScreen).
+    ["Toggle full screen", "Alt+Enter", "or Ctrl+Cmd+F on Mac"],
     ["You start in", "Swift", "on Vesper"],
     field ? ["Air in your suit", String(field.minutes), "minutes"] : omitted,
     limits ? ["Safe touchdown on land", `under ${limits.touch}`, "m/s"] : omitted,
@@ -40,6 +43,7 @@ export default {
     },
     {
       heading: "Your suit",
+      keywords: ["refill suit air", "recharge oxygen"],
       body: "It brings its own air wherever there is none to breathe. The panel at the lower left shows how much time is left. Go back inside, shut the door and it fills up again. To change suits, look at one on the rail by the bunk and press E.",
       picture: {
         src: "/start-suit.webp",

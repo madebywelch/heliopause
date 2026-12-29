@@ -3,6 +3,7 @@
 // Runtime/StarMap.cs, FreightBoard.cs, FreightEconomy.cs (RestoreSaved, StockPrice), Items.cs (KitKg), HomeLedger.cs (Issued).
 export default {
   name: "Ship services and freight",
+  keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
   changed: "0197",

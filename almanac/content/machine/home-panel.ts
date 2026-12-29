@@ -3,6 +3,7 @@ import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
 export default {
   name: "Home panel",
+  keywords: ["status display", "power meter"],
   since: "0047",
   changed: "0179",
   hero: photos.board,

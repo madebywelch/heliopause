@@ -5,6 +5,7 @@ import { photos } from "../../lib/home";
 import { weight } from "../../lib/stock";
 export default {
   name: "Furnace",
+  keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
   changed: "0192",
   hero: photos.furnace,
@@ -32,6 +33,7 @@ export default {
     },
     {
       heading: "Print a suit",
+      keywords: ["field suit", "deep cold suit"],
       body: "Press E at the large printer and choose a field suit or a deep cold suit. Choose Print to use bars from the printer, your pack and a nearby ship. Short of bars? Choose Order from furnace. The printer lists the bars it needs and starts once they’re all inside. Leave room for the suit. Press E with two free pack slots to take the finished suit.",
       picture: photos.suit,
     },

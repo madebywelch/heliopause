@@ -1,6 +1,7 @@
 // Runtime/LifeHemling.cs (Hunt call), LifeLonghand.cs (Footfall, Hunt), FaunaBuildLonghand.cs (Length).
 export default {
   name: "Longhand",
+  keywords: ["ambush predator", "pool hunter"],
   since: "0196",
   changed: "0196",
   related: ["rime", "hemling"],

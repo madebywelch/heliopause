@@ -7,6 +7,7 @@ import { facts } from "../../lib/source";
 // Tidefelt: FloraTidefelt.cs (only mouths without a tower), Tidefelt.shader (colours by height), WorldRime.cs (RimePit, PoolLevel).
 export default {
   name: "Rime",
+  keywords: ["ice moon", "frozen satellite"],
   order: 4,
   since: "0008",
   changed: "0196",

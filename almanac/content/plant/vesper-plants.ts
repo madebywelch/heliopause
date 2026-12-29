@@ -3,6 +3,7 @@
 // Runtime/FaunaThimbleback.cs, FloraBacksilver.cs, FloraTreading.cs.
 export default {
   name: "Plants of Vesper",
+  keywords: ["flora", "identify trees"],
   since: "0008",
   changed: "0188",
   related: ["vesper", "lumen-plants", "soil-hose"],

@@ -7,6 +7,7 @@ const shell = ["Deck", "Roof", "Wall", "Wall", "Wall", "Door"];
 const powered = [...shell, "AirUnit", "Lamp", "Panel", "Battery"];
 export default {
   name: "First home",
+  keywords: ["base building", "house", "habitat"],
   since: "0047",
   changed: "0179",
   summary: "A home is a room you build from stock in your ship or pack.",

@@ -6,6 +6,7 @@ import { round } from "../../lib/source";
 // Runtime/HomeField.cs (Scour, Seal, Mend), HomeLedger.cs (Machines), HomeLeaks.cs, HullSweep.cs, CrashPlume.cs.
 export default {
   name: "Sealing foam",
+  keywords: ["patch hull", "repair holes", "hissing", "air leak", "Loch", "Rumpf", "repariere"],
   since: "0080",
   changed: "0177",
   related: ["soil-hose", "ores", "swift", "room", "ochre"],

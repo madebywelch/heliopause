@@ -15,6 +15,7 @@ const range = (label: string, i: number) =>
   paths ? [label, `${near(paths.near[i])} to ${near(paths.far[i])}`, "km"] : omitted;
 export default {
   name: "Solar system",
+  keywords: ["orbits", "planets", "moons", "gravity"],
   order: 0,
   since: "0071",
   changed: "0196",

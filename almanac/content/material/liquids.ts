@@ -6,9 +6,10 @@ import { round } from "../../lib/source";
 // Runtime/FreightBoard.cs.
 export default {
   name: "Oil and brine",
+  keywords: ["fluids", "petroleum", "salt water"],
   since: "0119",
-  changed: "0175",
-  related: ["ores", "vesper", "ochre"],
+  changed: "0199",
+  related: ["turnstone", "wells", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action: "Find a bed with the ore scanner, land the Turnstone over it and drill.",
   facts: wells
@@ -27,8 +28,9 @@ export default {
   },
   sections: [
     {
+      // Runtime/OreSweep.cs (Echo.Warning) and OreDisplay.cs.
       heading: "Find a bed",
-      body: "Press N for Ore and Tab for a pulse. Rings on the left screen are liquids. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m. On Vesper your first one lies under the landing site.",
+      body: "Press N for Ore and Tab for a pulse. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m. On Vesper your first one lies under the landing site.",
       picture: {
         src: "/well-reservoir.webp",
         alt: "Swift hovers over a glowing blue circle that marks a bed of light oil.",

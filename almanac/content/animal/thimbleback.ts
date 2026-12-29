@@ -4,6 +4,7 @@
 // FaunaField.Gather (seen from 16 m). FaunaBuildThimbleback.cs: height .544 at size .18.
 export default {
   name: "Thimbleback",
+  keywords: ["marsh animal"],
   since: "0175",
   changed: "0187",
   related: ["vesper", "vesper-plants", "riftstalker"],

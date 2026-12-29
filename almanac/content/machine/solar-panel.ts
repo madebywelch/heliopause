@@ -3,6 +3,7 @@ import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
 export default {
   name: "Solar panel",
+  keywords: ["solar power", "sunlight", "photovoltaic"],
   since: "0047",
   changed: "0179",
   hero: photos.solar,
@@ -25,6 +26,7 @@ export default {
     },
     {
       heading: "Prepare for night",
+      keywords: ["after sunset", "nighttime power"],
       body: "After sunset the panel produces nothing. Nights can last for days. Read the forecast before relying on a battery alone. Add wind or connect a ship for a longer stay.",
       picture: photos.battery,
     },

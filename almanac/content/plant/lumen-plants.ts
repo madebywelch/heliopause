@@ -5,6 +5,7 @@
 // Runtime/FloraField.cs (ThawfoldBed), FloraLife.cs (FanThaw, shut between 1.5 and 0 °C), DuskmantleMesh.cs.
 export default {
   name: "Plants of Lumen",
+  keywords: ["flora", "red moss"],
   since: "0119",
   changed: "0193",
   related: ["lumen", "lowmane", "vesper-plants"],

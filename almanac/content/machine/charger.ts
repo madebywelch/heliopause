@@ -4,6 +4,7 @@ import { fitting } from "../../lib/stock";
 // Runtime/HomeBoard.cs (charger prompts).
 export default {
   name: "Robot charger",
+  keywords: ["robot dock", "charging station"],
   since: "0111",
   changed: "0179",
   hero: photos.charger,

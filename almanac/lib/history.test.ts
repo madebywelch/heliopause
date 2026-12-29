@@ -40,3 +40,25 @@ it("links hull and drive frost to the ship guide and leaves animal frost alone",
   expect(build.changes[0].ids).toContain("frost");
   expect(build.changes[1].ids).not.toContain("frost");
 });
+
+it("distinguishes Heron's role and the hand tool from working builders", () => {
+  const [build] = history(
+    `0199
+- Choose Heron in F4, climb the gangway and fly the base builder
+- Prices in the builder wheel no longer run over the edge
+- Aim the builder at your boots and read its display
+- A frame your builder cannot reach no longer holds up the others
+- Builders wait with folded arms
+- Heron carries a robot`,
+    "",
+    entries,
+  );
+  expect(build.changes.map((change) => change.ids.sort())).toEqual([
+    ["heron"],
+    [],
+    [],
+    ["robot"],
+    ["robot"],
+    ["heron", "robot"],
+  ]);
+});

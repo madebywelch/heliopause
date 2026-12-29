@@ -4,6 +4,7 @@ import { shipFacts } from "../../lib/ships";
 // Runtime/CrewCrane.cs, CraneVehicle.cs, ShipCargo.cs (OfferLash), CaseLash.cs, DriveVoices.cs.
 export default {
   name: "Dray",
+  keywords: ["heavy freighter", "cargo ship", "haul vehicles", "payload capacity"],
   order: 8,
   ship: {
     work: "Heavy freight",
@@ -11,7 +12,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0197",
+  changed: "0199",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   action: "Use the crane to move cases or lift a trike or a loaded Drover.",
   facts: shipFacts("Dray"),
@@ -52,10 +53,10 @@ export default {
         alt: "A coil of orange webbing and a metal ratchet on the ship printer’s Cargo strap screen.",
       },
     },
-    // ShipCargo.cs (Knock, 8 m/s), OpenHold.cs (JoltVehicles, Slide), VehicleDrive.cs (SlideOnDeck), CaseLash.cs (parked).
+    // ShipCargo.cs (Knock, 8 m/s), OpenHold.cs (JoltVehicles, Slide), VehicleRoll.cs (Topple), VehicleDrive.cs (SlideOnDeck), CaseLash.cs (parked).
     {
       heading: "What a crash does",
-      body: "Hit something at 8 m/s or more and a loose trike or Drover slides along the deck. A lashed one stays put. Getting in undoes the straps, so lash it again after every drive. You can park close to a lashed case: its strap runs round the vehicle to a free rail.",
+      body: "At 8 m/s or more, a collision can send a loose trike or Drover sliding across the deck. A hard sideways jolt can roll it over. A lashed one stays put. Getting in undoes the straps, so lash it again after every drive. You can park close to a lashed case: its strap runs round the vehicle to a free rail.",
       picture: {
         src: "/dray-vehicles.webp",
         alt: "A Drover stands in Dray’s hold, held by orange straps with steel ratchets hooked into the floor rails, a lashed trike behind it.",

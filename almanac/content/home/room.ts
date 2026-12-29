@@ -5,6 +5,7 @@ import { fitting, weight } from "../../lib/stock";
 // Runtime/HomeSteel.cs.
 export default {
   name: "Room",
+  keywords: ["walls", "floor", "ceiling", "construction"],
   since: "0067",
   changed: "0179",
   hero: photos.room,

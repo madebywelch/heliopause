@@ -1,0 +1,51 @@
+import { shipFacts } from "../../lib/ships";
+
+// Runtime/WeatherDebug.cs (Choice), WayIn.cs, ShipType.cs (Heron, Layout.Builder) and ShipMass.cs.
+// Runtime/Expedition.cs (seat prompts), DrayScreens.cs (Frame, Payload, Jacks).
+export default {
+  name: "Heron",
+  keywords: ["construction ship", "building ship"],
+  order: 9.5,
+  ship: {
+    work: "Base building",
+    profile:
+      "M0 8Q0 4 12 4H16L17 1H22L23 4H62L63 1H70L71 4H75Q82 4 87 8H92Q100 9 100 17L97 21H76L73 10H70V14H68V28L71 29V30H62V29L65 28V14H63V10H54V13H28V10H23V14H21V28L24 29V30H15V29L18 28V14H16V10H5Z M90 10H94Q98 11 98 17H90Z M63 1V0H70V1Z M17 1V0H22V1Z",
+  },
+  since: "0199",
+  changed: "0199",
+  summary: "Heron is a base builder with a lifting frame under the long spine behind the cabin.",
+  action: "Fly from the nose or sit facing aft to check the frame, load and landing legs.",
+  facts: shipFacts("Heron"),
+  related: ["first-flight", "dray"],
+  hero: {
+    src: "/heron.webp",
+    alt: "Heron parked on Lumen with a long open span between the landing legs.",
+  },
+  sections: [
+    {
+      // Runtime/OpenDoor.cs, DrayBoarding.cs and HeronGangway.cs.
+      heading: "Board Heron",
+      body: "In solo play on a planet, press F4 and choose Heron for a test flight on Vesper. From outside, face the side hatch and press E to open it. Wait for the gangway to reach the ground, then walk up into the cabin.",
+      picture: {
+        src: "/heron-gangway.webp",
+        alt: "A narrow gangway with orange handrails leads up to the lit hatch behind Heron’s cockpit.",
+      },
+    },
+    {
+      heading: "Take the helm",
+      body: "Face the seat by the front windows and press E at Take the helm. Press F to get up.",
+      picture: {
+        src: "/heron-cabin.webp",
+        alt: "Heron’s pilot seat faces the forward windows.",
+      },
+    },
+    {
+      heading: "Read the crane displays",
+      body: "At the back of the cabin, press E at Sit at the crane. Look through the rear window for the orange clamps. FRAME reads STOWED when the frame is tucked up against the hull. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Press E again to stand.",
+      picture: {
+        src: "/heron-crane.webp",
+        alt: "Three screens around the rear window overlook the lifting frame.",
+      },
+    },
+  ],
+};

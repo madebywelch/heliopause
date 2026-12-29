@@ -7,6 +7,7 @@ import { facts } from "../../lib/source";
 // Visor: OutsideAir.cs and docs/flight-guide.md. Snow: SnowClimate.cs.
 export default {
   name: "Lumen",
+  keywords: ["ice planet", "snow planet"],
   order: 3,
   since: "0008",
   changed: "0184",

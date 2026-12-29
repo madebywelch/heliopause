@@ -4,6 +4,7 @@
 // Size: Runtime/MarineAnatomy.cs. Nothing in FaunaHunt.cs or KiteField.cs takes a sea animal.
 export default {
   name: "Ridgewhale",
+  keywords: ["whale", "biggest sea creature"],
   since: "0007",
   changed: "0181",
   related: ["vesper", "glassfin", "veilray"],

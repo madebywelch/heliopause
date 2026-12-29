@@ -4,7 +4,7 @@ import { drover, droverFacts } from "../../lib/vehicles";
 export default {
   name: "Drover",
   since: "0051",
-  changed: "0183",
+  changed: "0199",
   keywords: ["car", "rover", "buggy", "four-wheeler", "vehicle", "drive", "stuck", "rolled over"],
   related: ["dray", "freight", "cell-dock"],
   summary:
@@ -18,15 +18,25 @@ export default {
   sections: [
     {
       heading: "Over ditches and ridges",
+      keywords: ["flip rover", "upside down"],
       body: "All four wheels drive. When one hangs over a narrow ditch, the others pull the Drover across. It climbs low, rocky ridges too. A steep side slope can still roll it over: press F to climb out, then aim at it and press F to heave it back onto its wheels.",
       picture: {
         src: "/drover-seat.webp",
         alt: "The driver’s view: two gloves on the wheel, a small screen behind it and dunes ahead.",
       },
     },
+    // Runtime/ShipCargo.cs, OpenHold.cs, VehicleRoll.cs and VehicleLash.cs.
+    {
+      heading: "Back in the hold",
+      body: "Press R to charge the cells and fill the air tank. A hard sideways impact can roll a loose Drover over. After each drive, the host can aim at the parked Drover and press L with a cargo strap in their pack. Look for four orange bands.",
+      picture: {
+        src: "/dray-vehicles.webp",
+        alt: "Orange straps hold a Drover and a trike to the rails in Dray’s deck.",
+      },
+    },
     {
       heading: "Two cases on the bed",
-      body: "With a case in your hands, aim at the Drover and press E to strap it down. Fetch the second the same way. They stay strapped when you step off. A loaded Drover pulls away more slowly and swings wider in a corner. Back in the hold, press R to charge its cells and fill its air.",
+      body: "With a case in your hands, aim at the Drover and press E to strap it down. Fetch the second the same way. They stay strapped when you step off. A loaded Drover pulls away more slowly and swings wider in a corner.",
       picture: {
         src: "/drover-bed.webp",
         alt: "Two cases strapped side by side on the bed behind the Drover’s roll bar.",

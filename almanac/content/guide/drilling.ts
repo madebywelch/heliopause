@@ -23,6 +23,7 @@ export default {
     },
     {
       heading: "Make room in the tanks",
+      keywords: ["pump back", "empty tanks", "return liquid"],
       body: "Flow slows as pressure falls. To return liquid, stop with the pipe at the bottom and select PUMP BACK. You can only replace what the bed has lost. Empty the tanks before changing liquids. Select RECOVER and wait until the rig is stowed.",
       picture: { src: "/tanks.webp", alt: "Turnstone’s liquid storage tanks." },
     },

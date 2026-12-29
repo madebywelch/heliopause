@@ -7,6 +7,7 @@ import { lumenLife } from "../../lib/lumen-life";
 // scaling in FaunaPopulation.cs. Editor/Shipyard.cs sets the pilot to 1.76 m.
 export default {
   name: "Lowmane",
+  keywords: ["shaggy herd"],
   since: "0142",
   changed: "0184",
   related: ["swift", "lumen", "lumen-plants"],

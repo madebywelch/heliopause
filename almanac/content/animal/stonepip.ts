@@ -4,6 +4,7 @@
 // Runtime/BubbleHelmet.cs sets the pilot’s crown at 1.538 + .2135 m.
 export default {
   name: "Stonepip",
+  keywords: ["burrowing animal"],
   since: "0061",
   changed: "0124",
   related: ["vesper", "galekite"],

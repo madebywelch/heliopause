@@ -3,6 +3,7 @@ import { photos, work } from "../../lib/home";
 import { weight } from "../../lib/stock";
 export default {
   name: "Landing pad",
+  keywords: ["landing platform", "parking"],
   since: "0111",
   changed: "0165",
   hero: photos.pad,

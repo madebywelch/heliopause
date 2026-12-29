@@ -3,6 +3,7 @@ import { flow, photos } from "../../lib/home";
 import { weight } from "../../lib/stock";
 export default {
   name: "Power post",
+  keywords: ["jump start", "dead ship", "power cable"],
   since: "0047",
   changed: "0086",
   hero: photos.post,

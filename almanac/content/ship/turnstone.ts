@@ -4,6 +4,7 @@ import { shipFacts } from "../../lib/ships";
 // Runtime/DriveVoices.cs, RigSound.cs, FreightBoard.cs, LandingStruts.cs, WellMotion.cs, Strata.cs.
 export default {
   name: "Turnstone",
+  keywords: ["oil tanker", "drill ship", "liquid cargo"],
   order: 9,
   ship: {
     work: "Drilling",

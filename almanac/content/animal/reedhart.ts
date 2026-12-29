@@ -3,6 +3,7 @@ import { animalFacts } from "../../lib/fauna";
 // Habitat: LifeNiche.cs, LifeSurvey.cs. Food: Forage.cs. Alarm: FaunaSenses.cs. Swerving: FaunaHunt.cs, Jink.
 export default {
   name: "Reedhart",
+  keywords: ["six legs", "long neck", "striped deer"],
   since: "0008",
   changed: "0110",
   related: ["vesper", "vesper-plants", "riftstalker", "frostback"],

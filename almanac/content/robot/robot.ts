@@ -4,6 +4,7 @@ import { fitting } from "../../lib/stock";
 // Runtime/RobotFrame.cs (Orders), RobotCrew.cs (CanPair).
 export default {
   name: "Builder robot",
+  keywords: ["construction bot", "builder drone", "red light"],
   since: "0111",
   changed: "0180",
   hero: photos.builder,

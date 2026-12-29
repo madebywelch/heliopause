@@ -7,6 +7,7 @@ import { round } from "../../lib/source";
 // Substance.cs, Print.Table (cost, 3 s a bar). Runtime/WreckExit.cs, GroundHiss.cs, GroundHand.cs, GroundChange.cs, GroundField.cs.
 export default {
   name: "Soil hose",
+  keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   changed: "0198",
   related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
@@ -69,6 +70,7 @@ export default {
     },
     {
       heading: "Pour and level",
+      keywords: ["flatten terrain", "level ground"],
       body: "Pour under your own feet and the ground lifts you. To level, press R and hold the left button: high spots come down and low ones fill to the height where you began. Start on a slope and it keeps the slope.",
       picture: {
         src: "/dig-level.webp",

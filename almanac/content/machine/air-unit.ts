@@ -4,6 +4,7 @@ import { fitting } from "../../lib/stock";
 // Runtime/HomeAir.cs, HomeSources.cs.
 export default {
   name: "Air unit",
+  keywords: ["oxygen generator", "pressurize", "life support"],
   since: "0047",
   changed: "0179",
   hero: photos.inside,

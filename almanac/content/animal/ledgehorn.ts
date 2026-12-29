@@ -3,6 +3,7 @@ import { animalFacts } from "../../lib/fauna";
 // Habitat: LifeNiche.cs, LifeSurvey.cs. Salt: LifeScript.cs, Place. Flight: FaunaClimb.cs. Food: Forage.cs.
 export default {
   name: "Ledgehorn",
+  keywords: ["mountain goat", "climber"],
   since: "0061",
   changed: "0110",
   related: ["vesper", "vesper-plants", "riftstalker", "frostback"],

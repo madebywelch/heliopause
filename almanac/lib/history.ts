@@ -8,7 +8,7 @@ type Build = { number: string; date?: string; changes: Change[] };
 const subjects: Record<string, RegExp> = {
   system:
     /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
-  "first-flight": /\breview a saved shot\b/i,
+  "first-flight": /\b(?:review a saved shot|full screen reset)\b/i,
   freight: /\b(?:secure cargo|reusable straps)\b/i,
   furnace: /\b(?:large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
@@ -22,7 +22,8 @@ const subjects: Record<string, RegExp> = {
   home: /\b(?:(?:your|closed|torn) home|home (?:parts|frames)|homes)\b/i,
   liquids: /\b(?:oil|brine)\b/i,
   ores: /\b(?:ore|banded iron|reusable straps)\b/i,
-  robot: /\b(?:builders?|robots?)\b/i,
+  // A bare "builder" can also mean the hand tool or Heron's ship role.
+  robot: /\b(?:robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
   "sealing-foam": /\bfoam\b/i,
   wells: /\bwell screen\b|\bWELL\b/,
   swift: /^(?:All five ships have|Board on folding steps or climb out through the roof)/i,

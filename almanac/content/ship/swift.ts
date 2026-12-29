@@ -5,6 +5,7 @@ import { shipFacts } from "../../lib/ships";
 // Runtime/ProximityFlight.cs, Expedition.cs (RightSwift, ToggleDepthHold), LandingGear.cs.
 export default {
   name: "Swift",
+  keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
   changed: "0183",

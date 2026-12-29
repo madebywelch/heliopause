@@ -3,6 +3,7 @@
 // Fed and Populate: the share of homes that are taken at each depth, and by whom. Size: Runtime/MarineAnatomy.cs. Nothing in FaunaHunt.cs or KiteField.cs takes a sea animal.
 export default {
   name: "Glassfin",
+  keywords: ["silver fish", "whiskers"],
   since: "0007",
   changed: "0181",
   related: ["vesper", "veilray", "ridgewhale"],
