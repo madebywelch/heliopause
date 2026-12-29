@@ -29,24 +29,35 @@ namespace Heliopause
             for(int i=0;i<19;i++) box.Take(iron);
             box.Take(Stuff.Lump(Matter.Quartz,.5f));
             ledger.Provision(peer,180);
-            if(!manifest.Restore(new[]{box},manifest.Credits) || manifest.DeliverIron(game) || manifest.IronAboard(game)!=339)
+            if(!manifest.Restore(new[]{box},manifest.Credits) || manifest.DeliverIron(game) || manifest.OreAboard(game,Matter.Iron)!=339)
                 throw new InvalidOperationException("Short iron order");
             manifest[0].Take(iron);
             ledger.Provision(peer,210);
-            if(manifest.DeliverIron(game) || manifest.IronAboard(game)!=340) throw new InvalidOperationException("Full racks");
+            if(manifest.DeliverIron(game) || manifest.OreAboard(game,Matter.Iron)!=340) throw new InvalidOperationException("Full racks");
             ledger.Provision(peer,180);
             if(!manifest.Restore(manifest.Snapshot(),manifest.Credits)) throw new InvalidOperationException("Reload iron order");
             game.Map.Show(game);
             typeof(StarMap).GetProperty("FreightOpen").SetValue(game.Map,true);
             typeof(StarMap).GetMethod("Select",Instance).Invoke(game.Map,new object[]{game,2});
             yield return Frames(30);
-            if(!game.Map.Open || manifest.IronOrder(game,manifest.IronAboard(game)) is string)
-                throw new InvalidOperationException("Trade unavailable: "+manifest.IronOrder(game,manifest.IronAboard(game)));
+            if(!game.Map.Open || manifest.IronOrder(game,manifest.OreAboard(game,Matter.Iron)) is string)
+                throw new InvalidOperationException("Trade unavailable: "+manifest.IronOrder(game,manifest.OreAboard(game,Matter.Iron)));
             yield return Hold("iron-delivery");
             float kg=game.Mass.Kilograms;
-            if(!manifest.DeliverIron(game) || ledger.Stock(peer)!=1200 || manifest.IronAboard(game)!=0 ||
+            if(!manifest.DeliverIron(game) || ledger.Stock(peer)!=1200 || manifest.OreAboard(game,Matter.Iron)!=0 ||
                 manifest[0].Mostly!=Matter.Quartz || !manifest[0].Packed || game.Mass.Kilograms!=kg)
                 throw new InvalidOperationException("Iron exchange changed mass or other cargo");
+            var nickel=Stuff.Lump(Matter.Nickel,0);
+            var load=Shipment.EmptyBox();
+            for(int i=0;i<CourierManifest.NickelLumps;i++)
+                if(load.Take(nickel)!=1) throw new InvalidOperationException("Turnstone needs a second box");
+            if(!load.Packed || Ore.Recipe(2,Matter.Nickel)<=0 || Ore.Recipe(0,Matter.Nickel)!=0 ||
+                Ore.Recipe(1,Matter.Nickel)!=0 || Ore.Recipe(3,Matter.Nickel)!=0)
+                throw new InvalidOperationException("Turnstone nickel supply");
+            for(int i=1;i<CourierManifest.NickelLumps;i++) manifest[0].Take(nickel);
+            if(manifest.OreAboard(game,Matter.Nickel)!=CourierManifest.NickelLumps-1 ||
+                !game.Stores.Add(nickel) || manifest.OreAboard(game,Matter.Nickel)!=CourierManifest.NickelLumps)
+                throw new InvalidOperationException("Turnstone nickel count");
             game.Map.Close();
         }
     }

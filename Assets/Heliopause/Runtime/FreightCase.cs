@@ -324,6 +324,7 @@ namespace Heliopause
             abrasion.Dispose();
             TouchPlate.Dispose();
             CraneRemote.Dispose();
+            GroundGear.Dispose();
             lamp.Dispose();
             outline.Dispose();
             crate.Dispose();

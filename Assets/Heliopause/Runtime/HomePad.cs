@@ -138,7 +138,7 @@ namespace Heliopause
         }
         Vector2 pulledTo;
 
-        void AimCharger(Ray ray,bool hit,RaycastHit solid)
+        void AimGroundFitting(bool hit,RaycastHit solid)
         {
             choices.Clear();
             joining=already=hinders=onDeck=set=false;
@@ -147,9 +147,9 @@ namespace Heliopause
             Field.Locate(home,out var at,out var facing);
             var p=Quaternion.Inverse(facing)*(solid.point-at);
             // The bays look at him who sets them down.
-            spot=new HomeFitting { Kind=HomeKind.Charger, Mount=HomeMount.Ground, Id=moveSite!=null?moveFitting:(ushort)0 };
+            spot=new HomeFitting { Kind=Kind, Mount=HomeMount.Ground, Id=moveSite!=null?moveFitting:(ushort)0 };
             // One that is moved keeps the robots it has.
-            spot.State=moveSite!=null && home.Fittings.TryGetValue(moveFitting,out var old)?old.State:HomeFitting.OneBay;
+            if(Roboting) spot.State=moveSite!=null && home.Fittings.TryGetValue(moveFitting,out var old)?old.State:HomeFitting.OneBay;
             spot.Set(p,Facing(home)+180);
             (site,key)=(home,0);
             set=true;

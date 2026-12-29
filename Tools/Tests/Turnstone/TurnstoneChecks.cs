@@ -503,6 +503,22 @@ namespace Heliopause
                 yield return new WaitForFixedUpdate();
                 Ways(ship,state);
             }
+            // Whatever the drill does, the way to its screen stays open: tower rising, first
+            // pipes, a later joint as after Continue, and the same clocks again on recovery.
+            var crew=new GameObject("Crew").transform;
+            crew.SetParent(ship.transform.parent,false);
+            var driven=ShipRig.Of(crew,ShipType.Turnstone);
+            using(var motion=new WellMotion())
+                foreach(float at in new[]{15,29.5f,WellState.Raise+1,WellState.Raise+4*WellState.Feed+3})
+                {
+                    motion.Show(driven,null,new WellState { Phase=Pump.Stopped, Clock=at },0);
+                    foreach(var channel in rig.Plan.channels) if(!channel.name.EndsWith(" door")) rig[channel.name]=driven.Works[channel.name];
+                    rig.Pose();
+                    Physics.SyncTransforms();
+                    yield return new WaitForFixedUpdate();
+                    Ways(ship,FormattableString.Invariant($"drill at {at:0.0} s"),"drill");
+                }
+            Object.Destroy(crew.gameObject);
             foreach(string door in new[]{"crew door","pool door","shop door","toilet door"})
             {
                 rig[door]=0;
@@ -514,9 +530,9 @@ namespace Heliopause
             }
         }
 
-        static void Ways(TurnstoneModel ship,string state)
+        static void Ways(TurnstoneModel ship,string state,string only="")
         {
-            foreach(var way in Read<WayFile>("routes.json").routes)
+            foreach(var way in Read<WayFile>("routes.json").routes.Where(w=>w.name.Contains(only)))
                 foreach(bool back in new[]{false,true})
                 {
                     var points=back ? way.points.Reverse().ToArray() : way.points;
@@ -585,7 +601,9 @@ namespace Heliopause
                         }
                         var at=ship.transform.InverseTransformPoint(pilot.transform.position);
                         bool well=Mathf.Abs(at.x)<.72f && at.z is >1.62f and <3.08f && at.y<2;
-                        if(at.y<low || well) lost.Add($"from {from} to {at:F2}");
+                        // The drill room steps down to y=.05 before the pool door (turnstone/facts.py, LANDING).
+                        bool landing=at.x is >=1.18f and <=2.10f && at.z is >=3.56f and <=4.10f && at.y>=0;
+                        if(well || (at.y<low && !landing)) lost.Add($"from {from} to {at:F2}");
                         count++;
                         Object.DestroyImmediate(pilot.gameObject);
                     }

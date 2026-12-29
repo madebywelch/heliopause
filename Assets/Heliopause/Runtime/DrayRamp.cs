@@ -51,8 +51,10 @@ namespace Heliopause
         {
             var plate=new GameObject("Hold deck").AddComponent<BoxCollider>();
             plate.transform.SetParent(rig.Body("Ramp bridge"),false);
-            plate.center=new(0,.01f,-8.535f);
-            plate.size=new(3.68f,.036f,.29f);
+            // At full slope the first tread starts at z = -8.702. Overlap it
+            // so both wheel rays cannot fall through the hinge together.
+            plate.center=new(0,.01f,-8.55f);
+            plate.size=new(3.68f,.036f,.32f);
         }
 
         private protected override float Duration => 7;

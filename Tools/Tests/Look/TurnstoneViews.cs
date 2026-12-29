@@ -175,7 +175,9 @@ namespace Heliopause
             Light("sight glass",true); Light("well",true); Light("toilet",true);
             yield return frames(30);
             yield return Look("turnstone-5-drill-room",new(1.42f,3.02f,3.98f),new(-.30f,2.46f,1.95f),63,r=>{ r["pool door"]=1; r["drive"]=r["string"]=3.75f; });
-            yield return Look("turnstone-17-drill-head",new(1.18f,2.40f,3.55f),new(-.06f,2.12f,2.24f),46,r=>{ r["drive"]=5.46f; r["jaws"]=1; r["bar starboard"]=r["bar port"]=1;
+            // Where Robert stood in shot 161, between the wall and the screen of the well.
+            yield return Look("turnstone-well-stand",new(-1.504f,3.032f,3.755f),new(-.053f,1.943f,2.913f),64,r=>{ r["pool door"]=1; });
+            yield return Look("turnstone-17-drill-head",new(1.18f,2.40f,3.55f),new(-.06f,2.12f,2.24f),46,r=>{ r["drive"]=5.46f; r["jaws"]=1;
                 r["arm starboard"]=-10.9f; r["reach starboard"]=.38f; r["lift starboard"]=.10f; r["arm port"]=118;
                 ship.Hold("String",TurnstoneModel.Held.Nothing); ship.Hold("Arm hand starboard",TurnstoneModel.Held.Head); ship.Hold("Arm hand port",TurnstoneModel.Held.Nothing); });
             yield return Look("turnstone-6-drill-seat",new(0,4.67f,5.50f),new(0,2.75f,2.75f),60,r=>{ r["drive"]=r["string"]=4.9f; r["drill seat"]=1; });

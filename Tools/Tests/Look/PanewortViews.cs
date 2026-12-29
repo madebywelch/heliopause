@@ -199,8 +199,8 @@ namespace Heliopause
                     }
                     if(low)
                     {
-                        // The centre plant is form 10. The tip of its dome
-                        // must stand 15 mm above the published triangle.
+                        // Form 10 stands 15 mm above bare ground. In deep
+                        // powder only the ground should remain in camera depth.
                         float top=0;
                         foreach(var p in probe.Read())
                         {
@@ -208,8 +208,12 @@ namespace Heliopause
                             if(Math.Abs(e-x)>.02 || Math.Abs(n-z)>.02) continue;
                             if(TryFloor(e,n,out float floor)) top=Mathf.Max(top,HeightOf(p)-floor);
                         }
-                        Debug.Log($"LOOK Panewort {label} dome {top*1000:F2} mm");
-                        if(top<.011f || top>.017f) throw new InvalidOperationException("Panewort missing from camera depth");
+                        float powder=SnowField.Powder*game.weather.Snow.On(x,z,ground,Vector3.up).depth;
+                        Debug.Log($"LOOK Panewort {label} dome {top*1000:F2} mm, powder {powder*1000:F2} mm");
+                        if(top>.017f || (powder<.006f && top<.011f-powder))
+                            throw new InvalidOperationException("Unexpected Panewort height in camera depth");
+                        if(powder>=.015f && top>.002f)
+                            throw new InvalidOperationException("Panewort visible above deep snow");
                     }
                     Save("panewort-"+label+(low?"-low":"-standing"));
                 }

@@ -19,7 +19,7 @@ namespace Heliopause
             ("Shell",new[]{ Room, HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof, HomeKind.Steps, HomeKind.None }),
             ("Machines",new[]{ HomeKind.AirUnit, HomeKind.Battery, HomeKind.Solar, HomeKind.Turbine, HomeKind.PowerPost, HomeKind.Dock, HomeKind.Press, HomeKind.Panel }),
             ("Living",new[]{ HomeKind.Lamp, HomeKind.Locker, HomeKind.Bunk, HomeKind.Table, HomeKind.Chair, HomeKind.Shelf, HomeKind.Furnace, HomeKind.Closet }),
-            ("Robots",new[]{ HomeKind.Pad, HomeKind.Charger, HomeKind.Printer, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None })
+            ("Robots",new[]{ HomeKind.Pad, HomeKind.Charger, HomeKind.Printer, HomeKind.DrayOutline, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None })
         };
 
         const float Show=.09f, Far=90, Least=42, Settled=.28f;
@@ -181,7 +181,7 @@ namespace Heliopause
                 var price=HomeCost.Of(parts[i]);
                 // Two rows stay clear of the shortcut and inside their sector. The battery has the widest.
                 // The lower side sectors are too narrow for two items beside each other: three items take three rows.
-                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} blocks":price.Words;
+                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.DrayOutline?"Free":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} blocks":price.Words;
                 bool narrow=i is 3 or 5 && cost.Split(" + ").Length==3;
                 float lift=price.Kg==price.Blocks?0:parts[i]==HomeKind.Battery?38:narrow?16:i switch { 0=>12, 1 or 2 or 6 or 7=>28, _=>0 };
                 if(game.Tools.Sketch(parts[i]) is Texture2D picture)

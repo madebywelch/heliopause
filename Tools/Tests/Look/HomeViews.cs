@@ -133,7 +133,7 @@ namespace Heliopause
             if(Wanted("home-pack")) yield return Pack();
             if(Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
-            if(only=="home-leak" || Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
+            if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
             if(Wanted("home-lamps")) yield return Lamps();
@@ -761,6 +761,65 @@ namespace Heliopause
             Require(Time.time-began<10,"it stands within ten seconds");
             yield return frames(2);
             Require(Hung(),"and hangs on it once it stands");
+            if(only.StartsWith("home-dray"))
+            {
+                var centre=new Vector3(11,0,0);
+                site.Plan(centre,out double east,out double north);
+                Require(game.Home.Ground(anchor.World,east,north,out float y),"ground for the outline");
+                centre.y=y-anchor.Level;
+                int stock=Ledger.Stock(0)+site.Stock;
+                Fit(site,HomeKind.DrayOutline,centre,180,HomeMount.Ground);
+                Require(stock==Ledger.Stock(0)+site.Stock,"the drawing is free");
+                var saved=HomeRecord.Capture(Ledger,0);
+                Clear();
+                HomeRecord.Restore(saved,Ledger,0,game.Home);
+                site=Ledger.Sites.Single();
+                var outline=site.Fittings.Values.Single(f=>f.Kind==HomeKind.DrayOutline);
+                Require((outline.Position-centre).magnitude<.03f && outline.Yaw==12,"Continue keeps the outline");
+                var packet=CrewHomes.Encode(site,default,null,null,true);
+                Clear();
+                using var session=new CrewSession(game);
+                using var guest=new CrewHomes(session,game);
+                using var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(packet));
+                Require(guest.Receive(0,reader)==Verdict.Applied,"guest accepts the shelter");
+                site=Ledger.Sites.Single();
+                Require(site.Fittings[outline.Id].Equals(outline),"guest has the same outline");
+                yield return frames(60);
+                var plans=game.Home.Of(site).Outlines;
+                Require(plans.Count==1,"guest draws the Dray");
+                var eye=new Vector3(-5.5f,0,-6);
+                var target=centre+Vector3.up*3;
+                if(only=="home-dray-cost")
+                {
+                    game.enabled=false;
+                    var from=World(site,eye+Vector3.up*1.65f);
+                    game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(World(site,target)-from));
+                    game.eyes.fieldOfView=72;
+                    var pose=plans[0];
+                    var timing=new FrameTiming[1];
+                    var gpu=new[]{new List<double>(),new List<double>()};
+                    for(int i=0;i<480;i++)
+                    {
+                        int side=i/60%2;
+                        if(i%60==0) { plans.Clear(); if(side==1) plans.Add(pose); }
+                        FrameTimingManager.CaptureFrameTimings();
+                        yield return frames(1);
+                        if(i%60>12 && FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0)
+                            gpu[side].Add(timing[0].gpuFrameTime);
+                    }
+                    foreach(var times in gpu)
+                    {
+                        times.Sort();
+                        Debug.Log($"LOOK Dray visible={times==gpu[1]} samples={times.Count} median GPU ms={times.ElementAtOrDefault(times.Count/2):F3} {Screen.width}x{Screen.height}");
+                    }
+                    game.enabled=true;
+                }
+                yield return View("home-dray-near",site,eye,target,72);
+                yield return View("home-dray-helm",site,centre+new Vector3(0,3.89f,-14.22f),centre+new Vector3(0,3,-18),82,false);
+                yield return View("home-dray-hill",site,new Vector3(-23,15,-31),target,43,false);
+                Clear();
+                yield break;
+            }
             if(only=="home-leak")
             {
                 var back=K(0,1,0,HomeShape.South);

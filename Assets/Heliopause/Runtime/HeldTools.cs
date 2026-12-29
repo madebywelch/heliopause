@@ -190,6 +190,11 @@ namespace Heliopause
             if(sketched==Time.frameCount) return null;
             sketched=Time.frameCount;
             HomeParts.Load();
+            if(kind==HomeKind.DrayOutline)
+            {
+                sketching[kind]=Draw(HomeOutline.Hull,new[]{HomeParts.Finish[5]},Quaternion.Euler(-20,135,0),SketchWidth,SketchHeight,false);
+                return null;
+            }
             if(kind is HomeWheel.Room or HomeKind.Steps or HomeKind.Pad or HomeKind.Charger)
             {
                 var (whole,used)=HomeParts.Sketch(kind);

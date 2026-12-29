@@ -1619,9 +1619,8 @@ namespace Heliopause
         {
             ClearDawnflush();
             if(feltMesh) Destroy(feltMesh);
-            if(socket) Destroy(socket);
+            foreach(var mark in sodMarks) if(mark) Destroy(mark);
             if(sodEarth) Destroy(sodEarth);
-            if(roots) Destroy(roots);
             if(sulphur) Destroy(sulphur);
             foreach(var soil in soils) soil?.Dispose();
             if(hooves.IsCreated) hooves.Dispose();

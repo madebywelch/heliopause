@@ -753,8 +753,6 @@ def bay():
             c.tube([(X_, a, F.FP), (X_, a, F.FP + 1.0), (X_, b, F.FP + 1.0), (X_, b, F.FP)], .019, "bright", 12, 0); c.tube([(X_, a, F.FP + .52), (X_, b, F.FP + .52)], .013, "bright", 10, 0)
         if s < 0:
             for y in (2.18, 2.52): c.cyl((X_ + .15, y, F.FP), (X_ + .15, y, F.FP + .10), .045, "bright", 20)                   # rollers for the extra pipe
-        # Bar at the knee, across the front of the pool. It opens in the middle
-        g = Bit("Bar " + nm, .003, 1, "Bar " + nm); y = F.YW + .85; g.cyl((s * .86, y, F.FP + .302), (s * .86, y, F.FP + .50), .026, "orange2", 18); g.tube([(s * .86, y, F.FP + .45), (s * .02, y, F.FP + .45)], .021, "orange2", 14, 0); c.cyl((s * .86, y, F.FP), (s * .86, y, F.FP + .30), .021, "dark2", 16); c.cyl((s * .86, y, F.FP), (s * .86, y, F.FP + .02), .05, "dark2", 18)
 
 
 def lockers():

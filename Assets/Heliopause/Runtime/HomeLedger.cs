@@ -1144,12 +1144,17 @@ namespace Heliopause
         internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0)
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
+            if(spot.Kind==HomeKind.DrayOutline && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
             {
                 site.Plan(spot.Position,out double e,out double n);
-                if(site.Lead(spot.Position,out _)>HomeShape.Reach) return HomeRefusal.Far;
+                if(spot.Kind==HomeKind.DrayOutline)
+                {
+                    if(site.Kept && site.Span(spot.Position)>Hose) return HomeRefusal.Far;
+                }
+                else if(site.Lead(spot.Position,out _)>HomeShape.Reach) return HomeRefusal.Far;
                 if(!world.Ground(site.Anchor.World,e,n,out float y) || Mathf.Abs(y-site.Anchor.Level-spot.Position.y)>.3f) return HomeRefusal.Loose;
                 if(y<.25f) return HomeRefusal.Water;
             }
@@ -1189,8 +1194,8 @@ namespace Heliopause
         HomeRefusal Fit(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change,ref int carried,ref HomeCost? bars)
         {
             bool work=edit.Kind is HomeKind.Charger or HomeKind.Pad;
-            // Robots and a pad need no house. They may be the first thing that stands somewhere.
-            if(edit.Site==0 && !work) return HomeRefusal.Loose;
+            // Yard work and a ship outline can start a home.
+            if(edit.Site==0 && !work && edit.Kind!=HomeKind.DrayOutline) return HomeRefusal.Loose;
             if(edit.Site==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
             if(site.Fittings.Count>=HomeShape.Fittings) return HomeRefusal.FittingsFull;
             if(work && !site.YardFits(edit.Kind,1)) return HomeRefusal.YardFull;

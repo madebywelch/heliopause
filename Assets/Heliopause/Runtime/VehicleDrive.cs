@@ -277,6 +277,11 @@ namespace Heliopause
             float shove=Wading.Shove(Depth,pull,Spec);
             Carry();
             var pace=Spec.Drive;
+            float deckSpeed=pace.Deck;
+            // Backing over the hinge, the ramp falls away at v*tan(slope).
+            // Keep the peak gap (v*tan(slope))² / (2g) within the hop threshold.
+            if(power<0 && Root.forward.z>0 && Ramp is { Walkable:true, SlopeDegrees:>0 } && OnDeck(Root.position))
+                deckSpeed=Mathf.Min(deckSpeed,Mathf.Sqrt(2*gravity*Hop)/Mathf.Tan(Ramp.SlopeDegrees*Mathf.Deg2Rad));
             float laden=Laden;
             // The parking brake is on by default. The pedal lets it go.
             bool park=pace.Hill && power==0 && Mathf.Abs(speed)<.3f;
@@ -316,7 +321,7 @@ namespace Heliopause
                 if(floating) speed=was;
                 else if(!brake && power!=0)
                 {
-                    float limit=Pushed?shove:metal?pace.Deck:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
+                    float limit=Pushed?shove:metal?deckSpeed:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
                     float target=power*(power<0 ? Mathf.Min(pace.Reverse,limit) : limit);
                     float rate=(power*speed<0 ? pace.Reversal : Mathf.Lerp(pace.Pull,pace.PullLaden,laden)*Strength)*(Pushed?1:buoyed);
                     // Low gearing leaves enough torque to reverse up a

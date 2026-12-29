@@ -82,7 +82,7 @@ namespace Heliopause
             Matter.Titanium => Pick(world,           1f,   1,    1,    0),
             Matter.Graphite => Pick(world,           1f,   .3f,  .5f,  1),
             Matter.Zinc => Pick(world,               .6f,  .8f,  1,    .8f),
-            Matter.Nickel => Pick(world,             .2f,  0,    1,    0),
+            Matter.Nickel => Pick(world,               0,  0,    1,    0),
             Matter.Tin => Pick(world,                1f,   .4f,  1,    .3f),
             Matter.Lithium => Pick(world,            .7f,  .3f,  .3f,  1),
             Matter.Silver => Pick(world,             .4f,  .3f,  0,    1),

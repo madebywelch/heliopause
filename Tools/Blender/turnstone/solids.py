@@ -132,7 +132,6 @@ def well():
     both("Kerb", p + .02, p + .08, y - h, y + p + .08, FP, FP + .07, room="Well"); box("Kerb fore", -p - .08, p + .08, y + p + .02, y + p + .08, FP, FP + .07, room="Well")
     both("Well guard", p + .03, p + .07, y - h + .13, y + p + .08, FP + .07, FP + 1.9, use="guard", room="Well"); box("Well guard fore", -p - .08, p + .08, y + p + .03, y + p + .07, FP + .07, FP + 1.9, "guard", room="Well")
     x0, x1 = F.CHUTE["x"]; z = F.CHUTE["z"]; box("Chute", 1.0, x1 + .09, y - .12, y + .12, z - .26, z + .12, body="Chute")
-    for s, t in ((1, "starboard"), (-1, "port")): box("Bar " + t, *sorted((s * .03, s * .88)), y + .82, y + .88, FP + .42, FP + .48, body="Bar " + t)
 
 
 def deck():

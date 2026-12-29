@@ -44,7 +44,6 @@ for n, s in SIDES:
     body("Arm " + n, turn("arm " + n, Z, (s * A["x"], A["y"], 0), s * 180, -s * 180, -180, 180), slide("lift " + n, Z, 0, A["lift"], 0, A["lift"]))
     body("Arm hand " + n, slide("reach " + n, Y, 0, .38, 0, .38), parent="Arm " + n)
     body("Drum " + n, turn("drum " + n, Z, (s * F.DRUM["x"], F.DRUM["y"], 0), -360, 360, -360, 360))
-    channel("bar " + n, 0, 1, 0, 1); body("Bar " + n, turn("bar " + n, Z, (s * .86, F.YW + .85, 0), 0, -88 * s))
     channel("hose lid " + n, 0, 1, 0, 1.6); body("Hose flap " + n, turn("hose lid " + n, Y, (s * 2.668, F.LOCKER["y"], F.LOCKER["z"] + F.LOCKER["hz"] - .018), 0, -s * 86))
     body("Shutter " + n, squeeze("shutters", Z, (0, 0, F.SHUTTER["z"][1]), .10, 1)); body("Ladder " + n, slide("ladders", Z, 0, F.LADDER["up"]))
     for q, (x, z) in {"Rail ": (2.14, 3.53), "Rail aft ": (2.14, 2.97)}.items(): body(q + n, turn("rails", Y, (s * x, 0, z), 0, -s * 90))
@@ -126,6 +125,6 @@ def holds(needs, now):
 def names(st):
     """A stance of stance.py from channels, for the checks."""
     g = lambda k: (st[k + " starboard"], st[k + " port"])
-    return dict(tower=st["tower"], ql=st["drive"], well=st["well"], jaws=st["jaws"], hatch=st["belly doors"], arm=g("arm"), reach=g("reach"), lift=g("lift"), chute=st["chute"], slats=st["slats"], shutter=st["shutters"], bar=g("bar"), flap=g("hose lid"), ladder=st["ladders"], rail=st["rails"],
+    return dict(tower=st["tower"], ql=st["drive"], well=st["well"], jaws=st["jaws"], hatch=st["belly doors"], arm=g("arm"), reach=g("reach"), lift=g("lift"), chute=st["chute"], slats=st["slats"], shutter=st["shutters"], flap=g("hose lid"), ladder=st["ladders"], rail=st["rails"],
                 thump=st["thumper"], seat=st["drill seat"], gear=tuple(st["leg " + n] for n in LEGS), screw=st["screws"], stair=st["stair"], door=st["crew door"], bell=(st["bell pitch"], st["bell yaw"]), nozzle=st["lift engines"], stick=(st["stick pitch"], st["stick roll"]), throttle=st["throttle"], boom=st["scanner"], spin=g("drum"),
                 rooms={n: st[n.lower()] for n in ("Pool door", "Shop door", "Toilet door", F.STORE["name"])}, tilt={i: ((st["tilt X " + n], "X"), (st["tilt Y " + n], "Y")) for i, n in enumerate(LEGS)})

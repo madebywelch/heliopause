@@ -580,6 +580,12 @@ namespace Heliopause
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
                 wait>0?Waiting(near,wait):"";
+            if(Kind==HomeKind.DrayOutline && !Kit && shut==0)
+            {
+                Card="Dray outline    34 m    Free";
+                if(!Aimed) Note="Aim at open ground";
+                else if(Why==HomeRefusal.None) Note="Aim at the green beacon to move or remove the outline";
+            }
             if((Paving || Roboting) && moveSite==null && shut==0)
             {
                 Card=CardOf(spot);

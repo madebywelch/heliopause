@@ -48,7 +48,7 @@ Shader "Heliopause/FloraPanewort"
 
             // The share of the ground here that snow hides, and its brightness. Beds
             // stand in the sand sea only, so match SnowOnDune. Snow outlasts the frost.
-            float2 SnowHere(float3 p)
+            float3 SnowHere(float3 p)
             {
                 float2 xz=AirTangent(p).xz;
                 [branch] if(!SnowAbout(xz)) return 0;
@@ -56,7 +56,8 @@ Shader "Heliopause/FloraPanewort"
                 float warm=SnowWarmer(q,dot(_SnowPlane,float4(p,1)),float3(0,1,0),0,0,0,SnowSun(_WorldVariant));
                 float depth=SnowDepth(ReadSnow(at/_SphereOrigin.w+float3(0,1,0),_WorldVariant),warm);
                 float tone=Field(RotateBand(q)*.00027);
-                return float2(.93*SnowHeld(depth,1,lerp(tone,Field(q*.13),.4)),.80+.34*tone);
+                // Metres of loose snow, as in SnowField.Powder.
+                return float3(.93*SnowHeld(depth,1,lerp(tone,Field(q*.13),.4)),.80+.34*tone,.2*depth);
             }
 
             Output Vert(Input v)
@@ -64,7 +65,16 @@ Shader "Heliopause/FloraPanewort"
                 UNITY_SETUP_INSTANCE_ID(v);
                 Output o;
                 if(v.data.w>1.5 && v.data.w<2.5) v.p.y=lerp(-.004,v.p.y,_Opening);
-                o.p=TransformObjectToWorld(v.p);
+                // Snow is painted on the dunes. Lower the plant by its depth at
+                // the root, shared by the skirt, glass, shards and shadow.
+                float3 snow=SnowHere(TransformObjectToWorld(float3(0,0,0)));
+                o.snow=snow.xy;
+                float3 up=TransformObjectToWorldDir(float3(0,1,0));
+                // The blended hem has a depth bias, so close it with the dome.
+                // Only the taller flower stands above it.
+                float top=v.data.w>1.5 && v.data.w<2.5 ? .073 : .015;
+                v.p*=1-smoothstep(top-.009,top,snow.z);
+                o.p=TransformObjectToWorld(v.p)-up*snow.z;
                 o.clipPos=TransformWorldToHClip(o.p);
                 if(_Edge>0)
                 {
@@ -79,8 +89,6 @@ Shader "Heliopause/FloraPanewort"
                 o.north=TransformObjectToWorldDir(float3(0,0,1));
                 o.data=v.data;
                 o.tint=v.tint;
-                // Glass, flower and shards stay bare.
-                o.snow=v.data.w<.5 ? SnowHere(o.p) : 0;
                 return o;
             }
 

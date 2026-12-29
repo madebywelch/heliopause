@@ -1,3 +1,11 @@
+0234
+- Deep snow on Ochre now hides Panewort until the snow melts
+- Lifted Ribbon Sedge comes up in torn, dark soil with hanging roots
+- Place a free, full-size Dray outline and walk through it
+- No more orange bars shut you in at the Turnstone's drill
+- The Drover stays on steep ramps when backing down on Rime
+- Track 162 kg of Lumen nickel for the Turnstone aboard the Dray
+
 0233
 - Guests aboard a Dray now see when her drive is isolated
 - Kestrel's hull closes below her side door, the ladder has a slot

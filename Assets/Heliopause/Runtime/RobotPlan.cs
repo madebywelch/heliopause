@@ -590,7 +590,7 @@ namespace Heliopause
         // Something of it stands, a house or only a pad in the open.
         internal bool Kept => Parts.Count>0 || Fittings.Count>0;
         // Something stands that needs a house. Robots and their pads do without.
-        internal bool Leaning { get { foreach(var f in Fittings.Values) if(f.Kind is not (HomeKind.Charger or HomeKind.Pad)) return true; return false; } }
+        internal bool Leaning { get { foreach(var f in Fittings.Values) if(f.Kind is not (HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline)) return true; return false; } }
 
         // The safety sweep extends beyond the working section. Keep both
         // strips bare until the last blade has cleared their common edge.

@@ -362,6 +362,7 @@ namespace Heliopause
 
         internal static void Dispose()
         {
+            HomeOutline.Dispose();
             foreach(var m in models) if(m) Object.Destroy(m);
             foreach(var m in drawings[(int)Part.Furnace].finish ?? Array.Empty<Material>()) if(m) Object.Destroy(m);
             foreach(var m in drawings) if(m.mesh) Object.Destroy(m.mesh);

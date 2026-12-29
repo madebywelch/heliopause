@@ -170,7 +170,7 @@ namespace Heliopause
             // What the hand lets go of is the room that the last card has shown.
             bool letting=rectangle && !k.Held(Act.Place);
             if(Paving) AimPad(k,ray);
-            else if(Roboting) AimCharger(ray,hit,solid);
+            else if(Roboting || Kind==HomeKind.DrayOutline && !Kit) AimGroundFitting(hit,solid);
             else if(rectangle) { if(!letting) Stretch(ray,hit && GroundBed.Terrain(solid.collider)?solid.point:null); }
             else if(Drawing)
             {
@@ -250,7 +250,7 @@ namespace Heliopause
                 var local=new Ray(v.Root.InverseTransformPoint(ray.origin),v.Root.InverseTransformDirection(ray.direction));
                 foreach(var f in v.Site.Fittings.Values)
                 {
-                    if(f.Kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Shelf or HomeKind.Solar or HomeKind.Turbine)) continue;
+                    if(f.Kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Shelf or HomeKind.Solar or HomeKind.Turbine or HomeKind.DrayOutline)) continue;
                     if(HomeShape.Skyward(f.Kind))
                     {
                         // The face and the rotor move, so they are met as a whole.
@@ -267,6 +267,7 @@ namespace Heliopause
                     var own=new Ray(back*(local.origin-f.Position),back*local.direction);
                     var size=f.Kind==HomeKind.Lamp?new Vector3(.36f,.22f,.14f):new Vector3(.44f,.34f,.1f);
                     var middle=new Vector3(0,0,size.z/2);
+                    if(f.Kind==HomeKind.DrayOutline) (size,middle)=(new Vector3(.7f,.65f,.7f),Vector3.up*.325f);
                     if(f.Kind==HomeKind.Shelf) (size,middle)=(new Vector3(1.1f,.66f,.26f),new Vector3(0,.27f,.13f));
                     if(!new Bounds(middle,size).IntersectRay(own,out float d) || d<=0 || d>=best) continue;
                     best=d;
@@ -882,6 +883,7 @@ namespace Heliopause
             if(HomeShape.Fitted(Kind))
             {
                 var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),Vector3.one*1.002f);
+                if(Kind==HomeKind.DrayOutline) { HomeOutline.Draw(frame*Matrix4x4.TRS(spot.Position,spot.Rotation,Vector3.one),no); return; }
                 Field.Preview(Kind==HomeKind.Charger?HomeParts.Of(spot):HomeParts.Of(Kind),pose,no);
                 if(Kind==HomeKind.Charger) DrawCharger(frame,no);
                 if(Kind==HomeKind.Solar) Field.Preview(Part.SolarFace,frame*HomeField.Face(spot.Position+Vector3.up*HomeField.Pivot,spot.Yaw*HomeFitting.Turn,35),no);

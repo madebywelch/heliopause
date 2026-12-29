@@ -8,14 +8,19 @@ namespace Heliopause
         internal const int ReturnCrates=34, ReturnKg=ReturnCrates*Items.KitKg;
         internal const int IronLumps=(int)(ReturnKg/Stuff.LumpKg);
 
-        internal int IronAboard(Expedition game)
+        // Even trace ore must cover the whole order in one box.
+        internal const int TurnstoneBars=40;
+        internal static readonly int NickelLumps=Mathf.CeilToInt(TurnstoneBars/
+            (Smelt.Table[Smelt.Row(Matter.Nickel)-1].Bars*Smelt.Yield(0)));
+
+        internal int OreAboard(Expedition game,Matter ore)
         {
-            var iron=Stuff.Item(Matter.Iron);
-            int count=game.Stores.Holds(iron);
+            var item=Stuff.Item(ore);
+            int count=game.Stores.Holds(item);
             foreach(var box in slots)
                 if(box is { Own:true, Aboard:true, Lumps:not null })
                     foreach(var stack in box.Lumps)
-                        if(stack.Item==iron) count+=stack.Count;
+                        if(stack.Item==item) count+=stack.Count;
             return count;
         }
 
@@ -32,7 +37,7 @@ namespace Heliopause
 
         internal bool DeliverIron(Expedition game)
         {
-            var reason=IronOrder(game,IronAboard(game));
+            var reason=IronOrder(game,OreAboard(game,Matter.Iron));
             if(reason!=null) return Report(reason,false);
             var iron=Stuff.Item(Matter.Iron);
             int left=IronLumps;
@@ -105,7 +110,7 @@ namespace Heliopause
             if(game.Hull==ShipType.Dray && trade.Contains(pointer))
             {
                 if(confirmTrade) Answer(game,manifest.DeliverIron(game));
-                else if(manifest.IronOrder(game,manifest.IronAboard(game))==null)
+                else if(manifest.IronOrder(game,manifest.OreAboard(game,Matter.Iron))==null)
                 {
                     trading=true;
                     game.SwitchSound(true);
@@ -163,11 +168,15 @@ namespace Heliopause
             Weight(268,"Cargo",mass.CargoKg);
             Weight(304,"Fuel cells",mass.CellKg);
             Weight(340,"Stores",mass.StoreKg);
-            Weight(392,"Total",mass.Kilograms,true);
+            Weight(game.Hull==ShipType.Dray?376:392,"Total",mass.Kilograms,true);
             if(game.Hull!=ShipType.Dray) return;
 
             var manifest=game.Manifest;
-            int count=manifest.IronAboard(game);
+            int nickel=manifest.OreAboard(game,Matter.Nickel);
+            Text(new Rect(48,418,560,36),$"Turnstone    /    Lumen nickel for {CourierManifest.TurnstoneBars} hard alloy bars",17,paper);
+            Text(new Rect(608,418,252,36),$"{nickel*Stuff.LumpKg:N0} / {CourierManifest.NickelLumps*Stuff.LumpKg:N0} kg aboard",17,
+                nickel>=CourierManifest.NickelLumps?aqua:paper,TextAnchor.MiddleRight);
+            int count=manifest.OreAboard(game,Matter.Iron);
             string reason=manifest.IronOrder(game,count);
             Fill(new Rect(28,479,852,180),panel);
             Text(new Rect(48,494,812,36),"Lumen    /    Banded iron",23,paper,bold:true);

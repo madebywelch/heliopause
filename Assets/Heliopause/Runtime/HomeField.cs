@@ -103,6 +103,7 @@ namespace Heliopause
             internal Transform Root;
             internal MeshCollider Shell;
             internal readonly List<Piece> Pieces=new();
+            internal readonly List<Matrix4x4> Outlines=new();
             internal readonly List<Doorway> Doors=new();
             internal readonly List<Block> Blocks=new();
             internal readonly List<Block> Scars=new();
@@ -1179,12 +1180,19 @@ namespace Heliopause
             foreach(var d in before.Values) foreach(var leaf in d.Leaves) if(leaf) Object.Destroy(leaf.gameObject);
             Joints(site,Add,Bare,v.Closing,corner=>Bounce(site,corner));
             v.Lights.Clear();
+            v.Outlines.Clear();
             foreach(var f in site.Fittings.Values)
             {
-                if(first || f.Kind is HomeKind.Pad or HomeKind.Charger)
+                if(first || f.Kind is HomeKind.Pad or HomeKind.Charger or HomeKind.DrayOutline)
                 {
                     if(first) { bounds=new Bounds(f.Position,Vector3.zero); first=false; }
                     bounds.Encapsulate(f.Position);
+                }
+                if(f.Kind==HomeKind.DrayOutline)
+                {
+                    v.Outlines.Add(Matrix4x4.TRS(f.Position,f.Rotation,Vector3.one));
+                    bounds.Encapsulate(new Bounds(f.Position,Vector3.one*38));
+                    continue;
                 }
                 if(f.Kind==HomeKind.Pad) continue;
                 var at=f.Position;
@@ -1640,6 +1648,9 @@ namespace Heliopause
                 Sort();
             }
             DrawScars(eye.position);
+            foreach(var v in order)
+                if(v.Root && v.Outlines.Count>0)
+                    foreach(var pose in v.Outlines) HomeOutline.Draw(v.Root.localToWorldMatrix*pose,false);
             for(int i=0;i<solid.Length;i++) Emit(solid,i);
             for(int i=0;i<shade.Length;i++) Emit(shade,i);
             Shine();

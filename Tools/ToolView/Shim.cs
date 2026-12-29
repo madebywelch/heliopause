@@ -9,7 +9,7 @@ public struct Vector2 { public float x,y; public Vector2(float a,float b){x=a;y=
  public float sqrMagnitude=>x*x+y*y; public float magnitude=>MathF.Sqrt(sqrMagnitude); public Vector2 normalized{get{var m=magnitude;return m>1e-5f?this*(1/m):default;}}
  public static float Dot(Vector2 a,Vector2 b)=>a.x*b.x+a.y*b.y; public static implicit operator Vector2(Vector3 v)=>new(v.x,v.y);}
 public struct Vector3 { public float x,y,z; public Vector3(float a,float b,float c=0){x=a;y=b;z=c;}
- public static Vector3 up=>new(0,1,0); public static Vector3 right=>new(1,0,0); public static Vector3 forward=>new(0,0,1); public static Vector3 zero=>default;
+ public static Vector3 up=>new(0,1,0); public static Vector3 right=>new(1,0,0); public static Vector3 forward=>new(0,0,1); public static Vector3 back=>new(0,0,-1); public static Vector3 left=>new(-1,0,0); public static Vector3 down=>new(0,-1,0); public static Vector3 Lerp(Vector3 a,Vector3 b,float t)=>a+(b-a)*Mathf.Clamp01(t); public static Vector3 zero=>default;
  public static Vector3 operator+(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z); public static Vector3 operator-(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z); public static Vector3 operator-(Vector3 a)=>new(-a.x,-a.y,-a.z);
  public static Vector3 operator*(Vector3 a,float s)=>new(a.x*s,a.y*s,a.z*s); public static Vector3 operator*(float s,Vector3 a)=>a*s;
  public static implicit operator Vector3(Vector2 v)=>new(v.x,v.y,0);
@@ -30,7 +30,7 @@ public struct Quaternion { public float x,y,z,w; public Quaternion(float a,float
 public static class Mathf { public const float PI=MathF.PI,Deg2Rad=PI/180,Rad2Deg=180/PI; public static float Cos(float a)=>MathF.Cos(a); public static float Sin(float a)=>MathF.Sin(a); 
  public static float Tan(float a)=>MathF.Tan(a); public static float Atan2(float a,float b)=>MathF.Atan2(a,b); public static float Abs(float a)=>MathF.Abs(a); public static float Sign(float a)=>a>=0?1:-1; public static float Sqrt(float a)=>MathF.Sqrt(a);
  public static float Min(float a,float b)=>MathF.Min(a,b); public static float Max(float a,float b)=>MathF.Max(a,b); public static int Min(int a,int b)=>Math.Min(a,b); public static int Max(int a,int b)=>Math.Max(a,b); public static int CeilToInt(float a)=>(int)MathF.Ceiling(a);
- public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t); public static float Clamp01(float a)=>Math.Clamp(a,0,1);}
+ public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t); public static float Exp(float a)=>MathF.Exp(a); public static float Pow(float a,float b)=>MathF.Pow(a,b); public static float Clamp(float a,float b,float c)=>Math.Clamp(a,b,c); public static float Clamp01(float a)=>Math.Clamp(a,0,1);}
 public class Material { public int id; }
 public class Mesh { public string name; public Rendering.IndexFormat indexFormat; public int subMeshCount; public Vector3[] v,n; public List<int[]> t=new();
  public void SetVertices(List<Vector3> a)=>v=a.ToArray(); public void SetNormals(List<Vector3> a)=>n=a.ToArray(); public void SetUVs(int i,List<Vector2> a){} public void SetTriangles(List<int> a,int s,bool b)=>t.Add(a.ToArray()); public void RecalculateBounds(){} }

@@ -190,7 +190,7 @@ namespace Heliopause
             Held passing=!taken || given ? Held.Nothing : rod==0 ? Held.Head : Held.Pipe;
             // 13 inner and 25 outer pipe bays per drum. The first starboard
             // bay holds the head, and the first pipe comes from port.
-            float Arm(bool star,string reach,string lift,string drum,string bar)
+            float Arm(bool star,string reach,string lift,string drum)
             {
                 int side=star?0:1;
                 int number=rod+(hand==side?0:1);
@@ -202,7 +202,6 @@ namespace Heliopause
                 float following=j>0 ? 360f*j/26 : 360f*(12+j)/13;
                 if(number==0) following=360f*25/26;
                 rig[drum]=(star?-1:1)*Mathf.LerpAngle(advance,following,swap);
-                rig[bar]=Share(clock,29,1);
                 float ready=Mathf.Lerp(118,55,Ease(clock,29,.5f));
                 if(hand!=side)
                 {
@@ -216,8 +215,8 @@ namespace Heliopause
                 return Mathf.Lerp(ready,145.37f,Ease(clock,29.5f,1.5f))-
                     156.23f*Ease(t,.61f,.99f)+65.86f*Ease(t,2.25f,.52f);
             }
-            rig["arm starboard"]=Arm(true,"reach starboard","lift starboard","drum starboard","bar starboard");
-            rig["arm port"]=Arm(false,"reach port","lift port","drum port","bar port");
+            rig["arm starboard"]=Arm(true,"reach starboard","lift starboard","drum starboard");
+            rig["arm port"]=Arm(false,"reach port","lift port","drum port");
             rig.Pose();
             // Still again before the jaws close on the joint.
             Shake(rig,stroke.StrokeShare,Share(t,2.25f,.3f)*(1-Share(t,6.7f,.3f)),dt,

@@ -138,6 +138,9 @@ namespace Heliopause
                 var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,game.EcologyTime);
                 var state=PanewortPlant.State(day.Now);
                 paneCentres[bedCount++]=new Vector4(centre.x,centre.z,state.y,0);
+                // The painted roots close under the same powder as the meshes in FloraPanewort.shader.
+                float powder=SnowField.Powder*game.weather.Snow.On(town.East,town.North,town.Height,Vector3.up).depth;
+                float bare=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.006f,.015f,powder));
                 foreach(var poses in panePoses) poses.Clear();
                 foreach(var root in bed.roots)
                 {
@@ -151,7 +154,7 @@ namespace Heliopause
                     // One decision per root, including exclusions and the staggered switch.
                     if(distance>29+6*root.lod)
                     {
-                        float size=radius*2.7f*Mathf.InverseLerp(95,65,distance);
+                        float size=radius*2.7f*bare*Mathf.InverseLerp(95,65,distance);
                         double u=(root.x-town.East)*2+64-root.cell%128;
                         double v=ImpactField.Wrap(Ochre,root.z-town.North)*2+64-root.cell/128;
                         panePixels[offset+root.cell]=new Color32((byte)(255*u+.5),(byte)(255*v+.5),
