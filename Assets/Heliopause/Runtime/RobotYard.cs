@@ -194,11 +194,8 @@ namespace Heliopause
             Array.Resize(ref solid,count);
             for(int i=first;i<pair.Length;i++)
             {
-                var box=Box("Robot body",new Vector3(RobotModel.Size.x,RobotModel.Size.y-.06f,RobotModel.Size.z));
-                box.center=new Vector3(0,RobotModel.Size.y/2+.03f,.02f);
-                solid[i]=box;
                 pair[i]=RobotModel.Build(root,game);
-                pair[i].Own=box;
+                solid[i]=pair[i].MakeSolid();
             }
             Solid[charger]=solid;
             return Models[charger]=pair;
@@ -229,7 +226,6 @@ namespace Heliopause
             if(Models.Remove(id,out var pair))
             {
                 foreach(var robot in pair) robot.Dispose();
-                foreach(var box in Solid[id]) if(box) Object.Destroy(box.gameObject);
                 Solid.Remove(id);
                 for(int i=0;i<RobotCrew.Many;i++) Seen.Remove((id,i));
             }
@@ -556,23 +552,9 @@ namespace Heliopause
                 float portion=SmoothStep(0,1,Clamp01(u.Time/leg.Seconds));
                 s.Litres=u.Litres*(leg.Push?1:u.Leg==u.Legs.Count-1?1-portion:portion);
             }
-            bool rolls=u.Leg>=u.Legs.Count || leg.Kind is RobotLeg.Sort.Move or RobotLeg.Sort.Turn;
-            if(rolls)
-            {
-                if(u.Waits<.7f && u.Pace>.02f || u.Leg>=u.Legs.Count) return s;
-                // It looks at whom it waits for.
-                (s.Job,s.Share)=(RobotJob.Watch,Clamp01(u.Waits/4));
-                var other=crew.Solo?at+RobotPlan.Course(crew.Yaw[i]):crew.At[1-i];
-                s.Target=new Vector3(other.x,s.Position.y+.5f,other.y);
-                if(!u.Held) return s;
-                float near=9;
-                foreach(var p in people)
-                {
-                    float d=new Vector2(p.x-at.x,p.z-at.y).sqrMagnitude;
-                    if(d<near) (near,s.Target)=(d,p+Vector3.up*1.5f);
-                }
-                return s;
-            }
+            // A stopped drive is still a drive. Looking up here sweeps the
+            // arm across the pilot or partner the tracks are waiting for.
+            if(u.Leg>=u.Legs.Count || leg.Kind is RobotLeg.Sort.Move or RobotLeg.Sort.Turn) return s;
             s.Share=leg.Seconds>0?Clamp01(u.Time/leg.Seconds):1;
             switch(leg.Kind)
             {

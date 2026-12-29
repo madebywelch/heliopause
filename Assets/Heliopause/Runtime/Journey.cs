@@ -124,8 +124,9 @@ namespace Heliopause
         {
             var data=Latest;
             if(data==null || data.Terrain!=ReliefMap.Revision || !Solo(game) || game.TestFlight || game==owner || data.Hull!=game.Hull ||
-                !game.Manifest.Restore(data.Cargo,data.Credits,data.Focus)) return false;
+                !game.Manifest.RestoreSaved(data)) return false;
             var flight=Carry();
+            flight.Bound=data.Now.Bound;
             game.RestoreJourney(data,flight,ashore);
             return true;
         }
@@ -229,10 +230,6 @@ namespace Heliopause
             // course to the world they were at, chosen before that crossing.
             int target=game.Route.TargetWorld;
             if(target==port.World) target=OceanWorld.World;
-            // Local guidance can point at an uncollected order while the
-            // interplanetary computer still holds a previous destination.
-            if(game.Manifest.Focus is { Stage:FreightStage.Pickup } pickup &&
-                !game.Route.DestinationSet) target=pickup.Origin;
             var state=Portrait(game);
             Times.Capture(state);
             (state.Target,state.Plotted)=(target,target!=port.World);
@@ -347,15 +344,11 @@ namespace Heliopause
             if(here) Rejoin(flight);
             else
             {
-                if(state.Plotted || FreightRoute.ForWorld(Manifest,state.Target)!=null) Route.Select(state.Target);
+                if(state.Plotted) Route.Select(state.Target);
                 Route.Track(Latitude,SurfaceAngle,Altitude);
             }
             Sun=SolarSystem.Observe(this);
             Map.RestorePins(state.SurfacePins);
-            // A surveyed pickup can be on another planet than the last safe
-            // port. Restore that waypoint or the pilot's explicit diversion.
-            if(Manifest.Focus is { Stage:FreightStage.Pickup } pickup &&
-                (pickup.PickupApron || pickup.Origin==state.Target)) Map.SetCourse(this,state.Target);
             Power.Restore(state);
             suitSeconds=Outfits.LargestTank;
             Wear(state.Worn>0?(Outfit)(state.Worn-1):Outfit.Field);

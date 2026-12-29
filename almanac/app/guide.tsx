@@ -1,0 +1,425 @@
+import type { ReactNode } from "react";
+import { worlds } from "../lib/source";
+import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
+
+const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
+const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
+
+function Install() {
+  return (
+    <section className="chart" id="install">
+      <h2>Get the game</h2>
+      <p className="mb-6">
+        You need a PC with 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or
+        Vulkan, and internet for the first download.
+      </p>
+      <a className="button" href={download}>
+        Download for Windows
+      </a>
+      <ol className="steps grid md:grid-cols-3 gap-8">
+        <li>
+          <h3>Open the file</h3>
+          <p>
+            In your Downloads folder, double-click <b>HeliopauseSetup.exe</b>.
+          </p>
+        </li>
+        <li>
+          <h3>If a blue window appears</h3>
+          <p>
+            Windows does not know the game yet. Click <b>More info</b>, check that it says{" "}
+            <b>HeliopauseSetup.exe</b>, then click <b>Run anyway</b>.
+          </p>
+          <p className="mt-4">
+            No <b>Run anyway</b>? Then Smart App Control is on and this PC can’t run the game yet.
+            Leave your protection on.
+          </p>
+        </li>
+        <li>
+          <h3>Install and play</h3>
+          <p>
+            Click <b>Install</b>, wait for the download, then click <b>Play</b>. The first start
+            takes longer than later ones.
+          </p>
+        </li>
+      </ol>
+      <p className="mt-6">
+        On the title screen choose <b>New journey</b>. It starts beside red iron rock with enough
+        supplies for a first furnace. <b>Free flight</b> gives you a full pack and building
+        supplies. The game saves by itself, and <b>Continue</b> brings you back.
+      </p>
+    </section>
+  );
+}
+
+const ground = "M0 104Q40 98 80 103T160 101V120H0Z";
+const trees = "M4 104V84L-2 86L6 76L16 86L8 84V104ZM144 104V86L136 88L146 76L156 88L148 86V104Z";
+const Van = ({ x, y, legs = true }: { x: number; y: number; legs?: boolean }) => (
+  <g transform={`translate(${x} ${y})`}>
+    {legs && <path d="M-15 0L-18 11M15 0L18 11" stroke="#a9bec8" strokeWidth="3" />}
+    <path d="M-24 -4Q-24 -18 -12 -19H9Q22 -18 25 -5L20 2H-20Z" fill="#e5cbb8" />
+    <path d="M-24 -5H12L18 2H-20Z" fill="#1f4c49" />
+    <path d="M10 -16Q20 -15 23 -5L14 -4Z" fill="#88dbdc" />
+  </g>
+);
+const Arrow = ({ d }: { d: string }) => (
+  <path d={d} stroke="#ffc47d" strokeWidth="3" fill="none" markerEnd="url(#tip)" />
+);
+const flight: { name: string; keys: string[]; does: string; sign: string; draw: ReactNode }[] = [
+  {
+    name: "Sit down",
+    keys: ["E"],
+    does: "Walk to the left chair in front, the one with the screens. Look at it and press E.",
+    sign: "You see the screens and the valley.",
+    draw: (
+      <>
+        <path d="M56 40H70V76H98V88H56Z" fill="#c8693e" />
+        <path d="M60 88V104M94 88V104" stroke="#a9bec8" strokeWidth="4" />
+        <path d="M104 74L118 60" stroke="#a9bec8" strokeWidth="3" />
+        <path d="M112 44H138V62H112Z" fill="#88dbdc" />
+      </>
+    ),
+  },
+  {
+    name: "Start the engines",
+    keys: ["I"],
+    does: "Press once and wait a moment.",
+    sign: "The line at the bottom says Space, Lift off.",
+    draw: (
+      <>
+        <Van x={80} y={90} />
+        <path d="M58 106V114M80 106V116M102 106V114" stroke="#ffc47d" strokeWidth="3" />
+      </>
+    ),
+  },
+  {
+    name: "Rise",
+    keys: ["Space"],
+    does: "Hold it until you are well above the trees, then let go.",
+    sign: "The ship stops climbing and hovers.",
+    draw: (
+      <>
+        <Van x={80} y={44} />
+        <Arrow d="M34 92V38" />
+      </>
+    ),
+  },
+  {
+    name: "Fly",
+    keys: ["W", "Mouse"],
+    does: "Hold W to go and turn with the mouse. Scroll the wheel down if it is too fast.",
+    sign: "Let go of W and the ship glides to a hover.",
+    draw: (
+      <>
+        <Van x={56} y={50} />
+        <Arrow d="M92 44Q118 44 140 30" />
+      </>
+    ),
+  },
+  {
+    name: "Stop over open ground",
+    keys: ["X"],
+    does: "Look for flat grass without trees or rocks. Hold X above it.",
+    sign: "The speed falls to zero.",
+    draw: (
+      <>
+        <Van x={84} y={46} />
+        <path d="M84 60V96" stroke="#a9bec8" strokeDasharray="3 5" strokeWidth="2" />
+        <path d="M58 101H110" stroke="#ffc47d" strokeWidth="4" />
+      </>
+    ),
+  },
+  {
+    name: "Land",
+    keys: ["C"],
+    does: "Hold it all the way down. The ship slows by itself near the ground.",
+    sign: "The legs take the weight. You have landed.",
+    draw: (
+      <>
+        <Van x={80} y={90} />
+        <Arrow d="M34 36V88" />
+      </>
+    ),
+  },
+];
+
+function Flight() {
+  return (
+    <section className="chart" id="flight">
+      <h2>Up and down again</h2>
+      <p className="mb-6">
+        You wake up in the cabin. Look with the mouse and walk with <Key>W</Key> <Key>A</Key>{" "}
+        <Key>S</Key> <Key>D</Key>. If a wooden door is shut, look at it and press <Key>E</Key>.
+      </p>
+      <svg width="0" height="0" className="absolute" aria-hidden="true">
+        <marker
+          id="tip"
+          viewBox="0 0 10 10"
+          refX="5"
+          refY="5"
+          markerWidth="4"
+          markerHeight="4"
+          orient="auto"
+        >
+          <path d="M0 0L10 5L0 10Z" fill="#ffc47d" />
+        </marker>
+      </svg>
+      <ol className="steps grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+        {flight.map((s, i) => (
+          <li key={s.name}>
+            <svg viewBox="0 14 160 104" aria-hidden="true">
+              {i > 0 && <path d={trees} fill="#223c32" />}
+              <path d={ground} fill={i ? "#2d4a36" : "#30424e"} />
+              {s.draw}
+            </svg>
+            <h3>{s.name}</h3>
+            <p className="mb-2">
+              {s.keys.map((k) => (
+                <Key key={k}>{k}</Key>
+              ))}
+            </p>
+            <p>{s.does}</p>
+            <p className="sign">{s.sign}</p>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-6">
+        The legs are already down for this flight. Above {limits.legs} m/s they fold by themselves
+        and come down again before you land. If the ship leans or tumbles, <Key>R</Key> levels it.
+      </p>
+    </section>
+  );
+}
+
+const names = { vesper: "Vesper", ochre: "Ochre", lumen: "Lumen", rime: "Rime" } as const;
+// docs/flight-guide.md, The visor. The two worlds with enough oxygen, and how high it lasts.
+const open: Record<string, string> = {
+  vesper: "Yes, up to about 700 m in fair weather",
+  lumen: "Yes, up to about 1,800 m in fair weather",
+  ochre: "No, and the rain is acid",
+  rime: "No",
+};
+function Air() {
+  return (
+    <section className="chart" id="air">
+      <h2>Where you can breathe</h2>
+      <div className="grid md:grid-cols-2 gap-8 items-start">
+        <table aria-label="Breathing without a visor">
+          <tbody>
+            {worlds.map((w) => (
+              <tr key={w.id}>
+                <th scope="row">
+                  <a href={`/${w.id}/`}>{names[w.id as keyof typeof names]}</a>
+                </th>
+                <td>{open[w.id]}</td>
+              </tr>
+            ))}
+            <tr>
+              <th scope="row">Space</th>
+              <td>No</td>
+            </tr>
+          </tbody>
+        </table>
+        <table aria-label="Suits">
+          <tbody>
+            {suits.map((s) => (
+              <tr key={s.name}>
+                <th scope="row">{s.name}</th>
+                <td>
+                  {s.minutes} min, {String(s.low).replace("-", "−")} to {s.high} °C
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-6">
+        You start in the field suit. It refills in {limits.refill} seconds aboard with the doors
+        shut, or in {limits.openRefill} minutes in good open air. Outside its range of warmth a suit
+        uses air faster. Without any suit you have {limits.noAir} seconds where there is no air.
+      </p>
+    </section>
+  );
+}
+
+const dangers = [
+  [
+    "Your air runs out",
+    "You black out.",
+    "Turn back while a third is left. Shut the door behind you.",
+  ],
+  [
+    "Cold and heat",
+    "Sight blurs, legs slow, you black out.",
+    "Get into the ship. Shade helps on Ochre.",
+  ],
+  [
+    "A hard landing",
+    `Above ${limits.touch} m/s the ship can take damage: dents first, then legs, glass and the frame.`,
+    "Hold X to stop first, then C. Do not dive at the ground.",
+  ],
+  [
+    "A hole in the hull",
+    "Air hisses out and your suit takes over.",
+    "Hold O to find it. Close it with sealing foam.",
+  ],
+  [
+    "The star",
+    "Its heat eats the hull, up to the loss of the ship.",
+    "Fly away from it at the first warning.",
+  ],
+];
+function Dangers() {
+  return (
+    <section className="chart" id="dangers">
+      <h2>What goes wrong, and what helps</h2>
+      <p className="mb-6">
+        Blacking out does not end your game. You wake up aboard or at home. If the ship itself is
+        lost, press <Key>Enter</Key> and you are back at your last dry landing.
+      </p>
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-x-8">
+        {dangers.map(([name, what, help]) => (
+          <div key={name} className="border-t border-(--rule) py-4 text-[15px]">
+            <h3>{name}</h3>
+            <p>{what}</p>
+            <p className="sign">{help}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-6">
+        Lost, or too far from the ship? Hold <Key>E</Key> outside if the screen offers it, and she
+        picks you up.
+      </p>
+    </section>
+  );
+}
+
+const groups: [Place, string][] = [
+  ["Helm", "At the helm"],
+  ["Foot", "On foot"],
+  ["Everywhere", "Everywhere"],
+  ["Trike", "In a vehicle"],
+];
+function Keys() {
+  return (
+    <section className="chart" id="keys">
+      <h2>All keys</h2>
+      <p className="mb-6 legend">
+        <span className="helm">At the helm</span> <span className="foot">On foot</span>{" "}
+        <span className="everywhere">Everywhere</span>
+      </p>
+      <div className="keyboard" aria-hidden="true">
+        {keyboard.flatMap((row) =>
+          row.map((k) => (
+            <div
+              key={k.key}
+              style={{ gridColumn: `span ${k.width}` }}
+              className={k.does.length || k.fixed ? "used" : ""}
+            >
+              <b>{k.name}</b>
+              {k.does.map((d) => (
+                <span key={d.place} className={d.place.toLowerCase()}>
+                  {d.word}
+                </span>
+              ))}
+              {k.fixed && <span className="everywhere">{k.fixed}</span>}
+            </div>
+          )),
+        )}
+      </div>
+      <div className="mouse grid md:grid-cols-3 gap-6">
+        <p>
+          <b>Left button</b> uses what you look at or the tool in your hand
+        </p>
+        <p>
+          <b>Right button</b> looks closer
+        </p>
+        <p>
+          <b>Wheel</b> sets the top speed at the helm
+        </p>
+      </div>
+      <div className="keys">
+        {groups.map(([place, title]) => (
+          <div key={place}>
+            <h3>{title}</h3>
+            <dl>
+              {deeds
+                .filter((d) => d.place === place)
+                .map((d) => (
+                  <div key={d.id}>
+                    <dt>
+                      <kbd>{label(d.key)}</kbd>
+                    </dt>
+                    <dd>{d.title}</dd>
+                  </div>
+                ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+      <p className="mt-6">
+        <Key>Esc</Key> opens the menu. Under <b>Keys</b> you can move every key in these lists. On a
+        Mac, Alt is Option. A PlayStation or Xbox controller works as soon as you press a button on
+        it.
+      </p>
+    </section>
+  );
+}
+
+function Friends() {
+  return (
+    <section className="chart" id="friends">
+      <h2>Fly with friends</h2>
+      <p className="mb-6">
+        Everybody needs the same build of the game and has to be on the same home network or the
+        same private network (VPN). There are no accounts and no public servers.
+      </p>
+      <ol className="steps grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+        <li>
+          <h3>One of you hosts</h3>
+          <p>
+            Choose <b>Multiplayer</b>, enter a name and click <b>Start hosting</b>. Press{" "}
+            <Key>F2</Key> and <b>Copy address</b>, and send it to your friends.
+          </p>
+        </li>
+        <li>
+          <h3>The others join</h3>
+          <p>
+            Choose <b>Multiplayer</b>, <b>Join a session</b>, enter the address and click{" "}
+            <b>Join flight</b>. Each of you gets a ship nearby.
+          </p>
+        </li>
+        <li>
+          <h3>Form a party</h3>
+          <p>
+            Press <Key>F2</Key> and click <b>Invite</b> beside a name. The other one clicks{" "}
+            <b>Accept</b>.
+          </p>
+        </li>
+        <li>
+          <h3>Share a ship</h3>
+          <p>
+            Land both ships within 250 m. Press <Key>F2</Key> and click <b>Board</b>. The owner
+            flies, you can walk about.
+          </p>
+        </li>
+      </ol>
+      <p className="mt-6">
+        <Key>Enter</Key> opens the chat. Only play with people you trust.
+      </p>
+    </section>
+  );
+}
+
+export function Guide({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <Install />
+      <Flight />
+      {children}
+      <Air />
+      <Dangers />
+      <Keys />
+      <Friends />
+    </>
+  );
+}

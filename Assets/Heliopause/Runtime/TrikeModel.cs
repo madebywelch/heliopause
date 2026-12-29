@@ -94,7 +94,7 @@ namespace Heliopause
             finally { Resources.UnloadAsset(asset); }
         }
 
-        static VehicleTyre Tyre(Transform wheel,Mesh mesh,Material[] surfaces) => new(wheel,mesh,surfaces,.190f,.252f,Radius);
+        VehicleTyre Tyre(Transform wheel,Mesh mesh,Material[] surfaces) => new(Coat,wheel,mesh,surfaces,.190f,.252f,Radius);
 
         // Tools/Blender/trike.py packs smooth split normals with the positions
         // and one 16-bit index buffer per finish, relative to that finish's

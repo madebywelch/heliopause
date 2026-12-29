@@ -17,6 +17,9 @@ export default function Home() {
             A field guide to the worlds, animals, plants, materials and ships of Heliopause, a
             first-person space exploration game.
           </p>
+          <a className="button mt-6" href="/first-flight/">
+            Start here: first flight
+          </a>
         </div>
       </section>
       <Fleet entries={entries} />

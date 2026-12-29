@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 385" fill="#88dbdc">
+  <g font-family="sans-serif" font-size="24" fill="#f5f3eb" text-anchor="middle">
+    <text x="260" y="26">Galekite · 4.5 m</text>
+    <text x="119" y="374">Pilot · 1.75 m</text>
+    <text x="382" y="374">Stonepip · 12 cm</text>
+  </g>
+  <path stroke="#557481" fill="none" d="M35 88V45H485V88M35 332H485M78 157H48V332M348 320H445"/>
+  <g id="wing">
+    <path d="M255 79L220 89L175 73Q87 75 35 110Q75 102 102 131Q171 105 250 109Z"/>
+    <path d="M249 86L218 96L175 78L103 126M175 78L119 86L52 104" stroke="#367378" stroke-width="2" fill="none"/>
+  </g>
+  <use href="#wing" transform="translate(520) scale(-1 1)"/>
+  <path d="M258 63L264 55L263 65Q270 67 266 78Q282 90 267 111L271 129L260 125L249 129L253 111Q238 90 254 78Q250 67 258 63"/>
+  <g fill="#ffc47d">
+    <ellipse cx="119" cy="177" rx="16" ry="20"/>
+    <path d="M103 193H135L150 201L157 243L154 264L145 263L142 230L139 252L136 266L140 321L148 326V332H125L119 267L113 332H90V326L98 321L102 266L99 252L96 230L93 263L84 264L81 243L88 201Z"/>
+  </g>
+  <path fill="#142a35" d="M106 175Q119 169 132 175V184Q119 191 106 184ZM99 238H139V244H99Z"/>
+  <path stroke="#142a35" fill="none" stroke-width="2" d="M104 197H134M100 288H116M122 288H138M84 245H94M144 245H154"/>
+  <path d="M326 332L324 328Q325 321 335 323Q341 317 345 323L347 326L342 328V332H338L337 329H331L330 332Z"/>
+</svg>

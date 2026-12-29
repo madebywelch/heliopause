@@ -461,6 +461,7 @@ namespace Heliopause
             Build?.Draw();
             Lookout?.Prepare();
             Tools?.Tick(Time.deltaTime);
+            Cutter?.Listen(Time.deltaTime);
             SeeCrane(Time.deltaTime);
             Feet?.FitCollar();
             if(!AtTitle) Walk?.Draw(Time.deltaTime);
@@ -727,7 +728,7 @@ namespace Heliopause
             }
             if(k.Down(Act.SendOff)) SendOn();
             TurnCase(k);
-            boxAimed=null;
+            boxAimed=lashAimed=null;
             Focus();
             if(focus==Use.Return && k.Down(Act.Use) && Fall.AtDoor(out var step)) Alight(step,yaw,pitch);
             else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
@@ -786,6 +787,7 @@ namespace Heliopause
             OfferCrane();
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
+            else if(!Exterior && !ChangingSeat && Seat==Station.Walking && lashAimed!=null && k.Down(Act.Service)) LashCase();
             else if(!Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount) && HandleBox()) { }
             else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();

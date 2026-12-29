@@ -132,6 +132,13 @@ def outside():
             box("Pod yoke", s * 1.51, s * 2.19, y + .51, y + .69, z - .57, z - .41)
     for leg in W.LEGS:
         n = f"{leg[1]} {'starboard' if leg[0] > 0 else 'port'}"; Q, B, _, _ = W.leg_at(leg, 0); capsule("Leg " + n, tuple(Q), tuple(B), .07, body="Leg " + n); x, y = B.x, B.y; h = W.FOOT * .707; box("Foot " + n, x - h, x + h, y - h, y + h, 0, .08, body="Foot " + n); box("Foot " + n, x - .16, x + .16, y - .16, y + .16, .07, .13, body="Foot " + n)
+        P, _, _, d = W.leg_at(leg, 0); c = P + d * .09; top = W.belly(P.x, P.y); box("Leg node", c.x - .295, c.x + .295, c.y - .20, c.y + .20, top - .145, top + .10, turn=(degrees(atan2(d.y, d.x)), (0, 0, 1)))
+        # Flight uses upright boxes. The forward node lies in the one of the hull
+        if P.y < 0:
+            box("Leg node", leg[0] * .80, leg[0] * 1.34, -4.05, -3.38, top - .145, top + .12, "sweep", into=SWEEP)
+            for (z0, a0, b0), (z1, a1, b1) in zip(W.LEG_WEB[1:], W.LEG_WEB[2:]):
+                x = W.hull.half((a0 + b0) / 2, z0) + W.FRAME_DEPTH; into = max(W.hull.half(a1, z1), x)
+                for use, to in (("solid", None), ("sweep", SWEEP)): box("Leg web", leg[0] * (x - .16), leg[0] * into, min(a0, a1), max(b0, b1), z0, z1, use, into=to)
     (x1, z1, d1, w1), (x2, z2, d2, w2) = W.STEPS
     # One plane over the edges of both treads, from the ground to the sill, so that feet climb without a stumble
     a, b = (2.62, 0.0), (1.86, W.FLOOR); l = hypot(a[0] - b[0], b[1] - a[1]); t = degrees(atan2(b[1] - a[1], a[0] - b[0])); c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); r = radians(t)

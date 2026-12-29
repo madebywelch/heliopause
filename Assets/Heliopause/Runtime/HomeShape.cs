@@ -486,8 +486,6 @@ namespace Heliopause
         internal HomeCost(int blocks,int steel=0,int glass=0,int aluminium=0,int wire=0,int cells=0) =>
             (Blocks,Steel,Glass,Aluminium,Wire,Cells)=(blocks,steel,glass,aluminium,wire,cells);
         internal int Kg => Blocks+Steel+Glass+Aluminium+Wire+Cells;
-        // The same weight in blocks alone. Guests pay so, because their bars are on another machine.
-        internal HomeCost Flat => new(Kg);
 
         internal static HomeCost Of(HomeKind kind)
         {

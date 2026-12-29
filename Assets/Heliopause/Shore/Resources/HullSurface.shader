@@ -23,6 +23,7 @@ Shader "Heliopause/Hull surface"
         _Deck("Foot traffic",Range(0,1))=0
         _Oil("Oil and heat, negative for one side of the bulkhead",Range(-1,1))=0
         _Shelter("Closed room, negative for loose cargo",Range(-1,1))=0
+        [HideInInspector] _SkinSnow("Snow on moving parts",Integer)=0
         _Shift("Pattern offset",Vector)=(0,0,0,0)
         _Engines("Starboard engine pair",Vector)=(3.66,1.45,-13.47,0)
         _Handled("Wear map in the mesh",Range(0,1))=0
@@ -46,6 +47,7 @@ Shader "Heliopause/Hull surface"
         half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
         half _Grain, _Pitch, _Relief, _Turn, _Veneer;
         half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded, _Oil, _Handled;
+        uint _SkinSnow;
         CBUFFER_END
 
         // Floors split along Y below the origin. Walls and sliding leaves split along Z.
@@ -273,7 +275,7 @@ Shader "Heliopause/Hull surface"
                 #endif
                 d.positionCS=i.clip;
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
-                SnowOnHull(i.world,i.local,TransformObjectToWorldNormal(normal),behind || room>.05,s,d.normalWS);
+                SnowOnHull(_SkinSnow!=0 ? _SkinSnow : unity_RendererUserValue,i.world,i.local,TransformObjectToWorldNormal(normal),behind || room>.05,s,d.normalWS);
                 d.viewDirectionWS=GetWorldSpaceNormalizeViewDir(i.world);
                 d.shadowCoord=TransformWorldToShadowCoord(i.world,false);
                 d.normalizedScreenSpaceUV=screen;

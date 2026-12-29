@@ -122,6 +122,9 @@ namespace Heliopause
         [EcologyCheck]
         static void Vegetation()
         {
+            Check(!FloraField.ThawfoldBed(.4f,4,-3) && !FloraField.ThawfoldBed(.8f,0,-6) &&
+                !FloraField.ThawfoldBed(.8f,5,1) && FloraField.ThawfoldBed(.8f,4,-3),
+                "Thawfold needs wet soil that both freezes and thaws");
             GroundCover();
             int sites=0,mutations=0;
             var forms=new Dictionary<FloraMutation,FloraEcology>();
@@ -189,6 +192,7 @@ namespace Heliopause
                 for(int p=0;p<FloraLineage.Populations;p++)
                 {
                     var line=FloraLineage.FromSeed(world,OceanWorld.DefaultSeed(world),3,v,p);
+                    int[] expected=line.Thawfold?new[]{17,9,5}:shoots;
                     var tips=new List<Vector3>();
                     for(int lod=0;lod<3;lod++)
                     {
@@ -210,13 +214,13 @@ namespace Heliopause
                         }
                         int triangles=(int)mesh.GetIndexCount(0)/3-beads/2;
                         Object.Destroy(mesh);
-                        if(seen!=shoots[lod] || triangles>limits[lod])
+                        if(seen!=expected[lod] || triangles>limits[lod])
                             throw new InvalidOperationException($"{line.Name} LOD {lod}: {seen} tips, {triangles} triangles");
                         meshes++;
                     }
                 }
             }
-            Check(meshes==36,$"{meshes} sedge and Duskmantle meshes hold their tips and triangle budgets");
+            Check(meshes==36,$"{meshes} ground cover meshes hold their tips and triangle budgets");
 
             foreach(int pitch in new[]{0,40})
             {

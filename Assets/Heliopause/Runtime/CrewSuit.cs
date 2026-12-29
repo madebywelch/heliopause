@@ -183,7 +183,7 @@ namespace Heliopause
             Show(feet,facing,pitch,velocity,seated,crouched,dt,seat,externalDeck,default,outside,shut);
 
         internal void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
-            bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie, bool outside, float shut, Quaternion? floorFacing=null)
+            bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie, bool outside, float shut, Quaternion? floorFacing=null, in CrewTouch.Reach touch=default)
         {
             if(!body) return;
             var outfit=game.Crew?.Get<CrewGear>()?.Worn(peer)??Outfit.Field;
@@ -256,7 +256,7 @@ namespace Heliopause
                 return;
             }
             if(!walking) return;
-            Vector3 direction=gait.Direction;
+            Vector3 direction=gait.Direction, bow=default, palm=default, fingers=default;
             float weight=SmoothStep(0,1,gait.Weight);
             // Each change of feet in the shallows throws up its own water.
             bool stepped=grounded && gait.Weight>0 && (gait.Phase<1)!=ported;
@@ -270,9 +270,12 @@ namespace Heliopause
             if(walkingHead) walkingHead.Look(nod);
             rig.Left.RemoteTurn=gait.Boot(-1);
             rig.Right.RemoteTurn=gait.Boot(1);
+            float turn=0;
+            float reach=tie.Rungs==null ? Bow(touch,out bow,ref lean,out turn,out palm,out fingers) : 0;
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),gait.Stance,gait.Airborne,
-                grounded,0,nod,breath:lungs.Swell,lean:lean);
+                grounded,0,nod,breath:lungs.Swell,lean:lean,bow:bow,turn:turn);
             Tether(step,tie);
+            if(reach>0) rig.Press(touch.Left,palm,touch.Outward,fingers,reach);
             if(tie.Rungs is not { } rungs) return;
             // Their boots tell how far up they are, and with that where every limb is.
             float up=rungs.Find((Quaternion.Inverse(tie.Turn)*(feet-tie.Deck)).y);
@@ -281,6 +284,34 @@ namespace Heliopause
             rig.Climb(tie.Deck,tie.Turn,left,right,a,b,1,1,rungs.Lean(up),rungs.Splay,lungs.Swell);
             rig.Look(nod);
             working=true;
+        }
+
+        // What the arm is short of, the hips, the back and the shoulder give. Both boots stay.
+        // Nobody reaches behind himself, nor across a room.
+        float Bow(in CrewTouch.Reach touch,out Vector3 hips,ref float lean,out float turn,out Vector3 palm,out Vector3 fingers)
+        {
+            hips=palm=fingers=default;
+            turn=0;
+            if(!(touch.Raised>0)) return 0;
+            // Fingers up on a wall, ahead on a desk. They lie on the plate, not the palm.
+            fingers=Abs(Vector3.Dot(touch.Outward,body.up))>.8f ? body.forward : body.up;
+            fingers=Vector3.ProjectOnPlane(fingers,touch.Outward).normalized;
+            // The heel of the hand is thicker than the pads and stays out of the glass.
+            palm=touch.At-fingers*.07f+touch.Outward*.010f;
+            float side=touch.Left?-1:1, crouch=SmoothStep(0,1,gait.Stance), stoop=27*crouch+lean;
+            var to=body.InverseTransformPoint(SuitRig.Limb.Joint(palm,touch.Outward,fingers));
+            var hip=rig.Hips+new Vector3(0,-.405f*crouch,-.095f*crouch);
+            var ahead=new Vector3(to.x-hip.x,0,to.z-hip.z).normalized;
+            float Lack(float t) => (to-hip-ahead*(.22f*t)-Quaternion.Euler(stoop+32*t,-25*side*t,0)*new Vector3(side*.224f,.468f,0)).magnitude-rig.Right.Span;
+            float raised=touch.Raised*SmoothStep(0,1,(to.z-hip.z)/.15f)*SmoothStep(0,1,(2.2f-(to-hip).magnitude)/.3f);
+            // As little as lets the arm get there.
+            float give=1, step=.5f;
+            for(int i=0;i<8;i++,step*=.5f) give=Lack(give-step)>0 ? give : give-step;
+            give*=raised;
+            hips=ahead*(.22f*give);
+            lean+=32*give;
+            turn=-25*side*give;
+            return raised;
         }
 
         void Adrift(Vector3 velocity,float step,in Tie tie)

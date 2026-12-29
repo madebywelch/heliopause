@@ -52,6 +52,8 @@ SEAT = dict(x=.74, y=2.05, z=1.49)
 STICK = dict(y=.41, d=(0, -.12, 1), mid=.115)                        # before the hip, lean, where the fist closes
 BENCH = dict(x=(-1.69, -1.02), z=1.90)
 LEGS = [(s, n, (s * 1.08, y0), (s * 1.56, y1)) for s in (1, -1) for n, y0, y1 in (("fore", 3.22, 3.70), ("aft", -3.62, -4.10))]
+# From the node of a rear leg up behind the wheel arch into the foot of the engine frame: height, aft edge, forward edge
+LEG_WEB = ((1.09, -3.96, -3.80), (1.18, -3.97, -3.81), (1.30, -3.96, -3.78), (1.42, -3.94, -3.71), (1.555, -3.92, -3.56))
 FOOT, BALL = .33, .13                                                # radius of a foot, height of its ball joint over the sole
 WELLS = []
 STEPS = ((1.95, .67, .36, 1.30), (2.36, .34, .28, 1.04))              # middle x, top z, depth, width: 0.34, 0.33 and 0.33 up to the floor
@@ -483,6 +485,9 @@ def legs():
         up = side.cross((B - P).normalized()); limb(arm, P, B, .150, .185, .100, .120, "teal2", up); arm.cyl(P - side * .074, P + side * .074, .092, "teal2", 32); arm.cyl(k - side * .078, k + side * .078, .034, "bright", 20); m = Q.lerp(k, .55); bar.cyl(Q, m, .050, "dark2", 28); bar.cyl(m, m + (m - Q).normalized() * -.022, .056, "bright", 28); rod.cyl(m, k, .031, "chrome", 24); bar.cyl(Q - side * .03, Q + side * .03, .036, "dark2", 24)
         [limb(arm, P.lerp(B, e), P.lerp(B, f), *size, "dark2", up, fine(20, 12)) for e, f, *size in ((.47, .57, .143, .171, .137, .164), (.74, .80, .127, .150, .123, .146))]          # the saddle the strut pulls on, and the gland of the lower joint
         hullwork.leg_fittings(nm, P, B, Q, m, d, (belly(P.x, P.y), belly(Q.x, Q.y)))
+        hullwork.leg_node(belly, P, d, lambda q: abs(q.x) < POD["x"] - POD["r"] - .02 or abs(q.x) < JET_CLEAR[0] - .02 and abs(q.y - ARCH["y"][P.y < 0]) > ARCH["r"], .15 if P.y > 0 else .385)
+        if P.y > 0: hullwork.arm_link(belly, P, d, [(leg[0] * x, ARCH["y"][0] + f, ARCH["z"] + z) for x, f, z in ((1.37, .735, -.150), (1.44, .690, -.295))])
+        else: hullwork.leg_web(hull, leg[0], LEG_WEB, FRAME_DEPTH)
         cover(arm, leg)
         o = V((B.x, B.y, B.z - BALL)); ft.lathe(B, Z, [(.02, -.060), (.052, -.040), (.066, 0), (.052, .040), (.02, .060)], "chrome", 36); ft.lathe(o, Z, [(.02, .012), (FOOT - .015, .012), (FOOT, .024), (FOOT, .044), (FOOT - .03, .062), (.17, .088), (.105, .100), (.090, .132), (.070, .132), (.066, .09), (.02, .08)], "dark2", 72); ft.lathe(o, Z, [(FOOT - .05, -.004), (FOOT + .006, .0), (FOOT + .006, .024), (FOOT - .05, .02)], "rubber", 72, True); [ft.beam(o + V((cos(a) * .10, sin(a) * .10, .092)), o + V((cos(a) * (FOOT - .03), sin(a) * (FOOT - .03), .056)), .014, .030, "dark2") for a in np.arange(0, tau, tau / 8)]
 

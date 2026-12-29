@@ -200,7 +200,7 @@ namespace Heliopause
             ImpactField.Changed+=Moved;
             GroundLedger.Published+=Moved;
             Tether=new TrikeTether(game,this);
-            Coat=new SnowCoat(Root,true);
+            Coat=frame.Coat;
             bays=new VehicleCells(game.Cells,frame,game.FreightPeer,serial);
             bed=new VehicleBed(game,frame,serial);
             Return();

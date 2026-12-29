@@ -33,11 +33,13 @@ namespace Heliopause
             plume.bounds=new Bounds(Vector3.up*12,new Vector3(80,38,80));
         }
 
-        internal void Draw(Vector3 foot,Quaternion rotation,float strength,float lamp,int index,double epoch)
+        internal void Draw(Vector3 foot,Quaternion rotation,float strength,float lamp,int index,double epoch,Vector3 rime=default)
         {
             props.SetVector("_Stream",new Vector4(strength,lamp,index*9.49f,(float)(epoch%1200)));
+            props.SetVector("_Rime",rime);
             var rp=new RenderParams(material) { layer=FloraField.Scenery, matProps=props, receiveShadows=false,
                 shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off };
+            if(rime.z>0) rp.worldBounds=new Bounds(foot,Vector3.one*(2*rime.z));
             Graphics.RenderMesh(rp,plume,0,Matrix4x4.TRS(foot,rotation,Vector3.one));
         }
 

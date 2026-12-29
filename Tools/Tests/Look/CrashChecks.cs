@@ -941,6 +941,7 @@ namespace Heliopause
             bool quiet=Has("log");
             if(Has("coastsave")) { yield return CoastSave(e,shoot,Has("film")); continue; }
             if(Has("seats")) { yield return Seats(e); continue; }
+            if(Has("lash")) { yield return Lashing(e,shoot,!Has("fall"),!Has("save")); continue; }
             if(Has("trial")) { yield return Trial(e,shoot,Has,view,Array.Find(words,w=>float.TryParse(w,out _)) is string pace ? float.Parse(pace) : 90); continue; }
             if(Has("pits")) { yield return Pits(e,shoot,grounds,Has,quiet); continue; }
             if(Has("rift")) { yield return Rift(e,shoot); continue; }

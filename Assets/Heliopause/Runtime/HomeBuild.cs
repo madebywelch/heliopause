@@ -680,7 +680,7 @@ namespace Heliopause
             bool there=site.Parts.TryGetValue(key,out var old);
             // With E held a click on a frame of the same kind closes that one.
             if(there && (!old.Framed || solidly && old.Kind==kind)) return false;
-            var cost=Field.Price(HomeCost.Of(kind)-HomeCost.Frames(there?1:0));
+            var cost=HomeCost.Of(kind)-HomeCost.Frames(there?1:0);
             return !solidly || cost.Blocks>Stock || cost.Short(Field.Bars(site))!=HomeRefusal.None;
         }
 
@@ -694,8 +694,8 @@ namespace Heliopause
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));
             var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4,edge);
-            Price=Kit || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?Field.Price(HomeCost.Of(Kind)):
-                Field.Price(HomeCost.Of(now)-(site.Parts.TryGetValue(key,out var old)?HomeCost.Of(old):default));
+            Price=Kit || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?HomeCost.Of(Kind):
+                HomeCost.Of(now)-(site.Parts.TryGetValue(key,out var old)?HomeCost.Of(old):default);
             if(!state.Equals(tested) || Time.time>asked)
             {
                 tested=state;

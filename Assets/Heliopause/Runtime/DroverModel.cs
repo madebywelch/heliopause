@@ -181,7 +181,7 @@ namespace Heliopause
                 hub=Node(model.Body,name+" hub",Vector3.zero);
                 var turning=Node(hub,name+" wheel",Vector3.zero);
                 var (shapes,coats)=tread;
-                Tyre=new VehicleTyre(turning,shapes[0],coats[0],.190f,.252f,At.Hub.y);
+                Tyre=new VehicleTyre(model.Coat,turning,shapes[0],coats[0],.190f,.252f,At.Hub.y);
                 model.detail.Add(turning.GetComponent<SkinnedMeshRenderer>(),shapes,coats);
             }
 

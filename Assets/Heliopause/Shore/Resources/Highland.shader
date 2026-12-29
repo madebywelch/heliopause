@@ -175,7 +175,8 @@ Shader "Heliopause/Highland"
                 }
                 float3 normal = TransformObjectToWorldDir(normalize(float3(-relief.x,1,-relief.y)));
                 float4 scar = ExcavatedStone(float3(arc.x,u.height,arc.y),footprint,-1,false,0);
-                rock = HighlandLight(lerp(rock,scar.rgb,scar.a),dot(normal,_MainLightPosition.xyz),CloudBeam(i.world),u);
+                float beam = CloudBeam(i.world)*WillowShade(arc,u.height,up,TransformWorldToObjectDir(_MainLightPosition.xyz),GetMainLightShadowFade(i.world),dist);
+                rock = HighlandLight(lerp(rock,scar.rgb,scar.a),dot(normal,_MainLightPosition.xyz),beam,u);
                 float dry;
                 float fog = HighlandFog(eye,u.height,dist*_MarineFog.w,dry);
                 float3 horizon = HazeRadiance(PlanetVector(ray));

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heliopause | Privacy</title>
+<style>
+  body { background: #091520; color: #edfaf9; font: 17px/1.5 system-ui; margin: 8vh auto; max-width: 40rem; padding: 1rem }
+  header { color: #91ded9; letter-spacing: .15em; text-transform: uppercase; font-size: .8rem }
+  a { color: #91ded9 }
+  li { margin: .5rem 0 }
+</style>
+<header>Heliopause / Mega server</header>
+<h1>Privacy</h1>
+<p>This page covers player accounts for the mega server. Solo, private and LAN games need no account.</p>
+
+<h2>What we store and why</h2>
+<ul>
+  <li><b>Account ID</b>, a random code, and when the account was made and last changed. They keep your account apart from others.</li>
+  <li><b>Pilot name</b>, once you choose one. It is your name on the mega server.</li>
+  <li><b>Email address</b>, if you sign in with a code or connect email. We send codes to it and recognise you by it.</li>
+  <li><b>Discord ID</b>, if you use Discord. We recognise you by it. In place of an email address we store a made-up one containing that ID, until you connect a real one.</li>
+  <li><b>Discord access token</b>, encrypted, with its expiry date and permission. It lets us read your Discord profile while you sign in. We keep your ID from that profile, and not your Discord name, email address or picture.</li>
+  <li><b>Sign-ins</b>: a random key for each browser you sign in with, and its dates. They keep you signed in.</li>
+  <li><b>Codes and connection attempts</b>: a scrambled form of each code with the address it was sent to, and for Discord a random key with your account ID, account email address and encrypted sign-in key if you are connecting it. They prove that the address or Discord account is yours.</li>
+</ul>
+<p>We do not save your IP address or browser type in the account database. The server may count recent requests from an IP address in its memory to stop code guessing.</p>
+<p>The site uses cookies only to sign you in. The database is hosted by Cloudflare.</p>
+
+<h2>How long we keep it</h2>
+<ul>
+  <li>Your account, name and connected methods stay until you delete the account.</li>
+  <li>A sign-in ends after 7 days without use, or when you sign out. Signing out deletes its record. A record that ran out is deleted when that browser returns, or with the account.</li>
+  <li>A code works for 5 minutes and a Discord attempt for 10. Used ones are deleted at once. Unused ones are cleared after they run out, when the site next checks a code or a Discord sign-in.</li>
+</ul>
+
+<h2>How to delete it</h2>
+<p><a href="/">Sign in</a>, choose Delete account and confirm. Your account, pilot name, email address, Discord ID and token, every sign-in and any open code or connection attempt are deleted from the database at once. If you signed in more than a day ago, sign in again first.</p>
+<p>Cloudflare keeps a recovery history of the database for up to 30 days. Deleted records remain in that history until it runs out.</p>
+<p>Signing in again later starts a new, empty account. Emails already sent stay in your mailbox. Discord may still list Heliopause under Authorized Apps, where you can remove it.</p>
+</html>

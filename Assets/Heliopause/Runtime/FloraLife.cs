@@ -225,7 +225,18 @@ namespace Heliopause
                 }
                 else if(world==2)
                 {
-                    plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
+                    if(species==3 && lines[plant.line].Thawfold)
+                    {
+                        double east=x-.5*layer.side+plant.root.x,north=z-.5*layer.side+plant.root.z;
+                        var point=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
+                        float air=WorldClimate.Celsius(2,east/OceanWorld.Radius,north/OceanWorld.Radius,
+                            plant.ground,plant.ground,BinarySystem.Time);
+                        // Neighbouring runners share a pocket of cold air. Each
+                        // fan closes over half a degree before the first ice.
+                        float close=1.6f*OceanWorld.Noise(point*.19f)+.12f*(plant.lineageSite&255)/255;
+                        plant.thaw=Mathf.InverseLerp(close,close+.5f,air);
+                    }
+                    else plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
                     if(species==3) plant.snow=SnowField.Powder*game.weather.Snow.On(x-.5*layer.side+plant.root.x,
                         z-.5*layer.side+plant.root.z,plant.ground,plant.rotation*Vector3.up).depth;
                 }

@@ -14,15 +14,30 @@ function requirePilotName(name) {
   })
 }
 
+// Better Auth has no transaction on D1 and never clears codes and link attempts on deletion.
+// This batch is one transaction. Sessions and sign-in methods go with the user through their foreign keys.
+function erase(DB, { id, email }) {
+  return DB.batch([
+    DB.prepare(`DELETE FROM verification WHERE instr(identifier || value, ?1)
+      OR identifier = 'sign-in-otp-' || ?2
+      OR (identifier LIKE 'change-email-otp-%' AND substr(identifier, -length(?2) - 1) = ':' || ?2)`).bind(id, email),
+    DB.prepare('DELETE FROM "user" WHERE id = ?').bind(id),
+  ])
+}
+
 export function options(env, baseURL = issuer) {
   return {
     database: env.DB,
     secret: env.SECRET,
     baseURL,
+    user: { deleteUser: { enabled: true, beforeDelete: user => erase(env.DB, user) } },
     databaseHooks: { user: {
       // A new account has an empty name until the player chooses one.
       create: { async before(user) { if (user.name !== "") requirePilotName(user.name) } },
       update: { async before(user) { if (user.name !== undefined) requirePilotName(user.name) } },
+    }, session: {
+      // Nothing reads these, so they are not kept. privacy.html says so.
+      create: { async before() { return { data: { ipAddress: null, userAgent: null } } } },
     } },
     hooks: { before: createAuthMiddleware(async ctx => {
       const adding = ctx.path === "/email-otp/request-email-change" || ctx.path === "/email-otp/change-email"
@@ -58,7 +73,7 @@ export function options(env, baseURL = issuer) {
       scope: ["identify"],
       // Better Auth finds accounts by email too. An address nobody can receive mail at keeps
       // Discord and email-code accounts apart in both directions.
-      mapProfileToUser: ({ id }) => ({ name: "", email: `${id}@discord.invalid`, emailVerified: false }),
+      mapProfileToUser: ({ id }) => ({ name: "", email: `${id}@discord.invalid`, emailVerified: false, image: null }),
     } },
     account: { encryptOAuthTokens: true, accountLinking: {
       // Trust Discord only for its ID. Only a code can verify a mailbox.

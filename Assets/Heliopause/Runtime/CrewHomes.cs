@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -122,15 +122,106 @@ namespace Heliopause
         }
 
         // A guest has one question open at a time.
-        internal bool Busy => Time.unscaledTime<waiting;
+        internal bool Busy => Building!=0 || Time.unscaledTime<waiting;
+        internal int Building { get; private set; }
+        byte[] pending;
+        float retry;
+        readonly Dictionary<int,(int number,byte[] reply,int returned)> receipts=new();
+        internal (int order,int kg) Overflow { get; private set; }
+
+        // A pickup can fill the last pocket in transit. The first pack without
+        // those bars credits the stock. A replay of that pack credits nothing.
+        internal void Overflowed(int peer,int number,int kg)
+        {
+            if(!receipts.TryGetValue(peer,out var last) || last.number!=number || kg>last.returned) return;
+            Ledger.Provision(peer,Ledger.Stock(peer)+kg);
+            last.returned=0;
+            receipts[peer]=last;
+        }
+
+        internal bool Settled(int peer,int number) => receipts.TryGetValue(peer,out var last) && last.number==number;
+        static bool UsesBars(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or HomeAction.Frame;
+
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
         {
             if(crew.IsHost) return Ledger.Commit(edit,game.Home,out _);
             if(Busy) return HomeRefusal.None;
+            if(UsesBars(edit.Action))
+            {
+                if(order.open || crew.Returning) return HomeRefusal.Busy;
+                Building=++orders;
+                if(Building==0) Building=++orders;
+                var request=Encode(edit);
+                pending=Pack(w=> { w.Write((byte)Kind.Build); w.Write(Building); w.Write(game.Pack.Store.Open); w.Write(request); });
+                // Publish this pack ahead of the edit, even if it changed in the same tick.
+                crew.Get<CrewGear>().Tick(0,true);
+                SendBuild();
+                return HomeRefusal.None;
+            }
             waiting=Time.unscaledTime+Patience;
             Send(Encode(edit),0);
             return HomeRefusal.None;
+        }
+
+        void SendBuild()
+        {
+            retry=Time.unscaledTime+Patience;
+            Send(pending,0);
+        }
+
+        // Apply the run once to the pack kept for reconnect. Only the net change
+        // travels back, including refunds and any affordable prefix of a run.
+        bool Build(int source,BinaryReader r)
+        {
+            int number=r.ReadInt32();
+            uint open=r.ReadUInt32();
+            if(number==0 || (Kind)r.ReadByte()!=Kind.Request || !Decode(r,out var edit) || !End(r) || !UsesBars(edit.Action)) return false;
+            if(Settled(source,number)) { Send(receipts[source].reply,source); return true; }
+            var gear=crew.Get<CrewGear>().For(source);
+            var pack=new ItemStore(ItemStore.Pack) { Open=open };
+            if(gear.Building!=number || !pack.Load(gear.Pack)) return true;
+            edit.Peer=source;
+            var before=HomeLedger.Bars(pack,null);
+            var no=Ledger.Commit(edit,game.Home,out _,pack,carry:false);
+            var delta=HomeLedger.Bars(pack,null)-before;
+            pack.Slots.CopyTo(gear.Pack,0);
+            var reply=Pack(w=>
+            {
+                w.Write((byte)Kind.Receipt); w.Write(number); w.Write((byte)no); w.Write((byte)edit.Action);
+                w.Write((byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None));
+                w.Write(delta.Steel); w.Write(delta.Glass); w.Write(delta.Aluminium); w.Write(delta.Wire); w.Write(delta.Cells);
+                w.Write(Ledger.Spilled);
+            });
+            receipts[source]=(number,reply,delta.Beyond(default).Kg);
+            Send(reply,source);
+            return true;
+        }
+
+        bool Receipt(BinaryReader r)
+        {
+            int number=r.ReadInt32();
+            var no=(HomeRefusal)r.ReadByte();
+            var action=(HomeAction)r.ReadByte();
+            var left=(HomeRefusal)r.ReadByte();
+            var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
+            int spilled=r.ReadInt32();
+            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.Cells || left>HomeRefusal.Cells) return false;
+            if(number!=Building) return true;
+            const int limit=ItemStore.Pack*byte.MaxValue;
+            if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
+                delta.Wire is <-limit or >limit || delta.Cells is <-limit or >limit || spilled is <0 or >limit ||
+                (default(HomeCost)-delta).Short(HomeLedger.Bars(game.Pack.Store,null))!=HomeRefusal.None) return false;
+            Building=0;
+            pending=null;
+            if(no!=HomeRefusal.None) { game.Build.Heard(no); return true; }
+            Overflow=(number,HomeLedger.Shift(game.Pack.Store,null,delta));
+            spilled+=Overflow.kg;
+            game.Pack.Recount();
+            game.Build.Settle(action);
+            if(left!=HomeRefusal.None) game.Build.Heard(left);
+            if(spilled>0) game.CrewNotice($"No room for {spilled} bars. They are building stock now");
+            return true;
         }
 
         static byte[] Pack(Action<BinaryWriter> write)
@@ -242,7 +333,13 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             if(!publish) return;
-            if(!crew.IsHost) { Tell(); Repeat(); return; }
+            if(!crew.IsHost)
+            {
+                Tell();
+                Repeat();
+                if(Building!=0 && !crew.Returning && Time.unscaledTime>=retry) SendBuild();
+                return;
+            }
             foreach(var site in Ledger.Sites)
             {
                 bool known=told.TryGetValue(site.Id,out var last);
@@ -570,7 +667,7 @@ namespace Heliopause
         internal bool Swap(int from,int to)
         {
             var pack=game.Pack;
-            if(pack.LockerSite==null || Time.unscaledTime<waiting) return false;
+            if(pack.LockerSite==null || Busy) return false;
             bool put=from<Inventory.SlotCount;
             int own=put?from:to, slot=(put?to:from)-Inventory.SlotCount;
             var there=pack.Beside.Slots[slot];
@@ -637,7 +734,8 @@ namespace Heliopause
                     Settle(source,kits,kg);
                     return true;
                 }
-                if(kind!=Kind.Request || !Decode(r,out var edit)) return false;
+                if(kind==Kind.Build) return Build(source,r);
+                if(kind!=Kind.Request || !Decode(r,out var edit) || UsesBars(edit.Action)) return false;
                 edit.Peer=source;
                 double spent=0;
                 bool kit=edit.Action==HomeAction.Bundle && Holds(source,out spent);
@@ -650,6 +748,7 @@ namespace Heliopause
             if(source!=0) return false;
             switch(kind)
             {
+                case Kind.Receipt: return Receipt(r);
                 case Kind.Refused:
                     waiting=0;
                     game.Build.Heard((HomeRefusal)r.ReadByte());

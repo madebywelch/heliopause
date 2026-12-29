@@ -1,0 +1,29 @@
+import { expect, it } from "vitest";
+import { deeds, keyboard, limits, suits } from "./start";
+
+it("puts every key of the game on the keyboard", () => {
+  const shown = keyboard.flat().flatMap((k) => k.does);
+  expect(shown).toHaveLength(deeds.filter((d) => d.place !== "Trike").length);
+  expect(deeds.length).toBeGreaterThan(55);
+});
+it("draws rows of the same width", () => {
+  for (const row of keyboard) expect(row.reduce((s, k) => s + k.width, 0)).toBe(60);
+});
+it("keeps the keys that the first flight names", () => {
+  const at = (id: string) => deeds.find((d) => d.id === id)?.key;
+  expect(
+    [
+      "foot.use",
+      "ship.engine",
+      "ship.rise",
+      "ship.ahead",
+      "ship.brake",
+      "ship.sink",
+      "ship.stand",
+    ].map(at),
+  ).toEqual(["E", "I", "Space", "W", "X", "C", "F"]);
+});
+it("reads the limits of the pilot", () => {
+  expect(suits.map((s) => s.minutes)).toEqual([4, 10, 20]);
+  expect(limits).toMatchObject({ noAir: 12, refill: 60, openRefill: 5, legs: 90, touch: 3 });
+});

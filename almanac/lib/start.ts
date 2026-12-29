@@ -1,0 +1,128 @@
+import { find, number, text } from "./source";
+
+const one = (file: string, pattern: RegExp) => number(find(text(file), pattern)[0]);
+
+// Dressing.cs, OutsideAir.cs, Expedition.cs, HullDamage.cs and FlightHint in Instruments.cs.
+export const limits = {
+  noAir: one("Dressing", /Airless=(\d+)/),
+  refill: one("Expedition", /RefillTime=(\d+)/),
+  openRefill: one("Expedition", /OpenRefill=(\d+)/) / 60,
+  legs: one("Expedition", /GearStowSpeed=(\d+)/),
+  touch: one("HullDamage", /GearLimit=(\d+)/),
+};
+
+// Outfit.cs: seconds of air, and the range of warmth a suit copes with by itself.
+export const suits = [
+  ...text("Outfit").matchAll(/new\("(\w[\w ]* suit)",(\d+),(-?\d+),(\d+)/g),
+].map(([, name, tank, low, high]) => ({
+  name: name[0].toUpperCase() + name.slice(1),
+  minutes: number(tank) / 60,
+  low: number(low),
+  high: number(high),
+}));
+if (suits.length !== 3) throw Error("The number of suits has changed");
+
+// KeyMap.cs: everything a key does before the player moves it.
+export type Place = "Foot" | "Helm" | "Trike" | "Everywhere";
+export const deeds = [
+  ...text("KeyMap").matchAll(/new\(Place\.(\w+),"([\w.]+)","([^"]+)",Key\.(\w+)\)/g),
+].map(([, place, id, title, key]) => ({ place: place as Place, id, title, key }));
+
+// What fits on a key cap. A new action in the game stops the build until it has a word here.
+const short: Record<string, string> = {
+  "foot.ahead": "Walk",
+  "foot.back": "Back",
+  "foot.left": "Left",
+  "foot.right": "Right",
+  "foot.run": "Run",
+  "foot.crouch": "Crouch",
+  "foot.jump": "Jump, climb, swim up",
+  "foot.use": "Use",
+  "foot.mount": "Ride",
+  "foot.hose": "Refill",
+  "foot.pack": "Pack",
+  "foot.parts": "Parts",
+  "foot.next": "Next",
+  "foot.takeBack": "Undo",
+  "foot.undo": "Remove",
+  "foot.copy": "Copy",
+  "ship.ahead": "Go",
+  "ship.back": "Reverse",
+  "ship.left": "Left",
+  "ship.right": "Right",
+  "ship.rise": "Rise",
+  "ship.sink": "Sink",
+  "ship.boost": "Boost",
+  "ship.rollLeft": "Roll",
+  "ship.rollRight": "Roll",
+  "ship.brake": "Stop",
+  "ship.cruise": "Cruise",
+  "ship.engine": "Engines",
+  "ship.hover": "Hover",
+  "ship.gear": "Legs",
+  "ship.ramp": "Ramp",
+  "ship.level": "Level",
+  "ship.warp": "Warp",
+  "ship.time": "Time",
+  "ship.stand": "Stand",
+  "ship.pulse": "Scan",
+  "ship.scanMode": "Life, ore",
+  "ship.point": "Pointer",
+  "all.map": "Map",
+  "all.mark": "Mark",
+  "all.scan": "Damage",
+  "all.outside": "Outside",
+  "all.steps": "Steps",
+  "all.numbers": "Numbers",
+  "all.news": "News",
+  "all.shot": "Picture",
+  "all.crew": "Crew",
+  "all.weather": "Test",
+};
+const cap = (d: (typeof deeds)[number]) => {
+  if (d.place !== "Trike" && !short[d.id]) throw Error(`No short word for ${d.id}`);
+  return { place: d.place, word: short[d.id] };
+};
+const printed: Record<string, string> = {
+  LeftShift: "Shift",
+  LeftCtrl: "Ctrl",
+  LeftAlt: "Alt",
+};
+export const label = (key: string) => printed[key] ?? key;
+
+// A keyboard of 15 units, four columns to a unit. Keys that cannot be moved are named here.
+const fixed: Record<string, string> = {
+  Escape: "Menu",
+  Enter: "Chat",
+};
+const rows: (string | [string, number])[][] = [
+  [
+    ["Escape", 6],
+    ..."F1 F2 F3 F4 F5 F6 F7 F8 F9".split(" ").map((k) => [k, 6] as [string, number]),
+  ],
+  ["`", ..."1234567890-=", ["Back", 8]],
+  [["Tab", 6], ..."QWERTYUIOP[]", ["\\", 6]],
+  [["Caps", 7], ..."ASDFGHJKL;'", ["Enter", 9]],
+  [["LeftShift", 9], ..."ZXCVBNM,./", ["Shift ", 11]],
+  [
+    ["LeftCtrl", 7],
+    ["LeftAlt", 7],
+    ["Space", 32],
+    ["Alt ", 7],
+    ["Ctrl ", 7],
+  ],
+];
+export const keyboard = rows.map((row) =>
+  row.map((k) => {
+    const [key, width] = typeof k === "string" ? ([k, 4] as const) : k;
+    return {
+      key,
+      width,
+      name: key === "Escape" ? "Esc" : label(key).trim(),
+      does: deeds.filter((d) => d.key === key && d.place !== "Trike").map(cap),
+      fixed: /^\d$/.test(key) ? "Tool" : fixed[key],
+    };
+  }),
+);
+const drawn = new Set(keyboard.flat().map((k) => k.key));
+for (const d of deeds) if (!drawn.has(d.key)) throw Error(`${d.key} is not on the keyboard`);

@@ -465,7 +465,9 @@ namespace Heliopause
 
         // One byte per candidate in the same ring as the tree patches. Zero
         // requests the analytic fallback, one marks an empty or felled site,
-        // two to four identify standing trees. Upload only when the ring changes.
+        // two to four identify standing trees. Their size rides above that in
+        // twentieths, for the shade they paint on the ground beyond the shadow
+        // map. Upload only when the ring or a crown changes.
         void Record(Patch patch,bool loaded)
         {
             int n=layers[0].rows;
@@ -478,7 +480,7 @@ namespace Heliopause
                     ref var tree=ref patch.plants[i];
                     int col=tree.site%n,row=tree.site/n;
                     if(!fallen.ContainsKey((world,seed,x+col,z+row)))
-                        crowns[origin+col+row*span]=(byte)(2+lines[tree.line].Variant);
+                        crowns[origin+col+row*span]=(byte)(2+lines[tree.line].Variant+8*Mathf.Clamp(Mathf.RoundToInt(tree.scale*20),1,31));
                 }
             Sail(patch,loaded);
             changed=true;
@@ -764,6 +766,20 @@ namespace Heliopause
         readonly List<Lode> lodes=new();
         static float Hash01(uint state) => (state*2654435769u>>8)*(1f/16777216);
 
+        internal static bool ThawfoldBed(float moisture,float high,float low) =>
+            moisture>=.61f && high>0 && low<0;
+
+        // Water collects between opposing banks. Require a lower outlet along
+        // the trough so an isolated puddle cannot seed a run of fans.
+        internal static bool Channel(double x,double z,float y,out bool north)
+        {
+            north=false;
+            if(!TryGround(x-4,z,out float w) || !TryGround(x+4,z,out float e) ||
+               !TryGround(x,z-4,out float s) || !TryGround(x,z+4,out float n)) return false;
+            north=Mathf.Min(w,e)>y+.025f && Mathf.Min(s,n)<y;
+            return north || Mathf.Min(s,n)>y+.025f && Mathf.Min(w,e)<y;
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer)
         {
             bool lichen=world==2 && species==2;
@@ -848,6 +864,18 @@ namespace Heliopause
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));
                 float yaw=360*Draw(ref state);
                 int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
+                if(world==2 && species==3)
+                {
+                    // Reserve the second fen population for runner sites. Use
+                    // a fixed climate cycle even when streaming in at night.
+                    int fen=species*LinesPerSpecies+2*FloraLineage.Populations;
+                    if(line==fen+1) line=fen;
+                    if(habitat.Moisture>=.61f && Channel(e,b,y,out _))
+                    {
+                        var cycle=WorldClimate.DayAt(world,e/Radius,b/Radius,y,0);
+                        if(ThawfoldBed(habitat.Moisture,cycle.High,cycle.Low)) line=fen+1;
+                    }
+                }
                 approaching[line]=true;
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
@@ -1302,7 +1330,7 @@ namespace Heliopause
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
                     {
                         Nourish(patch,species);
-                        if(species==0) Sail(patch,true);
+                        if(species==0) Record(patch,true);
                         refreshes--;
                     }
                     continue;
@@ -1387,6 +1415,7 @@ namespace Heliopause
             var eye=game.Rotation*game.eyes.transform.position;
             Shader.SetGlobalVector("_CanopyEye",new Vector4(eye.x,height+eye.y,eye.z,VerticalTreeScale));
             Shader.SetGlobalFloat("_CanopySpan",loaded?span:0);
+            Shader.SetGlobalFloat("_TreeShade",tree.mid*Shape);
             if(!loaded) return;
             if(changed)
             {

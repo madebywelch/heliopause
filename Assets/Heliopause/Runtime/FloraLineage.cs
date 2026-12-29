@@ -11,7 +11,9 @@ namespace Heliopause
         public readonly uint ParentSeed, VarietySeed, Seed;
         public readonly float Length, Width, Spread, Stiffness, Curl, Hue;
 
-        public string SpeciesName => (World,Species) switch
+        public bool Thawfold => World==2 && Species==3 && Variant==2 && Population==1;
+
+        public string SpeciesName => Thawfold ? "Thawfold" : (World,Species) switch
         {
             (0,0)=>"Tidewillow", (0,1)=>"Rainfern", (0,2)=>"Lantern Mat", (0,3)=>"Ribbon Sedge",
             (1,0)=>"Crown Spire", (1,1)=>"Shield Coral", (1,2)=>"Amber Cushion", (1,3)=>"Spear Reed",
@@ -19,7 +21,7 @@ namespace Heliopause
             (3,0)=>"Cairn Pine", (3,1)=>"Rimebrush", (3,2)=>"Frost Rosette", _=>"Quill Moss"
         };
 
-        public string Habitat => World==2 && Species==1
+        public string Habitat => Thawfold ? "Meltwater channels" : World==2 && Species==1
             ? Variant switch { 1=>"Dry sheltered banks", 2=>"Moist moss hollows", _=>"Sheltered peat" }
             : World==2 && Species==2
             ? Variant switch { 1=>"Dry ledges", 2=>"Seeping rock", _=>"Rock joints" }
@@ -38,7 +40,7 @@ namespace Heliopause
         public string Traits => Description.traits;
 
         // The gallery and live field use the same identities as the mesh builder.
-        (string name,string traits) Description => (World,Species,Variant) switch
+        (string name,string traits) Description => Thawfold ? ("Thawfold","Fans fold silver over buried runners") : (World,Species,Variant) switch
         {
             (0,0,0)=>("Green Tidewillow","An open crown with paired fronds"),
             (0,0,1)=>("Flag Tidewillow","Short, narrow fronds on swept boughs"),

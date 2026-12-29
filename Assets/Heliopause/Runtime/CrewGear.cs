@@ -13,6 +13,7 @@ namespace Heliopause
         internal struct State
         {
             public ItemStack[] Pack;
+            internal int Building;
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
@@ -158,11 +159,17 @@ namespace Heliopause
         internal Outfit Worn(int peer) => active.TryGetValue(peer,out var gear)?gear.Outfit:Outfit.Field;
         internal State For(int peer) => active.TryGetValue(peer,out var gear)?gear:default;
 
-        static byte[] Encode(Kind kind,in State state)
+        static byte[] Encode(Kind kind,in State state,(int order,int kg) overflow=default)
         {
             using var data=new MemoryStream(48);
             using var writer=new BinaryWriter(data);
             writer.Write((byte)kind);
+            if(kind==Kind.Update)
+            {
+                writer.Write(state.Building);
+                writer.Write((ushort)overflow.kg);
+                if(overflow.kg>0) writer.Write(overflow.order);
+            }
             state.Write(writer);
             return data.ToArray();
         }
@@ -172,13 +179,15 @@ namespace Heliopause
             if(!ready || !publish) return;
             var state=game.Pack.CaptureGear(game);
             if(!state.Valid) return;
+            var homes=crew.Get<CrewHomes>();
+            state.Building=homes.Building;
             active[crew.LocalPeer]=state;
             double now=UnityEngine.Time.unscaledTimeAsDouble;
-            if(!state.News(told,now-toldAt)) return;
+            if(state.Building==told.Building && !state.News(told,now-toldAt)) return;
             state.Filling=state.Suit>told.Suit;
             told=state;
             toldAt=now;
-            Send(Encode(Kind.Update,state));
+            Send(Encode(Kind.Update,state,homes.Overflow));
         }
 
         internal override void Joined(int peer)
@@ -210,12 +219,19 @@ namespace Heliopause
                 ready=true;
                 return Verdict.Applied;
             }
-            if(kind!=Kind.Update || source==crew.LocalPeer || !State.Read(reader,out var state)) return Verdict.Malformed;
+            if(kind!=Kind.Update || source==crew.LocalPeer) return Verdict.Malformed;
+            int number=reader.ReadInt32(), kg=reader.ReadUInt16();
+            int order=kg>0?reader.ReadInt32():0;
+            if(!State.Read(reader,out var state)) return Verdict.Malformed;
+            // A reconnect can replay the pack from before the receipt reached its pilot.
+            if(crew.IsHost && number!=0 && crew.Get<CrewHomes>().Settled(source,number)) return Verdict.Ignored;
+            state.Building=number;
             var pilot=Pilot(source);
             if(pilot==null) return Verdict.Ignored;
             // Spare air refills with the suit, so only where the suit is not in use.
             if(crew.IsHost && active.TryGetValue(source,out var previous) && state.OnSuit && previous.OnSuit &&
                 state.Bottles<=previous.Bottles && state.Reserve>previous.Reserve) return Verdict.Ignored;
+            if(crew.IsHost && kg>0) crew.Get<CrewHomes>().Overflowed(source,order,kg);
             active[source]=state;
             return Verdict.Applied;
         }

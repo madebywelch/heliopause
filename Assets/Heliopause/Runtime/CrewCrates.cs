@@ -20,7 +20,7 @@ namespace Heliopause
 
         internal bool Order(byte site,int crates,int slot)
         {
-            if(order.open || crates==0) return false;
+            if(Building!=0 || order.open || crates==0) return false;
             // Out of the hand first, so they are never in two places.
             if(crates<0) crates=-game.Pack.Store.Draw(slot,-crates);
             if(crates==0) return false;

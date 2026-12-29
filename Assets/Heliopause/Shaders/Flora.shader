@@ -682,7 +682,8 @@ Shader "Heliopause/Flora"
                 v.color.rgb=lerp(v.color.rgb,half3(.68,.80,.82),frozen*(.19+.45*rim));
                 return half2(close*.5+age*.5,frozen);
             }
-            bool moss = _WorldVariant==2 && v.joint.w==3;
+            bool fan = _WorldVariant==2 && v.joint.w==3.25;
+            bool moss = fan || (_WorldVariant==2 && v.joint.w==3);
             // The frost pose shares the unused branch weights and blade sag.
             float3 fold = float3(v.joint.x,v.tissue.w,v.joint.y);
             if (moss) { v.joint.xy = 0; v.tissue.w = 0; }
@@ -715,9 +716,17 @@ Shader "Heliopause/Flora"
             v.pos.y -= rooted*clamp(sag,-.12,min(.18,max(0,v.pos.y)*.52));
             if (moss)
             {
-                v.pos.y = .032+(v.pos.y-.032)*(1-.32*ice);
-                v.pos += ice*v.blade.y*fold;
-                v.pos.xz -= v.tissue.xz*(.52*ice*rooted);
+                if (fan)
+                {
+                    v.pos += ice*fold;
+                    v.tissue.xz += ice*fold.xz;
+                }
+                else
+                {
+                    v.pos.y = .032+(v.pos.y-.032)*(1-.32*ice);
+                    v.pos += ice*v.blade.y*fold;
+                    v.pos.xz -= v.tissue.xz*(.52*ice*rooted);
+                }
                 v.blade.z *= 1-ice;
             }
             v.blade.z *= 1+.18*broad-.13*dwarf-.12*old-.20*grazed;
@@ -741,6 +750,7 @@ Shader "Heliopause/Flora"
             half fading = saturate(old*(.10+.49*t+.19*rim+.31*v.joint.z)+.23*dry+.34*grazed*t);
             pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
             pigment = lerp(pigment,half3(.55,.64,.68),ice*smoothstep(.55,.93,t));
+            if (fan) pigment = lerp(pigment,half3(.83,.91,.96)*(.84+.16*rim),ice*smoothstep(.05,.6,t));
             half3 wood = lerp(base,half3(.45,.42,.37),old*.52);
             [branch] if (harm.dead>0)
             {

@@ -868,6 +868,16 @@ namespace Heliopause
             Send("a pour above the one sent too soon",Mound(.2f,.16f),false);
             known=(byte)peers[1].GetType().GetField("refusals",Any).GetValue(peers[1]);
             Send("the same after he let go",Mound(.2f,.16f),true);
+            byte Refusals() => (byte)peers[1].GetType().GetField("refusals",Any).GetValue(peers[1]);
+            byte told=Refusals();
+            Send("a mound out of his reach",new GroundChange(GroundKind.Fill,GroundForm.Pad,
+                new double3(gx+30,Top(gx+30,gz),gz),default,.5f,.2f,0),false);
+            Require(Refusals()==told+1,"a pour that never reaches the ground is answered and counted");
+            var order=new List<int>();
+            GroundJudge.Ask(0,Dig(gx+2,At(gx+2)-.3f,gz-1,.5f),got=>{ if(!got.crumb) order.Add(1); });
+            GroundJudge.Reject(_=>order.Add(2));
+            while(!GroundJudge.Idle) GroundJudge.Tick();
+            Require(order.Count==2 && order[0]==1,"a refusal waits behind the stroke that was asked before it");
             guest.Frame.Feet=World(East+7,Surface(East+7,North),North);
             // One small heap under the hull hurts nobody. It must stop growing
             // before it lifts the ship.

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 328" fill="none" stroke="#89d7d7" stroke-width="2">
+ <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path fill="#89d7d7" stroke="none" d="M0 0L8 4 0 8Z"/></marker></defs>
+ <g stroke="#f1c77e">
+  <path d="M14 49L79 36 88 61 23 74Z M18 61L83 48 M35 45L44 70 M57 41L66 65 M51 69V86H32 M51 86H68"/>
+  <path d="M170 55L168 86H172Z M170 55L143 40 159 44Z M170 55L197 40 181 44Z M170 55L171 79 165 66Z"/>
+  <path d="M267 86V41H304V86Z M275 50H296V61H275Z M304 68Q331 90 321 48"/>
+ </g>
+ <path marker-end="url(#arrow)" d="M51 92V116H169V148"/>
+ <path d="M170 92V116H286V92"/>
+ <path stroke="#8195a3" d="M10 181V162L55 137H285L330 162V309H10V181 M10 162H330"/>
+ <g marker-end="url(#arrow)">
+  <path d="M170 149V190H68V222"/>
+  <path d="M170 190H267V222"/>
+  <path marker-start="url(#arrow)" d="M170 201V255"/>
+ </g>
+ <g fill="#f1f5f5" font-family="system-ui,sans-serif" font-size="18" text-anchor="middle" stroke="none">
+  <text x="51" y="23">Solar</text><text x="170" y="23">Wind</text><text x="286" y="23">Ship</text>
+  <text x="68" y="245">Air unit</text><text x="267" y="245">Lamp</text>
+  <text x="170" y="283" fill="#f1c77e">Battery</text>
+ </g>
+</svg>

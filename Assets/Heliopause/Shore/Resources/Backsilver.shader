@@ -20,7 +20,7 @@ Shader "Heliopause/Backsilver"
 
         static const float Gravity = 1.8; // of Vesper, as Orbit.GravityAt(0)
         static const float Lag = .45;     // seconds from the foot of a ribbon to its tip
-        static const float Drag = 6;      // stiffness against a metre per second
+        static const float Drag = 6;      // of a long ribbon, against a metre per second
 
         struct Ribbon
         {
@@ -60,10 +60,16 @@ Shader "Heliopause/Backsilver"
         {
             float s, c;
             sincos(v.habit.x+v.habit.y*a+.24*a*sin(6.283*v.habit.w+5.5*a),s,c);
+            // It winds from side to side even in still water.
+            float wind = .75*a*sin(6.283*v.habit.w+2+6.5*a);
+            radial = radial*cos(wind)+cross(up,radial)*sin(wind);
             float3 pull = _FloraEast.xyz*water.x+_FloraNorth.xyz*water.y;
+            // A short blade is the stiffer one and stands up where a long one streams.
+            float drag = Drag*saturate(1.6*v.leaf.z*v.leaf.z);
             // Drawn out, it still snakes: each bend sheds the water to one side.
-            float snake = sin(6.283*v.habit.w+7*a)*a*length(water)*Drag;
-            return SafeNormalize(up*(c+.42*snake)+radial*s+pull*(Drag*a*(2-a)));
+            float turn = 6.283*v.habit.w+7.5*a, sway = drag*a;
+            float3 bends = up*(.65*length(water)*sin(turn))+cross(up,pull)*(.75*sin(turn+1.9));
+            return SafeNormalize(up*c+radial*s+pull*(drag*a*(2-a))+bends*sway);
         }
 
         // The ribbon from its foot to this vertex. Its frame is carried along
@@ -181,8 +187,9 @@ Shader "Heliopause/Backsilver"
                 float ribs = lerp(.5,smoothstep(.15,.85,vein),fine);
                 float rib = (1-smoothstep(.03,.10+wide,u))*fine;
                 float3 albedo = top ? float3(.020,.062,.026)*(.78+.44*ribs)+float3(.03,.05,.015)*rib
-                                    : float3(.40,.45,.42)*(.90+.20*ribs)*(1-.25*rib);
-                albedo *= i.tint;
+                                    : float3(.26,.35,.395)*(.90+.20*ribs)*(1-.25*rib);
+                // Pigment varies from leaf to leaf, the felt of air has none.
+                albedo *= top ? i.tint : i.tint.ggg;
                 float rim = smoothstep(.80-wide,.90,u)*(1-saturate(wide*1.6-.4));
                 albedo = lerp(albedo,float3(.36,.23,.045),.85*rim);
                 albedo = lerp(float3(.30,.27,.15),albedo,smoothstep(.02,.24,i.uv.y));
@@ -193,7 +200,7 @@ Shader "Heliopause/Backsilver"
                 // the bright water above wherever it is turned up.
                 DielectricSurface surface = Dielectric(n,v,top ? .52 : .66,top ? .03 : .16);
                 float sky = saturate(dot(reflect(-v,n),up));
-                color += GroundLight()*float3(.80,.95,1)*(surface.f0*.6*sky*sky);
+                color += GroundLight()*float3(.80,.95,1)*(surface.f0*(top ? .6 : 1.3)*sky*sky);
                 float2 screen = GetNormalizedScreenSpaceUV(i.positionCS);
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screen,false);
                 color *= ao.indirectAmbientOcclusion;

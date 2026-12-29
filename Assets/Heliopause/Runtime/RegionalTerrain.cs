@@ -14,7 +14,7 @@ namespace Heliopause
         static readonly int Focus = Shader.PropertyToID("_TerrainFocus"), Bands = Shader.PropertyToID("_RegionalBands");
         // Steps in each band before the spacing doubles, and those in the last.
         // A dune is a tenth the width of a headland, so sand needs twice the grid.
-        static readonly int[] Coarse = { 24, 20, 24, 24, 24, 27 }, Fine = { 24, 64, 48, 48, 48, 4 };
+        static readonly int[] Coarse = { 24, 20, 24, 24, 24, 64 }, Fine = { 24, 64, 48, 48, 48, 40 };
         readonly Mesh grid, sand;
         readonly MeshFilter shown;
         readonly GroundRelief relief = new();
@@ -25,7 +25,8 @@ namespace Heliopause
         {
             // A 4 m core matches the contact lattice. The coarse bands end at
             // 96, 256, 640, 1408 and 2944 m, the fine ones at 96, 608, 1376, 2912
-            // and 5984 m.
+            // and 5984 m. The last band then runs to 11 km, as far as the maps
+            // of GroundRelief hold the ground in full.
             int distance = 0, steps = Math.Abs(i), spacing = OceanWorld.Spacing;
             for (int band = 0; band < 5; band++)
             {
@@ -83,7 +84,7 @@ namespace Heliopause
             {
                 name = "Planet approach grid", indexFormat = IndexFormat.UInt32,
                 vertices = vertices, uv = steps, triangles = indices,
-                bounds = new Bounds(Vector3.zero, new Vector3(13600, 1800, 13600))
+                bounds = new Bounds(Vector3.zero, new Vector3(22800, 1800, 22800))
             };
             mesh.UploadMeshData(true);
             return mesh;

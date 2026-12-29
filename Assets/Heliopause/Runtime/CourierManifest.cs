@@ -10,7 +10,7 @@ namespace Heliopause
     // Slung hangs below a ship that has slings, or is on its way there or back.
     public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground, Deck, Hoisted, Slung, Filling, Draining }
     // Secure and Unhook bring a place with them, Hook the place it hangs at.
-    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift, Hook, Unhook, Sling, Unsling, SlingAll, UnslingAll }
+    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift, Hook, Unhook, Sling, Unsling, SlingAll, UnslingAll, Lash, Unlash }
 
     [Serializable]
     public sealed partial class Shipment
@@ -35,6 +35,8 @@ namespace Heliopause
         public bool Afield;
         // Where it stands while it is on the ground or with such a vehicle.
         [SerializeField] internal Perch Spot;
+        // While secured: a strap holds it to the rails in the floor. See CaseLash.
+        public bool Lashed;
         // Where its middle stands in the ship, in ship axes, and how it is turned.
         [SerializeField] internal Vector3 Rest;
         [SerializeField] internal Quaternion Turn=Quaternion.identity;
@@ -401,7 +403,7 @@ namespace Heliopause
                 pickup?job.PickupNorth:job.DropNorth).sqrMagnitude<=Reach*Reach;
 
         // At sea too: what stands aboard can be moved about at any time.
-        internal static bool Within(FreightAction action) => action is FreightAction.Secure or FreightAction.Release or FreightAction.Hook or FreightAction.Unhook;
+        internal static bool Within(FreightAction action) => action is FreightAction.Secure or FreightAction.Release or FreightAction.Hook or FreightAction.Unhook or FreightAction.Lash or FreightAction.Unlash;
 
         public bool Act(Expedition game,int slot,FreightAction action,int peer,int bed=-1) => Act(game,slot,action,peer,bed,default,default);
         // ShipCargo looks at the place first. This only keeps the books.
@@ -469,6 +471,10 @@ namespace Heliopause
                     job.Stage=FreightStage.Carried;
                     job.Carrier=peer;
                     break;
+                case FreightAction.Lash:
+                case FreightAction.Unlash:
+                    if(job.Stage!=FreightStage.Secured || job.Lashed==(action==FreightAction.Lash)) return false;
+                    break;
                 case FreightAction.Strap:
                     // Out of a hand, or off the hook of the crane.
                     if(!carrying && job.Stage!=FreightStage.Hoisted || !game.Receives(bed) || StrappedTo(bed)!=null) return false;
@@ -510,7 +516,9 @@ namespace Heliopause
                 default: return false;
             }
             message=null;
-            if(job.Own) { }
+            // Whatever else is done with a case, the strap comes off first.
+            job.Lashed=action==FreightAction.Lash;
+            if(job.Own || action is FreightAction.Lash or FreightAction.Unlash) { }
             else if(firstLoad && this==game.Manifest) Aboard(game,job);
             // The next case waits at the same depot while the bed has room.
             else if(action==FreightAction.Strap && !job.LoadedOnce) ActiveSlot=Pending()?.Slot??slot;
@@ -579,6 +587,7 @@ namespace Heliopause
         internal static void Shifted(Shipment job,in Pose at)
         {
             (job.Rest,job.Turn)=(at.position,at.rotation.normalized);
+            job.Lashed=false;
             job.Revision++;
         }
 

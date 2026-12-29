@@ -594,7 +594,7 @@ namespace Heliopause
             else if(build.DrawingSurvey) p.Text(-47,-1,$"{build.SurveyKg:N0} kg",9,tint);
             else
             {
-                p.Text(-47,-1,sized?build.Whole.Brief:room?"":build.Kind==HomeKind.Pad?$"{PadWork.Plates} crates{build.Minutes}":HomeShape.Fitted(build.Kind)?$"{HomeShape.Kg(build.Kind)} kg":(build.Aimed?build.Price:game.Home.Price(HomeCost.Of(build.Kind))).Brief,9,sized && build.Scarce?Amber:tint);
+                p.Text(-47,-1,sized?build.Whole.Brief:room?"":build.Kind==HomeKind.Pad?$"{PadWork.Plates} crates{build.Minutes}":HomeShape.Fitted(build.Kind)?$"{HomeShape.Kg(build.Kind)} kg":(build.Aimed?build.Price:HomeCost.Of(build.Kind)).Brief,9,sized && build.Scarce?Amber:tint);
                 p.Text(33,-1,build.Kind==HomeKind.Pad?no?"NO":"":build.Aimed?no?"NO":"FITS":"AIM",9,tint,true,28);
             }
             p.Text(-47,-17,"STOCK",6.4f,Cyan);

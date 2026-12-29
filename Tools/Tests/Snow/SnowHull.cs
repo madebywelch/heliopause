@@ -336,9 +336,15 @@ namespace Heliopause
             var load=(SnowLoad)typeof(SnowCoat).GetField("load",Hidden).GetValue(rover.Coat);
             var drift=(DriftLoad)typeof(SnowCoat).GetField("drift",Hidden).GetValue(rover.Coat);
             Log($"shelter drover at {root.position:F1}, wind past her {past:F2} at {wind.magnitude:F1} m/s, fall {Snow.Air.Fall:F2}, {Snow.Air.Celsius:F0} C, ground {Snow.Lying:F2}, lying {load.Depth:F2}, sides {drift.Sides:F2}, inside {rover.Inside}");
-            var faces=(List<MeshRenderer>)typeof(SnowCoat).GetField("faces",Hidden).GetValue(rover.Coat);
+            var block=new MaterialPropertyBlock();
+            uint Tag(Renderer face)
+            {
+                if(face is MeshRenderer mesh) return mesh.GetShaderUserValue();
+                face.GetPropertyBlock(block);
+                return (uint)block.GetInteger("_SkinSnow");
+            }
             foreach(var face in root.GetComponentsInChildren<Renderer>())
-                if(face.enabled) Log($"shelter drover part {face.name} {face.GetType().Name} coated {face is MeshRenderer mesh && faces.Contains(mesh)}");
+                if(face.enabled) Log($"shelter drover part {face.name} {face.GetType().Name} coated {(Tag(face)&0xfffffff)!=0}");
             foreach(var (name,eye,at,fov) in new[]{
                 ("wind",new Vector3(side*3.4f,1.7f,2.2f),new Vector3(0,.6f,0),52f),
                 ("lee",new Vector3(-side*3.4f,1.7f,-2.2f),new Vector3(0,.6f,0),52),
@@ -357,6 +363,17 @@ namespace Heliopause
                 yield return Run(6);
                 save("sides-drover-"+name);
             }
+            rover.Frame.Drive(0,2,2);
+            rover.Coat.Tick(game,false,0,1f/60);
+            int clean=0;
+            foreach(var face in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if(!rover.Coat.Wheels.Contains(face.rootBone)) continue;
+                if(Tag(face)!=SnowCoat.Loose(0)) throw new InvalidOperationException("Snow stayed on "+face.name+" after rolling");
+                clean++;
+            }
+            if(clean<4) throw new InvalidOperationException("Missing Drover wheels");
+            Log($"shelter drover wheels clean after rolling across {clean} renderers");
         }
 
         // Frame by frame by turns, so that others on the machine disturb both alike.

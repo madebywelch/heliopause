@@ -1,0 +1,30 @@
+// Runtime/HomeLedger.cs (Kit), HomeBuild.cs, HomePower.cs, Items.cs.
+import { flow, photos } from "../../lib/home";
+export default {
+  name: "Folding shelter",
+  since: "0047",
+  changed: "0093",
+  hero: photos.shelter,
+  summary: "A folding shelter is a portable room with a lamp and an air supply in its door.",
+  action:
+    "In Free flight, press 5 outside with a building crate in your pack and click open ground.",
+  facts: [
+    ["Building crate", "30", "kg"],
+    ["Door reserve", "1.2", "kWh"],
+    ["Door socket", "1", "fuel cell"],
+  ],
+  sections: [
+    {
+      heading: "Face the entrance",
+      body: "Stand on the side where you want the door. Wait for the panels to unfold, step inside and let the door shut. The closed shell keeps out rain and snow.",
+      picture: photos.yard,
+    },
+    {
+      heading: "Save the charge",
+      body: "Fit a charged fuel cell at the door for a longer stay. Remove it with E before folding the shelter with X held down. Unfolding it again gives you only the charge you packed away.",
+      picture: photos.dock,
+    },
+  ],
+  drawing: flow,
+  related: ["home", "room", "air-unit", "cell-dock"],
+};

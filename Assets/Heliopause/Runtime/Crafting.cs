@@ -175,6 +175,7 @@ namespace Heliopause
         {
             ref readonly var row=ref Print.Table[index];
             if(Guest && row.Makes==Tool.Box) { game.CrewNotice("Only the captain can print a box"); return false; }
+            if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
             foreach(var (what,count) in row.Cost)
                 for(int i=0;i<count;i++) if(!game.Pack.Store.Take(Stuff.Item(what)) && !Guest) game.Stores.Take(Stuff.Item(what));

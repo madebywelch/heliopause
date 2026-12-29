@@ -137,7 +137,19 @@ def yokes(res, plan):
 
 def legs(D):
     """How high she has to be before a leg may swing, and whether the feet pass the steps and the engines."""
+    # The castings are files of the belly, where a leg may hang. So ask the drawing itself whether its way through them is clear
+    dg = W.bpy.context.evaluated_depsgraph_get(); nodes = [BVHTree.FromObject(o, dg) for o in W.bpy.data.objects if o.type == "MESH" and o.name.startswith("Leg nodes")]
+    say(len(nodes) > 0, "leg nodes are drawn")
     for n in M.ENGINES:
+        hit = {}
+        for v in np.linspace(M.CHANNELS["leg " + n]["min"], M.CHANNELS["leg " + n]["max"], 41):
+            m = M.solve(dict(M.STATES["drawn"], **{"leg " + n: v}))
+            for w in ("Leg", "Foot", "Strut", "Rod"):
+                for what, P, T in D.get(f"{w} {n}", []):
+                    for node in nodes:
+                        q = T4(m[f"{w} {n}"], P); o = BVHTree.FromPolygons(q.tolist(), T.tolist()).overlap(node)
+                        if o: hit.setdefault(f"{w} ({what})", []).append((round(float(v)), tuple(q[T[o[0][0]]].mean(0).round(2).tolist())))
+        say(not hit, f"leg {n} swings clear of its node", str({k: (len(v), v[0], v[-1]) for k, v in hit.items()} or ""))
         ch = M.CHANNELS["leg " + n]; low = 9; flat = 0
         for v in np.linspace(0, ch["max"], 61):
             st = dict(M.STATES["drawn"]); st["leg " + n] = v; m = M.solve(st); z = min(T4(m[f"{w} {n}"], P)[:, 2].min() for w in ("Leg", "Foot") for _, P, _ in D[f"{w} {n}"]); low = min(low, z); foot = m["Foot " + n]; flat = max(flat, abs(foot[0][2]), abs(foot[1][2]))

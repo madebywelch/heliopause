@@ -123,6 +123,7 @@ namespace Heliopause
             Stacks(eye,draw);
             if(!draw) return;
             LifeLake.Around(x,z,Seen+500,lakes);
+            NightFog();
             Trace(eye);
             Bloom(eye);
         }
@@ -310,6 +311,7 @@ namespace Heliopause
                         else if(c==null) continue;
                     }
                     Draw(c,root,distance);
+                    if(!m.Tower && c.count>0) MouthFog(lake,m,root,distance);
                 }
         }
 
@@ -461,6 +463,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            fog.Dispose();
             DisposeStacks();
             foreach(var c in cracks) if(c.mesh) Object.Destroy(c.mesh);
             foreach(var mesh in forms) Object.Destroy(mesh);

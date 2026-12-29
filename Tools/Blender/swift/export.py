@@ -100,7 +100,7 @@ def gather(level):
                     r = room(md)
                     if n not in ("Lining", "Window frame", "Floor", "Fold", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge"): k_ = slim.islands(p); r = np.array([str(room(md[k_ == i].mean(0)[None])[0]) for i in range(k_.max() + 1)], object)[k_]         # one thing stands in one room
                     paths = np.array([f"Swift/{q_} inside" for q_ in r], object)
-                elif n in ("Well", "Well roof", "Belly eyes", "Lamps", "Machines", "Yoke", "Legs", "Steps"): paths = np.full(len(p), "Swift/Belly", object)
+                elif n in ("Well", "Well roof", "Belly eyes", "Lamps", "Machines", "Yoke", "Legs", "Leg nodes", "Steps"): paths = np.full(len(p), "Swift/Belly", object)
                 else: paths = np.full(len(p), "Swift/Trim", object)
                 fine = np.zeros(len(p), bool)
                 if level < 2 and not skin and not inner: k_ = slim.islands(p); big = np.array([np.ptp(p[k_ == i].reshape(-1, 3), 0).max() for i in range(k_.max() + 1)]); fine = big[k_] < .12              # too small to throw a shadow anybody sees

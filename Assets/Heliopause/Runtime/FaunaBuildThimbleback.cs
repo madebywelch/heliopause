@@ -55,8 +55,9 @@ namespace Heliopause
             if(animal.BladeAhead>0 || animal.Act==FaunaAct.Carry && animal.Graze>0)
             {
                 var lifted=head.MultiplyPoint3x4(mouth);
-                var fallen=new Vector3(0,.025f,.44f+animal.BladeAhead/animal.Scale);
-                var blade=Quaternion.Euler(Lerp(-23,-7,grip),0,0);
+                var course=Quaternion.Euler(0,animal.BladeTurn*Rad2Deg,0);
+                var fallen=course*new Vector3(0,.025f,.44f+animal.BladeAhead/animal.Scale);
+                var blade=course*Quaternion.Euler(Lerp(-23,-7,grip),0,0);
                 Put(rows,3,Matrix4x4.TRS(Vector3.Lerp(fallen,lifted,grip)-blade*mouth,blade,Vector3.one));
             }
             else Put(rows,3,head*Matrix4x4.TRS(mouth*(1-grip),Quaternion.identity,Vector3.one*grip));

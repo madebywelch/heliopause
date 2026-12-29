@@ -36,6 +36,7 @@ namespace Heliopause
         ParticleSystem haze, sparks;
         Light glow;
         AudioSource hum, rush;
+        GroundHiss hiss;
         readonly AudioSource[] stones=new AudioSource[3];
         AudioClip[] knocks;
         int stone;
@@ -107,6 +108,7 @@ namespace Heliopause
             glow.color=new Color(1,.52f,.2f);
             glow.enabled=false;
             Voices();
+            hiss=new GroundHiss(game);
         }
 
         void Voices()
@@ -187,6 +189,8 @@ namespace Heliopause
             Sound(tool,doing,dt);
             Draw();
         }
+
+        internal void Listen(GroundTool tool,float dt) => hiss?.Tick(tool,dt);
 
         void Still()
         {
@@ -450,6 +454,7 @@ namespace Heliopause
             if(haze) Object.Destroy(haze.gameObject);
             if(sparks) Object.Destroy(sparks.gameObject);
             if(glow) Object.Destroy(glow.gameObject);
+            hiss?.Dispose();
             if(hum)
             {
                 Object.Destroy(hum.clip);

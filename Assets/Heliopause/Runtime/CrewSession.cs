@@ -22,7 +22,7 @@ namespace Heliopause
         // anything that depends on them. Nothing may withhold them.
         // Bump when a Shipment gains a field or a stage, or a share is confirmed
         // differently. Only the greeting compares it, no save holds it.
-        const int CargoLayout=10;
+        const int CargoLayout=11;
         [Serializable]
         sealed class CargoFacts
         {

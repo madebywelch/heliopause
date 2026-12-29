@@ -162,18 +162,22 @@ namespace Heliopause
 
         // The order record requires the entire yard. A missing progress
         // record would make Yardwork rebuild a paid pad as an empty outline.
-        static bool Layout(HomeSite site,ushort charger,ushort id,PadWork pad)
+        static bool Layout(HomeSite site,Dictionary<ushort,RobotCrew> crews,ushort id,PadWork pad)
         {
             int chargers=0, pads=0;
-            foreach(var f in site.Fittings.Values)
+            foreach(var (key,f) in site.Fittings)
             {
-                if(f.Kind==HomeKind.Charger) chargers++;
+                if(f.Kind==HomeKind.Charger)
+                {
+                    if(key!=f.Id || pad!=null && key is 0 or >HomeShape.Fittings ||
+                        !crews.TryGetValue(key,out var crew) || crew.Id!=key || crew.Solo!=f.Solo || crew.Pad!=0) return false;
+                    chargers++;
+                }
                 if(f.Kind==HomeKind.Pad) pads++;
             }
-            if(chargers!=1 || pads!=(pad==null?0:1) ||
-                !site.Fittings.TryGetValue(charger,out var bay) || bay.Kind!=HomeKind.Charger || bay.Id!=charger) return false;
+            if(chargers==0 || chargers!=crews.Count || pads!=(pad==null?0:1)) return false;
             if(pad==null) return true;
-            return site.Id!=0 && charger is >0 and <=HomeShape.Fittings && id is >0 and <=HomeShape.Fittings &&
+            return site.Id!=0 && id is >0 and <=HomeShape.Fittings &&
                 site.Fittings.TryGetValue(id,out var spot) && spot.Kind==HomeKind.Pad && spot.Id==id &&
                 spot.State==pad.Shape && PadWork.Fits(pad.Shape,false,false) && pad.Full && pad.Sided &&
                 pad.Side<4 && (pad.Shape!=PadWork.Edge || pad.Side%2==0) && pad.Seams<1u<<20 &&
@@ -205,15 +209,15 @@ namespace Heliopause
         {
             id=0;
             pad=null;
-            if(site.Crews.Count!=1 || site.Pads.Count>1) return false;
+            if(site.Pads.Count>1) return false;
             foreach(var entry in site.Pads)
             {
                 (id,pad)=(entry.Key,entry.Value);
                 if(pad==null) return false;
             }
-            foreach(var (key,crew) in site.Crews)
-                if(key!=crew.Id || crew.Pad!=0 || !Layout(site,key,id,pad) || pad!=null && !Paid(site,crew)) return false;
-            return true;
+            if(pad!=null)
+                foreach(var crew in site.Crews.Values) if(!Paid(site,crew)) return false;
+            return Layout(site,site.Crews,id,pad);
         }
 
         internal static byte[] Write(HomeSite site,Dictionary<ushort,int> seen=null)
@@ -272,15 +276,32 @@ namespace Heliopause
                     HomeShape.Due(part)!=r.ReadUInt16()) return false;
                 queued.Add(part);
             }
-            if(!RobotCrew.Read(r,out var c,combined) || c.Pad!=0 || r.BaseStream.Position!=r.BaseStream.Length ||
-                !Layout(site,c.Id,id,pad) || !site.Fittings.TryGetValue(c.Id,out var charger) || charger.Solo!=c.Solo ||
-                !c.MatchesFrames(site) || count==0 && !Pair(c)) return false;
+            // Crews fill the rest of the record, one per charger even in old single-crew yards.
+            var crews=new Dictionary<ushort,RobotCrew>();
+            bool extended=count>0;
+            while(r.BaseStream.Position<r.BaseStream.Length)
+            {
+                if(!RobotCrew.Read(r,out var c,combined) || !crews.TryAdd(c.Id,c) ||
+                    !site.Fittings.TryGetValue(c.Id,out var charger) || charger.Kind!=HomeKind.Charger ||
+                    !c.MatchesFrames(site) || !ValidTrips(c,charger,keys,combined)) return false;
+                extended|=Pair(c);
+            }
+            if(!extended || !Layout(site,crews,id,pad)) return false;
+            if(combined) site.Pads.Add(id,pad);
+            foreach(var entry in crews) site.Crews.Add(entry.Key,entry.Value);
+            site.Orders.AddRange(queued);
+            site.Delay=HomeRefusal.Busy;
+            return true;
+        }
+
+        static bool ValidTrips(RobotCrew c,HomeFitting charger,HashSet<ushort> keys,bool combined)
+        {
             for(int i=0;i<c.Units.Length;i++)
             {
                 var u=c.Units[i];
                 if(u.Task==RobotTask.Parked) { if(u.Laden) return false; continue; }
                 if(u.Task==RobotTask.Home) { if(u.Laden || u.Charging || u.Way.Length==0) return false; }
-                else if(u.Task!=RobotTask.Frame || keys.Contains(u.Frame.Key)) return false;
+                else if(u.Task!=RobotTask.Frame || !keys.Add(u.Frame.Key)) return false;
                 RobotPlan.Compile(u,i,charger,default,null);
                 // Validate with the original decoded time at the edge of a leg.
                 float time=combined?u.Time:(int)(u.Time*100)*.01f;
@@ -301,10 +322,6 @@ namespace Heliopause
                 }
                 else if(u.Laden!=laden) return false;
             }
-            if(combined) site.Pads.Add(id,pad);
-            site.Crews.Add(c.Id,c);
-            site.Orders.AddRange(queued);
-            site.Delay=HomeRefusal.Busy;
             return true;
         }
 
@@ -889,7 +906,8 @@ namespace Heliopause
                     // A legal strip can rise more than .30 m above the approach.
                     // Its own laid plates support the tracks through the work lane.
                     ushort floor=u.Task==RobotTask.Plate?crew.Pad:(ushort)0;
-                    thing=Solidly(v,new Vector3(probe.x,ground,probe.y),RobotPlan.Bearing(way),new Vector3(.5f,.22f,.5f*Min(.7f,left)),true,out _,floor);
+                    var halfSize=new Vector3(RobotModel.Size.x*.5f,.31f,.5f*Min(.7f,left));
+                    thing=Solidly(v,new Vector3(probe.x,ground,probe.y),RobotPlan.Bearing(way),halfSize,true,out _,floor,(crew.Id,i));
                 }
                 foreach(var (wheel,yaw,half,_) in wheels)
                     for(float d=.6f;d<Min(2.6f,left+1.3f) && wheel.y-ground is >-1.5f and <2;d+=.5f)
@@ -1104,6 +1122,7 @@ namespace Heliopause
         float Clearance(View v,RobotCrew crew,int i,float ground,Vector2 push,float far)
         {
             if(v.Yard==null || !v.Yard.Solid.TryGetValue(crew.Id,out var pair) || pair[i] is not BoxCollider body) return 0;
+            v.Yard.Models.TryGetValue(crew.Id,out var robots);
             var pose=body.transform.rotation;
             var from=body.transform.position;
             var slip=crew.Units[i].Slip;
@@ -1121,7 +1140,7 @@ namespace Heliopause
                 for(int k=0;k<count;k++)
                 {
                     var other=around[k];
-                    if(other==body || other is MeshCollider && other.name=="Ocean island" || RobotYard.Floors.Contains(other)) continue;
+                    if(other==body || robots?[i].Arm(other)==true || other is MeshCollider && other.name=="Ocean island" || RobotYard.Floors.Contains(other)) continue;
                     if(HullSweep.Inside(body,from+move,pose,other,out _,out float after) &&
                         (!HullSweep.Inside(body,from,pose,other,out _,out float before) || after>=before)) return free;
                 }
@@ -1313,7 +1332,11 @@ namespace Heliopause
             foreach(var v in order)
                 if(v.Yard!=null) foreach(var pair in v.Yard.Solid)
                     for(int i=0;i<pair.Value.Length;i++)
-                        if(pair.Value[i]==other) { (view,which)=(v,(pair.Key,i)); return true; }
+                        if(pair.Value[i]==other || v.Yard.Models.TryGetValue(pair.Key,out var models) && models[i].Arm(other))
+                        {
+                            (view,which)=(v,(pair.Key,i));
+                            return true;
+                        }
             (view,which)=(null,default);
             foreach(var v in order) if(v.Yard!=null && v.Yard.Piles.Contains(other)) return true;
             return false;

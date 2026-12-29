@@ -8,7 +8,8 @@ namespace Heliopause
     internal enum HomeRefusal : byte
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
-        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells
+        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
+        BayUneven, BayWater, BayBlocked, BayUnsupported
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -90,7 +91,7 @@ namespace Heliopause
         bool Present(int peer,HomeSite site);
         // An order must fit a complete home snapshot and checkpoint before payment.
         bool CanReserve(HomeSite site) => false;
-        bool BayClear(HomeSite site,in HomeFitting charger) => false;
+        HomeRefusal CheckBay(HomeSite site,in HomeFitting charger) => HomeRefusal.BayBlocked;
         // A track to this frame, chosen by the host and never by the caller.
         HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
         {
@@ -549,8 +550,13 @@ namespace Heliopause
         // Bars of the last edit that found no room and lie in the building stock now, by their weight.
         internal int Spilled { get; private set; }
 
-        // Whoever comes without a pack is a guest, and pays the whole weight in blocks.
-        internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site,ItemStore pack,ItemStore ship=null)
+        internal static int Shift(ItemStore pack,ItemStore ship,in HomeCost delta) =>
+            Shift(pack,ship,Substance.Steel,delta.Steel)+Shift(pack,ship,Substance.Glass,delta.Glass)+
+            Shift(pack,ship,Substance.Aluminium,delta.Aluminium)+Shift(pack,ship,Substance.Wire,delta.Wire)+
+            Shift(pack,ship,Substance.Cells,delta.Cells);
+
+        // Guests transfer crates separately. Their pack here is for bars only.
+        internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site,ItemStore pack,ItemStore ship=null,bool carry=true)
         {
             Spilled=0;
             site=Find(edit.Site);
@@ -565,7 +571,7 @@ namespace Heliopause
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
             // A run can roll back if the last affordable face leaves a roof unsupported.
             // Reserve whole crates here and open them only once the work stands.
-            int carried=edit.Action is HomeAction.Place or HomeAction.Set or HomeAction.Frame or HomeAction.Expand?Carried(pack):0, left=carried;
+            int carried=carry && edit.Action is HomeAction.Place or HomeAction.Set or HomeAction.Frame or HomeAction.Expand?Carried(pack):0, left=carried;
             // Bars are only counted until then as well, so a run that rolls back has moved none.
             if(ship!=null)
             {
@@ -597,9 +603,7 @@ namespace Heliopause
             for(int kg=left;kg<carried;kg+=Items.KitKg) pack.Take(Inventory.Tool.Kit);
             if(bars is HomeCost now)
             {
-                Spilled=Shift(pack,ship,Substance.Steel,now.Steel-had.Steel)+Shift(pack,ship,Substance.Glass,now.Glass-had.Glass)+
-                    Shift(pack,ship,Substance.Aluminium,now.Aluminium-had.Aluminium)+Shift(pack,ship,Substance.Wire,now.Wire-had.Wire)+
-                    Shift(pack,ship,Substance.Cells,now.Cells-had.Cells);
+                Spilled=Shift(pack,ship,now-had);
                 if(Spilled>0) Pay(site,edit.Peer,-Spilled,world,!site.Standing && site.Fittings.Count==0);
             }
             site.Revision++;
@@ -1219,7 +1223,8 @@ namespace Heliopause
                 !site.Crews.TryGetValue(bay.Id,out var crew) || !crew.Solo) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,bay.Position)) return HomeRefusal.Reach;
             if(crew.Pad!=0 || site.Queued.HasValue && !RobotCode.CanPair(site,out _,out _)) return HomeRefusal.Busy;
-            if(!world.BayClear(site,bay)) return HomeRefusal.Occupied;
+            var blocked=world.CheckBay(site,bay);
+            if(blocked!=HomeRefusal.None) return blocked;
             if(!world.CanReserve(site)) return HomeRefusal.Busy;
             var no=Pay(site,edit.Peer,HomeShape.Kg(bay),world,ref carried);
             if(no!=HomeRefusal.None) return no;
@@ -1447,6 +1452,10 @@ namespace Heliopause
             HomeRefusal.Lane=>"Leave a clear track from the charger to the outside of this frame",
             HomeRefusal.Power=>"No robot has enough charge",
             HomeRefusal.Unsettled=>"Wait for the ship to settle", HomeRefusal.ShortCable=>"The cable is too short",
+            HomeRefusal.BayUnsupported=>"No ground for the right dock. Set the charger on dry land",
+            HomeRefusal.BayUneven=>"Uneven ground on the right. Set the charger on level ground",
+            HomeRefusal.BayWater=>"Water too close on the right. Set the charger on higher ground",
+            HomeRefusal.BayBlocked=>"Second dock blocked. Clear the right side of the charger",
             HomeRefusal.Busy=>"Wait until every robot is back", _=>""
         };
     }

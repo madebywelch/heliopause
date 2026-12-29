@@ -9,6 +9,7 @@
   input, button { box-sizing: border-box; font: inherit; width: 100%; padding: .65rem; margin: .4rem 0; border-radius: .4rem; border: 1px solid #65949d }
   input { background: #112431; color: inherit }
   button { background: #91ded9; color: #091520; cursor: pointer }
+  a { color: #91ded9 }
   button:disabled { opacity: .6 }
   p { overflow-wrap: anywhere }
 </style>
@@ -40,12 +41,20 @@
   </form>
   <p>Account ID <code></code></p>
   <button id="leave">Sign out</button>
+  <button id="remove">Delete account</button>
+</section>
+<section hidden>
+  <h2>Delete this account?</h2>
+  <p>Your pilot name, email address, Discord connection and every sign-in are deleted. This cannot be undone. Signing in again starts a new, empty account.</p>
+  <button id="keep">Keep account</button>
+  <button id="erase">Delete permanently</button>
 </section>
 <p role="status">Checking account...</p>
+<p><a href="/privacy">Privacy: what we store and how to delete it</a></p>
 <script type="module">
   const [send, verify, naming] = document.forms
   const [email, otp, pilot] = document.querySelectorAll("input")
-  const account = document.querySelector("section")
+  const [account, removal] = document.querySelectorAll("section")
   const status = document.querySelector('[role="status"]')
 
   const discord = document.querySelector("#discord")
@@ -55,7 +64,7 @@
   let connecting = false
 
   function show(view) {
-    for (const panel of [send, verify, account]) panel.hidden = panel !== view
+    for (const panel of [send, verify, account, removal]) panel.hidden = panel !== view
     status.textContent = ""
     otp.value = ""
     view.querySelector("input")?.focus()
@@ -76,6 +85,8 @@
         status.textContent = "Code invalid or expired. Try again or request another code."
       else if (path === "update-user" && response.status === 400)
         status.textContent = (await response.json()).message
+      else if (path === "delete-user" && response.status === 400)
+        status.textContent = "Nothing was deleted. Your sign-in is more than a day old. Sign out, sign in again, then delete."
       else status.textContent = "Account request failed. Please try again."
     } catch {
       status.textContent = "Could not reach the account service. Reload to try again."
@@ -140,12 +151,19 @@
     auth("update-user", { name: pilot.value }, refresh)
   }
   document.querySelector("#back").onclick = () => show(send)
-  document.querySelector("#leave").onclick = () => auth("sign-out", {}, () => {
+  function signedOut() {
     account.querySelector("code").textContent = ""
     document.querySelector("#identity").textContent = ""
     document.querySelector("#pilot").textContent = ""
     document.querySelector("#linked").textContent = ""
     emailForm(false)
+  }
+  document.querySelector("#leave").onclick = () => auth("sign-out", {}, signedOut)
+  document.querySelector("#remove").onclick = () => show(removal)
+  document.querySelector("#keep").onclick = () => show(account)
+  document.querySelector("#erase").onclick = () => auth("delete-user", {}, () => {
+    signedOut()
+    status.textContent = "Account deleted."
   })
   const failure = new URLSearchParams(location.search).get("error")
   if (failure) history.replaceState(null, "", "/")

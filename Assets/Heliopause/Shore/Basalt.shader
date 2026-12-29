@@ -190,6 +190,10 @@ Shader "Heliopause/Wet Basalt"
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p,false),p,half4(1,1,1,1),true,false);
                 sun.shadowAttenuation *= CloudBeam(p);
+                float grove = 1;
+                [branch] if (Highland(_WorldVariant) && ground>0 && island>.5)
+                    grove = WillowShade(seaUV,local.y,normalize(float3(i.normal.x,max(.2,i.normal.y),i.normal.z)),sunward,GetMainLightShadowFade(p),dist);
+                sun.shadowAttenuation *= grove;
                 if (Highland(_WorldVariant))
                     sun.color *= HighlandSunGain(_LocalSun.x,Aerosol(_WorldVariant),local.y);
                 float3 sandColor = 0;
@@ -732,7 +736,7 @@ Shader "Heliopause/Wet Basalt"
                     regional = lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare);
                     // The last contact triangles share the light from the
                     // hill map with the range mesh that continues them.
-                    regional = Highland(_WorldVariant) ? HighlandLight(regional,facing,CloudBeam(p),upland)
+                    regional = Highland(_WorldVariant) ? HighlandLight(regional,facing,CloudBeam(p)*grove,upland)
                         : RegionalLighting(regional,facing,p);
                     regional *= lerp(1,open,cutShare);
                     regional = lerp(regional,HazeRadiance(PlanetVector(-v)),regionalFog);

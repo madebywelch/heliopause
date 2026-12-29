@@ -1459,6 +1459,7 @@ namespace Heliopause
             if(FreightRun) { yield return FreightReturn(); yield break; }
             if(BoardingRun) { yield return EarlyBoard(); yield break; }
             if(PlantRun) { yield return PlantReturn(); yield break; }
+            if(Touching) { yield return PairOfHands(); yield break; }
             if(Slinging) { yield return PairOfSlings(); yield break; }
             if(LandedTest)
             {
@@ -1545,6 +1546,7 @@ namespace Heliopause
                 CheckTransport();
                 CheckDamageWire();
                 TracksChecks();
+                TouchChecks();
                 ClockChecks();
                 TrikePackets();
                 RoverPackets();

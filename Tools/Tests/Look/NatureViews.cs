@@ -282,6 +282,12 @@ namespace Heliopause
 
         // The living lakes of Rime from above: a count over the whole belt, the same
         // answers across the seam of longitude, and one end of a lake by day and by night.
+        [LookView("rime-tide")]
+        static IEnumerator RimeTide(Vector3 spot,Vector3 light) => RimeLake(spot,light);
+
+        [LookView("rime-night")]
+        static IEnumerator RimeNight(Vector3 spot,Vector3 light) => RimeLake(spot,light);
+
         [LookView("rime-bell")]
         static IEnumerator RimeBellStudy(Vector3 spot,Vector3 light) => RimeLake(spot,light);
 
@@ -390,7 +396,7 @@ namespace Heliopause
                 game.StopTurn(Quaternion.identity);
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             }
-            IEnumerator Picture(string name,LifeLake.Mouth m,Vector2 from,float high,float aim,float fov,int settle=60,float lift=.1f)
+            IEnumerator Picture(string name,LifeLake.Mouth m,Vector2 from,float high,float aim,float fov,int settle=60,float lift=.1f,bool still=false)
             {
                 Vector3 At(Vector2 p,float y) => Place(m.East+p.x,m.North+p.y,LifeLake.Floor(m.East+p.x,m.North+p.y)+y);
                 var eye=At(from,high);
@@ -402,6 +408,12 @@ namespace Heliopause
                     BinarySystem.Advance(1d/30);
                     Set("Sun",SolarSystem.Observe(game));
                     game.weather.Simulate(game,1f/30);
+                    if(still)
+                    {
+                        object air=game.weather.LocalAir.Conditions;
+                        typeof(Squall.FrontReading).GetField("SurfaceWind").SetValue(air,Vector3.right*.5f);
+                        typeof(Squall).GetProperty("Conditions").SetValue(game.weather.LocalAir,air);
+                    }
                     game.Fauna.Tick(1f/30);
                     yield return Frames(1);
                 }
@@ -416,6 +428,62 @@ namespace Heliopause
                 if(day.Sun(t)>.35f && !(day.At(t)>=day.At(morning))) morning=t;
             }
             var inward=-shown.Way;
+            if(Wanted("rime-tide"))
+            {
+                // Follow successive turns until both peaks are in daylight.
+                var outgoing=shown.Tide(0);
+                for(int i=0;i<64;i++)
+                {
+                    outgoing=shown.Tide(outgoing.Turn+1);
+                    if(outgoing.SetOut && day.Sun(outgoing.Peak)>.65 && day.Sun(outgoing.Turn)>.6) break;
+                }
+                var weak=shown.Tide(outgoing.Turn-900);
+                var incoming=shown.Tide(outgoing.Turn+1);
+                var strong=shown.Tide(incoming.Peak);
+                var back=shown.Tide(outgoing.Peak);
+                var fresh=again.Tide(outgoing.Peak);
+                if(!back.Out(true) || back.Out(false) || back.Dying || back.Draught<.99f ||
+                   !weak.Dying || !weak.SetOut || strong.SetOut || strong.Draught<.99f ||
+                   fresh.SetOut!=back.SetOut || Math.Abs(fresh.Draught-back.Draught)>.001)
+                    throw new InvalidOperationException("Rime tide failed to thin, swap or repeat");
+                Debug.Log($"LOOK rime-tide set out {outgoing.Peak:F0}, dying {outgoing.Turn-900:F0} at {weak.Draught:F3}, turn {outgoing.Turn:F0}, set in {incoming.Peak:F0}, return {fresh.Draught:F3}");
+                BinarySystem.Reset(outgoing.Peak);
+                Land(open,0);
+                // Any wind clears the mist, so hold the air still.
+                yield return Picture("rime-mist",open,inward*5+open.Along*2,1.6f,0,52,100,.7f,true);
+                Land(tower,0);
+                var shore=new Vector2(-tower.Along.y,tower.Along.x)*21+tower.Along*17;
+                yield return Picture("rime-flag",tower,shore,1.7f,0,56,100,10);
+                BinarySystem.Reset(outgoing.Turn-900);
+                yield return Picture("rime-thinning",tower,shore,1.7f,0,56,60,10);
+                BinarySystem.Reset(incoming.Peak);
+                yield return Picture("rime-in",tower,shore,1.7f,0,56,60,10);
+                Land(open,0);
+                yield return Picture("rime-drift",open,inward*3+open.Along*1.6f,1.6f,0,52,60,.1f);
+                game.enabled=true;
+                yield break;
+            }
+            if(Wanted("rime-night"))
+            {
+                // The same shore breathing out after sunset.
+                var dark=shown.Tide(0);
+                for(int i=0;i<200;i++)
+                {
+                    dark=shown.Tide(dark.Turn+1);
+                    if(dark.SetOut && day.Sun(dark.Peak) is <-.08f and >-.3f) break;
+                }
+                BinarySystem.Reset(dark.Peak);
+                Land(tower,0);
+                // From the neighbouring mouth down into the hollow that holds the fog.
+                var low=shown.Mouths.Where(m => m.Set).OrderBy(m => m.Height).First();
+                var ledge=shown.Mouths.Where(m => m.Set && m.Index!=low.Index).OrderBy(m => Math.Abs(m.Index-low.Index)).First();
+                var above=new Vector2((float)(ledge.East-low.East),(float)ImpactField.Wrap(3,ledge.North-low.North));
+                yield return Picture("rime-night",low,above,1.7f,0,60,100,2);
+                yield return Picture("rime-night-shore",low,inward*25,1.7f,0,60,30,2);
+                Debug.Log($"LOOK rime-tide night set out {dark.Peak:F0}, sun {day.Sun(dark.Peak):F2}");
+                game.enabled=true;
+                yield break;
+            }
             BinarySystem.Reset(noon);
             Land(open,0);
             if(Wanted("rime-bell"))
@@ -954,6 +1022,65 @@ namespace Heliopause
         static IEnumerator LumenMoss(Vector3 spot,Vector3 light) => LumenBank(false);
         [LookView("lumen-frost")]
         static IEnumerator LumenFrost(Vector3 spot,Vector3 light) => LumenBank(true);
+        [LookView("lumen-thawfold")]
+        static IEnumerator LumenThawfold(Vector3 spot,Vector3 light)
+        {
+            OceanWorld.World=2;
+            BinarySystem.Reset();
+            Helmet(false);
+            Set("InOrbit",false);
+            game.StopTurn(Quaternion.identity);
+            double east=0,north=0,r=OceanWorld.Radius;
+            bool alongNorth=false;
+            bool Bank(double x,double z)
+            {
+                if(!OceanWorld.TryLand(x,z,out float deck,out var up)) return false;
+                float y=deck+LandingGear.Feet[0].y;
+                var bed=Habitat.Sample(x,z,y,up);
+                if(bed.Grass<.72f || bed.Moisture<.61f || bed.Zone.Celsius is < -2 or >2) return false;
+                var cycle=WorldClimate.DayAt(2,x/r,z/r,y,0);
+                if(cycle.Now<2.4f || cycle.Low>-.6f || !FloraField.Channel(x,z,y,out alongNorth)) return false;
+                for(int i=-2;i<=2;i++)
+                {
+                    double e=x+(alongNorth?0:i),n=z+(alongNorth?i:0);
+                    if(!Bare(e,n,out float h) || !FloraField.Channel(e,n,h,out _) ||
+                       Habitat.Sample(e,n,h,up).Moisture<.61f) return false;
+                }
+                return true;
+            }
+            yield return Settle(36,Bank,16,2.6f,(x,z)=>(east,north)=(x,z));
+            if(!OceanWorld.TryFloor(east,north,out float floor)) throw new InvalidOperationException("Missing channel");
+            var day=WorldClimate.DayAt(2,east/r,north/r,floor,0);
+            var root=Place(east,north,floor);
+            var axis=alongNorth?Vector3.forward:Vector3.right;
+            var eye=root-axis*1.45f+Vector3.up*.56f+Vector3.Cross(axis,Vector3.up)*.48f;
+            var plants=game.weather.GetComponent<FloraField>();
+            IEnumerator Shot(string label,double epoch)
+            {
+                BinarySystem.Reset(epoch);
+                Set("Sun",SolarSystem.Observe(game));
+                for(int i=0;i<45;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    plants.Refresh(false);
+                    yield return Frames(1);
+                }
+                Debug.Log(FormattableString.Invariant($"LOOK {label} {east:F3},{north:F3} epoch {epoch:F1} air {WorldClimate.Celsius(2,east/r,north/r,floor,floor,epoch):F2}"));
+                yield return Still(label,eye,root+axis*.42f+Vector3.up*.11f,Vector3.up,54);
+            }
+            yield return Shot("thawfold-day",0);
+            yield return Shot("thawfold-dusk",day.Until(1.1f,false));
+            // The orbit changes during this long day. Day.Until predicts
+            // with a fixed sun path, so check the actual air before shooting.
+            double freeze=day.Until(-.5f,false);
+            while(freeze<day.Length && WorldClimate.Celsius(2,east/r,north/r,floor,floor,freeze)>-.3f)
+                freeze+=day.Length/256;
+            if(freeze>=day.Length) throw new InvalidOperationException("Channel stayed above freezing");
+            yield return Shot("thawfold-freeze",freeze);
+            BinarySystem.Reset();
+            game.enabled=true;
+        }
+
         [LookView("lumen-swale")]
         static IEnumerator LumenSwale(Vector3 spot,Vector3 light) => LumenBank(false,true);
         static IEnumerator LumenBank(bool frozen,bool wet=false,bool glints=false)

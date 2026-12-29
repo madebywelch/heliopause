@@ -837,11 +837,14 @@ namespace Heliopause
             {
                 float d=(t.hole[h]-p.at).sqrMagnitude;
                 if(d>=.40f*.40f) continue;
-                d=Sqrt(d);
-                return .058f*SmoothStep(0,1,InverseLerp(.03f,.10f,d))*(1-SmoothStep(0,1,InverseLerp(.13f,.40f,d)));
+                return Heap(Sqrt(d));
             }
             return 0;
         }
+
+        // Height of the spoil this far from the middle of a mouth.
+        internal static float Heap(float d) =>
+            .058f*SmoothStep(0,1,InverseLerp(.03f,.10f,d))*(1-SmoothStep(0,1,InverseLerp(.13f,.40f,d)));
 
         // A dark mouth in a low ring of thrown earth, longer on one side. The red
         // channel is how far inside the mouth a point lies, the green how near the rim of the spoil.

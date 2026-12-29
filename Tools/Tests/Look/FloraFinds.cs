@@ -6,6 +6,15 @@ namespace Heliopause
     // Copied beside the field by render.sh, whose private rows hold every plant.
     public sealed partial class FloraField
     {
+        internal void SilverDetail(int detail)
+        {
+            for(int age=0;age<silverFans.Length;age++)
+            {
+                if(silverFans[age]) Destroy(silverFans[age]);
+                silverFans[age]=SilverFan(age,detail);
+            }
+        }
+
         // Grown, whole and standing by themselves, the clearest first.
         internal List<(Vector3 at,float tall,string name)> Portraits(int species,Vector3 near,float within)
         {

@@ -254,15 +254,16 @@ def restart(player, port, work, logs, mode, hull='Sounder'):
                 child.wait(timeout=10)
 
 
-def slings(player, port, work, logs):
-    """Two players at the slings of one ship. CREW_HULL names the ship."""
-    hull = os.environ.get('CREW_HULL', 'Swift')
+def aboard(player, port, work, logs, flag, hull, seen=True):
+    """Two players on one ship. CREW_HULL names another ship. A window that
+    another one covers stalls, so seen=False leaves only the captain's."""
+    hull = os.environ.get('CREW_HULL', hull)
     deadline = time.monotonic() + 300
-    crew = [launch(player, work, logs, 'host', port, HELIOPAUSE_SHIP=hull, CREW_SLINGS='1')]
+    crew = [launch(player, work, logs, 'host', port, HELIOPAUSE_SHIP=hull, **{flag: '1'})]
     try:
         while time.monotonic() < deadline:
             if len(crew) == 1 and (work / 'listening').exists():
-                crew.append(launch(player, work, logs, 'guest', port, HELIOPAUSE_SHIP=hull, CREW_SLINGS='1'))
+                crew.append(launch(player, work, logs, 'guest', port, seen=seen, HELIOPAUSE_SHIP=hull, **{flag: '1'}))
             if len(crew) == 2 and all(child.poll() is not None for child in crew) or any(child.poll() for child in crew):
                 break
             time.sleep(.2)
@@ -744,8 +745,8 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'movement'}:
-        sys.exit('usage: run.py [pair] [homes] [deck] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [soak] [movement]')
+    if set(wanted) - {'pair', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'touch', 'movement'}:
+        sys.exit('usage: run.py [pair] [homes] [deck] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [touch] [soak] [movement]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -790,8 +791,11 @@ if __name__ == '__main__':
                     crowd(player, port, run, logs / kind, 4)
                     print('PASS Four pilots on bad links')
                 elif kind == 'slings':
-                    slings(player, port, run, logs / kind)
+                    aboard(player, port, run, logs / kind, 'CREW_SLINGS', 'Swift')
                     print('PASS Two players at the slings')
+                elif kind == 'touch':
+                    aboard(player, port, run, logs / kind, 'CREW_TOUCH', 'Kestrel', seen=False)
+                    print('PASS Each sees the hand of the other on the hatch plate')
                 elif kind == 'ten':
                     count = int(os.environ.get('CREW_MANY', 10))
                     gathering(player, port, run, logs / kind, count)

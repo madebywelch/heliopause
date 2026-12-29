@@ -310,10 +310,11 @@ Shader "Heliopause/Visor"
                 }
                 float thaw=_VisorFrost.z;
                 float age=_VisorFrost.x*rim.z-ice.r;
-                // Every breath leaves a little along the edge that is gone again before
-                // the next one.
-                float puff=exp2(-pow(max(0,-age)*17,2))*smoothstep(.02,.10,_VisorFrost.x*rim.z)*_VisorFrost.w;
-                color=lerp(color,lerp(Haze(uv),i.sky,.30),.16*puff*step(age,0));
+                // Fresh mist spreads just past the needles. It also scatters light
+                // out of view, so it still shows when sky and snow are equally bright.
+                float pulse=_VisorFrost.w*smoothstep(.02,.10,_VisorFrost.x*rim.z);
+                float puff=smoothstep(-.10-.12*pulse,0,age)*(1-smoothstep(0,.03,age));
+                color=lerp(color,.55*lerp(Haze(uv),i.sky,.30),.40*pulse*puff);
 
                 // Where it has thawed, water hangs in beads and runs down to the rim.
                 float melted=smoothstep(0,.05,_VisorFrost.y*rim.z-ice.r)*smoothstep(.02,-.01,age);

@@ -404,7 +404,7 @@ namespace Heliopause
                 for(int j=-2;j<=2;j++)
                 {
                     if(!plants.Bank((int)Math.Floor(x/8)+i,(int)Math.Floor(z/8)+j,out var nest) ||
-                        !nest.Active(LifeClock.Now)) continue;
+                        !nest.Outing(LifeClock.Now,out _,out _)) continue;
                     double start=nest.Departure(LifeClock.Now)+nest.interval;
                     int seat=(int)((long)Math.Round(start/nest.interval)&1);
                     if(!nest.Pose(start+14,seat,out var a)) continue;
@@ -413,7 +413,7 @@ namespace Heliopause
                     var target=at+Vector3.up*.05f+forward*.029f;
                     var eye=target+Quaternion.Euler(0,64,0)*forward*.43f+Vector3.up*.29f;
                     var day=WorldClimate.DayAt(0,nest.east/OceanWorld.Radius,nest.north/OceanWorld.Radius,a.Position.y,start);
-                    Debug.Log(FormattableString.Invariant($"LOOK sedge seed {OceanWorld.Seed(0)} bank {nest.east:F4},{nest.north:F4} departure {start:F3} morning {(day.Length-day.Sunrise)/3600:F4} h night cache {nest.cache} brood {nest.brood} interval {nest.interval}"));
+                    Debug.Log(FormattableString.Invariant($"LOOK sedge seed {OceanWorld.Seed(0)} bank {nest.east:F4},{nest.north:F4} departure {start:F3} morning {(day.Length-day.Sunrise)/3600:F4} h brood {nest.brood} interval {nest.interval}"));
                     var field=Empty();
                     game.eyes.fieldOfView=21;
                     BinarySystem.Reset(start+13);
@@ -431,6 +431,108 @@ namespace Heliopause
                 }
             }
             throw new InvalidOperationException("No occupied marsh bank in daylight");
+        }
+
+        // The recorded bank: heat cuts a trip short, the plug for somebody who
+        // comes hours later, and the first trip once the sand has cooled.
+        [LookView("sand-plug")]
+        static IEnumerator SandPlug(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            OceanWorld.World=0;
+            const double e=451669.7218,n=2760166.5798;
+            game.enabled=false;
+            Bare(e,n,out float ground);
+            game.Local.ManualEntry((e+6)/OceanWorld.Radius,n/OceanWorld.Radius,ground+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            for(int i=0;i<150;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+            var plants=game.weather.GetComponent<FloraField>();
+            WorldClimate.Day day=default;
+            // The day a nest expects is exact near now and hours off by the next
+            // one. So go to an edge, ask again, and come closer each time.
+            ThimbleNest At(double t)
+            {
+                BinarySystem.Reset(t);
+                day=WorldClimate.DayAt(0,e/OceanWorld.Radius,n/OceanWorld.Radius,ground,t);
+                for(int i=-1;i<=1;i++)
+                for(int j=-1;j<=1;j++)
+                    if(plants.Bank((int)Math.Floor(e/FloraField.GrassSide)+i,(int)Math.Floor(n/FloraField.GrassSide)+j,out var nest)) return nest;
+                throw new InvalidOperationException("Nobody nests at the recorded bank");
+            }
+            var home=At(LifeClock.Now);
+            double noon=day.Epoch+day.Sunrise+day.Length*.3;
+            for(int k=0;k<6;k++)
+            {
+                At(noon);
+                noon+=day.Sunrise-day.Length*(day.Sunrise>day.Length*.5?1:0)+day.Length*.3;
+            }
+            home=At(noon);
+            if(home.Outing(noon,out _,out double shut)) throw new InvalidOperationException("No hot noon");
+            for(int k=0;k<6;k++) { home=At(shut); home.Outing(shut-60,out _,out shut); }
+            var leaving=home;
+            Debug.Log(FormattableString.Invariant($"LOOK plug shut {shut:F1}, sand {day.At(shut-day.Epoch)+14*day.Sun(shut-day.Epoch):F1} air {day.At(shut-day.Epoch):F1} peak {day.High:F1}, interval {home.interval} brood {home.brood}"));
+            home=At(noon);
+            double cool=noon;
+            while(!home.Outing(cool,out _,out _)) cool+=30;
+            home.Outing(cool,out cool,out _);
+            for(int k=0;k<6;k++) { home=At(cool); home.Outing(cool+3600,out cool,out _); }
+            var returning=home;
+            Debug.Log(FormattableString.Invariant($"LOOK plug open {cool:F1}, sand {day.At(cool-day.Epoch)+14*day.Sun(cool-day.Epoch):F1}, {(cool-shut)/3600:F1} h below"));
+            // Every step of both animals over both edges, a tenth of a second
+            // apart, for 24 nests that differ in the second they set out.
+            foreach(var (name,from,known) in new[]{("retreat",shut-70,leaving),("return",cool-5,returning)})
+            {
+                float most=0;
+                int cut=0,fetched=0,shown=0;
+                for(uint key=0;key<24;key++)
+                {
+                    var nest=known;
+                    if(key>0) nest.key=key;
+                    for(int seat=0;seat<2;seat++)
+                    {
+                        bool had=nest.Pose(from,seat,out var last),carried=false,left=false,back=false;
+                        for(double t=from+.1;t<from+170;t+=.1)
+                        {
+                            bool has=nest.Pose(t,seat,out var a);
+                            if(has && had)
+                                most=Mathf.Max(most,new Vector3((float)(a.East-last.East),a.Position.y-last.Position.y,(float)(a.North-last.North)).magnitude);
+                            carried|=has && a.Act==FaunaAct.Carry;
+                            left|=has && a.Speed>0 && a.BladeAhead>0 && a.BladeTurn!=0;
+                            back=has;
+                            (had,last)=(has,a);
+                        }
+                        if(left) cut++;
+                        if(carried) fetched++;
+                        if(back) shown++;
+                    }
+                }
+                Debug.Log(FormattableString.Invariant($"LOOK plug {name}: largest step {most*1000:F1} mm, {cut} trips cut short, {fetched} of 48 carried a blade, {shown} of 48 in sight at the end"));
+            }
+            double diving=0;
+            for(double t=shut+3;t<shut+40 && diving==0;t+=.1)
+                for(int seat=0;seat<2;seat++)
+                    if(leaving.Pose(t,seat,out var a) && a.Forward.y<-.6f && leaving.Pose(t+4,seat,out _)) diving=t;
+            Bare(home.east,home.north,out float mouth);
+            var target=Place(home.east,home.north,mouth)+Vector3.up*.03f;
+            var way=Quaternion.Inverse(game.Rotation)*new Vector3(home.path.x,0,home.path.y).normalized;
+            game.eyes.fieldOfView=30;
+            foreach(var (name,at) in new[]{("before",shut-1),("retreat",diving),("plug",noon),("again",cool+30)})
+            {
+                var eye=target+Quaternion.Euler(0,name=="plug"?40:62,0)*way*(name=="plug"?.62f:.50f)+Vector3.up*.40f;
+                // A new field each time: whoever arrives now sees the same.
+                var field=Empty();
+                BinarySystem.Reset(at-.5);
+                for(int frame=0;frame<30;frame++)
+                {
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                    game.weather.Simulate(game,1f/60);
+                    Step(field,1f/60,true);
+                    yield return Frames(1);
+                }
+                Save("sand-plug-"+name);
+                field.Dispose();
+            }
+            game.enabled=true;
         }
 
         [LookView("thatchcurl")]

@@ -128,11 +128,13 @@ namespace Heliopause
             // state the guest saw, including the three shower temperatures.
             Record(Me,game.CaptureShip());
             var body=Me.Frame;
-            Ask(new CrewRequest { What=what,Ship=Me.Aboard,Body=body,
+            var request=new CrewRequest { What=what,Ship=Me.Aboard,Body=body,
                 Eye=Quaternion.Inverse(body.Facing)*(eye.position-body.Feet),Slot=slot,Seen=captain.Frame.Plumbing,
                 Open=what switch { CrewAsk.Gate=>!captain.Frame.RampRequested,
                     CrewAsk.Hatch=>!captain.Frame.HatchOpen, CrewAsk.Bay=>!captain.Frame.BayOpen,
-                    CrewAsk.Cargo=>!captain.Frame.CargoDoorOpen, CrewAsk.Wet=>!captain.Frame.WetOpen, _=>open } });
+                    CrewAsk.Cargo=>!captain.Frame.CargoDoorOpen, CrewAsk.Wet=>!captain.Frame.WetOpen, _=>open } };
+            // The aim is the one of the key. It goes out when the hand is there.
+            game.Tools.Touch.Then(()=> { if(Visiting && Me.Aboard==request.Ship) Ask(request); });
             return true;
         }
 

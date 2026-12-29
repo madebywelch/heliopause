@@ -18,6 +18,7 @@ namespace Heliopause
             {
                 OceanWorld.FloorProbe=(double east,double north,out float y)=>{ y=20+.08f*(float)north; return true; };
                 home.TestBump(Quiet);
+                home.CrawlerChecks(Quiet);
             }
             finally
             {

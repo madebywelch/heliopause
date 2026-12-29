@@ -201,6 +201,47 @@ def link(b, a, c, w, h, mat):
     for o in (a, c): p.cyl(o - Y * (w / 2 + .003), o + Y * (w / 2 + .003), h * .5 + .004, mat, 24)
 
 
+def leg_node(belly, P, d, clear, reach):
+    """The casting that holds a leg: a cheek either side of its way with a boss round the pin, closed by a wall behind the strut.
+    Open inboard, where the leg lies when it is drawn in. clear says where the turning pod and its
+    jet leave room, reach how far the inboard cheek runs: forward it ends under the headlight. Enamel like the upper arms:
+    bare metal mirrors the ground and is lost under the belly from thirty metres."""
+    b, side = Bit("Leg nodes", .006, 2), d.cross(Z).normalized()
+    along_ = ((-.20, .030), (-.12, .085), (.0, .100), (.12, .095), (.20, .090), (.28, .090), (.34, .090), (.385, .075))          # out from the pin, depth under the skin
+    for e in (1, -1):
+        loops = []; out = e * side.x * P.x > 0; ends = along_ if out or reach > .3 else [(t, deep) for t, deep in along_ if t < .1] + [(reach, .040)]
+        for t, deep in ends:
+            w = .205 if t < .25 else .165
+            while not clear(P + d * t + side * e * w): w -= .005
+            rows = [P + d * t + side * e * k for k in (NODE, w)]; top = [belly(q.x, q.y) for q in rows]; low = min(top) - deep
+            loops.append([V((rows[0].x, rows[0].y, top[0] + .03)), V((rows[0].x, rows[0].y, low)), V((rows[1].x, rows[1].y, low)), V((rows[1].x, rows[1].y, top[1] + .03))])
+        b.loft(loops, "cream"); b.cyl(P + side * e * (NODE - .008), P + side * e * .185, .082, "cream", 32); b.cyl(P + side * e * .10, P + side * e * .196, .030, "bright", 20)
+    wall = []
+    far = NODE + .032; out = 1 if side.x * P.x > 0 else -1
+    for k in np.linspace(out * far, -out * (far if reach > .3 else .03), 5):
+        a, c = P + d * .325 + side * k, P + d * .380 + side * k; top = [belly(q.x, q.y) for q in (a, c)]
+        wall.append([V((a.x, a.y, top[0] + .03)), V((a.x, a.y, top[0] - .085)), V((c.x, c.y, top[0] - .085)), V((c.x, c.y, top[1] + .03))])
+    b.loft(wall, "cream")
+
+
+NODE = .125                                                          # inner face of a cheek: the pins and the strut's fittings end at .115
+
+
+def arm_link(belly, P, d, arm):
+    """Forward the engine arm roots beside the leg. A short web makes arm and leg one node. arm is the line of its middle."""
+    b, side = Bit("Leg nodes", .006, 2), d.cross(Z).normalized(); e = 1 if side.x * P.x > 0 else -1; a = P + d * .10 + side * e * .16; a.z = belly(a.x, a.y) - .035; loops = []
+    for o, w, h in ((a, .075, .060), (V(arm[0]), .080, .100), (V(arm[1]), .068, .095)):
+        loops.append([o + Y * i * w + Z * j * h for i, j in ((-1, -.7), (-.7, -1), (.7, -1), (1, -.7), (1, .7), (.7, 1), (-.7, 1), (-1, .7))])
+    b.loft(loops, "bare")
+
+
+def leg_web(hull, s, seat, depth):
+    """Aft a boxed web carries the leg up behind the wheel arch into the foot of the engine frame, in the same pressing."""
+    b = Bit("Pressings", .004, 1); profile = [(0, -.018), (0, .025), (.09, .025), (.09, depth - .018), (.16, depth), (.84, depth), (.91, depth - .018), (.91, .025), (1, .025), (1, -.018)]
+    if kit.SLACK[0] >= .013: profile = [(0, -.018), (.10, depth), (.90, depth), (1, -.018)]
+    b.loft([[V((s * p.x, p.y, p.z)) for p in (frame_point(hull, (z, None, aft, fore), f, h) for f, h in profile)] for z, aft, fore in seat], "hull")
+
+
 def leg_fittings(nm, P, B, Q, m, d, tops):
     """What makes a leg a machine: flanges along the forging, the pressure pipe of its shock strut, and the bolts of brackets and sole."""
     if kit.SLACK[0] > .003: return

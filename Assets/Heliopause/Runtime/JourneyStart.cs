@@ -12,8 +12,8 @@ namespace Heliopause
         internal const float PoorLoad=1000;
         // A furnace and the post for the cable that feeds it, and a lamp over them.
         const int PoorStock=180;
-        internal const int FreeBars=50;
-        internal static readonly Tool[] FreeGoods={Tool.Steel,Tool.Glass,Tool.Aluminium,Tool.Wire,Tool.Cells};
+        internal const int FreeBars=Stuff.Bars;
+        internal static readonly Tool[] FreeGoods={Tool.Steel,Tool.Glass,Tool.Aluminium,Tool.Wire,Tool.Carbon,Tool.Cells,Tool.Circuits,Tool.Alloy};
         internal bool Poor { get; private set; }
 
         internal void Equip(bool poor)

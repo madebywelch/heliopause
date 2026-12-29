@@ -81,6 +81,7 @@ namespace Heliopause
             Tell($"arrived at {here.East:F0},{here.North:F0}, poor {game.Poor}, {Holds(game.Pack.Store)}, stock {Ledger.Stock(0)}, says '{game.Message}', sun {game.Sun.Direction.y:F2}");
             Require(game.Poor && game.Hull==Fleet.Starter && Ledger.Stock(0)==180 && game.Pack.Store.Slots.Count(t=>!t.Empty)==4,
                 "a new pilot has the starter ship, four items and 180 kg of stock");
+            Require(game.Stores.Slots.All(slot=>slot.Empty),"a new journey starts with empty ship stores");
             yield return hold("journey-arrival");
             for(int i=0;i<300;i++) yield return frames(1);
             game.OpenTitle();
@@ -97,6 +98,11 @@ namespace Heliopause
             Journey.Start(game,5);
             Require(!game.Poor && Ledger.Stock(0)==HomeLedger.Issued && game.Pack.Store.Slots.Count(t=>!t.Empty)>4,
                 "free flight restores the full kit and building stock");
+            for(int i=1;i<Stuff.Kinds;i++)
+            {
+                var item=Stuff.Item((Substance)i);
+                Require(game.Stores.Holds(item)==50,$"free flight starts with 50 bars of {item}");
+            }
             Require(System.IO.Directory.GetFiles(root,"Journey before *.sav").Length>0,"the old flight was backed up");
             Tell($"free flight: poor {game.Poor}, {Holds(game.Pack.Store)}, stock {Ledger.Stock(0)}, files {string.Join(", ",System.IO.Directory.GetFiles(root).Select(System.IO.Path.GetFileName))}");
         }

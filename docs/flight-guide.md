@@ -430,6 +430,8 @@ A **soil press** turns the ground it stands on into building stock, up to 300 kg
 
 Draw the room first. On the Builder's **Robots** page, choose **2**. Set the charger on level ground near the room. Leave a clear path from the front of the charger to the outside of the wall.
 
+A new charger comes with one robot. Once any pad work is finished, aim at the charger and press **E** to add a second robot and dock for **120 kg**.
+
 Aim the Builder at an unfinished frame. Hold **Option** on Mac or **Alt** on Windows and press **E**. If you changed **Use**, press that key instead. On PlayStation, hold **Circle** and press **Square**. On Xbox, hold **B** and press **X**. Tapping the first button puts the tool away.
 
 **Give each robot a different frame.** This works at a home with one charger and either no pad or one finished pad. If the robots are paving, wait for them to return to the charger. Send one to a frame, then aim at a different frame and repeat. While both are working, order a third frame. **Queued** shows how much steel it has reserved. The next available robot takes the job once it can reach the frame.

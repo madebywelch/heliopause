@@ -1,0 +1,35 @@
+import { animalFacts } from "../../lib/fauna";
+// lib/fauna.ts names the file of the game behind each number. Shoulder: lib/shapes.ts, in the middle of the adult sizes.
+// Habitat: LifeNiche.cs. Border, calf, freezing and flight: FaunaShy.cs. Food: Forage.cs.
+export default {
+  name: "Ferndiver",
+  since: "0061",
+  changed: "0110",
+  related: ["vesper", "vesper-plants", "riftstalker", "ledgehorn"],
+  summary:
+    "The Ferndiver is a small, shy browser with a white tail that lives in pairs in the woods of Vesper.",
+  action: "Walk slowly through thick Tidewillow, and stop when something brown stops too.",
+  facts: animalFacts("ferndiver", "0.5"),
+  hero: {
+    src: "/ferndiver.webp",
+    alt: "A young Ferndiver with pale spots walks through sunlit grass. Adults have no spots.",
+  },
+  sections: [
+    {
+      heading: "A patch of its own",
+      body: "A pair keeps one piece of wood, about 110 m from its middle to its border. The two walk that border one behind the other and mark the same places in the same order. In between they feed on Lantern Mats and Ribbon Sedge. A new calf lies hidden, and both parents come to it.",
+      picture: {
+        src: "/ferndiver-cover.webp",
+        alt: "A brown Ferndiver with short horns, half hidden behind hanging Tidewillow fronds.",
+      },
+    },
+    {
+      heading: "Still, then gone",
+      body: "It trusts its coat first and stands dead still. Come closer and it bolts in a zigzag, 30 to 50 m, and stops behind cover. The white under the tail is often all you see. Then it turns round, looks back and barks once.",
+      picture: {
+        src: "/ferndiver-tail.webp",
+        alt: "An adult Ferndiver from behind, with a raised tail and a white rump.",
+      },
+    },
+  ],
+};

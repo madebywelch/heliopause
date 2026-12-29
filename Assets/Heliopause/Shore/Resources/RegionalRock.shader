@@ -42,9 +42,10 @@ Shader "Heliopause/Regional rock"
                 float extent = max(abs(offset.x),abs(offset.y));
                 // Use the same terrain data through the overlap. Beyond the
                 // contact lattice take no more detail than the grid can hold.
+                // Its steps stop growing at 128 m, and so does the smoothing.
                 float h, dug = FindExcavation(xz).delta;
                 bool bed = _FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5);
-                h = bed ? SeaBed(xz).x : ReliefHeight(xz,offset,(extent+_RegionalBands.y)/_RegionalBands.x)+dug;
+                h = bed ? SeaBed(xz).x : ReliefHeight(xz,offset,min(64,(extent+_RegionalBands.y)/_RegionalBands.x))+dug;
                 // Hold the coarse grid just beneath the collidable coverage.
                 float range = ContactRange(offset,h);
                 // That bed ends at the level of the sea. Under a deeper pit the grid
@@ -54,6 +55,10 @@ Shader "Heliopause/Regional rock"
                 float y = h-dot(offset,offset)/(2*_SphereOrigin.w)-under;
                 o.pos = TransformObjectToWorld(float3(offset.x,y,offset.y));
                 o.positionCS = TransformWorldToHClip(o.pos);
+                // The lens stops at seven kilometres. Keep the depth of farther
+                // land just inside it, by the same rule as Highland.shader.
+                float edge = UNITY_NEAR_CLIP_VALUE*.2*_ProjectionParams.y/(1-_ProjectionParams.y/_ProjectionParams.z);
+                o.positionCS.z = max(o.positionCS.z,edge);
                 o.ground = float3(xz,h);
                 return o;
             }

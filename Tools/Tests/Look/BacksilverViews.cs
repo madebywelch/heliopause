@@ -58,6 +58,19 @@ namespace Heliopause
                 for(int k=0;k<14;k++) { Save($"backsilver-wave-{k:D2}"); yield return Run(15); }
                 yield return Aim(At(.15f,side*.95f,.9f),At(.1f,0,.16f),50);
                 for(int k=0;k<8;k++) { Save($"backsilver-near-{k:D2}"); yield return Run(30); }
+                var field=game.weather.GetComponent<FloraField>();
+                foreach(var (lod,back,high) in new[] {(1,6f,6f),(2,14f,15f)})
+                {
+                    yield return Aim(At(back,0,high),At(0,0,.1f),lod==1 ? 32 : 16);
+                    Save($"backsilver-{back:F0}m-detail-0");
+                    try
+                    {
+                        field.SilverDetail(lod);
+                        yield return Run(2);
+                        Save($"backsilver-{back:F0}m-detail-{lod}");
+                    }
+                    finally { field.SilverDetail(0); }
+                }
             }
             BacksilverChecks.Continue(game,x,z);
             Time.captureDeltaTime=0;

@@ -70,6 +70,8 @@ namespace Heliopause
             }
         }
 
+        static Mesh SilverFan(int age,int detail) => Backsilver.Build(.1f+.18f*age,(uint)(11+age),detail);
+
         void DrawSilver(Vector3 camera,Quaternion inv)
         {
             if(world!=0 || shut || Mathf.Abs(height+camera.y)>64) return;
@@ -86,7 +88,7 @@ namespace Heliopause
                 float scale=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(42,64,distance));
                 int age=plant.age;
                 if(!silverSkin) silverSkin=Backsilver.Skin();
-                if(!silverFans[age]) silverFans[age]=Backsilver.Build(.1f+.18f*age,(uint)(11+age));
+                if(!silverFans[age]) silverFans[age]=SilverFan(age,0);
                 var turn=Quaternion.LookRotation(new Vector3(plant.away.x,0,plant.away.y));
                 var draw=new RenderParams(silverSkin){receiveShadows=true,shadowCastingMode=nearParams.shadowCastingMode};
                 Graphics.RenderMesh(draw,silverFans[age],0,Matrix4x4.TRS(inv*p,inv*turn,Vector3.one*scale));

@@ -11,13 +11,16 @@ namespace Heliopause
         const float Arc=360f/Ring;
         readonly float radius;
         readonly Transform wheel;
+        readonly SnowCoat coat;
         readonly Transform[] bones=new Transform[Ring+1];
         readonly float[] dents=new float[Ring];
         float angle,squash=-1,seen=-1,leant;
 
-        internal VehicleTyre(Transform wheel,Mesh mesh,Material[] surfaces,float bead,float tread,float radius)
+        internal VehicleTyre(SnowCoat coat,Transform wheel,Mesh mesh,Material[] surfaces,float bead,float tread,float radius)
         {
             this.wheel=wheel;
+            this.coat=coat;
+            coat.Wheels.Add(wheel);
             this.radius=radius;
             for(int i=0;i<=Ring;i++)
             {
@@ -67,6 +70,7 @@ namespace Heliopause
 
         internal void Roll(float degrees)
         {
+            if(degrees!=0) coat.Rolled=true;
             angle=Mathf.Repeat(angle+degrees,360);
             wheel.localRotation=Quaternion.Euler(angle,0,0);
         }

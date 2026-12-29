@@ -273,6 +273,14 @@ namespace Heliopause
     {
         const uint Own=1u<<30, Machine=1u<<29;
         readonly List<MeshRenderer> faces=new();
+        readonly List<SkinnedMeshRenderer> skins=new();
+        static readonly int SkinSnow=Shader.PropertyToID("_SkinSnow");
+        MaterialPropertyBlock block;
+        internal readonly List<Transform> Wheels=new();
+        internal bool Rolled;
+        SnowLoad tread;
+        DriftLoad packed;
+        uint treadShown;
         readonly Transform body;
         readonly uint bare;
         SnowLoad load;
@@ -305,25 +313,60 @@ namespace Heliopause
                 if((relative+air.Wind).sqrMagnitude<1) {
                     load.Depth=Mathf.Min(1,snow.Lying);
                     drift=DriftLoad.After(Quaternion.Inverse(game.Rotation*body.rotation)*air.SurfaceWind,load.Depth);
+                    (tread,packed)=(load,drift);
                 }
             }
             bool aloft=game.InOrbit || air.Density<=0;
-            load.Advance(dt,indoors || aloft ? 0 : snow.Air.Fall,indoors || aloft ? 0 : relative.magnitude,
-                indoors ? 18 : aloft ? -40 : snow.Air.Celsius,indoors ? .1f : aloft ? .02f : heat);
-            drift.Advance(dt,indoors || aloft ? 0 : snow.Air.Fall,indoors || aloft ? Vector3.zero : Quaternion.Inverse(game.Rotation*body.rotation)*-relative,
-                indoors ? 18 : aloft ? -40 : snow.Air.Celsius,indoors ? .1f : aloft ? .02f : heat);
-            uint value=bare | DriftLoad.Pack(drift.Seen(body.rotation))<<8 | (uint)Mathf.RoundToInt(255*load.Depth/SnowCover.Deep);
+            float fall=indoors || aloft ? 0 : snow.Air.Fall;
+            float wind=indoors || aloft ? 0 : relative.magnitude;
+            var local=indoors || aloft ? Vector3.zero : Quaternion.Inverse(game.Rotation*body.rotation)*-relative;
+            float celsius=indoors ? 18 : aloft ? -40 : snow.Air.Celsius;
+            heat=indoors ? .1f : aloft ? .02f : heat;
+
+            uint Settle(ref SnowLoad top,ref DriftLoad sides)
+            {
+                top.Advance(dt,fall,wind,celsius,heat);
+                sides.Advance(dt,fall,local,celsius,heat);
+                return bare | DriftLoad.Pack(sides.Seen(body.rotation))<<8 | (uint)Mathf.RoundToInt(255*top.Depth/SnowCover.Deep);
+            }
+
+            uint value=Settle(ref load,ref drift);
+            uint wheelValue=bare;
+            // Once the tyres turn, only fresh snowfall can cover them again.
+            if(Rolled)
+            {
+                tread=default;
+                packed=default;
+                Rolled=false;
+            }
+            else if(Wheels.Count>0) wheelValue=Settle(ref tread,ref packed);
             // Parts come and go, so look for new ones now and then.
             sweep-=dt;
-            if(value==shown && (value==bare || sweep>0)) return;
+            if(value==shown && wheelValue==treadShown && (value==bare || sweep>0)) return;
             if(sweep<=0 || faces.Count==0)
             {
                 sweep=2;
                 body.GetComponentsInChildren(true,faces);
                 // A rider's suit keeps a value of its own.
                 for(int i=faces.Count-1;i>=0;i--)
-                    if(!faces[i].sharedMaterial || faces[i].sharedMaterial.shader!=game.weather.Snow.Paint) faces.RemoveAt(i);
+                    if(!faces[i].sharedMaterial || faces[i].sharedMaterial.shader!=snow.Paint) faces.RemoveAt(i);
+                if(Wheels.Count>0)
+                {
+                    body.GetComponentsInChildren(true,skins);
+                    for(int i=skins.Count-1;i>=0;i--)
+                        if(!skins[i].sharedMaterial || skins[i].sharedMaterial.shader!=snow.Paint) skins.RemoveAt(i);
+                }
             }
+            // Only MeshRenderer has SetShaderUserValue. Each detail level of
+            // a tyre has its own skin, all sharing the rotating root bone.
+            foreach(var skin in skins) if(skin)
+            {
+                block??=new MaterialPropertyBlock();
+                skin.GetPropertyBlock(block);
+                block.SetInteger(SkinSnow,(int)(Wheels.Contains(skin.rootBone)?wheelValue:value));
+                skin.SetPropertyBlock(block);
+            }
+            treadShown=wheelValue;
             shown=value;
             foreach(var face in faces) if(face) face.SetShaderUserValue(value);
         }

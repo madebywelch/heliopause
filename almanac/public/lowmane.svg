@@ -1,17 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 272">
-  <path stroke="#557481" d="M12 160H348M12 12H65M90 35H348" stroke-dasharray="3 4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 344">
+  <path stroke="#557481" d="M12 160H388M12 12H65M82 35H290M308 126H388" stroke-dasharray="3 4"/>
   <g fill="#88dbdc">
     <circle cx="42" cy="23" r="11"/>
     <path d="M34 35H50L59 41 64 87 57 88 51 54 53 96 57 156 60 160H46L42 99 38 160H24L27 156 31 96 33 54 27 88 20 87 25 41Z"/>
   </g>
-  <g fill="#ffc47d">
+  <g transform="translate(-26)" fill="#ffc47d">
     <path d="M105 93L120 75 129 58Q166 35 191 35C214 35 229 54 260 54Q314 48 313 86L310 124 306 119 300 158 287 160 291 124 275 155 265 155 271 120 253 127 250 120 222 128 217 121 199 130 195 122 192 160H177L181 130 166 155H154L161 121 154 126 146 90 117 108 105 103Z"/>
     <path d="M112 79L130 55 145 51 128 72Z"/>
   </g>
-  <circle cx="133" cy="76" r="3" fill="#0a131a"/>
-  <path d="M134 234V225H283V234M210 225V202L204 209M210 202L216 209" stroke="#88dbdc" stroke-width="2" fill="none"/>
-  <g font-family="system-ui,sans-serif" font-size="17" text-anchor="middle" fill="#f5f3eb">
-    <text x="42" y="186">Pilot</text><text x="210" y="186">Lowmane · ~1.5 m</text>
-    <text x="42" y="207">1.76 m</text><text x="134" y="256">Raintripe</text><text x="283" y="256">Stovecushion</text>
+  <circle cx="107" cy="76" r="3" fill="#0a131a"/>
+  <path fill="#ffc47d" d="M328 135L337 129Q339 124 344 128Q351 126 353 136L356 144Q368 151 361 160H335L339 156Q333 149 339 140L330 138Z"/>
+  <circle cx="337" cy="134" r="1.6" fill="#0a131a"/>
+  <g font-family="system-ui,sans-serif" font-size="19" text-anchor="middle" fill="#f5f3eb">
+    <text x="42" y="187">Pilot</text><text x="181" y="187">Lowmane</text><text x="328" y="187">Hearthkeeper</text>
+    <text x="42" y="212">1.76 m</text><text x="181" y="212">~1.5 m</text><text x="328" y="212">~40 cm</text>
+    <path stroke="#557481" d="M12 229H388"/>
+    <text x="322" y="261">Raintripe</text><text x="322" y="290">Stovecushion</text>
+    <text x="78" y="276">Lowmane</text>
+    <text x="78" y="327">Hearthkeeper</text><text x="322" y="327">peat home</text>
+    <g fill="none" stroke-width="2.5">
+      <path stroke="#88dbdc" d="M134 269H222L248 254M238 252L248 254 245 264M222 269L248 284 245 274M248 284L238 286"/>
+      <path stroke="#ffc47d" stroke-dasharray="6 4" d="M148 320H254"/>
+      <path stroke="#ffc47d" d="M247 313L255 320 247 327"/>
+    </g>
+    <text x="180" y="260" fill="#88dbdc">eats</text>
+    <text x="202" y="311" fill="#ffc47d">carries</text>
   </g>
 </svg>

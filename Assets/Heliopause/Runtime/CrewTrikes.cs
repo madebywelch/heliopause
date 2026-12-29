@@ -408,7 +408,7 @@ namespace Heliopause
                 hull=model.Contact();
                 bays=new VehicleCells(game.Cells,model,peer,serial);
                 bed=new VehicleBed(game,model,serial);
-                coat=new SnowCoat(model.Root,true);
+                coat=model.Coat;
             }
 
             internal void Show(Expedition game,CrewPilot owner,in Pose pose,Vector3 position,Quaternion rotation,float blend,float dt)

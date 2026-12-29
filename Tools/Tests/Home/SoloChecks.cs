@@ -264,6 +264,8 @@ namespace Heliopause
             try
             {
                 OceanWorld.FloorProbe=(double east,double north,out float y)=>{ y=20; return true; };
+                TwoChargers(game,home);
+                home.Ledger.Clear();
                 foreach(var (pair,waits) in new[]{(false,false),(false,true),(true,false)}) Grow(game,home,pair,waits);
             }
             finally
@@ -273,6 +275,51 @@ namespace Heliopause
                 Object.DestroyImmediate(game.gameObject);
                 home.ClearTestRoot();
             }
+        }
+
+        static void TwoChargers(Expedition game,HomeField home)
+        {
+            var ledger=SoloYard(out var site,false);
+            var bay=site.Fittings[1];
+            bay.Id=2;
+            bay.Set(new Vector3(8,0,-7),0);
+            site.Fittings.Add(2,bay);
+            site.Crews.Add(2,new RobotCrew(2,true));
+            var door=site.Parts.Values.Single(p=>p.Kind==HomeKind.Door).Key;
+            int stock=ledger.Stock(0), standing=site.StandingKg;
+            foreach(var key in new[]{SoloFace,PairFace,door})
+                Quiet(Send(ledger,site,key)==HomeRefusal.None,"two chargers accept three orders");
+            Quiet(Send(ledger,site,door)==HomeRefusal.Busy && ledger.Stock(0)==stock-100,"the waiting door is paid once");
+
+            var saved=Saved(HomeRecord.Capture(ledger,0));
+            var bytes=RobotCode.Write(site);
+            var last=site.Crews[2].Write();
+            var partial=bytes[..^last.Length];
+            site.Crews.Clear();
+            site.Orders.Clear();
+            Quiet(!RobotCode.Read(site,partial) && !RobotCode.Read(site,partial.Concat(last).Concat(last).ToArray()) &&
+                site.Crews.Count==0 && !site.Queued.HasValue,"missing or doubled crews install no orders");
+            var world=new BuilderYard();
+            var resume=new HomeLedger();
+            Quiet(SchemaOf(saved)==17,"both batteries validate");
+            HomeRecord.Restore(saved,resume,0,world);
+            var back=resume.Sites.Single();
+            using var guest=new CrewHomes(new CrewSession(game),game);
+            using var packet=new BinaryReader(new MemoryStream(CrewHomes.Encode(back,default,null,null,true)));
+            Quiet(guest.Receive(0,packet)==Verdict.Applied,"a guest rejoins after Continue");
+            foreach(var yard in new[]{back,home.Ledger.Sites.Single()})
+                Quiet(yard.WorkingOn(SoloFace)==yard.Crews[1].Units[0] && yard.WorkingOn(PairFace)==yard.Crews[2].Units[0] &&
+                    yard.Queued?.Key==door,"two active builders and a waiting door");
+            foreach(var key in new[]{PairFace,SoloFace,door})
+            {
+                var robot=back.WorkingOn(key);
+                var frame=robot.Frame;
+                robot.Begin(RobotTask.Parked);
+                resume.FinishFrame(back,frame);
+                HomeLedger.Claim(back,world);
+            }
+            Check(back.Orders.Count==0 && back.StandingKg==standing+100 && resume.Stock(0)==stock-100,
+                "two solo chargers finish three frames for one payment each");
         }
 
         static void Grow(Expedition game,HomeField home,bool pair,bool waits)
@@ -344,9 +391,12 @@ namespace Heliopause
             world.Near=false;
             Reject(HomeRefusal.Reach);
             world.Near=true;
-            world.Clear=false;
-            Reject(HomeRefusal.Occupied);
-            world.Clear=true;
+            foreach(var reason in new[]{HomeRefusal.Occupied,HomeRefusal.BayUneven,HomeRefusal.BayWater,HomeRefusal.BayBlocked,HomeRefusal.BayUnsupported})
+            {
+                world.Bay=reason;
+                Reject(reason);
+            }
+            world.Bay=HomeRefusal.None;
             world.Room=false;
             Reject(HomeRefusal.Busy);
             world.Room=true;

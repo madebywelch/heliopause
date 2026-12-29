@@ -111,7 +111,7 @@ namespace Heliopause
             // A rescue can take the driver out between two frames. They still
             // have to be stood up beside the vehicle they were in.
             var ride=Seat==Station.Riding ? driving : null;
-            bool service=Seat==Station.Walking && focus is Use.Vehicle or Use.Cell or Use.Freight && k?.Down(Act.Service)==true;
+            bool service=Seat==Station.Walking && lashAimed==null && focus is Use.Vehicle or Use.Cell or Use.Freight && k?.Down(Act.Service)==true;
             if(Seat==Station.Walking && focus==Use.Stern && k?.Down(Act.Service)==true) Winch();
             CollectVehicles();
             foreach(var vehicle in Vehicles)

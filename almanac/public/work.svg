@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 234" fill="none" stroke-width="2" stroke="#8edbdb">
+ <path d="M55 42V82M49 74L55 82 61 74 M285 42V82M279 74L285 82 291 74 M110 107H91 M170 120V131 M249 107H229M237 101L229 107 237 113M102 101L110 107 102 113"/>
+ <path stroke="#f1c77e" d="M112 132H228L219 185H121Z M114 142H226 M117 154H224 M119 168H222 M141 132L146 185 M170 132V185 M199 132L194 185"/>
+ <g font-family="system-ui,sans-serif" font-size="18" text-anchor="middle" fill="#f1f5f5" stroke="none">
+  <text x="55" y="30">Power</text><text x="285" y="30">Steel</text>
+  <text x="53" y="107">Charger</text><text x="170" y="112">Robot</text><text x="284" y="107">Crates</text>
+  <text x="170" y="218">16 plates per pad</text>
+ </g>
+</svg>

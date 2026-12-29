@@ -2,12 +2,15 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const base = "https://almanac.invalid";
+// The download of the game is the only address elsewhere.
+const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
 const errors = new Set();
 for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsWith(".html"))) {
   if (/^build\/[^/]+\/index\.html$/.test(file))
     errors.add(`${file}: build pages belong under builds/ only`);
   const html = readFileSync(join("out", file), "utf8");
   for (const [, ref] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) {
+    if (ref === download) continue;
     const url = new URL(ref, `${base}/${file}`);
     const target = join(
       "out",

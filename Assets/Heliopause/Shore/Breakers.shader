@@ -288,7 +288,20 @@ Shader "Heliopause/Breakers"
                 float bare = ground ? lerp(1-smoothstep(.05,.26,depth),1,solid) : 0;
                 float best = max(look.through.r,max(look.through.g,look.through.b));
                 [branch] if (bare<1 && best>.012)
-                    water += (1-bare)*look.through*SeaFloor(foot+_WaveOffset.zw,sunk,sun,incident,illumination,lamps.matt/(1+.12*max(lamps.matt.r,lamps.matt.g)),loss,footprint);
+                {
+                    float3 reaching = incident;
+                    #ifndef _DECK_WATER
+                    // What grows or stands under water shades the bed, not the surface.
+                    float close = (1-smoothstep(24,36,dist))*(1-smoothstep(2,3,sunk));
+                    [branch] if (close>0)
+                    {
+                        float3 sand = TransformObjectToWorld(float3(foot.x,SeaBed(foot).x+_SurfDomain.x+.02,foot.y));
+                        float shaded = GetMainLight(TransformWorldToShadowCoord(sand,false),sand,half4(1,1,1,1),true,false).shadowAttenuation*CloudBeam(sand);
+                        reaching = _MainLightColor.rgb*lerp(beam.shadowAttenuation,shaded,close);
+                    }
+                    #endif
+                    water += (1-bare)*look.through*SeaFloor(foot+_WaveOffset.zw,sunk,sun,reaching,illumination,lamps.matt/(1+.12*max(lamps.matt.r,lamps.matt.g)),loss,footprint);
+                }
                 // The ground has already lost what one colour loses more than another.
                 float glass = bare*best;
                 // The camera sees submerged bodies through the actual facets.

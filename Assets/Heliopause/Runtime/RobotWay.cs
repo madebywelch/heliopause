@@ -162,7 +162,7 @@ namespace Heliopause
 
         // Something solid from knee height up, within reach of the sides of a robot. Pilots and
         // robots move, so they are waited for and nobody plans round them.
-        internal bool Solidly(View v,Vector3 local,float yaw,Vector3 half,bool moving,out Collider what,ushort floor=0)
+        internal bool Solidly(View v,Vector3 local,float yaw,Vector3 half,bool moving,out Collider what,ushort floor=0,(ushort charger,int robot)? driver=null)
         {
             what=null;
             if(!v.Awake || !v.Root) return false;
@@ -171,7 +171,11 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 var other=around[i];
-                if(GroundBed.Terrain(other) || other.transform==game.transform || Robotic(other,out _,out _)) continue;
+                if(GroundBed.Terrain(other) || other.transform==game.transform) continue;
+                // Traffic handles the tracks. A reaching arm can enter the lane
+                // while its tracks are still a safe distance to the side.
+                if(Robotic(other,out var yard,out var unit) && (driver==null || yard==null ||
+                    yard==v && unit==driver.Value || yard.Yard.Solid[unit.charger][unit.robot]==other)) continue;
                 if(floor!=0 && v.Yard?.Of(other)==floor) continue;
                 if(!moving && other.attachedRigidbody && !other.attachedRigidbody.isKinematic) continue;
                 what=other;

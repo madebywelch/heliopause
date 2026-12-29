@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { Entry } from "../../lib/catalog";
 import { kinds } from "../../lib/discovered";
 import { entries } from "../../lib/entries";
+import { Guide } from "../guide";
 
 const drawings = new Map<
   string,
@@ -18,6 +19,15 @@ export default async function Page({ params }: Props) {
   const { id } = await params;
   const e = entries[id];
   const Drawing = drawings.get(e.kind.toLowerCase());
+  const sections = e.sections.map((s) => (
+    <section key={s.heading} className="chapter grid md:grid-cols-2 gap-6 items-center">
+      <img loading="lazy" src={s.picture.src} alt={s.picture.alt} width="1440" height="810" />
+      <div>
+        <h2>{s.heading}</h2>
+        <p>{s.body}</p>
+      </div>
+    </section>
+  ));
   return (
     <article>
       <div className="hero relative">
@@ -46,15 +56,7 @@ export default async function Page({ params }: Props) {
           </tbody>
         </table>
       </div>
-      {e.sections.map((s) => (
-        <section key={s.heading} className="chapter grid md:grid-cols-2 gap-6 items-center">
-          <img loading="lazy" src={s.picture.src} alt={s.picture.alt} width="1440" height="810" />
-          <div>
-            <h2>{s.heading}</h2>
-            <p>{s.body}</p>
-          </div>
-        </section>
-      ))}
+      {id === "first-flight" ? <Guide>{sections}</Guide> : sections}
       {Drawing && <Drawing id={id} entry={e} entries={entries} />}
       {e.drawing && (
         <figure className="system grid md:grid-cols-2 gap-6 items-center">

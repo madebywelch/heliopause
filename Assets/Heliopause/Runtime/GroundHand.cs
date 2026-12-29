@@ -92,6 +92,8 @@ namespace Heliopause
         }
 
         internal Vector3 Seen(double3 p) => Scene(p);
+        // Every frame, also when the pilot is lost and Tick rests, so that no loop hangs.
+        internal void Listen(float dt) => stream.Listen(this,dt);
         Vector3 Scene(double3 p) => Quaternion.Inverse(game.Rotation)*new Vector3((float)(p.x-game.Latitude*OceanWorld.Radius),
             (float)(p.y-game.Local.Position.y),(float)Math.IEEERemainder(p.z-game.SurfaceAngle*OceanWorld.Radius,2*Math.PI*OceanWorld.Radius));
 

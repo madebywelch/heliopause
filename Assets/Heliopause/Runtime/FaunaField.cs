@@ -21,7 +21,7 @@ namespace Heliopause
         internal Vector2 Notice;     // To what it noticed with its own senses, or zero
         internal uint Guardian;      // The grown one a calf keeps to
         internal uint Partner;       // The one it nurses, courts or fights
-        internal float BladeAhead; // Distance to fallen sedge, in metres
+        internal float BladeAhead, BladeTurn; // Distance to fallen sedge, in metres, and radians off the nose
         internal float Lip;          // Height above the stance that the lips reach for, in body scales
         internal float Dry;          // Least height above the waterline that it will stand at now
         internal bool Wedged;        // Already against a rock, and allowed out

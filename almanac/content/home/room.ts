@@ -1,0 +1,45 @@
+// Runtime/HomeFrames.cs, HomeWheel.cs, HomeShape.cs, HomeBuild.cs.
+import { flow, photos } from "../../lib/home";
+import { kg } from "../../lib/stock";
+export default {
+  name: "Room",
+  since: "0067",
+  changed: "0175",
+  hero: photos.room,
+  summary: "A room starts as a grid of steel frames up to four cells on a side.",
+  action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
+  facts: [
+    ["Bare frame", "5", "kg steel"],
+    ["Door beyond the frame", "10", "kg steel"],
+    ["Window beyond the frame", "10", "kg glass"],
+    ...["Deck", "Wall", "Window", "Door", "Roof", "Steps"].map((part) => [
+      part,
+      String(kg(part)),
+      "kg",
+    ]),
+    ...["Lamp", "Locker", "Bunk", "Table", "Chair", "Shelf", "Closet"].map((part) => [
+      part === "Closet" ? "Suit closet" : part,
+      String(kg(part)),
+      "kg",
+    ]),
+  ],
+  sections: [
+    {
+      heading: "Finish the shell",
+      body: "The frame counts toward the finished price. Swap a wall frame for a window or door free. A finished wall costs only the difference to upgrade. Hold E to close frames before hanging anything on them.",
+      picture: photos.builder,
+    },
+    {
+      heading: "Make an airlock",
+      body: "Draw a small room against the entrance. Fit a second door to the outer wall and close all frames. Close one door before opening the other to keep your main room from losing air.",
+      picture: photos.shelter,
+    },
+    {
+      heading: "Fit out the floor",
+      body: "On Living, pick a locker for supplies or a suit closet to change with E. Keep furniture clear of the doorway. Turn with the wheel, lift with F, copy with C or hold X to recover stock.",
+      picture: photos.inside,
+    },
+  ],
+  drawing: flow,
+  related: ["home", "air-unit", "home-panel", "furnace", "robot"],
+};

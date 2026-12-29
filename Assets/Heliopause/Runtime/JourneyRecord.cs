@@ -304,14 +304,11 @@ namespace Heliopause
                 catch(FormatException) { return -1; }
                 bool solo=HomeRecord.Solo(s);
                 if(!solo && (bytes.Length==0 || bytes[0]==1)) continue;
-                if(solo && (!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out _))) return -1;
+                if(!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out var site)) return -1;
                 if(solo) schema=Math.Max(schema,17);
+                if(bytes.Length==0) return -1;
                 if(bytes[0]==1) continue;
-                if(bytes[0] is not (2 or 3) || !Homes.Present || Homes.Stock is <0 or >1000000 ||
-                    !HomeRecord.Read(s,0,out var site) || s.Chargers?.Length!=1) return -1;
-                var battery=s.Chargers[0];
-                if(!site.Crews.TryGetValue((ushort)battery.Id,out var pair) || battery.Id!=pair.Id ||
-                    battery.Left!=pair.Units[0].Charge || battery.Right!=(pair.Mate(0)?.Charge??0)) return -1;
+                if(bytes[0] is not (2 or 3) || !solo && !HomeRecord.Batteries(s,site)) return -1;
                 schema=Math.Max(schema,bytes[0]==3?16:15);
             }
             return schema;
@@ -822,9 +819,9 @@ namespace Heliopause
             return false;
         }
 
-        // A yard with a solo is exact: one battery for each charger, pairs included, and none
-        // twice. Yards of pairs alone go on without the ones that do not fit.
-        static bool Batteries(in SiteRecord saved,HomeSite site)
+        // Solos and paid order records need one battery per charger.
+        // Legacy yards of pairs can still load without battery records.
+        internal static bool Batteries(in SiteRecord saved,HomeSite site)
         {
             int chargers=0;
             foreach(var f in site.Fittings.Values) if(f.Kind==HomeKind.Charger) chargers++;

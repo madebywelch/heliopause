@@ -4,12 +4,71 @@ using static UnityEngine.Vector3;
 
 namespace Heliopause
 {
-    // Five cushions per ground-cover site. Coarser meshes keep the same
-    // cushion centres and trade groups of shoots for broader silhouettes.
     public sealed partial class FloraGeometry
     {
+        // A continuous pleated sheet on a stalk tall enough to clear the
+        // loose snow. Each coarser rim keeps every other rib.
+        void Thawfold()
+        {
+            stout=.006f;
+            int ribs=Pick(16,8,4);
+            var neck=up*.235f+forward*.04f;
+            var stem=new Color(.27f,.23f,.15f);
+            var jade=new Color(.075f,.32f,.27f);
+            var silver=new Color(.83f,.91f,.96f);
+            void Vertex(Vector3 pos,Vector3 margin,Vector3 fold,Color pigment,float u,float t)
+            {
+                points.Add(pos);
+                colors.Add(pigment);
+                uv.Add(new Vector4(u,t,.07f*t,range));
+                joints.Add(new Vector4(fold.x,fold.z,.48f,3.25f));
+                tissue.Add(new Vector4(margin.x,margin.y,margin.z,fold.y));
+                crown.Add(new Vector4(.58f*(1-t),u*.6f,.42f,1.47f));
+            }
+            void Triangle(int a,int b,int c)
+            {
+                faces.Add(a); faces.Add(b); faces.Add(c);
+            }
+            for(int i=0;i<4;i++)
+            {
+                float sign=i%2==0?-1:1;
+                var edge=right*(.008f*sign);
+                Vertex((i<2?zero:neck)+edge,edge,zero,stem,sign,0);
+            }
+            Triangle(0,2,1);
+            Triangle(1,2,3);
+            Vertex(neck,zero,zero,stem,0,0);
+            for(int j=0;j<=ribs;j++)
+            {
+                float u=2f*j/ribs-1;
+                float ridge=j%2==0?1:-1;
+                float reach=.34f*lineage.Length*(1-.24f*u*u);
+                var open=up*(reach*Cos(u*1.12f))+right*(reach*Sin(u*1.12f))
+                    +forward*(.013f*ridge+.063f*u*u);
+                var shut=up*(.32f*lineage.Length*(1-.07f*u*u))+right*(.043f*u)+forward*(.009f*ridge);
+                var margin=open-up*open.y;
+                var pigment=Color.Lerp(jade,silver,ridge>0?.16f:.01f);
+                int i=points.Count;
+                if(lod==2)
+                {
+                    Vertex(neck+open,margin,shut-open,pigment,u,1);
+                    if(j>0) Triangle(4,i-1,i);
+                    continue;
+                }
+                Vertex(neck+open*.96f,margin*.96f,(shut-open)*.96f,pigment,u,.96f);
+                Vertex(neck+open,margin,shut-open,silver,u,1);
+                if(j==0) continue;
+                Triangle(4,i-2,i);
+                Triangle(i-2,i-1,i);
+                Triangle(i,i-1,i+1);
+            }
+        }
+
+        // Five cushions per ground-cover site. Coarser meshes keep the same
+        // cushion centres and trade groups of shoots for broader silhouettes.
         void Duskmantle()
         {
+            if(lineage.Thawfold) { Thawfold(); return; }
             const float Bed=.032f; // FloraField.Burial for ground cover
             var frozenScale=new Vector3(1,.68f,1);
             const float frozenTilt=12*Deg2Rad;

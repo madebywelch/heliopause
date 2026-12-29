@@ -21,11 +21,47 @@ namespace Heliopause
 
         internal string CrewReceipts => receipts??=Application.isBatchMode?"":PlayerPrefs.GetString(Receipts,"");
 
+        // Only Continue retires orders. The store has already upgraded and validated
+        // their terms. A resave carries the settled balance and the surviving slots together.
+        internal bool RestoreSaved(JourneyRecord state)
+        {
+            bool wallet=state.Stay.Present && !state.Stay.Account;
+            long balance=wallet?Credits:state.Credits;
+            var cargo=state.Cargo;
+            if(Array.Exists(cargo,job=>!job.Own))
+            {
+                foreach(var job in cargo)
+                {
+                    if(job.Own) continue;
+                    // A filling tank has not been lifted yet. A full one can
+                    // still be standing at the pump waiting for its first lift.
+                    bool loaded=job.LoadedOnce || job.Kind==FreightKind.Pillow && job.Stage!=FreightStage.Pickup;
+                    balance+=loaded?job.Value:job.Cost;
+                }
+                cargo=Array.FindAll(cargo,job=>job.Own);
+            }
+            if(!Restore(cargo,(int)Math.Min(balance,int.MaxValue))) return false;
+
+            // Old courses store a world, without a source. Keep diversions,
+            // followed landmarks and the physical trajectory of a crossing.
+            bool Objective(int world) => Array.Exists(state.Cargo,job=>!job.Own && job.Slot==state.Focus && job.NextWorld==world)
+                && state.SurfacePins?.Exists(pin=>pin.World==world && (pin.Followed || string.IsNullOrEmpty(pin.Name)))!=true;
+            if(Objective(state.Target)) (state.Target,state.Plotted)=(state.Port.World,false);
+            if(Objective(state.Now.Bound)) state.Now.Bound=-1;
+            state.Cargo=cargo;
+            state.Credits=Credits;
+            state.Focus=0;
+            if(wallet)
+            {
+                state.Stay.Receipts=CrewReceipts;
+                state.Stay.Account=true;
+            }
+            return true;
+        }
+
         internal void RestoreCrew(JourneyRecord state,int peer)
         {
-            // A legacy flight has no ledger. Keep the LAN starting balance.
-            if(!state.Stay.Account) return;
-            if(!Restore(state.Cargo,state.Credits,state.Focus))
+            if(!RestoreSaved(state))
                 throw new InvalidOperationException("Cannot restore this captain's freight.");
             if(CarriedBy(0) is Shipment job) job.Carrier=peer;
             receipts=state.Stay.Receipts??"";

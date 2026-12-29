@@ -57,13 +57,18 @@ namespace Heliopause
 
     internal struct ThimbleNest
     {
+        // The throat of the mound is as wide as the rump that closes it.
+        internal const float Mouth=.52f;
+        const float Walk=10,Pivot=1.6f,Dive=2.8f;
         internal double east,north;
         internal uint key;
         internal Vector2 path;
-        internal int cache;
         internal bool brood;
-        WorldClimate.Day day;
         internal int interval;
+        double dawn,length;
+        // Seconds after dawn. Out from first to hot and again from cool to last.
+        // Without a hot noon the second outing is empty.
+        double first,hot,cool,last;
 
         // One blade per trip. Six per adult per hour, six more for the
         // brood. Count both daylight meals and the whole night in advance.
@@ -72,22 +77,47 @@ namespace Heliopause
             nest=default;
             var d=WorldClimate.DayAt(0,x/Radius,z/Radius,y,LifeClock.Now);
             float cold=WorldClimate.Felt(d.Low,d.Mean,1,1,false);
-            float hot=WorldClimate.Felt(d.High,d.Mean,1,1);
-            if(cold<5 || hot>32 || rain<.28f) return false;
+            float warm=WorldClimate.Felt(d.High,d.Mean,1,1);
+            if(cold<5 || warm>32 || rain<.28f) return false;
+            nest.dawn=d.Epoch+d.Sunrise;
+            nest.length=d.Length;
+            const int parts=96;
+            double step=d.Length*.5/parts;
+            int turns=0;
+            for(int i=1;i<=parts;i++)
+            {
+                bool was=i>1 && Safe(d,(i-1)*step),safe=i<parts && Safe(d,i*step);
+                if(was==safe) continue;
+                double low=(i-1)*step,high=i*step;
+                for(int k=0;k<16;k++) { double c=.5*(low+high); if(Safe(d,c)==was) low=c; else high=c; }
+                if(turns==0) nest.first=high;
+                else if(turns==1) nest.hot=nest.cool=nest.last=high;
+                else if(turns==2) nest.cool=high;
+                else nest.last=high;
+                turns++;
+            }
+            if(turns!=2 && turns!=4) return false;
+
             int hours=Max(55,CeilToInt((float)(d.Length/7200)));
-            // Reserve the hottest and coldest hours for shelter. A fern
+            // Hot noons and nights are spent below, so the trips follow quickly
+            // enough to fetch the whole ration in half of the daylight. A fern
             // needs half again as much leaf catchment to water hatchlings.
-            const int pair=144,family=96;
-            // Both schedules fill the same window (24 x 144 = 36 x 96).
-            double window=24*hours*pair;
-            if(tips<24*hours || d.Length*.5<window+23) return false;
-            for(int h=0;h<=48;h++)
-                if(d.At(d.Sunrise+h*(window+23)/48) is <5 or >32) return false;
-            nest.brood=rain>=.42f && tips>=36*hours;
-            nest.cache=hours*(nest.brood?18:12);
+            const int pair=72,family=48;
+            // Both schedules need the same time (24 x 72 = 36 x 48).
+            double open=nest.hot-nest.first+nest.last-nest.cool;
+            if(open<24*hours*pair || tips<open/pair) return false;
+            nest.brood=rain>=.42f && tips>=open/family;
             nest.interval=nest.brood?family:pair;
-            nest.day=d;
             return true;
+        }
+
+        // Three centimetres above it the air is the sand's. In full sun its dry
+        // skin lies some 14 degrees over the climate of the open ground.
+        static bool Safe(in WorldClimate.Day day,double afterDawn)
+        {
+            double t=day.Sunrise+afterDawn;
+            float air=day.At(t),sun=day.Sun(t);
+            return sun>0 && air is >=5 and <=32 && air+14*sun<38;
         }
 
         internal bool ClearPath()
@@ -107,58 +137,104 @@ namespace Heliopause
             return Math.Floor((now-offset)/interval)*interval+offset;
         }
 
-        internal bool Active(double now)
+        // The last outing that has begun, and whether it still lasts.
+        internal bool Outing(double now,out double open,out double shut)
         {
-            double t=now-day.Epoch;
-            double start=Departure(now)-day.Epoch;
-            double morning=start-day.Sunrise;
-            morning-=day.Length*Math.Floor(morning/day.Length);
-            return morning<2*cache*interval && Safe(t) && Safe(start) && Safe(start+23);
+            double day=dawn+length*Math.Floor((now-dawn)/length);
+            if(now<day+first) day-=length;
+            bool second=cool<last && now>=day+cool;
+            open=day+(second?cool:first);
+            shut=day+(second?last:hot);
+            return now<shut;
         }
 
-        bool Safe(double t) => day.Sun(t)>0 && day.At(t) is >=5 and <=32;
+        // Whose turn it is on the trip that began at this second.
+        int Runner(double start) => (int)((long)Math.Round(start/interval)&1);
 
+        // The one who was out last comes home last, and is the plug.
         internal bool Pose(double now,int seat,out FaunaContact a)
         {
             a=default;
-            double start=Departure(now);
+            bool outside=Outing(now,out double open,out double shut);
+            double start=Departure(Math.Min(now,shut));
+            bool runner=Runner(start)==seat,abroad=start>=open+8;
+            if(!runner) start-=interval;
+            float reach=Clamp((float)(shut-start),0,Walk);
             float t=(float)(now-start);
+            // Nobody leaves until both have come up.
+            if(!abroad) t=Max(t,2*Walk+Pivot+4);
+
+            // Seconds into the way down, or what is left of the way up.
+            float under;
+            bool plug=runner;
+            if(outside)
+            {
+                Outing(open-1,out _,out double before);
+                plug=Runner(Departure(before))==seat;
+                under=(plug?Dive:Dive+3.4f)-(float)(now-open);
+            }
+            else
+            {
+                double down=plug?Math.Max(shut+3.6,abroad?start+2*reach+Pivot+1:0):shut+.4;
+                under=(float)(now-down);
+                t-=Max(0,under);
+            }
+            if(!plug && under>=Dive+.7f) return false;
+
             var way=path.normalized;
             var side=new Vector2(way.y,-way.x);
-            if(((long)Math.Round(start/interval)&1)!=seat) t+=interval;
-            const float walk=10,turn=1.6f;
-            float back=t-walk-turn;
-            float along=Clamp01(Min(t,walk-back)/walk);
+            float back=t-reach-Pivot;
+            float along=Clamp01(Min(t,reach-back)/Walk);
             float sign=seat==0?1:-1;
             var home=side*(sign*.10f);
+            var hole=-sign*side;
             var trail=path-home;
             way=trail.normalized;
             side=new Vector2(way.y,-way.x);
-            float yaw=sign*PI*SmoothStep(0,1,(t-walk-.45f)/(turn-.45f));
-            yaw+=sign*PI*SmoothStep(0,1,(back-walk-1)/1.5f);
-            var at=home+trail*along;
+            float yaw=sign*PI*SmoothStep(0,1,(t-reach-.45f)/(Pivot-.45f));
+            yaw+=sign*PI*SmoothStep(0,1,(back-reach-1)/1.5f);
+            float turned=yaw;
+            float dip=SmoothStep(0,1,(under-1.1f)/(Dive-1.1f));
+            if(under>0)
+            {
+                float toHole=Atan2(Vector2.Dot(hole,side),Vector2.Dot(hole,way));
+                yaw+=Deg2Rad*DeltaAngle(yaw*Rad2Deg,toHole*Rad2Deg)*SmoothStep(0,1,under/1.1f);
+            }
+            // Nose down, the back swings to the middle of the hole.
+            var at=home+trail*along+hole*(.07f*dip);
             var forward=way*Cos(yaw)+side*Sin(yaw);
             double x=east+at.x,z=north+at.y;
             const float span=.06f;
             if(!TryFloor(x,z,out float y) || !TryFloor(x+span,z,out float right) || !TryFloor(x,z+span,out float front)) return false;
-            bool walking=t<walk || back>=0 && back<walk;
-            float speed=trail.magnitude/walk;
+            var normal=new Vector3(y-right,span,y-front).normalized;
+            y+=Lerp(Mouth*ColonyField.Heap(at.magnitude/Mouth),-.046f,dip);
+            if(!plug) y-=.14f*SmoothStep(0,1,(under-Dive+.2f)/.9f);
+            var ahead=new Vector3(forward.x,0,forward.y);
+            float pitch=dip*80*Deg2Rad;
+            bool picked=reach>=Walk;
+            bool walking=t<reach || back>=0 && back<reach;
+            float speed=trail.magnitude/Walk;
             a=new FaunaContact {
                 Species=FaunaKinds.Thimbleback,Id=LifeHash.Of(key,(uint)seat),Herd=key,Seat=(byte)seat,
                 FamilySize=brood?4:2,Dependents=(byte)(brood?2:0),Maturity=1,Vitality=1,
                 Scale=FaunaModels.Build(FaunaKinds.Thimbleback).Size,East=x,North=z,
-                Position=Vector3.up*y,Normal=new Vector3(y-right,span,y-front).normalized,
-                Forward=new Vector3(forward.x,0,forward.y),Travel=Vector2.up,Speed=walking?speed:0,
-                Act=t>=walk && back<walk+.4f?FaunaAct.Carry:walking?FaunaAct.Walk:FaunaAct.Watch,
-                ActAge=t-walk,Rest=SmoothStep(0,1,(back-walk-2.5f)/.6f)*Clamp01(2*interval-t)*.32f,
-                Graze=Max(Clamp01(1-Abs(t-walk)/.4f),Clamp01(1-Abs(back-walk-.4f)/.4f))
+                Position=Vector3.up*y,Normal=normal*Cos(pitch)+ahead*Sin(pitch),
+                Forward=ahead*Cos(pitch)-Vector3.up*Sin(pitch),Travel=Vector2.up,Speed=walking?speed:0,
+                Act=picked && t>=Walk && back<Walk+.4f?FaunaAct.Carry:walking?FaunaAct.Walk:FaunaAct.Watch,
+                ActAge=t-Walk,Rest=Max(dip,SmoothStep(0,1,(back-reach-2.5f)/.6f)*Clamp01(2*interval-t)*.32f),
+                Graze=picked?Max(Clamp01(1-Abs(t-Walk)/.4f),Clamp01(1-Abs(back-Walk-.4f)/.4f)):0
             };
-            if(t<walk) a.BladeAhead=(1-along)*trail.magnitude;
-            if(t<2*walk+turn)
+            // A blade that the heat made it leave stays where it lies.
+            if(t<reach || !picked && t<2*reach+Pivot)
+            {
+                a.BladeAhead=(1-along)*trail.magnitude;
+                a.BladeTurn=-turned;
+            }
+            if(t<2*reach+Pivot)
             {
                 var moving=a;
                 moving.Speed=speed;
-                a.Phase=(Min(t,walk)+Clamp(back,0,walk))*FaunaModels.Pace(moving)*2*PI/a.Stride;
+                a.Phase=(Min(t,reach)+Clamp(back,0,reach))*FaunaModels.Pace(moving)*2*PI/a.Stride;
             }
             return true;
         }
@@ -198,8 +274,7 @@ namespace Heliopause
                     earth=new Material(Resources.Load<Shader>("Burrow")) {hideFlags=HideFlags.HideAndDontSave};
                 }
                 Graphics.RenderMesh(new RenderParams(earth){layer=FloraField.Scenery},entrance,0,
-                    Matrix4x4.TRS(p,inverse,Vector3.one*.72f));
-                if(!nest.Active(now)) continue;
+                    Matrix4x4.TRS(p,inverse,Vector3.one*ThimbleNest.Mouth));
                 for(int seat=0;seat<2;seat++)
                 {
                     if(!nest.Pose(now,seat,out var a)) continue;

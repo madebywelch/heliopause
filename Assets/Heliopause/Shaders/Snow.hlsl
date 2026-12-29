@@ -189,9 +189,8 @@ float SnowStuck(float4 sides, float3 p, float3 n, float3 dx, float3 dy, float3 n
 // travels and brings its own depth, bit 29 one with no rooms. All else belongs to the ship on which the
 // player stands, or has stood beside it since before the snow. Dry is a face that
 // belongs to a room, or the back of a plate that somebody sees from inside.
-void SnowOnHull(float3 p, float3 local, float3 n, bool dry, inout SurfaceData s, inout float3 normal)
+void SnowOnHull(uint tag, float3 p, float3 local, float3 n, bool dry, inout SurfaceData s, inout float3 normal)
 {
-    uint tag = unity_RendererUserValue;
     bool own = (tag>>30)&1;
     [branch] if ((own ? (tag&0xfffffff)!=0 : any(float4(_Snow.x,_SnowCoat.xy,_HullHoar.x+_HullHoar.y)>.004) || any(_HullDrift+_LandDrift>.004))==false) return;
     float3 up = _SnowUp.xyz, way = _SnowWay.xyz;

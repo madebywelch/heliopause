@@ -172,7 +172,7 @@ namespace Heliopause
                 if(parts[i]==HomeKind.None) continue;
                 bool chosen=i==wheel.Place;
                 var at=middle+WheelWay(i)*184;
-                var price=game.Home.Price(HomeCost.Of(parts[i]));
+                var price=HomeCost.Of(parts[i]);
                 // Keep both rows above the battery shortcut and inside the solar sector.
                 float lift=price.Kg==price.Blocks?0:parts[i] switch { HomeKind.Battery=>38, HomeKind.Solar=>28, _=>0 };
                 if(game.Tools.Sketch(parts[i]) is Texture2D picture)

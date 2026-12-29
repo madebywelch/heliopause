@@ -111,7 +111,7 @@ namespace Heliopause
             new(Act.TurnLeft,Ctx.Foot,Btn.Left,"Turn the case",0,g=>g.Stowing),
             new(Act.TurnRight,Ctx.Foot,Btn.Right,"Turn the case",0,g=>g.Stowing),
             new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan",0,g=>!g.Stowing),
-            new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch",0,g=>!g.Stowing),
+            new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch, lash a case",0,g=>!g.Stowing),
             new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Trike,Btn.R3,"Outside camera"),
             // Earth mover
             new(Act.Dig,Ctx.Earth,Btn.R2,"Take earth"),

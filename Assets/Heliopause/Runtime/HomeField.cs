@@ -461,15 +461,14 @@ namespace Heliopause
             return carry && Host?kg+HomeLedger.Carried(game.Pack.Store):kg;
         }
 
-        // Steel and glass for this home, and what a part costs whoever asks. A guest pays in blocks alone.
+        // The host keeps a copy of guest packs. Ship stores stay on the pilot’s machine.
         internal HomeCost Bars(HomeSite site)
         {
-            if(!Host) return default;
+            if(!Host) return HomeLedger.Bars(game.Pack.Store,null);
             if(site==null) return HomeLedger.Bars(game.Pack.Store,game.Stores);
             site.Plan(Vector3.zero,out double e,out double n);
             return HomeLedger.Bars(game.Pack.Store,ShipNear(game.FreightPeer,site.Anchor.World,e,n)?game.Stores:null);
         }
-        internal HomeCost Price(in HomeCost cost) => Host?cost:cost.Flat;
 
         // Every change goes through here, alone or in a crew.
         internal HomeRefusal Submit(HomeEdit edit)
@@ -646,22 +645,26 @@ namespace Heliopause
 
         public bool Present(int peer,HomeSite site) => Feet(peer,site,out var p) && p.sqrMagnitude<120*120;
 
-        public bool BayClear(HomeSite site,in HomeFitting charger)
+        public HomeRefusal CheckBay(HomeSite site,in HomeFitting charger)
         {
             // Cover the right track box and the extra length of the beam behind it.
             var centre=charger.Position+charger.Rotation*new Vector3(.66f,0,-.12f);
             var bulk=new Vector3(.50f,.65f,.94f);
-            if(Trodden(site,centre,charger.Yaw*HomeFitting.Turn,bulk)) return false;
+            if(Trodden(site,centre,charger.Yaw*HomeFitting.Turn,bulk)) return HomeRefusal.Occupied;
+            bool uneven=false;
             for(int i=0;i<4;i++)
             {
                 var corner=centre+charger.Rotation*new Vector3(i<2?-bulk.x:bulk.x,0,i%2==0?-bulk.z:bulk.z);
-                if(!Under(site,corner,out float y) || Mathf.Abs(y-centre.y)>.3f || y+site.Anchor.Level<.25f) return false;
+                if(!Under(site,corner,out float y)) return HomeRefusal.BayUnsupported;
+                if(y+site.Anchor.Level<.25f) return HomeRefusal.BayWater;
+                uneven|=Mathf.Abs(y-centre.y)>.3f;
             }
+            if(uneven) return HomeRefusal.BayUneven;
             Locate(site,out var at,out var facing);
             int count=Physics.OverlapBoxNonAlloc(at+facing*(centre+Vector3.up*.35f),new Vector3(bulk.x,.31f,bulk.z),
                 hits,facing*charger.Rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count;i++) if(!GroundBed.Terrain(hits[i])) return false;
-            return count<hits.Length;
+            for(int i=0;i<count;i++) if(!GroundBed.Terrain(hits[i])) return HomeRefusal.BayBlocked;
+            return count<hits.Length?HomeRefusal.None:HomeRefusal.BayBlocked;
         }
 
         public bool Trodden(HomeSite site,in HomeFitting spot) =>
@@ -919,6 +922,15 @@ namespace Heliopause
                 return Abs(gap.y)<1.5f && gap.x*gap.x+gap.z*gap.z<radius*radius;
             }
             if(game.Outside && Near(game.transform.position)) return true;
+            if(v.Yard!=null && v.Yard.Solid.Count!=0)
+            {
+                // Sweep the opening, including a working arm whose tracks are outside.
+                var middle=at+v.Root.up*1.05f;
+                int count=Physics.OverlapBoxNonAlloc(middle,new(.5f,1.05f,Max(.16f,radius-.62f)),around,
+                    v.Root.rotation*d.Pose.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int i=0;i<count;i++)
+                    if(Robotic(around[i],out var yard,out _) && yard!=null) return true;
+            }
             if(game.Crew?.Active!=true) return false;
             foreach(var pilot in game.Crew.Pilots)
                 if(pilot.Peer!=game.Crew.LocalPeer && pilot.Frame.Outside && game.Crew.DeckPose(pilot.Aboard,out var deck,out var turn) && Near(deck+turn*pilot.Frame.Feet)) return true;
@@ -938,7 +950,8 @@ namespace Heliopause
 
         void Slides(View v,Doorway d)
         {
-            float travel=.5f*SmoothStep(0,1,d.Aperture);
+            // Retract behind the jamb. The blade is 990 mm across.
+            float travel=.51f*SmoothStep(0,1,d.Aperture);
             for(int i=0;i<4;i++)
             {
                 if(d.Pieces[i]<0) continue;

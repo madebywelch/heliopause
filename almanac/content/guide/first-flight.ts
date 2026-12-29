@@ -1,0 +1,47 @@
+import { deeds, limits, suits } from "../../lib/start";
+
+// Limits, suits and keys: lib/start.ts. Steps: FlightHint in Instruments.cs, SessionDisplay.cs,
+// JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs.
+const field = suits[1];
+export default {
+  name: "First flight",
+  keywords: [
+    "download install controls keys keyboard controller multiplayer friends host join land",
+    "breathe oxygen air cold heat die death crash lost",
+    ...deeds.map((d) => d.title),
+    ...suits.map((s) => s.name),
+  ],
+  since: "0008",
+  changed: "0168",
+  related: ["swift", "vesper"],
+  summary: "From the download to your first landing in about ten steps.",
+  action: "Start the engines, rise above the trees, fly a little way and set the ship down.",
+  facts: [
+    ["Needs", "Windows 10 or 11", "(64-bit)"],
+    ["You start in", "Swift", "on Vesper"],
+    ["Air in your suit", String(field.minutes), "minutes"],
+    ["Safe touchdown on land", `under ${limits.touch}`, "m/s"],
+  ],
+  hero: {
+    src: "/start-hover.webp",
+    alt: "Swift hovers low over the grass beside a line of trees.",
+  },
+  sections: [
+    {
+      heading: "Take a walk",
+      body: "Press F to leave the chair. Walk back from the helm: the side door is on your left. Look at it and press E. It opens and the steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Red rock near the ship is iron.",
+      picture: {
+        src: "/start-door.webp",
+        alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      heading: "Your suit",
+      body: "It brings its own air wherever there is none to breathe. The panel at the lower left shows how much time is left. Go back inside, shut the door and it fills up again. To change suits, look at one on the rail by the bunk and press E.",
+      picture: {
+        src: "/start-suit.webp",
+        alt: "A pilot in a field suit stands in the grass with the clear visor open.",
+      },
+    },
+  ],
+};

@@ -11,6 +11,7 @@ namespace Heliopause
     internal sealed class TouchHand
     {
         const float Out=.17f, Rest=.08f, Back=.32f;
+        internal const float Whole=Out+Rest+Back;
         // How far the wrist gets from the shoulder. He leans into it, which only the
         // arm shows, because the eye must not move. Further off the hand stops short.
         const float Arm=.98f;
@@ -80,7 +81,15 @@ namespace Heliopause
             }
             (plate,spot,face)=(on,at,outward);
             (time,drop,falling,landed,began)=(0,1,false,false,Time.frameCount);
+            game.Crew?.Get<CrewTouch>()?.Begin(world,on ? on.TransformDirection(outward) : outward,arm.Side<0);
             return true;
+        }
+
+        // How far the hand has come after so many seconds, from 0 to 1.
+        internal static float Raised(float time)
+        {
+            float left=1-Clamp01(time/Out);
+            return (1-left*left)*(1-SmoothStep(0,1,(time-Out-Rest)/Back));
         }
 
         // What the touch sets going. At once if no hand went out in this frame.
@@ -125,9 +134,8 @@ namespace Heliopause
             // The answer may have put him somewhere else.
             if(arm==null) return;
             if(falling) drop=Max(0,drop-dt/.14f);
-            if(drop==0 || time>=Out+Rest+Back) { End(); return; }
-            float left=1-Clamp01(time/Out);
-            float raised=(1-left*left)*(1-SmoothStep(0,1,(time-Out-Rest)/Back))*SmoothStep(0,1,drop);
+            if(drop==0 || time>=Whole) { End(); return; }
+            float raised=Raised(time)*SmoothStep(0,1,drop);
 
             // Fingers ahead and up, the pads towards the glass.
             float side=arm.Side;

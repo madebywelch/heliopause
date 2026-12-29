@@ -55,6 +55,14 @@ namespace Heliopause
                     wall.enabled=true;
                 }
                 if(!draw) continue;
+                var tide=lake.Tide(BinarySystem.Time);
+                if(tide.Out(m.Set))
+                {
+                    float high=StackHeight(form),flow=tide.Draught;
+                    var lip=root+pose*(StackAxis(form,high,1)+Vector3.up*high);
+                    fog.Draw(lip,turn,flow,0,m.Index,BinarySystem.Time,new Vector3(6+4*flow,Sqrt(flow),0));
+                }
+                else if(distance<60) DrawIn(m,root,tide.Draught);
                 int lod=distance<60?0:distance<420?1:2;
                 // Keep a narrow shaft from falling between pixels near the far clip.
                 float span=Max(1,distance/3200);
@@ -75,13 +83,21 @@ namespace Heliopause
             Object.Destroy(stackIce);
         }
 
+        static float StackHeight(int form) => 6+1.92f*form;
+
+        static Vector3 StackAxis(int form,float high,float h)
+        {
+            float phase=1.73f*form;
+            return new Vector3(.08f*high*Cos(phase)*h+.21f*Sin(9*h+phase),0,.09f*high*h*Sin(phase));
+        }
+
         // Fold three scales of noise over the same leaning centreline at every
         // distance. Only the two closer meshes need an inner wall and a doorway.
         static Mesh Stack(int form,int lod)
         {
             int sides=lod==0?32:lod==1?16:8, rows=lod==0?92:lod==1?38:15;
             bool hollow=lod!=2;
-            float high=6+1.92f*form,phase=1.73f*form,lean=.08f*high*Cos(phase);
+            float high=StackHeight(form),phase=1.73f*form;
             int shell=sides*(rows+1);
             var points=new Vector3[hollow?2*shell:shell];
             var uv=hollow?new Vector2[points.Length]:null;
@@ -91,7 +107,7 @@ namespace Heliopause
                 // The first two courses extend below the snow and up to the lintel.
                 float y=j==0?-.65f:j==1?0:Lerp(.65f,high,(j-2f)/(rows-2));
                 float h=Max(0,y)/high, free=SmoothStep(0,1,InverseLerp(.65f,1.6f,y));
-                var axis=free*new Vector3(lean*h+.21f*Sin(9*h+phase),0,.09f*high*h*Sin(phase));
+                var axis=free*StackAxis(form,high,h);
                 float crown=SmoothStep(0,1,InverseLerp(.83f,1,h));
                 for(int i=0;i<sides;i++)
                 {

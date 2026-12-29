@@ -872,9 +872,12 @@ namespace Heliopause
             var last=GroundLedger.Log(1)[^1];
             double hx=last.X, hz=last.Z;
             var eye=new Vector3(-way.z*4.2f-way.x*3,2.3f,way.x*4.2f-way.z*3);
+            var hiss=GameObject.Find("Running sand").GetComponent<AudioSource>();
+            float loudest=0;
             for(int part=0;part<3;part++)
             {
-                for(int i=0;i<16;i++) { yield return null; worst=Mathf.Max(worst,Time.unscaledDeltaTime*1000); }
+                for(int i=0;i<16;i++) { yield return null; worst=Mathf.Max(worst,Time.unscaledDeltaTime*1000); if(hiss.isPlaying) loudest=Mathf.Max(loudest,hiss.volume); }
+                Say($"the sand hisses at {hiss.volume:F3}, pitch {hiss.pitch:F2}, open to {hiss.GetComponent<AudioLowPassFilter>().cutoffFrequency:F0} Hz, {(hiss.transform.position-game.eyes.transform.position).magnitude:F1} m away");
                 Say($"{Time.time-GroundLedger.Current.born[^1]:F2} s after the last record, {Time.time-start:F2} s after the button, the bank stands at {Steepest(hx,hz,6):F0} degrees, hole {Turf(hx,hz)-Top(hx,hz):F2} m");
                 // What the pilot sees, with the game running, or no grain would move.
                 Type.GetType("Heliopause.LookViews,Assembly-CSharp-Editor").GetMethod("Save",Any).Invoke(null,new object[]{"break-sand-run-"+part});
@@ -883,6 +886,8 @@ namespace Heliopause
             }
             while(Time.time-start<2.2f) yield return null;
             yield return Settle();
+            for(float until=Time.time+1;Time.time<until;) yield return null;
+            Require(loudest>.02f && !hiss.isPlaying,$"running sand is heard, at most at {loudest:F3}, and falls silent");
             float rest=Steepest(hx,hz,6);
             Say($"at rest {rest:F0} degrees, {Turf(hx,hz)-Top(hx,hz):F2} m deep, bank {GroundLedger.Current.ops[^1].side:F1} m, canister {game.Cutter.Hopper:F1} m3, worst frame {worst:F0} ms");
             yield return Shot("break-sand",hx,hz,eye,new(0,-.7f,0),58);

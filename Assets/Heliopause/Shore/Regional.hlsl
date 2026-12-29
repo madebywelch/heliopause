@@ -84,9 +84,12 @@ uint _CanopySeed;
 float4 _CanopyPatch;
 float4 _CanopyEye;
 float _CanopySpan;
+float _TreeShade; // Metres from the eye at which tree meshes stop casting
 float4 _TreeWindow;
 TEXTURE2D(_TreeSites); SAMPLER(sampler_TreeSites);
 
+// One is an empty site. A tree is two to four, by variety, plus eight for each
+// twentieth of its size.
 float TreeSite(int2 cell)
 {
     // _TreeWindow.xy is the ring offset and zw its lower inclusive cell.
@@ -243,6 +246,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     fidelity *= 1-smoothstep(535,636,willow ? abs(ray.y) : _TerrainFocus.z);
     float record = 0;
     if (detail>0) delta = CanopyRoot(xz+_CanopyPatch.xy+shift,fidelity,site,record);
+    record = fmod(record,8);
     float2 foot = delta+shift;
     // The climate belongs to the chosen root even as its silhouette fades.
     float anchor = willow ? smoothstep(0,.1,detail) : detail;
@@ -304,6 +308,58 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
         color = lerp(color,tree,detail);
     }
     return lerp(rock,color,fade);
+}
+
+// The sun that standing willows leave on the ground between the last real
+// shadow and the painted crowns. cast is how far the shadow map has faded.
+float WillowShade(float2 xz, float altitude, float3 normal, float3 sun, float cast, float distanceToEye)
+{
+    if (_CanopySpan<=0 || _CanopyPatch.z<=0) return 1;
+    float3 ray = float3(_CanopyEye.x-xz.x,_CanopyEye.y-altitude,_CanopyEye.z-xz.y);
+    float reach = length(ray*float3(1,_CanopyEye.w,1));
+    // Canopy paints a crown with its own shade, except at a grazing angle.
+    float painted = smoothstep(.75*_CanopyPatch.w,_CanopyPatch.w,reach)
+        *smoothstep(.06,.32,dot(ray,normal)*rsqrt(max(1,dot(ray,ray))));
+    float strength = max(cast,smoothstep(.86*_TreeShade,1.1*_TreeShade,distanceToEye))*(1-painted)
+        *(1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,reach))*smoothstep(.06,.16,sun.y);
+    [branch] if (strength<=.004) return 1;
+
+    // Follow the sunbeam up from the ground. At each height the closest root
+    // is the tree that can stand in it, however long the shadow.
+    float incidence = max(.12,dot(sun,normal));
+    float mass = 0, stem = 0;
+    float3 through = 0;
+    [unroll] for (int k=0; k<3; k++)
+    {
+        float2 shift = sun.xz*((.9+2.6*k)*normal.y/incidence), site;
+        float record;
+        float2 delta = CanopyRoot(xz+_CanopyPatch.xy+shift,1,site,record);
+        float size = floor(record/8)*.05;
+        if (size<=0) continue;
+        float2 foot = delta+shift;
+        float bed = -dot(normal.xz,foot)/normal.y;
+        float near = 1-smoothstep(.35,.60,length(delta)*_CanopyPatch.z);
+        // The same ellipsoid as Willow, seen from the sun.
+        float3 stretch = float3(1,.74,1), axis = normalize(sun*stretch);
+        float3 arm = float3(foot.x,bed+WillowHeight*size,foot.y)*stretch/(2.15*size);
+        arm -= axis*dot(arm,axis);
+        float crown = near*saturate(1.3-length(arm));
+        if (crown>mass) { mass = crown; through = arm+float3(site,site.y); }
+        // The trunk ties the shadow of the crown to the root.
+        float level = max(.05,length(sun.xz));
+        float height = dot(foot,sun.xz)*sun.y/(level*level)-bed;
+        float aside = abs(foot.x*sun.z-foot.y*sun.x)/level;
+        float trunk = (1-smoothstep(.12,.5,aside/size))*smoothstep(-.5,.1,height)
+            *(1-smoothstep(4,WillowHeight,height/size));
+        stem = max(stem,near*max(.7*trunk,.5*(1-smoothstep(.2,1.5,length(foot)/size))));
+    }
+    float leaves = 0;
+    [branch] if (mass>0)
+    {
+        float4 frond = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,through*.24,1);
+        leaves = smoothstep(.20,.68,mass+.5*(frond.g-.5)+.35*(frond.r-.5))*smoothstep(0,.12,mass);
+    }
+    return 1-strength*max(.84*leaves,stem);
 }
 
 // Old snow packs into ribs along the prevailing wind. Use whole repeats
@@ -412,8 +468,15 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
 {
     float range = length(xz-_GroundObserver.xz);
     float distanceToEye = distance(_WorldSpaceCameraPos,pos);
-    float coverage = RegionalBlend(ContactRange(xz-_GroundObserver.xz,h))*(1-smoothstep(4450,5950,range))
-            *(1-smoothstep(3050,5560,_TerrainFocus.z))*(1-smoothstep(5950,6990,distanceToEye));
+    float coverage = RegionalBlend(ContactRange(xz-_GroundObserver.xz,h))*(1-smoothstep(9000,10900,range))
+            *(1-smoothstep(3050,5560,_TerrainFocus.z));
+    // The sea has no depth out here. Land that has sunk behind the horizon is
+    // hidden by the water in front of it, as in Highland.shader.
+    float eye = max(.03,_WaterPlane.w+AirTangent(_WorldSpaceCameraPos).y);
+    float fall = AirTangent(pos-_WorldSpaceCameraPos).y/max(.001,distanceToEye);
+    float slant = fall*(_SphereOrigin.w+eye), chord = slant*slant-eye*(2*_SphereOrigin.w+eye);
+    float sea = chord>0 && slant<0 ? eye*(2*_SphereOrigin.w+eye)/(sqrt(chord)-slant) : 1e9;
+    coverage *= lerp(1,saturate(1.5-(distanceToEye-sea)/max(4,.004*distanceToEye)),smoothstep(2000,4000,range));
     // Let the sky's volumetric layer occlude distant terrain during entry.
     float overhead = smoothstep(_CloudLayer.x-100,_CloudLayer.y,_TerrainFocus.z);
     coverage *= 1-overhead*saturate(.24+_CloudLayer.z);

@@ -1,0 +1,36 @@
+// Runtime/RobotCrew.cs (Supply), HomeBoard.cs, HomeLedger.cs, HomeField.cs, HomeShape.cs, HomePad.cs.
+import { photos, work } from "../../lib/home";
+import { kg } from "../../lib/stock";
+export default {
+  name: "Robot charger",
+  since: "0111",
+  changed: "0169",
+  hero: photos.charger,
+  summary: "The charger is the parking bay and power supply that comes with a builder robot.",
+  action: "Choose Robots 2 and click level ground with a clear lane from the bay to the job.",
+  facts: [
+    ["Robot and bay", String(kg("Charger")), "kg"],
+    ["Second robot and dock", String(kg("Charger")), "kg"],
+    ["Supply range", "60", "m"],
+    ["Charging per robot", "9", "kW"],
+  ],
+  sections: [
+    {
+      heading: "Add a second robot",
+      body: "Wait until the last plate is down and the robot has parked. Leave level ground clear to the right of the first dock. Then stow the Builder and face the charger. Press E when you see Add second robot and dock.",
+      picture: photos.strip,
+    },
+    {
+      heading: "If the robot stops",
+      body: "Keep the charger within reach of a powered home or landed ship. It tries the home first. Clear crates from the approach so the robot can reverse into the bay. A green ring under the arm means the robot is charging.",
+      picture: photos.house,
+    },
+    {
+      heading: "Before you fly away",
+      body: "Finish grading, leave stock beside the job and charge the home batteries. Paving can continue while you are away, but the ship takes its power and supplies with it.",
+      picture: photos.battery,
+    },
+  ],
+  drawing: work,
+  related: ["robot", "pad", "battery", "swift"],
+};

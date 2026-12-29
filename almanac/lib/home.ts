@@ -1,0 +1,60 @@
+function photo(name: string, alt: string) {
+  return { src: `/${name}.webp`, alt };
+}
+export const photos = {
+  charger: photo(
+    "home-robots-charging",
+    "A tracked robot backed up to a white charging post. A green ring lights the base of its arm.",
+  ),
+  pad: photo("home-pad-landing", "A ship’s landing foot rests flat where four steel plates meet."),
+  strip: photo(
+    "home-strip-paved",
+    "Two finished pads form a strip four plates wide and eight plates long.",
+  ),
+  weld: photo(
+    "home-robots-weld",
+    "A builder robot welds a seam between plates beside a stack of steel.",
+  ),
+  furnace: photo(
+    "home-lived-furnace",
+    "A boxy furnace with a lid on top and a round window in front stands on a finished floor.",
+  ),
+  hearth: photo(
+    "home-lived-hearth",
+    "The cold furnace has a dark round window above the bar tray.",
+  ),
+  builder: photo(
+    "builder",
+    "A yellow tracked robot welds a door panel beside an unfinished steel frame.",
+  ),
+  house: photo(
+    "power-home-dusk",
+    "A home at dusk with two solar panels outside and one on the roof.",
+  ),
+  press: photo(
+    "home-lived-press",
+    "Two piles of building blocks beside a soil press in the grass.",
+  ),
+  room: photo("home-lived-room", "A lit room with a bunk, a table and two chairs beneath a shelf."),
+  port: photo("power-port-open", "The power cable plugged in beside the ship’s boarding steps."),
+  yard: photo("home-lived-wide", "A low home with a red door in a clearing on Vesper."),
+  shelter: photo("home-shelter", "An unfolded shelter with its entrance facing out."),
+  inside: photo("power-inside", "Air unit and batteries along the back wall."),
+  board: photo("power-board", "Home panel showing supply, demand and stored energy."),
+  post: photo("power-post", "The cable and lever on a power post."),
+  solar: photo("power-solar-dusk", "A tilted solar panel in low light."),
+  wind: photo("power-turbine", "A turbine on its narrow mast."),
+  dock: photo("power-dock", "Two fuel cell sockets beside the batteries."),
+  battery: photo("power-night-battery", "Battery charge lights at night."),
+};
+export const flow = {
+  src: "/home.svg",
+  alt: "Solar, wind and the ship feed one room. Air and lights draw power. The battery stores spare power and supplies the room when production falls.",
+  caption: "Read power in kW and stored energy in kWh. A steady draw of 1 kW uses 1 kWh each hour.",
+};
+export const work = {
+  src: "/work.svg",
+  alt: "Power feeds the charger. The robot takes steel crates to the pad, one per plate.",
+  caption:
+    "A 6 × 6 m pad takes four rows of four plates. Leave the route between the charger, stock and pad clear.",
+};

@@ -1082,6 +1082,8 @@ namespace Heliopause
         readonly Vector3 rest, helmetBind;
         readonly Quaternion helmetRotation;
         public readonly Limb Left, Right;
+        // Where the trunk bends, in the body, when nothing moves it.
+        internal Vector3 Hips => rest+Vector3.up*.875f;
 
         public SuitRig(Transform body, Transform suit, Vector3 rest)
         {
@@ -1177,7 +1179,7 @@ namespace Heliopause
         }
 
         public void Pose(float phase, Vector3 direction, float stride, float weight, float sway, float stance,
-            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0, bool walking=false, float lean=0, float standingTime=0)
+            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0, bool walking=false, float lean=0, float standingTime=0, Vector3 bow=default, float turn=0)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
             float wave = Mathf.Cos(phase * Mathf.PI);
@@ -1191,7 +1193,7 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? width - .16f - hit.distance : 0;
             float shift = Mathf.Clamp(Room(-body.right) - Room(body.right), -.1f, .1f);
             Vector3 origin = rest + Vector3.right * shift;
-            var hips = origin + new Vector3(sway,lift-.405f*crouch-.007f*weight,-.095f*crouch);
+            var hips = origin + new Vector3(sway,lift-.405f*crouch-.007f*weight,-.095f*crouch) + bow;
             Pivot(origin,standingTime);
             Left.Place(body,origin,phase,direction,stride,weight,airborne,grounded,walking,standingTime>0,swinging==Left ? pivot : 0);
             Right.Place(body,origin,Mathf.Repeat(phase+1,2),direction,stride,weight,airborne,grounded,walking,standingTime>0,swinging==Right ? pivot : 0);
@@ -1207,7 +1209,7 @@ namespace Heliopause
             hips.y -= Mathf.Min(reach,Mathf.Max(Left.Drop(hips),Right.Drop(hips)));
             suit.localPosition = hips;
             torso.rotation = body.rotation * Quaternion.Euler(27*crouch + lean + 3*forward - 2*brace.z - .4f*breath,
-                7*side - 5*wave*forward, -3*side + 58*sway + 2*brace.x);
+                7*side - 5*wave*forward + turn, -3*side + 58*sway + 2*brace.x);
             if (helmet)
             {
                 helmet.SetPositionAndRotation(torso.TransformPoint(helmetBind), torso.rotation * helmetRotation);
@@ -1570,17 +1572,21 @@ namespace Heliopause
                 return reach.Palm*(Vector3.right*side);
             }
 
+            // From the shoulder to the joint of the glove, with the arm all but straight.
+            internal float Span => elbow.localPosition.magnitude+Wrist.localPosition.magnitude+Glove.Wrist.z-.004f;
+            // Where that joint is while the pads touch, a little below the middle of the palm.
+            internal static Vector3 Joint(Vector3 at,Vector3 outward,Vector3 ahead) => at+outward*.022f-ahead*.050f;
+
             // Lay the open glove flat on a surface, fingers ahead.
             internal void Press(Transform body,Vector3 at,Vector3 outward,Vector3 ahead,float weight)
             {
                 if(!(weight>0)) { Bare(); return; }
                 ahead=Vector3.ProjectOnPlane(ahead,outward).normalized;
                 var palm=Quaternion.LookRotation(ahead,Vector3.Cross(ahead,outward*side));
-                // The pads touch, a little below the middle of the palm.
-                var joint=at+outward*.022f-ahead*.050f;
+                var joint=Joint(at,outward,ahead);
                 float upperArm=elbow.localPosition.magnitude, lowerArm=Wrist.localPosition.magnitude+Glove.Wrist.z;
                 var to=joint-arm.position;
-                float reach=Mathf.Clamp(to.magnitude,.16f,upperArm+lowerArm-.004f);
+                float reach=Mathf.Clamp(to.magnitude,.16f,Span);
                 var axis=to.normalized;
                 var pole=Vector3.ProjectOnPlane(body.right*(side*.8f)-body.up-body.forward*.2f,axis).normalized;
                 float along=(upperArm*upperArm-lowerArm*lowerArm+reach*reach)/(2*reach);

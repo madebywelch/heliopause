@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node local.js",
-    "test": "node check.js && node check-discord.js"
+    "test": "node check.js && node check-discord.js && node check-delete.js"
   },
   "dependencies": {
     "better-auth": "1.7.32",

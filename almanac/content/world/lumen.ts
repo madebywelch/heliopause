@@ -1,3 +1,4 @@
+import { lumenLife } from "../../lib/lumen-life";
 import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. Life: LifeNiche.cs (Lowmane, ground
 // between -7 and 0 °C), Wickwood.cs (above 0 °C), PlantLine.cs, HearthRange.cs, docs/flight-guide.md.
@@ -39,4 +40,5 @@ export default {
       },
     },
   ],
+  drawing: lumenLife,
 };

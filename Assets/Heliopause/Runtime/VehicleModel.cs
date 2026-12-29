@@ -9,6 +9,8 @@ namespace Heliopause
     internal abstract class VehicleModel : IDisposable
     {
         internal readonly VehicleSpec Spec;
+        SnowCoat coat;
+        internal SnowCoat Coat => coat??=new SnowCoat(Root,true);
         internal VehicleSprings Springs { get; }
         public Transform Root { get; protected set; }
         internal Transform Body { get; private protected set; }

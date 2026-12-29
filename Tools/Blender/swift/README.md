@@ -18,7 +18,7 @@ blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.p
 |---|---|
 | `ship.py` | Her shape. Every measure stands in its first block |
 | `shell.py` | Skins with real openings, from the drawing |
-| `hullwork.py`, `cabinwork.py` | Plate edges, doublers, deep pressings (drip rail, sill rail, keel, stern ring, arch flares), treads and leg fittings outside. Joints, ribs, door frames, drawer fronts, welts, the door's lining and the engine covers inside |
+| `hullwork.py`, `cabinwork.py` | Plate edges, doublers, deep pressings (drip rail, sill rail, keel, stern ring, arch flares), treads, leg mounts and leg fittings outside. Joints, ribs, door frames, drawer fronts, welts, the door's lining and the engine covers inside |
 | `motion.py` | How each body moves: joints, channels, limits, speeds, states, orders and what waits for what |
 | `solids.py` | What one bumps into and walks on, and the boxes for flight |
 | `paints.py` | Which paint of the drawing is which finish in the game |
@@ -50,4 +50,6 @@ everything shut, engines level, legs standing on level ground, steps out. A turn
 - **Sheet that lies on the hull goes with the hull.** What wears her paint belongs in `SHEET` of `export.py`, or it floats over a dented hull and stays clean. Only the shell itself is in `SHELL`: the game tears it plate by plate, by the way each face looks, and a rail in there curls up on its own.
 - **A bevel wider than half its part leaves faces without width, and their normals are zero.** Thin parts get a `Bit` of their own.
 - **The hull has one finish.** Cream, teal, joints and rivets are in the pictures. Move a joint in `livery.py` and bake again.
+- **The mount of a leg stands in three ways at once.** The leg and its strut swing through it, the pod turns beside it and draws its air past it, and the headlight sits in front of the forward one. `check.py legs` asks the drawing for the first, `moves` and `yokes` for the pod.
+- **Bare metal under the belly mirrors the ground.** From 30 m it is gone. What has to be read from there wears enamel.
 - **Touch plates, printer, suits and the load in the slings are not in the files.** The plan says where they belong.

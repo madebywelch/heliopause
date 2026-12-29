@@ -67,7 +67,7 @@ namespace Heliopause
             var room=site.Air.At(site.RoomAt(plate.Position+plate.Rotation*Vector3.forward*.3f));
             string state=State(room,site.Power.Share,near.Open.Good,out string figures,out var tint);
             // An open room most often waits for somebody to close its frames.
-            if(room==null && site.Waiting(out _) is >0 and int frames) figures=$"{frames} frame{(frames==1?" waits":"s wait")}      {game.Home.Price(site.Owed).Words} to close";
+            if(room==null && site.Waiting(out _) is >0 and int frames) figures=$"{frames} frame{(frames==1?" waits":"s wait")}      {site.Owed.Words} to close";
             string name=typing==site?text+(Repeat(Time.unscaledTime,1)<.55f?"_":" "):site.Name.Length>0?site.Name:"Unnamed home";
             var power=site.Power;
             bool cabled=site.Cable.Plugged;
@@ -358,6 +358,8 @@ namespace Heliopause
             if(prompt==null && fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var dumb) && (Status(view,dumb) ?? Home.About(view,dumb)) is string state)
             {
                 Prompt=HomeShape.Name(dumb.Kind)+"    "+state;
+                if(dumb.Solo && view.Site.Crews.TryGetValue(fitting,out var paving) && paving.Pad!=0)
+                    Prompt+="    After paving, press E here to add a second robot";
                 return true;
             }
             if(prompt==null) return false;

@@ -289,11 +289,15 @@ namespace Heliopause
         {
             if(Visiting || !Guest(actor,Me) || r.Body.Deck!=LocalPeer) return CrewAnswer.Aboard;
             if(r.Body.Seated) return CrewAnswer.Unfit;
-            // This is newer than any snapshot here. The case they pick up now
-            // must be in the hand of someone standing where they say.
-            var body=r.Body;
-            body.Settle(Me.Frame);
-            actor.Frame.Wear(body);
+            // The case they pick up now must be in the hand of someone standing
+            // where they say, and this is newer than any snapshot here. A control
+            // is asked for when the hand arrives, and its body is from the key.
+            if(r.What==CrewAsk.Freight)
+            {
+                var body=r.Body;
+                body.Settle(Me.Frame);
+                actor.Frame.Wear(body);
+            }
             var answer=r.What==CrewAsk.Freight ? Handle(actor,r) : Operate(actor,r);
             urgent=true;
             return answer;

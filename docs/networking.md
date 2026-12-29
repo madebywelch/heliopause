@@ -69,6 +69,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Air going out before a door opens | Nobody. A passenger sees a room open to space while every door is shut. | Not sent |
 | A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
 | A freight case, also on the bed of a vehicle | The captain who booked it | Cargo facts, when they change |
+| A hand on its way to a plate | That pilot | Stream, once, as the hand sets out. What the plate does travels as before. |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream. Whole animals every 1.5 s, in between only the steps of those that moved. |
 | A line of chat | Host. Guests ask. | Log, only to those who may read it, about 60 bytes each |
 

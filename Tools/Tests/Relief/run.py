@@ -16,6 +16,8 @@ def run():
     del files[verify.INJECT]
     flights = sys.argv[1:] == ["--flights"]
     check = "TerrainFlights" if flights else "ReliefChecks"
+    if sys.argv[1:] == ["--damp"]:
+        check = "DampChecks"
     files[Path(f"Assets/Heliopause/Runtime/{check}.cs")] = (HERE / f"{check}.cs").read_bytes()
     version = files[verify.VERSION].decode().splitlines()[0].split()[1]
     editor = os.getenv("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")

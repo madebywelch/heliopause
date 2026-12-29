@@ -47,6 +47,25 @@ namespace Heliopause
                 yield break;
             }
             var hatch=new Vector3(1.55f,.045f,-3.25f);
+            if(only=="touch-mate")
+            {
+                // A friend at the hatch, at the moment his glove lies on the plate.
+                var mate=new CrewSuit(game,1);
+                var plate=BoardingSteps.HatchPanels[0];
+                var way=Vector3.ProjectOnPlane(plate.position-hatch,Vector3.up);
+                Stand(new Vector3(.55f,.045f,-2.55f));
+                yield return frames(30);
+                yield return Aim(new Vector3(1.95f,1.1f,-2.75f));
+                for(int i=0;i<40;i++)
+                {
+                    mate.Show(hatch,Quaternion.LookRotation(way),5,Vector3.zero,false,false,1/60f,default,false,default,false,0,
+                        touch:new CrewTouch.Reach{ At=plate.position+plate.normal*TouchPlate.Proud,Outward=plate.normal,Raised=1 });
+                    yield return frames(1);
+                }
+                save("touch-mate");
+                mate.Dispose();
+                yield break;
+            }
             var bay=new Vector3(1.05f,.045f,-4.52f);
             yield return Touch("touch-hatch-suit",hatch,BoardingSteps.HatchPanels[0],()=>game.HatchRequested,false);
             yield return Touch("touch-bay-suit",bay,KestrelPlates.Engineering[0],()=>game.Bay.Door.Open,false);

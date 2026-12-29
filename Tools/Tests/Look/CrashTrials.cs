@@ -232,6 +232,69 @@ namespace Heliopause
             if(failures>0) throw new InvalidOperationException($"{failures} occupied seats failed in {Fleet.Active.Name}");
         }
 
+        // crash-lash, HELIOPAUSE_SHIP=Dray. Two cases side by side, one lashed with the
+        // key, through a save and a crash at 20 m/s, and then picked up with one press.
+        // crash-lash-save and crash-lash-fall take one half each, for two machines at once.
+        static IEnumerator Lashing(Expedition e,Camera shoot,bool save,bool fall)
+        {
+            if(e.Hull!=ShipType.Dray) throw new InvalidOperationException("Set HELIOPAUSE_SHIP=Dray for crash-lash");
+            Shipment Case(int slot,float x,float turn)
+            {
+                var job=CourierManifest.CargoFixture.Sample(0,1+slot,FreightKind.Dispatch);
+                (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Rest,job.Turn)=((slot+1).ToString("x32"),slot,FreightStage.Secured,true,new Vector3(x,.183f,-2),Quaternion.Euler(0,turn,0));
+                return job;
+            }
+            // A save of an older build has no word for a strap.
+            string old=JsonUtility.ToJson(Case(0,.2f,30)).Replace("\"Lashed\":false,","");
+            Judge(!old.Contains("Lashed") && !JsonUtility.FromJson<Shipment>(old).Lashed,"an old case loads unlashed");
+            if(!Find("soil",0,out double x,out double z)) throw new InvalidOperationException("No soil site");
+            yield return Drop(e,x,z,4,0,86,0);
+            if(!e.Manifest.Restore(new[]{ JsonUtility.FromJson<Shipment>(old),Case(1,1.4f,0) },5000)) throw new InvalidOperationException("Cases refused");
+            IEnumerator Face(int slot)
+            {
+                Call(e,"SetStation",Expedition.Station.Walking);
+                var at=e.Manifest[slot].Rest;
+                Put(e,new Vector3(at.x,.05f,at.z-1.1f),0,52);
+                yield return Wait(.6f);
+            }
+            yield return Face(0);
+            Debug.Log($"LOOK lash prompt '{e.Prompt}'");
+            yield return Tap(Key.R);
+            yield return Wait(.3f);
+            Judge(e.Manifest[0].Lashed && e.Prompt.Contains("Undo the strap"),$"R lashes the case, prompt '{e.Prompt}'");
+            yield return Tap(Key.R);
+            yield return Wait(.3f);
+            Judge(!e.Manifest[0].Lashed,"R again frees it");
+            yield return Tap(Key.R);
+            yield return Wait(.3f);
+            IEnumerator Look(string name) => shoot("crash-lash-"+name,new Vector3(-.75f,1.5f,-4.1f),new Vector3(.75f,.1f,-1.9f),Vector3.up,60);
+            yield return Look("before");
+            if(save)
+            {
+                var portrait=Journey.Portrait(e);
+                OceanWorld.TryLand(x,z,out float deck,out _);
+                portrait.Port=new Mooring { World=0, East=x, North=z, Deck=deck, Pose=e.Rotation };
+                var record=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(portrait));
+                Judge(record.Valid(),"the journey with a strap is valid");
+                Judge(e.Manifest.Restore(record.Cargo,record.Credits,record.Focus),"its cargo loads");
+                yield return Wait(.6f);
+                Judge(e.Manifest[0].Lashed && !e.Manifest[1].Lashed,"one case is lashed after loading, the other is not");
+            }
+            if(!fall) yield break;
+            var (held,free)=(e.Manifest[0].Stand,e.Manifest[1].Stand);
+            yield return Drop(e,x,z+30,20,8,45,0);
+            yield return Wait(4);
+            var (after,loose)=(e.Manifest[0],e.Manifest[1]);
+            Judge(after.Lashed && after.Rest==held.position && after.Turn==held.rotation,$"lashed: {held.position:F3} to {after.Rest:F3}, condition {after.Condition:F2}");
+            Judge((loose.Rest-free.position).magnitude>.05f || Quaternion.Angle(loose.Turn,free.rotation)>5,$"loose: {free.position:F3} to {loose.Rest:F3}, turned {Quaternion.Angle(loose.Turn,free.rotation):F0}");
+            yield return Look("after");
+            yield return Face(0);
+            Debug.Log($"LOOK lash prompt '{e.Prompt}'");
+            yield return Tap(Key.E);
+            yield return Wait(.3f);
+            Judge(after.Stage==FreightStage.Carried && !after.Lashed,"one press picks up the lashed case");
+        }
+
         static void Keys(params Key[] down)
         {
             InputSystem.QueueStateEvent(Keyboard.current,new KeyboardState(down));

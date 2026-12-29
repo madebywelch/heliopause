@@ -381,6 +381,8 @@ namespace Heliopause
                 float range=(game.eyes.transform.position-drawn-heading*Vector3.up).magnitude;
                 Range=suit!=null?range*.8f:range;
                 bool busy=carried!=null || cell!=null || game.Crew.Get<CrewGear>()?.For(Peer).Held is not (null or Inventory.Tool.None);
+                var touch=default(CrewTouch.Reach);
+                busy|=!seated && game.Crew.Get<CrewTouch>()?.Seen(Peer,deck.Peer,deck.position,deck.rotation,out touch)==true;
                 bool line=frame.Floating || frame.Rail!=0;
                 // On a ladder the arms and legs belong to its rungs.
                 var rungs=ground || seated || line ? null : Rungway.Under(deck.Pilot.Hull,deck.external?deck.ship?.Ladder:game.steps.Ladder,
@@ -405,7 +407,7 @@ namespace Heliopause
                     Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
                     Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Steps=ship.Ramp, Deck=deck.position, Turn=deck.rotation,
                     SwiftLift=seated && deck.external ? deck.ship?.SwiftLift : null,
-                    Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing);
+                    Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing,touch);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 suit.Carry(seated?null:carried);
                 suit.Haul(cell);

@@ -504,11 +504,15 @@ namespace Heliopause
             CheckImpactBearing(game);
             var older=new JourneyStore(DirectoryPath).Latest;
             Require(older.Plotted && older.Target==3,"the save says that the pilot chose the course");
+            older.Stores=new ItemStack[ItemStore.Ship];
+            older.Stores[0]=ItemStack.Of(Inventory.Tool.Steel,7);
             foreach(bool chosen in new[]{false,true})
             {
                 older.Plotted=chosen;
                 game.Route.ClearDestination();
                 game.RestoreJourney(older);
+                Require(game.Stores.Holds(Inventory.Tool.Steel)==7 && game.Stores.Holds(Inventory.Tool.Carbon)==0,
+                    "continue keeps the bars left in an older save without adding new stock");
                 Require(game.Route.DestinationSet==chosen,chosen?"a chosen course survives continue":
                     "a save from before that mark opens without a destination");
             }

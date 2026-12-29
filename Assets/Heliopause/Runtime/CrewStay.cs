@@ -225,6 +225,7 @@ namespace Heliopause
         {
             ClearScan();
             Manifest.RestoreCrew(state,FreightPeer);
+            flight.Bound=state.Now.Bound;
             Stand(flight);
             if(flight.Lies==FlightRecord.Rest.Buried) Local.Restore(flight.Course.Pose);
             Guidance.Tick(this,0);

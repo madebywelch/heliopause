@@ -294,7 +294,7 @@ namespace Heliopause
 
         bool Shift(int from,int to,int count=int.MaxValue)
         {
-            if(!CheckStores()) return false;
+            if(!CheckStores() || user?.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(Carry(from,to,count) is bool carried) return carried;
             if(!Find(from,out var a,out int i) || !Find(to,out var b,out int j)) return false;
             var item=a.Slots[i].Item;

@@ -469,9 +469,17 @@ namespace Heliopause
                         swung=Quaternion.Slerp(stood,way.Facing,s);
                         var (l,r,_)=way.Boots(u);
                         var (a,b)=way.Hands(u);
+                        // Lift clear of the sliding rung before bringing the toes in over it.
+                        Vector3 Mount(Vector3 sole,Vector3 target)
+                        {
+                            if(Door || way.Grounded || u>.001f) return Vector3.Lerp(sole,target,s);
+                            var at=Vector3.Lerp(sole,target,SmoothStep(0,1,InverseLerp(.45f,1,t)));
+                            at.y=SmoothStep(sole.y,target.y+.02f,InverseLerp(0,.78f,t))-.02f*SmoothStep(0,1,InverseLerp(.78f,1,t));
+                            return at;
+                        }
                         // The arms are up before the fingers close on a thick bar.
                         float grasp=a.Bar ? SmoothStep(0,1,t/.55f) : s;
-                        Show(Vector3.Lerp(leftFrom,l,s),Vector3.Lerp(rightFrom,r,s),way.Coming(a,u,t),way.Coming(b,u,t),s,grasp);
+                        Show(Mount(leftFrom,l),Mount(rightFrom,r),way.Coming(a,u,t),way.Coming(b,u,t),s,grasp);
                         if(t==1) phase=Phase.On;
                         break;
                     }

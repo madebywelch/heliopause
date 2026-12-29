@@ -27,7 +27,31 @@ namespace Heliopause
         const float Blend=.9f, Reach=1.05f;
 
         internal Transform Root { get; private set; }
-        internal Collider Own; // Its solid box, if the owner gave it one. The belts do not stand on it.
+        BoxCollider hull;
+        BoxCollider boom,stick,tool;
+        internal bool Arm(Collider hit) => hit && (hit==boom || hit==stick || hit==tool);
+
+        // Use the same sliding joints as the drawing, even on a guest between updates.
+        internal Collider MakeSolid()
+        {
+            hull=body.gameObject.AddComponent<BoxCollider>();
+            hull.size=new(Size.x,Size.y-.06f,Size.z);
+            hull.center=new(0,Size.y/2+.03f,.02f);
+            boom=upper.gameObject.AddComponent<BoxCollider>();
+            stick=fore.gameObject.AddComponent<BoxCollider>();
+            tool=head.gameObject.AddComponent<BoxCollider>();
+            // The torch sits 115 degrees from the magnet, above the wrist.
+            tool.center=new(0,.01f,.025f);
+            tool.size=new(.28f,.30f,.21f);
+            return hull;
+        }
+
+        static void Link(BoxCollider box,float length)
+        {
+            box.center=new(0,0,length*.5f);
+            box.size=new(.17f,.10f,length+.08f);
+        }
+
         // The two bars a hand may grip, in world space.
         internal Vector3 Grip(int side) => body.TransformPoint(new(side*.336f,.563f,.332f));
         internal static Mesh PlateMesh(int level) { RobotKit.Load(); return RobotKit.Shape(Part.Plate,level); }
@@ -171,19 +195,28 @@ namespace Heliopause
             float away=(Root.position-eye).magnitude;
             bool close=away<22;
 
+            var heading=Quaternion.Euler(0,s.Heading,0);
             float moved=0, turned=0;
             if(!fresh)
             {
-                var ahead=Quaternion.Euler(0,s.Heading,0)*Vector3.forward;
+                var ahead=heading*Vector3.forward;
                 moved=Vector3.Dot(s.Position-was.Position,ahead);
                 turned=DeltaAngle(was.Heading,s.Heading)*Deg2Rad;
             }
-            Stand(s,moved,turned,away,dt);
-            if(Own) Own.transform.SetPositionAndRotation(body.position,body.rotation);
+            Stand(s,heading,moved,away,dt);
             for(int i=0;i<2;i++) belts[i].Pose(s.Fallen==0?moved-(2*i-1)*RobotKit.Side*turned:0,dt,away<60);
             Move(s,dt);
             Carry(s,close);
-            if(close || fresh || (Time.frameCount+number)%4==0 && away<60) Hoses(away<12 || fresh);
+            if(fresh || close || (Time.frameCount+number)%4==0 && away<60)
+            {
+                bool fine=fresh || away<12 || sleeve.sharedMesh==hoses[0].Shape;
+                if(hoseDirty || fine && !fineReady)
+                {
+                    Hoses(fine);
+                    fineReady=fine;
+                    hoseDirty=false;
+                }
+            }
             Lights(s,dt);
             Work(s,moved,turned,away,dt);
             was=s;
@@ -192,10 +225,9 @@ namespace Heliopause
 
         // ---------------------------------------------------------------- hull
 
-        void Stand(in RobotState s,float moved,float turned,float away,float dt)
+        void Stand(in RobotState s,Quaternion heading,float moved,float away,float dt)
         {
             float roll=s.Fallen*(s.Job==RobotJob.Rise?1-RobotPose.Ease(.26f,.82f,s.Share):1);
-            var heading=Quaternion.Euler(0,s.Heading,0);
             var at=s.Position;
             if(Abs(roll)>.01f)
             {
@@ -273,7 +305,7 @@ namespace Heliopause
                     float best=float.PositiveInfinity;
                     for(int h=0;h<n;h++)
                     {
-                        if(hits[h].collider==Own || hits[h].distance>=best) continue;
+                        if(hits[h].distance>=best || hits[h].collider==hull || Arm(hits[h].collider)) continue;
                         best=hits[h].distance;
                         if(i==0 && k==3) fire.Feel(hits[h],.35f);
                     }
@@ -372,6 +404,11 @@ namespace Heliopause
 
         void Move(in RobotState s,float dt)
         {
+            if(!fresh && s.Job==RobotJob.Rest && was.Job==RobotJob.Rest && blending==1 && down==1 && !s.Blade)
+            {
+                swing=0;
+                return;
+            }
             if(!fresh && s.Job!=was.Job)
             {
                 from=pose;
@@ -394,20 +431,33 @@ namespace Heliopause
             var next=pose.Solve();
             float quick=dt>0 && !fresh?Max(Abs(DeltaAngle(joints.Yaw,next.Yaw)),Max(Abs(next.Upper-joints.Upper),Max(Abs(next.Fore-joints.Fore),.5f*Max(Abs(next.Head-joints.Head),Abs(next.Roll-joints.Roll)))))/dt:0;
             swing=quick;
-            joints=next;
+            bool slide=fresh || joints.UpperLength!=next.UpperLength || joints.ForeLength!=next.ForeLength;
+            if(slide)
+            {
+                elbow.localPosition=Vector3.forward*next.UpperLength;
+                extension.localPosition=Vector3.forward*next.ForeLength;
+                if(boom)
+                {
+                    Link(boom,next.UpperLength);
+                    Link(stick,next.ForeLength);
+                }
+            }
+            // The clips are in hull space. Driving and suspension alone never bend a hose.
+            hoseDirty|=slide || next.Yaw!=joints.Yaw || next.Upper!=joints.Upper || next.Fore!=joints.Fore;
             turret.localRotation=Quaternion.Euler(0,next.Yaw,0);
-            elbow.localPosition=Vector3.forward*next.UpperLength;
-            extension.localPosition=Vector3.forward*next.ForeLength;
             upper.localRotation=Quaternion.Euler(-next.Upper,0,0);
             fore.localRotation=Quaternion.Euler(next.Upper-next.Fore,0,0);
-            wrist.localRotation=Quaternion.Euler(0,0,next.Roll);
+            if(fresh || next.Roll!=joints.Roll) wrist.localRotation=Quaternion.Euler(0,0,next.Roll);
             head.localRotation=Quaternion.Euler(-next.Head,0,0);
-            pads.localRotation=Quaternion.Euler(0,0,next.Swivel);
+            if(fresh || next.Swivel!=joints.Swivel) pads.localRotation=Quaternion.Euler(0,0,next.Swivel);
+            joints=next;
 
             // The blade is the foot for heavy work ahead, and parks a hand above the ground otherwise.
             bool brace=s.Blade || s.Job==RobotJob.Take && s.Share<.62f || s.Job==RobotJob.Lay && s.Share is >.10f and <.90f || s.Job==RobotJob.Weld;
             float before=down;
             down=fresh?(brace?0:1):MoveTowards(down,brace?0:1,dt/.7f);
+            // Both ends of each ram ride on the hull while the blade stays put.
+            if(!fresh && before==down) return;
             if(before>0 && down==0 && sound!=null) sound.Thud();
             blade.localRotation=Quaternion.Euler(-15*SmoothStep(0,1,down),0,0);
 
@@ -450,6 +500,7 @@ namespace Heliopause
         static Vector3 P(float x,float y,float z) => new(x,z,y);
         Vector3 On(Transform link,float x,float y,float z) => body.InverseTransformPoint(link.TransformPoint(P(x,y,z)));
 
+        bool hoseDirty,fineReady;
         void Hoses(bool near)
         {
             // Keep the loops outside the axle caps even when the slides are home.
@@ -470,7 +521,7 @@ namespace Heliopause
                 // VehicleDetail may swap the sleeve after this, so whatever could be shown has to be right.
                 if(k==0)
                 {
-                    if(near || sleeve.sharedMesh==hoses[0].Shape) hoses[0].Run(way);
+                    if(near) hoses[0].Run(way);
                     hoses[3].Run(way);
                 }
                 else hoses[1].Run(way);

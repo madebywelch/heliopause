@@ -128,27 +128,34 @@ namespace Heliopause
             }
             if(Wanted("snow-visor-rime"))
             {
+                typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
-                Stand(open,toward+12,3);
+                // Stand across the sunlight so the ship is beside the view and cannot shelter the glass.
+                Stand(On(36*Mathf.Cos(r),-36*Mathf.Sin(r),.05f),toward+12,3);
                 yield return Reel("rime-first",3,0);
                 yield return Minutes("rime",10);
                 Face(toward,1); yield return Reel("rime-sun",.5f,0);
                 Face(toward+40,-6); yield return Reel("rime-side",.5f,0);
                 Face(toward+180,4); yield return Reel("rime-away",.5f,0);
-                // Breath after breath at the edge, and a turn of the head.
+                // Six seconds cover a resting breath at 13 per minute, and a turn of the head.
                 Face(toward+12,3);
-                for(int i=0;i<12;i++) { yield return frames(15); save($"rime-breath-{i:00}"); }
+                for(int i=0;i<24;i++)
+                {
+                    yield return frames(15);
+                    string label=$"rime-breath-{i:00}";
+                    save(label);
+                    Tell2(label);
+                }
                 for(int i=0;i<8;i++) { Face(toward+12+i*5,3); yield return frames(1); save($"rime-turn-{i:00}"); }
                 // Warm air around a glass that stays shut.
                 for(int i=0;i<14;i++) { save($"rime-thaw-{i:00}"); Tell2($"thaw {i*4} s"); for(int k=0;k<8;k++) { Pass(.5f,18); yield return frames(1); } }
                 Thaw();
                 Pass(400);
-                // An hour of snow, and the glove after it.
+                // Four minutes of snow, and the glove after it.
                 Front(WeatherPreset.Rain,14);
                 yield return frames(60);
                 Face(toward+12,3);
                 yield return Minutes("rime-snow",4);
-                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
                 yield return Glove("rime-wipe");
             }
             if(Wanted("snow-visor-night"))
@@ -222,12 +229,19 @@ namespace Heliopause
         static IEnumerator Glove(string label)
         {
             Tell2(label);
+            var visor=game.Visor;
+            bool ready=visor.Icy && visor.Drenched && visor.Dry==0;
+            Require(ready,$"snow on shut glass before clearing, fall {Snow.Air.Fall:F2} cover {game.weather.Surroundings?.Here.Cover:F2} rime {Ice.Rime:F2} dry {visor.Dry:F2}");
+            if(!ready) yield break;
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             int n=0, wait=0;
             var wipe=(VisorWipe)typeof(HeldTools).GetField("wipe",Hidden).GetValue(game.Tools);
             while(!wipe.Active && wait++<600) yield return frames(1);
-            Require(wipe.Active,$"a hand comes up after {wait/60f:F1} s");
+            Require(wipe.Active,$"a hand comes up after {wait/60f:F1} s, dry {visor.Dry:F2} rime {Ice.Rime:F2}");
+            if(!wipe.Active) yield break;
             for(int i=0;i<150;i++) { if(i%6==0) save($"{label}-{n++:00}"); yield return frames(1); }
             Tell2(label+" done");
+            Require(!wipe.Active && !Ice.Healed,"the glove leaves a clear path through the rime");
         }
 
         // The whole pane two hundred times, with and without ice.
