@@ -90,18 +90,27 @@ namespace Heliopause
             yield return Sync("home-shelter");
             var mine=Land.Sites.First(s=>s.Owner==guest);
             var turbine=HomeCost.Of(HomeKind.Turbine);
+            var homes=crew.Get<CrewHomes>();
+            var turbineAsk=new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Turbine, Site=mine.Id, Revision=mine.Revision,
+                Spot=new HomeFitting { Kind=HomeKind.Turbine, Mount=HomeMount.Floor } };
             if(!IsHost)
             {
-                var ask=new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Turbine, Site=mine.Id, Revision=mine.Revision,
-                    Spot=new HomeFitting { Kind=HomeKind.Turbine, Mount=HomeMount.Floor } };
+                // The deck can arrive before its receipt. A busy guest skips new requests.
+                yield return Wait("the guest has the deck receipt",()=>!homes.Busy);
                 HomeLedger.Shift(game.Pack.Store,null,new HomeCost(0,steel:12));
-                game.Home.Submit(ask);
-                yield return Wait("the turbine needs wire",()=>!crew.Get<CrewHomes>().Busy && game.Message==HomeLedger.Explain(HomeRefusal.Wire));
+                Verify(game.Home.Submit(turbineAsk)==HomeRefusal.None && homes.Building!=0,"the guest asks without wire");
+                yield return Wait("the guest has the turbine reply",()=>!homes.Busy);
+                // Another notice can replace the text before the next frame.
+                Verify(game.Build.Last==HomeRefusal.Wire,$"the turbine needs wire, got {game.Build.Last}");
                 Verify(game.Home.Bars(mine).Steel==12 && Land.Stock(guest)==HomeLedger.Issued-55,"refusal leaves steel and stock alone");
-                HomeLedger.Shift(game.Pack.Store,null,new HomeCost(0,wire:4));
-                game.Home.Submit(ask);
             }
-            yield return Wait("the turbine stands for both pilots",()=>mine.Has(HomeKind.Turbine) && Land.Stock(guest)==HomeLedger.Issued-55-turbine.Blocks);
+            yield return Sync("turbine-refused");
+            if(!IsHost)
+            {
+                HomeLedger.Shift(game.Pack.Store,null,new HomeCost(0,wire:4));
+                Verify(game.Home.Submit(turbineAsk)==HomeRefusal.None && homes.Building!=0,"the guest asks with wire");
+            }
+            yield return Wait("the turbine stands for both pilots",()=>!homes.Busy && mine.Has(HomeKind.Turbine) && Land.Stock(guest)==HomeLedger.Issued-55-turbine.Blocks);
             yield return Sync("turbine");
             if(!IsHost)
             {
@@ -109,7 +118,7 @@ namespace Heliopause
                 game.Home.Submit(new HomeEdit { Action=HomeAction.Remove, Site=mine.Id, Revision=mine.Revision,
                     Fitting=mine.Fittings.Keys.Single(), Found=HomeKind.Turbine });
             }
-            yield return Wait("both see the turbine taken down",()=>!mine.Has(HomeKind.Turbine) && Land.Stock(guest)==HomeLedger.Issued-55);
+            yield return Wait("both see the turbine taken down",()=>!homes.Busy && !mine.Has(HomeKind.Turbine) && Land.Stock(guest)==HomeLedger.Issued-55);
             if(!IsHost)
             {
                 Verify(game.Home.Bars(mine) is { Steel:12, Wire:4 },"the guest gets the turbine bars back");

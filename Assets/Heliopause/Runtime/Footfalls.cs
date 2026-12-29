@@ -234,6 +234,8 @@ namespace Heliopause
             lastBank = rung ? null : bank;
             lastContact = now;
             loud *= Mathf.Pow(10f, -.25f * repeats / 20f);
+            // Bring out the contact in quiet stretches without crowding Landfall.
+            if (game.sounds) loud *= 1 + .5f * game.sounds.Others;
             loud *= Outfits.Of(game.Outfit).Loud;
             // Keep the heel under the rain and lose the toe in a full storm.
             var storm = indoors ? null : game.weather.StormSound;

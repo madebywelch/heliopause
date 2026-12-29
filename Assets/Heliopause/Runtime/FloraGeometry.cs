@@ -666,12 +666,14 @@ namespace Heliopause
                     up*(.25f+.18f*k)+Ray(a-1.2f)*.26f);
                 var hinge = new Bough(Sample(91+i));
                 float radius = Min(.099f,.035f+(1-t)*.235f);
-                Curtain(branch,hinge,heading,i,1,sections,radius);
+                // The low boughs of LowerForks come first, so count on from them.
+                var leafy = Leafy(i+2);
+                Curtain(branch,hinge,heading,i,1,sections,radius,leafy);
                 if (i%3 == 2 || i == count-1) continue;
                 float attach = .35f+.24f*k, b = heading + (i%2==0 ? 1.22f : -1.37f)*lineage.Curl;
                 var fork = new Shoot(branch.Join(attach,sections),Ray(b)*(.66f*reach)+up*(.37f-.97f*k),
                     up*.24f-direction*.12f);
-                Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f);
+                Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f,leafy);
             }
             LowerForks(trunkSteps,sections);
         }
@@ -721,7 +723,7 @@ namespace Heliopause
                 // A leader leaves outwards and then turns up, a bough arches over.
                 var bow = Ray(a)*(.16f*rise)+up*(.24f-.12f*rise);
                 var bough = new Shoot(Axis.Join(t,trunkSteps),Ray(a)*(reach*lineage.Spread)+up*rise,bow);
-                Curtain(bough,new Bough(Sample(i+631)),a,i+26,size,sections,.072f+.016f*rise);
+                Curtain(bough,new Bough(Sample(i+631)),a,i+26,size,sections,.072f+.016f*rise,Leafy(i));
             }
 
             void Stub(int i, float t, float a, float reach)
@@ -739,7 +741,19 @@ namespace Heliopause
             }
         }
 
-        void Curtain(Shoot path, Bough branch, float a, int id, float size, int sections, float radius)
+        // Shaded limbs die back one by one. Every other lower bough has lost the
+        // leaves of its tip, of its elbow or of both, the ones between hang full.
+        // The cuts fall between the clusters of buds that all detail levels share,
+        // so an opening stays where it is when the resolution changes.
+        (float from, float to) Leafy(int bough)
+        {
+            int order = bough+variant+lineage.Population;
+            if (bough > 6 || order%2 != 0) return (0,1);
+            return (order/2%3) switch { 0 => (0,.75f), 1 => (.8f,1), _ => (.5f,.75f) };
+        }
+
+        void Curtain(Shoot path, Bough branch, float a, int id, float size, int sections, float radius,
+            (float from, float to) leafy)
         {
             Limb(path,branch,radius,sections);
             // Keep the same buds and fade order across detail levels. At distance
@@ -752,6 +766,7 @@ namespace Heliopause
                 if (lod == 2 && pair is not (1 or 4) && i != 18+(id&1)) continue;
                 float s = i/19f, k = Sample(id*27+i);
                 float t = .32f+.35f*s+(pair>=3 ? .15f : 0)+(pair>=6 ? .16f : 0)+.02f*k;
+                if (t < leafy.from || t > leafy.to) continue;
                 float b = a+(i%2==0 ? 1 : -1)*(1.64f-1.16f*s+.57f*k);
                 float drop = .15f + .92f*k + (variant == 2 ? .63f : 0);
                 var frond = new Shoot(path.Join(t,sections),
@@ -764,6 +779,7 @@ namespace Heliopause
             {
                 float k = Sample(519+id*7+i);
                 float t = .77f+.042f*i;
+                if (t < leafy.from || t > leafy.to) continue;
                 float b = a + i*.5f - 1.13f;
                 float length = (.91f+.86f*k)*(variant==2 ? 1.38f : 1)*lineage.Length;
                 var root = path.Join(t,sections);

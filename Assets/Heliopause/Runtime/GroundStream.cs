@@ -500,11 +500,14 @@ namespace Heliopause
             if(work>0)
             {
                 if(!hum.isPlaying) { hum.Play(); rush.Play(); pour.Play(); }
-                hum.volume=.055f*loud;
+                // The motor and earth in the player's hands lead the stroke.
+                // Keep the distant hose, sand and individual hits at world level.
+                float close=own==null ? 6*loud : loud;
+                hum.volume=.055f*close;
                 // It rises a little while the canister fills, never into a whine.
                 hum.pitch=Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
                 // Clumps leave the hose half empty, and between chips there is mostly air.
-                rush.volume=.075f*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
+                rush.volume=.075f*close*math.dot(mix,new float4(1,.15f,.45f,.6f));
                 pour.volume=.50f*loud*mix.y;
                 // Slower than recorded, or its hiss is the shrillest of the four.
                 pour.pitch=(doing==GroundTool.Work.Give?.76f:.87f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);

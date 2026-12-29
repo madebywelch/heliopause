@@ -22,7 +22,12 @@ namespace Heliopause
             internal readonly SnowLoad[] Snow=new SnowLoad[PadWork.Plates+2]; // Since each plate lies there, the two stacks last.
             internal bool Met;
             internal Vector3 Centre;
-            internal ushort Paved;
+            ushort paved;
+            internal ushort Paved
+            {
+                get => paved;
+                set { if(paved!=value) { paved=value; PavingRevision++; } }
+            }
             internal Light Lines;
             internal int Drawn=-1;
             internal float Checked=-9, Level;
@@ -121,6 +126,8 @@ namespace Heliopause
         internal const string PlateName="Pad plate";
         // Plates that lie, of every home. What stands on one leaves no mark in the ground below.
         internal static readonly HashSet<Collider> Floors=new();
+        // The collider can arrive during the lay animation, before Homes.Occupied sees the plate.
+        internal static int PavingRevision { get; private set; }
         internal static int FloorRevision { get; private set; }
 
         const int Grid=PadWork.Row+1, Lower=Grid*Grid;
@@ -231,6 +238,7 @@ namespace Heliopause
             }
             if(Cords.Remove(id,out var laid)) laid.cord.Dispose();
             if(!Pads.Remove(id,out var pad)) return;
+            pad.Paved=0;
             owners.Remove(pad.Floor);
             Floors.Remove(pad.Floor);
             if(pad.Floor)

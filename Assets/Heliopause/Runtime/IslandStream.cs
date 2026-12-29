@@ -34,6 +34,7 @@ namespace Heliopause
             public DuneRocks.Rubble rubble; // Set where a sand sea has been
             public DuneRocks.Rubble gravel;
             public Vector2Int? gravelCentre;
+            public int gravelPaving;
             public List<Vector3> footprint = new();
             public readonly List<Vector2> lumps = new();    // Where each clod lies, in the order of their mesh
             public bool land, ready, reserve, changed, shiftRock, desert, ore, worn;
@@ -734,10 +735,11 @@ namespace Heliopause
                 if (!Within(tile - new Vector2(eye.x, eye.z), GravelRange * Spacing)) continue;
                 var centre = new Vector2Int(Mathf.FloorToInt((eye.x - origin.x) / Spacing),
                     Mathf.FloorToInt((eye.z - origin.z) / Spacing));
-                if (cell.gravelCentre != centre && cell.work == null)
+                if ((cell.gravelCentre != centre || cell.gravelPaving != RobotYard.PavingRevision) && cell.work == null)
                 {
                     ScatterGravel(cell, centre);
                     cell.gravelCentre = centre;
+                    cell.gravelPaving = RobotYard.PavingRevision;
                 }
                 if (cell.gravel != null) rocks.Draw(cell.gravel, tile, cell.renderer.bounds, 0);
             }

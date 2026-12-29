@@ -1,3 +1,8 @@
+0243
+- Tidewillows show bare wood between their full hanging boughs
+- Footsteps and earth moving through the hose sound clearer
+- Small stones no longer stick through landing pads
+
 0242
 - Panewort skirts blend into the sand, rock or snow beneath them
 - Duskflakes drink at Panewort flowers after sunset on Ochre
