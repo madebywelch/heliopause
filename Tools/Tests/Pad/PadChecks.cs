@@ -318,6 +318,15 @@ namespace Heliopause
                 yield return Quit();
                 yield break;
             }
+            // And =dig only the soil hose.
+            if(System.Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_PART")=="dig")
+            {
+                Stand(new Vector3(20,0,20));
+                yield return Until(() => game.Outside && game.Feet.Grounded,5,"on open ground");
+                yield return Digging();
+                yield return Quit();
+                yield break;
+            }
             // The hauler is flown for her crane alone.
             if(Fleet.Active==ShipType.Dray)
             {
@@ -1551,10 +1560,16 @@ namespace Heliopause
             yield return Tap(Btn.R3);
             Require(!game.Cutter.Levels,"and back to digging");
             Set(Btn.R2,true);
-            yield return Until(() => game.Cutter.Hopper>.3f,10,"holding R2 takes earth");
+            float felt=0;
+            yield return Until(() => { felt=Mathf.Max(felt,game.Hands.Motors.y); return game.Cutter.Hopper>.3f; },10,"holding R2 takes earth");
+            Require(game.Outside && felt>0,$"digging outside is felt in the hands, {felt:F3}");
+            game.Hands.Bump(9);
+            game.Hands.Feel(game,.001f);
+            Require(game.Hands.Motors.x==0,"a blow to the parked ship is not");
             Set(Btn.R2,false);
             // What is still in the hose arrives first.
             yield return Frames(60);
+            Require(game.Hands.Motors==Vector2.zero,"and the hands are still when the hose rests");
             float load=game.Cutter.Hopper;
             // Beside the hole, whose floor is out of reach by now.
             yield return Aim(game.transform.position+Quaternion.Euler(0,55,0)*way*3);

@@ -259,15 +259,17 @@ namespace Heliopause
             Check(true,$"all {length} short records and a long one are turned down whole");
         }
 
+        static JourneyRecord FlightWith(HomeRecord homes) => new() { Version=JourneyRecord.Schema, Seed=7, Sounder=true, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
+            Port=new Mooring { World=1, East=40, North=-90, Deck=6, Pose=Quaternion.identity }, Cargo=Array.Empty<Shipment>(), Strikes=Array.Empty<HullDamage.StrikeRecord>(),
+            Pack=(ItemStack[])new Inventory().Store.Slots.Clone(), Homes=homes };
+
         static void SoloFile()
         {
             var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
             try
             {
                 var ledger=SoloYard(out _,true);
-                var data=new JourneyRecord { Version=JourneyRecord.Schema, Seed=7, Sounder=true, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
-                    Port=new Mooring { World=1, East=40, North=-90, Deck=6, Pose=Quaternion.identity }, Cargo=Array.Empty<Shipment>(), Strikes=Array.Empty<HullDamage.StrikeRecord>(),
-                    Pack=(ItemStack[])new Inventory().Store.Slots.Clone(), Homes=HomeRecord.Capture(ledger,0) };
+                var data=FlightWith(HomeRecord.Capture(ledger,0));
                 Quiet(new JourneyStore(dir.FullName).Write(data),"the flight is written");
                 var loaded=new JourneyStore(dir.FullName).Latest;
                 Check(loaded is { Version:17 } && loaded.Homes.Sites[0].Works==data.Homes.Sites[0].Works,"a flight with a solo is written as schema 17 and opens again");
@@ -314,6 +316,8 @@ namespace Heliopause
             try
             {
                 OceanWorld.FloorProbe=(double east,double north,out float y)=>{ y=20; return true; };
+                LargeHome(game,home);
+                home.Ledger.Clear();
                 TwoChargers(game,home);
                 home.Ledger.Clear();
                 foreach(var (pair,waits) in new[]{(false,false),(false,true),(true,false)}) Grow(game,home,pair,waits);
@@ -325,6 +329,51 @@ namespace Heliopause
                 Object.DestroyImmediate(game.gameObject);
                 home.ClearTestRoot();
             }
+        }
+
+        static void LargeHome(Expedition game,HomeField home)
+        {
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            for(int i=0;i<HomeShape.Parts;i++)
+            {
+                ushort key=HomeShape.Key(i%31,i/31%31,2+i/(31*31),0);
+                site.Parts[key]=new HomePart(key,HomeKind.Deck);
+            }
+            for(ushort id=1;id<=HomeShape.Fittings;id++)
+            {
+                int i=id-1;
+                var at=HomeShape.Centre(HomeShape.Key(i%31,i/31%31,2+i/(31*31),0));
+                if(id==129)
+                {
+                    Check(Fit(ledger,hill,site,HomeKind.Lamp,at)==HomeRefusal.None && site.Fittings.ContainsKey(id),"place lamp 129");
+                    continue;
+                }
+                var lamp=new HomeFitting { Id=id, Kind=HomeKind.Lamp, State=HomeFitting.On, Mount=HomeMount.Floor };
+                lamp.Set(at,0);
+                site.Fittings.Add(id,lamp);
+            }
+            Quiet(Fit(ledger,hill,site,HomeKind.Lamp,Vector3.zero)==HomeRefusal.FittingsFull,"full fitting rack refuses a new lamp");
+            var saved=Saved(HomeRecord.Capture(ledger,0));
+            var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
+            try
+            {
+                Quiet(new JourneyStore(dir.FullName).Write(FlightWith(saved)),"write a large home to disk");
+                var loaded=new JourneyStore(dir.FullName).Latest;
+                Quiet(loaded is { Version:19 },"large homes require a newer build");
+                saved=loaded.Homes;
+            }
+            finally { dir.Delete(true); }
+            var resume=new HomeLedger();
+            HomeRecord.Restore(saved,resume,0,hill);
+            var back=resume.Sites.Single();
+            using var guest=new CrewHomes(new CrewSession(game),game);
+            var bytes=CrewHomes.Encode(back,default,null,null,true);
+            using var packet=new BinaryReader(new MemoryStream(bytes));
+            Quiet(guest.Receive(0,packet)==Verdict.Applied,"guest joins the large home");
+            foreach(var s in new[]{back,home.Ledger.Sites.Single()})
+                Quiet(s.Parts.Count==HomeShape.Parts && s.Fittings.Count==HomeShape.Fittings && s.Fittings[129].Kind==HomeKind.Lamp,"large home survives Continue and join");
+            Debug.Log($"HOME large join {bytes.Length} bytes, home JSON {Encoding.UTF8.GetByteCount(JsonUtility.ToJson(saved))} bytes");
         }
 
         static void TwoChargers(Expedition game,HomeField home)

@@ -100,7 +100,7 @@ namespace Heliopause
             new("Cells",Flow.State,Writer.Host,3,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
-            new("Homes",Flow.Log,Writer.Host,15,(c,g)=>new CrewHomes(c,g)),
+            new("Homes",Flow.Log,Writer.Host,16,(c,g)=>new CrewHomes(c,g)),
             new("Chat",Flow.Log,Writer.Host,1,(c,g)=>new CrewChat(c,g)),
             new("Crane",Flow.State,Writer.Owner,2,(c,g)=>new CrewCrane(c,g),250),
             new("Foam",Flow.Log,Writer.Owner,2,(c,g)=>new CrewFoam(c,g)),
@@ -111,7 +111,9 @@ namespace Heliopause
             new("Hose",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewHose(c,g),80)
         };
 
-        const int Header=7, MaxRecord=16384;
+        const int Header=7;
+        internal const int HomeBytes=CrewTransport.MaxPayload-Header;
+        static int MaxRecord(CrewReplica domain) => domain is CrewHomes?HomeBytes:16384;
         // Twice the widest rule a stream has on the receiving side, so that the
         // herd is already known when a walker comes within 180 m of its owner.
         const float StreamReach=400;
@@ -212,7 +214,7 @@ namespace Heliopause
         {
             if(!Active || source<0 || target==LocalPeer || target< -1 ||
                 !IsHost && (source!=LocalPeer || target>0 || Pilots.Length==1)) return;
-            if(payload==null || payload.Length is <1 or >MaxRecord)
+            if(payload==null || payload.Length<1 || payload.Length>MaxRecord(channel))
                 throw new ArgumentException($"Invalid {channel.GetType().Name} record length");
             // Alone, only what a later arrival has to know is worth writing down.
             if(IsHost && Pilots.Length==1 && !Contract[channel.Channel].Kept) return;
@@ -280,9 +282,10 @@ namespace Heliopause
 
         bool ReceiveReplica(int peer,byte[] packet)
         {
-            if(!Active || packet.Length<=Header || packet.Length>Header+MaxRecord ||
+            if(!Active || packet.Length<=Header ||
                 packet[1]>=channels.Length || packet[2]>1) return false;
             var domain=channels[packet[1]];
+            if(packet.Length>Header+MaxRecord(domain)) return false;
             int source=BinaryPrimitives.ReadInt32LittleEndian(packet.AsSpan(3));
             bool relay=packet[2]==1;
             // Only the host can attribute a message to another pilot.

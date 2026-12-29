@@ -108,12 +108,25 @@ float4 CanopyDraw(inout uint4 state)
     return (state >> 8) * (1.0/16777216.0);
 }
 
-float2 CanopyRoot(float2 local, float fidelity, out float3 values, out float record)
+float2 CanopyRoot(float2 local, float fidelity, bool shadeOnly, out float3 values, out float record)
 {
     float2 uv = local*_CanopyPatch.z;
     int2 cell = (int2)floor(uv);
     float2 f = frac(uv);
     int2 side = (int2)step(.5,f)*2-1;
+    float4 sites = 0;
+    if (fidelity>0)
+    {
+        sites = float4(TreeSite(cell),TreeSite(cell+int2(side.x,0)),
+                       TreeSite(cell+int2(0,side.y)),TreeSite(cell+side));
+        // Only recorded trees cast shadows. Keep procedural roots for distant crowns.
+        [branch] if (shadeOnly && all(sites<8))
+        {
+            values = 0;
+            record = 0;
+            return 0;
+        }
+    }
     int4 x = int4(0,side.x,0,side.x);
     int4 z = int4(0,0,side.y,side.y);
     uint4 h = _CanopySeed + (uint4)(x+cell.x)*1597334677u + (uint4)(z+cell.y)*2798796415u;
@@ -123,14 +136,8 @@ float2 CanopyRoot(float2 local, float fidelity, out float3 values, out float rec
     float4 dx = x+.1+.8*CanopyDraw(h)-f.x;
     float4 dz = z+.1+.8*CanopyDraw(h)-f.y;
     float4 d = dx*dx+dz*dz;
-    float4 sites = 0;
-    if (fidelity>0)
-    {
-        sites = float4(TreeSite(cell),TreeSite(cell+int2(side.x,0)),
-                       TreeSite(cell+int2(0,side.y)),TreeSite(cell+side));
-        // A rejected root must not cut a straight edge off its neighbour.
-        d += (1-step(.5,abs(sites-1)))*fidelity;
-    }
+    // A rejected root must not cut a straight edge off its neighbour.
+    d += (1-step(.5,abs(sites-1)))*fidelity;
     int a = d.x<d.y ? 0 : 1, b = d.z<d.w ? 2 : 3;
     int i = d[a]<d[b] ? a : b;
     // Grow thins roots on a separate stream so scale and yaw stay fixed.
@@ -277,7 +284,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,reach) : 0;
     fidelity *= 1-smoothstep(535,636,willow ? abs(ray.y) : _TerrainFocus.z);
     float record = 0;
-    if (detail>0) delta = CanopyRoot(xz+_CanopyPatch.xy+shift,fidelity,site,record);
+    if (detail>0) delta = CanopyRoot(xz+_CanopyPatch.xy+shift,fidelity,false,site,record);
     record = fmod(record,8);
     float2 foot = delta+shift;
     // The climate belongs to the chosen root even as its silhouette fades.
@@ -373,7 +380,7 @@ float WillowShade(float2 xz, float altitude, float3 normal, float3 sun, float ca
         float2 shift = sun.xz*((.9+2.6*k)*normal.y/incidence);
         float3 site;
         float record;
-        float2 delta = CanopyRoot(xz+_CanopyPatch.xy+shift,1,site,record);
+        float2 delta = CanopyRoot(xz+_CanopyPatch.xy+shift,1,true,site,record);
         float size = floor(record/8)*.05;
         if (size<=0) continue;
         float2 foot = delta+shift;

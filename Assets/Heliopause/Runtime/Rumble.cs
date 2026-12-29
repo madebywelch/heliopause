@@ -42,6 +42,9 @@ namespace Heliopause
             return new(Mathf.Max(hum,blow.x),left>0 ? blow.y : buzz);
         }
 
-        internal void Clear() { hard=lasts=heard=felt=0; age=float.PositiveInfinity; }
+        // Forgets the blow, not the work in hand.
+        internal void Hush() { hard=lasts=0; age=float.PositiveInfinity; }
+
+        internal void Clear() { Hush(); heard=felt=0; }
     }
 }

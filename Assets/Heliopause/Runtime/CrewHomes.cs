@@ -207,7 +207,7 @@ namespace Heliopause
             var left=(HomeRefusal)r.ReadByte();
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
-            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.Alloy || left>HomeRefusal.Alloy) return false;
+            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.YardFull || left>HomeRefusal.YardFull) return false;
             if(number!=Building) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
@@ -317,12 +317,12 @@ namespace Heliopause
             var stood=new List<HomeFitting>();
             foreach(var f in site.Fittings.Values)
                 if(whole || !fittings.TryGetValue(f.Id,out var had) || !had.Equals(f)) stood.Add(f);
-            w.Write((byte)stood.Count);
+            w.Write((ushort)stood.Count);
             var bytes=new byte[HomeCode.FittingBytes];
             foreach(var f in stood) { HomeCode.Write(bytes,f); w.Write(bytes); }
             lost.Clear();
             if(!whole) foreach(var id in fittings.Keys) if(!site.Fittings.ContainsKey(id)) lost.Add(id);
-            w.Write((byte)lost.Count);
+            w.Write((ushort)lost.Count);
             foreach(var id in lost) w.Write(id);
             var air=whole?HomeCode.Air(site):Array.Empty<byte>();
             w.Write((ushort)air.Length);
@@ -946,14 +946,14 @@ namespace Heliopause
             for(int n=r.ReadUInt16();n>0;n--) if(site.Parts.Remove(r.ReadUInt16(),out var was)) faces.Add((was,new HomePart(was.Key,HomeKind.None)));
             // Two changes may arrive as one. What is new shows as if it had come by itself.
             if(faces.Count>0 && (change.Action==HomeAction.Set || !whole && change.Action is not (HomeAction.Bundle or HomeAction.Fold or HomeAction.Move))) change.Faces=faces.ToArray();
-            for(int n=r.ReadByte();n>0;n--)
+            for(int n=r.ReadUInt16();n>0;n--)
             {
                 racks=false;
                 if(!HomeCode.Read(r.ReadBytes(HomeCode.FittingBytes),out var f) || f.Id==0) return false;
                 site.Fittings[f.Id]=f;
                 if(HomeShape.Store(f.Kind) is ItemStore store) site.Lockers.TryAdd(f.Id,store);
             }
-            for(int n=r.ReadByte();n>0;n--) { racks=false; ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
+            for(int n=r.ReadUInt16();n>0;n--) { racks=false; ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
             if(whole) foreach(var locker in new List<ushort>(site.Lockers.Keys)) if(!site.Fittings.ContainsKey(locker)) site.Lockers.Remove(locker);
             if(site.Parts.Count>HomeShape.Parts || site.Fittings.Count>HomeShape.Fittings) return false;
             int size=r.ReadUInt16();
@@ -962,7 +962,7 @@ namespace Heliopause
             size=r.ReadUInt16();
             var works=r.ReadBytes(size);
             if(works.Length!=size || !End(r)) return false;
-            if(!whole && size>0 && works[0]!=1) return false;
+            if(!whole && size>0 && works[0] is not (1 or 4)) return false;
             if(!RobotCode.Read(site,works,network:true)) return false;
             // Late word of the same home. A number can also go to a new home elsewhere.
             if(!fresh && revision<current.Revision && anchor.World==current.Anchor.World && anchor.East==current.Anchor.East && anchor.North==current.Anchor.North) return true;

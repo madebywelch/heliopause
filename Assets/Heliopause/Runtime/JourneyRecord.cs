@@ -21,7 +21,8 @@ namespace Heliopause
         // 15: overlapping frame orders. 16: those orders beside a completed pad.
         // 17: a charger with one robot.
         // 18: crew pilot numbers and pending freight shares.
-        internal const int Schema=14, CrewShares=18, LatestSchema=CrewShares, Sized=5;
+        // 19: larger homes, including wide pad links, pad counts and battery banks.
+        internal const int Schema=14, CrewShares=18, LargeHomes=19, LatestSchema=LargeHomes, Sized=5;
         public int Terrain;
         public int Version;
         public uint Seed;
@@ -294,7 +295,7 @@ namespace Heliopause
         internal int SchemaForOrders()
         {
             if(Version>LatestSchema || Version<1) return -1;
-            int schema=Stay.Present && Version==CrewShares ? CrewShares : Schema;
+            int schema=Stay.Present && Version>=CrewShares ? CrewShares : Schema;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
@@ -303,12 +304,13 @@ namespace Heliopause
                 byte[] bytes;
                 try { bytes=Convert.FromBase64String(s.Works??""); }
                 catch(FormatException) { return -1; }
-                bool solo=HomeRecord.Solo(s);
-                if(!solo && (bytes.Length==0 || bytes[0]==1)) continue;
+                bool solo=HomeRecord.Solo(s,out bool large);
+                if(large) schema=Math.Max(schema,LargeHomes);
+                if(!solo && (bytes.Length==0 || bytes[0] is 1 or 4)) continue;
                 if(!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out var site)) return -1;
                 if(solo) schema=Math.Max(schema,17);
                 if(bytes.Length==0) return -1;
-                if(bytes[0]==1) continue;
+                if(bytes[0] is 1 or 4) continue;
                 if(bytes[0] is not (2 or 3) || !solo && !HomeRecord.Batteries(s,site)) return -1;
                 schema=Math.Max(schema,bytes[0]==3?16:15);
             }
@@ -840,14 +842,22 @@ namespace Heliopause
         }
 
         // By the fittings and by the batteries, so that a record which has lost one of them is noticed.
-        internal static bool Solo(in SiteRecord saved)
+        internal static bool Solo(in SiteRecord saved,out bool large)
         {
-            if(saved.Chargers!=null) foreach(var battery in saved.Chargers) if(battery.Single) return true;
+            // Removing earlier fittings can leave a high pad or charger ID in a small home.
+            large=(saved.Panels?.Length??0)>4*((512*HomeCode.PanelBytes+2)/3);
+            bool solo=false;
+            if(saved.Chargers!=null) foreach(var battery in saved.Chargers) solo|=battery.Single;
             var bytes=new byte[(saved.Fittings?.Length??0)/4*3];
-            if(!Convert.TryFromBase64String(saved.Fittings??"",bytes,out int size)) return false;
+            if(!Convert.TryFromBase64String(saved.Fittings??"",bytes,out int size)) return solo;
+            large|=size>128*HomeCode.FittingBytes;
             for(int i=0;i+HomeCode.FittingBytes<=size;i+=HomeCode.FittingBytes)
-                if(HomeCode.Read(bytes.AsSpan(i),out var f) && f.Solo) return true;
-            return false;
+            {
+                if(!HomeCode.Read(bytes.AsSpan(i),out var f)) continue;
+                large|=f.Id>128;
+                solo|=f.Solo;
+            }
+            return solo;
         }
 
         // Solos and paid order records need one battery per charger.
@@ -883,7 +893,7 @@ namespace Heliopause
                 Convert.FromBase64String(saved.Power??"");
                 if(!RobotCode.Read(site,Convert.FromBase64String(saved.Works??""))) return false;
                 if(saved.Chargers?.Length==site.Crews.Count) foreach(var pair in saved.Chargers) pair.Restore(site);
-                if(Solo(saved) && !Batteries(saved,site)) return false;
+                if(Solo(saved,out _) && !Batteries(saved,site)) return false;
             }
             catch(FormatException) { return false; }
             if(saved.Lockers!=null)
@@ -1038,6 +1048,8 @@ namespace Heliopause
             bool lies=site.Cable.Lies || site.Cable.Carrier>=0;
             var bytes=new byte[2+(power.Batteries.Count+power.Reserves.Count+(lies?1:0))*StoreBytes];
             bytes[0]=(byte)((site.Cable.Plugged?4:0)|(lies?8:0)|(int)site.Cable.Lever);
+            // Flags use the low nibble. Older records always have zero high bits.
+            bytes[0]|=(byte)((power.Batteries.Count>>8)<<4);
             bytes[1]=(byte)power.Batteries.Count;
             int i=2;
             void Add(List<HomePower.Store> list)
@@ -1077,7 +1089,7 @@ namespace Heliopause
             for(int i=0;2+(i+1)*StoreBytes<=bytes.Length;i++)
             {
                 var store=bytes[(2+i*StoreBytes)..];
-                site.Power.Set(BinaryPrimitives.ReadUInt16LittleEndian(store),i<bytes[1],BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(store[2..])));
+                site.Power.Set(BinaryPrimitives.ReadUInt16LittleEndian(store),i<(bytes[1]|(bytes[0]>>4)<<8),BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(store[2..])));
             }
         }
     }

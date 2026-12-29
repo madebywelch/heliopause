@@ -615,7 +615,7 @@ With the soil hose, **R2** takes and **L2** gives, **left** and **right** set th
 - **Menus.** Directions or left stick move, **Cross** chooses, **Circle** goes back. Left and right move a slider. In the inventory **Square** picks up and puts down and **Triangle** sends across.
 - **Map.** The left stick moves the pointer, the right stick turns the globe, **R2** and **L2** zoom, **R1** and **L1** go through the worlds. **Cross** chooses, twice on a world to go closer. **Circle** goes back one step. Hold **right** to run the map ahead. **Square** names the place under the pointer and **Triangle** marks where you stand. Every place gets a name by itself. Only a name of your own needs the keyboard.
 - A cruise ignores a light touch of the left stick, and a warp approach a light touch of either.
-- The controller vibrates when the ship touches down or something hits the hull, and hums faintly while the engines pick up. It is still in the pause and in menus. **Comfort**, **Controller vibration** switches it off.
+- The controller vibrates when the ship touches down or something hits the hull, and hums faintly while the engines pick up. The soil hose is felt too, rock harder than soil. It is still in the pause and in menus. **Comfort**, **Controller vibration** switches it off.
 - If the controller goes away in solo flight, the game pauses. Behind another window the game does not listen to it.
 
 On an Xbox controller **View** opens the map and pictures are in the list.

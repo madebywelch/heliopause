@@ -28,6 +28,44 @@ namespace Heliopause
                 (float)(Math.Asin(size/range)*180/Math.PI));
         }
 
+        [LookView("dewneck-garden")]
+        static IEnumerator DewneckGarden(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            OceanWorld.World=OceanWorld.Ochre;
+            const double east=1317590,north=-2734517.4;
+            if(!OceanWorld.TryLand(east,north,out float deck,out _))
+                throw new InvalidOperationException("Missing Dewneck rim");
+            float ground=deck+LandingGear.Feet[0].y;
+            var day=WorldClimate.DayAt(OceanWorld.World,east/OceanWorld.Radius,north/OceanWorld.Radius,ground,0);
+            double morning=day.Sunrise+5*3600+60;
+            BinarySystem.Reset(morning);
+            game.Local.ManualEntry((east+24)/OceanWorld.Radius,north/OceanWorld.Radius,ground+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var eye=Place(east,north,ground+1.35f);
+            var target=Place(east+.35,north+4,ground+.24f);
+            game.eyes.fieldOfView=59;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
+            foreach(var (label,time) in new[]{("morning",morning),("wave",morning+2.8),
+                ("withdrawn",morning+6.8),("noon",day.Sunrise+day.Length/4)})
+            {
+                if(label=="wave") Tremor.Feel(east,north,Tremor.Step);
+                BinarySystem.Reset(time);
+                Set("Sun",SolarSystem.Observe(game));
+                for(int i=0;i<120 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    game.Fauna.Tick(1f/60);
+                    yield return Frames(1);
+                }
+                Save("dewneck-garden-"+label);
+            }
+            game.enabled=true;
+        }
+
         [LookView("dawnflush")]
         static IEnumerator DawnflushRim(Vector3 spot,Vector3 light)
         {

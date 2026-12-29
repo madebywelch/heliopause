@@ -2,6 +2,7 @@ import { builds, latest } from "../lib/builds";
 import "./style.css";
 import type { ReactNode } from "react";
 import { index } from "../lib/entries";
+import { invite, Mark } from "./discord";
 import Search from "./search";
 export const metadata = {
   manifest: "/manifest.webmanifest",
@@ -31,12 +32,19 @@ export default function Layout({ children }: { children: ReactNode }) {
               height="16"
             />
           </a>
-          <Search index={index.map((e) => ({ ...e, words: `${e.words} ${latest(e.id)}` }))} />
+          <div className="flex items-center gap-5 max-md:gap-3">
+            <Search index={index.map((e) => ({ ...e, words: `${e.words} ${latest(e.id)}` }))} />
+            <a className="join" href={invite} aria-label="Join our Discord">
+              <Mark size={20} />
+              <span className="max-md:hidden">Join our Discord</span>
+            </a>
+          </div>
         </header>
         <main className="wrap">{children}</main>
         <footer className="wrap flex flex-wrap gap-4 items-center justify-between">
           <a href="/">Heliopause Almanac</a>
           <a href="/builds/">Build history · {builds[0].number}</a>
+          <a href={invite}>Join our Discord</a>
           <a href="#top">Back to top ↑</a>
         </footer>
       </body>

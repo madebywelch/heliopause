@@ -113,7 +113,7 @@ namespace Heliopause
         {
             if(!v.Awake || !v.Root || v.Site.Anchor.World!=OceanWorld.World) return false;
             if(!ClearBed(v,crew,i,spot)) return false;
-            byte far=v.Site.Pads[spot.Id].Partner;
+            ushort far=v.Site.Pads[spot.Id].Partner;
             return far==0 || ClearBed(v,crew,i,v.Site.Fittings[far]);
         }
 
@@ -167,7 +167,7 @@ namespace Heliopause
 
         static HomeRefusal Bed(HomeSite site,IHomeWorld world,HomeFitting spot,out Vector3 bottom,out Vector3 top)
         {
-            byte far=site.Pads[spot.Id].Partner;
+            ushort far=site.Pads[spot.Id].Partner;
             var other=far==0?default:site.Fittings[far];
             return HomeLedger.MeasureBed(site,world,far!=0,ref spot,ref other,out bottom,out top);
         }

@@ -704,6 +704,8 @@ namespace Heliopause
             if(disposed) return;
             Tend(dt,draw);
             Rim(draw);
+            if(World==Ochre && draw && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<60)
+                Gardens();
             if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost || !HasHerds(World))
             {
                 if(world!=-1) Clear();

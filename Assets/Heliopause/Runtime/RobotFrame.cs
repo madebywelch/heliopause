@@ -234,7 +234,7 @@ namespace Heliopause
                     save+=3*((growth+allowance+2)/3);
                 }
             }
-            return CrewHomes.Encode(site,default,null,null,true).Length+packet<=16384 &&
+            return CrewHomes.Encode(site,default,null,null,true).Length+packet<=CrewSession.HomeBytes &&
                 JourneyStore.RoomForOrders(record,save);
         }
 

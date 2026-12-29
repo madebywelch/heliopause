@@ -211,9 +211,12 @@ namespace Heliopause
                 slap.clip=Resources.Load<AudioClip>("Fauna/TreadWet1");
                 slapFilter=go.AddComponent<AudioLowPassFilter>();
             }
+            if(!slap.clip) return;
             slap.transform.position=hole;
             slapFilter.cutoffFrequency=cutoff;
-            slap.volume=gain;
+            // Skip the hoof strike. The wet impact peaks in energy 60 ms later, at snap end.
+            slap.timeSamples=RoundToInt(.182f*slap.clip.frequency);
+            slap.volume=gain*.58f;
             slap.pitch=1.3f;
             slap.Play();
         }

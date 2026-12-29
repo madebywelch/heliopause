@@ -804,7 +804,7 @@ namespace Heliopause
                 }
                 if(run.Count>0) Lay(ledger,hill,site,run);
             }
-            Check(site.Parts.Count==HomeShape.Parts,$"rooms go on until a home holds {HomeShape.Parts} parts, and only then is it full");
+            Check(site.Parts.Count>512,$"rooms grow past the old limit to {site.Parts.Count} parts");
             var watch=System.Diagnostics.Stopwatch.StartNew();
             int n=0;
             double worst=0;

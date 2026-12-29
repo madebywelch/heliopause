@@ -63,6 +63,8 @@ export function history(
   if (!builds.length) throw new SourceError("Empty change list");
   if (dates.size) builds[0].date ??= today;
   // Entries also point to builds from before the change lists.
+  // The first commit of the game and 0008 are of the same day, so 0007 is too.
+  dates.set("0007", "2026-12-24");
   dates.set("0008", "2026-12-24");
   const newest = builds[0].number;
   const listed = new Set(builds.map((b) => b.number));

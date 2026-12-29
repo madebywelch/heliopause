@@ -346,6 +346,73 @@ a:focus-visible,
   color: #0a131a;
   background: #88dbdc;
 }
+/* The colour is Discord's own, so that everybody knows at once what it is. */
+.join {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: #5865f2;
+  color: white;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.join:hover,
+.join:focus-visible {
+  background: #4752c4;
+}
+.community {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  margin-bottom: 32px;
+  padding: 28px 4%;
+  border-left: 4px solid #5865f2;
+  background: #131f33;
+}
+.community > svg {
+  flex: none;
+  color: #8f98ff;
+}
+.community > div {
+  flex: 1;
+  text-wrap: balance;
+}
+.community h2 {
+  margin: 4px 0 8px;
+}
+.community .join {
+  padding: 15px 28px;
+  font-size: 18px;
+}
+@media (max-width: 767px) {
+  .community {
+    flex-wrap: wrap;
+    gap: 20px;
+    padding: 24px;
+  }
+  .community > svg {
+    display: none;
+  }
+  .community > div {
+    flex-basis: 100%;
+  }
+  .community .join {
+    width: 100%;
+    justify-content: center;
+  }
+  header .join {
+    padding: 9px;
+  }
+  /* The button took the place at the right edge, so the results have less room. */
+  .results {
+    width: 72vw;
+  }
+  header input {
+    width: clamp(48px, 18vw, 110px);
+  }
+}
 .chapter p a,
 .compare thead a,
 .chart p a,

@@ -2,15 +2,18 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const base = "https://almanac.invalid";
-// The download of the game is the only address elsewhere.
-const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
+// The download of the game and our Discord are the only addresses elsewhere.
+const elsewhere = [
+  "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe",
+  "https://discord.gg/VMpyR253W8",
+];
 const errors = new Set();
 for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsWith(".html"))) {
   if (/^build\/[^/]+\/index\.html$/.test(file))
     errors.add(`${file}: build pages belong under builds/ only`);
   const html = readFileSync(join("out", file), "utf8");
   for (const [, ref] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) {
-    if (ref === download) continue;
+    if (elsewhere.includes(ref)) continue;
     const url = new URL(ref, `${base}/${file}`);
     const target = join(
       "out",

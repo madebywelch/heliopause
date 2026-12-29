@@ -1,3 +1,9 @@
+0198
+- Each home now holds 2,048 building parts and 1,024 fittings
+- Your controller now shakes as you dig outside, harder in rock
+- On Ochre, your steps send Dewnecks underground in a wave
+- On Rime, a Longhand snaps home with one quieter wet slap
+
 0197
 - Footsteps no longer crackle when you walk or run aboard ship
 - Print reusable straps to lash down cases and vehicles in the Dray

@@ -8,8 +8,8 @@ namespace Heliopause
     internal enum HomeRefusal : byte
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
-        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
-        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy
+        Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
+        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -742,7 +742,7 @@ namespace Heliopause
             if(!HomeShape.Fits(edit.Kind,edit.Key)) return HomeRefusal.Loose;
             if(!world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
             bool had=site.Parts.TryGetValue(edit.Key,out var old), moving=edit.Action==HomeAction.Move;
-            if(!had && !moving && site.Parts.Count>=HomeShape.Parts) return HomeRefusal.Full;
+            if(!had && !moving && site.Parts.Count>=HomeShape.Parts) return HomeRefusal.PartsFull;
             if(moving && had) return HomeRefusal.Room;
             var now=new HomePart(edit.Key,edit.Kind,edit.State);
             var no=Check(site,edit.Peer,old,now,world,moving);
@@ -867,7 +867,7 @@ namespace Heliopause
                     now.FoamSeconds=was.FoamSeconds;
                 }
                 if(was.Kind==now.Kind && was.State==now.State) { No(HomeRefusal.Changed); continue; }
-                if(was.Kind==HomeKind.None && count>=HomeShape.Parts) { No(HomeRefusal.Full); continue; }
+                if(was.Kind==HomeKind.None && count>=HomeShape.Parts) { No(HomeRefusal.PartsFull); continue; }
                 var no=Check(site,edit.Peer,was,now,world);
                 if(no!=HomeRefusal.None) { No(no); continue; }
                 count+=(now.Kind!=HomeKind.None?1:0)-(was.Kind!=HomeKind.None?1:0);
@@ -1063,7 +1063,7 @@ namespace Heliopause
         internal HomeRefusal TestBundle(HomeSite site,in HomeEdit edit,IHomeWorld world)
         {
             if(!HomeShape.Legal(edit.Key) || HomeShape.Slot(edit.Key)!=HomeShape.Floor || HomeShape.Storey(edit.Key)+1>=HomeShape.Storeys) return HomeRefusal.Loose;
-            if(site.Parts.Count+6>HomeShape.Parts) return HomeRefusal.Full;
+            if(site.Parts.Count+6>HomeShape.Parts) return HomeRefusal.PartsFull;
             foreach(var part in Kit(edit.Key,edit.Amount&3,edit.Amount>>2&3))
                 if(site.Parts.ContainsKey(part.Key)) return HomeRefusal.Room;
             var floor=edit;
@@ -1192,7 +1192,8 @@ namespace Heliopause
             // Robots and a pad need no house. They may be the first thing that stands somewhere.
             if(edit.Site==0 && !work) return HomeRefusal.Loose;
             if(edit.Site==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
-            if(site.Fittings.Count>=HomeShape.Fittings) return HomeRefusal.Full;
+            if(site.Fittings.Count>=HomeShape.Fittings) return HomeRefusal.FittingsFull;
+            if(work && !site.YardFits(edit.Kind,1)) return HomeRefusal.YardFull;
             var spot=edit.Spot;
             spot.Kind=edit.Kind;
             spot.State=edit.Kind switch { HomeKind.Lamp=>HomeFitting.On, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
@@ -1484,7 +1485,10 @@ namespace Heliopause
             HomeRefusal.Rock=>"Rock in the way", HomeRefusal.Ship=>"Too close to the ship", HomeRefusal.Loose=>"Nothing holds it up",
             HomeRefusal.Bearing=>"Something rests on this", HomeRefusal.Occupied=>"Someone is standing there",
             HomeRefusal.Owner=>"Somebody else's home", HomeRefusal.LockerFull=>"Take everything out first",
-            HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here", HomeRefusal.Full=>"This home is complete",
+            HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here",
+            HomeRefusal.PartsFull=>"No room for more building parts. Start another home nearby.",
+            HomeRefusal.FittingsFull=>"Fittings full. Remove a lamp or start another home nearby.",
+            HomeRefusal.YardFull=>"No room for more pads or chargers. Start another yard nearby.",
             HomeRefusal.Homes=>"This save holds no more homes", HomeRefusal.Pack=>"No room in the pack",
             HomeRefusal.Far=>"Too far from the home", HomeRefusal.Sky=>"Needs open sky", HomeRefusal.Cell=>"Take the fuel cell out first",
             HomeRefusal.Single=>"This home has one already", HomeRefusal.Sockets=>"No more sockets in this home", HomeRefusal.Cable=>"You hold a cable already",

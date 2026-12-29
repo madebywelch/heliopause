@@ -170,7 +170,7 @@ namespace Heliopause
 
         static byte[] Pack(JourneyRecord record)
         {
-            if(record.Version==JourneyRecord.Schema) record.Version=record.SchemaForOrders();
+            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares) record.Version=record.SchemaForOrders();
             if(!record.Valid()) throw new InvalidDataException("Invalid flight state");
             byte[] bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(record));
             if(bytes.Length+DigestSize>Limit) throw new InvalidDataException("Flight exceeds storage limit");

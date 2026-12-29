@@ -73,7 +73,7 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers);
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
         }
@@ -557,6 +557,27 @@ namespace Heliopause
             Check(copy.Sites.Count==0 && copy.Stock(0)==HomeLedger.Issued,"a journey from before homes gets its first stock once");
         }
 
+        static void WideStores()
+        {
+            var site=new HomeSite { Id=1, Anchor=Anchor() };
+            var copy=new HomeSite { Id=1, Anchor=Anchor() };
+            for(ushort id=1;id<=512;id++)
+            {
+                var kind=id<=256?HomeKind.Pad:HomeKind.Battery;
+                site.Fittings[id]=copy.Fittings[id]=new HomeFitting { Id=id, Kind=kind };
+                if(kind==HomeKind.Pad) site.Pads[id]=new PadWork();
+            }
+            site.Power.Follow(site);
+            copy.Power.Follow(copy);
+            site.Power.Set(512,true,HomePower.Battery);
+            HomeCode.Power(copy,HomeCode.Power(site),5,6);
+            Check(copy.Power.Of(512)==HomePower.Battery,"battery 256 keeps its charge");
+            Check(RobotCode.Read(copy,RobotCode.Write(site),network:true) && copy.Pads.Count==256,"pad 256 crosses the wire");
+            var bytes=new byte[PadWork.Bytes];
+            new PadWork { Pass=1, Partner=1024 }.Write(bytes,1023);
+            Check(PadWork.Read(bytes,out var key,out var pad) && key==1023 && pad.Partner==1024,"grading partners keep all their ID bits");
+        }
+
         static void Wire()
         {
             var edit=new HomeEdit { Action=HomeAction.Name, Site=3, Revision=9, Amount=-250, Key=K(1,2,3,1), From=K(2,2), Fitting=6, Kind=HomeKind.Door, Found=HomeKind.Wall,
@@ -580,17 +601,17 @@ namespace Heliopause
             edit.Anchor.Heading=float.NaN;
             Check(!Through(CrewHomes.Encode(edit),out _),"a place that is no place is turned down");
             var site=new HomeSite { Id=1, Revision=4, Anchor=Anchor() };
-            for(int i=0;i<HomeShape.Parts;i++) { ushort key=HomeShape.Key(i%31,i/31,2,0); site.Parts[key]=new HomePart(key,HomeKind.Deck); }
+            for(int i=0;i<HomeShape.Parts;i++) { ushort key=HomeShape.Key(i%31,i/31%31,2+i/(31*31),0); site.Parts[key]=new HomePart(key,HomeKind.Deck); }
             for(ushort i=1;i<=HomeShape.Fittings;i++) site.Fittings[i]=new HomeFitting { Id=i, Kind=HomeKind.Lamp };
             int size=CrewHomes.Encode(site,default,null,null,true).Length;
-            Check(size<16384,$"the largest home fits one record, {size} bytes");
+            Check(site.Parts.Count==HomeShape.Parts && size<=CrewSession.HomeBytes,$"the largest home fits one record, {size} bytes");
             var parts=new Dictionary<ushort,HomePart>(site.Parts);
             var fittings=new Dictionary<ushort,HomeFitting>(site.Fittings);
             int unchanged=CrewHomes.Encode(site,default,parts,fittings,false).Length;
             ushort wall=K(0,0,2,1);
             site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
             size=CrewHomes.Encode(site,default,parts,fittings,false).Length;
-            Check(size==unchanged+5 && size<=86,$"one wall adds five bytes to a {unchanged} byte update, {size} bytes total");
+            Check(size==unchanged+5 && size<=88,$"one wall adds five bytes to a {unchanged} byte update, {size} bytes total");
         }
     }
 }

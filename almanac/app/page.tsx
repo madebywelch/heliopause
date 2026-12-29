@@ -1,5 +1,6 @@
 import { entries } from "../lib/entries";
 import { system } from "../lib/source";
+import Community from "./discord";
 import { ReadableOrbits } from "./drawings";
 import Fleet from "./fleet";
 export default function Home() {
@@ -23,6 +24,7 @@ export default function Home() {
           </a>
         </div>
       </section>
+      <Community />
       <Fleet entries={entries} />
       <div className="grid md:grid-cols-2 gap-8">
         {Object.entries(entries).map(([id, e]) => (

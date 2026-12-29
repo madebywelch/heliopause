@@ -69,7 +69,7 @@ namespace Heliopause
             internal Vector3 Centre;
             internal float Radius;
             internal ushort Key, Fitting;
-            internal bool Dark;
+            internal bool Dark, NearLamp;
             // What was there before a panel came stays where it is while the panel
             // swings in. Bare steel goes once the skin has closed over it.
             internal bool Still, Bare;
@@ -106,6 +106,7 @@ namespace Heliopause
             internal Vector3 Middle;
             internal float Reach, Distance=float.PositiveInfinity, Asleep;
             internal bool Awake, Stale=true, Hardening, Lively;
+            internal bool WarnedParts, WarnedFittings;
             internal bool StruckByTornado;
             internal float StormCheck;
             internal readonly HomeHearing Hearing=new();
@@ -178,7 +179,7 @@ namespace Heliopause
         MaterialPropertyBlock fits, refuses;
         const uint OwnLayer=1<<4; // Rendering layer of the parts of a home. HullFinish has the next three
         readonly Glim[] casting=new Glim[3], filling=new Glim[10];
-        readonly List<Bulb> bulbs=new();
+        readonly List<Bulb> nearest=new(Casts), indoor=new(Fills);
         readonly List<HomeAir.Door> openings=new();
         readonly Collider[] hits=new Collider[24];
         readonly Plane[] frustum=new Plane[6];
@@ -491,6 +492,21 @@ namespace Heliopause
             // again, since nobody leaves one open behind them.
             bool door=change.Action==HomeAction.SetState && change.Fitting==0 && change.Faces==null;
             if(!door) Touch();
+            if(change.Action is HomeAction.Place or HomeAction.Set or HomeAction.Bundle && Close(site) &&
+                (change.Kind!=HomeKind.None || change.Faces!=null))
+            {
+                var view=Follow(site);
+                if(!view.WarnedFittings && change.Fitting!=0 && site.Fittings.Count>=HomeShape.Fittings*7/8)
+                {
+                    view.WarnedFittings=true;
+                    game.CrewNotice($"Room for {HomeShape.Fittings-site.Fittings.Count} more fittings. Start another home nearby.");
+                }
+                if(!view.WarnedParts && change.Fitting==0 && site.Parts.Count>=HomeShape.Parts*7/8)
+                {
+                    view.WarnedParts=true;
+                    game.CrewNotice($"Room for {HomeShape.Parts-site.Parts.Count} more building parts. Start another home nearby.");
+                }
+            }
             // A plate more of a pad, or a robot on its tracks again. The house has nothing to do with it.
             if(change.Action is HomeAction.Lay or HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print) { if(change.Action==HomeAction.Lay) Mow(site,change.Fitting,change.Key); return; }
             if(change.Action==HomeAction.Cable) Plugged(site,change);
@@ -784,7 +800,7 @@ namespace Heliopause
             // A breach vents even while the air units have no power.
             if(!(share>.01f) && openings.Count==v.Doors.Count) return;
             const int steps=64;
-            double time=Math.Min(away,HomeShape.Parts*30);
+            double time=Math.Min(away,512*30);
             for(int i=0;i<steps;i++) v.Site.Air.Step(time/steps,Ambient,openings,share,v.Open.Fresh);
         }
 
@@ -1049,8 +1065,9 @@ namespace Heliopause
                 var pose=Matrix4x4.TRS(at,turn,scale);
                 var box=HomeParts.Of(part,0).bounds;
                 var size=Vector3.Scale(box.extents,new(Abs(scale.x),Abs(scale.y),Abs(scale.z)));
+                var centre=pose.MultiplyPoint3x4(box.center);
                 v.Pieces.Add(new Piece { Part=part, Pose=pose, Shift=Dirt(v.Pieces.Count*31+key*7+(int)part,back,warm), Room=room, Key=key, Fitting=fitting,
-                    Centre=pose.MultiplyPoint3x4(box.center), Radius=size.magnitude, Dark=dim });
+                    Centre=centre, Radius=size.magnitude, Dark=dim, NearLamp=HomeParts.Clear(part) && !dark && NearLamp(site,centre) });
             }
             // The steel that a panel closes over is seen until it has.
             void Bare(Part part,Vector3 at,Quaternion turn,Vector3 scale,Vector4 room,ushort key=0,ushort fitting=0,bool dim=false,float warm=0,float back=0)
@@ -1643,7 +1660,8 @@ namespace Heliopause
             var eye=eyes.transform.position;
             GeometryUtility.CalculateFrustumPlanes(eyes,frustum);
             float zoom=Max(1,Tan(30*Deg2Rad)/Tan(eyes.fieldOfView*.5f*Deg2Rad));
-            bulbs.Clear();
+            nearest.Clear();
+            indoor.Clear();
             foreach(var v in order)
             {
                 // A robot can finish after the usual rebuild in Tick. The
@@ -1671,7 +1689,7 @@ namespace Heliopause
                     if(!visible) continue;
                     int level=seen<13?0:seen<46?1:2;
                     var item=piece;
-                    if(glass) item.Room.z=Glow(v,piece,distance);
+                    if(glass) item.Room.z=piece.NearLamp?Lerp(.11f*amber,.34f,InverseLerp(60,90,distance)):0;
                     if(piece.Dark) item.Room.w=2;
                     Push(solid,(int)piece.Part*HomeParts.Levels+level,pose,item);
                 }
@@ -1694,13 +1712,11 @@ namespace Heliopause
         }
 
         // Real lamps go out beyond ninety metres. The windows keep their light.
-        float Glow(View v,in Piece pane,float distance)
+        static bool NearLamp(HomeSite site,Vector3 pane)
         {
-            float near=.11f*amber;
-            if(near<=0 && distance<60) return 0;
-            if(!v.Dark) foreach(var f in v.Site.Fittings.Values)
-                if(f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0 && (f.Position-pane.Centre).sqrMagnitude<64) return Lerp(near,.34f,InverseLerp(60,90,distance));
-            return 0;
+            foreach(var f in site.Fittings.Values)
+                if(f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0 && (f.Position-pane).sqrMagnitude<64) return true;
+            return false;
         }
 
         // Walls swing up from the deck, roofs swing over and floors roll out.
@@ -1789,7 +1805,7 @@ namespace Heliopause
         struct Bulb
         {
             internal int Id;
-            internal float Distance, Power, Range;
+            internal float Distance, Power, Range, Rank;
             internal Vector3 At, Way;
             internal bool Inside; // In the room the player is in
         }
@@ -1806,6 +1822,10 @@ namespace Heliopause
         void Hang(View v,in Piece piece,in Matrix4x4 frame,float distance,int room)
         {
             if(distance>90) return;
+            // A bulb outside the picture can still light something in it.
+            var centre=frame.MultiplyPoint3x4(piece.Centre);
+            for(int i=0;i<4;i++)
+                if(frustum[i].GetDistanceToPoint(centre)<-11-piece.Radius-.5f-.14f*distance) return;
             var pose=frame*piece.Pose;
             bool lens=piece.Part==Part.Lens;
             var b=new Bulb
@@ -1815,12 +1835,12 @@ namespace Heliopause
                 Way=pose.MultiplyVector(lens?new Vector3(0,-.28f,1):new Vector3(0,-.55f,1)).normalized,
                 Inside=room>=0 && RoomAt(v.Site,piece.Pose.MultiplyPoint3x4(lens?new Vector3(0,0,.3f):new Vector3(0,1.2f,.6f)))==room
             };
-            bulbs.Add(b);
+            Consider(b);
             if(lens) return;
             b.Id|=1; b.Distance+=4; b.Power=12; b.Range=7; b.Inside=false;
             b.At=pose.MultiplyPoint3x4(new Vector3(0,2.2f,-.17f));
             b.Way=pose.MultiplyVector(new Vector3(0,-1,-.45f)).normalized;
-            bulbs.Add(b);
+            Consider(b);
         }
 
         static int RoomAt(HomeSite site,Vector3 local) =>
@@ -1835,15 +1855,29 @@ namespace Heliopause
         const int Casts=2, Fills=8;
         const float Hold=1.5f, Fade=3;
 
+        // Keep only the lights the pools can use, once per view change.
+        void Consider(Bulb b)
+        {
+            b.Rank=b.Distance-(Find(casting,b.Id)?.On>0?Hold:0);
+            Keep(nearest,Casts,b);
+            if(b.Inside) Keep(indoor,Fills,b);
+
+            static void Keep(List<Bulb> list,int limit,in Bulb bulb)
+            {
+                int i=list.Count;
+                while(i>0 && list[i-1].Rank>bulb.Rank) i--;
+                if(i==limit) return;
+                if(list.Count==limit) list.RemoveAt(limit-1);
+                list.Insert(i,bulb);
+            }
+        }
+
         void Shine()
         {
-            if(order.Count==0 || game.InOrbit) bulbs.Clear();
-            // A lamp that has a light keeps it until another is clearly nearer.
-            float Rank(in Bulb b) => b.Distance-(Find(casting,b.Id)?.On>0?Hold:0);
-            bulbs.Sort((a,b)=>Rank(a).CompareTo(Rank(b)));
+            if(order.Count==0 || game.InOrbit) { nearest.Clear(); indoor.Clear(); }
             float dt=Min(.05f,Time.unscaledDeltaTime)*Fade;
-            Tend(casting,dt,true);
-            Tend(filling,dt,false);
+            Tend(casting,nearest,dt,true);
+            Tend(filling,indoor,dt,false);
         }
 
         static Glim Find(Glim[] pool,int id)
@@ -1852,14 +1886,11 @@ namespace Heliopause
             return null;
         }
 
-        void Tend(Glim[] pool,float dt,bool shadows)
+        void Tend(Glim[] pool,List<Bulb> bulbs,float dt,bool shadows)
         {
             foreach(var g in pool) if(g!=null) g.Bulb.Inside=false; // Wanted again below
-            for(int i=0,taken=0;i<bulbs.Count && taken<(shadows?Casts:Fills);i++)
+            foreach(var b in bulbs)
             {
-                var b=bulbs[i];
-                if(!shadows && !b.Inside) continue;
-                taken++;
                 var g=Find(pool,b.Id);
                 for(int k=0;g==null && k<pool.Length;k++)
                     if((pool[k]??=new Glim()).On<=0) { g=pool[k]; g.Id=b.Id; }

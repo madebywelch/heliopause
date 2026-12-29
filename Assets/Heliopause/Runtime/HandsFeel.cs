@@ -25,10 +25,13 @@ namespace Heliopause
 
         internal void Bump(float speed,bool scrape=false) => rumble.Blow(speed,scrape);
 
-        // Runs after the world has moved. Whoever plays with the mouse feels nothing, and outside only the saddle is felt.
+        // Runs after the world has moved. Whoever plays with the mouse feels nothing, and outside only the saddle and the earth tool are felt.
         internal void Feel(Expedition game,float dt)
         {
-            bool live=OnPad && pad!=null && pad.added && game.Settings.rumble && Awake() && !game.Paused && (!game.Outside || game.Seat==Expedition.Station.Riding) &&
+            // The tool keeps its last work when the world stops for a lost pilot.
+            float? hardness=!game.Lost && game.Cutter is { Ready: true, Doing: not GroundTool.Work.None } tool ? tool.Hard : null;
+            bool afoot=game.Outside && game.Seat!=Expedition.Station.Riding;
+            bool live=OnPad && pad!=null && pad.added && game.Settings.rumble && Awake() && !game.Paused && (!afoot || hardness!=null) &&
                 (Context & (Ctx.Entry|Ctx.Title|Ctx.Menu))==0;
             if(!live) { Still(); return; }
             if(shaken!=pad)
@@ -37,7 +40,8 @@ namespace Heliopause
                 shaken=pad;
                 size=pad is DualSenseGamepadHID ? HID.HIDDeviceDescriptor.FromJson(pad.description.capabilities).outputReportSize : 0;
             }
-            float? hardness=game.Cutter is { Doing: not GroundTool.Work.None } tool ? tool.Hard : null;
+            // What hits the parked ship does not reach a pilot who digs beside it.
+            if(afoot) rumble.Hush();
             var want=rumble.Tick(Load(game),dt,hardness);
             want=new(Mathf.Round(Mathf.Clamp01(want.x)*64)/64,Mathf.Round(Mathf.Clamp01(want.y)*64)/64);
             since+=dt;

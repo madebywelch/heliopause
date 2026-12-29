@@ -148,6 +148,20 @@ namespace Heliopause
         }
     }
 
+    internal sealed partial class HomeSite
+    {
+        // Reserve half a join packet for the yard. The rest holds 22 KiB of
+        // panels and fittings, up to one room per three panels, and headers.
+        // Every charger can grow to two builders with full paths and frames.
+        internal bool YardFits(HomeKind kind,int count)
+        {
+            const int pair=8+2*(20+4+4*RobotWay.Most);
+            int pads=Pads.Count+(kind==HomeKind.Pad?count:0);
+            int crews=Crews.Count+(kind==HomeKind.Charger?count:0);
+            return pads*PadWork.Bytes+crews*pair<=32*1024;
+        }
+    }
+
     internal static class RobotCode
     {
         // Pads and crews of a home, the same bytes in the save and on the wire.
@@ -347,10 +361,12 @@ namespace Heliopause
             using var bytes=new MemoryStream(160);
             using var w=new BinaryWriter(bytes);
             var one=new byte[PadWork.Bytes];
-            w.Write((byte)1);
-            w.Write((byte)pads.Count);
+            bool wide=pads.Count>byte.MaxValue;
+            w.Write((byte)(wide?4:1));
+            if(wide) w.Write((ushort)pads.Count);
+            else w.Write((byte)pads.Count);
             foreach(var pair in pads) { pair.Value.Write(one,pair.Key); w.Write(one); }
-            w.Write((byte)crews.Count);
+            w.Write(checked((byte)crews.Count));
             foreach(var crew in crews.Values) w.Write(crew.Write());
             return bytes.ToArray();
         }
@@ -364,8 +380,9 @@ namespace Heliopause
                 using var r=new BinaryReader(new MemoryStream(bytes,false));
                 int version=r.ReadByte();
                 if(version is 2 or 3) return Order(site,r,version==3);
-                if(version!=1) return false;
-                for(int n=r.ReadByte();n>0;n--)
+                if(version is not (1 or 4)) return false;
+                int pads=version==4?r.ReadUInt16():r.ReadByte();
+                for(int n=pads;n>0;n--)
                 {
                     if(!PadWork.Read(r.ReadBytes(PadWork.Bytes),out var id,out var pad)) return false;
                     if(!site.Fittings.TryGetValue(id,out var f) || f.Kind!=HomeKind.Pad) continue;

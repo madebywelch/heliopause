@@ -23,7 +23,7 @@ namespace Heliopause
         internal const byte ByHand=9;
         internal byte Pass;
         // Only during grading. The lower fitting number runs both sections.
-        internal byte Partner;
+        internal ushort Partner;
         internal bool Grading => Pass>0;
         internal bool Told;      // Said once that crates are missing. Not saved.
         internal readonly byte[] Pile=new byte[2]; // Plates that lie ready, left and right.
@@ -181,8 +181,8 @@ namespace Heliopause
         {
             BinaryPrimitives.WriteUInt16LittleEndian(to,id);
             BinaryPrimitives.WriteUInt16LittleEndian(to[2..],Laid);
-            // 20 welds. The high byte was zero on every older 17-byte record.
-            BinaryPrimitives.WriteUInt32LittleEndian(to[4..],Seams|(uint)Partner<<24);
+            // Keep the low partner byte in place. Bits 20 to 23 above the welds hold its high nibble.
+            BinaryPrimitives.WriteUInt32LittleEndian(to[4..],Seams|(uint)Partner<<24|(uint)(Partner>>8)<<20);
             BinaryPrimitives.WriteInt16LittleEndian(to[8..],Lift);
             BinaryPrimitives.WriteInt16LittleEndian(to[10..],LeanX);
             BinaryPrimitives.WriteInt16LittleEndian(to[12..],LeanZ);
@@ -193,7 +193,7 @@ namespace Heliopause
         {
             if(from.Length!=Bytes) { id=0; pad=null; return false; }
             id=BinaryPrimitives.ReadUInt16LittleEndian(from);
-            pad=new PadWork { Laid=BinaryPrimitives.ReadUInt16LittleEndian(from[2..]), Seams=BinaryPrimitives.ReadUInt32LittleEndian(from[4..])&0xfffff, Partner=from[7],
+            pad=new PadWork { Laid=BinaryPrimitives.ReadUInt16LittleEndian(from[2..]), Seams=BinaryPrimitives.ReadUInt32LittleEndian(from[4..])&0xfffff, Partner=(ushort)(from[7]|(from[6]>>4)<<8),
                 Lift=BinaryPrimitives.ReadInt16LittleEndian(from[8..]), LeanX=BinaryPrimitives.ReadInt16LittleEndian(from[10..]),
                 LeanZ=BinaryPrimitives.ReadInt16LittleEndian(from[12..]), Side=(byte)(from[14]&3), Sided=(from[14]&4)!=0, Pass=(byte)(from[14]>>3) };
             (pad.Pile[0],pad.Pile[1])=((byte)Math.Min(8,(int)from[15]),(byte)Math.Min(8,(int)from[16]));
@@ -632,7 +632,7 @@ namespace Heliopause
             // The next lane can be checked before it is staked.
             Pads.TryGetValue(target.Id,out var requested);
             if(requested is { Grading:false } && PendingBlade(target)) return false;
-            byte far=requested?.Partner??0;
+            ushort far=requested?.Partner??0;
             bool placed=Fittings.TryGetValue(crew.Id,out var bay);
             if(far!=0 && (far<target.Id || !placed || (Fittings[far].Position-bay.Position).sqrMagnitude>HomeLedger.Hose*HomeLedger.Hose)) return false;
             foreach(var other in Crews.Values)
@@ -779,7 +779,8 @@ namespace Heliopause
             if(edit.Site==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
             bool pair=edit.Action==HomeAction.Strip;
             if(edit.State>1 || !PadWork.Fits(edit.Spot.State,pair,edit.State!=0)) return HomeRefusal.Changed;
-            if(site.Fittings.Count+(pair?2:1)>HomeShape.Fittings) return HomeRefusal.Full;
+            if(site.Fittings.Count+(pair?2:1)>HomeShape.Fittings) return HomeRefusal.FittingsFull;
+            if(!site.YardFits(HomeKind.Pad,pair?2:1)) return HomeRefusal.YardFull;
             var first=edit.Spot;
             first.Id=1;
             while(site.Fittings.ContainsKey(first.Id)) first.Id++;
@@ -801,8 +802,8 @@ namespace Heliopause
             var far=pair?PadWork.Level(site,second,top.y):null;
             if(pair && near.Grading)
             {
-                near.Partner=(byte)second.Id;
-                far.Partner=(byte)first.Id;
+                near.Partner=second.Id;
+                far.Partner=first.Id;
                 far.Pass=near.Pass;
             }
             var no=TestWork(site,first,edit.Peer,world,near);

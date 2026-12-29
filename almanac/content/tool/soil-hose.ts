@@ -3,7 +3,7 @@ import { hose } from "../../lib/ground";
 import { round } from "../../lib/source";
 // Kinds of ground: GroundLive.cs (Stuff, Rock) and GroundStream.cs.
 // Facts: lib/ground.ts, from GroundTool.cs, GroundHand.cs, GroundJudge.cs and GroundField.cs.
-// Rules: GroundTool.Veto and docs/flight-guide.md.
+// Rules: GroundTool.Veto and docs/flight-guide.md. Vibration: HandsFeel.cs, Rumble.cs.
 // Substance.cs, Print.Table (cost, 3 s a bar). Runtime/WreckExit.cs, GroundHiss.cs, GroundHand.cs, GroundChange.cs, GroundField.cs.
 export default {
   name: "Soil hose",
@@ -37,7 +37,7 @@ export default {
     },
     {
       heading: "Dig",
-      body: `${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Sweep the rounded edges of a cut to collect the last loose soil. In a dune, listen for the hiss of dry sand sliding back in.`,
+      body: `${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Sweep the rounded edges of a cut to collect the last loose soil. With a controller you feel the hose work, and rock shakes harder than soil. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
         src: "/dig-pit.webp",
         alt: "A pilot stands at the edge of a dug hole among ferns and grass.",

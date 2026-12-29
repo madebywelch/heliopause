@@ -95,14 +95,16 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
-        sealed class Rim
+        internal sealed class Rim
         {
+            internal Dewneck[] garden;
+            internal int felt;
             internal int x=int.MinValue,z;
             internal Mesh mesh;
             internal float ground;
         }
 
-        readonly Rim[] rims=new Rim[9];
+        internal readonly Rim[] rims=new Rim[9];
         Dawnflush.Survey rimSurvey;
         Material flush;
         MaterialPropertyBlock rimProperties;
@@ -155,6 +157,8 @@ namespace Heliopause
         void GrowRim(Rim rim,int x,int z)
         {
             (rim.x,rim.z)=(x,z);
+            rim.garden=null;
+            rim.felt=0;
             if(rim.mesh) rim.mesh.Clear();
             rimSurvey??=new Dawnflush.Survey();
             if(rimSurvey.Read(x,z)==0) return;
@@ -167,6 +171,7 @@ namespace Heliopause
                 double e=x+p.x,n=z+p.z;
                 float cover=rimSurvey.cover[k];
                 if(cover>0 && (Scoured(e,n) || Habitat.Regrowth(e,n,3)==0)) cover=0;
+                rimSurvey.cover[k]=cover;
                 uv[k]=new Vector3(x%256+p.x,z%256+p.z,cover);
                 if(cover>0) rim.ground=p.y;
             }
@@ -183,6 +188,7 @@ namespace Heliopause
                 Face(k+1,k+row,k+row+1);
             }
             if(faces.Count==0) return;
+            rim.garden=Dewneck.Grow(x,z,rimSurvey);
             if(!rim.mesh) rim.mesh=new Mesh { name="Dawnflush" };
             rim.mesh.vertices=rimSurvey.points;
             rim.mesh.SetUVs(0,uv);
