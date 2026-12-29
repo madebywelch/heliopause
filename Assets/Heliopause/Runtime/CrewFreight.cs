@@ -123,6 +123,7 @@ namespace Heliopause
             Record(Me,game.CaptureShip());
             if(action==FreightAction.Unstrap) bed=job.Bed;
             if(!Near(Me.Frame,slot,action,bed,stand.position)) return false;
+            if(action==FreightAction.Lash && !game.Pack.Store.Take(Inventory.Tool.Strap)) return false;
             Ask(new CrewRequest { What=CrewAsk.Freight,Ship=Me.Aboard,Body=Me.Frame,Slot=slot,
                 Cargo=Guid.ParseExact(job.Id,"N"),Revision=job.Revision,Handling=action,Bed=Math.Max(0,bed),Stand=stand });
             return true;
@@ -143,7 +144,8 @@ namespace Heliopause
         static bool Same(Shipment job,Guid id) => job!=null && Guid.TryParseExact(job.Id,"N",out var own) && own==id;
 
         // Asking twice for a case already in hand, or already stowed, is not
-        // an error. Anything else that moved on since the asker looked is.
+        // an error. Anything else that moved on since the asker looked is, and so
+        // is a strap that somebody else tied or undid, because it is in their pack.
         CrewAnswer Handle(CrewPilot helper,in CrewRequest r)
         {
             if(r.Handling is FreightAction.HookVehicle or FreightAction.UnhookVehicle)
@@ -161,7 +163,6 @@ namespace Heliopause
                 return r.Handling switch
                 {
                     FreightAction.Release or FreightAction.Unstrap or FreightAction.Lift => job.Carrier==helper.Peer,
-                    FreightAction.Lash or FreightAction.Unlash => job.Stage==FreightStage.Secured && job.Lashed==(r.Handling==FreightAction.Lash),
                     FreightAction.Secure => job.Stage==FreightStage.Secured,
                     FreightAction.Unhook => job.Stage is FreightStage.Secured or FreightStage.Strapped,
                     FreightAction.Hook => job.Stage==FreightStage.Hoisted,
@@ -175,6 +176,7 @@ namespace Heliopause
             body.Settle(Me.Frame);
             if(!Near(body,r.Slot,r.Handling,r.Handling==FreightAction.Unstrap?job.Bed:r.Bed,r.Stand.position)) return CrewAnswer.Reach;
             if(r.Handling is FreightAction.Lash or FreightAction.Unlash && !game.Cargo.Lashable(job)) return CrewAnswer.Unfit;
+            if(r.Handling==FreightAction.Unlash) game.Straps.Handed(job);
             if(r.Handling is FreightAction.Secure or FreightAction.Unhook) return game.Cargo.Put(job,helper.Peer,r.Stand) ? CrewAnswer.Done : CrewAnswer.Blocked;
             if(r.Handling is FreightAction.Sling or FreightAction.Unsling or FreightAction.SlingAll or FreightAction.UnslingAll)
                 return game.Cargo.Slings?.Ask(job,helper.Peer,r.Handling,r.Bed)==true ? CrewAnswer.Done : CrewAnswer.Unfit;

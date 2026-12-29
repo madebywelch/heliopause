@@ -90,6 +90,7 @@ namespace Heliopause
             TickCells(dt);
             Garage.Track();
             Cargo.Tick(this,dt);
+            Straps.Settle();
             Cases.Draw();
             Journey.Tick(this,dt);
         }

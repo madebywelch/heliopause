@@ -65,8 +65,9 @@ const things: Record<string, string> = {
   "Tool.Detector": "Life detector",
   "Tool.Box": "Ore box",
   "Tool.Mover": "Soil hose",
-  "Tool.FieldSuit": "Field suit",
-  "Tool.ColdSuit": "Deep cold suit",
+  "Tool.Strap": "Cargo strap",
+  "Tool.FieldSuit": "Field suit (home only)",
+  "Tool.ColdSuit": "Deep cold suit (home only)",
 };
 export const materials: Record<string, string> = {
   Steel: "Steel",

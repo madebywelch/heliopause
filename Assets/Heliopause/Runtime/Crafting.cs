@@ -116,7 +116,7 @@ namespace Heliopause
 
         static string Plural(Tool item) => item switch
         {
-            Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills",
+            Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills", Tool.Strap=>"cargo straps",
             Tool.FieldSuit=>"field suits", Tool.ColdSuit=>"deep cold suits",
             _=>Items.Of(item).Name.ToLowerInvariant()
         };
@@ -302,7 +302,7 @@ namespace Heliopause
         {
             var thing=Print.Table[recipe-1].Thing;
             // A new tool goes to a free place under the keys.
-            game.Pack.Store.Add(thing);
+            game.Pack.Store.Add(thing,Stuff.Loose(thing.Item)?Inventory.BeltSize:0);
             held.Add(thing.Item);
             game.CrewNotice(Items.Of(thing.Item).Name+" taken",2);
             game.SwitchSound(true);

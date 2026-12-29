@@ -839,6 +839,8 @@ namespace Heliopause
             calling=false;
             rosterOpen=invited=false;
             asked.Clear();
+            foreach(bool tie in straps.Values) if(tie) game.Straps.Return();
+            straps.Clear();
             circuits.Clear();
             pendingCircuit=null;
             checkingCircuit=false;

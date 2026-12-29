@@ -784,7 +784,10 @@ namespace Heliopause
         // The same for a vehicle. Only its captain lashes one, a guest sees it.
         Vehicle strapAimed;
         internal bool Lashing => lashAimed!=null || strapAimed!=null;
-        const string Tie="     L   Lash down", Untie="     L   Undo the strap";
+        const string Tie="     L   Lash down", Untie="     L   Undo the strap",
+            NoStrap="     No strap in your pack. The ship printer makes them", Stowed="     Take a strap from the ship stores to lash it";
+        string Offer(bool lashed) => lashed ? Untie : Pack.Store.Holds(Inventory.Tool.Strap)>0 ? Tie :
+            Crew?.Visiting!=true && Stores.Holds(Inventory.Tool.Strap)>0 ? Stowed : NoStrap;
         bool FreeToLash => !Build.Active && Cutter?.Ready!=true;
 
         // After the prompt for hands. Only the captain simulates the support under the case
@@ -793,25 +796,33 @@ namespace Heliopause
         {
             if(!FreeToLash || !Cargo.Lashable(job)) return;
             lashAimed=job;
-            Prompt+=job.Lashed ? Untie : Tie;
+            Prompt+=Offer(job.Lashed);
         }
 
         void OfferLash(Vehicle vehicle)
         {
             if(Crew?.Visiting==true || !FreeToLash || !vehicle.Lashable || Cells.Held!=null || Freight.CarriedBy(FreightPeer)!=null) return;
             strapAimed=vehicle;
-            Prompt+=vehicle.Lashed ? Untie : Tie;
+            Prompt+=Offer(vehicle.Lashed);
         }
 
         void Lash()
         {
-            if(strapAimed!=null) strapAimed.Lashed=!strapAimed.Lashed;
+            bool tie=!(strapAimed?.Lashed ?? lashAimed.Lashed), guest=Crew?.Visiting==true;
+            if(tie && Pack.Store.Holds(Inventory.Tool.Strap)==0) { Refused(); return; }
+            // A guest pays with the request. What is undone here comes back through Straps.
+            if(tie && !guest) Pack.Store.Take(Inventory.Tool.Strap);
+            if(strapAimed!=null) strapAimed.Lashed=tie;
             else
             {
-                var action=lashAimed.Lashed ? FreightAction.Unlash : FreightAction.Lash;
-                bool accepted=Crew?.Visiting==true ? Crew.RequestFreight(lashAimed.Slot,action) :
-                    Manifest.Act(this,lashAimed.Slot,action,FreightPeer);
-                if(!accepted) { Refused(); return; }
+                var action=tie ? FreightAction.Lash : FreightAction.Unlash;
+                bool accepted=guest ? Crew.RequestFreight(lashAimed.Slot,action) : Manifest.Act(this,lashAimed.Slot,action,FreightPeer);
+                if(!accepted)
+                {
+                    if(tie && !guest) Straps.Return();
+                    Refused();
+                    return;
+                }
             }
             if(sounds) sounds.Cargo(true);
         }

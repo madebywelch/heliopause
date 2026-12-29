@@ -110,7 +110,7 @@ function Recipes() {
       )}
       {prints.length > 0 && (
         <>
-          <h3 className="mt-8">What the ship’s printer asks for</h3>
+          <h3 className="mt-8">What the printers ask for</h3>
           <table aria-label="Printer costs">
             <tbody>
               {prints.map((p) => (

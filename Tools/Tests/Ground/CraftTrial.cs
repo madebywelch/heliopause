@@ -275,6 +275,10 @@ namespace Heliopause
             Require(game.Pack.Printer!=null,"E opens the printer, "+game.Prompt);
             yield return frames(10);
             yield return hold("craft-page");
+            // The strap is the last row. The rows close up when there are many.
+            int known=Array.FindAll(Heliopause.Print.Table,p=>!p.Home && game.Goods.Knows(p)).Length;
+            yield return Choose(new Vector2(200,104+(known-1)*Mathf.Min(75,480f/known)+20));
+            yield return hold("craft-strap");
             int row=0;
             for(int i=0;i<Heliopause.Print.Table.Length;i++) { if(Heliopause.Print.Table[i].Makes==Tool.Lamp) break; if(game.Goods.Knows(Heliopause.Print.Table[i])) row++; }
             yield return Choose(new Vector2(200,104+row*75+30));

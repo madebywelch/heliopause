@@ -9,7 +9,7 @@ float4 _DigStep;    // Way back to where it was, shrinking to nought
 float4 _DigKind;    // One for a fill, form
 float4 _DigMark;    // Where the brush lies, and its half width
 float4 _DigMarkUp;  // Away from the planet, and 0 brush, 1 passage, 2 level
-float4 _DigMarkWay; // Ahead along a passage, or out of the plane
+float4 _DigMarkWay; // Ahead along a passage, or out of the plane. w is the projection distance on rock
 float4 _DigMarkTint;
 
 float3 DigStep(float3 world)
@@ -62,6 +62,13 @@ float3 DigLight(float3 lit, float3 world, float dist)
         float along = dot(flat,_DigMarkWay.xyz), aside = length(flat-_DigMarkWay.xyz*along);
         edge = max(high>1.5*reach ? length(float2(aside,high-1.5*reach))-reach : aside-reach,.02-high);
         if (along<_DigMarkWay.w) return lit;
+    }
+    else if (_DigMarkWay.w>0)
+    {
+        // Project the visible face onto the plane through the contact. Adjacent
+        // blocks meet at the same point on the rim even at different depths.
+        float depth = _DigMarkWay.w, along = dot(q,_DigMarkWay.xyz);
+        edge = length(q-along*_DigMarkWay.xyz)*depth/max(.001,depth+along)-reach;
     }
     else edge = length(q)-reach;
     float thin = .009+.0011*dist;

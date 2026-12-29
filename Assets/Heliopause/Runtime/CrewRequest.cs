@@ -169,17 +169,18 @@ namespace Heliopause
             if(circuit && pendingCircuit.HasValue) { Told(CrewAnswer.Busy); return; }
             r.Number=++questions;
             r.Actor=LocalPeer;
+            if(r.What==CrewAsk.Freight && r.Handling is FreightAction.Lash or FreightAction.Unlash) straps.Add(r.Number,r.Handling==FreightAction.Lash);
             if(IsHost)
             {
                 var answer=Decide(Me,r);
                 if(answer==CrewAnswer.Pending) asked.Add(r.Number,Time.unscaledTimeAsDouble+CrewRequest.Patience);
-                else Told(answer);
+                else { Tied(r.Number,answer); Told(answer); }
                 return;
             }
             // The newest pose goes first. Only the check on the attached body
             // uses it, and it allows for the pose being lost.
             PublishFrames();
-            if(!Post(0,r)) { Told(CrewAnswer.Unfit); return; }
+            if(!Post(0,r)) { Tied(r.Number,CrewAnswer.Unfit); Told(CrewAnswer.Unfit); return; }
             asked.Add(r.Number,Time.unscaledTimeAsDouble+CrewRequest.Patience);
             if(circuit) pendingCircuit=(r.Number,r.Slot,r.Open);
         }
@@ -225,6 +226,14 @@ namespace Heliopause
             bool same=number==last.number && slot==last.slot && open==last.open;
             Reply(peer,number,same?last.answer:CrewAnswer.Stale);
             return true;
+        }
+
+        // A guest pays with a strap when asking and has it back if the answer is no. One that
+        // is undone comes with the answer, which may be later than the patience of the asker.
+        readonly Dictionary<uint,bool> straps=new();
+        void Tied(uint number,CrewAnswer answer)
+        {
+            if(straps.Remove(number,out bool tie) && tie!=(answer==CrewAnswer.Done)) game.Straps.Return();
         }
 
         void Told(CrewAnswer answer)
@@ -314,6 +323,7 @@ namespace Heliopause
         {
             if(actor==LocalPeer)
             {
+                Tied(number,answer);
                 if(asked.Remove(number)) Told(answer);
                 return;
             }
@@ -362,6 +372,7 @@ namespace Heliopause
             if(!IsHost)
             {
                 if(v.Actor!=LocalPeer) return false;
+                Tied(v.Number,v.Answer);
                 if(!asked.Remove(v.Number)) return true;
                 if(pendingCircuit is { } request && request.number==v.Number)
                 {

@@ -497,7 +497,7 @@ A bar weighs one kilogram. Blocks come from your building stock.
 
 These totals include the frame. The furnace and power post take 170 blocks together, leaving 10 of the 180 you start with on a new journey.
 
-The printer makes a hand lamp, spare air, sealing foam, foam refills, a monocular and a life detector. A new bottle comes empty and fills with your suit.
+The printer makes a hand lamp, spare air, sealing foam, foam refills, cargo straps, a monocular and a life detector. A new bottle comes empty and fills with your suit.
 
 ### Seal a hull breach
 

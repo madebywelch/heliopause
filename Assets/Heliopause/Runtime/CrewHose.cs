@@ -139,6 +139,13 @@ namespace Heliopause
                 hose.on=true;
                 source.Doing=said.Doing;
                 source.Contact=game.Cutter.Seen(hose.at);
+                // A raised contact can be on a tagged block above the sampled soil.
+                if(said.Doing==GroundTool.Work.Take && said.Drop>0)
+                {
+                    var ray=source.Contact-source.Mouth;
+                    source.IronFace=Physics.Raycast(source.Mouth,ray,out var hit,ray.magnitude+.15f,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && GroundStream.Iron(hit);
+                }
                 source.Outward=(Quaternion.Inverse(game.Rotation)*hose.outward).normalized;
                 (source.Brush,source.Level,source.Stuff)=(said.Brush,said.Level,hose.stuff);
                 if(said.Doing==GroundTool.Work.Give) source.Load=said.Load/math.csum(said.Load);

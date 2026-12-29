@@ -132,6 +132,7 @@ namespace Heliopause
 
         Matter standing;            // What the block is made of that the sight line ends on, or air
         float rich;
+        bool ironFace;
 
         internal Vector3 Contact => aim;
         internal Vector3 Outward => Quaternion.Inverse(game.Rotation)*(Vector3)up;
@@ -212,7 +213,7 @@ namespace Heliopause
             flowed=Time.frameCount;
             var eye=game.eyes.transform;
             var nozzle=game.Tools.Nozzle;
-            stream.Tick(new GroundStream.Source { Doing=flowing,Contact=aim,Outward=Outward,Brush=Brush,Level=Level,Stuff=stuff,
+            stream.Tick(new GroundStream.Source { Doing=flowing,IronFace=ironFace,Contact=aim,Outward=Outward,Brush=Brush,Level=Level,Stuff=stuff,
                 Mouth=nozzle?nozzle.position:eye.position+eye.forward*.6f-eye.up*.25f,Way=nozzle?nozzle.forward:eye.forward },this,blocked,dt);
         }
 
@@ -327,6 +328,9 @@ namespace Heliopause
             if(hitSomething && !blocked && nozzle)
                 blocked=Obstacle(eye.position,nozzle.position) || Obstacle(nozzle.position,hit.point);
             aimed=hitSomething && !blocked;
+            // Shards puts the visible ore in UV0. The stroke and its yield still
+            // belong to the foot of the block, which can be covered in soil.
+            ironFace=aimed && GroundStream.Iron(hit);
             if(!aimed) return;
             var sum=hit.normal;
             float wide=Mathf.Clamp(Brush*.6f,.15f,.7f);
@@ -944,8 +948,8 @@ namespace Heliopause
             else
             {
                 Shader.SetGlobalVector(MarkAt,new Vector4(aim.x,aim.y,aim.z,Brush));
-                var normal=Quaternion.Inverse(game.Rotation)*(Vector3)(plane?tilt:up.y>.99f || up.y<.75f?new float3(0,1,0):up);
-                Shader.SetGlobalVector(MarkWay,new Vector4(normal.x,normal.y,normal.z,0));
+                var normal=plane?Quaternion.Inverse(game.Rotation)*(Vector3)tilt:game.eyes.transform.forward;
+                Shader.SetGlobalVector(MarkWay,new Vector4(normal.x,normal.y,normal.z,!plane && ironFace?distance:0));
             }
             Shader.SetGlobalVector(MarkUp,new Vector4(above.x,above.y,above.z,passage?1:Levels?2:0));
         }

@@ -1,3 +1,8 @@
+0197
+- Footsteps no longer crackle when you walk or run aboard ship
+- Print reusable straps to lash down cases and vehicles in the Dray
+- The Soil Hose draws red and grey chips from banded iron
+
 0196
 - Map, helm and trike follow your places without job markers
 - Damp salt pan rims on Ochre turn wine red after thaw

@@ -224,7 +224,7 @@ namespace Heliopause
     {
         // What helps most with the first loads of ore comes first.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-        static readonly Tool[] helpful={ Tool.Box, Tool.Lamp, Tool.Foam, Tool.Monocular, Tool.Detector };
+        static readonly Tool[] helpful={ Tool.Box, Tool.Lamp, Tool.Strap, Tool.Foam, Tool.Monocular, Tool.Detector };
         readonly List<int> prints=new();
 
         // The rows that this pilot knows, the next useful one first. Minus one if none is.
@@ -235,6 +235,8 @@ namespace Heliopause
             if(!game.Poor || goods.Guest || goods.Yard!=null) return -1;
             foreach(var item in helpful)
             {
+                // Only the Dray has rails to lash to.
+                if(item==Tool.Strap && game.Hull!=ShipType.Dray) continue;
                 int row=Print.Row(item)-1;
                 if(row<0 || !prints.Remove(row)) continue;
                 if(Owns(item)) { prints.Add(row); continue; }

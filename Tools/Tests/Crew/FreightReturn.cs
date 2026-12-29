@@ -138,12 +138,19 @@ namespace Heliopause
             if(!IsHost) Place(game.Freight[1].Rest+Vector3.left+Vector3.down*.1f);
             yield return Wait("guest beside case",()=>Vector3.Distance(Find(guest).Frame.Feet,game.Freight[1].Rest)<2);
             yield return Sync("ready to lash");
+            int Straps() => game.Pack.Store.Holds(Inventory.Tool.Strap);
+            if(!IsHost)
+            {
+                Verify(Straps()==0 && !crew.RequestFreight(1,FreightAction.Lash),"no strap, no request");
+                game.Pack.Store.Add(Inventory.Tool.Strap,Inventory.BeltSize);
+            }
             foreach(bool tied in new[]{true,false})
             {
                 if(!IsHost)
                     Verify(crew.RequestFreight(1,tied?FreightAction.Lash:FreightAction.Unlash),"guest requests strap "+tied);
                 yield return Wait("strap visible "+tied,()=>game.Freight[1].Lashed==tied &&
                     game.Cargo.Body(game.Freight[1]).parent.Find("Case lashing")?.gameObject.activeSelf==tied);
+                yield return Wait("guest pays and has it back "+tied,()=>Straps()==(IsHost || tied?0:1));
                 yield return Sync("strap "+tied);
             }
             if(!IsHost) Act(CrewAction.Return,guest);

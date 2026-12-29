@@ -239,6 +239,8 @@ namespace Heliopause
         // Everything about the flight at this moment, but for where it is bound.
         internal static JourneyRecord Portrait(Expedition game)
         {
+            // A strap that has just come off is in the pack before either is written down.
+            game.Straps.Settle();
             var core=game.Power.Reactor;
             var ship=game.Hull;
             var state=new JourneyRecord
@@ -403,6 +405,7 @@ namespace Heliopause
                 Wake(flight.Pilot);
                 ResumeFloor(flight);
             }
+            Straps.Recount();
             // Replace the title camera's landscape before the first rendered frame.
             weather.Simulate(this,.0001f);
         }

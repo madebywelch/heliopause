@@ -20,7 +20,6 @@ import subprocess
 import sys
 import wave
 
-import aud
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -106,6 +105,26 @@ def highcut(x, hertz):
     return np.fft.irfft(spectrum / (1 + ratio), len(x), axis=0)
 
 
+def filtered(x, clip):
+    # The FFT treats the ends as neighbours. Give the filter's response
+    # room on both sides of a single event, keeping the lead before the hit.
+    if not clip.get("loop") and ("lowCut" in clip or "highCut" in clip):
+        pad = int(RATE * .010)
+        x = np.pad(x, ((pad, pad), (0, 0)))
+    if "lowCut" in clip:
+        x = lowcut(x, clip["lowCut"])
+    if "highCut" in clip:
+        x = highcut(x, clip["highCut"])
+    return x
+
+
+def fade_edges(x):
+    n = min(len(x) // 2, int(.0025 * RATE))
+    ramp = np.sin(np.linspace(0, np.pi / 2, n))[:, None] ** 2
+    x[:n] *= ramp
+    x[-n:] *= ramp[::-1]
+
+
 def levelled(x, target, ceiling):
     if target is None:
         return x * ceiling / max(1e-6, np.abs(x).max())
@@ -128,11 +147,16 @@ def write(path, x):
 
 
 def install(clip, name, x):
+    # DC removal, filtering and gain all follow the edit in shot().
+    # Preserve a continuous loop, even when it crosses at a high level.
+    if not clip.get("loop") or np.abs(x[0] - x[-1]).max() > .01 * np.abs(x).max():
+        fade_edges(x)
     wav = AUDIO / f"{name}.wav"
     write(wav, x)
     ogg = wav.with_suffix(".ogg")
     if len(x) <= 5 * RATE:
         return wav
+    import aud
     aud.Sound.buffer(x.astype(np.float32), RATE).write(
         str(ogg), RATE, x.shape[1], aud.FORMAT_FLOAT32, aud.CONTAINER_OGG, aud.CODEC_VORBIS, 128000 * x.shape[1])
     wav.unlink()
@@ -171,10 +195,7 @@ def main(manifests):
                 x = x - x.mean(axis=0)
                 if clip.get("channels", 2) == 1:
                     x = x.mean(axis=1, keepdims=True)
-                if "lowCut" in clip:
-                    x = lowcut(x, clip["lowCut"])
-                if "highCut" in clip:
-                    x = highcut(x, clip["highCut"])
+                x = filtered(x, clip)
                 wanted = 10 ** (clip["loudDb"] / 20) if "loudDb" in clip else None if music else standin(name)
                 x = levelled(x, wanted, 10 ** (clip.get("peakDb", -3) / 20))
                 target = install(clip, name, x)

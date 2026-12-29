@@ -34,10 +34,10 @@ export default {
         alt: "Two vehicles parked under the overhead crane rail on Dray’s cargo deck.",
       },
     },
-    // Runtime/CaseLash.cs, VehicleLash.cs, Vehicle.cs and ShipCargo.cs (OfferLash, Lashable).
+    // Runtime/CaseLash.cs, VehicleLash.cs, Vehicle.cs, ShipCargo.cs, LashStraps.cs and Substance.cs (Print).
     {
       heading: "Strap it down",
-      body: "On foot in the hold, aim at a case on the floor or a parked trike or Drover. Press L at Lash down. One orange strap holds a case to the rails. Four hold a vehicle. Press L again to release it. Guests can strap and release cases. Only the host can strap vehicles.",
+      body: "Print a cargo strap at the ship printer for 1 steel and 1 carbon. On foot in the hold, aim at a case on the floor or a parked trike or Drover. Press L at Lash down. One strap from your pack secures the load in a crash. You’ll see one orange band over a case or four around a vehicle. Press L again to return the strap to your pack. Guests can lash cases with their own straps and release them. Only the host can lash vehicles.",
       picture: {
         src: "/dray-strap.webp",
         alt: "An orange strap holds a white case to the slotted rails in Dray’s hold, a loose case behind it.",

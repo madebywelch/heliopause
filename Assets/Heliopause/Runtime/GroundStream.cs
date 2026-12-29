@@ -19,7 +19,7 @@ namespace Heliopause
         const float Earshot=40;
         // The order of GroundTool.Stuff. Sand pours in a thin fast stream, clay comes
         // off in clumps, rock in flat chips.
-        const int Loam=0, Sand=1, Clay=2, Rock=3, Kinds=4;
+        const int Loam=0, Sand=1, Clay=2, Rock=3, Kinds=4, Jasper=4, Hematite=5, Batches=6;
         static readonly float4 Rates=new(1650,3600,130,620);     // Grains in a second
         static readonly float4 Dusts=new(18,24,2,12);
 
@@ -38,6 +38,7 @@ namespace Heliopause
         internal struct Source
         {
             internal GroundTool.Work Doing;
+            internal bool IronFace;
             internal Vector3 Contact, Outward, Mouth, Way;
             internal float Brush, Level;
             internal float4 Stuff;
@@ -45,13 +46,16 @@ namespace Heliopause
             internal float4? Load;
         }
 
+        internal static bool Iron(RaycastHit hit) => hit.collider.name=="Fractured basalt" &&
+            (Matter)Mathf.RoundToInt(hit.textureCoord.y)==Matter.Iron;
+
         readonly Expedition game;
         readonly GroundStream own;      // Null for the own one
         readonly Grain[] grains=new Grain[Most];
         readonly Puff[] puffs=new Puff[Puffs];
-        readonly Matrix4x4[][] poses={ new Matrix4x4[Most], new Matrix4x4[Most], new Matrix4x4[Most], new Matrix4x4[Most] };
-        readonly int[] posed=new int[Kinds];
-        readonly Material[] stuffs=new Material[Kinds];
+        readonly Matrix4x4[][] poses=new Matrix4x4[Batches][];
+        readonly int[] posed=new int[Batches];
+        readonly Material[] stuffs=new Material[Batches];
         readonly ParticleSystem.Particle[] drawn=new ParticleSystem.Particle[Puffs];
         int count, clouds;
         float dusty, fly, click, work, gulp;
@@ -101,7 +105,15 @@ namespace Heliopause
         {
             if(clod) return;
             own?.Ready();
-            for(int k=0;k<Kinds;k++) stuffs[k]=new Material(Resources.Load<Shader>("PackedSoil")) { enableInstancing=true };
+            var shader=Resources.Load<Shader>("PackedSoil");
+            for(int k=0;k<Batches;k++)
+            {
+                poses[k]=new Matrix4x4[Most];
+                stuffs[k]=new Material(shader) { enableInstancing=true };
+            }
+            // The red and grey bands in Lodes.hlsl, lit on both sides as the chips turn.
+            stuffs[Jasper].SetVector("_Tint",new Vector4(.222f,.056f,.034f,1)*1.8f);
+            stuffs[Hematite].SetVector("_Tint",new Vector4(.24f,.235f,.25f,1)*1.4f);
             powder=new Material(Resources.Load<Shader>("JetDust"));
             ember=new Material(Resources.Load<Shader>("Spark"));
             clod=Clod();
@@ -311,7 +323,9 @@ namespace Heliopause
             var (doing,mouth)=(hose.Doing,hose.Mouth);
             bool give=doing==GroundTool.Work.Give;
             if(hose.Load is float4 told) load=told;
-            mix=give?load:hose.Stuff;
+            bool iron=hose.IronFace && doing==GroundTool.Work.Take;
+            mix=give?load:iron?new float4(0,0,0,1):hose.Stuff;
+            if(iron) due.z=0;
             // Some two cubic metres in a second go into what is there already.
             if(!give) load=math.lerp(load,mix,2*dt/(2*dt+Mathf.Max(.5f,hose.Level*GroundTool.Full)));
             float hard=give?0:mix.w;
@@ -320,11 +334,15 @@ namespace Heliopause
             var at=hose.Contact;
             var out_=(mouth-at).normalized;
             var normal=doing is GroundTool.Work.Take or GroundTool.Work.Give ? hose.Outward : out_;
+            if(iron) normal=out_;
             var side=Vector3.Cross(normal,Mathf.Abs(normal.y)<.9f?Vector3.up:Vector3.right).normalized;
             var over=Vector3.Cross(side,normal);
             float range=(mouth-at).magnitude;
             float lift=Mathf.Min(range*.28f,.26f+.18f*wide);
             var rates=Rates*mix*(.62f+.45f*wide);
+            // At six metres keep the interval below a chip length even in
+            // the fast middle of the curve, within the thousand grain budget.
+            if(iron) rates.w=1200;
             due+=dt*rates;
             // Clay sticks together, and tears off a handful at a time.
             gulp-=dt;
@@ -343,6 +361,7 @@ namespace Heliopause
                 {
                     Sand=>(.40f,.62f,.007f+.007f*seed),
                     Clay=>(1.1f,1.45f,.045f+.065f*seed),
+                    Rock when iron=>(.38f,.95f,.023f+.034f*cube),
                     Rock=>(1.7f,.95f,.022f+.055f*cube),
                     _=>(1f,1f,.015f+.043f*cube+.013f*Random.value)
                 };
@@ -350,9 +369,13 @@ namespace Heliopause
                 // farther before it spreads and falls onto the growing mound.
                 var ground=at+offset*(give?.63f*Mathf.Min(1,loose):.50f);
                 var bend=at+normal*lift+(offset*(give?.44f:.10f)+Any()*.035f)*loose;
+                // Equal flight times preserve the spacing at emission. Keep most
+                // fragments close to the centreline right into the mouth.
+                if(iron) ground=at+offset*(.24f*seed);
+                int batch=iron?(Random.value<.42f?Jasper:Hematite):stuff;
                 // A few stones lie in any earth.
-                grains[count++]=new Grain { ground=ground, bend=bend, seed=seed, stuff=stuff==Loam && Random.value<.10f?Rock:stuff, back=give,
-                    age=(stuff==Clay?.05f*Random.value:(due[stuff]-1)/rates[stuff])-dt, life=(.14f+.062f*range)*slow*Random.Range(.85f,1.15f),
+                grains[count++]=new Grain { ground=ground, bend=bend, seed=seed, stuff=stuff==Loam && Random.value<.10f?Rock:batch, back=give,
+                    age=(stuff==Clay?.05f*Random.value:(due[stuff]-1)/rates[stuff])-dt, life=(.14f+.062f*range)*slow*(iron?1:Random.Range(.85f,1.15f)),
                     size=size*(.83f+.19f*wide), swirl=Random.Range(-1f,1f)*Mathf.Min(1.6f,loose) };
             }
             // Keep powder on the surface. A spray throws it outward.
@@ -380,7 +403,7 @@ namespace Heliopause
                 g.age+=dt;
                 if(g.age>=g.life) grains[i]=grains[--count];
             }
-            Array.Clear(posed,0,Kinds);
+            Array.Clear(posed,0,Batches);
             var side=Vector3.Cross(way,Vector3.up).normalized;
             for(int i=0;i<count;i++)
             {
@@ -410,8 +433,8 @@ namespace Heliopause
                 }
                 float size=g.size*Mathf.Lerp(1,.55f,t*t);
                 // Chips are flat and tumble fast.
-                float spin=g.stuff==Rock?2.2f:1;
-                var shape=g.stuff==Rock?new Vector3(1.35f,.34f,.75f+.5f*g.seed):new Vector3(1.2f-.4f*g.seed,.8f+.4f*g.seed,1);
+                float spin=g.stuff>=Rock?2.2f:1;
+                var shape=g.stuff>=Rock?new Vector3(1.35f,.34f,.75f+.5f*g.seed):new Vector3(1.2f-.4f*g.seed,.8f+.4f*g.seed,1);
                 poses[g.stuff][posed[g.stuff]++]=Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*700*spin,g.seed*521,g.age*430*g.swirl*spin),shape*size);
             }
         }
@@ -446,7 +469,7 @@ namespace Heliopause
             }
             if(!SystemInfo.supportsInstancing) return;
             var bounds=new Bounds(middle,Vector3.one*40);
-            for(int k=0;k<Kinds;k++)
+            for(int k=0;k<Batches;k++)
                 if(posed[k]>0) Graphics.RenderMeshInstanced(new RenderParams(stuffs[k]) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,poses[k],posed[k]);
         }
 

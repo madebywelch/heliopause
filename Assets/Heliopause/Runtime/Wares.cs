@@ -133,6 +133,17 @@ namespace Heliopause
                     }
                     Ingot(-27,15,0); Ingot(27,15,0); Ingot(0,46,4);
                     break;
+                case Tool.Strap:
+                    // Orange webbing on a roll, its end in the ratchet.
+                    palette=new[]{finish(0xd8661f,0,.2f),finish(0xa94a12,0,.15f),finish(0xbac3c5,.8f,.6f),finish(0x23282b,.05f,.35f)};
+                    for(int i=0;i<6;i++) c.Body(i%2,new(-48,60,0),120-i*16,120-i*16,48+i*1.2f,60-i*8,1.2f);
+                    c.Body(3,new(-48,60,0),22,22,56,11,1);
+                    c.Body(0,new(10,2,0),116,4,48,1.8f,.6f);
+                    for(int s=-1;s<=1;s+=2) c.Body(2,new(82,20,s*29),104,36,4,12,1.2f);
+                    c.Body(2,new(66,20,0),22,22,66,11,2);
+                    c.Body(2,new(100,14,0),12,12,62,6,1.4f);
+                    c.Body(3,new(128,32,0),38,18,68,8,3);
+                    break;
                 case Tool.Aluminium:
                     // Bright rolled plates, not quite in line.
                     palette=new[]{finish(0xdfe5e8,.62f,.62f),finish(0xaab2b7,.6f,.5f)};

@@ -368,6 +368,7 @@ namespace Heliopause
             state.Vessel.Restore(this);
             Restart(flight);
             if(wake) Wake(flight.Pilot);
+            Straps.Recount();
             weather.Simulate(this,.0001f);
         }
     }

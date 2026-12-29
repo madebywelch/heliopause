@@ -37,7 +37,7 @@ namespace Heliopause
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         // The numbers are saved and sent.
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Ore=64 }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -320,7 +320,7 @@ namespace Heliopause
             // Only what one looks through comes out in a seat.
             if(!OnFoot(game) && At(slot).Item is not (Tool.Monocular or Tool.Detector)) return;
             Selected=slot;
-            // Ore and materials are never held up, so they go across from the pack as well.
+            // Ore, materials and straps are never held up, so they go across from the pack as well.
             if(slot>=SlotCount || Stuff.Loose(At(slot).Item))
             {
                 if(Beside==null) return;

@@ -257,14 +257,22 @@ namespace Heliopause
                 Put(e,new Vector3(at.x,.05f,at.z-1.1f),0,52);
                 yield return Wait(.6f);
             }
+            int Straps() => e.Pack.Store.Holds(Inventory.Tool.Strap);
             yield return Face(0);
+            yield return Tap(Key.L);
+            yield return Wait(.3f);
+            Judge(!e.Manifest[0].Lashed && e.Prompt.Contains("ship printer"),$"no strap, prompt '{e.Prompt}'");
+            e.Goods.Restore(new JourneyRecord { Printing=(int)Inventory.Tool.Strap, Printed=1 });
+            Judge(e.Goods.Take() && Straps()==1,"the printer hands out a strap");
+            yield return Wait(.3f);
             Debug.Log($"LOOK lash prompt '{e.Prompt}'");
             yield return Tap(Key.L);
             yield return Wait(.3f);
+            Judge(Straps()==0,"the strap is out of the pack");
             Judge(e.Manifest[0].Lashed && e.Prompt.Contains("Undo the strap"),$"L lashes the case, prompt '{e.Prompt}'");
             yield return Tap(Key.L);
             yield return Wait(.3f);
-            Judge(!e.Manifest[0].Lashed,"L again frees it");
+            Judge(!e.Manifest[0].Lashed && Straps()==1,"L again frees it and the strap is back");
             yield return Tap(Key.L);
             yield return Wait(.3f);
             IEnumerator Look(string name) => shoot("crash-lash-"+name,new Vector3(-.75f,1.5f,-4.1f),new Vector3(.75f,.1f,-1.9f),Vector3.up,60);
@@ -279,6 +287,7 @@ namespace Heliopause
                 Judge(e.Manifest.Restore(record.Cargo,record.Credits,record.Focus),"its cargo loads");
                 yield return Wait(.6f);
                 Judge(e.Manifest[0].Lashed && !e.Manifest[1].Lashed,"one case is lashed after loading, the other is not");
+                Judge(Straps()==0,"loading makes no strap");
             }
             if(!fall) yield break;
             var (held,free)=(e.Manifest[0].Stand,e.Manifest[1].Stand);
@@ -292,7 +301,7 @@ namespace Heliopause
             Debug.Log($"LOOK lash prompt '{e.Prompt}'");
             yield return Tap(Key.E);
             yield return Wait(.3f);
-            Judge(after.Stage==FreightStage.Carried && !after.Lashed,"one press picks up the lashed case");
+            Judge(after.Stage==FreightStage.Carried && !after.Lashed && Straps()==1,"one press picks up the lashed case, the strap is in the pack");
         }
 
         // crash-lash-ride, HELIOPAUSE_SHIP=Dray. The trike lashed with the key and the Drover
@@ -311,16 +320,21 @@ namespace Heliopause
                 Put(e,new Vector3(at.x+1.5f,.05f,at.z),-90,35);
                 yield return Wait(.6f);
             }
+            int Straps() => e.Pack.Store.Holds(Inventory.Tool.Strap);
+            e.Pack.Store.Add(Inventory.Tool.Strap,Inventory.BeltSize);
             yield return Face();
             Judge(e.Prompt.Contains("R   Connect") && e.Prompt.Contains("L   Lash down"),$"hose and strap have a key each, prompt '{e.Prompt}'");
             yield return Tap(Key.L);
             yield return Wait(.3f);
             Judge(e.Trike.Lashed && !e.Trike.Servicing && !e.Drover.Lashed && e.Prompt.Contains("Undo the strap"),$"L lashes the trike, prompt '{e.Prompt}'");
             yield return shoot("crash-lash-ride",new Vector3(.95f,1.6f,.4f),new Vector3(-.95f,.4f,2.7f),Vector3.up,60);
+            Judge(Straps()==0,"the trike has the strap");
             e.Drover.Lashed=true;
             yield return Wait(.2f);
             yield return shoot("crash-lash-ride-drover",new Vector3(1.1f,1.6f,-6.2f),new Vector3(-1.1f,.3f,-3.9f),Vector3.up,60);
             e.Drover.Lashed=false;
+            yield return Wait(.2f);
+            Judge(Straps()==1 && e.Pack.Store.Take(Inventory.Tool.Strap),"the strap of the Drover comes back");
 
             var portrait=Journey.Portrait(e);
             OceanWorld.TryLand(x,z,out float deck,out _);
@@ -355,7 +369,7 @@ namespace Heliopause
             string offer=e.Prompt;
             yield return Tap(Key.F);
             yield return Wait(.3f);
-            Judge(e.Trike.Riding && !e.Trike.Lashed,$"one press of F mounts it and undoes the straps, prompt '{offer}'");
+            Judge(e.Trike.Riding && !e.Trike.Lashed && Straps()==1,$"one press of F mounts it and undoes the straps, prompt '{offer}'");
         }
 
         static void Keys(params Key[] down)

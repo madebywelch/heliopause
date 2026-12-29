@@ -1071,12 +1071,53 @@ namespace Heliopause
             Time.captureDeltaTime=pace;
         }
 
+        // Shot 0152 records the feet but not the gaze. Recover the nearest
+        // iron face along the last few steps of the walk.
+        static IEnumerator Iron()
+        {
+            yield return Land(LandingSite.Find(LandingSite.First));
+            var feet=game.Rotation*new Vector3(-5.9444f,-1.2231f,26.4766f);
+            Stand(game.transform,East+feet.x,game.Local.Position.y+feet.y+.05,North+feet.z);
+            typeof(Inventory).GetField("equipped",Any).SetValue(game.Pack,Inventory.Tool.Mover);
+            yield return Frames(60);
+            var eye=game.eyes.transform;
+            float best=float.MaxValue, yaw=0, pitch=0;
+            for(int y=-80;y<=20;y+=2)
+            for(int p=8;p<=38;p+=2)
+            {
+                var way=game.Feet.Facing(y)*Quaternion.Euler(p,0,0)*Vector3.forward;
+                if(!Physics.Raycast(eye.position,way,out var hit,GroundTool.Range,Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore) || !GroundStream.Iron(hit)) continue;
+                float score=Mathf.Abs(y+31)+Mathf.Abs(p-20)+2*hit.distance;
+                if(score<best) (best,yaw,pitch)=(score,y,p);
+            }
+            if(best==float.MaxValue) throw new InvalidOperationException($"No iron from {game.transform.position} at {East}, {North}");
+            typeof(Expedition).GetField("yaw",Any).SetValue(game,yaw);
+            typeof(Expedition).GetField("pitch",Any).SetValue(game,pitch);
+            float pace=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/60;
+            BinarySystem.Reset(36.2);
+            yield return Frames(60);
+            if(Mouse.current==null) InputSystem.AddDevice<Mouse>().MakeCurrent();
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Left));
+            InputSystem.Update();
+            yield return Frames(30);
+            Say($"Iron at {East:F0}, {North:F0}, feet {game.transform.position}, yaw {yaw}, pitch {pitch}, {game.Cutter.Stream.Count} grains");
+            Require(game.Cutter.Doing==GroundTool.Work.Take && Shader.GetGlobalVector("_DigMarkWay").w>0,
+                "taking chips from banded iron with a projected brush");
+            Type.GetType("Heliopause.LookViews,Assembly-CSharp-Editor").GetMethod("Save",Any).Invoke(null,new object[]{"hose-iron"});
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState());
+            InputSystem.Update();
+            Time.captureDeltaTime=pace;
+        }
+
         internal static IEnumerator Visit(Expedition expedition,string wanted,CrashChecks.Camera photograph)
         {
             game=expedition;
             shot=photograph;
             failed=false;
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            if(wanted=="dig-break-iron") yield return Iron();
             foreach(var (name,run) in new (string,Func<IEnumerator>)[]{ ("park",Park), ("low",Low), ("sites",Sites), ("renew",Renew), ("ramp",Ramp), ("trike",Trike), ("tunnel",Tunnel), ("slope",Slope),
                 ("shore",Shore), ("freight",Freight), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far), ("sand",Sand), ("stuff",Stuffs) })
             {

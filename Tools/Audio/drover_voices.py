@@ -44,7 +44,7 @@ for name, source, speed, edge, step, level in VOICES:
         # A single event ends in silence, not at its own start.
         y[-960:] *= np.linspace(1, 0, 960)[:, None]
     y = levelled(y, loudness(x) * 10 ** (level / 20), .8)
-    install({}, "Resources/Flight/" + name, y)
+    install({"loop": bool(step)}, "Resources/Flight/" + name, y)
     seam, usual = abs(y[0] - y[-1]).max(), np.abs(np.diff(y, axis=0)).max()
     print(f"VOICE {name} {len(y) / RATE:.2f} s, {20 * np.log10(loudness(y) / loudness(x)):+.1f} dB on {source}, "
           f"seam {seam:.4f} beside a largest step of {usual:.4f}")
