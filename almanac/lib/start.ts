@@ -84,6 +84,7 @@ const short: Record<string, string> = {
   "all.outside": "Outside",
   "all.steps": "Steps",
   "all.numbers": "Numbers",
+  "all.almanac": "Almanac",
   "all.news": "News",
   "all.shot": "Picture",
   "all.crew": "Crew",

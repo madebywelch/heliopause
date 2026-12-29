@@ -1,0 +1,6 @@
+{
+  "ratelimits": [
+    { "name": "ASK_VISITOR", "namespace_id": "8101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "ASK_ALL", "namespace_id": "8102", "simple": { "limit": 60, "period": 60 } }
+  ]
+}

@@ -1,3 +1,6 @@
+0205
+- Repairs that you will not notice
+
 0204
 - The controller vibrates only for events like starts and crashes
 - The picture sharpens again even with occasional late frames

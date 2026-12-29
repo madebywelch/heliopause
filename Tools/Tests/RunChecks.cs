@@ -7570,13 +7570,20 @@ namespace Heliopause
             double energy=Energy();
             double phase=e.SurfaceAngle;
             double epoch=e.Path.Epoch;
+            var startPosition=e.Path.RelativePosition;
+            var startTide=BinarySystem.Tide(1,startPosition,epoch);
             yield return Tap(Key.T);
             Check(e.Warp==30,"safe coasting orbit accepts time acceleration");
             yield return new WaitForSeconds(.85f);
             yield return Tap(Key.T);
-            Check(e.Warp==1 && !e.EngineOn && e.Path.Epoch-epoch is >.5 and <6 && Math.Abs(e.SurfaceAngle-phase)>.01 &&
-                Math.Abs(Energy()-energy)<80,
-                "a fast coast carries the ship round while the worlds keep their time, with only tidal energy exchange");
+            Check(e.Warp==1 && !e.EngineOn && e.Path.Epoch-epoch is >.5 and <6 && Math.Abs(e.SurfaceAngle-phase)>.01,
+                $"a fast coast carries the ship round {e.SurfaceAngle-phase:F4} rad in {e.Path.Epoch-epoch:F3} world seconds, warp {e.Warp}, engine on {e.EngineOn}");
+            // Over this short arc, integrate the other bodies' pull relative to Ochre along the ship's displacement.
+            var endTide=BinarySystem.Tide(1,e.Path.RelativePosition,e.Path.Epoch);
+            double tidalWork=Unity.Mathematics.math.dot((startTide+endTide)*.5,e.Path.RelativePosition-startPosition);
+            double deltaEnergy=Energy()-energy;
+            Check(Math.Abs(deltaEnergy-tidalWork)<.1,
+                $"fast coast energy change {deltaEnergy:F3} J/kg matches tidal work {tidalWork:F3} J/kg");
             CheckPanel(e,"orbital coast");
             yield return Tap(Key.I);
             yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);

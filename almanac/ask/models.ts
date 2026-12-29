@@ -22,7 +22,7 @@ type Model = {
 };
 
 export const defaultModel = "google/gemini-3.5-flash-lite";
-const maxTokens = 700;
+export const maxTokens = 400;
 
 // Output is all that is not input, so thinking is in it under whatever name it is reported.
 function tokens(input: unknown, total: unknown): Tokens | undefined {

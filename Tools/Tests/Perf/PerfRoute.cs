@@ -58,7 +58,7 @@ namespace Heliopause
         readonly ProfilerRecorder[] recorders=new ProfilerRecorder[Markers.Length];
         readonly List<string> legs=new(){"start"};
         readonly FrameTiming[] latest=new FrameTiming[8];
-        readonly (string leg,ulong stamp,double main,double render,double gpu)[] samples=new (string,ulong,double,double,double)[Limit];
+        readonly (int leg,ulong stamp,double main,double render,double gpu)[] samples=new (int,ulong,double,double,double)[Limit];
         // Unity delays results four frames. Also exclude the frame that changes
         // the leg mid-frame. Count only updates with fresh results, so gaps
         // extend the guard and a backlog cannot exhaust it in one update.
@@ -154,7 +154,7 @@ namespace Heliopause
             FrameTimingManager.CaptureFrameTimings();
             uint n=FrameTimingManager.GetLatestTimings((uint)latest.Length,latest);
             ulong previous=stamped;
-            string owner=pending>0 ? "unknown" : legs[^1];
+            int owner=pending>0 ? -1 : legs.Count-1;
             for(int i=(int)n-1;i>=0;i--)
             {
                 var t=latest[i];
@@ -220,7 +220,7 @@ namespace Heliopause
             for(int i=0;i<timings;i++)
             {
                 var t=samples[i];
-                text.AppendLine(FormattableString.Invariant($"{t.leg}\t{t.main:F3}\t{t.render:F3}\t{t.gpu:F3}\t{t.stamp}"));
+                text.AppendLine(FormattableString.Invariant($"{(t.leg<0?"unknown":legs[t.leg])}\t{t.main:F3}\t{t.render:F3}\t{t.gpu:F3}\t{t.stamp}"));
             }
             File.WriteAllText(Path.Combine(Folder,"gpu.tsv"),text.ToString());
             foreach(var recorder in recorders) recorder.Dispose();
@@ -548,7 +548,7 @@ namespace Heliopause
             for(int i=0;i<4;i++) yield return null;
             Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));
             yield return For(5);
-            Debug.Log($"PERF {SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height} camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} focused {Application.isFocused} ship {(Kestrel.Active?"Kestrel":"Surveyor")}");
+            Debug.Log($"PERF {SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height} camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} focused {Application.isFocused} ship {game.Hull.Name}");
             if(Wants("start"))
             {
                 yield return Launch();
@@ -578,7 +578,7 @@ namespace Heliopause
                 yield return RecordScan();
             Sit(Expedition.Station.Walking);
             foreach(var (name,feet,yaw) in new[]{("salon",new Vector3(0,.05f,3),0f),("helm",new(0,.05f,8.2f),180),
-                ("washroom",new(-2.2f,.05f,-4.1f),90),("engineering",new(0,.06f,-7.4f),180)})
+                (game.Hull==ShipType.Swift?"swift-port":"washroom",new(-2.2f,.05f,-4.1f),90),("engineering",new(0,.06f,-7.4f),180)})
             {
                 if(!Wants("cabin")) break;
                 Leg(name);
@@ -591,17 +591,25 @@ namespace Heliopause
             {
                 // The mirror has render states of its own, and so has the
                 // country that shows in it through an open hatch.
-                Leg("mirror");
+                // Both timing tables resolve the label after the sweep proves a draw.
+                bool swift=game.Hull==ShipType.Swift;
+                var vanity=swift ? null : FindAnyObjectByType<WetMirror>();
+                int before=vanity ? vanity.Drawn : 0;
+                Leg(swift ? "swift-aft" : "aft");
                 game.joinery.SetWet(true);
                 Stand(new Vector3(-.35f,.05f,-3.4f),270);
                 yield return For(3);
                 Stand(new Vector3(-2.35f,.05f,-3.55f),270);
                 yield return For(2,t=>Face(270+12*Mathf.Sin(t*3),3));
+                Debug.Log($"PERF {legs[^1]} ship {game.Hull.Name} camera {game.eyes.transform.position:F3} yaw {game.eyes.transform.eulerAngles.y:F1}");
                 game.CrewHatch(true);
                 yield return For(12,t=>Face(270+12*Mathf.Sin(t*3),3));
                 game.CrewHatch(false);
                 game.joinery.SetWet(false);
                 yield return For(3);
+                int draws=vanity ? vanity.Drawn-before : 0;
+                if(draws>0) legs[^1]="mirror";
+                Debug.Log($"PERF leg result {legs[^1]} ship {game.Hull.Name} WetMirror draws {draws}");
             }
             if(Wants("cost")) yield return Costs();
             if(Wants("snow")) yield return Snow();

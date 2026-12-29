@@ -1,3 +1,4 @@
+import { bookCall, type LimitsEnv, limits, type Reply } from "./limits";
 import { chooseModel, type Env } from "./models";
 import { type Book, searchBook } from "./search";
 
@@ -21,12 +22,21 @@ function steering(question: string) {
   );
 }
 
-function reply(answer: string, entries: string[], status = 200) {
-  return Response.json({ answer, entries }, { status, headers: { "Cache-Control": "no-store" } });
+function reply(answer: string, entries: string[], status = 200, retry?: number) {
+  return Response.json(
+    { answer, entries },
+    {
+      status,
+      headers: { "Cache-Control": "no-store", ...(retry ? { "Retry-After": String(retry) } : {}) },
+    },
+  );
 }
 
 async function readQuestion(request: Request) {
-  // Bound even chunked requests before parsing. 300 escaped surrogate pairs fit.
+  if (
+    request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json"
+  )
+    return;
   const reader = request.body?.getReader();
   if (!reader) return;
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -36,55 +46,81 @@ async function readQuestion(request: Request) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > 4096) {
+    if (size > limits.bytes) {
       void reader.cancel().catch(() => {});
       return;
     }
     body += decoder.decode(value, { stream: true });
   }
   const question = JSON.parse(body + decoder.decode())?.question;
-  if (typeof question === "string" && [...question].length <= 300) return question.trim();
+  if (typeof question === "string" && [...question].length <= limits.letters)
+    return question.trim();
 }
 
 export function createWorker(book: Book) {
   const search = searchBook(book);
   return {
-    async fetch(request: Request, env: Env) {
+    async fetch(
+      request: Request,
+      env: Env & LimitsEnv,
+      ctx?: { waitUntil(task: Promise<unknown>): void },
+    ) {
       if (new URL(request.url).pathname !== "/ask") return new Response(null, { status: 404 });
       if (request.method !== "POST")
         return new Response(null, { status: 405, headers: { Allow: "POST" } });
       const question = await readQuestion(request).catch(() => undefined);
-      if (!question) return reply("Send a question of up to 300 characters.", [], 400);
+      if (!question)
+        return reply(`Send a question of up to ${limits.letters} characters.`, [], 400);
       const sources = search(question);
       const nearest = [...new Set(sources.map((source) => source.id))];
       if (!sources.length || steering(question)) return reply(unknown, nearest);
       const askModel = chooseModel(env);
       if (!askModel) return reply(unavailable, nearest);
 
+      const system = rules + JSON.stringify(sources);
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const result = await Promise.race([
-          askModel(rules + JSON.stringify(sources), question),
-          new Promise<undefined>((resolve) => {
-            timer = setTimeout(() => resolve(undefined), 3000);
+        const booking = await bookCall(
+          env,
+          request.headers.get("CF-Connecting-IP"),
+          system,
+          question,
+        );
+        if (!booking) return reply(unavailable, nearest);
+        if ("retry" in booking)
+          return reply(
+            "Please try these entries while answers are taking a break.",
+            nearest,
+            429,
+            booking.retry,
+          );
+        if ("cached" in booking) return reply(booking.cached.answer, booking.cached.entries);
+        const call = askModel(system, question).then(
+          async (result) => {
+            let valid: Reply | undefined;
+            try {
+              if (!result.text) return reply(unavailable, nearest);
+              valid = validate(result.text, nearest);
+              return valid ? reply(valid.answer, valid.entries) : reply(unknown, nearest);
+            } finally {
+              await booking.finish(result.tokens, valid);
+            }
+          },
+          async () => {
+            await booking.finish();
+            return reply(unavailable, nearest);
+          },
+        );
+        ctx?.waitUntil(call.catch(() => {}));
+        return await Promise.race([
+          call,
+          new Promise<Response>((resolve) => {
+            timer = setTimeout(
+              () => resolve(reply(unavailable, nearest)),
+              booking.expires - Date.now(),
+            );
           }),
         ]);
-        const raw = result?.text;
-        if (!raw) return reply(unavailable, nearest);
-        const { answer, entries } = JSON.parse(raw) ?? {};
-        if (
-          typeof answer !== "string" ||
-          !answer.trim() ||
-          answer.length > 900 ||
-          answer.trim() === unknown ||
-          /[<>]|\b\w+:\/\/|www\.|\]\(/i.test(answer) ||
-          !Array.isArray(entries) ||
-          !entries.length ||
-          !entries.every((id) => nearest.includes(id))
-        ) {
-          return reply(unknown, nearest);
-        }
-        return reply(answer.trim(), [...new Set<string>(entries)]);
       } catch {
         return reply(unavailable, nearest);
       } finally {
@@ -92,4 +128,21 @@ export function createWorker(book: Book) {
       }
     },
   };
+}
+
+function validate(raw: string, nearest: string[]): Reply | undefined {
+  const { answer, entries } = JSON.parse(raw) ?? {};
+  if (
+    typeof answer !== "string" ||
+    !answer.trim() ||
+    answer.length > 900 ||
+    answer.trim() === unknown ||
+    /[<>]|\b\w+:\/\/|www\.|\]\(/i.test(answer) ||
+    !Array.isArray(entries) ||
+    !entries.length ||
+    !entries.every((id) => nearest.includes(id))
+  ) {
+    return;
+  }
+  return { answer: answer.trim(), entries: [...new Set<string>(entries)] };
 }

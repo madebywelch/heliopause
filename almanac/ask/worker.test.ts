@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { chooseModel } from "./models";
 import { searchBook } from "./search";
+import { headers, standin } from "./standin.test-helper";
 import { createWorker } from "./worker";
 
 const dray = {
@@ -27,8 +28,12 @@ const says = (text: string) => ({
 const model = () => vi.fn(async (): Promise<unknown> => says(JSON.stringify(answer)));
 function ask(question: string, run = model()) {
   return worker.fetch(
-    new Request("https://example.org/ask", { method: "POST", body: JSON.stringify({ question }) }),
-    { AI: { run }, AI_GATEWAY_ID: "test" },
+    new Request("https://example.org/ask", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ question }),
+    }),
+    standin(run),
   );
 }
 
@@ -45,8 +50,8 @@ it("rejects broken, missing and oversized input before inference", async () => {
     JSON.stringify({ question: " ".repeat(5000) }),
   ]) {
     const result = await worker.fetch(
-      new Request("https://example.org/ask", { method: "POST", body }),
-      { AI: { run }, AI_GATEWAY_ID: "test" },
+      new Request("https://example.org/ask", { method: "POST", headers, body }),
+      standin(run),
     );
     expect(result.status).toBe(400);
   }
@@ -96,18 +101,23 @@ it("keeps nearby entries when the model is unavailable", async () => {
     });
   }
   const result = await worker.fetch(
-    new Request("https://example.org/ask", { method: "POST", body: '{"question":"Dray"}' }),
+    new Request("https://example.org/ask", {
+      method: "POST",
+      headers,
+      body: '{"question":"Dray"}',
+    }),
     {},
   );
   expect(await result.json()).toEqual({ answer: unavailable, entries: ["dray"] });
 });
 
-it("stops waiting after three seconds", async () => {
+it("stops waiting after 15 seconds", async () => {
   vi.useFakeTimers();
   try {
     const run = model().mockImplementation(() => new Promise(() => {}));
     const pending = ask("Dray", run);
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(15000);
     expect(await (await pending).json()).toEqual({ answer: unavailable, entries: ["dray"] });
   } finally {
     vi.useRealTimers();
@@ -145,9 +155,10 @@ it("sends only four matching sources and the question through the private gatewa
   const result = await createWorker({ format: 1, entries }).fetch(
     new Request("https://example.org/ask", {
       method: "POST",
+      headers,
       body: JSON.stringify({ question, model: "other" }),
     }),
-    { AI: { run }, AI_GATEWAY_ID: "test" },
+    standin(run),
   );
   expect(await result.json()).toEqual(answer);
   expect(result.headers.get("Cache-Control")).toBe("no-store");
@@ -157,7 +168,7 @@ it("sends only four matching sources and the question through the private gatewa
       contents: [{ role: "user", parts: [{ text: question }] }],
       systemInstruction: { parts: [{ text: expect.stringContaining("35,360 kg") }] },
       generationConfig: {
-        maxOutputTokens: 700,
+        maxOutputTokens: 400,
         responseMimeType: "application/json",
         thinkingConfig: { thinkingLevel: "MINIMAL" },
       },
@@ -171,8 +182,12 @@ it("sends only four matching sources and the question through the private gatewa
 
 function askWith(AI_MODEL: string, run: ReturnType<typeof model>) {
   return worker.fetch(
-    new Request("https://example.org/ask", { method: "POST", body: '{"question":"Dray"}' }),
-    { AI: { run }, AI_GATEWAY_ID: "test", AI_MODEL },
+    new Request("https://example.org/ask", {
+      method: "POST",
+      headers,
+      body: '{"question":"Dray"}',
+    }),
+    { ...standin(run), AI_MODEL },
   );
 }
 
@@ -191,7 +206,7 @@ it("changes to gpt-oss-20b with one variable", async () => {
           { role: "user", content: "Dray" },
         ],
         reasoning_effort: "low",
-        max_tokens: 700,
+        max_tokens: 400,
       },
       { gateway: { id: "test", collectLog: false, skipCache: true } },
     );
