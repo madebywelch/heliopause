@@ -32,13 +32,11 @@ namespace Heliopause
             aqua=CabinLight.Sounding, gold=CabinLight.Cabin, warning=CabinLight.Flare;
         GUIStyle label;
         Expedition owner;
-        int waypoint=-1;
         bool aligning;
         Vector2 pointer,clickPoint;
         int clickWorld=-1;
         double clickTime;
         public bool Open => owner!=null;
-        public bool WaypointSet => waypoint>=0;
         public int SelectedWorld { get; private set; }
         public float Zoom => plot.Zoom;
         public int FocusedWorld => plot.FocusedWorld;
@@ -207,7 +205,6 @@ namespace Heliopause
         void SetWaypoint(Expedition game)
         {
             if(!CanSet(game) || !game.Route.Select(SelectedWorld)) return;
-            waypoint=SelectedWorld;
             if(game.InOrbit) game.Route.Observe(game.Path,game.Attitude);
             else game.Route.Track(game.Latitude,game.SurfaceAngle,game.Altitude);
             game.CourseChosen();
@@ -221,7 +218,6 @@ namespace Heliopause
         {
             if(!CanDrop(game)) return;
             game.Route.ClearDestination();
-            waypoint=-1;
             game.SwitchSound(false);
         }
 
@@ -268,9 +264,6 @@ namespace Heliopause
 
         public bool Handle(Expedition game,Hands k)
         {
-            // The route holds the destination, also after Continue or for a
-            // passenger.
-            waypoint=game.Route.DestinationSet?game.Route.TargetWorld:-1;
             game.Route.Places=this;
             bool toggle=k.Down(Act.Map);
             if(!Open)
@@ -361,7 +354,7 @@ namespace Heliopause
                 if(set.Contains(pointer))
                 {
                     if(CanDrop(game) && SelectedWorld==game.Route.TargetWorld) DropCourse(game);
-                    else if(waypoint!=SelectedWorld) SetWaypoint(game);
+                    else SetWaypoint(game);
                 }
             }
             if((k.Down(Act.Warp) || click && jump.Contains(pointer)) && CanJump(game))

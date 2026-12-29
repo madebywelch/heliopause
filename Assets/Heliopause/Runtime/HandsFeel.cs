@@ -16,6 +16,7 @@ namespace Heliopause
         int size;               // Of its reports, in bytes.
         byte turn;
         bool told;
+        PadLight bar;
         // What the controller was last told, heavy motor and light motor.
         internal Vector2 Motors { get; private set; }
 
@@ -26,21 +27,44 @@ namespace Heliopause
 
         internal void Feel(Expedition game,float dt)
         {
-            bool live=OnPad && pad!=null && pad.added && game.Settings.rumble && Awake() && !game.Paused && !game.Reading &&
-                !Covering && (Context & Ctx.World)!=0 && (!game.Outside || game.Seat==Expedition.Station.Riding);
-            if(!live) { Still(dt); return; }
-            if(shaken!=pad)
+            var current=pad?.added==true ? pad : null;
+            if(shaken!=current)
             {
                 Stop();
-                shaken=pad;
-                size=pad is DualSenseGamepadHID ? HID.HIDDeviceDescriptor.FromJson(pad.description.capabilities).outputReportSize : 0;
+                Calm();
+                shaken=current;
+                bar=PadLight.None;
+                turn=0;
+                size=shaken is DualSenseGamepadHID ? HID.HIDDeviceDescriptor.FromJson(shaken.description.capabilities).outputReportSize : 0;
             }
+            bool focused=shaken!=null && Awake();
+            bool playing=focused && !game.Paused;
+            if(shaken is DualSenseGamepadHID && (focused || bar==PadLight.Red))
+                Light(playing && !game.AtTitle && game.AirWarning ? PadLight.Red : PadLight.Blue);
+
+            bool live=playing && OnPad && game.Settings.rumble && !game.Reading &&
+                !Covering && (Context & Ctx.World)!=0 && (!game.Outside || game.Seat==Expedition.Station.Riding);
+            if(!live) { rumble.Clear(dt); Stop(); return; }
             var want=rumble.Tick(dt);
             want=new(Mathf.Round(want.x*64)/64,Mathf.Round(want.y*64)/64);
             if(want!=Motors) Drive(want);
         }
 
-        internal void Still(float dt=0) { rumble.Clear(dt); Stop(); }
+        internal void Still() { rumble.Clear(); Stop(); Calm(); }
+
+        void Calm()
+        {
+            if(bar==PadLight.Red && shaken.added) Light(PadLight.Blue);
+        }
+
+        void Light(PadLight next)
+        {
+            if(bar==next) return;
+            if(bar==PadLight.None && size>=DualSenseReport.Air)
+                Send(DualSenseReport.Of(size,turn++,default,PadLight.Setup));
+            Send(DualSenseReport.Of(size,turn++,default,next));
+            bar=next;
+        }
 
         void Stop()
         {
@@ -53,20 +77,26 @@ namespace Heliopause
         {
             Motors=motors;
             if(shaken is not DualSenseGamepadHID) { shaken.SetMotorSpeeds(motors.x,motors.y); return; }
-            var report=DualSenseReport.Of(size,turn++,motors);
+            Send(DualSenseReport.Of(size,turn++,motors));
+        }
+
+        void Send(DualSenseReport report)
+        {
             if(shaken.ExecuteCommand(ref report)>=0 || told) return;
             told=true;
-            Debug.LogWarning($"The controller did not take a vibration report, {size} bytes long.");
+            Debug.LogWarning($"The controller did not take an output report, {size} bytes long.");
         }
     }
 
-    // Unity's own report works on a cable only and turns the light bar black each
-    // time. This one also works on the air, which asks for a checksum, and leaves
-    // the light alone. Layout from hid-playstation.c in Linux.
+    internal enum PadLight { None, Setup, Blue, Red }
+
+    // Unity's motor report also blacks out the bar. Use separate enable bits
+    // for each effect, as in Linux hid-playstation.c and SDL_hidapi_ps5.c.
     [StructLayout(LayoutKind.Explicit,Size=InputDeviceCommand.BaseCommandSize+Longest)]
     internal struct DualSenseReport : IInputDeviceCommandInfo
     {
-        const int Base=InputDeviceCommand.BaseCommandSize, Cable=48, Air=78, Longest=547;
+        const int Base=InputDeviceCommand.BaseCommandSize, Cable=48, Longest=547;
+        internal const int Air=78;
         const byte Motors=3; // Vibration as on a DualShock, in place of the fine haptics.
         public FourCC typeStatic => new('H','I','D','O');
         [FieldOffset(0)] InputDeviceCommand command;
@@ -82,18 +112,41 @@ namespace Heliopause
         internal readonly int Length => command.payloadSizeInBytes;
 
         // The device says how long its reports are, and only one on the air takes long ones.
-        internal static DualSenseReport Of(int size,byte turn,Vector2 motors)
+        internal static DualSenseReport Of(int size,byte turn,Vector2 motors,PadLight bar=PadLight.None)
         {
-            byte heavy=(byte)Mathf.RoundToInt(255*motors.x), light=(byte)Mathf.RoundToInt(255*motors.y);
-            var type=new FourCC('H','I','D','O');
-            if(size<Air) return new() { command=new(type,Base+Mathf.Max(Cable,size)), Id=2, B1=Motors, B3=light, B4=heavy };
+            bool air=size>=Air;
             // Windows wants the full length, the Mac only what is in use.
-            var r=new DualSenseReport { command=new(type,Base+(FlightSettings.Windows ? Mathf.Min(size,Longest) : Air)),
-                Id=0x31, B1=(byte)(turn<<4), B2=0x10, B3=Motors, B5=light, B6=heavy };
-            uint sum=~0u;
-            foreach(byte b in stackalloc byte[]{ 0xA2,r.Id,r.B1,r.B2,r.B3,r.B4,r.B5,r.B6 }) sum=Add(sum,b);
-            for(int i=7;i<Air-4;i++) sum=Add(sum,0);
-            r.Check=~sum;
+            int length=air ? (FlightSettings.Windows ? Mathf.Min(size,Longest) : Air) : Mathf.Max(Cable,size);
+            System.Span<DualSenseReport> buffer=stackalloc DualSenseReport[1];
+            ref var r=ref buffer[0];
+            r=new() { command=new(new FourCC('H','I','D','O'),Base+length), Id=(byte)(air?0x31:2) };
+            if(air) { r.B1=(byte)(turn<<4); r.B2=0x10; }
+            var bytes=MemoryMarshal.AsBytes(buffer).Slice(Base);
+            var common=bytes.Slice(air?3:1);
+            if(bar==PadLight.None)
+            {
+                common[0]=Motors;
+                common[2]=(byte)Mathf.RoundToInt(255*motors.y);
+                common[3]=(byte)Mathf.RoundToInt(255*motors.x);
+            }
+            else if(bar==PadLight.Setup)
+            {
+                // dualsense_reset_leds releases the Bluetooth startup animation.
+                common[38]=2;
+                common[41]=2;
+            }
+            else
+            {
+                common[1]=4;
+                if(bar==PadLight.Red) common[44]=255;
+                else { common[45]=16; common[46]=40; }
+            }
+            if(air)
+            {
+                uint sum=Add(~0u,0xA2);
+                foreach(byte b in bytes.Slice(0,Air-4)) sum=Add(sum,b);
+                r.Check=~sum;
+            }
             return r;
         }
 

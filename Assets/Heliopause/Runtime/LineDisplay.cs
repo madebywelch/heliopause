@@ -25,7 +25,7 @@ namespace Heliopause
             var walk=game.Walk;
             if(walk.Left) return;
             float left=walk.AirLeft;
-            bool low=left<Spacewalk.Caution(game.Outfit);
+            bool low=game.LineAirLow;
             outside=walk.State==Spacewalk.Phase.Adrift ? outside+Time.unscaledDeltaTime : 0;
             float x=31,y=h-105;
             bool tied=walk.Line.On!=Lifeline.Rail.None;
@@ -60,7 +60,7 @@ namespace Heliopause
         bool LineClipped(float w,float h,bool free)
         {
             float left=game.Walk.AirLeft;
-            bool low=left<Spacewalk.Caution(game.Outfit);
+            bool low=game.LineAirLow;
             if(low) Strip($"{Avionics.TimeLeft(left)} of suit air left     Step back inside",30,w);
             if(game.Outside && !low && free) Strip("Line on        Space   Push off where you look",h-128,w);
             return low;

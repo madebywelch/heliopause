@@ -660,9 +660,26 @@ namespace Heliopause
                 Stand(Ground(new Vector3(side*22,0,6))+Vector3.up*.05f,0);
                 yield return For(8,t=>Face(28*Mathf.Sin(t*.6f),50+12*Mathf.Sin(t*.25f)));
                 Leg("dig");
-                yield return For(40,t=>{ Face(28*Mathf.Sin(t*.6f),50+12*Mathf.Sin(t*.25f)); Press(Key.G); });
-                Press();
+                yield return Tap(Key.Digit7);
+                if(game.Pack.Held!=Inventory.Tool.Mover)
+                    throw new InvalidOperationException($"Dig expected the Soil Hose in slot 7, held {game.Pack.Held}");
+                float before=game.Cutter.Hopper;
+                var mouse=InputSystem.AddDevice<Mouse>();
+                try
+                {
+                    mouse.MakeCurrent();
+                    InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
+                    yield return For(40,t=>Face(28*Mathf.Sin(t*.6f),50+12*Mathf.Sin(t*.25f)));
+                    InputSystem.QueueStateEvent(mouse,new MouseState());
+                    yield return null;
+                }
+                finally { InputSystem.RemoveDevice(mouse); }
+                yield return Tap(Key.Digit7);
+                if(game.Pack.Held!=Inventory.Tool.None || !(game.Cutter.Hopper>before))
+                    throw new InvalidOperationException($"Dig failed: hopper {before} to {game.Cutter.Hopper}, held {game.Pack.Held}");
+                Debug.Log($"PERF dig hopper {before} to {game.Cutter.Hopper}, held {game.Pack.Held}");
                 Leg("beside a pit");
+                Shot("pit");
                 yield return For(8,t=>Face(28*Mathf.Sin(t*.6f),30+12*Mathf.Sin(t*.25f)));
             }
             if(Wants("dunes"))

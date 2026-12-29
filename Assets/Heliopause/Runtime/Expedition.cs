@@ -183,6 +183,11 @@ namespace Heliopause
         public bool DoorOpen => SideHatchOpen || RampUnsealed;
         public float HatchAperture => Mathf.SmoothStep(0,1,slide);
         public string Prompt { get; private set; } = "";
+        internal bool LineAirLow => Walk.AirLeft<Spacewalk.Caution(Outfit);
+        internal bool AirWarning => OnSuit && (Walk.Floating || Walk.State==Spacewalk.Phase.Clipped
+            ? !Walk.Left && LineAirLow
+            : scant && Pack.Reserve<=0);
+
         const string LowAir="of suit air left";
         // Conditions can change the regulator draw while the warning is up.
         public string Message => Time.time>=until ? "" : notice!=LowAir ? notice :

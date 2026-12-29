@@ -59,7 +59,7 @@ namespace Heliopause
         {
             var map=game.Map;
             int target=game.Route.TargetWorld;
-            bool course=map.WaypointSet;
+            bool course=game.Route.DestinationSet;
             var freight=game.Manifest.Count;
             PlaceNames();
             IEnumerator Focus()
@@ -126,7 +126,7 @@ namespace Heliopause
                 map.FollowedName(destination)=="My home","undo brings it back where it was and guides there again");
             yield return RightClick(map.WorldPixel(destination));
             yield return Click(map.TravelButton.center);
-            Require(map.WaypointSet && game.Route.TargetWorld==destination && map.FollowedName(destination)=="My home" &&
+            Require(game.Route.DestinationSet && game.Route.TargetWorld==destination && map.FollowedName(destination)=="My home" &&
                 map.Insertion(destination,out _),"a place can be the destination of a crossing");
             map.ClearSurfacePins();
             if(!course) game.Route.ClearDestination();

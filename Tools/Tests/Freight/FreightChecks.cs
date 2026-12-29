@@ -58,7 +58,7 @@ namespace Heliopause
                 $"prompt '{game.Prompt}', target '{game.Target}', message '{game.Message}', cargo '{game.Freight?.Message}', " +
                 $"world {OceanWorld.World}, location {game.Local.Position:F2}, velocity {game.Local.Velocity:F2}, " +
                 $"orbit {game.InOrbit}, target {game.Route.TargetWorld}, warp {game.Route.Progress:P0}, " +
-                $"guiding {game.Route.Assisting}, waypoint {game.Map.WaypointSet}, " +
+                $"guiding {game.Route.Assisting}, waypoint {game.Route.DestinationSet}, " +
                 $"gear {game.damage.LegsIntact}, lost {game.Lost}, hover {game.Hovering}, water {game.WaterSite}, " +
                 $"grounded {game.Feet.Grounded}, stairs {game.steps.HatchHint}, " +
                 $"stern {game.CargoRamp?.Progress:F2}, requested {game.RampRequested}, hatch {game.HatchAperture:F2}, locked {game.DoorsLocked}, " +
@@ -295,10 +295,10 @@ namespace Heliopause
             if(!game.Route.DestinationSet || game.Route.TargetWorld!=destination)
                 yield return Click(map.WaypointButton.center);
             yield return Click(map.ServicesButton.center);
-            Require(map.FreightOpen && map.WaypointSet && game.Route.TargetWorld==destination &&
+            Require(map.FreightOpen && game.Route.DestinationSet && game.Route.TargetWorld==destination &&
                 ledger.Count==0 && ledger.Credits==wallet,"ship services preserve the waypoint and empty hold");
             yield return Tap(Key.Escape);
-            Require(!map.Open && map.WaypointSet && game.Route.TargetWorld==destination,
+            Require(!map.Open && game.Route.DestinationSet && game.Route.TargetWorld==destination,
                 "cargo leaves the chosen waypoint alone");
             yield return ServiceWater();
             yield return LeaveHelm();
@@ -454,6 +454,7 @@ namespace Heliopause
         {
             // Skip cruise to a visible orbit. The real frame change, J command,
             // alignment, warp, world switch and touchdown all run in Expedition.
+            bool bound=game.Route.DestinationSet;
             int height=(int)ProximityFlight.OrbitHeight;
             var circular=(float)Math.Sqrt(BinarySystem.Mu(OceanWorld.World)/(OceanWorld.Radius+height));
             var lane=new Transfer();
@@ -469,8 +470,7 @@ namespace Heliopause
             game.StopTurn(Quaternion.identity);
             yield return null;
             yield return null;
-            // Without a waypoint the screen stays with the world below.
-            bool bound=game.Map.WaypointSet;
+            // A course chosen before the climb holds. Without one the screen stays with the world below.
             Require(game.InOrbit && game.Route.DestinationSet==bound &&
                 (bound ? game.Route.Clear && game.Route.TargetWorld==destination : game.Route.TargetWorld==OceanWorld.World),
                 "departure orbit");
@@ -490,9 +490,7 @@ namespace Heliopause
             for(int step=0;step<650 && game.Route.Active;step++) yield return null;
             Time.captureDeltaTime=Frame;
             Require(!game.Route.Active && game.InOrbit && OceanWorld.World==destination,"arrive in destination orbit");
-            // The map reads the route on the next frame.
-            yield return null;
-            Require(!game.Route.DestinationSet && !game.Map.WaypointSet,"arrival ends the course");
+            Require(!game.Route.DestinationSet,"arrival ends the course");
 
             double east=0,north=0;
             Require(FreightRoute.Nearest(destination,ref east,ref north),"dry landing on arrival");
@@ -629,7 +627,7 @@ namespace Heliopause
                 }
                 yield return OnDeck(slot,true);
             }
-            Require(game.Map.WaypointSet && game.Route.TargetWorld==destination,
+            Require(game.Route.DestinationSet && game.Route.TargetWorld==destination,
                 "loading cargo leaves the waypoint alone");
             if(!sounder)
             {

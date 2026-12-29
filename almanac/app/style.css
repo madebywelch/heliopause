@@ -437,7 +437,12 @@ a:focus-visible,
     width: 72vw;
   }
   header input {
-    width: clamp(48px, 18vw, 110px);
+    width: clamp(74px, 18vw, 110px);
+  }
+}
+@media (max-width: 350px) {
+  .search form svg {
+    display: none;
   }
 }
 .chapter p a,

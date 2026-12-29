@@ -315,8 +315,27 @@ namespace Heliopause
             var cable=DualSenseReport.Of(48,0,new Vector2(1,.5f));
             var air=DualSenseReport.Of(547,3,new Vector2(1,.5f));
             Check(~sum==0xCBF43926 && cable.Length==48 && cable.Id==2 && cable.B1==3 && cable.B2==0 && cable.B3==128 && cable.B4==255 && cable.Check==0 &&
-                air.Length==78 && air.Id==0x31 && air.B1==0x30 && air.B2==0x10 && air.B3==3 && air.B5==128 && air.B6==255 && air.Check!=0,
+                air.Length==(FlightSettings.Windows?547:78) && air.Id==0x31 && air.B1==0x30 && air.B2==0x10 && air.B3==3 && air.B4==0 && air.B5==128 && air.B6==255 && air.Check==0xCE0E9CCF,
                 "a DualSense is told on a cable and on the air, and its light is left alone");
+            // CRC fixtures from zlib over 0xA2 followed by the first 74 report bytes.
+            foreach(int size in new[]{48,78})
+            {
+                bool wireless=size==78;
+                int rgb=wireless?47:45;
+                foreach(var color in new[]{PadLight.Blue,PadLight.Red})
+                {
+                    var report=DualSenseReport.Of(size,3,default,color);
+                    var bytes=System.Runtime.InteropServices.MemoryMarshal.AsBytes(new[]{report}.AsSpan()).Slice(InputDeviceCommand.BaseCommandSize);
+                    bool red=color==PadLight.Red;
+                    Check(report.Length==size && bytes[wireless?3:1]==0 && bytes[wireless?4:2]==4 &&
+                        bytes[rgb]==(red?255:0) && bytes[rgb+1]==(red?0:16) && bytes[rgb+2]==(red?0:40) &&
+                        report.Check==(wireless?(red?0xD7E66D2Eu:0x2FCE7DB0u):0u),
+                        $"DualSense {size} bytes, {color} leaves both motors alone");
+                }
+            }
+            var setup=DualSenseReport.Of(78,3,default,PadLight.Setup);
+            var raw=System.Runtime.InteropServices.MemoryMarshal.AsBytes(new[]{setup}.AsSpan()).Slice(InputDeviceCommand.BaseCommandSize);
+            Check(raw[41]==2 && raw[44]==2 && setup.Check==0xB274FBB8,"Bluetooth releases the startup light before setting a colour");
         }
 
         // The engine room must read as worked metal and dull paint.
@@ -2939,6 +2958,44 @@ namespace Heliopause
             Check(preferred>0,$"{e.Route.Origin} grazing on live {favourite} verified in {preferred} of {meals} feeding samples, maximum reach error {gap:F2} m");
         }
 
+        // Ferndivers freeze and dive each on its own, and Ledgehorns climb. Neither
+        // runs with a herd, so the first animal has to be a grazer with company.
+        static bool LeadsHerd(FaunaField animals)
+        {
+            if(animals.Count==0 || animals[0].Predator || animals[0].Species is FaunaKinds.Ferndiver or FaunaKinds.Ledgehorn) return false;
+            for(int i=1;i<animals.Count;i++) if(animals[i].Herd==animals[0].Herd) return true;
+            return false;
+        }
+
+        // A clearing with a view of a herd is not one beside it. Ask the atlas where
+        // the grazers of Vesper stand at this hour, the nearest squares first.
+        static System.Collections.Generic.IEnumerable<LandingSite> BesideGrazers(LandingSite from)
+        {
+            var squares=new System.Collections.Generic.List<(int x,int z)>();
+            for(int x=-6;x<=6;x++) for(int z=-6;z<=6;z++) squares.Add((x,z));
+            squares.Sort((a,b)=>(a.x*a.x+a.z*a.z).CompareTo(b.x*b.x+b.z*b.z));
+            foreach(var (x,z) in squares)
+            {
+                uint deme=LifeAtlas.DemeAt(from.East+x*LifeAtlas.Breadth,from.North+z*LifeAtlas.Breadth);
+                LifeAtlas.Survey(deme);
+                foreach(var h in new System.Collections.Generic.List<HerdHome>(LifeAtlas.Herds(deme)))
+                {
+                    if(h.species is not (FaunaKinds.Reedhart or FaunaKinds.Tidecrown or FaunaKinds.Frostback) ||
+                        !LifeScript.Where(h,LifeClock.Now,out var plan) || plan.Moving) continue;
+                    for(int k=0;k<48;k++)
+                    {
+                        double angle=k*2.399963,reach=70+2*k;
+                        int e=(int)Math.Round((plan.East+reach*Math.Sin(angle))/OceanWorld.Spacing)*OceanWorld.Spacing;
+                        int n=(int)Math.Round((plan.North+reach*Math.Cos(angle))/OceanWorld.Spacing)*OceanWorld.Spacing;
+                        float y=OceanWorld.Height(e,n);
+                        if(y<3 || !LandingSite.Survey(OceanWorld.World,e,n,y,out var site,out _)) continue;
+                        yield return site;
+                        break;
+                    }
+                }
+            }
+        }
+
         static void CheckAlarmRelay(Expedition e)
         {
             var animals=e.Fauna;
@@ -2950,10 +3007,10 @@ namespace Heliopause
             for(int i=0;i<animals.Count && !relayed;i++)
             {
                 var watcher=animals[i];
-                if(watcher.Predator || watcher.Running || watcher.Position.magnitude>320) continue;
+                if(watcher.Predator || watcher.Running || watcher.Species is FaunaKinds.Ferndiver or FaunaKinds.Ledgehorn || watcher.Position.magnitude>320) continue;
                 // Someone who appears and stands still is fled from at six tenths
                 // of the distance at which a walker is.
-                float leave=.6f*(watcher.Species switch { 0=>35, 1=>8, 2=>45, _=>18 });
+                float leave=.6f*FaunaTemper.Of(watcher.Species).Leave;
                 for(int angle=0;angle<360;angle+=30)
                 {
                     var site=watcher.Position+Quaternion.Euler(0,angle,0)*Vector3.forward*(.85f*leave);
@@ -3232,17 +3289,30 @@ namespace Heliopause
                         CheckSweep(e);
                     }
                     // A safe clearing need not have a herd within the active field.
+                    // The flight and alarm checks on Vesper need grazers that run together.
                     uint seed=world==0?SessionSeed:1u;
                     var spot=world==0?home:LandingSite.Find(seed);
                     Arrive(spot.North,spot.Deck,spot.East);
-                    for(int attempt=0;animals.Count==0 && attempt<40;attempt++)
+                    int landings=1;
+                    if(world==0)
+                    {
+                        if(!LeadsHerd(animals))
+                            foreach(var site in BesideGrazers(home))
+                            {
+                                spot=site;
+                                landings++;
+                                Arrive(spot.North,spot.Deck,spot.East);
+                                if(LeadsHerd(animals) || landings>40) break;
+                            }
+                    }
+                    else for(;animals.Count==0 && landings<=40;landings++)
                     {
                         spot=LandingSite.Find(unchecked(++seed));
                         Arrive(spot.North,spot.Deck,spot.East);
                     }
-                    if(animals.Count==0)
+                    if(!(world==0?LeadsHerd(animals):animals.Count>0))
                     {
-                        Check(false,$"world {world} has no grounded animals after 41 landings through seed {seed}");
+                        Check(false,$"world {world} has no {(world==0?"grazing herd":"grounded animals")} after {landings} landings");
                         continue;
                     }
                     double east=spot.East,north=spot.North;
@@ -3264,7 +3334,7 @@ namespace Heliopause
                         var site=Habitat.Sample(a.East,a.North,ground,a.Normal);
                         if(a.BodyPlan==0?site.Grass>=.19f && site.Moisture>=.44f:site.Soil>=.22f || site.Cracks>=.46f) suitable++;
                     }
-                    Check(suitable>0,$"world {world} has {ids.Count} grounded animals with {suitable} on local forage at landing {seed}");
+                    Check(suitable>0,$"world {world} has {ids.Count} grounded animals with {suitable} on local forage at landing {landings}");
                     CheckWoods(animals,plants,world);
                     if(world==1)
                     {
@@ -5934,7 +6004,7 @@ namespace Heliopause
                 "Escape backs out of planet inspection and restores the system lens");
             InputSystem.RemoveDevice(chartMouse);
             e.Map.SetCourse(e,1);
-            Check(e.Map.WaypointSet && e.Route.TargetWorld==1 && !e.Route.Active,"waypoint selects Ochre without launching");
+            Check(e.Route.DestinationSet && e.Route.TargetWorld==1 && !e.Route.Active,"waypoint selects Ochre without launching");
             yield return Tap(Key.Escape);
             Check(!e.Map.Open && !e.Paused && e.Seat==Expedition.Station.Helm,"Escape returns directly to the controls");
             yield return Tap(Key.M);
@@ -5944,7 +6014,7 @@ namespace Heliopause
             Press();
             yield return null;
             Check(e.Paused && !e.Map.Open && !e.Pack.Open && Time.timeScale==0 &&
-                e.Map.WaypointSet && e.Route.TargetWorld==1,"Shift Escape opens pause over map without discarding course");
+                e.Route.DestinationSet && e.Route.TargetWorld==1,"Shift Escape opens pause over map without discarding course");
             yield return Tap(Key.Escape);
             Check(!e.Paused && Time.timeScale==1,"resume after window recovery");
             yield return CheckParkedGear(e);
@@ -7387,7 +7457,7 @@ namespace Heliopause
             e.Map.SetCourse(e,1);
             Check(e.Route.DestinationSet && e.Route.TargetWorld==1 && Offers()=="Drop the course to OCHRE;",
                 $"in orbit the navigation screen shows the world picked on the map and nothing else to select, {Offers()}");
-            Check(NavTab(.199f,-.130f)=="Drop the course to OCHRE" && !e.Route.DestinationSet && !e.Map.WaypointSet &&
+            Check(NavTab(.199f,-.130f)=="Drop the course to OCHRE" && !e.Route.DestinationSet &&
                 e.Route.TargetWorld==OceanWorld.World,"DROP on the navigation screen returns to the world below");
             yield return null;
             Check(Offers()=="" && !e.Route.Clear && !e.Route.Aligned && e.pointer.DestinationTag.width==0,
