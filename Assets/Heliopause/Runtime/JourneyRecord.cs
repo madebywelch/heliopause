@@ -102,8 +102,12 @@ namespace Heliopause
         // Only in the flights of a crew, which have files of their own.
         public StayRecord Stay;
 
+        // Permanently reserved on disk, including after the freighter leaves the fleet.
+        internal const int SounderId=2;
+        bool FromSounder => Sounder && Ship is 0 or SounderId;
+
         // Null for a ship this build does not know.
-        internal ShipType Hull => Ship!=0?ShipType.Find(Ship):Sounder?ShipType.Sounder:ShipType.Kestrel;
+        internal ShipType Hull => ShipType.Find(Ship==0 ? Sounder ? SounderId : ShipType.Kestrel.Id : Ship);
 
         internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
 
@@ -238,7 +242,8 @@ namespace Heliopause
         {
             if(Version is <1 or >=6) return;
             Version=6;
-            if(Cargo==null || Hull is not ShipType hull) return;
+            var hull=FromSounder ? ShipType.Dray : Hull;
+            if(Cargo==null || hull==null) return;
             foreach(var job in Cargo)
             {
                 if(job==null) continue;
@@ -247,8 +252,87 @@ namespace Heliopause
                 if(job.Stage==FreightStage.Deck) { job.Stage=FreightStage.Secured; continue; }
                 if(job.Stage!=FreightStage.Secured) continue;
                 int i=Math.Clamp(job.Slot,0,2);
-                (job.Rest,job.Turn)=hull==ShipType.Sounder ? (new Vector3(i==0 ? -1.5f : 1.5f,.2f,i==0 ? -11.15f : i==1 ? -13.45f : -15.48f),Quaternion.Euler(0,i==0 ? -90 : 90,0)) :
-                    hull==ShipType.Dray ? (new Vector3(1.42f,.18f,2.9f-1.75f*i),Quaternion.Euler(0,90,0)) : (hull.Floor,Quaternion.Euler(0,180,0));
+                (job.Rest,job.Turn)=hull==ShipType.Dray ? (new Vector3(1.42f,.18f,2.9f-1.75f*i),Quaternion.Euler(0,90,0)) : (hull.Floor,Quaternion.Euler(0,180,0));
+            }
+        }
+
+        // Run after the old world, rack and route upgrades, on the in-memory
+        // record only. The next checkpoint goes through the usual backup rotation.
+        internal bool TransferSounder()
+        {
+            if(!FromSounder) return Ship!=SounderId && !Sounder;
+            if(!Trike.Valid(VehicleHold.Freighter) || !Drover.Valid(VehicleHold.Freighter,VehicleSpec.Drover)) return false;
+            if(!(Cells?.Length>0))
+            {
+                var ledger=new CellLedger();
+                ledger.Migrate(0,Trike.KWh);
+                Cells=ledger.Snapshot();
+            }
+
+            var dray=ShipType.Dray;
+            static void Park(ref TrikeRecord vehicle,VehicleSpec spec)
+            {
+                if(!vehicle.Parked) return;
+                var berth=VehicleHold.Hauler.Start(spec);
+                (vehicle.Position,vehicle.Rotation)=(berth.position,berth.rotation);
+            }
+            Park(ref Trike,VehicleSpec.Trike);
+            Park(ref Drover,VehicleSpec.Drover);
+
+            // Both vehicles stand to port. Two rows of twelve .46 x .26 m
+            // cases to starboard leave the aisle and the ramp clear.
+            int cases=0;
+            if(Cargo!=null) foreach(var job in Cargo)
+            {
+                if(job?.Stage!=FreightStage.Secured) continue;
+                if(!ShipCargo.Within(job.Stand)) return false;
+                job.Rest=new(1.52f-.60f*(cases/12),ShipCargo.Feet,3.5f-.40f*(cases%12));
+                job.Turn=Quaternion.identity;
+                cases++;
+            }
+            // Loose cells are .342 x .11 m. Even a full ledger (227)
+            // fits in 46 rows behind the cases, forward of the ramp.
+            int loose=0;
+            foreach(var cell in Cells)
+            {
+                if(cell?.Place!=CellPlace.Deck) continue;
+                if(!cell.Valid) return false;
+                cell.Position=new(1.78f-.38f*(loose%5),.0762f,-1.5f-.13f*(loose/5));
+                cell.Rotation=Quaternion.identity;
+                loose++;
+            }
+            if(Now.Present && Now.Valid) TransferPilot(ref Now.Pilot,dray);
+            Ship=dray.Id;
+            Sounder=false;
+            return true;
+        }
+
+        static void TransferPilot(ref PilotRecord pilot,ShipType dray)
+        {
+            if(!pilot.Present || pilot.Overboard.Present) return;
+            if(pilot.Tether.Present)
+            {
+                if(pilot.Tether.Left || pilot.Tether.Rail==0) return;
+                var exit=dray.Way((Lifeline.Rail)pilot.Tether.Rail);
+                pilot.Feet=pilot.Tether.At=exit.Doorway+exit.Out;
+                pilot.Tether.Speed=Vector3.zero;
+                return;
+            }
+            switch((Expedition.Station)pilot.Seat)
+            {
+                case Expedition.Station.Helm: pilot.Feet=dray.Deck.Helm; break;
+                case Expedition.Station.Window: pilot.Feet=dray.Deck.LoungeAft; break;
+                case Expedition.Station.Berth: pilot.Feet=dray.Deck.BerthApproach; break;
+                case Expedition.Station.Riding:
+                    if(KestrelWalk.Outside(pilot.At,true)) return;
+                    var berth=dray.Garage.Start(pilot.Ride==1 ? VehicleSpec.Drover : VehicleSpec.Trike);
+                    (pilot.At,pilot.Pose)=(berth.position,berth.rotation);
+                    pilot.Feet=pilot.At;
+                    break;
+                case Expedition.Station.Walking:
+                    if(!KestrelWalk.Outside(pilot.Feet,true) || CargoRamp.InFootprint(pilot.Feet))
+                        pilot.Feet=dray.Deck.Spawn;
+                    break;
             }
         }
 
@@ -323,7 +407,7 @@ namespace Heliopause
             if(Now.Present && !Now.Valid) { Debug.LogWarning("The saved flight cannot be read. It continues at the last landing."); Now=default; }
             if(!Drift.Valid) Drift=default; // Nor does snow
             var hull=Hull;
-            if(hull==null || Sounder!=(hull==ShipType.Sounder) || !Wells.Valid(hull)) return false;
+            if(hull==null || Sounder!=(hull.Id==SounderId) || !Wells.Valid(hull)) return false;
             if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
             if(Version<1 || Version>LatestSchema || SchemaForOrders()!=Math.Max(Version,Schema) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) || !Scour.Valid ||

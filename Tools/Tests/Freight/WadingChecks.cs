@@ -145,13 +145,22 @@ namespace Heliopause
             for(float start=Time.time;Time.time-start<6;) { yield return null; under=Mathf.Max(under,game.Waters.Eye); }
             Require(from-Level()>1.5f && under>.2f,$"the crouch key takes a swimmer down, {from-Level():F1} m in 6 s, the eyes up to {under:F1} m under the waves");
             Input();
-            Stand(new(7.5f,-1.2f,-3.3f));
+            var entry=game.Hull.Entry;
+            Stand(new(entry.Out*(entry.Seal+1.5f),-1.2f,entry.Z));
             yield return null;
             yield return null;
-            Require(game.Outside && game.Prompt.Contains("Climb aboard"),"beside the hatch a swimmer may climb in");
+            Require(game.Outside && game.Prompt.Contains("Open hatch"),"a swimmer can reach the Dray hatch");
             yield return Tap(Key.E);
-            for(int i=0;i<30;i++) yield return null;
-            Require(!game.Outside && game.Afloat && !game.Lost,"and is back in the cabin of a floating ship");
+            for(int i=0;i<200 && !game.steps.LadderReady;i++) yield return null;
+            Require(game.steps.LadderReady,"the ladder drops into the water");
+            var ladder=game.steps.Rungs();
+            var foot=ladder.Treads[0]+ladder.Out*.4f;
+            Stand(new(foot.x,-1.2f,foot.z));
+            yield return Aim(ladder.Edge);
+            Input(default,Key.W);
+            for(int i=0;i<200 && (game.Outside || game.Feet.OnRungs);i++) yield return null;
+            Input();
+            Require(!game.Outside && !game.Feet.OnRungs && game.Afloat && !game.Lost,"the swimmer climbs back into the floating Dray");
             Sit();
             yield return null;
         }

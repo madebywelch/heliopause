@@ -380,7 +380,8 @@ namespace Heliopause
                 if(cell!=null && game.Cells.Releasing(cell.Id)) cell=null;
                 float range=(game.eyes.transform.position-drawn-heading*Vector3.up).magnitude;
                 Range=suit!=null?range*.8f:range;
-                bool busy=carried!=null || cell!=null || game.Crew.Get<CrewGear>()?.For(Peer).Held is not (null or Inventory.Tool.None);
+                var gear=game.Crew.Get<CrewGear>()?.For(Peer)??default;
+                bool busy=carried!=null || cell!=null || gear.OnBack || gear.Held!=Inventory.Tool.None;
                 var touch=default(CrewTouch.Reach);
                 busy|=!seated && game.Crew.Get<CrewTouch>()?.Seen(Peer,deck.Peer,deck.position,deck.rotation,out touch)==true;
                 bool line=frame.Floating || frame.Rail!=0;
@@ -409,8 +410,7 @@ namespace Heliopause
                     SwiftLift=seated && deck.external ? deck.ship?.SwiftLift : null,
                     Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing,touch);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
-                suit.Carry(seated?null:carried);
-                suit.Haul(cell);
+                suit.CarryLoad(seated?null:carried,cell,!seated && (gear.OnBack || rungs!=null),gear.Equipped==Inventory.Tool.Kit,gear.CaseOnBack);
                 if(suit.Hose is { } hose) game.Crew.Get<CrewHose>()?.Hold(Peer,hose);
             }
 

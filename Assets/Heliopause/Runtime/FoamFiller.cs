@@ -287,14 +287,13 @@ namespace Heliopause
 
         sealed class Socket : IDisposable
         {
-            const int Warn=9, Ready=6, Busy=11;
             const float Low=-.150f, High=.150f, Wide=.0200f;
             // Millimetres, seen from the room, with the front along -Z.
             static readonly Vector3 PortAt=new(-58,52,-26), Tube=new(100,4,-50);
             static readonly Vector3[] Way={ new(100,-168,-50), new(100,-190,-50), new(28,-190,-50), new(28,52,-50), new(-34,52,-50) };
             static Stamp plate=default, ring=default, bar=default, charge=default;
             static Mesh glass, pipe;
-            static Material clear;
+            static Material clear,busy;
             static MaterialPropertyBlock look;
 
             internal readonly Transform Root;
@@ -305,7 +304,7 @@ namespace Heliopause
             readonly BoxCollider pad;
             readonly List<Vector3> v=new(), n=new();
             readonly List<int> t=new();
-            int lamp=-1, tone=-1;
+            Material lamp,tone;
             float drawn=-1, run, wet;
 
             internal Socket(Transform parent,Pose pose)
@@ -374,9 +373,10 @@ namespace Heliopause
                 bool near=(Root.position-eye).sqrMagnitude<12*12;
                 if(Root.gameObject.activeSelf!=near) Root.gameObject.SetActive(near);
                 if(!near) return;
-                int now=rate>0 ? Busy : empty ? Warn : Ready, bright=level<.2f ? Warn : Ready;
-                if(now!=lamp) mouth.sharedMaterial=Palette[lamp=now];
-                if(bright!=tone) sign.sharedMaterial=Palette[tone=bright];
+                var now=rate>0 ? busy : Palette[empty ? SealFault : IndicatorReady];
+                var bright=Palette[level<.2f ? SealFault : IndicatorReady];
+                if(now!=lamp) mouth.sharedMaterial=lamp=now;
+                if(bright!=tone) sign.sharedMaterial=tone=bright;
                 if(Abs(level-drawn)>.0015f || drawn<0 || rate>0) Fill(drawn=level,rate);
                 if(rate>0) { run+=dt*rate; Stream(rate); }
                 else if(wet>0) { wet=0; Stream(0); }
@@ -514,16 +514,17 @@ namespace Heliopause
                 for(int i=0;i<36;i++)
                 {
                     float a=i*10*Deg2Rad;
-                    c.Body(Ready,new(p.x+37.5f*Cos(a),p.y+37.5f*Sin(a),-20.5f),7.4f,2.4f,2,1,.5f,Quaternion.Euler(0,0,i*10+90));
+                    c.Body(IndicatorReady,new(p.x+37.5f*Cos(a),p.y+37.5f*Sin(a),-20.5f),7.4f,2.4f,2,1,.5f,Quaternion.Euler(0,0,i*10+90));
                 }
                 ring=new Stamp("Foam port light",c);
                 c=new FreightCasting();
-                for(int s=-1;s<=1;s+=2) c.Body(Ready,new(g.x+s*32,4,-20.5f),2.6f,290,2,1.2f,.5f);
+                for(int s=-1;s<=1;s+=2) c.Body(IndicatorReady,new(g.x+s*32,4,-20.5f),2.6f,290,2,1.2f,.5f);
                 bar=new Stamp("Foam level light",c);
                 c=new FreightCasting();
                 c.Body(Shell,Vector3.zero,37,37,74,18.5f,3,up);
                 c.Body(Lock,new(0,-24,0),38,38,5,19,1,up);
                 charge=new Stamp("Foam refill",c);
+                busy=Lens("Foam flow",0xffcd76,.4f,1.42f);
                 clear=new Material(Resources.Load<Shader>("MoverGlass")) { name="Foam glass" };
                 glass=Tubing("Sight glass",new[]{ new Vector3(g.x,-152,g.z)*.001f,new Vector3(g.x,152,g.z)*.001f },Wide,24);
                 pipe=Tubing("Clear pipe",course,.0084f,14);
@@ -575,9 +576,9 @@ namespace Heliopause
                 bar.Dispose();
                 charge.Dispose();
                 plate=ring=bar=charge=default;
-                foreach(var o in new Object[]{ glass,pipe,clear }) if(o) Object.Destroy(o);
+                foreach(var o in new Object[]{ glass,pipe,clear,busy }) if(o) Object.Destroy(o);
                 glass=pipe=null;
-                clear=null;
+                clear=busy=null;
             }
         }
     }

@@ -38,30 +38,51 @@ namespace Heliopause
         internal static void Files(string root)
         {
             // The ships there were before saves carried a number.
-            foreach(var ship in new[]{ShipType.Kestrel,ShipType.Sounder})
+            foreach(var (fixture,ship) in new[]{("Kestrel",ShipType.Kestrel),("Sounder",ShipType.Dray)})
             {
-                string folder=Path.Combine(root,ship.Name),file=Path.Combine(folder,"Journey.sav");
+                string folder=Path.Combine(root,fixture),file=Path.Combine(folder,"Journey.sav");
                 Directory.CreateDirectory(folder);
-                File.Copy(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_OLD_SAVES"),ship.Name+".sav"),file);
+                File.Copy(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_OLD_SAVES"),fixture+".sav"),file);
                 string before=Json(file);
                 var store=new JourneyStore(folder);
                 var old=store.Latest;
                 Require(Regex.IsMatch(before,"\"Seed\":[0-9]+,\"Sounder\":") && old!=null && store.Problem==null && !store.Recovered &&
-                    old.Hull==ship,$"old {ship} save opens as a {ship}");
+                    old.Hull==ship && !old.Sounder && Json(file)==before,$"old {fixture} opens as {ship} without rewriting the file");
                 Require(old.Cells?.Length==(ship.Trike?4:0) && old.Trike.Present==ship.Trike,
                     $"old {ship} save keeps its trike and cells");
-                old.Ship=ship.Id;
+                if(ship==ShipType.Dray)
+                {
+                    string numbered=before.Replace("\"Sounder\":true",Number(2)+"true");
+                    JourneyChecks.FileRecord(file,numbered);
+                    Require(new JourneyStore(folder).Latest is { Ship:3, Sounder:false } && Json(file)==numbered,
+                        "numbered Sounder opens in Dray without changing the primary");
+                    File.Copy(file,file+".bak");
+                    JourneyChecks.FileRecord(file,numbered.Replace(Number(2)+"true",Number(2)+"false"));
+                    var recovered=new JourneyStore(folder);
+                    Require(recovered.Recovered && recovered.Latest is { Ship:3, Sounder:false },
+                        "a mismatched number recovers the numbered Sounder backup in Dray");
+                    foreach(string future in new[]{ numbered.Replace("\"Version\":1,", $"\"Version\":{JourneyRecord.LatestSchema+1},"),
+                        numbered.Replace("\"Version\":1,", $"\"Version\":1,\"Terrain\":{ReliefMap.Current+1},") })
+                    {
+                        JourneyChecks.FileRecord(file,future);
+                        Require(new JourneyStore(folder) is { Latest:null, NewerVersion:true } && Json(file)==future,
+                            "future Sounder data stays protected even with a readable backup");
+                    }
+                    File.Delete(file+".bak");
+                    JourneyChecks.FileRecord(file,before);
+                }
+                else old.Ship=ship.Id;
                 Require(store.Write(old),$"{ship} saved with its number");
                 string after=Json(file);
                 Require(after.Contains($"\"Version\":{JourneyRecord.Schema},") &&
-                    after.Contains(Number(ship.Id)+(ship==ShipType.Sounder?"true":"false")),
+                    after.Contains(Number(ship.Id)+"false"),
                     $"the numbered {ship} save carries the current version and the flag that older builds read");
                 Require(new JourneyStore(folder).Latest?.Hull==ship,$"numbered {ship} save opens again");
 
                 // One good backup, then a primary this build has to judge.
                 Require(store.Write(old),$"{ship} backup written");
                 int later=1;
-                while(ShipType.Find(later)!=null) later++;
+                while(later==2 || ShipType.Find(later)!=null) later++;
                 foreach(var (number,version,why) in new[]{(99,1,"unknown"),(later,2,"later"),(-1,1,"negative")})
                 {
                     JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id),Number(number))
@@ -72,7 +93,7 @@ namespace Heliopause
                         File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes),
                         $"a save from a ship with {why} number is refused and the {ship} backup does not replace it");
                 }
-                JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id),Number(3-ship.Id)));
+                JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id)+"false",Number(ship.Id)+"true"));
                 var mixed=new JourneyStore(folder);
                 Require(mixed.Recovered && mixed.Latest.Hull==ship,$"a number and flag that disagree fall back to the {ship} backup");
 
@@ -141,7 +162,7 @@ namespace Heliopause
                     $"{ship} ramp, vehicles, cells and weight");
                 Journey.Save(game);
                 string json=Json(Path.Combine(Root,"Journey.sav"));
-                Require(json.Contains(Number(ship.Id)+(ship==ShipType.Sounder?"true":"false")) &&
+                Require(json.Contains(Number(ship.Id)+"false") &&
                     json.Contains($"\"Version\":{JourneyRecord.Schema},"),$"the next save numbers the {ship}");
                 var written=new JourneyStore(Root);
                 Require(!written.Recovered && written.Latest is { } saved && saved.Hull==ship &&

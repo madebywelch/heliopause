@@ -61,7 +61,7 @@ namespace Heliopause
                     var job=jobs[i]=Box(i,FreightStage.Ground);
                     job.Spot=game.Ashore(new Pose(new Vector3(side*(bay.Flank+.6f),0,bay.Row(i)),Quaternion.Euler(0,90,0)));
                 }
-                Verify(game.Manifest.Restore(jobs,1000,0),"four boxes beside the captain's ship");
+                Verify(game.Manifest.Restore(jobs,1000),"four boxes beside the captain's ship");
                 Act(CrewAction.Invite,guest);
             }
             else

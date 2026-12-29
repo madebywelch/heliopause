@@ -25,6 +25,7 @@ namespace Heliopause
         SuitGait gait=new(){Phase=.5f};
         Tideline soaked;
         bool ported;
+        readonly LadderLoad back=new();
         Transform parcel;
         FuelCellBody load;
         Mesh glove;
@@ -431,6 +432,14 @@ namespace Heliopause
         // The Soil Hose, while it is in this hand.
         internal MoverRig Hose => held==Tool.Mover && instruments && instruments.gameObject.activeInHierarchy?mover:null;
 
+        internal void CarryLoad(Shipment job,FuelCell cell,bool strapped,bool kit,bool order=false)
+        {
+            back.Show(game,rig?.Spine,strapped?job:null,strapped?cell:null,strapped && kit,strapped && order);
+            working|=strapped;
+            Carry(strapped?null:job);
+            Haul(strapped?null:cell);
+        }
+
         internal void Carry(Shipment job)
         {
             if(!palm) return;
@@ -542,6 +551,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            back.Dispose();
             load?.Dispose();
             line?.Dispose();
             mover?.Dispose();

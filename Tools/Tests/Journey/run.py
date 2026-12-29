@@ -29,8 +29,8 @@ def run():
             ("JourneyPlayChecks.WriteFlight", "Kestrel", "journey written", journey),
             ("JourneyPlayChecks.ReadFlight", "Sounder", "journey resumed", journey),
         ]
-        for saved, vessel in (("Kestrel", "Sounder"), ("Sounder", "Kestrel")):
-            root = project / "Build" / f"Old{saved}"
+        for saved, expected, vessel in (("Kestrel", "Kestrel", "Dray"), ("Sounder", "Dray", "Kestrel")):
+            root = project / "Build" / f"Old{expected}"
             root.mkdir(parents=True)
             shutil.copyfile(HERE / "Saves" / f"{saved}.sav", root / "Journey.sav")
             steps.append(("OldSaveChecks.Resume", vessel, "old journey resumed", root))

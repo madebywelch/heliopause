@@ -104,7 +104,8 @@ namespace Heliopause
             bool beam=Aperture>.7f && deck;
             if(!work || work.enabled==beam) return;
             work.enabled=beam;
-            lenses.sharedMaterial=FreightCase.Palette[beam?7:Chrome];
+            if(beam && !workLens) workLens=FreightCase.Lens("Ramp work light",0x57b8ff,.4f,1.42f);
+            lenses.sharedMaterial=beam ? workLens : FreightCase.Palette[Chrome];
         }
 
         static float Phase(float progress,float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,progress));

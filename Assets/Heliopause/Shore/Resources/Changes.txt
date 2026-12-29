@@ -1,3 +1,12 @@
+0218
+- Ask the Almanac answers far more questions, in the words players use
+- New flights on Vesper now land in walking distance of a herd
+- Old Sounder journeys continue in the Dray with your belongings
+- Bands of dark rock stand out on Vesper's snowy slopes
+- Climb ladders more slowly with cargo strapped to your back
+- On Ochre, ore crumbs on Cellarer chimneys reveal what lies below
+- The Almanac explains how unanswered questions are kept
+
 0217
 - The Heron's inner lock door closes tight against its frame
 - Sunlit ridges stand out through Vesper's clouds from orbit

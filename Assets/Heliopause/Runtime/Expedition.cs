@@ -784,7 +784,7 @@ namespace Heliopause
             Focus();
             if(focus==Use.Return && k.Down(Act.Use) && Fall.AtDoor(out var step)) Alight(step,yaw,pitch);
             else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
-            if(Prompt.Length==0 && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
+            if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
             bool click=!weatherInput && (!Build.Active && !Cutter.Ready && !Foam.Ready && k.Down(Act.Click) ||
@@ -969,7 +969,7 @@ namespace Heliopause
             Stowing=false;
             slinging=Slinging.None;
             reeled=null;
-            if (ChangingSeat || Exterior || Walk.Floating || Fall.Loose) return;
+            if (ChangingSeat || Exterior || Walk.Floating || Fall.Loose || Feet.OnBack && Seat==Station.Walking) return;
             if (Seat != Station.Walking)
             {
                 focus = Use.Rise;

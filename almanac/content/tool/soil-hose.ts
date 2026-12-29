@@ -78,8 +78,9 @@ export default {
       },
     },
     {
-      heading: "Tunnel",
-      body: `Buried ship? Press E to open the side hatch. Aim into the earth, hold the left button and walk forward. You can dig back in the same way. ${hose ? `The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it.`,
+      heading: "Free a buried ship",
+      keywords: ["stuck underground", "dig out"],
+      body: `If the frame is broken, brace it at the hatch with F first. At the helm, press I if the engine is off and hold Space to pull free. To dig out with the soil hose, press E to open the side hatch. Aim into the earth, hold the left button and walk forward. You can dig back in the same way. ${hose ? `The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it.`,
       picture: {
         src: "/dig-tunnel.webp",
         alt: "The dark mouth of a shaft opens in the ground in front of the soil hose.",

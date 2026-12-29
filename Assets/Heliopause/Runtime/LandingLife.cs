@@ -9,7 +9,7 @@ namespace Heliopause
         // clearings, take the one with the most life in sight and walking distance. If none has
         // any, look for a clearing beside the herds that were found on the way.
         const int Listed=12,Steps=72;
-        const float Horizon=1200,Company=400,Close=60,Walk=250;
+        const float Horizon=1200,Sight=400,Close=60,Walk=250,Enough=.8f;
         static readonly (LandingSite site,float score)[] list=new (LandingSite,float)[Listed];
 
         // From beside the ship, can the herd be seen over the ground and past the woods?
@@ -40,59 +40,81 @@ namespace Heliopause
 
         // Every crew member works this out alone, so ask for the herds of the first
         // day, whatever the hour.
-        static LandingSite NearLife(LandingSite chosen)
+        static LandingSite NearLife(LandingSite chosen,uint session)
         {
-            // The founding survey reconstructs Vesper's original clearings.
             if(OceanWorld.World!=0) { Array.Clear(list,0,Listed); return chosen; }
-            LifeAtlas.Forget();
-            LifeNiche.Founding=true;
-            try { chosen=Beside(chosen); }
-            finally { LifeNiche.Founding=false; LifeAtlas.Forget(); }
+            chosen=Beside(chosen,session);
             // The herds that are really there should stand about when the door opens.
             LifeAtlas.Survey(LifeAtlas.DemeAt(chosen.East,chosen.North));
             return chosen;
         }
 
-        static LandingSite Beside(LandingSite chosen)
+        // Who stands in the open and can be watched from the ship. A Ferndiver pair hides in
+        // the wood and a Riftstalker is no company.
+        static bool Shown(int species) => species is not (FaunaKinds.Riftstalker or FaunaKinds.Ferndiver) && LifeNiche.Embodied(species);
+
+        // How good the company is in the square of a clearing, one for a whole herd close by
+        // and in the open. Every herd of the square is noted in found.
+        static float Company(in LandingSite site)
+        {
+            uint deme=LifeAtlas.DemeAt(site.East,site.North);
+            LifeAtlas.Survey(deme);
+            float value=0,others=0;
+            foreach(var h in LifeAtlas.Herds(deme))
+            {
+                if(!Shown(h.species) || !LifeScript.Where(h,0,out var plan)) continue;
+                double x=plan.East-site.East,z=LifeLand.Nearest(plan.North,site.North)-site.North;
+                float far=(float)Math.Sqrt(x*x+z*z);
+                found.Add((plan.East,plan.North));
+                if(far>Horizon) continue;
+                float fit=far<Close?.3f:far<=Walk?1:far<=Sight?1-.6f*(far-Walk)/(Sight-Walk):.25f*(Horizon-far)/(Horizon-Sight);
+                if(far<=Sight && !Open(in site,plan.East,plan.North)) fit*=.4f;
+                fit*=Math.Min(1,h.seats/12f);
+                others+=.1f*fit;
+                value=Math.Max(value,fit);
+            }
+            return value+others;
+        }
+
+        // A clearing round a herd from which it can be seen. Each session begins its
+        // search on another side. On a coast the ship wants its view as well.
+        static bool Meadow((double east,double north) herd,bool coast,uint session,out LandingSite chosen)
+        {
+            chosen=default;
+            uint first=OceanWorld.SiteSeed(OceanWorld.World,unchecked((int)session),53)%Steps;
+            for(int i=0;i<Steps;i++)
+            {
+                int k=(int)((first+i*29)%Steps);
+                double a=k*2.399963,r=Close+30+(Walk-Close-50)*k/Steps;
+                int x=Lattice(herd.east+r*Math.Sin(a)),z=Lattice(herd.north+r*Math.Cos(a));
+                if(!Appraise(x,z,out var site,out _) || !Open(in site,herd.east,herd.north)) continue;
+                if(coast)
+                {
+                    Outlook(x,z,OceanWorld.Height(x,z),out bool good);
+                    if(!good) continue;
+                }
+                chosen=site;
+                return true;
+            }
+            return false;
+        }
+
+        static LandingSite Beside(LandingSite chosen,uint session)
         {
             float best=0;
             found.Clear();
             for(int i=0;i<Listed && list[i].site.Valid;i++)
             {
                 var site=list[i].site;
-                uint deme=LifeAtlas.DemeAt(site.East,site.North);
-                LifeAtlas.Survey(deme);
-                float value=0,others=0;
-                foreach(var h in LifeAtlas.Herds(deme))
-                {
-                    if(h.species==FaunaKinds.Riftstalker || !LifeNiche.Embodied(h.species) || !LifeScript.Where(h,0,out var plan)) continue;
-                    double x=plan.East-site.East,z=LifeLand.Nearest(plan.North,site.North)-site.North;
-                    float far=(float)Math.Sqrt(x*x+z*z);
-                    found.Add((plan.East,plan.North));
-                    if(far>Horizon) continue;
-                    float fit=far<Close?.3f:far<=Walk?1:far<=Company?1-.6f*(far-Walk)/(Company-Walk):.25f*(Horizon-far)/(Horizon-Company);
-                    if(far<=Company && !Open(in site,plan.East,plan.North)) fit*=.4f;
-                    fit*=Math.Min(1,h.seats/12f);
-                    others+=.1f*fit;
-                    value=Math.Max(value,fit);
-                }
-                value+=others;
+                float value=Company(in site);
                 // The first clearing with a whole herd close by is good enough, and
                 // after a few of them one with a herd in walking distance.
                 if(value>best+.02f) (best,chosen)=(value,site);
-                if(best>=(i<4?.95f:.8f)) break;
+                if(best>=(i<4?.95f:Enough)) break;
             }
             Array.Clear(list,0,Listed);
-            for(int i=0;i<found.Count && best<.8f;i++)
-            {
-                float top=float.NegativeInfinity;
-                for(int k=0;k<Steps;k++)
-                {
-                    double a=k*2.399963,r=Close+30+(Walk-Close-50)*k/Steps;
-                    if(!Appraise(Lattice(found[i].east+r*Math.Sin(a)),Lattice(found[i].north+r*Math.Cos(a)),out var site,out float score) || score<=top || !Open(in site,found[i].east,found[i].north)) continue;
-                    (top,chosen,best)=(score,site,1);
-                }
-            }
+            for(int i=0;i<found.Count && best<Enough;i++)
+                if(Meadow(found[i],false,session,out var site)) (best,chosen)=(1,site);
             return chosen;
         }
     }

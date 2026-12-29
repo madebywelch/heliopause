@@ -3,13 +3,13 @@ import { searchBook } from "../ask/search";
 import questions from "../test/questions.json";
 import { almanac } from "./export";
 
-it("retrieves the required entries in four sources for at least 22 of 24 gameplay questions", () => {
+it("retrieves the required entries in four sources for all 34 gameplay questions", () => {
   const book = almanac();
   expect(book.words).toBeDefined();
   const search = searchBook(book);
   const gameplay = questions.filter((q) => !q.trap);
-  expect(questions).toHaveLength(30);
-  expect(gameplay).toHaveLength(24);
+  expect(questions).toHaveLength(40);
+  expect(gameplay).toHaveLength(34);
   const misses = [];
   for (const { question, entries, contains } of gameplay) {
     expect(entries.length).toBeGreaterThan(0);
@@ -29,7 +29,7 @@ it("retrieves the required entries in four sources for at least 22 of 24 gamepla
     );
     if (!found || !supported) misses.push(question);
   }
-  expect(misses.length, misses.join("\n")).toBeLessThanOrEqual(2);
+  expect(misses).toEqual([]);
   expect(search("Dray")[0].id).toBe("dray");
   expect(search("heavy freight").some((h) => h.id === "dray" && h.text.includes("24,000 kg"))).toBe(
     true,

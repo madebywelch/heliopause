@@ -13,7 +13,7 @@ namespace Heliopause
         public static readonly Vector3 Size=new(.46f,.36f,.26f);
         internal static readonly Vector3 Handle=new(0,.162f,0);
         internal static readonly Quaternion Glove=Quaternion.Euler(0,0,90);
-        internal const int Boot=0,Alloy=1,Shell=2,Lock=3,Steel=4,Ink=5;
+        internal const int Boot=0,Alloy=1,Shell=2,Lock=3,Steel=4,Ink=5,IndicatorReady=6,SealFault=7;
         static readonly Quaternion Up=Quaternion.Euler(-90,0,0),Across=Quaternion.Euler(0,90,0);
         static Material[] finishes;
         static Stamp body=default,meter=default,abrasion=default,lamp=default,outline=default,crate=default;
@@ -51,30 +51,29 @@ namespace Heliopause
 
         internal static Material[] Palette => finishes??=Coatings();
 
+        internal static Material Lens(string label,uint hex,float smooth,float glow)
+        {
+            var m=new Material(Shader.Find("Universal Render Pipeline/Lit")){name=label};
+            var color=HullFinish.Rgb(hex);
+            m.SetColor("_BaseColor",color.gamma);
+            m.SetFloat("_Smoothness",smooth);
+            if(glow>0)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor",color*glow);
+            }
+            return m;
+        }
+
         static Material[] Coatings()
         {
             Material Surface(string label,Kind kind,uint hex,float roughness,float coat=0) =>
                 HullFinish.Create(label,kind,HullFinish.Place.Case,HullFinish.Rgb(hex),HullFinish.Rgb(hex),0,roughness,coat);
-            Material Lens(string label,uint hex,float smooth,float glow)
-            {
-                var m=new Material(Shader.Find("Universal Render Pipeline/Lit")){name=label};
-                var color=HullFinish.Rgb(hex);
-                m.SetColor("_BaseColor",color.gamma);
-                m.SetFloat("_Smoothness",smooth);
-                if(glow>0)
-                {
-                    m.EnableKeyword("_EMISSION");
-                    m.SetColor("_EmissionColor",color*glow);
-                }
-                return m;
-            }
             return new[]{
                 Surface("Drop shoes",Kind.Rubber,0x23282b,.6f),Surface("Oxide titanium",Kind.Metal,0x59646a,.42f),
                 Surface("Ivory enamel",Kind.Paint,0xd6ccb8,.42f,.12f),Surface("Latch enamel",Kind.Paint,0xe07230,.36f,.2f),
                 Surface("Brushed collar",Kind.Metal,0xbac3c5,.32f),Lens("Indicator recess",0x101b20,.39f,0),
-                Lens("Survey",0x55ebc3,.4f,1.42f),Lens("Trade",0x57b8ff,.4f,1.42f),
-                Lens("Premium",0xd88aff,.4f,1.42f),Lens("Seal fault",0xff592d,.4f,1.68f),
-                Lens("Medicinal",0xaee65f,.4f,1.42f),Lens("Nursery",0xffcd76,.4f,1.42f)
+                Lens("Survey",0x55ebc3,.4f,1.42f),Lens("Seal fault",0xff592d,.4f,1.68f)
             };
         }
 
@@ -131,7 +130,7 @@ namespace Heliopause
             for(int i=0;i<=10;i++)
                 c.Body(Steel,new(-54+i*10.8f,-82,-124),1.4f,i%5==0?10:5,1,.6f,.32f);
             body=new Stamp("Transit case",c,readable:true);
-            c.Body(6,new(54,0,0),108,10,2,3,.85f);
+            c.Body(IndicatorReady,new(54,0,0),108,10,2,3,.85f);
             meter=new Stamp("Shock witness",c);
             for(int i=0;i<4;i++)
             {
@@ -140,7 +139,7 @@ namespace Heliopause
                 c.Body(Steel,new(-190,18+5*i,-129.5f),13+i*2,1.6f,.8f,.7f,.28f,q);
             }
             abrasion=new Stamp("Scored corner pads",c);
-            c.Body(6,new(0,0,0),34,9,4,4,1);
+            c.Body(IndicatorReady,new(0,0,0),34,9,4,4,1);
             lamp=new Stamp("Grip lamp",c);
             // One plain shape for the place where a case is about to stand.
             c.Body(Shell,new(0,-41,0),440,254,240,30,10);
@@ -303,11 +302,7 @@ namespace Heliopause
             var gauge=root.GetChild(0);
             gauge.localScale=new(Max(.025f,level),1,1);
             var light=gauge.GetComponent<MeshRenderer>();
-            int index=level<1 ? 9 : kind switch
-            {
-                FreightKind.Trade=>7, FreightKind.Premium=>8,
-                FreightKind.Medicinal=>10, FreightKind.Wildlife=>11, _=>6
-            };
+            int index=level<1 ? SealFault : IndicatorReady;
             if(light.sharedMaterial!=Palette[index]) light.sharedMaterial=Palette[index];
             var scuffed=root.GetChild(1).gameObject;
             if(scuffed.activeSelf!=(level<1)) scuffed.SetActive(level<1);
@@ -317,7 +312,7 @@ namespace Heliopause
         internal static void Grip(Transform root,int state)
         {
             var light=root.GetChild(2).GetComponent<MeshRenderer>();
-            var glass=Palette[state==1 ? 6 : state==2 ? 9 : Ink];
+            var glass=Palette[state==1 ? IndicatorReady : state==2 ? SealFault : Ink];
             if(light.sharedMaterial!=glass) light.sharedMaterial=glass;
         }
 

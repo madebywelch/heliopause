@@ -655,24 +655,27 @@ namespace Heliopause
                 return true;
             }
             Vector3 hand, look, shoulder;
+            bool strapped;
             if(site.Cable.Carrier==game.FreightPeer)
             {
                 var eye=game.eyes.transform;
-                hand=eye.position+eye.forward*.66f+eye.right*.2f-eye.up*.29f;
-                look=Vector3.ProjectOnPlane(eye.forward,upright).normalized;
+                strapped=game.Feet.OnBack && game.Feet.Spine;
+                hand=strapped ? game.Feet.Spine.TransformPoint(0,.33f,-.32f) : eye.position+eye.forward*.66f+eye.right*.2f-eye.up*.29f;
+                look=strapped ? game.Feet.Spine.forward : Vector3.ProjectOnPlane(eye.forward,upright).normalized;
                 shoulder=eye.position+eye.right*.24f-upright*.42f;
             }
             else
             {
                 if(game.Crew?.Pilot(site.Cable.Carrier) is not CrewPilot pilot || !game.Crew.DeckPose(pilot.Aboard,out var deck,out var facing)) return false;
                 look=facing*pilot.Frame.Facing*Vector3.forward;
-                hand=deck+facing*pilot.Frame.Feet+facing*Vector3.up*1.02f+look*.34f;
+                strapped=game.Crew.Get<CrewGear>()?.For(site.Cable.Carrier).OnBack==true;
+                hand=deck+facing*pilot.Frame.Feet+facing*Vector3.up*(strapped?1.2f:1.02f)+look*(strapped?-.32f:.34f);
                 shoulder=deck+facing*pilot.Frame.Feet+facing*Vector3.up*1.28f+Vector3.Cross(upright,look)*.2f;
             }
             Locate(site,out var origin,out var axes);
             var back=Quaternion.Inverse(axes);
             var source=Vector3.zero;
-            float strain=Feet(site.Cable.Carrier,site,out var feet) && Drawn(site,feet,out float length,out source)?Strain(length):0;
+            float strain=!strapped && Feet(site.Cable.Carrier,site,out var feet) && Drawn(site,feet,out float length,out source)?Strain(length):0;
             if(strain>0) hand=Vector3.Lerp(hand,shoulder+Arm(look,origin+axes*source-shoulder)*.6f,strain);
             at=back*(hand-origin);
             way=(back*-look+Vector3.down*.8f).normalized;

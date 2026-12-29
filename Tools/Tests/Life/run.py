@@ -1,4 +1,4 @@
-"""Look at bare worlds and at the tools of life. PILOT_PART is bare, tools, town or both."""
+"""Look at bare worlds and at the tools of life. PILOT_PART is bare, tools, town, landings or both."""
 import os
 from pathlib import Path
 import re

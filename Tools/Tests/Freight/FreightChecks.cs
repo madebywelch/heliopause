@@ -133,15 +133,18 @@ namespace Heliopause
         {
             yield return Aim(game.steps.HatchBounds.center);
             Require(game.Prompt.Contains("Open hatch"),"pressure hatch is in reach");
-            bool warned=game.Forewarned;
-            yield return Tap(Key.E);
-            if(!warned)
-            {
-                for(int i=0;i<20 && !game.SideHatchOpen && !game.Forewarned;i++) yield return null;
-                if(game.Forewarned && !game.SideHatchOpen) yield return Tap(Key.E);
-            }
+            yield return OpenDoor(()=>game.SideHatchOpen);
             for(int i=0;i<80 && game.HatchAperture<1;i++) yield return null;
             Require(game.HatchAperture==1 && !game.seal.enabled,"pressure door opens");
+        }
+
+        static IEnumerator OpenDoor(Func<bool> requested)
+        {
+            bool warned=game.Forewarned;
+            yield return Tap(Key.E);
+            if(warned) yield break;
+            for(int i=0;i<20 && !requested() && !game.Forewarned;i++) yield return null;
+            if(game.Forewarned && !requested()) yield return Tap(Key.E);
         }
 
         static IEnumerator DownRamp()
@@ -559,6 +562,14 @@ namespace Heliopause
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             // Suit, bottle and hose are only used where nobody can breathe.
             FoulAir.Set(game,true);
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="left")
+            {
+                Require(game.Model.Type==ShipType.Dray && Fleet.Active==ShipType.Dray && game.CargoRamp is { Safe:true } &&
+                    game.Trike is { Docked:true } && game.Drover is { Docked:true },"the Dray starts with both vehicles and a sealed ramp");
+                yield return LeftBehind();
+                Complete();
+                yield break;
+            }
             bool sounder=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")=="Sounder";
             Require((game.Model.Type==ShipType.Sounder)==sounder && Fleet.Active==game.Model.Type,"requested hull loaded");
             Require(sounder ? game.Trike is { Docked:true } && game.Drover is { Docked:true } : game.Trike==null && game.Drover==null,
@@ -567,12 +578,6 @@ namespace Heliopause
                 "only Sounder starts with a sealed stern ramp");
             Require(sounder ? game.Bay.CargoDoor is { Open:false, Aperture:0 } : game.Bay.CargoDoor==null,
                 "only Sounder starts with a sealed cargo gate");
-            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="left")
-            {
-                yield return LeftBehind();
-                Complete();
-                yield break;
-            }
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="doors")
             {
                 yield return OpenDoorFlight(sounder);
@@ -656,6 +661,11 @@ namespace Heliopause
             else yield return Walk(0,KestrelWalk.Entrance);
             yield return OnDeck(0,false);
             Require(ledger.CarriedBy(game.FreightPeer).Own && ledger.Credits==expected,"ore box in hand after landing");
+            if(!sounder)
+            {
+                yield return DownRamp();
+                Require(ledger.CarriedBy(game.FreightPeer).Own,"carry the ore box outside on Ochre");
+            }
             Complete();
         }
 

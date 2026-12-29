@@ -21,6 +21,7 @@ namespace Heliopause
         public MeshRenderer RampShield {get;private set;}
         Light work;
         MeshRenderer lenses;
+        Material workLens;
         BoxCollider interlock;
         public override BoxCollider Interlock => interlock;
 
@@ -171,6 +172,7 @@ namespace Heliopause
 
         void Teardown()
         {
+            if(workLens) UnityEngine.Object.Destroy(workLens);
             UnityEngine.Object.Destroy(canopy);
             UnityEngine.Object.Destroy(shield);
             foreach(var part in parts) part.Dispose();

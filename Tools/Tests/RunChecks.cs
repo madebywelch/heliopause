@@ -7408,21 +7408,32 @@ namespace Heliopause
             yield return new WaitForSeconds(.65f);
             gaze=InputSystem.AddDevice<Mouse>();
             yield return LookFrom(aisle,hatchCenter);
-            Check(e.OnSuit && e.Prompt.Contains("Patch"),"crew on suit oxygen can reach the patch control in orbit");
+            Check(e.OnSuit && e.Prompt.Contains("Open the hatch") && !damage.CanPatch && !e.Prompt.Contains("Brace frame"),
+                $"a broken pane alone offers no frame brace on suit air in orbit, '{e.Prompt}'");
             yield return Tap(Key.Tab);
             double oxygen=e.SuitSeconds+e.Pack.Reserve;
-            yield return Tap(Key.Digit1);
-            Check(e.Pack.Open && e.SuitSeconds==600 && e.Pack.Reserve is >0 and <600 &&
-                Math.Abs(e.SuitSeconds+e.Pack.Reserve-oxygen)<.001,
+            // Inventory handles the digit before life support spends this frame's air.
+            Press(Key.Digit1);
+            yield return null;
+            Press();
+            float breathed=e.Calm(Time.deltaTime)*(1+e.SuitLoad);
+            Check(e.Pack.Open && Mathf.Abs(e.SuitSeconds+breathed-600)<.001f && e.Pack.Reserve is >0 and <600 &&
+                Math.Abs(e.SuitSeconds+e.Pack.Reserve+breathed-oxygen)<.001,
                 $"partial top-up conserves suit and stored oxygen, {e.Pack.Reserve:F1} seconds left in inventory");
+            yield return null;
             yield return Tap(Key.Tab);
             Check(!e.Pack.Open && !e.Paused,"Tab closes inventory without opening pause");
             e.LifeSupport(3);
             yield return Tap(Key.F);
             InputSystem.RemoveDevice(gaze);
+            Check(!damage.CanSeal && damage.GlassOpen && damage.Mouths.Count==1,
+                "F at the hatch leaves the broken pane open for foam");
+            var mouth=damage.Mouths[0];
+            foreach(var cell in mouth.Cells) damage.Fill(mouth.Hole.Point+cell,mouth.Need);
+            damage.Restitch();
             Check(damage.Integrity is >0 and <100 && damage.CanSeal && !damage.GlassOpen &&
                 damage.GlassCracked(Pane.Observation) && ShipDetail.PhysicalMesh(skin)!=original,
-                "emergency patch seals the cabin without erasing wear, dents or cracked glass");
+                "foam seals the cabin without erasing wear, dents or cracked glass");
             damage.Service();
             Check(damage.Integrity==100 && ShipDetail.PhysicalMesh(skin)==original &&
                 !damage.GlassCracked(Pane.Observation),"full service restores the pressure hull");
@@ -7771,12 +7782,16 @@ namespace Heliopause
             for(int i=0;i<600 && e.SuitSeconds>2;i++) e.LifeSupport(1);
             Check(!e.Lost,"crew alive on spare air");
             e.LifeSupport(3);
-            Check(e.Lost && e.SuitSeconds==0 && !e.damage.Debris,
-                "exhausting all three oxygen supplies ends the flight with the vessel intact");
+            Check(e.Fainting && !e.Lost && e.SuitSeconds==0 && !e.damage.Debris,
+                "exhausting all three oxygen supplies makes the pilot faint with the vessel intact");
+            for(float elapsed=0;e.Fainting && elapsed<3;elapsed+=Time.deltaTime) yield return null;
+            Check(!e.Fainting && !e.Lost && !e.Outside && e.Seat==Expedition.Station.Walking &&
+                e.Air>=50 && e.Pack.Reserve==0 && !e.damage.Debris,
+                "the pilot wakes aboard with emergency suit air and an empty spare");
             yield return Tap(Key.Escape);
-            Check(e.Lost && e.Paused,"Escape reaches Quit after suit depletion");
+            Check(!e.Lost && e.Paused,"Escape pauses the flight after recovery");
             yield return Tap(Key.Escape);
-            Check(e.Lost && !e.Paused,"Back preserves the loss screen");
+            Check(!e.Lost && !e.Paused,"Back resumes the flight after recovery");
 
             ReloadFor(e,Wildlife);
         }

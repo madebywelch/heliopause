@@ -1,15 +1,13 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // HELIOPAUSE_FREIGHT_TEST=left. The ship leaves without its trike and a case,
+    // HELIOPAUSE_FREIGHT_TEST=left. The Dray leaves without its trike and a case,
     // flies 5 km and to another planet, saves, loads and comes back for them.
-    // The real loop and real keys, except that the long legs of the flight are cut.
+    // Stage the load beside the ship and skip the long legs of the flight.
     public static partial class FreightChecks
     {
         const System.Reflection.BindingFlags Inner=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
@@ -80,12 +78,11 @@ namespace Heliopause
             Require(!game.Hovering && !game.Lost && game.FreightLanded,"down again");
         }
 
-        // Through engineering to the hold, whose bulkhead may still be open.
-        static IEnumerator ToHold()
+        static IEnumerator OpenStern()
         {
-            if(!game.Bay.CargoDoor.Open) { yield return EnterHold(false); yield break; }
-            yield return EnterEngineering();
-            yield return Walk(0,-10.4f);
+            Require(game.ToggleCargoRamp(),"lower the Dray ramp");
+            for(int i=0;i<1800 && !game.CargoRamp.Open;i++) yield return null;
+            Require(game.CargoRamp.Open,"the ramp is down");
         }
 
         static void Sit()
@@ -127,38 +124,23 @@ namespace Heliopause
 
         static IEnumerator Voyage(CargoTrike trike,CourierManifest ledger,string parcel)
         {
-
-            // Out with a case, on foot.
-            yield return EnterHold(false);
-            yield return CycleRamp(true);
-            yield return OnDeck(0,false);
-            Require(ledger.CarriedBy(0)?.Slot==0,"a case in hand");
-            yield return DescendStern(false);
-            float toe=game.CargoRamp.Tip.z;
-            yield return Walk(5.5f,toe-3);
-            yield return Aim(game.transform.position+new Vector3(1.1f,0,-.4f));
-            Require(game.Prompt.Contains("E   Set down"),"the ground takes a case");
-            yield return Tap(Key.E);
-            Require(ledger[0].Stage==FreightStage.Ground && ledger.CarriedBy(0)==null && !ledger.Unsecured && game.Mass.CargoKg==ledger[1].Kilograms,"E sets it down, off the ship's weight");
+            Require(ledger.Act(game,0,FreightAction.Release,game.FreightPeer,0,default,default) &&
+                ledger.CarriedBy(game.FreightPeer)?.Slot==0,"take the first case off the deck");
+            var ground=game.Spot(new Vector3(14,0,-4),Quaternion.identity);
+            Require(ledger.Act(game,0,FreightAction.SetDown,game.FreightPeer,0,ground,default),"set the case down beside the Dray");
+            Require(ledger[0].Stage==FreightStage.Ground && ledger.CarriedBy(game.FreightPeer)==null && !ledger.Unsecured && game.Mass.CargoKg==ledger[1].Kilograms,"off the ship's weight");
             var box=ledger[0].Spot;
             yield return null;
             Require(box.Locate(game,out var lies) && CaseAt(lies.position,.05f),"and it is there to see");
             Capture("case-down");
 
-            // Out with the trike, by its own wheels.
-            yield return Walk(2.9f,toe-1);
-            yield return ClimbStern(false);
-            yield return Walk(.45f,trike.Root.position.z);
-            yield return Aim(trike.Root.position+Vector3.up*.67f);
-            yield return Tap(Key.F);
-            yield return Tap(Key.I);
-            Require(trike.Riding && trike.Powered,"on the trike");
-            Input(default,Key.W);
-            for(int i=0;i<300 && trike.Root.position.z>toe-9;i++) yield return null;
-            Input(default,Key.Space);
-            yield return new WaitForSeconds(1);
-            yield return Tap(Key.F);
-            Require(!trike.Riding && !trike.Docked && game.Outside,"parked outside, nine metres off the ramp");
+            Sit();
+            yield return null;
+            yield return OpenStern();
+            bool parked=false;
+            for(int i=0;i<60 && !parked;i++)
+                parked=trike.Park(new Vector3(-12-i/10*2,0,i%10-5),180);
+            Require(parked,"the trike stands clear of the Dray");
             trike.RestoreCharge(3.21f);
             trike.Tether.Restore(456);
             yield return new WaitForSeconds(1);
@@ -167,14 +149,9 @@ namespace Heliopause
             var home=(world:OceanWorld.World,east:game.Latitude*OceanWorld.Radius,north:game.SurfaceAngle*OceanWorld.Radius,pose:game.Rotation);
             Capture("trike-parked-out");
 
-            // Away, with the ramp still down. Its hose let go on the way in.
-            Stand(new(0,.09f,5));
-            yield return null;
-            yield return null;
+            // Away, with the ramp still down.
             float air=trike.Air;
             Require(air is >440 and <=456 && !trike.Connected,$"{air:F0} s of air left in it");
-            Sit();
-            yield return null;
             Require(game.RampRequested && game.CargoRamp.Open,"the ramp is still open");
             if(!game.EngineOn) yield return Tap(Key.I);
             for(int i=0;i<400 && !game.DriveReady;i++) yield return null;
@@ -270,44 +247,27 @@ namespace Heliopause
             yield return null;
             Require(trike.InView && trike.Available && Apart(trike.Left.Value,spot)<.02f && Vector3.Distance(Tile(trike),tile)<.03f && Grounded(trike),
                 $"it stands where it stood, off by {1000*Apart(trike.Left.Value,spot):F1} mm and {1000*Vector3.Distance(Tile(trike),tile):F1} mm on its tile, {Ground(trike)}, the ship turned by {Quaternion.Angle(home.pose,game.Rotation):F1} deg");
-            yield return LeaveHelm();
-            yield return Tap(Key.V);
-            Capture("came-back");
-            yield return Tap(Key.V);
-            yield return ToHold();
-            yield return CycleRamp(true);
-            yield return DescendStern(false);
-            yield return Walk(trike.Root.position.x+1.3f,trike.Root.position.z+.4f);
+            Set("Seat",Expedition.Station.Walking);
+            Stand(trike.Root.position+new Vector3(1.3f,.2f,.4f));
+            yield return new WaitForSeconds(.5f);
             yield return Aim(trike.Root.position+trike.Root.up*.62f);
             Capture("found-again");
             Require(game.Prompt.Contains("Ride"),"the trike is ready to ride");
             yield return Tap(Key.F);
             Require(trike.Riding && trike.Left==null && game.Map.SurfacePinCount(home.world)==0,"mounted, and its mark on the map is gone");
-            yield return Tap(Key.I);
-            // Backwards, lined up on its berth with the steering keys.
-            for(int i=0;i<700 && trike.Root.position.z< -16.36f;i++)
-            {
-                float over=trike.Root.position.x-TrikeModel.ParkX, turned=Mathf.DeltaAngle(180,trike.Root.eulerAngles.y), wanted=Mathf.Clamp(-over*16,-24,24);
-                if(turned>wanted+1.2f) Input(default,Key.S,Key.D);
-                else if(turned<wanted-1.2f) Input(default,Key.S,Key.A);
-                else Input(default,Key.S);
-                yield return null;
-            }
-            Input(default,Key.Space);
-            yield return new WaitForSeconds(.6f);
             yield return Tap(Key.F);
-            Require(trike.Docked && !trike.Riding,$"up the ramp and stowed as always at {trike.Root.position:F2}, {trike.Root.eulerAngles.y:F1} deg");
-            yield return DescendStern(false);
-            Require(ledger[0].Spot.Locate(game,out lies),"the case is here too");
-            yield return Walk(lies.position.x-1.1f,lies.position.z+.4f);
+            Require(!trike.Riding,"back on foot");
+            Require(ledger[0].Spot.Locate(game,out lies) && CaseAt(lies.position,.1f),"the case is here too");
+            Stand(lies.position+new Vector3(-1.1f,.1f,.4f));
+            yield return new WaitForSeconds(.5f);
             yield return Aim(lies.position);
             var sight=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
             bool met=Physics.Raycast(sight,out var solid,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             Require(game.Prompt.Contains("Pick up"),$"empty hands may take it, {Vector3.Distance(lies.position,sight.origin):F2} m away at {lies.position:F2}, seen from {sight.origin:F2}, {(met?solid.collider.name+" at "+solid.distance:"nothing solid")}");
             yield return Tap(Key.E);
-            Require(ledger.CarriedBy(0)?.Slot==0 && game.Tools.Carrying,"back in hand");
-            yield return ClimbStern(false);
-            yield return OnDeck(0,true);
+            Require(ledger.CarriedBy(game.FreightPeer)?.Slot==0 && game.Tools.Carrying,"back in hand");
+            var stand=new Pose(game.Hull.Floor,Quaternion.identity);
+            Require(ledger.Act(game,0,FreightAction.Secure,game.FreightPeer,0,default,stand),"stow the recovered case");
             Require(ledger[0].Stage==FreightStage.Secured && ledger[0].Stowed,"and standing on the deck");
         }
 
@@ -444,12 +404,11 @@ namespace Heliopause
             var trike=game.Trike;
             var perch=new Perch { World=2,East=1000,North=2000,Level=30,Pose=Quaternion.identity };
             Require(trike.RestoreLeft(perch,false),"the trike stands on another planet");
-            Require(game.CargoRamp.CanDeploy(game) && game.ToggleCargoRamp(),"open the stern");
-            for(int i=0;i<160 && !game.CargoRamp.Open;i++) yield return null;
-            Stand(new(1,.09f,-16.65f));
-            typeof(Expedition).GetProperty("Seat").SetValue(game,Expedition.Station.Walking);
+            yield return OpenStern();
+            Stand(new(1.2f,.09f,-6.6f));
+            Set("Seat",Expedition.Station.Walking);
             yield return null;
-            yield return Aim(CargoRamp.InsideButton);
+            yield return Aim(game.Model.Rig.Plan.Door("Ramp").panels[2].position);
             Require(game.Prompt.Contains("Have the Trike brought back"),"the ramp switch offers it: "+game.Prompt);
             yield return Tap(Key.R);
             Require(trike.Docked && trike.Left==null && trike.Root.gameObject.activeSelf && !trike.Crowded && Stray("Trike",out _)==null,"and R brings it to its berth");

@@ -20,6 +20,10 @@ namespace Heliopause
                 return Mathf.Max(Least,1/(1+over*over));
             }
         }
+        // Every kilogram rises on each rung, even below the walking allowance.
+        // At Half the extra mass doubles the time for a step.
+        internal float Climb => Mathf.Clamp(Half/(Half+Kg),Least,Pace);
+
         // From nothing to all that a back can take.
         internal float Strain => 1-Pace;
     }

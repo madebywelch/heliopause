@@ -20,7 +20,8 @@ namespace Heliopause
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
             {
                 int n=Interlocked.Increment(ref calls);
-                if(request.Method!=HttpMethod.Post || request.RequestUri.AbsoluteUri!="https://heliopause-almanac.madebywelch.com/ask" ||
+                if(request.Headers.Contains("Origin") || request.Method!=HttpMethod.Post ||
+                    request.RequestUri.AbsoluteUri!="https://heliopause-almanac.madebywelch.com/ask" ||
                     await request.Content.ReadAsStringAsync()!="{\"question\":\""+Question+"\"}") wrongRequest=true;
                 if(n==1) throw new HttpRequestException();
                 if(n==2) await Task.Delay(30000,token);

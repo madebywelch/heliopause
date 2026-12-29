@@ -28,6 +28,57 @@ namespace Heliopause
                 (float)(Math.Asin(size/range)*180/Math.PI));
         }
 
+        [LookView("cellarer-town")]
+        static IEnumerator CellarerTown(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            OceanWorld.World=OceanWorld.Ochre;
+            var towns=new System.Collections.Generic.List<LifeTown>();
+            var record=new System.Text.StringBuilder();
+            foreach(var (east,north) in new[]{(-1170155,2025325),(536359,-3086461)})
+            {
+                while(!LifeTown.Around(east,north,80,towns)) yield return Frames(1);
+                var town=towns[0];
+                var day=WorldClimate.DayAt(OceanWorld.World,town.East/OceanWorld.Radius,town.North/OceanWorld.Radius,town.Height,0);
+                var mouth=town.Mouths[0];
+                foreach(string label in town.Alive?new[]{"morning","noon","chimney"}:new[]{"fallen"})
+                {
+                    bool close=label=="morning" || label=="noon";
+                    double time=day.Sunrise+(label=="noon"?day.Length/4:5*3600);
+                    double x=close?mouth.East:town.East,z=close?mouth.North:town.North;
+                    if(!Bare(x,z,out float y)) throw new InvalidOperationException("Missing town ground");
+                    BinarySystem.Reset(time);
+                    game.Local.ManualEntry((x+18)/OceanWorld.Radius,z/OceanWorld.Radius,y+2,Vector3.zero);
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                    Set("Sun",SolarSystem.Observe(game));
+                    var turn=Quaternion.Inverse(game.Rotation);
+                    var target=Place(x,z,y+(close?.035f:town.Alive?.19f:.03f));
+                    var sun=SolarSystem.Surface(OceanWorld.World,x/OceanWorld.Radius,z/OceanWorld.Radius,y,day.Sunrise+5*3600).Direction;
+                    var side=Quaternion.AngleAxis(72,Vector3.up)*Vector3.ProjectOnPlane(sun,Vector3.up).normalized;
+                    var eye=target+turn*(side*(close?.85f:1.75f)+Vector3.up*(close?.83f:.87f));
+                    game.eyes.fieldOfView=close?30:42;
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,turn*Vector3.up));
+                    var clock=new System.Diagnostics.Stopwatch();
+                    for(int i=0;i<160 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                    {
+                        game.weather.Simulate(game,1f/60);
+                        if(i>=60 && i<160) clock.Start();
+                        game.Fauna.Colonies.Cellars(1f/60);
+                        clock.Stop();
+                        yield return Frames(1);
+                    }
+                    var door=town.At(mouth,time);
+                    var heat=WorldClimate.Celsius(OceanWorld.World,x/OceanWorld.Radius,z/OceanWorld.Radius,y,y,time);
+                    record.AppendLine($"{label} {x:F2} {z:F2} epoch {time:F2} ground {heat:F2} C depth {door.Depth} plug {door.Plug} spoil {town.Crumbs().Ore} CPU ms/frame {clock.Elapsed.TotalMilliseconds/100:F4}");
+                    Save("cellarer-town-"+label);
+                }
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,"cellarer-town.txt"),record.ToString());
+            game.enabled=true;
+        }
+
         [LookView("dewneck-garden")]
         static IEnumerator DewneckGarden(Vector3 spot,Vector3 light)
         {

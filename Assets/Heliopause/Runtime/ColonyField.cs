@@ -11,7 +11,7 @@ namespace Heliopause
     // who sits at which one, so everyone who comes sees the same town at the same
     // work and nothing has to be kept. Only an alarm takes the animals out of
     // that timetable. When it is over they fall back into it, one by one.
-    internal sealed class ColonyField
+    internal sealed partial class ColonyField
     {
         internal const int Towns=2,Most=60,MostHoles=60;
         internal const float Seen=140;
@@ -106,6 +106,7 @@ namespace Heliopause
             world=-1;
             survey=0;
             fixture=null;
+            ClearCellars();
             Silence();
             if(mound) Object.Destroy(mound);
             if(plug) Object.Destroy(plug);
@@ -651,16 +652,21 @@ namespace Heliopause
             0=>new(.235f,.175f,.120f,1),1=>new(.50f,.31f,.165f,1),2=>new(.235f,.195f,.145f,1),_=>new(.40f,.41f,.42f,1)
         };
 
+        void PrepareSoil()
+        {
+            if(soil) return;
+            soil=new Material(Resources.Load<Shader>("Burrow")) {enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
+            render=new RenderParams(soil) {layer=FloraField.Scenery,receiveShadows=true,shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off};
+        }
+
         void Draw(FaunaModels models,float dt,double shipE,double shipN,float shipY,Quaternion inverse)
         {
             if(!mound)
             {
                 mound=Mound();
                 plug=Burrows.Plug();
-                var shader=Resources.Load<Shader>("Burrow");
+                PrepareSoil();
                 hide=Resources.Load<Material>("StonepipSkin"); // The one that the rig draws with
-                soil=new Material(shader) {enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
-                render=new RenderParams(soil) {layer=FloraField.Scenery,receiveShadows=true,shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off};
             }
             soil.SetVector(SoilId,Earth(World));
             hide.SetVector(DyeId,Dye(World));

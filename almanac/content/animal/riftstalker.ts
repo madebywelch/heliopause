@@ -4,12 +4,12 @@ import { animalFacts } from "../../lib/fauna";
 // FaunaThimbleback.cs: Spots (stationary and running limits), Prowled (SurveyRange from the nest).
 export default {
   name: "Riftstalker",
-  keywords: ["predator", "red stripes"],
+  keywords: ["predator", "red stripes", "hunts animals", "prey"],
   since: "0021",
   changed: "0187",
   related: ["vesper", "reedhart", "frostback", "ledgehorn", "ferndiver", "thimbleback"],
   summary:
-    "The Riftstalker is the hunter of Vesper, a long, low animal with rust-red lines in its dark coat.",
+    "The Riftstalker hunts animals on Vesper. Look for a long, low body with rust-red lines in the dark coat.",
   action:
     "Search the rocks above a herd. She doesn’t hunt people, so watch from a distance and see where she lies down.",
   facts: animalFacts("riftstalker", "1.2"),

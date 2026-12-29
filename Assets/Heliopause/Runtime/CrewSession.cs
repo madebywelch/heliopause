@@ -186,7 +186,7 @@ namespace Heliopause
         void Begin(int number,int dock,double epoch,double lead,Vector2Int[] berths)
         {
             var self=NewPilot(number,dock,Name);
-            self.Frame=game.DepartWithCrew(seed,dock,epoch,(float)(epoch+lead),berths);
+            self.Frame=game.DepartWithCrew(seed,dock,epoch,(float)(epoch+lead),berths,IsHost ? coming?.Port : null);
             self.Frame.Deck=number;
             self.Heard=true;
             Reclaim();

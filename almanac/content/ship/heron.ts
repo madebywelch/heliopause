@@ -33,6 +33,7 @@ export default {
     },
     {
       heading: "Take the helm",
+      keywords: ["ship float", "water landing"],
       body: "Face the seat by the front windows and press E at Take the helm. Press F to get up. On water the forward cabin keeps Heron afloat. The heavier the load, the lower she sits.",
       picture: {
         src: "/heron-cabin.webp",

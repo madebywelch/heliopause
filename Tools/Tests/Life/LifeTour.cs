@@ -51,6 +51,13 @@ namespace Heliopause
                 EditorApplication.Exit(0);
                 return;
             }
+            if(Part=="landings")
+            {
+                Landings();
+                Debug.Log("PASS completed landings");
+                EditorApplication.Exit(0);
+                return;
+            }
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
             Application.runInBackground=true;
             SessionState.SetBool(Running,true);
@@ -407,6 +414,50 @@ namespace Heliopause
             if(game.EngineOn) game.IsolateDrive();
             Sit(Expedition.Station.Walking);
             yield return Settle(site);
+        }
+
+        // New landings on Vesper beside a herd, and a crew that finds its old one again.
+        static void Landings()
+        {
+            ReliefMap.Use(ReliefMap.NewFlight);
+            OceanWorld.World=0;
+            const int Seeds=40;
+            var squares=new Dictionary<uint,int>();
+            int near=0,later=0;
+            for(uint seed=1;seed<=Seeds;seed++)
+            {
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                var site=LandingSite.Find(seed);
+                double took=watch.Elapsed.TotalSeconds;
+                LifeAtlas.Tick(site.East,site.North,float.PositiveInfinity);
+                float Herd(double now,out string who)
+                {
+                    float best=9999;
+                    who="none";
+                    for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
+                        foreach(var h in LifeAtlas.Herds(LifeAtlas.DemeAt(site.East+i*LifeAtlas.Breadth,site.North+j*LifeAtlas.Breadth)))
+                        {
+                            if(h.species is FaunaKinds.Ferndiver or FaunaKinds.Riftstalker || !LifeScript.Where(h,now,out var plan)) continue;
+                            double x=plan.East-site.East,z=LifeLand.Nearest(plan.North,site.North)-site.North;
+                            float far=(float)Math.Sqrt(x*x+z*z);
+                            if(far<best) (best,who)=(far,FaunaBuild.All[h.species].Name+" of "+h.seats);
+                        }
+                    return best;
+                }
+                float at=Herd(1.3,out string name),soon=Herd(600,out _);
+                uint deme=LifeAtlas.DemeAt(site.East,site.North);
+                squares[deme]=squares.GetValueOrDefault(deme)+1;
+                if(at<=400) near++;
+                if(soon<=400) later++;
+                Debug.Log(FormattableString.Invariant($"PASS LANDING seed {seed} at {site.East:F0} {site.North:F0} herd {at:F0} m, after ten minutes {soon:F0} m, {name}, {took:F2} s"));
+                if(seed%8!=0) continue;
+                var port=new Mooring { World=0,East=site.East,North=site.North,Deck=site.Deck,Pose=site.Pose };
+                var again=LandingSite.ForCrew(seed+1000,0,port);
+                if(again.East!=site.East || again.North!=site.North || again.Deck!=site.Deck) throw new Exception($"The crew of seed {seed} lost its landing");
+            }
+            Debug.Log($"PASS LANDINGS in {squares.Count} squares, at most {squares.Values.Max()} in one: {near} of {Seeds} with a herd within 400 m, {later} after ten minutes");
+            if(near<=Seeds/2) throw new Exception("Most landings have no herd");
+            if(squares.Values.Max()>Seeds/2) throw new Exception("Most landings are in one place");
         }
 
         static void ThatchcurlProof()

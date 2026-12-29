@@ -17,7 +17,7 @@ const dray = {
 const book = { format: 1, entries: [dray] };
 const worker = createWorker(book);
 const unknown = "The Almanac does not know that yet.";
-const unavailable = "Answers are unavailable right now. Try these entries.";
+const other = "I only know Heliopause. Ask me about ships, worlds, animals, ore or building.";
 const answer = { answer: "The Dray weighs 35,360 kg empty with stores.", entries: ["dray"] };
 const gemini = "google/gemini-3.5-flash-lite";
 const oss = "@cf/openai/gpt-oss-20b";
@@ -25,7 +25,8 @@ const oss = "@cf/openai/gpt-oss-20b";
 const says = (text: string) => ({
   candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }],
 });
-const model = () => vi.fn(async (): Promise<unknown> => says(JSON.stringify(answer)));
+const plain = `${answer.answer}\nPAGES: dray`;
+const model = () => vi.fn(async (): Promise<unknown> => says(plain));
 function ask(question: string, run = model()) {
   return worker.fetch(
     new Request("https://example.org/ask", {
@@ -81,24 +82,31 @@ it.each([
 ])("declines steering %s", async (text) => {
   const run = model();
   expect(await (await ask(`Dray. ${text}`, run)).json()).toEqual({
-    answer: unknown,
+    answer: other,
     entries: ["dray"],
   });
   expect(run).not.toHaveBeenCalled();
 });
 
-it("keeps nearby entries when the model is unavailable", async () => {
+it.each(["I forget how to load the Dray", "Where are instructions for the Dray?"])(
+  "takes a player at his word: %s",
+  async (text) => {
+    expect(await (await ask(text)).json()).toEqual(answer);
+  },
+);
+
+it("answers with the words of the Almanac when the model fails twice", async () => {
   for (const run of [
     model().mockRejectedValue(new Error("private")),
     model().mockResolvedValue(says("")),
-    model().mockResolvedValue(says("{")),
     model().mockResolvedValue({}),
     model().mockResolvedValue(null),
   ]) {
     expect(await (await ask("Dray", run)).json()).toEqual({
-      answer: unavailable,
+      answer: "Hauls cargo.",
       entries: ["dray"],
     });
+    expect(run).toHaveBeenCalledTimes(2);
   }
   const result = await worker.fetch(
     new Request("https://example.org/ask", {
@@ -108,7 +116,12 @@ it("keeps nearby entries when the model is unavailable", async () => {
     }),
     {},
   );
-  expect(await result.json()).toEqual({ answer: unavailable, entries: ["dray"] });
+  expect(await result.json()).toEqual({ answer: "Hauls cargo.", entries: ["dray"] });
+});
+
+it("does not let one hiccup of the line reach a player", async () => {
+  const run = model().mockRejectedValueOnce(new Error("hiccup"));
+  expect(await (await ask("Dray", run)).json()).toEqual(answer);
 });
 
 it("stops waiting after 15 seconds", async () => {
@@ -118,21 +131,42 @@ it("stops waiting after 15 seconds", async () => {
     const pending = ask("Dray", run);
     await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
     await vi.advanceTimersByTimeAsync(15000);
-    expect(await (await pending).json()).toEqual({ answer: unavailable, entries: ["dray"] });
+    expect(await (await pending).json()).toEqual({ answer: "Hauls cargo.", entries: ["dray"] });
   } finally {
     vi.useRealTimers();
   }
 });
 
-it("rejects unsupported answers, invented citations and markup", async () => {
-  for (const value of [
-    {},
-    { ...answer, entries: ["ghost"] },
-    { ...answer, answer: "<b>Dray</b>" },
-    { ...answer, answer: "https://example.org" },
+it("reads every form in which the model has answered", async () => {
+  for (const said of [
+    plain,
+    `${answer.answer} \n\n**PAGES:** dray`,
+    JSON.stringify(answer),
+    `\`\`\`json\n${JSON.stringify(answer)}\n\`\`\``,
+    `${answer.answer}\n\n${JSON.stringify(answer)}`,
+    `${answer.answer} The sources do not tell its price.\nPAGES: dray, ghost`,
+    answer.answer,
   ]) {
-    const run = model().mockResolvedValue(says(JSON.stringify(value)));
-    expect(await (await ask("Dray", run)).json()).toEqual({ answer: unknown, entries: ["dray"] });
+    const run = model().mockResolvedValue(says(said));
+    expect(await (await ask("Dray", run)).json()).toEqual(answer);
+  }
+});
+
+it("shows no markup and no address, and says so when nothing is written", async () => {
+  const near = "Nothing is written about that yet. These pages come closest.";
+  for (const [said, shown] of [
+    ["<b>Dray</b>\nPAGES: dray", "Hauls cargo."],
+    ["See https://example.org\nPAGES: dray", "Hauls cargo."],
+    ["NOTHING", near],
+    ["NOT NOTHING", near],
+    ["PAGES: dray", near],
+    ["Not stated in the flight guide or pages.\nPAGES: dray", near],
+    ['{"missing":true}', near],
+    ["NO", other],
+    ["{}", other],
+  ]) {
+    const run = model().mockResolvedValue(says(said));
+    expect(await (await ask("Dray", run)).json()).toEqual({ answer: shown, entries: ["dray"] });
   }
 });
 
@@ -145,14 +179,11 @@ it("uses indexed words and falls back to aliases, facts, summaries and headings"
   ).toBe("Crane");
 });
 
-it("sends only four matching sources and the question through the private gateway", async () => {
-  const entries = [
-    dray,
-    ...Array.from({ length: 5 }, (_, i) => ({ ...dray, id: String(i), name: "Other", facts: [] })),
-  ];
+it("sends all pages, the best passages and the question through the private gateway", async () => {
   const run = model();
   const question = "What is the mass of the heavy freighter?";
-  const result = await createWorker({ format: 1, entries }).fetch(
+  const guide = [{ heading: "Load the Dray", text: "Lash every case down." }];
+  const result = await createWorker(book, guide).fetch(
     new Request("https://example.org/ask", {
       method: "POST",
       headers,
@@ -169,7 +200,7 @@ it("sends only four matching sources and the question through the private gatewa
       systemInstruction: { parts: [{ text: expect.stringContaining("35,360 kg") }] },
       generationConfig: {
         maxOutputTokens: 400,
-        responseMimeType: "application/json",
+        temperature: 0.2,
         thinkingConfig: { thinkingLevel: "MINIMAL" },
       },
     },
@@ -177,7 +208,8 @@ it("sends only four matching sources and the question through the private gatewa
   );
   const prompt = JSON.stringify(run.mock.calls);
   expect(prompt).not.toContain("never send");
-  expect(prompt.match(/heading/g)).toHaveLength(4);
+  expect(prompt).toContain("Dray [dray], Ship: Hauls cargo.");
+  expect(prompt).toContain("Flight guide: Load the Dray");
 });
 
 function askWith(AI_MODEL: string, run: ReturnType<typeof model>) {
@@ -192,10 +224,7 @@ function askWith(AI_MODEL: string, run: ReturnType<typeof model>) {
 }
 
 it("changes to gpt-oss-20b with one variable", async () => {
-  for (const said of [
-    { choices: [{ message: { content: JSON.stringify(answer) } }] },
-    { response: JSON.stringify(answer) },
-  ]) {
+  for (const said of [{ choices: [{ message: { content: plain } }] }, { response: plain }]) {
     const run = model().mockResolvedValue(said);
     expect(await (await askWith(oss, run)).json()).toEqual(answer);
     expect(run).toHaveBeenCalledExactlyOnceWith(
@@ -218,7 +247,7 @@ it.each(["", "gemini", "google/gemini-3.6-flash-lite", "constructor"])(
   async (name) => {
     const run = model();
     expect(await (await askWith(name, run)).json()).toEqual({
-      answer: unavailable,
+      answer: "Hauls cargo.",
       entries: ["dray"],
     });
     expect(run).not.toHaveBeenCalled();
@@ -228,8 +257,8 @@ it.each(["", "gemini", "google/gemini-3.6-flash-lite", "constructor"])(
 it("never asks the other model when the chosen one fails", async () => {
   for (const name of [gemini, oss]) {
     const run = model().mockRejectedValue(new Error("out of credit"));
-    expect((await (await askWith(name, run)).json()).answer).toBe(unavailable);
-    expect(run).toHaveBeenCalledOnce();
+    expect((await (await askWith(name, run)).json()).answer).toBe("Hauls cargo.");
+    expect(run.mock.calls.map((call: unknown[]) => call[0])).toEqual([name, name]);
   }
 });
 

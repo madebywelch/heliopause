@@ -5,14 +5,15 @@ import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start"
 const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
 const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
+// README.md and Tools/Windows/build.sh describe the public download.
+export const requirements =
+  "There is no public Mac version. You need a PC with 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or Vulkan, and internet for the first download.";
+
 function Install() {
   return (
     <section className="chart" id="install">
       <h2>Get the game</h2>
-      <p className="mb-6">
-        You need a PC with 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or
-        Vulkan, and internet for the first download.
-      </p>
+      <p className="mb-6">{requirements}</p>
       <a className="button" href={download}>
         Download for Windows
       </a>
@@ -407,28 +408,26 @@ function Keys() {
   );
 }
 
+// Runtime/CrewSession.cs (private addresses) and CrewMenu.cs.
+export const friends = {
+  network: "Use the same game build and the same home network or private network (VPN).",
+  host: "Choose Multiplayer, enter a name and click Start hosting. Press F2, click Copy address and send it to your friends.",
+  join: "Choose Multiplayer, then Join a session. Enter the host’s address and click Join flight. Each of you gets a ship nearby.",
+};
+
 function Friends() {
   return (
     <section className="chart" id="friends">
       <h2>Fly with friends</h2>
-      <p className="mb-6">
-        Everybody needs the same build of the game and has to be on the same home network or the
-        same private network (VPN). There are no accounts and no public servers.
-      </p>
+      <p className="mb-6">{friends.network} There are no accounts and no public servers.</p>
       <ol className="steps grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
         <li>
           <h3>One of you hosts</h3>
-          <p>
-            Choose <b>Multiplayer</b>, enter a name and click <b>Start hosting</b>. Press{" "}
-            <Key>F2</Key> and <b>Copy address</b>, and send it to your friends.
-          </p>
+          <p>{friends.host}</p>
         </li>
         <li>
           <h3>The others join</h3>
-          <p>
-            Choose <b>Multiplayer</b>, <b>Join a session</b>, enter the address and click{" "}
-            <b>Join flight</b>. Each of you gets a ship nearby.
-          </p>
+          <p>{friends.join}</p>
         </li>
         <li>
           <h3>Form a party</h3>

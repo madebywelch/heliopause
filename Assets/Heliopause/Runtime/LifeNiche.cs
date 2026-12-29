@@ -84,15 +84,7 @@ namespace Heliopause
             }
         };
 
-        // The first landings were laid beside the herds that a survey from before
-        // PlantLine told of. A new flight must begin where it always did, so for that
-        // search alone the cold clears nothing and Frostbacks stand on frozen ground.
-        internal static bool Founding;
-        static readonly Row[] Former={ new() {
-            Worlds=Vesper,Frost=From(.60f,.72f),Heat=Upto(.05f,.10f),Slope=Upto(11,15),Canopy=Upto(.12f,.20f),Bedrock=Upto(.36f,.45f),
-            Water=From(.6f,2),Crowd=15,Seats=18,Herds=6
-        }};
-        internal static ref readonly Row Of(int species) => ref Founding && species==Frostback ? ref Former[0] : ref Table[species];
+        internal static ref readonly Row Of(int species) => ref Table[species];
         internal static bool Native(int species,int world) => (Table[species].Worlds>>world&1)!=0;
         // A herd needs a body to be seen in.
         internal static bool Embodied(int species) => FaunaBuild.All[species]!=null || Unseen;
@@ -102,7 +94,6 @@ namespace Heliopause
         static bool Local(int species,int world,in LifeGround g) => (species switch
         {
             Lowmane => g.Mean is >=-7 and <=0 && g.Wind<.94f,
-            Frostback => !Founding || g.Frost>.70f,
             Ledgehorn => world!=0 || g.Life>40,
             Sailback => g.Soil>.22f || g.Cracks>.46f,
             Ferndiver => g.Canopy>.55f || g.Fringe>.5f,

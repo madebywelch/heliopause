@@ -15,7 +15,7 @@ namespace Heliopause
 
         public static double Radius(int world) => OceanWorld.RadiusOf(world);
 
-        static float Canopy(in Habitat h,double east,double north) => LifeNiche.Founding ? h.Stand(0) : h.Wooded;
+        static float Canopy(in Habitat h,double east,double north) => h.Wooded;
         static float Trail(double east,double north) => 999;
         static float Sand(in Habitat h) => h.Sand;
 
@@ -38,8 +38,8 @@ namespace Heliopause
             g.Soil=h.Soil;
             g.Cracks=h.Cracks;
             g.Moisture=h.Moisture;
-            g.Grass=LifeNiche.Founding ? h.Fertile : h.Grass;
-            g.Fed=LifeNiche.Founding ? 1 : h.Turf;
+            g.Grass=h.Grass;
+            g.Fed=h.Turf;
             g.Canopy=Canopy(in h,east,north);
             g.Fringe=h.Fringe;
             g.Temperature=h.Zone.Temperature;

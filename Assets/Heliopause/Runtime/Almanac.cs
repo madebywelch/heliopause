@@ -274,6 +274,7 @@ namespace Heliopause
                     Fill(AskBox,askSelected || !k.OnPad && AskBox.Contains(Event.current.mousePosition)?Focus:Raised);
                     if(askSelected) Fill(new Rect(780,60,112,2),Cabin);
                     Text(802,29,90,Waiting?"Asking...":"Ask",18,Waiting || string.IsNullOrWhiteSpace(query)?Rain:Cabin);
+                    Text(224,63,828,"Questions without an answer are kept without your name, so that we can add what is missing.",16,Porcelain);
                     Text(26,96,304,Count==1?"1 entry":Count+" entries",20,Sounding);
                 }
                 else

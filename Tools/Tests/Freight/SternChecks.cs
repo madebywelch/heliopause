@@ -131,7 +131,8 @@ namespace Heliopause
                 }
                 finally { Object.DestroyImmediate(obstruction); }
             }
-            yield return Tap(Key.E);
+            if(open && !exterior) yield return OpenDoor(()=>game.RampRequested);
+            else yield return Tap(Key.E);
             yield return new WaitForSeconds(.75f);
             Require(game.RampRequested==open && ramp.Moving && ramp.Progress is >0 and <1 &&
                 ramp.Interlock.enabled==!ramp.Walkable && game.DoorOpen,"only an upright pressure leaf blocks transit");

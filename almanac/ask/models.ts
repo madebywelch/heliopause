@@ -53,7 +53,7 @@ const models = new Map<string, Model>([
         systemInstruction: { parts: [{ text: system }] },
         generationConfig: {
           maxOutputTokens: maxTokens,
-          responseMimeType: "application/json",
+          temperature: 0.2,
           thinkingConfig: { thinkingLevel: "MINIMAL" },
         },
       }),

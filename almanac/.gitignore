@@ -6,3 +6,4 @@ next-env.d.ts
 .proof/
 /public/brand/
 lib/discovered.ts
+/ask/guide.json

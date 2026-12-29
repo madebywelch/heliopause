@@ -702,7 +702,7 @@ namespace Heliopause
         readonly struct Rule
         {
             readonly int species;
-            readonly float climb,wood,low,high,cold;
+            readonly float climb,wood,low,high;
             internal Rule(int species,float climb)
             {
                 this.species=species;
@@ -710,7 +710,6 @@ namespace Heliopause
                 wood=species switch {Sailback=>LifeNiche.Open,Reedhart=>.42f,Riftstalker or Ferndiver=>2,Ledgehorn=>.24f,_=>.33f};
                 low=species switch {Tidecrown=>-.66f,Reedhart=>.30f,Riftstalker=>1.5f,_=>.7f};
                 high=species==Tidecrown?10:float.MaxValue; // Waders keep to the flats
-                cold=species==Frostback && LifeNiche.Founding ? .67f : -1;
             }
             // Climate changes along a path too.
             internal bool Allows(double east,double north)
@@ -718,7 +717,7 @@ namespace Heliopause
                 if(species==Sailback && shade[Node(east,north)]>Thin) return false;
                 LifeLand.Sample(east,north,out var g);
                 if(species==Lowmane) return LifeNiche.Allowed(species,World,in g);
-                return g.Water>low && g.Water<high && g.Slope<climb && g.Canopy<wood && g.Frost>cold && LifeNiche.Of(species).Temperature.Holds(g.Temperature);
+                return g.Water>low && g.Water<high && g.Slope<climb && g.Canopy<wood && LifeNiche.Of(species).Temperature.Holds(g.Temperature);
             }
         }
 

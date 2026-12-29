@@ -38,8 +38,10 @@ export default {
       },
     },
     {
+      // Runtime/Expedition.cs (GearDeploySpeed), KeyMap.cs.
       heading: "Land for loading",
-      body: "Brake with H, level with R and lower the gear with L below 70 m/s. Hold C to land with room beside the hull. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
+      keywords: ["lower landing gear", "deploy legs"],
+      body: "Brake with H, level with R and press L to lower the landing gear at 70 m/s or less. Hold C to land with room beside the hull. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
@@ -47,15 +49,18 @@ export default {
     },
     {
       heading: "Dive or roll upright",
-      body: "Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks. On dry ground, if Swift tips onto her side, press L to deploy the legs and fire the roll jets. You need power and four working legs.",
+      keywords: ["ship float", "water landing"],
+      body: "Swift floats on water. Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks. On dry ground, if Swift tips onto her side, press L to deploy the legs and fire the roll jets. You need power and four working legs.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",
       },
     },
     {
-      heading: "Four fans",
-      body: "Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
+      heading: "Speed and engine sound",
+      // Runtime/ProximityFlight.cs (Goal, PlanetCruise, Traverse), FlightControls.cs (LimitAt).
+      keywords: ["fly fast", "flight speed", "cruise speed"],
+      body: "With the limiter at MAX, holding W low over Vesper sets a cruise target of 3,900 m/s. Swift can fly faster in level flight high in the atmosphere. Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
       picture: {
         src: "/swift-fans.webp",
         alt: "Swift hovers over the grass. Two of the green fan pods hang beside the hull.",

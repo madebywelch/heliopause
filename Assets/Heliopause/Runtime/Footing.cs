@@ -341,6 +341,7 @@ namespace Heliopause
         public void Reset()
         {
             climber?.Leave(false);
+            released=false;
             if(AtWindow) DropWindow();
             windowExit=0;
             Grounded = Climbing = false;
@@ -552,6 +553,7 @@ namespace Heliopause
         internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control,bool ascend=false)
         {
             if (dt <= 0) return;
+            if(Grounded) released=false;
             if(AtWindow && ClimbWindow(input.z,jumpPressed,control,dt)) return;
             // Finish the last pull on firm footing. A held key should not turn
             // into a stride straight back into the opening.

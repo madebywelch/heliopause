@@ -70,6 +70,7 @@ Both screens control the same well. You can stop at the rig and resume at the he
 
 - In **Kestrel**, use **E** at the side hatch and descend the steps. The cargo rack is on your left as you come back aboard.
 - In **Sounder**, open the engineering doors with **E**, walk aft through the machinery and use either wall pad to open the cargo bulkhead. Close it behind you to keep engineering pressurized. Use **E** on the starboard wall control, on your left facing aft. Once the ramp levels, you can step onto it as it extends. Wait for the toe to reach the ground before stepping off. An outside control sits beside the opening.
+- In **Dray** and **Turnstone**, walk toward the ladder to climb. Walk out over the sill to climb down. A case, fuel cell or building crate straps to your back automatically. Heavier loads slow you down. Once you stand, the load returns to your hands.
 
 Aim at a case and press **E** to pick it up. Carry it aboard, aim at a clear patch of deck and press **E** to set it down. A loose case in hand blocks liftoff.
 

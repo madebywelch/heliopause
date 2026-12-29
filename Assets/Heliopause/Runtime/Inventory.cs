@@ -71,6 +71,7 @@ namespace Heliopause
         public Tool Held => Busy?Tool.None:Time.time<transferEnd?Tool.Cartridge:resting?Tool.None:equipped;
         // Both hands hold a ladder. What was in them hangs on the belt until they are free.
         internal bool Busy { get; set; }
+        internal bool KitInHand => !resting && equipped==Tool.Kit;
         public bool Equipped => Held==Tool.Monocular;
         public bool ScannerEquipped => Held==Tool.Detector;
         public HandheldScanner Scanner { get; }=new();

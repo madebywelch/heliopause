@@ -58,7 +58,7 @@ namespace Heliopause
         {
             if(!Application.isBatchMode) throw new InvalidOperationException("Run in batch mode");
             var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
-            try { OldSaveChecks.Files(dir.FullName); Exercise(dir.FullName); }
+            try { OldSaveChecks.Files(dir.FullName); SounderTransfer(dir.CreateSubdirectory("Loaded").FullName); Exercise(dir.FullName); }
             finally { dir.Delete(true); }
         }
 
@@ -71,6 +71,48 @@ namespace Heliopause
                 writer.Write(payload);
                 writer.Write(sha.ComputeHash(payload));
             }
+        }
+
+        static void SounderTransfer(string root)
+        {
+            string file=Path.Combine(root,"Journey.sav");
+            var input=Sample();
+            input.Trike=new TrikeRecord { Present=true, Fuel=2 };
+            input.Now=new FlightRecord
+            {
+                Present=true, Hatch=true, Slide=1, Stern=true, Ramp=1,
+                Course=new VesselCourse { Present=true, World=1, Position=new double3(0,OceanWorld.RadiusOf(1)+400,0), Pose=input.Port.Pose },
+                Pilot=new PilotRecord { Present=true, Feet=new(0,.02f,-14), Heading=73, Hand=1 }
+            };
+            input.Cargo=new Shipment[CourierManifest.Limit];
+            for(int i=0;i<input.Cargo.Length;i++)
+            {
+                var job=input.Cargo[i]=Sample().Cargo[0];
+                job.Slot=i;
+                job.Id=(i+1).ToString("x32");
+                job.Rest=new(1,.2f,-11-i*.25f);
+            }
+            FileRecord(file+".bak",JsonUtility.ToJson(input));
+            File.WriteAllText(file,"truncated");
+            var store=new JourneyStore(root);
+            var saved=store.Latest;
+            Require(store.Recovered && saved is { Ship:3, Sounder:false } && saved.Focus==2 && saved.Credits==1200 &&
+                saved.Now.Present && saved.Now.Course.Pose==input.Port.Pose && saved.Now.Course.Position.Equals(input.Now.Course.Position) &&
+                saved.Now.Pilot.Feet==ShipType.Dray.Deck.Spawn && saved.Now.Pilot.Hand==1 && saved.Now.Pilot.Heading==73 &&
+                saved.Now.Hatch && saved.Now.Stern && saved.Now.Ramp==1,"loaded backup keeps course, doors and pilot on a safe deck");
+            var cells=new CellLedger();
+            Require(cells.Restore(saved.Cells) && Math.Abs(cells.Stored(CellPlace.Bay,0,0)-input.Trike.KWh)<.0001,
+                "old tank becomes a quarter charge before the flag clears");
+            for(int i=0;i<input.Cargo.Length;i++)
+            {
+                var job=saved.Cargo[i];
+                Require(job.Id==input.Cargo[i].Id && VehicleHold.Hauler.Holds(job.Rest-Vector3.up*ShipCargo.Feet) &&
+                    Array.TrueForAll(saved.Cargo,other=>job==other || Mathf.Abs(job.Rest.x-other.Rest.x)>FreightCase.Size.x ||
+                        Mathf.Abs(job.Rest.z-other.Rest.z)>FreightCase.Size.z),"case "+i+" has its own floor space");
+            }
+            Require(store.Write(saved) && new JourneyStore(root).Latest is { Ship:3, Sounder:false } again &&
+                again.Cargo[23].Rest==saved.Cargo[23].Rest && again.Cells[0].Charge==saved.Cells[0].Charge,
+                "the next Continue keeps the Dray load and charge");
         }
 
         static void CheckTrike(JourneyRecord state)
@@ -487,7 +529,7 @@ namespace Heliopause
             Require(saved!=null && saved.Seed==data.Seed && saved.Port.North==data.Port.North &&
                 saved.Port.World==1 && saved.Epoch==data.Epoch && saved.Weather==data.Weather &&
                 Quaternion.Angle(saved.Port.Pose,data.Port.Pose)<.01f,"seed, planet, heading, exact position and clocks survive");
-            Require(saved.Sounder && saved.Credits==1200 && saved.Focus==2 && saved.Cargo.Length==1 &&
+            Require(saved.Ship==3 && !saved.Sounder && saved.Credits==1200 && saved.Focus==2 && saved.Cargo.Length==1 &&
                 saved.Cargo[0].Slot==2 && saved.Cargo[0].Stage==FreightStage.Secured &&
                 saved.Cargo[0].Id==data.Cargo[0].Id && saved.Cargo[0].Condition==.71f &&
                 saved.Cargo[0].LoadedOnce,"sparse rack, held value and pickup history survive");
@@ -541,10 +583,10 @@ namespace Heliopause
             CheckDrover(systems);
             Require(store.Write(systems),"save distinct compartment and tank states");
             var restored=new JourneyStore(root).Latest;
-            Require(restored.Trike.Parked && restored.Trike.Position==systems.Trike.Position &&
-                Mathf.Abs(Quaternion.Dot(restored.Trike.Rotation,systems.Trike.Rotation))>.999999f &&
-                restored.Trike.KWh==systems.Trike.Charge,"trike parking position, heading and charge survive restart");
-            Require(restored.Drover.Parked && restored.Drover.Position==systems.Drover.Position && restored.DroverAir==311.5f &&
+            Require(restored.Trike.Parked && restored.Trike.Position==VehicleHold.Hauler.Start(VehicleSpec.Trike).position &&
+                restored.Trike.Rotation==VehicleHold.Hauler.Start(VehicleSpec.Trike).rotation &&
+                restored.Trike.KWh==systems.Trike.Charge,"trike keeps its charge in the Dray berth");
+            Require(restored.Drover.Parked && restored.Drover.Position==VehicleHold.Hauler.Start(VehicleSpec.Drover).position && restored.DroverAir==311.5f &&
                 restored.Cargo[0].Stage==FreightStage.Strapped && restored.Cargo[0].Bed==3,"the Drover's berth, its air and the case on its bed survive restart");
             Require(restored.Cells.Length==4 && Array.Exists(restored.Cells,c=>c.Place==CellPlace.Ground && c.World==1),
                 "fuel cells survive restart");

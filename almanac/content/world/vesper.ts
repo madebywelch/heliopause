@@ -15,7 +15,8 @@ export default {
   related: ["system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
-  facts: facts("vesper"),
+  // Runtime/OceanWorld.cs (CINDER) and WorldShape.cs (Parent 0). 5.60e10 / 400,000².
+  facts: [...facts("vesper"), ["Surface gravity on Vesper’s moon Cinder", "0.35", "m/s²"]],
   hero: {
     src: "/ridge.webp",
     alt: "Sunlight breaks through the clouds over a valley of drooping trees on Vesper.",

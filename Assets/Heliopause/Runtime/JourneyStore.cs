@@ -59,7 +59,7 @@ namespace Heliopause
                 if(bytes.Length!=size || !sha.ComputeHash(bytes).AsSpan().SequenceEqual(reader.ReadBytes(DigestSize)))
                     throw new InvalidDataException("Incomplete or damaged file");
                 var record=JsonUtility.FromJson<JourneyRecord>(Encoding.UTF8.GetString(bytes));
-                if(record!=null && (record.Hull==null || record.Version>JourneyRecord.LatestSchema || record.Terrain>ReliefMap.Current))
+                if(record!=null && (record.Ship is not (0 or JourneyRecord.SounderId) && record.Hull==null || record.Version>JourneyRecord.LatestSchema || record.Terrain>ReliefMap.Current))
                 {
                     // Loading a stale backup would let the next autosave
                     // overwrite a flight made by a newer installation.
@@ -70,7 +70,7 @@ namespace Heliopause
                 record?.Resize();
                 record?.Unrack();
                 record?.Spread();
-                if(record==null || !record.Valid())
+                if(record==null || !record.TransferSounder() || !record.Valid())
                 {
                     if(record!=null && (record.Version>JourneyRecord.Schema || record.SchemaForOrders()>JourneyRecord.Schema))
                     {

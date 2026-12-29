@@ -51,6 +51,8 @@ export default function Ask({ index }: { index: Page[] }) {
         credentials: "omit",
         redirect: "error",
       });
+      if (response.status === 429 && !response.headers.get("Content-Type")?.includes("json"))
+        return setResult({ message: "That was quick. Wait ten seconds and ask again.", pages });
       const { answer, entries } = await response.json();
       if (active.current !== request) return;
       if (typeof answer !== "string" || !answer.trim() || !Array.isArray(entries))

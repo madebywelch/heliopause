@@ -237,10 +237,88 @@ namespace Heliopause
             (.33f,2.743f),(.63f,2.77f),(.93f,2.77f),(1.23f,2.77f),(1.53f,2.767f),(1.81f,2.738f) };
     }
 
+    // Only the likeness moves. The manifest, cell ledger or belt keeps the same owner.
+    internal sealed class LadderLoad
+    {
+        Transform mount, parcel, bundle;
+        FuelCellBody battery;
+        readonly List<Mesh> straps=new();
+
+        internal void Show(Expedition game,Transform spine,Shipment job,FuelCell cell,bool kit,bool order=false)
+        {
+            bool freight=job!=null || order;
+            if(!spine || !freight && cell==null && !kit)
+            {
+                if(mount && mount.gameObject.activeSelf) mount.gameObject.SetActive(false);
+                return;
+            }
+            if(!mount)
+            {
+                mount=new GameObject("Ladder load").transform;
+                // Keep it outside the walking suit that is cloned for each guest.
+                mount.SetParent(spine.parent.parent,false);
+            }
+            if(!mount.gameObject.activeSelf) mount.gameObject.SetActive(true);
+            // Spine pivot .875 m, pressure pack centred at 1.212 m, back face at -.242 m.
+            mount.SetPositionAndRotation(spine.TransformPoint(0,.337f,-.244f),spine.rotation);
+            if(freight && !parcel)
+            {
+                parcel=FreightCase.Build(mount);
+                Bind(parcel,FreightCase.Size*.5f,.105f);
+            }
+            if(cell!=null && battery==null)
+            {
+                battery=new FuelCellBody(game.Cells,mount);
+                Bind(battery.Root,FuelCellKit.Half,.105f);
+            }
+            if(kit && !bundle)
+            {
+                bundle=game.Tools.Remote(Inventory.Tool.Kit,mount);
+                Bind(bundle,new(.084f,.084f,.046f),.048f,.037f);
+            }
+            if(parcel) parcel.gameObject.SetActive(freight);
+            if(battery!=null) battery.Visible=!freight && cell!=null;
+            if(bundle) bundle.gameObject.SetActive(!freight && cell==null && kit);
+            if(job!=null) FreightCase.Condition(parcel,job);
+            else if(order) FreightCase.Condition(parcel,1);
+            else if(cell!=null) battery.Show(cell,false);
+        }
+
+        void Bind(Transform item,Vector3 half,float spacing,float lift=0)
+        {
+            item.localPosition=new(0,lift,-half.z);
+            var web=new FreightCasting();
+            float h=1000*half.y, d=1000*half.z, y=-1000*lift;
+            for(int side=-1;side<=1;side+=2)
+            {
+                float x=side*1000*spacing;
+                web.Body(0,new(x,y,-d-2),29,h*2+6,4,2,1);
+                foreach(int end in new[]{-1,1})
+                    web.Body(0,new(x,y+end*(h+2),0),29,4,d*2+6,2,1);
+            }
+            var band=new GameObject("Pack straps");
+            band.transform.SetParent(item,false);
+            var mesh=web.Finish(band.name,new[]{CaseLash.Web},out var materials);
+            straps.Add(mesh);
+            band.AddComponent<MeshFilter>().sharedMesh=mesh;
+            band.AddComponent<MeshRenderer>().sharedMaterials=materials;
+        }
+
+        internal void Dispose()
+        {
+            foreach(var mesh in straps) Object.Destroy(mesh);
+            battery?.Dispose();
+            if(mount) Object.Destroy(mount.gameObject);
+        }
+    }
+
     public sealed partial class Footing
     {
         Climber climber;
         Climber Rungs => climber??=new(this);
+        bool released;
+        internal bool OnBack => OnRungs || released && !Grounded;
+        internal Transform Spine => rig?.Spine;
         internal bool OnRungs => climber?.On==true;
         // Rungs before him that W takes.
         internal bool RungsAhead => climber?.Near==true && !climber.Braced;
@@ -266,7 +344,7 @@ namespace Heliopause
             // The key that took him over the edge goes on down with him until it is let go.
             bool onward, pressed, leaving;
             Vector3 pace;
-            float u, t, wait, told=float.NegativeInfinity, heading, turned;
+            float u, t, wait, heading, turned;
             int count, step;
             // The eyes follow the body with a little give, so no rung is felt as a knock.
             Vector3 soft;
@@ -328,7 +406,7 @@ namespace Heliopause
                     return true;
                 }
                 var was=body.position;
-                Move(control ? input : Vector3.zero,fast,dt);
+                Move(control ? input : Vector3.zero,fast,dt*game.Load.Climb);
                 if(phase==Phase.None) return false;
                 feet.Grounded=false;
                 feet.Climbing=true;
@@ -392,7 +470,6 @@ namespace Heliopause
                             if(leaving) continue;
                         }
                         if(fast || !feet.Grounded) continue;
-                        if(Full()) return false;
                         Take(i,found,Phase.Turn);
                         return true;
                     }
@@ -402,22 +479,12 @@ namespace Heliopause
                     if(found.Edge.y-at.y<.30f || found.Treads[found.Grounded ? Min(1,found.Last) : 0].y-at.y>2.0f || Crowded(found,at.y,out _,out _)) continue;
                     Near=true;
                     if(wait>0 || pressed || Vector3.Dot(go,-found.Out)<.4f) return false;
-                    if(Full()) return false;
                     Take(i,found,Phase.Take);
                     u=found.Find(at.y);
                     step=FloorToInt(u);
                     return true;
                 }
                 return false;
-            }
-
-            // Both hands are needed. A tool goes on the belt by itself.
-            bool Full()
-            {
-                if(game.Cells?.Held==null && game.Home?.Carried==null && game.Freight?.CarriedBy(game.FreightPeer)==null) return false;
-                if(Time.time>told+8) game.Remind(game.ObservedRamp!=null ? "Hands full. The ramp takes it." : "Hands full.");
-                told=Time.time;
-                return true;
             }
 
             void Take(int i,Rungway found,Phase start)
@@ -669,6 +736,7 @@ namespace Heliopause
                 wait=Max(wait,.3f);
                 feet.rig?.Bare();
                 feet.Climbing=false;
+                feet.released=falling;
                 feet.Grounded=!falling;
                 feet.airTime=falling ? .1f : 0;
                 feet.airborne=falling ? .6f : 0;
@@ -693,6 +761,8 @@ namespace Heliopause
 
     internal sealed partial class SuitRig
     {
+        internal Transform Spine => torso;
+
         // The farthest that a trunk leans towards a ladder, in degrees.
         const float Bow=30;
         // On rungs: both soles and both gloves are told where to be, in the ship's frame
@@ -741,7 +811,6 @@ namespace Heliopause
         internal bool OnTop(ShipPlan.Ladder ladder) => Outside && !Aloft && transform.position.y>ladder.top.y-.9f &&
             Mathf.Abs(transform.position.x)<Mathf.Abs(ladder.foot.x)+.5f;
 
-        internal void Remind(string line) => Notify(line,4);
         // The head goes along when the body turns round to climb down.
         internal void Swivel(float degrees) => yaw=DeltaAngle(0,yaw+degrees);
     }

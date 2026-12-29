@@ -162,7 +162,7 @@ namespace Heliopause
                 chosen = site;
                 best = score;
             }
-            return NearLife(chosen);
+            return NearLife(chosen,sessionSeed);
         }
 
         // Everything a first landing asks of a clearing, and how good it is.

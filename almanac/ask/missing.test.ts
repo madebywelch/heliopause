@@ -11,6 +11,7 @@ const worker = createWorker({
   ],
 });
 const unknown = "The Almanac does not know that yet.";
+const nothing = "Nothing is written about that yet. These pages come closest.";
 const says = (value: unknown) => ({
   candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }],
 });
@@ -41,7 +42,7 @@ async function ask(question: string, extra: Record<string, string> = {}) {
 it("keeps a question without a match or without an answer in the sources", async () => {
   expect(await ask("Unicorns?")).toBe(unknown);
   expect(run).not.toHaveBeenCalled();
-  expect(await ask("Can the Dray swim?", { Origin: "https://example.org" })).toBe(unknown);
+  expect(await ask("Can the Dray swim?", { Origin: "https://example.org" })).toBe(nothing);
   expect(kept()).toEqual([
     {
       question: "Can the Dray swim",
@@ -100,9 +101,9 @@ it("keeps 200 new ones a day, still counting known ones", async () => {
   expect(kept()).toHaveLength(201);
 });
 
-it("keeps five a minute from one visitor and still replies", async () => {
-  for (let i = 0; i < 8; i++) expect(await ask(`Unicorn ${i}`)).toBe(unknown);
-  expect(kept()).toHaveLength(5);
+it("keeps ten a minute from one visitor and still replies", async () => {
+  for (let i = 0; i < 13; i++) expect(await ask(`Unicorn ${i}`)).toBe(unknown);
+  expect(kept()).toHaveLength(10);
 });
 
 it("deletes after 90 days, also when only answered questions arrive", async () => {
@@ -136,5 +137,5 @@ it("has no column that could tell who asked or when", async () => {
 it("still replies on a database from before the table", async () => {
   env.sql.exec("DROP TRIGGER ask_missing_expiry; DROP TABLE ask_missing");
   expect(await ask("Unicorns")).toBe(unknown);
-  expect(await ask("Can the Dray swim?")).toBe(unknown);
+  expect(await ask("Can the Dray swim?")).toBe(nothing);
 });

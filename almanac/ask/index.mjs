@@ -1,4 +1,5 @@
 import book from "../out/almanac.json";
+import guide from "./guide.json";
 import { createWorker } from "./worker";
 
-export default createWorker(book);
+export default createWorker(book, guide);

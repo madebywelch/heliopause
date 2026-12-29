@@ -9,6 +9,7 @@ export default {
   name: "First flight",
   keywords: [
     "Almanac F1 touchpad scanner jump uphill",
+    "Mac macOS Windows requirements take off lift off launch",
     "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
     "rumble vibration vibrate gamepad playstation xbox screenshot picture photo shot note review",
@@ -19,13 +20,13 @@ export default {
   since: "0008",
   changed: "0207",
   related: ["swift", "vesper"],
-  summary: "From the download to your first landing in about ten steps.",
-  action: "Start the engines, rise above the trees, fly a little way and set the ship down.",
+  summary: "Your first flight starts in Swift on Vesper.",
+  action:
+    "To take off, press I to start the engines. When you see Lift off, hold Space to rise above the trees.",
   facts: [
     ["Needs", "Windows 10 or 11", "(64-bit)"],
     // Runtime/FlightOptions.cs, KeyMap.cs and SettingsMenu.cs (ToggleScreen).
-    ["Toggle full screen", "Alt+Enter", "or Ctrl+Cmd+F on Mac"],
-    ["You start in", "Swift", "on Vesper"],
+    ["Toggle full screen", "Alt+Enter", "on Windows"],
     field ? ["Air in your suit", String(field.minutes), "minutes"] : omitted,
     limits ? ["Safe touchdown on land", `under ${limits.touch}`, "m/s"] : omitted,
   ],

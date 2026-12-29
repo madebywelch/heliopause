@@ -145,14 +145,17 @@ namespace Heliopause
         static int range, cell;
         static uint survey;
 
-        internal static LandingSite ForCrew(uint seed, int slot)
+        // A saved flight names the clearing of its host. The search by seed may choose
+        // another one today, so it is only for a new flight.
+        internal static LandingSite ForCrew(uint seed, int slot, Mooring? saved = null)
         {
             if ((uint)slot >= FirstBerths) throw new ArgumentOutOfRangeException(nameof(slot));
             var sites = new LandingSite[FirstBerths];
+            bool kept = saved is { } port && Again(port, out sites[0]);
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 uint key = attempt == 0 ? seed : OceanWorld.SiteSeed(OceanWorld.World, unchecked((int)seed), -attempt);
-                sites[0] = SurveyHome(key);
+                if (!kept) sites[0] = SurveyHome(key);
                 if (!sites[0].Valid) continue;
                 (range, cell, survey) = (NearRange, 0, key);
                 if (SurveyGroup(sites, 1) != sites.Length) continue;
@@ -160,6 +163,13 @@ namespace Heliopause
                 return Current = sites[slot];
             }
             throw new InvalidOperationException($"No safe crew landing on {OceanWorld.Name(OceanWorld.World)} for session {seed}.");
+        }
+
+        static bool Again(in Mooring port, out LandingSite site)
+        {
+            int x = (int)Math.Round(port.East), z = (int)Math.Round(port.North);
+            site = default;
+            return port.World == OceanWorld.World && Survey(x, z, OceanWorld.Height(x, z), out site, out _);
         }
 
         // Host. Four more places as near to the first as the ground allows.

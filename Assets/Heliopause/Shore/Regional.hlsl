@@ -417,17 +417,17 @@ float WindCrust(float2 xz, float footprint)
     return .5+clamp(tone,-.5,.5)*(1-smoothstep(1,4,footprint));
 }
 
-// Wind sets exposure, but local shelter breaks up the rock edge. Using
-// the long crust ribs as a cover mask cuts stripes through the whole face.
+// The weather volume has eight cells across 512 m. Let those pockets
+// shelter whole banks of snow and the finer red noise roughen their edges.
 float WindScour(float3 normal, float2 xz, float footprint)
 {
     float slope = length(normal.xz);
     [branch] if (slope<=.08 || footprint>=4) return 0;
-    float2 at = (_UplandPhase[0].xy*4+xz)/128;
-    float4 shelter = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(at,.45),log2(max(1,footprint*.375)));
+    float2 at = (_UplandPhase[0].xy*4+xz)/512;
+    float4 shelter = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(at,.45),0);
     float exposure = slope-.42*dot(normal.xz,_CloudTrade.xz);
-    float cut = smoothstep(.16,.38,exposure+.32*(.5-shelter.r));
-    return cut*smoothstep(.08,.19,slope)*(1-smoothstep(1,4,footprint));
+    float cut = smoothstep(.11,.21,exposure+.22*(.5-shelter.g)+.05*(.5-shelter.r));
+    return cut*smoothstep(.08,.14,slope)*(1-smoothstep(1,4,footprint));
 }
 
 float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained, float grains = 0)

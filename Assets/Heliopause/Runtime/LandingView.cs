@@ -11,10 +11,10 @@ namespace Heliopause
         // A session on Vesper opens on low ground by the water, with a ridge in the
         // front windows and woods to walk to. Level ground is rare below the hills,
         // so look at far more places than the other worlds need, all heights at once.
-        // The session takes the first place that is good enough. Taking the best one
-        // would send every session to the same few beaches.
+        // The session takes the first place that is good enough and has a herd in sight.
+        // Taking the best one would send every session to the same few beaches.
         const int Draws = 65536, Views = 90, Bearings = 36;
-        const float Ridge = 8.5f; // degrees over the horizon, clear of the trees
+        const float Ridge = 6; // degrees over the horizon, clear of the trees
         static readonly float[] Ranges = { 60, 120, 240, 420, 700, 1100, 1700, 2600, 4000, 6500, 10000, 16000, 25000, 40000 };
         const int Bank = 3, Haze = 11; // where a view begins, and where the air hides it
 
@@ -41,18 +41,30 @@ namespace Heliopause
             var ahead = Glance(low);
             var chosen = default(LandingSite);
             float best = float.NegativeInfinity;
+            // Of the good views without a herd close by, the one with the most life.
+            var lonely = default(LandingSite);
+            float most = -1;
+            var squares = new HashSet<uint>();
             for (int i = 0, seen = 0; i < low.Count && seen < Views; i++)
             {
                 var (x, z, y) = low[i];
                 if (ahead[i] < Ridge - 1 || !Appraise(x, z, out var site, out float score)) continue;
                 seen++;
                 score += Outlook(x, z, y, out bool good);
-                if (good) return site;
+                if (good)
+                {
+                    found.Clear();
+                    float company = Company(in site);
+                    if (company >= Enough) return site;
+                    if (company > most) (most, lonely) = (company, site);
+                    if (squares.Add(LifeAtlas.DemeAt(site.East, site.North)))
+                        foreach (var herd in found) if (Meadow(herd, true, sessionSeed, out var beside)) return beside;
+                }
                 if (score <= best) continue;
                 chosen = site;
                 best = score;
             }
-            return chosen;
+            return lonely.Valid ? lonely : chosen;
         }
 
         // The skyline over the bow in degrees, from five bearings, for every place.
@@ -125,7 +137,9 @@ namespace Heliopause
                 if (OceanWorld.TryLand(e, n, out float deck, out var normal) &&
                     Habitat.Sample(e, n, deck + LandingGear.Feet[0].y, normal).Suitable(0)) woods++;
             }
-            good = ahead >= Ridge && wet >= 3 && woods >= 4 && ridge >= 3;
+            // Few places have a grand view and a herd. Asking for more than this sent
+            // three sessions of four to the same bay.
+            good = ahead >= Ridge && wet >= 1 && woods >= 1 && ridge >= 2;
             return .3f * Mathf.Min(ahead, 14) + .3f * ridge + .08f * Mathf.Min(astern, 14)
                 + .0006f * Mathf.Min(summit, 3000) + 1.4f * Mathf.Min(1, wet / 12f) + .05f * woods;
         }

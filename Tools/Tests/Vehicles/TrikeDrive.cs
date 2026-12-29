@@ -91,7 +91,7 @@ namespace Heliopause
             game.StopTurn(site.Pose);
         }
 
-        static IEnumerator Board()
+        static IEnumerator Board(float cargo)
         {
             var root=game.Trike.Root;
             game.GetComponent<CharacterController>().enabled=false;
@@ -101,6 +101,8 @@ namespace Heliopause
             Physics.SyncTransforms();
             game.Mount(game.Trike);
             Require(game.Trike.Riding,"take the saddle for the recorded drive");
+            // Mount used to put the 37 kg trial case on the bed before the springs settled.
+            game.Trike.Stow(0,cargo,1,FreightKind.Ore);
             Press();
             yield return null;
             yield return null;
@@ -151,9 +153,7 @@ namespace Heliopause
             foreach(float cargo in new[]{0f,37f})
             {
                 Stand(berth.Item1,berth.Item2);
-                yield return Board();
-                // Match the recorded ballast exactly, independent of ore lump size.
-                trike.Stow(0,cargo,1,FreightKind.Ore);
+                yield return Board(cargo);
                 game.enabled=false;
                 Moor();
                 trike.RestoreCharge(CargoTrike.BatteryKWh);

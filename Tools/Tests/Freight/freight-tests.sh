@@ -10,10 +10,11 @@ timeout=${UNITY_TIMEOUT:-600}
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || { echo "UNITY_TIMEOUT must be a positive integer." >&2; exit 2; }
 method=Heliopause.FreightChecks.Start
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
-    flight|doors) ;;
+    flight) : "${HELIOPAUSE_SHIP:=Kestrel}" ;;
+    doors) ;;
     left)
-        [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "left requires Sounder." >&2; exit 2; }
-        HELIOPAUSE_SHIP=Sounder ;;
+        [[ "${HELIOPAUSE_SHIP:-Dray}" == Dray ]] || { echo "left requires Dray." >&2; exit 2; }
+        HELIOPAUSE_SHIP=Dray ;;
     exits) method=Heliopause.ExitChecks.Start ;;
     ramp)
         [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "$HELIOPAUSE_FREIGHT_TEST requires Sounder." >&2; exit 2; }
@@ -40,8 +41,7 @@ else
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;
     Kestrel|Sounder) ships=("$HELIOPAUSE_SHIP") ;;
-    # The hauler has no freight run yet. The sweep takes any hull.
-    Dray) [[ "$method" == Heliopause.ClimbChecks.Start || "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] || { echo "The Dray takes the climb run and the solid sweep only." >&2; exit 2; }
+    Dray) [[ "$method" == Heliopause.ClimbChecks.Start || "${HELIOPAUSE_FREIGHT_TEST:-}" == solid || "${HELIOPAUSE_FREIGHT_TEST:-}" == left ]] || { echo "The Dray takes climb, solid or left." >&2; exit 2; }
         ships=(Dray) ;;
     # The helm run needs no hold, and the sweep takes any hull.
     Surveyor) [[ "$method" == Heliopause.HelmChecks.Start || "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] || { echo "Surveyor flies the helm run and the solid sweep only." >&2; exit 2; }

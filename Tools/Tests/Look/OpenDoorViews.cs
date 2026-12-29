@@ -391,7 +391,7 @@ namespace Heliopause
 
         // Down the ladder and up again, from the side: he is stopped in mid step, on
         // the rungs and while he crosses the edge, and every frame is measured.
-        static IEnumerator LadderStrip()
+        static IEnumerator LadderStrip(bool loads=false)
         {
             if(!game.steps.Laddered) throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Dray or Turnstone for doors-ladder");
             var door=game.Hull.Entry;
@@ -401,6 +401,70 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return Frames(90);
             Expect(game.HatchAperture>.99f,"crew hatch opened");
+            if(!loads) { yield return LadderTrip(); yield break; }
+
+            var baseline=new int[2];
+            var cargo=game.Freight.Snapshot();
+            game.Pack.Store.Clear();
+            foreach(string load in new[]{"free","case","kit","cell"})
+            {
+                Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
+                game.Feet.Reset();
+                yield return Frames(20);
+                int peer=game.FreightPeer;
+                if(load=="case")
+                {
+                    Expect(game.Freight.Box(peer),"lift ore box");
+                    var box=game.Freight.CarriedBy(peer);
+                    for(int i=0;i<5;i++) Expect(box.Take(Stuff.Lump(Matter.Iron,.6f))==1,"load ore box");
+                }
+                if(load=="kit")
+                {
+                    Expect(game.Pack.Store.Add(Inventory.Tool.Kit),"pack kit");
+                    game.Pack.Use(game,0);
+                    Expect(game.Pack.KitInHand,"lift kit");
+                }
+                if(load=="cell")
+                {
+                    var ledger=game.Cells.Ledger;
+                    if(ledger.All.Count==0) ledger.Issue(peer);
+                    var cell=ledger.All[0];
+                    int revision=cell.Revision;
+                    Expect(ledger.Take(cell.Id,revision,peer) && !ledger.Take(cell.Id,revision,peer+1),"one pilot gets cell");
+                }
+                yield return LadderTrip(load,baseline);
+                if(load=="case")
+                {
+                    var job=game.Freight.CarriedBy(peer);
+                    Expect(job!=null && game.Tools.Carrying,"case in hand again");
+                    Expect(game.Freight.Restore(cargo,game.Freight.Credits),"restore hold after case climb");
+                }
+                if(load=="kit")
+                {
+                    Expect(game.Pack.Held==Inventory.Tool.Kit,"kit in hand again");
+                    game.Pack.Stow();
+                    game.Pack.Store.Clear();
+                }
+                if(load=="cell")
+                {
+                    var held=game.Cells.Held;
+                    Expect(held!=null,"cell in hand again");
+                    Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
+                    game.Feet.Reset();
+                    yield return Frames(20);
+                    yield return Until("descending",()=>game.Feet.OnDoorLadder && Get(Get(game.Feet,"climber"),"phase").ToString()=="On",160,Key.W);
+                    Press(Key.Space);
+                    yield return Frames(1);
+                    Expect(!game.Feet.OnRungs && game.Feet.OnBack,"cell stays on back in fall");
+                    Press();
+                    yield return Until("landed with cell",()=>game.Feet.Grounded,120);
+                    Expect(!game.Feet.OnBack && game.Cells.Held==held,"same cell after landing");
+                }
+            }
+        }
+
+        static IEnumerator LadderTrip(string load=null,int[] baseline=null)
+        {
             foreach(bool down in new[]{true,false})
             {
                 string way=down ? "down" : "up";
@@ -408,13 +472,49 @@ namespace Heliopause
                 var taken=new HashSet<string>();
                 Press(Key.W);
                 yield return Until("the ladder "+way,()=>game.Feet.OnDoorLadder,90,Key.W);
-                for(int i=0;i<400 && game.Feet.OnDoorLadder;i++)
+                int frames=0;
+                for(;frames<600 && game.Feet.OnDoorLadder;frames++)
                 {
                     var climber=Get(game.Feet,"climber");
                     var rungs=(Rungway)Get(climber,"way");
                     string phase=Get(climber,"phase").ToString();
                     float u=(float)Get(climber,"u"), t=(float)Get(climber,"t");
                     string at=FormattableString.Invariant($"{phase} u {u:F2} t {t:F2}");
+                    if(load!=null)
+                    {
+                        // The coroutine resumes after Walk but before LateUpdate moves the load.
+                        if(frames>0) Expect(game.Feet.OnBack && !game.Tools.Carrying,"hands free on ladder");
+                        string shot=phase=="Over" && t>.55f ? "door" : phase=="On" ?
+                            u>=rungs.Most*.5f ? "middle" : "bottom" : null;
+                        if(!down && shot!=null && taken.Add(shot))
+                        {
+                            var middle=game.transform.position+Vector3.up*1.03f;
+                            var offset=(game.Hull==ShipType.Turnstone?Vector3.back:Vector3.forward)*2.8f+rungs.Out*1.4f+Vector3.up*.35f;
+                            if(load=="case")
+                            {
+                                var manifest=game.Freight;
+                                string id=manifest.CarriedBy(game.FreightPeer).Id;
+                                Expect(manifest.Restore(manifest.Snapshot(),manifest.Credits) && manifest.CarriedBy(game.FreightPeer)?.Id==id,"case survives manifest restore");
+                                yield return Film("doors-load-"+shot,middle+offset,middle,47);
+                            }
+                            if(load=="cell" && shot=="middle")
+                            {
+                                using var friend=new CrewSuit(game,3);
+                                var tie=new CrewSuit.Tie { Ship=game.Hull, Turn=Quaternion.identity, Rungs=rungs };
+                                friend.Show(game.transform.position,rungs.Facing,0,Vector3.zero,false,false,1f/30,default,false,tie,true,1);
+                                friend.CarryLoad(null,game.Cells.Held,true,false);
+                                var back=game.Feet.Spine.parent.parent.Find("Ladder load");
+                                game.suit.gameObject.SetActive(false);
+                                back.gameObject.SetActive(false);
+                                yield return Film("doors-load-friend",middle+offset,middle,47);
+                                game.suit.gameObject.SetActive(true);
+                                back.gameObject.SetActive(true);
+                            }
+                        }
+                        Press(Key.W);
+                        yield return Frames(1);
+                        continue;
+                    }
                     var gaps=Gaps(rungs);
                     // The rungs and the edge apart, or one hides what the other does.
                     foreach(var (part,gap) in gaps)
@@ -438,6 +538,13 @@ namespace Heliopause
                     Press(Key.W);
                     yield return Frames(1);
                 }
+                if(load!=null)
+                {
+                    int at=down?0:1;
+                    Log($"load {load} {way} {game.Load.Kg} kg {frames} frames");
+                    if(load=="free") baseline[at]=frames;
+                    Expect(!game.Feet.OnDoorLadder && (load=="free" || frames>baseline[at]),"ladder pace "+load+" "+way);
+                }
                 Expect(!game.Feet.OnDoorLadder,"came off the ladder on the way "+way);
                 foreach(var (key,(gap,at)) in least) Log($"ladder {way} least {key} {gap:F1} mm at {at}");
                 // Let go at the bottom, or the same press is no new climb.
@@ -456,6 +563,7 @@ namespace Heliopause
                 if(game.steps.Laddered) yield return CrewReturn(true);
                 else if(game.steps.Hoisted) yield return StrandedStair();
             }
+            if(Wanted("doors-load")) yield return LadderStrip(true);
             if(Wanted("doors-ladder")) yield return LadderStrip();
             if(Wanted("doors-warp")) yield return WarpStrip();
             if(Wanted("doors-speed")) yield return SpeedStrip();

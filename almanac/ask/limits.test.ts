@@ -68,22 +68,22 @@ it("fails closed on D1 failure, absent identity or missing secret", async () => 
 
 it("groups IPv6 /64 for a minute and a day, resets at UTC midnight", async () => {
   const ip = "2001:db8::1";
-  for (let i = 0; i < 30; i++) {
-    if (i && i % 5 === 0) {
+  for (let i = 0; i < limits.visitor; i++) {
+    if (i && i % 10 === 0) {
       await blocked(await ask(i, "2001:0db8:0:0:1::2"), 60);
       vi.advanceTimersByTime(60000);
     }
     expect((await ask(i, ip)).status).toBe(200);
   }
   vi.advanceTimersByTime(60000);
-  await blocked(await ask(31, "2001:db8::ffff"), 43200 - 360);
-  expect(run).toHaveBeenCalledTimes(30);
+  await blocked(await ask(61, "2001:db8::ffff"), 43200 - 360);
+  expect(run).toHaveBeenCalledTimes(60);
   expect(day()?.visitors).not.toContain("2001:");
   const key = env.ASK_VISITOR.limit.mock.calls[0][0].key;
   vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
   expect((await ask(0, ip)).status).toBe(200);
   expect(env.ASK_VISITOR.limit.mock.calls.at(-1)?.[0].key).not.toBe(key);
-  expect(run).toHaveBeenCalledTimes(31);
+  expect(run).toHaveBeenCalledTimes(61);
   expect(day()?.calls).toBe(1);
 });
 
@@ -110,7 +110,9 @@ it("holds one lease per visitor and repeated question, corrects late usage", asy
 });
 
 it("keeps failed and unreported bookings in full", async () => {
-  run.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({});
+  // Each question is tried twice.
+  for (let i = 0; i < 2; i++) run.mockRejectedValueOnce(new Error());
+  for (let i = 0; i < 2; i++) run.mockResolvedValueOnce({});
   await ask(1);
   const held = Number(day()?.nanos);
   expect(held).toBeGreaterThan(1000000);
@@ -124,7 +126,7 @@ it("checks daily spend and the whole month even on a new day", async () => {
   await blocked(await ask(1), 43200);
   env.sql.exec("DELETE FROM ask_day");
   const seed = env.sql.prepare("INSERT INTO ask_day VALUES(?,300,?,0,'{}','{}')");
-  for (let d = 1; d <= 30; d++) seed.run(`2026-12-${String(d).padStart(2, "0")}`, limits.day);
+  for (let d = 1; d <= 30; d++) seed.run(`2026-12-${String(d).padStart(2, "0")}`, 330_000_000);
   await ask(2);
   env.sql.exec("UPDATE ask_day SET nanos=99999999 WHERE day='2026-12-31'");
   await blocked(await ask(3), 43200);
@@ -144,22 +146,20 @@ it("charges the free model in neurons and stops before the cap", async () => {
   expect(run).toHaveBeenCalledOnce();
 });
 
-const burst = () =>
-  Promise.all(
-    Array.from({ length: 1000 }, (_, i) => ask(i, `10.0.${Math.floor(i / 256)}.${i % 256}`)),
-  );
+const burst = (length = 1000) =>
+  Promise.all(Array.from({ length }, (_, i) => ask(i, `10.0.${Math.floor(i / 256)}.${i % 256}`)));
 it("admits 60 of 1000 simultaneous questions at one location", async () => {
   const responses = await burst();
   expect(responses.filter((r) => r.status === 429)).toHaveLength(940);
   expect(run).toHaveBeenCalledTimes(60);
 });
 
-it("holds the daily count across locations even when burst limits let 1000 through", async () => {
+it("holds the daily count across locations even when burst limits let everything through", async () => {
   env.ASK_ALL.limit.mockResolvedValue({ success: true });
-  const responses = await burst();
-  expect(responses.filter((r) => r.status === 429)).toHaveLength(700);
-  expect(run).toHaveBeenCalledTimes(300);
-  expect(day()?.calls).toBe(300);
+  const responses = await burst(limits.calls + 50);
+  expect(responses.filter((r) => r.status === 429)).toHaveLength(50);
+  expect(run).toHaveBeenCalledTimes(limits.calls);
+  expect(day()?.calls).toBe(limits.calls);
 });
 
 it("reserves the last affordable call before competing calls start", async () => {
