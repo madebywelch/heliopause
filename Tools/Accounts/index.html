@@ -17,6 +17,7 @@
 <form hidden>
   <label>Email address<input type="email" required autocomplete="email"></label>
   <button>Send code</button>
+  <button type="button" hidden id="cancel">Back to account</button>
   <button type="button" id="discord">Sign in with Discord</button>
 </form>
 <form hidden>
@@ -26,7 +27,11 @@
   <button type="button" id="back">Request another code</button>
 </form>
 <section hidden>
+  <h2>Connected sign-in methods</h2>
   <p id="identity"></p>
+  <p id="linked"></p>
+  <button id="addEmail">Connect email</button>
+  <button id="addDiscord">Connect Discord</button>
   <p id="pilot"></p>
   <form>
     <label>Choose a pilot name<input autocomplete="nickname" aria-describedby="rule"></label>
@@ -42,6 +47,12 @@
   const [email, otp, pilot] = document.querySelectorAll("input")
   const account = document.querySelector("section")
   const status = document.querySelector('[role="status"]')
+
+  const discord = document.querySelector("#discord")
+  const addEmail = document.querySelector("#addEmail")
+  const addDiscord = document.querySelector("#addDiscord")
+  const cancel = document.querySelector("#cancel")
+  let connecting = false
 
   function show(view) {
     for (const panel of [send, verify, account]) panel.hidden = panel !== view
@@ -61,7 +72,7 @@
       })
       if (response.ok) await success(await response.json())
       else if (response.status === 429) status.textContent = "Wait a minute and try again."
-      else if (path === "sign-in/email-otp" && response.status === 400)
+      else if ((path === "sign-in/email-otp" || path === "email-otp/change-email") && response.status === 400)
         status.textContent = "Code invalid or expired. Try again or request another code."
       else if (path === "update-user" && response.status === 400)
         status.textContent = (await response.json()).message
@@ -73,47 +84,75 @@
     }
   }
 
-  function session(data) {
-    if (!data) return show(send)
-    document.querySelector("#identity").textContent =
-      data.user.email.endsWith("@discord.invalid") ? "Signed in with Discord" : data.user.email
-    account.querySelector("code").textContent = data.user.id
-    document.querySelector("#pilot").textContent = data.user.name && "Pilot " + data.user.name
-    naming.hidden = !!data.user.name
-    pilot.value = ""
-    show(account)
+  function emailForm(link) {
+    connecting = link
+    discord.hidden = link
+    cancel.hidden = !link
+    verify.querySelector("button").textContent = link ? "Verify email" : "Sign in"
+    email.value = ""
+    show(send)
   }
+
+  function session(data) {
+    if (!data) return emailForm(false)
+    const { user } = data
+    return auth("list-accounts", undefined, methods => {
+      const linked = methods.some(method => method.providerId === "discord" && method.userId === user.id)
+      document.querySelector("#identity").textContent = user.emailVerified ? user.email : ""
+      document.querySelector("#linked").textContent = linked ? "Discord" : ""
+      addDiscord.hidden = linked
+      addEmail.hidden = user.emailVerified
+      account.querySelector("code").textContent = user.id
+      document.querySelector("#pilot").textContent = user.name && "Pilot " + user.name
+      naming.hidden = !!user.name
+      pilot.value = ""
+      show(account)
+    })
+  }
+
+  const refresh = () => auth("get-session", undefined, session)
+  addEmail.onclick = () => emailForm(true)
+  cancel.onclick = refresh
 
   send.onsubmit = event => {
     event.preventDefault()
     const address = email.value
-    auth("email-otp/send-verification-otp", { email: address, type: "sign-in" }, () => {
+    const path = connecting ? "email-otp/request-email-change" : "email-otp/send-verification-otp"
+    auth(path, connecting ? { newEmail: address } : { email: address, type: "sign-in" }, () => {
       email.value = address
-      document.querySelector("#delivery").textContent = "Code sent to " + address
+      document.querySelector("#delivery").textContent = connecting
+        ? "Check " + address + " for a code. Addresses already connected to an account cannot be added."
+        : "Code sent to " + address
       show(verify)
     })
   }
-  document.querySelector("#discord").onclick = () => auth("sign-in/social",
+  discord.onclick = () => openDiscord("sign-in/social")
+  addDiscord.onclick = () => openDiscord("link-social")
+  const openDiscord = path => auth(path,
     { provider: "discord", callbackURL: "/", errorCallbackURL: "/" }, ({ url }) => location.assign(url))
   verify.onsubmit = event => {
     event.preventDefault()
-    auth("sign-in/email-otp", { email: email.value, otp: otp.value }, session)
+    if (connecting) auth("email-otp/change-email", { newEmail: email.value, otp: otp.value }, refresh)
+    else auth("sign-in/email-otp", { email: email.value, otp: otp.value }, session)
   }
   naming.onsubmit = event => {
     event.preventDefault()
-    auth("update-user", { name: pilot.value }, () => auth("get-session", undefined, session))
+    auth("update-user", { name: pilot.value }, refresh)
   }
   document.querySelector("#back").onclick = () => show(send)
   document.querySelector("#leave").onclick = () => auth("sign-out", {}, () => {
     account.querySelector("code").textContent = ""
     document.querySelector("#identity").textContent = ""
     document.querySelector("#pilot").textContent = ""
-    show(send)
+    document.querySelector("#linked").textContent = ""
+    emailForm(false)
   })
   const failure = new URLSearchParams(location.search).get("error")
   if (failure) history.replaceState(null, "", "/")
-  auth("get-session", undefined, data => {
-    session(data)
+  auth("get-session", undefined, async data => {
+    await session(data)
+    if (failure && data) status.textContent = failure === "access_denied"
+      ? "Discord connection cancelled." : "Could not connect Discord. Check that it is not linked to another account."
     if (failure && !data) status.textContent = failure === "access_denied"
       ? "Discord sign-in cancelled." : "Discord sign-in failed. Please try again."
   })

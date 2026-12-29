@@ -24,7 +24,7 @@ namespace Heliopause
                 start.TrikeKg==0 && Mathf.Abs(start.AccelerationScale-ShipType.Kestrel.ParkedKg/(start.DryKg+start.WaterKg+start.StoreKg))<.00001f,
                 "correct hull and vehicle at spawn");
 
-            var shipment=CourierManifest.Offer(1,2,FreightKind.Trade);
+            var shipment=CourierManifest.CargoFixture.Sample(1,2,FreightKind.Trade);
             shipment.Id="d89cc37f7bbb465a8383c48df93b1d83";
             int credits=manifest.Credits;
             try

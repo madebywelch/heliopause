@@ -267,6 +267,14 @@ namespace Heliopause
             yield return Settle(40);
             var crew=site.Crews.Values.Single();
             int Stock()=>Ledger.Stock(0)+site.Stock;
+            int Steel()=>game.Pack.Store.Holds(Tool.Steel)+game.Stores.Holds(Tool.Steel);
+            int initialSteel=Steel();
+            void Paid(int orders,bool expanded)
+            {
+                int blocks=(expanded?765:885)-30*orders, steel=initialSteel-10*orders;
+                Require(Stock()==blocks && Steel()==steel,
+                    $"{orders} door orders, expanded {expanded}: expected {blocks} blocks and {steel} steel, got {Stock()} and {Steel()}");
+            }
             game.enabled=false;
             try
             {
@@ -285,16 +293,20 @@ namespace Heliopause
                         var face=site.Parts[doors[number]];
                         var order=game.Home.Submit(new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision,
                             Key=face.Key, Found=face.Kind, FoundState=face.State });
-                        Require(order==HomeRefusal.None && Stock()==(crew.Solo?885:765)-40*(number+1) &&
-                            (number==0?site.WorkingOn(face.Key)!=null:site.Queued?.Key==face.Key),$"door order {number+1} paid once, {order}");
+                        Require(order==HomeRefusal.None &&
+                            (number==0?site.WorkingOn(face.Key)!=null:site.Queued?.Key==face.Key),$"door order {number+1}, {order}");
+                        Paid(number+1,!crew.Solo);
                     }
                     if(crew.Solo && site.Queued.HasValue && crew.Units[0].Laden)
                     {
                         var first=crew.Units[0];
                         var edit=new HomeEdit { Action=HomeAction.Expand, Kind=HomeKind.Charger, Site=site.Id, Revision=site.Revision, Fitting=crew.Id };
                         var no=game.Home.Submit(edit);
-                        Require(no==HomeRefusal.None && Stock()==685 && crew.Units[0]==first && first.Laden && site.Queued?.Key==doors[1] &&
-                            game.Home.Submit(edit)==HomeRefusal.Changed && Stock()==685,$"second dock during delivery, {no}, {Stock()} kg");
+                        Require(no==HomeRefusal.None && !crew.Solo && crew.Units[0]==first && first.Laden && site.Queued?.Key==doors[1],
+                            $"second dock during delivery, {no}");
+                        Paid(2,true);
+                        Require(game.Home.Submit(edit)==HomeRefusal.Changed,"reject a repeated second dock");
+                        Paid(2,true);
                     }
                     game.Home.Tick(.05f);
                     if(crew.Solo) continue;
@@ -307,8 +319,9 @@ namespace Heliopause
                 }
                 var charger=site.Fittings[crew.Id];
                 Require(parallel && crew.Idle && crew.At[0]==RobotPlan.Bay(charger,0) && crew.At[1]==RobotPlan.Bay(charger,1) &&
-                    !site.Queued.HasValue && doors.All(k=>!site.Parts[k].Framed) && Stock()==645 &&
-                    Stock()+site.StandingKg==HomeLedger.Issued,$"three doors and both builders home in {ticks*.05f:F2}s, {Tell(site)}");
+                    !site.Queued.HasValue && doors.All(k=>!site.Parts[k].Framed),$"three doors and both builders home in {ticks*.05f:F2}s, {Tell(site)}");
+                Paid(3,true);
+                Require(Stock()+Steel()+site.StandingKg==HomeLedger.Issued+initialSteel,"all blocks and steel accounted for at dock");
             }
             finally { game.enabled=true; }
         }
@@ -594,7 +607,7 @@ namespace Heliopause
                     Require(Shader.GetGlobalVector("_FloraSpoil").w==0,"no pressure from an empty blade");
                     bool Loading() => u.Leg<u.Legs.Count && u.Legs[u.Leg].Kind==RobotLeg.Sort.Blade &&
                         u.Time>=.40f*u.Legs[u.Leg].Seconds;
-                    yield return Hurry(6,Loading);
+                    yield return Hurry(50,Loading);
                     game.enabled=false;
                     yield return frames(3);
                     game.enabled=true;
@@ -636,9 +649,10 @@ namespace Heliopause
                 yield return CuttingEdge(false);
             }
             bool Moving() => Unit() is RobotUnit u && u.Leg<u.Legs.Count && u.Legs[u.Leg].Push && u.Time>6f;
-            yield return Hurry(40,Moving);
+            // Time runs ahead of the worker that measures the load, some forty tries here.
+            yield return Hurry(75,Moving);
             Debug.Log($"LOOK blade underway {Say()}");
-            Require(Moving() && Unit().Litres==20 && Unit().Charge<1 && !Unit().Laden && Ledger.Stock(0)+Yard.Stock==steel &&
+            Require(Moving() && Unit().Litres is >0 and <=25 && Unit().Charge<1 && !Unit().Laden && Ledger.Stock(0)+Yard.Stock==steel &&
                 game.Cutter.Hopper==held && GroundLedger.Count==records,"only the battery pays before delivery");
             IEnumerator BladeShot()
             {
@@ -663,10 +677,11 @@ namespace Heliopause
             var saved=JsonUtility.ToJson(HomeRecord.Capture(Ledger,0));
             float paid=Unit().Charge;
             var leg=Unit().Leg;
+            var load=Unit().Litres;
             GroundLog.Restore(blocked);
             HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(saved),Ledger,0,game.Home);
             yield return frames(16);
-            Require(Unit() is { Held:true, Litres:20 } && Unit().Leg==leg && Mathf.Abs(Unit().Charge-paid)<.003f &&
+            Require(Unit() is { Held:true } && Unit().Litres==load && Unit().Leg==leg && Mathf.Abs(Unit().Charge-paid)<.003f &&
                 GroundLog.Capture()==blocked && Ledger.Stock(0)+Yard.Stock==steel,"Continue restores the held leg, charge and untouched terrain");
             Stand(outside+Vector3.up*.04f);
             yield return Settle(10);

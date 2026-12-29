@@ -501,10 +501,12 @@ namespace Heliopause
                 HomeKind.Dock=>new(0,steel:4,wire:2),
                 _=>default
             };
+            // Steps go down in one piece, including their steel frame.
+            if(HomeShape.Framable(kind) || kind==HomeKind.Steps) bars+=Frames(1);
             return new HomeCost(HomeShape.Kg(kind)-bars.Kg)+bars;
         }
-        // Every frame is blocks. The bars are due when it is closed.
-        internal static HomeCost Of(in HomePart part) => part.Framed?new(HomeShape.FrameKg):Of(part.Kind);
+        internal static HomeCost Frames(int count) => new(0,steel:count*HomeShape.FrameKg);
+        internal static HomeCost Of(in HomePart part) => part.Framed?Frames(1):Of(part.Kind);
         internal static HomeCost Due(in HomePart part) => part.Framed?Of(part.Kind)-Of(part):default;
 
         public static HomeCost operator +(in HomeCost a,in HomeCost b) => new(a.Blocks+b.Blocks,a.Steel+b.Steel,a.Glass+b.Glass,

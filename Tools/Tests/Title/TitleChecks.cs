@@ -452,7 +452,7 @@ namespace Heliopause
             float heaviest=0;
             for(int from=0;from<OceanWorld.WorldCount;from++)
             for(int to=0;to<OceanWorld.WorldCount;to++)
-                if(from!=to) heaviest=Mathf.Max(heaviest,CourierManifest.Offer(from,to,FreightKind.Trade).Kilograms);
+                if(from!=to) heaviest=Mathf.Max(heaviest,CourierManifest.CargoFixture.Sample(from,to,FreightKind.Trade).Kilograms);
             Require(heaviest>0 && shown.CargoKg>=heaviest*shown.Cases && ShipFigures.CaseKg<=heaviest+.01f,"cargo weight is what the depots hand out");
             var hull=new Bounds();
             bool any=false;
@@ -544,6 +544,13 @@ namespace Heliopause
             yield return Arrive(true);
             CheckRig(saved);
             Require(game.JourneyError==null && Journey.SavedShip==saved,"continue restored the saved ship");
+            // The ship ignores every key until the curtain is gone.
+            for(int i=0;TitleView.Covers;i++)
+            {
+                if(i>900) throw new InvalidOperationException("The curtain stays over the cabin");
+                view.Repaint();
+                yield return null;
+            }
             // A lost ship comes back the same way, where it last stood safely.
             var port=Journey.Port;
             // An empty suit makes the pilot faint. A fatal impact loses the flight.

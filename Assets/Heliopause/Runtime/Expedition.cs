@@ -781,7 +781,7 @@ namespace Heliopause
             {
                 damage.Patch();
                 Journey.Save(this);
-                Notify(damage.CanSeal?"Frame braced. Full service on the freight board.":"Frame braced. The holes are still open: foam them by hand.");
+                Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
             }
             OfferCrane();
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||

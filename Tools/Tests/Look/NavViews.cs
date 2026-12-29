@@ -222,7 +222,7 @@ namespace Heliopause
             yield return Helm("07-coming-down");
             Fly(new Orbit(lon+Math.PI*.9,-.2,0));
             yield return Helm("08-orbit-night");
-            if(game.Manifest.Accept(game,1,FreightKind.Dispatch))
+            if(CourierManifest.CargoFixture.RestorePickup(game,1,FreightKind.Dispatch))
             {
                 yield return Helm("09-orbit-freight-pickup");
                 game.Manifest.Cancel(game,0);
@@ -315,7 +315,7 @@ namespace Heliopause
                 Say("names the world it circles",game.Route.Origin==OceanWorld.Name(world) && !route.DestinationSet);
                 yield return Helm($"22-orbit-{OceanWorld.Name(world).ToLowerInvariant()}");
             }
-            if(game.Manifest.Accept(game,1,FreightKind.Dispatch))
+            if(CourierManifest.CargoFixture.RestorePickup(game,1,FreightKind.Dispatch))
             {
                 var job=game.Manifest.Focus;
                 job.Stage=FreightStage.Secured;

@@ -30,6 +30,14 @@ export async function start(capture) {
     const { origin } = await runtime.ready
     const DB = await runtime.getD1Database("DB")
     await (await getMigrations(options({ DB, SECRET, ...discord.bindings }, origin))).runMigrations()
+    // Enforce one owner per identity and one method of each kind even across concurrent callbacks.
+    await DB.batch([
+      DB.prepare("CREATE UNIQUE INDEX identity_owner ON account(providerId, accountId)"),
+      DB.prepare("CREATE UNIQUE INDEX user_method ON account(userId, providerId)"),
+      DB.prepare(`CREATE TRIGGER keep_verified_email BEFORE UPDATE OF email ON user
+        WHEN OLD.emailVerified = 1 AND NEW.email <> OLD.email
+        BEGIN SELECT RAISE(ABORT, 'Email already connected'); END`),
+    ])
     return { runtime, origin, DB }
   } catch (error) {
     await runtime.dispose()

@@ -67,14 +67,16 @@ namespace Heliopause
             Application.targetFrameRate=60;
             stage=new FloraViewStage(leaves);
             showers=new FloraViewRain(stage.Camera,drops);
-            Select(world,species,variant,population);
             string[] args=Environment.GetCommandLineArgs();
+            if(Array.IndexOf(args,"--hoarbroom")>=0) StartBroom();
+            else Select(world,species,variant,population);
             int check=Array.IndexOf(args,"--viewer-check");
             if(check>=0 && check+1<args.Length) StartCoroutine(Verify(args[check+1]));
         }
 
         void OnDestroy()
         {
+            if(hiss) Destroy(hiss);
             showers?.Dispose();
             stage?.Dispose();
         }
@@ -175,7 +177,8 @@ namespace Heliopause
         void Update()
         {
             var k=Keyboard.current;
-            if(k!=null)
+            if(species==BroomSlot) BroomInput(k);
+            else if(k!=null)
             {
                 if(k.escapeKey.wasPressedThisFrame) hidden=false;
                 if(k.hKey.wasPressedThisFrame) hidden=!hidden;
@@ -414,7 +417,7 @@ namespace Heliopause
             float w=(Screen.width-Sidebar)/Scale,h=Screen.height/Scale;
             GUI.matrix=Matrix4x4.Scale(new Vector3(Scale,Scale,1));
             Inspect(new Rect(0,0,w,h));
-            if(hidden) return;
+            if(species==BroomSlot || hidden) return;
             GUI.BeginGroup(new Rect(w,0,Side,h));
             Panel(h);
             GUI.EndGroup();

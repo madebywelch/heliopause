@@ -291,7 +291,7 @@ namespace Heliopause
                     spot.Sunk?"Under water. R at the ramp switch has it brought back":"Waits where you left it. R at the ramp switch brings it home"));
             for(int i=0;i<Manifest.Capacity;i++)
                 if(Manifest[i] is { Stage:FreightStage.Ground } job) strays.Add((job.Spot.World,At(job.Spot,job.Own?job.Contents:job.Product,PlaceKind.Flag),
-                    job.Spot.Sunk?job.Own?"Lost in the sea":"Lost in the sea. Cancel it under Orders":job.Kind==FreightKind.Pillow?"Use the sling plate beside the hatch":"Waits where you left it. Pick it up with E"));
+                    job.Spot.Sunk?job.Own?"Lost in the sea":"Lost in the sea. Cancel it under Ship":job.Kind==FreightKind.Pillow?"Use the sling plate beside the hatch":"Waits where you left it. Pick it up with E"));
             return strays;
         }
 

@@ -34,7 +34,7 @@ namespace Heliopause
             var m=game.Manifest;
             int peer=crew.LocalPeer;
             Verify(m.Credits==1200 && m.Count==0,"fresh LAN account");
-            Verify(m.Accept(game,IsHost?2:1,FreightKind.Trade),"paid trade at local terminal");
+            Verify(CourierManifest.CargoFixture.RestorePickup(game,IsHost?2:1,FreightKind.Trade),"paid trade at local terminal");
             m[0].Condition=.91f;
             int units=IsHost?3:5;
             Verify(m.Box(peer) && m[1].Take(ItemStack.Of(Inventory.Tool.Ore,units))==units &&

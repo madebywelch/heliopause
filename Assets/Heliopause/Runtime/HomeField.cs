@@ -95,6 +95,7 @@ namespace Heliopause
             internal readonly List<Piece> Pieces=new();
             internal readonly List<Doorway> Doors=new();
             internal readonly List<Block> Blocks=new();
+            internal readonly List<Block> Scars=new();
             internal readonly List<Block> Standing=new(); // As baked, in the order of the triangles.
             internal readonly Dictionary<ushort,(float start,float length)> Rising=new();
             // Of those, the ones that a frame carries already.
@@ -230,6 +231,10 @@ namespace Heliopause
             lockers=new Takes("Ship/LockerClose",3);
             switching=new Takes("Ship/Relay",3);
             sheet=Resources.Load<AudioClip>("Suit/Fabric2");
+            hiss=Voice("Panel leak");
+            hiss.loop=true;
+            hiss.rolloffMode=AudioRolloffMode.Linear;
+            hiss.maxDistance=12;
             swish=Voice("Home turbine");
             swish.loop=true;
             swish.minDistance=1.5f;
@@ -259,6 +264,7 @@ namespace Heliopause
             if(cover) Object.Destroy(cover);
             if(root) Object.Destroy(root.gameObject);
             if(Homes.Ledger==Ledger) Homes.Ledger=null;
+            ReleaseScars();
             HomeParts.Dispose();
             PowerPort.Dispose();
             HomeCord.Shed();
@@ -749,6 +755,7 @@ namespace Heliopause
                 }
             Unpulled();
             Land();
+            ListenForLeaks();
             Swish(dt);
             Hark(dt);
             Cover();
@@ -993,6 +1000,7 @@ namespace Heliopause
             }
             v.Pieces.Clear();
             v.Blocks.Clear();
+            v.Scars.Clear();
             v.Steps.Clear();
             var before=new Dictionary<ushort,Doorway>();
             foreach(var d in v.Doors) before[d.Key]=d;
@@ -1032,6 +1040,7 @@ namespace Heliopause
 
             foreach(var part in site.Parts.Values)
             {
+                if(part.Condition!=PanelCondition.Intact) v.Scars.Add(Bounds(part.Key,part.Kind));
                 var at=HomeShape.Centre(part.Key);
                 if(first) { bounds=new Bounds(at,Vector3.zero); first=false; }
                 bounds.Encapsulate(at);
@@ -1591,6 +1600,7 @@ namespace Heliopause
                 shown=now;
                 Sort();
             }
+            DrawScars(eye.position);
             for(int i=0;i<solid.Length;i++) Emit(solid,i);
             for(int i=0;i<shade.Length;i++) Emit(shade,i);
             Shine();

@@ -62,12 +62,14 @@ namespace Heliopause
             Wrist=Point();
             var back=Quaternion.Inverse(Palm);
             for(int i=0;i<Joints.Length;i++) Joints[i]=back*(Pivot[Of(1,Finger+i)]-Pivot[Of(1,Hand)])+Wrist;
-            bends=new Quaternion[input.ReadInt32()][];
-            for(int s=0;s<bends.Length;s++)
+            int shapes=input.ReadInt32();
+            bends=new Quaternion[shapes+1][];
+            for(int s=0;s<shapes;s++)
             {
                 bends[s]=new Quaternion[Joints.Length];
                 for(int i=0;i<Joints.Length;i++) bends[s][i]=Turn();
             }
+            bends[(int)Glove.Shape.Spread]=Glove.Spread(bends);
             for(int level=input.ReadInt32()-1, l=0;l<=level;l++)
                 for(int k=0;k<2;k++)
                 {

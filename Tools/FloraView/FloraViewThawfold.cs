@@ -64,23 +64,31 @@ namespace Heliopause
                 const int ribs=32, stride=ribs+1, rows=6, skin=rows*stride;
                 int first=points.Count;
                 var silver=new Color(.83f,.86f,.84f);
+                // One lip leads during the roll. Both ends of the motion stay symmetric.
+                float halfway=4*opening*(1-opening);
+                float roll=Sign(lean)*.86f*halfway;
+                float angle=Lerp(3.10f,.24f,opening)+.43f*halfway;
+                float spread=SmoothStep(0,1,InverseLerp(.5f,1,opening));
                 for(int back=0;back<2;back++)
                 for(int row=0;row<rows;row++)
                 for(int i=0;i<=ribs;i++)
                 {
                     float u=2f*i/ribs-1;
                     float t=row==rows-1?1:row==rows-2?.982f:row*.25f;
-                    float angle=Lerp(3.10f,.24f,opening);
-                    float arc=u*angle;
+                    // Carry the rim past the widest part of an ellipse, then
+                    // bow the outer ribs inward where they meet the stalk.
+                    float lobe=1.94f*u;
+                    float arc=Lerp(u,Sin(lobe),spread)*angle+roll;
                     float ridge=i%2;
                     float scallop=.009f*Cos(4*PI*u)+.005f*Sin(7*PI*u+yaw);
-                    float length=.24f-.10f*opening*u*u+scallop-.022f*(1-opening)*u*u;
+                    float length=Lerp(.24f-.022f*u*u,.10f+.14f*Cos(lobe),spread)+scallop;
+                    float bow=.15f*spread*u*u*u*u*t*(1-t);
                     float radius=(.005f+(.18f+.042f*opening)*t)/angle;
                     radius*=Lerp(.50f,1,opening);
                     float pleat=(ridge-.5f)*t*Lerp(.009f,.005f,opening);
                     var normal=face*Cos(arc)-side*Sin(arc);
-                    var point=axis*(length*t)+side*(Sin(arc)*radius)
-                        +face*((1-Cos(arc))*radius+.046f*t*(1-t))
+                    var point=axis*(length*t-bow)+side*((Sin(arc)-Sin(roll))*radius)
+                        +face*((Cos(roll)-Cos(arc))*radius+.046f*t*(1-t))
                         +normal*(pleat-back*.0016f);
                     var green=Color.Lerp(new Color(.30f,.52f,.35f),new Color(.064f,.24f,.22f),Sqrt(t));
                     var color=back==1 || row==rows-1?silver:green;
@@ -104,9 +112,9 @@ namespace Heliopause
                 }
             }
 
-            Fan(1,-32,-14,.94f);
-            Fan(.79f,28,29,.76f);
-            Fan(.54f,54,-38,.89f);
+            Fan(1,-37,-14,.94f);
+            Fan(.79f,34,29,.76f);
+            Fan(.43f,-61,-39,1.46f);
             var mesh=new Mesh { name="Thawfold" };
             mesh.SetVertices(points);
             mesh.SetColors(colors);

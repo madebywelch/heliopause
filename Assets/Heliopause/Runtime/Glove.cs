@@ -13,7 +13,8 @@ namespace Heliopause
     // The left hand is the same one in a mirror.
     internal static class Glove
     {
-        internal enum Shape { Relaxed, Flat, Handle, Rope, Reach }
+        // Spread is made here: flat fingers and the thumb out of the way of a bar.
+        internal enum Shape { Relaxed, Flat, Handle, Rope, Reach, Spread }
         internal static readonly string[] Layers={"SuitShell","SuitFlex","GlovePad","Black","Bone","DarkSteel","Orange"};
         const int Digits=5, Joints=3*Digits, Bones=3+2*Joints, Shapes=5;
         struct Bone { internal Quaternion Turn; internal Vector3 From, To; }
@@ -22,8 +23,8 @@ namespace Heliopause
         static BoneWeight[] weights;
         static readonly int[][] faces=new int[Layers.Length][];
         static readonly Vector3[] joints=new Vector3[Joints];
-        static readonly Quaternion[][] bends=new Quaternion[Shapes][];
-        static readonly Pose[] grips=new Pose[Shapes];
+        static readonly Quaternion[][] bends=new Quaternion[Shapes+1][];
+        static readonly Pose[] grips=new Pose[Shapes+1];
         static readonly Mesh[] skins=new Mesh[2];
         static readonly Bone[] bones=new Bone[Bones];
         static readonly Quaternion[] mixed=new Quaternion[Joints];
@@ -69,8 +70,18 @@ namespace Heliopause
                 bends[s]=new Quaternion[Joints];
                 for(int i=0;i<Joints;i++) bends[s][i]=Turn();
             }
+            grips[(int)Shape.Spread]=grips[(int)Shape.Handle];
+            bends[(int)Shape.Spread]=Spread(bends);
             Resources.UnloadAsset(asset);
             points=at;
+        }
+
+        // The bare hand has joints of its own and opens for a bar the same way.
+        internal static Quaternion[] Spread(Quaternion[][] bends)
+        {
+            var open=(Quaternion[])bends[(int)Shape.Flat].Clone();
+            Array.Copy(bends[(int)Shape.Reach],Joints-3,open,Joints-3,3);
+            return open;
         }
 
         static Quaternion Half(Quaternion q) => Quaternion.Slerp(Quaternion.identity,q,.5f);

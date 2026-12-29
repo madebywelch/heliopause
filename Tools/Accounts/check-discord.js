@@ -32,14 +32,14 @@ try {
     assert.equal(await session(), null)
   }
 
-  async function emailCode() {
-    await page.getByLabel("Email address").fill(email)
+  async function emailCode(address = email) {
+    await page.getByLabel("Email address").fill(address)
     await button("Send code")
     const code = page.getByLabel("Six-digit code")
     await code.waitFor()
     await code.fill(mail.shift().text.match(/\b\d{6}\b/)[0])
     await button("Sign in")
-    await page.getByText(email, { exact: true }).waitFor()
+    await page.getByText(address, { exact: true }).waitFor()
     return (await session()).user.id
   }
 
@@ -55,7 +55,7 @@ try {
     await page.getByLabel("Email", { exact: true }).fill(address)
     await page.getByLabel("Email verified").setChecked(verified)
     await button("Authorize")
-    await page.getByText("Signed in with Discord", { exact: true }).waitFor()
+    await page.getByText("Discord", { exact: true }).waitFor()
     assert.equal(page.url(), origin + "/")
     const { user } = await session()
     assert.equal(user.name, "")
@@ -97,7 +97,63 @@ try {
   assert.equal(await count("account"), 3)
   const stored = await DB.prepare("SELECT accessToken FROM account WHERE accountId = '101'").first()
   assert.throws(() => JSON.parse(atob(stored.accessToken)))
-  console.log("Passed: Discord callback, cancel, forged state, new, returning, matching email stays apart")
+  async function connectDiscord(id) {
+    await button("Connect Discord")
+    await page.getByLabel("Discord ID").fill(id)
+    await button("Authorize")
+  }
+
+  async function both(id, address) {
+    await page.getByText("Discord", { exact: true }).waitFor()
+    await page.getByText(address, { exact: true }).waitFor()
+    assert.equal(await page.locator("code").innerText(), id)
+    assert.equal((await session()).user.id, id)
+    assert.equal(await page.getByRole("button", { name: /^Connect/ }).count(), 0)
+  }
+
+  await connectDiscord("101")
+  await page.getByText(/Could not connect Discord/).waitFor()
+  assert.equal((await session()).user.id, mailed)
+  assert.equal(await count("account"), 3)
+  await connectDiscord("104")
+  await both(mailed, email)
+  await signOut()
+  await discord("104", "", false)
+  await both(mailed, email)
+  await signOut()
+  await emailCode()
+  await both(mailed, email)
+  await signOut()
+
+  assert.equal(await discord("101", email, false), first)
+  await button("Connect email")
+  const code = page.getByLabel("Six-digit code")
+  await page.getByLabel("Email address").fill(email)
+  await button("Send code")
+  await code.waitFor()
+  assert.equal(mail.length, 0)
+  await button("Request another code")
+  const other = "second@example.com"
+  await page.getByLabel("Email address").fill(other)
+  await button("Send code")
+  await code.waitFor()
+  const otp = mail.shift().text.match(/\b\d{6}\b/)[0]
+  await code.fill(otp === "000000" ? "111111" : "000000")
+  await button("Verify email")
+  await page.getByText(/Code invalid/).waitFor()
+  assert.equal((await session()).user.email, "101@discord.invalid")
+  await code.fill(otp)
+  await button("Verify email")
+  await both(first, other)
+  await signOut()
+  await emailCode(other)
+  await both(first, other)
+  await signOut()
+  await discord("101", email, true)
+  await both(first, other)
+  assert.equal(await count("user"), 4)
+  assert.equal(await count("account"), 4)
+  console.log("Passed: Discord sign-in, separate identities, conflicts, wrong code, linking and returning both ways")
 } finally {
   await browser?.close()
   await runtime.dispose()

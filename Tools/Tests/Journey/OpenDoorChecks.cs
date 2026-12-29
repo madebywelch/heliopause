@@ -326,7 +326,7 @@ namespace Heliopause
 
         static Shipment Case(int slot,FreightStage stage,FreightKind kind=FreightKind.Dispatch,int to=1)
         {
-            var job=CourierManifest.Offer(0,to,kind);
+            var job=CourierManifest.CargoFixture.Sample(0,to,kind);
             job.Id=Guid.NewGuid().ToString("N");
             job.Slot=slot;
             job.Stage=stage;

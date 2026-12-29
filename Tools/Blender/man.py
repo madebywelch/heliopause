@@ -790,13 +790,32 @@ HAIRLINE = np.array([(0, 0.066), (28, 0.069), (42, 0.063), (54, 0.045), (62, 0.0
                      (108, -0.024), (116, -0.048), (130, -0.066), (180, -0.074)])
 
 
+def edge(turn, height):
+    """How far it is to the hairline over the skin in metres. Height alone says too much where the line is steep."""
+    line = np.column_stack([np.radians(HAIRLINE[:, 0]) * 0.085, HAIRLINE[:, 1]])
+    spot = np.column_stack([np.radians(turn) * 0.085, height])
+    far = np.full(len(spot), np.inf)
+    for a, b in zip(line, line[1:]):
+        k = np.clip((spot - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+        far = np.minimum(far, np.linalg.norm(spot - a - k[:, None] * (b - a), axis=1))
+    return far * np.sign(height - np.interp(turn, HAIRLINE[:, 0], HAIRLINE[:, 1]))
+
+
 def scalp(p, at, ear):
     """Where his hair grows, from 0 to 1, and how long it is there in metres."""
     q = p - 0.5 * (at["LeftEye"] + at["RightEye"])
     turn = np.degrees(np.arctan2(np.abs(q[:, 0]), q[:, 2] + 0.095))
     uneven = 0.007 * (noise(p, 95, 31) - 0.5) + 0.004 * (noise(p, 300, 32) - 0.5)
     over = q[:, 1] - np.interp(turn, HAIRLINE[:, 0], HAIRLINE[:, 1]) + uneven
-    return smooth(over, -0.004, 0.013) * (1 - smooth(ear, 0.12, 0.30)), 0.0032 + 0.0118 * smooth(q[:, 1], 0.020, 0.085)
+    # The clippers went round the sides and the nape. Over the forehead nothing was cut.
+    in_ = edge(turn, q[:, 1]) + uneven
+    cut = smooth(turn, 36, 54)
+    # The shells hide the skin from a third on, so the thin part of the edge is long and flat.
+    fade = 0.36 * np.clip((in_ + 0.007) / 0.015, 0, 1) + 0.64 * smooth(in_, 0.006, 0.024)
+    grows = smooth(over, -0.004, 0.013) * (1 - cut) + fade * cut
+    length = 0.0032 + 0.0118 * smooth(q[:, 1], 0.020, 0.085)
+    length *= 1 - 0.55 * cut * (1 - smooth(in_, 0.002, 0.028))
+    return grows * (1 - smooth(ear, 0.12, 0.30)), length
 
 
 # Making him -----------------------------------------------------------------
@@ -1203,7 +1222,7 @@ def cap(grown):
     n = len(grown.points) // SHELLS
     k = int(SHELLS * 0.55)
     faces = len(grown.faces) // SHELLS
-    keep = [min(grown.extra[i, 2] for i in f) > 0.5 for f in grown.faces[:faces]]
+    keep = [min(grown.extra[i, 2] for i in f) > 0.3 for f in grown.faces[:faces]]
     one = Part("Hair", grown.points[k * n : (k + 1) * n], grown.faces[:faces], grown.uvs[:faces], grown.weight[:n], grown.extra[k * n : (k + 1) * n].copy())
     one.extra[:, 0] = 0
     return one.pick(keep)

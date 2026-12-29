@@ -420,19 +420,30 @@ namespace Heliopause
 
         // Each door separates two sets of rooms. Only doors between the
         // source and listener affect this sound, even during a reversal.
-        public static float Bulkheads(Room source,Room listener,float forward,float aft,float wet)
+        public static float Bulkheads(ShipAir.Layout layout,Room source,Room listener,float forward,float aft,float wet)
         {
             const float shut=.089125f; // 21 dB, like a closed door in a home.
             static bool Stern(Room room) => room is Room.Engineering or Room.Cargo;
             float gain=1;
+            // Cross the washroom door first, then trace from its adjoining room.
+            if((source==Room.WetRoom)!=(listener==Room.WetRoom))
+            {
+                foreach(var door in layout.Doors)
+                {
+                    if(door.Control!=ShipAir.Control.WetRoom || door.B is not Room adjoining) continue;
+                    gain*=Mathf.Lerp(shut,1,wet);
+                    if(source==Room.WetRoom) source=adjoining;
+                    else listener=adjoining;
+                    break;
+                }
+            }
             if(Stern(source)!=Stern(listener)) gain*=Mathf.Lerp(shut,1,forward);
             if((source==Room.Cargo)!=(listener==Room.Cargo)) gain*=Mathf.Lerp(shut,1,aft);
-            if((source==Room.WetRoom)!=(listener==Room.WetRoom)) gain*=Mathf.Lerp(shut,1,wet);
             return gain;
         }
 
         internal static float ThroughDoors(Expedition game,Room source) =>
-            Bulkheads(source,game.AirRoom,game.Bay?.Door.Aperture??0,
+            Bulkheads(game.ObservedHull.Air,source,game.AirRoom,game.Bay?.Door.Aperture??0,
                 game.Bay?.CargoDoor?.Aperture??0,game.joinery?.WetAperture??0);
 
         // The leaves already ease in and out. Keep the filter running through

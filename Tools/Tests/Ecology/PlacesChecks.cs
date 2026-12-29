@@ -22,6 +22,14 @@ namespace Heliopause
             (e,n)=(b.east[seat],b.north[seat]);
             return true;
         }
+        // Count the distant herds even when the camera faces away from them.
+        internal int LandingAnimals()
+        {
+            int total=Count;
+            foreach(var t in troupes)
+                if(!t.acts && t.known && !t.hidden && t.distance<=View) total+=t.living;
+            return total;
+        }
         internal string Bands()
         {
             var text="";

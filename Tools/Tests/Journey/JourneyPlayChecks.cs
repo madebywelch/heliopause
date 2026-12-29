@@ -17,6 +17,7 @@ namespace Heliopause
     {
         const string Key="Heliopause.JourneyChecks.Step";
         const uint Seed=404, Lizards=9u<<19|2050u<<7|1;
+        const int SavedKits=2;
         static string DirectoryPath => Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
         public static void WriteFlight() => Begin(1);
         public static void ReadFlight() => Begin(2);
@@ -309,7 +310,7 @@ namespace Heliopause
             CheckSpacewalk(game);
             CheckOpenDoors(game);
             CheckSavedOutside(game);
-            var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);
+            var job=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
             job.Id="e54520cabfe546078e1aa18c6cd512be";
             job.Stage=FreightStage.Secured;
             job.Revision=2;
@@ -365,7 +366,7 @@ namespace Heliopause
             HomeLedger.Settle(camp);
             camp.Power.Set(2,true,5.5);
             camp.Cable=new HomeCable { Carrier=-1, Ship=game.FreightPeer, Lever=HomeLever.Off };
-            game.Stores.Slots[3]=ItemStack.Of(Inventory.Tool.Kit,2);
+            game.Stores.Slots[3]=ItemStack.Of(Inventory.Tool.Kit,SavedKits);
             Require(game.FreightLanded,"manual landing registered");
             Require(game.Map.SetSurfacePin(0,.1,.2) && game.Map.SetSurfacePin(0,PinLatitude,PinLongitude) &&
                 game.Map.SetSurfacePin(0,-.27,.93) && game.Map.SetSurfacePin(0,PinLatitude,PinLongitude) &&
@@ -451,7 +452,9 @@ namespace Heliopause
             Require(game.Pack[17]==Inventory.Tool.Monocular && game.Pack.Reserve==84.5,"personal equipment restored");
             var kept=game.Home.Ledger;
             Require(kept.Sites.Count==1 && kept.Sites[0].Name=="Low Harbour" && kept.Sites[0].Parts.Count==6 && kept.Sites[0].Rooms.Count==1 &&
-                kept.Sites[0].Stock==200 && kept.Stock(0)==HomeLedger.Issued-200 && game.Stores.Slots[3].Count==2,"the shelter, its stock and the ship's stores are where they were left");
+                kept.Sites[0].Stock==200,"the shelter keeps its stock");
+            Require(game.Stores.Slots[3].Empty,"continue empties the saved building crate slot");
+            Require(kept.Stock(0)==HomeLedger.Issued-200+SavedKits*Items.KitKg,"continue adds the unpacked crates to the ship's racks exactly once");
             Require(game.Home.Fed(game.FreightPeer)==kept.Sites[0] && Math.Abs(kept.Sites[0].Power.Of(2)-5.5)<.02,"the ship is still on the cable and the battery holds its charge");
             Require(Homes.Occupied(kept.Sites[0].Anchor.World,kept.Sites[0].Anchor.East,kept.Sites[0].Anchor.North,.5f),"nothing grows through it");
             Require(!Journey.Resume(game) && game.damage.LegsIntact==3,"repeated continue cannot duplicate damage");

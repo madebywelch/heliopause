@@ -27,6 +27,7 @@ namespace Heliopause
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone,"test.crew.expedition");
             var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes=new[]{"Assets/Scenes/Heliopause.unity"}, locationPathName=app,
+                extraScriptingDefines=new[]{"HELIOPAUSE_CREW_TEST"},
                 target=BuildTarget.StandaloneOSX, options=BuildOptions.None
             });
             if(result.summary.result!=BuildResult.Succeeded) throw new Exception("Crew fixture build failed");
@@ -94,10 +95,13 @@ namespace Heliopause
             if(!ok) throw new InvalidOperationException(message);
             Debug.Log("CREW PASS "+Role+" "+message);
         }
-        IEnumerator Wait(string label,Func<bool> ready,float limit=22)
+        static bool RenderedLanding => LandedTest && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null;
+
+        IEnumerator Wait(string label,Func<bool> ready,float? limit=null)
         {
             stage=label;
-            var deadline=now+limit;
+            // With two windows, building the landing site and reloading the title can each take over 22 seconds.
+            var deadline=now+(limit??(RenderedLanding?90:22));
             while(!ready())
             {
                 if(now>deadline) throw new TimeoutException($"{label}; boarding={game?.Way?.Open()}, landed={crew?.Me?.Frame.Landed}, active={crew?.Active}, title={(game && game.AtTitle)}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game?.Paused}, message={game?.Message}, prompt={game?.Prompt}, feet={game?.transform.position}, stern={game?.ObservedRamp?.Progress}, hatch={game?.HatchAperture}, walk={game?.Walk?.State} on {game?.Walk?.Line.On}, blocked={game?.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
@@ -188,6 +192,11 @@ namespace Heliopause
             var visitor=Find(1);
             Verify(captain.Dock!=visitor.Dock && LandingSite.Berths.Length>=LandingSite.FirstBerths &&
                 !LandingSite.Blocks(visitor.Dock,captain.Frame),"guest has a clear, separate berth");
+            if(RenderedLanding)
+            {
+                foreach(var hull in new[]{captain.Hull,visitor.Hull})
+                    yield return Wait($"crowd ready for {hull} after Continue",()=>game.Throng?.Ready(Throng.Vessel(hull))==true,60);
+            }
             yield return Sync("drop");
             if(IsHost) yield return Wait("host termination",()=>false);
             else
@@ -479,12 +488,12 @@ namespace Heliopause
             var kind=Reverse?FreightKind.Premium:FreightKind.Trade;
             if(!Helper)
             {
-                Verify(game.Manifest.Accept(game,2,kind),
-                    $"captain accepts {kind} freight on actual terrain");
+                Verify(CourierManifest.CargoFixture.RestorePickup(game,2,kind),
+                    $"captain restores {kind} freight on actual terrain");
                 if(!Reverse)
                 {
-                    Verify(game.Manifest.Accept(game,1,FreightKind.Dispatch) &&
-                        game.Manifest.Accept(game,3,FreightKind.Dispatch),"three occupied Sounder slots");
+                    Verify(CourierManifest.CargoFixture.RestorePickup(game,1,FreightKind.Dispatch) &&
+                        CourierManifest.CargoFixture.RestorePickup(game,3,FreightKind.Dispatch),"three occupied Sounder slots");
                 }
             }
             yield return Wait("shared contract and physical terminal",()=>game.Freight.Count==(Reverse?1:3) &&
@@ -800,7 +809,7 @@ namespace Heliopause
             {
                 Shipment Job(int slot,FreightStage stage,int to)
                 {
-                    var job=CourierManifest.Offer(0,to,FreightKind.Dispatch);
+                    var job=CourierManifest.CargoFixture.Sample(0,to,FreightKind.Dispatch);
                     (job.Id,job.Slot,job.Stage,job.LoadedOnce)=(Guid.NewGuid().ToString("N"),slot,stage,true);
                     if(stage==FreightStage.Carried) job.Carrier=Handler;
                     return job;

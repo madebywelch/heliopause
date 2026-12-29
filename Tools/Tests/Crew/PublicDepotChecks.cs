@@ -12,7 +12,7 @@ namespace Heliopause
             yield return Wait("ships ready for separate dispatches",()=>game.FreightLanded &&
                 !crew.Visiting && game.Manifest.Count==0);
             int credits=game.Manifest.Credits;
-            Verify(game.Manifest.Accept(game,2,FreightKind.Dispatch),"independent dispatch booked");
+            Verify(CourierManifest.CargoFixture.RestorePickup(game,2,FreightKind.Dispatch),"independent dispatch restored");
             string mine=game.Manifest[0].Id;
             yield return Wait("both physical depots and landing clearings",()=>
             {

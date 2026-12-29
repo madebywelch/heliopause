@@ -383,6 +383,56 @@ namespace Heliopause
             Debug.Log("LOOK nobody did "+label);
         }
 
+        [LookView("sedge-run")]
+        static IEnumerator SedgeRun(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            OceanWorld.World=0;
+            var plants=game.weather.GetComponent<FloraField>();
+            bool Marsh(double e,double n)
+            {
+                if(!Bare(e,n,out float y) || y>8) return false;
+                var h=Habitat.Sample(e,n,y,Vector3.up);
+                return h.Region.Marsh>.6f && h.Zone.Celsius is >11 and <24 &&
+                    h.Moisture>.6f && h.Suitable(1) && h.Suitable(3) && Grade(e,n)<5;
+            }
+            for(int trial=0;trial<12;trial++)
+            {
+                double x=0,z=0;
+                yield return Settle(73+trial,Marsh,6,2,(e,n)=>(x,z)=(e+6,n));
+                for(int i=-2;i<=2;i++)
+                for(int j=-2;j<=2;j++)
+                {
+                    if(!plants.Bank((int)Math.Floor(x/8)+i,(int)Math.Floor(z/8)+j,out var nest) ||
+                        !nest.Active(LifeClock.Now)) continue;
+                    double start=nest.Departure(LifeClock.Now)+nest.interval;
+                    int seat=(int)((long)Math.Round(start/nest.interval)&1);
+                    if(!nest.Pose(start+14,seat,out var a)) continue;
+                    var at=Place(a.East,a.North,a.Position.y);
+                    var forward=Quaternion.Inverse(game.Rotation)*a.Forward;
+                    var target=at+Vector3.up*.05f+forward*.029f;
+                    var eye=target+Quaternion.Euler(0,64,0)*forward*.43f+Vector3.up*.29f;
+                    var day=WorldClimate.DayAt(0,nest.east/OceanWorld.Radius,nest.north/OceanWorld.Radius,a.Position.y,start);
+                    Debug.Log(FormattableString.Invariant($"LOOK sedge seed {OceanWorld.Seed(0)} bank {nest.east:F4},{nest.north:F4} departure {start:F3} morning {(day.Length-day.Sunrise)/3600:F4} h night cache {nest.cache} brood {nest.brood} interval {nest.interval}"));
+                    var field=Empty();
+                    game.eyes.fieldOfView=21;
+                    BinarySystem.Reset(start+13);
+                    for(int frame=0;frame<60;frame++)
+                    {
+                        game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                        game.weather.Simulate(game,1f/60);
+                        Step(field,1f/60,true);
+                        yield return Frames(1);
+                    }
+                    Save("sedge-run");
+                    field.Dispose();
+                    game.enabled=true;
+                    yield break;
+                }
+            }
+            throw new InvalidOperationException("No occupied marsh bank in daylight");
+        }
+
         [LookView("thatchcurl")]
         static IEnumerator Thatchcurl(Vector3 spot,Vector3 light)
         {
@@ -415,7 +465,17 @@ namespace Heliopause
                 models.Draw(in a,true,20+i/30f);
                 models.Flush();
                 yield return Frames(1);
-                if(i>=0) Save(i==0?"thatchcurl-walk":i==1?"thatchcurl-scrape":"thatchcurl-hide");
+                if(i<0) continue;
+                string name=i==0?"thatchcurl-walk":i==1?"thatchcurl-scrape":"thatchcurl-hide";
+                Save(name);
+                // The same moment with the eye at the height of the animal.
+                var low=target+(sun+.45f*front).normalized*.33f+Vector3.up*.012f;
+                game.eyes.transform.SetPositionAndRotation(low,Quaternion.LookRotation(target-low));
+                models.Draw(in a,true,20+i/30f);
+                models.Flush();
+                yield return Frames(1);
+                Save(name+"-low");
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
             }
             models.Dispose();
             game.enabled=true;
@@ -449,6 +509,41 @@ namespace Heliopause
                 yield return Frames(1);
             }
             Save("thimbleback");
+            models.Dispose();
+            game.enabled=true;
+        }
+
+        [LookView("longhand")]
+        static IEnumerator Longhand(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            OceanWorld.World=PackIce.Rime;
+            game.Local.Park(LandingSite.Find(1));
+            game.StopTurn(LandingSite.Current.Pose);
+            double x=0,z=0;
+            yield return Settle(12,(e,n)=>Grade(e,n)<.3f,12,2,(e,n)=>(x,z)=(e,n));
+            Bare(x,z,out float y);
+            var centre=Place(x,z,y);
+            var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,Vector3.up).normalized;
+            var front=Quaternion.Euler(0,68,0)*sun;
+            var a=new FaunaContact {Species=FaunaKinds.Longhand,Id=1,Scale=1,Position=centre-front*1.2f,
+                Forward=front,Normal=Vector3.up,Up=Vector3.up,Maturity=1,Vitality=1};
+            var models=new FaunaModels();
+            game.eyes.fieldOfView=39;
+            var eye=centre+sun*1.65f+Vector3.up*1.65f;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(centre-eye));
+            models.Look(game.eyes);
+            float full=LonghandMotion.Slide(34);
+            for(int i=-45;i<=3;i++)
+            {
+                a.ActAge=i<=0?18:34+i*.45f;
+                a.Phase=i<=0?LonghandMotion.Slide(a.ActAge):i==3?LonghandMotion.Snap(full,.16f):full;
+                a.Graze=i==2?1:0;
+                models.Draw(in a,true,a.ActAge);
+                models.Flush();
+                yield return Frames(1);
+                if(i>=0) Save(i switch {0=>"longhand-slide",1=>"longhand-feel",2=>"longhand-curl",_=>"longhand-snap"});
+            }
             models.Dispose();
             game.enabled=true;
         }

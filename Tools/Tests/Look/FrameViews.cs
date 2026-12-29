@@ -61,12 +61,22 @@ namespace Heliopause
             yield return frames(2);
         }
 
+        static int FrameBars => game.Pack.Store.Holds(Tool.Steel)+game.Stores.Holds(Tool.Steel);
+
+        static void SupplyFrames(int steel)
+        {
+            while(FrameBars>steel && game.Stores.Take(Tool.Steel)) { }
+            game.Stores.Put(Tool.Steel,steel-FrameBars,-1);
+            Require(FrameBars==steel,"steel for drawing rooms");
+        }
+
         static IEnumerator Steel()
         {
             Clear();
             BinarySystem.Reset(0);
             Ledger.Provision(0,1200);
             game.Pack.Reset();
+            SupplyFrames(200);
             var anchor=Find(3,2,1.2f,0,0);
             var draft=new HomeSite { Anchor=anchor };
             place(World(draft,new Vector3(3,0,-5.2f)),0);
@@ -83,15 +93,15 @@ namespace Heliopause
             yield return Drop();
             Require(Ledger.Sites.Count==0 && Ledger.Stock(0)==1200,"Z gives up a room before it is set");
             yield return Draw(a,b,20);
-            Require(game.Build.Size==(3,2) && game.Build.Card=="3 x 2 cells    950 blocks to finish    you have 1,230",$"the card says what the room will take, {game.Build.Card}");
+            Require(game.Build.Size==(3,2) && game.Build.Card=="3 x 2 cells    5 steel per frame    840 blocks + 110 steel total",$"the card says what the room will take, {game.Build.Card}");
             yield return hold("home-frame-draw");
             yield return Drop();
-            Require(Ledger.Sites.Count==1 && Ledger.Sites[0].Parts.Count==22 && Ledger.Stock(0)==1090,"letting go sets 22 frames for 110 kg");
+            Require(Ledger.Sites.Count==1 && Ledger.Sites[0].Parts.Count==22 && Ledger.Stock(0)==1200 && FrameBars==90,"letting go sets 22 frames for 110 kg");
             var site=Ledger.Sites[0];
             yield return frames(60);
             yield return Tap(Key.Z);
             yield return frames(3);
-            Require(Ledger.Sites.Count==0 && Ledger.Stock(0)==1200,"and one press takes all of it back");
+            Require(Ledger.Sites.Count==0 && Ledger.Stock(0)==1200 && FrameBars==200,"and one press takes all of it back");
             yield return Draw(a,b);
             yield return Drop();
             site=Ledger.Sites[0];
@@ -104,7 +114,7 @@ namespace Heliopause
                 {
                     yield return Aim(World(site,HomeShape.Centre(wall)+Vector3.up*1.2f));
                     yield return frames(2);
-                    Require(game.Build.Ready && game.Build.Cost==0,$"a {kind} frame for a wall frame costs nothing, {game.Build.Why} {game.Build.Note}");
+                    Require(game.Build.Ready && game.Build.Price.Kg==0,$"a {kind} frame for a wall frame costs nothing, {game.Build.Why} {game.Build.Note}");
                     yield return Click();
                     yield return frames(3);
                     Require(site.Parts[wall].Kind==kind && site.Parts[wall].Framed,$"and stands where the look ended");
@@ -119,7 +129,7 @@ namespace Heliopause
             yield return Swap(HomeKind.Window,K(1,2,0,2));
             yield return frames(20);
             yield return hold("home-frame-inside");
-            Require(site.StandingKg==110 && Ledger.Stock(0)==1090 && site.Rooms.Count==0 && !game.Home.Indoors,"nothing of that has cost anything, and it holds no air");
+            Require(site.StandingKg==110 && Ledger.Stock(0)==1200 && FrameBars==90 && site.Rooms.Count==0 && !game.Home.Indoors,"nothing of that has cost anything, and it holds no air");
             game.weather.DebugPanel.Set(game,WeatherPreset.Rain);
             yield return Settle(200);
             Debug.Log($"LOOK home rain in a frame: sheltered {game.Exposure.Sheltered}, rain {game.weather.LocalAir.Rain:F2}");
@@ -172,7 +182,7 @@ namespace Heliopause
             yield return Take(HomeWheel.Room);
             yield return Aim(World(site,new Vector3(-3,-.1f,0)));
             yield return frames(3);
-            Require(game.Build.Ready && game.Build.Card.StartsWith("1 x 1 cells    205 blocks"),$"one more cell needs three walls, a deck and a roof, {game.Build.Card}");
+            Require(game.Build.Ready && game.Build.Card.StartsWith("1 x 1 cells    5 steel per frame    180 blocks + 25 steel"),$"one more cell needs three walls, a deck and a roof, {game.Build.Card}");
             yield return Click();
             yield return frames(3);
             Require(site.Parts.Count==27 && !site.Parts[K(0,0,0,1)].Framed,"and leaves the wall of the house alone");
@@ -198,12 +208,13 @@ namespace Heliopause
         }
 
         static int Inside(HomeSite site) => site.Parts.Values.Count(p=>HomeShape.Upright(p.Kind) && HomeShape.Beside(p.Key,0,out var a) && site.Parts.ContainsKey(a) && HomeShape.Beside(p.Key,1,out var b) && site.Parts.ContainsKey(b));
-        static IEnumerator Fresh(int stock,Vector3 feet)
+        static IEnumerator Fresh(int stock,Vector3 feet,int steel=200)
         {
             Clear();
             press(Array.Empty<Key>());
             Pointer(false);
             game.Pack.Reset();
+            SupplyFrames(steel);
             Ledger.Provision(0,stock);
             yield return frames(3);
             place(feet,0);
@@ -242,12 +253,12 @@ namespace Heliopause
             yield return hold("home-mend-larger");
             yield return Drop();
             yield return frames(45);
-            Require(site.Parts.Count==30 && Inside(site)==0 && Ledger.Stock(0)+site.StandingKg==5000,$"and no old wall is left in the middle, {site.Parts.Count} parts, {Inside(site)} inside");
+            Require(site.Parts.Count==30 && Inside(site)==0 && Ledger.Stock(0)==5000 && FrameBars+site.StandingKg==200,$"and no old wall is left in the middle, {site.Parts.Count} parts, {Inside(site)} inside");
             Require(game.Build.Note.EndsWith("No door yet"),$"the card says that there is no door, {game.Build.Note}");
             yield return hold("home-mend-stands");
             yield return Tap(Key.Z);
             yield return frames(6);
-            Require(site.Parts.Count==16 && Inside(site)==0 && Ledger.Stock(0)+site.StandingKg==5000,"Z brings the smaller one back");
+            Require(site.Parts.Count==16 && Inside(site)==0 && Ledger.Stock(0)==5000 && FrameBars+site.StandingKg==200,"Z brings the smaller one back");
             yield return Draw(S(0,-.02f,0),S(6,-.02f,6),12);
             yield return Drop();
             yield return frames(45);
@@ -351,9 +362,9 @@ namespace Heliopause
             // Too little for the steel itself.
             foreach(int kg in new[]{100,40})
             {
-                yield return Fresh(kg,D(3,0,-5));
+                yield return Fresh(5000,D(3,0,-5),kg);
                 yield return Draw(D(0,-.2f,0),D(6,-.2f,6),12);
-                Require(game.Build.Note==$"Stock for {kg/5} of 30 frames",$"with {kg} kg the card counts the frames before anybody lets go, {game.Build.Note}");
+                Require(game.Build.Note==$"Steel for {kg/5} of 30 frames",$"with {kg} kg the card counts the frames before anybody lets go, {game.Build.Note}");
                 if(kg==100) yield return hold("home-mend-short");
                 yield return Drop();
                 yield return frames(20);
@@ -369,7 +380,7 @@ namespace Heliopause
             yield return Fresh(1200,D(1.5f,0,-5));
             yield return Aim(D(0,-.2f,0));
             yield return frames(4);
-            Require(game.Build.Why==HomeRefusal.Stock && game.Build.Note=="Your ship is too far away to give its stock",$"far from the ship the card says why there is no stock, {game.Build.Note}");
+            Require(game.Build.Why==HomeRefusal.Steel && game.Build.Note=="Steel for 0 of 6 frames. Your ship is too far away",$"far from the ship the card says why there is no stock, {game.Build.Note}");
             hud.enabled=false;
             Clear();
             Ledger.Provision(0,50000);
@@ -424,6 +435,7 @@ namespace Heliopause
             Clear();
             Ledger.Provision(0,3000);
             game.Pack.Reset();
+            SupplyFrames(50);
             var draft=new HomeSite { Anchor=anchor };
             place(World(draft,new Vector3(1.5f,0,-4.4f)),0);
             yield return Settle(40);
@@ -486,6 +498,7 @@ namespace Heliopause
                 BinarySystem.Reset(0);
                 Ledger.Provision(0,5000);
                 game.Pack.Reset();
+                SupplyFrames(200);
                 var anchor=Find(w,d,1.4f,0,0);
                 var draft=new HomeSite { Anchor=anchor };
                 place(World(draft,new Vector3(3,0,-4.8f)),0);

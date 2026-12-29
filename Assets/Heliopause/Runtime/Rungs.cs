@@ -48,10 +48,12 @@ namespace Heliopause
         {
             int i=FloorToInt(u);
             float hang=Lerp(Step(i),Step(i+1),u-i);
+            // Close in above the sliding bars before the first glove plants on the deck hoop.
+            float away=Crest ? Lerp(Far,.21f,Lean(u)) : Far;
             // On the ground he stands a little farther off, clear of the ladder on a slope too.
-            return Tread(u)+Out*(Far-(Crest ? .15f*Lean(u) : 0)+(Grounded ? Clear*Clamp01(1-u) : 0))+Vector3.down*Min(Low*hang,.26f);
+            return Tread(u)+Out*(away+(Grounded ? Clear*Clamp01(1-u) : 0))+Vector3.down*Min(Low*hang,.26f);
         }
-        internal float Lean(float u) => Crest ? SmoothStep(0,1,(u-Most+3)/2) : .23f;
+        internal float Lean(float u) => Crest ? SmoothStep(0,1,(u-Most+4.2f)/2) : .23f;
         float Step(int i) => At(i).y-At(i-1).y;
 
         internal float Find(float height)
@@ -74,22 +76,22 @@ namespace Heliopause
             float t=u-i;
             // The boot on an odd step is the right one.
             bool right=(i&1)==0;
-            Vector3 moving=Crest ? Swing(i,SmoothStep(0,1,InverseLerp(.08f,.80f,t))) : Pass(i,InverseLerp(.04f,.88f,t)), still=Place(i);
+            Vector3 moving=Pass(i,Crest ? InverseLerp(.08f,.80f,t) : InverseLerp(.04f,.88f,t)), still=Place(i);
             var side=Across*(Crest ? .105f : .098f);
             return right ? (still-side,moving+side,t) : (moving-side,still+side,t);
         }
-        Vector3 Swing(int i,float go) => Vector3.Lerp(Place(i-1),Place(i+1),go)+(Out*.075f+Vector3.up*.05f)*Sin(PI*go);
 
         // The toe lies on through the ladder. It is drawn off its rung, goes up before
         // the one that the other boot stands on, and comes in again over its own.
         Vector3 Pass(int i,float t)
         {
             float Part(float from,float to) => SmoothStep(0,1,InverseLerp(from,to,t));
-            float Away(Vector3 p) => Vector3.Dot(p-Edge,Out);
+            float Away(Vector3 p) => Vector3.Dot(p,Out);
             Vector3 from=Place(i-1), to=Place(i+1);
             // The rails stand over the outermost section. The rungs of another one may hang
             // beside those that he steps on.
-            float clear=Away(RailFoot)+Toe+Draw;
+            // On deck the sliding bars are farthest out, even when skipped as treads.
+            float clear=(Crest ? deck[0].x : Away(RailFoot))+Toe+Draw;
             float away=Lerp(Lerp(Away(from),clear,Part(0,.30f)),Away(to),Part(.66f,1));
             var at=to+Out*(away-Away(to));
             at.y=Lerp(from.y,to.y+.02f,Part(.10f,.80f))-.02f*Part(.80f,1);
@@ -98,7 +100,8 @@ namespace Heliopause
         // A sole lies on the round of the rung.
         Vector3 Place(int i) => At(Max(i,0))+(i<=0 && Grounded ? Out*(Far+Clear) : Out*Toe+(i<Last ? .014f : 0)*Vector3.up);
 
-        internal struct Hand { internal Vector3 At, Along; internal float Shut; }
+        // Bar is what the fingers close on: a thick one, or the thin rungs up to a deck.
+        internal struct Hand { internal Vector3 At, Along; internal float Shut; internal bool Bar, Rail; }
 
         // A glove on the rung before the eyes, or on its rail.
         internal Vector3 RailAt(bool left) => RailFoot+(left ? -Rail : Rail)*Across+(left ? 0 : RailLane)*Out;
@@ -108,14 +111,34 @@ namespace Heliopause
             if(Crest ? i>=Last-3 : want>Edge.y+.02f)
             {
                 var up=RailAt(left);
-                up.y=Clamp(want,RailFoot.y,RailTop);
-                return new Hand { At=up, Along=Vector3.up, Shut=1 };
+                // At a door the body hangs farther out, and a higher hold is beyond his arm.
+                up.y=Clamp(Crest ? want : want-.05f,RailFoot.y,RailTop);
+                return new Hand { At=up, Along=Vector3.up, Shut=1, Bar=!Crest, Rail=true };
             }
             int best=Grounded ? 1 : 0;
             for(int k=best;k<Last;k++) if(Treads[k].y<=At(i).y+1.52f) best=k;
             var on=Treads[Min(best,Last)];
             if(Bar is { } bar && bar.y>on.y && bar.y<=At(i).y+1.52f) on=bar;
-            return new Hand { At=on+Across*(side*.125f), Along=Across*-side, Shut=1 };
+            // On the grip of a door ladder's rung, with room for the glove beside the upright.
+            return new Hand { At=on+Across*(side*(Crest ? .125f : .10f)), Along=Across*-side, Shut=1, Bar=!Crest };
+        }
+
+        // The share of a reach in which the fingers open or close, and how far an
+        // open hand keeps from the rungs it passes.
+        const float Closing=.16f, Away=.15f;
+
+        // The forearm points down to a low bar, and the open palm then faces back to
+        // the body. It has to rise off the bar as it draws away, by this for each metre.
+        static float Rise(Hand on,float feet) => on.Rail ? 0 : Clamp(2*(feet+1.42f-on.At.y),.2f,1);
+
+        // The first grip from the floor: the hand comes from outside with open
+        // fingers and closes once it lies on the bar.
+        internal Hand Coming(Hand to,float u,float t)
+        {
+            if(!to.Bar) return to;
+            to.At+=Away*(Out+Vector3.up*Rise(to,Root(u).y))*(1-SmoothStep(0,1,InverseLerp(.5f,.8f,t)));
+            to.Shut*=SmoothStep(0,1,InverseLerp(.78f,1,t));
+            return to;
         }
 
         internal (Hand left,Hand right) Hands(float u)
@@ -125,7 +148,25 @@ namespace Heliopause
             bool left=(i&1)==0;
             Hand from=Hold(i-1,left), to=Hold(i+1,left), still=Hold(i,!left);
             Hand moving=from;
-            if((from.At-to.At).sqrMagnitude>1e-6f)
+            // Slide along a continuous door rail. Pulling a curled hand away cuts
+            // the fingers through the rail before the next hold.
+            if(from.Bar && from.Rail) moving.At=Vector3.Lerp(from.At,to.At,go);
+            else if(from.Bar && (from.At-to.At).sqrMagnitude>1e-6f)
+            {
+                // Fingers open and close only while the hand is still. Between, the
+                // open hand travels clear of the rungs, and round the outside of the
+                // upright to a rail.
+                float reach=InverseLerp(.22f,.92f,t), rest=1-reach;
+                float across=SmoothStep(0,1,to.Rail ? InverseLerp(.30f,.66f,reach) : InverseLerp(Closing,1-Closing,reach));
+                float Clear(float far) => SmoothStep(0,1,InverseLerp(.6f*Closing,.42f,far));
+                float off=Clear(Min(reach,rest));
+                float feet=Root(u).y, rise=Lerp(Rise(from,feet),Rise(to,feet),across);
+                moving.At=Vector3.Lerp(from.At,to.At,across)+(Out+Vector3.up*rise)*((to.Rail ? .19f : Away)*off);
+                if(to.Rail) moving.At+=Across*((left ? -.06f : .06f)*across*Clear(rest));
+                moving.Along=Vector3.Slerp(from.Along,to.Along,across);
+                moving.Shut=SmoothStep(1,0,Min(reach,rest)/Closing);
+            }
+            else if((from.At-to.At).sqrMagnitude>1e-6f)
             {
                 moving.At=Vector3.Lerp(from.At,to.At,go)+(Out*.09f+Vector3.up*.02f)*Sin(PI*go);
                 moving.Along=Vector3.Slerp(from.Along,to.Along,go).normalized;
@@ -159,7 +200,10 @@ namespace Heliopause
             w.RailTop=ladder.top.y+.60f;
             w.Crest=true;
             w.RailLane=0;
-            w.Toe=.07f;
+            // The raised lower rungs stand proud of the fixed ones beside the shins.
+            w.Far=.50f;
+            w.Toe=.17f;
+            w.Splay=.9f;
             w.Ground=ground;
             w.Grounded=lowest-ground<.62f;
             if(w.Grounded) w.Treads.Insert(0,new(w.Treads[0].x,ground,z));
@@ -425,7 +469,9 @@ namespace Heliopause
                         swung=Quaternion.Slerp(stood,way.Facing,s);
                         var (l,r,_)=way.Boots(u);
                         var (a,b)=way.Hands(u);
-                        Show(Vector3.Lerp(leftFrom,l,s),Vector3.Lerp(rightFrom,r,s),a,b,s,s);
+                        // The arms are up before the fingers close on a thick bar.
+                        float grasp=a.Bar ? SmoothStep(0,1,t/.55f) : s;
+                        Show(Vector3.Lerp(leftFrom,l,s),Vector3.Lerp(rightFrom,r,s),way.Coming(a,u,t),way.Coming(b,u,t),s,grasp);
                         if(t==1) phase=Phase.On;
                         break;
                     }
@@ -539,14 +585,13 @@ namespace Heliopause
                 static Vector3 Arc(Vector3 a,Vector3 b,float k,float lift) => Vector3.Lerp(a,b,SmoothStep(0,1,k))+Vector3.up*(lift*Sin(PI*Clamp01(k)));
                 Vector3 first;
                 if(s>=.66f) first=Arc(onto,endLead,InverseLerp(.74f,1,s),.05f);
-                else if(Door)
+                else
                 {
                     // Draw the toe back past the rungs and lift it clear of the bar before stepping in.
                     float back=SmoothStep(0,.19f,InverseLerp(.02f,.11f,s));
                     first=Vector3.Lerp(lead+way.Out*back,onto,SmoothStep(0,1,InverseLerp(.20f,.40f,s)));
                     first.y=SmoothStep(lead.y,onto.y,InverseLerp(.06f,.25f,s))+.10f*Sin(PI*InverseLerp(.02f,.40f,s));
                 }
-                else first=Arc(lead,onto,InverseLerp(.02f,.40f,s),.10f);
                 Vector3 second;
                 if(Door)
                 {
@@ -569,10 +614,10 @@ namespace Heliopause
                         to.y=way.RailTop;
                         if(!way.Crest)
                         {
-                            // Open on the rail, then lift clear of its end before lowering the arm.
-                            hand.Shut=1-SmoothStep(0,1,InverseLerp(.40f,.46f,s));
-                            float lift=SmoothStep(0,1,InverseLerp(.44f,.58f,s));
-                            to+=(Vector3.up*.22f-way.Across*(at*.16f))*lift;
+                            // Open on the rail and go straight up along it. Only past its end does
+                            // the glove move inwards, or thumb and fingers sweep through the rail.
+                            hand.Shut=1-SmoothStep(0,1,InverseLerp(.36f,.44f,s));
+                            to+=Vector3.up*(.22f*SmoothStep(0,1,InverseLerp(.40f,.54f,s)))-way.Across*(at*.16f*SmoothStep(0,1,InverseLerp(.50f,.64f,s)));
                         }
                         hand.At=Vector3.Lerp(hand.At,to,up);
                         hand.Along=Vector3.Slerp(hand.Along,Vector3.up,up);
@@ -629,6 +674,8 @@ namespace Heliopause
 
     internal sealed partial class SuitRig
     {
+        // The farthest that a trunk leans towards a ladder, in degrees.
+        const float Bow=30;
         // On rungs: both soles and both gloves are told where to be, in the ship's frame
         // that stands at deck and turn. The hips go as low as the longer leg asks.
         internal void Climb(Vector3 deck,Quaternion turn,Vector3 left,Vector3 right,in Rungway.Hand a,in Rungway.Hand b,float weight,float grasp,float lean,float splay,float breath)
@@ -641,14 +688,26 @@ namespace Heliopause
             var hips=rest+new Vector3(0,0,-.03f*weight);
             hips.y-=Min(.34f,Max(Left.Drop(hips),Right.Drop(hips)));
             suit.localPosition=hips;
-            torso.rotation=body.rotation*Quaternion.Euler(5*weight+22*lean-.4f*breath,0,0);
+            float bow=5*weight+22*lean-.4f*breath;
+            torso.rotation=body.rotation*Quaternion.Euler(bow,0,0);
+            // Where a glove would stop short of its bar, the trunk leans in for the
+            // rest. Fingers that close beside a bar go through it.
+            for(int i=0;i<6;i++)
+            {
+                float missing=Mathf.Max(Short(Left,a),Short(Right,b));
+                if(missing<.0003f || bow>=Bow) break;
+                bow=Min(Bow,bow+missing*Rad2Deg/.5f);
+                torso.rotation=body.rotation*Quaternion.Euler(bow,0,0);
+            }
+            float Short(Limb limb,Rungway.Hand hand) => hand.Bar
+                ? grasp*limb.Missing(torso.rotation,deck+turn*hand.At,turn*hand.Along) : 0;
             if(helmet) helmet.SetPositionAndRotation(torso.TransformPoint(helmetBind),torso.rotation*helmetRotation);
             Left.Kneel(body,splay*weight);
             Right.Kneel(body,splay*weight);
             if(!(grasp>0)) { Bare(); return; }
             // What the fingers close on lies between them and the palm.
-            Haul(true,deck+turn*a.At,turn*a.Along,a.Shut,grasp,out _,out _,out _);
-            Haul(false,deck+turn*b.At,turn*b.Along,b.Shut,grasp,out _,out _,out _);
+            Haul(true,deck+turn*a.At,turn*a.Along,a.Shut,grasp,out _,out _,out _,a.Bar);
+            Haul(false,deck+turn*b.At,turn*b.Along,b.Shut,grasp,out _,out _,out _,b.Bar);
         }
 
         internal void Look(float pitch)

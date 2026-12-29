@@ -61,6 +61,11 @@ namespace Heliopause
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null)
                 throw new InvalidOperationException("Viewer capture requires a graphics device. Remove -nographics.");
 
+            if(species==BroomSlot)
+            {
+                foreach(var frame in CheckHoarbroom(folder)) yield return frame;
+                yield break;
+            }
             float Warm(float light,float moisture) => Thawfold.Opening(light,moisture,6);
             if(Warm(.25f,.5f)!=1 || Thawfold.Opening(.25f,.5f,0)!=0 ||
                 Thawfold.Opening(.25f,.5f,3)!=.5f || Warm(.25f,.05f)!=0 ||

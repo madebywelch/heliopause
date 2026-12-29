@@ -238,6 +238,14 @@ namespace Heliopause
             throw new System.InvalidOperationException($"No {mutation} specimen for {world}/{species}/{variant}.");
         }
 
+        HoarbroomMesh broom;
+
+        public void Weather(FloraHoarbroom state,float left,float right,float fall,float drip)
+        {
+            broom.Update(growth,state,left,right,fall,drip);
+            Triangles=(int)growth.GetIndexCount(0)/3;
+        }
+
         public void Show(int world,int species,int variant,int population,bool sounder,
             bool hunter,int age,FloraMutation mutation)
         {
@@ -296,6 +304,17 @@ namespace Heliopause
                     // The tail and head sweep unequal arcs around the hips.
                     var reach = Vector3.Max(bounds.max,-bounds.min);
                     radius = new Vector2(reach.x,reach.z).magnitude;
+                }
+                else if(species==FloraView.BroomSlot)
+                {
+                    broom=new HoarbroomMesh(variant);
+                    plant.sharedMesh=growth=new Mesh { name="Hoarbroom" };
+                    growth.MarkDynamic();
+                    Weather(default,0,0,0,-1);
+                    browse.SetVector("_PlantCoverage",new Vector4(1,0,0,0));
+                    leavesRenderer.SetPropertyBlock(browse);
+                    bounds=growth.bounds;
+                    radius=new Vector2(bounds.extents.x,bounds.extents.z).magnitude;
                 }
                 else if (wet)
                 {

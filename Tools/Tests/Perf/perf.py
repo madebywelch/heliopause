@@ -198,7 +198,12 @@ def report(out):
     for line in log.splitlines():
         if line.startswith(("PERF", "Built")) and " | " not in line:
             print(line)
-    frames, timing = table(out / "frames.tsv"), table(out / "gpu.tsv")
+    frames = table(out / "frames.tsv")
+    timing = table(out / "gpu.tsv") if (out / "gpu.tsv").exists() else []
+    excluded = sum(t["leg"] == "unknown" for t in timing)
+    if excluded:
+        print(f"Excluded {excluded} timing samples at leg boundaries")
+    timing = [t for t in timing if t["leg"] != "unknown"]
     legs = list(dict.fromkeys(f["leg"] for f in frames))
     print(f"\n{'place':22}{'frames':>7}  median    p95    p99  worst  >25ms   main   p99  render  gpu(median p95)")
     for leg in legs:
@@ -206,16 +211,16 @@ def report(out):
             continue
         ms = [float(f["ms"]) for f in frames if f["leg"] == leg]
         row = [t for t in timing if t["leg"] == leg]
-        if not ms or not row:
-            continue
-        gpu = spread([float(t["gpu"]) for t in row])
+        render = [float(t["render"]) for t in row if float(t["render"]) > 0]
+        gpu = [float(t["gpu"]) for t in row if float(t["gpu"]) > 0]
         work = spread([float(f["work"]) for f in frames if f["leg"] == leg])
-        middle = work[0], work[2], statistics.median(float(t["render"]) for t in row)
+        render_ms = f"{statistics.median(render):7.1f}" if render else "      -"
+        gpu_ms = "%9.1f%7.1f" % spread(gpu)[:2] if gpu else "        -      -"
         print(f"{leg:22}{len(ms):7}" + "".join(f"{v:7.1f}" for v in spread(ms)) + f"{sum(v > 25 for v in ms):7}"
-              + "".join(f"{v:7.1f}" for v in middle) + f"{gpu[0]:9.1f}{gpu[1]:7.1f}")
+              + f"{work[0]:7.1f}{work[2]:7.1f}{render_ms}{gpu_ms}")
     costs([(f["leg"], float(f["ms"])) for f in frames], "frame")
-    if any(t["leg"].startswith("snow") for t in timing):
-        costs([(t["leg"], float(t["gpu"])) for t in timing], "GPU")
+    if any(t["leg"].startswith("snow") for t in frames):
+        costs([(t["leg"], float(t["gpu"])) for t in timing if float(t["gpu"]) > 0], "GPU")
         costs([(f["leg"], float(f["work"])) for f in frames], "script")
     names = [n for n in frames[0] if n not in ("at", "leg", "ms", "work", "altitude", "collections")]
     typical = {n: statistics.median(int(f[n]) for f in frames) for n in names}
@@ -246,9 +251,13 @@ def costs(frames, what):
             full.setdefault(place, []).append(ms)
             continue
         beside = [v for l, v in spans[max(0, i - 1):i + 2] if l == place + " | all"]
+        if not beside:
+            continue
         saved.setdefault(place, {}).setdefault(name, []).append(statistics.mean(beside) - ms)
     for place, names in saved.items():
         whole = statistics.median(full[place])
+        if not whole:
+            continue
         print(f"\n{place}: full {what} {whole:.2f} ms, and what each part adds (spread of the trials)")
         for name, values in sorted(names.items(), key=lambda n: -statistics.median(n[1])):
             print(f"  {name:40}{statistics.median(values):6.2f} ms {100 * statistics.median(values) / whole:4.0f}%   ({min(values):.1f} to {max(values):.1f})")

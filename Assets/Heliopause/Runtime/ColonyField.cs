@@ -845,7 +845,7 @@ namespace Heliopause
 
         // A dark mouth in a low ring of thrown earth, longer on one side. The red
         // channel is how far inside the mouth a point lies, the green how near the rim of the spoil.
-        static Mesh Mound()
+        internal static Mesh Mound()
         {
             const int sides=22;
             float[] radii={0,.030f,.060f,.074f,.098f,.150f,.235f,.330f,.420f};

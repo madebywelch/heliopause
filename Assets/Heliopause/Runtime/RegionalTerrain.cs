@@ -15,10 +15,9 @@ namespace Heliopause
         // Steps in each band before the spacing doubles, and those in the last.
         // A dune is a tenth the width of a headland, so sand needs twice the grid.
         static readonly int[] Coarse = { 24, 20, 24, 24, 24, 27 }, Fine = { 24, 64, 48, 48, 48, 4 };
-        readonly Mesh grid;
+        readonly Mesh grid, sand;
         readonly MeshFilter shown;
         readonly GroundRelief relief = new();
-        Mesh sand;
         readonly Material surface;
         readonly Transform root;
 
@@ -44,7 +43,9 @@ namespace Heliopause
             root = new GameObject("Regional topography") { layer = Sightlines.Landscape }.transform;
             // Its own shader. As a branch of the shore rock it doubled the time to compile both.
             surface = new Material(rock) { name = "Regional rock", shader = Resources.Load<Shader>("RegionalRock"), renderQueue = 2501 };
+            // The first Ochre update is already a live flight frame, even in orbit.
             grid = Grid(Coarse);
+            sand = Grid(Fine);
             shown = root.gameObject.AddComponent<MeshFilter>();
             var renderer = root.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = surface;
@@ -91,8 +92,6 @@ namespace Heliopause
         public void Update(double east, double north, float height, Quaternion inverse, bool dunes, bool ranges, Vector3 observer = default)
         {
             AirlessGround.Dress(surface, true);
-            // Build the finer grid while the pilot is still in orbit.
-            if (OceanWorld.World == OceanWorld.Ochre) sand ??= Grid(Fine);
             bool visible = !ranges && height - OceanWorld.Rise < 5600;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!ranges && height < 6400 && OceanWorld.HasAir(OceanWorld.World)) relief.Update(east, north, observer, !visible);
@@ -112,7 +111,7 @@ namespace Heliopause
             relief.Dispose();
             Object.Destroy(surface);
             Object.Destroy(grid);
-            if (sand) Object.Destroy(sand);
+            Object.Destroy(sand);
             if (root) Object.Destroy(root.gameObject);
         }
     }

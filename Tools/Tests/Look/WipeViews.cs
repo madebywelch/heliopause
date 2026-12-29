@@ -206,7 +206,7 @@ namespace Heliopause
 
                 // So does a case.
                 yield return Again(outside,yaw);
-                Require(game.Freight.Accept(game,(OceanWorld.World+1)%OceanWorld.WorldCount,FreightKind.Dispatch),"an order");
+                Require(CourierManifest.CargoFixture.RestorePickup(game,(OceanWorld.World+1)%OceanWorld.WorldCount,FreightKind.Dispatch),"an order");
                 var job=game.Freight.Focus;
                 (job.Carrier,job.Stage)=(game.FreightPeer,FreightStage.Carried);
                 Stand(inside);

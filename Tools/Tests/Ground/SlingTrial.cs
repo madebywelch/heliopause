@@ -36,7 +36,7 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 var kind=(i%3) switch { 0=>FreightKind.Dispatch, 1=>FreightKind.Trade, _=>FreightKind.Premium };
-                var job=jobs[i]=CourierManifest.Offer(OceanWorld.World,(OceanWorld.World+1+i%2)%3,kind);
+                var job=jobs[i]=CourierManifest.CargoFixture.Sample(OceanWorld.World,(OceanWorld.World+1+i%2)%3,kind);
                 (job.Id,job.Slot,job.LoadedOnce)=(Guid.NewGuid().ToString("N"),i,true);
                 int row=i%Bay.Rows, away=i/Bay.Rows;
                 if(hands && i==0) { (job.Stage,job.Carrier)=(FreightStage.Carried,game.FreightPeer); continue; }
@@ -364,7 +364,7 @@ namespace Heliopause
             copy.Grams=1200001;
             Require(!mirror.Restore(new[]{copy},0) && mirror.Focus.Grams==job.Grams,"an overweight transfer is rejected atomically");
             if(job.Stage!=FreightStage.Slung) return;
-            var box=CourierManifest.Offer(job.Origin,job.Destination,FreightKind.Dispatch);
+            var box=CourierManifest.CargoFixture.Sample(job.Origin,job.Destination,FreightKind.Dispatch);
             (box.Slot,box.Id,box.Stage,box.Bed,box.LoadedOnce)=(1,Guid.NewGuid().ToString("N"),FreightStage.Slung,7,true);
             Require(!mirror.Restore(new[]{job,box},0) && !mirror.Restore(new[]{box,job},0),"a case and tank cannot share the slings");
         }
@@ -380,7 +380,7 @@ namespace Heliopause
             yield return frames(3);
         }
 
-        static IEnumerator TankMarket()
+        static IEnumerator TankServices()
         {
             Onlooker.On=false;
             Page(true);
@@ -392,18 +392,15 @@ namespace Heliopause
             game.Map.SetCourse(game,OchreStorms.World);
             yield return Tap(Key.M);
             yield return frames(5);
-            Require(map.Open && StarMap.AtHelm(game),"orders are available at the helm");
+            Require(map.Open && StarMap.AtHelm(game),"ship services are available at the helm");
             if(map.SelectedWorld!=OchreStorms.World)
             {
                 var label=map.WorldLabel(OchreStorms.World);
                 yield return ChooseTank(label.width>0?label.center:map.WorldPixel(OchreStorms.World));
             }
             yield return ChooseTank(map.FreightButton.center);
-            Require(map.FreightOpen && map.SelectedWorld==OchreStorms.World,"opened the tank market");
-            Snap("tank-market");
-            yield return ChooseTank(map.OfferButton(FreightKind.Pillow).center);
-            Snap("tank-booked");
-            Require(game.Manifest.Focus is { Kind:FreightKind.Pillow, Stage:FreightStage.Pickup },"the tank row reserves a physical order");
+            Require(map.FreightOpen && map.SelectedWorld==OchreStorms.World && !game.Manifest.Loaded,
+                "ship services preserve the selected world without a shipment");
         }
 
         static IEnumerator StarterTank()
@@ -415,7 +412,7 @@ namespace Heliopause
             {
                 bool oil=world==0;
                 int kind=Pillow.Kind(world);
-                var cargo=CourierManifest.Offer(world,oil?OchreStorms.World:0,FreightKind.Pillow);
+                var cargo=CourierManifest.CargoFixture.Sample(world,oil?OchreStorms.World:0,FreightKind.Pillow);
                 cargo.Id=Guid.NewGuid().ToString("N");
                 (cargo.Stage,cargo.LoadedOnce,cargo.Haul,cargo.Grams)=(FreightStage.Slung,true,1,Pillow.Batch(kind));
                 Require(cargo.Grams==(oil?498000:720000) && Pillow.Capacity(kind)==(oil?830000:1195000),"underfilled dispatch leaves room in the tank");
@@ -437,7 +434,7 @@ namespace Heliopause
         static void OldCargo()
         {
             var ledger=new CourierManifest();
-            var dispatch=CourierManifest.Offer(0,OchreStorms.World,FreightKind.Dispatch);
+            var dispatch=CourierManifest.CargoFixture.Sample(0,OchreStorms.World,FreightKind.Dispatch);
             dispatch.Id=Guid.NewGuid().ToString("N");
             var ore=new Shipment { Id=Guid.NewGuid().ToString("N"), Name=Shipment.OreBox, Slot=1, Origin=-1, Destination=-1,
                 Kind=FreightKind.Ore, Stage=FreightStage.Slung, Bed=3, Haul=1, Condition=0, LoadedOnce=true };
@@ -464,9 +461,9 @@ namespace Heliopause
             OldCargo();
             var ledger=game.Manifest;
             float tare=game.Mass.CargoKg;
-            Require(ledger.Accept(game,OchreStorms.World,FreightKind.Pillow),"reserve an oil tank through the depot: "+ledger.Message);
+            Require(CourierManifest.CargoFixture.RestorePickup(game,OchreStorms.World,FreightKind.Pillow),"restore an oil tank at the depot");
             var job=ledger.Focus;
-            Require(job.Kilograms==503 && job.Grams==0 && !ledger.Accept(game,OchreStorms.World,FreightKind.Pillow),"correct sealed weight and no duplicate dispatch");
+            Require(job.Kilograms==503 && job.Grams==0,"correct sealed weight");
             yield return frames(28);
             yield return TankTerminal(job,true);
             Require(game.Mass.CargoKg==tare && !ledger.Cancel(game,job.Slot),"no airborne weight or cancellation during pumping");
@@ -521,7 +518,7 @@ namespace Heliopause
 
             // The return leg exercises the receiver here, without a second
             // planet or a lengthy warp in this focused cargo test.
-            var back=CourierManifest.Offer(OchreStorms.World,0,FreightKind.Pillow);
+            var back=CourierManifest.CargoFixture.Sample(OchreStorms.World,0,FreightKind.Pillow);
             back.Id=Guid.NewGuid().ToString("N");
             (back.DropEast,back.DropNorth,back.LoadedOnce,back.Spot)=(job.PickupEast,job.PickupNorth,true,job.Spot);
             (back.Grams,back.Stage)=(720000,FreightStage.Ground);
@@ -562,7 +559,7 @@ namespace Heliopause
             yield return frames(20);
             Say($"{game.Hull.Name}, {Bay.Count} places, deck at {game.Local.Position.y:F2}");
             string part=only.Length>12 ? only[13..] : "";
-            if(part=="pillow") { yield return Tank(); yield return TankMarket(); yield return StarterTank(); }
+            if(part=="pillow") { yield return Tank(); yield return TankServices(); yield return StarterTank(); }
             if(part is "" or "one") yield return One();
             if(part is "" or "all") { yield return All(); yield return Out(); }
             if(part is "" or "save") yield return Kept();

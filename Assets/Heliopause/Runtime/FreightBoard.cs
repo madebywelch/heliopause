@@ -5,39 +5,14 @@ namespace Heliopause
     public sealed partial class StarMap
     {
         readonly Rect freight=new(598,33,142,43);
-        readonly Shipment[,] quotes=new Shipment[OceanWorld.WorldCount,CourierManifest.ProductCount];
-        static readonly FreightKind[] products={ FreightKind.Dispatch, FreightKind.Trade,
-            FreightKind.Medicinal, FreightKind.Wildlife, FreightKind.Premium, FreightKind.Pillow };
-        // The last offer needs both a pump at the origin and Swift's belly slings.
-        bool TankLane=>owner && owner.Hull==ShipType.Swift && Pillow.Kind(OceanWorld.World)!=0;
-        int ProductRows=>TankLane?products.Length:products.Length-1;
         Texture2D goods;
-        int source=-1, offerWorld=-1;
-        // Keep the receiver's other offers available during pickup guidance.
-        int OfferedWorld=>offerWorld>=0?offerWorld:SelectedWorld;
         Shipment confirmation;
         int? repairPrice;
         bool stocking;
 
         public bool FreightOpen {get;private set;}
         public Rect FreightButton=>Pixels(freight);
-        public Rect OfferButton(FreightKind kind)
-        {
-            int i=System.Array.IndexOf(products,kind);
-            return i>=0 && i<ProductRows?Pixels(RowButton(MarketRow(i))):default;
-        }
         public Rect TrackButton(int slot)=>Pixels(TrackButton(OrderRow(Mathf.Max(0,Listed(owner?.Manifest).IndexOf(slot)-firstOrder))));
-        static Rect RouteRow(int i)=>new(28,222+i*61,852,61);
-        Rect MarketRow(int i)
-        {
-            float height=315f/ProductRows;
-            return new(28,150+i*height,852,height);
-        }
-        Rect GoodsColumn(int index,float y,float height)
-        {
-            float width=392f/(ProductRows-1);
-            return new(332+(index-1)*width,y,width-2,height);
-        }
         // Three orders at a time. The wheel, the triggers or the button turn the page.
         const int Shown=3;
         int firstOrder;
@@ -64,25 +39,11 @@ namespace Heliopause
             if(at>=0) firstOrder=Mathf.Clamp(firstOrder,Mathf.Max(0,at-Shown+1),at);
         }
         static Rect OrderRow(int i)=>new(28,507+i*32,852,32);
-        static Rect RowButton(Rect row)=>new(735,row.center.y-19,127,38);
         static Rect TrackButton(Rect row)=>new(664,row.y+2,96,28);
         static Rect CancelButton(Rect row)=>new(768,row.y+2,94,28);
-        static int DestinationAt(int i)=>i<OceanWorld.World?i:i+1;
         static bool CanTrack(Expedition game)=>!game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
         bool Tracking(Expedition game,Shipment job)=>game.Manifest.Focus==job &&
             game.Route.TargetWorld==job.NextWorld;
-
-        // Stable lane prices. Accept still checks the current balance, landing
-        // conditions and open orders before assigning a fresh case.
-        Shipment Quote(int world,FreightKind kind)
-        {
-            if(source!=OceanWorld.World)
-            {
-                source=OceanWorld.World;
-                System.Array.Clear(quotes,0,quotes.Length);
-            }
-            return quotes[world,(int)kind]??=CourierManifest.Offer(source,world,kind);
-        }
 
         void ClearConfirmation()
         {
@@ -91,32 +52,14 @@ namespace Heliopause
             stocking=false;
         }
 
-        void ClearOffers()
-        {
-            offerWorld=-1;
-            ClearConfirmation();
-        }
-
         static void Answer(Expedition game,bool done)
         {
             if(done) game.SwitchSound(true);
             else game.Refused();
         }
 
-        void Accept(Expedition game,FreightKind kind)
-        {
-            int receiver=OfferedWorld;
-            if(!game.Manifest.Accept(game,receiver,kind))
-            {
-                game.Refused();
-                return;
-            }
-            offerWorld=receiver;
-            ShowOrder(game.Manifest,game.Manifest.ActiveSlot);
-        }
-
-        // Purchases, cancellations and repairs require a
-        // second click on the same quote. Other clicks dismiss the preview.
+        // Keep previously saved shipments accessible until the pilot finishes
+        // or cancels them. Ship services work even with an empty manifest.
         bool FreightInput(Expedition game)
         {
             if(suit) return false;
@@ -124,39 +67,16 @@ namespace Heliopause
             var repair=repairPrice;
             bool stock=stocking;
             ClearConfirmation();
-            if(freight.Contains(pointer))
+            var manifest=game.Manifest;
+            if(freight.Contains(pointer) || !FreightOpen && Services.Contains(pointer))
             {
-                ClearOffers();
                 FreightOpen=!FreightOpen;
-                if(FreightOpen) { plot.ReleaseFrame(); ShowOrder(game.Manifest,game.Manifest.ActiveSlot); }
+                if(FreightOpen) { plot.ReleaseFrame(); ShowOrder(manifest,manifest.ActiveSlot); }
                 game.SwitchSound(FreightOpen);
                 return true;
             }
-            var manifest=game.Manifest;
-            bool local=OfferedWorld==OceanWorld.World;
-            if(!FreightOpen)
-            {
-                if(!Dispatch.Contains(pointer)) return false;
-                if(!local && !manifest.Loaded && manifest.CanAccept(game,SelectedWorld,FreightKind.Dispatch)==null)
-                    Accept(game,FreightKind.Dispatch);
-                else
-                {
-                    if(local && manifest.Focus is {PickupLeg:true} pickup && pickup.Origin==OceanWorld.World)
-                        offerWorld=pickup.Destination;
-                    game.SwitchSound(true);
-                }
-                FreightOpen=true;
-                plot.ReleaseFrame();
-                ShowOrder(game.Manifest,game.Manifest.ActiveSlot);
-                return true;
-            }
-            if(reset.Contains(pointer))
-            {
-                ClearOffers();
-                Select(game,OceanWorld.World);
-                return true;
-            }
-            if(Dispatch.Contains(pointer))
+            if(!FreightOpen) return false;
+            if(Services.Contains(pointer))
             {
                 if(manifest.CanRepair(game)!=null) return true;
                 int cost=manifest.RepairCost(game);
@@ -169,26 +89,6 @@ namespace Heliopause
                 if(manifest.CanRestock(game)!=null) return true;
                 if(stock) Answer(game,manifest.Restock(game));
                 else { stocking=true; game.SwitchSound(true); }
-                return true;
-            }
-            int rows=local?OceanWorld.WorldCount-1:ProductRows;
-            for(int i=0;i<rows;i++)
-            {
-                var row=local?RouteRow(i):MarketRow(i);
-                if(!row.Contains(pointer)) continue;
-                if(local)
-                {
-                    offerWorld=DestinationAt(i);
-                    game.SwitchSound(true);
-                }
-                else if(RowButton(row).Contains(pointer))
-                {
-                    var kind=products[i];
-                    if(manifest.CanAccept(game,OfferedWorld,kind)!=null || Quote(OfferedWorld,kind)==null) return true;
-                    var offer=Quote(OfferedWorld,kind);
-                    if(offer.Cost==0 || pending==offer) Accept(game,kind);
-                    else { confirmation=offer; game.SwitchSound(true); }
-                }
                 return true;
             }
             var lines=Listed(manifest);
@@ -213,14 +113,13 @@ namespace Heliopause
                 {
                     manifest.Select(i);
                     SetCourse(game,cargo.NextWorld);
-                    if(cargo.PickupLeg && cargo.Origin==OceanWorld.World) offerWorld=cargo.Destination;
                 }
                 return true;
             }
             return false;
         }
 
-        // The gauge follows the actual transfer. Quotes show the full batch.
+        // The gauge follows the actual transfer.
         static float TankLevel(Shipment cargo) => cargo.Stage==FreightStage.Pickup?1:
             Mathf.Clamp01(cargo.Grams/(float)Pillow.Batch(Pillow.Kind(cargo.Origin)));
 
@@ -265,126 +164,8 @@ namespace Heliopause
             GUI.DrawTextureWithTexCoords(rect,goods,new Rect(tile%6/6f,(2-tile/6)/3f,1/6f,1/3f));
         }
 
-        void DrawFreight(Expedition game)
-        {
-            bool routes=OfferedWorld==OceanWorld.World;
-            string origin=OceanWorld.Name(OceanWorld.World);
-            Button(reset,"All routes",!routes);
-            Fill(new Rect(28,100,852,365),panel);
-            if(routes)
-            {
-                Text(new Rect(48,113,296,35),"Pickup on "+origin,23,paper,bold:true);
-                Text(new Rect(48,150,296,25),"Net per shipment in credits",16,muted);
-                Text(new Rect(48,187,120,27),"Destination",15,muted);
-                Text(new Rect(183,187,147,27),"Dispatch",15,muted);
-                // The local goods stay the same across all destinations.
-                for(int j=1;j<ProductRows;j++)
-                {
-                    var cargo=Quote(DestinationAt(0),products[j]);
-                    string group=products[j] switch {
-                        FreightKind.Trade=>"Trade", FreightKind.Medicinal=>"Medicine",
-                        FreightKind.Wildlife=>"Wildlife", FreightKind.Pillow=>"Liquids", _=>"Premium"
-                    };
-                    var column=GoodsColumn(j,185,30);
-                    if(cargo!=null) ProductImage(new Rect(column.x,146-column.width/3,column.width,column.width*2/3),cargo);
-                    Text(column,group,15,cargo?.Premium==true?gold:muted,TextAnchor.MiddleCenter);
-                }
-                for(int i=0;i<OceanWorld.WorldCount-1;i++) DrawRoute(i);
-            }
-            else
-            {
-                var reason=game.Manifest.CanAccept(game,OfferedWorld,FreightKind.Dispatch);
-                Text(new Rect(48,102,386,26),$"Pickup {origin}    /    Deliver {OceanWorld.Name(OfferedWorld)}",18,paper,bold:true);
-                Text(new Rect(48,128,360,21),reason??"Collect each order at the surface terminal.",15,reason==null?muted:gold);
-                void Column(int x,string name)=>Text(new Rect(x,100,98,50),name,15,muted,TextAnchor.MiddleRight);
-                Column(406,"Cost");
-                Column(509,"Payout");
-                Column(612,"Net");
-                for(int i=0;i<ProductRows;i++) DrawOffer(game,i,reason!=null);
-            }
-            DrawHold(game);
-        }
-
-        void Amount(Rect row,int x,int value,Color tint)
-        {
-            Text(new Rect(x,row.y,98,row.height),value.ToString("N0"),18,value<0?warning:tint,TextAnchor.MiddleRight);
-        }
-
-        void DrawRoute(int i)
-        {
-            var row=RouteRow(i);
-            int world=DestinationAt(i);
-            var order=Quote(world,FreightKind.Dispatch);
-            if(row.Contains(pointer)) Fill(row,rule);
-            Fill(new Rect(48,row.y,814,1),rule);
-            Text(new Rect(48,row.y+5,108,28),OceanWorld.Name(world),18,world==waypoint?gold:paper,bold:true);
-            var range=Avionics.SpaceRange(BinarySystem.Distance(OceanWorld.World,world)*.001);
-            Text(new Rect(48,row.y+31,116,25),range,15,muted);
-            ProductImage(new Rect(144,row.y+8,69,46),order);
-            Text(new Rect(219,row.y+5,120,26),order.Product,15,muted);
-            Text(new Rect(219,row.y+30,110,26),order.Value.ToString("N0"),18,paper);
-            for(int j=1;j<ProductRows;j++)
-            {
-                var cargo=Quote(world,products[j]);
-                Text(GoodsColumn(j,row.y,row.height),cargo==null?"-":cargo.Profit.ToString("N0"),18,
-                    cargo==null?muted:cargo.Premium?gold:aqua,TextAnchor.MiddleCenter);
-            }
-            Button(RowButton(row),"View offers");
-        }
-
-        static string UnitTerms(Shipment cargo) => cargo.Kind switch
-        {
-            FreightKind.Dispatch=>"Dispatch   /   No deposit",
-            FreightKind.Pillow=>$"Sling tank  /  {cargo.Kilograms:N0} kg  /  No deposit",
-            FreightKind.Trade=>"Trade   /   One lot",
-            FreightKind.Wildlife=>$"{cargo.Units} live {cargo.Unit}   /   {cargo.UnitPrice:N0} cr each",
-            _=>$"{cargo.Units} {cargo.Unit}    Buy {cargo.UnitCost:N0}   /   Sell {cargo.UnitPrice:N0} per unit"
-        };
-
-        void DrawOffer(Expedition game,int index,bool closed)
-        {
-            var kind=products[index];
-            var row=MarketRow(index);
-            var offer=Quote(OfferedWorld,kind);
-            if(offer==null)
-            {
-                Fill(new Rect(48,row.y,814,1),rule);
-                Text(new Rect(138,row.y,500,row.height),(kind==FreightKind.Wildlife?"Live embryos":"Medicine")+"   /   Not traded on this lane",16,muted);
-                return;
-            }
-            var active=game.Manifest.Focus;
-            bool reserved=active is {Stage:FreightStage.Pickup} && active.Kind==kind && active.Product==offer.Product &&
-                active.Origin==offer.Origin && active.Destination==offer.Destination;
-            bool tank=kind==FreightKind.Pillow;
-            var ink=offer.Premium?gold:tank?aqua:paper;
-            if(row.Contains(pointer) || confirmation==offer) Fill(row,rule);
-            else if(tank) Fill(row,CabinLight.Selected);
-            if(confirmation==offer || reserved) Fill(new Rect(row.x,row.y,4,row.height),gold);
-            Fill(new Rect(48,row.y,814,1),rule);
-            float h=row.height-5;
-            ProductImage(new Rect(82.5f-h*.75f,row.y+2.5f,h*1.5f,h),offer);
-            string title=tank?offer.Contents:offer.Premium?offer.Product+"   /   Premium":offer.Product;
-            Text(new Rect(138,row.center.y-24,272,24),title,18,ink,bold:true);
-            Text(new Rect(138,row.center.y,278,23),UnitTerms(offer),15,offer.Premium?gold:muted);
-            Amount(row,406,offer.Cost,game.Manifest.Credits>=offer.Cost?paper:gold);
-            Amount(row,509,offer.Value,paper);
-            Amount(row,612,offer.Profit,offer.Premium?gold:aqua);
-            if(closed)
-            {
-                if(reserved) Text(RowButton(row),"At depot",16,gold,TextAnchor.MiddleCenter);
-                return;
-            }
-            string reason=game.Manifest.CanAccept(game,OfferedWorld,kind);
-            bool pending=offer==confirmation;
-            string action=pending?$"Pay {offer.Cost:N0} cr":offer.Cost>0?"Buy":"Reserve";
-            if(reserved && !pending) action+=" more";
-            if(reason==null) Button(RowButton(row),action,true,pending || kind==FreightKind.Dispatch || tank);
-            else Text(new Rect(718,row.y,160,row.height),tank?reserved?"Reserved":"Finish tank first":reason,15,muted,TextAnchor.MiddleCenter);
-        }
-
         static int Bearing(Vector2 offset)=>Mathf.RoundToInt(Mathf.Atan2(offset.x,offset.y)*Mathf.Rad2Deg+360)%360;
 
-        // Water, foam, stock and lost vehicles need a depot, never an order.
         static string DepotStatus(Expedition game)
         {
             if(game.Depot.Attending(game)) return "Depot services available";
@@ -399,7 +180,33 @@ namespace Heliopause
             return $"Depot    /    Land within {CourierManifest.Reach} m of SITE    /    {where}";
         }
 
-        void DrawHold(Expedition game)
+        void DrawShip(Expedition game,in ShipMass mass)
+        {
+            Fill(new Rect(28,100,852,365),panel);
+            Text(new Rect(48,115,194,36),"Ship mass",23,paper,bold:true);
+            Text(new Rect(242,115,618,36),DepotStatus(game),16,aqua,TextAnchor.MiddleRight);
+            void Weight(int y,string name,float kg,bool total=false)
+            {
+                Fill(new Rect(48,y,812,1),rule);
+                Text(new Rect(48,y,528,36),name,17,total?aqua:paper,bold:total);
+                Text(new Rect(584,y,276,36),$"{kg:N1} kg",17,total?aqua:paper,TextAnchor.MiddleRight,total);
+            }
+            Weight(160,"Dry ship",mass.DryKg);
+            Weight(196,"Water",mass.WaterKg);
+            Weight(232,"Vehicles",mass.TrikeKg);
+            Weight(268,"Cargo",mass.CargoKg);
+            Weight(304,"Fuel cells",mass.CellKg);
+            Weight(340,"Stores",mass.StoreKg);
+            Weight(392,"Total",mass.Kilograms,true);
+            if(game.Manifest.Loaded) DrawHold(game,mass.PayloadKg);
+        }
+
+        void Amount(Rect row,int x,int value,Color tint)
+        {
+            Text(new Rect(x,row.y,98,row.height),value.ToString("N0"),18,value<0?warning:tint,TextAnchor.MiddleRight);
+        }
+
+        void DrawHold(Expedition game,float payload)
         {
             var manifest=game.Manifest;
             var active=manifest.Focus;
@@ -412,14 +219,8 @@ namespace Heliopause
             Text(new Rect(331,476,143,32),"Location",15,muted);
             Text(new Rect(480,476,82,32),"Deliver to",15,muted);
             Text(new Rect(566,476,84,32),"Payout",15,muted,TextAnchor.MiddleRight);
-            Text(new Rect(650,476,paged?116:212,32),paged?$"{game.Mass.PayloadKg:N0} kg":$"Payload    {game.Mass.PayloadKg:N1} kg",15,aqua,TextAnchor.MiddleRight);
-            int rows=Mathf.Clamp(lines.Count,1,Shown);
-            if(lines.Count==0)
-            {
-                Fill(new Rect(48,OrderRow(0).y,814,1),rule);
-                Text(new Rect(48,OrderRow(0).y,136,32),"No orders",16,muted);
-                Text(new Rect(184,OrderRow(0).y,678,32),DepotStatus(game),16,aqua);
-            }
+            Text(new Rect(650,476,paged?116:212,32),paged?$"{payload:N0} kg":$"Payload    {payload:N1} kg",15,aqua,TextAnchor.MiddleRight);
+            int rows=Mathf.Min(lines.Count,Shown);
             for(int n=firstOrder;n<Mathf.Min(lines.Count,firstOrder+Shown);n++)
             {
                 int i=lines[n];
@@ -461,7 +262,7 @@ namespace Heliopause
                 Fill(new Rect(x,621,129,3),i>current?rule:tint);
                 Text(new Rect(x,627,129,36),name,16,tint,TextAnchor.MiddleCenter,i==current);
             }
-            Stage(0,"Choose");
+            Stage(0,"Booked");
             Stage(1,tank?"Fill":"Collect");
             Stage(2,tank?"Sling":"Stow");
             Stage(3,"Fly");
@@ -545,26 +346,7 @@ namespace Heliopause
         void DrawInstructions(Expedition game,Shipment cargo,float y)
         {
             void Line(int i,string text,Color ink)=>Text(new Rect(48,y+i*21,814,21),owner.Hands.Say(text),15,ink);
-            if(cargo==null)
-            {
-                string origin=OceanWorld.Name(OceanWorld.World);
-                bool routes=OfferedWorld==OceanWorld.World;
-                bool tank=!routes && TankLane && MarketRow(products.Length-1).Contains(pointer);
-                DrawStages(0,tank);
-                if(tank)
-                {
-                    Line(0,$"Reserve a tank on {origin} with no deposit. Keep the belly slings empty.",aqua);
-                    Line(1,$"Land within {Pillow.Reach:0} m of the terminal. Use E there to fill the tank, then E at the hatch plate to lift it.",paper);
-                    Line(2,"Lower the tank at the destination. Use the delivery terminal to drain it and collect payment.",muted);
-                    return;
-                }
-                Line(0,routes?"Choose a delivery world to compare offers.":$"Reserve or buy to mark your pickup on {origin}.",aqua);
-                Line(1,routes?$"Each shipment starts at a depot on {origin}. Viewing offers leaves your course unchanged.":
-                    "Follow the amber marker. Use E at the orange terminal to collect the case.",paper);
-                Line(2,routes?"Net includes the purchase cost and assumes delivery at full condition.":
-                    $"Set the case down anywhere in the ship before flying to {OceanWorld.Name(OfferedWorld)}.",muted);
-                return;
-            }
+            if(cargo==null) return;
             if(cargo.Kind==FreightKind.Pillow && !(cargo.Away && cargo.Spot.Sunk))
             {
                 DrawTankInstructions(game,cargo,y);
@@ -623,13 +405,13 @@ namespace Heliopause
             else Line(2,$"Payment at handoff    {cargo.Value:N0} cr    /    Case condition    {cargo.Condition:0%}",muted);
         }
 
-        void DrawFreightSummary(Expedition game)
+        void DrawFreightSummary(Expedition game,in ShipMass mass)
         {
             var manifest=game.Manifest;
             var cargo=manifest.Focus;
             void Line(int y,string text,int size,Color tint,bool right=false)=>
                 Text(new Rect(job.x,job.y+y,job.width,26),text,size,tint,right?TextAnchor.MiddleRight:TextAnchor.MiddleLeft);
-            Line(0,FreightOpen?"BALANCE":$"ABOARD    {manifest.OrdersAboard} of {manifest.Orders}",14,aqua);
+            Line(0,FreightOpen || cargo==null?"BALANCE":$"ABOARD    {manifest.OrdersAboard} of {manifest.Orders}",14,aqua);
             Line(0,$"{manifest.Credits:N0} cr",16,paper,true);
             if(FreightOpen)
             {
@@ -645,43 +427,36 @@ namespace Heliopause
                     Line(52,broken?"Lights damaged":"Lights intact",16,broken?gold:paper,true);
                 }
                 Line(78,"Ship mass",16,muted);
-                Line(78,$"{game.Mass.Kilograms:N1} kg",16,paper,true);
+                Line(78,$"{mass.Kilograms:N1} kg",16,paper,true);
                 if(reason!=null)
                 {
                     Line(116,cost>0?reason:"No repairs needed",15,muted);
                     if(cost>0) Line(116,$"{cost:N0} cr",16,gold,true);
                 }
-                else Button(Dispatch,(repairPrice==cost?"Confirm":"Repair ship")+$"    {cost:N0} cr",true,true);
+                else Button(Services,(repairPrice==cost?"Confirm":"Repair ship")+$"    {cost:N0} cr",true,true);
                 Line(153,$"Building crates  {game.Home.Ledger.Stock(game.FreightPeer)/Items.KitKg:N0}",15,muted);
                 string held=manifest.CanRestock(game);
                 if(held!=null) Text(restock,held,14,muted,TextAnchor.MiddleRight);
                 else Button(restock,stocking?$"Confirm   {CourierManifest.StockPrice} cr":$"+{CourierManifest.StockKg/Items.KitKg} crates   {CourierManifest.StockPrice} cr",true,stocking);
                 return;
             }
-            if(cargo==null && SelectedWorld==OceanWorld.World)
+            if(cargo==null)
             {
-                Line(30,"Freight exchange",19,paper);
-                Line(63,"Compare routes, trade or repair.",15,muted);
-                Button(Dispatch,suit?"Freight orders at the helm":"Browse freight",!suit,true);
-                return;
+                Line(30,"Ship mass",16,muted);
+                Line(30,$"{mass.Kilograms:N1} kg",16,paper,true);
+                Line(59,"Payload",16,muted);
+                Line(59,$"{mass.PayloadKg:N1} kg",16,paper,true);
             }
-            var shipment=cargo??Quote(SelectedWorld,FreightKind.Dispatch);
-            Line(30,shipment.Product,17,paper);
-            Line(30,$"+{shipment.Value:N0} cr",16,gold,true);
-            if(cargo!=null)
+            else
             {
+                Line(30,cargo.Product,17,paper);
+                Line(30,$"+{cargo.Value:N0} cr",16,gold,true);
                 string status=cargo.Kind==FreightKind.Pillow?$"{TankState(cargo)}    /    {Pillow.Volume(cargo)}":
                     cargo.Away?cargo.Spot.Sunk?"Lost in the sea":"Late, left on "+OceanWorld.Name(cargo.Spot.World):cargo.Stage==FreightStage.Pickup?$"Awaiting pickup at {OceanWorld.Name(cargo.Origin)} depot":
                     cargo.Stage==FreightStage.Carried?"In hand":$"{(cargo.Stage==FreightStage.Strapped?"Drover":cargo.Stage==FreightStage.Slung?"In the slings":"Aboard")}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
                 Line(63,status,16,cargo.PickupLeg || cargo.Away?gold:aqua);
-                Button(Dispatch,suit?"Freight orders at the helm":"Manage freight",!suit,true);
             }
-            else
-            {
-                string reason=manifest.CanAccept(game,SelectedWorld,FreightKind.Dispatch);
-                Line(63,reason??$"Collect on {OceanWorld.Name(shipment.Origin)} first",15,muted);
-                Button(Dispatch,suit?"Freight orders at the helm":reason==null?"Reserve pickup":"Browse freight",!suit,true);
-            }
+            Button(Services,suit?"Ship services at the helm":cargo==null?"Ship services":"Manage cargo",!suit,true);
         }
 
         void DrawFreightHint(Expedition game)
@@ -689,15 +464,7 @@ namespace Heliopause
             var manifest=game.Manifest;
             string hint=manifest.Message;
             if(confirmation!=null)
-            {
-                if(confirmation.Id!=null)
-                    hint=confirmation.Away?$"Write off {confirmation.Product}? Nothing is paid back.":confirmation.Cost>0?$"Cancel and recover {confirmation.Refund:N0} cr?":$"Cancel {confirmation.Product}?";
-                else
-                {
-                    string purchase=confirmation.Units>1?$"{confirmation.Units} {confirmation.Unit} of {confirmation.Product}":confirmation.Product;
-                    hint=$"Pay {confirmation.Cost:N0} cr for {purchase}? Collect at the {OceanWorld.Name(confirmation.Origin)} terminal.";
-                }
-            }
+                hint=confirmation.Away?$"Write off {confirmation.Product}? Nothing is paid back.":confirmation.Cost>0?$"Cancel and recover {confirmation.Refund:N0} cr?":$"Cancel {confirmation.Product}?";
             if(repairPrice.HasValue) hint="Confirm full service or click elsewhere to keep flying.";
             if(stocking) hint=$"Pay {CourierManifest.StockPrice} cr for {CourierManifest.StockKg/Items.KitKg} building crates?";
             if(!string.IsNullOrEmpty(hint)) Text(new Rect(28,749,852,40),hint,16,gold);

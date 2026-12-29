@@ -62,7 +62,7 @@ namespace Heliopause
             var jobs=new Shipment[3];
             for(int i=0;i<3;i++)
             {
-                jobs[i]=CourierManifest.Offer(0,1+i,FreightKind.Dispatch);
+                jobs[i]=CourierManifest.CargoFixture.Sample(0,1+i,FreightKind.Dispatch);
                 (jobs[i].Id,jobs[i].Slot,jobs[i].Stage,jobs[i].LoadedOnce)=(Guid.NewGuid().ToString("N"),i,FreightStage.Secured,true);
             }
             Expect(game.Manifest.Restore(jobs,900),"a full hold");

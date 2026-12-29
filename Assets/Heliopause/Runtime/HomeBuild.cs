@@ -680,7 +680,7 @@ namespace Heliopause
             bool there=site.Parts.TryGetValue(key,out var old);
             // With E held a click on a frame of the same kind closes that one.
             if(there && (!old.Framed || solidly && old.Kind==kind)) return false;
-            var cost=Field.Price(HomeCost.Of(kind)-new HomeCost(there?HomeShape.FrameKg:0));
+            var cost=Field.Price(HomeCost.Of(kind)-HomeCost.Frames(there?1:0));
             return !solidly || cost.Blocks>Stock || cost.Short(Field.Bars(site))!=HomeRefusal.None;
         }
 

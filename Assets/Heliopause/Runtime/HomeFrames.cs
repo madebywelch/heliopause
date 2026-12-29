@@ -397,6 +397,8 @@ namespace Heliopause
             deep=Cells(p.z-middle.z,deep,HomeShape.Z(key));
         }
 
+        int FrameStock => Guest?Stock:Bars.Steel;
+
         // The largest room towards that corner that can stand, and what it takes.
         void Measure()
         {
@@ -416,7 +418,7 @@ namespace Heliopause
                     var no=Raise(x,z);
                     if(no==HomeRefusal.None)
                     {
-                        Why=Stock<HomeShape.FrameKg && Cost>0?HomeRefusal.Stock:HomeRefusal.None;
+                        Why=FrameStock<HomeShape.FrameKg && Price.Kg>0?(Guest?HomeRefusal.Stock:HomeRefusal.Steel):HomeRefusal.None;
                         return;
                     }
                     if(grown==HomeRefusal.None) grown=no;
@@ -470,8 +472,8 @@ namespace Heliopause
                 foreach(var (_,now) in plan) if(now.Kind!=HomeKind.None) { shape.Add(now); Whole+=HomeCost.Of(now.Kind); }
             }
             Frames=shape.Count;
-            Price=new((Frames-gone)*HomeShape.FrameKg);
-            Whole=Field.Price(Whole-new HomeCost(gone*HomeShape.FrameKg));
+            Price=Field.Price(HomeCost.Frames(Frames-gone));
+            Whole=Field.Price(Whole-HomeCost.Frames(gone));
             return HomeRefusal.None;
         }
 
@@ -549,12 +551,12 @@ namespace Heliopause
             bool painted=!Kit && (HomeShape.Painted(Kind) || Drawing);
             var near=Aimed && site!=draft?site:view?.Site;
             int wait=near?.Waiting(out _) ?? 0;
-            HomeCost whole=Field.Price(HomeCost.Of(Kind)), first=new(HomeShape.FrameKg);
+            HomeCost whole=Field.Price(HomeCost.Of(Kind)), first=Field.Price(HomeCost.Frames(1));
             bool light=Aimed && !Drawing && Light(Kind), solid=!light && Aimed && moveSite==null && HomeShape.Framable(Kind);
             string coat=painted?"    "+HomeShape.Colour(Colour):"";
             Card=shut>0?wait>0?"Closing":"Closed":Kit?$"Building crate    {game.Pack.Store.Holds(Tool.Kit)}":
                 moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
-                Drawing?!Aimed || Why!=HomeRefusal.None?"Room"+coat:$"{Size.w} x {Size.d} cells    {Whole.Words} to finish    you have {Stock:N0}":
+                Drawing?!Aimed || Why is not (HomeRefusal.None or HomeRefusal.Stock or HomeRefusal.Steel)?"Room"+coat:$"{Size.w} x {Size.d} cells    {first.Words} per frame    {Whole.Words} total":
                 HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {first.Words} now    {(whole-first).Words} to close{coat}":
                 HomeShape.Fitted(Kind) && whole.Blocks==whole.Kg?$"{HomeShape.Name(Kind)}    {whole.Kg} kg":$"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
             string space=counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
@@ -565,6 +567,7 @@ namespace Heliopause
                 (already || Drawing && !Aimed) && wait>0?Waiting(near,wait):
                 !Aimed?Drawing?"Aim at open ground or at a floor":Kit || HomeShape.Legged(Kind)?onDeck?"Aim past the edge of your deck":"Aim at open ground":HomeShape.Yard(Kind)?"Aim at the ground near your home":Kind==HomeKind.Shelf?"Aim at a wall of your home":
                     HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
+                Drawing && Why is HomeRefusal.Stock or HomeRefusal.Steel?Sketch():
                 Why==HomeRefusal.Far?$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m":
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?$"Take the {thing} down first":
                 Why is HomeRefusal.Stock or HomeRefusal.Steel or HomeRefusal.Glass or HomeRefusal.Aluminium or HomeRefusal.Wire or HomeRefusal.Cells && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?"Your ship is too far away to give its stock":
@@ -611,14 +614,14 @@ namespace Heliopause
 
         // What a room says before anybody has let go.
         string Sketch() => room.Count==0?"This one stands already. Pull past its edge":
-            Cost>Stock?$"Stock for {Stock/HomeShape.FrameKg+gone} of {Frames} frames{(Distant(site,new HomeCost(1))?". Your ship is too far away":"")}":
+            Price.Kg>FrameStock?$"{(Guest?"Stock":"Steel")} for {FrameStock/HomeShape.FrameKg+gone} of {Frames} frames{(Distant(site,Price)?". Your ship is too far away":"")}":
             lacking>0?$"{HomeLedger.Explain(lack)}. {(lacking==1?"One piece is":$"{lacking} pieces are")} left out":
             rectangle && grown!=HomeRefusal.None?"It ends here. "+HomeLedger.Explain(grown):
             rectangle && beyond?$"{Side} by {Side} cells in one go. Add the next one beside it":
             rectangle && gone>0?$"{gone} steel wall{(gone==1?"":"s")} inside {(gone==1?"goes":"go")} away":
             Whole.Beyond(new HomeCost(Stock)+Bars) is { Kg:>0 } lacks?$"{lacks.Words} missing. {(Distant(site,lacks)?"Your ship is too far away to help":"The frame stands and waits for you")}":
             joining && !rectangle?Joined:
-            $"Stands as a frame for {Cost} kg";
+            $"Stands as a frame for {Price.Words}";
 
         // What hangs or stands on a panel, by its name.
         static string Hanging(HomeSite home,ushort key)

@@ -133,7 +133,7 @@ namespace Heliopause
             if(Wanted("home-pack")) yield return Pack();
             if(Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
-            if(Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
+            if(only=="home-leak" || Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
             if(Wanted("home-lamps")) yield return Lamps();
@@ -727,6 +727,18 @@ namespace Heliopause
             Require(Time.time-began<10,"it stands within ten seconds");
             yield return frames(2);
             Require(Hung(),"and hangs on it once it stands");
+            if(only=="home-leak")
+            {
+                var back=K(0,1,0,HomeShape.South);
+                var right=K(1,0,0,HomeShape.West);
+                Require(game.Home.Tear(site.Id,back) && game.Home.Tear(site.Id,right),"two torn shelter walls");
+                var at=World(site,new Vector3(1.455f,1.375f,0));
+                game.Home.Seal(at,(World(site,Vector3.zero)-World(site,Vector3.right)).normalized,1,game.Home.Of(site).Shell);
+                Require(site.Parts[right].Condition==PanelCondition.Patched,"foam seals only the right wall");
+                site.Air.Set(site.Rooms[0].Id,HomeAir.Standard,100);
+                yield return frames(3);
+                yield return View("home-leak",site,new Vector3(-.94f,1.63f,-.94f),new Vector3(.74f,1.35f,.74f),42,false);
+            }
             yield return View("home-shelter",site,new Vector3(-3.6f,0,-5.2f),new Vector3(0,1.3f,0),52);
             yield return View("home-shelter-inside",site,new Vector3(-1,1.62f,1.1f),new Vector3(.7f,1.2f,-1.3f),70,false);
             if(Wanted("home-shelter-storm"))

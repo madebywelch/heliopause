@@ -58,7 +58,12 @@ namespace Heliopause
         readonly ProfilerRecorder[] recorders=new ProfilerRecorder[Markers.Length];
         readonly List<string> legs=new(){"start"};
         readonly FrameTiming[] latest=new FrameTiming[8];
-        readonly double[][] gpu={new double[Limit],new double[Limit],new double[Limit],new double[Limit]};
+        readonly (string leg,ulong stamp,double main,double render,double gpu)[] samples=new (string,ulong,double,double,double)[Limit];
+        // Unity delays results four frames. Also exclude the frame that changes
+        // the leg mid-frame. Count only updates with fresh results, so gaps
+        // extend the guard and a backlog cannot exhaust it in one update.
+        const int BoundaryFrames=4+1;
+        int pending=BoundaryFrames;
         int count, timings, cap, traced, ended=14;
         bool failed;
         ulong stamped;
@@ -147,16 +152,16 @@ namespace Heliopause
                 leg=(short)(legs.Count-1), height=game?game.Altitude:0, collections=GC.CollectionCount(0) };
             FrameTimingManager.CaptureFrameTimings();
             uint n=FrameTimingManager.GetLatestTimings((uint)latest.Length,latest);
+            ulong previous=stamped;
+            string owner=pending>0 ? "unknown" : legs[^1];
             for(int i=(int)n-1;i>=0;i--)
             {
                 var t=latest[i];
                 if(t.frameStartTimestamp<=stamped || timings==Limit) continue;
                 stamped=t.frameStartTimestamp;
-                gpu[0][timings]=legs.Count-1;
-                gpu[1][timings]=t.cpuMainThreadFrameTime;
-                gpu[2][timings]=t.cpuRenderThreadFrameTime;
-                gpu[3][timings++]=t.gpuFrameTime;
+                samples[timings++]=(owner,stamped,t.cpuMainThreadFrameTime,t.cpuRenderThreadFrameTime,t.gpuFrameTime);
             }
+            if(pending>0 && stamped!=previous) pending--;
         }
 
         IEnumerator Guard(IEnumerator run)
@@ -210,9 +215,12 @@ namespace Heliopause
                 text.AppendLine();
             }
             File.WriteAllText(Path.Combine(Folder,"frames.tsv"),text.ToString());
-            text.Clear().AppendLine("leg\tmain\trender\tgpu");
+            text.Clear().AppendLine("leg\tmain\trender\tgpu\tframeStartTimestamp");
             for(int i=0;i<timings;i++)
-                text.AppendLine(FormattableString.Invariant($"{legs[(int)gpu[0][i]]}\t{gpu[1][i]:F3}\t{gpu[2][i]:F3}\t{gpu[3][i]:F3}"));
+            {
+                var t=samples[i];
+                text.AppendLine(FormattableString.Invariant($"{t.leg}\t{t.main:F3}\t{t.render:F3}\t{t.gpu:F3}\t{t.stamp}"));
+            }
             File.WriteAllText(Path.Combine(Folder,"gpu.tsv"),text.ToString());
             foreach(var recorder in recorders) recorder.Dispose();
             Application.Quit();
@@ -235,6 +243,7 @@ namespace Heliopause
         {
             Track();
             legs.Add(name);
+            pending=BoundaryFrames;
             Debug.Log(FormattableString.Invariant($"PERF leg {name} at {Time.realtimeSinceStartup:F1}s altitude {game.Altitude:F0}"));
         }
 

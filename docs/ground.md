@@ -58,7 +58,7 @@ Between two meshes the vertex shader (`DigStep`) lets the face run from where it
 
 **Crowded places.** Every 4 m block keeps its own list. After each 24 new strokes a worker finds out which of them still shape a surface there. The others are dropped from that block, and half metre cells that lie well inside the air are marked as open. So an answer costs what the surface nearby costs, not what the past costs. This replaces the baked voxels of the first plan. It loses no sharp edge, and only specks of about 10 cm go with it.
 
-**Pouring.** Loose earth first rolls down to where it can lie. Then a cone rises there until the air that it fills holds the load. More earth on a heap raises that heap: the larger cone takes the place of the smaller one. The foot lies on the lowest ground that it covers.
+**Pouring.** Loose earth first rolls down to where it can lie. Then a cone rises there until the air that it fills holds the load. More earth on a heap raises that heap: the larger cone takes the place of the smaller one. The foot lies on the lowest ground that it covers. A pour from the soil hose melts into the ground over 20 cm. `GroundField.Pour` is that shape, and the judge bills by it, so the rim is paid for too. When the canister cannot pay for a stroke, the hose stops until the button is pressed again, because the next stroke would stand on earth that is not there.
 
 **Loose pieces.** After a hand stroke a worker looks round the cut for pieces that hang in the air or hold on by a blade thinner than 17 cm. Each falls as one more small stroke in the list, so nobody else has to look for it, and it belongs to the digger.
 
@@ -144,11 +144,11 @@ The mesh follows within 0.2 to 0.7 s in that hole, all of it on workers. Random 
 | State | Owner | Sent | Cost |
 |---|---|---|---|
 | Ground changes | Host today, region server later. Never a client | Accepted strokes in order, to everybody near | 26 B each. A digger makes two a second, so 52 B/s for each listener, and up to twice that while pieces break loose |
-| A wish to dig or pour | The guest | The same 26 B, one at a time | Dropped unless the pilot is outside, both ends are within the reach of his hand in three dimensions, girth and length fit the tool, and he stays under 4 strokes a second |
-| A guest's hopper | The host | A receipt to that guest: what came out, ore and grade, what he holds, and why if nothing happened | 11 B for each stroke, and the sentence of a refusal |
+| A wish to dig or pour | The guest | The same 26 B and the last refusal he knew when he let go of the hose, one at a time | Dropped unless the pilot is outside, both ends are within the reach of his hand in three dimensions, girth and length fit the tool, and he stays under 4 strokes a second |
+| A guest's hopper | The host | A receipt to that guest: what came out, ore and grade, what he holds, and why if nothing happened | 12 B for each stroke, and the sentence of a refusal |
 | Shape, slump, ore, stains, plants | Nobody. Derived | Nothing | 0 |
 
-Two players dig the same spot: the owner takes one first. He measures the second stroke against the ground that the first one left, pays only for what was still there, and drops a stroke that frees nothing. Everybody replays one order, so everybody ends with the same ground. A late arrival gets the list from the start, a few strokes in each frame. A pour that would bury a pilot, a ship or a freight terminal is refused, and so is a pour from an empty hopper.
+Two players dig the same spot: the owner takes one first. He measures the second stroke against the ground that the first one left, pays only for what was still there, and drops a stroke that frees nothing. Everybody replays one order, so everybody ends with the same ground. A late arrival gets the list from the start, a few strokes in each frame. A pour that would bury a pilot, a ship or a freight terminal is refused, and so is a pour from an empty hopper. After a refusal the host also refuses the pours that were already on their way, since they may stand on earth that never came. The guest pours again once he has heard of it and let go of the button.
 
 For years of play the list itself has to end. A region server can drop every stroke that no block keeps any more, and send the short lists of the blocks instead of the history. The result is the same ground to the last bit. That snapshot is not built. In the crowded hole above, the history is 103 kB before compression.
 

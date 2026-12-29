@@ -21,6 +21,7 @@ namespace Heliopause
         internal Vector2 Notice;     // To what it noticed with its own senses, or zero
         internal uint Guardian;      // The grown one a calf keeps to
         internal uint Partner;       // The one it nurses, courts or fights
+        internal float BladeAhead; // Distance to fallen sedge, in metres
         internal float Lip;          // Height above the stance that the lips reach for, in body scales
         internal float Dry;          // Least height above the waterline that it will stand at now
         internal bool Wedged;        // Already against a rock, and allowed out
@@ -54,7 +55,7 @@ namespace Heliopause
             FaunaKinds.Ledgehorn=>"LEDGEHORN",FaunaKinds.Stonepip=>"STONEPIP",
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
-            FaunaKinds.Thatchcurl=>"THATCHCURL",
+            FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.
@@ -668,6 +669,7 @@ namespace Heliopause
 
         void Clear()
         {
+            banks=0; surveyAt=0;
             while(Count>0) Remove(Count-1);
             herd.Reset();
             Detours=Rendered=first=0;
@@ -802,6 +804,7 @@ namespace Heliopause
             }
             ShowCarcasses(draw,camera,ref detailed);
             if(dt>0) flora?.Brush(this,dt);
+            if(draw) Gather(x,z);
             TickColonies(dt,draw);
             TickKites(dt,draw);
             if(dt>0) Rove(dt,followed);
@@ -849,6 +852,8 @@ namespace Heliopause
             Hearths=null;
             frost?.Dispose();
             frost=null;
+            UnityEngine.Object.Destroy(entrance);
+            UnityEngine.Object.Destroy(earth);
             models.Dispose();
             disposed=true;
         }

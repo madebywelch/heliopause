@@ -571,7 +571,8 @@ namespace Heliopause
                 var kind=Of(c);
                 // A hull that has sunk in meets the ground with its bow. The face it reports
                 // is that of the bow. Unless the land itself is steep, Furrow holds her back.
-                if(kind==Matter.Ground && game.Local.Skidding)
+                // That holds from the first touch and after every hop, before she counts as skidding.
+                if(kind==Matter.Ground)
                 {
                     var spot=prior*point;
                     double east=game.Local.Latitude*OceanWorld.Radius+spot.x, north=game.Local.Longitude*OceanWorld.Radius+spot.z;

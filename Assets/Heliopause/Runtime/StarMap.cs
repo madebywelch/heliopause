@@ -45,7 +45,7 @@ namespace Heliopause
         static float Scale => Mathf.Min(Screen.width/1280f,Screen.height/800f);
         internal static float ExtraWidth => Scale>0?Mathf.Max(0,Screen.width/Scale-1280):0;
         // Dock the instruments against the right edge. The plot gains all
-        // spare width. Fixed freight tables retain their centred columns.
+        // spare width. Ship services retain their centred columns.
         float Left=>FreightOpen?28:28-ExtraWidth;
         Vector2 Origin => new((Screen.width-1280*Scale)*(FreightOpen?.5f:1),(Screen.height-800*Scale)*.5f);
         Vector2 Pixel(Vector2 point)
@@ -58,8 +58,8 @@ namespace Heliopause
         public Rect WorldLabel(int world)=>Pixels(plot.Tag(world));
         public Rect WaypointButton=>Pixels(set);
         public Rect JumpButton=>Pixels(jump);
-        public Rect Dispatch=>new(job.x,job.y+109,job.width,40);
-        public Rect DispatchButton=>Pixels(Dispatch);
+        public Rect Services=>new(job.x,job.y+109,job.width,40);
+        public Rect ServicesButton=>Pixels(Services);
         static readonly Rect restock=new(1081,631,150,28);
         internal Rect StockButton=>Pixels(restock);
 
@@ -79,7 +79,7 @@ namespace Heliopause
             owner=null;
             FreightOpen=false;
             oreHelp=false;
-            ClearOffers();
+            ClearConfirmation();
             aligning=false;
             clickWorld=-1;
             plot.Reset();
@@ -123,7 +123,7 @@ namespace Heliopause
 
         void Select(Expedition game,int world)
         {
-            ClearOffers();
+            ClearConfirmation();
             if(world==SelectedWorld) return;
             SelectedWorld=world;
             game.SwitchSound(true);
@@ -221,7 +221,7 @@ namespace Heliopause
 
         public void SetCourse(Expedition game,int world)
         {
-            ClearOffers();
+            ClearConfirmation();
             if((uint)world>=OceanWorld.WorldCount) return;
             if(FocusedWorld>=0 && world!=FocusedWorld) plot.Focus(-1);
             SelectedWorld=world;
@@ -257,7 +257,7 @@ namespace Heliopause
             !game.Paused && !game.Lost && !game.AtTitle && !game.ChangingSeat && !game.Pack.Open &&
             game.Crew?.MenuOpen!=true && !game.damage.Surveying;
 
-        // Warp and freight orders need the ship's computer in front of you.
+        // Warp and ship services need the ship's computer in front of you.
         internal static bool AtHelm(Expedition game) => game.Seat==Expedition.Station.Helm &&
             !game.ChangingSeat && game.Crew?.Visiting!=true && game.avionics.MapMount;
 
@@ -688,10 +688,10 @@ namespace Heliopause
                     Fill(new Rect(screen.x,87,screen.width,1),rule);
                     Fill(new Rect(screen.x,676,screen.width,1),rule);
                     FlightStatus(game);
-                    var manifest=game.Manifest;
-                    Button(freight,FreightOpen?"System map":$"Orders   {manifest.Count}",!suit,!suit);
+                    Button(freight,FreightOpen?"System map":"Ship",!suit,!suit);
                     Button(close,FocusedWorld>=0 && !direct || !FreightOpen && plot.Family>=0?"M    Close":"Esc    Close");
-                    if(FreightOpen) DrawFreight(game);
+                    var mass=FreightOpen || game.Manifest.Focus==null?game.Mass:default;
+                    if(FreightOpen) DrawShip(game,mass);
                     else
                     {
                         Button(reset,FocusedWorld>=0 && StarPlot.Group(FocusedWorld)>=0?direct?"Back":"Esc    Back":
@@ -701,7 +701,7 @@ namespace Heliopause
                     DrawLabels(game);
                     DrawInspector(game);
                     if(!FreightOpen) DrawPlaces(game);
-                    DrawFreightSummary(game);
+                    DrawFreightSummary(game,mass);
                     // What is chosen lights up by itself.
                     if(game.Hands.OnPad && !game.Hands.Resting) DrawPointer();
                 }
@@ -725,7 +725,7 @@ namespace Heliopause
             var route=game.Route;
             string vessel=Fleet.Active.Plate;
             Text(new Rect(Left,17,212,24),(suit?"SUIT":vessel)+"     /     N A V",13,aqua);
-            Text(new Rect(Left,37,212,38),FreightOpen?"FREIGHT":FocusedWorld>=0?OceanWorld.Host(FocusedWorld)>=0?"MOON VIEW":"PLANET VIEW":"SYSTEM MAP",23,paper,bold:true);
+            Text(new Rect(Left,37,212,38),FreightOpen?"SHIP":FocusedWorld>=0?OceanWorld.Host(FocusedWorld)>=0?"MOON VIEW":"PLANET VIEW":"SYSTEM MAP",23,paper,bold:true);
             Fill(new Rect(Left+195,24,1,46),rule);
             string mode, detail;
             if(suit && !route.Active && !route.Assisting)
@@ -937,7 +937,6 @@ namespace Heliopause
                 secure?"Secure the case before liftoff":
                 marker ? (game.FreightLanded?"Follow the marker on foot":"Follow the marker to land") :
                 game.Manifest.Unsecured?"A case is still in hand":
-                home && FreightOpen?"Reserve freight for pickup":
                 homeHint!=null?homeHint:
                 home?"Select another world":!target?"Set this world as your waypoint":
                 game.damage.Integrity<=0?"Repair the hull at the hatch":game.pointer.Hint(game,true);

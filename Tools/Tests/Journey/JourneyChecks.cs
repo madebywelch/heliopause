@@ -20,7 +20,7 @@ namespace Heliopause
 
         static JourneyRecord Sample()
         {
-            var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);
+            var job=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
             job.Id="e54520cabfe546078e1aa18c6cd512be";
             job.Slot=2;
             job.Revision=3;
@@ -230,7 +230,7 @@ namespace Heliopause
                 old.Port.World=world;
                 old.Port.East=lat*Former;
                 old.Port.North=lon*Former;
-                var job=CourierManifest.Offer(world,(world+1)%OceanWorld.WorldCount,FreightKind.Trade);
+                var job=CourierManifest.CargoFixture.Sample(world,(world+1)%OceanWorld.WorldCount,FreightKind.Trade);
                 job.Id=old.Cargo[0].Id;
                 job.Slot=2;
                 job.PickupEast=old.Port.East+12;

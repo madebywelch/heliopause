@@ -58,7 +58,7 @@ namespace Heliopause
                 var jobs=new Shipment[4];
                 for(int i=0;i<4;i++)
                 {
-                    var job=jobs[i]=CourierManifest.Offer(OceanWorld.World,(OceanWorld.World+1)%3,FreightKind.Dispatch);
+                    var job=jobs[i]=CourierManifest.CargoFixture.Sample(OceanWorld.World,(OceanWorld.World+1)%3,FreightKind.Dispatch);
                     (job.Id,job.Slot,job.LoadedOnce,job.Stage)=(Guid.NewGuid().ToString("N"),i,true,FreightStage.Ground);
                     job.Spot=game.Ashore(new Pose(new Vector3(side*(bay.Flank+.6f),0,bay.Row(i)),Quaternion.Euler(0,90,0)));
                 }
@@ -123,7 +123,7 @@ namespace Heliopause
                 var slings=game.Cargo.Slings;
                 Pose at=default;
                 yield return Wait("clear ground for the tank",()=>slings.Hung==0 && !slings.Moving && slings.PillowSpot(out at));
-                var tank=CourierManifest.Offer(OceanWorld.World,OchreStorms.World,FreightKind.Pillow);
+                var tank=CourierManifest.CargoFixture.Sample(OceanWorld.World,OchreStorms.World,FreightKind.Pillow);
                 tank.Id=Guid.NewGuid().ToString("N");
                 tank.Grams=Pillow.Batch(Pillow.Kind(tank.Origin));
                 tank.Stage=FreightStage.Ground;

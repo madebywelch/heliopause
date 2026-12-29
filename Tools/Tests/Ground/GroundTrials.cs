@@ -58,10 +58,10 @@ namespace Heliopause
             InputSystem.Update();
         }
 
-        static void Trigger(bool held)
+        static void Trigger(bool held,MouseButton button=MouseButton.Left)
         {
             var state=new MouseState { position=new Vector2(Screen.width*.5f,Screen.height*.5f) };
-            InputSystem.QueueStateEvent(Mouse.current,held?state.WithButton(MouseButton.Left):state);
+            InputSystem.QueueStateEvent(Mouse.current,held?state.WithButton(button):state);
             InputSystem.Update();
         }
 
@@ -642,19 +642,36 @@ namespace Heliopause
             var (x,z)=Spot(46,2,30,1);
             place(World(x,Surface(x,z),z),0);
             yield return Frames(120);
+            yield return Hose();
             typeof(GroundTool).GetField("hopper",Any).SetValue(game.Cutter,20f);
             Face(0,86);
-            Press(Key.X);
+            Trigger(true,MouseButton.Right);
             for(int i=0;i<600;i++)
             {
                 yield return null;
-                if(i%150==149) Where($"pouring at my feet for {(i+1)/30} s");
+                if(i%60==59) Where($"pouring at my feet, frame {i+1}, {GroundLedger.Shown(OceanWorld.World)} shown");
             }
-            Require(-Depth()<.8f && game.Cutter.Hopper>15,"nobody buries himself or rides up on his own heap");
+            Trigger(false);
+            float ridden=-Depth();
+            yield return Settle();
+            yield return Frames(90);
+            Where("after letting go");
+            float gained=0;
+            for(int k=-60;k<=60;k++)
+            for(int i=-60;i<=60;i++) gained+=(Top(x+i*.15,z+k*.15)-Turf(x+i*.15,z+k*.15))*.0225f;
+            float spent=20-game.Cutter.Hopper;
+            Say($"at my feet {spent:F2} m3 left the canister, the ground gained {gained:F2} m3, feet {ridden:F2} m up while pouring and {-Depth():F2} m after");
+            Require(spent>1 && gained>.7f*spent && gained<1.3f*spent,"what is poured at the pilot's feet arrives there");
+            Require(math.abs(ridden+Depth())<.5f,"he stands on the earth he paid for, not on a promise");
+            GroundLedger.Reset();
+            yield return Frames(60);
+            place(World(x,Surface(x,z),z),0);
+            yield return Frames(60);
             Face(0,42);
             typeof(GroundTool).GetField("hopper",Any).SetValue(game.Cutter,20f);
+            Trigger(true,MouseButton.Right);
             for(int i=0;i<900 && game.Cutter.Hopper>.05f;i++) { yield return null; Count(); }
-            Press();
+            Trigger(false);
             yield return Settle();
             Where("after pouring in front of me");
             float top=0, spread=0;
@@ -797,6 +814,7 @@ namespace Heliopause
             ground.Joined(1);
             var peers=(IDictionary)typeof(CrewTerrain).GetField("cursors",Any).GetValue(ground);
             uint asked=0;
+            byte known=0;
             double gx=East+14, gz=North;
             float Held() => (float)peers[1].GetType().GetField("hopper",Any).GetValue(peers[1]);
             bool Ask(GroundChange c)
@@ -806,6 +824,7 @@ namespace Heliopause
                 w.Write(++asked);
                 w.Write((byte)0);
                 c.Write(w);
+                w.Write(known);
                 m.Position=0;
                 using var r=new BinaryReader(m);
                 bool kept=ground.Receive(1,r)!=Verdict.Malformed;
@@ -838,6 +857,17 @@ namespace Heliopause
             Send("an honest pour",GroundJudge.Heap(gx+2.6,Top(gx+2.6,gz-2.4),gz-2.4,.6f,0,0,0),true);
             Require(Held()<held-.3f,"the pour is taken from his hopper");
             Send("a pour on his own feet",GroundJudge.Heap(gx,At(gx),gz,.6f,0,0,0),false);
+            GroundChange Mound(float crest,float rise) => new(GroundKind.Fill,GroundForm.Pad,
+                new double3(gx+2.6,Top(gx+2.6,gz+2.4)+rise,gz+2.4),default,.5f,crest,0);
+            peers[1].GetType().GetField("hopper",Any).SetValue(peers[1],.3f);
+            Send("a mound that costs more than he holds",Mound(1.4f,.5f),false);
+            Send("a small one that was on its way to the top of it",Mound(.2f,.16f),false);
+            known=(byte)peers[1].GetType().GetField("refusals",Any).GetValue(peers[1]);
+            peers[1].GetType().GetField("credit",Any).SetValue(peers[1],0f);
+            Require(Ask(Mound(.2f,.16f)),"a pour sent too soon keeps the connection");
+            Send("a pour above the one sent too soon",Mound(.2f,.16f),false);
+            known=(byte)peers[1].GetType().GetField("refusals",Any).GetValue(peers[1]);
+            Send("the same after he let go",Mound(.2f,.16f),true);
             guest.Frame.Feet=World(East+7,Surface(East+7,North),North);
             // One small heap under the hull hurts nobody. It must stop growing
             // before it lifts the ship.

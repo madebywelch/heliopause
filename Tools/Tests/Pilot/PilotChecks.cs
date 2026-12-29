@@ -776,7 +776,7 @@ namespace Heliopause
 
         static Shipment Order(int slot,FreightKind kind,int to,Vector3 at)
         {
-            var job=CourierManifest.Offer(OceanWorld.World,to,kind);
+            var job=CourierManifest.CargoFixture.Sample(OceanWorld.World,to,kind);
             (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),slot,FreightStage.Secured,true,1,at,Quaternion.identity);
             return job;
         }
@@ -1510,7 +1510,7 @@ namespace Heliopause
             yield return Shot("continued");
             double off=Math.Sqrt(Math.Pow(game.Latitude*OceanWorld.Radius-east,2)+Math.Pow(game.SurfaceAngle*OceanWorld.Radius-north,2));
             Must(OceanWorld.World==world && Fleet.Active==Ship && off<3 && game.damage.LegsIntact==4 && !game.Lost,$"the same ship on the same spot, {off:F1} m off");
-            Note(game.Manifest.SecuredCount==cases && (game.Manifest.CanAccept(game,world==1?2:1,FreightKind.Dispatch)=="No room for cargo")!=Ship.Carries,$"{cases} cases are still aboard, and orders read '{game.Manifest.CanAccept(game,world==1?2:1,FreightKind.Dispatch)}'");
+            Note(game.Manifest.SecuredCount==cases,$"{cases} cases are still aboard");
             yield return Helm();
             yield return Engines();
             Press(Key.Space,Btn.R2,true);

@@ -251,7 +251,16 @@ namespace Heliopause
         internal const float Tall=2.5f, Lean=.45f, Over=3;
         // How far two strokes of the terrain tool run into each other. No ridge
         // is left between them, and the lip of a hole is round.
-        const float Melt=.16f, Swell=.2f;
+        const float Melt=.16f;
+        internal const float Swell=.2f;
+
+        // Poured earth runs out into the ground without a step. The rim that this
+        // adds is earth too, so GroundJudge bills by the same shape.
+        internal static float Pour(float pile,float ground)
+        {
+            float near=max(0,Swell-abs(pile-ground))/Swell;
+            return min(pile,ground)-near*near*Swell*.25f*saturate(1-pile/Swell);
+        }
 
         // Rise over run of the ends of a ramp or a sloping plane, in 30 steps, and how
         // much the floor of a ramp rises beyond them. The next stroke then always cuts a little deeper than
@@ -469,8 +478,7 @@ namespace Heliopause
                     s.touch=min(s.touch,d);
                     if(op.fine && d<Swell)
                     {
-                        // Poured earth runs out into the ground without a step.
-                        float near=max(0,Swell-abs(d-s.distance))/Swell, now=min(d,s.distance)-near*near*Swell*.25f*saturate(1-d/Swell);
+                        float now=Pour(d,s.distance);
                         s.spoil|=now<=0 && s.distance>0;
                         s.distance=now;
                         continue;

@@ -313,9 +313,9 @@ namespace Heliopause
             {
                 float y=hull.CanPatch ? 126 : 102;
                 Text(42,y,game.Foam.Filler.CanHint(),14,frost,285);
-                if(service) Text(42,y+24,"M at helm    /    Orders    /    Repair ship",14,amber,285);
+                if(service) Text(42,y+24,"M at helm    /    Ship    /    Repair ship",14,amber,285);
             }
-            else if(shop && !hull.CanPatch) Text(42,102,"Depot service    /    Freight board",14,amber,285);
+            else if(shop && !hull.CanPatch) Text(42,102,"Depot service    /    Ship",14,amber,285);
             var camera=game.eyes;
             int shown=0;
             var sites=hull.SurveySites();

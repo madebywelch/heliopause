@@ -1,4 +1,4 @@
-import { APIError } from "better-auth/api"
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 
 const host = "heliopause.madebywelch.com"
@@ -24,16 +24,26 @@ export function options(env, baseURL = issuer) {
       create: { async before(user) { if (user.name !== "") requirePilotName(user.name) } },
       update: { async before(user) { if (user.name !== undefined) requirePilotName(user.name) } },
     } },
+    hooks: { before: createAuthMiddleware(async ctx => {
+      const adding = ctx.path === "/email-otp/request-email-change" || ctx.path === "/email-otp/change-email"
+      if (adding && (await getSessionFromCtx(ctx))?.user.emailVerified)
+        throw new APIError("BAD_REQUEST", { message: "Email already connected." })
+      // Local mail capture would otherwise deliver codes even to Discord placeholders.
+      const address = adding ? ctx.body?.newEmail : ctx.body?.email
+      if (typeof address === "string" && address.trim().toLowerCase().endsWith("@discord.invalid"))
+        throw new APIError("BAD_REQUEST", { message: "Use a real email address." })
+    }) },
     plugins: [emailOTP({
+      changeEmail: { enabled: true },
       storeOTP: "hashed",
       expiresIn: lifetimeMinutes * 60,
       async sendVerificationOTP({ email, otp, type }) {
-        if (type !== "sign-in") throw new Error("Only sign-in mail is supported")
+        if (type !== "sign-in" && type !== "change-email") throw new Error("Unsupported mail type")
         const response = await env.MAIL.fetch("https://capture.local/", {
           method: "POST",
           body: JSON.stringify({
             from: `accounts@${host}`, to: email,
-            subject: "Your Heliopause sign-in code",
+            subject: type === "sign-in" ? "Your Heliopause sign-in code" : "Connect email to Heliopause",
             text: `Your code is ${otp}. It expires in ${lifetimeMinutes} minutes.`,
           }),
         })
@@ -50,7 +60,10 @@ export function options(env, baseURL = issuer) {
       // Discord and email-code accounts apart in both directions.
       mapProfileToUser: ({ id }) => ({ name: "", email: `${id}@discord.invalid`, emailVerified: false }),
     } },
-    account: { encryptOAuthTokens: true, accountLinking: { disableImplicitLinking: true } },
+    account: { encryptOAuthTokens: true, accountLinking: {
+      // Trust Discord only for its ID. Only a code can verify a mailbox.
+      disableImplicitLinking: true, trustedProviders: ["discord"], allowDifferentEmails: true,
+    } },
     onAPIError: { errorURL: baseURL },
   }
 }

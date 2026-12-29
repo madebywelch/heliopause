@@ -164,20 +164,21 @@ namespace Heliopause
             const Inventory.Tool kit=Inventory.Tool.Kit;
             var hill=new Hill();
             var ledger=new HomeLedger();
-            ledger.Provision(0,29);
+            ledger.Provision(0,24);
             var pack=new ItemStore(ItemStore.Pack);
             pack.Add(kit);
+            pack.Put(Inventory.Tool.Steel,5,-1);
             int untouched=pack.Revision;
             var deck=new HomeEdit { Key=HomeShape.Origin, Kind=HomeKind.Deck, Anchor=Anchor() };
-            Check(ledger.Commit(deck,hill,out _,pack)==HomeRefusal.Stock && ledger.Sites.Count==0 && ledger.Stock(0)==29 &&
+            Check(ledger.Commit(deck,hill,out _,pack)==HomeRefusal.Stock && ledger.Sites.Count==0 && ledger.Stock(0)==24 &&
                 pack.Revision==untouched,"one kilogram short leaves both ship and crate alone");
             hill.Far=deck.Key;
             deck.State=Steel;
             Check(ledger.Commit(deck,hill,out _,pack)==HomeRefusal.Reach && pack.Revision==untouched,"an unreachable frame opens no crate");
             hill.Far=0;
             hill.Near=false;
-            Check(ledger.Commit(deck,hill,out var site,pack)==HomeRefusal.None && pack.Empty && site.Stock==25 && site.StandingKg==5 &&
-                ledger.Stock(0)==29,"a frame beyond the hose keeps the other 25 kg at home");
+            Check(ledger.Commit(deck,hill,out var site,pack)==HomeRefusal.None && pack.Holds(kit)==1 && pack.Holds(Inventory.Tool.Steel)==0 && site.Stock==0 && site.StandingKg==5 &&
+                ledger.Stock(0)==24,"a frame beyond the hose takes five steel and leaves the crate alone");
             pack.Add(kit);
             untouched=pack.Revision;
             var close=new HomeEdit { Action=HomeAction.Set, Site=site.Id, Revision=site.Revision, Run=new[]{Close(site,deck.Key)} };
@@ -187,12 +188,12 @@ namespace Heliopause
             Check(ledger.Commit(guest,hill,out _)==HomeRefusal.Owner,"a stranger cannot close the frame");
             hill.Friends=true;
             Check(ledger.Commit(guest,hill,out _)==HomeRefusal.Stock && !ledger.Fetch(site,hill) && pack.Revision==untouched &&
-                site.Stock==25,"a guest request and an automatic plate pickup cannot spend the host's pack");
+                site.Stock==0,"a guest request and an automatic plate pickup cannot spend the host's pack");
             var order=new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision, Key=deck.Key, Found=deck.Kind, FoundState=Steel };
-            Check(ledger.Commit(order,hill,out _,pack)==HomeRefusal.Lane && pack.Revision==untouched && site.Stock==25,
+            Check(ledger.Commit(order,hill,out _,pack)==HomeRefusal.Lane && pack.Revision==untouched && site.Stock==0,
                 "a deliberate frame order sees the pack but leaves it alone if no robot can get there");
-            Check(ledger.Commit(close,hill,out _,pack)==HomeRefusal.None && site.StandingKg==60 && site.Stock==0 && pack.Empty &&
-                ledger.Commit(close,hill,out _,pack)==HomeRefusal.Changed,"the rest of the first crate and one more close the deck only once");
+            Check(ledger.Commit(close,hill,out _,pack)==HomeRefusal.None && site.StandingKg==60 && site.Stock==5 && pack.Empty &&
+                ledger.Commit(close,hill,out _,pack)==HomeRefusal.Changed,"two crates close the deck once and leave five blocks");
             hill.Near=true;
             site.Stock=7;
             ledger.Provision(0,3);
@@ -205,15 +206,17 @@ namespace Heliopause
                 ledger.Stock(0)==100 && ledger.Stock(1)==0 && pack.Holds(kit)==1,"a helper returns the steel and change to the owner once");
             ledger=new HomeLedger();
             var room=new HomeEdit { Action=HomeAction.Set, Anchor=Anchor(), Run=Drawn(2,1) };
-            Check(ledger.Commit(room,hill,out site,pack)==HomeRefusal.None && ledger.Left==HomeRefusal.Stock && ledger.Faces==6 &&
-                site.StandingKg==30 && site.Stock==0 && pack.Empty,"one crate buys just the first six frames in a longer run");
+            Check(ledger.Commit(room,hill,out site,pack)==HomeRefusal.Steel && ledger.Sites.Count==0 && pack.Holds(kit)==1,"a crate cannot pay for a steel frame");
+            pack.Put(Inventory.Tool.Steel,30,-1);
+            Check(ledger.Commit(room,hill,out site,pack)==HomeRefusal.None && ledger.Left==HomeRefusal.Steel && ledger.Faces==6 &&
+                site.StandingKg==30 && site.Stock==0 && pack.Holds(kit)==1 && pack.Holds(Inventory.Tool.Steel)==0,"thirty steel buys just the first six frames in a longer run");
 
             ledger=Started(hill,out site);
             ushort west=K(0,0,2,HomeShape.West);
             Do(ledger,hill,site,HomeKind.Wall,west);
             Do(ledger,hill,site,HomeKind.Roof,K(0,0,3));
             hill.Near=false;
-            pack.Add(kit);
+            pack.Put(Inventory.Tool.Steel,5,-1);
             pack.Put(Inventory.Tool.Glass,10,-1);
             untouched=pack.Revision;
             string before=Text(site);
@@ -233,7 +236,12 @@ namespace Heliopause
             ushort south=K(0,0,2,HomeShape.South), west=K(0,0,2,HomeShape.West);
             HomeRefusal Send(params HomeWish[] run) => ledger.Commit(new HomeEdit { Action=HomeAction.Set, Site=site.Id, Revision=site.Revision, Run=run },hill,out _,pack,ship);
             int Kg() => ledger.Stock(0)+site.Stock+site.StandingKg+(int)Math.Round(pack.Kg+ship.Kg);
-            Quiet(Send(Want(south,HomeKind.Door),Want(west,HomeKind.Window))==HomeRefusal.None,"two frames without a bar");
+            pack.Put(steel,10,-1);
+            int beforeFrames=Kg();
+            Check(Send(Want(south,HomeKind.Wall),Want(west,HomeKind.Window))==HomeRefusal.None && pack.Empty && Kg()==beforeFrames,"two frames take ten steel");
+            Check(Send(new HomeWish(new HomePart(south,HomeKind.Door,Steel),site.Parts[south]))==HomeRefusal.None && Kg()==beforeFrames,"a wall frame becomes a door frame for free");
+            Check(Send(Clear(site,west))==HomeRefusal.None && pack.Holds(steel)==5 && Kg()==beforeFrames,"undoing a frame returns five steel");
+            Quiet(Send(Want(west,HomeKind.Window))==HomeRefusal.None,"restore the window frame");
             Check(Send(Close(site,south))==HomeRefusal.Steel && Send(Close(site,west))==HomeRefusal.Glass && site.Waiting(out _)==2,"without bars a door names steel and a window glass");
             pack.Put(steel,4,-1);
             ship.Put(steel,6,-1);
@@ -244,10 +252,10 @@ namespace Heliopause
             hill.Near=true;
             Check(Send(Close(site,south),Close(site,west))==HomeRefusal.None && ledger.Stock(0)+site.Stock==stock-55 && pack.Empty && ship.Empty && Kg()==all,
                 "closing both takes 55 blocks, ten steel out of pack and ship and ten glass");
-            Check(Send(Clear(site,south))==HomeRefusal.None && pack.Holds(steel)==10 && ledger.Stock(0)+site.Stock==stock-20 && Kg()==all,"taking the door down gives 35 blocks and ten steel");
+            Check(Send(Clear(site,south))==HomeRefusal.None && pack.Holds(steel)==15 && ledger.Stock(0)+site.Stock==stock-25 && Kg()==all,"taking the door down gives 30 blocks and fifteen steel");
             Check(Send(Want(south,HomeKind.Door,0))==HomeRefusal.None && pack.Empty && Kg()==all,"and it can be set again with them");
             (pack.Open,ship.Open)=(0,0);
-            Check(Send(Clear(site,south))==HomeRefusal.None && pack.Empty && ship.Empty && ledger.Spilled==10 && Kg()==all,"bars without room lose no weight");
+            Check(Send(Clear(site,south))==HomeRefusal.None && pack.Empty && ship.Empty && ledger.Spilled==15 && Kg()==all,"bars without room lose no weight");
             (pack.Open,ship.Open)=(uint.MaxValue,uint.MaxValue);
             Check(ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=HomeKind.Door, Key=south },hill,out _)==HomeRefusal.None && Kg()==all,
                 "a guest closes a door for its weight in blocks");

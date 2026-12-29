@@ -358,7 +358,11 @@ namespace Heliopause
                         if(GroundField.Box(p,op)>0) continue;
                         if(op.kind==GroundKind.Fill)
                         {
-                            if(GroundField.Pile(p,op,px,py,pz)<0 && field.Evaluate(px,py,pz,c).distance>=0) tally[(int)Matter.Air]+=unit;
+                            // Only fine fills come here, and those melt into the ground.
+                            float pile=GroundField.Pile(p,op,px,py,pz);
+                            if(pile>=GroundField.Swell) continue;
+                            float ground=field.Evaluate(px,py,pz,c).distance;
+                            if(ground>=0 && GroundField.Pour(pile,ground)<0) tally[(int)Matter.Air]+=unit;
                             continue;
                         }
                         var grain=new GroundField.Grain();

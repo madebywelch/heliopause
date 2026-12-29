@@ -169,7 +169,8 @@ namespace Heliopause
                 {
                     Close(dig);
                     Close(fill);
-                    if(!take && !give) fillRefused=false;
+                    // The host answers a guest only when it judges the stroke, so he cannot wait for it.
+                    if(!take && !give && (GroundLog.Guest || owed.Count==0)) fillRefused=false;
                     if(blocked) rowing=0;
                 }
                 else if(give) Give(dt);
@@ -179,6 +180,7 @@ namespace Heliopause
                 else Take(dt);
                 if(Doing==Work.None && (take || give) && !aimed) Hint(blocked?"The tool is blocked":"Too far away");
             }
+            if(!free || hands?.Held(Act.Dig)!=true && hands?.Held(Act.Pour)!=true) GroundLog.Network?.LetGo();
             Hand();
             Lift(dt);
             float held=Held;
@@ -376,6 +378,16 @@ namespace Heliopause
         void Give(float dt)
         {
             Close(dig);
+            if(fillRefused)
+            {
+                // The crest in hand stands on earth that nobody paid for. Take
+                // it away and wait for a new press, which starts on the ground.
+                if(!fill.on) return;
+                fill.on=false;
+                moved=0;
+                Send();
+                return;
+            }
             if(!aimed) { Close(fill); return; }
             float held=Held;
             if(held<=.01f)
@@ -809,7 +821,8 @@ namespace Heliopause
             {
                 Bank(ref hopper,got);
                 Answer(got,kind);
-            },()=>hopper);
+            // Nor may a stroke stay that was asked for on top of a refused one.
+            },()=>fillRefused?0:hopper);
         }
 
         // Show the ground what the hand has done, as often as it can follow.

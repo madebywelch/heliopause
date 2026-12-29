@@ -322,69 +322,54 @@ namespace Heliopause
             }
         }
 
-        // What lives on no world any more is not sold there. An order taken before
-        // that keeps its terms, or the flight that carries it would not open.
-        static bool Sold(int origin,int destination,FreightKind kind) => kind switch
+#if UNITY_EDITOR || HELIOPAUSE_CREW_TEST
+        // Replay historical deliveries in the isolated editor and crew checks.
+        public static class CargoFixture
         {
-            FreightKind.Medicinal=>origin==0, // Only Vesper grows the medicinal Lantern Mat.
-            // The original freight code is the origin index. Both
-            // nurseries must support that species, even on a populated world.
-            FreightKind.Wildlife=>(uint)origin<OceanWorld.WorldCount && (uint)destination<OceanWorld.WorldCount &&
-                LifeNiche.Native(origin,origin) && LifeNiche.Native(origin,destination),
-            _=>true
-        };
+            static bool Sold(int origin,int destination,FreightKind kind) => kind switch
+            {
+                FreightKind.Medicinal=>origin==0, // Only Vesper grows the medicinal Lantern Mat.
+                // The original freight code is the origin index. Both
+                // nurseries must support that species, even on a populated world.
+                FreightKind.Wildlife=>(uint)origin<OceanWorld.WorldCount && (uint)destination<OceanWorld.WorldCount &&
+                    LifeNiche.Native(origin,origin) && LifeNiche.Native(origin,destination),
+                _=>true
+            };
 
-        public static Shipment Offer(int origin,int destination,FreightKind kind)
-        {
-            if(!Sold(origin,destination,kind)) return null;
-            var offer=Terms(origin,destination,kind);
-            return offer.Fee==0 ? null : new Shipment {Origin=origin,Destination=destination,Kind=kind,
-                Name=offer.Name,Cost=offer.Cost,Fee=offer.Fee};
+            public static Shipment Sample(int origin,int destination,FreightKind kind)
+            {
+                if(!Sold(origin,destination,kind)) return null;
+                var offer=Terms(origin,destination,kind);
+                return offer.Fee==0 ? null : new Shipment {Origin=origin,Destination=destination,Kind=kind,
+                    Name=offer.Name,Cost=offer.Cost,Fee=offer.Fee};
+            }
+
+            public static bool RestorePickup(Expedition game,int destination,FreightKind kind)
+            {
+                var manifest=game.Manifest;
+                var job=Sample(OceanWorld.World,destination,kind);
+                if(job==null || manifest.Count>=manifest.Capacity || !game.Guidance.Prepare(game,job)) return false;
+                var jobs=manifest.Snapshot();
+                job.Id=Guid.NewGuid().ToString("N");
+                while(jobs[job.Slot]!=null) job.Slot++;
+                jobs[job.Slot]=job;
+                if(!manifest.Restore(jobs,manifest.Credits-job.Cost,job.Slot)) return false;
+                if(game.Crew?.Active==true) game.Crew.FreightChanged();
+                game.Map.SetCourse(game,job.Origin);
+                return true;
+            }
         }
+#endif
 
         static string Docked(Expedition game) =>
             game.Crew?.Visiting==true?"Captain only":!game.FreightLanded?"Land on dry ground":null;
 
-        internal static string Booking(Expedition game)
+        internal static string ServiceBlock(Expedition game)
         {
             if(game.Crew?.Visiting==true) return "Captain only";
             if(game.AtTitle || game.Lost) return "Service unavailable";
             if(game.Route.Active || game.Route.Waiting || game.Route.Assisting) return "In transit";
             return game.InOrbit || game.Hovering ? null : Docked(game);
-        }
-
-        public string CanAccept(Expedition game,int destination,FreightKind kind)
-        {
-            var offer=Terms(OceanWorld.World,destination,kind);
-            if(!game.Hull.Carries) return "No room for cargo";
-            if(offer.Fee==0 || !Sold(OceanWorld.World,destination,kind)) return destination==OceanWorld.World?"Choose another world":"Not traded here";
-            if(kind==FreightKind.Pillow)
-            {
-                if(game.Hull!=ShipType.Swift) return "Swift slings required";
-                foreach(var job in slots) if(job?.Kind==FreightKind.Pillow) return "Finish the current tank first";
-            }
-            if(Count>=Capacity) return $"{Limit} orders are open";
-            if(Credits<offer.Cost) return "Insufficient credits";
-            return Booking(game);
-        }
-
-        public bool Accept(Expedition game,int destination,FreightKind kind)
-        {
-            var reason=CanAccept(game,destination,kind);
-            if(reason!=null) return Report(reason,false);
-            var job=Offer(OceanWorld.World,destination,kind);
-            job.Id=Guid.NewGuid().ToString("N");
-            while(slots[job.Slot]!=null) job.Slot++;
-            if(!game.Guidance.Prepare(game,job)) return Report("No clear depot site. Reposition the ship.",false);
-            Credits-=job.Cost;
-            slots[job.Slot]=job;
-            Count++;
-            ActiveSlot=job.Slot;
-            if(this==game.Manifest) game.Map.SetCourse(game,job.Origin);
-            Persist(game);
-            if(kind==FreightKind.Pillow) return Report($"Reserved {job.Contents}. Land within 30 m and fill beside Swift at the terminal.");
-            string booked=job.Cost==0?"Reserved":$"Paid {job.Cost:N0} cr for";
-            return Report($"{booked} {job.Contents}. Collect at the {OceanWorld.Name(job.Origin)} terminal before departure.");
         }
 
         public string CanCancel(Expedition game,int slot)
@@ -393,7 +378,7 @@ namespace Heliopause
             if(job==null) return "No cargo assigned";
             if(job.Stage is FreightStage.Filling or FreightStage.Draining) return "Transfer in progress";
             // What was left behind can be written off from anywhere.
-            if(job.Away || job.Stage==FreightStage.Pickup && job.PickupApron) return Booking(game);
+            if(job.Away || job.Stage==FreightStage.Pickup && job.PickupApron) return ServiceBlock(game);
             if(job.Stage!=FreightStage.Pickup || !Near(game,job,true)) return "Return to pickup depot";
             return Docked(game);
         }

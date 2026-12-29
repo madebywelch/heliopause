@@ -148,7 +148,7 @@ namespace Heliopause
 
             for(int i=0;i<capacity;i++)
             {
-                var job=jobs[i]=CourierManifest.Offer(0,1+i,(FreightKind)i);
+                var job=jobs[i]=CourierManifest.CargoFixture.Sample(0,1+i,(FreightKind)i);
                 job.Id=(i+1).ToString("x32");
                 job.Slot=i;
                 job.Stage=FreightStage.Secured;

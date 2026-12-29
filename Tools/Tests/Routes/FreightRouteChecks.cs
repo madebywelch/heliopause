@@ -107,7 +107,7 @@ namespace Heliopause
                     // A quarter of the way home the moon has let go already.
                     OceanWorld.World = world;
                     bool pickup = world % 2 == 0;
-                    var job = CourierManifest.Offer(pickup ? world : other, pickup ? other : world, FreightKind.Dispatch);
+                    var job = CourierManifest.CargoFixture.Sample(pickup ? world : other, pickup ? other : world, FreightKind.Dispatch);
                     job.Id = (world + 1).ToString("x32");
                     job.LoadedOnce = !pickup;
                     job.Stage = pickup ? FreightStage.Pickup : FreightStage.Secured;
@@ -249,7 +249,7 @@ namespace Heliopause
             for (int i = 0; i < jobs.Length; i++)
             {
                 int world = i == 0 ? 1 : 3;
-                var job = jobs[i] = CourierManifest.Offer(0, world, FreightKind.Dispatch);
+                var job = jobs[i] = CourierManifest.CargoFixture.Sample(0, world, FreightKind.Dispatch);
                 job.Slot = i;
                 job.Id = (i + 1).ToString("x32");
                 job.Stage = FreightStage.Secured;

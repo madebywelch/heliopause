@@ -161,7 +161,19 @@ namespace Heliopause
             {
                 // Answers come in the order of the questions. When nothing came of
                 // one, nobody else will ever hear of it.
-                if(owed.Count>0 && owed.Dequeue() is var one && got.Volume+got.poured<=0) GroundLedger.Drop(World,one.change);
+                if(owed.Count>0 && owed.Dequeue() is var one)
+                {
+                    bool nothing=got.Volume+got.poured<=0;
+                    if(nothing) GroundLedger.Drop(World,one.change);
+                    // Strokes in one place can be alike to the centimetre. Each answer settles
+                    // one of them, or a refused one would stay in the ground behind its twin.
+                    // A guest's record can come after the answer, so his good ones wait for it.
+                    if(nothing || !GroundLog.Guest)
+                    {
+                        int at=asked.FindIndex(a => a.change.Same(one.change));
+                        if(at>=0) asked.RemoveAt(at);
+                    }
+                }
             }
             if(!string.IsNullOrEmpty(got.refusal))
             {

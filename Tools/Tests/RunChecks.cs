@@ -5841,17 +5841,15 @@ namespace Heliopause
             var m=new CourierManifest();
             const FreightKind dispatch=FreightKind.Dispatch;
             int here=OceanWorld.World, target=BinarySystem.Next(here);
-            Check(CourierManifest.Offer(here,here,dispatch)==null && CourierManifest.Offer(here,-1,dispatch)==null &&
-                CourierManifest.Offer(here,OceanWorld.WorldCount,dispatch)==null &&
-                CourierManifest.Offer(here,target,(FreightKind)CourierManifest.ProductCount)==null &&
-                !m.Act(game,0,FreightAction.Deliver,0),"invalid offers and empty delivery rejected");
-            Check(!m.Accept(game,target,FreightKind.Trade) && m.Credits==0 && !m.Loaded,
-                "unfunded purchase leaves the hold empty");
-            var job=CourierManifest.Offer(here,target,dispatch);
+            Check(CourierManifest.CargoFixture.Sample(here,here,dispatch)==null && CourierManifest.CargoFixture.Sample(here,-1,dispatch)==null &&
+                CourierManifest.CargoFixture.Sample(here,OceanWorld.WorldCount,dispatch)==null &&
+                CourierManifest.CargoFixture.Sample(here,target,(FreightKind)CourierManifest.ProductCount)==null &&
+                !m.Act(game,0,FreightAction.Deliver,0),"invalid cargo samples and empty delivery rejected");
+            var job=CourierManifest.CargoFixture.Sample(here,target,dispatch);
             job.Id="a5f23779b06941d18b8c9b682cfa7589";
             job.PickupEast=game.Latitude*OceanWorld.Radius;
             job.PickupNorth=game.SurfaceAngle*OceanWorld.Radius;
-            Check(m.Restore(new[]{job},0,1) && !m.Accept(game,target,dispatch) && !m.Select(1) &&
+            Check(m.Restore(new[]{job},0,1) && !m.Select(1) &&
                 !m.Act(game,0,FreightAction.Secure,0) && !m.Act(game,0,FreightAction.PickUp,1),
                 "one assigned rack, no phantom case or absent handler");
             Check(m.Act(game,0,FreightAction.PickUp,0) && !m.Act(game,0,FreightAction.PickUp,0) &&
@@ -5874,7 +5872,7 @@ namespace Heliopause
             Check(!m.Restore(snapshot,99,1) && !m.Restore(new[]{job,job},99,3) && m.Credits==0 &&
                 m.Focus.Value==value && m.Focus.Stage==FreightStage.Secured,
                 "partial or duplicate receipt data cannot mutate the ledger");
-            var inbound=CourierManifest.Offer(target,here,dispatch);
+            var inbound=CourierManifest.CargoFixture.Sample(target,here,dispatch);
             inbound.Id=job.Id;
             inbound.DropEast=job.PickupEast+CourierManifest.Reach+10;
             inbound.DropNorth=job.PickupNorth;

@@ -610,7 +610,7 @@ namespace Heliopause
             yield return Until(()=>game.systems.IsOn("Hold") && Lit("Hold port 3"),2,"the hold lights come back");
             var crane=game.Cargo.Crane;
             Require(crane!=null && !crane.Moving,"the crane waits at the front wall");
-            var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);
+            var job=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
             (job.Id,job.Stage,job.LoadedOnce)=(1.ToString("x32"),FreightStage.Secured,true);
             Require(game.Manifest.Restore(new[]{job},1200,0) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
             float light=game.Mass.Kilograms;

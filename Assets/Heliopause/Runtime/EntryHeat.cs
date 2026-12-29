@@ -136,7 +136,9 @@ namespace Heliopause
                     // The quartz contributes to the bow profile but never to
                     // the scorch overlay. Follow only the original finish slot
                     // when an impact adds cut edges and exposed lining.
-                    bool skin = shell && kind.Weathers(part);
+                    bool frame = kind.Girder(part) && part.Material is
+                        "Dray chassis  /  Gear  /  Enamel" or "Dray older chassis  /  Gear  /  Enamel";
+                    bool skin = frame || shell && kind.Weathers(part);
                     if (skin || engine && kind.Weathers(part) && part.Material != "Kestrel  /  Drive  /  Smoked pearl")
                         skins.Add((part.Transform.GetComponent<MeshFilter>(), 0, fixedPose));
                     else if (part.Path == "Kestrel/Boarding" && part.Name.StartsWith("Entry  /  Rear shield",System.StringComparison.Ordinal))

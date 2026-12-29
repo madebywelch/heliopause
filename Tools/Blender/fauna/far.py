@@ -120,10 +120,12 @@ def shade(points, faces, view, cell):
     grid = np.zeros((int(5 / cell), int(5 / cell)), bool)
     for tri in (flat[faces] - lo) / cell:
         a, b = np.floor(tri.min(0)).astype(int), np.ceil(tri.max(0)).astype(int)
-        x, y = np.meshgrid(np.arange(a[0], b[0] + 1) + .5, np.arange(a[1], b[1] + 1) + .5, indexing='ij')
+        # Decimation can push the tip just past the 2.5 m edge of the grid.
+        a, b = np.clip([a, b], 0, grid.shape)
+        x, y = np.meshgrid(np.arange(a[0], b[0]) + .5, np.arange(a[1], b[1]) + .5, indexing='ij')
         inside = [(tri[(i + 1) % 3, 0] - tri[i, 0]) * (y - tri[i, 1]) - (tri[(i + 1) % 3, 1] - tri[i, 1]) * (x - tri[i, 0]) for i in range(3)]
         hit = np.all([v >= 0 for v in inside], 0) | np.all([v <= 0 for v in inside], 0)
-        grid[a[0]:b[0] + 1, a[1]:b[1] + 1] |= hit
+        grid[a[0]:b[0], a[1]:b[1]] |= hit
     return grid
 
 

@@ -113,7 +113,7 @@ namespace Heliopause
         {
             var trike=game.Trike;
             var ledger=game.Manifest;
-            Require(ledger.Accept(game,1,FreightKind.Dispatch) && ledger.Accept(game,2,FreightKind.Trade),"two orders booked");
+            Require(CourierManifest.CargoFixture.RestorePickup(game,1,FreightKind.Dispatch) && CourierManifest.CargoFixture.RestorePickup(game,2,FreightKind.Trade),"two orders restored");
             var jobs=ledger.Snapshot();
             foreach(var j in jobs) if(j!=null) (j.Stage,j.LoadedOnce)=(FreightStage.Secured,true);
             Require(ledger.Restore(jobs,ledger.Credits),"both cases aboard");

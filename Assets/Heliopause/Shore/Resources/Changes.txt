@@ -1,3 +1,23 @@
+0175
+- Gloves and boots fit the door ladders of Dray and Turnstone
+- Touching level ground at speed no longer stops your ship dead
+- Connect email and Discord to one local mega server profile
+- Vesper's Thimblebacks carry fallen Ribbon Sedge home to their nest
+- The van's closed cabin doors muffle washroom sounds at the helm
+- Thatchcurls on Lumen hide under a ragged mat of torn dry fibres
+- Thawfold fans have rounder lobes and flash silver as they fold
+- The first approach to Ochre is smoother
+- Boots clear Turnstone's deck rungs on the way up and down
+- Your gloves now grip both hoops as you climb onto Turnstone's deck
+- Home frames cost 5 steel each and give it back when taken down
+- Follow the hiss to a torn panel. Foam leaves a lasting patch
+- The pilot's hair now fades out softly at temples, ears and neck
+- Rime's Longhand feels with five soft pads and snaps back
+- The Soil Hose pours only as much earth as the canister loses
+- The Dray's orange frame now glows with its armour on entry
+- Ship services replace freight bookings on the star map
+- A friend's refused soil pour no longer leaves earth in the air
+
 0174
 - One builder now takes several frame orders and closes them in turn
 - Sea animals stay visible when you swim beneath them

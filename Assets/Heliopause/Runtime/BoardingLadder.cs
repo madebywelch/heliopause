@@ -242,7 +242,7 @@ namespace Heliopause
             w.Crest=false;
             // The ball of the foot on the rung and the hips well out, or the shins go
             // through the rungs above.
-            w.Toe=.17f;
+            w.Toe=.173f;
             w.Far=.50f;
             w.Splay=.9f;
             w.Bar=Out==1 ? new Vector3(x,seat.Height,z) : null;

@@ -33,7 +33,7 @@ namespace Heliopause
             var jobs=new Shipment[stages.Length];
             for(int i=0;i<jobs.Length;i++)
             {
-                var job=jobs[i]=CourierManifest.Offer(OceanWorld.World,(OceanWorld.World+1+i)%OceanWorld.WorldCount,FreightKind.Dispatch);
+                var job=jobs[i]=CourierManifest.CargoFixture.Sample(OceanWorld.World,(OceanWorld.World+1+i)%OceanWorld.WorldCount,FreightKind.Dispatch);
                 (job.Id,job.Slot,job.Stage,job.Carrier)=(Ids[i],i,stages[i],stages[i]==FreightStage.Carried?game.FreightPeer:-1);
                 if(stages[i]==FreightStage.Strapped) job.Bed=2+i;
                 job.PickupEast=game.Latitude*OceanWorld.Radius+20;

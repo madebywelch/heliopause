@@ -107,10 +107,11 @@ namespace Heliopause
             return true;
         }
 
+#if UNITY_EDITOR || HELIOPAUSE_CREW_TEST
         public bool Prepare(Expedition game, Shipment job)
         {
             if (job == null || job.Origin != OceanWorld.World || (uint)job.Destination >= OceanWorld.WorldCount ||
-                job.Origin == job.Destination || CourierManifest.Booking(game) != null) return false;
+                job.Origin == job.Destination || CourierManifest.ServiceBlock(game) != null) return false;
             var manifest = game.Freight;
             if (manifest == null) return false;
             bool shared = false, airborne = !game.FreightLanded;
@@ -173,6 +174,7 @@ namespace Heliopause
             return false;
         }
 
+#endif
         static bool Footing(int world, double east, double north)
         {
             float lo = float.PositiveInfinity, hi = float.NegativeInfinity;
@@ -188,6 +190,7 @@ namespace Heliopause
             return true;
         }
 
+#if UNITY_EDITOR || HELIOPAUSE_CREW_TEST
         // Lead the descent along the current track. A low hover should find a
         // nearby clearing, not a terminal on the opposite side of the world.
         static bool LocalPickup(Expedition game, Shipment job)
@@ -204,6 +207,7 @@ namespace Heliopause
             return true;
         }
 
+#endif
         // The closest place to set down with room for a terminal beside it.
         internal static bool Nearest(int world, ref double east, ref double north)
         {

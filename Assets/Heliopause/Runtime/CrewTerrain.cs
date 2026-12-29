@@ -16,7 +16,7 @@ namespace Heliopause
     // still world sends nothing.
     internal sealed class CrewTerrain : CrewReplica
     {
-        const int Batch=96, Head=6, Receipt=11, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+5;
+        const int Batch=96, Head=6, Receipt=12, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
         // Behind a list from the owner, this many records go in each frame.
         const int Pace=16;
         // One tool makes two strokes a second. The rest is a margin for lag.
@@ -30,6 +30,8 @@ namespace Heliopause
             // Requests may be missing after a broken line, never repeated.
             internal bool gap;
             internal float credit=Burst, hopper;
+            // Pours of this pilot that came to nothing, 0 before the first.
+            internal byte refusals;
         }
 
         readonly Dictionary<int,Cursor> cursors=new();
@@ -42,6 +44,10 @@ namespace Heliopause
         // a broken line the host may tell it again from the start.
         int Known => GroundLog.Order.Count+arrived.Count;
         uint submitted;
+        // Guest. The host's count of refused pours, as last heard and as it was
+        // when he last let go of the hose. A pour that does not know of the last
+        // refusal may stand on earth that never came, so the host refuses it too.
+        byte refusals, known;
         float listening;
         internal bool Host => crew.IsHost;
 
@@ -93,13 +99,18 @@ namespace Heliopause
         {
             w.Write((byte)world);
             stroke.Write(w);
+            w.Write(known);
         });
 
         internal bool Propose(int world,GroundChange change) => Submit(WishBytes,w=>
         {
             w.Write((byte)world);
             change.Write(w);
+            w.Write(known);
         });
+
+        // What he pours from here on starts on the ground that he sees now.
+        internal void LetGo() => known=refusals;
 
         internal override void Tick(float dt,bool publish)
         {
@@ -143,6 +154,7 @@ namespace Heliopause
             // Even the first request may have been lost on the old line.
             cursor.gap=before!=null;
             cursor.hopper=before?.hopper??0;
+            cursor.refusals=before?.refusals??0;
             Flush(peer,cursor);
         }
 
@@ -201,7 +213,7 @@ namespace Heliopause
             var velocity=Vector3.zero;
             var normal=Vector3.up;
             float penetration=0,impulse=0;
-            byte flags=0;
+            byte flags=0, heard=0;
             bool ploughed=false;
             if(wish)
             {
@@ -209,6 +221,7 @@ namespace Heliopause
                 reader.BaseStream.Position--;
                 if(ploughed) stroke=GroundStroke.Read(reader,world);
                 if(ploughed ? !stroke.Valid : !(GroundChange.Read(reader,out change) && change.On(world))) return Verdict.Malformed;
+                heard=reader.ReadByte();
                 (x,z)=ploughed ? (stroke.east,stroke.north) : (change.X,change.Z);
             }
             else
@@ -231,7 +244,7 @@ namespace Heliopause
             if(sequence!=cursor.request+1 && !cursor.gap) return Verdict.Malformed;
             cursor.gap=false;
             cursor.request=sequence;
-            if(wish && !ploughed) return Bite(source,world,cursor,pilot,change);
+            if(wish && !ploughed) return Bite(source,world,cursor,pilot,change,heard);
             var f=pilot.Frame;
             if(pilot.Aboard!=source || f.World!=world || f.InTransfer || f.Orbit) return Verdict.Ignored;
             // The accompanying pose is post-impact. Allow for hull length
@@ -253,17 +266,23 @@ namespace Heliopause
             return Verdict.Applied;
         }
 
-        Verdict Bite(int source,int world,Cursor cursor,CrewPilot pilot,in GroundChange c)
+        Verdict Bite(int source,int world,Cursor cursor,CrewPilot pilot,in GroundChange c,byte heard)
         {
             var kind=c.Kind;
+            bool fineFill=kind==GroundKind.Fill && c.Fine;
             void Reply(GroundJudge.Yield got)
             {
+                if(fineFill && got.refusal!=null && ++cursor.refusals==0) cursor.refusals=1;
                 if(crew.IsHost && Pilot(source)!=null && cursors.TryGetValue(source,out var active) && active==cursor)
-                    Send(Write(got,cursor.hopper,kind),source);
+                    Send(Write(got,cursor.hopper,kind,cursor.refusals),source);
             }
             Verdict Reject()
             {
-                GroundJudge.Reject(Reply);
+                GroundJudge.Reject(got=>
+                {
+                    if(fineFill) got.refusal="Pour stopped. Release the hose and try again";
+                    Reply(got);
+                });
                 return Verdict.Ignored;
             }
 
@@ -282,11 +301,11 @@ namespace Heliopause
                 cursor.hopper+=load;
                 GroundTool.Bank(ref cursor.hopper,got);
                 Reply(got);
-            },()=>cursor.hopper);
+            },()=>cursor.refusals!=0 && heard!=cursor.refusals?0:cursor.hopper);
             return Verdict.Applied;
         }
 
-        static byte[] Write(in GroundJudge.Yield got,float hopper,GroundKind kind)
+        static byte[] Write(in GroundJudge.Yield got,float hopper,GroundKind kind,byte refusals)
         {
             using var bytes=new MemoryStream(Receipt);
             using var w=new BinaryWriter(bytes);
@@ -297,6 +316,7 @@ namespace Heliopause
             w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt(hopper*100),0,65535));
             w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt((got.Volume+got.poured)*100),0,65535));
             w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt(got.ore*1000),0,65535));
+            w.Write(refusals);
             // Why nothing happened, in the words the host would read himself.
             w.Write(got.refusal!=null);
             if(got.refusal!=null) w.Write(Encoding.ASCII.GetBytes(got.refusal),0,Math.Min(Words,got.refusal.Length));
@@ -310,9 +330,10 @@ namespace Heliopause
             var got=new GroundJudge.Yield { crumb=(head&16)!=0, best=(Matter)r.ReadByte(), grade=r.ReadByte()/255f };
             float held=r.ReadUInt16()*.01f, moved=r.ReadUInt16()*.01f;
             got.ore=r.ReadUInt16()*.001f;
-            byte refused=r.ReadByte();
+            byte count=r.ReadByte(), refused=r.ReadByte();
             if(kind>GroundKind.Fill || got.best>Matter.Diamond || refused>1 || refused==0 && words>0) return false;
             if(refused==1) got.refusal=Encoding.ASCII.GetString(r.ReadBytes(words));
+            refusals=count;
             if(kind==GroundKind.Fill) got.poured=moved;
             else got.rock=Mathf.Max(0,moved-got.ore);
             game.Cutter.Receipt(got,held,kind);

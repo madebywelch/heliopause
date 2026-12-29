@@ -176,10 +176,10 @@ namespace Heliopause
             yield return Tap(Key.M);
             Require(map.Open && map.FocusedWorld==world && !game.Paused && Time.timeScale==1,"M opens the map on foot over a live world");
             yield return Click(map.FreightButton.center);
-            yield return Click(map.DispatchButton.center);
+            yield return Click(map.ServicesButton.center);
             yield return Click(map.JumpButton.center);
             Require(!map.FreightOpen && ledger.Count==orders && ledger.Credits==credits && !game.Route.Assisting && !game.Route.Active,
-                "freight orders and warp stay at the helm");
+                "ship services and warp stay at the helm");
             if(!map.Open) yield return Tap(Key.M);
             yield return Tap(Key.K);
             Require(map.Naming && map.SurfacePinCount(world)==1,"K marks this spot and asks for a name");

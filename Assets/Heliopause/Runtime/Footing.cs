@@ -1145,8 +1145,8 @@ namespace Heliopause
             Right.Float(body,pull,cadence,ready,tuck,breath);
         }
 
-        internal Vector3 Haul(bool left,Vector3 fist,Vector3 along,float shut,float weight,out Vector3 shoulder,out Vector3 joint,out Vector3 cuff) =>
-            (left?Left:Right).Haul(torso.rotation,fist,along,shut,weight,out shoulder,out joint,out cuff);
+        internal Vector3 Haul(bool left,Vector3 fist,Vector3 along,float shut,float weight,out Vector3 shoulder,out Vector3 joint,out Vector3 cuff,bool bar=false) =>
+            (left?Left:Right).Haul(torso.rotation,fist,along,shut,weight,out shoulder,out joint,out cuff,bar);
         internal void Bare() { Left.Bare(); Right.Bare(); }
         internal void Press(bool left,Vector3 at,Vector3 outward,Vector3 ahead,float weight) =>
             (left?Left:Right).Press(body,at,outward,ahead,weight);
@@ -1534,18 +1534,37 @@ namespace Heliopause
                 elbow.localRotation=Quaternion.Slerp(elbow.localRotation,Quaternion.Euler(4,0,0),tuck);
             }
 
-            // Fingers round a rope that leads away to the thumb's side. Returns the way
-            // straight out of the back of the hand, and where the arm has ended up.
-            internal Vector3 Haul(Quaternion trunk,Vector3 fist,Vector3 along,float shut,float weight,out Vector3 shoulder,out Vector3 joint,out Vector3 cuff)
+            // The arm to a rope or bar, and how far the glove stays short of it.
+            LineHands.Arm Reach(Quaternion trunk,Vector3 fist,Vector3 along,bool bar,out float missing)
             {
-                shoulder=arm.position;
-                var grip=Glove.Grip(Glove.Shape.Rope);
+                var grip=Glove.Grip(bar ? Glove.Shape.Handle : Glove.Shape.Rope);
+                // A round bar sits 3 mm farther along the fingers than the
+                // rectangular tool handle, with room for the thumb to pass.
+                if(bar) grip.position+=new Vector3(-.001f,0,.003f);
                 // What the rope makes with the thumb is what it leaves to the fingers.
                 float slant=Mathf.Asin((grip.rotation*Vector3.up).z)*Mathf.Rad2Deg;
-                var reach=LineHands.Solve(arm.position,trunk,side,fist,along,grip.position-Glove.Wrist,slant,
-                    elbow.localPosition.magnitude,Wrist.localPosition.magnitude+Glove.Wrist.z);
+                float upper=elbow.localPosition.magnitude, lower=Wrist.localPosition.magnitude+Glove.Wrist.z;
+                var hold=grip.position-Glove.Wrist;
+                var reach=LineHands.Solve(arm.position,trunk,side,fist,along,hold,slant,upper,lower);
+                hold.x*=side;
+                missing=Mathf.Max(0,(fist-reach.Palm*hold-arm.position).magnitude-(upper+lower-.002f));
+                return reach;
+            }
+            internal float Missing(Quaternion trunk,Vector3 fist,Vector3 along)
+            {
+                Reach(trunk,fist,along,true,out float missing);
+                return missing;
+            }
+
+            // Fingers round a rope that leads away to the thumb's side. Returns the way
+            // straight out of the back of the hand, and where the arm has ended up.
+            internal Vector3 Haul(Quaternion trunk,Vector3 fist,Vector3 along,float shut,float weight,out Vector3 shoulder,out Vector3 joint,out Vector3 cuff,bool bar)
+            {
+                shoulder=arm.position;
+                var reach=Reach(trunk,fist,along,bar,out _);
                 Bend(trunk,reach.Elbow,reach.Wrist,weight);
-                Wear(reach.Palm,Glove.Shape.Reach,Glove.Shape.Rope,shut,weight);
+                if(bar) Wear(reach.Palm,Glove.Shape.Spread,Glove.Shape.Handle,shut,weight);
+                else Wear(reach.Palm,Glove.Shape.Reach,Glove.Shape.Rope,shut,weight);
                 joint=elbow.position;
                 cuff=Wrist.position+(Wrist.position-joint).normalized*Glove.Wrist.z;
                 return reach.Palm*(Vector3.right*side);

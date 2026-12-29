@@ -180,7 +180,7 @@ namespace Heliopause
             if(ore && !stands && Pack.Store.Holds(Tool.Kit)>0 && Outside) Offer(Clue.Crate,"Your building crate unfolds into a shelter. Your furnace goes inside.");
             else if(idle) Offer(Clue.Graphite,"Iron alone does not melt. It needs a little graphite.");
             else if(bars) Offer(Clue.Printer,"The printer in your ship makes tools of it. It hangs beside the entry.");
-            else if(powered && stock<HomeShape.Kg(HomeKind.PowerPost)) Offer(Clue.Stock,$"{stock} kg of building stock left. Freight terminals sell more.");
+            else if(powered && stock<HomeShape.Kg(HomeKind.PowerPost)) Offer(Clue.Stock,$"{stock} kg of building stock left. Buy more at SITE under Ship on the map.");
             if(sunk>5) Offer(Clue.Pit,"Out of a hole: soil hose on, walk against the wall and look up. It digs a ramp.");
             if(Outside && AtUnknown) Offer(Clue.Buried,"The ore lies under the ground here. Dig down.");
             if(Mass is var mass && mass.LoadKg>=.95f*mass.RatedKg) Offer(Clue.Full,"Your ship is at least 95% full. Unload before adding cargo.");

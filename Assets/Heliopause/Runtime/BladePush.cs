@@ -53,27 +53,25 @@ namespace Heliopause
             bool digging=probe++%2==0;
             // Within one centimetre of tolerance a full bite at either
             // corner can make the next bed steep. Keep the first ten widths
-            // inside the run. Leave another 10 cm for the 7 cm pile to spread.
+            // inside the run, with the foot of the pile on the mark.
             if(varyWidth && high.y-low.y<=PadWork.Uneven+.01f && i<10)
             {
                 float width=.20f+i*.01f;
                 wish=digging
                     ? new GroundChange(GroundKind.Dig,GroundForm.Passage,high+along*width-new double3(0,.04,0),
                         default,width,0,0,world)
-                    : new GroundChange(GroundKind.Fill,GroundForm.Pad,low-along*(width+.10)+new double3(0,.07,0),
-                        default,width,.20f,0,world);
+                    : new GroundChange(GroundKind.Fill,GroundForm.Pad,low-along*width+new double3(0,.07,0),
+                        default,width,.10f,0,world);
             }
             else if(digging)
                 wish=new GroundChange(GroundKind.Dig,GroundForm.Passage,high-new double3(0,.07+.01*(i/10),0),
                     default,.18f+i%10*.01f,0,0,world);
-            // For a linked strip or an edge vary the fill
-            // width in centimetres too, keeping the same budget of 40 fills.
-            else if(varyWidth)
-                wish=new GroundChange(GroundKind.Fill,GroundForm.Pad,low+new double3(0,.10+.04*(i/20),0),
-                    default,.20f+.01f*(i%10),i/10%2==0?.2f:.1f,0,world);
+            // The rim that melts into the ground is billed too, so only a narrow
+            // crest stays below 25 L. Height and foot change together, and most
+            // slopes find a match within the first ten pairs.
             else
-                wish=new GroundChange(GroundKind.Fill,GroundForm.Pad,low+new double3(0,.05+.01*(i%10),0),
-                    default,.24f+.04f*(i/20),i/10%2==0?.2f:.1f,0,world);
+                wish=new GroundChange(GroundKind.Fill,GroundForm.Pad,low+new double3(0,.07+.01*((i+i/10)%4),0),
+                    default,.20f+.01f*(i%10),.1f,0,world);
             GroundJudge.Measure(world,wish,Measured);
         }
 

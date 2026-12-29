@@ -285,6 +285,14 @@ namespace Heliopause
             finally { models.Dispose(); }
         }
 
+        static int landingAnimals;
+
+        [EcologyCheck]
+        static void LandingPasture()
+        {
+            Check(landingAnimals>=3,$"landing pasture contains {landingAnimals} animals within 1.2 km");
+        }
+
         static IEnumerator Exercise(Expedition game)
         {
             // A headless Unity player has no physical keyboard. Solo flight
@@ -302,7 +310,9 @@ namespace Heliopause
             Check(rig && rig.isSupported && !ShaderUtil.ShaderHasError(rig),"fauna shader compiles");
             Check(plants.leaves && plants.leaves.shader.isSupported && !ShaderUtil.ShaderHasError(plants.leaves.shader),
                 "flora shader compiles");
-            Debug.Log($"landing pasture contains {fauna.Count} animals, herds {fauna.Bands()}");
+            // Other checks can move the ship or change worlds before LandingPasture runs.
+            landingAnimals=fauna.LandingAnimals();
+            Debug.Log($"landing pasture has {fauna.Count} active animals, herds {fauna.Bands()}");
             string only=Environment.GetEnvironmentVariable("HELIOPAUSE_ECOLOGY")??"";
             foreach(var check in typeof(RunChecks).GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public))
             {

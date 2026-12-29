@@ -22,20 +22,20 @@ namespace Heliopause
             for(int here=0;here<OceanWorld.WorldCount;here++)
             for(int there=0;there<OceanWorld.WorldCount;there++)
             {
-                Shipment Offer(FreightKind kind) => CourierManifest.Offer(here,there,kind);
-                Check(Offer((FreightKind)(-1))==null && Offer((FreightKind)CourierManifest.ProductCount)==null,
+                Shipment Sample(FreightKind kind) => CourierManifest.CargoFixture.Sample(here,there,kind);
+                Check(Sample((FreightKind)(-1))==null && Sample((FreightKind)CourierManifest.ProductCount)==null,
                     "invalid product");
                 if(here==there)
                 {
-                    for(int i=0;i<CourierManifest.ProductCount;i++) Check(Offer((FreightKind)i)==null,"same world");
+                    for(int i=0;i<CourierManifest.ProductCount;i++) Check(Sample((FreightKind)i)==null,"same world");
                     continue;
                 }
                 routes++;
-                var dispatch=Offer(FreightKind.Dispatch);
-                var market=Offer(FreightKind.Trade);
-                var drug=Offer(FreightKind.Medicinal);
-                var live=Offer(FreightKind.Wildlife);
-                var premium=Offer(FreightKind.Premium);
+                var dispatch=Sample(FreightKind.Dispatch);
+                var market=Sample(FreightKind.Trade);
+                var drug=Sample(FreightKind.Medicinal);
+                var live=Sample(FreightKind.Wildlife);
+                var premium=Sample(FreightKind.Premium);
                 Check(dispatch.Cost==0 && dispatch.Units==1 && dispatch.Value==CourierManifest.Quote(here,there) &&
                     (there!=1 || dispatch.Name=="Storm recorder"),"dispatch rate");
                 Check(market.Cost==560+here*130 && market.Profit==dispatch.Value*((there-here+4)%4==1?3:2)/2,
@@ -93,7 +93,7 @@ namespace Heliopause
             var jobs=new Shipment[ledger.Capacity];
             for(int i=0;i<jobs.Length;i++)
             {
-                var job=jobs[i]=CourierManifest.Offer(0,1,FreightKind.Dispatch);
+                var job=jobs[i]=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
                 job.Slot=i;
                 job.Id=(i+1).ToString("x32");
             }
@@ -109,8 +109,8 @@ namespace Heliopause
 
         static void CheckPickupTracking()
         {
-            var dispatch=CourierManifest.Offer(0,1,FreightKind.Dispatch);
-            var trade=CourierManifest.Offer(0,1,FreightKind.Trade);
+            var dispatch=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
+            var trade=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Trade);
             dispatch.Id=1.ToString("x32");
             trade.Id=2.ToString("x32");
             trade.Slot=1;

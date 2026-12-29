@@ -6,12 +6,13 @@ The runner reuses the flight verifier to snapshot saved assets, disable graphics
 
 The checks hold plant densities on every planet to the rules of `Habitat`, measure ground-cover geometry and compare visible submissions at level and downward viewing angles. These are workload counts. Frame rate still needs a rendered playtest.
 
-The simulation starts on Vesper with landing seed `160`, chosen for a nearby wild herd. The runner logs the local count and herd distances even if all herds are outside the active range. Checks that need a live herd visit one or place their own animals. Plant lifecycle checks sample all four worlds. The hunt trials place known animals on local terrain for repeatable pursuits. An obstruction tests loss of sight, then a clear run follows the same quarry through capture and the hunter through feeding and rest. The tests check both mesh detail levels and shader compilation. They do not judge visual quality.
+The simulation starts on Vesper with landing seed `160`, chosen for a nearby wild herd. The runner logs the active count and herd distances even if all herds are outside the active range. Checks that need a live herd visit one or place their own animals. Plant lifecycle checks sample all four worlds. The hunt trials place known animals on local terrain for repeatable pursuits. An obstruction tests loss of sight, then a clear run follows the same quarry through capture and the hunter through feeding and rest. The tests check both mesh detail levels and shader compilation. They do not judge visual quality.
 
 ## Who lives where
 
 Every `*Checks.cs` file here compiles beside `EcologyChecks.cs`. A static method marked `[EcologyCheck]` that takes an `Expedition` runs by itself, and may return an `IEnumerator`. Set `HELIOPAUSE_ECOLOGY=Placement,Walks` to run only those and skip the rest. `HELIOPAUSE_SOFT=1` notes a failure as `LIFE MISS` and goes on with the next check. The whole lane takes about ten minutes on a quiet machine, so raise `UNITY_TIMEOUT` to 2400.
 
+- `LandingPasture` checks for at least three animals within 1.2 km at startup, including distant herds that still follow the script.
 - `Communities` holds plant densities, `Vegetation` the ages and ground-cover meshes of plants, `Geometry` the animal meshes.
 - `Placement` holds 100,000 sites and animals on each world to the rules of where a species may live. The rules are written a second time in the check, apart from the table in `LifeNiche.cs`. It takes a minute or two for each world.
 - `Repeatable` surveys the same squares in two orders, in slices and across the date line.

@@ -31,7 +31,7 @@ namespace Heliopause
         // dig-trial-foam-use-crate on Sounder. The walking box covers the opening under the grip.
         static IEnumerator CrateFaces()
         {
-            var job=CourierManifest.Offer(OceanWorld.World,1,FreightKind.Trade);
+            var job=CourierManifest.CargoFixture.Sample(OceanWorld.World,1,FreightKind.Trade);
             (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,1,new Vector3(.15f,.18f,-15.1f));
             var ore=new Shipment { Id=Guid.NewGuid().ToString("N"), Slot=1, Name=Shipment.OreBox, Kind=FreightKind.Ore, Origin=-1, Destination=-1,
                 Stage=FreightStage.Secured, LoadedOnce=true, Condition=0, Rest=job.Rest+Vector3.left*.6f };
@@ -286,7 +286,7 @@ namespace Heliopause
         {
             strip="crane";
             game.Foam.Scrub();
-            var job=CourierManifest.Offer(OceanWorld.World,1,FreightKind.Trade);
+            var job=CourierManifest.CargoFixture.Sample(OceanWorld.World,1,FreightKind.Trade);
             (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,1,new Vector3(.9f,.18f,1.9f),Quaternion.identity);
             Say($"crane: case there {game.Manifest.Restore(new[]{ job },5000)}");
             game.Settings.craneEyes=false;

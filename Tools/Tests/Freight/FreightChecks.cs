@@ -287,62 +287,30 @@ namespace Heliopause
             var ledger=game.Freight;
             int wallet=ledger.Credits;
             Require(ledger.Count==0 && !ledger.Loaded,"no existing orders");
-            Require(!ledger.Accept(game,OceanWorld.World,FreightKind.Dispatch),"reject same-world dispatch");
-            // Kestrel books from orbit. Sounder books at the landing site,
-            // with the pickup cabinet placed beside its loading ramp.
             if(Fleet.Active!=ShipType.Sounder)
             {
                 yield return Lift();
                 yield return ReachOrbit(destination);
-                Require(!game.FreightLanded && !game.GearDown,"reserve cargo from orbit before landing");
+                Require(!game.FreightLanded && !game.GearDown,"reach orbit with an empty hold");
             }
             yield return Tap(Key.M);
             var map=game.Map;
             var label=map.WorldLabel(destination);
             yield return Click(label.width>0?label.center:map.WorldPixel(destination));
             Require(map.Open && map.SelectedWorld==destination,"select destination on live chart");
-            if(Fleet.Active==ShipType.Sounder) yield return Click(map.DispatchButton.center);
-            else
-            {
-                yield return Click(map.FreightButton.center);
-                var quote=map.OfferButton(FreightKind.Premium).center;
-                yield return Click(quote);
-                Require(ledger.Count==0 && ledger.Credits==wallet,"preview premium case without a debit");
-                yield return Click(quote);
-                wallet-=900;
-                Require(ledger[0] is {Kind:FreightKind.Premium,Units:100,Profit:6800} && ledger.Credits==wallet,
-                    "Vesper premium case, 100 capsules and one 900 credit debit");
-            }
+            if(!game.Route.DestinationSet || game.Route.TargetWorld!=destination)
+                yield return Click(map.WaypointButton.center);
+            yield return Click(map.ServicesButton.center);
+            Require(map.FreightOpen && map.WaypointSet && game.Route.TargetWorld==destination &&
+                ledger.Count==0 && ledger.Credits==wallet,"ship services preserve the waypoint and empty hold");
             Require(Resources.Load<Texture2D>("FreightGoods") is {width:1728,height:576},
-                "freight catalogue textures imported at atlas resolution");
-            Require(map.FreightOpen && map.WaypointSet && map.SelectedWorld==OceanWorld.World && ledger.Count==1 &&
-                ledger.SecuredCount==0 && ledger.Message?.Contains(ledger[0].Name)==true &&
-                ledger[0].Stage==FreightStage.Pickup && ledger[0].Destination==destination,
-                "order tracks pickup on the current planet before loading cargo");
-            if(Fleet.Active==ShipType.Sounder)
+                "saved cargo textures imported at atlas resolution");
+            var kinds=game.Hull.Stern ? new[]{FreightKind.Dispatch,FreightKind.Medicinal,FreightKind.Trade} :
+                new[]{FreightKind.Premium};
+            foreach(var kind in kinds)
             {
-                yield return Click(map.OfferButton(FreightKind.Trade).center);
-                yield return Click(map.OfferButton(FreightKind.Premium).center);
-                Require(ledger.Count==1 && ledger.Credits==wallet,
-                    "changing products cannot confirm a previous quote");
-            }
-            // A mixed load on Sounder, one premium case on Kestrel. A ledger
-            // slot identifies an order, not a physical position in the hold.
-            var extra=game.Hull.Stern ? new[]{FreightKind.Medicinal,FreightKind.Trade} : Array.Empty<FreightKind>();
-            foreach(var kind in extra)
-            {
-                int i=ledger.Count;
-                var offer=CourierManifest.Offer(OceanWorld.World,destination,kind);
-                if(offer.Cost>0)
-                {
-                    yield return Click(map.OfferButton(kind).center);
-                    Require(ledger.Count==i && ledger.Credits==wallet,"preview medicine without charging for it");
-                }
-                yield return Click(map.OfferButton(kind).center);
-                wallet-=offer.Cost;
-                Require(ledger[i]?.Stage==FreightStage.Pickup && ledger[i].Id!=ledger[i-1].Id &&
-                    ledger[i].Destination==destination && ledger[i].Kind==kind && ledger.Credits==wallet,
-                    $"reserve {kind} in bay {i+1} at quoted cost {offer.Cost}");
+                Require(CourierManifest.CargoFixture.RestorePickup(game,destination,kind),$"restore {kind}");
+                wallet-=ledger.Focus.Cost;
             }
             if(ledger.Count>1)
             {
@@ -353,7 +321,7 @@ namespace Heliopause
             yield return Tap(Key.Escape);
             Require(!map.Open && map.WaypointSet && map.LocalGuidance(game),
                 "closing the chart leaves local pickup guidance active");
-            Require(ledger.Count==1+extra.Length && ledger.Credits==wallet,"all selected orders at their quoted cost");
+            Require(ledger.Count==kinds.Length && ledger.Credits==wallet,"saved orders and balance");
             Require(!ledger.Act(game,0,FreightAction.Secure,game.FreightPeer) &&
                 !ledger.Act(game,0,FreightAction.Deliver,game.FreightPeer) && ledger.Credits==wallet,
                 "uncollected cases cannot lock or pay");
@@ -363,9 +331,9 @@ namespace Heliopause
                 Require(pickup.PickupApron && FreightRoute.Approach(game,out var offset,out float pitch,out var name) &&
                     name=="PICKUP LZ" && pitch>0 && offset.magnitude<300000 &&
                     Vector2.Distance(offset,FreightRoute.Offset(game,pickup.PickupLZEast,pickup.PickupNorth))<.1f,
-                    "orbital booking targets an accessible landing apron on Vesper");
+                    "saved pickup targets an accessible landing apron on Vesper");
                 Require(!ledger.Act(game,0,FreightAction.PickUp,game.FreightPeer),
-                    "reservation from orbit cannot collect the physical case remotely");
+                    "pilot in orbit cannot collect the physical case remotely");
                 Capture("pickup-orbit");
                 yield return MapInOrbit();
                 yield return Tap(Key.J);

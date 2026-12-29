@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · [Cargo](#ship-services-and-cargo) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -40,7 +40,11 @@ Press **Y** for earlier build notes. The first start after an update can take lo
 
 In space nothing slows the ship when you let go. It coasts. **W** never brakes an orbit, and **A**, **D** and **Space** only add speed their own way. Use **S** or **X** to slow down there. A long hold on **C** also brakes the ship along the ground, so that it comes down out of orbit.
 
-## Carry a dispatch
+## Ship services and cargo
+
+Press **M** at the helm and choose **Ship** to check mass, repair damage or buy building crates. The page shows the distance and bearing to **SITE** when you need to return for supplies. Choose **System map** to go back to the chart.
+
+If you have cargo from an earlier flight, choose **Manage cargo** and **Track** to follow it. You can finish or cancel existing orders.
 
 ![View from Sounder's stern with three transit cases secured to the cargo deck](images/hold.webp)
 
@@ -48,7 +52,7 @@ Swift carries freight in slings under the hull. Use the controls beside the hatc
 
 ### Carry a liquid shipment in Swift
 
-Reserve a tank on the freight board. Vesper supplies oil and Ochre supplies lithium brine. Each dispatch holds 600 L. Allow **503 kg** for oil or **725 kg** for brine, including the empty tank.
+Vesper supplies oil and Ochre supplies lithium brine. Each dispatch holds 600 L. Allow **503 kg** for oil or **725 kg** for brine, including the empty tank.
 
 1. Empty the slings. Land on level ground with the port side of Swift within 30 m of the pickup terminal.
 2. Press **E** at the terminal to fill the tank beside Swift. Once the hose disconnects, press **E** at the hatch plate to hoist it.
@@ -66,33 +70,26 @@ In solo play on a planet, press **F4** and choose **Turnstone**. Press **M** and
 
 **At the rig.** Press **F** to leave the helm. Go down the steps and through the workshop door into the airlock. The side hatch also opens into the airlock. Open the **drill room door** and walk around the drill to the sloping console on the far side. Aim at a button and press **E**, or left-click with empty hands. If the screen is dark, check battery power and the **INST** switch at the helm.
 
-Both screens control the same well. You can stop at the rig and resume at the helm. In multiplayer, use your own ship. Liquid adds to the ship’s mass. Freight terminals supply their own tanks separately.
+Both screens control the same well. You can stop at the rig and resume at the helm. In multiplayer, use your own ship. Liquid adds to the ship’s mass.
 
 **Changed your keys?** Check **Keys** for **Use, sit or lie down**, **Leave the helm**, **Pointer for the screens**, **Star map** and **Test menu**.
 
 **Controller.** Press **Square** (Xbox **X**) to use a button on foot or open the helm pointer. Move the pointer with the right stick and select with **Cross** (Xbox **A**). **Triangle** (Xbox **Y**) leaves the chair.
 
-### Find the pickup from Vesper orbit
+### Load and deliver saved cargo
 
-**Collect on Vesper first.** Ochre is the delivery world. You can book in orbit, while hovering or on dry ground. Flight continues with the map open. After one booking, **Orders** reads 1 and **Secured** reads 0. The case is waiting at the Vesper depot.
-
-1. At the helm, press **M**. Select **Vesper** along the bottom, then **Browse freight**. On the **Ochre** row click **View offers**, then **Reserve** beside **Storm recorder**. If you already selected Ochre on the map, **Reserve pickup** books the same dispatch.
-2. Press **Esc**. Follow the amber **PICKUP LZ** marker down to Vesper. An edge arrow points toward a marker outside your view. **Direct** measures the straight line from your camera. **NAV** shows distance along the ground. Direct can still read 145 km when you are right over the landing zone.
-3. Match **HDG** to the bearing beside **PICKUP LZ** and pitch down by **DN**. Brake early with **H**, level with **R**, lower the gear with **L** below 70 m/s and hold **C** to [land](#reentry-and-landing). The clearing is 24 m west of the orange terminal. Touch down on dry ground within 150 m of it.
-4. The marker changes to **PICKUP**. If you booked while parked, start here. Press **F** to stand. To change orders or restore guidance, open **M** → **Manage freight** and choose **Track** beside the exact product.
-
-### Load and deliver
+Follow the amber **PICKUP LZ** marker to the landing zone. Land on dry ground within 150 m of the orange terminal. Press **F** to stand.
 
 - In **Kestrel**, use **E** at the side hatch and descend the steps. The cargo rack is on your left as you come back aboard.
 - In **Sounder**, open the engineering doors with **E**, walk aft through the machinery and use either wall pad to open the cargo bulkhead. Close it behind you to keep engineering pressurized. Use **E** on the starboard wall control, on your left facing aft. Once the ramp levels, you can step onto it as it extends. Wait for the toe to reach the ground before stepping off. An outside control sits beside the opening.
 
-Follow **PICKUP** to the orange cabinet. Several orders can share the cabinet. Aim at the marked door, check that the prompt says **Collect Storm recorder** and press **E**. Carry the case back to **SECURE RACK 1** or the numbered **SECURE BAY** and press **E** at the clamps. Repeat for each case. A loose case in hand blocks liftoff.
+Follow **PICKUP** to the orange cabinet. Several orders can share the cabinet. Aim at the marked door, check the name of the case and press **E**. Carry the case aboard, aim at a clear patch of deck and press **E** to set it down. Repeat for each case. A loose case in hand blocks liftoff.
 
 After the last pickup is secure, guidance switches to the receiver automatically. For different destinations, select the shipment you want to deliver first.
 
 1. Clear both doorways and the ramp. At the helm, hold **Option** or **Alt** and click **SEAL + LOCK** on **Habitat**. You can lift with an open hatch or ramp. Close interior doors to protect occupied rooms. An open door does not stop a warp, but [everything loose behind it goes out](#open-doors).
-2. [Climb and warp](#warp-between-worlds) to Ochre. Follow the cyan **CARGO LZ** marker and check the weather on NAV. Land within 150 m of the receiving terminal. A hard impact reduces cargo condition and payment.
-3. Stand, follow **UNLOAD** and press **E** at the clamps. Carry the case to **DELIVERY** and press **E** on the matching terminal bay. The receiver takes the case and credits your balance immediately. Check **M** for the payment.
+2. [Climb and warp](#warp-between-worlds) to the destination. Follow the cyan **CARGO LZ** marker and check the weather on NAV. Land within 150 m of the receiving terminal. A hard impact reduces cargo condition and payment.
+3. Stand, follow **UNLOAD** and press **E** to pick up the case. Carry the case to **DELIVERY** and press **E** on the matching terminal bay. The receiver takes the case and credits your balance immediately. Check **M** for the payment.
 
 ![Holding a recorder at the receiving terminal on Ochre](images/delivery.webp)
 
@@ -142,22 +139,11 @@ The trike and the Drover each run on two removable **fuel cells**, one in a draw
 
 **Leaving one behind.** A cell on the ground stays where you left it while your ship is on that world. Once you reach orbit, freight recovery picks it up. Land within 150 m of any freight depot with a free dock slot and the cell is returned to the dock with the charge it had. The ship reminds you on liftoff if a cell is still outside.
 
-### Trade and prices
+### Cancel a saved order
 
-Compare **Cost**, **Payout** and **Net** before accepting. These are full-condition prices in credits for one case from Vesper to Ochre. Other routes vary. Medicine is sold on Vesper only, because nothing grows on the other worlds, and Wildlife waits for a second living world. An order you already hold for either still pays.
-
-| Offer | Contents | Cost | Payout | Net |
-| --- | --- | ---: | ---: | ---: |
-| Dispatch | Storm recorder | 0 | 1,200 | 1,200 |
-| Trade | Desalination cells | 560 | 2,360 | 1,800 |
-| Medicine | 40 Lantern Mat doses | 480 | 2,320 | 1,840 |
-| Premium | 100 Veil resin capsules | 900 | 7,700 | 6,800 |
-
-**Reserve** commits a free order. For **Buy**, verify the product name and click **Pay** with the quoted amount. Both actions mark the pickup terminal. To cancel an uncollected orbital booking, choose **Cancel** and confirm. For a case already collected, return it to the original terminal first. Damage reduces the refund.
+Under **Ship**, choose **Cancel** and confirm. For a case already collected, return it to the original terminal first. Damage reduces the refund.
 
 **A case can wait outside.** With a case in hand, aim at dry ground and press **E** to set it down. Press **E** again to pick it up. It stays there when you fly away, and the delivery is only late: it still pays in full. If you do not want it back, choose **Cancel** on its order. The bay is free and nothing is paid back.
-
-Veil resin has the highest margin on this route. The price covers the whole case. A hard landing can reduce its condition and payout.
 
 ### Continue a flight
 
@@ -201,7 +187,7 @@ No world spins. Once round the star is a day. Cinder circles Vesper in 23 hours 
 
 You jump over half as high again on Rime as on Vesper and take longer to come down. The map lists the size and gravity of each world.
 
-Press **M** anywhere: at the helm, on foot, on the trike or lying in the berth. Away from the helm your suit shows the map before your eyes, with the world still visible and still running behind it. You stand still and the trike holds its brake until you close it. Warp and freight orders need the ship’s computer, so they wait until you take the helm.
+Press **M** anywhere: at the helm, on foot, on the trike or lying in the berth. Away from the helm your suit shows the map before your eyes, with the world still visible and still running behind it. You stand still and the trike holds its brake until you close it. Warp and ship services need the ship’s computer, so they wait until you take the helm.
 
 The map shows the star in the middle, every planet on its ring and every moon on a small ring round its planet, all where they are at this moment. The bright trail behind a planet is the way it came in the last day, behind a moon the last six hours. Hold **T** to run the map ahead. The game itself does not move, and the map returns to the present when you let go. Click a world for its distance to the sun, its day, the temperature by day and night and the planet a moon belongs to.
 
@@ -363,7 +349,7 @@ Open **AIR + H2O** to check the flow and tank levels. Swift, Dray and Turnstone 
 
 Each tap draws from the 160 L fresh tank and drains into the 120 L grey tank. The flow stops when the fresh tank is empty or the grey tank is full. If an older save still holds black water, its gauge stays visible until you pump it out.
 
-Land on dry ground within 150 m of a depot and select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste. Your first landing site, marked **SITE** at the helm, is always a depot, with or without a freight order. So is every open pickup or delivery on the world you are on. Without orders, the freight board shows how far the depot is.
+Land on dry ground within 150 m of a depot and select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste. Your first landing site, marked **SITE** at the helm, is always a depot, with or without a freight order. So is every open pickup or delivery on the world you are on. The **Ship** page shows how far away **SITE** is when you are outside depot range.
 
 Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
 
@@ -395,7 +381,7 @@ Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, v
 
 If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
 
-Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, sit at the helm, press **M** and choose **Orders**. Review the price, click **Repair ship** and confirm. This also seals every breach.
+Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, sit at the helm, press **M** and choose **Ship**. Review the price, click **Repair ship** and confirm. This also seals every breach.
 
 ## Build a home
 
@@ -405,7 +391,7 @@ Press **5** for the shelter kit. Look at open ground and click. Six panels unfol
 
 Press **4** for the builder. It comes with a whole room in the hand.
 
-1. **Draw the room.** Press at one corner, look to the other, let go. Up to four by four cells stand as a light steel frame, 5 kg a piece. The card tells you before you let go what the room will take and what you have. You can walk through the steel and stand on it. Drawn too small? Draw again from the same corner, right through the bars. Steel walls that end up inside go away.
+1. **Draw the room.** Press at one corner, look to the other, let go. Up to four by four cells stand as a light steel frame, 5 steel apiece. The card tells you before you let go what the room will take and what you have. You can walk through the steel and stand on it. Drawn too small? Draw again from the same corner, right through the bars. Steel walls that end up inside go away.
 2. **Change what you like.** Hold **Q** and push the mouse towards a door or a window, let go, and click on a wall frame. One frame for another costs nothing.
 3. **Close it.** Hold **E**. Panel after panel swings in around you, without any aim. If the stock runs out it stops and tells you how much is missing. The frames wait for as long as you like. The last panel holds the air and your visor opens.
 
@@ -415,7 +401,7 @@ The wheel has three pages of eight, for the shell, the machines and what you liv
 
 With a single part in the hand, hold the button and look or walk along to lay a row. Outer walls come first. For a wall inside, look at its line on the floor, or press **T** to step to the next place. Clicking twice on the same spot sets one part. The mouse wheel turns a part. The first floor goes anywhere the ground allows, and **Option** with the wheel raises it. Everything after it snaps to what stands. Within ten meters of your home the next room joins it. Hold **Option** to start a second home there. A part that does not fit turns amber and the card says why. Decks reach the ground on legs up to three meters long, and a door above the ground brings its own steps.
 
-- Walls, decks, roofs and steps are blocks from your building stock. A door also takes 10 steel and a window 10 glass, due when you close the frame. They come out of your pack, or out of the ship stores if the ship stands within 60 m. Taking the part down gives them back. On a crew flight a guest still pays the whole weight in blocks.
+- Each frame takes 5 steel. Closing it takes blocks from your building stock. Steps take 5 steel and 20 blocks in one go. A door also takes 10 steel and a window 10 glass, due when you close the frame. They come out of your pack, or out of the ship stores if the ship stands within 60 m. Taking the part down gives them back. On a crew flight a guest still pays the whole weight in blocks.
 - A frame holds no air, keeps no rain out and carries no lamp. Close it first.
 - **F** lifts the part you look at so that you can set it down elsewhere. **C** copies it. Hold **X** to take it down. You always get the full weight back.
 - A roof reaches three cells from a wall, so a hall can be 18 m wide without columns. A part that carries something stays until you take that away.
@@ -475,7 +461,7 @@ The home panel shows what comes in on the left, what is stored in the middle and
 
 When power runs short, charging stops first, then the lamps go out, then the air units slow down. Closed rooms keep the air they have, and every door still opens. Nothing decays while you are away. The lamps go out behind you, the rooms keep their air and the battery keeps its charge. A home catches up on sun and wind when you come back.
 
-At your landing **SITE** or any freight terminal, open **M**, choose **Orders** and buy 250 kg of building stock for 300 credits. A ship holds 1,200 kg.
+At your landing **SITE** or any freight terminal, open **M**, choose **Ship** and buy ten building crates (300 kg) for 360 credits. A ship holds 1,200 kg.
 
 ### Make things from ore
 
@@ -574,7 +560,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | R | With the soil hose: level, or dig again | |
 | N | | Switch between Wildlife and Ore |
 | Tab | Inventory | Send a scan pulse |
-| M | Open or close the star map | Open or close the star map and freight board |
+| M | Open or close the star map | Open or close the star map and ship services |
 | K | Mark the spot you stand on | Mark the ground below the ship |
 | Hold O | Inspect damage | Inspect damage |
 | Esc | Pause, settings and controls | Pause, settings and controls |
@@ -640,7 +626,7 @@ Cold, wet conditions coat the hull and engine jackets with frost. Running engine
 
 On Rime and near the poles of milder worlds the sea carries pack ice. It does not bear you. Below about 1 °C the clouds drop snow instead of rain, with sleet up to 3 °C. Broken cloud brings flurries and a squall brings a blizzard with less than 100 m of sight. Climbing a hill or flying higher can turn rain into snow. Snow gathers on the hull, the trike and your suit. In heavy snow a parked ship is patchy after two minutes and white after about five. Flight, running engines and a closed hold clear it. The ground under a parked ship stays bare. To try it, land somewhere cold, press **F4** and choose **Snow** or **Squall**.
 
-Check **M** for payload on the freight board. The vehicles, their tanks, every fuel cell aboard and freight add to ship mass. A reservation weighs nothing until you collect the case and bring it aboard. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
+Press **M** to check payload. Choose **Ship** for a breakdown of the mass. The vehicles, their tanks, every fuel cell aboard and freight add to ship mass. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
 
 Cutting the engines leaves gravity and air resistance acting on the ship. A nose-first dive carries much more speed to the ground than a broadside fall. Leave room to turn and brake.
 
@@ -700,7 +686,7 @@ One host and their guests can fly together. How many depends on the host's compu
 3. Press **F2** and **Invite**. The other pilot opens **F2** and chooses **Accept**. Once both ships are parked on dry ground within 250 m, select **Board** on the other pilot’s row. Boarding moves you into their aisle. Your ship stays parked, and so do your vehicles, in the hold or outside. Your friends see a vehicle you left behind in its place, also while you are far away. If you leave the session it goes with you.
 4. Walk around or use the hatch with **E** when landed. The owner flies. **F2** and **Return to my ship** brings you home, including during flight. Leaving the party or losing your captain returns you to your own ship. Ending the host session returns everyone to the title.
 
-The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in the hands of someone outside stays on the ground there at liftoff. With someone at the stern the first press of **Space** only warns. Press again, or keep holding, to lift off. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold. It also shows the delay and traffic of your link, or of every link if you are the host.
+A visitor can collect a case, lock it aboard or deliver it. A case in the hands of someone outside stays on the ground there at liftoff. With someone at the stern the first press of **Space** only warns. Press again, or keep holding, to lift off. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold. It also shows the delay and traffic of your link, or of every link if you are the host.
 
 Press **Enter** to write to the others. **Esc** closes the chat and keeps your text. While you write, no key reaches the ship. It hovers in air, coasts in orbit and stays on cruise, and a terrain warning appears at the top of the chat. The trike brakes.
 

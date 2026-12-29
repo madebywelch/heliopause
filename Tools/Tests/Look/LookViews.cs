@@ -2288,17 +2288,18 @@ namespace Heliopause
             const float Clear=.44f;
             bool Quiet(double a,double b,float reach) => Forecast(a,b,reach,f=>f.Storm<Clear);
             bool Level(double a,double b) => Mathf.Abs(Height(a+2e-5,b)-Height(a-2e-5,b))<4 && Mathf.Abs(Height(a,b+2e-5)-Height(a,b-2e-5))<4;
-            bool Beach(double a,double b,float bearing) => Level(a,b) && Height(a,b) is >1 and <9 &&
-                Sees(a,b,bearing,h=>h<-.4f,260,700,2000);
+            bool OpenSea(double a,double b,float bearing) => Leeward(a,b,bearing,115) &&
+                Sees(a,b,bearing,h=>h<0,0,45,260,700,2000,4000,7000,11000,16000) &&
+                Forecast(a,b,45000,f=>f.Storm<.30f);
             if(Wanted("storm-sea"))
             {
-                var at=Scout("storm-sea",.45f,.62f,105,(a,b,c)=>Leeward(a,b,c,115) && Beach(a,b,c) && Sees(a,b,c,h=>h<0,4000,7000,11000,16000) && Forecast(a,b,45000,f=>f.Storm<.30f));
-                yield return Sky("storm-sea",at,Height(at.Latitude,at.Angle)+3,9,11,44,0,WeatherPreset.Squall,34000);
+                var at=Scout("storm-sea",.45f,.62f,105,OpenSea);
+                yield return Sky("storm-sea",at,3,9,11,44,0,WeatherPreset.Squall,34000);
             }
             if(Wanted("storm-dusk"))
             {
-                var at=Scout("storm-dusk",.075f,.12f,105,(a,b,c)=>Leeward(a,b,c,115) && Beach(a,b,c) && Sees(a,b,c,h=>h<0,4000,7000,11000,16000) && Forecast(a,b,45000,f=>f.Storm<.30f));
-                yield return Sky("storm-dusk",at,Height(at.Latitude,at.Angle)+3,19,11,44,0,WeatherPreset.Downburst,34000);
+                var at=Scout("storm-dusk",.075f,.12f,105,OpenSea);
+                yield return Sky("storm-dusk",at,3,19,11,44,0,WeatherPreset.Downburst,34000);
             }
             if(Wanted("storm-front"))
             {

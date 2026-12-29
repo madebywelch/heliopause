@@ -44,10 +44,12 @@ namespace Heliopause
             // Both vehicles with a full supply of air, the cells issued with the ship and two in the Drover.
             float vehicles=ship.Trike ? VehicleSpec.Trike.Kilograms(TrikeTether.Capacity,CellLedger.Issued)+VehicleSpec.Drover.Kilograms(TrikeTether.Capacity,CellLedger.Bays) : 0;
             // A rated payload already includes every provision aboard. Otherwise
-            // quote the ship with its standard belt, stock, vehicles and all cases.
+            // quote a free flight with its belt, stock, bars, vehicles and all cases.
             float belt=0;
             for(int i=1;i<Items.Count;i++) belt+=Items.Of((Inventory.Tool)i).Kg;
-            FullKg=EmptyKg+WaterState.FreshCapacity+CargoKg+(rated ? 0 : vehicles+HomeLedger.Issued+belt);
+            float bars=0;
+            foreach(var item in Expedition.FreeGoods) bars+=Expedition.FreeBars*Items.Of(item).Kg;
+            FullKg=EmptyKg+WaterState.FreshCapacity+CargoKg+(rated ? 0 : vehicles+HomeLedger.Issued+belt+bars);
         }
     }
 }
