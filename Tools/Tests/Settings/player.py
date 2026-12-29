@@ -3,7 +3,7 @@
 player.py build SOURCE CACHE APP
 player.py play APP OUT      starts it twice, so that saving is tried across a real restart
 
-HELIOPAUSE_SETTINGS_LEGS takes saved, pages, window, pictures, automatic, cost and captures, and from
+HELIOPAUSE_SETTINGS_LEGS takes desktop (alone, build and play with this leg), saved, pages, window, pictures, automatic, cost and captures, and from
 TryRoute.cs every (alone), scenes, camera, controls, sound, hud, keys, odd, shapes and costs.
 HELIOPAUSE_SETTINGS_PLACE limits scenes to ship, outside, rain, flight, clouds or orbit. The
 costs are only worth reading on a quiet machine. Do not use the Mac meanwhile.
@@ -22,6 +22,10 @@ import perf
 
 def build(source, cache, app):
     os.environ["HELIOPAUSE_PERF_RELEASE"] = "1"
+    if os.environ.get("HELIOPAUSE_SETTINGS_LEGS") == "desktop":
+        # First launch without the perf player's saved window or settings.
+        import uuid
+        perf.IDENTIFIER += ".desktop" + uuid.uuid4().hex
     # perf.build mirrors the sources first, so its copies of the routes go last.
     copy = shutil.copy
 
@@ -47,8 +51,8 @@ def play(app, out):
         env.setdefault("HELIOPAUSE_SHIP", "Kestrel")
         log = out / f"player-{turn}.log"
         with perf.slot(1800):
-            subprocess.run([str(binary), "-logFile", str(log), "-screen-fullscreen", "0", "-screen-width", width,
-                            "-screen-height", height], env=env, timeout=1500)
+            window = [] if part == "desktop" else ["-screen-fullscreen", "0", "-screen-width", width, "-screen-height", height]
+            subprocess.run([str(binary), "-logFile", str(log), *window], env=env, timeout=1500)
         text = log.read_text(errors="replace")
         for line in text.splitlines():
             if line.startswith(("PASS", "FAIL", "ROUTE", "Automatic", "Window asks")) or "Exception" in line:

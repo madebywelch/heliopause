@@ -12,7 +12,9 @@ namespace Heliopause
         internal static float PlaneFor(bool kestrel) => kestrel ? -5.573f : Plane;
         readonly Expedition game;
         readonly Transform root;
-        readonly float plane, middle, halfWidth;
+        readonly float plane, middle, halfWidth, sill;
+        readonly float duration=Duration;
+        readonly string interlock;
         // The doorway leads across the ship and not along it.
         readonly bool athwart;
         // A hull with a plan has its own leaf, and touch plates beside the doorway.
@@ -28,7 +30,10 @@ namespace Heliopause
         public bool Open { get; private set; }
         public float Aperture => Mathf.SmoothStep(0, 1, progress);
         public string Prompt => Open ? Occupied ? "Stand clear of the doorway" : "E   Close "+Name
-            : "E   Open "+Name;
+            : Held ? "Close the outer hatch first" : "E   Open "+Name;
+        // The lock cannot open into a venting chamber, including the time
+        // between an outer-door request and the first movement of its leaf.
+        bool Held => interlock!=null && (game.SideHatchOpen || game.Vents(ShipAir.Room.Engineering) || rig.Works.Refusal(interlock,1)!=null);
         string Name => game.ObservedHull.Air.Title(ShipAir.Control.Engineering)??"engineering door";
 
         internal bool Occupied
@@ -43,7 +48,8 @@ namespace Heliopause
         {
             float radius=player.radius+player.skinWidth;
             var (through,along)=athwart ? (feet.x,feet.z) : (feet.z,feet.x);
-            return feet.y>-.4f && feet.y<(game.steps.Overturned ? 2.6f : 2.1f) && Mathf.Abs(through-plane)<radius+.105f &&
+            float height=feet.y-sill;
+            return height>-.4f && height<(game.steps.Overturned ? 2.6f : 2.1f) && Mathf.Abs(through-plane)<radius+.105f &&
                 Mathf.Abs(along-middle)<halfWidth+radius;
         }
 
@@ -58,6 +64,12 @@ namespace Heliopause
                 rig=game.Model.Rig;
                 door=game.Hull.Air.Leaf(ShipAir.Control.Engineering);
                 var opening=rig.Plan.Door(door);
+                if(game.Hull==ShipType.Heron)
+                {
+                    sill=opening.center.y-opening.size.y*.5f;
+                    interlock=opening.channel;
+                    duration=TravelTime(rig,opening);
+                }
                 athwart=opening.size.z>opening.size.x;
                 (plane,middle,halfWidth)=athwart ? (opening.center.x,opening.center.z,opening.size.z*.5f) : (opening.center.z,opening.center.x,opening.size.x*.5f);
                 root.localPosition=opening.center;
@@ -100,6 +112,14 @@ namespace Heliopause
             Pose();
         }
 
+        internal static float TravelTime(ShipRig rig,ShipPlan.Opening opening)
+        {
+            float seconds=1/rig.Plan.Find(rig.Works.Plan.channels,c=>c.name==opening.channel,opening.channel).speed;
+            if(!float.IsFinite(seconds) || seconds<=0)
+                throw new System.IO.InvalidDataException($"Invalid door speed for {opening.channel}");
+            return seconds;
+        }
+
         bool Contact(RaycastHit hit) => hit.collider &&
             (hit.collider.transform==root || hit.collider==leaves[0] || hit.collider==leaves[1] ||
              panel?.Owns(hit.collider)==true);
@@ -113,13 +133,14 @@ namespace Heliopause
 
         public void Toggle()
         {
-            if (Open && Occupied) return;
+            if (Open ? Occupied : Held) return;
             Open = !Open;
             Play();
         }
 
         internal void Follow(bool open,float stroke,bool boarding)
         {
+            if(interlock!=null && game.SideHatchOpen) (open,stroke)=(false,0);
             bool changed=Open!=open;
             Open=open;
             if(changed && !boarding) Play();
@@ -153,8 +174,14 @@ namespace Heliopause
         public void Tick(float dt)
         {
             if (game.Crew?.Visiting==true) return;
-            if (!Open && progress > 0 && Occupied) Toggle();
-            float next = Mathf.MoveTowards(progress, Open ? 1 : 0, dt / Duration);
+            // The valve can start between an accepted request and this frame.
+            if(Open && Held) Open=false;
+            if (!Open && progress > 0 && Occupied)
+            {
+                Toggle();
+                if(!Open) return;
+            }
+            float next = Mathf.MoveTowards(progress, Open ? 1 : 0, dt / duration);
             if (next == progress) return;
             progress = next;
             Pose();

@@ -246,7 +246,7 @@ namespace Heliopause
         // The cabin asks for its furniture and its ceiling by these names.
         static string Named(string name) => name switch
         {
-            "Pilot seat" or "Pilot seat back" or "Helm back"=>"Helm", "Bunk"=>"Berth", "Dinette bench" or "Drill seat" or "Toilet bowl" or "Friend seat" or "Door sill"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
+            "Pilot seat" or "Pilot seat back" or "Helm back"=>"Helm", "Bunk"=>"Berth", "Dinette bench" or "Drill seat" or "Toilet bowl" or "Friend seat" or "Crane pilot seat" or "Door sill"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
         };
 
         // Boxes and capsules only. The terrain solver takes every mesh for ground.
@@ -260,6 +260,10 @@ namespace Heliopause
             {
                 // The legs carry their own, which follow the ground.
                 if(Leg(solid.body)) continue;
+                // The gangway is one continuous slope, extended by PoseGangway.
+                if(Plan.Gangway && solid.body==Plan.stair.second && solid.name==Plan.stair.second) continue;
+                // The fitted suit closet replaces both blocks in Heron's store.
+                if(Works?.Plan is HeronPlan && solid.name is "Store locker" or "Store low locker") continue;
                 var part=new GameObject(Named(solid.name)).transform;
                 part.SetParent(solid.body=="" ? Structure : Body(solid.body),false);
                 part.SetLocalPositionAndRotation(solid.center,solid.rotation);

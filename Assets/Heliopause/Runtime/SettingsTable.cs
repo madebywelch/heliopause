@@ -94,15 +94,14 @@ namespace Heliopause
             if(level==1) return new(1920,1080);
             if(level==2) return new(2560,1440);
             // The title bar needs room of its own, twice as many pixels on a sharp screen.
-            var desk=Screen.mainWindowDisplayInfo.workArea;
-            return new(Mathf.Max(1280,desk.width),Mathf.Max(800,desk.height-(Screen.dpi>150?64:32)));
+            return PictureOptions.Room(Screen.mainWindowDisplayInfo).size;
         }
 
         static void Resize(int level)
         {
             var size=Sized(level);
             if(Application.isBatchMode || Application.isEditor) return;
-            Screen.SetResolution(size.x,size.y,FullScreenMode.Windowed);
+            PictureOptions.Window(size);
         }
 
         public static readonly Option[] All={

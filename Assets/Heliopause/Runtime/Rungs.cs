@@ -216,12 +216,16 @@ namespace Heliopause
             return Abs(Vector3.Dot(boots-Root(Find(boots.y)),Out))<.1f;
         }
 
+        // Heron's ladder leads to the bunk. Berth takes the sleeper through its hatch.
+        internal static ShipPlan.Ladder[] DeckLadders(ShipType ship) =>
+            ship==ShipType.Heron ? null : ShipPlan.Load(ship.Plan).ladders;
+
         // The rungs under a friend's boots, in the axes of the ship they belong to.
         internal static Rungway Under(ShipType ship,BoardingLadder ladder,Vector3 boots,Rungway spare)
         {
             if(ship.Plan==null) return null;
             if(ladder is { Rails: 1 } && ladder.Holds(boots) && ladder.Refresh(ladder.Depth(4)) is { } way && way.Carries(boots)) return way;
-            if(ShipPlan.Load(ship.Plan).ladders is not { } ladders) return null;
+            if(DeckLadders(ship) is not { } ladders) return null;
             foreach(var fixture in ladders)
                 if((boots.x-fixture.foot.x)*(boots.x-fixture.foot.x)+(boots.z-fixture.foot.z)*(boots.z-fixture.foot.z)<1 &&
                     Deck(fixture,0,float.NegativeInfinity,spare).Carries(boots)) return spare;
@@ -283,9 +287,9 @@ namespace Heliopause
             Rungway Way(int i)
             {
                 if(i==0) return game.steps.Laddered && game.steps.LadderReady ? game.steps.Rungs() : null;
-                var plan=ShipPlan.Load(game.ObservedHull.Plan);
-                if(plan.ladders==null || i>plan.ladders.Length || game.steps.Overturned) return null;
-                var ladder=plan.ladders[i-1];
+                var ladders=Rungway.DeckLadders(game.ObservedHull);
+                if(ladders==null || i>ladders.Length || game.steps.Overturned) return null;
+                var ladder=ladders[i-1];
                 // Whatever is below: the ground, or nothing.
                 var over=ladder.foot+new Vector3((Rungway.Off+Rungway.Clear-.3f)*Sign(ladder.foot.x),1.6f,0);
                 float ground=Physics.Raycast(over,Vector3.down,out var hit,5,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ? hit.point.y : float.NegativeInfinity;
@@ -363,11 +367,11 @@ namespace Heliopause
                 leaving=control && fast && input.z>.25f;
                 if(!control || game.ObservedHull.Plan==null || game.InOrbit || game.Fall?.Active==true || game.steps.Overturned || feet.haul>=0 || feet.beaching>0) return false;
                 var go=body.TransformDirection(input);
-                int ladders=ShipPlan.Load(game.ObservedHull.Plan).ladders?.Length ?? 0;
-                for(int i=0;i<=ladders;i++)
+                var ladders=Rungway.DeckLadders(game.ObservedHull);
+                for(int i=0;i<=(ladders?.Length??0);i++)
                 {
                     // Most of the time he is nowhere near.
-                    var foot=i==0 ? new Vector3(game.ObservedHull.Entry.Seal*game.ObservedHull.Entry.Out,0,game.ObservedHull.Entry.Z) : ShipPlan.Load(game.ObservedHull.Plan).ladders[i-1].top;
+                    var foot=i==0 ? new Vector3(game.ObservedHull.Entry.Seal*game.ObservedHull.Entry.Out,0,game.ObservedHull.Entry.Z) : ladders[i-1].top;
                     var gap=body.position-foot;
                     if(gap.x*gap.x+gap.z*gap.z>3*3 || Way(i) is not { } found) continue;
                     var at=body.position;

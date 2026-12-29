@@ -23,7 +23,7 @@ namespace Heliopause
             get
             {
                 if(Left!=null) return false;
-                return Loose ? OnDeck(Root.position) : Carried;
+                return Loose ? Caged || OnDeck(Root.position) : Carried;
             }
         }
 

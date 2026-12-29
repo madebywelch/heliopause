@@ -237,7 +237,17 @@ public sealed class EngineWash : MonoBehaviour
             if(!bell.present) continue;
             // A gimballed nozzle carries its flame and its light with it.
             // Her table gives the mouths as the parked ship has them.
-            if(bore.Body!=null)
+            if(model.Type==ShipType.Heron)
+            {
+                // Heron's four lift outlets are the main bells. In the mesh
+                // they point aft. Both their cant and turn live on the body.
+                var plan=model.Rig.Plan;
+                var drawn=plan.Find(plan.main,o=>o.body==bore.Body,bore.Body);
+                bell.body=model.Rig.Body(drawn.body);
+                bell.mouth=drawn.point;
+                bell.hold=Quaternion.FromToRotation(bell.axis,drawn.axis);
+            }
+            else if(bore.Body!=null)
             {
                 var root=model.Rig.Root;
                 bell.body=model.Rig.Body(bore.Body);
@@ -250,6 +260,13 @@ public sealed class EngineWash : MonoBehaviour
         foreach(var bank in controls)
         {
             var socket=kestrel.Seat(bank.circuit,bank.side);
+            if(socket.radius==0)
+            {
+                bank.lamp.enabled=false;
+                foreach(var outlet in bank.outlets) outlet.enabled=false;
+                bank.outlets=Array.Empty<Renderer>();
+                continue;
+            }
             bank.lamp.transform.parent.localPosition=socket.mouth;
             bank.lamp.transform.localPosition=socket.axis*.13f;
             bank.lamp.range=socket.radius*9;
@@ -365,11 +382,11 @@ public sealed class EngineWash : MonoBehaviour
         float charged=active ? Mathf.Lerp(game.Output,1,transfer) : 0;
         float ignition=Mathf.Clamp01(3*spool);
         start=3*ignition*(1-ignition);
-        // Engines that turn push with the aft pair. Her bell takes over where there is
-        // no air to hold her back.
-        bool turning=game.Hull.Turning;
+        // Swift hands over to her stern bell at speed. Heron's aft pair
+        // carries on pushing her all the way into orbit.
+        bool turning=game.Hull.Turning, builder=game.Hull==ShipType.Heron;
         float far=!turning ? 1 : game.InOrbit || game.Route.Active ? 1 : Mathf.SmoothStep(0,1,Mathf.InverseLerp(110,260,game.PilotSpeed));
-        float push=turning ? main*(1-.45f*far) : 0;
+        float push=builder ? main : turning ? main*(1-.45f*far) : 0;
         main*=far;
         bool visible=false;
         float sum=0;
@@ -380,7 +397,10 @@ public sealed class EngineWash : MonoBehaviour
         bool recovery=game.Local.RollJet!=0;
         foreach(var bank in controls)
         {
-            float target=(recovery ? 1 : spool)*loads.Demand(bank.circuit,bank.side);
+            if(bank.outlets.Length==0) continue;
+            // The second pair of end jets faces aft on the Heron.
+            float target=builder && bank.circuit==Circuit.Brake
+                ? push : (recovery ? 1 : spool)*loads.Demand(bank.circuit,bank.side);
             float previous=bank.drive;
             bank.drive=active || recovery ? Mathf.MoveTowards(previous,target,dt*14) : 0;
             if(bank.circuit==Circuit.RollUp) differential+=bank.side*bank.drive;
@@ -428,11 +448,12 @@ public sealed class EngineWash : MonoBehaviour
             bool blowing=bell.drive>.003f && density>.04f;
             if(field.enabled!=blowing) field.enabled=blowing;
             if(!blowing) continue;
+            if(builder) field.directionX=bell.way.x*225*pressure;
             field.directionZ=bell.way.z*225*pressure;
             field.directionY=bell.way.y*225*pressure;
             field.gravity=-51*pressure;
         }
-        MainDrive=bells[0].drive;
+        MainDrive=builder ? Mathf.Max(0,-bells[6].way.z*bells[6].drive) : bells[0].drive;
         ChamberDrive=Mathf.Max(MainDrive,charged);
         LiftDrive=bells[4].drive;
         Shader.SetGlobalVector("_Exhaust",new Vector4(MainDrive,density,transfer,ChamberDrive));

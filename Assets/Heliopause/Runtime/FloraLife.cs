@@ -150,6 +150,25 @@ namespace Heliopause
             return Mathf.InverseLerp(close,close+.05f,air);
         }
 
+#if UNITY_EDITOR
+        // After a clock jump patches grow a few a frame, many of them while the
+        // snow maps are still on their way. Growth is next due seconds later, on
+        // a clock that a still holds, so they would stay buried as deep as they
+        // first read. Call this once the maps have settled. Twice, because the
+        // stands shade and feed each other.
+        internal void RegrowAtOnce()
+        {
+            for(int pass=0;pass<2;pass++)
+            for(int species=0;species<layers.Length;species++)
+            foreach(var patch in layers[species].patches)
+            {
+                if(patch.x==int.MinValue || patch.count==0) continue;
+                Nourish(patch,species);
+                if(species==0) Record(patch,true);
+            }
+        }
+#endif
+
         // Soil, moisture and litter stay shared across the stand.
         void Nourish(Patch patch,int species)
         {

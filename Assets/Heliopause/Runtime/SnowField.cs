@@ -347,6 +347,20 @@ namespace Heliopause
 
         internal bool Ready => rings[0].Known && rings[0].World==World;
 
+#if UNITY_EDITOR
+        // A still after a clock jump needs the new maps. Ready also accepts the
+        // previous epoch while the workers catch up. Tick publishes completed
+        // sheets and chooses the next job without advancing the weather clock.
+        internal bool Settle(double latitude,double longitude)
+        {
+            Tick(latitude,longitude,seconds,.05f);
+            if(fault!=null) throw new InvalidOperationException("Snow worker failed",fault);
+            if(job!=null || !Ready || shown[World]<1) return false;
+            foreach(float weight in arrival) if(weight<1) return false;
+            return true;
+        }
+#endif
+
         // Old snow on a parked ship is sampled once. Wait for the four fine
         // cells at the ship, even if the observer has already walked away.
         internal float? Parked(double latitude,double longitude,double at)

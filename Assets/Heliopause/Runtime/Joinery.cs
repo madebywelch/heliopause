@@ -29,7 +29,7 @@ namespace Heliopause
             Vector3.forward*((index==0?.565f:-.565f)*Mathf.SmoothStep(0,1,progress));
         const int CapsuleSegments = 8;
         float lowerY, sampleStep, radiusSquared;
-        float obstructionUntil;
+        float obstructionUntil, partitionTime=.72f;
 
         sealed class Part
         {
@@ -104,6 +104,7 @@ namespace Heliopause
         {
             leaf=game.Hull.Air.Leaf(ShipAir.Control.WetRoom);
             var opening=rig.Plan.Door(leaf);
+            if(game.Hull==ShipType.Heron) partitionTime=EngineeringDoor.TravelTime(rig,opening);
             var shape=rig.Leaf(leaf);
             var swing=rig.Plan.Find(rig.Plan.bodies,b=>b.name==opening.body,opening.body);
             string room=game.Hull.UtilityRoom ? "utility room" : game.Hull.Air.Title(ShipAir.Control.WetRoom)??"toilet";
@@ -513,7 +514,7 @@ namespace Heliopause
                 if (part.bathroom && part!=panels[0]) continue;
                 float desired=part.open ? 1 : 0;
                 if (part.progress==desired) continue;
-                float duration=(part.bathroom ? .72f : part.angle!=0 ? .57f : .43f)/Drag(part);
+                float duration=(part.bathroom ? partitionTime : part.angle!=0 ? .57f : .43f)/Drag(part);
                 float next=Mathf.MoveTowards(part.progress,desired,Time.deltaTime/duration);
                 bool walking=game.Seat==Expedition.Station.Walking;
                 bool blocked=part.bathroom

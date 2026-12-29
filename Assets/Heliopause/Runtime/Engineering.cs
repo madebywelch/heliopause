@@ -92,7 +92,7 @@ namespace Heliopause
             var ship=game.weather.transform;
             if(game.Model && game.Model.Rig is ShipRig rig)
             {
-                CargoDoor=new CargoDoor(game,motor,rig);
+                if(game.Hull.Air.Leaf(ShipAir.Control.Cargo)!=null) CargoDoor=new CargoDoor(game,motor,rig);
                 return;
             }
             if(game.Interior!=null)

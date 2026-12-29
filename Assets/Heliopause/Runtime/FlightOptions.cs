@@ -9,12 +9,12 @@ namespace Heliopause
     // Choices are stored as the number of their level, sliders as shown.
     public sealed partial class FlightSettings
     {
-        public int version=2;
+        public int version=3;
         // The name is stored beside its values, so that a later build can
         // improve a preset for everybody who chose it.
         public string preset="High", level="", measured="";
         public int frames=60;
-        public bool vsync, fullscreen;
+        public bool vsync, fullscreen=true;
         public float brightness;
         public float size, floor=.7f;
         public int enlarge, edges=1, shadows=2, corners=2, clouds=2, plants=2;
@@ -125,7 +125,9 @@ namespace Heliopause
         void Mend()
         {
             static int Level(int value,int count,int fallback) => (uint)value<(uint)count?value:fallback;
-            version=2;
+            // Older builds wrote false even when the player never chose a window.
+            if(version<3) fullscreen=true;
+            version=3;
             frames=Array.IndexOf(Rates,frames)>=0?frames:60;
             brightness=Bounded(brightness,0,-30,30);
             size=Nearest(Sizes,size,0);

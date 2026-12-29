@@ -121,6 +121,7 @@ namespace Heliopause
         {
             var room=which??Hull.Air.Entry;
             if(room==Room.Cargo ? RampRequested : open) return true;
+            if(room==Hull.Air.Entry && InnerHatchHeld) { Deny("Close the inner lock door first."); return false; }
             int bit=1<<(int)room;
             if(Vents(room))
             {
@@ -277,7 +278,7 @@ namespace Heliopause
             {
                 Undertow(dt);
                 var side=ObservedHull.Entry;
-                Consider(ObservedHull.Air.Entry,HatchAperture,new(side.Seal*side.Out,1,side.Z),ObservedHull.Side.Out,Rail.Hatch);
+                Consider(ObservedHull.Air.Entry,HatchAperture,new(side.Seal*side.Out,ObservedHull.Side.Sill.y+1,side.Z),ObservedHull.Side.Out,Rail.Hatch);
                 Consider(Room.Cargo,SternDraught,new(0,1.2f,ObservedHull.Aft.Sill.z),Vector3.back,Rail.Stern);
             }
             else Becalm();

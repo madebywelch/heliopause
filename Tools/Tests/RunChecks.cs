@@ -510,6 +510,11 @@ namespace Heliopause
             yield return null;
             Press();
             yield return null;
+            // A control answers when the hand touches it, not when the key goes down.
+            // The hand counts no more than .05 s a frame and stands still in a pause.
+            var hand=UnityEngine.Object.FindAnyObjectByType<Expedition>()?.Tools?.Touch;
+            for(float reach=0;key==Key.E && hand?.Active==true && Time.timeScale>0 && reach<.2f;reach+=Mathf.Min(Time.deltaTime,.05f))
+                yield return null;
         }
 
         static void Station(Expedition e, Expedition.Station seat) =>
@@ -5069,10 +5074,9 @@ namespace Heliopause
         static IEnumerator CheckFrameRate(Expedition e)
         {
             var dial=e.GetComponent<Instruments>();
-            Check(PlayerSettings.fullScreenMode==FullScreenMode.Windowed &&
-                PlayerSettings.resizableWindow && !PlayerSettings.defaultIsNativeResolution &&
-                PlayerSettings.defaultScreenWidth==1280 && PlayerSettings.defaultScreenHeight==800,
-                "desktop starts in a resizable window with the launcher dimensions");
+            Check(PlayerSettings.fullScreenMode==FullScreenMode.FullScreenWindow &&
+                PlayerSettings.resizableWindow && PlayerSettings.defaultIsNativeResolution && !PlayerSettings.allowFullscreenSwitch,
+                "native full screen with a resizable window and one owner of the shortcut");
             Check(dial && dial.ShowFps && !dial.Overlay,"FPS is visible on startup without the debug layer");
             Check(int.TryParse(PlayerSettings.macOS.buildNumber,out int build) && build>0 &&
                 build<=99999 && Instruments.BuildNumber==build.ToString("D4"),
@@ -5766,8 +5770,8 @@ namespace Heliopause
             var front=e.weather.DebugPanel;
             yield return Tap(Key.F4);
             Check(front.Open && !e.InOrbit && e.CanTestShip && !e.TestFlight,"F4 opens the solo ship picker");
-            string[] choices={"Swift","Kestrel","Sounder","Dray","Turnstone"};
-            Check(WeatherDebug.ShipCount==choices.Length,"five playable ships in the test menu");
+            string[] choices={"Swift","Kestrel","Sounder","Dray","Turnstone","Heron"};
+            Check(WeatherDebug.ShipCount==choices.Length,"six playable ships in the test menu");
             float bottom=WeatherDebug.Gait(1280,front.Count,0).yMax;
             for(int i=0;i<choices.Length;i++)
             {
@@ -6559,8 +6563,10 @@ namespace Heliopause
                 $"walked down both boarding panels to {e.transform.position} with {unsupported} frames airborne");
             yield return new WaitForSeconds(.65f);
             Check(!e.DoorOpen && e.seal.enabled,"hatch reseals once the occupant clears the ramp");
-            Check(storm.Exposure==1 && storm.Rain.volume>0,
-                $"listener outside is fully exposed to direct rainfall {storm.Rain.volume:F3}");
+            // The visor shuts in the rain, and then the drops are heard on the helmet.
+            float patter=e.weather.Surroundings.Level(Soundscape.Layer.Helmet);
+            Check(storm.Exposure==1 && (storm.Helmet==1 ? patter : storm.Rain.volume)>0,
+                $"listener outside is fully exposed to rainfall, open {storm.Rain.volume:F3}, on the helmet {patter:F3}, visor {storm.Helmet:F2}");
             yield return Tap(Key.B);
             Check(e.steps.Requested && e.steps.CanOpen,"a person outside cannot retract their route aboard");
             yield return CheckShoreTracks(e);
@@ -6742,8 +6748,10 @@ namespace Heliopause
             yield return new WaitForSeconds(.65f);
             Press();
             yield return new WaitForSeconds(.4f);
+            // The knees bend before the jump, so the fall onto the mattress ends later.
+            for(float until=Time.time+1;!e.Feet.Grounded && Time.time<until;) yield return null;
             Check(e.Feet.Grounded && e.Feet.Crouched && e.transform.position.y>.55f &&
-                e.eyes.transform.position.y<2.1f,$"low overhead prevents standing on the mattress at {e.transform.position}");
+                e.eyes.transform.position.y<2.1f,$"low overhead prevents standing on the mattress at {e.transform.position}, eye {e.eyes.transform.position.y:F2} m, body {motor.height:F2} m, grounded {e.Feet.Grounded}");
             Press(Key.S);
             yield return new WaitForSeconds(.95f);
             Press();

@@ -236,7 +236,7 @@ namespace Heliopause
         {
             bool sealing=RampRequested;
             RampRequested=false;
-            foreach(var vehicle in Vehicles) if(!vehicle.Riding && !vehicle.Inside) vehicle.Leave();
+            foreach(var vehicle in Vehicles) if(!vehicle.Riding && !vehicle.Aboard) vehicle.Leave();
             foreach(var vehicle in Vehicles) if(vehicle.Left is Perch spot) Manifest.Strand(vehicle.Serial,spot);
             for(int i=0;i<Manifest.Capacity;i++)
                 if(Manifest[i] is { Stage:FreightStage.Carried } held && Bearer(held.Carrier,out var feet,out var facing)) Manifest.Drop(held,Spot(feet,facing));

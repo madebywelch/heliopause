@@ -43,6 +43,11 @@ namespace Heliopause
             // it at an angle without reaching across to the adjacent lamp plate.
             panel=game.Hull==ShipType.Dray ?
                 new TouchPlate(rig.Root,rig.Plan.Door(Door).panels,Sign.Door,reach:.05f,width:.17f) : rig.Control(Door);
+            if(rig.Plan.Gangway)
+            {
+                GangwayReady(rig);
+                return;
+            }
             if(rig.Plan.FoldingSteps)
             {
                 deck=rig.Solid(rig.Plan.stair.body,"Steps");
@@ -162,8 +167,8 @@ namespace Heliopause
 
         // The treads stand too steep for the walking capsule. Whoever sets foot
         // on them climbs by the same sweep as on a banked hull.
-        bool OwnFlight(Vector3 feet) => Folding && extension<=.9f && Deployment==1 && OnFlight(game.ObservedHull,feet) &&
-            feet.y<.2f && feet.y>stairFoot.y-.8f;
+        bool OwnFlight(Vector3 feet) => Folding && Deployment==1 && OnFlight(game.ObservedHull,feet) &&
+            (Gangway ? feet.y<stairTop.y+.35f && feet.y>RampTip.y-.8f : extension<=.9f && feet.y<.2f && feet.y>stairFoot.y-.8f);
 
         // A visitor can reach another Swift on foot without swapping decks.
         // Only nearby, solid flights participate in the steep stair sweep.
@@ -193,7 +198,8 @@ namespace Heliopause
             float x=feet.x*ship.Entry.Out;
             // Keep the same sweep until the heel clears the upper edge. Switching
             // controller on the rounded edge brakes the pilot against the sill.
-            return x>ship.Entry.Inside && x<Mathf.Abs(plan.stair.foot.x)+.75f;
+            float end=plan.Gangway ? plan.stair.top.x+plan.stair.length : Mathf.Abs(plan.stair.foot.x);
+            return x>ship.Entry.Inside && x<end+.75f;
         }
 
         // Where the ground falls away the stair hangs lower than its parked place,
@@ -201,11 +207,11 @@ namespace Heliopause
         internal const float SillStep=.45f;
         internal bool AtSill(Vector3 feet) => OwnFlight(feet) && feet.x*Out<Mathf.Abs(stairTop.x)+.35f || VisitingFlight(feet,true);
 
-        bool HoistSweep(Vector3 feet) => Mathf.Abs(feet.z-stairFoot.z)<.85f && feet.x*Out>game.Hull.Entry.Seal-.11f && feet.x*Out<Mathf.Abs(stairFoot.x)+.55f;
+        bool HoistSweep(Vector3 feet) => Mathf.Abs(feet.z-stairFoot.z)<.85f && feet.x*Out>game.Hull.Entry.Seal-.11f && feet.x*Out<(Gangway ? stairTop.x+hoist.Plan.stair.length : Mathf.Abs(stairFoot.x))+.55f;
 
         internal bool ReachHoist(Ray ray,float clear) => Grounded && !game.SideHatchOpen && !CanOpen &&
             ray.direction.x*Out<-.25f && ray.origin.x*Out>game.Hull.Entry.Seal+.49f &&
-            new Bounds(new((game.Hull.Entry.Seal+.44f)*Out,.7f,stairFoot.z),new(1.1f,2.7f,1.6f)).IntersectRay(ray,out float d) && d>0 && d<clear;
+            new Bounds(new((game.Hull.Entry.Seal+.44f)*Out,Gangway ? stairTop.y+.7f : .7f,stairFoot.z),new(1.1f,2.7f,1.6f)).IntersectRay(ray,out float d) && d>0 && d<clear;
 
         internal static void Fold(ShipRig rig,float deployment,float extension,bool lowering,BoxCollider slope)
         {
@@ -271,7 +277,7 @@ namespace Heliopause
                 if(Folding)
                 {
                     var axis=deck.transform.right;
-                    return (deck.transform.position,axis.y>0 ? -axis : axis,deck.size.x*.5f);
+                    return (deck.transform.TransformPoint(deck.center),axis.y>0 ? -axis : axis,deck.size.x*.5f);
                 }
                 float half=.5f*Mathf.Max(.2f,ladder.Hinge.y-ladder.Tip.y);
                 var run=new Vector3(.02f*game.Hull.Entry.Out,-1,0).normalized;

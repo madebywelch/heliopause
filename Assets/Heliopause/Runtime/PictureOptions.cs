@@ -110,6 +110,7 @@ namespace Heliopause
             KeyMap.Load(game.Settings);
             KeyMap.Follow(game);
             if(!Live) return;
+            if(KeyMap.TakeScreenToggle()) game.GetComponent<Instruments>()?.ToggleScreen();
             if(!film) Prepare();
             if(!film) return;
             KeepWindow();
@@ -190,40 +191,127 @@ namespace Heliopause
             Application.targetFrameRate=!focused ? 15 : s.frames>0 && beats==0 && !Racing ? s.frames : -1;
         }
 
-        internal static void Frame(FlightSettings s)
+        const string WindowKey="Heliopause.window";
+        [Serializable]
+        internal struct Placement
         {
-            if(Application.isBatchMode || Application.isEditor) return;
-            if(!s.fullscreen) { Window(last.x>0?last:new(1280,800)); return; }
-            tries=0;
-            var desk=Screen.currentResolution;
-            Screen.SetResolution(desk.width,desk.height,FullScreenMode.FullScreenWindow);
+            public string display;
+            public int index;
+            public Vector2Int size, position;
+
+            internal readonly RectInt Fit(string target,RectInt room)
+            {
+                bool restore=target==display && size.x>0 && size.y>0;
+                var extent=restore?Vector2Int.Min(size,room.size):Vector2Int.RoundToInt((Vector2)room.size*.8f);
+                var at=restore?position:room.position+(room.size-extent)/2;
+                return new(Vector2Int.Max(room.min,Vector2Int.Min(at,room.max-extent)),extent);
+            }
         }
 
-        // The window as it was before it filled the screen, and the one asked for.
-        static Vector2Int last, wish;
+        internal static RectInt Room(DisplayInfo desk)
+        {
+            var room=desk.workArea;
+            if(room.width<=0 || room.height<=0) room=new(0,0,desk.width,desk.height);
+            room.height=Mathf.Max(1,room.height-(Screen.dpi>150?64:32));
+            return room;
+        }
+
+        static readonly System.Collections.Generic.List<DisplayInfo> screens=new();
+        static Placement last;
+        static DisplayInfo target;
+        static RectInt wish;
         static int tries;
-        static float again;
+        static float again, sampleAt;
+        static AsyncOperation moving;
+
+        internal static void Frame(FlightSettings s,bool starting=false)
+        {
+            if(!FlightSettings.Desktop || Application.isBatchMode) return;
+            if(s.fullscreen)
+            {
+                if(!starting) Remember();
+                tries=0;
+                var desk=Screen.mainWindowDisplayInfo;
+                if(Screen.fullScreenMode!=FullScreenMode.FullScreenWindow || Screen.width!=desk.width || Screen.height!=desk.height)
+                    Screen.SetResolution(desk.width,desk.height,FullScreenMode.FullScreenWindow);
+                return;
+            }
+            if(last.size.x==0 && PlayerPrefs.GetString(WindowKey,"") is {Length:>0} saved)
+            {
+                try { last=JsonUtility.FromJson<Placement>(saved); }
+                catch(ArgumentException) { Debug.LogWarning("Unreadable window position. Centering the window."); }
+            }
+            var screen=Screen.mainWindowDisplayInfo;
+            if(!string.IsNullOrEmpty(last.display))
+            {
+                // Two displays can have the same name, and unplugging one can reorder them.
+                Screen.GetDisplayLayout(screens);
+                if((uint)last.index<(uint)screens.Count && screens[last.index].name==last.display)
+                    screen=screens[last.index];
+                else foreach(var other in screens)
+                    if(other.name==last.display) { screen=other; break; }
+            }
+            Window(screen,last.Fit(screen.name,Room(screen)));
+        }
 
         internal static void Window(Vector2Int size)
         {
-            (wish,tries,again)=(size,4,Time.unscaledTime+1);
-            Screen.SetResolution(size.x,size.y,FullScreenMode.Windowed);
+            var desk=Screen.mainWindowDisplayInfo;
+            var placement=new Placement { display=desk.name,size=size,position=Screen.mainWindowPosition };
+            Window(desk,placement.Fit(desk.name,Room(desk)));
         }
 
-        // macOS leaves the full screen in its own time and then opens the
-        // window as large as the screen was. Ask again once it is there.
-        static void KeepWindow()
+        static void Window(DisplayInfo desk,RectInt bounds)
         {
-            if(Application.isEditor || Application.isBatchMode) return;
+            (target,wish,tries,again)=(desk,bounds,4,Time.unscaledTime+1);
+            Screen.SetResolution(wish.width,wish.height,FullScreenMode.Windowed);
+        }
+
+        // macOS can leave full screen several frames before accepting a resize.
+        // Move only once windowed, since Unity snaps a full screen move to (0,0).
+        void KeepWindow()
+        {
+            if(!FlightSettings.Desktop || Application.isBatchMode || moving is {isDone:false}) return;
+            if(tries>0)
+            {
+                var now=new Vector2Int(Screen.width,Screen.height);
+                if(!Screen.fullScreen && now==wish.size)
+                {
+                    tries=0;
+                    moving=Screen.MoveMainWindowTo(target,wish.position);
+                    return;
+                }
+                if(Time.unscaledTime<again) return;
+                tries--;
+                again=Time.unscaledTime+1.5f;
+                Debug.Log($"Window asks again for {wish.size}, now {now}, full screen {Screen.fullScreen}");
+                if(Screen.fullScreen) Screen.fullScreen=false;
+                else Screen.SetResolution(wish.width,wish.height,FullScreenMode.Windowed);
+                return;
+            }
+            if(game.Settings.fullscreen || Time.unscaledTime<sampleAt) return;
+            sampleAt=Time.unscaledTime+.25f;
+            Remember();
+        }
+
+        static void Remember()
+        {
+            if(Screen.fullScreen || FlightSettings.TestWindow || tries>0 || moving is {isDone:false}) return;
             var now=new Vector2Int(Screen.width,Screen.height);
-            bool full=Screen.fullScreen;
-            if(!full && (tries==0 || now==wish)) { tries=0; last=now; return; }
-            if(tries==0 || Time.unscaledTime<again) return;
-            tries--;
-            again=Time.unscaledTime+1.5f;
-            Debug.Log($"Window asks again for {wish.x} x {wish.y}, now {now.x} x {now.y}, full screen {full}");
-            if(full) Screen.fullScreen=false;
-            else Screen.SetResolution(wish.x,wish.y,FullScreenMode.Windowed);
+            if(now.x<=0 || now.y<=0) return;
+            var at=Screen.mainWindowPosition;
+            var desk=Screen.mainWindowDisplayInfo;
+            Screen.GetDisplayLayout(screens);
+            int index=screens.IndexOf(desk);
+            if(last.size==now && last.position==at && last.display==desk.name && last.index==index) return;
+            last=new Placement { size=now,position=at,display=desk.name,index=index };
+            try { PlayerPrefs.SetString(WindowKey,JsonUtility.ToJson(last)); }
+            catch(PlayerPrefsException error) { Debug.LogWarning($"Cannot save window position. {error.Message}"); }
+        }
+
+        void OnApplicationQuit()
+        {
+            if(FlightSettings.Desktop && !Application.isBatchMode) Remember();
         }
 
         void OnApplicationFocus(bool focused)

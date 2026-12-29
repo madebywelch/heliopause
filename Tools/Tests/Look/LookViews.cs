@@ -3492,6 +3492,18 @@ namespace Heliopause
                 yield break;
             }
 
+            if(Only.StartsWith("heron",StringComparison.Ordinal))
+            {
+                yield return Only switch
+                {
+                    "heron-table"=>HeronTable(),
+                    _=>HeronViews.Run()
+                };
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             if(Only.StartsWith("swift",StringComparison.Ordinal))
             {
                 yield return Van();

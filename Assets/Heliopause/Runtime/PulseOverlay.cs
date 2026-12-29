@@ -26,6 +26,7 @@ namespace Heliopause
             {
                 if(sweep.Count==0 || i==sweep.Target) continue;
                 var hit=sweep[i<0?sweep.Target:i];
+                if(hit.ScopeOnly(game.ObservedHull)) continue;
                 float elapsed=sweep.Age-hit.Arrives;
                 var position=deck*SurfaceOffset(game,hit.Site.East,hit.Site.North,hit.Ground+1.5f);
                 float distance=Vector3.Distance(position,game.eyes.transform.position);

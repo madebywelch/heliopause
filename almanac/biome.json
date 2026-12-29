@@ -1,6 +1,14 @@
 {
   "files": {
-    "includes": ["app/**", "lib/**", "content/**", "*.mjs", "next.config.ts", "!lib/discovered.ts"]
+    "includes": [
+      "ask/**",
+      "app/**",
+      "lib/**",
+      "content/**",
+      "*.mjs",
+      "next.config.ts",
+      "!lib/discovered.ts"
+    ]
   },
   "css": { "parser": { "tailwindDirectives": true } },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },

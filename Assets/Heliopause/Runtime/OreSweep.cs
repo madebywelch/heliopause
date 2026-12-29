@@ -17,6 +17,9 @@ namespace Heliopause
             internal Pool Pool;
             internal Lode Solid;
             internal bool Liquid => Pool.Kind!=0;
+            internal bool ScopeOnly(ShipType ship) => Liquid && ship!=ShipType.Turnstone;
+            internal string Warning(ShipType ship) => Liquid && Pool.Depth>WellState.Reach?"TOO DEEP":
+                ScopeOnly(ship)?"NEEDS TURNSTONE":null;
             internal Color Tint => Liquid?CabinLight.Sounding:CabinLight.Cabin;
             internal Vector2 Offset(Expedition game) =>
                 Expedition.Course(game,game.Latitude,game.SurfaceAngle,Site.Latitude,Site.Longitude);
@@ -29,7 +32,18 @@ namespace Heliopause
         readonly List<Echo> returns=new();
         internal Echo this[int i] => returns[i];
         internal int Count {get;private set;}
-        internal int Target {get;set;}
+        internal int Target {get;private set;}
+        bool picked;
+        internal void Select(int index)
+        {
+            Target=index;
+            picked=true;
+        }
+
+        // Echoes arrive nearest first. A later vein can replace an automatic liquid fix.
+        internal static bool Prefer(Echo current,Echo arriving,ShipType ship,bool picked) =>
+            !picked && current.ScopeOnly(ship) && !arriving.Liquid;
+
         internal Place Origin {get;private set;}
         internal float Age {get;private set;}
         internal float Reach {get;private set;}
@@ -96,6 +110,7 @@ namespace Heliopause
             Active=Failed=false;
             Age=0;
             Count=Target=0;
+            picked=false;
         }
 
         void Add(Expedition game,Echo echo)
@@ -145,6 +160,7 @@ namespace Heliopause
             while(Count<returns.Count && Age>=returns[Count].Arrives)
             {
                 var hit=returns[Count++];
+                if(Prefer(returns[Target],hit,hull,picked)) Target=Count-1;
                 if(!hit.Liquid && game.RevealOre(hit.Solid,Origin,Reach,out double x,out double z))
                 {
                     hit.Site=new Place(Origin.World,x,z,0);

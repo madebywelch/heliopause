@@ -317,8 +317,14 @@ namespace Heliopause
             yield return Wait("the plug sits in the guest's ship",()=>site.Cable.Ship==guest && site.Cable.Lever==HomeLever.FromShip);
             yield return Sync("power-plugged");
             double before=site.Power.Received;
+            // The bus shows this tick's draw. The host can still be charging from
+            // energy in the cable when its next battery reading reaches the guest.
+            if(!IsHost)
+            {
+                var link=crew.Get<CrewHomes>().Of(site);
+                yield return Wait("the guest's bus shows the transfer",()=>link.Given>.12 && game.Power.Draw>40,40);
+            }
             yield return Wait("the guest's ship fills the home",()=>site.Power.Batteries.Count==1 && site.Power.Batteries[0].Charge>.12,40);
-            Verify(IsHost || crew.Get<CrewHomes>().Of(site).Given>.12 && game.Power.Draw>40,"and shows it on its own bus");
             yield return Sync("power-fed");
             string note=Path.Combine(Run,"cable-given");
             if(!IsHost)

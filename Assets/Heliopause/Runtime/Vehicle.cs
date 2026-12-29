@@ -50,6 +50,8 @@ namespace Heliopause
         internal TrikeDash.Bays Gauges => TrikeDash.Bays.Read(Ledger,Peer,Serial);
         internal void ShowCells(float dt) => bays.Tick(Peer,dt);
         public bool Inside => Left==null && Ramp!=null && Hold.Holds(Spec,Root.position,Root.rotation);
+        // With the ship, whichever way up it lies.
+        internal bool Aboard => Inside || Hung || Caged;
         public bool Docked => !Riding && !InAir && !Hung && Inside && !Loose;
         // Straps from its frame to the rails in the floor of the Dray. Whatever moves it
         // undoes them, so they never hold anybody up.

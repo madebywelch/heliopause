@@ -327,12 +327,22 @@ namespace Heliopause
             yield return Tap(Key.L);
             yield return Wait(.3f);
             Judge(e.Trike.Lashed && !e.Trike.Servicing && !e.Drover.Lashed && e.Prompt.Contains("Undo the strap"),$"L lashes the trike, prompt '{e.Prompt}'");
-            yield return shoot("crash-lash-ride",new Vector3(.95f,1.6f,.4f),new Vector3(-.95f,.4f,2.7f),Vector3.up,60);
-            Judge(Straps()==0,"the trike has the strap");
-            e.Drover.Lashed=true;
-            yield return Wait(.2f);
-            yield return shoot("crash-lash-ride-drover",new Vector3(1.1f,1.6f,-6.2f),new Vector3(-1.1f,.3f,-3.9f),Vector3.up,60);
-            e.Drover.Lashed=false;
+            var suit=e.suit.gameObject;
+            bool visible=suit.activeSelf;
+            suit.SetActive(false);
+            try
+            {
+                yield return shoot("crash-lash-ride",new Vector3(.95f,1.6f,.4f),new Vector3(-.95f,.4f,2.7f),Vector3.up,60);
+                Judge(Straps()==0,"the trike has the strap");
+                e.Drover.Lashed=true;
+                yield return Wait(.2f);
+                yield return shoot("crash-lash-ride-drover",new Vector3(1.1f,1.6f,-6.2f),new Vector3(-1.1f,.3f,-3.9f),Vector3.up,60);
+            }
+            finally
+            {
+                e.Drover.Lashed=false;
+                suit.SetActive(visible);
+            }
             yield return Wait(.2f);
             Judge(Straps()==1 && e.Pack.Store.Take(Inventory.Tool.Strap),"the strap of the Drover comes back");
 

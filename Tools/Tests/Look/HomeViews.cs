@@ -1117,9 +1117,15 @@ namespace Heliopause
             Require(game.Build.Aimed && game.Build.Why==HomeRefusal.None,$"open ground takes a first deck, {game.Build.Why} {game.Build.Note}");
             yield return Scroll(1);
             yield return Scroll(-1);
-            int stock=Ledger.Stock(0);
+            int Blocks()=>Ledger.Stock(0)+HomeLedger.Carried(game.Pack.Store);
+            int Supplies()=>Blocks()+HomeLedger.Bars(game.Pack.Store,game.Stores).Building.Kg;
+            int stock=Supplies(), blocks=Blocks(), steel=FrameBars;
+            var deck=HomeCost.Of(HomeKind.Deck);
             yield return Click();
-            Require(Ledger.Sites.Count==1 && Ledger.Sites[0].Parts.Count==1 && Ledger.Stock(0)==stock-60,"one click sets it and takes 60 kg");
+            Require(Ledger.Sites.Count==1 && Ledger.Sites[0].Parts.Count==1 &&
+                Ledger.Sites[0].Parts.TryGetValue(HomeShape.Origin,out var first) && first.Kind==HomeKind.Deck && !first.Framed &&
+                blocks-Blocks()==deck.Blocks && steel-FrameBars==deck.Steel,
+                $"one finished deck costs {deck.Words}, spent {blocks-Blocks()} blocks and {steel-FrameBars} steel");
             var site=Ledger.Sites[0];
             yield return frames(24);
             IEnumerator Set(int part,Vector3 at,ushort key)
@@ -1158,18 +1164,24 @@ namespace Heliopause
             foreach(int x in new[]{1,0}) yield return Set(4,new Vector3(x*3,3,3),K(x,1,1));
             press(Array.Empty<Key>());
             Require(site.Rooms.Count==1 && site.Rooms[0].Cells.Count==4,"four roofs close the room");
-            Require(Ledger.Stock(0)==stock-site.StandingKg,"every kilogram is accounted for");
+            Require(Supplies()+site.Stock==stock-site.StandingKg,"every kilogram is accounted for");
             // Where its power comes from is the matter of power-play.
             Fit(site,HomeKind.Battery,new Vector3(1.5f,0,4.2f),180,HomeMount.Floor);
             yield return Tap(Key.Digit4);
             place(World(site,new Vector3(3,0,-3.4f)),0);
             yield return Settle(20);
+            const string warning="An open door lets warmth and air out";
+            yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
+            Require(game.Message==warning,"the outside door warns about air, "+game.Message);
+            yield return Aim(World(site,new Vector3(0,1.2f,-1.5f)));
+            yield return Pause(5.1f);
             var door=site.Parts[K(1,0,0,2)];
             yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
             Require(game.Prompt=="E   Open door","the door says so, "+game.Prompt);
             yield return Tap(Key.E);
             yield return frames(30);
             var view=game.Home.Of(site);
+            Require(game.Message!=warning,"aiming again and opening do not repeat the air warning");
             Require(view.Doors.Count==1 && view.Doors[0].Aperture==1,"E slides it open");
             // Up the steps and in, on foot.
             face(game.transform.eulerAngles.y+0,2);
@@ -1278,7 +1290,7 @@ namespace Heliopause
             press(Array.Empty<Key>());
             yield return frames(2);
             Require(site.Parts.ContainsKey(K(1,2,0,2)) || site.Rooms.Count==0,"a wall that carries nothing comes down");
-            Require(Ledger.Stock(0)+site.Stock==stock-site.StandingKg,"with a full refund");
+            Require(Supplies()+site.Stock==stock-site.StandingKg,"with a full refund");
             game.Pack.Stow();
             // The kit.
             Clear();

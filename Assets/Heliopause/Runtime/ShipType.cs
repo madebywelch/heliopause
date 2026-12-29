@@ -6,7 +6,7 @@ namespace Heliopause
 {
     // What each class of ship is. The menu, the flight model, saves and crews
     // read the same entry. Metres in ship axes, with +X to starboard, +Z ahead
-    // and the deck at Y = 0.
+    // and Y up. Deck height is per hull.
     [NoAutoStaticsCleanup]
     public sealed class ShipType
     {
@@ -97,6 +97,17 @@ namespace Heliopause
                 BerthApproach=new(-.19f,1.295f,7.15f),
                 Pillow=new(1.41f,2.92f,6.30f), Foot=new(1.445f,2.687f,4.80f), Edge=new(.98f,3.34f,5.75f), Window=113, Aisle=-1,
                 Overhead=3.6f, Aft=7.4f
+            };
+            internal static readonly Layout Builder=new()
+            {
+                // Heron is drawn from the soles of her feet, with the cabin 2.45 m above them.
+                Spawn=new(-.27f,2.5f,9.6f), Beside=new(1.05f,2.50f,9.72f),
+                Helm=new(0,2.45f,11), Eye=new(0,1.24f,.20f), HelmExit=new(-.27f,2.47f,10.15f), Retreat=.4f, Gaze=18,
+                LoungeAft=new(0,2.45f,7.02f), LoungeFore=Vector3.positiveInfinity, LoungeYaw=180,
+                LoungeExits=new Vector3[]{new(-.12f,2.47f,7.85f),new(-.12f,2.47f,8.35f)},
+                BerthApproach=new(-.45f,2.47f,8.55f),
+                Pillow=new(0,5.45f,7.15f), Foot=new(0,5.22f,5.70f), Edge=new(-.29f,5.52f,7.8f), Window=260, Aisle=-1,
+                Overhead=4.8f, Aft=8.45f
             };
             internal static readonly Layout Van=new()
             {
@@ -298,7 +309,7 @@ namespace Heliopause
         internal KestrelHull.Form Form
         {
             // Unity reads no table while it builds the scene's objects.
-            get => form??=ShipPlan.Load(Plan).Form(.388f);
+            get => form??=ShipPlan.Load(Plan).Form(this==Heron ? -3.92f : .388f);
             private set => form=value;
         }
         internal float Reach {get;private set;}
@@ -308,11 +319,11 @@ namespace Heliopause
         // and starboard, fore and aft. An outlet without a bore is not there.
         internal KestrelDrives.Bore[] Outlets {get;private set;}
         // The middle of the starboard engines, for their soot.
-        internal Vector3 Exhaust => .5f*(Outlets[Outlets[2].Radius>0?2:Outlets[3].Radius>0?3:0].Point+Outermost.Point);
+        internal Vector3 Exhaust => .5f*((Outlets[2].Radius>0 ? Outlets[2] : Outermost).Point+Outermost.Point);
         // Her lift engines turn on shafts and also push her along.
         internal bool Turning {get;private set;}
         // The starboard one of the main bells, or the only one.
-        internal KestrelDrives.Bore Outermost => Outlets[Outlets[3].Radius>0?3:0];
+        internal KestrelDrives.Bore Outermost => Outlets[Outlets[3].Radius>0?3:Outlets[0].Radius>0?0:7];
         // Arm of the fore lift and side jets over that of the aft ones.
         internal float LiftArms {get;private set;}=5.2f/7.1f;
         internal float SideArms {get;private set;}=8.76f/9.1f;
@@ -508,6 +519,44 @@ namespace Heliopause
             Purpose="Open WELL at the helm to find oil on Vesper or lithium brine on Ochre"
         };
 
+        static readonly Leg[] builderLegs={
+            new(new(-5.05f,0,4.8f),new(-5.05f,6.95f,4.8f)),
+            new(new(5.05f,0,4.8f),new(5.05f,6.95f,4.8f)),
+            new(new(-5.05f,0,-9),new(-5.05f,6.95f,-9)),
+            new(new(5.05f,0,-9),new(5.05f,6.95f,-9))
+        };
+
+        // HeronPlan's empty mass includes the water the flight model adds separately.
+        // The centre is relative to the midway point between the legs, Z = -2.1.
+        public static readonly ShipType Heron=new()
+        {
+            Id=5, Name="Heron", Role="Base builder", Model="Heron", Plan="HeronPlan",
+            Size=new(14.594f,8.001f,26.316f), DryKg=20840, LoadKg=15000, Drag=1.5f, CargoArm=0, CargoInertia=.6f,
+            Balance=.5876f, Heart=5.2483f, Inertia=new(55.65f,66.31f,12.95f),
+            Drive=1.16f, Tone=.8f, Agility=.68f, LiftKN=772, Waterplane=new(3.5f,6.5f),
+            Deck=Layout.Builder, Entry=new(1,1.8f,9.7f,.8f,1.23f,2.34f),
+            Side=new(new(1.83f,3.56f,10.22f),new(2.7f,3.5f,9.7f),new(1.1f,2.49f,9.7f),new(1.98f,2.45f,9.7f),Vector3.right),
+            Port=new(new(1.899f,2.95f,8.86f),Quaternion.LookRotation(Vector3.right)),
+            Printer=new(new(-1.677f,3.3505f,10.03f),Quaternion.Euler(0,90,0)),
+            Foam=new(new(-1.667f,3.7f,8.84f),Quaternion.LookRotation(Vector3.right)),
+            Air=new(new(35.5f,4,2.6f),ShipAir.HeronDoors,ShipAir.HeronPlan), legs=builderLegs,
+            Shoe=new(new(.8f,.8f),.469f,0), Gear=new RoundGear(()=>Heron,.33f,.14f,.24f,14),
+            Walls=new HeronWalls(), Reach=14.7f, Ports=KestrelDrives.BuilderPorts, Outlets=KestrelDrives.BuilderOutlets,
+            LiftArms=6.3124f/7.4876f, SideArms=6.3124f/7.4876f, Turning=true, Skin=HullSkin.Builder,
+            ShellKind=3, ShellRows=1152,
+            Table=HeronPlan.Load, Hangs=at=>at.AddComponent<HeronModel>(),
+            Coarser=new[]{"HeronNear","HeronMid","HeronLow","HeronFar","HeronVeryFar"}, Catchment="HeronMid",
+            Displays=new[]{"Screen starboard","Screen port",null}, Strips=false,
+            Boards=new[]{("Crane screen port","frame"),("Crane screen starboard 1","payload"),("Crane screen starboard 2","jacks")},
+            Panes=new(.80f,.9f,1.7f,.17f,-.48f,-.48f,1,1.1f,.55f), Machines=ShipAcoustics.Plant.Builder,
+            Floor=new(1.05f,2.63f,8.1f), Stowage="External lifting frame",
+            Radiance=new RoomImages.Image[]{
+                new("Cabin radiance",new(0,3.8f,9.6f),new(new(0,3.625f,9.35f),new(3.9f,2.75f,6.9f)),256,8),
+                new("Lock radiance",new(1.1f,3.6f,9.74f),new(new(1.135f,3.625f,9.74f),new(1.63f,2.75f,1.84f)),64,4),
+                new("Bunk radiance",new(0,5.85f,6.8f),new(new(0,5.96f,6.825f),new(2.8f,2.28f,3.25f)),128,5) },
+            Purpose="A lifting frame for building bases"
+        };
+
         // Port and starboard, fore and aft. The numbers of SwiftPlan.json.
         static readonly Leg[] vanLegs={
             new(new(-1.56f,-1,3.70f),new(-1.08f,-.304f,3.22f)),
@@ -546,8 +595,8 @@ namespace Heliopause
             Purpose="A small van that flies. Your first ship"
         };
 
-        static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray,Turnstone,Swift};
-        // The ships a pilot can pick, in the order the menu shows them.
+        static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray,Turnstone,Heron,Swift};
+        // Keep the fleet in ascending wire ID order. Throng sizes its tables from the last entry.
         public static ReadOnlySpan<ShipType> All => all;
 
         // Null for a number this build does not know.

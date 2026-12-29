@@ -3,9 +3,8 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The screens of the hauler that belong to no flight instrument: what she
-    // carries, her stern and her doors. All of them
-    // only read. Drawn four times a second and only with somebody near.
+    // Local readouts outside the primary flight displays. Drawn four times
+    // a second and only when somebody is near.
     internal sealed class DrayScreens : IDisposable
     {
         static readonly Color White=CabinLight.Porcelain, Muted=CabinLight.Rain, Teal=CabinLight.Sounding, Gold=CabinLight.Cabin, Rule=CabinLight.Rule;
@@ -54,6 +53,9 @@ namespace Heliopause
                         case "load": Load(panel,half); break;
                         case "stern": Stern(panel,half); break;
                         case "doors": Doors(panel,half); break;
+                        case "frame": Frame(panel,half); break;
+                        case "payload": Payload(panel,half); break;
+                        case "jacks": Jacks(panel,half); break;
                     }
                 panel.Present();
             }
@@ -118,7 +120,7 @@ namespace Heliopause
             for(int i=0;i<game.Vehicles.Count;i++)
             {
                 var vehicle=game.Vehicles[i];
-                Row(p,half,half.y-158-24*i,vehicle.Spec.Callsign.ToUpperInvariant(),vehicle.Inside || vehicle.Hung ? "ABOARD" : vehicle.Here ? "OUTSIDE" : "LEFT",vehicle.Inside || vehicle.Hung ? Teal : Gold);
+                Row(p,half,half.y-158-24*i,vehicle.Spec.Callsign.ToUpperInvariant(),vehicle.Aboard ? "ABOARD" : vehicle.Here ? "OUTSIDE" : "LEFT",vehicle.Aboard ? Teal : Gold);
             }
         }
 
@@ -133,6 +135,51 @@ namespace Heliopause
             Row(p,half,half.y-158,"LOCK KPA",$"{game.Atmosphere.Pressure(ShipAir.Room.Engineering):0}",White);
             Row(p,half,half.y-182,"OUT KPA",$"{game.AmbientPressure:0}",White);
             Row(p,half,half.y-216,"HULL",$"{game.damage.Integrity:0}%",game.damage.Integrity<100 ? Gold : Teal);
+        }
+
+        // The crane operator looks aft. Positive ship X is to their left.
+        void Frame(Panel p,Vector2 half)
+        {
+            var rig=game.Model.Rig.Works;
+            // The inboard armrest covers the low corner of the broad left screen.
+            var inset=new Vector2(half.x-15,half.y);
+            string state=rig.Working ? "MOVING" : rig["pins"]>.99f ? "PINNED" : rig["jaws"]<.01f ? "STOWED" : "RELEASED";
+            Title(p,inset,"FRAME");
+            p.Text(0,half.y-20,state,12,rig.Working ? Gold : Teal);
+            Row(p,inset,half.y-42,"LINE",$"{rig["lines"]:0.00} M",White);
+            Row(p,inset,half.y-59,"OFFSET",$"{-rig["trolley across"]:0.00} / {-rig["trolley along"]:0.00}",White);
+            Row(p,inset,half.y-76,"ROTATION",$"{rig["slew"]:0} DEG",White);
+        }
+
+        void Payload(Panel p,Vector2 half)
+        {
+            var mass=game.Mass;
+            Title(p,half,"MASS");
+            Row(p,half,half.y-50,"GROSS",$"{mass.Kilograms/1000:0.00} T",White);
+            Row(p,half,half.y-75,"STOCK",$"{mass.StoreKg:0} KG",White);
+            Row(p,half,half.y-100,"WATER",$"{mass.WaterKg:0} KG",White);
+            Row(p,half,half.y-125,"PAYLOAD",$"{mass.PayloadKg:0} KG",White);
+            float share=mass.LoadKg/mass.RatedKg;
+            Row(p,half,half.y-150,"LIMIT",$"{mass.RatedKg/1000:0} T",White);
+            Gauge(p,-half.x+10,half.y-166,2*half.x-20,6,share,share>1 ? CabinLight.Flare : share>.9f ? Gold : Teal);
+        }
+
+        static readonly string[] arms={"FORE PORT","FORE STBD","AFT PORT","AFT STBD"};
+        static readonly string[] strokes={"leg Fore port","leg Fore starboard","leg Aft port","leg Aft starboard"};
+
+        void Jacks(Panel p,Vector2 half)
+        {
+            var rig=game.Model.Rig.Works;
+            Title(p,half,"SUPPORTS");
+            for(int i=0;i<strokes.Length;i++)
+            {
+                bool intact=game.damage.LegIntact(i);
+                float fraction=rig[strokes[i]];
+                string state=!intact ? "MISSING" : fraction<.01f ? "DOWN" : fraction>.99f ? "UP" : $"{100*(1-fraction):0}%";
+                Row(p,half,half.y-49-21*i,arms[i],state,!intact ? CabinLight.Flare : game.Jacking ? Gold : Teal);
+            }
+            Row(p,half,half.y-140,"STAIR",game.steps.Stowed ? "UP" : game.steps.Ready ? "DOWN" : "MOVING",White);
+            Row(p,half,half.y-161,"LOCK",$"{game.Atmosphere.Pressure(ShipAir.Room.Engineering):0} KPA",White);
         }
 
         public void Dispose()

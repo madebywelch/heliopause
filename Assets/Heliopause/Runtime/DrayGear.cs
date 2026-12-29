@@ -36,8 +36,12 @@ namespace Heliopause
         internal override Vector3 Socket(int i) => ship().Legs[i].Socket;
         internal override Vector3 Toe(int i) => Vector3.forward;
         internal override GearLeg Build(KestrelModel model,int i) => Leg(model.Rig,model,i,true);
-        internal static GearLeg Leg(ShipRig rig,KestrelModel model,int i,bool own) =>
-            rig.Works==null ? new DrayLeg(rig,model,i,own) : rig.Plan.legs[i].stowed!=0 ? new SwingLeg(rig,model,i,own) : new TurnstoneLeg(rig,model,i,own);
+        internal static GearLeg Leg(ShipRig rig,KestrelModel model,int i,bool own)
+        {
+            if(rig.Works==null) return new DrayLeg(rig,model,i,own);
+            if(model.Type==ShipType.Heron) return new HeronLeg(rig,model,i,own);
+            return rig.Plan.legs[i].stowed!=0 ? new SwingLeg(rig,model,i,own) : new TurnstoneLeg(rig,model,i,own);
+        }
 
         // Rays under a round foot: its middle, a ring halfway out and its rim. The
         // answer changes smoothly with the pose, so a parked ship comes to rest.
@@ -80,6 +84,15 @@ namespace Heliopause
             if(frame) normal=frame.InverseTransformDirection(normal);
             return limit;
         }
+    }
+
+    // The Heron kneels on the same feet that carry her standing. The folded
+    // shoe is a rigid bearing of the hull, with no free stroke left below it.
+    sealed class HeronLeg : TurnstoneLeg
+    {
+        internal HeronLeg(ShipRig rig,KestrelModel model,int i,bool own):base(rig,model,i,own) {}
+
+        private protected override float Way(float travel,float fold) => base.Way(travel*(1-fold),fold);
     }
 
     sealed class DrayLeg : GearLeg

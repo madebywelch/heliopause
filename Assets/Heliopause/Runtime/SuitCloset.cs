@@ -278,6 +278,8 @@ namespace Heliopause
             ship==ShipType.Dray ? (new Vector3(-1.46f,.003f,4.722f),0) :
             // In the driller's lock, where one comes in and goes out.
             ship==ShipType.Turnstone ? (new Vector3(1.125f,.003f,6.655f),180) :
+            // Heron's lock is only as wide as the passage. Reach the rail through the store door.
+            ship==ShipType.Heron ? (new Vector3(1.41f,2.456f,8.18f),-90) :
             ship==ShipType.Kestrel || ship==ShipType.Sounder ? (new Vector3(3.318f,.021f,-2.172f),-90) : null;
 
         static SuitCloset Install(Expedition game,ShipType ship,ItemStore store)
@@ -301,9 +303,18 @@ namespace Heliopause
             var nook=new Bounds();
             if(model.Type==ShipType.Kestrel || model.Type==ShipType.Sounder) nook.SetMinMax(new(2.578f,.021f,-2.888f),new(3.592f,2.078f,-1.458f));
             else if(model.Type==ShipType.Turnstone) nook.SetMinMax(new(.62f,-.005f,6.12f),new(2.28f,.50f,6.64f));
+            else if(model.Type==ShipType.Heron)
+            {
+                // Both cupboards and their top are separate meshes. Only the plinth shares
+                // its finish with the door frame and the lamp.
+                foreach(var old in model.Withdraw(p=>p.Path=="Heron/Store" && p.Material is "Heron cabin cupboards / Enamel" or "Heron cabin wood / Ash"))
+                    old.Transform.gameObject.SetActive(false);
+                nook.SetMinMax(new(.55f,2.449f,8.64f),new(1.60f,2.52f,8.97f));
+            }
             else return;
             foreach(var part in model.Parts)
             {
+                if(model.Type==ShipType.Heron && (part.Path!="Heron/Store" || part.Material!="Heron cabin frames / Enamel")) continue;
                 if(!part.Bounds.Intersects(nook) || !part.Mesh.isReadable) continue;
                 var points=part.Mesh.vertices;
                 var inside=System.Array.ConvertAll(points,nook.Contains);

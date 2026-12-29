@@ -84,7 +84,7 @@ namespace Heliopause
             clock=shown=0;
             drawn=0;
             list=black=0;
-            if(stage==Stage.Open && !Application.isBatchMode) AudioListener.volume=Volume;
+            if(stage==Stage.Open && !FlightSettings.Muted) AudioListener.volume=Volume;
             stage=Stage.Menu;
             way=null;
             lens.enabled=true;

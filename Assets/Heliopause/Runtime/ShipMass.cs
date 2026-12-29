@@ -89,7 +89,7 @@ namespace Heliopause
                     foreach(var vehicle in Vehicles)
                     {
                         riding|=vehicle.Riding;
-                        if(!vehicle.Inside && !vehicle.Hung) continue;
+                        if(!vehicle.Aboard) continue;
                         within|=vehicle.Riding;
                         bike+=vehicle.Kilograms;
                         Weigh(vehicle.Kilograms,vehicle.Root.position);
@@ -162,6 +162,6 @@ namespace Heliopause
 
         bool Berthed(int owner,int serial) => Crew?.Visiting==true ?
             Crew.Get<CrewTrikes>()?.TryPose(owner,serial,out var pose)==true && (pose.Hung || Crew.Pilot(owner)?.Hull.Garage?.Holds(VehicleSpec.Of(pose.Kind),pose.Position,pose.Rotation)==true) :
-            Owned(serial) is { } vehicle && (vehicle.Inside || vehicle.Hung);
+            Owned(serial) is { Aboard:true };
     }
 }

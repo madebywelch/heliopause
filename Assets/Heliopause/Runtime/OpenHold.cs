@@ -191,7 +191,7 @@ namespace Heliopause
             // Let them roll along the deck toward its farther end.
             foreach(var vehicle in Vehicles)
             {
-                if(!vehicle.Docked || vehicle.Lashed) continue;
+                if(!vehicle.Caged && (!vehicle.Docked || vehicle.Lashed)) continue;
                 var kick=push;
                 if(kick.sqrMagnitude<.01f)
                 {
@@ -199,7 +199,8 @@ namespace Heliopause
                     kick=(vehicle.Root.position.z>(ends.x+ends.y)*.5f ? Vector3.back : Vector3.forward)*rebound;
                 }
                 vehicle.DisconnectService();
-                sliding[-1-vehicle.Serial]=kick;
+                if(vehicle.Topple(kick)) sliding.Remove(-1-vehicle.Serial);
+                else sliding[-1-vehicle.Serial]=kick;
             }
         }
 
@@ -260,7 +261,7 @@ namespace Heliopause
             foreach(var vehicle in Vehicles)
             {
                 int key=-1-vehicle.Serial;
-                if(vehicle.Gone || vehicle.Hung || vehicle.Lashed || vehicle.Riding) { sliding.Remove(key); continue; }
+                if(vehicle.Gone || vehicle.Hung || vehicle.Lashed || vehicle.Riding || vehicle.Loose && !vehicle.Resting) { sliding.Remove(key); continue; }
                 if(!sliding.ContainsKey(key) && (!tipped || vehicle.Docked && fall.magnitude<=Brakes)) continue;
                 if(Hull==ShipType.Dray)
                 {

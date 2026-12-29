@@ -178,6 +178,7 @@ namespace Heliopause
 
         void OnGUI()
         {
+            if(KeyMap.ScreenEvent(Event.current)) { Event.current.Use(); return; }
             var e=Event.current;
             if(e.type is EventType.Used or EventType.Layout || !Open && e.type!=EventType.Repaint) return;
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);

@@ -446,7 +446,7 @@ namespace Heliopause
         {
             SetPointer(true);
             Settings.fullscreen=false;
-            FlightSettings.Windowed();
+            PictureOptions.Frame(Settings);
             if(Boarding) return;
             Pack.Hide();
             SetPaused(true);
@@ -959,7 +959,7 @@ namespace Heliopause
                 {
                     focus=Use.Hatch;
                     Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
-                        open?"E   Close hatch":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
+                        open?"E   Close hatch":InnerHatchHeld?"Close the inner lock door first":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
                         DoorsLocked?"E   Open hatch and unlock":
                         steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
                     if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
@@ -1004,7 +1004,7 @@ namespace Heliopause
                     if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
                     windowSeat=cushion;
                     focus=Use.Desk;
-                    Prompt=Hull.Air.Airy && cushion==KestrelLounge.Aft ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion!=KestrelLounge.Aft || float.IsFinite(KestrelLounge.Sill.x) ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
+                    Prompt=Hull==ShipType.Heron ? "E   Sit at the crane" : Hull.Air.Airy && cushion==KestrelLounge.Aft ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion!=KestrelLounge.Aft || float.IsFinite(KestrelLounge.Sill.x) ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
                 }
                 else if(Crew.Visiting) return;
                 else if(hit && !Outside && surface.collider.name=="Helm")
@@ -1032,7 +1032,7 @@ namespace Heliopause
                 else if(hit && !steps.Overturned && Bunk.CanUse(surface))
                 {
                     focus=Use.Berth;
-                    Prompt="E   Lie down";
+                    Prompt=Hull==ShipType.Heron ? "E   Climb up to the bunk" : "E   Lie down";
                 }
                 else if(steps.Laddered && steps.Overturned && !Outside)
                 {
@@ -1154,6 +1154,7 @@ namespace Heliopause
         void ToggleHatch(bool guest=false)
         {
             if(!open && !guest && Heed()) return;
+            if(!open && InnerHatchHeld) { Deny("Close the inner lock door first."); return; }
             if(!open && Aloft) { OpenToSpace(null,guest); return; }
             if(!open && !steps.CanOpen)
             {
@@ -1170,9 +1171,12 @@ namespace Heliopause
             RequestHatch(!open);
         }
 
+        bool InnerHatchHeld => Hull==ShipType.Heron && Bay?.Door!=null && (Bay.Door.Open || Bay.Door.Progress>0);
+
         void RequestHatch(bool value)
         {
             if(open==value) return;
+            if(value && (InnerHatchHeld || steps.Gangway && Model.Rig.Works.Refusal("door",1)!=null)) return;
             if(value) boarding=Outside;
             open=value;
             sounds.Hatch(open);
@@ -1204,7 +1208,7 @@ namespace Heliopause
                                : (helm ? new Vector3(0,0,2.32f) : PilotSeat.Desk);
             yaw = walking ? (lounge ? steps.Overturned ? 90 : -90 : 180) : helm ? 0 : WindowYaw;
             if(walking) windowSeat=KestrelLounge.Aft;
-            pitch = walking ? 6 : helm ? HelmPitch : 0;
+            pitch = walking ? 6 : helm || Model && Hull==ShipType.Heron ? HelmPitch : 0;
             motor.enabled = false;
             transform.SetPositionAndRotation(feet, walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0));
             eyes.transform.localPosition = walking ? new Vector3(0,Height,.11f) : HelmEye;

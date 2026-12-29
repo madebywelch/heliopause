@@ -40,6 +40,9 @@ namespace Heliopause
 
         internal readonly Shader Paint=Resources.Load<Shader>("HullSurface");
         internal SnowReading Air { get; private set; }
+#if UNITY_EDITOR
+        internal bool SettleMaps() => field.Settle(lastEast/Radius,lastNorth/Radius);
+#endif
         // Under the observer. Every other place has its own, see On.
         internal float Lying { get; private set; }
         internal float Wet { get; private set; }

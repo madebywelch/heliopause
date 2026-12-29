@@ -12,6 +12,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly CharacterController motor;
         readonly Transform eye;
+        readonly bool ladder;
         Vector3 start, exit;
         Quaternion startLook;
         bool rising;
@@ -26,6 +27,7 @@ namespace Heliopause
             this.game = game;
             this.motor = motor;
             eye = game.eyes.transform;
+            ladder = Fleet.Active == ShipType.Heron;
             if (Fleet.Active.Deck is ShipType.Layout deck)
             {
                 viewYaw = deck.Window;
@@ -44,8 +46,8 @@ namespace Heliopause
             }
         }
 
-        public bool CanUse(RaycastHit hit) => game.Feet.Grounded && !game.Outside &&
-            hit.collider.name is "Berth" or "Berth pillow" && hit.point.y > .452f && hit.distance <= 2.1f;
+        public bool CanUse(RaycastHit hit) => game.Feet.Grounded && !game.Outside && hit.distance <= 2.1f &&
+            (ladder ? hit.collider.name == "Ladder" : hit.collider.name is "Berth" or "Berth pillow" && hit.point.y > .452f);
 
         // Check the full walking capsule. A pulled-out drawer can block the
         // original approach, in which case use the next clear point on the aisle.
@@ -59,6 +61,15 @@ namespace Heliopause
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             }
             if (Free(exit)) return true;
+            if (ladder)
+            {
+                foreach (var next in Fleet.Active.Deck.LoungeExits)
+                {
+                    if (!Free(next)) continue;
+                    exit = next;
+                    return true;
+                }
+            }
             for (int i = 0; i < 4; i++)
             {
                 var next = Kestrel.Active ?
@@ -100,7 +111,11 @@ namespace Heliopause
         public void Stand()
         {
             if (Moving) return;
-            exit = game.Feet.Somewhere(exit);
+            if (ladder)
+            {
+                if (!FindExit()) return;
+            }
+            else exit = game.Feet.Somewhere(exit);
             Begin(true);
         }
 
@@ -128,14 +143,17 @@ namespace Heliopause
             }
 
             elapsed += dt;
-            float t = Mathf.SmoothStep(0, 1, elapsed / (rising ? .54f : .66f));
+            float phase = Mathf.Clamp01(elapsed / (ladder ? 1.8f : rising ? .54f : .66f));
+            float t = Mathf.SmoothStep(0, 1, phase);
             yaw = rising ? aisle * (game.steps.Overturned ? -90 : 90) : viewYaw;
-            pitch = rising ? 7 : -3;
+            // Heron's porthole is 45 cm above the resting eye.
+            pitch = rising ? 7 : ladder ? -21 : -3;
             var facing = rising ? game.Feet.Facing(yaw) : Quaternion.Euler(0, yaw, 0);
             var end = rising ? exit + facing * new Vector3(0, 1.62f, .11f) : pillow;
             // Sit at the open edge before rolling onto the pillow. The arch
             // stays below the linen lockers and inboard of the reading light.
-            var p = Vector3.Lerp(Vector3.Lerp(start, edge, t), Vector3.Lerp(edge, end, t), t);
+            var p = ladder ? Climb(rising ? end : start, rising ? start : end, rising ? 1 - phase : phase) :
+                Vector3.Lerp(Vector3.Lerp(start, edge, t), Vector3.Lerp(edge, end, t), t);
             eye.SetPositionAndRotation(p, Quaternion.Slerp(startLook, facing * Quaternion.Euler(pitch, 0, 0), t));
             if (t < 1) return false;
             Moving = false;
@@ -149,6 +167,15 @@ namespace Heliopause
             }
             if (game.suit) game.suit.gameObject.SetActive(true);
             return rising;
+        }
+
+        // Reach the rungs before climbing. Stay centred in the hatch through both
+        // the cabin ceiling and the bunk floor, then turn onto the pillow.
+        Vector3 Climb(Vector3 deck, Vector3 bed, float t)
+        {
+            var p = Vector3.Lerp(deck, edge, Mathf.SmoothStep(0, 1, t / .34f));
+            p.y = Mathf.SmoothStep(deck.y, edge.y, Mathf.InverseLerp(.22f, .8f, t));
+            return Vector3.Lerp(p, bed, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.7f, 1, t)));
         }
     }
 }

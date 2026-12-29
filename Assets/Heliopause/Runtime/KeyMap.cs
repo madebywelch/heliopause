@@ -190,7 +190,7 @@ namespace Heliopause
 
         internal static void Load(FlightSettings settings)
         {
-            if(settings.keys!=saved) Use(Decode(settings.keys));
+            if(settings.keys!=saved || FlightSettings.Desktop && !listening) Use(Decode(settings.keys));
         }
 
         static void Use(Key[] keys)
@@ -199,8 +199,9 @@ namespace Heliopause
             saved=Describe(keys);
             told.Clear();
             Route();
-            if(Changed==listening) return;
-            listening=Changed;
+            bool listen=Changed || FlightSettings.Desktop;
+            if(listen==listening) return;
+            listening=listen;
             if(listening) InputSystem.onEvent+=Rewrite;
             else InputSystem.onEvent-=Rewrite;
             Forget();
@@ -255,6 +256,7 @@ namespace Heliopause
         // Another program has the keyboard. Nobody will say what is let go.
         internal static void Forget()
         {
+            toggle=false;
             Array.Clear(held,0,Size);
             Array.Clear(quiet,0,Size);
         }
@@ -271,9 +273,35 @@ namespace Heliopause
                 if(Deeds[i].Place==here || Deeds[i].Place==Place.Everywhere) goes[(int)bound[i]]=Deeds[i].Normal;
         }
 
+        static bool toggle;
+        internal static bool TakeScreenToggle()
+        {
+            bool pressed=toggle;
+            toggle=false;
+            return pressed;
+        }
+
+        // Read the physical chord before mapping F or Enter to another action.
+        // Keep the trigger silent until release, even if the modifiers go up first.
+        static void Shortcut(InputEventPtr e,Keyboard board)
+        {
+            bool Down(Key key) => board[key].ReadValueFromEvent(e,out float value)?value>.5f:held[(int)key];
+            bool windows=FlightSettings.Windows;
+            Key trigger=windows?Key.Enter:Key.F;
+            if(held[(int)trigger] || !Down(trigger)) return;
+            if(windows ? Down(Key.LeftAlt) || Down(Key.RightAlt) :
+                (Down(Key.LeftCtrl) || Down(Key.RightCtrl)) && (Down(Key.LeftMeta) || Down(Key.RightMeta)))
+                toggle=quiet[(int)trigger]=true;
+        }
+
+        internal static bool ScreenEvent(Event e) => e.type==EventType.KeyDown && (FlightSettings.Windows ?
+            e.alt && (e.keyCode==KeyCode.Return || e.character is '\r' or '\n') :
+            e.control && e.command && e.keyCode==KeyCode.F);
+
         static void Rewrite(InputEventPtr e,InputDevice device)
         {
             if(device is not Keyboard board || !e.IsA<StateEvent>() && !e.IsA<DeltaStateEvent>()) return;
+            if(FlightSettings.Desktop) Shortcut(e,board);
             Array.Clear(heard,0,Size);
             foreach(var key in board.allKeys)
             {

@@ -40,6 +40,7 @@ namespace Heliopause
 
         static readonly (string title,string always)[] Fixed={
             ("Settings, and back","Esc"),
+            ("Toggle full screen",FlightSettings.Windows?"Alt + Enter":"Ctrl + Cmd + F"),
             ("Back to a window","Shift + Esc"),
             ("Chat","Enter"),
             ("Use a hotbar item or put it away","1 to 8"),
@@ -158,6 +159,13 @@ namespace Heliopause
             if(PictureOptions.Live && settings.fullscreen!=full) PictureOptions.Frame(settings);
         }
 
+        internal void ToggleScreen()
+        {
+            game.Settings.fullscreen=!game.Settings.fullscreen;
+            PictureOptions.Frame(game.Settings);
+            Keep();
+        }
+
         void Keep()
         {
             before=null;
@@ -175,7 +183,7 @@ namespace Heliopause
             if(!PictureOptions.Live) return;
             if(full!=game.Settings.fullscreen || Screen.width!=window.w || Screen.height!=window.h)
             {
-                if(window.full) PictureOptions.Frame(game.Settings);
+                if(window.full || full!=game.Settings.fullscreen && !FlightSettings.TestWindow) PictureOptions.Frame(game.Settings);
                 else PictureOptions.Window(new(window.w,window.h));
             }
         }
@@ -573,7 +581,7 @@ namespace Heliopause
             if(page is SettingsTable.Display or SettingsTable.Graphics) game.Settings.Choose(plain.preset);
             game.Settings.Revision++;
             game.ShowView();
-            if(full && !game.Settings.fullscreen && PictureOptions.Live) PictureOptions.Frame(game.Settings);
+            if(full!=game.Settings.fullscreen && PictureOptions.Live) PictureOptions.Frame(game.Settings);
         }
 
         void Line(float x,float y,string message,Color tint,float width)

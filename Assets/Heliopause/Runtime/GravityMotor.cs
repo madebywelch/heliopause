@@ -66,7 +66,8 @@ namespace Heliopause
         {
             float slope=Vector3.Dot(hit.normal,Up);
             return slope>=Walkable || slope>=HullLimit && Hull(hit.collider) || slope>=StairLimit &&
-                (game.steps.IsTread(hit) || game.ObservedRamp?.IsTread(hit)==true);
+                (game.steps.IsTread(hit) || game.ObservedRamp?.IsTread(hit)==true) ||
+                game.steps.Gangway && slope>=.40f && game.steps.IsTread(hit);
         }
 
         // The plates of a ship, from outside. Aboard the usual limits hold.

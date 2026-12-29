@@ -1,3 +1,10 @@
+0199
+- Full screen reset for all. Toggle: Alt+Enter or Ctrl+Cmd+F on Mac
+- Choose Heron in F4, climb the gangway and fly the base builder
+- Swift no longer stutters over Vesper's woods
+- Oil and brine now say NEEDS TURNSTONE in other ships
+- Unlashed trikes and Drovers can roll over in a hard Dray crash
+
 0198
 - Each home now holds 2,048 building parts and 1,024 fittings
 - Your controller now shakes as you dig outside, harder in rock

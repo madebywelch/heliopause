@@ -55,7 +55,7 @@ namespace Heliopause
             if(stage!=Stage.Loading) return;
             stage=Stage.Menu;
             way=null;
-            if(!Application.isBatchMode) AudioListener.volume=Volume;
+            if(!FlightSettings.Muted) AudioListener.volume=Volume;
         }
 
         internal void Mute()
@@ -102,7 +102,7 @@ namespace Heliopause
                     break;
                 case Stage.Open:
                     held+=Time.unscaledDeltaTime;
-                    if(!Application.isBatchMode) AudioListener.volume=Volume*Mathf.Clamp01(held/Swell);
+                    if(!FlightSettings.Muted) AudioListener.volume=Volume*Mathf.Clamp01(held/Swell);
                     if(held>=Swell) Destroy(gameObject);
                     break;
             }

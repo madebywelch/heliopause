@@ -31,6 +31,30 @@ namespace Heliopause
             [Matter.Diamond]=new(40,110,255,255)
         };
 
+        public static void ScannerChecks()
+        {
+            var oil=new OreSweep.Echo { Pool=new Pool { Kind=Pool.Oil, Seep=true } };
+            var brine=new OreSweep.Echo { Pool=new Pool { Kind=Pool.Brine } };
+            var ore=new OreSweep.Echo();
+            var deep=new OreSweep.Echo { Pool=new Pool { Kind=Pool.Oil } };
+            while(deep.Pool.Depth<=WellState.Reach && deep.Pool.East<1000) deep.Pool.East++;
+            foreach(var ship in new[]{ShipType.Swift,ShipType.Kestrel,ShipType.Dray,ShipType.Sounder,ShipType.Turnstone})
+            {
+                bool quiet=ship!=ShipType.Turnstone;
+                foreach(var bed in new[]{oil,brine})
+                {
+                    if(bed.ScopeOnly(ship)!=quiet || bed.Warning(ship)!=(quiet?"NEEDS TURNSTONE":null) ||
+                        deep.Warning(ship)!="TOO DEEP" || deep.ScopeOnly(ship)!=quiet || ore.ScopeOnly(ship) || ore.Warning(ship)!=null)
+                        throw new InvalidOperationException($"{ship} scanner guidance for {Pool.Name(bed.Pool.Kind)}");
+                    if(OreSweep.Prefer(bed,ore,ship,false)!=quiet || OreSweep.Prefer(bed,ore,ship,true) ||
+                        OreSweep.Prefer(ore,bed,ship,false) || OreSweep.Prefer(ore,ore,ship,false) ||
+                        OreSweep.Prefer(bed,deep,ship,false))
+                        throw new InvalidOperationException($"{ship} scanner selection for {Pool.Name(bed.Pool.Kind)}");
+                }
+                Say($"{ship} scanner guidance and selection passed");
+            }
+        }
+
         public static void Report(string folder)
         {
             for(int world=0;world<OceanWorld.PlanetCount;world++)

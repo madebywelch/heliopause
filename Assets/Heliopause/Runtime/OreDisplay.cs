@@ -81,11 +81,12 @@ namespace Heliopause
             if((uint)choice>=sweep.Count) return null;
             if(click)
             {
-                sweep.Target=choice;
+                sweep.Select(choice);
                 game.SwitchSound(true);
                 next=0;
             }
-            return focus==NextFocus?"Next deposit":"Track "+sweep[choice].Name;
+            if(focus==NextFocus) return "Next deposit";
+            return (sweep[choice].ScopeOnly(game.ObservedHull)?"Select ":"Track ")+sweep[choice].Name;
         }
 
         void OreDisplay(Panel p)
@@ -121,22 +122,32 @@ namespace Heliopause
                 var hit=sweep[i];
                 Vector2 point=OnScope(hit.Offset(game),heading,span);
                 bool chosen=sweep.Target==i;
-                var tint=focus==PlotFocus+i?White:hit.Tint;
+                bool quiet=hit.ScopeOnly(game.ObservedHull);
+                var tint=quiet?Muted:focus==PlotFocus+i?White:hit.Tint;
                 if(hit.Liquid) p.Circle(point,3.5f,2,tint);
                 else p.Bar(point.x-2.5f,point.y,5,5,tint);
-                if(chosen) p.Circle(point,8,2,White);
+                if(chosen) p.Circle(point,8,2,quiet?Muted:White);
             }
             var fix=sweep[sweep.Target];
-            var delta=fix.Offset(game);
             p.Text(0,73,fix.Name.ToUpperInvariant(),23,fix.Tint,false,232);
             p.Text(0,46,fix.Liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",17,White,false,232);
-            bool deep=fix.Liquid && fix.Pool.Depth>WellState.Reach;
-            float angle=Mathf.DeltaAngle(heading,Bearing(delta));
-            string turn=delta.magnitude<1?"HERE":Mathf.Abs(angle)<1?"AHEAD":$"{Mathf.Abs(angle):0}° "+(angle<0?"LEFT":"RIGHT");
+            string warning=fix.Warning(game.ObservedHull);
             p.Bar(0,26,232,1.5f,Grid);
-            Readout(p,-10,"STEER",turn,White);
-            Readout(p,-72,"GROUND RANGE",$"{delta.magnitude:0} M",White);
-            p.Text(0,-135,deep?"TOO DEEP":$"{sweep.Target+1} / {sweep.Count}",17,deep?Gold:White,false,126);
+            bool scopeOnly=fix.ScopeOnly(game.ObservedHull);
+            if(scopeOnly)
+            {
+                p.Text(0,-32,warning,25,Gold,false,232);
+            }
+            else
+            {
+                var delta=fix.Offset(game);
+                float angle=Mathf.DeltaAngle(heading,Bearing(delta));
+                string turn=delta.magnitude<1?"HERE":Mathf.Abs(angle)<1?"AHEAD":$"{Mathf.Abs(angle):0}° "+(angle<0?"LEFT":"RIGHT");
+                Readout(p,-10,"STEER",turn,White);
+                Readout(p,-72,"GROUND RANGE",$"{delta.magnitude:0} M",White);
+            }
+            bool deep=warning!=null && !scopeOnly;
+            p.Text(0,-135,deep?warning:$"{sweep.Target+1} / {sweep.Count}",17,deep?Gold:White,false,126);
             if(sweep.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");
         }
     }

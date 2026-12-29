@@ -70,10 +70,43 @@ namespace Heliopause
             Time.timeScale=1;
         }
 
+        static IEnumerator SwiftLiquid()
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Set HELIOPAUSE_SHIP=Swift");
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            game.GetComponent<Instruments>().enabled=true;
+            yield return Frames(60);
+            var seep=game.Drill.Finder.First;
+            double level=OceanWorld.Height(seep.East,seep.North)+30;
+            void Hover()
+            {
+                game.Local.ManualEntry(seep.East/OceanWorld.Radius,(seep.North-55)/OceanWorld.Radius,level,Vector3.zero);
+                game.StopTurn(Quaternion.Euler(15,0,0));
+            }
+            for(int i=0;i<90;i++) { Hover(); yield return Frames(1); }
+            game.avionics.SwitchScan();
+            var sweep=game.avionics.Minerals;
+            if(!game.avionics.LifeMap || !sweep.Start(game)) throw new InvalidOperationException("Swift could not scan");
+            for(int i=0;i<600 && sweep.Age<4;i++) { Hover(); yield return Frames(1); }
+            int index=0;
+            while(index<sweep.Count && !sweep[index].Pool.Seep) index++;
+            if(index==sweep.Count) throw new InvalidOperationException($"Missing starter seep among {sweep.Count} echoes");
+            sweep.Select(index);
+            yield return Frames(6);
+            Time.timeScale=0;
+            Look(game.avionics.MapMount.position);
+            game.eyes.fieldOfView=44;
+            yield return Frames(20);
+            Save("swift-liquid");
+            Time.timeScale=1;
+        }
+
         static IEnumerator Ores()
         {
             deadline=EditorApplication.timeSinceStartup+2400;
             using var reefs=Unity.Profiling.ProfilerRecorder.StartNew(new Unity.Profiling.ProfilerMarker("Heliopause.Groundwork"),4096);
+            if(Only=="ore-swift-liquid" || Only.Contains("ore-truth")) OreSurvey.ScannerChecks();
+            if(Only=="ore-swift-liquid") yield return SwiftLiquid();
             if(Only=="ore-reservoir") yield return Reservoir();
             if(Only.Contains("ore-map"))
             {

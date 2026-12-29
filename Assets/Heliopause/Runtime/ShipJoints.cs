@@ -58,6 +58,7 @@ namespace Heliopause
         // The same on a friend's ship, from the thrust that he sends.
         internal static void Follow(ChannelRig rig,float[] angles,float push,bool weightless,float dt)
         {
+            if(rig.Plan is HeronPlan) { HeronModel.SetEngines(rig,angles,push,weightless,0,dt); return; }
             for(int i=0;i<4;i++) rig[shafts[i]]=angles[i]=Mathf.Lerp(angles[i],Goal(i,push,weightless,0),1-Mathf.Exp(-5*dt));
             rig.Pose();
         }
@@ -69,6 +70,7 @@ namespace Heliopause
             // Near the ground they hold her.
             if(up && !game.InOrbit) push*=Mathf.InverseLerp(1.5f,7,game.Local.Clearance);
             float turn=live && up ? Mathf.Clamp(game.Torque.x,-1,1) : 0;
+            if(rig.Works.Plan is HeronPlan) { HeronModel.SetEngines(rig.Works,angles,push,game.InOrbit,turn,dt); return; }
             for(int i=0;i<4;i++)
             {
                 float next=Mathf.SmoothDamp(angles[i],Goal(i,push,game.InOrbit,turn),ref speeds[i],.28f,120,dt);

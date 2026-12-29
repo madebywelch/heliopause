@@ -6,7 +6,7 @@ namespace Heliopause
     // survey all ask the same questions of every ship.
     internal class HullSkin
     {
-        internal static readonly HullSkin Cutter=new(), Hauler=new HaulerSkin(), Driller=new DrillerSkin(), Van=new VanSkin();
+        internal static readonly HullSkin Cutter=new(), Hauler=new HaulerSkin(), Driller=new DrillerSkin(), Builder=new BuilderSkin(), Van=new VanSkin();
 
         static bool Is(KestrelModel.Part part,string path) => part.Path.StartsWith(path,StringComparison.Ordinal);
 
@@ -109,6 +109,31 @@ namespace Heliopause
             part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or "Turnstone/Toilet" or "Turnstone/Well";
         internal override bool Lookout(KestrelModel.Part part) => part.Path=="Turnstone/Cab";
         internal override bool Bow(KestrelModel.Part part) => part.Path=="Turnstone/Bow";
+    }
+
+    // The cab and bunk share the bow. The rest of the spine carries the lifting
+    // frame in the open. The four nacelles turn independently of the spine.
+    sealed class BuilderSkin : HullSkin
+    {
+        static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Heron/Bow" or "Heron/Waist" or "Heron/Stern";
+        static bool Enamel(KestrelModel.Part part) => part.Name=="main" &&
+            part.Material is "Heron hull  /  Gear  /  Enamel" or "Heron belly  /  Gear  /  Enamel" or "Heron frames  /  Gear  /  Enamel";
+
+        internal override bool Fixed(KestrelModel.Part part) => Outside(part) && !Clear(part) && !part.Material.StartsWith("Heron lamp",StringComparison.Ordinal);
+        internal override bool Plate(KestrelModel.Part part) => Outside(part) && Enamel(part);
+        internal override bool Shell(KestrelModel.Part part) => Bow(part) && Plate(part);
+        internal override bool Girder(KestrelModel.Part part) => part.Path is "Heron/Waist" or "Heron/Stern";
+        internal override bool Weathers(KestrelModel.Part part) => Outer(part) || Engine(part);
+        internal override bool Outer(KestrelModel.Part part) => Plate(part) || part.Parent=="Door" && Enamel(part);
+        internal override bool Engine(KestrelModel.Part part) => part.Parent.StartsWith("Engine ",StringComparison.Ordinal) && Enamel(part);
+        internal override bool Glass(KestrelModel.Part part) => Clear(part) && Bow(part);
+        internal override bool Lining(KestrelModel.Part part) => false;
+        internal override bool Within(KestrelModel.Part part) => part.Name=="inside" || Sheltered(part.Path);
+        internal override bool Sheltered(string path) => path is "Heron/Cab" or "Heron/Bunk" or "Heron/Lock" or "Heron/Store" or
+            "Heron/Store door" or "Heron/Lock door" or "Heron/Pilot seat" or "Heron/Crane seat";
+        internal override bool Indoors(KestrelModel.Part part) => part.Parent=="" && Within(part) && !Clear(part);
+        internal override bool Lookout(KestrelModel.Part part) => part.Path is "Heron/Cab" or "Heron/Bunk";
+        internal override bool Bow(KestrelModel.Part part) => part.Path=="Heron/Bow";
     }
 
     // One rounded shell over all rooms, with glass before the helm.

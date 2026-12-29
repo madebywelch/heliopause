@@ -29,6 +29,9 @@ namespace Heliopause
                     // Every nozzle of this hull is modelled. Only its throats glow.
                     if(part.Material is "Dray  /  Drive  /  Carbon throat" or "Dray  /  Drive  /  Heat bluing")
                         throats.Add((part.Renderer,part.Parent.StartsWith("Lift",System.StringComparison.Ordinal) ? part.Bounds.center.z>0 ? 1 : 2 : 0));
+                    // Heron's intakes and exhausts share one carbon finish.
+                    if(part.Material=="Heron  /  Drive  /  Carbon throat" && part.Parent.StartsWith("Bell ",System.StringComparison.Ordinal))
+                        throats.Add((part.Renderer,part.Bounds.center.z>0 ? 1 : 2));
                     continue;
                 }
                 if(!part.Material.StartsWith("Kestrel  /  Drive  /  ",System.StringComparison.Ordinal)) continue;
@@ -128,6 +131,14 @@ namespace Heliopause
             new(new(-4.45f,.94f,-5.05f),.44f,.8f,"Lift Aft port"),new(new(4.45f,.94f,-5.05f),.44f,.8f,"Lift Aft starboard")
         };
 
+        // Four engines turn from lift to cruise. No fixed bell. The first
+        // position still locates the port engine for smoke after a failure.
+        internal static readonly Bore[] BuilderOutlets={
+            new(new(-6.8886f,4.1796f,-9),0),default,default,default,
+            new(new(-6.8886f,4.1796f,4.8f),.60f,.8f,"Bell 1"),new(new(6.8886f,4.1796f,4.8f),.60f,.8f,"Bell 2"),
+            new(new(-6.8886f,4.1796f,-9),.60f,.8f,"Bell 3"),new(new(6.8886f,4.1796f,-9),.60f,.8f,"Bell 4")
+        };
+
         // One bell in the stern, and four engines that turn. Their mouths are given as they
         // blow straight down.
         internal static readonly Bore[] VanOutlets={
@@ -209,6 +220,14 @@ namespace Heliopause
             Jet(4.1f,.78f,7.25f,Vector3.down,.08f), Jet(4.1f,2.13f,7.25f,Vector3.up,.08f),
             Jet(4.45f,1.5f,-7.5f,Vector3.down,.08f), Jet(4.45f,3.3f,-7.5f,Vector3.up,.08f),
             Jet(4.1f,1.75f,7.64f,Vector3.forward,.085f), Jet(4.1f,1.15f,7.64f,Vector3.forward,.085f)
+        };
+
+        // Two small jets atop each leg, canted up away from the cargo.
+        // No vertical ports. The two pairs of end jets face opposite ways.
+        internal static readonly Port[] BuilderPorts={
+            Jet(5.29f,7.06f,4.8f,new(.995f,.0995f,0),.055f),Jet(5.29f,7.06f,-9,new(.995f,.0995f,0),.055f),
+            default,default,default,default,
+            Jet(5.05f,7.06f,5.04f,new(0,.0995f,.995f),.055f),Jet(5.05f,7.06f,-9.24f,new(0,.0995f,-.995f),.055f)
         };
 
         internal static (Vector3 point,Vector3 normal,Vector3 mouth,Vector3 axis,float radius)

@@ -9,14 +9,31 @@ namespace Heliopause
     {
         // The rollover is under way, or has ended somewhere other than on the
         // wheels. Root is then the frame itself and not a plane on the ground.
-        internal bool Loose { get; private set; }
+        bool loose;
+        internal bool Loose
+        {
+            get => loose;
+            private set
+            {
+                loose=value;
+                if(!value && caged) Bulk(false);
+            }
+        }
         internal bool Resting => Loose && still>.5f;
         Vector3 velocity,spin;
         float still,upright,heaving,helped,dug;
         bool adrift; // Rolled over where no dry ground is near.
         Vector3 lay; // Which way the ground under the wheels faces.
         Vector3[] corners;
-        readonly (Vector3 at,Vector3 normal,bool hit)[] beds=new (Vector3,Vector3,bool)[16];
+        // A point of the frame and the plane that stops it. Round is how far the
+        // frame reaches beyond the point. Only a wheel on the ground may roll.
+        struct Touch
+        {
+            internal Vector3 Local,At,Normal;
+            internal float Round;
+            internal bool Wheel,Person;
+        }
+        readonly System.Collections.Generic.List<Touch> beds=new();
         // A wheel stands on ground this close to it. At rest the contact breathes
         // by a few millimetres either side of zero.
         const float Slice=.004f, Skin=.05f, Bearing=.02f;
@@ -68,10 +85,14 @@ namespace Heliopause
             springs.Hang();
             speed=0;
             skid=Vector3.zero;
-            if(!(dt>0) || Resting && helped<=0) return;
+            if(!(dt>0)) return;
+            float gravity=Weight(out var vertical), mass=Mass;
+            bool aboard=Caged;
+            if(aboard && Resting && Slipped(vertical)) still=0;
+            if(Resting && helped<=0) return;
             Shape();
             Physics.SyncTransforms();
-            float gravity=Weight(out var vertical), mass=Mass;
+            if(aboard) { ObserveCrew(); bedded=vertical; }
             var centre=new Vector3(0,springs.height,springs.balance);
             var inertia=new Vector3(springs.pitchInertia,.8f*springs.pitchInertia+.3f*springs.rollInertia,springs.rollInertia+.02f*mass);
             dt=Mathf.Min(dt,.1f);
@@ -85,7 +106,8 @@ namespace Heliopause
             float hardest=0;
             for(int k=0;k<slices;k++)
             {
-                if(k%2==0) Feel(vertical);
+                if(aboard) FeelHold();
+                else if(k%2==0) Feel(vertical);
                 var rotation=Root.rotation;
                 var com=Root.position+rotation*centre;
                 Vector3 Turn(Vector3 torque)
@@ -106,18 +128,20 @@ namespace Heliopause
                     if(stands>.95f) heaving=0;
                 }
                 int touching=0,wheels=0;
+                bool leaning=false;
                 for(int pass=0;pass<5;pass++)
-                    for(int i=0;i<corners.Length;i++)
+                    for(int i=0;i<beds.Count;i++)
                     {
-                        if(!beds[i].hit) continue;
-                        bool wheel=i>=12;
-                        float round=wheel?Spec.Wheels[i-12].Radius:Skin;
-                        var arm=rotation*corners[i]+Root.position-com;
-                        var n=beds[i].normal;
-                        float deep=round-Vector3.Dot(com+arm-beds[i].at,n);
+                        var bed=beds[i];
+                        bool wheel=bed.Wheel;
+                        float round=bed.Round;
+                        var arm=rotation*bed.Local+Root.position-com;
+                        var n=bed.Normal;
+                        float deep=round-Vector3.Dot(com+arm-bed.At,n);
                         if(pass==0 && wheel && deep>-Bearing) wheels++;
                         if(deep<0) continue;
                         if(pass==0) touching++;
+                        leaning|=bed.Person;
                         arm-=n*(round-Mathf.Min(deep,.02f));
                         var slide=velocity+Vector3.Cross(spin,arm);
                         float closing=-Vector3.Dot(slide,n);
@@ -150,11 +174,14 @@ namespace Heliopause
                 // and on a steep bank creep. Nobody waits for that in the seat.
                 bool calm=touching>1 && velocity.sqrMagnitude<.0036f && spin.sqrMagnitude<.0049f,
                     idle=touching>0 && velocity.sqrMagnitude<.09f && spin.sqrMagnitude<.16f;
-                still=calm?still+h:idle?still+.15f*h:0;
+                // Nor does it come to rest on somebody, who will walk away.
+                still=leaning?0:calm?still+h:idle?still+.15f*h:0;
                 // Rolling away down a hill on its wheels is driving, not falling.
                 upright=wheels>=3 && stands>.8f && spin.sqrMagnitude<.5f && Mathf.Abs(Vector3.Dot(velocity,lay))<.5f?upright+h:0;
                 bool settled=still>.5f && heaving<=0;
                 if((upright>.10f || settled && stands>.8f) && Recover(vertical)) return;
+                // On its wheels, but too close to a wall to drive off.
+                if(aboard && settled && stands>.95f && StandAboard()) return;
                 if(helped<=0) continue;
                 helped-=h;
                 if(!settled && helped>0) continue;
@@ -164,28 +191,32 @@ namespace Heliopause
             Impact=Mathf.Max(Impact,hardest);
             // The sea throws back what rolls into it. Too far out it lies on the
             // bed until somebody heaves it over.
-            if(!Aloft && !adrift && Above(Root.TransformPoint(0,.5f,0))<0) adrift=!Stand(vertical);
+            if(!aboard && !Aloft && !adrift && Above(Root.TransformPoint(0,.5f,0))<0) adrift=!Stand(vertical);
         }
 
         // One plane under every corner, the nearest solid along gravity.
         void Feel(Vector3 vertical)
         {
             lay=Vector3.zero;
+            beds.Clear();
             for(int i=0;i<corners.Length;i++)
             {
                 var p=Root.TransformPoint(corners[i]);
                 const float over=.9f;
                 int n=Physics.RaycastNonAlloc(p+vertical*over,-vertical,hits,over+4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 float nearest=float.PositiveInfinity;
-                beds[i].hit=false;
+                var normal=vertical;
+                var at=Vector3.zero;
                 for(int k=0;k<n;k++)
                 {
                     var c=hits[k].collider;
                     if(hits[k].distance>=nearest || c==chassis || c.transform==game.transform) continue;
                     nearest=hits[k].distance;
-                    beds[i]=(hits[k].point,hits[k].normal,true);
+                    (at,normal)=(hits[k].point,hits[k].normal);
                 }
-                if(i>=12) lay+=beds[i].hit?beds[i].normal:vertical;
+                bool wheel=i>=12;
+                if(!float.IsInfinity(nearest)) beds.Add(new Touch { Local=corners[i], At=at, Normal=normal, Round=wheel?Spec.Wheels[i-12].Radius:Skin, Wheel=wheel });
+                if(wheel) lay+=normal;
             }
             lay.Normalize();
         }
@@ -195,6 +226,7 @@ namespace Heliopause
         // is steep it is turned to look down the slope, which it can stand on.
         bool Stand(Vector3 vertical)
         {
+            if(Caged) return StandAboard();
             var ahead=Vector3.ProjectOnPlane(Root.forward,vertical);
             if(ahead.sqrMagnitude<.01f) ahead=Vector3.ProjectOnPlane(Root.up,vertical);
             var down=Vector3.ProjectOnPlane(lay,vertical);
@@ -221,6 +253,8 @@ namespace Heliopause
             // A wheel looks for the ground a hand above and below this plane, so it has to lie on the hill.
             var level=Quaternion.FromToRotation(vertical,lay)*Quaternion.LookRotation(flat,vertical);
             if(!SeatWheels(p,level,Slice,out var seat,out var rotation) || Obstructed(seat,rotation,out _)) return false;
+            // In the hold nothing carries its last speed on, and its wheels are wider than what it drives with.
+            if(Caged && (velocity.sqrMagnitude>.25f || !Hold.Holds(Spec,seat,rotation) || Obstacle(seat,rotation,out _,Vector3.zero,parked:true))) return false;
             Loose=false;
             Root.SetPositionAndRotation(seat,rotation);
             contact.Commit();

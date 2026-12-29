@@ -17,6 +17,8 @@ namespace Heliopause
         internal float Fore {get;private set;}
         internal float Track {get;private set;}
         internal Vector3 Hinge {get;private set;}
+        // Everything between its walls, for a vehicle that rolls over in it. Empty where none does.
+        internal Bounds Room {get;private set;}
         // Rack for spare fuel cells on the port wall.
         internal Vector3 Cells {get;private set;}
         readonly Pose[] starts;
@@ -90,7 +92,7 @@ namespace Heliopause
             new(-1.92f,1.87f,3.243f),new(-1.92f,1.87f,-3.743f),true)
         {
             Deck=0, Wall=2.12f, Ends=new(-8.35f,4.35f), Fore=4.6f, Track=2.2f,
-            Hinge=new(0,-.17f,-8.64f), Cells=new(-1.98f,1.24f,-.55f)
+            Hinge=new(0,-.17f,-8.64f), Cells=new(-1.98f,1.24f,-.55f), Room=new(new(0,1.4f,-1.9f),new(4.4f,2.8f,13))
         };
     }
 }

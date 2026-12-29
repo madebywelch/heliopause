@@ -39,7 +39,7 @@ namespace Heliopause
 
         // Unheard, but the mix can still be measured.
         const float Whisper=1e-4f;
-        static FlightSettings Fresh() => new(){volume=Whisper};
+        static FlightSettings Fresh() => new(){volume=Whisper,fullscreen=false};
 
         void Press(params Key[] down) => InputSystem.QueueStateEvent(keys,new KeyboardState(down));
         void Point(Vector2 delta,bool right=false,float wheel=0) =>
@@ -668,10 +668,10 @@ namespace Heliopause
             }
             game.Settings=Fresh();
             yield return Go("ship");
-            // Everything is the volume of the listener itself.
+            // A test window stays muted even when the player changes the master volume.
             game.SetPaused(true);
             hud.OpenPage(SettingsTable.Sound);
-            foreach(float all in new[]{Whisper,Whisper*2}) { game.Settings.volume=all; yield return null; yield return null; game.Settings.ApplyVolume(); Check(Mathf.Approximately(AudioListener.volume,all),"everything sets the volume of the listener"); }
+            foreach(float all in new[]{Whisper,Whisper*2}) { game.Settings.volume=all; yield return null; yield return null; game.Settings.ApplyVolume(); Check(AudioListener.volume==0 && game.Settings.volume==all,"test output stays muted without losing the master setting"); }
             game.Settings=Fresh();
             loud=0;
             mixing=false;

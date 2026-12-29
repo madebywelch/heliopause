@@ -43,11 +43,7 @@ fn bundle(program: &Path) -> Option<&Path> { program.ancestors().find(|p| p.exte
 
 /// Wait on the game itself so the trial sees its exit status, not that of open -W.
 pub fn start(program: &Path) -> io::Result<Child> {
-    let mut game = Command::new(program);
-    if bundle(program).is_some() {
-        game.args(["-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "800"]);
-    }
-    game.spawn()
+    Command::new(program).spawn()
 }
 pub fn show(_id: u32, program: Option<&Path>) { if let Some(app) = program.and_then(bundle) { open(app); } }
 fn open(what: impl AsRef<std::ffi::OsStr>) { let _ = Command::new("/usr/bin/open").arg(what).status(); }

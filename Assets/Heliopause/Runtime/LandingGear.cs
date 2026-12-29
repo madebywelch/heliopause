@@ -263,7 +263,7 @@ namespace Heliopause
                     if(struts==null) leg.Deploy(intact);
                     else struts[i].Deploy(intact);
                 }
-                if(struts!=null) struts[i].Solid(intact && folded<.1f);
+                if(struts!=null) struts[i].Solid(intact && (folded<.1f || struts[i] is HeronLeg));
                 bool solid = intact && folded < .1f;
                 if (leg.solid && leg.solid.enabled != solid) leg.solid.enabled = solid;
                 // A strut that shears hides its own parts, so do not wait for a change.

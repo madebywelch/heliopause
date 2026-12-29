@@ -59,6 +59,10 @@ namespace Heliopause
             internal static readonly Plant Driller=new(new(-.9f,2.05f,5.1f),new(1.3f,3.5f,7.2f),new(-1.6f,2.3f,8.3f),new(.96f,2.015f,6.955f),
                 new(0,2.3f,2.2f),new(0,2.6f,10.9f),null,
                 new Lining[]{ new(18,.30f,.66f,.005f),new(22,.34f,.46f,.006f),new(2.1f,.10f,.84f,.003f),new(9.6f,.18f,.60f,.005f),new(30,.30f,.72f,.007f) });
+            // Heron's cab and bunk share one air supply. The airlock and store have their own seals.
+            internal static readonly Plant Builder=new(new(1.1f,4.65f,9.74f),new(0,4.6f,8.9f),default,default,
+                new(0,6.05f,-11.6f),new(0,3.69f,12.6f),null,
+                new Lining[]{ new(30,.30f,.66f,.005f),new(5.5f,.38f,.44f,.004f),new(2.6f,.14f,.78f,.003f),new(4,.18f,.60f,.005f),new(5.5f,.38f,.44f,.004f) });
             // Three small rooms, wood and cloth. Nothing hums in the sleeping cabin.
             internal static readonly Plant Van=new(new(-.05f,2.2f,.9f),new(1,2.2f,-1.9f),new(1.35f,1.1f,-1.47f),new(1.35f,1.1f,-1.47f),
                 new(0,2.3f,-2.4f),new(0,1.5f,4.1f),null,

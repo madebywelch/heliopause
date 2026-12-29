@@ -15,7 +15,7 @@ namespace Heliopause
 
         static (Sign sign,string act) Use(string word) => word switch
         {
-            "lamps"=>(Sign.Lamps,Room), "lamps toilet"=>(Sign.Lamps,"Washroom"), "lamps galley"=>(Sign.Light,"Galley"),
+            "lamps"=>(Sign.Lamps,Room), "lamps toilet" or "lamps store"=>(Sign.Lamps,"Washroom"), "lamps galley"=>(Sign.Light,"Galley"),
             "lamps table"=>(Sign.Light,"Chart"), "lamps lock"=>(Sign.Lamps,"Deck"), "lamps cab"=>(Sign.Lamps,"Cab"),
             "reading"=>(Sign.Reading,"Reading"), "porch"=>(Sign.Porch,"Porch"),
             "head lamps"=>(Sign.HeadLamps,"Landing"), "work lamps"=>(Sign.WorkLamps,"Work"), "hold lamps"=>(Sign.HoldLamps,"Hold"),
@@ -83,7 +83,7 @@ namespace Heliopause
             string state=On(act) ? "ON" : "OFF";
             return act switch
             {
-                Room=>(game.Hull.Air.Airy ? "Cab lamps    " : game.Hull.Plan!=null ? "Cell lamps    " : "Cabin lamps    ")+(On(act) ? "FULL" : game.systems.IsOn("Night") ? "NIGHT" : "OFF"),
+                Room=>(game.Hull.Air.Airy || game.Hull==ShipType.Heron ? "Cab lamps    " : game.Hull.Plan!=null ? "Cell lamps    " : "Cabin lamps    ")+(On(act) ? "FULL" : game.systems.IsOn("Night") ? "NIGHT" : "OFF"),
                 "Drive"=>"Drive circuit    "+(On(act) ? "CLOSED" : "OPEN"),
                 "Reactor"=>"Reactor    "+state, "Engine"=>game.EngineOn ? "Cut engines" : "Start engines",
                 "Gear"=>game.GearDown ? "Raise the legs" : "Lower the legs", "Ramp"=>On(act) ? "Raise the stern ramp" : "Lower the stern ramp",
@@ -91,8 +91,8 @@ namespace Heliopause
                 "Slings in"=>On(act) ? "E   Stop" : "E   Take in cargo beside her", "Slings out"=>On(act) ? "E   Stop" : "E   Lower the cargo",
                 "Landing"=>"Head lamps    "+state, "Work"=>"Work lamps    "+state, "Hold"=>"Hold lamps    "+state,
                 "Deck"=>(game.Hull.Plan!=null ? "Lock lamps    " : "Floor lamps    ")+state, "Porch"=>"Porch lamps    "+state,
-                "Cab"=>"Cab lamps    "+state, "Cabin"=>"Cabin lamps    "+state, "Chart"=>"Table lamp    "+state, "Reading"=>"Reading lamp    "+state,
-                "Washroom"=>(game.ObservedHull.UtilityRoom ? "Utility lamps    " : "Washroom lamps    ")+state, "Galley"=>(game.Hull.Air.Airy ? "Workshop lamps    " : "Galley lamps    ")+state, "Ventilation"=>"Fan    "+state,
+                "Cab"=>"Cab lamps    "+state, "Cabin"=>"Cabin lamps    "+state, "Chart"=>(game.ObservedHull==ShipType.Heron ? "Bench lamp    " : "Table lamp    ")+state, "Reading"=>"Reading lamp    "+state,
+                "Washroom"=>(game.ObservedHull==ShipType.Heron ? "Store lamp    " : game.ObservedHull.UtilityRoom ? "Utility lamps    " : "Washroom lamps    ")+state, "Galley"=>(game.Hull.Air.Airy ? "Workshop lamps    " : "Galley lamps    ")+state, "Ventilation"=>"Fan    "+state,
                 "Heater"=>"Heating    "+state, "Instruments"=>"Screens    "+state, "Basin heater"=>"Warm water    "+state, _=>null
             };
         }

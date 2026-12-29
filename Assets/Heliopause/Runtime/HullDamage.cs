@@ -388,7 +388,8 @@ namespace Heliopause
             {
                 var door=ShipPlan.Load(plan).Door(Fleet.Active.Air.Leaf(ShipAir.Control.Hatch));
                 float side=Mathf.Sign(door.center.x);
-                Contact(new(door.center.x+.19f*side,1.06f,door.center.z+.5f*door.size.z),Vector3.left*side,18,0);
+                float height=Fleet.Active==ShipType.Heron ? door.center.y : 1.06f;
+                Contact(new(door.center.x+.19f*side,height,door.center.z+.5f*door.size.z),Vector3.left*side,18,0);
                 return;
             }
             Contact(Kestrel.Active ? new(2.9f,1.0215f,-3.183f) : new(2.1f,1.03f,-2.758f),Vector3.left,18,0);

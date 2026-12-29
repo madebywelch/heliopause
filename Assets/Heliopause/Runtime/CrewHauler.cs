@@ -109,9 +109,12 @@ namespace Heliopause
             private protected float lastDoor=-1;
             readonly BoardingLadder ladder;
             readonly Vector3 shoe;
+            Vector3 gangwayTip;
             internal (Vector3 tip,Vector3 start) StepEnds()
             {
                 var body=rig.Body(rig.Plan.stair.body);
+                if(rig.Plan.Gangway)
+                    return (rig.Root.TransformPoint(gangwayTip),body.TransformPoint(shoe+Vector3.right*rig.Works["gangway end"]));
                 return (body.TransformPoint(rig.Plan.stair.foot),body.TransformPoint(shoe));
             }
             internal override BoardingLadder Ladder => ladder;
@@ -129,7 +132,7 @@ namespace Heliopause
                 if(!rig.Plan.FoldingSteps) ladder=new(owner.root,model.Type);
                 // The rendered shoe exists before walking range builds the colliders.
                 else shoe=BoardingSteps.Shoe(rig.Plan.Find(rig.Plan.colliders,
-                    s=>s.body==rig.Plan.stair.body && s.name=="Stair slope","stair slope"));
+                    s=>s.body==rig.Plan.stair.body && s.name==(rig.Plan.Gangway ? "Gangway" : "Stair slope"),"stair slope"));
             }
 
             public override void Dispose()
@@ -158,7 +161,7 @@ namespace Heliopause
             private protected void Inner(int peer,in CrewFrame frame)
             {
                 Open(ShipAir.Control.Engineering,frame.BayProgress);
-                Open(ShipAir.Control.Cargo,frame.CargoDoorProgress);
+                if(Leaf(ShipAir.Control.Cargo)!=null) Open(ShipAir.Control.Cargo,frame.CargoDoorProgress);
                 Open(ShipAir.Control.WetRoom,frame.WetProgress);
                 if(storeSlot<0 || owner.game.Crew.Get<CrewSystems>() is not { } systems ||
                     !systems.TryStroke(peer,storeSlot,out float progress) || progress==lastDrawer) return;
@@ -173,7 +176,8 @@ namespace Heliopause
                 if(walk && solids==null)
                 {
                     rig.Solidify(owner.root,model.Type.Walls.Plates);
-                    if(rig.Plan.FoldingSteps) stair=rig.Solid(rig.Plan.stair.body,"Steps");
+                    if(rig.Plan.Gangway) stair=BoardingSteps.GangwayDeck(rig);
+                    else if(rig.Plan.FoldingSteps) stair=rig.Solid(rig.Plan.stair.body,"Steps");
                     solids=owner.root.GetComponentsInChildren<Collider>(true);
                 }
                 if(walk!=solid)
@@ -196,6 +200,7 @@ namespace Heliopause
                 if(deployment>.999f) deployment=1;
                 // The host sends its rails in the place of a stair's slope.
                 if(ladder!=null) ladder.Pose(float.IsFinite(pitch)?Mathf.Clamp01(pitch):0,deployment,extension*BoardingLadder.TravelScale);
+                else if(rig.Plan.Gangway) gangwayTip=BoardingSteps.PoseGangway(rig,deployment,pitch,extension,walk ? stair : null);
                 else BoardingSteps.Fold(rig,deployment,extension,deployment==1,walk ? stair : null);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
@@ -210,7 +215,7 @@ namespace Heliopause
                     bool present=(lostGear&(1<<i))==0;
                     bool changed=((lostGear^lastLost)&(1<<i))!=0;
                     if(first || changed) gear[i].Deploy(present);
-                    gear[i].Solid(present && walk && fold<.1f);
+                    gear[i].Solid(present && walk && (fold<.1f || gear[i] is HeronLeg));
                     if(!present) shoes[i].Release(owner.game);
                     if(!present || !first && !changed && !probe && !probed && fold==lastFold) continue;
                     Stand(i,probe,fold);

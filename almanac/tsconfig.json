@@ -25,6 +25,7 @@
   },
   "include": [
     "next-env.d.ts",
+    "ask/**/*.ts",
     "app/**/*.tsx",
     "lib/**/*.ts",
     "content/**/*.ts",

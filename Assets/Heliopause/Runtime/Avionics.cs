@@ -1459,7 +1459,7 @@ namespace Heliopause
             }
             Zone(41,Swift?"HELM":"CABIN",ShipAir.Room.Cabin);
             Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);
-            Zone(-27,game.ObservedHull.UtilityRoom?"UTILITY":"WASH",ShipAir.Room.WetRoom);
+            Zone(-27,game.ObservedHull==ShipType.Heron?"STORE":game.ObservedHull.UtilityRoom?"UTILITY":"WASH",ShipAir.Room.WetRoom);
             if(game.ObservedRamp!=null || Airy || Swift) Zone(-61,Airy?"DRILL":Swift?"CABIN":"CARGO",ShipAir.Room.Cargo);
             if(Swift)
             {

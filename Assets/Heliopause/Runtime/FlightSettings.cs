@@ -53,18 +53,35 @@ namespace Heliopause
         // A player with a window of its own, on either system.
         internal static bool Desktop => Application.platform is RuntimePlatform.OSXPlayer or RuntimePlatform.WindowsPlayer;
 
+        internal static bool TestWindow { get; private set; }
+        internal static bool Muted => Application.isBatchMode || TestWindow;
+
+        internal static bool WindowFlags(string[] args)
+        {
+            // Launcher 2 supplied exactly these arguments even for ordinary play.
+            if(!Windows && args.Length==7 && string.Join(" ",args,1,6)=="-screen-fullscreen 0 -screen-width 1280 -screen-height 800") return false;
+            return Array.Exists(args,a=>a is "-screen-width" or "-screen-height" or "-screen-fullscreen");
+        }
+
+        // Launcher 2 asks Unity for a small window. Correct that before the splash.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
+        static void PrepareScreen()
+        {
+            if(!Desktop || Application.isBatchMode) return;
+            TestWindow=WindowFlags(Environment.GetCommandLineArgs());
+            if(!TestWindow) PictureOptions.Frame(Read(),starting:true);
+        }
+
         // Batch runs exercise real sources and mixers. Mute only the final
         // output, including play-on-awake sources before the first scene.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void PreparePlayer()
         {
-            if(Application.isBatchMode) { AudioListener.volume=0; return; }
+            if(Muted) AudioListener.volume=0;
+            if(Application.isBatchMode) return;
             if(!Desktop) return;
             var chosen=Read();
             PictureOptions.Pace(chosen,true);
-            // Direct launches and macOS session restore can bypass the
-            // launcher's window flags and reuse an old fullscreen preference.
-            if(Screen.fullScreen!=chosen.fullscreen) PictureOptions.Frame(chosen);
             // Changing the speakers stops every sound, so only before the first.
             if(!chosen.mono) return;
             var ears=AudioSettings.GetConfiguration();
@@ -72,15 +89,14 @@ namespace Heliopause
             AudioSettings.Reset(ears);
         }
 
-        internal static void Windowed()
+        public void ApplyVolume() => AudioListener.volume=Muted?0:volume;
+
+        public static FlightSettings Read()
         {
-            if(Application.isBatchMode || Application.isEditor) return;
-            PictureOptions.Window(new(1280,800));
+            var options=PlayerPrefs.GetString(Key,"") is { Length:>0 } saved ? Parse(saved) : Fresh();
+            if(TestWindow) options.fullscreen=false;
+            return options;
         }
-
-        public void ApplyVolume() => AudioListener.volume=Application.isBatchMode?0:volume;
-
-        public static FlightSettings Read() => PlayerPrefs.GetString(Key,"") is { Length:>0 } saved ? Parse(saved) : Fresh();
 
         // High is what an M5 Max draws with ease. Nobody knows which card is in a
         // PC, so a new pilot there starts with Automatic, which measures it.

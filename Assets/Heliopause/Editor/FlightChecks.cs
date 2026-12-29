@@ -175,7 +175,9 @@ namespace Heliopause
                 string circuit=names[i];
                 float x=i<5?-.115f:.115f, y=.010f-i%5*.026f;
                 bool before=e.systems.IsOn(circuit);
-                Check(Hit(screen,x,y,false)==circuit,"Wrong target on "+circuit);
+                // A hull whose washroom became a utility room names the switch after it.
+                string label=circuit=="Washroom" && e.Hull.UtilityRoom ? "Utility lamps" : circuit;
+                Check(Hit(screen,x,y,false)==label,"Wrong target on "+circuit);
                 try
                 {
                     Hit(screen,x,y,true);

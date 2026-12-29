@@ -83,6 +83,7 @@ namespace Heliopause
         internal static Vector3 RestGrip(ShipType ship,bool left)
         {
             if(ship.Plan==null) return left ? LeftHand : RightHand;
+            if(ship==ShipType.Heron) return new(left?-.345f:.345f,.735f,.415f);
             var plan=ShipPlan.Load(ship.Plan);
             return GripPoint(plan,left?"Throttle":"Stick",ship.Channels?ChannelHeight:GripHeight)-ship.Deck.Helm;
         }
@@ -102,9 +103,14 @@ namespace Heliopause
 
         static Transform Grip(ShipRig rig,string name,float height=GripHeight)
         {
+            return Grip(rig.Body(name),name,GripPoint(rig.Plan,name,height));
+        }
+
+        static Transform Grip(Transform parent,string name,Vector3 point)
+        {
             var grip=new GameObject(name+" grip").transform;
-            grip.SetParent(rig.Body(name),false);
-            grip.localPosition=GripPoint(rig.Plan,name,height);
+            grip.SetParent(parent,false);
+            grip.localPosition=point;
             return grip;
         }
 
@@ -114,12 +120,7 @@ namespace Heliopause
             foreach(var part in model.Parts)
             {
                 if(part.Path=="Dray/Screens") part.Idle=true;
-                if(!part.Material.EndsWith("screens / ceramic blackout",System.StringComparison.Ordinal)) continue;
-                // A display is matt. As glaze it would mirror the seat over the figures.
-                var glass=part.Renderer.sharedMaterial;
-                glass.SetFloat("_Relief",0);
-                glass.SetFloat("_Smoothness",.42f);
-                glass.SetFloat("_ClearCoatMask",0);
+                Matte(part);
             }
         }
 
@@ -128,6 +129,14 @@ namespace Heliopause
             if(model.Works)
             {
                 sticks=model.Rig;
+                // Heron's grips are part of the chair mesh. Only the seat slides.
+                if(model.Type==ShipType.Heron)
+                {
+                    var chair=sticks.Body("Pilot seat");
+                    Stick=Grip(chair,"Throttle",Seat+RestGrip(model.Type,true));
+                    ThrottleGrip=Grip(chair,"Stick",Seat+RestGrip(model.Type,false));
+                    return;
+                }
                 (Stick,ThrottleGrip)=(Grip(sticks,"Throttle",ChannelHeight),Grip(sticks,"Stick",ChannelHeight));
                 return;
             }
@@ -143,11 +152,22 @@ namespace Heliopause
             ThrottleGrip=Attach(model,"Bridge | Throttle",new(.351f,.705f,.277f),RightHand);
         }
 
+        internal static void Matte(KestrelModel.Part part)
+        {
+            if(!part.Material.EndsWith("screens / ceramic blackout",System.StringComparison.Ordinal)) return;
+            // A display is matt. As glaze it would mirror the seat over the figures.
+            var glass=part.Renderer.sharedMaterial;
+            glass.SetFloat("_Relief",0);
+            glass.SetFloat("_Smoothness",.42f);
+            glass.SetFloat("_ClearCoatMask",0);
+        }
+
         public static void Drive(float throttle, float roll, float pitch, float yaw=0)
         {
             if(!Stick || !ThrottleGrip) return;
             if(sticks?.Works is ChannelRig works)
             {
+                if(works.Plan is HeronPlan) return;
                 works["stick pitch"]=14*pitch;
                 works["stick roll"]=14*roll;
                 works["throttle"]=-12*throttle;

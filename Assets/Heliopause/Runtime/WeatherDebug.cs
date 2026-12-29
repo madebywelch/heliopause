@@ -189,10 +189,10 @@ namespace Heliopause
 
         internal static Rect Ship(float w,int count,int i) => new(w-202,Supply(w,count).y+126+31*i,178,27);
         internal static Rect Return(float w,int count) => new(w-202,count==0?96:Ship(w,count,ShipCount).y,178,27);
-        internal const int ShipCount=5;
+        internal const int ShipCount=6;
         internal static ShipType Choice(int i) => i switch
         {
-            0=>ShipType.Swift, 1=>ShipType.Kestrel, 2=>ShipType.Sounder, 3=>ShipType.Dray, 4=>ShipType.Turnstone,
+            0=>ShipType.Swift, 1=>ShipType.Kestrel, 2=>ShipType.Sounder, 3=>ShipType.Dray, 4=>ShipType.Turnstone, 5=>ShipType.Heron,
             _=>throw new System.ArgumentOutOfRangeException(nameof(i))
         };
 

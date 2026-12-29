@@ -554,7 +554,6 @@ namespace Heliopause
             if(!open && !Docked) return false;
             Physics.SyncTransforms();
             ObserveCrew();
-            var ride=game.Mounted;
             var at=Root.position;
             var facing=Root.rotation;
             // Keep the last clear pose even when a frame spans a whole obstacle.
@@ -562,13 +561,26 @@ namespace Heliopause
             for(int i=1;i<=steps;i++)
             {
                 var next=at+travel*((float)i/steps);
-                if(!open && !Hold.Holds(Spec,next,facing) ||
-                    game.Seat==Expedition.Station.Walking && SuitGap(Spec,Quaternion.Inverse(facing)*(game.transform.position-next))<0 ||
-                    ride!=null && Physics.ComputePenetration(chassis,next,facing,ride.chassis,ride.Root.position,ride.Root.rotation,out _,out _) ||
-                    Obstacle(next,facing,out _,Vector3.zero,parked:true)) return false;
+                if(!open && !Hold.Holds(Spec,next,facing) || !Free(next,facing)) return false;
                 Root.position=next;
             }
             return true;
+        }
+
+        // Clear of the pilot, of a vehicle they sit in and of everything solid.
+        bool Free(Vector3 at,Quaternion facing) =>
+            !(game.Seat==Expedition.Station.Walking && SuitGap(Spec,Quaternion.Inverse(facing)*(game.transform.position-at))<0) &&
+            !(game.Mounted is { } ride && ride!=this && Meets(at,facing,ride,out _,out _)) &&
+            !Obstacle(at,facing,out _,Vector3.zero,parked:true);
+
+        // The chassis of a vehicle with a driver is switched off, and Unity finds nothing there.
+        bool Meets(Vector3 at,Quaternion turn,Vehicle ride,out Vector3 way,out float depth)
+        {
+            bool solid=ride.chassis.enabled;
+            ride.chassis.enabled=true;
+            bool meets=HullSweep.Inside(chassis,at,turn,ride.chassis,out way,out depth);
+            ride.chassis.enabled=solid;
+            return meets;
         }
 
         bool Obstructed(Vector3 feet,Quaternion attitude,out Vector3 normal) => Obstacle(feet,attitude,out normal,Vector3.zero);

@@ -7,11 +7,15 @@ namespace Heliopause
     sealed class HatchRain
     {
         const int Capacity = 256;
-        readonly bool kestrel,stern;
+        readonly bool kestrel,stern,heron;
+        readonly Bounds lockFrame;
+        // The Heron's plug travels forward, past a 32 mm stop around the opening.
+        const float Stop=.032f;
         // The side the door opens to. Everything across it counts outboard.
         readonly int side=1;
-        float InnerLip => side<0 ? 2.40f : kestrel ? 2.57f : 1.59f;
-        float ForwardJamb => kestrel ? game.steps.HatchBounds.max.z : -2.78f;
+        float InnerLip => heron ? pressurePlane : side<0 ? 2.40f : kestrel ? 2.57f : 1.59f;
+        float ForwardJamb => heron ? Mathf.Min(lockFrame.max.z-Stop,lockFrame.min.z+game.hatch.localPosition.z) :
+            kestrel ? game.steps.HatchBounds.max.z : -2.78f;
         readonly Expedition game;
         readonly CharacterController body;
         readonly BoxCollider liner;
@@ -48,7 +52,17 @@ namespace Heliopause
             this.liner = liner;
             body = game.GetComponent<CharacterController>();
             closedZ = game.hatch.position.z;
-            if(!stern && kestrel) side=game.ObservedHull.Entry.Out;
+            if(!stern && kestrel)
+            {
+                var ship=game.ObservedHull;
+                side=ship.Entry.Out;
+                heron=ship==ShipType.Heron;
+                if(heron)
+                {
+                    var opening=ShipPlan.Load(ship.Plan).Door(ship.Air.Leaf(ShipAir.Control.Hatch));
+                    lockFrame=new Bounds(opening.center,opening.size);
+                }
+            }
             sill = game.ObservedRamp?.Sill.z ?? CargoRamp.Hinge.z;
             portal = game.ObservedRamp?.Portal ?? new Vector2(1.90f,2.60f);
             pressurePlane = stern ? sill : side*liner.center.x + .5f*liner.size.x;
@@ -68,7 +82,7 @@ namespace Heliopause
 
         // One leaf slides aft. Its leading seal is 837 mm forward of the
         // pivot (Game/boarding.py), clearing the strike after 21 mm of travel.
-        float Edge => side<0 ? Mathf.Max(game.steps.HatchBounds.min.z, game.steps.HatchBounds.max.z + game.hatch.localPosition.z) :
+        float Edge => heron ? lockFrame.min.z+Stop : side<0 ? Mathf.Max(game.steps.HatchBounds.min.z, game.steps.HatchBounds.max.z + game.hatch.localPosition.z) :
             kestrel ? Mathf.Max(game.steps.HatchBounds.min.z, game.hatch.position.z + .837f)
             : Mathf.Max(-3.86f,-2.74f + game.hatch.position.z - closedZ);
 
@@ -77,7 +91,8 @@ namespace Heliopause
             if(stern)
                 return game.ObservedRamp is SternGate ramp && ramp.Aperture>0 &&
                     Mathf.Abs(p.z-pressurePlane)<.035f && Mathf.Abs(p.x)<portal.x && p.y>.02f && p.y<portal.y;
-            return p.x*side > pressurePlane-.035f && p.z > Edge && p.z < ForwardJamb && p.y > .025f && p.y < 2.03f;
+            return p.x*side > pressurePlane-.035f && p.z > Edge && p.z < ForwardJamb &&
+                (heron ? HeronWalls.Gasket(p)<-Stop : p.y > .025f && p.y < 2.03f);
         }
 
         // Continue the actual drops that reach the otherwise watertight
@@ -155,7 +170,7 @@ namespace Heliopause
                 SternFlow(dt,velocity,amount);
                 return;
             }
-            float width = ForwardJamb - Edge;
+            float jamb=ForwardJamb, width=jamb-Edge;
             if(width <= 0 || amount <= 0)
             {
                 rainCarry = dripCarry = 0;
@@ -167,7 +182,9 @@ namespace Heliopause
             rainCarry += dt*amount*width*Mathf.Max(0,-velocity.x*side)*17;
             for(;rainCarry>=1;rainCarry--)
             {
-                var p = new Vector3(side<0?-2.72f:kestrel?2.78f:2.065f,.044f+1.96f*Sample(),ForwardJamb-width*Sample());
+                var p = heron ? new Vector3(lockFrame.max.x+.04f,Mathf.Lerp(lockFrame.min.y+.04f,lockFrame.max.y-.04f,Sample()),jamb-width*Sample()) :
+                    new Vector3(side<0?-2.72f:kestrel?2.78f:2.065f,.044f+1.96f*Sample(),jamb-width*Sample());
+                if(heron && !Aperture(p)) continue;
                 var upwind = -velocity.normalized*(kestrel ? 2.25f : 1.25f);
                 if(!Hit(p+upwind,-upwind,out _)) Emit(p,velocity,Kind.Rain);
             }
@@ -176,7 +193,9 @@ namespace Heliopause
             dripCarry += dt*amount*width*7;
             for(;dripCarry>=1;dripCarry--)
             {
-                var p = new Vector3(side<0?-2.42f:kestrel?2.59f:1.61f,side<0?2.10f:2.01f,ForwardJamb-width*Sample());
+                var p = heron ? new Vector3(pressurePlane+.02f,lockFrame.max.y-.08f,jamb-width*Sample()) :
+                    new Vector3(side<0?-2.42f:kestrel?2.59f:1.61f,side<0?2.10f:2.01f,jamb-width*Sample());
+                if(heron && !Aperture(p)) continue;
                 if(!Hit(p,Vector3.up*.15f,out var lip) || lip.collider==body) continue;
                 var v = new Vector3(side*(-.27f+.022f*Mathf.Min(0,velocity.x*side)),-.24f,.014f*velocity.z);
                 Emit(lip.point+Vector3.down*.007f,v,Kind.Drip);
@@ -192,7 +211,8 @@ namespace Heliopause
                 return;
             }
             var n = hit.normal;
-            if(Inside(hit.point) && n.y>.97f && hit.point.y>.01f && hit.point.y<.05f)
+            bool deck=heron ? Mathf.Abs(hit.point.y-HeronWalls.Deck)<.035f : hit.point.y>.01f && hit.point.y<.05f;
+            if(Inside(hit.point) && n.y>.97f && deck)
             {
                 DeckHits++;
                 // Place each wet mark on the struck deck panel or raised

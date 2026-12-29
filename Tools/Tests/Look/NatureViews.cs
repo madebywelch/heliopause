@@ -1375,6 +1375,7 @@ namespace Heliopause
                 }
                 return true;
             }
+            game.weather.Airflow.Seek(0,game.Local.Position.y,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
             yield return Settle(36,Bank,16,2.6f,(x,z)=>(east,north)=(x,z));
             if(!OceanWorld.TryFloor(east,north,out float floor)) throw new InvalidOperationException("Missing channel");
             var day=WorldClimate.DayAt(2,east/r,north/r,floor,0);
@@ -1400,13 +1401,21 @@ namespace Heliopause
             {
                 BinarySystem.Reset(epoch);
                 Set("Sun",SolarSystem.Observe(game));
+                var snow=game.weather.Snow;
+                int waited=0;
+                while(!snow.SettleMaps())
+                {
+                    if(++waited>=1800) throw new TimeoutException($"Snow maps still pending for {label} at {epoch}");
+                    yield return Frames(1);
+                }
+                plants.RegrowAtOnce();
                 for(int i=0;i<45;i++)
                 {
                     game.weather.Simulate(game,1f/60);
                     plants.Refresh(false);
                     yield return Frames(1);
                 }
-                Debug.Log(FormattableString.Invariant($"LOOK {label} {east:F3},{north:F3} epoch {epoch:F1} air {WorldClimate.Celsius(2,east/r,north/r,floor,floor,epoch):F2}"));
+                Debug.Log(FormattableString.Invariant($"LOOK {label} {east:F3},{north:F3} epoch {epoch:F1} air {WorldClimate.Celsius(2,east/r,north/r,floor,floor,epoch):F2} snow {snow.On(east,north,floor,Vector3.up).depth:F6} waited {waited}"));
                 yield return Still(label,eye,trough+axis*.42f+Vector3.up*.14f,Vector3.up,48);
             }
             yield return Shot("thawfold-day",0);

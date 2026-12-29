@@ -237,7 +237,8 @@ namespace Heliopause
         static string Circuit(string driller) => driller switch
         {
             "head" or "red"=>"Landing", "site" or "tower" or "porch"=>"Porch", "well" or "lock" or "hold"=>"Deck", "shop"=>"Galley", "cab" or "cabin"=>"Cabin",
-            "helm"=>"Cab", "bunk" or "reading"=>"Reading", "toilet"=>"Washroom", _=>null
+            "helm"=>"Cab", "bunk" or "reading"=>"Reading", "toilet"=>"Washroom",
+            "work" or "load"=>"Work", "entry"=>"Porch", "store"=>"Washroom", "bench"=>"Chart", _=>null
         };
         readonly HashSet<string> circuits=new();
 

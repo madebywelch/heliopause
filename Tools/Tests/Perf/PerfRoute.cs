@@ -348,6 +348,16 @@ namespace Heliopause
             yield return For(8,t=>Face(Mathf.Min(360,t*50),5));
             Leg(leg+" outside");
             Stand(Ground(new Vector3(15,0,-4))+Vector3.up*.05f,90);
+            // Low flight can reveal a shoal before the full survey warms.
+            // Draw before the walk so the render thread records the above-water
+            // pass before we save the startup list.
+            if(states && game.Hull==ShipType.Swift)
+            {
+                using var shoal=new MarineModels();
+                shoal.Draw(new MarineContact { Species=MarineSpecies.Glassfin, Forward=Vector3.forward, Up=Vector3.up, Scale=1 });
+                shoal.Flush(game,new SeaState());
+                yield return new WaitForEndOfFrame();
+            }
             yield return For(12,t=>{ Face(90+40*t,3); Press(Key.W); });
             Press();
             Debug.Log($"PERF late beside the player: {Latecomers.Tiles} tiles, {Latecomers.Plants} plant patches, {Latecomers.Meshes} plant meshes, {Texture.streamingTexturePendingLoadCount} textures");

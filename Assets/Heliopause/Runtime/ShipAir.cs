@@ -162,6 +162,19 @@ namespace Heliopause
             new(Room.Cargo,4.14f,top:2.25f),new(Room.Engineering,6.69f,aft:4.14f,port:.3f,top:2.2f),new(Room.WetRoom,7.815f,aft:6.74f,port:.695f)
         };
 
+        // The Heron's bunk has an open ladder to the cab. The store occupies
+        // the small-room slot below it. The suspended load has no air of its own.
+        internal static readonly Door[] HeronDoors={
+            new(Control.Hatch,Room.Engineering,leaf:"Door"),
+            new(Control.Engineering,Room.Cabin,Room.Engineering,new(.46f,2.45f,9.72f),"Lock door","inner lock door"),
+            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(.52f,2.45f,7.825f),"Store door","store door")
+        };
+        internal static readonly Zone[] HeronPlan={
+            // The lock leaf runs on the aisle side of the jamb.
+            new(Room.Engineering,10.12f,aft:9.32f,port:.425f),new(Room.Engineering,10.46f,aft:9.02f,port:.46f),
+            new(Room.WetRoom,8.25f,aft:7.42f,port:.52f,top:4.91f),new(Room.WetRoom,8.96f,aft:8.25f,port:.52f)
+        };
+
         // The van's porch is her lock. Helm and cabin lie before and behind it, each with a
         // door of its own, and the utility room opens to the cabin. The cabin takes the place of
         // a hold: it is the other room behind the lock.

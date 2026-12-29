@@ -45,7 +45,12 @@ namespace Heliopause
         }
 
         // Where a control sits on its wall, and the way it faces.
-        [Serializable] public sealed class Panel { public Vector3 position,normal; }
+        [Serializable] public sealed class Panel
+        {
+            public Vector3 position,normal;
+            public string name,body;
+            public string[] moves;
+        }
 
         [Serializable] public sealed class Opening
         {
@@ -57,7 +62,12 @@ namespace Heliopause
 
         [Serializable] public sealed class Fold { public float t,inner,outer,bridge; }
         [Serializable] public sealed class Gate { public Vector3 hinge,toe; public float slope,width; public Fold[] schedule; }
-        [Serializable] public sealed class Flight { public string body; public Vector3 top,foot; }
+        [Serializable] public sealed class Flight
+        {
+            public string body,second;
+            public Vector3 top,foot;
+            public float length,longest,steepest,step,wheel,drop,stowed;
+        }
         [Serializable] public sealed class Weight { public Vector3 centreEmpty; }
         [Serializable] public sealed class Screen
         {
@@ -144,6 +154,7 @@ namespace Heliopause
         [SerializeField] Wash washroom;
         // The reader makes an empty one where the file has none.
         internal Wash Washroom => washroom is { fall:>0 } ? washroom : null;
+        public Panel[] panels;
         public Plate[] touchPlates;
         public Touch[] touch;
         public Solid[] colliders,sweep,underside;
@@ -152,7 +163,8 @@ namespace Heliopause
         public Opening[] openings;
         public Gate ramp;
         public Flight stair;
-        internal bool FoldingSteps => stair?.body=="Steps";
+        internal bool Gangway => stair?.body=="Gangway";
+        internal bool FoldingSteps => stair?.body=="Steps" || Gangway;
         public Weight balance;
         public Screen[] screens;
         public Lamp[] lamps;
@@ -204,8 +216,43 @@ namespace Heliopause
                 throw new System.IO.InvalidDataException($"{name}.json has no bodies, solids or legs. Run Tools/Blender/dray/export.py");
             // Dray and Turnstone now use a ladder. Keep the folding treads on Swift.
             plan.colliders=Array.FindAll(plan.colliders,s=>s.body!=Stair);
+            if(plan.Gangway) plan.ConnectPanels();
             if(name==ShipType.Dray.Plan) plan.Binnacle=new(plan,ShipType.Dray.Deck.Helm+ShipType.Dray.Deck.Eye);
             return plan;
+        }
+
+        // Heron draws one table of fittings for the lock and its two faces, the store and the lamps.
+        void ConnectPanels()
+        {
+            foreach(var opening in openings)
+            {
+                opening.panels=Array.FindAll(panels,p=>Array.IndexOf(p.moves,opening.channel)>=0);
+                if(opening.panels.Length!=2) throw new System.IO.InvalidDataException($"Expected controls on both sides of {opening.name}");
+                // The store is now the wardrobe. The controls stay on its aisle jamb.
+                if(opening.channel=="store door") opening.panels=Array.FindAll(opening.panels,p=>p.normal.x<0);
+            }
+            var lights=new List<Plate>();
+            foreach(var p in panels)
+            {
+                if(!p.moves[0].StartsWith("lamp ",StringComparison.Ordinal) || p.moves[0]=="lamp bunk") continue;
+                var (center,normal,moves)=(p.position,p.normal,p.moves);
+                // The wardrobe and reading lamps share a plate beside the ladder.
+                if(p.moves[0]=="lamp store")
+                {
+                    var jamb=Door("Store door").panels[0];
+                    center=new(jamb.position.x,p.position.y,jamb.position.z);
+                    normal=jamb.normal;
+                    moves=new[]{"lamp store","lamp bunk"};
+                }
+                lights.Add(new Plate { name=p.name,body=p.body,center=center,normal=normal,up=Vector3.up,
+                    fields=Array.ConvertAll(moves,lamp=>lamp switch
+                    {
+                        "lamp cab"=>"lamps","lamp bench"=>"lamps table","lamp lock"=>"lamps lock",
+                        "lamp store"=>"lamps store","lamp bunk"=>"reading",
+                        _=>throw new System.IO.InvalidDataException($"Unknown lamp control {lamp}")
+                    }) });
+            }
+            touchPlates=lights.ToArray();
         }
 
         internal T Find<T>(T[] table,Predicate<T> match,string what) where T:class =>

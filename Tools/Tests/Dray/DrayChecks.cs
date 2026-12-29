@@ -353,7 +353,7 @@ namespace Heliopause
             }
             // One part alone, each in a run of its own beside the others. All of them without a name.
             string part=Environment.GetEnvironmentVariable("HELIOPAUSE_DRAY_PART") ?? "";
-            Require(part is "" or "aboard" or "flight" or "blows" or "wreck" or "saves" or "space",$"part '{part}' is known");
+            Require(part is "" or "aboard" or "trike" or "drover" or "flight" or "blows" or "wreck" or "saves" or "space",$"part '{part}' is known");
             bool Runs(string name) => part=="" || part==name;
             yield return Standing();
             if(Runs("aboard"))
@@ -366,6 +366,8 @@ namespace Heliopause
                 yield return Vehicles();
                 yield return Stair();
             }
+            if(Runs("trike")) yield return Rolls(game.Trike,game.Drover);
+            if(Runs("drover")) yield return Rolls(game.Drover,game.Trike);
             if(Runs("flight"))
             {
                 yield return Flight();
@@ -679,6 +681,106 @@ namespace Heliopause
             Input(default,Key.Space);
             for(int i=0;i<30;i++) yield return null;
             Input();
+        }
+
+        // Thrown from the side with the ramp shut. Nothing goes through a wall, the
+        // other vehicle or the pilot, and hands put it back on its wheels.
+        static IEnumerator Rolls(Vehicle vehicle,Vehicle other)
+        {
+            void Stand(Vector3 at)
+            {
+                var motor=game.GetComponent<CharacterController>();
+                motor.enabled=false;
+                game.transform.position=at;
+                motor.enabled=true;
+                Physics.SyncTransforms();
+            }
+            void Beside() => Stand(new(vehicle.Root.position.x>0 ? -1.2f : 1.4f,.1f,vehicle.Root.position.z));
+            var was=game.transform.position;
+            string wrong="";
+            // Beside its way, and then in it. To port the wall is near and may catch it, and so may the pilot.
+            float z=game.Hull.Garage.Start(vehicle.Spec).position.z;
+            foreach(var (push,pilot,topples,beside) in new[]{ (2f,new Vector3(1.6f,.1f,-1),(bool?)false,false),(5,new(1.6f,.1f,-1),true,false),(-5,new(1.6f,.1f,-1),null,false),(5,new(.75f,.1f,z),null,false),(5,new(1.6f,.1f,-1),null,true) })
+            {
+                vehicle.Return();
+                other.Return();
+                if(beside) Require(other.Place(new(1.25f,0,z),Quaternion.identity),"the other one stands right beside it");
+                other.Lashed=true;
+                Stand(pilot);
+                yield return Wait(.3f);
+                var home=(other.Root.position,other.Root.rotation);
+                game.JoltVehicles(Vector3.right*push,2.4f);
+                float over=0, wall=0, met=0, near=9, time=0, sunk=0;
+                var box=vehicle.Root.GetComponent<BoxCollider>();
+                var room=game.Hull.Garage.Room;
+                while(time<20 && (time<.2f || vehicle.Loose && !vehicle.Resting))
+                {
+                    yield return null;
+                    time+=Frame;
+                    if(!vehicle.Loose) continue;
+                    over=Mathf.Max(over,Vector3.Angle(vehicle.Root.up,Vector3.up));
+                    foreach(var mast in vehicle.Spec.Shape.Masts)
+                    {
+                        var p=vehicle.Root.TransformPoint(mast);
+                        wall=Mathf.Max(wall,(p-room.ClosestPoint(p)).magnitude);
+                    }
+                    var them=other.Root.GetComponent<BoxCollider>();
+                    if(Physics.ComputePenetration(box,box.transform.position,box.transform.rotation,them,them.transform.position,them.transform.rotation,out _,out float deep)) { met=Mathf.Max(met,deep); if(deep>.03f) sunk+=Frame; }
+                    for(float y=.35f;y<1.7f;y+=.2f)
+                    {
+                        var p=game.transform.position+Vector3.up*y;
+                        near=Mathf.Min(near,(p-box.ClosestPoint(p)).magnitude);
+                    }
+                }
+                string how=$"{vehicle.Spec.Callsign} thrown {push:F1} m/s sideways: tipped {over:F0} deg, still after {time:F1} s at {Vector3.Angle(vehicle.Root.up,Vector3.up):F0} deg, {vehicle.Root.position:F2}, through a wall {wall:F3} m, into the other{(beside ? " beside it" : "")} {met:F3} m and {sunk:F2} s deeper than 3 cm, nearest to the pilot {near:F2} m, loose {vehicle.Loose}";
+                if(other.Root.position!=home.Item1 || other.Root.rotation!=home.Item2) { wrong+=" lashed"; Debug.Log("FAIL the lashed one moved, "+how); }
+                if(!(wall<.1f && met<.1f && near>.2f && (!vehicle.Loose || vehicle.Resting) && (topples==null || over>45==topples))) { wrong+=$" {push:F1}"; Debug.Log("FAIL "+how); }
+                else Debug.Log("PASS "+how);
+                if(vehicle.Loose)
+                {
+                    if(beside)
+                    {
+                        other.Lashed=false;
+                        other.Return();
+                        yield return Wait(3);
+                        Require(!vehicle.Loose || vehicle.Resting && Vector3.Angle(vehicle.Root.up,Vector3.up)>45,"it falls on when what held it is gone");
+                        break;
+                    }
+                    Require(over>45,"only one that went over asks for hands");
+                    Capture($"rolled-{vehicle.Spec.Callsign}-{push:F0}");
+                    Beside();
+                    yield return Wait(.3f);
+                    yield return Aim(box.bounds.center);
+                    Require(game.Prompt.Contains("Heave"),$"hands can right it, '{game.Prompt}'");
+                    yield return Tap(Key.F);
+                    yield return Until(()=>!vehicle.Loose,8,"one heave puts it back on its wheels");
+                }
+                yield return Wait(.5f);
+                Require(vehicle.Docked && !vehicle.Crowded,$"it stands clear on the deck, {vehicle.Root.position:F2}");
+                if(push==-5)
+                {
+                    Beside();
+                    yield return Wait(.3f);
+                    yield return Aim(vehicle.Root.position+Vector3.up*.6f);
+                    yield return Tap(Key.F);
+                    Require(vehicle.Riding,$"and takes a driver, '{game.Prompt}'");
+                    yield return Tap(Key.I);
+                    var from=vehicle.Root.position;
+                    float far=0;
+                    foreach(var key in new[]{ Key.S,Key.W })
+                        for(int i=0;i<20;i++) { Input(default,key); yield return null; far=Mathf.Max(far,(vehicle.Root.position-from).magnitude); }
+                    Require(vehicle.Powered && far>.1f,$"and drives {far:F2} m, '{vehicle.Guide}'");
+                    for(int i=0;i<30;i++) { Input(default,Key.Space); yield return null; }
+                    Input();
+                    yield return Tap(Key.F);
+                    Require(!vehicle.Riding,"and lets them off");
+                }
+            }
+            Require(wrong=="","a loose vehicle rolls over clear of walls, the other one and the pilot, and a lashed one holds"+wrong);
+            vehicle.Return();
+            other.Return();
+            Stand(was);
+            yield return Wait(.3f);
         }
 
         // The Drover out and in over the ramp, the trike standing where it is.

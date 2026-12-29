@@ -78,6 +78,13 @@ namespace Heliopause
             hud=game.GetComponent<Instruments>();
             yield return For(4);
             Debug.Log($"ROUTE {SystemInfo.graphicsDeviceName} window {Screen.width} x {Screen.height} full {Screen.fullScreen} screen {Screen.currentResolution} room {Screen.mainWindowDisplayInfo.workArea} focus {Application.isFocused}");
+            if(Wants("desktop"))
+            {
+                yield return Desktop();
+                Debug.Log(failures==0?"ROUTE PASS":$"ROUTE FAILED {failures}");
+                Application.Quit();
+                yield break;
+            }
             if(Wants("every"))
             {
                 bool first=!File.Exists(Path.Combine(Folder,"every.txt"));
@@ -153,7 +160,7 @@ namespace Heliopause
             string marker=Path.Combine(Folder,"wrote.txt");
             if(!File.Exists(marker))
             {
-                var s=game.Settings=new FlightSettings();
+                var s=game.Settings=new FlightSettings { fullscreen=false };
                 SettingsTable.Find("clouds").Change(s,1);
                 SettingsTable.Find("nature").Change(s,.35f);
                 SettingsTable.Find("frames").Change(s,3);
@@ -211,8 +218,37 @@ namespace Heliopause
             yield return For(1);
         }
 
+        IEnumerator Desktop()
+        {
+            Check(FlightSettings.Fresh().fullscreen && FlightSettings.Parse("{\"version\":2,\"fullscreen\":false}").fullscreen,
+                "first start and old default fill the screen");
+            Check(!FlightSettings.Parse(new FlightSettings { fullscreen=false }.Write()).fullscreen,"chosen window survives a restart");
+            var placement=new PictureOptions.Placement { display="second",size=new(950,720),position=new(21,55) };
+            var room=new RectInt(0,20,1600,1000);
+            Check(placement.Fit("second",room)==new RectInt(21,55,950,720),"chosen size and place on second display");
+            Check(placement.Fit("remaining",room)==new RectInt(160,120,1280,800),"lost display centers on remaining screen");
+            string[] old={"game","-screen-fullscreen","0","-screen-width","1280","-screen-height","800"};
+            Check(!FlightSettings.WindowFlags(old) && FlightSettings.WindowFlags(new[]{"game","-logFile","test","-screen-fullscreen","0"}),
+                "launcher 2 follows preferences and test flags win");
+            var desk=Screen.mainWindowDisplayInfo;
+            Check(Screen.fullScreenMode==FullScreenMode.FullScreenWindow && Screen.width==desk.width && Screen.height==desk.height,
+                $"first start {Screen.width} x {Screen.height} on {desk.width} x {desk.height}, {Screen.fullScreenMode}");
+            foreach(bool full in new[]{false,true})
+            {
+                Press(Key.LeftCtrl,Key.LeftMeta,Key.F);
+                yield return null;
+                yield return null;
+                Check(!keys.fKey.isPressed,"shortcut consumes F");
+                Press();
+                yield return For(8);
+                Check(game.Settings.fullscreen==full && Screen.fullScreen==full && game.AtTitle,
+                    $"toggle to full {full} gives {Screen.width} x {Screen.height}, {Screen.fullScreenMode}, setting {game.Settings.fullscreen}");
+            }
+        }
+
         IEnumerator Window()
         {
+            game.Settings.fullscreen=false;
             var option=SettingsTable.Find("windowSize");
             for(int i=0;i<4;i++)
             {

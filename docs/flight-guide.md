@@ -267,8 +267,9 @@ The spoken **Terrain** and **Pull up** calls share the prediction on the navigat
 
 1. **Choose a mode.** Each flight starts in **Wildlife**. At the helm, press **N** to switch to **Ore** on the left screen. It finds mineral deposits, light oil on Vesper and lithium brine on Ochre. Press **N** again to return to Wildlife.
 2. **Press Tab to send one pulse.** Check **Scanner mode** and **Scan pulse** under **Keys** if you changed the bindings.
-3. **Choose a deposit.** Each silhouette glows for ten seconds, then a marker remains. On the left screen, rings mark liquids and squares mark solid ore. Hold **Option** or **Alt** and click a dot to select it. With several deposits, **NEXT** cycles through them.
-4. **Fly toward the marker.** Follow **STEER** until it reads **AHEAD** and watch **GROUND RANGE** fall. For liquids, check the depth. If you see **TOO DEEP**, try another pool.
+3. **Choose a deposit.** Squares mark solid ore and rings mark liquids. Turnstone selects the nearest deposit. Other ships select the nearest solid ore first, or a liquid if there’s no ore. Hold **Option** or **Alt** and click a square or ring, or use **NEXT** to cycle through all finds.
+4. **Check the depth.** Outside Turnstone, liquids appear only as dim rings. Select one to see its name, depth and **NEEDS TURNSTONE**. A bed deeper than 275 m reads **TOO DEEP** in every ship.
+5. **Fly toward the marker.** Solid ore glows for ten seconds, then a marker remains. Turnstone also marks liquids. Follow **STEER** until it reads **AHEAD** and watch **GROUND RANGE** fall.
 
 **Controller.** At the helm, press **Down** on the D-pad to open **More**. Choose **Scanner mode** with **Cross** (Xbox **A**) to switch to Ore. Open **More** again and choose **Scan pulse**. Press **Square** (Xbox **X**) to open the pointer. The D-pad now moves between buttons. Press **Cross** on **WILDLIFE** or **ORE** to switch modes, or on **PULSE** to scan for ore.
 
