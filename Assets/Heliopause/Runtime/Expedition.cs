@@ -197,10 +197,12 @@ namespace Heliopause
         bool doorsLocked;
         string notice;
         PilotSeat pilotSeat;
+        internal Transform DeskPilot => Model ? null : pilotSeat?.body;
+        SuitSkin deskSkin;
         SuitFinish suitFinish;
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
-        float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 69;
+        float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
         enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof }
         Use focus;
 
@@ -253,7 +255,8 @@ namespace Heliopause
             Walk=new Spacewalk(this,motor);
             Fall=new Overboard(this,motor);
             PilotBody.Install(this);
-            if(Model && suit) pilotSeat=PilotSeat.Install(this);
+            if(suit) pilotSeat=PilotSeat.Install(this);
+            if(DeskPilot) deskSkin=new SuitSkin(DeskPilot);
             if(suit) suitSkin=new SuitSkin(suit);
             if(pilot) pilotSkin=new SuitSkin(pilot);
             if(Model)
@@ -632,8 +635,7 @@ namespace Heliopause
                 if(!Exterior)
                     eyes.transform.localPosition=Seat switch
                     {
-                        Station.Helm=>HelmEye,
-                        Station.Window=>Model?HelmEye:new(0,1.21f,0),
+                        Station.Helm or Station.Window=>HelmEye,
                         _=>new(0,Height,.11f)
                     };
             }
@@ -833,6 +835,7 @@ namespace Heliopause
             Visor.Tick(this,dt);
             suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit,Visor.Worn,Visor.Soaked.Height,weather.Snow?.Suit ?? 0);
             pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
+            if(Seat==Station.Window) deskSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
             Warning.Tick(calm);
             var yoke=Rolled(turnRate,-Bank);
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
@@ -1172,13 +1175,13 @@ namespace Heliopause
             bool walking = next == Station.Walking;
             var feet = Model ? (walking ? helmExit : helm ? KestrelHelm.Seat : windowSeat)
                                : walking ? (Seat == Station.Helm ? helmExit : new Vector3(0,.035f,-1.82f))
-                               : (helm ? new Vector3(0,0,2.32f) : new Vector3(.37f,0,-2.06f));
-            yaw = walking ? (lounge ? steps.Overturned ? 90 : -90 : 180) : helm ? 0 : Model ? WindowYaw : 63;
+                               : (helm ? new Vector3(0,0,2.32f) : PilotSeat.Desk);
+            yaw = walking ? (lounge ? steps.Overturned ? 90 : -90 : 180) : helm ? 0 : WindowYaw;
             if(walking) windowSeat=KestrelLounge.Aft;
             pitch = walking ? 6 : helm ? HelmPitch : 0;
             motor.enabled = false;
             transform.SetPositionAndRotation(feet, walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0));
-            eyes.transform.localPosition = helm || Model && !walking ? HelmEye : new Vector3(0,walking ? Height : 1.21f,walking?.11f:0);
+            eyes.transform.localPosition = walking ? new Vector3(0,Height,.11f) : HelmEye;
             eyes.transform.localRotation = Quaternion.Euler(pitch,0,0);
             if(Seat==Station.Helm && walking)
                 Debug.Log($"Helm exit at {Time.time:F2}s, F pressed {Hands.Down(Act.Leave)}, speed {PilotSpeed:F1} m/s, legs {damage.LegsIntact}, tumbling {Local.Tumbling}");
@@ -1767,9 +1770,12 @@ namespace Heliopause
         void UpdateView(float dt)
         {
             Feet.ShowHelmet(Exterior);
-            bool visible=pilotSeat!=null ? Seat is Station.Helm or Station.Window : Exterior && Seat==Station.Helm;
+            bool visible=Model && pilotSeat!=null ? Seat is Station.Helm or Station.Window : Exterior && Seat==Station.Helm;
             if(pilot && pilot.gameObject.activeSelf!=visible) pilot.gameObject.SetActive(visible);
-            if(visible) pilotSeat?.Sit(Seat==Station.Window?windowSeat:KestrelHelm.Seat,Exterior);
+            if(DeskPilot && DeskPilot.gameObject.activeSelf!=(Seat==Station.Window))
+                DeskPilot.gameObject.SetActive(Seat==Station.Window);
+            if(Seat==Station.Window) pilotSeat?.Sit(Model?windowSeat:PilotSeat.Desk,Exterior);
+            else if(Model && visible) pilotSeat?.Sit(KestrelHelm.Seat,Exterior);
             if(Exterior)
             {
                 // Let the hull roll beneath the external observer. The camera

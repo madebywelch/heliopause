@@ -61,6 +61,12 @@ namespace Heliopause
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null)
                 throw new InvalidOperationException("Viewer capture requires a graphics device. Remove -nographics.");
 
+            float Warm(float light,float moisture) => Thawfold.Opening(light,moisture,6);
+            if(Warm(.25f,.5f)!=1 || Thawfold.Opening(.25f,.5f,0)!=0 ||
+                Thawfold.Opening(.25f,.5f,3)!=.5f || Warm(.25f,.05f)!=0 ||
+                Warm(0,.5f)!=0 || Warm(.25f,.5f)!=1)
+                throw new InvalidOperationException("Thawfold climate response failed.");
+
             // Names after the folder limit the run to those pictures.
             var args=Environment.GetCommandLineArgs();
             var named=args.Skip(Array.IndexOf(args,"--viewer-check")+2).TakeWhile(a=>!a.StartsWith("-")).ToArray();
@@ -76,6 +82,9 @@ namespace Heliopause
                 ("vesper-fungi",0,4,2,0,default),
                 ("backsilver-young",0,SurfSlot,0,0,default),
                 ("backsilver-old",0,SurfSlot,0,0,default),
+                ("thawfold-open",2,ThawfoldSlot,2,0,default),
+                ("thawfold-half",2,ThawfoldSlot,1,0,default),
+                ("thawfold-closed",2,ThawfoldSlot,0,0,default),
                 ("ship",0,ShipSlot,0,0,default),
                 ("entry",0,ShipSlot,0,0,default),
                 ("closed",0,ShipSlot,0,0,default),
@@ -150,6 +159,7 @@ namespace Heliopause
                 // hiding the controls without switching subjects or weather.
                 yield return null;
                 CheckSelection(w,s,v,p);
+                if(Folding) Debug.Log($"FLORA CHECK {name} {stage.Triangles} triangles");
                 string file=Path.Combine(folder,name+".png");
                 double begin=Time.realtimeSinceStartupAsDouble;
                 ScreenCapture.CaptureScreenshot(file);

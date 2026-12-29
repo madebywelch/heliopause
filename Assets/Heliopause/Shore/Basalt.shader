@@ -307,7 +307,13 @@ Shader "Heliopause/Wet Basalt"
                     }
                     proud = faceHeight-bed;
                 }
-                float turf = smoothstep(.078,.48,i.cover.x*(1+.52*pocket+bank*(1.7*(split.g-.5)-2.8*proud)));
+                // The four-metre habitat grid shows through the bright sedges.
+                // Let the rotated mineral grains break up their margins, keeping
+                // bare ground bare and dense turf intact.
+                float grass = i.cover.x;
+                if (Highland(_WorldVariant))
+                    grass += min(grass,1-grass)*(3.2*(gritBand.r-.5)+1.8*(block.r-.5));
+                float turf = smoothstep(.078,.48,grass*(1+.52*pocket+bank*(1.7*(split.g-.5)-2.8*proud)));
                 float soil = ground*smoothstep(.36,.65,n.y)
                            * smoothstep(.11,.69,i.cover.w-.32*i.cover.y+.67*pocket);
                 // A boot crushes the turf and bares the packed soil below it.
@@ -590,7 +596,7 @@ Shader "Heliopause/Wet Basalt"
                 {
                     // Every spot has its own snow, wherever the observer stands. South
                     // slopes and rock are bare first, hollows and woods last.
-                    SnowMap fell = SnowAt(seaUV);
+                    SnowMap fell = SnowAt(seaUV,local.y,normalize(i.normal));
                     lying = SnowDepth(fell,SnowWarmer(Domain(ArcPoint(seaUV),_WorldVariant),local.y,normalize(i.normal),
                         ground>0 ? i.cover.y : 1,woods,footprint,SnowSun(_WorldVariant)));
                     // The first flakes melt on stone, which keeps the warmth of the day.
@@ -691,6 +697,8 @@ Shader "Heliopause/Wet Basalt"
                 drift *= smoothstep(.80,.96,normalize(i.normal).y)*(1-max(scar.a,cutShare));
                 color = lerp(color,SnowTint*(daylight*.52+.45*sun.color*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
+                float seaFog = dist*_MarineFog.w;
+                float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));
                 if (blend > 0)
                 {
                     float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
@@ -699,16 +707,20 @@ Shader "Heliopause/Wet Basalt"
                     // Divide out that weight so the two sand layers crossfade once.
                     float mark = .85*vein.marked;
                     float3 regional;
+                    float regionalFog = 1-exp(-min(36,seaFog*seaFog));
                     slope = ground>.5 ? slope : float3(1,0,0);
                     [branch] if (Highland(_WorldVariant))
                     {
+                        float dry;
+                        float eye = max(.03,_WaterPlane.w+AirTangent(_WorldSpaceCameraPos).y);
+                        regionalFog = HighlandFog(eye,local.y,seaFog,dry);
+                        fog = lerp(1-exp(-min(36,seaFog*seaFog*.5041)),regionalFog,blend);
                         upland.height = local.y;
                         regional = UplandRock(ArcPoint(seaUV),footprint,seaUV,slope,upland,false,distantSand);
                     }
                     else regional = RegionalRock(local.y,footprint,seaUV,slope,false,regionalSand/max(.15,1-mark));
                     if (island<.5 && ground<.5) regional*=.54;
                     regional = lerp(regional,albedo,mark);
-                    float extinction = dist*_MarineFog.w;
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
                     regional = lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare);
                     // The last contact triangles share the light from the
@@ -716,7 +728,7 @@ Shader "Heliopause/Wet Basalt"
                     regional = Highland(_WorldVariant) ? HighlandLight(regional,facing,CloudBeam(p),upland)
                         : RegionalLighting(regional,facing,p);
                     regional *= lerp(1,open,cutShare);
-                    regional = lerp(regional,HazeRadiance(PlanetVector(-v)),1-exp(-min(36,extinction*extinction)));
+                    regional = lerp(regional,HazeRadiance(PlanetVector(-v)),regionalFog);
                     lit = lerp(lit,regional,blend);
                 }
                 [branch] if (under>0)
@@ -727,8 +739,6 @@ Shader "Heliopause/Wet Basalt"
                     float path = under*BentPath(v.y);
                     lit *= exp(-loss*under-(loss-min(loss.r,min(loss.g,loss.b)))*path);
                 }
-                float seaFog = dist*_MarineFog.w;
-                float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));
                 lit = ExteriorAir(lit,p,dist,fog,blend);
                 return half4(DigLight(lerp(lit,sandColor,island*dune.share),p,dist),1);
             }

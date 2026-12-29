@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
 
 
-def pack(name, bind, extras=None):
+def pack(name, bind, extras=None, *, scale=1):
+    """Scale baked vertices to game metres. Bind supplies joint pivots in metres."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(Path(sys.argv[-1]).resolve()), use_custom_normals=False)
     high, = [o for o in bpy.context.scene.objects if o.type == 'MESH']
@@ -50,7 +51,9 @@ def pack(name, bind, extras=None):
     for level, ratio in enumerate((1, .25, .085, .038)):
         ob = build.level(low, ratio)
         build.settle_weights(ob)
-        levels.append(build.pack_level(ob, None, extras(level) if extras else []))
+        mesh = build.pack_level(ob, None, extras(level) if extras else [])
+        mesh["p"] *= scale
+        levels.append(mesh)
     build.write(Skeleton(name, joints), levels)
 
 

@@ -51,6 +51,10 @@ namespace Heliopause
         {
             float up=rig["drive"]-Floor;
             Vector3 a=new(-.345f,up+1.29f,Well+.35f), e=new(-.17f,4.85f-Floor-Slide*(1-rig["tower"]),Well+.545f);
+            // Both ends shake with the tower.
+            var mast=rig.At("Drive").parent;
+            a=mast.localRotation*a+mast.localPosition;
+            e=mast.localRotation*e+mast.localPosition;
             float dip=Mathf.Min(a.y,e.y)-.34f;
             pins[0]=a;
             pins[1]=a+new Vector3(-.03f,-.03f,.06f);

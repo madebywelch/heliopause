@@ -48,6 +48,8 @@ namespace Heliopause
             Verify(Accept(parked.Write(),out seen) && seen.Servicing && !seen.Changed(parked),"it fills up from its own reel in the hold");
             (parked.Position,parked.Rotation)=(new(1.3f,TrikeModel.Deck,-16.25f),Quaternion.identity);
             Verify(Accept(parked.Write(),out seen) && seen.Servicing && !seen.Changed(parked),"the rover can also charge at the far end of the hold");
+            parked.Position.y+=1;
+            Verify(!Accept(parked.Write(),out _),"a rover above the deck cannot charge");
 
             var ledger=new CellLedger();
             ledger.Issue(1);

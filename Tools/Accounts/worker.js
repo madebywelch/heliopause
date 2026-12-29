@@ -7,6 +7,7 @@ const paths = new Set([
   "/api/auth/sign-in/email-otp",
   "/api/auth/get-session",
   "/api/auth/sign-out",
+  "/api/auth/update-user",
 ])
 
 export default {

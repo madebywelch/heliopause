@@ -260,13 +260,16 @@ void SnowOnHull(float3 p, float3 local, float3 n, bool dry, inout SurfaceData s,
 
 #ifdef HELIOPAUSE_REGIONAL_TERRAIN
 // The snow of one spot of the ground, by its metres east and north of the ship.
-SnowMap SnowAt(float2 xz) { return ReadSnow(ArcPoint(xz)/_SphereOrigin.w+float3(0,1,0),_WorldVariant); }
+SnowMap SnowAt(float2 xz, float h, float3 n)
+{
+    return SnowDrift(ReadSnow(ArcPoint(xz)/_SphereOrigin.w+float3(0,1,0),_WorldVariant),h,n);
+}
 
 // Seen from a distance the grain is gone.
 SnowLayer SnowOnLand(float2 xz, float3 q, float h, float3 n, float shade, float tone, float footprint)
 {
     float bare = 1-smoothstep(.61,.96,n.y);
-    return GroundSnow(SnowAt(xz),SnowWarmer(q,h,n,bare,shade,footprint,SnowSun(_WorldVariant)),n.y,tone);
+    return GroundSnow(SnowAt(xz,h,n),SnowWarmer(q,h,n,bare,shade,footprint,SnowSun(_WorldVariant)),n.y,tone);
 }
 
 float3 SnowOnLand(float3 rock, float2 xz, float3 q, float h, float3 n, float shade, float tone, float footprint)
@@ -279,7 +282,7 @@ float3 SnowOnDune(float3 lit, float2 xz, float h, float3 n, float footprint, flo
 {
     [branch] if (!SnowAbout(xz)) return lit;
     float3 q = Domain(ArcPoint(xz),_WorldVariant), sun = SnowSun(_WorldVariant);
-    float depth = SnowDepth(SnowAt(xz),SnowWarmer(q,h,n,0,0,footprint,sun));
+    float depth = SnowDepth(SnowAt(xz,h,n),SnowWarmer(q,h,n,0,0,footprint,sun));
     [branch] if (depth<=.004) return lit;
     float tone = Field(RotateBand(q)*.00027), fine = Field(q*.13)*(1-smoothstep(2,7,footprint));
     return lerp(lit,SnowTint*(.80+.34*tone)*TerrainLight(dot(n,sun),beam),.93*SnowHeld(depth,n.y,lerp(tone,fine,.4)));

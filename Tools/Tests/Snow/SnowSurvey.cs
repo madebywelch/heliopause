@@ -309,7 +309,7 @@ namespace Heliopause
                 field.Tick(x+400/OceanWorld.Radius,lon,game.weather.Airflow.Seconds+i*.2,1f/60);
                 script.Add(clock_gettime_nsec_np(16)*1e-6-from);
                 bool on=i/60%2==0;
-                if(!on) field.Hide();
+                if(!on) SnowField.Hide();
                 Shader.SetGlobalVector("_SnowNear",on ? Shader.GetGlobalVector("_SnowNear") : Vector4.zero);
                 FrameTimingManager.CaptureFrameTimings();
                 yield return frames(1);

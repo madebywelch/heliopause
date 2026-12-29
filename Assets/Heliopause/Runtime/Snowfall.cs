@@ -56,7 +56,7 @@ namespace Heliopause
         // Snow and water in the ground of one spot of this world, for boots, tyres and
         // ears. It is what the shaders draw there.
         internal (float depth,float wet) On(double east,double north,float height,Vector3 normal,float rock=0,float shade=0) =>
-            field.Lie(east/Radius,north/Radius,SnowField.Warmer(east/Radius,north/Radius,height,normal,rock,shade));
+            field.Lie(east/Radius,north/Radius,height,normal,rock,shade);
 
         // Runs before anything asks for rain, because it says how much of it is snow.
         internal void Sense(Expedition game,Squall ship,Squall local,Vector3 observer,float altitude,float dt)

@@ -11,7 +11,9 @@ namespace Heliopause
         public static Vector3 Fore => (Fleet.Active.Deck??ShipType.Kestrel.Deck).LoungeFore;
         // Where one sits in the open side door of a ship that has room for it.
         internal static Vector3 Sill => (Fleet.Active.Deck??ShipType.Kestrel.Deck).Sill;
-        public static bool Contains(Vector3 feet) => Same(feet,Aft) || Same(feet,Fore) || Same(feet,Sill);
+        public static bool Contains(Vector3 feet) => Contains(feet,Fleet.Active.Deck??ShipType.Kestrel.Deck);
+        internal static bool Contains(Vector3 feet,ShipType.Layout deck) =>
+            Same(feet,deck.LoungeAft) || Same(feet,deck.LoungeFore) || Same(feet,deck.Sill);
         public static bool Same(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<=.001f*.001f;
 
         public static float Yaw(Vector3 seat) => Same(seat,Sill) ? 90*Fleet.Active.Entry.Out : (Fleet.Active.Deck??ShipType.Kestrel.Deck).LoungeYaw;

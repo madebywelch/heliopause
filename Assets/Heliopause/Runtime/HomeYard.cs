@@ -180,7 +180,9 @@ namespace Heliopause
             if(site.Cable.Free==false) Watch(v);
             site.Power.Gather(site,v.Sky,out double sun,out double wind);
             var cable=site.Cable;
-            site.Power.Step(gap,sun,wind,Loads(v),cable.Plugged?cable.Lever:HomeLever.Off,cable.Plugged?ShipRoom(site):0);
+            var load=Loads(v);
+            site.Power.Step(gap,sun,wind,load,cable.Plugged?cable.Lever:HomeLever.Off,cable.Plugged?ShipRoom(site):0);
+            site.Air.Condition(gap,load.Outside,site.Power.Share);
             Furnaces.Run(site,true);
             if(HomeLedger.Yield(site)>0) v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
             site.Told=site.Stock;

@@ -383,6 +383,44 @@ namespace Heliopause
             Debug.Log("LOOK nobody did "+label);
         }
 
+        [LookView("thatchcurl")]
+        static IEnumerator Thatchcurl(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            OceanWorld.World=2;
+            BinarySystem.Reset(0);
+            game.Local.Park(LandingSite.Find(1));
+            game.StopTurn(LandingSite.Current.Pose);
+            double x=0,z=0;
+            yield return Settle(49,(e,n)=>Grade(e,n)<1,12,2,(e,n)=>(x,z)=(e,n));
+            Bare(x,z,out float y);
+            var at=Place(x,z,y);
+            var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,Vector3.up).normalized;
+            var front=Quaternion.Euler(0,53,0)*sun;
+            var a=new FaunaContact {Species=FaunaKinds.Thatchcurl,Id=1,Scale=1,Position=at,Forward=front,
+                Travel=Vector2.up,Normal=Vector3.up,Up=Vector3.up,Maturity=1,Vitality=1};
+            var models=new FaunaModels();
+            game.eyes.fieldOfView=21;
+            var target=at+Vector3.up*.025f-front*.016f;
+            var eye=target+sun*.35f+Vector3.up*.098f;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+            models.Look(game.eyes);
+            for(int i=-55;i<=2;i++)
+            {
+                a.Speed=i<=0?.036f:0;
+                a.Phase=1.2f;
+                a.ActAge=.14f;
+                a.Graze=i==1?1:0;
+                a.Rest=i==2?1:0;
+                models.Draw(in a,true,20+i/30f);
+                models.Flush();
+                yield return Frames(1);
+                if(i>=0) Save(i==0?"thatchcurl-walk":i==1?"thatchcurl-scrape":"thatchcurl-hide");
+            }
+            models.Dispose();
+            game.enabled=true;
+        }
+
         [LookView("thimbleback")]
         static IEnumerator Thimbleback(Vector3 spot,Vector3 light)
         {

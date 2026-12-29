@@ -65,6 +65,67 @@ namespace Heliopause
         }
 
 
+        delegate bool RootGround(double x,double z,int species,out float height,out Vector3 normal);
+
+        [LookView("vesper-glade")]
+        static IEnumerator VesperGlade(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            var site=LandingSite.Find(1);
+            var plants=game.weather.GetComponent<FloraField>();
+            var ground=Internal<RootGround>(typeof(FloraField),"Ground");
+            Habitat Sample(double x,double z) => ground(x,z,0,out float y,out var normal)
+                ? Habitat.Sample(x,z,y,normal) : default;
+
+            // A gap in a stand, not a patch of high noise on the open heath.
+            double east=0,north=0;
+            float best=0;
+            for(int i=-120;i<=120;i+=4)
+            for(int j=-120;j<=120;j+=4)
+            {
+                if(i*i+j*j<25*25) continue;
+                double x=site.East+i,z=site.North+j;
+                var bed=Sample(x,z);
+                if(bed.Glade<=.9f || !bed.Suitable(0)) continue;
+                float score=0;
+                int wooded=0;
+                for(int k=0;k<8;k++)
+                {
+                    float angle=k*Mathf.PI/4;
+                    var rim=Sample(x+24*Mathf.Cos(angle),z+24*Mathf.Sin(angle));
+                    if(!rim.Suitable(0) || rim.Glade>.5f) continue;
+                    wooded++;
+                    score+=rim.Abundance(0);
+                }
+                if(wooded<4 || score<=best) continue;
+                (east,north,best)=(x,z,score);
+            }
+            if(best==0) throw new InvalidOperationException("No wooded glade near Vesper site 1.");
+            var eye=Place(east,north,Sample(east,north).Ground+1.7f);
+            game.eyes.transform.position=eye;
+            for(int frame=0;frame<90;frame++)
+            {
+                game.weather.Simulate(game,1f/60);
+                plants.Refresh(false);
+                yield return Frames(1);
+            }
+            plants.Refresh(true);
+            var floor=Sample(east,north);
+            if(floor.Glade<=.9f) throw new InvalidOperationException("Glade lost after terrain settled.");
+            eye=Place(east,north,floor.Ground+1.7f);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var roots=UnityEngine.Object.FindObjectsByType<FloraTrunk>()
+                .Where(t=>t.field==plants && t.shape.enabled)
+                .Select(t=>t.transform.position).Where(p=>Vector3.Distance(p,eye)<35).ToArray();
+            if(roots.Length==0) throw new InvalidOperationException("No standing trees around the glade.");
+            var root=roots.OrderBy(p=>Mathf.Abs(Vector3.Distance(p,eye)-14)).First();
+            var forward=Vector3.ProjectOnPlane(root-eye,up).normalized;
+            Log($"Vesper glade {east:F3},{north:F3} gap={floor.Glade:F3} eye=1.7m trees within 35m={roots.Length} root={root:F3}");
+            yield return Still("vesper-glade",eye,eye+forward+.24f*Vector3.Cross(up,forward)+.07f*up,up,64);
+            game.enabled=true;
+        }
+
         // One steady wind across a Vesper wood, then the same wind from the other side. The
         // same tufts at the same edge have to calm down behind the crowns and stir in front.
         [LookView("vesper-lee")]
@@ -390,6 +451,47 @@ namespace Heliopause
             BinarySystem.Reset(noon);
             Land(open,60);
             yield return Picture("rime-end-above",open,inward*70+open.Along*-60,42,30,60,150);
+
+            // Walk the 7 km circle for a broadside view with the least buried towers.
+            var row=shown.Mouths.Where(m=>m.Set && m.Tower).ToArray();
+            var middle=row[row.Length/2];
+            Vector2 ridge=default;
+            float bestView=-1;
+            for(int i=0;i<180;i++)
+            {
+                float a=i*Mathf.PI/90;
+                var dir=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
+                float broad=Mathf.Abs(Vector2.Dot(dir,shown.Way));
+                if(broad<.65f) continue;
+                double e=middle.East+7000*dir.x,n=middle.North+7000*dir.y;
+                float ground=LifeLake.Floor(e,n);
+                if(ground<=0) continue;
+                float score=broad;
+                foreach(var m in row)
+                {
+                    float hidden=0;
+                    for(int d=5;d<7000;d+=d<100?5:25)
+                    {
+                        float t=d/7000f;
+                        float y=OceanWorld.IntactHeight(e+(m.East-e)*t,n+(m.North-n)*t);
+                        hidden=Mathf.Max(hidden,(y-Mathf.Lerp(ground+1.62f,m.Height,t))/t);
+                        if(hidden>=6) break;
+                    }
+                    score+=Mathf.Clamp01(1-hidden/6);
+                }
+                if(score>bestView) (ridge,bestView)=(7000*dir,score);
+            }
+            if(bestView<0) throw new InvalidOperationException("No shore at 7 km");
+            double east=middle.East+ridge.x,north=middle.North+ridge.y;
+            Debug.Log($"LOOK rime-lake 7 km from {east:F2}, {north:F2} to set {middle.Index}, clear tower equivalents {bestView:F2} including broadside");
+            east+=ridge.x*.005; north+=ridge.y*.005; // Park 35 m behind the observer.
+            game.Local.ManualEntry(east/globe,north/globe,LifeLake.Floor(east,north)-LandingGear.Feet[0].y,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            float footView=game.Settings.viewFoot;
+            yield return Picture("rime-line-7km",middle,ridge,1.62f,0,footView,150,5);
+            float scope=2*Mathf.Rad2Deg*Mathf.Atan(Mathf.Tan(footView*Mathf.Deg2Rad*.5f)/Inventory.Magnification);
+            yield return Picture("rime-line-7km-scope",middle,ridge,1.62f,0,scope,60,5);
             game.enabled=true;
         }
 
@@ -757,6 +859,47 @@ namespace Heliopause
             if(year is <.29f or >.33f || FloraField.Regrow(2,.28f,.8f,200,0)!=1)
                 throw new InvalidOperationException("Wrong recovery rate for grazed rock or ground cover.");
             game.enabled=true;
+        }
+
+        // Moss under the snow of landing place 1, deep and then thinner.
+        [LookView("lumen-snowbed")]
+        static IEnumerator LumenSnowbed(Vector3 spot,Vector3 light)
+        {
+            OceanWorld.World=2;
+            Helmet(false);
+            game.Local.Park(LandingSite.Find(1));
+            game.StopTurn(LandingSite.Current.Pose);
+            float Depth(float x,float z)
+            {
+                double e=game.Latitude*OceanWorld.Radius+x,n=game.SurfaceAngle*OceanWorld.Radius+z;
+                return OceanWorld.TryFloor(e,n,out float y) ? game.weather.Snow.On(e,n,y,Vector3.up).depth : -1;
+            }
+            IEnumerator Shot(string label)
+            {
+                Debug.Log(FormattableString.Invariant($"LOOK {label} clock {BinarySystem.Time:F0} snow {Depth(14,16):F2} {Depth(18,20):F2} {Depth(8,14):F2} C {game.weather.Snow.Air.Celsius:F1}"));
+                yield return Still(label,new(20,2.2f,23),new(0,1.3f,0),Vector3.up,45);
+                yield return Still(label+"-near",new(18,.9f,21),new(12,0,14),Vector3.up,50);
+            }
+            const double pictured=953179;
+            BinarySystem.Reset(pictured);
+            yield return Frames(300);
+            yield return Shot("lumen-snowbed-deep");
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            for(int i=0;i<5000;i++) Depth(i%70,i/70);
+            Debug.Log(FormattableString.Invariant($"LOOK lumen-snowbed 5000 depths in {watch.Elapsed.TotalMilliseconds:F1} ms"));
+            double day=SolarSystem.DayOf(2);
+            bool thin=false;
+            for(int i=1;i<48 && !thin;i++)
+            {
+                BinarySystem.Reset(pictured+i*day/16);
+                yield return Frames(60);
+                float depth=Depth(14,16);
+                Debug.Log(FormattableString.Invariant($"LOOK lumen-snowbed clock {BinarySystem.Time:F0} snow {depth:F2} sun {game.Sun.Visibility:F2}"));
+                thin=depth is >.12f and <.45f && game.Sun.Visibility>.5f;
+            }
+            if(!thin) yield break;
+            yield return Frames(300);
+            yield return Shot("lumen-snowbed-thin");
         }
 
         // A naturally seeded bank. Shoot across the mat at ankle height in daylight.

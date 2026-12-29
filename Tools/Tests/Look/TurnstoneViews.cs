@@ -55,6 +55,7 @@ namespace Heliopause
             game.HelmAction("Gear");
             if(!game.GearDown) throw new InvalidOperationException("Gear folded while the drill was attached");
             float initial=game.Mass.Kilograms;
+            yield return Shaking();
             for(int i=0;i<120 && game.Well.Phase!=Pump.Drawing;i++) game.Drill.Power(game,1);
             for(int i=0;i<90;i++) game.Drill.Power(game,1);
             yield return frames(30);
@@ -73,6 +74,33 @@ namespace Heliopause
                 stroke["well"]!=1 || game.Well.Grams!=game.Drill.Store.Used(game.Drill.Finder.First))
                 throw new InvalidOperationException("Recovery left a screw down or lost liquid");
             Debug.Log("LOOK turnstone PASS recovered with load aboard");
+        }
+
+        // Follows the first strokes in game time: rock shakes the string more than soil,
+        // the joint stays in line, and all is still while the jaws hold.
+        static IEnumerator Shaking()
+        {
+            var rig=game.Model.Rig.Works;
+            var hull=(TurnstoneModel)game.Model.Works;
+            for(int i=0;i<40 && game.Well.Clock<WellState.Raise;i++) game.Drill.Power(game,1);
+            yield return frames(2);
+            float soft=0, rock=0, apart=0, held=0;
+            int soils=0, rocks=0;
+            for(int i=0;i<9000 && game.Well.Phase==Pump.Sinking;i++)
+            {
+                yield return frames(1);
+                Transform drive=rig.At("Drive"), pipe=rig.At("String");
+                var tip=new Vector3(0,.4f,2.35f);
+                // Drive and string are drawn with their joint in the same place.
+                if(rig["string"]==rig["drive"]) apart=Mathf.Max(apart,(drive.TransformPoint(tip)-pipe.TransformPoint(tip)).magnitude);
+                float off=(rig.Root.InverseTransformPoint(drive.TransformPoint(tip))-tip-Vector3.up*(rig["drive"]-1.62f)).magnitude;
+                if(rig["jaws"]==1) held=Mathf.Max(held,off);
+                else if(hull.Cuttings=="ROCK") { rock=Mathf.Max(rock,off); rocks++; }
+                else if(hull.Cuttings is "SOIL" or "SAND") { soft=Mathf.Max(soft,off); soils++; }
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK turnstone shake soil {soft*1000:F2} mm in {soils}, rock {rock*1000:F2} mm in {rocks}, joint {apart*1000:F3} mm, held {held*1000:F3} mm"));
+            if(rocks==0 || rock<=.002f || rock>.015f || soils>0 && soft>=rock || apart>.0005f || held>.0005f)
+                throw new InvalidOperationException("The drill does not shake with its ground");
         }
 
         static void Inspection(ChannelRig stroke)

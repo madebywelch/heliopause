@@ -1055,8 +1055,9 @@ Shader "Heliopause/Flora"
                 o.tint.rgb *= (1+.17*dot(face,_FloraNorth.xyz))*(1+dot(face,_FloraEast.xyz)*half3(.24,.05,-.16));
                 if (v.blade.y < 0) TipDrop(o);
                 o.positionCS = TransformWorldToHClip(o.p);
-                // The leaves are cooler than the ground and whiten first.
-                [branch] if (SnowAbout(AirTangent(o.p).xz))
+                // Vesper's Tidewillows and Rainferns shed snow even in a cold spell.
+                bool shedsSnow = _WorldVariant==0 && v.joint.w<1.5;
+                [branch] if (!shedsSnow && SnowAbout(AirTangent(o.p).xz))
                     o.lying = SnowDepth(ReadSnow(ArcPoint(AirTangent(o.p).xz)/_SphereOrigin.w+float3(0,1,0),_WorldVariant),
                         -.6-.02*max(0,dot(_SnowPlane,float4(o.p,1))));
                 return o;

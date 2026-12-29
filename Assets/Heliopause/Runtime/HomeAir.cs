@@ -13,7 +13,7 @@ namespace Heliopause
 
         internal sealed class Gas
         {
-            internal double Pressure, Oxygen;
+            internal double Pressure, Oxygen, Celsius;
             internal HomeShape.Room Room;
             internal int Units;      // Air units and shelter doors standing in it.
             internal bool Exposed;   // Joined to the open air through a door.
@@ -30,7 +30,7 @@ namespace Heliopause
         internal const ushort Outdoors=ushort.MaxValue;
 
         readonly List<Gas> rooms=new();
-        readonly Dictionary<ushort,(double pressure,double oxygen)> cells=new();
+        readonly Dictionary<ushort,Gas> cells=new();
         internal IReadOnlyList<Gas> Rooms => rooms;
         // Pressure of the ground outside, for cells that have just been closed in.
         internal double Ambient=94;
@@ -45,21 +45,37 @@ namespace Heliopause
         // A new plan takes the mean of its cells. Splitting or joining rooms
         // neither makes nor loses air, and a new room starts with outside air.
         // Fresh is the oxygen in that, 0 where nobody can breathe it.
-        internal void Follow(List<HomeShape.Room> plan,double fresh=0)
+        internal void Follow(List<HomeShape.Room> plan,double fresh,double outside)
         {
             cells.Clear();
-            foreach(var g in rooms) foreach(var cell in g.Room.Cells) cells[cell]=(g.Pressure,g.Oxygen);
+            foreach(var g in rooms) foreach(var cell in g.Room.Cells) cells[cell]=g;
             rooms.Clear();
             foreach(var room in plan)
             {
-                double pressure=0, oxygen=0;
+                double pressure=0, oxygen=0, temperature=0;
                 foreach(var cell in room.Cells)
                 {
-                    var had=cells.TryGetValue(cell,out var g)?g:(pressure:Ambient,oxygen:fresh);
-                    pressure+=had.pressure;
-                    oxygen+=had.oxygen;
+                    cells.TryGetValue(cell,out var g);
+                    pressure+=g?.Pressure??Ambient;
+                    oxygen+=g?.Oxygen??fresh;
+                    temperature+=g?.Celsius??outside;
                 }
-                rooms.Add(new Gas { Room=room, Pressure=pressure/room.Cells.Count, Oxygen=oxygen/room.Cells.Count });
+                rooms.Add(new Gas { Room=room, Pressure=pressure/room.Cells.Count, Oxygen=oxygen/room.Cells.Count, Celsius=temperature/room.Cells.Count });
+            }
+        }
+
+        // One thermal mass per room. In a minute an unpowered shell loses
+        // 63% of the difference to outside. Full conditioning recovers in
+        // seconds. Blend rates so a weak supply never snaps the temperature.
+        internal const double Comfort=20;
+        internal void Condition(double seconds,double outside,float share)
+        {
+            foreach(var g in rooms)
+            {
+                double power=g.Units>0 && !g.Exposed?share:0;
+                double leak=(1-power)/60, active=power/10, rate=leak+active;
+                double target=(outside*leak+Comfort*active)/rate;
+                g.Celsius+=(target-g.Celsius)*(1-Math.Exp(-seconds*rate));
             }
         }
 

@@ -314,17 +314,22 @@ namespace Heliopause
                 }
                 else
                 {
-                    growth = species == 4 ? FloraFungi.Build(world,variant,0)
+                    bool folding=species==FloraView.ThawfoldSlot;
+                    growth = folding ? Thawfold.Build(Thawfold.Opening(.25f,.5f,variant*3))
+                        : species == 4 ? FloraFungi.Build(world,variant,0)
                         : FloraGeometry.Build(FloraLineage.For(world,species,variant,population),0);
                     plant.sharedMesh = growth;
                     Triangles = (int)growth.GetIndexCount(0)/3;
                     // Plant bounds include the full storm envelope and buried roots.
-                    var life=Specimen(world,species,variant,population,age,mutation);
-                    plant.transform.localScale=Vector3.one*life.Scale;
-                    browse.SetVector("_PlantLife",new Vector4(life.Age,(int)life.Mutation,1,life.Growth));
-                    leavesRenderer.SetPropertyBlock(browse);
+                    if(!folding)
+                    {
+                        var life=Specimen(world,species,variant,population,age,mutation);
+                        plant.transform.localScale=Vector3.one*life.Scale;
+                        browse.SetVector("_PlantLife",new Vector4(life.Age,(int)life.Mutation,1,life.Growth));
+                        leavesRenderer.SetPropertyBlock(browse);
+                    }
                     var points = growth.vertices;
-                    for(int i=0;i<points.Length;i++) points[i]*=life.Scale;
+                    for(int i=0;i<points.Length;i++) points[i]*=plant.transform.localScale.x;
                     bounds = new Bounds(Vector3.zero,Vector3.zero);
                     foreach (var p in points) bounds.Encapsulate(p);
                     radius = 0;

@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: ThatchcurlSkin
+  m_Shader: {fileID: 4800000, guid: 17d8dd7ee8034acfba5b935cad7e44b4, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties:
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Form:
+        m_Texture: {fileID: 2800000, guid: 19a3ce39eb1f4dae86586e78c55dc289, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Hide:
+        m_Texture: {fileID: 2800000, guid: d991ee90ff4b4513b85cbcc01176911f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Cover: 0
+    m_Colors:
+    - _Band: {r: 0.15, g: 0.12, b: 0.09, a: 1}
+    - _Bark: {r: 0.075, g: 0.034, b: 0.012, a: 1}
+    - _Fawn: {r: 1, g: 1.2, b: 0.8, a: 0}
+    - _Hair: {r: 0.5, g: 0.1, b: 0.6, a: 0.2}
+    - _Horn: {r: 0.53, g: 0.32, b: 0.13, a: 1}
+    - _IrisA: {r: 0.03, g: 0.016, b: 0.008, a: 1}
+    - _IrisB: {r: 0.024, g: 0.014, b: 0.009, a: 1}
+    - _Lay: {r: 0.3, g: 0.22, b: 0, a: 0}
+    - _Muzzle: {r: 9, g: 9.5, b: 0.06, a: 0}
+    - _Pupil: {r: 0.1, g: 0.1, b: 0.45, a: 0}
+    - _Ribs: {r: 0, g: 0.2, b: 0.3, a: 0.42}
+    - _Root: {r: 0.09, g: 0.072, b: 0.055, a: 1}
+    - _Silver: {r: 0.4, g: 0.9, b: 0.8, a: 1.1}
+    - _Tip: {r: 0.27, g: 0.22, b: 0.165, a: 1}
+    - _Web: {r: 0.36, g: 0.19, b: 0.13, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -447,6 +448,117 @@ namespace Heliopause
             yield return null;
         }
 
+        // The aisle from here to there, as somebody sees it who looks round the furniture. Down is
+        // the deck's aboard, however the wreck lies. The inner door counts as open.
+        static List<Vector3> Aisle(Expedition e,Vector3 to,float radius,out Vector3 nearest)
+        {
+            const float Cell=.12f, Rise=.27f;
+            var motor=e.GetComponent<CharacterController>();
+            var leaves=(BoxCollider[])typeof(EngineeringDoor).GetField("leaves",Hidden).GetValue(e.Bay.Door);
+            var hits=new RaycastHit[16];
+            var beside=new Collider[24];
+            bool Real(Collider c) => c!=motor && !GroundBed.Terrain(c) && Array.IndexOf(leaves,c)<0;
+            bool Stand(Vector3 near,out Vector3 feet)
+            {
+                feet=near;
+                int n=Physics.SphereCastNonAlloc(near+Vector3.up*(radius+Rise),radius,Vector3.down,hits,2*Rise,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                float least=float.MaxValue;
+                for(int i=0;i<n;i++) if(hits[i].distance>0 && hits[i].distance<least && Real(hits[i].collider)) least=hits[i].distance;
+                if(least==float.MaxValue) return false;
+                feet.y=near.y+Rise-least+.01f;
+                n=Physics.OverlapCapsuleNonAlloc(feet+Vector3.up*(radius+.01f),feet+Vector3.up*(e.Feet.StandingHeight-radius),radius,beside,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int i=0;i<n;i++) if(Real(beside[i])) return false;
+                return true;
+            }
+            var start=e.transform.position;
+            var from=new Dictionary<Vector3Int,(Vector3Int back,Vector3 feet)>();
+            var open=new Queue<Vector3Int>();
+            Vector3Int Key(int x,int z,float y) => new(x,Mathf.RoundToInt(y/.6f),z);
+            var first=Key(0,0,start.y);
+            from[first]=(first,start);
+            open.Enqueue(first);
+            var best=first;
+            float close=(start-to).magnitude;
+            while(open.Count>0 && close>.2f)
+            {
+                var at=open.Dequeue();
+                for(int k=0;k<8;k++)
+                {
+                    // Straight ways first, then across the corner.
+                    int turn=k<4 ? 2*k : 2*k-7;
+                    int dx=turn is 1 or 2 or 3 ? 1 : turn is 5 or 6 or 7 ? -1 : 0, dz=turn is 7 or 0 or 1 ? 1 : turn is 3 or 4 or 5 ? -1 : 0;
+                    var near=new Vector3(start.x+Cell*(at.x+dx),from[at].feet.y,start.z+Cell*(at.z+dz));
+                    if(e.Hull.Walls.Outside(near) || !Stand(near,out var feet)) continue;
+                    var key=Key(at.x+dx,at.z+dz,feet.y);
+                    if(from.ContainsKey(key)) continue;
+                    from[key]=(at,feet);
+                    open.Enqueue(key);
+                    if((feet-to).magnitude<close) (close,best)=((feet-to).magnitude,key);
+                }
+            }
+            nearest=from[best].feet;
+            var way=new List<Vector3>();
+            for(var at=best;at!=first;at=from[at].back) way.Add(from[at].feet);
+            way.Reverse();
+            return way;
+        }
+
+        // W along that aisle, and E at the inner door when it is shut in front of him.
+        static IEnumerator Along(Expedition e,Vector3 to,float near,string label)
+        {
+            void Look(Vector3 at)
+            {
+                var way=Quaternion.Inverse(e.Feet.Facing(0))*(at-e.transform.position);
+                typeof(Expedition).GetField("yaw",Hidden).SetValue(e,Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg);
+                typeof(Expedition).GetField("pitch",Hidden).SetValue(e,8f);
+            }
+            var leaves=(BoxCollider[])typeof(EngineeringDoor).GetField("leaves",Hidden).GetValue(e.Bay.Door);
+            for(int round=0;round<6 && (e.transform.position-to).magnitude>near;round++)
+            {
+                List<Vector3> way=null;
+                var nearest=Vector3.zero;
+                foreach(float radius in new[]{.36f,.31f})
+                {
+                    way=Aisle(e,to,radius,out nearest);
+                    if((nearest-to).magnitude<=near) break;
+                }
+                Debug.Log(FormattableString.Invariant($"LOOK {label} aisle from {e.transform.position:F2} to {to:F2}: {way.Count} places, ends at {nearest:F2}, deck down {!e.Feet.GravityWalk}"));
+                int next=0;
+                var stood=e.transform.position;
+                float moved=Time.time;
+                while(next<way.Count && Time.time-moved<1.2f && (e.transform.position-to).magnitude>near)
+                {
+                    var here=e.transform.position;
+                    while(next<way.Count && Vector3.ProjectOnPlane(way[next]-here,Vector3.up).magnitude<(next==way.Count-1 ? .08f : .3f)) next++;
+                    if(next==way.Count) break;
+                    Look(way[next]);
+                    Keys(Key.W);
+                    yield return null;
+                    if((e.transform.position-stood).magnitude>.15f) { stood=e.transform.position; moved=Time.time; }
+                    var leaf=leaves[0];
+                    if(e.Bay.Door.Open || !leaf || (leaf.bounds.ClosestPoint(here+Vector3.up)-here-Vector3.up).magnitude>.75f) continue;
+                    // The rest of the way has to lead through it.
+                    if(!way.GetRange(next,way.Count-next).Exists(p=>e.Bay.Door.Blocked(p))) continue;
+                    Keys();
+                    Toward(e,leaf.bounds.center);
+                    yield return null;
+                    yield return null;
+                    Debug.Log($"LOOK {label} at the inner door, says '{e.Prompt}'");
+                    if(!e.Prompt.Contains("Open ")) break;
+                    yield return Tap(Key.E);
+                    for(float until=Time.time+3;Time.time<until && e.Bay.Door.Aperture<.99f;) yield return null;
+                    moved=Time.time;
+                }
+                Keys();
+                yield return Wait(.3f);
+                if((e.transform.position-to).magnitude<=near) break;
+                string held="";
+                foreach(var c in Physics.OverlapCapsule(e.transform.position+Vector3.up*.45f,e.transform.position+Vector3.up*1.4f,.42f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    if(c is not CharacterController) held+=" "+c.name;
+                Debug.Log(FormattableString.Invariant($"LOOK {label} held up at {e.transform.position:F2}, place {next} of {way.Count}, beside{held}, says '{e.Prompt}'"));
+            }
+        }
+
         // From the helm out through the buried crew door, and back to the helm.
         static IEnumerator Doorway(Expedition e,Camera shoot,string label,bool quiet)
         {
@@ -455,6 +567,12 @@ namespace Heliopause
             string worst="";
             bool watching=true;
             var beside=new Collider[16];
+            // The collider of the door stands in the doorway until the leaf is all but gone,
+            // so the leaf he sees is what counts. Kestrel's front edge hangs beside the leaf.
+            var leaf=new List<Renderer>();
+            if(e.hatch) leaf.AddRange(e.hatch.GetComponentsInChildren<Renderer>());
+            if(e.Hull==ShipType.Kestrel) leaf.AddRange(GameObject.Find("Leading stile").GetComponentsInChildren<Renderer>());
+            float closest=float.PositiveInfinity;
             IEnumerator Watch()
             {
                 while(watching)
@@ -467,10 +585,14 @@ namespace Heliopause
                     bool under=e.Hull.Walls.Outside(eyes.position) && OceanWorld.TryFloor(x,z,out var bed) && y<bed && GroundLedger.Gap(x,y,z) is not >0;
                     string plate=null;
                     int n=Physics.OverlapSphereNonAlloc(eyes.position,.03f,beside,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-                    for(int i=0;i<n;i++) if(beside[i] is not CharacterController && !GroundBed.Terrain(beside[i]) && !beside[i].transform.IsChildOf(e.transform)) plate=beside[i].name;
+                    for(int i=0;i<n;i++) if(beside[i] is not CharacterController && !(beside[i]==e.seal && leaf.Count>0) && !GroundBed.Terrain(beside[i]) && !beside[i].transform.IsChildOf(e.transform)) plate=beside[i].name;
+                    float gap=float.PositiveInfinity;
+                    foreach(var r in leaf) if(r && r.enabled && r.gameObject.activeInHierarchy) gap=Mathf.Min(gap,Mathf.Sqrt(r.bounds.SqrDistance(eyes.position)));
+                    if(e.ChangingSeat) closest=Mathf.Min(closest,gap);
+                    if(gap<.03f) plate??="Door leaf";
                     if(under) soil++;
                     if(plate!=null) hull++;
-                    if((under || plate!=null) && worst.Length<400) worst+=$" {(under ? "soil" : plate)} {eyes.position:F2}";
+                    if((under || plate!=null) && worst.Length<400) worst+=FormattableString.Invariant($" {(under ? "soil" : plate)} {eyes.position:F2} body {e.transform.position:F2} door {e.HatchAperture:F2} {(e.HatchRequested ? "opening" : "closing")} {(e.ChangingSeat ? "climbing" : "walking")} frame {1000*Time.deltaTime:F0} ms;");
                 }
             }
             var watch=e.StartCoroutine(Watch());
@@ -501,9 +623,10 @@ namespace Heliopause
             if(e.Seat!=Expedition.Station.Walking) { watching=false; yield break; }
             var stand=e.transform.position;
             var inside=Door(e,1.1f,.04f);
-            yield return Go(inside,.7f,9);
-            bool walked=(e.transform.position-inside).magnitude<1.2f;
-            Debug.Log($"LOOK {label} {(walked ? "walked" : "was put")} to the door, {Now()}");
+            yield return Along(e,inside,.5f,label);
+            bool walked=(e.transform.position-inside).magnitude<.8f;
+            Judge(walked,$"{label} walked from the helm to the door, {Now()}");
+            // The rest is still worth a look.
             if(!walked) { watching=false; Put(e,inside+.3f*(Quaternion.Inverse(e.Rotation)*Vector3.up),90*e.Hull.Entry.Out,4); yield return Wait(.6f); watching=true; watch=e.StartCoroutine(Watch()); }
             float before=e.HatchCover;
             Toward(e,Door(e,2.5f,1.1f));
@@ -555,8 +678,10 @@ namespace Heliopause
             }
             Judge(went && !e.Outside,$"{label} is back aboard, {Now()}");
             Judge(went && (e.HatchCover<=.25f || !Physics.Raycast(Door(e,1.2f,1.1f),e.Hull.Side.Out,out var stop,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || !GroundBed.Terrain(stop.collider)),$"{label} the way he dug stays open");
-            yield return Go(chair,1.1f,9);
-            if((e.transform.position-chair).magnitude>1.9f) { Debug.Log($"LOOK {label} was put beside the helm, {Now()}"); Put(e,stand,0,4); yield return Wait(.5f); }
+            yield return Along(e,stand,.35f,label);
+            bool back=(e.transform.position-stand).magnitude<.6f;
+            Judge(back,$"{label} walked from the door to the helm, {Now()}");
+            if(!back) { Put(e,stand,0,4); yield return Wait(.5f); }
             foreach(var c in UnityEngine.Object.FindObjectsByType<Collider>())
             {
                 if(e.Seat==Expedition.Station.Helm) break;
@@ -579,7 +704,7 @@ namespace Heliopause
             Judge(e.Seat==Expedition.Station.Helm,$"{label} is back at the helm, {Now()}");
             watching=false;
             e.StopCoroutine(watch);
-            Judge(soil==0 && hull==0,$"{label} eye inside soil in {soil} and inside the hull in {hull} of {frames} frames.{worst}");
+            Judge(soil==0 && hull==0,$"{label} eye inside soil in {soil} and inside the hull in {hull} of {frames} frames, the door leaf {closest:F2} m away at the closest.{worst}");
         }
 
         // The journey as the disk would have it, put back into the same game.

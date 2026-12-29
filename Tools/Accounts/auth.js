@@ -1,14 +1,29 @@
+import { APIError } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 
 const host = "heliopause.madebywelch.com"
 const lifetimeMinutes = 5
 export const issuer = `https://${host}`
 
+// Same rule as ValidName in Assets/Heliopause/Runtime/CrewSession.cs. It judges single UTF-16 units like C# char.
+function requirePilotName(name) {
+  if (typeof name === "string" && name.length >= 1 && name.length <= 20 && name.trim() === name
+    && name.split("").every(unit => /[\p{L}\p{Nd} -]/u.test(unit))) return
+  throw new APIError("BAD_REQUEST", {
+    message: "Use 1 to 20 letters, digits, spaces or hyphens, with no space at the start or end.",
+  })
+}
+
 export function options(env, baseURL = issuer) {
   return {
     database: env.DB,
     secret: env.SECRET,
     baseURL,
+    databaseHooks: { user: {
+      // A new account has an empty name until the player chooses one.
+      create: { async before(user) { if (user.name !== "") requirePilotName(user.name) } },
+      update: { async before(user) { if (user.name !== undefined) requirePilotName(user.name) } },
+    } },
     plugins: [emailOTP({
       storeOTP: "hashed",
       expiresIn: lifetimeMinutes * 60,

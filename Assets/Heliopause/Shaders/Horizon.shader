@@ -35,8 +35,18 @@ Shader "Heliopause/Horizon"
             #include "Airless.hlsl"
             float4 _TerrainFocus;
             float _GroundRise;
+            float4 _GroundObserver;
+            float _GroundCoverage;
             #include "../Shore/SeaOptics.hlsl"
             #include "../Shore/Relief.hlsl"
+
+            // Share of the charted coast to show. The chart ends on whole cells, so
+            // surf drawn up to its edge stops in a straight cut that jumps as the
+            // cells follow the observer. Fade within the radius they surely cover.
+            float Charted(float2 p)
+            {
+                return smoothstep(0,110,_GroundCoverage-length(p-_GroundObserver.xz));
+            }
 
             // Work in the same tangent metres as the displaced patch. Derive
             // position from the local ray to retain precision on the far side
@@ -48,8 +58,9 @@ Shader "Heliopause/Horizon"
                 float3 v = float3(dot(view,_SphereEast.xyz),dot(view,up),dot(view,_SphereNorth.xyz));
                 float2 p = AirTangent(_WorldSpaceCameraPos).xz-v.xz*distanceToSea;
                 float2 coast = Coast(p);
-                float3 wave = SeaPackets(p,pixel,depth,distanceToSea,position)*sqrt(saturate(2*coast.y));
-                SeaSkin skin = WaterFacet(p,wave,pixel,0,coast.y);
+                float charted = Charted(p), fetch = lerp(1,coast.y,charted);
+                float3 wave = SeaPackets(p,pixel,depth,distanceToSea,position)*sqrt(saturate(2*fetch));
+                SeaSkin skin = WaterFacet(p,wave,pixel,0,fetch);
                 float broad = smoothstep(360,2900,distanceToSea);
                 float3 ambient = lerp(GroundLight(),illumination,broad);
                 float3 sky = WaterSky(skin,reflect(-v,skin.n),ambient,0);
@@ -60,7 +71,13 @@ Shader "Heliopause/Horizon"
                 // Where the coast is charted, rows of breakers run up to it.
                 float2 q = p+_WaveOffset.zw;
                 Lather surf = { .13*(1-smoothstep(.03,.30,depth)), .8, 1 };
-                [branch] if (coast.x<44) surf = Foam(SurfFoam(ShoreWave(p,depth,coast),p,1,-depth),q,sun,pixel);
+                [branch] if (coast.x<44 && charted>0)
+                {
+                    Lather rows = Foam(SurfFoam(ShoreWave(p,depth,coast),p,1,-depth),q,sun,pixel);
+                    surf.cover = lerp(surf.cover,rows.cover,charted);
+                    surf.pile = lerp(surf.pile,rows.pile,charted);
+                    surf.lit = lerp(surf.lit,rows.lit,charted);
+                }
                 float column = max(0,depth+wave.x);
                 float3 clear = exp(-SeaExtinction(surf.cover)*column*BentPath(v.y));
                 WaterLook look = WaterRadiance(skin,v,sun,light,ambient,minerals,sky,clear,Over(surf,Whitecap(skin,0)),0);
@@ -226,7 +243,7 @@ Shader "Heliopause/Horizon"
                     }
                     float3 upright = normalize(float3(0,1e-4,0)+float3(dot(raised,_SphereEast.xyz),max(.2,dot(raised,normal)),dot(raised,_SphereNorth.xyz)));
                     bool here = world==_WorldVariant && distanceToSea<20000;
-                    rock = SnowOver(rock,ReadSnow(normal,world),SnowWarmer(q,ground,here ? upright : float3(0,1,0),
+                    rock = SnowOver(rock,SnowDrift(ReadSnow(normal,world),ground,here ? upright : float3(0,1,0)),SnowWarmer(q,ground,here ? upright : float3(0,1,0),
                         1-smoothstep(.61,.96,slope),0,footprint,here ? SnowSun(world) : float3(0,1,0)),slope,strata);
                 }
                 float3 color = lerp(water,rock,land);

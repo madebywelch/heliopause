@@ -158,6 +158,7 @@ namespace Heliopause
             if(Suits==null) return;
             Suits.Dress(suit,next);
             Suits.Dress(pilot,next);
+            if(DeskPilot) Suits.Dress(DeskPilot,next);
             Suits.Hands(eyes.transform,next);
         }
 

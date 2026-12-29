@@ -39,6 +39,7 @@ namespace Heliopause
             public Quaternion rotation;
             public float scale,adultScale,ground,water,humus,remaining,thaw;
             public uint lineageSite;
+            // Snow is the share of a cap on a cushion, and metres over the root of moss.
             public float warmth,fruit,snow;
             // Raintripe contracts as a whole after a bite. The free channel
             // carries its opening instead, just as it carries thaw for moss.
@@ -662,7 +663,7 @@ namespace Heliopause
                         plant.adultScale=limit;
                         Resize(ref plant,species);
                     }
-                    else plant.root.y=floor-Burial(species)*plant.scale;
+                    else Seat(ref plant,species);
                 }
                 if(!gone) continue;
                 Retire(ref plant);

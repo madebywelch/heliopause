@@ -11,43 +11,151 @@ F = Matrix(((1, 0, 0), (0, 0, 1), (0, 1, 0)))
 DOORS = {"Hold door": GATE["slide"], "Cell door": -CELLDOOR["slide"], "Toilet door": -WC["slide"]}
 
 
-def run(mesh, inner, plan, report, whole):
+def run(mesh, outside, inner, plan, report, whole):
     rig = table.rig(plan)
-    hull(inner, plan, report)
+    hull(inner, outside, report)
     tree, _ = whole(mesh, plan, ramp=1.0, door=1.0, open=DOORS)
     M = pose.solve(rig, ramp=1.0, door=1.0, open=DOORS)
     walls = Boxes(plan, M)
     walk(tree, walls, report); reach(tree, plan, rig, report); sight(mesh, plan, report, whole); lamps(mesh, plan, report, whole); plates(mesh, plan, report, whole); lifted(inner, plan, report); furniture(inner, plan, report)
 
 
-def hull(inner, plan, report):
+def fitted(q, points, outside):
+    """An inset in the lining can end inside a plate or against glass. Require the matching skin at every seat."""
+    x, y, z = points.T
+    target = points.copy()
+    face = lambda key: kst.FINISH[key]["name"]
+    room, finish = q["path"], q["finish"]
+    # kst.pack rounds coordinates to five decimals. A fit must match within one packed step.
+    step = .00001
+    if finish == face("hrib") and room in ("Dray/Hold inside", "Dray/Lock inside"):
+        # The hold ribs and port lock ceiling moulding land in the sealed sheet.
+        path, material = "Dray/Hold skin", "slate2"
+        target[:, 0] = np.sign(x) * 2.442
+        if room == "Dray/Hold inside":
+            bays = np.maximum(HOLD[0] + .095, np.linspace(HOLD[0], LOCK[1], 15)[:12])
+            at_rib = np.min(abs(y[:, None] - bays), axis=1) <= .085 / 2 + step
+            fit = at_rib & (abs(x) <= 2.314 + .198 / 2 + step) & (abs(z - 2.69) <= 2.86 / 2 + step)
+        else:
+            fit = (x >= -2.434 - step) & (x < 0) & (y >= LOCK[0] - step) & (y <= 7.851 + step) & (z >= 4.016 - step) & (z <= 4.060 + step)
+    elif room == "Dray/Lock inside" and finish == face("hrubber"):
+        # The two bellows folds bottom over the shelf under the sprung joint.
+        path, material = "Dray/Hold roof", "graphite"
+        target[:, 2] = 1.402
+        skirt = .05 + .006
+        fit = (y >= LOCK[1]) & (y < CELL_Y[0]) & (z >= PASS["z"][0] + .02 - skirt - step)
+        fit &= (x >= PASS["x"][0] - .055 - skirt - step) & (x <= PASS["x"][1] + .055 + skirt + step)
+    elif finish == face("crubber") and room in ("Dray/Cell inside", "Dray/Cab inside"):
+        # Both side window sleeves stop 36 mm into the plate. The glass is recessed 34 mm.
+        path, material = "Dray/Cab", "glass"
+        (a, lo), (b, hi) = (CELL if room == "Dray/Cell inside" else RING)[1:3]
+        slope = (b - a) / (hi - lo)
+        width = a + (z - lo) * slope
+        target[:, 0] = np.sign(x) * (width - .034 * hypot(1, slope))
+        fit = (z >= lo) & (z <= hi) & (abs(x) <= width - .036 * hypot(1, slope) + step)
+    elif room == "Dray/Toilet inside" and finish == face("trim"):
+        # The mirror stands upright against a leaning plate.
+        path, material = "Dray/Cab", "armour2"
+        width, height = np.array(CELL).T
+        target[:, 0] = -np.interp(z, height, width)
+        fit = (x >= -1.405 - step) & (x < 0) & (y >= 10.849 - step) & (y <= 11.210 + step) & (z >= CAB + 1.10 - step) & (z <= CAB + 1.76 + step)
+    else:
+        return np.zeros(len(points), dtype=bool)
+    skin = [m["v"][m["ix"]] for m in outside if m["path"] == path and m["finish"] == face(material) and m["parent"] == q["parent"]]
+    backed = np.zeros(len(points), dtype=bool)
+    if skin: backed[fit] = on_skin(target[fit], np.concatenate(skin), step)
+    return backed
+
+
+def on_skin(points, triangles, step):
+    """Check the actual triangles so a hole, a missing window or a detached panel fails."""
+    hit = np.zeros(len(points), dtype=bool)
+    lo, hi = triangles.min(1) - step, triangles.max(1) + step
+    for start in range(0, len(points), 128):
+        # Limit temporary bounds tests on panels subdivided for wear.
+        x, y, z = points[start:start + 128].T[:, :, None]
+        mask = (lo[:, 0] <= x) & (x <= hi[:, 0])
+        mask &= (lo[:, 1] <= y) & (y <= hi[:, 1])
+        mask &= (lo[:, 2] <= z) & (z <= hi[:, 2])
+        i, j = np.nonzero(mask)
+        p = points[start + i]
+        a, b, c = triangles[j].transpose(1, 0, 2)
+        n = np.cross(b - a, c - a)
+        length = np.linalg.norm(n, axis=1)
+        inside = (length > 0) & (abs(((p - a) * n).sum(1)) <= step * length)
+        for u, v in ((a, b), (b, c), (c, a)):
+            inside &= (np.cross(v - u, p - u) * n).sum(1) >= -1e-10 * length**2
+        hit[start + i[inside]] = True
+    return hit
+
+
+def hull(inner, outside, report):
     """Every vertex stays inside the skin that the outside drew, with the wall's own thickness to spare."""
     cell = [(a - .1, z) for a, z in CELL]; shell = [(x - .06, z) for x, z in RING]                     # the posts sink into the plates
     def half(z, prof):
         return np.interp(z, [p[1] for p in prof], [p[0] for p in prof])
-    worst = {}
+    worst, seated = {}, 0
     for q in inner:
         if q["parent"] in ("Crew door", "Ramp bridge", "Ramp inner"): continue
         p = q["v"]; x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
         hold = y < 7.91; stair = (y >= 7.91) & (y < 12.72); cab = y >= 12.72
         out = np.zeros(len(p))
-        frame = (p[:, 0] < 0) & (y > DOOR["y"][0] - .1) & (y < DOOR["y"][1] + .1); pane = ((abs(y - 10.54) < .36) | (abs(y - 11.955) < .52)) & (abs(z - 4.03) < .42)      # casings of crew door and ramp and sleeves of the windows lie in their holes
+        # Limit the opening to the crew door casing below the ceiling moulding.
+        frame = (p[:, 0] < 0) & (x < WALL) & (y > DOOR["y"][0] - .1) & (y < DOOR["y"][1] + .1)
+        frame &= (z >= DOOR["z"][0] - .1) & (z <= DOOR["z"][1] + .17) & (q["path"] == "Dray/Lock inside")
+        pane = ((abs(y - 10.54) < .36) | (abs(y - 11.955) < .52)) & (abs(z - 4.03) < .42)
         out[hold] = np.maximum.reduce([x[hold] - 2.40, 1.170 - z[hold], z[hold] - np.interp(x[hold], (2.15, 2.40), (4.36, 4.115)), -8.405 - y[hold]])
         out[stair] = np.maximum.reduce([x[stair] - np.where(z[stair] < 2.40, 1.25, half(z[stair], cell)), np.interp(y[stair], (8.60, 9.90, 9.91), (1.43, 2.30, 2.345)) - z[stair], z[stair] - 4.99])
         out[cab] = np.maximum.reduce([x[cab] - half(z[cab], shell), 2.20 - z[cab], z[cab] - 5.0])
-        out[frame | (y < HOLD[0] + .04)] = 0; out[pane & stair] -= .05
-        i = out.argmax()
-        if out[i] > .004: worst[q["path"] + " " + q["finish"], q["parent"]] = (round(float(out[i]), 3), tuple(p[i].round(2)))
+        out[frame | (y < HOLD[0] + .04)] = 0
+        if q["path"] == "Dray/Cell inside": out[pane & stair] -= .05
+        suspect = np.flatnonzero(out > .004)
+        if not len(suspect): continue
+        mounted = fitted(q, p[suspect], outside)
+        seated += mounted.sum()
+        failed = suspect[~mounted]
+        if len(failed):
+            i = failed[out[failed].argmax()]
+            worst[q["path"] + " " + q["finish"], q["parent"]] = (round(float(out[i]), 4), tuple(p[i].round(4)))
     for k, v in worst.items(): print("   outside the wall:", k, v)
-    # The nose is not a prism, so test it against the panes themselves
-    planes = []
-    for i in range(3):
-        G = lambda j, s: V((s * FACE[j][0], FACE[j][1], RING[j][1])); C = lambda j, s: V((s * RING[j][0], FACE[j][2], RING[j][1]))
-        for q in ([G(i, -1), G(i, 1), G(i + 1, 1)], [G(i, 1), C(i, 1), C(i + 1, 1)], [G(i, -1), C(i, -1), C(i + 1, -1)]):
-            n = (q[1] - q[0]).cross(q[2] - q[0]).normalized(); n = n if n.dot(V((0, 13, 3.7)) - q[0]) < 0 else -n; planes.append((np.array(n), n.dot(q[0])))
-    P = np.concatenate([q["v"] for q in inner if len(q["v"]) and q["v"][:, 1].max() > 14]); P = P[P[:, 1] > 14.0]
-    over, at = max((float((P @ n - d).max()), tuple(P[(P @ n - d).argmax()].round(2))) for n, d in planes)
-    report(not worst and over < -.02, f"rooms stay inside the hull, the nearest point to the outer face of the nose is {-over * 100:.0f} cm behind it, at {at}")
+    report(not worst, f"wall fit, {seated} trim vertices backed by the skin, {len(worst)} groups outside")
+    points = np.unique(np.concatenate([q["v"][q["v"][:, 1] > 14] for q in inner]), axis=0)
+    if not len(points):
+        report(False, "nose lining has no vertices ahead of 14 m")
+        return
+    clearance = nose_clearance(points)
+    i = clearance.argmin()
+    report(clearance[i] > .02, f"nose lining clearance {clearance[i] * 1000:.2f} mm at {points[i].round(4)}")
+
+
+def nose_clearance(points):
+    """Signed distance to the four-corner panes drawn by hull.facet. Both halves are mirrors."""
+    p = points.copy()
+    p[:, 0] = abs(p[:, 0])
+    width, height = np.array(RING).T
+    half, front, corner = np.array(FACE).T
+    x, y, z = p.T
+    edge, seam, nose, side = [np.interp(z, height, r) for r in (width, half, front, corner)]
+    inside = y <= nose - (nose - side) * np.maximum(0, x - seam) / (edge - seam)
+    centre = np.column_stack((np.zeros_like(height), front, height))
+    post = np.column_stack((half, front, height))
+    outer = np.column_stack((width, corner, height))
+    distance = np.full(len(p), np.inf)
+    for left, right in ((centre, post), (post, outer)):
+        for a, b, c, d in zip(left, right, right[1:], left[1:]):
+            # At each height the pane is a segment. Bisect along its slope to find the nearest segment.
+            lo, hi = np.zeros((len(p), 1)), np.ones((len(p), 1))
+            for _ in range(26):  # less than 0.1 micrometre across the longest edge
+                v = (lo + hi) * .5
+                start = a + v * (d - a)
+                span = b + v * (c - b) - start
+                u = np.clip(((p - start) * span).sum(1) / (span * span).sum(1), 0, 1)[:, None]
+                gap = p - start - u * span
+                above = (gap * ((1 - u) * (d - a) + u * (c - b))).sum(1)[:, None] > 0
+                lo, hi = np.where(above, v, lo), np.where(above, hi, v)
+            distance = np.minimum(distance, np.linalg.norm(gap, axis=1))
+    # Compare at the search resolution so a point exactly on the limit still fails.
+    return np.where(inside, distance, -distance).round(7)
 
 
 class Boxes:

@@ -391,6 +391,7 @@ namespace Heliopause
             var site=Find(id);
             if(site==null || !site.Parts.TryGetValue(key,out var part) || !part.CanTear ||
                 (part.Condition==PanelCondition.Torn)==torn) return false;
+            part.FoamSeconds=0;
             part.Condition=torn?PanelCondition.Torn:PanelCondition.Patched;
             site.Parts[key]=part;
             site.Revision++;
@@ -431,7 +432,7 @@ namespace Heliopause
         {
             HomeShape.Rooms(site.Parts,site.Rooms,site.Cells);
             site.Survey();
-            site.Air.Follow(site.Rooms,OutsideAir.Fair(site.Anchor.World,site.Anchor.Level));
+            site.Air.Follow(site.Rooms,OutsideAir.Fair(site.Anchor.World,site.Anchor.Level),HomePower.Outside(site,BinarySystem.Time));
             site.Number();
             site.Machines();
             site.Power.Follow(site);
@@ -851,6 +852,7 @@ namespace Heliopause
                 {
                     now.State|=(byte)(was.State&(HomePart.Open|HomePart.Locked));
                     now.Condition=was.Condition;
+                    now.FoamSeconds=was.FoamSeconds;
                 }
                 if(was.Kind==now.Kind && was.State==now.State) { No(HomeRefusal.Changed); continue; }
                 if(was.Kind==HomeKind.None && count>=HomeShape.Parts) { No(HomeRefusal.Full); continue; }

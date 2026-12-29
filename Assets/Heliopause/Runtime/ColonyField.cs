@@ -671,7 +671,8 @@ namespace Heliopause
             {
                 var t=towns[k];
                 var origin=inverse*new Vector3((float)(t.east-shipE),-shipY,(float)(t.north-shipN));
-                if((eye-origin).sqrMagnitude>(Seen+t.reach)*(Seen+t.reach)) continue;
+                var center=origin+inverse*Vector3.up*t.height[0];
+                if((eye-center).sqrMagnitude>(Seen+t.reach)*(Seen+t.reach)) continue;
                 int visible=0,plugs=0;
                 double now=LifeClock.Now;
                 var frame=Matrix4x4.TRS(origin,inverse,Vector3.one);
@@ -685,7 +686,7 @@ namespace Heliopause
                 }
                 if(visible>0)
                 {
-                    render.worldBounds=new Bounds(origin+inverse*Vector3.up*t.height[0],Vector3.one*(2*t.reach+40));
+                    render.worldBounds=new Bounds(center,Vector3.one*(2*t.reach+40));
                     Graphics.RenderMeshInstanced(render,mound,0,shown,visible);
                     if(plugs>0) Graphics.RenderMeshInstanced(render,plug,0,stopped,plugs);
                 }

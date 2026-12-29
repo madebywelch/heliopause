@@ -360,15 +360,17 @@ namespace Heliopause
             {
                 body.Wear(f);
                 body.Epoch=f.Epoch;
-                KeepSeat(ref body);
+                KeepSeat(pilot);
             }
             body.Deck=pilot.Aboard;
             body.Stand(f,game.ObservedRamp?.IsRider(f.Feet)==true || pilot==Me && game.Feet?.OnRungs==true,pilot==Me && (game.Fall.Afoot || game.Feet?.OnPack==true));
         }
 
         // Guests may use the lounge and nothing else to sit on.
-        static void KeepSeat(ref CrewFrame body) => body.Seated&=!body.Outside && Kestrel.Active &&
-            KestrelLounge.Contains(body.Feet);
+        // The cushions are the captain's, whatever ship this machine flies.
+        void KeepSeat(CrewPilot guest) => guest.Frame.Seated&=MaySit(guest.Frame,Find(guest.Aboard)?.Hull);
+        internal static bool MaySit(in CrewFrame body,ShipType captain) => !body.Outside && captain?.Deck is { } deck &&
+            KestrelLounge.Contains(body.Feet,deck);
 
         // The first pose of a new arrival makes them a member of the crew.
         void Enter(int socket,CrewPilot pilot)
@@ -422,7 +424,7 @@ namespace Heliopause
                     pilot.Frame.Wear(before);
                     member.Meter.Ignored++;
                 }
-                else if(pilot.Aboard!=pilot.Peer) KeepSeat(ref pilot.Frame);
+                else if(pilot.Aboard!=pilot.Peer) KeepSeat(pilot);
                 Settle(pilot);
             }
             if(joining!=null && news.Count!=0) Enter(member.Socket,joining);

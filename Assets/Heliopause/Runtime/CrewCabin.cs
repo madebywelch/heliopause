@@ -15,7 +15,7 @@ namespace Heliopause
         internal CrewFrame CaptureShip()
         {
             var feet=transform.position;
-            bool seated=Seat==Station.Helm || Model && Seat==Station.Window;
+            bool seated=Seat is Station.Helm or Station.Window;
             double now=Time.timeAsDouble;
             if(now!=lastWalkTime)
             {

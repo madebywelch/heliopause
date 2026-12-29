@@ -132,14 +132,28 @@ namespace Heliopause
 
         internal static HomeSpot Spot(HomeSite site) => new(site.Anchor.World,site.Anchor.East,site.Anchor.North,Mathf.Max(0,site.Anchor.Level));
 
+        internal static float Outside(HomeSite site,double epoch)
+        {
+            var at=Spot(site);
+            return WorldClimate.Celsius(at.World,at.Latitude,at.Longitude,at.Height,at.Height,epoch);
+        }
+
         // Someone is near and nobody is in. Lamps burn as they were left and the
         // air is held, and kept warm or cool. Once everybody has gone the home sleeps and uses nothing.
         internal static Load Idle(HomeSite site)
         {
             var load=new Load { Press=site.Stock<HomeLedger.Heap?site.Power.Presses*PressKW:0, Heat=Furnaces.Load(site) };
-            var at=Spot(site);
-            float hold=1+WorldClimate.Keep(WorldClimate.Celsius(at.World,at.Latitude,at.Longitude,at.Height,at.Height,BinarySystem.Time));
-            foreach(var g in site.Air.Rooms) if(g.Units>0) load.Air+=(UnitKW*g.Units+CellKW*g.Cells)*hold;
+            load.Outside=Outside(site,BinarySystem.Time);
+            float hold=WorldClimate.Keep(load.Outside);
+            foreach(var g in site.Air.Rooms)
+            {
+                if(g.Units==0) continue;
+                double idle=UnitKW*g.Units+CellKW*g.Cells;
+                load.Air+=idle;
+                // The air circuit pays for holding temperature and up to
+                // another idle load to recover from a 20 degree shortfall.
+                if(!g.Exposed) load.Air+=idle*(hold+Math.Min(1,Math.Abs(HomeAir.Comfort-g.Celsius)/20));
+            }
             foreach(var f in site.Fittings.Values) load.Lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind==HomeKind.Panel?PanelKW:0;
             foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) load.Lights+=LampKW;
             return load;
@@ -188,6 +202,7 @@ namespace Heliopause
                 }
                 load.Heat=Furnaces.Load(site,gone/count);
                 Step(gone/count,sun,wind,load);
+                if(site.Air.Rooms.Count>0) site.Air.Condition(gone/count,Outside(site,from+gone*(i+1)/count),0);
                 Furnaces.Run(site,false);
                 if(Stored>1e-6 || sun+wind>0) share+=1.0/count;
             }

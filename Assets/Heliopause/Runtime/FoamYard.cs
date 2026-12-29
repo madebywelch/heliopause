@@ -443,6 +443,8 @@ namespace Heliopause
             if(!into.Riding && held) into.Stick(count,hold);
             else if(into.Riding) for(int i=count;i<into.Blobs.Count;i++) into.Stick(i,(byte)0);
             if(ship==Deck && !d.Cold) game.damage.Fill(d.At,d.Seconds);
+            if(ship==FoamClump.Planet && d.Outer && (what || !hold.Body))
+                game.Home?.Seal(d.At,d.Normal,d.Seconds,what);
         }
 
         CrewFrame Berth => game.Crew?.Active==true ? game.Crew.Berth : game.Berth;

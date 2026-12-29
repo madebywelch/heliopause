@@ -21,6 +21,7 @@ namespace Heliopause
             Golden();
             Snapshots();
             Requests();
+            Seats();
             Probe();
             Playback();
             Lists();
@@ -553,6 +554,40 @@ namespace Heliopause
             foreach(CrewAnswer answer in Enum.GetValues(typeof(CrewAnswer)))
                 if((answer is CrewAnswer.Pending or CrewAnswer.Done)!=(CrewRequest.Describe(answer)=="")) throw new InvalidOperationException("unexplained answer "+answer);
             verify(true,"every refusal has a sentence for the player");
+        }
+
+        // Whoever watches may fly another ship than the one the guest sits in.
+        static void Seats()
+        {
+            var w=CrewWire.Writer(256);
+            var read=new CrewWire();
+            CrewFrame Heard(Vector3 feet)
+            {
+                var sent=Parked(1);
+                (sent.Feet,sent.Seated)=(feet,true);
+                CrewFrame.Walk(CrewFrame.Part.Body,w.Write(),ref sent);
+                var got=Parked(1);
+                CrewFrame.Walk(CrewFrame.Part.Body,read.Read(w.Written.ToArray()),ref got);
+                return got;
+            }
+            foreach(var ship in ShipType.All)
+            {
+                if(ship.Deck is not { } deck) continue;
+                int cushions=0;
+                bool all=true;
+                foreach(var seat in new[]{deck.LoungeAft,deck.LoungeFore,deck.Sill})
+                {
+                    if(!float.IsFinite(seat.x)) continue;
+                    var guest=Heard(seat);
+                    cushions++;
+                    all&=guest.Seated && CrewSession.MaySit(guest,ship);
+                    guest.Outside=true;
+                    all&=!CrewSession.MaySit(guest,ship);
+                }
+                verify(cushions>0 && all && !CrewSession.MaySit(Heard(deck.Helm),ship),
+                    $"every pilot sees a guest on the {cushions} cushions of a {ship.Name}, never at its helm");
+            }
+            verify(!CrewSession.MaySit(Heard(ShipType.Swift.Deck.LoungeAft),ShipType.Kestrel),"a cushion of another ship is no seat here");
         }
 
         // Two clocks that start 100 ms apart across a lopsided, jittery link.

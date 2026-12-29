@@ -72,16 +72,17 @@ namespace Heliopause
             var power=site.Power;
             bool cabled=site.Cable.Plugged;
             Line=power.Sentence(site.Cable.Lever,cabled);
-            string key=FormattableString.Invariant($"{Page}{name}{state}{figures}{Line}{power.Percent}{power.Stored:0.0}{Sum(power.Now)}{(int)site.Cable.Lever}{cabled}");
+            string air=room==null?"AIR":"AIR   "+game.Settings.Heat((float)room.Celsius*1.8f+32);
+            string key=FormattableString.Invariant($"{air}{Page}{name}{state}{figures}{Line}{power.Percent}{power.Stored:0.0}{Sum(power.Now)}{(int)site.Cable.Lever}{cabled}");
             if(Page>0) key+=$"{near.Sky.Speed:0}{Time.time:0}";
             if(key==shown) return;
             shown=key;
-            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .-'_%/,",64);
+            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 °.-'_%/,",64);
             ink.mainTexture=type.material.mainTexture;
             face.Text(-160,88,name,21,Pale,false,262);
             for(int i=0;i<Pages;i++) face.Circle(new Vector2(130+i*14,95),1.6f,3.2f,i==Page?Pale:Rule);
             face.Bar(-160,79,320,1.2f,Rule);
-            if(Page==0) Main(state,figures,tint);
+            if(Page==0) Main(state,figures,tint,air);
             else if(Page==1) Sources(near);
             else Ship();
             face.Present();
@@ -92,7 +93,7 @@ namespace Heliopause
 
         // In on the left, the store in the middle, out on the right, and one
         // sentence for anybody who does not read numbers.
-        void Main(string state,string figures,Color tint)
+        void Main(string state,string figures,Color tint,string air)
         {
             var power=site.Power;
             var now=power.Now;
@@ -128,7 +129,7 @@ namespace Heliopause
             Flow(27,"SUN",now.Sun,true,true);
             Flow(-10,"WIND",now.Wind,true,true);
             Flow(-47,"SHIP",now.Ship,now.Ship>=0,true);
-            Flow(27,"AIR",now.Air,false,false);
+            Flow(27,air,now.Air,false,false);
             Flow(-10,"LIGHTS",now.Lights,false,false);
             Flow(-47,"CHARGING",now.Charging,false,false);
             face.Bar(-160,-72,320,1.2f,Rule);

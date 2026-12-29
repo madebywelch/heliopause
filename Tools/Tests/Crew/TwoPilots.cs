@@ -325,11 +325,19 @@ namespace Heliopause
             yield return Sync("live-weather");
         }
 
+        // The suits, the vented hold and the bottles need air that nobody can breathe.
+        // Every return to the title loads a new Expedition, which starts with clean air.
+        void SpoilAir()
+        {
+            if(!PlantRun && !BoardingRun && !FreightRun) FoulAir.Set(game,true);
+        }
+
         IEnumerator Title()
         {
             yield return Wait("back at title",()=>FindAnyObjectByType<Expedition>() is {AtTitle:true} e && e.Crew!=null);
             game=FindAnyObjectByType<Expedition>();
             crew=game.Crew;
+            SpoilAir();
             Verify(!crew.Active && !crew.Connecting && crew.Get<CrewReplica>()==null &&
                 crew.Pilots.Length==0 && !GameObject.Find(RemoteName) && !GameObject.Find($"Crew trike frame {Other}"),
                 "fresh session has no stale crew or vessels");
@@ -1427,8 +1435,7 @@ namespace Heliopause
             game=FindAnyObjectByType<Expedition>();
             crew=game.Crew;
             Verify(game && crew!=null && game.AtTitle && !crew.Active,"fresh session at title");
-            // The suits, the vented hold and the bottles below need air that nobody can breathe.
-            if(!PlantRun && !BoardingRun && !FreightRun) FoulAir.Set(game,true);
+            SpoilAir();
             InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
             keys=InputSystem.AddDevice<Keyboard>();

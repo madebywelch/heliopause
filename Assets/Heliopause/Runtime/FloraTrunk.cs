@@ -153,6 +153,7 @@ namespace Heliopause
         public Vector3 Displacement => displacement;
         internal readonly Quaternion initial;
         internal readonly float limit,gravity,slideTime,spin;
+        internal double FellAt;
         double start;
         float elapsed,angle,speed;
 

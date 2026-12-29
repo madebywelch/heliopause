@@ -276,7 +276,7 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
-        internal void ApplyFall(in CrewPlants.Change c,double now,bool prediction=false)
+        internal void ApplyFall(in CrewPlants.Change c,double now,bool prediction=false,bool settled=false)
         {
             if(!prediction)
             {
@@ -284,7 +284,8 @@ namespace Heliopause
                 Timber.Enqueue(c);
             }
             // Time zero denotes a settled log restored from a previous visit.
-            c.log.Start(c.time==0 ? 60 : now-c.time);
+            c.log.FellAt=c.time;
+            c.log.Start(settled || c.time==0 ? 60 : now-c.time);
             fallen[c.Key]=c.log;
             RefreshTree(c);
         }

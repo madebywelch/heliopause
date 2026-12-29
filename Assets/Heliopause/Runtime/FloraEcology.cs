@@ -20,14 +20,14 @@ namespace Heliopause
         public readonly float Age, LifetimeSeconds, Growth, Scale, Forage, Regrowth, Litter;
 
         public static FloraEcology At(in FloraLineage line,uint site,float sunlight,float moisture,
-            float detritus,double seconds=0)
+            float detritus,double seconds=0,float spread=1)
         {
             if(line.Stiffness<=0) throw new ArgumentException("Uninitialized plant lineage.",nameof(line));
             var role=(line.World,line.Species) switch {
                 (2,1)=>FloraRole.Cushion, (2,2)=>FloraRole.GrazerFood, (2,3)=>FloraRole.PeatFormer, _=>(FloraRole)line.Species
             };
             return new(role,line.World,line.Seed,site,line.Width,line.Stiffness,
-                sunlight,moisture,detritus,seconds);
+                sunlight,moisture,detritus,seconds,spread);
         }
 
         public static FloraEcology Fungus(int world,uint site,float sunlight,float moisture,
@@ -55,7 +55,7 @@ namespace Heliopause
         }
 
         FloraEcology(FloraRole role,int world,uint seed,uint site,float width,float stiffness,
-            float sunlight,float moisture,float detritus,double seconds)
+            float sunlight,float moisture,float detritus,double seconds,float spread=1)
         {
             Role=role;
             // Each rare form occupies one of 128 slots. Separate bits phase
@@ -111,11 +111,13 @@ namespace Heliopause
             Scale=world==2 && role==FloraRole.Canopy
                 ? Wickwood.Minimum+(dwarf?.09f:1-Wickwood.Minimum)*canopy
                 : .50f+(dwarf ? .31f : .57f)*(role==FloraRole.Cushion?canopy:Growth);
+            Scale*=spread;
+            Growth*=spread;
             Forage=browse*Growth*(dwarf ? .61f : pale ? .74f : 1);
             Regrowth=.25f+1.15f*supply*(1-.55f*fade)*(dwarf ? 1.08f : pale ? .74f : 1);
             // Leaf fall peaks partway through senescence and ends before
             // the next shoot emerges. Decomposers contribute no fresh litter.
-            Litter=shed*canopy*(.22f+3.4f*fade)*(dwarf ? .55f : 1);
+            Litter=shed*spread*canopy*(.22f+3.4f*fade)*(dwarf ? .55f : 1);
         }
     }
 }

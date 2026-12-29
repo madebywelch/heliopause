@@ -162,7 +162,6 @@ h2 {
   width: 100%;
 }
 .compare {
-  font-size: 17px;
   table-layout: fixed;
 }
 .compare thead a {
@@ -265,9 +264,24 @@ footer {
   .chapter:nth-of-type(even) img {
     order: 0;
   }
-  .compare {
-    font-size: 12px;
-    letter-spacing: -0.02em;
+  .climate-labels {
+    font-size: 20px;
+  }
+  .compare tr {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .compare thead td {
+    display: none;
+  }
+  .compare tbody th {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+    border: none;
+  }
+  .compare td,
+  .compare thead th {
+    text-align: center;
   }
   .chapter div,
   .system figcaption {

@@ -349,6 +349,9 @@ namespace Heliopause
                 Hide(eye);
                 yield return Frames(160);
                 game.enabled=false;
+                // Clear skies stop new snow. Hide what fell before dawn once the weather clock has stopped.
+                Debug.Log($"LOOK menu snow {game.weather.Snow.Lying:F3} m before clearing the berth");
+                SnowField.Hide();
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(look,up));
                 game.eyes.fieldOfView=TitlePlate.Lens;
                 yield return Plate();

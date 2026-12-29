@@ -11,7 +11,19 @@ namespace Heliopause
         internal const float Horizon=7200;
         const int Towers=6;
         readonly Mesh[,] stacks=new Mesh[Towers,3];
-        readonly Material blue=TrikeHose.Finish("Breathstack creases",new Color(.47f,.71f,.82f),0,.8f);
+        readonly Material stackIce=StackIce();
+
+        // Sample between the two texel centres so a fold can fade across a face.
+        static Material StackIce()
+        {
+            var ramp=new Texture2D(2,1,TextureFormat.RGBA32,false) { name="Breathstack ice",wrapMode=TextureWrapMode.Clamp };
+            ramp.SetPixel(0,0,new Color(.90f,.95f,1));
+            ramp.SetPixel(1,0,new Color(.60f,.77f,.86f));
+            ramp.Apply(false,true);
+            var ice=TrikeHose.Finish("Breathstack",Color.white,0,.4f);
+            ice.SetTexture("_BaseMap",ramp);
+            return ice;
+        }
         readonly List<MeshCollider> walls=new();
 
         void Stacks(Vector3 eye,bool draw)
@@ -47,22 +59,20 @@ namespace Heliopause
                 // Keep a narrow shaft from falling between pixels near the far clip.
                 float span=Max(1,distance/3200);
                 var at=Matrix4x4.TRS(root,pose,new Vector3(span,1,span));
-                var look=new RenderParams(crystal) { layer=Sightlines.Landscape,receiveShadows=true,
+                var look=new RenderParams(lod==2?crystal:stackIce) { layer=Sightlines.Landscape,receiveShadows=true,
                     shadowCastingMode=lod==2?ShadowCastingMode.Off:ShadowCastingMode.On };
                 var shape=Shape(lod);
                 Graphics.RenderMesh(look,shape,0,at);
-                if(lod==2) continue;
-                look.material=blue;
-                Graphics.RenderMesh(look,shape,1,at);
             }
             for(int i=used;i<walls.Count;i++) walls[i].enabled=false;
         }
 
         void DisposeStacks()
         {
-            foreach(var wall in walls) Object.Destroy(wall.gameObject);
+            foreach(var wall in walls) if(wall) Object.Destroy(wall.gameObject);
             foreach(var mesh in stacks) if(mesh) Object.Destroy(mesh);
-            Object.Destroy(blue);
+            if(stackIce) Object.Destroy(stackIce.GetTexture("_BaseMap"));
+            Object.Destroy(stackIce);
         }
 
         // Fold three scales of noise over the same leaning centreline at every
@@ -74,9 +84,8 @@ namespace Heliopause
             float high=6+1.92f*form,phase=1.73f*form,lean=.08f*high*Cos(phase);
             int shell=sides*(rows+1);
             var points=new Vector3[hollow?2*shell:shell];
-            var folds=new float[shell];
+            var uv=hollow?new Vector2[points.Length]:null;
             var snow=new List<int>();
-            var creases=new List<int>();
             for(int j=0;j<=rows;j++)
             {
                 // The first two courses extend below the snow and up to the lintel.
@@ -98,7 +107,12 @@ namespace Heliopause
                     radius=Lerp(radius,.61f+.35f*lobe,crown);
                     float top=y+crown*(.26f*Sin(5*a+phase)+.35f*(fine-.25f));
                     int k=j*sides+i;
-                    folds[k]=Min(large,small+.028f);
+                    if(hollow)
+                    {
+                        float depth=.7f*Clamp01(1-6*large)+.5f*Clamp01(1-7*small);
+                        uv[k].x=SmoothStep(0,1,InverseLerp(.1f,.8f,depth));
+                        uv[k+shell].x=1;
+                    }
                     for(int side=0;side<(hollow?2:1);side++)
                     {
                         float r=Max(.19f,radius-side*.4f);
@@ -129,14 +143,22 @@ namespace Heliopause
                     if(j==1) Quad(snow,d,d+shell,c+shell,c);
                     continue;
                 }
-                bool crease=hollow && folds[a]+folds[b]+folds[c]+folds[d]<.22f;
-                Quad(crease?creases:snow,a,b,c,d);
+                Quad(snow,a,b,c,d);
                 if(hollow) Quad(snow,a+shell,d+shell,c+shell,b+shell);
             }
-            var mesh=new Mesh { name="Breathstack",vertices=points,subMeshCount=hollow?2:1 };
+            var mesh=new Mesh { name="Breathstack",vertices=points };
             mesh.SetTriangles(snow,0);
-            if(hollow) mesh.SetTriangles(creases,1);
             mesh.RecalculateNormals();
+            if(hollow)
+            {
+                var normals=mesh.normals;
+                for(int k=0;k<uv.Length;k++)
+                {
+                    float cover=SmoothStep(0,1,InverseLerp(.1f,.6f,normals[k].y));
+                    uv[k]=new Vector2(.25f+.5f*uv[k].x*(1-cover),.5f);
+                }
+                mesh.uv=uv;
+            }
             return mesh;
         }
     }

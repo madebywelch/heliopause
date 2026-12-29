@@ -6,7 +6,10 @@ namespace Heliopause
     internal sealed class PilotSeat
     {
         internal static readonly Vector3 Neck=new(0,1.18f,-.044f);
-        readonly Transform body;
+        // Surveyor's chart stool is 525 mm high. The rig sits 554.5 mm above its origin.
+        internal static readonly Vector3 Desk=new(.651f,-.0295f,-1.70f);
+        internal static bool AtDesk(Vector3 seat) => KestrelLounge.Same(seat,Desk);
+        internal readonly Transform body;
         readonly Expedition game;
         readonly MeshRenderer helmet;
         readonly BubbleHelmet dome;
@@ -15,14 +18,14 @@ namespace Heliopause
         bool? reclined;
         float heel;
 
-        public static Quaternion Facing(Vector3 feet) => KestrelLounge.Contains(feet) ?
+        public static Quaternion Facing(Vector3 feet) => AtDesk(feet) ? Quaternion.Euler(0,90,0) : KestrelLounge.Contains(feet) ?
             Quaternion.Euler(0,KestrelLounge.Yaw(feet),0):Quaternion.identity;
 
         public static PilotSeat Install(Expedition game)
         {
             // Copy the articulated walking suit before any handheld instrument
             // has changed its wrist or narrowed its sleeve for the camera.
-            var seat=new GameObject("Kestrel pilot").transform;
+            var seat=new GameObject(game.Model?"Kestrel pilot":"Chart stool pilot").transform;
             seat.gameObject.SetActive(false);
             seat.SetParent(game.weather.transform,false);
             var suit=Object.Instantiate(game.suit,seat,false);
@@ -40,7 +43,7 @@ namespace Heliopause
             helmet.SetParent(seat,true);
             helmet.RotateAround(seat.TransformPoint(Neck),seat.right,12);
             PilotBody.Recline(suit,12);
-            game.pilot=seat;
+            if(game.Model) game.pilot=seat;
             return new PilotSeat(game,seat,ToolGrip.MakeGlove());
         }
 
@@ -66,9 +69,11 @@ namespace Heliopause
 
         public void Pose(Vector3 seat,bool externalDeck)
         {
-            bool lounge=KestrelLounge.Contains(seat);
-            bool sill=lounge && KestrelLounge.Same(seat,KestrelLounge.Sill);
-            float rise=Support(seat,lounge,sill,externalDeck);
+            bool desk=AtDesk(seat);
+            bool lounge=desk || KestrelLounge.Contains(seat);
+            bool sill=!desk && lounge && KestrelLounge.Same(seat,KestrelLounge.Sill);
+            // The rubber under the desk is 12 mm high.
+            float rise=desk ? .012f-Desk.y : Support(seat,lounge,sill,externalDeck);
             if(reclined!=lounge || heel!=rise)
             {
                 (reclined,heel)=(lounge,rise);
@@ -77,7 +82,14 @@ namespace Heliopause
                 PlantBoot(body,suit,"Right",1,lounge,sill,rise);
             }
             // A table may be folded away while somebody sits at it.
-            if(lounge && Time.time>=due)
+            if(desk)
+            {
+                // The walking collider starts before the wood and fills the knee space.
+                // The right palm rests on the 29 mm field notebook.
+                left.Table=new Vector2(.770f-Desk.y,.849f-Desk.x);
+                right.Table=new Vector2(.799f-Desk.y,.849f-Desk.x);
+            }
+            else if(lounge && Time.time>=due)
             {
                 due=Time.time+.25f;
                 (left.Table,right.Table)=externalDeck ? (null,null) : (Table(-1),Table(1));
@@ -86,8 +98,8 @@ namespace Heliopause
             var outfit=dome?dome.Style:Outfit.Field;
             bool controls=!lounge;
             bool passenger=Fleet.Active==ShipType.Swift && KestrelLounge.Same(seat,KestrelLounge.Aft);
-            left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge,outfit,passenger);
-            right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge,outfit,passenger);
+            left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge,outfit,passenger,desk);
+            right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge,outfit,passenger,desk);
         }
 
         float due;
@@ -176,7 +188,7 @@ namespace Heliopause
                 if(mesh) grip.localScale=new Vector3(side*1.10f,1,1.04f);
             }
 
-            public void Pose(Transform body,Transform control,bool externalDeck,bool lounge,Outfit outfit,bool passenger)
+            public void Pose(Transform body,Transform control,bool externalDeck,bool lounge,Outfit outfit,bool passenger,bool desk)
             {
                 if(grip.gameObject.activeSelf!=(bool)control) grip.gameObject.SetActive(control);
                 if(open.enabled==(bool)control) open.enabled=!control;
@@ -185,6 +197,8 @@ namespace Heliopause
                 bool suited=swift && outfit!=Outfit.None;
                 // The curled fingertips reach below the cuff ring. In body-table
                 // the Field glove extends 71 mm below the wrist pivot.
+                // Keep the left glove between the coffee cup and pencil.
+                bool byCup=desk && side<0;
                 float tableRest=outfit==Outfit.None?.064f:.072f;
                 Vector3 cuff;
                 if(control)
@@ -218,7 +232,7 @@ namespace Heliopause
                     }
                     cuff=grip.TransformPoint(ToolGrip.Cuff);
                 }
-                else if(lounge && Table is {} top) cuff=body.TransformPoint(side*.185f,top.x+tableRest,Mathf.Max(.36f,top.y+.13f));
+                else if(lounge && Table is {} top) cuff=body.TransformPoint(byCup?-.148f:side*.185f,top.x+tableRest,Mathf.Max(.36f,top.y+.13f));
                 else if(padded)
                 {
                     // Measured at the fingertips against each suit's knee pads in body-lap.
@@ -251,7 +265,7 @@ namespace Heliopause
                 if(!control)
                 {
                     var palm=Quaternion.FromToRotation(new Vector3(-side*.11f,-.91f,.41f),Vector3.forward);
-                    var rest=lounge && Table!=null ? Quaternion.Euler(-4,-side*20,side*88) : lounge ? Quaternion.Euler(padded?9:18,-side*12,side*84):Quaternion.Euler(0,0,side*81);
+                    var rest=lounge && Table!=null ? Quaternion.Euler(-4,byCup?8:-side*20,side*88) : lounge ? Quaternion.Euler(padded?9:18,-side*12,side*84):Quaternion.Euler(0,0,side*81);
                     wrist.rotation=body.rotation*rest*palm;
                 }
             }

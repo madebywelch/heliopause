@@ -56,6 +56,7 @@ for dir in Assets Packages ProjectSettings; do
         --include='/Heliopause/Models/Resources/Stonepip.bytes*' \
         --include='/Heliopause/Models/Resources/Mender.bytes*' \
         --include='/Heliopause/Models/Resources/Thimbleback.bytes*' \
+        --include='/Heliopause/Models/Resources/Thatchcurl.bytes*' \
         --include='/Heliopause/Models/Resources/Ferndiver.bytes*' \
         --include='/Heliopause/Models/Resources/Galekite.bytes*' \
         --exclude='/Heliopause/Models/Resources/*' \
@@ -71,6 +72,7 @@ for dir in Assets Packages ProjectSettings; do
         --include='/Heliopause/Shore/Resources/StonepipSkin.mat*' \
         --include='/Heliopause/Shore/Resources/MenderSkin.mat*' \
         --include='/Heliopause/Shore/Resources/ThimblebackSkin.mat*' \
+        --include='/Heliopause/Shore/Resources/ThatchcurlSkin.mat*' \
         --include='/Heliopause/Shore/Resources/FerndiverSkin.mat*' \
         --include='/Heliopause/Shore/Resources/GalekiteSkin.mat*' \
         --exclude='/Heliopause/Shore/Resources/*' --exclude='Resources/' --exclude='Resources.meta' \

@@ -17,6 +17,9 @@ namespace Heliopause
         internal string Ground { get; private set; }
         Place bore;
         float surface,rockTop,top,placer,sand;
+        // How hard the ground works the drill, and how much of that shows by now.
+        float hard,shake;
+        Transform mast;
         NativeArray<Lode> lodes;
         Matter last;
         Material chips;
@@ -76,6 +79,7 @@ namespace Heliopause
             bool spoil=bore.World==OceanWorld.World && GroundLedger.TryField(x,z,out var field) &&
                 field.Evaluate(x,y,z,field.At(x,z)).spoil;
             var matter=Lode.At(x,y,z,surface,rockTop,spoil,placer,lodes,out _,sand);
+            hard=spoil || y>rockTop ? .2f : 1;
             if(last!=matter)
             {
                 last=matter;
@@ -104,6 +108,38 @@ namespace Heliopause
             }
             Graphics.RenderMeshInstanced(new RenderParams(chips) { shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off },
                 clod,0,flight);
+        }
+
+        // Hard ground makes the bit chatter and bounce (Shuter and Teasdale, USGS TWRI
+        // 2-F1, 1989). Tower, drive and string lean as one piece, so every joint stays
+        // in line. They turn about the guides of the upper tower, where nothing has
+        // room to give. At 3 mrad the head still clears the open jaws.
+        void Shake(ChannelRig rig,float share,float edge,float dt,bool cutting)
+        {
+            const float Guides=3.08f, Lean=.003f, Hop=.003f;
+            shake=Mathf.MoveTowards(shake,cutting?hard:0,dt/.4f);
+            if(!mast)
+            {
+                var drive=rig.At("Drive");
+                mast=drive.parent;
+                if(mast.name!="Mast")
+                {
+                    var frame=mast;
+                    mast=new GameObject("Mast").transform;
+                    mast.SetParent(frame,false);
+                    foreach(string body in new[]{"Tower","Drive","String"}) rig.At(body).SetParent(mast,false);
+                }
+            }
+            float force=shake*edge;
+            if(force==0) { rig.Place(mast,Vector3.zero,Quaternion.identity); return; }
+            // Five turns a stroke, as the string makes. Three cones lift the bit three times a turn.
+            float turn=share*10*Mathf.PI;
+            var lean=new Vector2(Mathf.Cos(turn),Mathf.Sin(turn))*.4f+
+                shake*1.2f*new Vector2(Mathf.PerlinNoise(clock*14,3.7f)-.5f,Mathf.PerlinNoise(8.3f,clock*14)-.5f);
+            lean=Vector2.ClampMagnitude(lean,1)*(force*Lean*Mathf.Rad2Deg);
+            var by=Quaternion.Euler(lean.y,0,-lean.x);
+            var pivot=new Vector3(0,Guides,2.35f);
+            rig.Place(mast,pivot-by*pivot+Vector3.up*(force*Hop*Mathf.Abs(Mathf.Sin(1.5f*turn))),by);
         }
 
         static float Share(float time,float start,float length) => Mathf.Clamp01((time-start)/length);
@@ -179,6 +215,9 @@ namespace Heliopause
             rig["arm starboard"]=Arm(true,"reach starboard","lift starboard","drum starboard","bar starboard");
             rig["arm port"]=Arm(false,"reach port","lift port","drum port","bar port");
             rig.Pose();
+            // Still again before the jaws close on the joint.
+            Shake(rig,stroke.StrokeShare,Share(t,2.25f,.3f)*(1-Share(t,6.7f,.3f)),dt,
+                well.Phase==Pump.Sinking && Ground!=null);
 
             Remote?.Draw(ship);
             int remaining=stroke.Stock;

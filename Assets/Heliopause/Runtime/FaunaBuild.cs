@@ -91,7 +91,7 @@ namespace Heliopause
 
         static FaunaBuild[] Assemble()
         {
-            var all=new FaunaBuild[FaunaKinds.Thimbleback+1];
+            var all=new FaunaBuild[FaunaKinds.Thatchcurl+1];
             Walkers().CopyTo(all,0);
             Ledgehorn(ref all[FaunaKinds.Ledgehorn]);
             Stonepip(ref all[FaunaKinds.Stonepip]);
@@ -100,6 +100,7 @@ namespace Heliopause
             Lowmane(ref all[FaunaKinds.Lowmane]);
             Mender(ref all[FaunaKinds.Mender]);
             Thimbleback(ref all[FaunaKinds.Thimbleback]);
+            Thatchcurl(ref all[FaunaKinds.Thatchcurl]);
             return all;
         }
         static partial void Ledgehorn(ref FaunaBuild b);
@@ -109,6 +110,7 @@ namespace Heliopause
         static partial void Lowmane(ref FaunaBuild b);
         static partial void Mender(ref FaunaBuild b);
         static partial void Thimbleback(ref FaunaBuild b);
+        static partial void Thatchcurl(ref FaunaBuild b);
 
         static FaunaBuild[] Walkers() => new FaunaBuild[] {
             new() {Name="Reedhart",Feet=new Vector3[]{new(.147f,0,.64f),new(.236f,0,.105f),new(.16f,0,-.66f)}},

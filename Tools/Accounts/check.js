@@ -57,6 +57,30 @@ try {
   const first = await request()
   await reject(first === "000000" ? "111111" : "000000")
   const id = await login(first)
+  const post = (path, data) => page.request.post(origin + "/api/auth/" + path, { data, headers: { Origin: origin } })
+  const pilot = page.getByLabel("Choose a pilot name")
+  for (const name of ["", "   ", " Ada", "Ada ", "A".repeat(21), "Ada_1", "Ada\t1", "Ada\u00a01", "\u{1d49c}", "\u00bd", 7, null]) {
+    const refused = await post("update-user", { name })
+    assert.equal(refused.status(), 400, JSON.stringify(name))
+    assert.match((await refused.json()).message, /^Use 1 to 20 letters/)
+  }
+  assert.equal((await session()).user.name, "")
+  const signup = "other@example.com"
+  await post("email-otp/send-verification-otp", { email: signup, type: "sign-in" })
+  const otp = mail.shift().text.match(/\b\d{6}\b/)[0]
+  assert.equal((await post("sign-in/email-otp", { email: signup, otp, name: "Ada_1" })).status(), 400)
+  assert.equal(await DB.prepare('SELECT * FROM "user" WHERE email = ?').bind(signup).first(), null)
+  for (const name of ["", "Ada "]) {
+    await pilot.fill(name)
+    await button("Save name")
+    await page.getByRole("status").getByText(/no space at the start or end/).waitFor()
+    assert.equal(await pilot.inputValue(), name)
+  }
+  const chosen = "Zo\u00eb-7 \u0416\u0663".padEnd(20, "x")
+  await pilot.fill(chosen)
+  await button("Save name")
+  await page.getByText("Pilot " + chosen, { exact: true }).waitFor()
+  assert.equal(await pilot.isVisible(), false)
   await button("Sign out")
   await page.getByLabel("Email address").waitFor()
   assert.equal(await session(), null)
@@ -66,7 +90,10 @@ try {
   assert.equal(replay.status(), 400)
   assert.equal(await session(), null)
   assert.equal(await login(await request()), id)
-  console.log("Passed: request only, expired, wrong, sign in, sign out, replay, same ID")
+  assert.equal((await session()).user.name, chosen)
+  await page.getByText("Pilot " + chosen, { exact: true }).waitFor()
+  assert.equal(await pilot.isVisible(), false)
+  console.log("Passed: request only, expired, wrong, sign in, sign out, replay, same ID, pilot name")
 } finally {
   await browser?.close()
   await runtime.dispose()

@@ -12,6 +12,19 @@ float3 AirTangent(float3 v)
     return v+2*cross(q,cross(q,v)+_FlightRotation.w*v);
 }
 
+// Contact tiles and the ranges beyond them must see the same column of
+// valley mist. The deeper layer follows Squall.DensityFor on Vesper.
+float HighlandFog(float eye, float height, float extinction, out float dry)
+{
+    float2 layer = float2(160,9600);
+    float2 low = min(eye,max(0,height))/layer;
+    float2 rise = max(.001,abs(eye-max(0,height))/layer);
+    float2 mean = exp(-low)*(1-exp(-rise))/rise;
+    dry = mean.y;
+    // Let optical depth grow linearly over long paths to distant ridges.
+    return 1-exp(-min(36,extinction*extinction/(1+.6*extinction))*mean.x);
+}
+
 // Integrate the lower atmosphere only to the first exterior surface. The
 // cloud deck has its own longer march. Here the moist layer below it and
 // illuminated wisps at its base provide parallax on short sightlines.

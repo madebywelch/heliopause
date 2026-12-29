@@ -18,7 +18,7 @@ namespace Heliopause
         const double Rest=10, Wake=.05; // Seconds of a thin surplus, or kWh in store, before the lamps come back.
 
         internal struct Store { internal ushort Id; internal double Charge; }
-        internal struct Load { internal double Air, Lights, Press, Heat; }
+        internal struct Load { internal double Air, Lights, Press, Heat; internal float Outside; }
         // What the last step did, for the panel and the crew.
         internal struct Flow { internal double Sun, Wind, Ship, Air, Lights, Charging, Draining, Press, Heat; }
 

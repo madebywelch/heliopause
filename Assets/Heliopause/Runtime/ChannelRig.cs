@@ -133,6 +133,15 @@ namespace Heliopause
             if(any) Revision++;
         }
 
+        // Moves a frame that carries bodies, on top of what their channels do.
+        internal void Place(Transform frame,Vector3 at,Quaternion turn)
+        {
+            // Exact, since == takes a turn of a few milliradians for none.
+            if(frame.localPosition.Equals(at) && frame.localRotation.Equals(turn)) return;
+            frame.SetLocalPositionAndRotation(at,turn);
+            Revision++;
+        }
+
         // Null when a channel may go there now, else what stands in its way.
         internal string Refusal(string channel,float to)
         {

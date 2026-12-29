@@ -18,6 +18,8 @@ float4 _SnowFar[WORLDS];      // whether the globe is known, way to the next mom
 struct SnowMap
 {
     float4 depth; // on ground 4 and 2 degrees colder than level open land at the sea, just as warm, 2 warmer
+    float2 drift;
+    float ground;
     float wet;    // water left in the ground by rain and thaw
 };
 
@@ -76,12 +78,16 @@ SnowMap ReadSnow(float3 up, float world)
             float2 uv = turn*(exp2(15-k)/SNOW_SIDE);
             s.depth += share*lerp(SAMPLE_TEXTURE2D_ARRAY_LOD(_SnowRings,sampler_WeatherVolume,uv,k,0),
                                   SAMPLE_TEXTURE2D_ARRAY_LOD(_SnowRings,sampler_WeatherVolume,uv,k+SNOW_RINGS,0),way);
-            float2 water = SAMPLE_TEXTURE2D_ARRAY_LOD(_SnowRings,sampler_WeatherVolume,uv,k+2*SNOW_RINGS,0).rg;
-            s.wet += share*lerp(water.x,water.y,way);
+            float4 weather = lerp(SAMPLE_TEXTURE2D_ARRAY_LOD(_SnowRings,sampler_WeatherVolume,uv,k+2*SNOW_RINGS,0),
+                                  SAMPLE_TEXTURE2D_ARRAY_LOD(_SnowRings,sampler_WeatherVolume,uv,k+3*SNOW_RINGS,0),way);
+            s.wet += share*weather.r;
+            s.drift += share*((255*weather.gb-128)/127);
+            s.ground += share*255*weather.a;
             left -= share;
             if (left<.004) break;
         }
     }
+    s.ground /= max(.004,1-left);
     float4 far = _SnowFar[(int)world];
     [branch] if (left>=.004 && far.x>0)
     {
@@ -95,11 +101,22 @@ SnowMap ReadSnow(float3 up, float world)
     return s;
 }
 
+// Match SnowField.Sample. The globe has no local wind history.
+SnowMap SnowDrift(SnowMap s, float h, float3 normal)
+{
+    float strength = length(s.drift);
+    float lee = clamp(6*dot(normal.xz,s.drift),-strength,strength);
+    float crest = smoothstep(4,28,h-s.ground);
+    float bias = lee-.85*crest*(strength-abs(lee));
+    s.depth *= 1+.85*bias;
+    return s;
+}
+
 float SnowDepth(SnowMap s, float warm)
 {
     float x = clamp((warm+4)/2,0,3);
     float3 way = saturate(x-float3(0,1,2));
-    return lerp(lerp(lerp(s.depth.x,s.depth.y,way.x),s.depth.z,way.y),s.depth.w,way.z);
+    return min(1.6,lerp(lerp(lerp(s.depth.x,s.depth.y,way.x),s.depth.z,way.y),s.depth.w,way.z));
 }
 
 // How many degrees warmer a spot is than level open ground at the sea there. Height

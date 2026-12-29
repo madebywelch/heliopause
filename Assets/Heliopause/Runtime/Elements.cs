@@ -100,7 +100,7 @@ namespace Heliopause
             if(yard) Felt=airy ? WorldClimate.Felt(Open,mean,1,0) : Outdoors;
             else if(!game.Outside) Felt=Within(Room,game.Atmosphere.Pressure(game.AirRoom),game.Atmosphere.Exposed(game.AirRoom));
             else if(game.Home.Gas is HomeAir.Gas gas)
-                Felt=Within(Mathf.Lerp(Mathf.Lerp(Outdoors,20,.5f),20,game.Home.Here?.Power.Share??0),(float)gas.Pressure,gas.Exposed);
+                Felt=Within((float)gas.Celsius,(float)gas.Pressure,gas.Exposed);
             else if(airy)
             {
                 var sun=game.Sun;

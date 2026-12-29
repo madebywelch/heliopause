@@ -78,8 +78,9 @@ class Systems(Fit):
             y1 = 6.55 - i * 2.05; y0 = y1 - 1.94
             with k.on(group="Radiators", tier=3, r=.006):
                 k.span(-1.33, 1.33, y0, y1, 6.625, 6.665, "slate2", .006)
-            with k.on(group="Radiators", tier=2, r=0):
-                m = (26, 14, 7, 0)[k.lod]
+            with k.on(group="Radiators", tier=3, r=0):
+                # The outer fins still shade the panel in profile beyond 400 m.
+                m = (26, 14, 7, 2)[k.lod]
                 for j in range(m):
                     x = -1.26 + j * 2.52 / max(1, m - 1)
                     k.span(x - .006, x + .006, y0 + .07, y1 - .07, 6.665, 6.755, "graphite", 0)
@@ -103,7 +104,9 @@ class Systems(Fit):
             for y in ys:
                 k.beam((-1.27, y, 6.467), (-2.02, y, 6.467), .06, .07, "chassis"); k.beam((-1.30, y, 6.12), (-1.90, y, 6.43), .035, .05, "chassis", Y)
             k.span(-2.005, -1.990, ys[-1], ys[0], 6.50, 6.60, "chassis")
-        with k.on(group="Service walk", tier=2):       # the rail stays to the far level: it is half the outline up there
+        with k.on(group="Service walk", tier=3):
+            # Keep the skyline past 400 m. One plate carries the rail to the spine in place of the separate treads and brackets.
+            if k.lod == 3: k.span(-2.02, -1.27, ys[-1], ys[0], 6.50, 6.60, "chassis")
             t = 1 if k.lod < 2 else 1.5
             for y in ys:
                 k.cyl((-2.005, y, 6.46), (-2.005, y, 7.46), .019 * t, "chassis", 10)

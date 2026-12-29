@@ -57,9 +57,10 @@ Shader "Heliopause/Snowfall"
                 if (_SnowToLee._44<.5) return 1;
                 float3 q = mul(_SnowToLee,float4(p,1)).xyz;
                 if (any(abs(q.xy-.5)>=.5)) return 1;
-                float2 size;
-                _SnowLee.GetDimensions(size.x,size.y);
-                if (q.z<LOAD_TEXTURE2D_LOD(_SnowLee,int2(q.xy*size),0).r+.0005) return 1;
+                // A single ray can skim past a sloping pane. Stop at the first
+                // surface among the four rays surrounding the flake.
+                float4 depths = GATHER_RED_TEXTURE2D(_SnowLee,sampler_PointClamp,q.xy);
+                if (q.z<min(min(depths.x,depths.y),min(depths.z,depths.w))) return 1;
                 // The picture shows the hull whole. Behind a hole some still drive in.
                 [loop] for (int i=0; i<(int)_FlakeCourse.w; ++i)
                 {

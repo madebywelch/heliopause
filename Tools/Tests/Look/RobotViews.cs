@@ -1959,7 +1959,7 @@ namespace Heliopause
             var site=Yard;
             var bay=site.Fittings[site.Crews.Keys.Single()];
             Require(bay.Solo && site.Crews[bay.Id].Units.Length==1 && game.Home.Of(site).Yard.Models[bay.Id].Length==1,"one robot stands on the charger");
-            yield return View("home-robots-bought",site,bay.Position+bay.Rotation*new Vector3(-2.6f,1.6f,3.6f),bay.Position+Vector3.up*.3f,50);
+            yield return View("home-robots-bought",site,bay.Position+bay.Rotation*new Vector3(-1.8f,3.2f,2.6f),bay.Position+Vector3.up*.3f,50,false);
             Debug.Log("LOOK robots "+Tell(site));
             yield return Aim(game.eyes.transform.position+Vector3.up*4+game.transform.forward);
             yield return Take(HomeKind.Pad);
@@ -2041,8 +2041,9 @@ namespace Heliopause
             Require(pad().Full && pair.Idle,"the pad is whole and the robot has parked");
             Require((pair.At[0]-RobotPlan.Bay(site.Fittings[pair.Id],0)).magnitude<.06f,$"it docks on the left, {(pair.At[0]-RobotPlan.Bay(site.Fittings[pair.Id],0)).magnitude:F3} m off");
             Require(Ledger.Stock(0)+site.Stock==HomeLedger.Issued-120-PadWork.Plates*Items.KitKg,"one robot and sixteen plates were paid for");
-            yield return View("home-robots-whole",site,spot.Position+spot.Rotation*new Vector3(-5.5f,0,-6.5f),spot.Position,52);
-            yield return View("home-robots-plates",site,spot.Position+spot.Rotation*new Vector3(-2.5f,0,-4.3f),spot.Position,60);
+            var surface=spot.Position+Vector3.up*(pad().Lift*.001f);
+            yield return View("home-robots-whole",site,surface+spot.Rotation*new Vector3(-5.5f,5,-6.5f),surface,52,false);
+            yield return View("home-robots-plates",site,surface+spot.Rotation*new Vector3(-2.5f,3,-4.3f),surface,60,false);
             yield return View("home-robots-charging",site,site.Fittings[site.Crews.Keys.First()].Position+new Vector3(-3,0,3.4f),site.Fittings[site.Crews.Keys.First()].Position+Vector3.up*.3f,50);
             Stand(World(site,spot.Position+Vector3.up*(pad().Lift*.001f+.05f)));
             yield return Settle(20);

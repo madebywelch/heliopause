@@ -47,7 +47,8 @@ namespace Heliopause
         {
             if(!Application.isBatchMode || Application.productName!="Heliopause-check-ecology")
                 throw new InvalidOperationException("Use Tools/Tests/Ecology/verify.py");
-            Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED","151023");
+            // Exercise active wild animals at startup when possible. Herd ranges can change.
+            Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED","160");
             Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Application.dataPath,"..","EcologyProfile"));
             SessionState.SetBool(Running,true);
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
@@ -61,6 +62,7 @@ namespace Heliopause
             Debug.Log("PASS "+what);
         }
 
+        [EcologyCheck]
         static void Communities()
         {
             int original=OceanWorld.World;
@@ -70,35 +72,54 @@ namespace Heliopause
                 {
                     OceanWorld.World=world;
                     int groves=0,thickets=0,wetlands=0;
+                    var rooted=new int[4];
+                    // Once around the origin and once across the climates.
+                    // Lumen is frozen and bare at its origin.
+                    foreach(int spacing in new[]{107,20011})
                     for(int i=-24;i<24;i++)
                     for(int j=-24;j<24;j++)
                     {
-                        int x=i*107,z=j*107;
+                        int x=i*spacing,z=j*spacing;
                         if(!OceanWorld.TryLand(x,z,out float deck,out var up)) continue;
                         var h=Habitat.Sample(x,z,deck+LandingGear.Feet[0].y,up);
                         var r=h.Region;
                         if(h.Wetland>r.Marsh) wetlands++;
+                        if(!OceanWorld.HasLife(world) && h.Grass>0)
+                            throw new InvalidOperationException($"Turf on lifeless {OceanWorld.Name(world)} ({x},{z})");
                         for(int k=0;k<4;k++)
                         {
                             if(!h.Suitable(k)) continue;
-                            float baseRate=Niche.Abundance(k,r.Heath,r.Meadow,r.Woodland,r.Marsh,h.Zone.Frost,h.Zone.Heat);
-                            // A glade thins a wood below its niche, so that floor holds for the wood.
-                            float rate=k==0?h.Wooded:h.Abundance(k);
-                            if(!(h.Abundance(k)>=0 && h.Abundance(k)<=rate && rate>=baseRate && rate<=1) || (h.Richness==0 && rate!=baseRate))
-                                throw new InvalidOperationException($"Invalid density at {world} ({x},{z}) for species {k}");
-                            if(rate<=baseRate+.01f) continue;
-                            if(k==0) groves++;
-                            else thickets++;
+                            float rate=h.Abundance(k);
+                            bool valid=rate>=0 && rate<=1;
+                            if(rate>0) rooted[k]++;
+                            // Lumen's plants have ranges of their own and no niche.
+                            if(world!=2)
+                            {
+                                float niche=Niche.Abundance(k,r.Heath,r.Meadow,r.Woodland,r.Marsh,h.Zone.Frost,h.Zone.Heat);
+                                float stand=h.Stand(k),crowding=h.Crowding(k);
+                                // Glades and cold only thin a stand. Only Ochre has
+                                // barren ground, which takes a stand below its niche.
+                                valid&=rate<=crowding && crowding<=stand && stand<=1 && (world==1 || stand>=niche);
+                                // Only Vesper enriches a stand beyond its niche.
+                                valid&=world==0 || stand<=niche;
+                                if(stand>niche+.01f)
+                                {
+                                    if(k==0) groves++;
+                                    else thickets++;
+                                }
+                            }
+                            if(!valid) throw new InvalidOperationException($"Invalid density at {world} ({x},{z}) for species {k}");
                         }
                     }
-                    bool fertile=OceanWorld.Biome(world)==0;
-                    Check((fertile ? groves>0 && thickets>0 : groves+thickets==0) && (world==2)==(wetlands>0),
-                        $"{OceanWorld.Name(world)} enhanced {groves} canopy sites and {thickets} understory or ground sites");
+                    Check((world==0)==(groves>0 && thickets>0) && (world==2)==(wetlands>0) &&
+                        (!OceanWorld.HasLife(world) || Array.TrueForAll(rooted,n=>n>0)),
+                        $"{OceanWorld.Name(world)} enriches {groves} canopy and {thickets} lower stands, viable sites per species {string.Join(", ",rooted)}");
                 }
             }
             finally { OceanWorld.World=original; }
         }
 
+        [EcologyCheck]
         static void Vegetation()
         {
             GroundCover();
@@ -121,7 +142,9 @@ namespace Heliopause
                     if(shoot.Stage!=FloraStage.Sprout || young.Stage!=FloraStage.Juvenile ||
                         full.Stage!=FloraStage.Mature || old.Stage!=FloraStage.Senescent ||
                         !(shoot.Scale<young.Scale && young.Scale<full.Scale && full.Scale>old.Scale &&
-                          young.Forage<full.Forage && old.Forage<full.Forage && old.Litter>full.Litter) ||
+                          // Nothing grazes on a peat former.
+                          (full.Role==FloraRole.PeatFormer ? young.Forage==0 && full.Forage==0 && old.Forage==0 :
+                           young.Forage<full.Forage && old.Forage<full.Forage) && old.Litter>full.Litter) ||
                         start.Mutation!=full.Mutation || shoot.Mutation!=start.Mutation)
                         throw new InvalidOperationException($"Plant succession {line.Name}, site {site}, {start.Mutation}");
                     sites++;
@@ -159,8 +182,9 @@ namespace Heliopause
             {
                 // Fine turf carries five tillers per root. The rain
                 // sprites are independent of the blade tessellation.
-                int[] limits=world==0?new[]{350,105,25}:new[]{325,97,22};
-                int[] shoots=world==0?new[]{58,26,12}:new[]{54,24,11};
+                // Duskmantle is five cushions of leafy shoots per root.
+                int[] limits=world==0?new[]{350,105,25}:new[]{974,174,12};
+                int[] shoots=world==0?new[]{58,26,12}:new[]{527,137,12};
                 for(int v=0;v<FloraLineage.Varieties;v++)
                 for(int p=0;p<FloraLineage.Populations;p++)
                 {
@@ -178,7 +202,9 @@ namespace Heliopause
                             if(uv[i].y<0) beads++;
                             if(uv[i].y!=1) continue;
                             if(lod==0) tips.Add(vertices[i]);
-                            else if(vertices[i]!=tips[seen])
+                            // Sedge keeps its tips. Duskmantle trades leaves for
+                            // broader ones up to a centimetre longer on the same shoots.
+                            else if(world==0 ? vertices[i]!=tips[seen] : !tips.Exists(t=>(t-vertices[i]).sqrMagnitude<.03f*.03f))
                                 throw new InvalidOperationException($"Moved {line.Name} tip {seen} at LOD {lod}");
                             seen++;
                         }
@@ -190,7 +216,7 @@ namespace Heliopause
                     }
                 }
             }
-            Check(meshes==36,$"{meshes} sedge and rush meshes retain tip positions within their blade triangle budgets");
+            Check(meshes==36,$"{meshes} sedge and Duskmantle meshes hold their tips and triangle budgets");
 
             foreach(int pitch in new[]{0,40})
             {
@@ -232,6 +258,7 @@ namespace Heliopause
             field.Tick(Step,false);
         }
 
+        [EcologyCheck]
         static void Geometry()
         {
             var models=new FaunaModels();
@@ -277,12 +304,6 @@ namespace Heliopause
                 "flora shader compiles");
             Debug.Log($"landing pasture contains {fauna.Count} animals, herds {fauna.Bands()}");
             string only=Environment.GetEnvironmentVariable("HELIOPAUSE_ECOLOGY")??"";
-            if(only.Length==0)
-            {
-                Geometry();
-                Communities();
-                Vegetation();
-            }
             foreach(var check in typeof(RunChecks).GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public))
             {
                 if(!Attribute.IsDefined(check,typeof(EcologyCheckAttribute)) || only.Length>0 && Array.IndexOf(only.Split(','),check.Name)<0) continue;

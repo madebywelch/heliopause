@@ -19,6 +19,7 @@ namespace Heliopause
     {
         internal const float Deep=1.6f;      // where the wind takes what more would fall
         internal const float Gain=.005f;     // depth a second in the heaviest fall
+        internal const float Powder=.2f;     // metres of loose snow at depth 1
         const float Melt=.0002f;             // depth a second for each degree above freezing
         const float Settling=10800;          // seconds in which new snow packs to old
         const float Drying=2700;
@@ -33,7 +34,8 @@ namespace Heliopause
         internal struct State
         {
             internal Vector4 Depth;
-            internal float Wet;
+            internal float Wet, Ground;
+            internal Vector2 Drift;
         }
 
         // One map: a window of cells with a place of their own on the globe.
@@ -57,7 +59,7 @@ namespace Heliopause
             // that nothing known is of use.
             internal bool Busy, Ready, Moved, Again, Anew;
             // The picture of the pair that will be shown next, and the most in each row.
-            internal readonly Color32[][] Paint=new Color32[3][];
+            internal readonly Color32[][] Paint;
             internal readonly Vector2[] Peaks;
 
             internal Sheet(int across,int down,int level,double step)
@@ -65,7 +67,8 @@ namespace Heliopause
                 (Across,Down,Level,Step)=(across,down,level,step);
                 int n=across*down;
                 Now=new State[n]; Next=new State[n]; After=new State[n]; Ahead=new State[n];
-                for(int i=0;i<3;i++) Paint[i]=new Color32[n];
+                Paint=new Color32[Globe ? 3 : 4][];
+                for(int i=0;i<Paint.Length;i++) Paint[i]=new Color32[n];
                 Peaks=new Vector2[down];
             }
             internal bool Globe => Across==Wide;
@@ -113,7 +116,7 @@ namespace Heliopause
             if(SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
             {
                 const TextureFormat bytes=TextureFormat.RGBA32;
-                near=new Texture2DArray(Side,Side,3*Rings,bytes,false,true){name="Snow near",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Bilinear};
+                near=new Texture2DArray(Side,Side,4*Rings,bytes,false,true){name="Snow near",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Bilinear};
                 far=new Texture2DArray(Wide,Tall,3*Air,bytes,false,true){name="Snow far",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
                 near.Apply(false,true);
                 far.Apply(false,true);
@@ -238,6 +241,13 @@ namespace Heliopause
                 // What has fallen stays, whatever is still to come.
                 long from=!had ? ahead : s.Again || ahead==0 ? 0 : 1;
                 var now=!had ? cell.Since(s.NewSlot*s.Step,s.Step) : from==0 ? s.Now[k] : s.Next[k];
+                // A broad reference height for crests within a cell. Sample intact
+                // land only once on arrival, never the mutable ground ledger.
+                if(!had && !s.Globe)
+                {
+                    double metres=s.Turn*2*Math.PI*RadiusOf(s.NewWorld);
+                    now.Ground=Mathf.Clamp(IntactHeight(s.NewWorld,(v+.5)*metres,(u+.5)*metres,200),0,255);
+                }
                 for(;from<ahead;from++) now=cell.Pass(now,(s.Slot+from+.5)*s.Step,s.Step);
                 var next=had && ahead==0 && !s.Again ? s.Next[k] : cell.Pass(now,(s.NewSlot+.5)*s.Step,s.Step);
                 s.After[k]=now;
@@ -255,7 +265,15 @@ namespace Heliopause
             int at=s.Globe ? row*Wide+i : k;
             s.Paint[0][at]=Tint(now.Depth);
             s.Paint[1][at]=Tint(next.Depth);
-            s.Paint[2][at]=new(Tone(now.Wet),Tone(next.Wet),0,255);
+            if(s.Globe) s.Paint[2][at]=new(Tone(now.Wet),Tone(next.Wet),0,255);
+            else
+            {
+                static byte Wind(float x) => (byte)(128.5f+127*x);
+                static Color32 Weather(in State a) => new(Tone(a.Wet),Wind(a.Drift.x),
+                    Wind(a.Drift.y),(byte)(a.Ground+.5f));
+                s.Paint[2][at]=Weather(now);
+                s.Paint[3][at]=Weather(next);
+            }
             peak=Vector2.Max(peak,new(Mathf.Max(now.Depth.x,next.Depth.x),Mathf.Max(now.Wet,next.Wet)));
         }
 
@@ -287,7 +305,7 @@ namespace Heliopause
             var sheet=s.Globe ? chart : plate;
             var into=s.Globe ? far : near;
             int layer=s.Globe ? s.World : s.Level, count=s.Globe ? Air : Rings;
-            for(int part=0;part<3;part++)
+            for(int part=0;part<s.Paint.Length;part++)
             {
                 sheet.SetPixelData(s.Paint[part],0);
                 sheet.Apply(false,false);
@@ -339,16 +357,19 @@ namespace Heliopause
             var (u,v)=First(s,latitude,longitude);
             if(Around(u-s.U,1<<Finest)>=Side/2-1 || Math.Abs(v-s.V)>=Side/2-1) return null;
             float height=Height(latitude*Radius,longitude*Radius);
-            return Sample(latitude,longitude,Warmer(latitude,longitude,height,Vector3.up,0,0),at).depth;
+            return Sample(latitude,longitude,height,Vector3.up,0,0,at).depth;
         }
 
         // As the shaders blend the maps, for spots that have their own warmth.
-        internal (float depth,float wet) Lie(double latitude,double longitude,float warmer) =>
-            Sample(latitude,longitude,warmer,null);
+        internal (float depth,float wet) Lie(double latitude,double longitude,float height,Vector3 normal,float rock,float shade) =>
+            Sample(latitude,longitude,height,normal,rock,shade,null);
 
-        (float depth,float wet) Sample(double latitude,double longitude,float warmer,double? fineAt)
+        (float depth,float wet) Sample(double latitude,double longitude,float height,Vector3 normal,float rock,float shade,double? fineAt)
         {
             if(!HasAir(World)) return default;
+            float warmer=Warmer(latitude,longitude,height,normal,rock,shade);
+            Vector2 drift=default;
+            float ground=0;
             double x=longitude/(2*Math.PI), y=latitude/(2*Math.PI);
             x-=Math.Round(x);
             float left=1, depth=0, wet=0;
@@ -364,13 +385,18 @@ namespace Heliopause
                     int i=s.Index(a+(k&1),row);
                     float w=share*((k&1)==0 ? 1-p : p)*((k>>1)==0 ? 1-q : q);
                     depth+=w*At(Vector4.Lerp(s.Now[i].Depth,s.Next[i].Depth,way),warmer);
+                    if(!s.Globe)
+                    {
+                        drift+=w*Vector2.Lerp(s.Now[i].Drift,s.Next[i].Drift,way);
+                        ground+=w*s.Now[i].Ground;
+                    }
                     wet+=w*Mathf.Lerp(s.Now[i].Wet,s.Next[i].Wet,way);
                 }
             }
             if(fineAt.HasValue)
             {
                 Add(rings[0],1);
-                return (depth,wet);
+                left=0;
             }
             for(int i=0;i<Rings && left>.004f;i++)
             {
@@ -382,7 +408,13 @@ namespace Heliopause
                 left-=share;
             }
             if(left>.004f && globes[World].World==World) Add(globes[World],left*shown[World]);
-            return (depth,wet);
+            // Match SnowDrift in SnowField.hlsl. The normal points down the
+            // slope, so a positive projection puts this face in the lee.
+            float strength=drift.magnitude;
+            float lee=Mathf.Clamp(6*(normal.x*drift.x+normal.z*drift.y),-strength,strength);
+            float crest=SnowReading.Rise(4,28,height-ground/Mathf.Max(.004f,1-left));
+            float bias=lee-.85f*crest*(strength-Mathf.Abs(lee));
+            return (Mathf.Min(Deep,depth*(1+.85f*bias)),wet);
         }
 
         static float At(Vector4 depth,float warmer)
@@ -442,10 +474,16 @@ namespace Heliopause
             // What the sky does with it in so many seconds round a moment.
             internal State Pass(State s,double at,double span)
             {
-                var (rain,storm,cover)=Squall.Falls(world,point,(float)at);
+                var (rain,storm,cover,wind)=Squall.Falls(world,point,(float)at);
                 double when=at+lead-day.Epoch;
                 float open=day.At(when), sun=Mathf.Max(0,day.Sun(when)), dt=(float)span;
                 float flurry=.17f*SnowReading.Rise(.03f,.18f,.2f*cover+.8f*SnowReading.Rise(-.1f,1.05f,storm));
+                // Half an hour of cold wind matters more than the latest gust.
+                // Sample on the same clock as snowfall, including on a return.
+                float speed=wind.magnitude;
+                float carry=SnowReading.Rise(5,12,speed)*(1-SnowReading.Rise(0,3,open));
+                var drift=new Vector2(wind.x,wind.z)*(carry/Mathf.Max(1,speed));
+                s.Drift=Vector2.Lerp(s.Drift,drift,dt/(1800+dt));
                 float melted=0;
                 for(int j=0;j<4;j++)
                 {
@@ -465,7 +503,7 @@ namespace Heliopause
             }
         }
 
-        internal void Hide()
+        internal static void Hide()
         {
             Shader.SetGlobalVectorArray(RingId,new Vector4[Rings]);
             Shader.SetGlobalVectorArray(FarId,new Vector4[WorldCount]);

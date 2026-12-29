@@ -265,18 +265,24 @@ Shader "Heliopause/Man"
                 [branch] if(_Layer<.5)
                 {
                     f.albedo=SAMPLE_TEXTURE2D(_Skin,sampler_Skin,i.place.xy).rgb;
-                    float close=saturate(1.5-footprint*900), closer=saturate(1.5-footprint*2600);
-                    // Pores and the fine lines between them. More on the nose and cheeks.
-                    float4 pores=Lumps(r*1050), lines=Lumps(r*float3(420,560,420)+11), soft=Lumps(r*150+3);
+                    // Fade each pitch from four pixels across to two. Use the narrowest axis for lines.
+                    float4 show=1-smoothstep(.25,.5,footprint*float4(150,330,560,1050));
+                    float4 soft=Lumps(r*150+3), groups=Lumps(r*330+17);
+                    float4 lines=Lumps(r*float3(420,560,420)+11), pores=Lumps(r*1050);
                     float face=smoothstep(1.56,1.60,r.y);
-                    float pit=smoothstep(.62,.95,pores.x);
-                    f.slope+=closer*(pores.yzw*1050*(.0000145+.000010*face))+close*lines.yzw*480*.000016+soft.yzw*150*.000035;
-                    f.albedo*=1-.10*pit*closer;
-                    // A little grease over the brow and the nose, dry on the arms.
                     float3 e=r-float3(0,1.658,.129);
+                    // Groups of pores catch the light across the cheeks, nose and forehead.
+                    float mask=face*smoothstep(-.072,-.042,e.y)*smoothstep(-.075,-.025,e.z)*(1-smoothstep(.052,.080,abs(e.x)));
+                    float grain=show.y*lerp(.15,1,mask);
+                    float uneven=grain*(groups.x-.5);
+                    float pit=show.w*smoothstep(.62,.95,pores.x);
+                    f.slope+=show.x*soft.yzw*150*.000035+grain*groups.yzw*.060;
+                    f.slope+=show.z*lines.yzw*480*.000016+show.w*pores.yzw*1050*(.0000145+.000010*face);
+                    f.albedo*=1+.065*uneven-.10*pit;
+                    // A little grease over the brow and the nose, dry on the arms.
                     float oily=face*saturate(exp(-dot(e.xy*float2(24,16),e.xy*float2(24,16)))+.8*smoothstep(.018,.05,e.y)*smoothstep(.06,.02,abs(e.x)))*smoothstep(-.05,0,e.z);
                     float lips=exp(-pow((e.y+.071)/.010,2)-pow(e.x/.025,2))*step(-.03,e.z);
-                    f.smooth=.385+.11*oily+.13*lips+.10*(soft.x-.5)-.05*pit*closer;
+                    f.smooth=.385+.11*oily+.13*lips+.10*show.x*(soft.x-.5)+.12*uneven-.05*pit;
                     f.thin=.55+.45*smoothstep(.070,.082,abs(r.x))*step(1.58,r.y);
                     f.gloss=.72;
                 }

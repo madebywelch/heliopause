@@ -14,7 +14,7 @@ const ring = ["ochre", "vesper", "lumen", "rime"] as const;
 // Open ground over one day at three latitudes. The scale is the same on every page.
 export function Climate({ id }: { id: string }) {
   const w = world(id);
-  const x = (t: number) => 44 + t * 300;
+  const x = (t: number) => 66 + t * 280;
   const y = (c: number) => 22 + ((150 - c) / 250) * 250;
   const places = [
     [0, "Equator", "#ffc47d"],
@@ -30,17 +30,17 @@ export function Climate({ id }: { id: string }) {
         aria-label={`Temperature on ${names(id)} over one day.`}
       >
         <rect
-          x="44"
+          x={x(0)}
           y={y(suit.high)}
-          width="300"
+          width={x(1) - x(0)}
           height={y(suit.low) - y(suit.high)}
           fill="#1b3b3e"
         />
-        <g stroke="#30424e" fill="#a9bec8" fontSize="12">
+        <g className="climate-labels" stroke="#30424e" fill="#a9bec8" fontSize="12">
           {[150, 100, 50, 0, -50, -100].map((c) => (
             <g key={c}>
-              <path d={`M44 ${y(c)}H344`} />
-              <text x="38" y={y(c) + 4} textAnchor="end" stroke="none">
+              <path d={`M${x(0)} ${y(c)}H${x(1)}`} />
+              <text x={x(0) - 6} y={y(c)} dy="0.35em" textAnchor="end" stroke="none">
                 {round(c)}°
               </text>
             </g>
@@ -49,7 +49,8 @@ export function Climate({ id }: { id: string }) {
             <text
               key={label}
               x={x(i / 4)}
-              y="292"
+              y="298"
+              className={i % 2 === 0 ? "max-md:hidden" : undefined}
               textAnchor={i ? "middle" : "start"}
               stroke="none"
             >

@@ -87,8 +87,7 @@ namespace Heliopause
                 elevation=savedElevation;
                 eyes.transform.localPosition=Seat switch
                 {
-                    Station.Helm=>HelmEye,
-                    Station.Window=>Model?HelmEye:new(0,1.21f,0),
+                    Station.Helm or Station.Window=>HelmEye,
                     _=>new(0,Height,.11f)
                 };
                 eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);

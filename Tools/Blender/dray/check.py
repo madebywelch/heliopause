@@ -394,7 +394,7 @@ def main():
     fin, parts = kst.read(RES / "Dray.bytes", RES / "DrayWear.bytes")
     fin2, inner = kst.read(RES / "DrayInside.bytes", RES / "DrayInsideWear.bytes")
     shell, mesh = Meshes(parts), Meshes(parts + inner)
-    facts(shell, plan); levels(plan); routes(mesh, plan); hoist(mesh, plan); parts_.run(RES, plan, report); inside.run(mesh, inner, plan, report, whole); sweep(mesh, plan)
+    facts(shell, plan); levels(plan); routes(mesh, plan); hoist(mesh, plan); parts_.run(RES, plan, report); inside.run(mesh, parts, inner, plan, report, whole); sweep(mesh, plan)
     print("FAILED", len(FAILED)) if FAILED else print("ALL PASS")
     if FAILED: raise SystemExit(1)
 

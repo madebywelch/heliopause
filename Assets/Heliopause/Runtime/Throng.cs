@@ -64,7 +64,7 @@ namespace Heliopause
         readonly ThrongFigure[] figures=new ThrongFigure[Figures];
         readonly bool[] refused=new bool[Figures];
         readonly Vector4[] paint=new Vector4[128], gloss=new Vector4[128];
-        readonly Dictionary<Material,byte> paints=new();
+        readonly Dictionary<(Vector4,Vector4),byte> paints=new();
         NativeArray<Body> bodies;
         NativeArray<SuitPose.Bone> bones;
         NativeArray<float4> rows;
@@ -80,7 +80,7 @@ namespace Heliopause
         NativeArray<float4> frustum;
         NativeArray<int> prominent;
         float3 rest;
-        int top, frame, probe, stamp;
+        int top, frame, probe;
 
         const int Kinds=3; // solid, changing, shadow
         static readonly int Buckets=Figures*Levels*Kinds;
@@ -156,11 +156,7 @@ namespace Heliopause
 
         byte Paint(Material m,bool tab=false)
         {
-            if(m && !tab && paints.TryGetValue(m,out byte at)) return at;
-            at=(byte)(++stamp);
-            if(at>=128) throw new InvalidOperationException("The crowd has run out of paints");
-            if(!m) { paint[at]=new(.2f,.2f,.2f,2); return at; }
-            if(!tab) paints[m]=at;
+            if(!m) return Paint(new(.2f,.2f,.2f,2),Vector4.zero);
             var color=m.HasProperty("_BaseColor")?m.GetColor("_BaseColor").linear:Color.grey;
             float smooth=m.HasProperty("_Smoothness")?m.GetFloat("_Smoothness"):.3f, metal=m.HasProperty("_Metallic")?m.GetFloat("_Metallic"):0;
             // Other shaders name no kind. A plain guess is enough at this range.
@@ -168,8 +164,19 @@ namespace Heliopause
             if(m.shader.name=="Heliopause/Pressure glass") (color,smooth,metal)=(new Color(.012f,.014f,.016f),.92f,0);
             int lens=m.name switch { "Driving lights"=>1, "Rear markers"=>2, _=>0 };
             float kind=m.HasProperty("_Kind")?m.GetFloat("_Kind"):metal>.5f?3:smooth<.4f?1:2;
-            paint[at]=new(color.r,color.g,color.b,kind);
-            gloss[at]=new(smooth,metal,lens,tab?1:0);
+            return Paint(new Vector4(color.r,color.g,color.b,kind),new Vector4(smooth,metal,lens,tab?1:0));
+        }
+
+        // Model parts can have individual materials with identical crowd shader inputs.
+        byte Paint(Vector4 coat,Vector4 finish)
+        {
+            if(paints.TryGetValue((coat,finish),out byte at)) return at;
+            int next=paints.Count+1; // slot zero is the helmet mirror
+            if(next>=paint.Length) throw new InvalidOperationException("The crowd has run out of paints");
+            at=(byte)next;
+            paints.Add((coat,finish),at);
+            paint[at]=coat;
+            gloss[at]=finish;
             return at;
         }
 

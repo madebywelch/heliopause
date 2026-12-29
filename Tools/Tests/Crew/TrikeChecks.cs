@@ -39,6 +39,8 @@ namespace Heliopause
             service.Position=new(1.45f,TrikeModel.Deck,-10.9f);
             Verify(Accept(service.Write(),out pumping) && pumping.Servicing && !pumping.Changed(service),
                 "a trike parked across the hold can charge from a reachable reel");
+            service.Position.z=-8;
+            Verify(!Accept(service.Write(),out _),"a trike outside the hold cannot charge");
             service=pose;
             service.Scope.Active=true;
             Verify(!Accept(service.Write(),out _),"dismount clears the LIFE page");

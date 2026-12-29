@@ -19,8 +19,7 @@ namespace Heliopause
         const float Rake=.35f;
         // The heap in front of a slow blade holds this many times the strength of the ground.
         const float Wedge=3.5f;
-        // Metres of loose snow for a full cover, and its density.
-        const float Powder=.2f, PowderDensity=150;
+        const float PowderDensity=150;
         const float Bite=.15f;       // Seconds to sink in.
         const float LegDepth=.7f;
         internal const float BellyDepth=.9f;
@@ -125,7 +124,7 @@ namespace Heliopause
             Survey(middle);
             float soft=bed.strength/(1+speed/bed.slip), flow=bed.bulk*speed*speed;
             FurrowSnow=game.weather.Snow?.On(bedEast,bedNorth,Mathf.Max(0,Position.y+middle.y),normal,FurrowRock).depth ?? 0;
-            float powder=Powder*(1-FurrowRock)*FurrowSnow*PowderDensity*speed*speed;
+            float powder=SnowField.Powder*(1-FurrowRock)*FurrowSnow*PowderDensity*speed*speed;
             var heart=new Vector3(0,type.Heart,LandingSupport.Midships+type.Balance);
             float total=0, deep=0, rate=1-Mathf.Exp(-dt/Bite);
             Vector3 push=default,turn=default;

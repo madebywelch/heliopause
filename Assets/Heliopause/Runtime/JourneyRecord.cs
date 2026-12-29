@@ -697,6 +697,8 @@ namespace Heliopause
             public string Panels, Fittings, Air;
             // One byte per panel in Panels order. Absent when every face is intact.
             public string Conditions;
+            // Older homes start at the local ground temperature.
+            public string Temperatures;
             // Clocks of the planets and the weather, and the charge of every store.
             public double Epoch, Weather;
             // Last unattended builder settlement in UTC. Zero before this was recorded.
@@ -763,7 +765,8 @@ namespace Heliopause
                     Fire=site.Furnaces.TryGetValue(pair.Key,out var fire)?fire.Capture():default });
                 sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.RadiusOf(site.Anchor.World), Name=site.Name,
                     Panels=Convert.ToBase64String(HomeCode.Panels(site,out var conditions)), Conditions=conditions, Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
-                    Air=Convert.ToBase64String(HomeCode.Air(site)), Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
+                    Air=Convert.ToBase64String(HomeCode.Air(site)), Temperatures=Convert.ToBase64String(HomeCode.Temperatures(site)),
+                    Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
                     Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)),
                     BuilderTime=field?.BuilderTime(site)??0, Chargers=ChargerRecord.Capture(site),
                     Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray() });
@@ -793,6 +796,7 @@ namespace Heliopause
                 }
                 ledger.Adopt(site,world);
                 HomeCode.Air(site,Convert.FromBase64String(saved.Air??""));
+                HomeCode.Temperatures(site,Convert.FromBase64String(saved.Temperatures??""));
                 HomeCode.Power(site,Convert.FromBase64String(saved.Power??""),saved.Epoch,saved.Weather);
                 if(world is HomeField field && site.Crews.Count>0) field.RestoreBuilders(site,saved.BuilderTime);
             }
@@ -838,6 +842,7 @@ namespace Heliopause
                 if(!HomeCode.Panels(site,Convert.FromBase64String(saved.Panels??""),Convert.FromBase64String(saved.Conditions??"")) ||
                     !HomeCode.Fittings(site,Convert.FromBase64String(saved.Fittings??""))) return false;
                 Convert.FromBase64String(saved.Air??"");
+                if(Convert.FromBase64String(saved.Temperatures??"").Length%4!=0) return false;
                 Convert.FromBase64String(saved.Power??"");
                 if(!RobotCode.Read(site,Convert.FromBase64String(saved.Works??""))) return false;
                 if(saved.Chargers?.Length==site.Crews.Count) foreach(var pair in saved.Chargers) pair.Restore(site);
@@ -941,6 +946,27 @@ namespace Heliopause
                 if(HomeShape.Store(f.Kind) is ItemStore store) site.Lockers[f.Id]=store;
             }
             return true;
+        }
+
+        // Room key and hundredths of a degree, separate from the legacy air record.
+        internal static byte[] Temperatures(HomeSite site)
+        {
+            var bytes=new byte[site.Air.Rooms.Count*4];
+            int i=0;
+            foreach(var g in site.Air.Rooms)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i),g.Room.Id);
+                BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i+2),(short)Math.Clamp(Math.Round(g.Celsius*100),short.MinValue,short.MaxValue));
+                i+=4;
+            }
+            return bytes;
+        }
+
+        internal static void Temperatures(HomeSite site,ReadOnlySpan<byte> bytes)
+        {
+            for(int i=0;i+4<=bytes.Length;i+=4)
+                if(site.Air.Of(BinaryPrimitives.ReadUInt16LittleEndian(bytes[i..])) is HomeAir.Gas gas)
+                    gas.Celsius=BinaryPrimitives.ReadInt16LittleEndian(bytes[(i+2)..])/100d;
         }
 
         internal static byte[] Air(HomeSite site)

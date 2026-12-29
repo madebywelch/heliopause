@@ -36,6 +36,7 @@ namespace Heliopause
             "Shader.CreateGPUProgram","GpuProgramMetal.GetCachedPipeline","CreateComputePipelineImpl",
             "ReflectionProbes.RenderProbe","ReflectionProbes.Convolution","Gfx.WaitForPresentOnGfxThread",
             "SoundManager.LoadFMODSound","SoundHandle.Instance.FinalizeLoading","Loading.ReadObject",
+            "Heliopause.Terrain","Heliopause.Plants","Heliopause.GroundJudge","Heliopause.Groundwork","Heliopause.EarthMover",
             "Physics.Simulate","Physics.BakeMesh","Mesh.UploadMeshData","GUI.Repaint","UniversalRenderPipeline.RenderSingleCameraInternal: First person"
         };
 
@@ -662,6 +663,7 @@ namespace Heliopause
             if(Wants("survey")) yield return Survey();
             // Asked for by name, as the ship is a wreck afterwards.
             if(Wants("crash")) yield return Crash();
+            if(Wants("skid")) yield return Skid();
             yield return null;
         }
 
@@ -1412,6 +1414,73 @@ namespace Heliopause
                 Debug.Log(FormattableString.Invariant($"PERF pull {k} free {free} after {held:F1} s"));
                 game.HelmAction("Engine");
             }
+        }
+
+        // Set while the skid leg keeps the ruts of a sliding ship out of the ground.
+        // perf.py puts Cut in place of the write in Furrow.cs, in the timing copy only.
+        static bool withheld;
+        static readonly StringBuilder cuts=new("round\twithheld\trow\tat\teast\tnorth\tdepth\tlength\n");
+        static PerfRoute current;
+        static int round;
+
+        internal static void Cut(int world,in GroundStroke stroke)
+        {
+            // The row that is written next holds the length of this frame.
+            cuts.AppendLine(FormattableString.Invariant($"{round}\t{(withheld?1:0)}\t{(current?current.count:0)}\t{Time.realtimeSinceStartupAsDouble:F4}\t{stroke.east:F2}\t{stroke.north:F2}\t{stroke.depth:F3}\t{stroke.length:F2}"));
+            if(!withheld) ImpactField.Lay(world,stroke);
+        }
+
+        // The same slide over soft soil with the ruts and without them, in turns and
+        // from the same place, after one slide of each that nobody counts.
+        IEnumerator Skid()
+        {
+            const double east=-54772, north=-24608;
+            current=this;
+            OceanWorld.World=0;
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            Sit(Expedition.Station.Helm);
+            bool sync=Setting("SYNC","0")=="1";
+            foreach(bool plain in new[]{false,true,false,true,true,false,false,true,true,false})
+            {
+                withheld=plain;
+                string mode=plain ? "whole" : "cut";
+                if(round<2) mode="warm "+mode;
+                game.damage.Service();
+                ImpactField.Reset();
+                if(!game.EngineOn) game.HelmAction("Engine");
+                OceanWorld.TryLand(east,north,out float deck,out _);
+                void Enter(Vector3 velocity)
+                {
+                    QualitySettings.vSyncCount=sync ? 1 : 0;
+                    game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,deck+.5f,velocity);
+                    game.StopTurn(Quaternion.identity);
+                }
+                Leg("hold");
+                yield return For(round==0 ? 20 : 4,_=>Enter(Vector3.zero));
+                GC.Collect();
+                Leg(mode+" still");
+                yield return For(1.5f,_=>Enter(Vector3.zero));
+                Enter(new Vector3(0,-3.1f,15));
+                Leg(mode+" slide");
+                float still=0, took=0, top=0;
+                var path=new StringBuilder();
+                float mark=0;
+                yield return For(5,t=>
+                {
+                    Press(Key.C);
+                    if(t>=mark) { path.Append(FormattableString.Invariant($" {game.SurfaceAngle*OceanWorld.Radius-north:F2}@{game.PilotSpeed:F1}")); mark+=.5f; }
+                    if(game.PilotSpeed>.2f) took=t; else still=t;
+                    top=Mathf.Max(top,game.Local.Furrowing);
+                });
+                int strokes=ImpactField.Count;
+                Leg(mode+" after");
+                yield return For(2,_=>Press(Key.C));
+                Press();
+                Debug.Log(FormattableString.Invariant($"PERF skid {round} {mode} ship {game.Hull} engine {game.EngineOn} gear {game.GearDown} stopped after {took:F2} s, hull {game.damage.Integrity:F0}%, legs {game.damage.LegsIntact}, furrowing {top:F2}, strokes {strokes}, metres@speed{path}"));
+                if(round==2 || round==3) Shot("skid-"+mode);
+                round++;
+            }
+            File.WriteAllText(Path.Combine(Folder,"cuts.tsv"),cuts.ToString());
         }
 
         // Turn one effect off at a time in a fixed view. Alternating with the

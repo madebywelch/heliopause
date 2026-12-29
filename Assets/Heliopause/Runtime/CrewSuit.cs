@@ -18,7 +18,7 @@ namespace Heliopause
         readonly Vector3 helmetOrigin;
         readonly Quaternion helmetBind;
         readonly SuitRig rig;
-        readonly PilotSeat chair;
+        readonly PilotSeat chair, desk;
         readonly BubbleHelmet walkingHead, seatedHead;
         readonly SuitSkin skin;
         Respiration lungs;
@@ -105,6 +105,13 @@ namespace Heliopause
                     helmetBind=helmet.localRotation;
                 }
             }
+            if(game.DeskPilot)
+            {
+                var stool=Object.Instantiate(game.DeskPilot,body,false);
+                stool.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                SuitRig.SetHelmetView(stool.Find("PilotHelmet").GetComponent<MeshRenderer>(),true);
+                desk=new PilotSeat(game,stool);
+            }
             Mark(body,peer);
             lungs=new Respiration(peer);
             skin=new SuitSkin(body);
@@ -154,6 +161,7 @@ namespace Heliopause
             (worn,dressed)=(outfit,true);
             game.Suits?.Dress(walking,outfit);
             game.Suits?.Dress(seatedPilot,outfit);
+            if(desk!=null) game.Suits?.Dress(desk.body,outfit);
             game.Suits?.Hands(body,outfit);
             Mark(body,peer);
         }
@@ -190,7 +198,9 @@ namespace Heliopause
 
             bool snap=!body.gameObject.activeSelf || (walking && walking.gameObject.activeSelf==seated);
             if(walking && walking.gameObject.activeSelf==seated) walking.gameObject.SetActive(!seated);
-            if(seatedPilot && seatedPilot.gameObject.activeSelf!=seated) seatedPilot.gameObject.SetActive(seated);
+            bool atDesk=seated && desk!=null && PilotSeat.AtDesk(seat);
+            if(desk!=null && desk.body.gameObject.activeSelf!=atDesk) desk.body.gameObject.SetActive(atDesk);
+            if(seatedPilot && seatedPilot.gameObject.activeSelf!=(seated && !atDesk)) seatedPilot.gameObject.SetActive(seated && !atDesk);
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
             // Nothing extra is sent. The pace of the replicated feet sets the
@@ -227,6 +237,11 @@ namespace Heliopause
                 outside && !game.InOrbit?Heliopause.Legs.Lope(Orbit.GravityAt(game.Altitude)):1,snap,step,water>.9f && !grounded);
             if(seated)
             {
+                if(atDesk)
+                {
+                    desk.Pose(seat,externalDeck);
+                    return;
+                }
                 chair?.Pose(seat,externalDeck);
                 if(helmet)
                 {

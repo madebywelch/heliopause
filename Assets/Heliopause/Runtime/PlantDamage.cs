@@ -46,7 +46,8 @@ namespace Heliopause
             foreach(var key in shedRoots) snapshot.Add(Plume(key));
         }
 
-        const byte Format=1;
+        // Version one wrote zero in the existing time slot for every log.
+        const byte Format=2;
         // Two 16-bit counts, then 82 bytes per tree and 23 per Lumen root.
         const int MaxBytes=5+MaxLogs*(82+23);
 
@@ -61,7 +62,7 @@ namespace Heliopause
             foreach(var tree in Timber)
             {
                 var rest=tree;
-                rest.time=0;
+                if(rest.planet!=0) rest.time=0;
                 rest.Write(writer);
             }
             foreach(var key in shedRoots) Plume(key).Write(writer);
@@ -96,7 +97,8 @@ namespace Heliopause
             if(!Convert.TryFromBase64String(data,bytes,out int length) || length<5) return false;
             using var stream=new MemoryStream(bytes,0,length,false);
             using var reader=new BinaryReader(stream);
-            if(reader.ReadByte()!=Format) return false;
+            byte format=reader.ReadByte();
+            if(format is not (1 or Format)) return false;
             int trees=reader.ReadUInt16(),roots=reader.ReadUInt16();
             if(trees>MaxLogs || roots>MaxLogs || length!=5+trees*82+roots*23) return false;
             var seen=new HashSet<(int,uint,int,int)>();
@@ -107,14 +109,15 @@ namespace Heliopause
                 // Reject the wrong variant before reading its variable tail.
                 if(bytes[stream.Position]!=(i<trees?0:1)) return false;
                 var entry=Change.Read(reader);
-                if(!entry.Valid() || entry.time!=0 || !seen.Add(entry.Key)) return false;
+                bool dated=format==Format && entry.kind==0 && entry.planet==0;
+                if(!entry.Valid() || !dated && entry.time!=0 || !seen.Add(entry.Key)) return false;
                 entries[i]=entry;
             }
             foreach(var item in entries)
             {
                 if(item.seed!=Seed(item.planet)) continue;
                 var c=item;
-                if(c.kind==0) ApplyFall(c,0);
+                if(c.kind==0) ApplyFall(c,0,settled:true);
                 else ApplyStrip(ref c);
             }
             return true;

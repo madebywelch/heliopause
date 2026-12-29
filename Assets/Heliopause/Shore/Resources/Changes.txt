@@ -1,3 +1,25 @@
+0172
+- Thatchcurls walk, scrape and hide under a strip of thatch
+- You and your guests see the pilot seated at Surveyor's desk
+- The pilot's skin shows subtle pores from a metre away
+- Grass returns before ferns where a tree falls on Vesper
+- Sealed rooms cool slowly and draw extra power to warm back up
+- Cold winds scour ridges and pile snow on sheltered slopes
+- Turnstone's drill tower rattles in rock and runs calmer in soil
+- Blue ice blends into the folds of Rime's Breathstacks
+- Distant ships draw correctly when a friend joins on land
+- Vesper's hills no longer show a pale strip at dusk
+- Stonepip burrows stay visible up close in Vesper's highlands
+- Deep snow on Lumen buries the moss, thin snow leaves its tips out
+- Friends seated in another ship now look seated from any ship
+- The Dray keeps its roof rail and radiator fins beyond 400 m
+- Show all five updated ships on rippled orange sand in the menu
+- Seen from above, breakers fade out instead of ending in a cut
+- Fewer square patches on Vesper's dark beaches from the air
+- Spray foam at a torn panel's center to seal it from either side
+- Vesper's Tidewillows and Rainferns now shed snow during cold spells
+- Falling snow stays outside Turnstone's intact cockpit glass
+
 0171
 - Doors now take 10 steel and windows take 10 glass
 - Your trailing boot clears the top rung and door sill both ways

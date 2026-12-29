@@ -54,6 +54,7 @@ namespace Heliopause
             FaunaKinds.Ledgehorn=>"LEDGEHORN",FaunaKinds.Stonepip=>"STONEPIP",
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
+            FaunaKinds.Thatchcurl=>"THATCHCURL",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.

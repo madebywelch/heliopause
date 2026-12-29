@@ -785,6 +785,43 @@ namespace Heliopause
         internal bool Tear(byte site,ushort key) => Host && Ledger.SetTorn(site,key,true);
         internal bool Mend(byte site,ushort key) => Host && Ledger.SetTorn(site,key,false);
 
+        // Crew drops have no collider. Locate the site even if its shell sleeps on the host.
+        internal void Seal(Vector3 at,Vector3 normal,float seconds,Collider surface)
+        {
+            if(!Host || !(seconds>0)) return;
+            const float radius=.3f, depth=.02f, needed=.9f;
+            for(int i=0;i<Ledger.Sites.Count;i++)
+            {
+                var site=Ledger.Sites[i];
+                if(site.Anchor.World!=OceanWorld.World || surface && Of(site)?.Shell!=surface) continue;
+                Locate(site,out var origin,out var facing);
+                var back=Quaternion.Inverse(facing);
+                var point=back*(at-origin);
+                const float extent=(HomeShape.First+1)*HomeShape.Cell;
+                if(Abs(point.x)>extent || Abs(point.z)>extent) continue;
+                var up=back*normal;
+                foreach(var panel in site.Parts.Values)
+                {
+                    if(panel.Condition!=PanelCondition.Torn) continue;
+                    var block=Bounds(panel.Key,panel.Kind);
+                    int axis=HomeShape.Level(panel.Kind)?1:2;
+                    var turn=Quaternion.Inverse(block.Turn);
+                    var offset=turn*(point-block.Centre);
+                    float side=(turn*up)[axis];
+                    // Splash blends the face normal with the incoming jet, up to 45 degrees.
+                    if(Abs(side)<.7f || Abs(offset[axis]-Sign(side)*block.Half[axis])>depth) continue;
+                    offset[axis]=0;
+                    if(offset.sqrMagnitude>radius*radius) continue;
+
+                    var part=panel;
+                    part.FoamSeconds+=seconds;
+                    if(part.FoamSeconds>=needed) Mend(site.Id,part.Key);
+                    else site.Parts[part.Key]=part;
+                    return;
+                }
+            }
+        }
+
         void Openings(View v)
         {
             openings.Clear();

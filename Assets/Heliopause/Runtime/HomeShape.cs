@@ -31,9 +31,10 @@ namespace Heliopause
         internal HomeKind Kind;
         internal byte State;
         internal PanelCondition Condition;
+        internal float FoamSeconds; // Host only. Removing or loading a panel starts it dry.
         internal HomePart(ushort key,HomeKind kind,byte state=0)
         {
-            Key=key; Kind=kind; State=state; Condition=PanelCondition.Intact;
+            Key=key; Kind=kind; State=state; Condition=PanelCondition.Intact; FoamSeconds=0;
         }
         internal readonly bool CanTear => HomeShape.Tight(this) && !HomeShape.Doorway(Kind);
         internal readonly bool ValidCondition => Condition==PanelCondition.Intact ||

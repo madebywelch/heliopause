@@ -9,7 +9,7 @@ perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipel
 perf.py first APP OUT SOURCE     renew only PipelinesFirst, the part that the first minute needs
 perf.py compare SOURCE           count both lists and name what only the first one has
 
-The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,scan,trike,ships,dig,dunes,climb,sky,crash,cost,snow,space,afloat and, only when named, flight), _CAP (60, or 0 for
+The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,scan,trike,ships,dig,dunes,climb,sky,crash,skid,cost,snow,space,afloat and, only when named, flight), _CAP (60, or 0 for
 no limit), _SIZE, _WEATHER, _CLIMB, _TRACE, _SHOTS (1 saves live
 frames of space), _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the
@@ -55,6 +55,9 @@ def build(source, cache, app):
         subprocess.run(["rsync", "-a", "--delete", f"{source / part}/", f"{cache / part}/"], check=True)
     shutil.copy(HERE / "PerfBuilder.cs", cache / "Assets/Heliopause/Editor/")
     shutil.copy(HERE / "PerfRoute.cs", cache / "Assets/Heliopause/Runtime/")
+    # The skid leg has to be able to leave the ruts out.
+    furrow = cache / "Assets/Heliopause/Runtime/Furrow.cs"
+    furrow.write_text(furrow.read_text().replace("ImpactField.Lay(", "PerfRoute.Cut("))
     settings = cache / "ProjectSettings/ProjectSettings.asset"
     text = settings.read_text().replace("enableFrameTimingStats: 0", "enableFrameTimingStats: 1")
     text = text.replace("productName: Heliopause\n", f"productName: {NAME}\n")

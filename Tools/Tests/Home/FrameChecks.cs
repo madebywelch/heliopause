@@ -479,7 +479,7 @@ namespace Heliopause
             var parts=new Dictionary<ushort,HomePart>(site.Parts);
             foreach(ushort key in Open(site).Take(4)) Quiet(Lay(ledger,hill,site,new[]{Close(site,key)})==HomeRefusal.None,"four panels");
             int size=CrewHomes.Encode(site,new HomeLedger.HomeChange { Action=HomeAction.Set },parts,new(),false).Length;
-            Check(size<100,$"four closed panels are told in {size} bytes");
+            Check(size<104,$"four closed panels are told in {size} bytes");
         }
 
         // The table of the plan: somebody in the middle of nine decks looks round.

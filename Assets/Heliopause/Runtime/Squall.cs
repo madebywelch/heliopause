@@ -253,10 +253,10 @@ namespace Heliopause
 
         // What comes down on a place, for the snow on the ground. It can be asked from any
         // thread and leaves out the tropical storms, which bring none.
-        internal static (float rain,float storm,float cover) Falls(int world,Vector3 surfacePoint,float seconds)
+        internal static (float rain,float storm,float cover,Vector3 wind) Falls(int world,Vector3 surfacePoint,float seconds)
         {
             var air=Sample(world,surfacePoint,seconds,out float cover,out _,out _,false);
-            return (air.Rain,air.Storm,cover);
+            return (air.Rain,air.Storm,cover,air.Wind);
         }
 
         // Asks the world the player is on. FrontOn answers for all of them.

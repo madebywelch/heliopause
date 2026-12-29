@@ -58,6 +58,47 @@ namespace Heliopause
             return patch.x==col && patch.z==row && patch.count>0 ? patch : null;
         }
 
+        // Only visit tree cells within reach of this patch, including across
+        // seams. Rebuild the original root even if its log slid downhill.
+        readonly System.Collections.Generic.List<(float x,float z,float change)> gaps=new();
+        const float GapRadius=7;
+        void TreeGaps(Patch patch,int side,int species,double now)
+        {
+            gaps.Clear();
+            if(world!=0 || species is <1 or >3 || fallen.Count==0) return;
+            // Turf fills the opening in a juvenile growth interval. The
+            // shade community returns over a full understory generation.
+            float recovery=species switch { 3=>120, 2=>720, _=>2400 };
+            double x=patch.x*(double)side,z=patch.z*(double)side;
+            const double spacing=TreeSide/(double)TreeRows;
+            for(int j=(int)Math.Floor((z-GapRadius)/spacing);j<=(z+side+GapRadius)/spacing;j++)
+            for(int i=(int)Math.Floor((x-GapRadius)/spacing);i<=(x+side+GapRadius)/spacing;i++)
+            {
+                if(!fallen.TryGetValue((world,seed,i,j),out var log) || log.FellAt==0) continue;
+                float age=(float)(now-log.FellAt);
+                if(age<0 || age>=recovery) continue;
+                int col=(int)Math.Floor(i/(double)TreeRows),row=(int)Math.Floor(j/(double)TreeRows);
+                int site=i-col*TreeRows+(j-row*TreeRows)*TreeRows;
+                RootOffset(world,0,col,row,site,TreeRows,(float)spacing,out _,out float u,out float v);
+                float change=.60f*(1-Mathf.SmoothStep(0,1,age/recovery));
+                gaps.Add(((float)(col*(double)TreeSide-x)+u,(float)(row*(double)TreeSide-z)+v,change));
+            }
+        }
+
+        float Spread(Vector3 root)
+        {
+            float strongest=0;
+            foreach(var gap in gaps)
+            {
+                float dx=root.x-gap.x,dz=root.z-gap.z;
+                float weight=1-(dx*dx+dz*dz)/(GapRadius*GapRadius);
+                if(weight<=0) continue;
+                float change=gap.change*Mathf.SmoothStep(0,1,weight);
+                strongest=Mathf.Max(strongest,change);
+            }
+            return 1-strongest;
+        }
+
         // Average sky transmission under Tidewillow boughs. Rebuild from the
         // standing trees each growth tick so cuts and streamed patches need no cache.
         void CrownLight(Patch patch,Span<float> transmission)
@@ -119,6 +160,7 @@ namespace Heliopause
             float light=Mathf.Clamp01(sun.Irradiance/WorldClimate.MeanLight(world)*sun.Visibility)*(1-.60f*rain)*
                 (local?1:1-.52f*(canopy?.cover??0))*(1-.20f*(ferns?.cover??0));
             double now=game.EcologyTime;
+            TreeGaps(patch,layer.side,species,now);
             float cover=0,litter=0;
             bool marked=species!=0 && tread.Any(world,seed,patch.x*(double)layer.side,patch.z*(double)layer.side,layer.side);
             patch.trodden=patch.cut=false;
@@ -154,7 +196,8 @@ namespace Heliopause
                 if(local) exposure*=transmission[i];
                 FloraEcology Live(in Specimen shoot,double when) => species==4
                     ? FloraEcology.Fungus(world,shoot.lineageSite,exposure,water,nutrients,when)
-                    : FloraEcology.At(in lines[shoot.line],shoot.lineageSite,exposure,water,nutrients,when);
+                    : FloraEcology.At(in lines[shoot.line],shoot.lineageSite,exposure,water,nutrients,when,
+                        gaps.Count==0 ? 1 : Spread(shoot.root));
                 if(lichen)
                 {
                     exposure=Mathf.Max(0,Vector3.Dot(beam,plant.rotation*Vector3.up));
@@ -180,7 +223,12 @@ namespace Heliopause
                     plant.warmth=stove.Heat;
                     plant.snow=cap;
                 }
-                else if(world==2) plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
+                else if(world==2)
+                {
+                    plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
+                    if(species==3) plant.snow=SnowField.Powder*game.weather.Snow.On(x-.5*layer.side+plant.root.x,
+                        z-.5*layer.side+plant.root.z,plant.ground,plant.rotation*Vector3.up).depth;
+                }
                 plant.ecology=Live(in plant,now);
                 if(cushion) plant.fruit=plant.ecology.Stage is FloraStage.Sprout or FloraStage.Juvenile ?
                     8 : stove.Fruit(plant.lineageSite);

@@ -176,23 +176,14 @@ Shader "Heliopause/Highland"
                 float3 normal = TransformObjectToWorldDir(normalize(float3(-relief.x,1,-relief.y)));
                 float4 scar = ExcavatedStone(float3(arc.x,u.height,arc.y),footprint,-1,false,0);
                 rock = HighlandLight(lerp(rock,scar.rgb,scar.a),dot(normal,_MainLightPosition.xyz),CloudBeam(i.world),u);
-                // Integrate both layers to the actual ridge height. The dry air
-                // follows Squall.DensityFor on Vesper, even above a valley
-                // when almost no air remains at the ship.
-                float2 layer = float2(160,9600);
-                float2 low = min(eye,max(0,u.height))/layer;
-                float2 rise = max(.001,abs(eye-max(0,u.height))/layer);
-                float2 mean = exp(-low)*(1-exp(-rise))/rise;
-                float extinction = dist*_MarineFog.w;
-                // The square that suits a bank of fog would wipe out a range at ten
-                // kilometres. Let it grow evenly from there.
-                float fog = 1-exp(-min(36,extinction*extinction/(1+.6*extinction))*mean.x);
+                float dry;
+                float fog = HighlandFog(eye,u.height,dist*_MarineFog.w,dry);
                 float3 horizon = HazeRadiance(PlanetVector(ray));
                 rock = ExteriorAir(lerp(rock,horizon,fog),i.world,dist,fog,1);
 
                 // Short paths scatter mostly blue skylight. Multiple scattering
                 // in deep air tends back to the weather's own horizon colour.
-                float air = 1-exp(-mean.y*max(0,dist-400)/58000);
+                float air = 1-exp(-dry*max(0,dist-400)/58000);
                 float daylight = smoothstep(-.08,.22,_LocalSun.x)*(1-saturate(_CloudLayer.z));
                 float3 sky = horizon*lerp(1,float3(.10,.38,1),daylight*(1-air));
                 rock = lerp(rock,sky,air);

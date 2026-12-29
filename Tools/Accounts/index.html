@@ -26,13 +26,19 @@
 </form>
 <section hidden>
   <p id="identity"></p>
+  <p id="pilot"></p>
+  <form>
+    <label>Choose a pilot name<input autocomplete="nickname" aria-describedby="rule"></label>
+    <p id="rule">1 to 20 letters, digits, spaces or hyphens.</p>
+    <button>Save name</button>
+  </form>
   <p>Account ID <code></code></p>
-  <button>Sign out</button>
+  <button id="leave">Sign out</button>
 </section>
 <p role="status">Checking account...</p>
 <script type="module">
-  const [send, verify] = document.forms
-  const [email, otp] = document.querySelectorAll("input")
+  const [send, verify, naming] = document.forms
+  const [email, otp, pilot] = document.querySelectorAll("input")
   const account = document.querySelector("section")
   const status = document.querySelector('[role="status"]')
 
@@ -52,10 +58,12 @@
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       })
-      if (response.ok) success(await response.json())
+      if (response.ok) await success(await response.json())
       else if (response.status === 429) status.textContent = "Wait a minute and try again."
       else if (path === "sign-in/email-otp" && response.status === 400)
         status.textContent = "Code invalid or expired. Try again or request another code."
+      else if (path === "update-user" && response.status === 400)
+        status.textContent = (await response.json()).message
       else status.textContent = "Account request failed. Please try again."
     } catch {
       status.textContent = "Could not reach the account service. Reload to try again."
@@ -68,6 +76,9 @@
     if (!data) return show(send)
     document.querySelector("#identity").textContent = data.user.email
     account.querySelector("code").textContent = data.user.id
+    document.querySelector("#pilot").textContent = data.user.name && "Pilot " + data.user.name
+    naming.hidden = !!data.user.name
+    pilot.value = ""
     show(account)
   }
 
@@ -84,10 +95,15 @@
     event.preventDefault()
     auth("sign-in/email-otp", { email: email.value, otp: otp.value }, session)
   }
+  naming.onsubmit = event => {
+    event.preventDefault()
+    auth("update-user", { name: pilot.value }, () => auth("get-session", undefined, session))
+  }
   document.querySelector("#back").onclick = () => show(send)
-  account.querySelector("button").onclick = () => auth("sign-out", {}, () => {
+  document.querySelector("#leave").onclick = () => auth("sign-out", {}, () => {
     account.querySelector("code").textContent = ""
     document.querySelector("#identity").textContent = ""
+    document.querySelector("#pilot").textContent = ""
     show(send)
   })
   auth("get-session", undefined, session)

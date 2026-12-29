@@ -54,6 +54,9 @@ namespace Heliopause
         void Seat(ref Specimen plant,int species)
         {
             plant.root.y=plant.ground-Burial(species)*plant.scale;
+            // The ground is drawn without the thickness of its snow. Moss goes down
+            // by as much instead, so its tips stand out as far as they really would.
+            if(world==2 && species==3) plant.root.y-=plant.snow;
             if(plant.cover>0) plant.root.y-=1.1f*plant.cover*plant.scale*Body(plant.line).Height;
         }
 

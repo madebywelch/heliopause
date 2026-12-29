@@ -460,8 +460,10 @@ namespace Heliopause
                     var q=view.MultiplyPoint3x4(room.center+new Vector3(x,y,z));
                     places++;
                     if(Mathf.Abs(q.x-.5f)>=.5f || Mathf.Abs(q.y-.5f)>=.5f) { open++; continue; }
-                    int i=(int)(q.y*picture.height)*picture.width+(int)(q.x*picture.width);
-                    if(q.z<texels[i]+.0005f) open++;
+                    int left=Mathf.FloorToInt(q.x*picture.width-.5f);
+                    int top=Mathf.FloorToInt(q.y*picture.height-.5f);
+                    float Depth(int u,int v) => texels[Mathf.Clamp(v,0,picture.height-1)*picture.width+Mathf.Clamp(u,0,picture.width-1)];
+                    if(q.z<Depth(left,top) && q.z<Depth(left+1,top) && q.z<Depth(left,top+1) && q.z<Depth(left+1,top+1)) open++;
                 }
             }
         }

@@ -535,6 +535,7 @@ namespace Heliopause
             site.Lockers[1].Add(Tool.Kit);
             site.Lockers[1].Add(Tool.Monocular);
             site.Air.Set(site.Rooms[0].Id,99.5,88.25);
+            site.Air.Rooms[0].Celsius=-7.25;
             var record=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,0)));
             var copy=new HomeLedger();
             HomeRecord.Restore(record,copy,0,hill);
@@ -544,6 +545,10 @@ namespace Heliopause
             Check(back.Stock==250+Items.KitKg && back.Lockers[1].Holds(Tool.Kit)==0,"a locker crate joins home stock on load");
             Check(Math.Abs(back.Air.Rooms[0].Oxygen-88.25)<.001 && Math.Abs(back.Air.Rooms[0].Pressure-99.5)<.001,"with the air in its rooms");
             Check(record.Sites[0].Panels.Length<=(site.Parts.Count*4+2)/3*4,"a panel takes four bytes");
+            Check(back.Air.Rooms[0].Celsius==-7.25,"Continue keeps the cold room cold");
+            record.Sites[0].Temperatures=null;
+            HomeRecord.Restore(record,copy,0,hill);
+            Check(copy.Sites[0].Air.Rooms[0].Oxygen==88.25,"a home from before room temperatures keeps its air");
             record.Sites[0].Panels="not base64!";
             copy=new HomeLedger();
             HomeRecord.Restore(record,copy,0,hill);
@@ -585,7 +590,7 @@ namespace Heliopause
             ushort wall=K(0,0,2,1);
             site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
             size=CrewHomes.Encode(site,default,parts,fittings,false).Length;
-            Check(size==unchanged+4 && size<=85,$"one wall adds four bytes to a {unchanged} byte update, {size} bytes total");
+            Check(size==unchanged+5 && size<=86,$"one wall adds five bytes to a {unchanged} byte update, {size} bytes total");
         }
     }
 }

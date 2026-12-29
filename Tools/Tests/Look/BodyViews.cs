@@ -722,6 +722,27 @@ namespace Heliopause
                 yield return Still("body-turn-outside",Of(2,.65f,.3f),Of(0,.72f,0),body.up,48);
                 yield break;
             }
+            if(Only=="body-window")
+            {
+                if(game.Model) throw new InvalidOperationException("Run body-window on Surveyor.");
+                typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Window});
+                yield return Frames(40);
+                Save("body-window-eyes");
+                Face(90,52);
+                yield return Frames(20);
+                Save("body-window-down");
+                var frame=game.CaptureShip();
+                var at=new Vector3(-.7f,1,-1.6f);
+                var target=body.position+Vector3.up*.75f;
+                game.enabled=false;
+                game.DeskPilot.gameObject.SetActive(false);
+                game.eyes.transform.position=at;
+                using var guest=new CrewSuit(game,3);
+                guest.Show(frame.Feet,frame.Facing,frame.Pitch,frame.Walking,frame.Seated,false,1f/30,frame.Feet);
+                yield return Still("body-window",at,target,62);
+                yield return Still("body-window-side",new Vector3(.18f,1.18f,-2.65f),target,65);
+                yield break;
+            }
             if(Only=="body-table")
             {
                 if(game.Hull!=ShipType.Dray) throw new InvalidOperationException("Run body-table on Dray.");
