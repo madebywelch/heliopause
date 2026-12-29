@@ -92,13 +92,6 @@ namespace Heliopause
             route.NavTarget=new Vector3(0,-3,-21);
             Verify(Accept(route.Write(),out var home) && home.Changed(riding) && !home.Changed(route),
                 "navigation follows the owner's moving ramp");
-            route.FreightSelected=true;
-            route.NavTarget=new Vector3(15000,-6000,14400);
-            var nav=route.Write();
-            Verify(Accept(nav,out var job) && !job.Changed(route) && job.Changed(home),
-                "navigation follows the owner's freight pin");
-            nav[^13]=2;
-            Verify(!Accept(nav,out _),"reject invalid navigation mode");
             route.NavTarget.z=float.NaN;
             Verify(!Accept(route.Write(),out _),"reject non-finite destination");
             route.NavTarget.z=(float)(5*OceanWorld.Radius);

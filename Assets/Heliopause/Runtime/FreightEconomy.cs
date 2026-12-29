@@ -127,9 +127,9 @@ namespace Heliopause
             return Report($"Building crates   +{kg/Items.KitKg}   -{StockPrice} cr");
         }
 
-        internal bool HasReceipt(string id,out string[] recent)
+        internal bool HasReceipt(string id)
         {
-            recent=CrewReceipts.Split(',',StringSplitOptions.RemoveEmptyEntries);
+            var recent=CrewReceipts.Split(',',StringSplitOptions.RemoveEmptyEntries);
             foreach(var receipt in recent)
                 if(string.Equals(receipt,id,StringComparison.OrdinalIgnoreCase)) return true;
             return false;
@@ -140,11 +140,10 @@ namespace Heliopause
             if(amount<=0 || Credits>int.MaxValue-amount || uniqueId?.Length!=32 ||
                 !Guid.TryParseExact(uniqueId,"N",out var id) || id==Guid.Empty) return false;
 
-            // A reconnect can replay a payment. Keep the last 128 shipment IDs
-            // alongside the LAN balance, independent of the solo journey.
-            if(HasReceipt(uniqueId,out var recent)) return false;
-            receipts=id.ToString("N");
-            if(recent.Length>0) receipts+=","+string.Join(",",recent,0,Math.Min(127,recent.Length));
+            // The remaining debts are finite. Evicting a receipt while an old
+            // captain still has the claim would make a replay payable again.
+            if(HasReceipt(uniqueId)) return false;
+            receipts=id.ToString("N")+(CrewReceipts.Length==0?"":","+CrewReceipts);
             Credits+=amount;
             if(!Application.isBatchMode) PlayerPrefs.SetString(Receipts,receipts);
             SaveWallet();

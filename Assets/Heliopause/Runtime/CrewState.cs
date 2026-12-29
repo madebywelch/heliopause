@@ -284,10 +284,7 @@ namespace Heliopause
         internal bool Trike => Hull?.Trike==true;
         public bool FreightLanded;
         public Shipment[] Freight=Array.Empty<Shipment>();
-        public int Focus;
         [NonSerialized] internal CourierManifest Mirror;
-        [NonSerialized] internal string[] Worked;
-        [NonSerialized] internal int Assisting;
         [NonSerialized] public CrewFrame Frame;
         // False until this pilot's first snapshot. There is no pose to draw,
         // board or measure from before that.

@@ -41,6 +41,7 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 | `GroundLive` | Strokes that a hand is still working on |
 | `GroundStream`, `Digging.hlsl`, `MoverRig` | Grains, dust, sparks and sound, each for loam, sand, clay and rock as `GroundLedger.Stuff` names them, the light on the ground, the canister and its lamps |
 | `CrewTerrain` | The host orders and sends, guests ask |
+| `CrewHose` | What another pilot's hose is doing, some 20 bytes 15 times a second while it works. The onlooker's machine names the ground itself and runs a `GroundStream` of its own at the nozzle of that suit. Only a pour says what it is made of |
 | `SoilMotor` | How a pilot walks where somebody has dug |
 | `Ledge`, `Leap` | The edge that a jump can catch, and the jump itself |
 

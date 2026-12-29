@@ -156,7 +156,7 @@ namespace Heliopause
         // What a pilot can reach for a print: the pack, and aboard the own ship its stores. At a home
         // it is what the ledger will take from, or the page would promise too much.
         int Available(Tool item) => game.Pack.Store.Holds(item)+(Yard is HomeSite site?site.Lockers[game.Pack.Locker].Holds(item)+(game.Home.Aboard(site)?.Holds(item)??0):Guest?0:game.Stores.Holds(item));
-        internal int Has(Substance s) => Available(Stuff.Item(s));
+        internal int Has(Substance s) => Yard is HomeSite site && Shown.Waiting?site.Lockers[game.Pack.Locker].Holds(Stuff.Item(s)):Available(Stuff.Item(s));
         internal int Raw(Matter ore) => Available(Stuff.Item(ore));
 
         // Give one working melt, preferring a feedstock the pilot already has.
@@ -193,11 +193,21 @@ namespace Heliopause
             game.SwitchSound(true);
             return true;
         }
-        // The ledger takes the bars and starts the work in one step, for guests on the host's machine.
+        // The host either takes all the bars or leaves an unpaid order for the furnace.
         bool Begin(HomeSite site,int index)
         {
-            if(!Print.Table[index].Home || Shown.Recipe!=0 || !Affords(Print.Table[index])) return false;
-            var no=game.Home.Submit(new HomeEdit { Action=HomeAction.Print, Site=site.Id, Revision=site.Revision, Fitting=game.Pack.Locker, State=(byte)(index+1) });
+            if(!Print.Table[index].Home || Shown.Recipe!=0) return false;
+            return Order(site,(byte)(index+1),0);
+        }
+
+        internal void CancelOrder(byte recipe)
+        {
+            if(Yard is HomeSite site) Order(site,0,recipe);
+        }
+
+        bool Order(HomeSite site,byte recipe,byte seen)
+        {
+            var no=game.Home.Submit(new HomeEdit { Action=HomeAction.Print, Site=site.Id, Revision=site.Revision, Fitting=game.Pack.Locker, State=recipe, FoundState=seen });
             if(no!=HomeRefusal.None) { game.CrewNotice(HomeLedger.Explain(no)); return false; }
             game.Pack.Recount();
             game.SwitchSound(true);
@@ -209,6 +219,7 @@ namespace Heliopause
             var state=Benches.State(site,machine);
             if(state.Recipe==0) return "E   Open the large printer";
             string name=Items.Of(Print.Table[state.Recipe-1].Makes).Name;
+            if(state.Waiting) return $"E   {name}     {Benches.Missing(site.Lockers[machine],state)}";
             return state.Finished?"E   Take the "+name.ToLowerInvariant():$"E   Open the large printer     {name}, {100*state.Done:0}%{(state.Starved?"    Almost no power":"")}";
         }
 

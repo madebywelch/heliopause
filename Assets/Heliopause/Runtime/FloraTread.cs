@@ -132,11 +132,14 @@ namespace Heliopause
             return tile;
         }
 
+        // A broken Hoarbroom can take hundreds of Ochre days to recover.
+        static int Lifetime(int world) => world==OceanWorld.Ochre ? int.MaxValue : Expiry;
+
         // Drop what has grown over, then an eighth of the oldest ground.
         void Prune(int now)
         {
             order.Clear();
-            foreach(var pair in tiles) if(now-pair.Value.last>Expiry) order.Add((pair.Value.last,pair.Key));
+            foreach(var pair in tiles) if(now-pair.Value.last>Lifetime(pair.Key.world)) order.Add((pair.Value.last,pair.Key));
             if(order.Count==0)
             {
                 foreach(var pair in tiles) order.Add((pair.Value.last,pair.Key));
@@ -192,7 +195,11 @@ namespace Heliopause
             if(weight<.12f) return;
             var tile=At(world,seed,x>>4,z>>4,t);
             tile.last=Math.Max(tile.last,t);
-            Lay(ref tile.marks[(z&15)*Rows+(x&15)],t,(byte)(press*weight+.5f),(byte)(sweep*weight+.5f),way,passes);
+            ref var cell=ref tile.marks[(z&15)*Rows+(x&15)];
+            byte down=(byte)(press*weight+.5f),across=(byte)(sweep*weight+.5f);
+            // A later boot must not erase an axle strike.
+            if(world==OceanWorld.Ochre && Math.Max(cell.press,cell.sweep)>Tread && Math.Max(down,across)<=Tread) return;
+            Lay(ref cell,t,down,across,way,passes);
         }
 
         internal bool Any(int world,uint seed,double east,double north,float side)
@@ -260,7 +267,7 @@ namespace Heliopause
         internal void Write(List<byte[]> records,int now,int limit)
         {
             order.Clear();
-            foreach(var pair in tiles) if(now-pair.Value.last<Expiry) order.Add((pair.Value.last,pair.Key));
+            foreach(var pair in tiles) if(now-pair.Value.last<Lifetime(pair.Key.world)) order.Add((pair.Value.last,pair.Key));
             order.Sort((a,b)=>b.last.CompareTo(a.last));
             int total=0;
             void Add(int from,int count)
@@ -303,7 +310,16 @@ namespace Heliopause
                     if(marks[k].Live)
                     {
                         bits|=1<<(k&7);
-                        live.Add(marks[k]);
+                        var m=marks[k];
+                        // Ochre has no short-lived herb clock. Use those two
+                        // bytes for the upper half of the age in quarter seconds.
+                        if(order[i].key.world==OceanWorld.Ochre)
+                        {
+                            int age=Math.Max(0,now-m.last);
+                            m.herb=(ushort)(age>>16);
+                            m.last=now-(age&65535);
+                        }
+                        live.Add(m);
                     }
                     if((k&7)!=7) continue;
                     head.WriteByte((byte)bits);
@@ -385,11 +401,18 @@ namespace Heliopause
                 for(int i=0;i<count;i++)
                 {
                     if(keys[i].seed!=OceanWorld.Seed(keys[i].world)) continue;
-                    var tile=At(keys[i].world,keys[i].seed,keys[i].x,keys[i].z,now-Expiry+1);
+                    var tile=At(keys[i].world,keys[i].seed,keys[i].x,keys[i].z,now-Lifetime(keys[i].world)+1);
                     for(int k=0;k<tile.marks.Length;k++)
                     {
                         ref var m=ref cells[i*Rows*Rows+k];
-                        if(!m.Live || tile.marks[k].Live && tile.marks[k].last>m.last) continue;
+                        if(!m.Live) continue;
+                        if(keys[i].world==OceanWorld.Ochre)
+                        {
+                            if(m.herb>32767) return false;
+                            m.last-=m.herb<<16;
+                            m.herb=0;
+                        }
+                        if(tile.marks[k].Live && tile.marks[k].last>m.last) continue;
                         tile.marks[k]=m;
                         tile.last=Math.Max(tile.last,m.last);
                     }

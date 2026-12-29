@@ -1,3 +1,9 @@
+0192
+- Crew can move and secure cargo without taking delivery jobs
+- On Ochre, find shade when Hoarbroom draws in its leaves
+- See and hear another pilot dig and pour with the Soil Hose
+- Order a suit early. Printing starts when the last bar arrives
+
 0191
 - Repairs that you will not notice
 

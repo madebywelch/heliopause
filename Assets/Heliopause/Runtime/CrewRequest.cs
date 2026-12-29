@@ -69,6 +69,8 @@ namespace Heliopause
                 w.Int(ref r.Slot,0,CourierManifest.Limit-1);
                 w.Int(ref handling,0,(int)FreightAction.Unlash);
                 w.Int(ref r.Bed,0,VehicleBed.Receivers*CellLedger.Garage-1);
+                // 0, 3 and 4 belonged to collect, deliver and return.
+                if(handling is 0 or 3 or 4) { w.Refuse(); return; }
                 r.Handling=(FreightAction)handling;
                 w.Int(ref r.Revision,0,int.MaxValue);
                 w.Id(ref r.Cargo);
@@ -267,7 +269,6 @@ namespace Heliopause
             if(!Credible(actor,captain,r.Body)) return CrewAnswer.Reach;
             if(captain==Me) return Perform(actor,r);
             if(!members.ContainsKey(captain.Peer)) return CrewAnswer.Gone;
-            if(r.What==CrewAsk.Freight && captain.Mirror?[r.Slot] is Shipment job && Same(job,r.Cargo)) RecordWork(actor,job);
             if(!Post(captain.Peer,r)) return CrewAnswer.Unfit;
             relays[(actor.Peer,r.Number)]=captain.Peer;
             return CrewAnswer.Pending;

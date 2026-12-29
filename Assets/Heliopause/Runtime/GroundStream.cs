@@ -10,9 +10,13 @@ namespace Heliopause
     // What flies between the ground and the nozzle, what the hose sounds like, and
     // the short way that the surface still has to go to where the record has it.
     // All of it is a picture. Nothing here decides or remembers anything.
+    // Each pilot in sight with a hose has one. That of another pilot borrows the
+    // recordings of the own one, sounds from its nozzle, and leaves the banks and
+    // the step of the surface alone, which there is only one of.
     sealed class GroundStream : IDisposable
     {
         const int Most=1000, Puffs=90, Flashes=90;
+        const float Earshot=40;
         // The order of GroundTool.Stuff. Sand pours in a thin fast stream, clay comes
         // off in clumps, rock in flat chips.
         const int Loam=0, Sand=1, Clay=2, Rock=3, Kinds=4;
@@ -30,7 +34,19 @@ namespace Heliopause
 
         struct Puff { internal Vector3 p, v; internal float age, life, size, seed, load; }
 
+        // What one hose is doing, whoever holds it. In the scene.
+        internal struct Source
+        {
+            internal GroundTool.Work Doing;
+            internal Vector3 Contact, Outward, Mouth, Way;
+            internal float Brush, Level;
+            internal float4 Stuff;
+            // What is in the canister, if its owner has said so. Otherwise what was seen to go in.
+            internal float4? Load;
+        }
+
         readonly Expedition game;
+        readonly GroundStream own;      // Null for the own one
         readonly Grain[] grains=new Grain[Most];
         readonly Puff[] puffs=new Puff[Puffs];
         readonly Matrix4x4[][] poses={ new Matrix4x4[Most], new Matrix4x4[Most], new Matrix4x4[Most], new Matrix4x4[Most] };
@@ -48,6 +64,7 @@ namespace Heliopause
         ParticleSystem haze, sparks;
         Light glow;
         AudioSource hum, rush, pour;
+        AudioLowPassFilter muffle;
         GroundHiss hiss;
         readonly AudioSource[] stones=new AudioSource[3];
         AudioClip[] knocks;
@@ -63,7 +80,9 @@ namespace Heliopause
         internal int Count => count;
         internal Color Earth { get; private set; }=new(.146f,.112f,.078f);
 
-        internal GroundStream(Expedition game) => this.game=game;
+        internal float4 Load => load;
+
+        internal GroundStream(Expedition game,GroundStream own=null) => (this.game,this.own)=(game,own);
 
         internal static Mesh Clod()
         {
@@ -81,6 +100,7 @@ namespace Heliopause
         internal void Ready()
         {
             if(clod) return;
+            own?.Ready();
             for(int k=0;k<Kinds;k++) stuffs[k]=new Material(Resources.Load<Shader>("PackedSoil")) { enableInstancing=true };
             powder=new Material(Resources.Load<Shader>("JetDust"));
             ember=new Material(Resources.Load<Shader>("Spark"));
@@ -120,12 +140,12 @@ namespace Heliopause
             glow.color=new Color(1,.52f,.2f);
             glow.enabled=false;
             Voices();
-            hiss=new GroundHiss(game);
+            if(own==null) hiss=new GroundHiss(game);
         }
 
         void Voices()
         {
-            var go=new GameObject("Earth mover");
+            var go=new GameObject(own==null?"Soil hose":"Soil hose of another pilot");
             go.transform.SetParent(game.weather.transform,false);
             AudioSource Voice(AudioClip clip)
             {
@@ -133,9 +153,23 @@ namespace Heliopause
                 source.clip=clip;
                 source.loop=clip;
                 source.playOnAwake=false;
-                source.spatialBlend=0;
+                source.spatialBlend=own==null?0:1;
                 source.volume=0;
+                // The distance is in the level, as in GroundHiss.
+                source.dopplerLevel=0;
+                source.rolloffMode=AudioRolloffMode.Linear;
+                (source.minDistance,source.maxDistance)=(1000,1001);
                 return source;
+            }
+            // A clip is played at the level of its source, and Hit gives that of the hit.
+            for(int i=0;i<stones.Length;i++) (stones[i]=Voice(null)).volume=1;
+            pour=Voice(Resources.Load<AudioClip>("Outdoors/RunningSand"));
+            if(own!=null)
+            {
+                (hum,rush)=(Voice(own.hum.clip),Voice(own.rush.clip));
+                (knocks,slaps,chips)=(own.knocks,own.slaps,own.chips);
+                muffle=go.AddComponent<AudioLowPassFilter>();
+                return;
             }
             // A motor two octaves under the voice, and air with grit in it.
             hum=Voice(CrashPlume.Synthesize("Soil hose motor",2,(_,t) =>
@@ -162,11 +196,8 @@ namespace Heliopause
                 knocks[i]=AudioClip.Create("Stone in the canister "+i,data.Length,1,rate,false);
                 knocks[i].SetData(data,0);
             }
-            // A shot is scaled by the volume of its source, so these stay open.
-            for(int i=0;i<stones.Length;i++) (stones[i]=Voice(null)).volume=1;
             // Recorded ground. With the levels in Sound every ground is within 1 dB of
             // -34.5 LUFS, motor included.
-            pour=Voice(Resources.Load<AudioClip>("Outdoors/RunningSand"));
             slaps=new Takes("Outdoors/Clump",5);
             chips=new Takes("Outdoors/Chip",5);
         }
@@ -183,29 +214,25 @@ namespace Heliopause
             next.set=true;
         }
 
-        internal void Tick(GroundTool tool,GroundTool.Work doing,bool blocked,float dt)
+        internal void Tick(Source hose,GroundTool tool,bool blocked,float dt)
         {
-            var nozzle=game.Tools.Nozzle;
             if(blocked)
             {
                 count=0;
-                doing=GroundTool.Work.None;
+                hose.Doing=GroundTool.Work.None;
             }
-            bool busy=doing!=GroundTool.Work.None;
-            bool runs=GroundLedger.Current is { sliding: { Count: >0 } };
+            bool busy=hose.Doing!=GroundTool.Work.None;
+            bool runs=own==null && GroundLedger.Current is { sliding: { Count: >0 } };
             if(!busy && !runs && count==0 && clouds==0 && work<=0 && !next.set && !now.set) { Still(); return; }
             Ready();
             work=Mathf.MoveTowards(work,busy?1:0,dt*(busy?4:3));
-            var eye=game.eyes.transform;
-            var mouth=nozzle?nozzle.position:eye.position+eye.forward*.6f-eye.up*.25f;
-            var way=nozzle?nozzle.forward:eye.forward;
-            if(busy) Feed(tool,doing,mouth,dt);
+            if(busy) Feed(hose,dt);
             else { due=0; dusty=fly=gulp=0; plop=false; }
             if(runs) Run(tool,dt);
-            Fly(mouth,way,dt);
+            Fly(hose.Mouth,hose.Way,dt);
             Drift(dt);
-            Sound(tool,doing,dt);
-            Draw();
+            Sound(hose,dt);
+            Draw(own==null?game.eyes.transform.position:hose.Mouth);
         }
 
         internal void Listen(GroundTool tool,float dt) => hiss?.Tick(tool,dt);
@@ -216,7 +243,7 @@ namespace Heliopause
             if(rush && rush.isPlaying) rush.Stop();
             if(pour && pour.isPlaying) pour.Stop();
             if(glow && glow.enabled) glow.enabled=false;
-            Shader.SetGlobalVector(StepId,Vector4.zero);
+            if(own==null) Shader.SetGlobalVector(StepId,Vector4.zero);
         }
 
         void Dye(Vector3 at)
@@ -279,18 +306,20 @@ namespace Heliopause
             }
         }
 
-        void Feed(GroundTool tool,GroundTool.Work doing,Vector3 mouth,float dt)
+        void Feed(in Source hose,float dt)
         {
+            var (doing,mouth)=(hose.Doing,hose.Mouth);
             bool give=doing==GroundTool.Work.Give;
-            mix=give?load:tool.Stuff;
+            if(hose.Load is float4 told) load=told;
+            mix=give?load:hose.Stuff;
             // Some two cubic metres in a second go into what is there already.
-            if(!give) load=math.lerp(load,mix,2*dt/(2*dt+Mathf.Max(.5f,tool.Level*GroundTool.Full)));
+            if(!give) load=math.lerp(load,mix,2*dt/(2*dt+Mathf.Max(.5f,hose.Level*GroundTool.Full)));
             float hard=give?0:mix.w;
-            Dye(tool.Contact);
-            float wide=doing==GroundTool.Work.Bore?1:tool.Brush;
-            var at=tool.Contact;
+            Dye(hose.Contact);
+            float wide=doing==GroundTool.Work.Bore?1:hose.Brush;
+            var at=hose.Contact;
             var out_=(mouth-at).normalized;
-            var normal=doing is GroundTool.Work.Take or GroundTool.Work.Give ? tool.Outward : out_;
+            var normal=doing is GroundTool.Work.Take or GroundTool.Work.Give ? hose.Outward : out_;
             var side=Vector3.Cross(normal,Mathf.Abs(normal.y)<.9f?Vector3.up:Vector3.right).normalized;
             var over=Vector3.Cross(side,normal);
             float range=(mouth-at).magnitude;
@@ -399,7 +428,7 @@ namespace Heliopause
             }
         }
 
-        void Draw()
+        void Draw(Vector3 middle)
         {
             if(clouds==0) { if(haze.isPlaying) haze.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear); }
             else
@@ -416,22 +445,37 @@ namespace Heliopause
                 haze.SetParticles(drawn,clouds);
             }
             if(!SystemInfo.supportsInstancing) return;
-            var bounds=new Bounds(game.eyes.transform.position,Vector3.one*40);
+            var bounds=new Bounds(middle,Vector3.one*40);
             for(int k=0;k<Kinds;k++)
                 if(posed[k]>0) Graphics.RenderMeshInstanced(new RenderParams(stuffs[k]) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,poses[k],posed[k]);
         }
 
-        void Sound(GroundTool tool,GroundTool.Work doing,float dt)
+        // What is left of another pilot's hose at this one's ears. The own one is in his hands.
+        float Reach(Vector3 mouth)
         {
+            if(own==null) return 1;
+            var sky=game.weather.Surroundings;
+            float metres=(mouth-game.eyes.transform.position).magnitude;
+            if(sky==null || game.weather.StormSound==null || metres>=Earshot) return 0;
+            hum.transform.position=mouth;
+            float open=game.weather.StormSound.Exposure;
+            muffle.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(sky.Cutoff(metres),open));
+            return 4/(4+metres)*(1-metres/Earshot)*game.Passage.Gain*Mathf.Lerp(.05f,1,open)*
+                Hearing.Level(game.weather.LocalAir.Density)*(1-sky.Here.Submerged);
+        }
+
+        void Sound(in Source hose,float dt)
+        {
+            var doing=hose.Doing;
             // The tool runs on and on, so it steps back for a piece like every steady voice.
-            float loud=game.Settings.cues*work*(game.sounds ? game.sounds.Others : 1);
+            float loud=game.Settings.cues*work*(game.sounds ? game.sounds.Others : 1)*Reach(hose.Mouth);
             float hard=doing is GroundTool.Work.Take or GroundTool.Work.Bore?mix.w:0;
             if(work>0)
             {
                 if(!hum.isPlaying) { hum.Play(); rush.Play(); pour.Play(); }
                 hum.volume=.055f*loud;
                 // It rises a little while the canister fills, never into a whine.
-                hum.pitch=Mathf.Lerp(.62f,1+.22f*tool.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
+                hum.pitch=Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
                 // Clumps leave the hose half empty, and between chips there is mostly air.
                 rush.volume=.075f*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
                 pour.volume=.50f*loud*mix.y;
@@ -444,7 +488,7 @@ namespace Heliopause
             if(glow.enabled!=lit) glow.enabled=lit;
             if(lit)
             {
-                glow.transform.position=tool.Contact+(game.eyes.transform.position-tool.Contact).normalized*.6f;
+                glow.transform.position=hose.Contact+((own==null?game.eyes.transform.position:hose.Mouth)-hose.Contact).normalized*.6f;
                 glow.intensity=hard*(.16f+.12f*Mathf.PerlinNoise1D(Time.time*13));
             }
             if(doing==GroundTool.Work.None) return;
@@ -522,14 +566,15 @@ namespace Heliopause
             if(sparks) Object.Destroy(sparks.gameObject);
             if(glow) Object.Destroy(glow.gameObject);
             hiss?.Dispose();
-            if(hum)
+            if(hum && own!=null) Object.Destroy(hum.gameObject);
+            else if(hum)
             {
                 Object.Destroy(hum.clip);
                 Object.Destroy(rush.clip);
                 foreach(var knock in knocks) Object.Destroy(knock);
                 Object.Destroy(hum.gameObject);
             }
-            Shader.SetGlobalVector(StepId,Vector4.zero);
+            if(own==null) Shader.SetGlobalVector(StepId,Vector4.zero);
         }
     }
 }

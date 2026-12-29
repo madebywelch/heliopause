@@ -415,6 +415,7 @@ namespace Heliopause
             Array.Clear(stems,0,stems.Length);
             Array.Clear(seedlings,0,seedlings.Length);
             foreach(var layer in layers) layer.settled=layer.bare=0;
+            ClearBrooms();
             silverEast=double.NaN;
             ClearHeath();
             world=World;
@@ -1488,9 +1489,10 @@ namespace Heliopause
             north=game.SurfaceAngle*Radius;
             float above=height-Shoulder(east,north);
             if(draw && World==LifeLake.Home && !game.InOrbit) ShowFelt();
-            draw&=above<LocalRange && HasLife(World);
+            bool plants=World==Ochre || HasLife(World);
+            draw&=above<LocalRange && plants;
             if(forest.gameObject.activeSelf!=draw) forest.gameObject.SetActive(draw);
-            if(!NearApproach(above,velocity) || !HasLife(World))
+            if(!NearApproach(above,velocity) || !plants)
             {
                 if(height<6000) Canopy(east,north,false);
                 return;
@@ -1518,6 +1520,12 @@ namespace Heliopause
             view=viewer?Sightlines.Narrow(game.Rotation*viewer.transform.rotation,window,
                 Sightlines.Full(viewer.fieldOfView,viewer.aspect)):default;
             nearParams.shadowCastingMode=hidden?ShadowCastingMode.ShadowsOnly:ShadowCastingMode.On;
+            if(world==Ochre)
+            {
+                if(draw && !shut) DrawBrooms(camera,inv);
+                Canopy(east,north,false);
+                return;
+            }
             var target=Approach(east,north,above,velocity);
             var observer=game.weather.GroundObserver;
             target.east+=observer.x;
@@ -1588,6 +1596,7 @@ namespace Heliopause
             shreds.Clear();
             ForgetDoors();
             DisposeLee();
+            ClearBrooms();
             foreach(var mesh in silverFans) if(mesh) Destroy(mesh);
             if(silverSkin) Destroy(silverSkin);
             ClearHeath();

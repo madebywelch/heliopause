@@ -427,6 +427,16 @@ namespace Heliopause
             return true;
         }
 
+        // Where the earth goes into the hose in this hand.
+        internal bool Nozzle(out Vector3 mouth,out Vector3 way)
+        {
+            mouth=way=default;
+            if(held!=Tool.Mover || !instruments || !instruments.gameObject.activeInHierarchy) return false;
+            var hose=tools[(int)held];
+            (mouth,way)=(hose.TransformPoint(MoverRig.Spout),hose.forward);
+            return true;
+        }
+
         internal void Carry(Shipment job)
         {
             if(!palm) return;

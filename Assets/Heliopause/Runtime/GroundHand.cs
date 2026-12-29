@@ -137,6 +137,21 @@ namespace Heliopause
         internal Vector3 Outward => Quaternion.Inverse(game.Rotation)*(Vector3)up;
         internal float Hard => hard;
         internal float4 Stuff => stuff;
+        internal GroundStream Stream => stream;
+
+        Work flowing;
+        int flowed=-1;
+        // For the others. Tick rests while the pilot is lost, and then nothing flows.
+        internal CrewHose.Record Told
+        {
+            get
+            {
+                if(flowing==Work.None || flowed!=Time.frameCount || game.InOrbit) return default;
+                double top=Planet(aim).y;
+                return new CrewHose.Record { Doing=flowing,At=new Place(World,spotAt.x,spotAt.z,top),Outward=(Vector3)up,Brush=Brush,Level=Level,
+                    Drop=Mathf.Clamp((float)(top-spotAt.y),0,CrewHose.Record.Block),Load=stream.Load };
+            }
+        }
 
         static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.EarthMover");
         internal void Tick(Hands hands,float dt)
@@ -191,7 +206,12 @@ namespace Heliopause
             Mark(free,hands);
             Lamp(free);
             // A full canister still lets the pilot excavate, but takes no more soil.
-            stream.Tick(this,Doing==Work.Take && hopper>=Full ? Work.None : Doing,blocked,dt);
+            flowing=blocked || Doing==Work.Take && hopper>=Full ? Work.None : Doing;
+            flowed=Time.frameCount;
+            var eye=game.eyes.transform;
+            var nozzle=game.Tools.Nozzle;
+            stream.Tick(new GroundStream.Source { Doing=flowing,Contact=aim,Outward=Outward,Brush=Brush,Level=Level,Stuff=stuff,
+                Mouth=nozzle?nozzle.position:eye.position+eye.forward*.6f-eye.up*.25f,Way=nozzle?nozzle.forward:eye.forward },this,blocked,dt);
         }
 
         // With what is still on its way through the hose.

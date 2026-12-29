@@ -10,7 +10,7 @@ namespace Heliopause
     // Slung hangs below a ship that has slings, or is on its way there or back.
     public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground, Deck, Hoisted, Slung, Filling, Draining }
     // Secure and Unhook bring a place with them, Hook the place it hangs at.
-    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift, Hook, Unhook, Sling, Unsling, SlingAll, UnslingAll, Lash, Unlash }
+    public enum FreightAction { PickUp, Secure=1, Release, Deliver, Return, Strap=5, Unstrap, SetDown, Lift, Hook, Unhook, Sling, Unsling, SlingAll, UnslingAll, Lash, Unlash }
 
     [Serializable]
     public sealed partial class Shipment
@@ -509,7 +509,7 @@ namespace Heliopause
                     break;
                 case FreightAction.Deliver:
                     if(!job.LoadedOnce || !Near(game,job,false) || Credits>int.MaxValue-job.Value) return false;
-                    if(!tank) return carrying && Deliver(game,job,peer);
+                    if(!tank) return carrying && Deliver(game,job);
                     if(Pillow.Connection(game,job,false,out _)!=null) return false;
                     job.Stage=FreightStage.Draining;
                     break;
@@ -525,18 +525,16 @@ namespace Heliopause
             else if(action is not (FreightAction.Secure or FreightAction.Unhook or FreightAction.Sling) || Focus?.Destination!=game.Route.TargetWorld)
                 ActiveSlot=slot;
             job.Revision++;
-            game.Crew?.FreightHandled(job,peer);
             Persist(game);
             return true;
         }
 
-        bool Deliver(Expedition game,Shipment job,int peer)
+        bool Deliver(Expedition game,Shipment job)
         {
             int gross=job.Value;
             Remove(job.Slot);
             Credits+=gross;
             Persist(game);
-            game.Crew?.FreightDelivered(job,gross,peer);
             return Report($"Delivered  +{gross:N0} cr");
         }
 

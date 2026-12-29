@@ -68,7 +68,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Somebody falling, swimming or on foot below a ship in flight | That pilot | Their body, on the deck they left or at a `Place` |
 | Air going out before a door opens | Nobody. A passenger sees a room open to space while every door is shut. | Not sent |
 | A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
-| A freight case, also on the bed of a vehicle | The captain who booked it | Cargo facts, when they change |
+| A freight case, also on the bed of a vehicle | The captain who owns the box | Cargo facts, when they change |
 | A hand on its way to a plate | That pilot | Stream, once, as the hand sets out. What the plate does travels as before. |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream. Whole animals every 1.5 s, in between only the steps of those that moved. |
 | A line of chat | Host. Guests ask. | Log, only to those who may read it, about 60 bytes each |
@@ -83,9 +83,9 @@ The pilot simulates, the host judges, and the host alone commits anything of sha
 
 **Order.** Facts go before anything that depends on them. Within one send: roster or cargo, then snapshots, then channels.
 
-**Freight on restart.** Each booking captain saves the cases, balance and recent helper receipts in one crew flight. A visiting pilot keeps their own account while working on the captain's deck. The save puts a helper's case back in the hold or at pickup. A captain carrying their own case gets it back in hand, even if the host assigns them a different number. A new session or a flight from before these accounts uses the LAN wallet. Solo has its own file.
+**Cargo.** The captain sends the landed flag and box count (6 bits), then a 12-bit length and up to 2048 bytes of JSON per box. The host relays the same data in the roster. Placement and contents come from the captain. Neither the clock nor the seed reconstructs them. A visitor keeps their own account. The save returns a visitor's box to the hold and restores a captain's own carried box to their hands.
 
-The host saves pilot numbers by a hash of each greeting secret and records the case and pay limit when forwarding a helper's request. A guest captain saves each claim with the completed delivery. The host checks it against that work, saves the payment and confirms it. The helper saves the balance and shipment receipt before confirming. Each sender repeats unconfirmed shares on rejoin, including after a restart. Only the captain, host and helper exchange these 26-byte records. No payment depends on the clock or a local copy of a departed ship.
+**Old crew flights.** The host keeps pilot numbers by a hash of each greeting secret. Continue settles old orders locally. Only unpaid claims from old flights can still travel, in 26-byte settlement messages between the captain, host and helper. The host checks a guest captain's claim against saved work and consumes the proof once. The helper saves the balance and receipt before confirming. Reconnecting resends outstanding claims. Moving cargo creates no proof or payment. Message 10 and freight actions 0, 3 and 4 are retired.
 
 **Lists.** The host shares a grid of feet and hulls across listeners, following [Epic's replication graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/replication-graph-in-unreal-engine). [`CrewInterest`](../Assets/Heliopause/Runtime/CrewInterest.cs) uses planet-centred metres so neighbours across the longitude seam stay together. Twice a second, or immediately after boarding or changing planet, each listener ranks deck mates first and sorts pilots within 2.2 km of their feet by apparent size. A ship counts from twelve times as far as a suit. Distant map updates and shared facts still scan the roster in unsorted order. The grid stays on the host and adds no wire bytes.
 
@@ -172,7 +172,7 @@ Nobody stood still or jumped in more than 0.2% of the pictures, and nobody was m
 Each step waits until the one before it is measured and needed.
 
 1. **Reach.** Done. See Lists.
-2. **Better four-player play.** The host names who runs the animals. Damage, supplies and paid cargo survive a dropped link. The host counts impossible moves. Other ships are drawn slightly in the past so that a deck and the people on it share one instant.
+2. **Better four-player play.** The host names who runs the animals. Damage, supplies and cargo survive a dropped link. The host counts impossible moves. Other ships are drawn slightly in the past so that a deck and the people on it share one instant.
 3. **A host without a camera or a pilot.** This is the real structural change. `CrewSession` still reaches into the cabin, the cargo bay and the weather. Write new host code as plain C# that takes the world as a parameter. In this order:
    - `CrewHost`: door, seats, party, roster, budgets and lists. It needs a clock, a seed and the landings, and nothing else from `Expedition`. Today it asks for a pose of its own, a notice on the screen and the freight of its own ship.
    - Pilot 0 stops being a player. Number the first guest 1, as now, and let nobody be 0. Then no rule may treat 0 as somebody nearby.
@@ -192,7 +192,7 @@ None of these blocks the work above. Each one blocks the step named.
 | Question | Recommendation | Blocks |
 | --- | --- | --- |
 | How big is the first online version? | One persistent world for 20 to 60 players on one machine. Let measured crowds decide the rest. | 3 |
-| Does a shared world survive when the host quits, and who holds the money? | Yes, saved by the host, with credits in that world's own ledger. Solo and present LAN balances never carry over. Take a helper's 20% out of the captain's pay, because today it is new money. | 4 |
+| Does a shared world survive when the host quits, and who holds the money? | Yes, saved by the host, with credits in that world's own ledger. Solo and present LAN balances never carry over. | 4 |
 | What happens to a ship when its pilot disconnects? | It returns with its damage and cargo, where it stood if landed, otherwise at its last dry landing. | 2 |
 | Does 30x time exist online? | Keep it for the pilot's own orbit. Run power and heat at normal speed. | 2 |
 | Steam or our own accounts? | Steam, if the game will be sold there. It covers identity, encryption, address hiding and home routers. Either one adds an outside package and needs approval. | Strangers joining |

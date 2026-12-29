@@ -110,7 +110,7 @@ namespace Heliopause
             if(!IsHost && data.Stay.Unpaid!=null)
             {
                 unpaid.AddRange(data.Stay.Unpaid);
-                ReplayShares(0);
+                ResumeSettlement(0);
             }
             SyncRide();
             if(Visiting && data.Stay.Aboard==Me.Aboard) game.Wake(flight.Pilot);
@@ -126,11 +126,9 @@ namespace Heliopause
             {
                 own=own.Copy();
                 own.Now.Pilot=game.CapturePilot();
-                // The visitor still owns a hold and can earn a share on this deck.
                 // Only the pilot and the account change on the parked ship.
                 own.Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null);
                 own.Credits=game.Manifest.Credits;
-                own.Focus=game.Manifest.ActiveSlot;
                 if(IsHost) (own.Epoch,own.Weather)=(BinarySystem.Time,(float)WeatherTime);
             }
             if(IsHost && Visiting)
@@ -193,6 +191,124 @@ namespace Heliopause
             body.Facing=Quaternion.identity;
             body.Seated=body.Outside=body.Crouched=body.Grounded=false;
             body.Walking=Vector3.zero;
+        }
+
+        // Only saved claims and the host's saved work proofs can enter settlement.
+        // Live cargo handling never creates either record.
+        [Serializable]
+        internal struct CrewShare
+        {
+            public int Helper,Captain,Slot,Amount;
+            public string Cargo;
+            internal static void Walk(CrewWire w,ref CrewShare s)
+            {
+                w.Int(ref s.Helper,0,65535);
+                w.Int(ref s.Captain,0,65535);
+                w.Int(ref s.Slot,0,CourierManifest.Limit-1);
+                w.Int(ref s.Amount,1,int.MaxValue);
+                Guid.TryParseExact(s.Cargo,"N",out var id);
+                w.Id(ref id);
+                s.Cargo=id.ToString("N");
+            }
+        }
+
+        // Guest captains keep claims until the host takes responsibility.
+        // The host keeps payments until the helper saves the receipt.
+        readonly List<CrewShare> unpaid=new();
+        readonly List<CrewShare> workProof=new();
+        readonly List<CrewShare> incomingShares=new();
+        readonly HashSet<(int peer,CrewShare share)> confirmations=new();
+        float retrySettlement;
+
+        void ResumeSettlement(int peer)
+        {
+            foreach(var s in unpaid)
+                if((IsHost ? s.Helper==peer : s.Captain==LocalPeer) && !confirmations.Contains((peer,s))) Post(peer,s);
+        }
+
+        void Post(int peer,CrewShare s)
+        {
+            var w=wire.Write();
+            w.Bits((byte)Kind.LegacySettlement,8);
+            CrewShare.Walk(w,ref s);
+            if(w.Ok) Transmit(peer,w.Written);
+        }
+
+        bool RelaySettlement(CrewPilot sender,CrewShare s)
+        {
+            if(s.Helper==sender.Peer)
+            {
+                if(!unpaid.Remove(s)) return false;
+                FreightChanged();
+                return true;
+            }
+            if(s.Captain!=sender.Peer) return false;
+            int index=workProof.FindIndex(p=>p.Captain==s.Captain && p.Helper==s.Helper &&
+                p.Slot==s.Slot && p.Cargo==s.Cargo);
+            if(index<0)
+            {
+                // Already consumed, or superseded. Never issue a second payment.
+                if(!confirmations.Contains((sender.Peer,s))) Post(sender.Peer,s);
+                return false;
+            }
+            if(s.Amount>workProof[index].Amount) return false;
+            if(s.Helper==LocalPeer)
+            {
+                if(coming!=null || !CreditShare(s)) return false;
+            }
+            else
+            {
+                unpaid.Add(s);
+                confirmations.Add((s.Helper,s));
+            }
+            workProof.RemoveAt(index);
+            confirmations.Add((sender.Peer,s));
+            return true;
+        }
+
+        // Only the host can send these. It checked the work before accepting
+        // the claim. A new helper process has no copy of the delivered case.
+        bool ReceiveSettlement(CrewShare s)
+        {
+            if(s.Captain==LocalPeer)
+            {
+                if(!unpaid.Remove(s)) return false;
+                FreightChanged();
+                return true;
+            }
+            if(s.Helper!=LocalPeer || s.Cargo==Guid.Empty.ToString("N")) return false;
+            incomingShares.Add(s);
+            return true;
+        }
+
+        bool CreditShare(CrewShare s)
+        {
+            if(!game.Manifest.PayCrew(s.Cargo,s.Amount)) return game.Manifest.HasReceipt(s.Cargo);
+            Status=$"Crew share   +{s.Amount:N0} cr";
+            game.CrewNotice(Status);
+            return true;
+        }
+
+        // Run after Return, even if the first roster and the payment arrived
+        // in the same read. Commit credits and receipts before any echo.
+        void SettleShares()
+        {
+            if(coming!=null || Returning || Time.unscaledTime<retrySettlement) return;
+            for(int i=incomingShares.Count-1;i>=0;i--)
+            {
+                var s=incomingShares[i];
+                if(!CreditShare(s)) continue;
+                confirmations.Add((0,s));
+                incomingShares.RemoveAt(i);
+            }
+            if(confirmations.Count==0) return;
+            if(notes!=null && !Keep(true))
+            {
+                retrySettlement=Time.unscaledTime+1;
+                return;
+            }
+            foreach(var (peer,share) in confirmations) Post(peer,share);
+            confirmations.Clear();
         }
     }
 

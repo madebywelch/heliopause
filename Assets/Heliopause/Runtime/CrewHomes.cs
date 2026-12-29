@@ -266,7 +266,7 @@ namespace Heliopause
             if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Print || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
             if(e.Action==HomeAction.Expand && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.Charger ||
                 e.Amount!=0 || e.State!=0 || e.Key!=0 || e.From!=0 || e.Found!=HomeKind.None || e.FoundState!=0 || !End(r))) return false;
-            if(e.Action==HomeAction.Print && (e.Site==0 || e.Fitting==0 || !Print.AtHome(e.State) || e.Amount!=0 || e.Kind!=HomeKind.None)) return false;
+            if(e.Action==HomeAction.Print && (e.Site==0 || e.Fitting==0 || !Print.AtHome(e.State==0?e.FoundState:e.State) || e.Amount!=0 || e.Kind!=HomeKind.None)) return false;
             if(e.Action==HomeAction.Frame && (e.Site==0 || e.State>1 || e.Amount!=0 || e.Fitting!=0 || e.Kind!=HomeKind.None ||
                 !HomeShape.Fits(e.Found,e.Key) || !new HomePart(e.Key,e.Found,e.FoundState).Framed)) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);

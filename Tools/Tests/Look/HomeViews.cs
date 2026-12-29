@@ -138,6 +138,7 @@ namespace Heliopause
             if(Wanted("home-keep")) yield return Keeping();
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
+            if(Wanted("home-order")) yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
             if(Wanted("home-printer")) yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -562,6 +563,38 @@ namespace Heliopause
                 }
             }
             yield return shot(label,from,World(site,target),fov);
+        }
+
+        static IEnumerator PrinterOrder()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0,50000);
+            place(new Vector3(18,0,4),0);
+            HomeSite site=null;
+            Room(ref site,Find(3,3,2.2f),0,2,0,1,new Dictionary<ushort,HomeKind> { [K(0,0,0,2)]=HomeKind.Door, [K(0,1,0,1)]=HomeKind.Window });
+            Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Lamp,new Vector3(4.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Printer,new Vector3(3,0,3.9f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Furnace,new Vector3(4.7f,0,3.95f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
+            Fill(site,9);
+            yield return Settle(120);
+            // Machine visibility follows the pilot's eyes even with a separate view camera.
+            Stand(World(site,new Vector3(2.25f,.05f,1.95f)));
+            yield return Settle(20);
+            ushort id=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
+            byte recipe=(byte)Heliopause.Print.Row(Tool.FieldSuit);
+            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Print, Fitting=id,
+                Site=site.Id, Revision=site.Revision, State=recipe },Free,out _,new ItemStore(ItemStore.Pack))==HomeRefusal.None,"order a field suit");
+            site.Lockers[id].Put(Tool.Steel,2,-1);
+            site.Lockers[id].Put(Tool.Wire,2,-1);
+            site.Lockers[id].Put(Tool.Carbon,8,-1);
+            site.Lockers[site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace).Id].Put(Stuff.Item(Matter.Quartz),6,0);
+            for(int i=0;i<2400 && site.Printers[id].State.Done<.55f;i++) yield return frames(1);
+            Require(site.Printers[id].State.Done>=.55f,"the suit starts after the glass arrives");
+            yield return View("home-order",site,new Vector3(2.25f,1.45f,1.95f),new Vector3(3.38f,.74f,3.85f),55,false);
+            Clear();
         }
 
         static Vector3 Sun => Quaternion.Inverse(game.Rotation)*game.Sun.Direction;

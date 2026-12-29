@@ -192,6 +192,12 @@ namespace Heliopause
         // A vehicle on bare ground has nothing to tell anyone.
         bool Grown(double x,double z,float reach)
         {
+            if(world==Ochre)
+            {
+                foreach(var site in brooms)
+                    if(site!=null && (site.x-x)*(site.x-x)+(site.z-z)*(site.z-z)<reach*reach) return true;
+                return false;
+            }
             if(HeathGrown(x,z,reach)) return true;
             for(int species=1;species<layers.Length;species++)
             {

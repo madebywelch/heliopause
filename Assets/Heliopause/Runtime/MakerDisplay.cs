@@ -91,7 +91,7 @@ namespace Heliopause
                 GUI.DrawTexture(new Rect(r.x+10,r.center.y-27,76,54),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
                 Text(r.x+100,r.center.y-28,Items.Of(row.Makes).Name,18,Ivory,300);
                 if(i==next) Text(r.xMax-92,r.y+10,"Next",15,Brass,80,true);
-                Cost(goods,row,r.x+100,r.center.y-3,i==busy);
+                Cost(goods,row,r.x+100,r.center.y-3,i==busy && !state.Waiting);
                 if(game.Hands.Push(r) && busy<0) { chosenPrint=i; game.SwitchSound(true); }
             }
             if(n==0)
@@ -109,7 +109,7 @@ namespace Heliopause
             if(n>0)
             {
                 Holdings(goods);
-                Text(36,654,home?game.Home.Aboard(goods.Yard)!=null?"Materials in the printer, your pack and the ship nearby":"Materials in the printer and your pack":goods.Guest?"Materials in your pack":"Materials in your pack and ship stores",14,SteelText,540);
+                Text(36,654,state.Waiting?"Materials in the printer":home?game.Home.Aboard(goods.Yard)!=null?"Materials in the printer, your pack and the ship nearby":"Materials in the printer and your pack":goods.Guest?"Materials in your pack":"Materials in your pack and ship stores",14,SteelText,540);
             }
             if(chosenPrint>=0) DrawPrint(goods,chosenPrint,state);
             Text(36,701,"The world goes on     /     E, Tab or Esc to return",14,SteelText,560);
@@ -167,11 +167,12 @@ namespace Heliopause
                 Text(1124-Measured(time,16),114,time,16,SteelText,80);
                 Paragraph(new Rect(800,151,324,73),purpose,15,SteelText);
                 DrawNeeds(goods,row);
+                if(row.Home && KitButton(new Rect(624,671,306,46),"Order from furnace",true)) goods.Begin(index);
                 return;
             }
             Plate(new Rect(624,110,500,312),CabinLight.Raised,7);
             var picture=new Rect(674,122,400,288);
-            if(busy && state.Done<1)
+            if(busy && !state.Waiting && state.Done<1)
             {
                 // It grows from the foot up, as it does in the machine.
                 var was=GUI.color;
@@ -191,6 +192,13 @@ namespace Heliopause
             {
                 Cost(goods,row,624,532,false);
                 if(KitButton(button,"Print",true)) goods.Begin(index);
+                return;
+            }
+            if(state.Waiting)
+            {
+                string need=Benches.Missing(goods.Yard.Lockers[game.Pack.Locker],state);
+                Text(624,532,need,Measured(need,16)>500?14:16,Brass,500);
+                if(KitButton(button,"Cancel order")) goods.CancelOrder(state.Recipe);
                 return;
             }
             if(state.Finished) { if(KitButton(button,"Take",true)) goods.Use(); return; }

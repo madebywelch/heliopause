@@ -252,14 +252,9 @@ namespace Heliopause
             var note=crew.Status;
             if(ending) note=crew.IsHost?"End the session for everyone and return to the title screen?":
                 "Disconnect from this session and return to the title screen?";
-            if(!ending && me!=null && game.Freight.Loaded && string.IsNullOrWhiteSpace(note))
-                CrewCargo(crew,game.Freight);
-            else
-            {
-                if(string.IsNullOrWhiteSpace(note))
-                    note=me==null?"Waiting for the host…":"The session stays live while this menu is open.";
-                CrewNote(new Rect(34,500,908,52),note,ending?amber:water);
-            }
+            if(string.IsNullOrWhiteSpace(note))
+                note=me==null?"Waiting for the host…":"The session stays live while this menu is open.";
+            CrewNote(new Rect(34,500,908,52),note,ending?amber:water);
             if(ending)
             {
                 if(Button(new Rect(542,568,206,46),crew.IsHost?"Confirm end":"Disconnect now",false,true))
@@ -277,31 +272,6 @@ namespace Heliopause
             if(crew.Can(CrewAction.Return,self) && Button(new Rect(507,568,241,46),"Return to my ship",true))
                 crew.Act(CrewAction.Return,self);
             if(Button(new Rect(768,568,174,46),"Resume")) crew.CloseMenu();
-        }
-
-        void CrewCargo(CrewSession crew,CourierManifest manifest)
-        {
-            if(Event.current.type!=EventType.Repaint) return;
-            int y=474, rest=manifest.Orders;
-            for(int i=0;i<manifest.Capacity;i++)
-            {
-                var job=manifest[i];
-                if(job is not { Own:false }) continue;
-                // Three lines of room. The rest is a number.
-                if(y>=474+2*27 && rest>1) { Text(38,y,$"and {rest} more",15,muted,213); return; }
-                rest--;
-                string task=job.Away?"Left on "+OceanWorld.Name(job.Spot.World):job.Stage==FreightStage.Pickup?"Collect at "+OceanWorld.Name(job.Origin):
-                    job.Stage==FreightStage.Secured?"Aboard":job.Stage==FreightStage.Hoisted?"On the crane":job.Stage==FreightStage.Strapped?"Strapped to the Drover":job.Stage==FreightStage.Slung?"In the slings":"In hand";
-                if(job.Stage==FreightStage.Carried)
-                    foreach(var p in crew.Pilots)
-                        if(p.Peer==job.Carrier) task=p.Name+" carrying";
-                Text(38,y,job.Name,15,frost,213);
-                Text(255,y,task,15,water,233);
-                Text(494,y,"To "+OceanWorld.Name(job.Destination),15,frost,175);
-                int bonus=Mathf.Max(0,job.Value-job.Cost)/5;
-                Text(674,y,$"Handler share   {bonus:N0} cr",15,muted,265);
-                y+=27;
-            }
         }
 
         void CrewRow(CrewSession crew,CrewPilot me,CrewPilot p,int y)

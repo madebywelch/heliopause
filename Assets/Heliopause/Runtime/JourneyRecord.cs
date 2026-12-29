@@ -719,30 +719,31 @@ namespace Heliopause
             // Pads, how far they are, and what the robots are doing. Flights before 11 have none.
             public string Works;
             public LockerRecord[] Lockers;
-            // Only printers at work or with a thing ready. Older saves have none.
+            // Only printers with an order, work in progress or a thing ready. Older saves have none.
             public PrintRecord[] Prints;
         }
 
-        // What a large printer is at, as a number of Tool, and how far. Paid for already.
+        // What a large printer is at, as a number of Tool, and how far.
         // On its own, so that a locker in a save stays what it was.
         [Serializable]
         internal struct PrintRecord
         {
             public int Id, Makes;
             public float Done;
+            public bool Waiting; // Older prints were paid for even at zero progress.
             internal static PrintRecord[] Capture(HomeSite site)
             {
                 var prints=new List<PrintRecord>();
                 foreach(var id in site.Printers.Keys)
                     if(Benches.State(site,id) is { Recipe:>0 } state)
-                        prints.Add(new PrintRecord { Id=id, Makes=(int)Print.Table[state.Recipe-1].Makes, Done=state.Done });
+                        prints.Add(new PrintRecord { Id=id, Makes=(int)Print.Table[state.Recipe-1].Makes, Done=state.Done, Waiting=state.Waiting });
                 return prints.Count==0?null:prints.ToArray();
             }
 
             internal readonly void Restore(HomeSite site)
             {
                 if(Id is >0 and <=ushort.MaxValue && site.Lockers.ContainsKey((ushort)Id) && site.Fittings[(ushort)Id].Kind==HomeKind.Printer)
-                    Benches.Restore(site,(ushort)Id,Makes,Done);
+                    Benches.Restore(site,(ushort)Id,Makes,Done,Waiting);
             }
         }
 

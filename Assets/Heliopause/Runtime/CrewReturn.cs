@@ -44,7 +44,7 @@ namespace Heliopause
         {
             absent.Remove(number);
             Find(number).Away=false;
-            ReplayShares(number);
+            ResumeSettlement(number);
             waiting.Remove(socket);
             arriving.Remove(number);
             arriving.Add(number);
@@ -122,7 +122,7 @@ namespace Heliopause
             rosterOpen=false;
             // Whatever this machine alone can tell was perhaps lost on the way.
             CheckCircuit();
-            ReplayShares(0);
+            ResumeSettlement(0);
             facts.All(LocalPeer,packet=>Transmit(0,packet));
             urgent=rosterDue=true;
             Status="Connected again.";

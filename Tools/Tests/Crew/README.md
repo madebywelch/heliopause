@@ -13,6 +13,7 @@ python3 Tools/Tests/Crew/run.py freightkeep  # restart both players with freight
 python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one ship
 python3 Tools/Tests/Crew/run.py openings     # both scan a mat lid and a burrow, and must see the same mats hide from a walk and a run
 python3 Tools/Tests/Crew/run.py touch        # each sees the hand of the other on the hatch plate
+python3 Tools/Tests/Crew/run.py hose         # needs CREW_SEE. The captain sees and hears the guest dig soil and rock and pour
 ```
 
 The default `pair` builds once and starts five pairs together. Each has its own loopback port, saves, barriers and player logs under `pair/<part>/`. The runner reports each result as it finishes and fails if any part fails. Pass a part name to run just that pair.

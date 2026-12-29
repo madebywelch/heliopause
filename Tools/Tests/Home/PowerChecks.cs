@@ -22,6 +22,7 @@ namespace Heliopause
             Absence();
             Cable();
             Deliveries();
+            PrintOrders();
             Guests();
             Line();
         }
@@ -383,6 +384,57 @@ namespace Heliopause
             full.Give(1);
             full.Tick(60,5,false,0,0);
             Check(full.Draw is >64.9f and <65.1f,"what the cable draws shows on the ship's own bus");
+        }
+
+        static void PrintOrders()
+        {
+            var hill=new Hill();
+            var ledger=Built(hill,out var site);
+            Check(Fit(ledger,hill,site,HomeKind.Furnace,Vector3.zero)==HomeRefusal.None &&
+                Fit(ledger,hill,site,HomeKind.Printer,new Vector3(3,0,0))==HomeRefusal.None &&
+                Fit(ledger,hill,site,HomeKind.Battery,new Vector3(3,0,3))==HomeRefusal.None,"powered print line");
+            site.Power.Set(3,true,6);
+            site.Clock(0,0);
+            var suit=Inventory.Tool.FieldSuit;
+            var pack=new ItemStore(ItemStore.Pack);
+            byte row=(byte)Print.Row(suit);
+            bool Order(byte seen,byte next) => ledger.Commit(new HomeEdit { Action=HomeAction.Print, Site=site.Id,
+                Revision=site.Revision, Fitting=2, FoundState=seen, State=next },hill,out _,pack)==HomeRefusal.None;
+            var store=site.Lockers[2];
+            store.Put(Inventory.Tool.Steel,2,-1);
+            Check(!Order(0,255) && Order(0,row) && !Order(0,row),"one valid order per printer");
+            site.Power.Settle(site,600,600);
+            Check(site.Printers[2].State.Done==0 && store.Holds(suit)==0 && store.Holds(Inventory.Tool.Steel)==2,
+                "an impossible order waits without taking a bar");
+            Check(Order(row,0) && !Order(row,0) && store.Holds(Inventory.Tool.Steel)==2,"cancel is free and cannot repeat");
+            var cancelled=HomeRecord.Capture(ledger,0).Sites[0];
+            Check(cancelled.Prints==null && HomeRecord.Read(cancelled,0,out var idle) && idle.Printers.Count==0 &&
+                idle.Lockers[2].Holds(Inventory.Tool.Steel)==2,"a home without order data keeps its bars and starts idle");
+            store.Put(Inventory.Tool.Wire,2,-1);
+            store.Put(Inventory.Tool.Carbon,8,-1);
+            store.Add(Inventory.Tool.Glass);
+            Check(Order(0,row),"order again without glass");
+            void Continue()
+            {
+                var record=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,0)));
+                ledger=new HomeLedger();
+                HomeRecord.Restore(record,ledger,0,hill);
+                site=ledger.Sites[0];
+                store=site.Lockers[2];
+            }
+            Continue();
+            Check(site.Printers[2].State.Recipe==row && site.Printers[2].State.Waiting && Benches.Missing(store,site.Printers[2].State)=="Needs 1 glass",
+                "Continue remembers the order and the exact shortage");
+            site.Lockers[1].Add(Stuff.Item(Matter.Quartz));
+            site.Power.Settle(site,660,660);
+            site.Power.Settle(site,664,664);
+            float made=site.Printers[2].State.Done;
+            Check(!Order(row,0) && made>0 && made<1,"the last bar starts the printer unattended");
+            Continue();
+            Check(Close(site.Printers[2].State.Done,made,.00001),"Continue keeps the layers");
+            site.Power.Settle(site,784,784);
+            Check(store.Holds(suit)==1 && store.Holds(Inventory.Tool.Steel)==0 && store.Holds(Inventory.Tool.Wire)==0 &&
+                site.Printers[2].State.Finished && store.Used==1,"ore to one finished suit, paid once");
         }
 
         static void Deliveries()

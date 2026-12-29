@@ -14,6 +14,7 @@ namespace Heliopause
         const float Foot=.066f, Tall=.128f, Wide=.040f;
         const int Lamps=16;
         static readonly Vector3 Stand=new(-.104f,0,-.014f);
+        internal static readonly Vector3 Spout=new(0,.122f,.292f);
         internal Transform Mouth { get; }
         readonly Transform earth, crown;
         readonly Material glass, soil, lit, off;
@@ -25,7 +26,7 @@ namespace Heliopause
         {
             Mouth=new GameObject("Mouth").transform;
             Mouth.SetParent(body,false);
-            Mouth.localPosition=new Vector3(0,.122f,.292f);
+            Mouth.localPosition=Spout;
             glass=new Material(Resources.Load<Shader>("MoverGlass")) { name="Canister glass" };
             soil=new Material(Resources.Load<Shader>("PackedSoil")) { name="Earth in the canister" };
             pane=Round("Canister glass",.0425f,Tall+.008f,0);

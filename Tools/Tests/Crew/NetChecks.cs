@@ -367,6 +367,12 @@ namespace Heliopause
                 CrewRequest.Walk(w.Write(),ref ask);
                 request=unchecked(request*31+Hash(w.Written));
             }
+            foreach(int retired in new[]{0,3,4})
+            {
+                var old=new CrewRequest { What=CrewAsk.Freight,Body=f,Handling=(FreightAction)retired };
+                CrewRequest.Walk(w.Write(),ref old);
+                verify(!w.Ok,$"retired freight action {retired} has no encoding");
+            }
             var hello=new CrewHello { Build="0021",Protocol=77,Name="Rowan",Secret=new Guid(1,2,3,4,5,6,7,8,9,10,11),Ship=ShipType.Sounder.Id };
             CrewHello.Head(w.Write(),ref hello);
             uint head=Hash(w.Written);
@@ -410,9 +416,10 @@ namespace Heliopause
             string added=$"{CrewSession.CrewSeat.Layout}:{roster:x8} {CrewChange.Layout}:{change:x8}";
             // The record says when a pilot has no line, so that another
             // machine takes over the animals around them.
+            // Roster 3 drops the objective slot from cargo. The seat itself is unchanged.
             // Changes 2: somebody on the safety line is told in changes as well,
             // with how much of it is out. The third pose here is theirs.
-            const string first="2:09854fc2 2:df5b541f";
+            const string first="3:09854fc2 2:df5b541f";
             verify(added==first,$"roster records and changes match theirs, {added}");
             verify(CrewSession.Protocol!=0,$"protocol {CrewSession.Protocol:x8}");
         }
@@ -992,7 +999,7 @@ namespace Heliopause
                 ("request",Packed(x=>CrewRequest.Walk(x,ref ask)),bytes=> { var q=new CrewRequest(); var x=new CrewWire().Read(bytes); CrewRequest.Walk(x,ref q); return x.Finished; }),
                 ("hello",Packed(x=> { CrewHello.Head(x,ref hello); CrewHello.Rest(x,ref hello); }),bytes=> { var q=new CrewHello(); var x=new CrewWire().Read(bytes); CrewHello.Head(x,ref q); CrewHello.Rest(x,ref q); return x.Finished; }),
                 ("welcome",Packed(x=>CrewWelcome.Walk(x,ref welcome)),bytes=> { var q=new CrewWelcome(); var x=new CrewWire().Read(bytes); CrewWelcome.Walk(x,ref q); return x.Finished; }),
-                ("share",Packed(x=>CrewSession.CrewShare.Walk(x,ref share)),bytes=> { var q=new CrewSession.CrewShare(); var x=new CrewWire().Read(bytes); CrewSession.CrewShare.Walk(x,ref q); return x.Finished; }),
+                ("legacy settlement",Packed(x=>CrewSession.CrewShare.Walk(x,ref share)),bytes=> { var q=new CrewSession.CrewShare(); var x=new CrewWire().Read(bytes); CrewSession.CrewShare.Walk(x,ref q); return x.Finished; }),
                 ("tread",new CrewTracks.StrikeData{sole=new Place(1,2,3,4),axis=Vector3.forward}.Encode(),bytes=>CrewTracks.StrikeData.Read(Bin(bytes),out _)),
                 ("gear",new byte[28],bytes=>CrewGear.State.Read(Bin(bytes),out _)),
                 ("damage",CrewDamage.Encode(new CrewDamage.Snapshot{Revision=3}),bytes=>CrewDamage.Decode(Bin(bytes))!=null),

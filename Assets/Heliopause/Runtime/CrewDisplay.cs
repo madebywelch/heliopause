@@ -411,6 +411,7 @@ namespace Heliopause
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 suit.Carry(seated?null:carried);
                 suit.Haul(cell);
+                if(suit.Nozzle(out var mouth,out var spout)) game.Crew.Get<CrewHose>()?.Hold(Peer,mouth,spout);
             }
 
             void Return(CrewDisplay display)

@@ -110,7 +110,7 @@ namespace Heliopause
                 else if(job.Grams==0)
                 {
                     game.Map.Collected(job.Spot,job.Product);
-                    Deliver(game,job,game.FreightPeer);
+                    Deliver(game,job);
                     game.Tell(Message);
                 }
             }

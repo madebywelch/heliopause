@@ -16,20 +16,10 @@ namespace Heliopause
         readonly UTF8Encoding Utf8=new(false,true);
         // The first byte of every message. The three used before admission
         // keep their numbers for good. See CrewHello.
-        enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Share, Replica, Bye, CircuitCheck }
+        enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Replica=11, Bye, CircuitCheck, LegacySettlement }
 
-        // Facts. They go in order, only when one changes, and always before
-        // anything that depends on them. Nothing may withhold them.
-        // Bump when a Shipment gains a field or a stage, or a share is confirmed
-        // differently. Only the greeting compares it, no save holds it.
-        const int CargoLayout=11;
-        [Serializable]
-        sealed class CargoFacts
-        {
-            public Shipment[] Freight;
-            public int Focus;
-            public bool Landed;
-        }
+        // Message 10 was the live share path. Never reuse it.
+        const int CargoLayout=12;
         // One connected pilot. A guest has exactly one, the host.
         sealed class Member
         {
@@ -301,21 +291,6 @@ namespace Heliopause
         // Past the door and in the roster.
         bool Joined(Member member) => pilots.TryGetValue(member.Socket,out int number) && Find(number)!=null;
 
-        byte[] Encode(Kind kind,object facts)
-        {
-            string text=JsonUtility.ToJson(facts);
-            var bytes=new byte[1+Utf8.GetByteCount(text)];
-            bytes[0]=(byte)kind;
-            Utf8.GetBytes(text,0,text.Length,bytes,1);
-            return bytes;
-        }
-
-        T Decode<T>(byte[] bytes) where T:class
-        {
-            try { return JsonUtility.FromJson<T>(Utf8.GetString(bytes,1,bytes.Length-1)); }
-            catch(ArgumentException) { return null; }
-        }
-
         // Everything that moves. The host speaks for every pilot, a guest only
         // for itself, and nobody is told about their own ship.
         void PublishFrames()
@@ -385,7 +360,7 @@ namespace Heliopause
             roster[roster.Length-1]=pilot;
             Pilots=roster;
             Rouse(pilot);
-            ReplayShares(pilot.Peer);
+            ResumeSettlement(pilot.Peer);
             arriving.Add(pilot.Peer);
             Survey();
             foreach(var member in members.Values) member.Near.Due=double.NegativeInfinity;
@@ -463,9 +438,12 @@ namespace Heliopause
                 case Kind.Cargo when IsHost:
                 {
                     // A returning hold can contain all 24 cases in the first packet.
-                    if(bytes.Length>MaxSeat || Decode<CargoFacts>(bytes) is not CargoFacts cargo) return false;
+                    if(bytes.Length>MaxSeat) return false;
                     waiting.TryGetValue(member.Socket,out var pending);
-                    if(!ReadFreight(pilot??pending.Pilot,cargo.Freight,cargo.Focus,cargo.Landed)) return false;
+                    bool landed=false;
+                    Shipment[] jobs=null;
+                    CrewSeat.Cargo(reader.Read(bytes,1),ref landed,ref jobs);
+                    if(!reader.Finished || !ReadFreight(pilot??pending.Pilot,jobs,landed)) return false;
                     if(pending!=null) pending.Laden=true;
                     else urgent=rosterDue=true;
                     return true;
@@ -491,12 +469,12 @@ namespace Heliopause
                     CrewReply.Walk(reader.Read(bytes,1),ref reply);
                     return reader.Finished && Answered(peer,reply);
                 }
-                case Kind.Share:
+                case Kind.LegacySettlement:
                 {
                     var share=new CrewShare();
                     CrewShare.Walk(reader.Read(bytes,1),ref share);
                     if(!reader.Finished) return false;
-                    if(!(IsHost?RelayShare(pilot,share):ReceiveShare(share))) member.Meter.Ignored++;
+                    if(!(IsHost?RelaySettlement(pilot,share):ReceiveSettlement(share))) member.Meter.Ignored++;
                     return true;
                 }
                 default: return false;
@@ -798,7 +776,10 @@ namespace Heliopause
             else if(cargo || rosterDue)
             {
                 rosterDue=false;
-                Transmit(0,Encode(Kind.Cargo,new CargoFacts { Freight=Me.Freight,Focus=Me.Focus,Landed=Me.FreightLanded }));
+                page.Write().Bits((byte)Kind.Cargo,8);
+                CrewSeat.Cargo(page,ref Me.FreightLanded,ref Me.Freight);
+                if(!page.Ok) throw new InvalidOperationException("Cargo outgrew its buffer.");
+                Transmit(0,page.Written);
             }
             PublishFrames();
             PresentReplicas(dt,true);

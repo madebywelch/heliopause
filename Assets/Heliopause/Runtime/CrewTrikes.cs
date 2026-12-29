@@ -31,7 +31,7 @@ namespace Heliopause
             internal Vector3 Position, Coupling, NavTarget;
             internal Quaternion Rotation;
             internal float Steer, Air, Charge, Speed, Throttle, Slack;
-            internal bool Docked, Riding, Loaded, Connected, Powered, Headlamp, Servicing, FreightSelected;
+            internal bool Docked, Riding, Loaded, Connected, Powered, Headlamp, Servicing;
             // How far the water has got. Its level each observer works out.
             internal TrikeFlood.Stage Flood;
             internal TrikeDash.Scan Scope;
@@ -41,8 +41,8 @@ namespace Heliopause
             // in a turn and slides, and the wheels know nothing of either.
             internal Vector3 Way;
             // Send only the page being viewed. A nearby pilot may have a
-            // different job, ramp angle and set of detected wildlife.
-            readonly int Size => Bytes+(Left?Afield:0)+(Connected?16:0)+(Scope.Active?8:Riding?13:0);
+            // different ramp angle and set of detected wildlife.
+            readonly int Size => Bytes+(Left?Afield:0)+(Connected?16:0)+(Scope.Active?8:Riding?12:0);
 
             internal static Pose Capture(Vehicle bike)
             {
@@ -58,7 +58,7 @@ namespace Heliopause
                     Powered=bike.Powered, Headlamp=bike.Headlamp, Flood=bike.Flooded, Charge=bike.ChargeKWh,
                     Speed=bike.Riding?bike.Spin:0, Throttle=Mathf.Round(bike.Throttle*100)/100, Servicing=bike.Servicing,
                     Scope=bike.Riding && bike.Scope.Active ? bike.Scope : default,
-                    NavTarget=nav?bike.NavTarget:default, FreightSelected=nav && bike.FreightSelected,
+                    NavTarget=nav?bike.NavTarget:default,
                     Coupling=attached?line.Coupling:default
                 };
             }
@@ -80,7 +80,7 @@ namespace Heliopause
                 Docked!=previous.Docked || Riding!=previous.Riding || Loaded!=previous.Loaded ||
                 Connected!=previous.Connected || Slack!=previous.Slack || Servicing!=previous.Servicing ||
                 Flood!=previous.Flood ||
-                NavTarget!=previous.NavTarget || FreightSelected!=previous.FreightSelected ||
+                NavTarget!=previous.NavTarget ||
                 Scope.Active!=previous.Scope.Active || Scope.Active &&
                     (Scope.Count!=previous.Scope.Count || Scope.Bearing!=previous.Scope.Bearing ||
                     Scope.Range!=previous.Scope.Range || Scope.Kind!=previous.Scope.Kind ||
@@ -144,7 +144,6 @@ namespace Heliopause
                 }
                 else if(Riding)
                 {
-                    w.Write(FreightSelected);
                     w.Write(NavTarget.x); w.Write(NavTarget.y); w.Write(NavTarget.z);
                 }
                 return bytes.ToArray();
@@ -198,9 +197,6 @@ namespace Heliopause
                 }
                 else if(pose.Riding)
                 {
-                    byte freight=r.ReadByte();
-                    if(freight>1) return false;
-                    pose.FreightSelected=freight==1;
                     pose.NavTarget=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
                 }
                 if(!pose.Valid(hold)) return false;
@@ -513,7 +509,7 @@ namespace Heliopause
                     dash??=new TrikeDash(model,game);
                     var target=position+rotation*pose.NavTarget;
                     dash.Render(pose.Powered,pose.Headlamp,TrikeDash.Bays.Read(game.Cells.Ledger,owner.Peer,serial),pose.Speed,
-                        100*pose.Air/TrikeTether.Capacity,target,pose.FreightSelected?"JOB":"RAMP",pose.FreightSelected,pose.FreightSelected?"RAMP":null,
+                        100*pose.Air/TrikeTether.Capacity,target,
                         controls:false,inside:pose.Docked,scan:pose.Scope,servicing:pose.Servicing,water:pose.Flood);
                 }
                 else dash?.Hide();

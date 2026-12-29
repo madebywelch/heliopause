@@ -41,12 +41,12 @@ namespace Heliopause
             Vector3 At(Vector2 p,float up) => Place(open.East+p.x,open.North+p.y,low+up);
             Call(game,"SetStation",Expedition.Station.Walking);
             game.GetComponent<CharacterController>().enabled=false;
-            var from=-side*1.4f+open.Along*1.8f;
+            var from=side*.55f;
             game.transform.position=At(from,RimePit.Landing+.02f);
             var eye=At(from,RimePit.Landing+1.55f);
             var target=At(side*3.3f+open.Along*3.3f,2.1f);
             game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
-            game.eyes.fieldOfView=68;
+            game.eyes.fieldOfView=44;
             IEnumerator Settle(int frames)
             {
                 for(int i=0;i<frames || UnityEditor.ShaderUtil.anythingCompiling;i++)

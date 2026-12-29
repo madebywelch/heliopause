@@ -66,7 +66,7 @@ namespace Heliopause
             yield return Wait("captain and helper see it on the ground",()=>game.Freight[0]?.Stage==FreightStage.Ground && game.Freight[0].Carrier<0);
             var spot=game.Freight[0].Spot;
             yield return Wait("in the place that the captain gave it",()=>spot.Locate(game,out var at) && Array.Exists(FindObjectsByType<MeshFilter>(),m=>
-                m.sharedMesh && m.sharedMesh.name=="Transit case" && Vector3.Distance(m.transform.position,at.position)<.01f));
+                m.sharedMesh && m.sharedMesh.name=="Ore box" && Vector3.Distance(m.transform.position,at.position)<.01f));
             Verify(!game.Freight.Unsecured && game.Mass.CargoKg==0,"nobody has it in hand and no ship weighs it");
             yield return Sync("case-down");
             if(Helper) Verify(crew.RequestFreight(0,FreightAction.Lift),"the helper takes it again");

@@ -95,7 +95,7 @@ namespace Heliopause
             new("Gear",Flow.State,Writer.Owner,6,(c,g)=>new CrewGear(c,g),250),
             new("Systems",Flow.State,Writer.Owner,1,(c,g)=>new CrewSystems(c,g),2200),
             new("Damage",Flow.State,Writer.Owner,4,(c,g)=>new CrewDamage(c,g),2200),
-            new("Trikes",Flow.State,Writer.Owner,6,(c,g)=>new CrewTrikes(c,g),2200),
+            new("Trikes",Flow.State,Writer.Owner,7,(c,g)=>new CrewTrikes(c,g),2200),
             new("Contacts",Flow.Log,Writer.Host,1,(c,g)=>new CrewContacts(c,g)),
             new("Cells",Flow.State,Writer.Host,3,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
@@ -107,7 +107,8 @@ namespace Heliopause
             new("Makers",Flow.State,Writer.Owner,2,(c,g)=>new CrewMakers(c,g),250),
             new("Closets",Flow.Log,Writer.Owner,1,(c,g)=>new CrewClosets(c,g)),
             new("Wells",Flow.Log,Writer.Host,2,(c,g)=>new CrewWells(c,g)),
-            new("Touch",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewTouch(c,g),60)
+            new("Touch",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewTouch(c,g),60),
+            new("Hose",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewHose(c,g),80)
         };
 
         const int Header=7, MaxRecord=16384;

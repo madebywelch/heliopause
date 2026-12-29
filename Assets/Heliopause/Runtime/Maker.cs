@@ -15,6 +15,7 @@ namespace Heliopause
         internal bool Running, Starved;
         // What it gets of all that it could take, from 0 to 1. Fire and stream go with it.
         internal float Heat;
+        internal readonly bool Waiting => Kind==HomePrinter && Recipe!=0 && !Running && Done==0;
         internal readonly bool Finished => Recipe!=0 && Done>=1 && !Running;
         internal readonly bool Valid => Kind<=HomePrinter && Done is >=0 and <=1 &&
             (Recipe==0 || (Kind==Furnace?Recipe<=Smelt.Table.Length:Kind==HomePrinter?Print.AtHome(Recipe):Print.Aboard(Recipe)));
@@ -205,11 +206,22 @@ namespace Heliopause
                 if(!Stuff.IsMaterial(item)) continue;
                 ItemStore to=null;
                 int target=-1;
+                bool requested=false;
                 foreach(var f in site.Fittings.Values)
                 {
-                    if(f.Kind!=HomeKind.Printer || Benches.State(site,f.Id).Running || !site.Lockers.TryGetValue(f.Id,out var printer)) continue;
+                    if(f.Kind!=HomeKind.Printer || !site.Lockers.TryGetValue(f.Id,out var printer)) continue;
+                    var state=Benches.State(site,f.Id);
+                    if(state.Running) continue;
                     int slot=printer.Room(item);
-                    if(slot>=0 && (to==null || printer.Kg<to.Kg)) (to,target)=(printer,slot);
+                    if(slot<0) continue;
+                    bool need=false;
+                    if(state.Waiting)
+                    {
+                        foreach(var (what,count) in Print.Table[state.Recipe-1].Cost)
+                            if(Stuff.Item(what)==item) need=printer.Holds(item)<count;
+                        if(!need) continue;
+                    }
+                    if(to==null || (need!=requested?need:printer.Kg<to.Kg)) (to,target,requested)=(printer,slot,need);
                 }
                 if(to==null) continue;
                 // A delivery is not somebody filling the hopper. Keep Calm's pause for hand edits only.
@@ -261,7 +273,30 @@ namespace Heliopause
                 bench.State:new MakerState { Kind=MakerState.HomePrinter };
 
         // The bars in a thing that is not ready.
-        internal static HomeCost Paid(HomeSite site,ushort id) => State(site,id) is { Recipe:>0, Finished:false } state?Print.Table[state.Recipe-1].Price:default;
+        internal static HomeCost Paid(HomeSite site,ushort id) => State(site,id) is { Running:true, Recipe:>0 } state?Print.Table[state.Recipe-1].Price:default;
+
+        internal static string Missing(ItemStore tray,in MakerState state)
+        {
+            ref readonly var row=ref Print.Table[state.Recipe-1];
+            if(tray.Free(row.Makes)<0) return "Clear a place in the printer";
+            var shortfall=row.Price.Beyond(HomeLedger.Bars(tray,null));
+            return shortfall.Kg>0?"Needs "+shortfall.Words:"Ready to print";
+        }
+
+        // Only the tray stays with the machine when the pilot goes away.
+        internal static void StartOrders(HomeSite site)
+        {
+            foreach(var pair in site.Printers)
+            {
+                ref var state=ref pair.Value.State;
+                if(!state.Waiting) continue;
+                var tray=site.Lockers[pair.Key];
+                ref readonly var row=ref Print.Table[state.Recipe-1];
+                if(row.Price.Short(HomeLedger.Bars(tray,null))!=HomeRefusal.None || tray.Free(row.Makes)<0) continue;
+                HomeLedger.Shift(tray,null,default(HomeCost)-row.Price);
+                state.Running=true;
+            }
+        }
 
         // In kW. For a long step in the past it is no more than the work needs.
         internal static double Load(HomeSite site,double seconds)
@@ -298,11 +333,11 @@ namespace Heliopause
             return left;
         }
 
-        internal static void Restore(HomeSite site,ushort id,int makes,float done)
+        internal static void Restore(HomeSite site,ushort id,int makes,float done,bool waiting)
         {
             int row=makes is >0 and <Stuff.Range?Print.Row((Inventory.Tool)makes):0;
             if(!Print.AtHome(row) || !(done is >=0 and <=1)) return;
-            Of(site,id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=(byte)row, Done=done, Running=done<1 };
+            Of(site,id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=(byte)row, Done=done, Running=done<1 && !(waiting && done==0) };
         }
     }
 
@@ -353,6 +388,7 @@ namespace Heliopause
                 if(works) { kWh-=kWh/busy-rest; busy--; }
                 furnace.Deliver(site,store,seconds);
             }
+            Benches.StartOrders(site);
         }
     }
 }

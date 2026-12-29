@@ -42,7 +42,8 @@ namespace Heliopause
             int all=Kg();
             Check(Send(place)==HomeRefusal.None && ship.Holds(Tool.Steel)==2 && Kg()==all,"it is built for its weight in blocks and bars");
             HomeRefusal Ask(byte row) => Send(new HomeEdit { Action=HomeAction.Print, Fitting=1, State=row });
-            Check(Ask(field)==HomeRefusal.Carbon && Benches.State(site,1).Recipe==0 && Kg()==all,"without carbon it names carbon and takes nothing");
+            Check(Ask(field)==HomeRefusal.None && Benches.State(site,1).Waiting && Kg()==all,"an incomplete order takes nothing from the ship");
+            Check(Send(new HomeEdit { Action=HomeAction.Print, Fitting=1, FoundState=field })==HomeRefusal.None && Kg()==all,"cancel leaves the ship alone");
             var tray=site.Lockers[1];
             tray.Put(Tool.Carbon,4,-1);
             tray.Put(Tool.Alloy,1,-1);
@@ -116,6 +117,9 @@ namespace Heliopause
                 return CrewHomes.Decode(r,out var got) && got.Equals(edit);
             }
             Check(Through(ask),"a guest can ask for a deep cold suit");
+            ask.State=0;
+            ask.FoundState=cold;
+            Check(Through(ask),"a guest can cancel a waiting order");
             ask.State=lamp;
             Check(!Through(ask),"but not for a lamp at home");
         }

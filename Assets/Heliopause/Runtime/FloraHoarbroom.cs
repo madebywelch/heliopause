@@ -27,7 +27,7 @@ namespace Heliopause
                 else Right+=gain;
             }
             float light=InverseLerp(6,7,localHour)*InverseLerp(12,11,localHour);
-            float safe=InverseLerp(1,4,celsius)*InverseLerp(39,34,celsius);
+            float safe=InverseLerp(1,4,celsius)*InverseLerp(31,26,celsius);
             Leaves=Min(safe,MoveTowards(Leaves,light*safe,hours*6));
         }
 

@@ -1709,6 +1709,7 @@ namespace Heliopause
             if(running) e.HelmAction("Engine");
             // Two survey stations on Vesper. The channel is deep enough for
             // a vertical freighter. The shelf must arrest the same plunge.
+            const int shelfNorth=45725;
             float Replay(int north,float speed,int hz)
             {
                 float dt=1f/hz;
@@ -1727,7 +1728,7 @@ namespace Heliopause
                     fastestRise=Mathf.Max(fastestRise,flight.Velocity.y);
                     if(immersion>5 && !e.Afloat) submerged+=dt;
                     if(e.Afloat && settled<0) settled=frame*dt;
-                    if(north==2800)
+                    if(north==shelfNorth)
                     {
                         if(!OceanWorld.TryFloor(at.x,at.z,out float bed))
                             bed=OceanWorld.ChartHeight(at.x,at.z);
@@ -1742,9 +1743,9 @@ namespace Heliopause
                     !e.damage.Debris && ImpactField.Count==scars,"sealed water recovery "+label);
                 if(speed<2)
                     Check(depth<1 && e.damage.Integrity==100,"gentle set-down "+label);
-                else if(north==2800)
+                else if(north==shelfNorth)
                     Check(depth is >2 and <10 && keelGap>.6f,
-                        $"shelf arrests dive with deck {keelGap:F2} m over bed, "+label);
+                        $"shelf at north {north} arrests dive with deck {keelGap:F2} m over bed, "+label);
                 else if(speed==1000)
                     Check(spray==1 && flight.ContactSpeed>970 && submerged>4 && depth is >18 and <35 &&
                         settled>6,"full immersion under momentum "+label);
@@ -1757,7 +1758,7 @@ namespace Heliopause
             float slowFrame=Replay(1000,1000,10);
             Check(fast>5 && dive>fast+6 && Mathf.Abs(slowFrame-dive)<.5f,
                 $"entry depth follows speed across tick rates, {fast:F2}, {dive:F2}, {slowFrame:F2} m");
-            Replay(2800,1000,30);
+            Replay(shelfNorth,1000,30);
             if(running) e.HelmAction("Engine");
         }
 
@@ -3996,6 +3997,7 @@ namespace Heliopause
 
         static IEnumerator WalkSurface(Expedition e,string destination,float seconds)
         {
+            var footsteps=new HashSet<string>();
             int start=e.Feet.Contacts,heard=start;
             AudioClip last=null;
             string first=null,surface=null;
@@ -4010,14 +4012,17 @@ namespace Heliopause
                 surface=LeadingSurface(e);
                 first??=surface;
                 last=Footstep(e,surface,last);
+                string name=Instruments.SoundName(last.name);
+                footsteps.Add(name[..name.LastIndexOf(' ')]);
             }
             Press();
             yield return null;
             var dial=e.GetComponent<Instruments>();
             yield return new WaitForSecondsRealtime(.2f);
-            foreach(string cue in new[]{"Footstep gravel","Footstep soil","Footstep grass","Scuff loose","Suit rustle"})
+            foreach(string cue in footsteps)
+                Check(dial.Listed(cue)==1,$"a walk keeps one row for {cue} in the sound list");
+            foreach(string cue in new[]{"Scuff loose","Scuff grass","Scuff hard","Scuff wet"})
                 if(dial.Listed(cue)>1) throw new InvalidOperationException($"{dial.Listed(cue)} rows for {cue}");
-            Check(dial.Listed("Suit rustle")==1,"a walk keeps one row for every cue in the sound list");
             Check(heard-start>=2 && (destination==null ? first is "Bare" or "Grass" && surface is "Bare" or "Grass"
                 : first=="Bare" && surface==destination),
                 $"{heard-start} steps from {first} to {surface} use the surface under each boot, " +
@@ -6359,10 +6364,16 @@ namespace Heliopause
             Check(leftLift>.05f && rightLift>.05f,$"walking lifts boots {leftLift:F2} m and {rightLift:F2} m");
             Check(e.Feet.Grounded && e.Feet.Contacts-contacts>=2,
                 $"walking makes {e.Feet.Contacts-contacts} foot contacts in 1.25 seconds");
+            // Keep the launch keys down through the knee bend.
+            IEnumerator TakeOff(params Key[] keys)
+            {
+                int before=e.Feet.Jumps;
+                Press(keys);
+                for(float until=Time.time+.25f;e.Feet.Jumps==before && Time.time<until;) yield return null;
+                Check(e.Feet.Jumps==before+1 && !e.Feet.Grounded && e.Feet.VerticalSpeed>0,"Space pushes off the cabin deck");
+            }
             int jumps=e.Feet.Jumps;
-            Press(Key.Space);
-            yield return null;
-            Check(e.Feet.Jumps==jumps+1 && !e.Feet.Grounded && e.Feet.VerticalSpeed>0,"Space pushes off the cabin deck");
+            yield return TakeOff(Key.Space);
             contacts=e.Feet.Contacts;
             Press();
             yield return null;
@@ -6375,8 +6386,7 @@ namespace Heliopause
             yield return new WaitForSeconds(.16f);
             Press(Key.D);
             yield return null;
-            Press(Key.D,Key.Space);
-            yield return null;
+            yield return TakeOff(Key.D,Key.Space);
             float launchZ=e.transform.position.z;
             Press(Key.A);
             yield return null;
@@ -6401,7 +6411,8 @@ namespace Heliopause
                 Check(e.Feet.Crouched && e.Feet.Grounded && crouch>1 && crouch<1.25f &&
                     motor.height<standingHeight-.25f,$"{control} lowers both eye and collision capsule to crouch, eye {crouch:F2} m");
                 Press();
-                yield return new WaitForSeconds(.4f);
+                // The last part of standing up eases back to full height.
+                for(float until=Time.time+1;motor.height<standingHeight-.01f && Time.time<until;) yield return null;
                 Check(!e.Feet.Crouched && e.Feet.Grounded && Mathf.Abs(motor.height-standingHeight)<.01f,
                     $"releasing {control} stands up in the aisle");
             }
@@ -8521,6 +8532,7 @@ namespace Heliopause
             // The cuts start up to 2 m west of centre and run east. Follow
             // the west bank from the outermost cut, beyond the uneven floor.
             float last=OceanWorld.Height(x-2,z);
+            Check(last<turf-.45f,$"the settled bank starts {turf-last:F3} m below the turf");
             float maxDrop=float.NegativeInfinity, dropAt=0;
             for(int step=1;step<=35;step++)
             {

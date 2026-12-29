@@ -1223,23 +1223,31 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
-        // Anyone may print, as with every other machine. The bars go in at once and the
-        // thing comes out later, so whoever asks twice pays once.
+        // Anyone may print, as with every other machine. An incomplete order takes nothing.
         HomeRefusal Print(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeCost? bars)
         {
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=HomeKind.Printer ||
-                !site.Lockers.TryGetValue(fitting.Id,out var tray) || !Heliopause.Print.AtHome(edit.State) || bars is not HomeCost have) return HomeRefusal.Changed;
+                !site.Lockers.TryGetValue(fitting.Id,out var tray) || bars is not HomeCost have) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
-            if(Benches.State(site,fitting.Id).Recipe!=0) return HomeRefusal.Changed;
+            var state=Benches.State(site,fitting.Id);
+            if(edit.State==0)
+            {
+                if(!state.Waiting || state.Recipe!=edit.FoundState || edit.Revision!=site.Revision) return HomeRefusal.Changed;
+                Benches.Of(site,fitting.Id).State=new MakerState { Kind=MakerState.HomePrinter };
+                return HomeRefusal.None;
+            }
+            if(state.Recipe!=0 || !Heliopause.Print.AtHome(edit.State)) return HomeRefusal.Changed;
             ref readonly var row=ref Heliopause.Print.Table[edit.State-1];
             if(tray.Free(row.Makes)<0) return HomeRefusal.LockerFull;
             var cost=row.Price;
             var rest=cost.Beyond(Bars(tray,null));
-            var no=rest.Short(have);
-            if(no!=HomeRefusal.None) return no;
-            Shift(tray,null,rest-cost);
-            bars=have-rest;
-            Benches.Of(site,fitting.Id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=edit.State, Running=true };
+            bool paid=rest.Short(have)==HomeRefusal.None;
+            if(paid)
+            {
+                Shift(tray,null,rest-cost);
+                bars=have-rest;
+            }
+            Benches.Of(site,fitting.Id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=edit.State, Running=paid };
             return HomeRefusal.None;
         }
 

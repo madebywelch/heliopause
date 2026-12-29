@@ -15,7 +15,7 @@ namespace Heliopause
         {
             // Bump when a walk below changes. The golden bytes in the crew
             // checks fail until this does.
-            internal const int Layout=2;
+            internal const int Layout=3;
             internal const int MostCargo=CourierManifest.Limit, CargoBytes=2048;
             internal int Dock,Ship,Leader,Aboard,InvitedBy;
             internal string Name;
@@ -49,22 +49,51 @@ namespace Heliopause
                 at=new(x,z);
             }
 
-            // What a ship is carrying, for its stations on the ground.
-            internal static void Cargo(CrewWire w,ref bool landed,ref int focus,ref Shipment[] jobs)
+            // The save also knows old orders. Only physical boxes cross the link.
+            [Serializable]
+            struct Box
+            {
+                public string Id;
+                public int Slot,Revision,Carrier,Bed;
+                public FreightStage Stage;
+                public float Haul,Condition;
+                public bool Leaving,Afield,Lashed;
+                public Perch Spot;
+                public Vector3 Rest;
+                public Quaternion Turn;
+                public ItemStack[] Lumps;
+
+                internal Box(Shipment job)
+                {
+                    Id=job.Id; Slot=job.Slot; Revision=job.Revision; Carrier=job.Carrier; Bed=job.Bed;
+                    Stage=job.Stage; Haul=job.Haul; Condition=job.Condition;
+                    Leaving=job.Leaving; Afield=job.Afield; Lashed=job.Lashed;
+                    Spot=job.Spot; Rest=job.Rest; Turn=job.Turn; Lumps=job.Lumps;
+                }
+
+                internal Shipment Unpack() => new()
+                {
+                    Kind=FreightKind.Ore,Name=Shipment.OreBox,Origin=-1,Destination=-1,LoadedOnce=true,
+                    Id=Id,Slot=Slot,Revision=Revision,Carrier=Carrier,Bed=Bed,Stage=Stage,
+                    Haul=Haul,Condition=Condition,Leaving=Leaving,Afield=Afield,Lashed=Lashed,
+                    Spot=Spot,Rest=Rest,Turn=Turn,Lumps=Lumps
+                };
+            }
+
+            internal static void Cargo(CrewWire w,ref bool landed,ref Shipment[] jobs)
             {
                 w.Flag(ref landed);
-                w.Int(ref focus,-1,MostCargo-1);
                 int count=w.Reading?0:jobs.Length;
                 w.Int(ref count,0,MostCargo);
                 if(!w.Ok) return;
                 if(w.Reading) jobs=new Shipment[count];
                 for(int i=0;i<count;i++)
                 {
-                    string text=w.Reading?null:JsonUtility.ToJson(jobs[i]);
+                    string text=w.Reading?null:JsonUtility.ToJson(new Box(jobs[i]));
                     w.Text(ref text,CargoBytes);
                     if(!w.Ok) return;
                     if(!w.Reading) continue;
-                    try { jobs[i]=JsonUtility.FromJson<Shipment>(text); }
+                    try { jobs[i]=JsonUtility.FromJson<Box>(text).Unpack(); }
                     catch(ArgumentException) { w.Refuse(); return; }
                 }
             }
@@ -125,7 +154,7 @@ namespace Heliopause
                 var seat=new CrewSeat { Dock=pilot.Dock,Ship=pilot.Ship,Leader=pilot.Leader,Aboard=pilot.Aboard,InvitedBy=pilot.InvitedBy,Name=pilot.Name,Away=pilot.Away };
                 CrewSeat.Walk(page.Write(),ref seat);
                 Renew(page,ref entry.Seat,ref entry.SeatStamp,ref rosterStamp);
-                CrewSeat.Cargo(page.Write(),ref pilot.FreightLanded,ref pilot.Focus,ref pilot.Freight);
+                CrewSeat.Cargo(page.Write(),ref pilot.FreightLanded,ref pilot.Freight);
                 Renew(page,ref entry.Cargo,ref entry.CargoStamp,ref rosterStamp);
             }
             foreach(var member in members.Values) if(Joined(member)) Tell(member);
@@ -255,11 +284,10 @@ namespace Heliopause
                 if(laden)
                 {
                     bool landed=false;
-                    int focus=0;
                     Shipment[] jobs=null;
                     r.Align();
-                    CrewSeat.Cargo(r,ref landed,ref focus,ref jobs);
-                    if(!r.Ok || !ReadFreight(pilot,jobs,focus,landed)) return false;
+                    CrewSeat.Cargo(r,ref landed,ref jobs);
+                    if(!r.Ok || !ReadFreight(pilot,jobs,landed)) return false;
                 }
                 r.Align();
                 unnamed.Remove(peer);
