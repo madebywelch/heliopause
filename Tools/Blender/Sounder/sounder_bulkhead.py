@@ -30,35 +30,34 @@ def adapt(key, vertices, faces):
         if np.any(vent[faces].any(axis=1) != vent[faces].all(axis=1)):
             raise ValueError("A ventilation fin shares an edge with the pressure liner")
         return crop(vertices, faces[~vent[faces[:,0]]])
-    reactor = name == "Reactor   /   shield and bus"
     if name == "Kestrel joinery":
         # Cradles run under the axial units. Retire them with the units.
         # The overhead liner also spans the cut. Neither it nor the cradles
         # belong to the display on the centreline of the pressure casing.
         x,y,z = vertices[:,:3].T
         cradle = (z < -6.2) & (abs(x) > 1) & (y < .9)
-        if cradle.any():
-            if np.any(cradle[faces].any(axis=1) != cradle[faces].all(axis=1)):
-                raise ValueError("A drive cradle shares an edge with the cabin")
-            return crop(vertices,faces[~cradle[faces[:,0]]])
-        mask = (z < -9) & (abs(x) < .4) & (y < 1.3)
-        if not mask.any():
+        panel = (z < -9) & (abs(x) < .4) & (y < 1.3)
+        if not (cradle | panel).any():
             return None
-        if np.any(mask[faces].any(axis=1) != mask[faces].all(axis=1)):
-            raise ValueError("Drive panel shares an edge with the cabin")
-    elif reactor or name == "Kestrel moving Isolator":
-        mask = slice(None)
-    else:
-        return None
-    moved = vertices.copy()
-    x, y, z, nx, ny, nz = vertices[mask].T
-    if reactor:
+        for solid,label in ((cradle,"drive cradle"),(panel,"drive panel")):
+            if np.any(solid[faces].any(axis=1) != solid[faces].all(axis=1)):
+                raise ValueError(f"A {label} shares an edge with the cabin")
+        # The panel stands beside the reactor, behind the cut through the rest.
+        out,kept = crop(vertices,faces[~(cradle | panel)[faces[:,0]]])
+        return np.vstack((out,station(vertices))),np.vstack((kept,faces[panel[faces[:,0]]]+len(out)))
+    if name == "Reactor   /   shield and bus":
         # Shorten the two straight copper feeds, moving their round sockets
         # intact. Leave all bends and shield tessellation untouched.
-        x = x - np.where(abs(x) > 1.4, np.sign(x)*.258, 0)
-    # Same rigid frame as Engineering.UseVessel in the interaction rig.
-    moved[mask] = np.column_stack((-z-7.515, y+.04, x+AXIS, -nz, ny, nx))
-    return crop(moved,faces) if name == "Kestrel joinery" else (moved,faces)
+        short = vertices.copy()
+        short[:,0] -= np.where(abs(short[:,0]) > 1.4, np.sign(short[:,0])*.258, 0)
+        return station(short),faces
+    return None
+
+
+def station(vertices):
+    """The rigid frame of Engineering.UseVessel in the interaction rig."""
+    x,y,z,nx,ny,nz = vertices.T
+    return np.column_stack((-z-7.515, y+.04, x+AXIS, -nz, ny, nx))
 
 
 def arch(d, z):

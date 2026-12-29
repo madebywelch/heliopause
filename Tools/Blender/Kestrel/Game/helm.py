@@ -80,9 +80,8 @@ def controls(bridge):
     fixed.flush()
 
 
-def windscreen():
-    # Fair the forward crown into the existing cabin roof. Move the glazing,
-    # seals, fittings and liner on the same contour, keeping the sill fixed.
+def fair(objects):
+    """Raise the forward crown into the existing cabin roof, keeping the sill fixed."""
     def lift(point, offset):
         x = -point.co.x - offset.x
         z = point.co.z + offset.z
@@ -92,18 +91,23 @@ def windscreen():
         v = min(1, (z - 2.62) / 1.16)
         point.co.z += .55 * (u*u*(3-2*u)) * (v*v*(3-2*v))
 
+    for ob in objects:
+        if ob.type not in ('MESH', 'CURVE') or all(p[0] + ob.location.x >= -8.8 for p in ob.bound_box):
+            continue
+        if ob.type == 'MESH':
+            for vertex in ob.data.vertices:
+                lift(vertex, ob.location)
+            ob.data.update()
+        else:
+            for spline in ob.data.splines:
+                for point in spline.points:
+                    lift(point, ob.location)
+
+
+def windscreen():
+    # Move the glazing, seals, fittings and liner on the same contour.
     for name in ('Upper aeroshell', 'Observation glazing', 'Salon canopy'):
-        for ob in bpy.data.collections[name].objects:
-            if ob.type not in ('MESH', 'CURVE') or all(p[0] + ob.location.x >= -8.8 for p in ob.bound_box):
-                continue
-            if ob.type == 'MESH':
-                for vertex in ob.data.vertices:
-                    lift(vertex, ob.location)
-                ob.data.update()
-            else:
-                for spline in ob.data.splines:
-                    for point in spline.points:
-                        lift(point, ob.location)
+        fair(bpy.data.collections[name].objects)
 
 
 def visor():

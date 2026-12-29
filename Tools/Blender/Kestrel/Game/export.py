@@ -199,7 +199,7 @@ def main():
     sys.path.insert(0, str(STAGE.parents[1]))
     from parts import checked_export
     sys.path.insert(0, str(Path(bpy.data.filepath).parent / "Source"))
-    for section in ("helm", "aft", "boarding", "deck", "liner", "pressure", "core"):
+    for section in ("helm", "aft", "boarding", "deck", "liner", "pressure", "core", "cabinwork", "hullwork"):
         runpy.run_path(str(STAGE / (section + ".py")))["prepare"]()
     bpy.context.view_layer.update()
 
