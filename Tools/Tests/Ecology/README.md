@@ -22,6 +22,7 @@ Every `*Checks.cs` file here compiles beside `EcologyChecks.cs`. A static method
 - `Memory` kills, saves, loads, ages and damages the ledger.
 - `Handover` walks away from a live herd and back, and measures where every animal was drawn and where it began to act.
 - `Following` compares acting animals with their script through a round. `Turnover` watches a birth, an end put off, a body found and a low pass over a distant herd.
+- `Hemline` holds the Hemlings of one lake on Rime to a third of the growth of their felt, and to the water line through every tide. The look view `hemling-hem` films them at one step.
 - `SurveyCost` times one place in the script and the slices of a survey.
 
 ## What they do

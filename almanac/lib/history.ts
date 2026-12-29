@@ -11,6 +11,7 @@ const subjects: Record<string, RegExp> = {
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
   drilling: /\bdrill(?:s|ing)?\b/i,
+  frost: /\b(?:hull|drive) frost\b/i,
   home: /\b(?:(?:your|closed|torn) home|home (?:parts|frames)|homes)\b/i,
   liquids: /\b(?:oil|brine)\b/i,
   ores: /\bore\b/i,

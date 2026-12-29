@@ -55,7 +55,7 @@ namespace Heliopause
             return source;
         }
 
-        static float Gain(Expedition game,Vector3 p,float range,out float cutoff)
+        internal static float Gain(Expedition game,Vector3 p,float range,out float cutoff)
         {
             var weather=game.weather;
             cutoff=0;

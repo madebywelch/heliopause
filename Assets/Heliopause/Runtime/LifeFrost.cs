@@ -132,6 +132,19 @@ namespace Heliopause
             Trace(eye);
             models.Look(game.eyes);
             workers=0;
+            bool below=false;
+            foreach(var lake in lakes)
+                foreach(var m in lake.Mouths)
+                {
+                    if(m.Tower) continue;
+                    // From the room itself, or straight down through the mouth.
+                    var root=Root(m.East,m.North,m.Height);
+                    var from=Quaternion.Inverse(turn)*(eye-root);
+                    if(from.y>2.5f || from.y<-9 || from.x*from.x+from.z*from.z>7*7) continue;
+                    Hemline(lake,m,lake.Tide(BinarySystem.Time),root,eye);
+                    below=true;
+                }
+            if(!below) rasp?.Quiet();
             Bloom(eye);
             if(workers>0) models.Flush();
         }
@@ -478,6 +491,7 @@ namespace Heliopause
         {
             fog.Dispose();
             wickForms?.Dispose();
+            rasp?.Dispose();
             DisposeStacks();
             Object.Destroy(slush);
             Object.Destroy(rust);

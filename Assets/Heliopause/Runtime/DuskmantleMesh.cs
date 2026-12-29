@@ -20,14 +20,15 @@ namespace Heliopause
             var stem=new Color(.27f,.23f,.15f,0);
             var jade=new Color(.075f,.32f,.27f);
             var silver=new Color(.83f,.91f,.96f);
-            void Vertex(Vector3 pos,Vector3 margin,Vector3 fold,Color pigment,float u,float t)
+            void Vertex(Vector3 pos,Vector3 margin,Vector3 fold,Color pigment,float u,float t,int groove=0)
             {
                 points.Add(pos);
                 colors.Add(pigment);
                 uv.Add(new Vector4(u,t,.07f*t,range));
                 joints.Add(new Vector4(fold.x,fold.z,.48f,3.25f));
                 tissue.Add(new Vector4(margin.x,margin.y,margin.z,fold.y));
-                crown.Add(new Vector4(.58f*(1-t),u*.6f,.42f,1.47f));
+                // A whole unit on the shelter marks a groove for Flora.shader.
+                crown.Add(new Vector4(groove+.58f*(1-t),u*.6f,.42f,1.47f));
             }
             void Triangle(int a,int b,int c)
             {
@@ -46,7 +47,8 @@ namespace Heliopause
             for(int j=0;j<=ribs;j++)
             {
                 float u=2f*j/ribs-1;
-                float ridge=j%2==0?1:-1;
+                int groove=j%2;
+                float ridge=1-2*groove;
                 float reach=FanReach*lineage.Length*(1-.24f*u*u);
                 var open=up*(reach*Cos(u*1.12f))+right*(reach*Sin(u*1.12f))
                     +forward*(.013f*ridge+.063f*u*u);
@@ -58,12 +60,12 @@ namespace Heliopause
                 if(j==ribs/2) Triangle(4,i,5);
                 if(lod==2)
                 {
-                    Vertex(neck+open,margin,shut-open,pigment,u,1);
+                    Vertex(neck+open,margin,shut-open,pigment,u,1,groove);
                     if(j>0) Triangle(anchor,i-1,i);
                     continue;
                 }
-                Vertex(neck+open*.96f,margin*.96f,(shut-open)*.96f,pigment,u,.96f);
-                Vertex(neck+open,margin,shut-open,silver,u,1);
+                Vertex(neck+open*.96f,margin*.96f,(shut-open)*.96f,pigment,u,.96f,groove);
+                Vertex(neck+open,margin,shut-open,silver,u,1,groove);
                 if(j==0) continue;
                 Triangle(anchor,i-2,i);
                 Triangle(i-2,i-1,i);

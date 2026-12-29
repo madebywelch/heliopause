@@ -3,11 +3,13 @@ import { facts } from "../../lib/source";
 // to fainting at 143 °C, and Outfit.cs for the suit. Storms: OchreStorms.cs, HurricaneCount, radius
 // 157 to 236 km, three funnels each, funnel wind 74 to 108 m/s. Belt: DebrisField.cs. Brine: WellPanel.cs.
 // Runtime/HomeField.cs (Scour), GroundChange.cs (Slides).
+// Fog: WorldDamp.cs, Dew: sun down, cloud under 25%, wind under 3 m/s. Brine holds 75.5% damp and clear nights cool the
+// ground by 4 °C, so a pan fogs only in air below about 4 °C. AerialPerspective.hlsl, PanColumn: 5 m. WeatherFog.cs: lamp.
 export default {
   name: "Ochre",
   order: 1,
   since: "0008",
-  changed: "0180",
+  changed: "0188",
   related: ["system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -31,6 +33,14 @@ export default {
       picture: {
         src: "/ochre-dusk.webp",
         alt: "Dusk on Ochre in fair weather, with a red mesa under a brown sky.",
+      },
+    },
+    {
+      heading: "Fog on the salt pans",
+      body: "On clear, calm nights, look for moonlit fog in the hollows of damp salt pans and beside open water in the cold latitudes. Banks reach 5 m deep. On foot, shine your lamp into the fog to see the droplets glow. Fog lifts at sunrise or when the wind reaches 3 m/s.",
+      picture: {
+        src: "/ochre-fog.webp",
+        alt: "Before dawn on Ochre a lamp lights snow and red rocks, and thin fog dulls the rocks beyond under orange clouds.",
       },
     },
   ],

@@ -30,3 +30,13 @@ it("dates a build that is not committed yet and lists every build an entry names
   const numbers = builds.map((b) => b.number);
   for (const e of Object.values(entries)) expect(numbers).toContain(e.since);
 });
+
+it("links hull and drive frost to the ship guide and leaves animal frost alone", () => {
+  const [build] = history(
+    "0182\n- Hull and drive frost now survive a reload\n- Menders carry frost home",
+    "",
+    entries,
+  );
+  expect(build.changes[0].ids).toContain("frost");
+  expect(build.changes[1].ids).not.toContain("frost");
+});

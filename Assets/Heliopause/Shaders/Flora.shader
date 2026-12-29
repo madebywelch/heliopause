@@ -690,6 +690,8 @@ Shader "Heliopause/Flora"
             // The frost pose shares the unused branch weights and blade sag.
             float3 fold = float3(v.joint.x,v.tissue.w,v.joint.y);
             if (moss) { v.joint.xy = 0; v.tissue.w = 0; }
+            float groove = fan ? floor(v.crown.x) : 0;
+            v.crown.x -= groove;
             if (!any(life)) return 0;
             if (life.z<0)
             {
@@ -736,6 +738,8 @@ Shader "Heliopause/Flora"
                     // Only the pleated sheet shortens. Its base is the stalk tip.
                     v.pos = lerp(v.pos,float3(0,.235,.04),cap*step(.5,v.blade.y));
                     v.tissue.xz += ice*fold.xz;
+                    // Closed pleats shut out sky and loose snow between their ribs.
+                    v.crown.x = lerp(v.crown.x,.92,groove*ice);
                 }
                 else
                 {
@@ -777,7 +781,7 @@ Shader "Heliopause/Flora"
             pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
             pigment = lerp(pigment,half3(.55,.64,.68),ice*smoothstep(.55,.93,t));
             if (bank) pigment = lerp(half3(.27,.048,.027),half3(.76,.17,.095),.65*t+.35*v.joint.z);
-            if (fan) pigment = lerp(base,half3(.78,.90,1)*(.88+.12*rim),ice);
+            if (fan) pigment = lerp(base,lerp(half3(.70,.79,.86),half3(.25,.31,.37),groove),ice);
             half3 wood = lerp(base,half3(.45,.42,.37),old*.52);
             [branch] if (harm.dead>0)
             {
