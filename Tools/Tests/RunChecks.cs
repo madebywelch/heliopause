@@ -4765,6 +4765,7 @@ namespace Heliopause
 
         static void CheckShotHistory()
         {
+            CheckShotCosts();
             var history=new Snapshots.History();
             Check(history.Before(10).Length==0 && history.Advance(10,80,false,true) &&
                 history.Latest.Frames==0 && history.Latest.Seconds==0,"first picture sample anchors the clock");
@@ -4793,6 +4794,30 @@ namespace Heliopause
             Check(way.Length==60 && way[0].Ago==.125f && way[59].Ago==29.625f &&
                 !way[59].Paused && !way[59].Unfocused && history.Before(43.5)[0].Ago==.375f,
                 "pictures keep the newest thirty seconds without changing the track");
+        }
+
+        static void CheckShotCosts()
+        {
+            var costs=new Snapshots.Costs();
+            var batch=new FrameTiming[2];
+            costs.Add(batch,2,0);
+            Check(costs.Before(1).Length==0,"missing native timings leave no invented frames");
+            for(ulong i=2;i<=302;i+=2)
+            {
+                batch[0]=new FrameTiming { frameStartTimestamp=i, cpuFrameTime=i, cpuMainThreadFrameTime=9,
+                    cpuRenderThreadFrameTime=7, gpuFrameTime=6, cpuMainThreadPresentWaitTime=3 };
+                batch[1]=new FrameTiming { frameStartTimestamp=i-1, cpuFrameTime=i-1 };
+                if(i%4==0) (batch[0],batch[1])=(batch[1],batch[0]);
+                int newest=costs.Add(batch,2,i);
+                if(batch[newest].frameStartTimestamp!=i) Check(false,"render scale needs the latest native frame");
+                costs.Add(batch,2,i+.25);
+            }
+            var frames=costs.Before(303);
+            Check(frames.Length==300 && frames[0].FrameMs==302 && frames[1].FrameMs==301 &&
+                frames[299].FrameMs==3 && frames[0].ObservedAgo==1 && costs.Before(304)[0].ObservedAgo==2,
+                "shots keep 300 distinct completed frames newest first across overlap and wrap");
+            Check(frames[0].MainMs==9 && frames[0].RenderMs==7 && frames[0].GpuMs==6 &&
+                frames[0].PresentWaitMs==3,"shots separate main, render, GPU and present wait");
         }
 
         static void CheckShotNumbers()

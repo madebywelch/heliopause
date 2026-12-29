@@ -28,6 +28,9 @@ namespace Heliopause
             public float RenderScale, Speed, Climb, Clearance, SpeedCap, Battery, Hull, SunHeight;
             public Vector3 Trike;
             public Moment[] Before;
+            public int SelectedFps, TargetFrameRate, VSyncCount;
+            public double RefreshHz;
+            public FrameCost[] FrameCosts;
             public HullContacts.Touch[] Contacts;
             public Vector3 Position, Velocity, Eye;
             public Quaternion Attitude, Look;
@@ -48,6 +51,54 @@ namespace Heliopause
             public Vector3 Feet;
             public Vector3 Position, Velocity;
             public Quaternion Attitude;
+        }
+
+        // Native results arrive late, sometimes several at once. ObservedAgo is
+        // seconds since receipt, not an exact match to a position in Before.
+        [Serializable]
+        internal struct FrameCost
+        {
+            public double ObservedAgo, FrameMs, MainMs, RenderMs, GpuMs, PresentWaitMs;
+        }
+
+        internal sealed class Costs
+        {
+            readonly FrameCost[] frames=new FrameCost[300];
+            ulong last;
+            int next, count;
+
+            // Keep the governor on the newest result in either batch order.
+            internal int Add(FrameTiming[] latest,int available,double now)
+            {
+                int end=available-1;
+                int newest=latest[0].frameStartTimestamp>=latest[end].frameStartTimestamp ? 0 : end;
+                for(int n=0;n<available;n++)
+                {
+                    ref readonly var t=ref latest[newest==0 ? end-n : n];
+                    if(t.frameStartTimestamp<=last) continue;
+                    last=t.frameStartTimestamp;
+                    frames[next]=new FrameCost
+                    {
+                        ObservedAgo=now, FrameMs=t.cpuFrameTime, MainMs=t.cpuMainThreadFrameTime,
+                        RenderMs=t.cpuRenderThreadFrameTime, GpuMs=t.gpuFrameTime,
+                        PresentWaitMs=t.cpuMainThreadPresentWaitTime
+                    };
+                    next=(next+1)%frames.Length;
+                    if(count<frames.Length) count++;
+                }
+                return newest;
+            }
+
+            internal FrameCost[] Before(double now)
+            {
+                var result=new FrameCost[count];
+                for(int i=0;i<count;i++)
+                {
+                    result[i]=frames[(next+frames.Length-1-i)%frames.Length];
+                    result[i].ObservedAgo=now-result[i].ObservedAgo;
+                }
+                return result;
+            }
         }
 
         const float Shown=6, Patience=5, Beat=.5f;
@@ -251,6 +302,7 @@ namespace Heliopause
 
         Record Describe()
         {
+            double now=Time.realtimeSinceStartupAsDouble;
             var eye=game.eyes.transform;
             var air=game.weather.Airflow;
             var snow=game.weather.Snow;
@@ -268,11 +320,13 @@ namespace Heliopause
                 Message=game.Message, Seed=game.TestFlight?LandingSite.First:Journey.Seed, TimeWarp=game.Warp, Pilots=game.Crew?.Active==true ? game.Crew.Pilots.Length : 1,
                 Engine=game.EngineOn, Gear=game.GearDown, Holding=game.Holding, Cruising=game.Cruising, Boosting=game.Boosting,
                 Afloat=game.Afloat, Paused=game.Paused, Map=game.Map.Open,
-                RenderScale=Scale,
+                RenderScale=Scale, SelectedFps=game.Settings.frames, TargetFrameRate=Application.targetFrameRate,
+                VSyncCount=QualitySettings.vSyncCount, RefreshHz=Screen.currentResolution.refreshRateRatio.value,
+                FrameCosts=RenderScale.RecentCosts(now),
                 Speed=game.PilotSpeed, Climb=game.VerticalSpeed, Clearance=game.Local.Clearance, SpeedCap=game.SpeedCap,
                 Battery=game.PowerPercent, Hull=game.damage.Integrity,
                 SunHeight=RenderSettings.sun ? -RenderSettings.sun.transform.forward.y : 0,
-                Trike=game.Trike?.Root ? game.Trike.Root.position : Vector3.zero, Before=history.Before(Time.realtimeSinceStartupAsDouble), Contacts=game.Local.Contacts.Latest()
+                Trike=game.Trike?.Root ? game.Trike.Root.position : Vector3.zero, Before=history.Before(now), Contacts=game.Local.Contacts.Latest()
             };
         }
 

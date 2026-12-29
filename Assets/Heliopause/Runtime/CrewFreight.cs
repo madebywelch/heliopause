@@ -194,7 +194,7 @@ namespace Heliopause
             {
                 if(!Guest(helper,Me) || helper.Worked?[job.Slot]!=job.Id) continue;
                 helper.Worked[job.Slot]=null;
-                Post(IsHost?helper.Peer:0,new CrewShare { Helper=helper.Peer,Captain=LocalPeer,Slot=job.Slot,
+                SendShare(helper,new CrewShare { Helper=helper.Peer,Captain=LocalPeer,Slot=job.Slot,
                     Cargo=Guid.ParseExact(job.Id,"N"),Amount=amount });
             }
         }
@@ -213,9 +213,20 @@ namespace Heliopause
             }
         }
 
+        // The host keeps each payment with the seat until the helper echoes
+        // the shipment ID. A guest captain still has to pass RelayShare first.
+        void SendShare(CrewPilot helper,CrewShare share)
+        {
+            if(IsHost) (helper.Unpaid??=new())[share.Cargo]=share;
+            Post(IsHost?helper.Peer:0,share);
+        }
+
+        partial void BeforeShare(int peer);
+
         void Post(int peer,CrewShare s)
         {
             var w=wire.Write();
+            BeforeShare(peer);
             w.Bits((byte)Kind.Share,8);
             CrewShare.Walk(w,ref s);
             if(w.Ok) Transmit(peer,w.Written);
@@ -231,23 +242,29 @@ namespace Heliopause
         // False when the claim does not match what the host has seen.
         bool RelayShare(CrewPilot captain,in CrewShare s)
         {
+            if(s.Helper==captain.Peer)
+                return captain.Unpaid?.Remove(s.Cargo)==true;
             var helper=Find(s.Helper);
             if(!Guest(helper,captain) || !ValidShare(captain,s) || helper.Worked?[s.Slot] is not string worked ||
                 worked!=s.Cargo.ToString("N")) return false;
             helper.Worked[s.Slot]=null;
-            if(helper!=Me) { Post(helper.Peer,s); return true; }
+            if(helper!=Me) { SendShare(helper,s); return true; }
             return ReceiveShare(s);
         }
 
         bool ReceiveShare(in CrewShare s)
         {
-            if(!Visiting || s.Helper!=LocalPeer || !ValidShare(Find(Me.Aboard),s)) return false;
-            if(game.Manifest.PayCrew(s.Cargo.ToString("N"),s.Amount))
+            if(s.Helper!=LocalPeer) return false;
+            string id=s.Cargo.ToString("N");
+            if(Visiting && ValidShare(Find(Me.Aboard),s) && game.Manifest.PayCrew(id,s.Amount))
             {
                 FreightChanged();
                 Status=$"Crew share   +{s.Amount:N0} cr";
                 game.CrewNotice(Status);
             }
+            // An echo can be lost after the roster has removed the case.
+            else if(!game.Manifest.HasReceipt(id,out _)) return false;
+            if(!IsHost) Post(0,s);
             return true;
         }
     }

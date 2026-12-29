@@ -91,6 +91,14 @@ namespace Heliopause
             return Report($"Building crates   +{kg/Items.KitKg}   -{StockPrice} cr");
         }
 
+        internal bool HasReceipt(string id,out string[] recent)
+        {
+            recent=CrewReceipts.Split(',',StringSplitOptions.RemoveEmptyEntries);
+            foreach(var receipt in recent)
+                if(string.Equals(receipt,id,StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         public bool PayCrew(string uniqueId,int amount)
         {
             if(amount<=0 || Credits>int.MaxValue-amount || uniqueId?.Length!=32 ||
@@ -98,9 +106,7 @@ namespace Heliopause
 
             // A reconnect can replay a payment. Keep the last 128 shipment IDs
             // alongside the LAN balance, independent of the solo journey.
-            var recent=CrewReceipts.Split(',',StringSplitOptions.RemoveEmptyEntries);
-            foreach(var receipt in recent)
-                if(string.Equals(receipt,uniqueId,StringComparison.OrdinalIgnoreCase)) return false;
+            if(HasReceipt(uniqueId,out var recent)) return false;
             receipts=id.ToString("N");
             if(recent.Length>0) receipts+=","+string.Join(",",recent,0,Math.Min(127,recent.Length));
             Credits+=amount;

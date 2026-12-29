@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -288,6 +289,7 @@ namespace Heliopause
         [NonSerialized] internal CourierManifest Mirror;
         [NonSerialized] internal string[] Worked;
         [NonSerialized] internal int Assisting;
+        [NonSerialized] internal Dictionary<Guid,CrewSession.CrewShare> Unpaid;
         [NonSerialized] public CrewFrame Frame;
         // False until this pilot's first snapshot. There is no pose to draw,
         // board or measure from before that.

@@ -62,7 +62,10 @@ namespace Heliopause
             public void Forget() => frames=late=0;
         }
 
-        readonly FrameTiming[] latest=new FrameTiming[1];
+        readonly FrameTiming[] latest=new FrameTiming[8];
+        readonly Snapshots.Costs costs=new();
+        internal static Snapshots.FrameCost[] RecentCosts(double now) =>
+            keeper ? keeper.costs.Before(now) : System.Array.Empty<Snapshots.FrameCost>();
         UniversalRenderPipelineAsset asset;
         Governor governor;
         static RenderScale keeper;
@@ -84,15 +87,17 @@ namespace Heliopause
         void Update()
         {
             FrameTimingManager.CaptureFrameTimings();
+            int available=(int)FrameTimingManager.GetLatestTimings((uint)latest.Length,latest);
+            int newest=available>0 ? costs.Add(latest,available,Time.realtimeSinceStartupAsDouble) : 0;
             // The title and the cabin behind it are drawn together for a while. A
             // smaller image chosen then would sharpen in front of the player.
             if(chosen>0 || !Application.isFocused || TitleView.Current) { governor.Forget(); return; }
-            if(FrameTimingManager.GetLatestTimings(1,latest)==0) return;
+            if(available==0) return;
             // A late frame counts only while the GPU is what kept it. A capped
             // GPU lowers its clock, so its time alone proves nothing.
             float budget=1000f/rate, dt=Time.unscaledDeltaTime;
-            double gpu=latest[0].gpuFrameTime;
-            if(!governor.Tick(dt,dt*1000>1.2f*budget && gpu>.95f*budget && gpu>latest[0].cpuMainThreadFrameTime)) return;
+            double gpu=latest[newest].gpuFrameTime;
+            if(!governor.Tick(dt,dt*1000>1.2f*budget && gpu>.95f*budget && gpu>latest[newest].cpuMainThreadFrameTime)) return;
             Apply(asset,governor.Scale);
         }
 

@@ -205,6 +205,13 @@ namespace Heliopause
                 while(k<count-1 && far[k]<s) k++;
                 way[i]=Vector3.LerpUnclamped(path[k-1],path[k],(s-far[k-1])/Max(1e-5f,far[k]-far[k-1]));
             }
+            // Every ring of this hose uses the same four to six angles.
+            System.Span<Vector2> rim=stackalloc Vector2[around];
+            for(int j=0;j<around;j++)
+            {
+                float a=j*2*PI/around;
+                rim[j]=new Vector2(Cos(a),Sin(a));
+            }
             var side=Vector3.zero;
             for(int i=0;i<rings;i++)
             {
@@ -215,8 +222,7 @@ namespace Heliopause
                 float lean=ribbed?(i%2==0?-.85f:.85f):0;
                 for(int j=0;j<around;j++)
                 {
-                    float a=j*2*PI/around;
-                    var outward=side*Cos(a)+other*Sin(a);
+                    var outward=side*rim[j].x+other*rim[j].y;
                     int v=i*around+j;
                     vertices[v]=way[i]+outward*width;
                     normals[v]=lean==0?outward:(outward+along*lean).normalized;

@@ -687,7 +687,13 @@ namespace Heliopause
             if(!frame && leg.Kind==RobotLeg.Sort.Weld && u.Time<=0 && (pad==null || !RobotPlan.Joins(pad,leg.Seam))) { u.Leg++; return; }
             var other=crew.Units[1-i];
             bool gated=leg.Gate && u.Time<=0 && Between(other);
-            if(Host && (u.Since-=dt)<=0) { u.Since=.1f; Look(v,crew,charger,i,leg,ground,spot,pad); if(!u.Compiled || !u.Out || u.Leg>=u.Legs.Count) return; }
+            if(Host && (u.Since-=dt)<=0)
+            {
+                u.Since=.1f;
+                var way=u.Way;
+                Look(v,crew,charger,i,leg,ground,spot,pad);
+                if(way!=u.Way || !u.Compiled || !u.Out || u.Leg>=u.Legs.Count) return;
+            }
             // The ground worker can take longer than the drive out. Guests
             // wait for the measured load too. Continue may precede that reply.
             if(u.Task==RobotTask.Blade && u.Litres==0 && (leg.Kind==RobotLeg.Sort.Blade || leg.Push))
@@ -880,6 +886,7 @@ namespace Heliopause
             bool held=person || thing;
             if(held!=u.Held) { u.Held=held; crew.Revision++; }
             if(!held) { u.Retry=0; if(u.Help) { u.Help=false; crew.Revision++; } return; }
+            if(peer && u.Task==RobotTask.Frame && u.Waits>=u.Retry && PassWithLoad(v,crew,charger,i,leg)) return;
             if(thing && u.Waits>=u.Retry && (u.Task==RobotTask.Out || u.Task==RobotTask.Home && u.Leg<u.Legs.Count-1))
             {
                 var goal=u.Task==RobotTask.Home || pad==null?RobotPlan.Bay(charger,i,RobotPlan.Front):pad.Out(spot,RobotPlan.Stand(u.Half));
@@ -912,6 +919,55 @@ namespace Heliopause
             bool parallel=!other.Out || docking && (returning && other.Leg==other.Legs.Count-1 ||
                 retracing || other.Task==RobotTask.Frame && other.Leg==0);
             return RobotWay.Gap(beside,at,at+way*Min(left,1.1f))<(parallel?1.05f:RobotWay.Passing);
+        }
+
+        // A loaded builder can meet its partner coming back for another skin
+        // or withdrawing after the weld. Keep the pickup and the paid frame.
+        bool PassWithLoad(View v,RobotCrew crew,in HomeFitting bay,int i,in RobotLeg leg)
+        {
+            var u=crew.Units[i];
+            var other=crew.Units[1-i];
+            if(!u.Laden || u.Waits<1 || !other.Held || other.Laden ||
+                other.Task is not (RobotTask.Frame or RobotTask.Home)) return false;
+            u.Retry=u.Waits+3.5f;
+
+            // Keep the first part of a new move long enough to compile as a
+            // leg. Its first ten centimetres still use the same acceleration.
+            var at=crew.At[i];
+            bool starting=(at-leg.From).sqrMagnitude<.01f;
+            if(starting) at=Vector2.MoveTowards(leg.From,leg.To,.25f);
+            if(!ways.Find(at,u.Way[^1],p=>Passes(v,p,crew.Id),turns,crew.At[1-i])) return false;
+            if(turns.Count==1 && (turns[0]-leg.To).sqrMagnitude<.0001f) return false;
+
+            int take=u.Legs.FindLastIndex(u.Leg,l=>l.Kind==RobotLeg.Sort.Take);
+            if(take<0) return false;
+            int load=u.Legs[take].Plate;
+            turns.Insert(0,at);
+            for(int j=u.Leg-1;j>take;j--)
+                if(u.Legs[j].Kind==RobotLeg.Sort.Move) turns.Insert(0,u.Legs[j].To);
+            if(turns.Count>RobotWay.Most) return false;
+
+            // FrameTrip also reverses this path between loads. Locate the
+            // same pickup in the rebuilt timetable before moving the clock.
+            var previous=u.Way;
+            u.Way=turns.ToArray();
+            RobotPlan.Compile(u,i,bay,default,null);
+            int start=u.Legs.FindIndex(l=>l.Kind==RobotLeg.Sort.Take && l.Plate==load);
+            for(int j=start+1;start>=0 && j<u.Legs.Count && u.Legs[j].Kind!=RobotLeg.Sort.Lay;j++)
+            {
+                var step=u.Legs[j];
+                if(step.Kind!=RobotLeg.Sort.Move || (step.To-at).sqrMagnitude>.0001f ||
+                    (step.From-leg.From).sqrMagnitude>.0001f) continue;
+                u.Leg=(byte)(starting?j:j+1);
+                if(!starting) u.Time=0;
+                u.Held=u.Help=false;
+                u.Waits=u.Retry=u.Pace=u.Since=0;
+                crew.Revision++;
+                return true;
+            }
+            u.Way=previous;
+            RobotPlan.Compile(u,i,bay,default,null);
+            return false;
         }
 
         // Host only. Let the second builder try first, then the first if

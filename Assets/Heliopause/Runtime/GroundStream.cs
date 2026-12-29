@@ -354,12 +354,27 @@ namespace Heliopause
                 next.set=false;
             }
             var c=now.stroke;
-            float left=now.set?1-Mathf.Clamp01((Time.time-began+advance)/(pace*1.1f)):0;
+            float duration=pace*1.1f;
+            float left=now.set?1-Mathf.Clamp01((Time.time-began+advance)/duration):0;
             if(left<=0) { now.set=false; Shader.SetGlobalVector(StepId,Vector4.zero); return; }
             var to=tool.Seen(nowTo);
             var step=tool.Seen(nowFrom)-to;
             // Rewinding more than one near mesh cell pulls the untouched rim with it.
-            if(c.Form==GroundForm.Round) step=Vector3.ClampMagnitude(step,GroundLedger.Chunk/64f);
+            if(c.Form==GroundForm.Round)
+            {
+                const float cell=GroundLedger.Chunk/64f;
+                if(c.Kind==GroundKind.Fill)
+                {
+                    // A sideways pass leaves the old slope in place. Rewind only the rising share.
+                    float length=step.magnitude;
+                    float rise=Mathf.Clamp01((float)(nowTo.y-nowFrom.y)/Mathf.Max(length,1e-4f));
+                    // Aim for the height of one cell on the heap. Trim at most one frame
+                    // from a vertical pour so the crest still moves smoothly on fast displays.
+                    float limit=Mathf.Max(cell*math.tan(GroundField.Heap),Mathf.Min(cell,length)*(1-2*advance/duration));
+                    step=Vector3.ClampMagnitude(step,limit)*rise;
+                }
+                else step=Vector3.ClampMagnitude(step,cell);
+            }
             Shader.SetGlobalVector(HeadId,new Vector4(to.x,to.y,to.z,c.Kind==GroundKind.Fill && c.Form!=GroundForm.Lump?c.Crest:c.Radius));
             Shader.SetGlobalVector(StepId,new Vector4(step.x*left,step.y*left,step.z*left,1));
             Shader.SetGlobalVector(KindId,new Vector4(c.Kind==GroundKind.Fill?1:0,(int)c.Form,0,0));

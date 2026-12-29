@@ -1,0 +1,57 @@
+[
+  {
+    "file": "Resources/Ship/RigFeed.wav",
+    "prompt": "Steady loaded hydraulic ram driving a heavy steel pipe down through greased guide rollers. Tight rasp with a restrained low motor vibration, soft mechanical shudder. Continuous seamless close industrial recording. Dry isolated sound effect. No voices, ambience or music.",
+    "seconds": 7.2,
+    "loop": true,
+    "channels": 1,
+    "peakDb": -5,
+    "lowCut": 39,
+    "variants": 1,
+    "use": "Downstroke only. Press through the rollers at .14 cabin gain."
+  },
+  {
+    "file": "Resources/Ship/RigCouple.wav",
+    "prompt": "One short heavy steel pipe coupling seating with a dry double clank and a tight low metal ring decaying rapidly. Close industrial recording. Dry isolated sound effect. No voices, ambience or music.",
+    "seconds": 1.1,
+    "loop": false,
+    "channels": 1,
+    "peakDb": -5,
+    "lowCut": 39,
+    "variants": 1,
+    "use": "Alternate seated sections. Short steel coupling at .34 cabin gain."
+  },
+  {
+    "file": "Resources/Ship/RigLock.wav",
+    "prompt": "One large steel chuck latch closing hard around a pipe, a deep solid clunk with a small ratchet click and a faint hydraulic release. Close industrial recording. Dry isolated sound effect. No voices, ambience or music.",
+    "seconds": 1.2,
+    "loop": false,
+    "channels": 1,
+    "peakDb": -5,
+    "lowCut": 39,
+    "variants": 1,
+    "use": "Alternate seated sections. Chuck closing at .34 cabin gain."
+  },
+  {
+    "file": "Resources/Ship/RigOil.wav",
+    "prompt": "Constant heavy viscous oil being pulled at full flow through a closed steel pipe. Close contact microphone, muffled liquid rush with a soft loping pump hum. Seamless, smooth and dense. Dry isolated sound effect. No voices, ambience or music.",
+    "seconds": 8.7,
+    "loop": true,
+    "channels": 1,
+    "peakDb": -5,
+    "lowCut": 39,
+    "variants": 1,
+    "use": "Oil entering the tank. Dense flow side of a .31 equal-power blend, falling with delivery."
+  },
+  {
+    "file": "Resources/Ship/RigDraw.wav",
+    "prompt": "Almost empty oil line. Irregular hollow wet glugs of thick liquid pulling a little air through a steel suction hose, with a subtle low pump flutter. Seamless, soft and contained. Dry isolated sound effect. No voices, ambience or music.",
+    "seconds": 7.7,
+    "loop": true,
+    "channels": 1,
+    "peakDb": -5,
+    "lowCut": 39,
+    "variants": 1,
+    "use": "Oil entering the tank. Hollow intake side of the same blend, strongest below 4 percent of full flow."
+  }
+]

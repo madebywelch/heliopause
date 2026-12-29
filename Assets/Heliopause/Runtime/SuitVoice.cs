@@ -76,7 +76,7 @@ namespace Heliopause
         internal void Latch(bool shut)
         {
             float cues=game.Settings.steps;
-            if(cues<=0 || owner.Playing+2>VesselAudio.Voices) return;
+            if(cues<=0 || !owner.RoomForSuit(2)) return;
             void Play(AudioSource source,AudioClip clip,float gain,float pitch,float delay)
             {
                 source.Stop();
@@ -209,7 +209,7 @@ namespace Heliopause
         // A glove drawn once across the glass, right in front of the face.
         internal void Wipe()
         {
-            if(game.Exterior || owner.Playing>=VesselAudio.Voices) return;
+            if(game.Exterior || game.Settings.steps<=0 || !owner.RoomForSuit(1)) return;
             fabric.clip=cloth.Next();
             fabric.volume=.11f*game.Settings.steps;
             fabric.pitch=1.12f;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Heliopause
 {
@@ -145,8 +146,98 @@ namespace Heliopause
                 if(renderer && renderer.sharedMaterial!=structure) surfaces[renderer]=Replace(renderer,structure);
         }
 
+        // The ordinary rig carries two lengths at the collar. For inspection
+        // put the head first, then each length above it in a single draw.
+        Mesh stringMesh;
+        MeshRenderer stringView;
+        readonly List<MeshRenderer> covered=new();
+        int headIndices,pipeIndices,joined;
+
+        void BuildString(TurnstoneModel ship)
+        {
+            var plan=ship.Plan;
+            int level=System.Array.FindIndex(plan.levels,l=>l.whole);
+            var pipes=new List<Mesh>();
+            var pieces=new List<CombineInstance>();
+            foreach(var part in ship.All)
+            {
+                if(part.Body!="String" || part.Level!=level) continue;
+                var mesh=part.Skin.GetComponent<MeshFilter>().sharedMesh;
+                if(part.Skin.name=="Drill head")
+                    pieces.Add(new CombineInstance { mesh=mesh,transform=Matrix4x4.identity });
+                else if(!pipes.Contains(mesh)) pipes.Add(mesh);
+            }
+            headIndices=0;
+            foreach(var head in pieces) headIndices+=(int)head.mesh.GetIndexCount(0);
+            pipeIndices=0;
+            foreach(var pipe in pipes) pipeIndices+=(int)pipe.GetIndexCount(0);
+            for(int i=1;i<=plan.pipe.count;i++)
+                foreach(var pipe in pipes)
+                    pieces.Add(new CombineInstance { mesh=pipe,transform=Matrix4x4.Translate(Vector3.up*(i*plan.pipe.length)) });
+            stringMesh=new Mesh { name="Survey string" };
+            stringMesh.CombineMeshes(pieces.ToArray());
+            var root=new GameObject("Survey string",typeof(MeshFilter));
+            root.transform.SetParent(ship.Rig.At("String"),false);
+            root.GetComponent<MeshFilter>().sharedMesh=stringMesh;
+            stringView=root.AddComponent<MeshRenderer>();
+            stringView.sharedMaterial=structure;
+            stringView.shadowCastingMode=ShadowCastingMode.Off;
+            stringView.enabled=false;
+        }
+
+        void ShowString(TurnstoneModel ship,in WellState well)
+        {
+            var pipe=ship.Plan.pipe;
+            // The animated chuck moves up one stroke at handoff, then
+            // descends as the stroke advances. Round out its sub-tick lag.
+            float lift=ship.Rig.At("String").localPosition.y/pipe.length;
+            int count=Mathf.Clamp(well.Rod+Mathf.RoundToInt(lift+well.StrokeShare),0,pipe.count+1);
+            if(count==0) { HideString(); return; }
+            if(!stringView) BuildString(ship);
+            if(!stringView.enabled)
+            {
+                foreach(var part in ship.All)
+                    if(part.Body=="String" && !part.Skin.forceRenderingOff)
+                    {
+                        covered.Add(part.Skin);
+                        part.Skin.forceRenderingOff=true;
+                    }
+                stringView.enabled=true;
+            }
+            var at=stringView.transform;
+            if(joined!=count)
+            {
+                joined=count;
+                stringMesh.SetSubMesh(0,new SubMeshDescriptor(0,headIndices+pipeIndices*(count-1)),MeshUpdateFlags.DontRecalculateBounds);
+                at.localPosition=new Vector3(pipe.well.x,pipe.tip-count*pipe.length,pipe.well.z);
+            }
+            // Keep the far end three pixels across without changing its depth.
+            float range=Vector3.Distance(observer.transform.position,at.position);
+            float span=range*Mathf.Tan(observer.fieldOfView*.5f*Mathf.Deg2Rad);
+            float width=Mathf.Max(1,3*span/(Mathf.Max(1,observer.pixelHeight)*pipe.radius));
+            at.localScale=new Vector3(width,1,width);
+        }
+
+        internal bool SurveyTip(out Vector3 tip)
+        {
+            tip=default;
+            if(!Surveying || !stringView || !stringView.enabled) return false;
+            tip=stringView.transform.position;
+            return true;
+        }
+
+        void HideString()
+        {
+            if(stringView) stringView.enabled=false;
+            foreach(var part in covered) if(part) part.forceRenderingOff=false;
+            covered.Clear();
+        }
+
         void PublishSurvey()
         {
+            if(observer && game && game.Model && game.Model.Works is TurnstoneModel ship && game.Well is { Attached:true } well)
+                ShowString(ship,well);
+            else if(stringView && stringView.enabled) HideString();
             SurveySites();
             int count=Mathf.Min(anchors.Length,sites.Count);
             for(int i=0;i<count;i++)
@@ -164,11 +255,19 @@ namespace Heliopause
         {
             foreach(var (renderer,original) in surfaces)
                 if(renderer && (renderer.sharedMaterial==structure || renderer.sharedMaterial==survey)) renderer.sharedMaterials=original;
+            HideString();
             surfaces.Clear();
             sheets.Clear();
             Surveying=false;
         }
-        void OnDisable() => EndSurvey();
+        void OnDisable()
+        {
+            EndSurvey();
+            if(stringView) Destroy(stringView.gameObject);
+            if(stringMesh) Destroy(stringMesh);
+            stringView=null;
+            joined=0;
+        }
     }
 
     public sealed partial class Instruments

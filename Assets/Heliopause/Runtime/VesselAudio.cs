@@ -81,6 +81,14 @@ namespace Heliopause
                 else if(owned[i].isPlaying) Playing++;
         }
 
+        internal bool RoomForSuit(int voices)
+        {
+            // An intake can have started since the last frame's count.
+            if(Rooms?.OilPlaying==true) Census();
+            int excess=Playing+voices-Voices;
+            return excess<=0 || Rooms?.YieldOil(excess)==true;
+        }
+
         void Awake()
         {
             game=GetComponent<Expedition>();
@@ -569,6 +577,7 @@ namespace Heliopause
         void LateUpdate()
         {
             if(game.AtTitle) Prepare();
+            if(game.AtTitle || game.Halted || AudioListener.pause) Rooms?.StopRig();
             if(game.Halted || AudioListener.pause) return;
             Census();
             if(game.Lost)

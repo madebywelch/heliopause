@@ -4,6 +4,17 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    public sealed partial class CrewSession
+    {
+        internal bool CutShare;
+        partial void BeforeShare(int peer)
+        {
+            if(!CutShare) return;
+            CutShare=false;
+            link.Disconnect(members[peer].Socket,"Dropped freight payment");
+        }
+    }
+
     public sealed partial class TwoPilots
     {
         static readonly string FreightPhase=Environment.GetEnvironmentVariable("CREW_FREIGHT");
@@ -92,6 +103,8 @@ namespace Heliopause
             yield return Wait("one case held by the visitor",()=>game.Freight[0]?.Carrier==guest);
             if(!deliver) yield break;
             int credit=IsHost?order.Value:order.Profit/5;
+            // Lose the host payment, then lose the helper's first acknowledgement.
+            crew.CutShare=true;
             yield return Sync("unloaded");
             if(!IsHost)
             {
@@ -100,6 +113,8 @@ namespace Heliopause
                     "repeat delivery requests");
             }
             yield return Wait("exact settlement",()=>game.Freight[0]==null && game.Manifest.Credits==640+credit);
+            Verify(!crew.CutShare,"payment connection interrupted");
+            if(IsHost) yield return Wait("replayed share acknowledged",()=>Find(guest)?.Unpaid?.Count==0);
             crew.Keep(true);
             Verify(crew.SavedForTest.Credits==640+credit,"payment recorded even on a visit");
             yield return Sync("paid");

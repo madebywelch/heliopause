@@ -1,3 +1,12 @@
+0160
+- All five ships have new hull plates and more detailed cabins
+- Builders can pass each other while fetching steel for doors
+- Helpers get their crew share even if the connection drops
+- Earth mounds rise smoothly as you sweep the earth mover sideways
+- Record frame costs with U and reduce builder hose calculations
+- Hold O to see the Turnstone's whole drill string down to its head
+- Hear Turnstone seat each pipe and the oil flow slow to a glug
+
 0159
 - Builder robots steer around the corners of angled solar panels
 - A blocked lane makes a builder look for another route

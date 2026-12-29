@@ -171,6 +171,7 @@ namespace Heliopause
                 filter=child.AddComponent<AudioLowPassFilter>();
             }
 
+            internal bool Silent => level==0;
             internal void Place(Vector3 at) => Source.transform.localPosition=at;
 
             internal void Tick(Vector3 ear,float dt)
@@ -202,6 +203,11 @@ namespace Heliopause
                 Source.Stop();
             }
         }
+
+        static readonly Vector3 Chuck=new(0,1.6f,2.35f);
+        Emitter feed, oil, draw;
+        AudioClip couple, latch;
+        RigSound rig;
 
         readonly Expedition game;
         readonly VesselAudio owner;
@@ -253,6 +259,7 @@ namespace Heliopause
             }
             glass=Add(Loop("Rain on windscreen","RainGlass",kestrel?At(new(0,1.85f,11.2f),p=>p.Bow):new(0,1.7f,3.5f),1.6f));
             machines=list.ToArray();
+            if(game.Hull==ShipType.Turnstone) PrepareRig();
             for(int i=0;i<frame.Length;i++)
             {
                 var child=new GameObject("Hull frame audio");
@@ -346,7 +353,77 @@ namespace Heliopause
             Wet(glass,aft?0:.62f*rain*owner.Others,9000);
             Wet(plate,aft?.62f*rain*owner.Others:0,6500);
             foreach(var machine in machines) machine.Tick(ear,dt);
+            Drill(ear,dt);
             Structure(sky,dt);
+        }
+
+        // The frame and the open drill floor meet the outside air directly.
+        float Exposed(Vector3 at,out float cutoff)
+        {
+            if(!game.Exterior && !game.Outside) return Route(ship.TransformPoint(at),out cutoff);
+            cutoff=Mathf.Min(9000,game.Passage.Cutoff);
+            return Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)))*game.Passage.Gain;
+        }
+
+        void PrepareRig()
+        {
+            Emitter At(string name) => new(owner,ship,name,"Ship/"+name,Chuck,2,32);
+            feed=At("RigFeed");
+            oil=At("RigOil");
+            draw=At("RigDraw");
+            couple=Resources.Load<AudioClip>("Ship/RigCouple");
+            latch=Resources.Load<AudioClip>("Ship/RigLock");
+        }
+
+        internal bool OilPlaying => oil!=null && (oil.Source.isPlaying || draw.Source.isPlaying);
+
+        // Give up only the layers needed for a visor action, quieter first.
+        internal bool YieldOil(int count)
+        {
+            if(oil==null || count>(oil.Source.isPlaying?1:0)+(draw.Source.isPlaying?1:0)) return false;
+            if(count==2) { oil.Stop(); draw.Stop(); }
+            else if(!draw.Source.isPlaying || oil.Source.isPlaying && oil.Source.volume<=draw.Source.volume) oil.Stop();
+            else draw.Stop();
+            return true;
+        }
+
+        internal void StopRig()
+        {
+            if(!rig.Watching) return;
+            rig=default;
+            if(feed.Source) feed.Stop();
+            if(oil.Source) oil.Stop();
+            if(draw.Source) draw.Stop();
+            foreach(var voice in frame)
+                if(voice && (voice.clip==couple || voice.clip==latch)) voice.Stop();
+        }
+
+        void Drill(Vector3 ear,float dt)
+        {
+            var well=game.ObservedHull==ShipType.Turnstone ? game.Well : default;
+            int peer=game.Crew?.Visiting==true ? game.Crew.Me.Aboard : -1;
+            if(!well.Attached || !rig.Same(well,peer)) StopRig();
+            if(!well.Attached) return;
+            if(feed==null) PrepareRig(); // First visit aboard another pilot's Turnstone.
+            rig.Tick(well,peer,dt);
+            float gain=owner.Others;
+            if(rig.Strike) Strike(rig.Lock?latch:couple,Chuck,.34f*gain,rig.Pitch);
+            gain*=game.Settings.cabin;
+            float tone=22000;
+            if(rig.Feed+rig.Oil+rig.Draw>0)
+                gain*=Exposed(Chuck,out tone);
+            int free=VesselAudio.Voices-owner.Playing-(rig.Strike?1:0);
+            void Run(Emitter source,float level)
+            {
+                if(source.Silent && (level<=0 || gain<=0 || free--<=0)) return;
+                source.Wanted=gain*level;
+                source.Tone=tone;
+                source.Speed=rig.Pitch;
+                source.Tick(ear,dt);
+            }
+            Run(feed,rig.Feed);
+            Run(oil,rig.Oil);
+            Run(draw,rig.Draw);
         }
 
         void Reverberate(float air)
@@ -429,14 +506,9 @@ namespace Heliopause
         void Strike(AudioClip clip,Vector3 at,float gain,float pitch)
         {
             if(!clip || owner.Playing>=VesselAudio.Voices) return;
-            float path=Route(ship.TransformPoint(at),out float cutoff);
-            if(game.Exterior || game.Outside)
-            {
-                path=Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)))*game.Passage.Gain;
-                cutoff=Mathf.Min(9000,game.Passage.Cutoff);
-            }
+            float path=Exposed(at,out float cutoff);
             // Struck metal is the frame, so conduction keeps more of it.
-            else path=Mathf.Max(path,Contact?.34f:0);
+            if(!game.Exterior && !game.Outside && Contact) path=Mathf.Max(path,.34f);
             gain*=path*game.Settings.cabin;
             if(gain<.002f) return;
             var voice=frame[next];
@@ -451,6 +523,7 @@ namespace Heliopause
 
         internal void Stop()
         {
+            StopRig();
             foreach(var machine in machines) if(machine.Source) machine.Stop();
             foreach(var voice in frame) if(voice) voice.Stop();
             Array.Clear(shares,0,Spaces);

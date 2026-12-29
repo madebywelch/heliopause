@@ -43,7 +43,11 @@ namespace Heliopause
         void Reseat(int socket,int number,double now)
         {
             absent.Remove(number);
-            Find(number).Away=false;
+            var pilot=Find(number);
+            pilot.Away=false;
+            // Replay before the new roster replaces the helper's pre-delivery mirror.
+            if(pilot.Unpaid!=null)
+                foreach(var share in pilot.Unpaid.Values) Post(number,share);
             waiting.Remove(socket);
             arriving.Remove(number);
             arriving.Add(number);

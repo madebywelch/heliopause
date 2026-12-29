@@ -1746,9 +1746,17 @@ namespace Heliopause
                 float heave=Afloat ? Local.Position.y-OceanWorld.Waterline(Latitude*OceanWorld.Radius,SurfaceAngle*OceanWorld.Radius) : 0;
                 seaCameraOffset=Mathf.Lerp(seaCameraOffset,heave*.8f,1-Mathf.Exp(-6*dt));
                 var center=level*(Vector3.up*(1-seaCameraOffset+Local.SurfaceRise));
-                var view=level*Quaternion.Euler(elevation,azimuth,0);
+                // Look across a deployed string, clear of the ground and the bore axis.
+                bool bore=damage.SurveyTip(out var tip);
+                var view=level*Quaternion.Euler(bore?Mathf.Clamp(elevation,12,65):elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
                 float distance=ObservedRamp is CargoRamp ramp ? FreightView(center,view,ramp) : Model ? ObservedHull.Size.z<15 ? 15 : Mathf.Max(30,1.1f*ObservedHull.Size.z) : 16;
+                if(bore)
+                {
+                    var p=Quaternion.Inverse(view)*(tip-center);
+                    float span=Mathf.Max(Mathf.Abs(p.y),Mathf.Abs(p.x)/eyes.aspect);
+                    distance=Mathf.Max(distance,span/(.88f*Mathf.Tan(ViewAngle*Mathf.Deg2Rad*.5f))-p.z);
+                }
                 if(!InOrbit && Altitude<OceanWorld.LocalRange)
                 {
                     // The terrain moves around the ship each tick. Test the whole

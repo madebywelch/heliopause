@@ -143,7 +143,38 @@ namespace Heliopause
                 var axis=ship.Root.TransformPoint(drawing.pipe.well);
                 miss=Mathf.Max(miss,new Vector2(grip.x-axis.x,grip.z-axis.z).magnitude);
             }
-            motion.Show(ship,model,default,0);
+            // Synthetic stopped strokes also cover the last length in the
+            // drums, beyond the beds a pilot can reach at the first landing.
+            var prior=game.Drill.Own;
+            try
+            {
+                foreach(int rod in new[]{0,10,76,10,0})
+                {
+                    float clock=WellState.Raise+rod*WellState.Feed+(WellState.Joint+WellState.Feed)*.5f;
+                    var state=new WellState { Phase=Pump.Stopped, Clock=clock };
+                    game.Drill.Own=state;
+                    motion.Show(ship,model,state,0);
+                    game.damage.SetSurvey(game,true);
+                    var skin=ship.Works.At("String").Find("Survey string")?.GetComponent<MeshRenderer>();
+                    Require(skin && skin.enabled && !skin.forceRenderingOff,$"survey shows the head after {rod} pipes");
+                    var mesh=skin.GetComponent<MeshFilter>().sharedMesh;
+                    var vertices=mesh.vertices;
+                    var indices=mesh.GetIndices(0);
+                    var top=indices.Max(i=>vertices[i].y);
+                    float foot=drawing.pipe.tip-(rod+.5f)*drawing.pipe.length;
+                    Require(Mathf.Abs(top-(rod+1)*drawing.pipe.length)<.001f && Mathf.Abs(skin.transform.position.y-foot)<.001f,
+                        $"survey reaches from the drive to the head at {foot:0.00} m");
+                    game.damage.SetSurvey(game,false);
+                    Require(!skin.enabled && !model.All.Any(p=>p.Body=="String" && p.Skin.forceRenderingOff),
+                        $"ordinary collar restored after {rod} pipes");
+                }
+            }
+            finally
+            {
+                game.damage.SetSurvey(game,false);
+                game.Drill.Own=prior;
+                motion.Show(ship,model,prior,0);
+            }
             Require(miss<.008f,$"77 grips from slot to well, worst offset {miss*1000:0.0} mm");
         }
 
@@ -153,6 +184,7 @@ namespace Heliopause
             var store=new PoolStore();
             var bed=new Pool { Kind=Pool.Brine, East=44, North=-122 };
             var oil=new Pool { Kind=Pool.Oil, East=12, North=-64, Seep=true };
+            Sound(oil);
             bool Ask(WellOrder action,Pool pool) => well.Order(action,store,pool,true);
             Require(well.Valid && !well.Order(WellOrder.Start,store,bed,false) &&
                 !Ask(WellOrder.Start,default) && !Ask(WellOrder.Resume,bed),$"dry land without a signal and unsupported hulls cannot start a well");
@@ -195,6 +227,47 @@ namespace Heliopause
             store.Move(bed,1700,ref second);
             Require(first.Grams==1700 && second.Grams==1000 && store.Used(bed)==bed.Stock &&
                 !second.Order(WellOrder.Start,store,bed,false),$"two crews share the last {first.Grams+second.Grams} g exactly");
+        }
+
+        static void Sound(Pool bed)
+        {
+            var store=new PoolStore();
+            var well=new WellState { Bed=bed, Phase=Pump.Sinking };
+            var rig=new RigSound();
+            int joints=0;
+            for(int tick=0;tick<301;tick++)
+            {
+                rig.Tick(well,1,WellState.Step);
+                if(rig.Strike) joints++;
+                if(rig.Oil+rig.Draw>0 || rig.Feed>0 && well.StrokeShare==0)
+                    throw new InvalidOperationException($"well sounds before movement at {tick}");
+                well.Advance(store,true,true);
+            }
+            rig.Tick(well,1,WellState.Step);
+            Require(joints==6 && well.Grams==7262 && rig.Oil>0 && rig.Draw==0,$"head and five pipes, full flow only on arrival");
+            well.Throttled=true;
+            well.Advance(store,true,true);
+            rig.Tick(well,1,WellState.Step);
+            Require(rig.Oil>0 && rig.Draw>0,$"half flow mixes rush and draw");
+            store.Restore(new[]{new Drawdown { Bed=bed, Grams=bed.Stock-300 }});
+            well.Throttled=false;
+            well.Advance(store,true,true);
+            rig.Tick(well,1,WellState.Step);
+            Require(rig.Oil==0 && rig.Draw>0,$"a depleted seep draws air");
+            well.Advance(store,true,true);
+            rig.Tick(well,1,WellState.Step);
+            Require(well.Phase==Pump.Dry && rig.Draw+rig.Oil==0,$"the last ten grams end the draw");
+
+            // The last joint on this 20 m bed is less than a work step above bottom.
+            var shortBed=new Pool { Kind=Pool.Oil, East=-16502, North=11136 };
+            well=new WellState { Bed=shortBed, Phase=Pump.Sinking, Clock=76.25f };
+            rig.Tick(well,1,WellState.Step);
+            well.Advance(store,true,true);
+            well.Advance(store,true,true);
+            rig.Tick(well,1,2*WellState.Step);
+            Require(well.Phase==Pump.Drawing && rig.Strike && rig.Feed==0,$"a missed update still seats the final section");
+            rig.Tick(well,1,WellState.Step);
+            Require(!rig.Strike,$"the last section seats only once");
         }
 
         static void Table(TurnstoneModel ship)

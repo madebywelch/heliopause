@@ -228,6 +228,59 @@ namespace Heliopause
                 Run("place the paid plate",60,()=>pad.Has(plate));
             }
             finally { Open(); game.enabled=true; }
+            yield return CrossingDoors();
+        }
+
+        // First door needs its second load while the other carries its first.
+        // Neither can leave this as an ordinary trip home. A third is paid.
+        static IEnumerator CrossingDoors()
+        {
+            Clear();
+            Ledger.Provision(0);
+            yield return frames(10);
+            var anchor=Find(4,4,.6f,0,0,24,46);
+            anchor.East+=6;
+            anchor.North+=9;
+            HomeSite site=null;
+            for(int i=0;i<3;i++) Must(ref site,anchor,HomeKind.Deck,K(-i,0));
+            var doors=new[]{-1,-2,0}.Select(x=>K(x,0,0,HomeShape.South)).ToArray();
+            var run=doors.Select(k=>new HomeWish(new HomePart(k,HomeKind.Door,HomePart.Frame),default)).ToArray();
+            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Set, Site=site.Id, Revision=site.Revision, Run=run },
+                Free,out _)==HomeRefusal.None && doors.All(k=>site.Parts[k].Framed),"three framed doors");
+            site.Plan(new Vector3(0,0,-9),out var e,out var n);
+            Require(game.Home.Ground(anchor.World,e,n,out var y),"ground for the door crew");
+            Fit(site,HomeKind.Charger,new Vector3(0,y-site.Anchor.Level,-9),0,HomeMount.Ground);
+            place(World(site,new Vector3(-8.5f,.1f,-8.8f)),0);
+            yield return Settle(40);
+            var crew=site.Crews.Values.Single();
+            int Stock()=>Ledger.Stock(0)+site.Stock;
+            game.enabled=false;
+            try
+            {
+                int ticks=0;
+                for(;ticks<3600;ticks++)
+                {
+                    if(ticks%40==0 && ticks<120)
+                    {
+                        int number=ticks/40;
+                        var face=site.Parts[doors[number]];
+                        var order=game.Home.Submit(new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision,
+                            Key=face.Key, Found=face.Kind, FoundState=face.State });
+                        Require(order==HomeRefusal.None && Stock()==765-40*(number+1) &&
+                            (number==2?site.Queued?.Key==face.Key:site.WorkingOn(face.Key)!=null),$"door order {number+1} paid once, {order}");
+                    }
+                    game.Home.Tick(.05f);
+                    var tracks=game.Home.Of(site).Yard.Solid[crew.Id];
+                    var a=tracks[0];
+                    var b=tracks[1];
+                    if(Physics.ComputePenetration(a,a.transform.position,a.transform.rotation,b,b.transform.position,b.transform.rotation,out _,out _))
+                        throw new InvalidOperationException("Door crew contact "+Tell(site));
+                    if(ticks>=80 && crew.Idle && !site.Queued.HasValue) break;
+                }
+                Require(crew.Idle && !site.Queued.HasValue && doors.All(k=>!site.Parts[k].Framed) && Stock()==645 &&
+                    Stock()+site.StandingKg==HomeLedger.Issued,$"three doors and both builders home in {ticks*.05f:F2}s, {Tell(site)}");
+            }
+            finally { game.enabled=true; }
         }
 
         static string Tell(HomeSite site)
