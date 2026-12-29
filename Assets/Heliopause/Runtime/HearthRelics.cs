@@ -8,6 +8,37 @@ namespace Heliopause
     // its edge. The young heap has fresh, loose thatch but no hot core yet.
     internal static class HearthRelics
     {
+        static float Peat(float radius,float border,float fleck,out Color hue)
+        {
+            float r=radius+.24f*border+.24f*(fleck-.5f);
+            float mat=SmoothStep(0,1,(6.55f-r)/.78f);
+            float rim=SmoothStep(0,1,(r-4.55f)/1.15f);
+            float relief=mat*(.028f+.043f*rim+.021f*fleck);
+            var peat=Color.Lerp(new Color(.044f,.026f,.018f),new Color(.074f,.052f,.034f),fleck);
+            var moss=Color.Lerp(new Color(.027f,.040f,.009f),new Color(.094f,.127f,.041f),fleck);
+            hue=Color.Lerp(peat,moss,rim);
+            return relief;
+        }
+
+        // Stay on the first triangle of a metre square, clear of the diagonal.
+        internal static Vector3 Bed(HearthRange site,int slot,Vector3 ring,int x,int z,out Vector3 normal)
+        {
+            uint seed=unchecked(site.Seed+0x9e3779b9u*(uint)(slot+1));
+            float phase=2*PI*OceanWorld.Hash(seed);
+            Vector3 Corner(int i,int j)
+            {
+                float border=Sin(1.15f*i+phase)*Cos(.93f*j-phase);
+                float fleck=OceanWorld.Hash(unchecked(seed+(uint)(j*15+i)));
+                float y=site.Ground(ring.x+i,ring.z+j)+Peat(Sqrt(i*i+j*j),border,fleck,out _);
+                return new Vector3(ring.x+i,y,ring.z+j);
+            }
+            var a=Corner(x,z);
+            var east=Corner(x+1,z)-a;
+            var north=Corner(x,z+1)-a;
+            normal=Vector3.Cross(north,east).normalized;
+            return a+.29f*(east+north);
+        }
+
         internal static Mesh Ruins(HearthRange s,bool dead=false,bool footing=false)
         {
             var positions=new List<Vector3>(1024);
@@ -51,13 +82,7 @@ namespace Heliopause
                     }
                     else
                     {
-                        float r=radius+.24f*border+.24f*(fleck-.5f);
-                        float mat=SmoothStep(0,1,(6.55f-r)/.78f);
-                        float rim=SmoothStep(0,1,(r-4.55f)/1.15f);
-                        relief=mat*(.028f+.043f*rim+.021f*fleck);
-                        var peat=Color.Lerp(new Color(.044f,.026f,.018f),new Color(.074f,.052f,.034f),fleck);
-                        var moss=Color.Lerp(new Color(.027f,.040f,.009f),new Color(.094f,.127f,.041f),fleck);
-                        hue=Color.Lerp(peat,moss,rim);
+                        relief=Peat(radius,border,fleck,out hue);
                     }
                     float east=centre.x+x,north=centre.z+z;
                     float y=s.Ground(east,north);

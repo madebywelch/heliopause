@@ -1,7 +1,7 @@
 import { shipFacts } from "../../lib/ships";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
 // OreEye.Reach and AvionicsOre.cs (passive sensor), OreSweep.Start and OreDisplay.cs (pulse radius and clearance).
-// lib/ships.ts reads the figures. LoadSlings.cs, Expedition.cs.
+// lib/ships.ts reads the figures. LoadSlings.cs, Expedition.cs and LandingStruts.cs.
 export default {
   name: "Swift",
   order: 5,
@@ -33,7 +33,7 @@ export default {
     },
     {
       heading: "Land for loading",
-      body: "Brake with H, level with R and lower the gear with L below 70 m/s. Hold C to land with space beside the hull. Use the hatch plate outside to load the slings. Your pack, stock and stores count toward the lower journey limit.",
+      body: "Brake with H, level with R and lower the gear with L below 70 m/s. Hold C to land with space beside the hull. Use the hatch plate outside to load the slings. Watch Swift lean towards the load as the sling lifts a heavy case. Your pack, stock and stores count toward the lower journey limit.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",

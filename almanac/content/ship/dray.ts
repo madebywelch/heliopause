@@ -1,6 +1,6 @@
 import { shipFacts } from "../../lib/ships";
 
-// Runtime/ShipType.cs, ShipMass.cs, Expedition.cs and CraneFreight.cs.
+// Runtime/ShipType.cs, ShipMass.cs, Expedition.cs, CraneFreight.cs and LandingStruts.cs. EngineDray.ogg.
 export default {
   name: "Dray",
   order: 8,
@@ -11,7 +11,7 @@ export default {
   },
   since: "0067",
   changed: "0170",
-  summary: "Dray is a heavy hauler with a crane inside the hold.",
+  summary: "Dray is a heavy hauler with an overhead crane and a deep electric engine drone.",
   action: "Move stacks of freight without carrying each case across the deck.",
   facts: shipFacts("Dray"),
   related: ["freight", "sounder", "kestrel"],
@@ -27,7 +27,7 @@ export default {
     },
     {
       heading: "Take the crane",
-      body: "In the hold, free your hands and press E at the crane control. Use W A S D to move, Space to raise and Ctrl to lower. Hold F over a case to grab it. When SET DOWN appears, hold F again. Stack freight close together amidships: spread toward the ends, it makes Dray slower to start and stop a turn.",
+      body: "In the hold, free your hands and press E at the crane control. Use W A S D to move, Space to raise and Ctrl to lower. Hold F over a case to grab it. When SET DOWN appears, hold F again. Move a heavy case to one side and the parked ship leans that way. Keep cases near the centre. The farther out they sit, the longer it takes to start and stop a turn by hand.",
       picture: {
         src: "/dray-deck.webp",
         alt: "Two vehicles parked under the overhead crane rail on Dray’s cargo deck.",

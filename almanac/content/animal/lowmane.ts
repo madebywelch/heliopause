@@ -1,6 +1,7 @@
 import { lumenLife } from "../../lib/lumen-life";
 // Runtime/LifeNiche.cs and LowmaneHerd.cs (habitat, rounds, heat of 5 °C), Forage.cs and
 // FloraLineage.cs (food), FaunaTemper.cs, FaunaSight.cs and FaunaSenses.cs (approach, Sidelong for a walker who passes).
+// FaunaMind.cs and FaunaBuildLowmane.cs (cooling, open mouth).
 // Tools/Blender/fauna/lowmane.py body crest at 1.393 + 0.088 m before individual
 // scaling in FaunaPopulation.cs. Editor/Shipyard.cs sets the pilot to 1.76 m.
 export default {
@@ -16,6 +17,7 @@ export default {
     ["Field of view", "296", "degrees"],
     ["Notices a walker", "about 55", "m"],
     ["Flees a walker coming straight at it", "about 22", "m"],
+    ["Flees a walker who passes", "about 11", "m"],
     ["Stops grazing in the heat", "above 5", "°C"],
   ],
   hero: {
@@ -33,7 +35,7 @@ export default {
     },
     {
       heading: "A ring in the snow",
-      body: "No predator hunts Lowmanes on Lumen. In a storm, adults can turn outwards around the calves. Watch them spread out as the weather clears. They can graze at night while Rime is above the horizon and bed down when it sets. On a warm day they stop feeding, raise their heads and turn a flank to the wind.",
+      body: "No predator hunts Lowmanes on Lumen. In a storm, adults can turn outwards around the calves. Watch them spread out as the weather clears. They can graze at night while Rime is above the horizon and bed down when it sets. On a warm day they stop feeding, raise their heads and stand broadside to the wind with their mouths open.",
       picture: {
         src: "/lowmane-ring.webp",
         alt: "Eight adults face out across the snow with two smaller Lowmanes in the middle.",

@@ -488,7 +488,7 @@ namespace Heliopause
             int stock=site.Stock;
             if(Host)
             {
-                if(!away && site.Queued!=null) HomeLedger.Claim(site,this);
+                if(!away && site.Queued!=null && (site.Rest-=dt)<=0) HomeLedger.Claim(site,this);
                 // A later charger can pick up an earlier section. Settle all
                 // assignments before anybody counts or takes the shared steel.
                 foreach(var crew in site.Crews.Values)

@@ -761,7 +761,11 @@ namespace Heliopause
             Rendered=0;
             int detailed=0;
             var camera=game.eyes.transform.position;
-            if(draw) models.Look(game.eyes);
+            if(draw)
+            {
+                models.Look(game.eyes);
+                Hearths?.DrawThatchcurls(models,game.EcologyTime);
+            }
             var pulse=new FaunaBeat(LifeClock.Now,dt);
             for(int i=0;i<Count;i++) animals[i].pose.Dependents=0;
             for(int i=0;i<Count;i++)

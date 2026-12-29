@@ -22,7 +22,7 @@ namespace Heliopause
         internal Vector3 Out, Edge, Stand;
         // Two upright rails beside the way over, half their distance and their reach.
         internal Vector3 RailFoot;
-        internal float Rail, RailTop, RailLane, Toe;
+        internal float Rail, RailTop, RailLane, Toe, SealLift;
         // Over the shoulder of a hull he leans in, and takes the rails sooner and lower.
         internal bool Crest;
         // How far the hips keep from this one, and how wide the knees part around it.
@@ -592,8 +592,14 @@ namespace Heliopause
                 endLead.y=endTrail.y=way.Edge.y+.01f;
                 if(Door) onto.y=endLead.y;
                 static Vector3 Arc(Vector3 a,Vector3 b,float k,float lift) => Vector3.Lerp(a,b,SmoothStep(0,1,k))+Vector3.up*(lift*Sin(PI*Clamp01(k)));
+                static float Part(float s,float from,float to) => SmoothStep(0,1,InverseLerp(from,to,s));
+                // Turnstone's rubber seal rises 10 cm. Lift before the toe crosses
+                // and wait for the heel to pass before lowering either boot.
+                bool seal=way.SealLift>0;
                 Vector3 first;
-                if(s>=.66f) first=Arc(onto,endLead,InverseLerp(.74f,1,s),.05f);
+                if(seal && s>=.66f)
+                    first=Vector3.Lerp(onto,endLead,Part(s,.84f,.96f))+Vector3.up*(way.SealLift*(Part(s,.80f,.85f)-Part(s,.95f,1)));
+                else if(s>=.66f) first=Arc(onto,endLead,InverseLerp(.74f,1,s),.05f);
                 else
                 {
                     // Draw the toe back past the rungs and lift it clear of the bar before stepping in.
@@ -605,9 +611,9 @@ namespace Heliopause
                 if(Door)
                 {
                     // Pull the trailing toe out from under the bar before lifting it over the sill.
-                    static float Part(float s,float from,float to) => SmoothStep(0,1,InverseLerp(from,to,s));
-                    second=Vector3.Lerp(trail+way.Out*(.12f*Part(s,.40f,.50f)),endTrail,Part(s,.58f,.94f));
-                    second.y=Lerp(trail.y,endTrail.y+.04f,Part(s,.46f,.66f))-.04f*Part(s,.64f,.94f);
+                    float lift=seal ? way.SealLift : .04f;
+                    second=Vector3.Lerp(trail+way.Out*(.12f*Part(s,.40f,.50f)),endTrail,Part(s,.58f,seal ? .76f : .94f));
+                    second.y=Lerp(trail.y,endTrail.y+lift,Part(s,.46f,.66f))-lift*(seal ? Part(s,.75f,.80f) : Part(s,.64f,.94f));
                 }
                 else second=Arc(trail,endTrail,InverseLerp(.42f,.86f,s),.16f);
                 var (a,b)=way.Hands(top);

@@ -50,6 +50,7 @@ namespace Heliopause
             public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => HomeRefusal.None;
             internal bool Near=true, Room=true;
             internal HomeRefusal Bay;
+            internal ushort? Walled;
             public bool Reaches(int peer,HomeSite site,Vector3 local) => Near;
             public bool ShipNear(int peer,int world,double east,double north) => true;
             public bool MayBuild(int peer,int owner) => peer==owner;
@@ -65,7 +66,7 @@ namespace Heliopause
                 crew=site.Crews.Values.FirstOrDefault(c=>c.Pad==0 && c.Units.Any(u=>!u.Out));
                 i=crew==null?-1:Array.FindIndex(crew.Units,u=>!u.Out);
                 way=new[]{new Vector2(i==0?-3:3,-4)};
-                return i<0?HomeRefusal.Busy:HomeRefusal.None;
+                return i<0?HomeRefusal.Busy:key==Walled?HomeRefusal.Lane:HomeRefusal.None;
             }
         }
 

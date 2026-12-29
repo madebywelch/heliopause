@@ -1,4 +1,5 @@
 using UnityEngine;
+using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
@@ -41,6 +42,66 @@ namespace Heliopause
             }
             // Reserve roughly two mature sectors of leaf fall per animal.
             return Mathf.Min(3,Mathf.FloorToInt(litter/.35f));
+        }
+
+        // One circuit between rests. Sample the sky at the middle of the
+        // outing so a closing strip never moves across the peat in its sleep.
+        internal FaunaContact Thatchcurl(int slot,Vector3 ring,int member,double now)
+        {
+            uint id=FloraLineage.Branch(Seed,slot*3+member);
+            double clock=now+32*OceanWorld.Hash(id);
+            float t=(float)(clock-32*System.Math.Floor(clock/32));
+            double r=OceanWorld.RadiusOf(Lumen);
+            var sun=SolarSystem.Surface(Lumen,(East+ring.x)/r,(North+ring.z)/r,Height+ring.y,now-t+16);
+            bool outFeeding=sun.Direction.y is >.21f and <.84f && sun.Visibility>.95f;
+            var (x,z)=member switch { 0=>(4,0),1=>(-3,3),_=>(-2,-4) };
+            var bed=HearthRelics.Bed(this,slot,ring,x,z,out var normal);
+            var right=Vector3.Cross(normal,Vector3.forward).normalized;
+            var forward=Vector3.Cross(right,normal);
+            const float radius=.10f, lap=18, speed=2*PI*radius/lap;
+            float travel=outFeeding?Clamp(t-2,0,lap):0;
+            float angle=2*PI*(travel/lap+Draw(400+slot*3+member));
+            var p=bed+radius*(Sin(angle)*right+Cos(angle)*forward);
+            var a=new FaunaContact {
+                Species=FaunaKinds.Thatchcurl,Id=id,Scale=1,Maturity=1,Vitality=1,
+                Position=p,Normal=normal,Up=Vector3.up,East=East+p.x,North=North+p.z,
+                Forward=Cos(angle)*right-Sin(angle)*forward,Travel=Vector2.up,
+                Rest=outFeeding?1-Clamp01(Min(t,29-t)/2):1,
+                Graze=outFeeding?SmoothStep(0,1,Min(t-20,27-t)):0,ActAge=Max(0,t-20),
+                Speed=outFeeding && t>=2 && t<20?speed:0
+            };
+            a.Phase=2*PI*travel*FaunaModels.Pace(a)/a.Stride;
+            return a;
+        }
+    }
+
+    internal sealed partial class HearthField
+    {
+        internal void DrawThatchcurls(FaunaModels models,double now)
+        {
+            var eye=game.eyes.transform.position;
+            for(int i=0;i<Active;i++)
+            {
+                var h=homes[i];
+                if(h.distance>80) continue;
+                var site=h.site;
+                for(int slot=0;slot<4;slot++)
+                {
+                    if(!site.Relic(slot,out var ring) || (h.root+h.inverse*ring-eye).sqrMagnitude>20*20) continue;
+                    double sample=System.Math.Floor(now/60)*60;
+                    if(h.census[slot].time!=sample)
+                        h.census[slot]=(sample,site.Thatchcurls(slot,sample));
+                    for(int j=0;j<h.census[slot].count;j++)
+                    {
+                        var a=site.Thatchcurl(slot,ring,j,now);
+                        a.Position=h.root+h.inverse*a.Position;
+                        a.Normal=h.inverse*a.Normal;
+                        a.Forward=h.inverse*a.Forward;
+                        a.Up=h.inverse*a.Up;
+                        models.Draw(in a,true);
+                    }
+                }
+            }
         }
     }
 }

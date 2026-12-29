@@ -109,11 +109,11 @@ namespace Heliopause
             }
             Debug.Log("CREW PASS "+Role+" "+label);
         }
-        IEnumerator Sync(string key)
+        IEnumerator Sync(string key,float? limit=null)
         {
             File.WriteAllText(Path.Combine(Run,Role+"."+key),"");
             string flag=Path.Combine(Run,(IsHost?"guest":"host")+"."+key);
-            yield return Wait("both observed "+key,()=>File.Exists(flag));
+            yield return Wait("both observed "+key,()=>File.Exists(flag),limit);
         }
         CrewPilot Find(int id) => Array.Find(crew.Pilots,p=>p!=null && p.Peer==id);
         void Act(CrewAction action,int destination)
@@ -197,7 +197,10 @@ namespace Heliopause
                 foreach(var hull in new[]{captain.Hull,visitor.Hull})
                     yield return Wait($"crowd ready for {hull} after Continue",()=>game.Throng?.Ready(Throng.Vessel(hull))==true,60);
             }
-            yield return Sync("drop");
+            // During boarding a lost host opens a failure screen that waits for input.
+            // Only a pilot already in play returns to the title automatically.
+            yield return Wait("in play before host loss",()=>!game.Boarding,120);
+            yield return Sync("drop",120);
             if(IsHost) yield return Wait("host termination",()=>false);
             else
             {

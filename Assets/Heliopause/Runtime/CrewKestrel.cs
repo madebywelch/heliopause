@@ -49,7 +49,7 @@ namespace Heliopause
                 }
                 else flight?.Stow();
             }
-            (coat??=new SnowCoat(root)).Tick(game,false,0,dt);
+            (coat??=new SnowCoat(root)).Tick(game,false,0,dt,damage?.Snow??default(DriftLoad));
         }
 
         // All Kestrel export meshes are in deck space. Reuse their rest

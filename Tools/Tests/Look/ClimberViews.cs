@@ -433,6 +433,53 @@ namespace Heliopause
             throw new InvalidOperationException("No occupied marsh bank in daylight");
         }
 
+        [LookView("thatchcurl-ring")]
+        static IEnumerator ThatchcurlRing(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            OceanWorld.World=2;
+            Set("InOrbit",false);
+            BinarySystem.Reset(0);
+            if(!HearthRange.Find(1268,13854,out var site) || !site.Relic(0,out var ring))
+                throw new InvalidOperationException("Missing peat ring");
+            double e=site.East+ring.x,n=site.North+ring.z;
+            game.Local.ManualEntry((e+22)/OceanWorld.Radius,(n-30)/OceanWorld.Radius,
+                OceanWorld.IntactHeight(e+22,n-30)+2,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var plants=game.weather.GetComponent<FloraField>();
+            var root=Place(site.East,site.North,site.Height);
+            double start=32-32*OceanWorld.Hash(FloraLineage.Branch(site.Seed,0));
+            if(!HearthRange.Find(1268,13854,out var guest) || !guest.Relic(0,out var other))
+                throw new InvalidOperationException("Missing guest ring");
+            foreach(int t in new[]{1,9,23,30})
+            {
+                double now=start+t;
+                BinarySystem.Reset(now);
+                var a=site.Thatchcurl(0,ring,0,now);
+                var b=guest.Thatchcurl(0,other,0,now);
+                if(a.Position!=b.Position || a.Id!=b.Id || a.Forward!=b.Forward || a.Graze!=b.Graze ||
+                    a.Rest!=b.Rest || a.Phase!=b.Phase || site.Thatchcurls(0,0)!=guest.Thatchcurls(0,0))
+                    throw new InvalidOperationException("Guest disagrees");
+                Debug.Log($"LOOK Thatchcurl {now:F3} hour {site.Hour(now):F2} E {a.East:F3} N {a.North:F3} rest {a.Rest} speed {a.Speed} scrape {a.Graze}");
+                var target=root+a.Position+a.Normal*.026f-a.Forward*.019f;
+                var eye=target+Quaternion.AngleAxis(57,a.Normal)*a.Forward*.39f+a.Normal*.125f;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,a.Normal));
+                game.eyes.fieldOfView=20;
+                for(int i=0;i<(t==1?135:30) || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                {
+                    Set("Sun",SolarSystem.Observe(game));
+                    game.weather.Simulate(game,1f/30);
+                    game.Fauna.Tick(1f/30);
+                    plants.Refresh(false);
+                    yield return Frames(1);
+                }
+                Save("thatchcurl-ring-"+t);
+            }
+            game.enabled=true;
+        }
+
         // The recorded bank: heat cuts a trip short, the plug for somebody who
         // comes hours later, and the first trip once the sand has cooled.
         [LookView("sand-plug")]

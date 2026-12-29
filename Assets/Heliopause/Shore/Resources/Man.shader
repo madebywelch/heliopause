@@ -118,8 +118,29 @@ Shader "Heliopause/Man"
             return there*step(t,reach)*step(length(f-off),thick*(1.25-.70*t/reach));
         }
 
+        // At his outline a pixel looks through many hairs, one behind the other. Strand would
+        // hit or miss by chance there and leave dots. These hairs are counted along the
+        // outline alone, so every shell and every depth agrees where one stands.
+        float Rim(Fit i,float3 n,float3 v,float grows,out float root)
+        {
+            float t=i.place.z;
+            float3 up=TransformObjectToWorldDir(float3(0,1,0));
+            float3 side=normalize(cross(up,v)+1.e-4);
+            float2 way=normalize(float2(dot(n,side),dot(n,cross(v,side)))+1.e-5);
+            float px=130*max(length(ddx(way)),length(ddy(way)));
+            // At least two pixels wide, or the slanted ones fall apart into dots again.
+            float step_=exp2(floor(max(0,log2(max(px,1.e-3)*4))));
+            // They lean a little, and stand in tufts of a few.
+            float q=(130*atan2(way.x,way.y)+3*t)/step_, cell=floor(q), f=q-cell-.5;
+            float g=q/3.7, c=floor(g), high=lerp(Hash(float3(c,6,1)),Hash(float3(c+1,6,1)),smoothstep(0,1,g-c));
+            root=Hash(float3(cell,1,2));
+            float dense=smoothstep(.04,.80,grows);
+            float reach=(.45+.30*root+.25*high)*lerp(.30,1,dense);
+            return step(Hash(float3(cell,5,3)),dense*1.2-.02)*step(t,reach)*step(abs(f),.75-.40*t/reach);
+        }
+
         struct Hair { float root; float4 scalp; };
-        Hair Trim(Fit i)
+        Hair Trim(Fit i,bool seen=true)
         {
             Hair hair;
             hair.root=.5;
@@ -131,7 +152,11 @@ Shader "Heliopause/Man"
             else if(_Layer>3.5 && i.place.z>.001)
             {
                 hair.scalp=SAMPLE_TEXTURE2D(_Skin,sampler_Skin,i.place.xy);
-                clip(Strand(i,hair.scalp.a,hair.root)-.5);
+                float3 n=normalize(i.n), v=GetWorldSpaceNormalizeViewDir(i.p);
+                float there=Strand(i,hair.scalp.a,hair.root), root;
+                float rim=Rim(i,n,v,hair.scalp.a,root);
+                if(seen && abs(dot(n,v))<.30) { there=rim; hair.root=root; }
+                clip(there-.5);
             }
             return hair;
         }
@@ -139,6 +164,12 @@ Shader "Heliopause/Man"
         half4 Depth(Fit i) : SV_Target
         {
             Trim(i);
+            return i.positionCS.z;
+        }
+        // The sun has no outline of him to look at.
+        half4 Cast(Fit i) : SV_Target
+        {
+            Trim(i,false);
             return i.positionCS.z;
         }
         ENDHLSL
@@ -434,7 +465,7 @@ Shader "Heliopause/Man"
             ColorMask 0
             HLSLPROGRAM
             #pragma vertex Shadow
-            #pragma fragment Depth
+            #pragma fragment Cast
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection, _LightPosition;

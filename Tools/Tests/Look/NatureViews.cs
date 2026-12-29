@@ -567,46 +567,28 @@ namespace Heliopause
             Land(open,60);
             yield return Picture("rime-end-above",open,inward*70+open.Along*-60,42,30,60,150);
 
-            // Walk the 7 km circle for a broadside view with the least buried towers.
-            var row=shown.Mouths.Where(m=>m.Set && m.Tower).ToArray();
-            var middle=row[row.Length/2];
-            Vector2 ridge=default;
-            float bestView=-1;
-            for(int i=0;i<180;i++)
-            {
-                float a=i*Mathf.PI/90;
-                var dir=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
-                float broad=Mathf.Abs(Vector2.Dot(dir,shown.Way));
-                if(broad<.65f) continue;
-                double e=middle.East+7000*dir.x,n=middle.North+7000*dir.y;
-                float ground=LifeLake.Floor(e,n);
-                if(ground<=0) continue;
-                float score=broad;
-                foreach(var m in row)
-                {
-                    float hidden=0;
-                    for(int d=5;d<7000;d+=d<100?5:25)
-                    {
-                        float t=d/7000f;
-                        float y=OceanWorld.IntactHeight(e+(m.East-e)*t,n+(m.North-n)*t);
-                        hidden=Mathf.Max(hidden,(y-Mathf.Lerp(ground+1.62f,m.Height,t))/t);
-                        if(hidden>=6) break;
-                    }
-                    score+=Mathf.Clamp01(1-hidden/6);
-                }
-                if(score>bestView) (ridge,bestView)=(7000*dir,score);
-            }
-            if(bestView<0) throw new InvalidOperationException("No shore at 7 km");
+            // The best view of 60 lakes with the curve of the world reckoned in,
+            // on foot and 7 km from the towers.
+            const double farEast=204859.98, farNorth=-387754.36;
+            var ridge=new Vector2(1215.5f,-7015f);
+            var near=new List<LifeLake>();
+            LifeLake.Around(farEast,farNorth,2000,near);
+            var middle=near.SelectMany(l=>l.Mouths).OrderBy(m=>Math.Abs(m.East-farEast)+Math.Abs(m.North-farNorth)).First();
+            if(!middle.Tower || Math.Abs(middle.East-farEast)>1) throw new InvalidOperationException("The Breathstack seen from 7 km has moved");
             double east=middle.East+ridge.x,north=middle.North+ridge.y;
-            Debug.Log($"LOOK rime-lake 7 km from {east:F2}, {north:F2} to set {middle.Index}, clear tower equivalents {bestView:F2} including broadside");
+            var sky=WorldClimate.DayAt(3,east/globe,north/globe,LifeLake.Floor(east,north),0);
+            double bright=0;
+            for(int i=1;i<100;i++) if(sky.Sun(i*sky.Length/100)>sky.Sun(bright)) bright=i*sky.Length/100;
+            BinarySystem.Reset(bright);
             east+=ridge.x*.005; north+=ridge.y*.005; // Park 35 m behind the observer.
             game.Local.ManualEntry(east/globe,north/globe,LifeLake.Floor(east,north)-LandingGear.Feet[0].y,Vector3.zero);
             game.StopTurn(Quaternion.identity);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             float footView=game.Settings.viewFoot;
-            yield return Picture("rime-line-7km",middle,ridge,1.62f,0,footView,150,5);
             float scope=2*Mathf.Rad2Deg*Mathf.Atan(Mathf.Tan(footView*Mathf.Deg2Rad*.5f)/Inventory.Magnification);
-            yield return Picture("rime-line-7km-scope",middle,ridge,1.62f,0,scope,60,5);
+            // Aim down by most of what the ground falls away over 7 km.
+            yield return Picture("rime-line-7km",middle,ridge,1.62f,0,footView,150,-14);
+            yield return Picture("rime-line-7km-scope",middle,ridge,1.62f,0,scope,60,-14);
             game.enabled=true;
         }
 

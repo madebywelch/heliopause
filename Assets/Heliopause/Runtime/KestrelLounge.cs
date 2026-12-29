@@ -19,8 +19,7 @@ namespace Heliopause
         public static float Yaw(Vector3 seat) => Same(seat,Sill) ? 90*Fleet.Active.Entry.Out : (Fleet.Active.Deck??ShipType.Kestrel.Deck).LoungeYaw;
         // Rise above the helm pose. Turnstone's foot rail tops out at 2.355 m,
         // 229.5 mm above the seat origin. The helm sole starts at 31.5 mm.
-        internal static float Heel(Vector3 seat) =>
-            Same(seat,Sill) || Same(seat,ShipType.Layout.Driller.LoungeAft) ? .20f : Drop;
+        internal static float Heel(ShipType.Layout deck) => deck==ShipType.Layout.Driller ? .20f : Drop;
 
         public static bool Aim(Ray ray,out Vector3 seat)
         {

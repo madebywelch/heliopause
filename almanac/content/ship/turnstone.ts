@@ -1,6 +1,6 @@
 import { shipFacts } from "../../lib/ships";
 
-// Runtime/ShipType.cs, Expedition.cs, WellState.cs, Drilling.cs and WellPanel.cs.
+// Runtime/ShipType.cs, Expedition.cs, WellState.cs, Drilling.cs, WellPanel.cs and LandingStruts.cs. Chips: WellMotion.cs and Strata.cs.
 export default {
   name: "Turnstone",
   order: 9,
@@ -19,7 +19,7 @@ export default {
   sections: [
     {
       heading: "Land over the bed",
-      body: "From the side hatch, cross the workshop and climb to the helm. Hold Alt or Option and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L below 70 m/s. Hold C until all four feet settle.",
+      body: "From the side hatch, cross the workshop and climb to the helm. Hold Alt or Option and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L below 70 m/s. Hold C until all four feet settle. As the tanks fill, the parked ship settles lower at the stern.",
       picture: {
         src: "/turnstone-helm.webp",
         alt: "The centre console beneath Turnstone’s forward windows.",
@@ -27,7 +27,7 @@ export default {
     },
     {
       heading: "Watch the load",
-      body: "Select DRILL to start. The rig anchors and pumps automatically. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full. Choose RECOVER and wait for the drill to retract before lifting off.",
+      body: "Select DRILL to start. The rig anchors and pumps automatically. As the bit sinks, the chips match the colour of the ground named on the WELL screen. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full. Choose RECOVER and wait for the drill to retract before lifting off.",
       picture: { src: "/tanks.webp", alt: "The tank fittings behind Turnstone’s cab." },
     },
   ],

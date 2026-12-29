@@ -887,7 +887,7 @@ namespace Heliopause
             while(Time.time-start<2.2f) yield return null;
             yield return Settle();
             for(float until=Time.time+1;Time.time<until;) yield return null;
-            Require(loudest>.02f && !hiss.isPlaying,$"running sand is heard, at most at {loudest:F3}, and falls silent");
+            Require(loudest>.12f && !hiss.isPlaying,$"running sand is heard, at most at {loudest:F3}, and falls silent");
             float rest=Steepest(hx,hz,6);
             Say($"at rest {rest:F0} degrees, {Turf(hx,hz)-Top(hx,hz):F2} m deep, bank {GroundLedger.Current.ops[^1].side:F1} m, canister {game.Cutter.Hopper:F1} m3, worst frame {worst:F0} ms");
             yield return Shot("break-sand",hx,hz,eye,new(0,-.7f,0),58);

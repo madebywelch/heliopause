@@ -80,7 +80,15 @@ namespace Heliopause
 
         // Two sticks at the ends of the armrests. The left one lifts and slides
         // the ship, the right one turns it.
-        internal static bool Paired => sticks!=null;
+        internal static Vector3 RestGrip(ShipType ship,bool left)
+        {
+            if(ship.Plan==null) return left ? LeftHand : RightHand;
+            var plan=ShipPlan.Load(ship.Plan);
+            return GripPoint(plan,left?"Throttle":"Stick",ship.Channels?ChannelHeight:GripHeight)-ship.Deck.Helm;
+        }
+
+        static readonly Vector3 LeftHand=new(-.351f,.798f,.298f), RightHand=new(.351f,.778f,.256f);
+        const float GripHeight=.095f;
         static ShipRig sticks;
 
         const float ChannelHeight=.155f;
@@ -89,12 +97,14 @@ namespace Heliopause
         internal static readonly Quaternion SwiftLean=Quaternion.FromToRotation(Vector3.up,new Vector3(0,1,-.12f));
         internal static readonly Vector3 SwiftOffset=SwiftLean*new Vector3(0,.145f,-.002f)-Vector3.up*(ChannelHeight+.020f);
 
-        static Transform Grip(ShipRig rig,string name,float height=.095f)
+        static Vector3 GripPoint(ShipPlan plan,string name,float height) =>
+            plan.Find(plan.bodies,b=>b.name==name,name).pivot+Vector3.up*height;
+
+        static Transform Grip(ShipRig rig,string name,float height=GripHeight)
         {
-            var body=rig.Plan.Find(rig.Plan.bodies,b=>b.name==name,name);
             var grip=new GameObject(name+" grip").transform;
             grip.SetParent(rig.Body(name),false);
-            grip.localPosition=body.pivot+Vector3.up*height;
+            grip.localPosition=GripPoint(rig.Plan,name,height);
             return grip;
         }
 
@@ -129,8 +139,8 @@ namespace Heliopause
                 PrepareGlass(model);
                 return;
             }
-            Stick=Attach(model,"Bridge | Stick",new(-.351f,.705f,.277f),new(-.351f,.798f,.298f));
-            ThrottleGrip=Attach(model,"Bridge | Throttle",new(.351f,.705f,.277f),new(.351f,.778f,.256f));
+            Stick=Attach(model,"Bridge | Stick",new(-.351f,.705f,.277f),LeftHand);
+            ThrottleGrip=Attach(model,"Bridge | Throttle",new(.351f,.705f,.277f),RightHand);
         }
 
         public static void Drive(float throttle, float roll, float pitch, float yaw=0)

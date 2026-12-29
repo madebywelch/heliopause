@@ -1,3 +1,14 @@
+0178
+- Rime's Breathstacks now show through the 6x scope from 7 km
+- A frame your builder cannot reach no longer holds up the others
+- Vesper's willow crowns stay distinct farther into the distance
+- The edge of the pilot's hair looks like short hair, not dots
+- Watch Thatchcurls lift and carry thatch on Lumen's old hearths
+- Passengers in other ships now rest their hands in their laps
+- Your boots clear Turnstone's door seal going up and down the ladder
+- You see the same snowy sides of a friend's ship outside and aboard
+- Sand running back into a pit sounds softer and grainier
+
 0177
 - Stonepip burrows and Brook Lantern Mat lids are visible again
 - Hoarbroom has fewer straws and finer ice on its windward half

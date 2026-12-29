@@ -816,7 +816,8 @@ namespace Heliopause
             yield return Tap(Btn.Square);
             yield return Until(() => game.HatchAperture==1,5,"Square opens the hatch");
             yield return Walk(game.steps.RampTip.x+1.5f,KestrelWalk.Entrance);
-            Require(game.Outside && game.Feet.Grounded,"the player walks out on to the ground");
+            // Walk checks horizontal distance. The ground can drop away past the last tread.
+            yield return Until(() => game.Outside && game.Feet.Grounded,5,"the player walks out on to the ground");
         }
 
         IEnumerator Map()
@@ -1088,6 +1089,13 @@ namespace Heliopause
             yield return Tap(Btn.Circle);
             yield return Frames(2);
             Require(!game.pointer.Free,"Circle puts it away");
+            yield return Tap(Btn.R3);
+            Require(game.Behind,"the right stick looks at the trike from behind");
+            float trail=game.Settings.trail;
+            yield return Tap(Btn.Square);
+            Require(game.Settings.trail!=trail,"Square moves that camera");
+            yield return Tap(Btn.R3);
+            Require(!game.Behind,"and the right stick goes back to the saddle");
             yield return Tap(Btn.Triangle);
             yield return Until(() => !trike.Riding,5,"Triangle gets off");
         }
@@ -1467,9 +1475,8 @@ namespace Heliopause
             Set(Btn.Circle,true);
             yield return Frames(3);
             Require(game.Hands.Held(Act.Free),"holding Circle builds freely");
-            yield return Frames(20);
-            Set(Btn.Circle,false);
-            yield return Frames(3);
+            // A tap is counted in real seconds, and frames are short here.
+            yield return Keep(Btn.Circle);
             Require(game.Pack.Held==Inventory.Tool.Builder,"and keeps the tool");
             var walls=site.Parts.Values.First(p => p.Kind==HomeKind.Wall);
             yield return Aim(at+turn*(HomeMiddle(walls.Key)+Vector3.up*1.2f));
@@ -1512,23 +1519,37 @@ namespace Heliopause
             Require(game.Build.Kind==kind && !game.Build.Choosing,$"and letting go takes {HomeWheel.Name(kind)}");
         }
 
-        // With nothing else in his hands a pilot has the cutter.
+        // The earth mover, on the open side of what the builder has set.
         IEnumerator Digging()
         {
+            yield return Hold(Inventory.Tool.Mover,Btn.L1);
+            yield return Frames(30);
+            Require(game.Cutter.Free && game.Hands.Context==Ctx.Earth && game.Cutter.Hopper==0,"L1 takes the earth mover, still empty");
             var way=game.eyes.transform.forward;
             way.y=0;
-            yield return Aim(game.transform.position+way.normalized*2.6f);
-            Require(game.Cutter.Free && game.Cutter.Hopper==0,"empty hands on open ground can cut");
-            yield return Tap(Btn.R2);
-            yield return Frames(30);
-            Require(game.Cutter.Hopper==0,"a short press of R2 cuts nothing");
-            yield return Keep(Btn.R2,2);
-            yield return Until(() => game.Cutter.Hopper>.1f,10,"holding R2 cuts the ground");
+            way=Quaternion.Euler(0,100,0)*way.normalized;
+            yield return Aim(game.transform.position+way*2.6f);
+            float brush=game.Cutter.Brush;
+            yield return Tap(Btn.Right);
+            Require(game.Cutter.Brush>brush,"right makes it wider");
+            yield return Tap(Btn.Left);
+            Require(Mathf.Abs(game.Cutter.Brush-brush)<.01f,"left makes it narrower");
+            yield return Tap(Btn.R3);
+            Require(game.Cutter.Levels,"the right stick changes to levelling");
+            yield return Tap(Btn.R3);
+            Require(!game.Cutter.Levels,"and back to digging");
+            Set(Btn.R2,true);
+            yield return Until(() => game.Cutter.Hopper>.3f,10,"holding R2 takes earth");
+            Set(Btn.R2,false);
+            // What is still in the hose arrives first.
+            yield return Frames(60);
             float load=game.Cutter.Hopper;
             // Beside the hole, whose floor is out of reach by now.
-            yield return Aim(game.transform.position+Quaternion.Euler(0,55,0)*way.normalized*3);
-            yield return Keep(Btn.Square,2);
-            yield return Until(() => game.Cutter.Hopper<load-.1f,10,"holding Square pours it back");
+            yield return Aim(game.transform.position+Quaternion.Euler(0,55,0)*way*3);
+            Set(Btn.L2,true);
+            yield return Until(() => game.Cutter.Hopper<load-.1f,10,"holding L2 gives it back");
+            Set(Btn.L2,false);
+            yield return Hold(Inventory.Tool.None,Btn.R1);
         }
 
         // The middle of a wall, from the corner that its key names.
@@ -1716,10 +1737,12 @@ namespace Heliopause
             Require(!game.Lost && !game.Paused,"the saved flight goes on");
         }
 
-        // Everything in the table arrived through the real loop, but for the crew.
+        // Everything in the table arrived through the real loop, but for the crew and a crane that is not aboard.
         void Reached()
         {
             var alone=new HashSet<Act> { Act.Crew };
+            // Only a hull with a crane has something to grab with.
+            if(game.Cargo.Crane==null) { alone.Add(Act.Grab); Debug.Log("PAD Grab not tried, this ship has no crane"); }
             var missing=Hands.Rows.Select(r => r.Act).Distinct().Where(a => !reached.Contains(a) && !alone.Contains(a)).ToArray();
             Require(missing.Length==0,"every action was reached with the controller"+(missing.Length>0?", missing "+string.Join(", ",missing):""));
             Debug.Log($"PAD {reached.Count} of {Hands.Acts} actions were heard");

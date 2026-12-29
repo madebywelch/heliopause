@@ -234,7 +234,9 @@ namespace Heliopause
             float x=seat.Hinge*Side, z=ship.Entry.Z;
             w.Out=Vector3.right*Side;
             w.Edge=new(seat.Edge*Side,seat.Sill,z);
-            w.Stand=new((seat.Edge-.40f)*Side,.035f,z);
+            // Leave the heel inside Turnstone's raised door seal.
+            w.SealLift=ship==ShipType.Turnstone ? .12f : 0;
+            w.Stand=new((seat.Edge-(w.SealLift>0 ? .51f : .40f))*Side,.035f,z);
             w.Rail=Rail;
             w.RailFoot=new(x,.12f,z);
             w.RailTop=Top-.06f;

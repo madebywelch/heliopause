@@ -15,7 +15,12 @@ namespace Heliopause
             return -1;
         }
 
+        // Why no robot takes an order now. Delay holds for the whole yard,
+        // Barred for one face, until that face is tried again.
         internal HomeRefusal Delay;
+        internal readonly Dictionary<ushort,HomeRefusal> Barred=new();
+        internal int Trying;
+        internal float Rest;
         internal bool Reserved(ushort key) => OrderIndex(key)>=0 || WorkingOn(key)!=null;
 
         internal RobotUnit WorkingOn(ushort key)
@@ -49,7 +54,7 @@ namespace Heliopause
                     var refund=Pay(site,edit.Peer,-kg,world,ref carried);
                     if(refund==HomeRefusal.None)
                     {
-                        site.Orders.RemoveAt(queued);
+                        Withdraw(site,queued);
                         if(bars.HasValue) bars=bars.Value+due;
                     }
                     return refund;
@@ -87,14 +92,35 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
+        static void Withdraw(HomeSite site,int order)
+        {
+            site.Barred.Remove(site.Orders[order].Key);
+            site.Orders.RemoveAt(order);
+            site.Trying=0;
+        }
+
+        // One face a call, because a search without a way is the longest one.
+        // A face that is barred lets the next one try. All others keep their order.
         internal static void Claim(HomeSite site,IHomeWorld world)
         {
-            if(site.Queued is not HomePart frame) return;
+            if(site.Orders.Count==0) return;
+            if(site.Trying>=site.Orders.Count) site.Trying=0;
+            int order=site.Trying;
+            var frame=site.Orders[order];
+            void Bar(HomeRefusal why)
+            {
+                site.Barred[frame.Key]=why;
+                if(++site.Trying<site.Orders.Count) return;
+                site.Trying=0;
+                site.Rest=.5f;
+            }
             if(!site.Parts.TryGetValue(frame.Key,out var part) || part.Kind!=frame.Kind || part.State!=frame.State ||
-                site.WorkingOn(frame.Key)!=null) { site.Delay=HomeRefusal.Changed; return; }
-            site.Delay=world.Worker(site,frame.Key,null,out var crew,out int i,out var route);
-            if(site.Delay!=HomeRefusal.None) return;
-            site.Orders.RemoveAt(0);
+                site.WorkingOn(frame.Key)!=null) { Bar(HomeRefusal.Changed); return; }
+            var why=world.Worker(site,frame.Key,null,out var crew,out int i,out var route);
+            if(why==HomeRefusal.Lane) { Bar(why); return; }
+            site.Delay=why;
+            if(why!=HomeRefusal.None) { site.Trying=0; return; }
+            Withdraw(site,order);
             Dispatch(site,frame,crew,i,route,false);
         }
 

@@ -12,12 +12,42 @@ namespace Heliopause
     // strikes actually penetrated and which fixtures were knocked out.
     internal sealed class CrewDamage : CrewReplica
     {
-        const int FinishSize=sizeof(int)+sizeof(ushort)+sizeof(byte);
+        const int FinishSize=sizeof(int)+sizeof(ushort)+sizeof(byte)+sizeof(uint);
         internal sealed class Snapshot
         {
             internal int Revision, LostGear;
             internal ushort Ice;
             internal byte Erosion;
+            // Four five-bit sides. The upper twelve bits name the old wind
+            // for the deck shelter map, with zero reserved for no turn.
+            internal uint Drift;
+            const float Step=2*Mathf.PI/4095;
+            internal static uint PackDrift(DriftRecord record)
+            {
+                uint sides=DriftLoad.Pack(record.Load.Sides);
+                var old=record.Turned;
+                if(sides==0 || old==default) return sides;
+                int angle=Mathf.RoundToInt(Mathf.Atan2(old.z,old.x)/Step);
+                return sides | (uint)(1+(angle+4095)%4095)<<20;
+            }
+            internal DriftLoad Snow
+            {
+                get
+                {
+                    var load=new DriftLoad();
+                    for(int i=0;i<4;i++) load.Sides[i]=((Drift>>(5*i))&31)/31f;
+                    return load;
+                }
+            }
+            internal Vector3 Turned
+            {
+                get
+                {
+                    int angle=(int)(Drift>>20)-1;
+                    return angle<0 ? default : new Vector3(Mathf.Cos(angle*Step),0,Mathf.Sin(angle*Step));
+                }
+            }
+
             internal HullDamage.ScourRecord Scour;
             internal HullDamage.FrameRecord[] Frames=Array.Empty<HullDamage.FrameRecord>();
             internal Hit[] Strikes=Array.Empty<Hit>();
@@ -25,12 +55,14 @@ namespace Heliopause
             internal Vector3[] LostLights=Array.Empty<Vector3>();
             // Revision zero carries only the changing finish. Ordered delivery
             // keeps it behind its full snapshot without replaying old dents.
-            internal byte[] Finish() => new byte[]{0,0,0,0,(byte)Ice,(byte)(Ice>>8),Erosion};
+            internal byte[] Finish() => new byte[]{0,0,0,0,(byte)Ice,(byte)(Ice>>8),Erosion,
+                (byte)Drift,(byte)(Drift>>8),(byte)(Drift>>16),(byte)(Drift>>24)};
             internal bool ApplyFinish(BinaryReader reader)
             {
                 if(reader.BaseStream.Length-reader.BaseStream.Position!=FinishSize || reader.ReadInt32()!=0) return false;
                 Ice=reader.ReadUInt16();
                 Erosion=reader.ReadByte();
+                Drift=reader.ReadUInt32();
                 return true;
             }
 
@@ -97,6 +129,7 @@ namespace Heliopause
             foreach(var point in state.LostLights) Point(point);
             wire.Write(state.Ice);
             wire.Write(state.Erosion);
+            wire.Write(state.Drift);
             wire.Write((byte)state.Frames.Length);
             foreach(var frame in state.Frames)
             {
@@ -148,6 +181,7 @@ namespace Heliopause
             }
             state.Ice=wire.ReadUInt16();
             state.Erosion=wire.ReadByte();
+            state.Drift=wire.ReadUInt32();
             count=wire.ReadByte();
             if(count>HullDamage.FrameLimit) return null;
             state.Frames=new HullDamage.FrameRecord[count];
@@ -187,20 +221,22 @@ namespace Heliopause
         {
             var hull=game.damage;
             if(!crew.Visiting && boarding>=0) Restore();
-            if(boarding<0 && (publish || crew.Visiting) && (home==null || lastChange!=hull.Revision))
+            if(boarding<0 && (publish || crew.Visiting))
             {
-                lastChange=hull.Revision;
-                home=hull.CaptureDamage(++serial);
-                home.Ice=hull.Ice.Packed;
-                home.Erosion=hull.Worn;
-                ships[crew.LocalPeer]=home;
-                Send(Encode(home));
-            }
-            else if(boarding<0 && (publish || crew.Visiting) && (home.Ice!=hull.Ice.Packed || home.Erosion!=hull.Worn))
-            {
-                home.Ice=hull.Ice.Packed;
-                home.Erosion=hull.Worn;
-                Send(home.Finish());
+                bool full=home==null || lastChange!=hull.Revision;
+                uint drift=Snapshot.PackDrift(hull.Drift);
+                if(full)
+                {
+                    lastChange=hull.Revision;
+                    ships[crew.LocalPeer]=home=hull.CaptureDamage(++serial);
+                }
+                if(full || home.Ice!=hull.Ice.Packed || home.Erosion!=hull.Worn || home.Drift!=drift)
+                {
+                    home.Ice=hull.Ice.Packed;
+                    home.Erosion=hull.Worn;
+                    home.Drift=drift;
+                    Send(full ? Encode(home) : home.Finish());
+                }
             }
             if(!crew.Visiting) return;
             int captain=crew.Me.Aboard;

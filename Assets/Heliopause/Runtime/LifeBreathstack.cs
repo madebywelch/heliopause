@@ -12,6 +12,7 @@ namespace Heliopause
         const int Towers=6;
         readonly Mesh[,] stacks=new Mesh[Towers,3];
         readonly Material stackIce=StackIce();
+        readonly Material distantIce=new(Resources.Load<Shader>("LifeStackIce"));
 
         // Sample between the two texel centres so a fold can fade across a face.
         static Material StackIce()
@@ -26,6 +27,23 @@ namespace Heliopause
         }
         readonly List<MeshCollider> walls=new();
 
+        // Root is flat. A tower 7 km off would float 22 m over its lake and stand
+        // hundreds of metres beside it, so follow the vertex of Highland.shader.
+        Vector3 Afar(double e,double n,float y,Vector3 eye)
+        {
+            float R=(float)OceanWorld.Radius,here=(float)(east/OceanWorld.Radius);
+            float dx=(float)(e-east),dz=(float)ImpactField.Wrap(LifeLake.Home,n-north);
+            var level=game.Rotation*eye;
+            float away=Sqrt((dx-level.x)*(dx-level.x)+(dz-level.z)*(dz-level.z));
+            // Distant land is drawn smoother, as FaunaStage.Ring reads it for the herds.
+            float blur=(Max(Abs(dx-level.x),Abs(dz-level.z))-320)/78;
+            if(blur>0) y+=OceanWorld.IntactHeight(e,n,blur)-OceanWorld.IntactHeight(e,n);
+            float a=dx/R,b=dz/R,half=Sin(a/2),side=Sin(b/2),fall=2*side*side;
+            float lat=Cos(here)*Cos(a)-Sin(here)*Sin(a);
+            float along=Lerp(1,lat,SmoothStep(0,1,InverseLerp(380,3200,away)))*Sin(b);
+            return turn*((R+y)*new Vector3(Sin(a)+lat*Sin(here)*fall,-2*half*half-lat*Cos(here)*fall,along)+Vector3.up*(y-height));
+        }
+
         void Stacks(Vector3 eye,bool draw)
         {
             int used=0;
@@ -33,7 +51,7 @@ namespace Heliopause
             foreach(var m in lake.Mouths)
             {
                 if(!m.Tower) continue;
-                var root=Root(m.East,m.North,m.Height);
+                var root=Afar(m.East,m.North,m.Height,eye);
                 float distance=(root-eye).magnitude;
                 if(distance>Horizon || Homes.Inside(LifeLake.Home,m.East,m.North,2)>0) continue;
                 if(distance<Seen && OceanWorld.TryFloor(m.East,m.North,out float floor) && Abs(floor-m.Height)>.18f) continue;
@@ -67,7 +85,7 @@ namespace Heliopause
                 // Keep a narrow shaft from falling between pixels near the far clip.
                 float span=Max(1,distance/3200);
                 var at=Matrix4x4.TRS(root,pose,new Vector3(span,1,span));
-                var look=new RenderParams(lod==2?crystal:stackIce) { layer=Sightlines.Landscape,receiveShadows=true,
+                var look=new RenderParams(lod==2?distantIce:stackIce) { layer=Sightlines.Landscape,receiveShadows=true,
                     shadowCastingMode=lod==2?ShadowCastingMode.Off:ShadowCastingMode.On };
                 var shape=Shape(lod);
                 Graphics.RenderMesh(look,shape,0,at);
@@ -81,6 +99,7 @@ namespace Heliopause
             foreach(var mesh in stacks) if(mesh) Object.Destroy(mesh);
             if(stackIce) Object.Destroy(stackIce.GetTexture("_BaseMap"));
             Object.Destroy(stackIce);
+            Object.Destroy(distantIce);
         }
 
         static float StackHeight(int form) => 6+1.92f*form;

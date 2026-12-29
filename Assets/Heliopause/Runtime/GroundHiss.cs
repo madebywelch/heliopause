@@ -9,7 +9,7 @@ namespace Heliopause
     // banks, since a sweep of the hose sets off the next before the last is still.
     sealed class GroundHiss
     {
-        const float Range=30, Loud=.16f;
+        const float Range=30;
         readonly Expedition game;
         readonly AudioSource voice;
         readonly AudioLowPassFilter muffle;
@@ -27,17 +27,10 @@ namespace Heliopause
             voice.rolloffMode=AudioRolloffMode.Linear;
             (voice.minDistance,voice.maxDistance,voice.spread)=(1000,1001,70);
             muffle=go.AddComponent<AudioLowPassFilter>();
-            // Brighter than the earth in the hose: many small grains, some of them
-            // heard one by one, in a stream that is never quite even.
-            float soft=0, low=0, drift=0, tick=0;
-            voice.clip=CrashPlume.Synthesize("Running sand",5,(white,_) =>
-            {
-                soft+=.6f*(white-soft);
-                low+=.12f*(soft-low);
-                drift=drift*.9993f+white*.0007f;
-                tick=Mathf.Abs(white)>.997f?1:tick*.95f;
-                return .9f*((soft-low)*Mathf.Max(0,.55f+16*drift)+.35f*tick*white);
-            });
+            // A recorded slide. Filtered noise has the spectrum of an air leak. The file
+            // is at -30 LUFS, so on the bank it is just over the hose, and from five
+            // metres just under it.
+            voice.clip=Resources.Load<AudioClip>("Outdoors/RunningSand");
         }
 
         internal void Tick(GroundTool tool,float dt)
@@ -70,20 +63,19 @@ namespace Heliopause
             if(level<=0 || sky==null || game.weather.StormSound==null) { if(voice.isPlaying) voice.Stop(); return; }
             if(power>0) voice.transform.position=place/power;
             float open=game.weather.StormSound.Exposure;
-            voice.volume=Loud*level*game.Settings.nature*(game.sounds?game.sounds.Others:1)*game.Passage.Gain*
+            voice.volume=level*game.Settings.nature*(game.sounds?game.sounds.Others:1)*game.Passage.Gain*
                 Mathf.Lerp(.05f,1,open)*Hearing.Level(game.weather.LocalAir.Density)*(1-sky.Here.Submerged);
             // Slower sand is duller.
             voice.pitch=Mathf.Lerp(.78f,1.04f,level);
             muffle.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(sky.Cutoff((voice.transform.position-ear).magnitude),open));
             if(voice.isPlaying) return;
-            voice.time=Random.value*4;
+            voice.time=Random.value*.9f*voice.clip.length;
             voice.Play();
         }
 
         internal void Dispose()
         {
             if(!voice) return;
-            Object.Destroy(voice.clip);
             Object.Destroy(voice.gameObject);
         }
     }

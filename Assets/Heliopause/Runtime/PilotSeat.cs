@@ -64,15 +64,15 @@ namespace Heliopause
         {
             body.SetLocalPositionAndRotation(seat,Facing(seat));
             SuitRig.SetHelmetView(helmet,exterior);
-            Pose(seat,false);
+            Pose(seat,Fleet.Active,false);
         }
 
-        public void Pose(Vector3 seat,bool externalDeck,float? swiftLift=null)
+        public void Pose(Vector3 seat,ShipType ship,bool externalDeck,float? swiftLift=null)
         {
-            var deck=swiftLift.HasValue ? ShipType.Layout.Van : Fleet.Active.Deck;
+            var deck=ship.Deck??ShipType.Kestrel.Deck;
             bool desk=AtDesk(seat);
-            bool sill=!desk && KestrelLounge.Same(seat,deck?.Sill ?? KestrelLounge.Sill);
-            bool lounge=desk || sill || KestrelLounge.Contains(seat);
+            bool sill=!desk && KestrelLounge.Same(seat,deck.Sill);
+            bool lounge=desk || KestrelLounge.Contains(seat,deck);
             // The rubber under the desk is 12 mm high.
             float rise=desk ? .012f-Desk.y : Support(deck,seat,lounge,sill,externalDeck,swiftLift.GetValueOrDefault());
             if(reclined!=lounge || heel!=rise)
@@ -90,17 +90,16 @@ namespace Heliopause
                 left.Table=new Vector2(.770f-Desk.y,.849f-Desk.x);
                 right.Table=new Vector2(.799f-Desk.y,.849f-Desk.x);
             }
-            else if(lounge && Time.time>=due)
+            else if(lounge && (Time.time>=due || externalDeck && (left.Table!=null || right.Table!=null)))
             {
                 due=Time.time+.25f;
                 (left.Table,right.Table)=externalDeck ? (null,null) : (Table(-1),Table(1));
                 PilotBody.Lap(body.Find("Suit"),left.Table==null,right.Table==null);
             }
             var outfit=dome?dome.Style:Outfit.Field;
-            bool controls=!lounge;
-            bool passenger=Fleet.Active==ShipType.Swift && KestrelLounge.Same(seat,KestrelLounge.Aft);
-            left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge,outfit,passenger,desk);
-            right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge,outfit,passenger,desk);
+            bool passenger=ship==ShipType.Swift && KestrelLounge.Same(seat,deck.LoungeAft);
+            left.Pose(body,ship,externalDeck,lounge,outfit,passenger,desk);
+            right.Pose(body,ship,externalDeck,lounge,outfit,passenger,desk);
         }
 
         float due;
@@ -145,7 +144,7 @@ namespace Heliopause
             }
             if(deck==ShipType.Layout.Hauler) return deck.Helm.y-seat.y;
             if(deck==ShipType.Layout.Driller && !lounge) return .003f;
-            return .030f+(lounge ? KestrelLounge.Heel(seat) : 0);
+            return .030f+(lounge ? KestrelLounge.Heel(deck) : 0);
         }
 
         static void PlantBoot(Transform body,Transform suit,string prefix,int side,bool lounge,bool sill,float support)
@@ -172,6 +171,9 @@ namespace Heliopause
             readonly int side;
             readonly Transform shoulder, elbow, wrist, grip;
             readonly Renderer open;
+            readonly HeldHand handGrip;
+            ShipType restingShip;
+            Vector3 restGrip;
             internal Vector2? Table;
 
             public Arm(Transform body,int side,Mesh mesh)
@@ -184,16 +186,17 @@ namespace Heliopause
                 wrist=elbow.Find(hand+"Glove pivot");
                 open=wrist.GetComponentInChildren<MeshRenderer>(true);
                 grip=mesh ? ToolGrip.Attach(hand+" grip",body,mesh,open.sharedMaterials).transform : body.Find(hand+" grip");
-                if(Fleet.Active==ShipType.Swift) grip.GetComponent<HeldHand>().Knuckles=SwiftKnuckles;
-                if(mesh) grip.localScale=new Vector3(side*1.10f,1,1.04f);
+                handGrip=grip.GetComponent<HeldHand>();
             }
 
-            public void Pose(Transform body,Transform control,bool externalDeck,bool lounge,Outfit outfit,bool passenger,bool desk)
+            public void Pose(Transform body,ShipType ship,bool externalDeck,bool lounge,Outfit outfit,bool passenger,bool desk)
             {
-                if(grip.gameObject.activeSelf!=(bool)control) grip.gameObject.SetActive(control);
-                if(open.enabled==(bool)control) open.enabled=!control;
+                var control=side<0 ? KestrelHelm.Stick : KestrelHelm.ThrottleGrip;
+                bool holding=!lounge && (externalDeck || control);
+                if(grip.gameObject.activeSelf!=holding) grip.gameObject.SetActive(holding);
+                if(open.enabled==holding) open.enabled=!holding;
                 bool padded=lounge && Table==null && outfit!=Outfit.None;
-                bool swift=control && Fleet.Active==ShipType.Swift;
+                bool swift=holding && ship==ShipType.Swift;
                 bool suited=swift && outfit!=Outfit.None;
                 // The curled fingertips reach below the cuff ring. In body-table
                 // the Field glove extends 71 mm below the wrist pivot.
@@ -201,25 +204,36 @@ namespace Heliopause
                 bool byCup=desk && side<0;
                 float tableRest=outfit==Outfit.None?.064f:.072f;
                 Vector3 cuff;
-                if(control)
+                if(holding)
                 {
-                    // Re-express the bearing in this deck's coordinates. The
-                    // round throttle handle can turn inside the pilot's hand.
-                    var bearing=control.parent;
-                    bool stick=side<0 || KestrelHelm.Paired;
-                    // Distant replica meshes use their exported rest positions.
-                    var turn=externalDeck?Quaternion.identity:bearing.localRotation;
-                    var origin=externalDeck && swift ? Vector3.zero : bearing.localPosition;
-                    var point=control.localPosition;
+                    bool stick=side<0 || ship.Plan!=null;
+                    var turn=Quaternion.identity;
+                    if(externalDeck)
+                    {
+                        // Replica controls stay at rest. A pooled suit can change ships.
+                        if(restingShip!=ship)
+                        {
+                            restGrip=KestrelHelm.RestGrip(ship,side<0);
+                            restingShip=ship;
+                        }
+                        grip.localPosition=restGrip;
+                    }
+                    else
+                    {
+                        var bearing=control.parent;
+                        turn=bearing.localRotation;
+                        grip.localPosition=bearing.localPosition-KestrelHelm.Seat+turn*control.localPosition;
+                    }
+                    handGrip.Knuckles=swift ? SwiftKnuckles : null;
                     if(swift)
                     {
                         // When bare, only the hidden glove's cuff locates the wrist.
                         // Shift it 16.32 mm outwards, keeping the hand itself at unit scale.
                         var scale=suited ? new Vector3(side*1.38f,1,1.18f) : new Vector3(side*1.48f,1,1);
                         if(grip.localScale!=scale) grip.localScale=scale;
-                        point+=KestrelHelm.SwiftOffset;
+                        grip.localPosition+=turn*KestrelHelm.SwiftOffset;
                     }
-                    grip.localPosition=origin-KestrelHelm.Seat+turn*point;
+                    else grip.localScale=new Vector3(side*1.10f,1,1.04f);
                     grip.localRotation=swift ? turn*KestrelHelm.SwiftLean : stick ? turn*Quaternion.Euler(9,0,0) : Quaternion.Euler(6,0,90);
                     // Roll the wrist up as the stick bends toward the armrest.
                     var offset=grip.localRotation*Vector3.Scale(grip.localScale,ToolGrip.Cuff);
@@ -262,7 +276,7 @@ namespace Heliopause
                 else if(lounge && Table is {} edge) joint=new Vector3(side*.315f,edge.x+tableRest+.015f,Mathf.Clamp(local.z-.262f,-.02f,.10f));
                 Reach(body,shoulder,elbow,body.TransformPoint(joint));
                 Reach(body,elbow,wrist,cuff);
-                if(!control)
+                if(!holding)
                 {
                     var palm=Quaternion.FromToRotation(new Vector3(-side*.11f,-.91f,.41f),Vector3.forward);
                     var rest=lounge && Table!=null ? Quaternion.Euler(-4,byCup?8:-side*20,side*88) : lounge ? Quaternion.Euler(padded?9:18,-side*12,side*84):Quaternion.Euler(0,0,side*81);

@@ -11,7 +11,7 @@ namespace Heliopause
     // One robot on a charger beside the pairs of every older save.
     public static partial class HomeChecks
     {
-        static void Solos() => All(PairBytes,MixedYard,SoloQueue,SoloSpoiled,SoloFile,SoloWire,SoloGrows,SoloPrice,SoloPad);
+        static void Solos() => All(PairBytes,MixedYard,SoloQueue,SoloBarred,SoloSpoiled,SoloFile,SoloWire,SoloGrows,SoloPrice,SoloPad);
 
         static readonly ushort SoloFace=K(0,0,2,HomeShape.South), PairFace=K(0,1,2,HomeShape.South);
 
@@ -149,6 +149,41 @@ namespace Heliopause
             }
             Check(back.Orders.Count==0 && back.StandingKg==standing+100 && resume.Stock(0)==stock-100,
                 "three frames close in order without another payment");
+        }
+
+        // A wall built after the order closes the way to the first waiting face.
+        static void SoloBarred()
+        {
+            var ledger=SoloYard(out var site,false);
+            var world=new BuilderYard();
+            var door=site.Parts.Values.Single(p=>p.Kind==HomeKind.Door).Key;
+            int stock=ledger.Stock(0), standing=site.StandingKg;
+            foreach(var key in new[]{SoloFace,PairFace,door}) Quiet(Send(ledger,site,key)==HomeRefusal.None,"three paid faces");
+            var robot=site.Crews[1].Units[0];
+            void Finish()
+            {
+                var frame=robot.Frame;
+                robot.Begin(RobotTask.Parked);
+                ledger.FinishFrame(site,frame);
+            }
+            world.Walled=PairFace;
+            HomeLedger.Claim(site,world);
+            Quiet(site.Barred.Count==0,"a busy builder bars no face");
+            Finish();
+            HomeLedger.Claim(site,world);
+            HomeLedger.Claim(site,world);
+            Check(site.WorkingOn(door)==robot && site.Orders.Count==1 && site.Queued?.Key==PairFace &&
+                site.Barred[PairFace]==HomeRefusal.Lane && ledger.Stock(0)==stock-100,"a barred face lets the next one go first and says why");
+            HomeLedger.Claim(site,world);
+            Check(site.Barred[PairFace]==HomeRefusal.Lane && site.Delay==HomeRefusal.Busy,"it still says why while the builder is away");
+            Finish();
+            HomeLedger.Claim(site,world);
+            Quiet(robot.Task==RobotTask.Parked && site.Rest>0,"with no way to any face the builder stays and the search rests");
+            world.Walled=null;
+            HomeLedger.Claim(site,world);
+            Quiet(site.WorkingOn(PairFace)==robot && site.Orders.Count==0 && site.Barred.Count==0,"an open way brings the builder");
+            Finish();
+            Check(site.StandingKg==standing+100 && ledger.Stock(0)==stock-100,"all three stand and were paid once");
         }
 
         static void SoloSpoiled()

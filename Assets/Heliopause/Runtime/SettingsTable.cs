@@ -203,7 +203,7 @@ namespace Heliopause
             Volume("music","Music","The score in flight, in space and in the menu.",s=>s.music,(s,v)=>s.music=v),
             Volume("engine","Engines","The ship's drives, vehicles and the warp.",s=>s.engine,(s,v)=>s.engine=v),
             Volume("weather","Weather","Wind, rain and thunder.",s=>s.weather,(s,v)=>s.weather=v),
-            Volume("nature","Nature","Animals, plants and water.",s=>s.nature,(s,v)=>s.nature=v),
+            Volume("nature","Nature","Animals, plants, water and sliding sand.",s=>s.nature,(s,v)=>s.nature=v),
             Volume("cabin","Ship and rooms","Doors, switches, water, the fan under its grille and air leaks.",s=>s.cabin,(s,v)=>s.cabin=v),
             Volume("breath","Breathing","Your own breath and the air valve inside the helmet.",s=>s.breath,(s,v)=>s.breath=v),
             Volume("steps","Steps and handling","Footsteps, cloth, tools and cargo.",s=>s.steps,(s,v)=>s.steps=v),

@@ -60,6 +60,7 @@ namespace Heliopause
         {
             internal readonly HearthRange site;
             internal readonly HearthShell shell;
+            internal readonly (double time,int count)[] census=new (double,int)[4];
             internal readonly Outing[] outings=new Outing[8];
             internal readonly (Vector3 p,double until)[] drops=new (Vector3,double)[8];
             internal readonly Mesh[] coats=new Mesh[3];
@@ -78,6 +79,7 @@ namespace Heliopause
             internal Home(HearthRange range)
             {
                 site=range;
+                for(int i=0;i<census.Length;i++) census[i].time=double.NaN;
                 shell=new HearthShell(range);
                 for(int i=0;i<3;i++) vents[i]=shell.Vent(i);
             }

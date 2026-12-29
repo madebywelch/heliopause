@@ -296,7 +296,7 @@ namespace Heliopause
         // A ship keeps its hold dry. A trike has no inside.
         internal SnowCoat(Transform body,bool machine=false) => (this.body,bare)=(body,machine ? Own | Machine : Own);
         // Everything is seen from the deck, which moves with the player's ship.
-        internal void Tick(Expedition game,bool indoors,float heat,float dt)
+        internal void Tick(Expedition game,bool indoors,float heat,float dt,DriftLoad? owner=null)
         {
             if(!(dt>0) || !body) return;
             var snow=game.weather.Snow;
@@ -312,7 +312,7 @@ namespace Heliopause
                 met=true;
                 if((relative+air.Wind).sqrMagnitude<1) {
                     load.Depth=Mathf.Min(1,snow.Lying);
-                    drift=DriftLoad.After(Quaternion.Inverse(game.Rotation*body.rotation)*air.SurfaceWind,load.Depth);
+                    if(!owner.HasValue) drift=DriftLoad.After(Quaternion.Inverse(game.Rotation*body.rotation)*air.SurfaceWind,load.Depth);
                     (tread,packed)=(load,drift);
                 }
             }
@@ -323,14 +323,15 @@ namespace Heliopause
             float celsius=indoors ? 18 : aloft ? -40 : snow.Air.Celsius;
             heat=indoors ? .1f : aloft ? .02f : heat;
 
-            uint Settle(ref SnowLoad top,ref DriftLoad sides)
+            uint Settle(ref SnowLoad top,ref DriftLoad sides,DriftLoad? supplied=null)
             {
                 top.Advance(dt,fall,wind,celsius,heat);
-                sides.Advance(dt,fall,local,celsius,heat);
+                if(supplied.HasValue) sides=supplied.Value;
+                else sides.Advance(dt,fall,local,celsius,heat);
                 return bare | DriftLoad.Pack(sides.Seen(body.rotation))<<8 | (uint)Mathf.RoundToInt(255*top.Depth/SnowCover.Deep);
             }
 
-            uint value=Settle(ref load,ref drift);
+            uint value=Settle(ref load,ref drift,owner);
             uint wheelValue=bare;
             // Once the tyres turn, only fresh snowfall can cover them again.
             if(Rolled)

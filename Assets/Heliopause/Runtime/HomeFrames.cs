@@ -593,7 +593,8 @@ namespace Heliopause
                 if(view.Site.OrderIndex(struck)>=0)
                 {
                     Card=$"{panel}    {due} reserved";
-                    Note=Guest || view.Site.Queued?.Key!=struck?"Queued":"Queued    "+HomeLedger.Explain(view.Site.Delay);
+                    if(!view.Site.Barred.TryGetValue(struck,out var held) && view.Site.Queued?.Key==struck) held=view.Site.Delay;
+                    Note=Guest || held==HomeRefusal.None?"Queued":"Queued    "+HomeLedger.Explain(held);
                     Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
                 }
                 else if(worker==null) Note=$"{order} send robot    {panel}    {due}"+(Doorless(view.Site)?"    No door yet":"");

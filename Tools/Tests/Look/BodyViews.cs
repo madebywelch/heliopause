@@ -771,6 +771,33 @@ namespace Heliopause
                 }
                 yield break;
             }
+            if(Only=="body-passenger")
+            {
+                if(game.Hull!=ShipType.Kestrel) throw new InvalidOperationException("Use Kestrel to watch Swift.");
+                using var display=new CrewDisplay(game);
+                var swift=ShipType.Swift;
+                using var ship=new CrewShip(game,display.Vessel(swift));
+                using var peer=new CrewSuit(game,3);
+                var origin=start+Vector3.up*1.2f;
+                var frame=new CrewFrame { Gear=true, Door=1, Landed=true };
+                ship.Show(origin,Quaternion.identity,frame.Gear,frame.Door,0,1f/30);
+                ship.Aft(3,frame,game.Manifest,1f/30,null);
+                var tie=new CrewSuit.Tie { Ship=swift, Deck=origin, Turn=Quaternion.identity, SwiftLift=ship.SwiftLift };
+                void Sit(Vector3 seat) => peer.Show(origin+seat,Quaternion.identity,0,Vector3.zero,true,false,1f/30,seat,true,tie,false,1);
+                Sit(swift.Deck.Helm);
+                var rider=GameObject.Find("Crew 3").transform.Find("Seated suit");
+                var passenger=swift.Deck.LoungeAft;
+                Sit(passenger);
+                yield return Frames(5);
+                foreach(string side in new[]{"Left","Right"})
+                {
+                    if(rider.Find(side+" grip").gameObject.activeSelf) throw new InvalidOperationException(side+" grip still held");
+                    CheckLap(rider,"Swift passenger",side);
+                }
+                yield return Still("body-passenger",origin+swift.Deck.Helm+swift.Deck.Eye+Vector3.forward*.2f,
+                    origin+passenger+new Vector3(0,1,.18f),Vector3.up,51);
+                yield break;
+            }
             if(Only=="body-lap")
             {
                 if(Fleet.Active!=ShipType.Kestrel) throw new InvalidOperationException("Run body-lap on Kestrel, away from a dining table.");

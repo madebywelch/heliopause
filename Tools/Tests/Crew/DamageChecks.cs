@@ -66,6 +66,8 @@ namespace Heliopause
                 LostLights=new[]{point},
                 Scour=new HullDamage.ScourRecord { Up=new Vector3(0,.8f,-.6f),Height=1.75f,Ground=2 }
             };
+            var snow=new DriftRecord { Load=new DriftLoad { Sides=new Vector4(.48f,0,0,.37f) }, Turned=Vector3.back };
+            state.Drift=CrewDamage.Snapshot.PackDrift(snow);
             var wire=CrewDamage.Encode(state);
             for(int i=0;i<wire.Length;i++) Expect(Read(wire[..i])==null,"truncated packet");
             var extra=new byte[wire.Length+1];
@@ -78,19 +80,22 @@ namespace Heliopause
                 copy.Holes[0].Pane==HullDamage.Pane.Windscreen && copy.Holes[0].Rate==21 &&
                 copy.Dark(new Bounds(point,Vector3.one)) && !copy.Dark(new Bounds(Vector3.zero,Vector3.one)),
                 "contacts, scrapes, broken frames, failed lights, scoured skin and punctures");
+            Expect((copy.Snow.Sides-snow.Load.Sides).magnitude<.023f && Vector3.Dot(copy.Turned,snow.Turned)>.999f &&
+                copy.Snow.Seen(Quaternion.Euler(0,90,0)).w==copy.Snow.Sides.x,"turned wind and ship-relative snow");
             bool Finish(byte[] packet)
             {
                 using var stream=new MemoryStream(packet);
                 using var reader=new BinaryReader(stream);
                 return copy.ApplyFinish(reader);
             }
+            state.Drift=0;
             state.Ice=0x02ac;
             state.Erosion=90;
             var finish=state.Finish();
             var history=copy.Strikes;
             Expect(!Finish(finish[..5]) && !Finish(wire[..6]) && copy.Ice==0x60e1,
                 "incomplete or mistagged finish update rejected");
-            Expect(Finish(finish) && copy.Strikes==history && copy.Revision==11 && copy.Ice==state.Ice && copy.Erosion==90 &&
+            Expect(Finish(finish) && copy.Strikes==history && copy.Revision==11 && copy.Ice==state.Ice && copy.Erosion==90 && copy.Drift==0 &&
                 Read(CrewDamage.Encode(copy)).Ice==state.Ice,"finish-only change retains dents and reaches late joiners");
             wire[4]=16;
             Expect(Read(wire)==null,"unknown gear");

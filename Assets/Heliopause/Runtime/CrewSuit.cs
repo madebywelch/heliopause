@@ -238,12 +238,13 @@ namespace Heliopause
                 outside && !game.InOrbit?Heliopause.Legs.Lope(Orbit.GravityAt(game.Altitude)):1,snap,step,water>.9f && !grounded);
             if(seated)
             {
+                var ship=tie.Ship??Fleet.Active;
                 if(atDesk)
                 {
-                    desk.Pose(seat,externalDeck);
+                    desk.Pose(seat,ship,externalDeck);
                     return;
                 }
-                chair?.Pose(seat,externalDeck,tie.SwiftLift);
+                chair?.Pose(seat,ship,externalDeck,tie.SwiftLift);
                 if(helmet)
                 {
                     helmet.localPosition=helmetOrigin;

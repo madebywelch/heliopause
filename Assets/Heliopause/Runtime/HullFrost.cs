@@ -186,14 +186,17 @@ namespace Heliopause
             var crew=game.Crew;
             bool aboard=crew?.Visiting==true;
             if(!aboard && (!game.Halted || crew?.Active==true)) Weather(game,dt,flux);
-            var ice=aboard?new IceLoad(crew.Get<CrewDamage>()?.For(crew.Me.Aboard)?.Ice??0):game.damage.Ice;
-            Drive(game,dt,flux);
+            var captain=aboard ? crew.Get<CrewDamage>()?.For(crew.Me.Aboard) : null;
+            var ice=aboard ? new IceLoad(captain?.Ice??0) : game.damage.Ice;
+            Drive(game,dt,flux,aboard);
+            var load=aboard ? captain?.Snow??default : game.damage.Drift.Load;
+            Shelter(game,aboard ? captain?.Turned??default : game.damage.Drift.Turned);
             if(game.damage.Surveying) Show(default,default,default,0);
-            else Show(ice,game.damage.Drift.Load.Sides,land.Seen(Quaternion.Inverse(game.Rotation)),warm);
+            else Show(ice,load.Sides,land.Seen(Quaternion.Inverse(game.Rotation)),warm);
         }
 
         // The deck is the scene, and the world turns around it.
-        void Drive(Expedition game,float dt,float flux)
+        void Drive(Expedition game,float dt,float flux,bool aboard)
         {
             var snow=game.weather.Snow;
             if(snow==null) return;
@@ -210,24 +213,28 @@ namespace Heliopause
             {
                 met=true;
                 land=DriftLoad.After(air.SurfaceWind,depth);
-                if(parked && !drift.Known) drift.Load=DriftLoad.After(past,depth);
-                drift.Known=true;
             }
             else if(!parked) land=DriftLoad.After(air.SurfaceWind,depth);
             warm=Mathf.MoveTowards(warm,Mathf.Clamp01(.25f*game.EngineSpool+.75f*game.Output),dt/20);
-            drift.Load.Advance(dt,fall,past,celsius,aloft ? .02f : EntryHeat.Heating(past.magnitude,air.Density)*8+flux);
             land.Advance(dt,snow.Air.Fall,air.SurfaceWind,snow.Air.Celsius,0);
+            if(aboard) return;
+            if(!drift.Known && snow.Lying>0)
+            {
+                if(parked) drift.Load=DriftLoad.After(past,depth);
+                drift.Known=true;
+            }
+            drift.Load.Advance(dt,fall,past,celsius,aloft ? .02f : EntryHeat.Heating(past.magnitude,air.Density)*8+flux);
             // Until the ground is known, a trace of new snow says nothing about the old.
             drift.Known|=snow.Ready && drift.Load.Most>0;
-            Turn(game,ref drift,past);
+            Turn(ref drift,past);
         }
 
         // The pictures from upwind know the wind of now. What an older one has left
         // needs the shelter of its own time.
-        void Turn(Expedition game,ref DriftRecord drift,Vector3 past)
+        static void Turn(ref DriftRecord drift,Vector3 past)
         {
             past.y=0;
-            if(drift.Load.Most<.01f) { drift.Way=drift.Turned=default; Shader.SetGlobalVector(Old,default); return; }
+            if(drift.Load.Most<.01f) { drift.Way=drift.Turned=default; return; }
             if(past.sqrMagnitude>=1)
             {
                 past.Normalize();
@@ -235,9 +242,18 @@ namespace Heliopause
                 if(Vector3.Dot(drift.Way,past)<.82f) (drift.Turned,drift.Way)=(drift.Way,past);
                 else drift.Way=Vector3.Slerp(drift.Way,past,.002f).normalized;
             }
-            var turned=drift.Turned;
+        }
+
+        void Shelter(Expedition game,Vector3 turned)
+        {
+            if(turned==default)
+            {
+                pictured=default;
+                Shader.SetGlobalVector(Old,default);
+                return;
+            }
             var contact=game.weather.Contact;
-            if(turned==default || !contact || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+            if(!contact || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
             before??=new RainShelter(contact.GetComponent<ParticleSystemRenderer>().sharedMaterial,"_DriftLee","_DriftToLee");
             if(taken==contact.Version && pictured==turned) return;
             (taken,pictured)=(contact.Version,turned);
