@@ -193,7 +193,7 @@ namespace Heliopause
             bool was=choosing;
             choosing=Choosing;
             game.Hands.ByLine=choosing;
-            if(!choosing && shots.Reviewing) CloseReview();
+            if(shots.Reviewing && (!choosing || !shots.SafeReview)) CloseReview();
             if(choosing || !was) return;
             // Whoever leaves the menu has seen the picture.
             before=null;

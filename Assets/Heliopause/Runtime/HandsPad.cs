@@ -80,12 +80,15 @@ namespace Heliopause
         // A palm on the trackpad or a knock against the desk is not a hand on the mouse.
         const float Travel=24;
         float nudged;
+        internal bool ReviewShot => Mouse.current?.middleButton.wasPressedThisFrame==true ||
+            Sony && fired[(int)Act.Picture];
+
         bool Used()
         {
             if(Keyboard.current is Keyboard k && k.anyKey.wasPressedThisFrame) return true;
             if(Mouse.current is not Mouse m) return false;
             nudged=Mathf.Max(0,nudged-120*step)+m.delta.ReadValue().magnitude;
-            if(!m.leftButton.wasPressedThisFrame && !m.rightButton.wasPressedThisFrame && m.scroll.ReadValue().y==0 && nudged<Travel) return false;
+            if(!m.leftButton.wasPressedThisFrame && !m.rightButton.wasPressedThisFrame && !m.middleButton.wasPressedThisFrame && m.scroll.ReadValue().y==0 && nudged<Travel) return false;
             nudged=0;
             return true;
         }
@@ -216,7 +219,7 @@ namespace Heliopause
         // The list and the weather panel take the directions, Cross and Circle.
         // Sticks, triggers and shoulders keep on flying underneath.
         static bool Taken(Btn b) => b is Btn.Cross or Btn.Circle or >=Btn.Up and <=Btn.Right;
-        bool Covering => list>=0 || panel || stay!=null;
+        internal bool Covering => list>=0 || panel || stay!=null;
         Ctx For(Btn b) => !Covering || !Taken(b) ? Context : panel ? Ctx.Panel : Ctx.None;
         bool panel;
 

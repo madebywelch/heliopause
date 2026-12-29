@@ -271,6 +271,11 @@ namespace Heliopause
                 else if(Time.unscaledTime-asked>Patience) Show($"SHOT {number} WAS NOT SAVED");
                 return;
             }
+            if(Time.unscaledTime<until && game.Hands.ReviewShot && GetComponent<Instruments>() is { NoticeAvailable:true } ui)
+            {
+                ui.ReviewNotice();
+                return;
+            }
             if(game.Hands.Down(Act.Picture) && !PrivateScreen) Take();
         }
 
@@ -347,20 +352,23 @@ namespace Heliopause
         {
             if(Busy && details!=null && Sensitive) details=null;
             if(Event.current.type!=EventType.Repaint || Time.unscaledTime>=until || Reviewing) return;
-            bool review=CanReview;
-            if(review && (game.Paused && !game.Pack.Open || game.TitleSettings)) return;
-            string notice=review ? label+"     /     Review feedback in Settings" : label;
+            bool review=GetComponent<Instruments>().NoticeAvailable;
+            if(CanReview && (game.Paused && !game.Pack.Open || game.TitleSettings)) return;
+            bool pad=game.Hands.OnPad;
+            string action=pad ? game.Hands.Sony ? Hands.Sign(Btn.Create)+"  Review feedback" : "Review feedback in Settings"
+                : "Middle click   Review feedback";
+            string notice=review ? label+"     /     "+action : label;
             style??=new GUIStyle(GUI.skin.label){ alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold };
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
             GUI.depth=-10;
             style.fontSize=Mathf.RoundToInt(22*scale);
-            float width=style.CalcSize(new GUIContent(notice)).x+36*scale;
+            float width=PadSigns.Measure(notice,game.Hands.Sony,style)+36*scale;
             var box=new Rect((Screen.width-width)/2,44*scale,width,38*scale);
             style.normal.textColor=style.hover.textColor=CabinLight.Porcelain;
             GUI.color=CabinLight.Overlay;
             GUI.DrawTexture(box,Texture2D.whiteTexture);
             GUI.color=Color.white;
-            GUI.Label(box,notice,style);
+            PadSigns.Write(box,notice,game.Hands.Sony,CabinLight.Porcelain,style);
         }
     }
 }

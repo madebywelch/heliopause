@@ -11,9 +11,27 @@ namespace Heliopause
         // The local record can grow without changing what appears in the review.
         internal sealed class Details
         {
-            internal string Build, Platform, Ship, Seat, World;
-            internal bool Title, Orbit, Landed, Exterior, Warping, Paused, Map;
-            internal int? FramesPerSecond, ScalePercent;
+            internal const int Version=1;
+            internal readonly string Id=Guid.NewGuid().ToString("N");
+            internal readonly string Build, Platform, Ship, Seat, World;
+            internal readonly bool Title, Orbit, Landed, Exterior, Warping, Paused, Map;
+            internal readonly int? FramesPerSecond, RenderScale;
+
+            internal Details(string build,string platform,string ship,string seat,string world,
+                bool title,bool orbit,bool landed,bool exterior,bool warping,bool paused,bool map,float fps,float scale)
+            {
+                if(build?.Length!=4 || platform is not ("Mac" or "Windows")) throw new ArgumentException();
+                foreach(char ch in build) if(ch<'0' || ch>'9') throw new ArgumentException();
+                Build=build;
+                Platform=platform;
+                Ship=ShipType.Named(ship)?.Name;
+                for(int i=0;i<OceanWorld.WorldCount;i++) if(world==OceanWorld.Name(i)) World=OceanWorld.Name(i);
+                if(Enum.TryParse(seat,out Expedition.Station station) && Enum.IsDefined(typeof(Expedition.Station),station) &&
+                    station.ToString()==seat) Seat=station.ToString();
+                (Title,Orbit,Landed,Exterior,Warping,Paused,Map)=(title,orbit,landed,exterior,warping,paused,map);
+                if(fps is >=1 and <=1000) FramesPerSecond=Mathf.RoundToInt(fps);
+                if(scale is >=.1f and <=4) RenderScale=Mathf.RoundToInt(scale*100);
+            }
         }
 
         static Details Project(in Record shot)
@@ -24,18 +42,13 @@ namespace Heliopause
                 RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor=>"Windows",
                 _=>null
             };
-            if(platform==null || shot.Build?.Length!=4) return null;
-            foreach(char ch in shot.Build) if(ch<'0' || ch>'9') return null;
-            string world=null;
-            for(int i=0;i<OceanWorld.WorldCount;i++) if(shot.World==OceanWorld.Name(i)) world=OceanWorld.Name(i);
-            return new Details
+            if(platform==null) return null;
+            try
             {
-                Build=shot.Build, Platform=platform, Ship=ShipType.Named(shot.Ship)?.Name, World=world,
-                Seat=Enum.TryParse(shot.Seat,out Expedition.Station seat) && Enum.IsDefined(typeof(Expedition.Station),seat) && seat.ToString()==shot.Seat?seat.ToString():null,
-                Title=shot.Title, Orbit=shot.Orbit, Landed=shot.Landed, Exterior=shot.Exterior, Warping=shot.Warping, Paused=shot.Paused, Map=shot.Map,
-                FramesPerSecond=shot.FramesPerSecond is >=1 and <=1000 ? Mathf.RoundToInt(shot.FramesPerSecond) : null,
-                ScalePercent=shot.RenderScale is >=.1f and <=4 ? Mathf.RoundToInt(shot.RenderScale*100) : null
-            };
+                return new Details(shot.Build,platform,shot.Ship,shot.Seat,shot.World,shot.Title,shot.Orbit,
+                    shot.Landed,shot.Exterior,shot.Warping,shot.Paused,shot.Map,shot.FramesPerSecond,shot.RenderScale);
+            }
+            catch(ArgumentException) { return null; }
         }
 
         const int MaxSource=32*1024*1024, MaxImage=4*1024*1024;
@@ -50,10 +63,22 @@ namespace Heliopause
         internal Details Diagnostics => Reviewing?details:null;
         internal ReadOnlyMemory<byte> Image { get; private set; }
         internal string Note="";
-        bool Sensitive => game.Crew?.Active==true || PrivateScreen;
-        bool PrivateScreen => game.Writing || game.Crew?.Connecting==true ||
-            game.Chat && game.Chat.enabled || GetComponent<Instruments>() is { } ui &&
+        bool PrivateContent => game.Writing || game.Crew?.Connecting==true || game.Chat && game.Chat.enabled;
+        bool Unsafe => PrivateContent || game.Crew?.Active==true || game.Boarding || game.Lost || game.Hands.Context==Ctx.Entry;
+        bool Sensitive => Unsafe || PrivateScreen;
+        bool PrivateScreen => PrivateContent || GetComponent<Instruments>() is { } ui &&
             (ui.Capturing || ui.SettingsPage==SettingsTable.Crew && (game.Paused || game.TitleSettings));
+
+        internal bool SafeReview => Reviewing && !Unsafe;
+
+#if UNITY_EDITOR
+        internal bool TrySynthetic(Action<Details,ReadOnlyMemory<byte>,string> sink)
+        {
+            if(!SafeReview || Problem(Note)!="") return false;
+            sink(details,Image,Note);
+            return true;
+        }
+#endif
 
         internal void Dismiss()
         {
@@ -169,16 +194,17 @@ namespace Heliopause
         }
 
         static readonly UTF8Encoding Strict=new(false,true);
-        static readonly Regex Personal=new(@"@|://|[a-z]:[\/]|\\|(?:^|\s)~?/|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[a-f\d]{0,4}:){2,}[a-f\d]{0,4}|\b(?:password|passphrase|token|secret|api[ _-]?key|bearer)\b|[a-z0-9_\-]{32,}",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        static readonly Regex Personal=new(@"@|://|[a-z]:[\/]|\\|(?:^|[\s=:""(])~?/|/(?:users|home|private|var|tmp)/|\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|local|co|uk|app|test)\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[a-f\d]{0,4}:){2,}[a-f\d]{0,4}|\b(?:password|passphrase|passwd|authorization|(?:access[ _-]?|refresh[ _-]?|auth[ _-]?)?token|secret|(?:api|private)[ _-]?key|bearer|sk-[a-z0-9-]+|gh[pousr]_[a-z0-9]+|AKIA[A-Z0-9]{16})\b|[a-z0-9_\-]{32,}",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
 
         internal static string Problem(string text)
         {
             try
             {
+                if(text==null) return "Use plain text in the note.";
                 if(text.Length>2048 || Strict.GetByteCount(text)>2048) return "Shorten the note to 2 KB or less.";
             }
             catch(EncoderFallbackException) { return "Remove invalid characters from the note."; }
-            foreach(char ch in text) if(char.IsControl(ch) && ch!='\r' && ch!='\n') return "Use plain text in the note.";
+            foreach(char ch in text) if(char.GetUnicodeCategory(ch)==System.Globalization.UnicodeCategory.Format || char.IsControl(ch) && ch!='\r' && ch!='\n') return "Use plain text in the note.";
             return Personal.IsMatch(text)?"Remove addresses, paths and private codes.":"";
         }
     }
@@ -189,6 +215,18 @@ namespace Heliopause
         GUIStyle noteStyle;
         int returnFocus;
         bool focusNote;
+
+        internal bool NoticeAvailable => !Choosing && !game.Pack.Open && !confirmNew && !game.Hands.Covering &&
+            !PictureOptions.Racing && !game.weather.DebugPanel.Open && shots.CanReview;
+
+        internal void ReviewNotice()
+        {
+            if(!NoticeAvailable || !shots.OpenReview()) return;
+            if(game.AtTitle) OpenTitleSettings();
+            else game.SetPaused(true);
+            returnFocus=0;
+            focusNote=true;
+        }
 
         void CloseReview()
         {
@@ -202,7 +240,7 @@ namespace Heliopause
 
         bool ReviewInput(Hands hands)
         {
-            if(!Choosing || hands?.Down(Act.Menu)==true || hands?.OnPad==true && hands.Step()==MenuStep.Use)
+            if(!Choosing || !shots.SafeReview || hands?.Down(Act.Menu)==true || hands?.OnPad==true && hands.Step()==MenuStep.Use)
                 CloseReview();
             return true;
         }
@@ -233,7 +271,7 @@ namespace Heliopause
                 if(value==null) return;
                 Plain(636,y,name,15,muted,126,TextAnchor.MiddleLeft);
                 Plain(766,y,value,15,frost,166,TextAnchor.MiddleRight);
-                y+=25;
+                y+=24;
             }
             Detail("Build",info.Build);
             Detail("Platform",info.Platform);
@@ -248,13 +286,15 @@ namespace Heliopause
             Detail("Paused",Yes(info.Paused));
             Detail("Map open",Yes(info.Map));
             Detail("Frame rate",info.FramesPerSecond is int fps?$"{fps} fps":null);
-            Detail("Render scale",info.ScalePercent is int scale?$"{scale}%":null);
+            Detail("Render scale",info.RenderScale is int scale?$"{scale}%":null);
 
+            Plain(636,409,$"Report v{Snapshots.Details.Version}    {info.Id}",13,muted,296,TextAnchor.MiddleLeft);
+            Plain(636,431,$"JPEG    {shots.Preview.width} × {shots.Preview.height}    {shots.Image.Length:N0} bytes",13,muted,296,TextAnchor.MiddleLeft);
             Text(0,426,"Note (optional)",16,frost,190);
-            Plain(182,427,"Check the image and note for names, addresses or chat.",14,muted,426,TextAnchor.MiddleRight);
+            Plain(182,427,"The image and your words may identify you or others.",14,muted,426,TextAnchor.MiddleRight);
             noteStyle??=new GUIStyle(GUI.skin.textArea){ fontSize=16,wordWrap=true,richText=false,padding=new RectOffset(10,10,8,8) };
             GUI.SetNextControlName("Shot note");
-            shots.Note=GUI.TextArea(new Rect(0,462,608,76),shots.Note,2048,noteStyle);
+            shots.Note=GUI.TextArea(new Rect(0,462,608,76),shots.Note,noteStyle);
             if(focusNote) { GUI.FocusControl("Shot note"); focusNote=false; }
             string issue=Snapshots.Problem(shots.Note);
             Plain(0,541,issue==""?"Closing this review discards your note. The screenshot stays in Shots.":issue,14,issue==""?muted:amber,608,TextAnchor.MiddleLeft);
