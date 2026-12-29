@@ -236,7 +236,8 @@ namespace Heliopause
         // Thrust against Kestrel's engines, and how fast the ship may turn against
         // Kestrel. Weight alone decides how slowly a turn gathers and stops.
         internal float Drive {get;private set;}=1;
-        // The pitch of her one living tone. A heavier ship is lower.
+        // The pitch of her one living tone. A heavier ship is lower. It stays 1 for a ship
+        // with a recording of her own, Resources/Ship/Engine and her name.
         internal float Tone {get;private set;}=1;
         internal float Agility {get;private set;}=1;
         // What the lift engines can hold up together, in kilonewtons.
@@ -525,7 +526,7 @@ namespace Heliopause
             Id=6, Name="Swift", Role="Runabout", Model="Swift", Plan="SwiftPlan",
             Size=new(4.74f,3.56f,9.42f), DryKg=5650, Drag=.32f, CargoArm=.05f, CargoInertia=.5f,
             Balance=-.20f, Heart=.51f, Inertia=new(8.3f,9.1f,2.3f),
-            Drive=.46f, Tone=1.32f, Agility=1.3f, LiftKN=30, Waterplane=new(3.1f,7.8f),
+            Drive=.46f, Agility=1.3f, LiftKN=30, Waterplane=new(3.1f,7.8f),
             Deck=Layout.Van, Entry=new(1,1.80f,0,1.0f,1.35f,2.3f),
             Side=new(new(1.95f,1.05f,.80f),new(3.2f,1.08f,0),new(1.05f,.05f,0),new(2.15f,.05f,0),Vector3.right),
             Port=new(new(-1.845f,.25f,-1.5f),Quaternion.LookRotation(new(-1,-.12f,-.01f),Vector3.up)),

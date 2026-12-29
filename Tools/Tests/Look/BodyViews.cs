@@ -33,52 +33,76 @@ namespace Heliopause
             Array.Fill(lap,float.NegativeInfinity);
             Array.Fill(glove,float.PositiveInfinity);
             Array.Fill(sleeve,float.PositiveInfinity);
-            foreach(var piece in pilot.Find("Suit").GetComponentsInChildren<MeshFilter>(true))
+            // One triangle in seat millimetres: the top of the lap, or the underside of what lies on it.
+            void Draw(float[] onto,Vector3 a,Vector3 b,Vector3 c)
+            {
+                int x0=Math.Max(0,Mathf.CeilToInt(Math.Min(a.x,Math.Min(b.x,c.x))));
+                int x1=Math.Min(width-1,Mathf.FloorToInt(Math.Max(a.x,Math.Max(b.x,c.x))));
+                int z0=Math.Max(0,Mathf.CeilToInt(Math.Min(a.z,Math.Min(b.z,c.z))));
+                int z1=Math.Min(depth-1,Mathf.FloorToInt(Math.Max(a.z,Math.Max(b.z,c.z))));
+                b-=a;
+                c-=a;
+                float area=b.x*c.z-b.z*c.x;
+                if(Math.Abs(area)<1e-5f) return;
+                for(int z=z0;z<=z1;z++)
+                for(int x=x0;x<=x1;x++)
+                {
+                    float u=((x-a.x)*c.z-(z-a.z)*c.x)/area;
+                    float v=((z-a.z)*b.x-(x-a.x)*b.z)/area;
+                    if(u<0 || v<0 || u+v>1) continue;
+                    float y=a.y+b.y*u+c.y*v;
+                    int at=z*width+x;
+                    onto[at]=onto==lap?Math.Max(onto[at],y):Math.Min(onto[at],y);
+                }
+            }
+            Vector3 Seen(Vector3 p) => new Vector3(hand=="Left"?-p.x:p.x,p.y,p.z)*1000;
+            var digits=new float[ManModel.Digits][];
+            if(wearer==nameof(Outfit.None))
+            {
+                // The man is one skin on many joints. Its first joint says what a triangle belongs to.
+                int side=hand=="Left"?-1:1, first=ManModel.Of(side,0);
+                for(int d=0;d<digits.Length;d++) Array.Fill(digits[d]=new float[lap.Length],float.PositiveInfinity);
+                var man=ManModel.Get();
+                var bones=Array.Find(pilot.GetComponentsInChildren<SkinnedMeshRenderer>(true),r => r.name=="Man body").bones;
+                var place=new Matrix4x4[bones.Length];
+                for(int i=0;i<bones.Length;i++) place[i]=pilot.worldToLocalMatrix*bones[i].localToWorldMatrix*Matrix4x4.Translate(-man.Pivot[i]);
+                foreach(var part in ((ManModel.Part[][])Get(man,"bodies"))[0])
+                {
+                    var points=new Vector3[part.At.Length];
+                    for(int i=0;i<points.Length;i++)
+                    {
+                        var w=part.Weights[i];
+                        Vector3 Moved(int bone,float share) => share*place[bone].MultiplyPoint3x4(part.At[i]);
+                        points[i]=Seen(Moved(w.boneIndex0,w.weight0)+Moved(w.boneIndex1,w.weight1)+Moved(w.boneIndex2,w.weight2)+Moved(w.boneIndex3,w.weight3));
+                    }
+                    for(int i=0;i<part.Faces.Length;i+=3)
+                    {
+                        int bone=part.Weights[part.Faces[i]].boneIndex0-first;
+                        var onto=bone is ManModel.Thigh or ManModel.Shin?lap:bone is ManModel.Fore or ManModel.Roll?sleeve:bone>=ManModel.Hand && bone<ManModel.Thigh?glove:null;
+                        if(onto==null) continue;
+                        Vector3 a=points[part.Faces[i]], b=points[part.Faces[i+1]], c=points[part.Faces[i+2]];
+                        Draw(onto,a,b,c);
+                        if(bone>=ManModel.Finger && bone<ManModel.Thigh) Draw(digits[(bone-ManModel.Finger)/3],a,b,c);
+                    }
+                }
+            }
+            else foreach(var piece in pilot.Find("Suit").GetComponentsInChildren<MeshFilter>(true))
             {
                 bool thigh=piece.name==hand+"Leg" || piece.name==hand+"Shin";
-                var lower=piece.name==hand+"Glove"?glove:piece.name==hand+"Forearm"?sleeve:null;
-                if(!thigh && lower==null) continue;
+                var onto=thigh?lap:piece.name==hand+"Glove"?glove:piece.name==hand+"Forearm"?sleeve:null;
+                if(onto==null) continue;
                 var into=pilot.worldToLocalMatrix*piece.transform.localToWorldMatrix;
                 using var mesh=MeshUtility.AcquireReadOnlyMeshData(piece.sharedMesh);
                 var data=mesh[0];
                 using var vertices=new NativeArray<Vector3>(data.vertexCount,Allocator.Temp);
                 data.GetVertices(vertices);
                 var points=vertices;
-                for(int i=0;i<points.Length;i++)
-                {
-                    var p=into.MultiplyPoint3x4(points[i])*1000;
-                    if(hand=="Left") p.x=-p.x;
-                    points[i]=p;
-                }
+                for(int i=0;i<points.Length;i++) points[i]=Seen(into.MultiplyPoint3x4(points[i]));
                 for(int s=0;s<data.subMeshCount;s++)
                 {
                     using var corners=new NativeArray<int>(data.GetSubMesh(s).indexCount,Allocator.Temp);
                     data.GetIndices(corners,s);
-                    for(int i=0;i<corners.Length;i+=3)
-                    {
-                        var a=points[corners[i]];
-                        var b=points[corners[i+1]];
-                        var c=points[corners[i+2]];
-                        int x0=Math.Max(0,Mathf.CeilToInt(Math.Min(a.x,Math.Min(b.x,c.x))));
-                        int x1=Math.Min(width-1,Mathf.FloorToInt(Math.Max(a.x,Math.Max(b.x,c.x))));
-                        int z0=Math.Max(0,Mathf.CeilToInt(Math.Min(a.z,Math.Min(b.z,c.z))));
-                        int z1=Math.Min(depth-1,Mathf.FloorToInt(Math.Max(a.z,Math.Max(b.z,c.z))));
-                        b-=a;
-                        c-=a;
-                        float area=b.x*c.z-b.z*c.x;
-                        if(Math.Abs(area)<1e-5f) continue;
-                        for(int z=z0;z<=z1;z++)
-                        for(int x=x0;x<=x1;x++)
-                        {
-                            float u=((x-a.x)*c.z-(z-a.z)*c.x)/area;
-                            float v=((z-a.z)*b.x-(x-a.x)*b.z)/area;
-                            if(u<0 || v<0 || u+v>1) continue;
-                            float y=a.y+b.y*u+c.y*v;
-                            int at=z*width+x;
-                            if(thigh) lap[at]=Math.Max(lap[at],y);
-                            else lower[at]=Math.Min(lower[at],y);
-                        }
-                    }
+                    for(int i=0;i<corners.Length;i+=3) Draw(onto,points[corners[i]],points[corners[i+1]],points[corners[i+2]]);
                 }
             }
             float gloveGap=float.PositiveInfinity,sleeveGap=float.PositiveInfinity;
@@ -88,6 +112,12 @@ namespace Heliopause
                 sleeveGap=Math.Min(sleeveGap,sleeve[i]-lap[i]);
             }
             string line=$"LAP {wearer} {hand} glove {gloveGap:F2} mm, sleeve {sleeveGap:F2} mm";
+            for(int d=0;d<digits.Length && digits[d]!=null;d++)
+            {
+                float gap=float.PositiveInfinity;
+                for(int i=0;i<lap.Length;i++) gap=Math.Min(gap,digits[d][i]-lap[i]);
+                line+=$", {new[]{"index","middle","ring","little","thumb"}[d]} {gap:F2}";
+            }
             // A finger must actually touch the padding. Neither it nor the cuff may enter it.
             if(!(gloveGap>=0 && gloveGap<=3 && sleeveGap>=0 && float.IsFinite(sleeveGap))) Debug.LogError(line);
             else Debug.Log(line);
@@ -658,6 +688,7 @@ namespace Heliopause
                         Save(label+"-eyes");
                         var target=SeatPoint(0,folded?.73f:.82f,.35f);
                         yield return Still(label+"-side",SeatPoint(-.88f,folded?.8f:.86f,.34f),target,31);
+                        if(folded) foreach(string side in new[]{"Left","Right"}) CheckLap(game.pilot,outfit.ToString(),side);
                     }
                 }
                 yield break;

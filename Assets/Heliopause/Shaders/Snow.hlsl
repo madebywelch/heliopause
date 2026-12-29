@@ -263,10 +263,15 @@ void SnowOnHull(float3 p, float3 local, float3 n, bool dry, inout SurfaceData s,
 SnowMap SnowAt(float2 xz) { return ReadSnow(ArcPoint(xz)/_SphereOrigin.w+float3(0,1,0),_WorldVariant); }
 
 // Seen from a distance the grain is gone.
-float3 SnowOnLand(float3 rock, float2 xz, float3 q, float h, float3 n, float shade, float tone, float footprint)
+SnowLayer SnowOnLand(float2 xz, float3 q, float h, float3 n, float shade, float tone, float footprint)
 {
     float bare = 1-smoothstep(.61,.96,n.y);
-    return SnowOver(rock,SnowAt(xz),SnowWarmer(q,h,n,bare,shade,footprint,SnowSun(_WorldVariant)),n.y,tone);
+    return GroundSnow(SnowAt(xz),SnowWarmer(q,h,n,bare,shade,footprint,SnowSun(_WorldVariant)),n.y,tone);
+}
+
+float3 SnowOnLand(float3 rock, float2 xz, float3 q, float h, float3 n, float shade, float tone, float footprint)
+{
+    return SnowOver(rock,SnowOnLand(xz,q,h,n,shade,tone,footprint),n.y,tone);
 }
 
 // Dunes light themselves, so what lies on them comes with its own light.

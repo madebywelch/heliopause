@@ -464,6 +464,13 @@ namespace Heliopause
             return level*Quaternion.Euler(Clamp(float.IsFinite(given)?given:0,-38,43)*.85f,0,0);
         }
 
+        // On his own knees each finger straightens until it lies on the shorts, index to
+        // little finger, then the thumb. Relaxed ones reach through the cloth. Fitted
+        // together with Plump and the tilt in PilotSeat. body-table on Dray measures them.
+        static readonly float[] Spread={.70f,.95f,.70f,.20f,.75f};
+        // How much thicker the thigh in shorts is there than the bare one below.
+        const float Plump=.031f;
+
         // A hand at rest lies on his thigh and not in it.
         Vector3 Clear(Limb l,Vector3 hand)
         {
@@ -471,8 +478,9 @@ namespace Heliopause
             Vector3 a=pose[hip].position, along=pose[hip+1].position-a;
             float t=Clamp01(Vector3.Dot(hand-a,along)/along.sqrMagnitude);
             var off=hand-(a+along*t);
-            float deep=Lerp(.098f,.070f,t)+.022f-off.magnitude;
-            if(deep<=0 && !lap[l.Side<0?0:1]) return Vector3.zero;
+            bool rests=lap[l.Side<0?0:1];
+            float deep=Lerp(.098f,.070f,t)+.022f+(rests?Plump:0)-off.magnitude;
+            if(deep<=0 && !rests) return Vector3.zero;
             // Up rather than sideways, or both would slip between his knees.
             var out_=(off.normalized+Vector3.up).normalized;
             return out_*(deep/Max(.5f,Vector3.Dot(out_,off.normalized)));
@@ -585,6 +593,7 @@ namespace Heliopause
             if(shape<1 && !held) { closed=0; }
             man.Close(open,shut,closed,l.Bends);
             if(shape<1 && held) { man.Close(Glove.Shape.Relaxed,open,shape,l.Bends); }
+            if(laid && lap[side<0?0:1]) man.Flatten(Spread,l.Bends);
             if(held && held.Knuckles is {} turns)
                 for(int k=0;k<ManModel.Digits;k++) l.Bends[3*k]=turns[k]*l.Bends[3*k];
             for(int k=0;k<ManModel.Digits;k++)

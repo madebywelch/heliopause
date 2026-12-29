@@ -65,6 +65,149 @@ namespace Heliopause
         }
 
 
+        // The living lakes of Rime from above: a count over the whole belt, the same
+        // answers across the seam of longitude, and one end of a lake by day and by night.
+        [LookView("rime-lake")]
+        static IEnumerator RimeLake(Vector3 spot,Vector3 light)
+        {
+            deadline+=2400;
+            Helmet(false);
+            game.enabled=false;
+            Time.timeScale=1;
+            Time.captureDeltaTime=1f/30;
+            OceanWorld.World=LifeLake.Home;
+            Set("InOrbit",false);
+            double globe=OceanWorld.Radius;
+            int rows=LifeLake.Rows,blocks=0,chains=0,count=0,warm=0,inside=0,land=0;
+            double slowest=0;
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            LifeLake shown=null;
+            double closest=double.PositiveInfinity;
+            var way=new List<float>();
+            // Every eleventh block, and all of them where most ships come down.
+            for(int i=-230;i<230;i++)
+            for(int j=(i+230)%11;j<rows;j+=11)
+            {
+                double e=(i+.5)*5656,n=ImpactField.Wrap(LifeLake.Home,(j+.5)*2*Math.PI*globe/rows);
+                if(Mathf.Abs(WorldClimate.Slant(3,OceanWorld.PointOn(3,e/globe,n/globe)))<.34202f)
+                {
+                    inside++;
+                    if(LifeLake.WarmRock(e,n))
+                    {
+                        warm++;
+                        float y=OceanWorld.IntactHeight(e,n);
+                        if(y>5 && WorldClimate.Zone(3,e/globe,n/globe,y).Celsius is >=-52 and <=-35) land++;
+                    }
+                }
+                double start=clock.Elapsed.TotalMilliseconds;
+                var chain=LifeLake.ChainAt(i,j);
+                slowest=Math.Max(slowest,clock.Elapsed.TotalMilliseconds-start);
+                blocks++;
+                if(chain.Length==0) continue;
+                chains++;
+                count+=chain.Length;
+                foreach(var lake in chain)
+                {
+                    way.Add(lake.Width);
+                    if(lake.Width<300 || lake.Width>1000 || lake.Mouths.Length is <16 or >20 || lake.Water-lake.Bed<12) throw new InvalidOperationException($"Lake out of measure at {lake.East},{lake.North}");
+                    for(int k=1;k<lake.Mouths.Length;k++)
+                    {
+                        var a=lake.Mouths[k-1]; var b=lake.Mouths[k];
+                        if(a.Set!=b.Set) continue;
+                        double d=Math.Sqrt((a.East-b.East)*(a.East-b.East)+Math.Pow(ImpactField.Wrap(3,a.North-b.North),2));
+                        if(d is <19 or >121) throw new InvalidOperationException($"Mouths {d} m apart at {a.East},{a.North}");
+                    }
+                    // Near the middle of the chart, where most ships come down.
+                    double far=lake.East*lake.East+lake.North*lake.North;
+                    if(lake.Width is >350 and <600 && far<closest) (closest,shown)=(far,lake);
+                }
+            }
+            Debug.Log($"LOOK rime-lake census {blocks} blocks, {warm} of {inside} in the belt warm, {chains} chains, {count} lakes, {warm*32f/Mathf.Max(1,count):F1} km2 of warm rock each, {land*32f/Mathf.Max(1,count):F1} of warm land, widths {way.Min():F0} to {way.Max():F0} mean {way.Average():F0}, {clock.ElapsedMilliseconds} ms, slowest block {slowest:F1}");
+            // One place asked for from either side of the seam.
+            int across=0;
+            var one=new List<LifeLake>(); var two=new List<LifeLake>();
+            double turn=2*Math.PI*globe;
+            for(double e=-52*globe*Math.PI/180;e<-10*globe*Math.PI/180;e+=4000)
+            {
+                LifeLake.Around(e,.5*turn-900,4000,one);
+                LifeLake.Around(e,-.5*turn-900,4000,two);
+                if(one.Count!=two.Count) throw new InvalidOperationException($"{one.Count} against {two.Count} lakes at the seam, east {e}");
+                foreach(var lake in one) if(!two.Contains(lake)) throw new InvalidOperationException($"Another lake across the seam at {lake.East},{lake.North}");
+                across+=one.Count;
+            }
+            Debug.Log($"LOOK rime-lake seam: {across} lakes found from both sides");
+            if(shown==null) throw new InvalidOperationException("No lake");
+            // A second visit starts with nothing remembered.
+            ((System.Collections.IDictionary)typeof(LifeLake).GetField("known",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).GetValue(null)).Clear();
+            var again=LifeLake.Nearest(shown.Mouths[0].East,shown.Mouths[0].North+turn,50,out _);
+            if(again==null || again==shown || !again.Mouths.SequenceEqual(shown.Mouths)) throw new InvalidOperationException("A second visit finds other mouths");
+
+            // Which way Lumen goes, from the ephemeris.
+            LifeLake.Mouth open=default,tower=default;
+            foreach(var m in shown.Mouths) if(m.Set) { if(m.Tower) tower=m; else open=m; }
+            {
+                var up=Orbit.Radial(shown.East/globe,shown.North/globe);
+                Unity.Mathematics.double3 Sky(double t) => Unity.Mathematics.math.normalize(BinarySystem.Separation(3,2,t));
+                double a=shown.East/globe,b=shown.North/globe;
+                var eastward=new Unity.Mathematics.double3(Math.Cos(a),-Math.Sin(a)*Math.Cos(b),-Math.Sin(a)*Math.Sin(b));
+                var northward=new Unity.Mathematics.double3(0,-Math.Sin(b),Math.Cos(b));
+                double best=-1,when=0;
+                for(double t=0;t<130000;t+=300) if(Unity.Mathematics.math.dot(Sky(t),up)>best) (best,when)=(Unity.Mathematics.math.dot(Sky(t),up),t);
+                var move=Sky(when+300)-Sky(when);
+                var level=new Vector2((float)Unity.Mathematics.math.dot(move,eastward),(float)Unity.Mathematics.math.dot(move,northward)).normalized;
+                Debug.Log($"LOOK rime-lake Lumen climbs to {Math.Asin(best)*180/Math.PI:F0} degrees and goes {level}, the set end lies {shown.Way}, {Vector2.Angle(level,shown.Way):F1} degrees apart");
+                if(Vector2.Angle(level,shown.Way)>25) throw new InvalidOperationException("The ends do not lie along Lumen's path");
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK rime-lake seed {OceanWorld.Seed(3)}, centre {shown.East:F2}, {shown.North:F2}, width {shown.Width:F1}, way {shown.Way.x:F4}, {shown.Way.y:F4}, ice {shown.Ice:F1}, water {shown.Water:F1}, bed {shown.Bed:F1}"));
+            foreach(var m in shown.Mouths) Debug.Log(FormattableString.Invariant($"LOOK rime-lake {(m.Set?"set":"rise")} {m.Index} {(m.Tower?"tower":"open")} {m.East:F2}, {m.North:F2} at {m.Height:F2}"));
+
+            void Land(LifeLake.Mouth m,float up)
+            {
+                // Beside the crack, out on the shore.
+                double e=m.East+(shown.Way.x*34+m.Along.x*14),n=m.North+(shown.Way.y*34+m.Along.y*14);
+                game.Local.ManualEntry(e/globe,n/globe,OceanWorld.IntactHeight(e,n)-LandingGear.Feet[0].y+up,Vector3.zero);
+                game.StopTurn(Quaternion.identity);
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            }
+            IEnumerator Picture(string name,LifeLake.Mouth m,Vector2 from,float high,float aim,float fov,int settle=60)
+            {
+                Vector3 At(Vector2 p,float y) => Place(m.East+p.x,m.North+p.y,LifeLake.Floor(m.East+p.x,m.North+p.y)+y);
+                var eye=At(from,high);
+                var target=At(from.normalized*-aim,.1f);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                game.eyes.fieldOfView=fov;
+                for(int i=0;i<settle || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                {
+                    BinarySystem.Advance(1d/30);
+                    Set("Sun",SolarSystem.Observe(game));
+                    game.weather.Simulate(game,1f/30);
+                    game.Fauna.Tick(1f/30);
+                    yield return Frames(1);
+                }
+                Save(name);
+                Debug.Log($"LOOK {name} {WorldClimate.Celsius(3,m.East/globe,m.North/globe,m.Height,m.Height,BinarySystem.Time):F1} C, sun {game.Sun.Direction.y:F2}");
+            }
+            var day=WorldClimate.DayAt(3,open.East/globe,open.North/globe,open.Height,0);
+            double noon=0,morning=double.NaN;
+            for(double t=0;t<day.Length;t+=day.Length/400)
+            {
+                if(day.At(t)>day.At(noon)) noon=t;
+                if(day.Sun(t)>.35f && !(day.At(t)>=day.At(morning))) morning=t;
+            }
+            var inward=-shown.Way;
+            BinarySystem.Reset(noon);
+            Land(open,0);
+            yield return Picture("rime-mouth-day",open,inward*2.6f+open.Along*1.4f,1.5f,0,48,150);
+            yield return Picture("rime-crack",open,open.Along*-9+inward*2.5f,1.8f,22,55);
+            yield return Picture("rime-tower-slot",tower,inward*2.6f+tower.Along*1.4f,1.5f,0,48);
+            BinarySystem.Reset(morning);
+            yield return Picture("rime-mouth-cold",open,inward*2.6f+open.Along*1.4f,1.5f,0,48,90);
+            BinarySystem.Reset(noon);
+            Land(open,60);
+            yield return Picture("rime-end-above",open,inward*70+open.Along*-60,42,30,60,150);
+            game.enabled=true;
+        }
+
         [LookView("lumen-hearth")]
         static IEnumerator HearthStudy(Vector3 spot,Vector3 light) => HearthStudy(false);
 

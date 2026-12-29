@@ -221,7 +221,7 @@ namespace Heliopause
                 if(!control)
                 {
                     var palm=Quaternion.FromToRotation(new Vector3(-side*.11f,-.91f,.41f),Vector3.forward);
-                    var rest=lounge && Table!=null ? Quaternion.Euler(-4,-side*20,side*88) : lounge ? Quaternion.Euler(padded?9:3,-side*12,side*84):Quaternion.Euler(0,0,side*81);
+                    var rest=lounge && Table!=null ? Quaternion.Euler(-4,-side*20,side*88) : lounge ? Quaternion.Euler(padded?9:18,-side*12,side*84):Quaternion.Euler(0,0,side*81);
                     wrist.rotation=body.rotation*rest*palm;
                 }
             }

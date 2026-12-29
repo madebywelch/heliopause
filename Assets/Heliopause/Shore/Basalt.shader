@@ -46,7 +46,7 @@ Shader "Heliopause/Wet Basalt"
             struct Vertex
             {
                 float4 positionCS : SV_POSITION;
-                float3 pos : TEXCOORD0;
+                float4 pos : TEXCOORD0; // World position and downward mesh bias
                 float3 normal : TEXCOORD1;
                 float4 weather : TEXCOORD2;
                 half4 cover : TEXCOORD3;
@@ -66,9 +66,9 @@ Shader "Heliopause/Wet Basalt"
                 o.near = 0;
                 float lag = Dug(ground) ? 0 : GroundLag(broken.w);
                 position.y += broken.z*lag;
-                float3 world = ContactSurface(position.xyz,weather,ground);
+                o.pos = ContactVertex(position.xyz,weather,ground);
+                float3 world = o.pos.xyz;
                 o.positionCS = TransformWorldToHClip(world);
-                o.pos = world;
                 o.normal = normal-float3(broken.x,0,broken.y)*(lag*normal.y);
                 if (weather.b>.5 && o.ore.y<.5 && (Dug(ground) || dot(cover.xyz,1)>0))
                     o.near = OresNear(float3(TransformWorldToObjectDir(world,false).xz,TransformWorldToObject(world).y).xzy,
@@ -79,7 +79,7 @@ Shader "Heliopause/Wet Basalt"
 
             half4 Frag(Vertex i) : SV_Target
             {
-                float3 p = i.pos;
+                float3 p = i.pos.xyz;
                 float3 n = normalize(i.normal);
                 float3 view = GetWorldSpaceNormalizeViewDir(p);
                 float3 v = TransformWorldToObjectDir(view);
@@ -541,7 +541,14 @@ Shader "Heliopause/Wet Basalt"
                 }
                 float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
                 float strandline = local.y-raised, distantSand = 0;
-                float grains = ground>0 && !lump ? BlackSand(Domain(ArcPoint(seaUV),_WorldVariant),strandline)*lerp(smoothstep(.86,.97,i.normal.y)*(1-.15*turf),1,dug) : 0;
+                // Carry the undisturbed band into the regional palette before the
+                // overlap ends. Both meshes have averaged their storm layers by 100 m.
+                float sandBlend = island>.5 && ground>.5 && dug==0 && raised==0 && vein.marked==0 && BroadSand() ? smoothstep(100,297,dist) : 0;
+                // The depth offset separates the meshes. Storm layers follow the unbiased parent bed.
+                strandline += i.pos.w*sandBlend;
+                float grains = ground>0 && !lump ? BlackSand(Domain(ArcPoint(seaUV),_WorldVariant),strandline) : 0;
+                float regionalSand = grains*MeanSandCover*sandBlend;
+                grains *= lerp(smoothstep(.86,.97,i.normal.y)*(1-.15*turf),1,dug);
                 // Waves only sorted the top of a beach. A bank is that sand mixed with the rest.
                 grains *= smoothstep(1.2+2*grains,.8+2*grains,-raised)*(1-.6*smoothstep(.05,.30,raised));
                 [branch] if (grains>0)
@@ -552,11 +559,11 @@ Shader "Heliopause/Wet Basalt"
                     float near = 1-smoothstep(3,9,dist);
                     float3 black = lerp(float3(.026,.024,.032),float3(.075,.062,.105),step(.86,speck.x)*near);
                     albedo = lerp(albedo,black*(.7+.6*lightGrain),lamina*.96);
-                    // As the beach gives way to its regional colour, carry the
+                    // As Vesper's beach gives way to its regional colour, carry the
                     // deposit across without repeating the 20 m storm tile.
                     float distant = Highland(_WorldVariant) ? blend : 0;
                     distantSand = grains*distant;
-                    vein.marked = max(vein.marked,lamina*(1-distant));
+                    vein.marked = max(vein.marked,lamina*(1-max(sandBlend,distant)));
                     vein.bare = max(vein.bare,lamina);
                     gloss = lerp(gloss,.08,lamina*(1-pool));
                     // Every grain is a small mirror, laid down at its own angle.
@@ -686,6 +693,9 @@ Shader "Heliopause/Wet Basalt"
                 {
                     float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
                     float footprint = dist/max(1,_ScaledScreenParams.y);
+                    // The albedo blend leaves 1-mark of the regional colour.
+                    // Divide out that weight so the two sand layers crossfade once.
+                    float mark = .85*vein.marked;
                     float3 regional;
                     slope = ground>.5 ? slope : float3(1,0,0);
                     [branch] if (Highland(_WorldVariant))
@@ -693,9 +703,9 @@ Shader "Heliopause/Wet Basalt"
                         upland.height = local.y;
                         regional = UplandRock(ArcPoint(seaUV),footprint,seaUV,slope,upland,false,distantSand);
                     }
-                    else regional = RegionalRock(local.y,footprint,seaUV,slope,false);
+                    else regional = RegionalRock(local.y,footprint,seaUV,slope,false,regionalSand/max(.15,1-mark));
                     if (island<.5 && ground<.5) regional*=.54;
-                    regional = lerp(regional,albedo,.85*vein.marked);
+                    regional = lerp(regional,albedo,mark);
                     float extinction = dist*_MarineFog.w;
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
                     regional = lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare);

@@ -688,6 +688,7 @@ namespace Heliopause
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
             Tend(dt,draw);
+            Rim(draw);
             if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost || !HasHerds(World))
             {
                 if(world!=-1) Clear();
@@ -844,6 +845,8 @@ namespace Heliopause
             Clear();
             Hearths?.Dispose();
             Hearths=null;
+            frost?.Dispose();
+            frost=null;
             models.Dispose();
             disposed=true;
         }

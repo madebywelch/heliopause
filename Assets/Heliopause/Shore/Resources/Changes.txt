@@ -1,3 +1,12 @@
+0166
+- Guests see the first robot keep working when a second one joins
+- No bright circle follows the Swift over Ochre and Lumen
+- Bare hands rest on your thighs when you sit, no longer in them
+- Frosted cracks in the snow of Rime now mark buried lakes
+- Swift has an engine sound of her own: four small, light fans
+- The first minute's shader states are now a list of their own
+- Shorter pauses while loading the cabin for the first time
+
 0165
 - One builder and its left dock now cost 120 kg
 - Your legs no longer pass through the rungs of the door ladder

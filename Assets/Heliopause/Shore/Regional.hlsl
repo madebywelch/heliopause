@@ -344,7 +344,7 @@ float3 HighlandLight(float3 rock, float facing, float beam, Upland u)
 }
 
 // Ground close by draws its own ore, so it asks for the land without it.
-float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool stained)
+float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool stained, float sandCover = 0)
 {
     float3 offset = ArcOffset(xz), p = _SphereOrigin.xyz+offset;
     [branch] if (Highland(_WorldVariant))
@@ -366,9 +366,19 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool sta
     rock = lerp(rock,BiomeTint(region,_WorldVariant,bands.xy,hold)*(.58+.71*detail),.76*lowland);
     [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,h,footprint,normal);
     float grains = stained ? BlackSand(q,h) : 0;
-    [branch] if (grains>0) rock = lerp(rock,float3(.045,.041,.055),grains*SandLaminae(p,h,footprint)*smoothstep(.80,.96,normal.y));
+    [branch] if (grains>0) sandCover = grains*SandLaminae(p,h,footprint);
+    bool snowy = SnowAbout(xz);
+    SnowLayer snow = (SnowLayer)0;
+    [branch] if (snowy)
+    {
+        snow = SnowOnLand(xz,q,h,normal,.7*region.z,detail,footprint);
+        // Only uncovered grains tint the beach. Divide out the ground weight
+        // that SnowOver applies below so thin patches fade just once.
+        if (BroadSand()) sandCover *= (1-snow.cover)/(1-SnowOpacity*snow.cover);
+    }
+    rock = lerp(rock,float3(.045,.041,.055),sandCover*smoothstep(.80,.96,normal.y));
     rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands.xy,hold,h,false);
-    [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,h,normal,.7*region.z,detail,footprint);
+    [branch] if (snowy) rock = SnowOver(rock,snow,normal.y,detail);
     return rock;
 }
 

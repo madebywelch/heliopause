@@ -239,6 +239,12 @@ namespace Heliopause
             }
         }
 
+        // A relaxed hand with each finger its own part of the way to flat.
+        internal void Flatten(float[] part,Quaternion[] to)
+        {
+            for(int j=0;j<to.Length;j++) to[j]=Quaternion.Slerp(bends[(int)Glove.Shape.Relaxed][j],bends[(int)Glove.Shape.Flat][j],part[j/3]);
+        }
+
         // Far shapes frozen in one pose, a piece for each bone of the crowd.
         internal IEnumerable<(Mesh mesh,int bone,Material[] coats)> Pieces(Pose[] bones,Func<int,int> owner)
         {

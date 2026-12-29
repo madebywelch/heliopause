@@ -11,7 +11,7 @@ namespace Heliopause
     // One robot on a charger beside the pairs of every older save.
     public static partial class HomeChecks
     {
-        static void Solos() => All(PairBytes,MixedYard,SoloQueue,SoloSpoiled,SoloFile,SoloWire,SoloPrice,SoloPad);
+        static void Solos() => All(PairBytes,MixedYard,SoloQueue,SoloSpoiled,SoloFile,SoloWire,SoloGrows,SoloPrice,SoloPad);
 
         static readonly ushort SoloFace=K(0,0,2,HomeShape.South), PairFace=K(0,1,2,HomeShape.South);
 
@@ -211,6 +211,97 @@ namespace Heliopause
                 Mathf.Abs(far.Crews[1].Units[0].Charge-.5f)<.003f && Mathf.Abs(far.Crews[2].Units[1].Charge-.25f)<.003f,"a guest hears of a solo and of a pair");
             Check(!Hear(new RobotCrew(2,true)) && !Hear(new RobotCrew(1)) && far.Crews[1].Units.Length==1 && far.Crews[2].Units.Length==2,
                 "and turns down one robot for a pair and two for a solo");
+        }
+
+        // One dock becomes two while a guest looks on, through the real receiver.
+        static void SoloGrows()
+        {
+            var game=new GameObject("Guest").AddComponent<Expedition>();
+            game.weather=new GameObject("Hull").AddComponent<Weather>();
+            using var home=new HomeField(game);
+            typeof(Expedition).GetProperty("Home",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public).SetValue(game,home);
+            var saved=OceanWorld.FloorProbe;
+            try
+            {
+                OceanWorld.FloorProbe=(double east,double north,out float y)=>{ y=20; return true; };
+                foreach(var (pair,waits) in new[]{(false,false),(false,true),(true,false)}) Grow(game,home,pair,waits);
+            }
+            finally
+            {
+                OceanWorld.FloorProbe=saved;
+                Object.DestroyImmediate(game.weather.gameObject);
+                Object.DestroyImmediate(game.gameObject);
+                home.ClearTestRoot();
+            }
+        }
+
+        static void Grow(Expedition game,HomeField home,bool pair,bool waits)
+        {
+            string yard=pair?"a mixed yard":waits?"a solo with an order that waits":"a solo";
+            using var guest=new CrewHomes(new CrewSession(game),game);
+            var ledger=SoloYard(out var site,pair);
+            Quiet(Send(ledger,site,SoloFace)==HomeRefusal.None,"the solo takes a frame");
+            if(waits) Quiet(Send(ledger,site,PairFace)==HomeRefusal.None && site.Queued.HasValue,"another order waits");
+            var parts=site.Parts.ToDictionary(p=>p.Key,p=>p.Value);
+            var fittings=site.Fittings.ToDictionary(f=>f.Key,f=>f.Value);
+            var change=new HomeLedger.HomeChange { Action=HomeAction.Frame };
+            byte[] Word(bool whole,System.Collections.Generic.Dictionary<ushort,int> seen=null) => CrewHomes.Encode(site,change,parts,fittings,whole,seen);
+            Verdict Hear(byte[] packet)
+            {
+                using var r=new BinaryReader(new MemoryStream(packet));
+                try { return guest.Receive(0,r); }
+                catch(Exception e) when(e is IOException or ArgumentException) { return Verdict.Malformed; }
+            }
+            HomeSite Far() => home.Ledger.Sites.Single();
+            string State(HomeSite s) => $"{s.Revision} {s.Stock} {s.StandingKg} {s.Queued?.Key} {string.Join(",",s.Fittings.Values.OrderBy(f=>f.Id).Select(f=>f.Id+":"+f.State))} {Convert.ToBase64String(RobotCode.Write(s))}";
+            bool Same() => State(Far())==State(site);
+            var old=Word(true);
+            Quiet(Hear(old)==Verdict.Applied && Same() && Far().Crews[1].Solo,yard+" arrives whole");
+            var crew=site.Crews[1];
+            var first=crew.Units[0];
+            RobotPlan.Compile(first,0,site.Fittings[1],default,null);
+            (first.Leg,first.Laden,first.Charge)=((byte)(first.Legs.FindIndex(l=>l.Kind==RobotLeg.Sort.Take)+1),true,.61f);
+            crew.Revision++;
+            Quiet(Hear(Word(waits))==Verdict.Applied && Same(),yard+" is followed by a change");
+            var worker=Far().Crews[1];
+            var place=worker.At[0]=new Vector2(3,-4);
+
+            // The guest has heard this very revision of the crew.
+            int heard=crew.Revision+1;
+            var bay=site.Fittings[1];
+            bay.State=0;
+            site.Fittings[1]=bay;
+            site.Revision++;
+            var before=State(Far());
+            void Refused(byte[] packet,string what) => Quiet(Hear(packet)==Verdict.Malformed && State(Far())==before,$"{yard}: {what} is turned down and changes nothing");
+            if(!waits)
+            {
+                Refused(Word(false),"two docks with one robot");
+                site.Crews.Remove(1);
+                Refused(Word(false),"two docks without their robots");
+                Refused(Word(true),"a whole yard missing its robots");
+                site.Crews[1]=crew;
+            }
+            crew.Expand(bay);
+            crew.Expand(bay);
+            Quiet(crew.Units.Length==2 && crew.Revision==heard,"a second dock is added once");
+            var seen=site.Crews.ToDictionary(c=>c.Key,c=>c.Value.Revision);
+            var grown=Word(waits,waits?null:seen);
+            for(int n=1;n<grown.Length;n++) Refused(grown[..n],$"{n} of {grown.Length} bytes");
+            for(int again=0;again<2;again++)
+            {
+                Quiet(Hear(grown)==Verdict.Applied && Same(),yard+" has its second dock");
+                var units=Far().Crews[1].Units;
+                Quiet(units.Length==2 && units[0].Task==RobotTask.Frame && units[0].Frame.Key==SoloFace && units[0].Laden && Mathf.Abs(units[0].Charge-.61f)<.003f &&
+                    units[1].Task==RobotTask.Parked && !units[1].Laden,yard+" keeps the first robot and has one new one");
+            }
+            if(!waits) Quiet(Far().Crews[1]==worker && worker.At[0]==place && worker.At[1]==RobotPlan.Bay(bay,1),"the first robot stays in its place and the new one stands in its bay");
+            before=State(Far());
+            Quiet(Hear(old)==Verdict.Applied && State(Far())==before,yard+" does not go back to an old word");
+            crew.Units[1].Charge=.42f;
+            crew.Revision++;
+            (parts,fittings)=(site.Parts.ToDictionary(p=>p.Key,p=>p.Value),site.Fittings.ToDictionary(f=>f.Key,f=>f.Value));
+            Check(Hear(Word(waits,waits?null:seen))==Verdict.Applied && Same(),$"a guest follows {yard} to a second dock and beyond, and no short, wrong or old word changes it");
         }
 
         static void SoloPrice()

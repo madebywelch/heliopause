@@ -5,7 +5,9 @@ perf.py build SOURCE CACHE APP   make a development player with the route inside
 perf.py play APP OUT             run it alone on this Mac and print the report
 perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
-perf.py survey APP OUT SOURCE    visit every world and weather, renew SOURCE's Pipelines asset
+perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipelines assets of SOURCE
+perf.py first APP OUT SOURCE     renew only PipelinesFirst, the part that the first minute needs
+perf.py compare SOURCE           count both lists and name what only the first one has
 
 The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,trike,ships,dig,dunes,climb,sky,crash,cost,snow,space,afloat and, only when named, flight), _CAP (60, or 0 for
 no limit), _SIZE, _WEATHER, _CLIMB, _TRACE, _SHOTS (1 saves live
@@ -16,6 +18,7 @@ scripts honestly but names no markers. Do not use the machine during play.
 """
 import contextlib
 import csv
+import json
 import os
 from pathlib import Path
 import re
@@ -34,6 +37,7 @@ import verify
 NAME, IDENTIFIER = "HeliopausePerf", "com.madebywelch.heliopause.perf"
 
 PIPELINES = "Assets/Heliopause/Shore/Resources/Pipelines.graphicsstate"
+FIRST = PIPELINES.replace("Pipelines.", "PipelinesFirst.")
 
 
 def editor(cache, method, out, log, *extra):
@@ -98,32 +102,80 @@ def play(app, out, patience=0, timeout=1500):
     report(out)
 
 
-def survey(app, out, source):
-    # Record the starter's first look, then the longer routes with their own
-    # machinery. Failed routes can still write a partial collection in Finish.
+def record(app, out, ship, legs):
+    # A failed route can still write a partial collection in Finish.
+    os.environ["HELIOPAUSE_SHIP"] = ship
+    os.environ["HELIOPAUSE_PERF_LEGS"] = legs
+    # With both vehicles on four worlds, Sounder reaches its first crash
+    # just before the ordinary 25-minute limit. Leave room for all three.
+    play(app, out, patience=1800, timeout=2100)
+    state = out / "Pipelines.graphicsstate"
+    log = (out / "player.log").read_text(errors="replace")
+    lines = log.splitlines()
+    if ("PERF recording True" not in lines or "PERF PASS" not in lines
+            or (ship == "Swift" and not {"PERF aboard True ship Swift", "PERF aboard again True ship Swift"} <= set(lines))
+            or not re.search(r"^PERF [1-9][0-9]* variants, [1-9][0-9]* states, saved True$", log, re.M)
+            or re.search(r"PERF FAIL|Exception:|Crash!!!|Fatal error", log)
+            or not state.is_file() or not state.stat().st_size):
+        raise RuntimeError(f"Incomplete {ship} shader recording in {out}")
+    return state
+
+
+def first(app, out):
+    # The start leg ends the route, so this holds the menu, a new flight, the
+    # first look round and walk, and the same after Continue. Nothing else.
     os.environ.pop("HELIOPAUSE_PERF_STATES", None)
-    for ship in ("Swift", "Kestrel", "Sounder", "Dray", "Turnstone"):
-        os.environ["HELIOPAUSE_SHIP"] = ship
-        os.environ["HELIOPAUSE_PERF_LEGS"] = "start,survey" if ship == "Swift" else "cabin,foot,dig,climb,survey,crash"
-        folder = out / ship
-        # With both vehicles on four worlds, Sounder reaches its first crash
-        # just before the ordinary 25-minute limit. Leave room for all three.
-        play(app, folder, patience=1800, timeout=2100)
-        state = folder / "Pipelines.graphicsstate"
-        log = (folder / "player.log").read_text(errors="replace")
-        lines = log.splitlines()
-        if ("PERF recording True" not in lines or "PERF PASS" not in lines
-                or (ship == "Swift" and "PERF aboard True ship Swift" not in lines)
-                or not re.search(r"^PERF [1-9][0-9]* variants, [1-9][0-9]* states, saved True$", log, re.M)
-                or re.search(r"PERF FAIL|Exception:|Crash!!!|Fatal error", log)
-                or not state.is_file() or not state.stat().st_size):
-            raise RuntimeError(f"Incomplete {ship} shader recording in {folder}")
-        os.environ["HELIOPAUSE_PERF_STATES"] = str(state)
-    asset = source / PIPELINES
+    os.environ["HELIOPAUSE_PERF_CONTINUE"] = "1"
+    try:
+        return record(app, out, "Swift", "start,survey")
+    finally:
+        del os.environ["HELIOPAUSE_PERF_CONTINUE"]
+
+
+def renew(state, asset):
     with tempfile.TemporaryDirectory(dir=asset.parent) as tmp:
         staged = Path(tmp) / asset.name
         shutil.copy(state, staged)
         staged.replace(asset)
+
+
+def drawn(state):
+    # The player builds the whole list while it records, which leaves every
+    # variant in the recording. Only the drawn ones have a state.
+    found = json.loads(state.read_text())
+    found["m_VariantInfoMap"] = [v for v in found["m_VariantInfoMap"] if v["second"]["graphicsStateInfoSet"]]
+    kept = state.with_name("PipelinesFirst.graphicsstate")
+    kept.write_text(json.dumps(found, indent=4))
+    return kept
+
+
+def variants(path):
+    # The states of each variant. Some variants have none of their own.
+    return {(v["shaderName"], v["subShaderIndex"], v["passIndex"], v["keywordNames"]):
+            {json.dumps(state, sort_keys=True) for state in v["graphicsStateInfoSet"]}
+            for v in (entry["second"] for entry in json.loads(path.read_text())["m_VariantInfoMap"])}
+
+
+def compare(source):
+    short, whole = variants(source / FIRST), variants(source / PIPELINES)
+    for name, found in (("first", short), ("whole", whole)):
+        print(f"{name} list: {len(found)} variants, {sum(map(len, found.values()))} states")
+    new = {v: len(found - whole.get(v, set())) for v, found in short.items()}
+    print(f"only in the first list: {len(short.keys() - whole.keys())} variants, {sum(new.values())} states")
+    for v in sorted(short):
+        if new[v] or v not in whole:
+            print(f"  {new[v]} states{'' if v in whole else ' of a new variant'}: {v[0]} pass {v[2]} {v[3]}")
+
+
+def survey(app, out, source):
+    # The starter's first minute is a list of its own and the seed of the whole
+    # one, which the longer routes with their own machinery add to.
+    start = state = first(app, out / "Swift")
+    for ship in ("Kestrel", "Sounder", "Dray", "Turnstone"):
+        os.environ["HELIOPAUSE_PERF_STATES"] = str(state)
+        state = record(app, out / ship, ship, "cabin,foot,dig,climb,survey,crash")
+    renew(state, source / PIPELINES)
+    renew(drawn(start), source / FIRST)
 
 
 def table(path):
@@ -207,6 +259,12 @@ if __name__ == "__main__":
         play(*paths)
     elif action == ["survey"] and len(paths) == 3:
         survey(*paths)
+        compare(paths[2])
+    elif action == ["first"] and len(paths) == 3:
+        renew(drawn(first(*paths[:2])), paths[2] / FIRST)
+        compare(paths[2])
+    elif action == ["compare"] and len(paths) == 1:
+        compare(*paths)
     elif action == ["explain"] and len(paths) == 2:
         sys.exit(editor(paths[0], "Explain", {"HELIOPAUSE_PERF": str(paths[1])}, paths[1] / "explain.log", "-nographics"))
     elif action == ["report"] and len(paths) == 1:

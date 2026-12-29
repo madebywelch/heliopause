@@ -36,9 +36,10 @@ float GroundLag(float since)
 
 // The colour, depth and normal passes must place every vertex and clip every
 // pixel alike, or occlusion flickers wherever the two surfaces disagree.
-float3 ContactSurface(float3 position, float4 weather, float4 ground)
+float4 ContactVertex(float3 position, float4 weather, float4 ground)
 {
     float3 world = TransformObjectToWorld(position);
+    float bias = 0;
     // Blend the contact surface onto the next triangle size.
     // Keep ridges above sea level throughout the handover.
     if (weather.b>.5)
@@ -57,12 +58,19 @@ float3 ContactSurface(float3 position, float4 weather, float4 ground)
             if (parent>-96)
             {
                 // Dug ground keeps its depth below the surface that it belongs to.
-                position.y = lerp(position.y,parent-.12-(Dug(ground) ? ground.x : 0),morph);
+                const float separation = .12;
+                bias = separation*morph;
+                position.y = lerp(position.y,parent-separation-(Dug(ground) ? ground.x : 0),morph);
                 world = TransformObjectToWorld(position);
             }
         }
     }
-    return Dug(ground) ? world+DigStep(world) : world;
+    return float4(Dug(ground) ? world+DigStep(world) : world,bias);
+}
+
+float3 ContactSurface(float3 position, float4 weather, float4 ground)
+{
+    return ContactVertex(position,weather,ground).xyz;
 }
 
 // The deep portions of a streamed cell extend under the waves.

@@ -17,8 +17,8 @@ namespace Heliopause
         internal ushort Pad;
         internal int Source=None;
         internal int Revision;                       // Rises with every word that the others need.
-        internal readonly RobotUnit[] Units;
-        internal readonly Vector2[] At;
+        internal RobotUnit[] Units { get; private set; }
+        internal Vector2[] At { get; private set; }
         internal readonly (Vector2 push,float speed,float depth)[] Hit=new (Vector2,float,float)[Many];
         internal readonly float[] Yaw=new float[Many];
         internal readonly HashSet<(int,int)> Trodden=new();
@@ -32,6 +32,16 @@ namespace Heliopause
         }
         internal bool Solo => Units.Length==1;
         internal RobotUnit Mate(int i) => Solo?null:Units[1-i];
+        // A second dock beside the first. The robot that is here keeps its work,
+        // its load and its place, and the new one stands in its bay.
+        internal void Expand(in HomeFitting charger)
+        {
+            if(!Solo) return;
+            Units=new[]{ Units[0], new RobotUnit { Half=(byte)(1-Units[0].Half) } };
+            At=new[]{ At[0], default };
+            Stand(1,charger);
+            Revision++;
+        }
         internal bool Fitting => Units[0].Task==RobotTask.Frame || Mate(0)?.Task==RobotTask.Frame;
         internal bool Idle => !Units[0].Out && Mate(0)?.Out!=true;
         internal int Drawing { get { int n=0; foreach(var u in Units) if(!u.Out && u.Charging) n++; return n; } }
@@ -328,7 +338,7 @@ namespace Heliopause
         }
 
         // What does not fit the fittings of the home is left out and made anew.
-        internal static bool Read(HomeSite site,byte[] bytes)
+        internal static bool Read(HomeSite site,byte[] bytes,bool network=false)
         {
             if(bytes==null || bytes.Length==0) return true;
             try
@@ -362,14 +372,14 @@ namespace Heliopause
                     solo|=crew.Solo;
                     if(!site.Fittings.TryGetValue(crew.Id,out var f) || f.Kind!=HomeKind.Charger)
                     {
-                        if(crew.Solo) return false;
+                        if(network || crew.Solo) return false;
                         continue;
                     }
                     if(crew.Solo!=f.Solo || !crew.MatchesFrames(site)) return false;
                     if(site.Crews.TryGetValue(crew.Id,out var had)) { twice=true; had.Take(crew); } else site.Crews[crew.Id]=crew;
                 }
-                // Pairs alone are read as leniently as ever. A yard with a solo is exact.
-                return !solo || !twice && r.BaseStream.Position==r.BaseStream.Length;
+                // Only old pair saves tolerate repeated crews or trailing bytes.
+                return !network && !solo || !twice && r.BaseStream.Position==r.BaseStream.Length;
             }
             catch(Exception e) when(e is EndOfStreamException or ArgumentException or IndexOutOfRangeException) { return false; }
         }

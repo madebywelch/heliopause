@@ -233,6 +233,9 @@ namespace Heliopause
             Settings=FlightSettings.Read();
             Manifest.ReadBalance(false);
             engineFilter=engines.GetComponent<AudioLowPassFilter>();
+            // A ship with a recording of her own plays it instead of the shared turbine.
+            var ownEngine=Resources.Load<AudioClip>($"Ship/Engine{Hull.Name}");
+            if(ownEngine) engines.clip=ownEngine;
             Settings.ApplyVolume();
             PictureOptions.Install(this);
             motor = GetComponent<CharacterController>();

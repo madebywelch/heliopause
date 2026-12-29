@@ -272,19 +272,31 @@ float BlackSand(float3 q, float h)
     return _BlackSand*smoothstep(.57,.64,Field(q*.00042+float3(7,31,3)))*smoothstep(.1,.5,h)*(1-smoothstep(1.9,4.2,h));
 }
 
+static const float MeanSandCover = .77;
+bool BroadSand() { return _WorldVariant==1 || _WorldVariant==2; }
+
 // Each storm left one lamina, and they follow the height of its waves.
 float SandLaminae(float3 p, float h, float footprint)
 {
-    // A level slice of the tile repeats every 20 m, which a pilot sees as a grid.
-    // Cut it at a slant and let the cut wander in depth. The place wraps at 4 km,
-    // so 250 m must divide that and the turn has to stay in steps of 1/200.
-    p.y += 40*(Masses(p,250,footprint).r-.5);
-    p = p.x*float3(.905,.385,.185)+p.y*float3(.42,-.875,-.24)+p.z*float3(.07,.29,-.955);
-    float4 swash = Masses(p,20,footprint);
+    const float cell = 20;
+    if (!BroadSand())
+    {
+        // A level slice of the tile repeats every 20 m, which a pilot sees as a grid.
+        // Cut it at a slant and let the cut wander in depth. The place wraps at 4 km,
+        // so 250 m must divide that and the turn has to stay in steps of 1/200.
+        p.y += 40*(Masses(p,250,footprint).r-.5);
+        p = p.x*float3(.905,.385,.185)+p.y*float3(.42,-.875,-.24)+p.z*float3(.07,.29,-.955);
+    }
+    float4 swash = Masses(p,cell,footprint);
     float phase = h*3.1+2.6*(swash.r-.5)+1.1*(swash.a-.5);
     float line3 = smoothstep(.18,.62,abs(frac(phase)*2-1)), thin = smoothstep(.25,.7,abs(frac(phase*4.3)*2-1));
     // Wind has blown pale sand over parts of every layer.
     float swept = smoothstep(.36,.54,swash.a+.4*(swash.r-.5));
-    return lerp(saturate(.60+.45*line3+.20*thin),.94,smoothstep(.02,.16,footprint))*(.62+.38*swept);
+    float cover = lerp(saturate(.60+.45*line3+.20*thin),.94,smoothstep(.02,.16,footprint))*(.62+.38*swept);
+    // On Ochre and Lumen the 20 m swash repeats across broad beaches.
+    // As several tiles fit in view, use their mean cover on both meshes.
+    if (BroadSand())
+        cover = lerp(cover,MeanSandCover,smoothstep(4*cell,5*cell,footprint*_ScreenParams.y));
+    return cover;
 }
 #endif

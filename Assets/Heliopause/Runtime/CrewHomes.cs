@@ -231,7 +231,8 @@ namespace Heliopause
             var air=whole?HomeCode.Air(site):Array.Empty<byte>();
             w.Write((ushort)air.Length);
             w.Write(air);
-            var works=RobotCode.Write(site,whole?null:seen);
+            // A charger that changed goes with its robots, whatever was heard of them before.
+            var works=RobotCode.Write(site,whole || stood.Exists(f=>f.Kind==HomeKind.Charger)?null:seen);
             w.Write((ushort)works.Length);
             w.Write(works);
         });
@@ -788,7 +789,13 @@ namespace Heliopause
             var works=r.ReadBytes(size);
             if(works.Length!=size || !End(r)) return false;
             if(!whole && size>0 && works[0]!=1) return false;
-            if(!RobotCode.Read(site,works)) return false;
+            if(!RobotCode.Read(site,works,network:true)) return false;
+            // Late word of the same home. A number can also go to a new home elsewhere.
+            if(!fresh && revision<current.Revision && anchor.World==current.Anchor.World && anchor.East==current.Anchor.East && anchor.North==current.Anchor.North) return true;
+            // Only an unchanged charger can reuse the guest's robots.
+            foreach(var bay in site.Fittings.Values)
+                if(bay.Kind==HomeKind.Charger && !site.Crews.ContainsKey(bay.Id) &&
+                    (whole || !current.Crews.TryGetValue(bay.Id,out var previous) || previous.Solo!=bay.Solo)) return false;
 
             // Keep views, power and air bound to the same site. A rack receipt
             // only names the crews that changed and preserves their local pace.
@@ -805,8 +812,10 @@ namespace Heliopause
                 }
                 else foreach(var (key,crew) in site.Crews)
                 {
-                    // The number of a charger that was packed can come back with another count.
-                    if(current.Crews.TryGetValue(key,out var had) && had.Solo==crew.Solo) had.Take(crew);
+                    current.Crews.TryGetValue(key,out var had);
+                    if(had!=null && !crew.Solo) had.Expand(site.Fittings[key]);
+                    // The number of a charger that was packed can come back with one robot.
+                    if(had?.Solo==crew.Solo) had.Take(crew);
                     else current.Crews[key]=crew;
                 }
                 site=current;
