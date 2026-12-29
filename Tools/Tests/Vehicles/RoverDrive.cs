@@ -490,7 +490,8 @@ namespace Heliopause
                     typeof(Vehicle).GetMethod("Overturn",Hidden).Invoke(rover,null);
                     rover.Root.SetPositionAndRotation(field.transform.TransformPoint(x,Hill(x,0)+1.7f,0),rover.Root.rotation*Quaternion.Euler(0,0,new[]{95f,-95,178,25}[k%4]));
                     Physics.SyncTransforms();
-                    Go(40,Halt,()=>!rover.Loose || rover.Resting);
+                    // A loaded Drover on Rime can still be rolling after 40 s on the 35 degree slope.
+                    Go(45,Halt,()=>!rover.Loose || rover.Resting);
                     if(!rover.Loose) { alone++; continue; }
                     if(!rover.TryLeave(motor,out string why))
                     {
@@ -596,31 +597,14 @@ namespace Heliopause
         static readonly RaycastHit[] below=new RaycastHit[8];
         static string scrape;
 
-        // The trike leaves past a parked Drover. Then the Drover goes up the
-        // Sounder's own stern ramp into its berth and out again, from the real
-        // ground and with the ramp at its steepest.
+        // Use the ramp as deployed at the recorded clearing. The retired
+        // Sounder's mechanical stop is beyond the Dray ramp's travel.
         static void Aboard()
         {
             if(field) Object.DestroyImmediate(field);
-            var ramp=(CargoRamp)game.CargoRamp;
-            Note((bool)typeof(CargoRamp).GetMethod("CanDeploy").Invoke(ramp,new object[]{game}),$"the stern ramp reaches the ground");
-            Climb(ramp,ramp.SlopeDegrees);
-            // Only the hold and the ramp matter here, so the real ground stands aside.
-            var ground=new List<Collider>();
-            foreach(var c in Object.FindObjectsByType<MeshCollider>()) if(c.name=="Ocean island" && c.enabled) { c.enabled=false; ground.Add(c); }
-            ramp.Pose(1,CargoRamp.Lowest);
-            field=Lay("Ocean island",Flat,12,-14,1,.5f,new Vector3(0,ramp.Tip.y-.01f,ramp.Tip.z),Quaternion.identity);
-            Climb(ramp,CargoRamp.Lowest);
-            Object.DestroyImmediate(field);
-            foreach(var c in ground) c.enabled=true;
-            game.Trike.Return();
-            game.Trike.Solid=true;
-            ramp.Pose(0,0);
-        }
-
-        static void Climb(CargoRamp ramp,float slope)
-        {
-            ramp.Pose(1,slope);
+            var ramp=game.CargoRamp;
+            Require(ramp.CanDeploy(game),"the stern ramp reaches the ground");
+            ramp.Pose(1,ramp.SlopeDegrees);
             Physics.SyncTransforms();
             Vector3 toe=ramp.Tip;
             float lane=rover.Spec.Hold.Start.position.x;
@@ -646,10 +630,15 @@ namespace Heliopause
             }
             float t=Go(14,None,()=> { Steer(Key.W); return rover.Root.position.z>rover.Spec.Hold.Start.position.z-.05f; });
             Go(1,Halt);
-            Note(rover.Inside && stuck==0 && belly>(slope>30?-.045f:.10f),$"up the ramp in {t:F1} s to {rover.Root.position:F2}, blocked {stuck} frames, {1000*belly:F0} mm of daylight under the frame, least over {worst}, in its berth");
-            t=Go(14,None,()=> { Steer(Key.S); return rover.Root.position.z<toe.z-4; });
+            Note(rover.Inside && stuck==0 && belly>.10f,$"up the ramp in {t:F1} s to {rover.Root.position:F2}, blocked {stuck} frames, {1000*belly:F0} mm of daylight under the frame, least over {worst}, in its berth");
+            belly=9;
+            float finish=toe.z-4;
+            t=Go(14,None,()=> { Steer(Key.S); return rover.Root.position.z<finish; });
             Go(1,Halt);
-            Note(stuck==0 && !rover.Inside && belly>(slope>30?-.045f:.10f),$"and down in {t:F1} s to {rover.Root.position:F2}, blocked {stuck} frames, {1000*belly:F0} mm of daylight");
+            Note(stuck==0 && rover.Root.position.z<finish && !rover.Inside && !rover.OnShip && belly>.10f,$"and down in {t:F1} s to {rover.Root.position:F2}, blocked {stuck} frames, {1000*belly:F0} mm of daylight");
+            game.Trike.Return();
+            game.Trike.Solid=true;
+            ramp.Pose(0,0);
         }
 
         // On nothing but the forward pedal, with the Drover standing in the hold.

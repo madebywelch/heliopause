@@ -576,7 +576,8 @@ namespace Heliopause
             var plant=a.plant;
             bool feeding=a.food && state.Feeding && !p.Running && p.Speed<.10f &&
                 Vector2.Dot(p.Direction,plant.normalized)>.95f;
-            if(feeding && p.Graze>=.80f) a.forage.Bite(dt);
+            // One that lifts its head over a planted tuft takes nothing until it is down again.
+            if(feeding && p.Graze>=.80f) a.forage.Bite(a.forage.Drawn && p.Gaze.Bow<.7f?0:dt);
             if(!feeding && (p.Feeding || !a.food && a.mind.act!=FaunaAct.Graze)) a.forage.Reject();
             p.Feeding=feeding;
             p.FeedingOn=feeding?a.forage.PlantName:null;

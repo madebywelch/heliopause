@@ -123,6 +123,20 @@ namespace Heliopause
 
         static void Script(string label,List<float[]> trace,params (float seconds,Key[] hands)[] plan)
         {
+            // Fly reads the rider's wind on each jump. Keep the air still for
+            // these synchronous ticks, then restore the clearing's weather.
+            var air=game.weather.LocalAir;
+            var original=air.Conditions;
+            object calm=original;
+            typeof(Squall.FrontReading).GetField(nameof(Squall.FrontReading.Wind)).SetValue(calm,Vector3.zero);
+            var conditions=typeof(Squall).GetProperty(nameof(Squall.Conditions));
+            conditions.SetValue(air,calm);
+            try { Drive(label,trace,plan); }
+            finally { conditions.SetValue(air,original); }
+        }
+
+        static void Drive(string label,List<float[]> trace,(float seconds,Key[] hands)[] plan)
+        {
             var trike=game.Trike;
             var frames=new[]{1/60f,1/60f,1/30f,1/144f,1/72f,.021f,1/60f,.05f};
             int n=0;

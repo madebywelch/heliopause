@@ -174,6 +174,8 @@ namespace Heliopause
 
         internal void Burst(Expedition game,float hard)
         {
+            // Flight can pull free before the first visual update lays crust here.
+            if(world!=OceanWorld.World) return;
             Fling(hard);
             // Some of it lies on her where the ground had closed over her back.
             var form=HullForm.Current;

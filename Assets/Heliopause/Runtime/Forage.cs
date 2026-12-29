@@ -35,6 +35,19 @@ namespace Heliopause
         // Project the model's nose about its neck pivot at full grazing pitch.
         public static float Reach(int species) => species==FaunaKinds.Lowmane?1.24f:FaunaPopulation.BodyPlan(species)==0?1.30f:1.04f;
         internal string PlantName => target.name;
+        // On its way to a tuft that somebody planted, out of its usual round.
+        internal bool Drawn { get; private set; }
+        internal bool Seeks(in Root root) => Drawn && target.x==root.x && target.z==root.z && target.site==root.site;
+
+        internal bool Choose(FloraField flora,in Root root,uint id)
+        {
+            Reject();
+            if(!flora.Claim(in root,id)) return false;
+            (field,target,animal)=(flora,root,id);
+            retry=stalled=0;
+            best=float.MaxValue;
+            return Drawn=true;
+        }
 
         internal bool TryGoal(FloraField flora,FaunaField fauna,int index,float dt,out Vector2 plant,
             float ground,Vector3 slope)
@@ -106,6 +119,7 @@ namespace Heliopause
             }
             field=null;
             target=default;
+            Drawn=false;
             retry=.26f;
         }
     }
@@ -272,7 +286,9 @@ namespace Heliopause
         {
             if(!(dt>0) || !float.IsFinite(dt) || !CanBrowse(root.kind,root.x,root.z,root.site)) return;
             int i=Plot(root.east,root.north);
-            if(i<0 || plots[i].owner!=id || Locate(in root) is not Patch patch) return;
+            if(i<0 || plots[i].owner!=id) return;
+            if(Planted(in root,out var plug)) { CropPlanted(ref plots[i],in plug,dt); return; }
+            if(Locate(in root) is not Patch patch) return;
             ref var plot=ref plots[i];
             ref var plant=ref patch.plants[root.index];
             bool fan=lines[plant.line].Thawfold;
@@ -281,8 +297,6 @@ namespace Heliopause
             float duration=3+.68f*plant.ecology.Forage;
             plot.remaining=plant.remaining=Mathf.Max(limit,plant.remaining-dt*(1-Stubble)/duration);
             plot.renewal=plant.ecology.Regrowth;
-            if(world==0 && root.kind==3 && sedges.Count>0)
-                BiteSedge(root.x,root.z,root.site,plant.remaining,plot.renewal,game.EcologyTime);
             // The change per frame on Lumen is below float precision.
             // Count from the bite itself, including in single-player games.
             if(game.Crew?.Active==true || world==2 && root.kind is 1 or 2 or 3)
@@ -315,7 +329,9 @@ namespace Heliopause
 
         internal bool Standing(in Forage.Root root)
         {
-            if(!CanBrowse(root.kind,root.x,root.z,root.site) || Locate(in root) is not Patch patch) return false;
+            if(!CanBrowse(root.kind,root.x,root.z,root.site)) return false;
+            if(Planted(in root,out var plug)) return plug.Blades(game.EcologyTime)>Eaten;
+            if(Locate(in root) is not Patch patch) return false;
             var layer=layers[root.kind];
             ref var plant=ref patch.plants[root.index];
             double x=root.east-browseX,z=root.north-browseZ,y=plant.root.y-browseY;

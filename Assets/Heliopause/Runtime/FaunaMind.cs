@@ -165,6 +165,7 @@ namespace Heliopause
                         LifeScript.Slot(in band.plan,a.pose.Seat,now,out mind.slotEast,out mind.slotNorth,out _,out mind.slotAct);
                     if(mind.slotted) mind.slotNorth=LifeLand.Nearest(mind.slotNorth,eyeZ);
                 }
+                if(!lead.pose.Predator) Tempt(band);
             }
             if(band.scripted) (band.x,band.z)=(band.plan.East,band.plan.North);
             // A pair of the wood has one patch for life, wherever in it the two are.
@@ -540,6 +541,7 @@ namespace Heliopause
                 case FaunaAct.Free: return .16f+habit;
                 case FaunaAct.Walk: return band.march?1.25f:0;
                 case FaunaAct.Graze:
+                    if(a.forage.Drawn && !band.march) return 1.2f;
                     if(band.march || station==LifeStation.Salt || p.Species==FaunaKinds.Tidecrown && Shallows(band)) return 0;
                     return (m.hungry?.38f+.42f*m.Appetite:.05f)*(waiting?.55f:1)*(mind.cold>.6f?.4f:1)+habit;
                 case FaunaAct.Drink:
@@ -721,6 +723,12 @@ namespace Heliopause
                     break;
                 case FaunaAct.Nurse: case FaunaAct.Nuzzle: case FaunaAct.Parallel: case FaunaAct.Clash: case FaunaAct.Shove: case FaunaAct.Court:
                     Together(index,ref a,band,walk,dt);
+                    break;
+                case FaunaAct.Graze when a.forage.Drawn:
+                    a.food=a.forage.TryGoal(flora,this,index,dt,out a.plant,a.ground,a.slope);
+                    if(!a.food) break;
+                    if(a.plant.sqrMagnitude>3*3) a.shown=FaunaAct.Walk;
+                    herd.Feed(ref m,this,index,in p,home,true,a.plant,walk,dt);
                     break;
                 default: // Free and Graze keep the herd together
                     int calf=Fawn(in p);

@@ -11,7 +11,7 @@ namespace Heliopause
     {
         internal const int MaxSedges=1024, RootSeconds=30;
         internal readonly Dictionary<Site,Change> sedges=new();
-        readonly Dictionary<Site,Site> sedgeBeds=new();
+        internal readonly Dictionary<Site,Site> sedgeBeds=new();
         readonly Dictionary<int,Site> hands=new();
         int Gardener => game.Crew?.Active==true?game.Crew.LocalPeer:0;
 

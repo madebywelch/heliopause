@@ -39,7 +39,9 @@ namespace Heliopause
                 double light=day.Sunlit
                     ? Math.Min(elapsed,day.Length-day.Sunrise)+Math.Max(0,elapsed-sinceSunset)
                     : Math.Min(day.Length*.5,Math.Max(0,elapsed-sinceSunset));
-                return Regrow(3,clipped,renewal,light);
+                // Moved roots feed fewer shoots than a wild stand. A bite stays to
+                // be seen for a quarter of an hour of daylight.
+                return Regrow(3,clipped,renewal,light/20);
             }
             internal int planet,x,z,kind,site;
             internal byte mask;

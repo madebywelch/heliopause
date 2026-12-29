@@ -290,6 +290,23 @@ namespace Heliopause
             return false;
         }
 
+        // Session clearings favour herds and views. Survey dry ground with water
+        // inside the parking spiral so the vehicles can stand near sea level.
+        static bool Shore(uint seed,out LandingSite site)
+        {
+            var random=new System.Random((int)seed);
+            for(int i=0;i<8192;i++)
+            {
+                int x=random.Next(-16000,16000)*OceanWorld.Spacing;
+                int z=random.Next(-16000,16000)*OceanWorld.Spacing;
+                float height=OceanWorld.Height(x,z);
+                if(height is <2 or >4 || OceanWorld.Height(x,z+60)>=0) continue;
+                if(LandingSite.Survey(OceanWorld.World,x,z,height,out site,out _)) return true;
+            }
+            site=default;
+            return false;
+        }
+
         // Slopes, sand, a shore and a home, with both vehicles.
         static IEnumerator Terrains()
         {
@@ -306,7 +323,11 @@ namespace Heliopause
                 {
                     LandingSite site;
                     OceanWorld.World=world;
-                    if(world==0) site=LandingSite.Find(seed);
+                    if(name=="the shore")
+                    {
+                        if(!Shore(seed,out site)) continue;
+                    }
+                    else if(world==0) site=LandingSite.Find(seed);
                     else
                     {
                         double x=seed*1000,z=0;
@@ -341,7 +362,7 @@ namespace Heliopause
                         if(!vehicles[n].Park(p,40*i)) continue;
                         var at=Perch.Capture(game,vehicles[n].Root.position,vehicles[n].Root.rotation);
                         float lean=Vector3.Angle(at.Pose*Vector3.up,Vector3.up);
-                        if(name=="a hillside" && lean<9 || name=="the shore" && at.Level is <.1f or >1.6f && name=="the shore") { vehicles[n].Return(); continue; }
+                        if(name=="a hillside" && lean<9 || name=="the shore" && (at.Level is <.1f or >1.6f)) { vehicles[n].Return(); continue; }
                         n++;
                     }
                     found=n==2;

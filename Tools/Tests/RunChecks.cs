@@ -877,9 +877,15 @@ namespace Heliopause
                 float startRain=weather.Rain;
                 weather.Tick(164,0,Vector3.zero);
                 float gap=weather.Rain;
-                weather.Tick(585,0,Vector3.zero);
-                Check(startRain>.05f && gap<.005f && weather.Rain>.05f,
-                    $"passing Vesper storm changes rain {startRain:P0} to {gap:P0} to {weather.Rain:P0}");
+                // A returning shower can pass before the end of the forecast window.
+                float returnRain=0;
+                for(int second=166;second<=750;second++)
+                {
+                    weather.Tick(1,0,Vector3.zero);
+                    returnRain=Mathf.Max(returnRain,weather.Rain);
+                }
+                Check(startRain>.05f && gap<.005f && returnRain>.05f,
+                    $"passing Vesper storm changes rain from {startRain:P0} to {gap:P0} at 165 s, then peaks at {returnRain:P0} by 750 s");
                 var fair=new Squall();
                 fair.Tick(62440,0,Vector3.zero);
                 float wettest=fair.Rain;
@@ -3592,7 +3598,7 @@ namespace Heliopause
                 plants.Refresh(altitude==420);
                 peak=Math.Max(peak,plants.GrownPatches);
                 if(dry && altitude==420)
-                    Check(plants.Count(0)>0,$"descending over Ochre retains {plants.Count(0)} 3D trees at 420 m");
+                    Check(plants.Count(0)==0,$"descending over Ochre shows {plants.Count(0)} Vesper trees at 420 m");
                 if(altitude>2100 || altitude%150!=0) continue;
                 if(!OceanWorld.TryFloor(east,north,out float bed) || Mathf.Abs(bed-height)>.001f)
                     throw new InvalidOperationException($"{e.Route.Origin} lost approach floor at altitude {altitude}: expected {height}, got {bed}");
@@ -8943,6 +8949,7 @@ namespace Heliopause
             const float dt=1f/60;
             int origin=OceanWorld.World;
             var before=new float[25,25];
+            int grassySites=0;
             var plants=e.weather.GetComponent<FloraField>();
             int GroundCover()
             {
@@ -8975,12 +8982,24 @@ namespace Heliopause
                     string name=OceanWorld.Name(world);
                     float view=site.Deck+5;
                     Publish(site.East,site.North,view,30);
-                    bool hasLife=OceanWorld.HasLife(world);
-                    int grass=hasLife?GroundCover():0;
+                    // A living world can have frozen, bare clearings. Sample the
+                    // crash area before the skid changes the ground.
+                    bool suitable=false;
                     for(int x=-12;x<=12;x++)
                     for(int z=-12;z<=12;z++)
-                        if(!OceanWorld.TryFloor(site.East+x,site.North+z,out before[x+12,z+12]))
+                    {
+                        double x0=site.East+x,z0=site.North+z;
+                        if(!OceanWorld.TryFloor(x0,z0,out before[x+12,z+12]))
                             throw new InvalidOperationException($"{name} missing floor before impact at offset {x}, {z}");
+                        if(!suitable && OceanWorld.HasLife(world) && OceanWorld.TryLand(x0,z0,out _,out var up))
+                            suitable=Habitat.Sample(x0,z0,before[x+12,z+12],up).Suitable(3);
+                    }
+                    int grass=suitable?GroundCover():0;
+                    if(suitable)
+                    {
+                        Check(grass>0,$"{name} suitable clearing has {grass} grass roots before impact");
+                        grassySites++;
+                    }
                     e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+.1f,Vector3.down);
                     // Flight ends when the struts carry the ship, not on first contact.
                     for(int i=0;i<180 && e.Local.Active;i++)
@@ -9004,7 +9023,7 @@ namespace Heliopause
                         $"{name} hard oblique impact leaves {ImpactField.Count-count} new terrain scars");
                     e.damage.Service();
                     Publish(site.East,site.North,view,2);
-                    if(hasLife)
+                    if(suitable)
                     {
                         int remaining=GroundCover();
                         Check(remaining>0 && remaining<grass,
@@ -9039,7 +9058,7 @@ namespace Heliopause
                         $"{name} deep water at (0, {splash}) rejects excavation");
                     Publish(site.East,site.North,view,30);
                     Check(ConfirmFloor(),$"{name} reload restores the cut in collision and rendering");
-                    if(hasLife) Check(GroundCover()<grass,$"{name} reload restores scoured ground cover");
+                    if(suitable) Check(GroundCover()<grass,$"{name} reload restores scoured ground cover");
                     uint seed=OceanWorld.Seed(world);
                     try
                     {
@@ -9049,6 +9068,7 @@ namespace Heliopause
                     finally { OceanWorld.SetPreviewSeed(world,seed); }
                     Check(ImpactField.Sample(east,north)==cut,$"{name} returning to the same seed restores its excavation");
                 }
+                Check(grassySites>0,$"impact and reload tested grass scouring at {grassySites} clearings");
             }
             finally
             {
