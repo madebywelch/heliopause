@@ -1,6 +1,7 @@
 // Runtime/HearthThatchcurl.cs: Thatchcurls (mean 6 to 10 °C, nights above freezing, damp moss, litter, three to a ring),
 // Thatchcurl (the round of 32 s, height of the sun, eclipse), DrawThatchcurls (20 m from the middle of the ring).
 // HearthRelics.cs and HearthRange.cs, Relic: the rings, and that digging or a crater ends one.
+// HearthThatchcurl.cs: DrawThatchcurls sets the four scanner labels in ThatchcurlActivity.
 // Runtime/LifeDetector.cs: Sweep names visible HearthField.ScanCount contacts within IdentificationRange (64 m).
 // Models/Resources/Thatchcurl.bytes, level 0: body 12.0 x 7.5 cm, strip 19.5 x 11.9 cm.
 export default {
@@ -36,7 +37,7 @@ export default {
     },
     {
       heading: "Where to look",
-      body: "Old rings lie 34 to 54 m from a living mound: bare brown peat with a bright green rim, about 13 m across. Only mild, damp rings where the night stays above freezing have Thatchcurls. Get within 20 m of the ring’s centre for Thatchcurls to appear. A wildlife sweep names any visible Thatchcurl within 64 m of the scanner. Dig into a ring and its Thatchcurls are gone.",
+      body: "Old rings lie 34 to 54 m from a living mound: bare brown peat with a bright green rim, about 13 m across. Only mild, damp rings where the night stays above freezing have Thatchcurls. Get within 20 m of the ring’s centre for Thatchcurls to appear. Run a wildlife sweep. The scanner names each visible Thatchcurl within 64 m and shows its activity as WALKING, SCRAPING, AT EASE or UNDER THATCH. Dig into a ring and its Thatchcurls are gone.",
       picture: {
         src: "/thatchcurl-ring.webp",
         alt: "A brown ring of peat with a green rim. Two pale tufts of straw on it are Thatchcurls.",

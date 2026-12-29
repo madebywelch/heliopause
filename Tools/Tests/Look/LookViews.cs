@@ -158,8 +158,16 @@ namespace Heliopause
             for(int i=0;i<count;i++) { view.Repaint(); yield return null; }
         }
 
-        static bool Wanted(string label) => Only.Length==0 || Array.IndexOf(Only.Split(','),label)>=0 ||
-            label.StartsWith("cinder") && Array.IndexOf(Only.Split(','),"cinder")>=0;
+        // The names asked for that some view answered to.
+        static readonly System.Collections.Generic.HashSet<string> answered=new();
+
+        static bool Wanted(string label)
+        {
+            if(Only.Length==0) return true;
+            string name=Array.Find(Only.Split(','),n=>n==label || n=="cinder" && label.StartsWith("cinder"));
+            if(name!=null) answered.Add(name);
+            return name!=null;
+        }
 
         // Freeze the player while the camera moves, then let exposure settle.
         static IEnumerator Shot(string label,Vector3 eye,Vector3 target,float fov,bool helmet=false)
@@ -1963,7 +1971,7 @@ namespace Heliopause
             held=ledger.Held(game.FreightPeer);
             ledger.Fit(held.Id,held.Revision,game.FreightPeer,CellPlace.Bay,game.FreightPeer,0);
             yield return Frames(40);
-            if(Array.IndexOf(Only.Split(','),"cell-probe")>=0) yield return CellProbe(spare);
+            if(Only.Length>0 && Wanted("cell-probe")) yield return CellProbe(spare);
         }
 
         // Swap a cell with the real keys, and log every prompt and cue.
@@ -3397,7 +3405,7 @@ namespace Heliopause
         static IEnumerator Added(Vector3 spot,Vector3 light)
         {
             foreach(var method in typeof(LookViews).GetMethods(Static))
-                if(method.GetCustomAttribute<LookViewAttribute>() is { } view && Array.IndexOf(Only.Split(','),view.Name)>=0)
+                if(method.GetCustomAttribute<LookViewAttribute>() is { } view && Only.Length>0 && Wanted(view.Name))
                 {
                     // Each view begins on Vesper, wherever the last one ended.
                     if(OceanWorld.World!=0)
@@ -4091,6 +4099,9 @@ namespace Heliopause
             yield return Skies();
             yield return Desert();
             yield return Added(body.position+ahead*5,light);
+            // names.py knows the words of a name, only the run knows whether a view took it.
+            foreach(string name in Only.Split(',',StringSplitOptions.RemoveEmptyEntries))
+                if(!answered.Contains(name)) Debug.LogError($"LOOK FAILED no view answers to '{name}' aboard {Fleet.Active}");
             Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
             EditorApplication.Exit(failed?1:0);
         }

@@ -2,6 +2,8 @@
 # Capture the suit, tracks, hull, plants and animals in clear daylight.
 # HELIOPAUSE_LOOK_VIEWS=suit,tracks limits the run. The third argument reuses a
 # project cache between runs, including one made by Lighting/render.sh.
+# A new view is a method with [LookView("name")] in a *Views.cs of its own here,
+# a partial class LookViews. No other file has to know it.
 set -euo pipefail
 tools=$(cd "$(dirname "$0")" && pwd -P)
 [[ $# -eq 2 || $# -eq 3 ]] || { echo "Usage: $0 SOURCE EMPTY_OUTPUT [LIGHTING_CACHE]" >&2; exit 2; }
@@ -35,14 +37,12 @@ trap 'rmdir "$cache/.running"' EXIT
 for part in Assets Packages ProjectSettings; do
     rsync -a --delete "$source_root/$part/" "$cache/$part/"
 done
-cp "$tools/TidefeltViews.cs" "$cache/Assets/Heliopause/Editor/"
-cp "$tools/HemlingViews.cs" "$cache/Assets/Heliopause/Editor/"
-cp "$tools/StoveViews.cs" "$tools/StoveRootCheck.cs" "$cache/Assets/Heliopause/Editor/"
-cp "$tools/ShotViews.cs" "$tools/LookViews.cs" "$tools/BodyViews.cs" "$tools/OrbitViews.cs" "$tools/SizeViews.cs" "$tools/HourViews.cs" "$tools/NavViews.cs" "$tools/WreckViews.cs" "$tools/DrayViews.cs" "$tools/SwiftViews.cs" "$tools/FarViews.cs" "$tools/ShadeViews.cs" "$tools/ShadeProbe.compute" "$tools/GroundViews.cs" "$tools/SeenGround.shader" "$tools/TetherViews.cs" "$tools/OpenDoorViews.cs" "$tools/BlowoutViews.cs" "$tools/DriveViews.cs" "$tools/ContactViews.cs" "$tools/HoleViews.cs" "$tools/VisorViews.cs" "$tools/MirrorViews.cs" "$tools/CloudViews.cs" "$tools/CloudReference.shader" "$tools/MinuteViews.cs" "$tools/LifeCostViews.cs" "$tools/PlacesViews.cs" "$tools/LivesViews.cs" "$tools/ClimberViews.cs" "$tools/WingViews.cs" "$tools/NatureViews.cs" "$tools/MeetingViews.cs" "$tools/SwimViews.cs" "$tools/SeabedViews.cs" "$tools/SwimDepth.shader" "$tools/TitleViews.cs" "$tools/MenuViews.cs" "$tools/MenuDepth.shader" "$tools/ShoreViews.cs" "$tools/WadeViews.cs" "$tools/SurfViews.cs" "$tools/SeaProbe.shader" "$tools/../Ores/OreViews.cs" "$cache/Assets/Heliopause/Editor/"
-cp "$tools/LumenSpace.cs" "$tools/FloraFinds.cs" "$cache/Assets/Heliopause/Runtime/"
-cp "$tools/FloraPortraits.cs" "$tools/BacksilverViews.cs" "$tools/HoarbroomViews.cs" "$tools/HeathViews.cs" "$tools/WickwoodViews.cs" "$tools/WickwoodChecks.cs" "$cache/Assets/Heliopause/Editor/"
-# These need the game's internals, so they compile beside them.
-cp "$tools/CrashChecks.cs" "$tools/MoonViews.cs" "$tools/MateStage.cs" "$tools/../Tracks/RutChecks.cs" "$tools/../Sea/DryChecks.cs" "$tools/../Sea/DryRules.cs" "$tools/../Tracks/CrushChecks.cs" "$tools/../Tracks/"{DentViews,DentChecks,DentTrials}.cs "$tools/../Crowd/CrowdChecks.cs" "$tools/../Rain/CabinRainChecks.cs" "$tools/LeftViews.cs" "$tools/../Audio/HomeAudioChecks.cs" "$tools/../Crew/FoulAir.cs" "$tools/AirViews.cs" "$tools/HomeViews.cs" "$tools/PowerViews.cs" "$tools/KeepingViews.cs" "$tools/FrameViews.cs" "$tools/RobotViews.cs" "$tools/RobotPlay.cs" "$tools/RobotLooks.cs" "$tools/InsideViews.cs" "$tools/DoorFilm.cs" "$tools/WipeViews.cs" "$tools/../Vehicles/"*.cs "$tools/RoverViews.cs" "$tools/../Ecology/"*.cs "$tools"/../Snow/Snow*.cs "$tools/CrashTrials.cs" "$tools/../Ground/"*.cs "$tools/../Crew/GroundDigest.cs" "$tools/../Ores/OreSurvey.cs" "$tools/../Ores/ReefChecks.cs" "$tools/TurnstoneViews.cs" "$tools/../Turnstone/TurnstoneChecks.cs" "$cache/Assets/Heliopause/Runtime/"
+# Every script here comes along, a new one needs no line. What adds to LookViews
+# is a script of the editor, the rest needs the game's internals and compiles
+# beside them. farm/strict.sh runs the lines that begin with cp by themselves, so
+# this stays one line.
+cp "$tools/"*.{shader,compute} "$tools/../Ores/OreViews.cs" "$cache/Assets/Heliopause/Editor/"; for script in "$tools/"*.cs; do if grep -q 'partial class LookViews' "$script"; then cp "$script" "$cache/Assets/Heliopause/Editor/"; else cp "$script" "$cache/Assets/Heliopause/Runtime/"; fi; done
+cp "$tools/../Tracks/"{RutChecks,CrushChecks,DentViews,DentChecks,DentTrials}.cs "$tools/../Sea/"{DryChecks,DryRules}.cs "$tools/../Crowd/CrowdChecks.cs" "$tools/../Rain/CabinRainChecks.cs" "$tools/../Audio/HomeAudioChecks.cs" "$tools/../Crew/"{FoulAir,GroundDigest}.cs "$tools/../Vehicles/"*.cs "$tools/../Ecology/"*.cs "$tools/../Snow/"Snow*.cs "$tools/../Ground/"*.cs "$tools/../Ores/"{OreSurvey,ReefChecks}.cs "$tools/../Turnstone/TurnstoneChecks.cs" "$cache/Assets/Heliopause/Runtime/"
 echo '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Assembly-CSharp-Editor")]' >"$cache/Assets/Heliopause/Runtime/LookAccess.cs"
 mkdir -p "$cache/Assets/Heliopause/Shore/Resources"
 cp "$tools/../Ores/LodeProbe.shader" "$cache/Assets/Heliopause/Shore/Resources/"
@@ -51,9 +51,9 @@ settings="$cache/ProjectSettings/ProjectSettings.asset"
 sed 's/^  enableFrameTimingStats: 0$/  enableFrameTimingStats: 1/' "$settings" >"$settings.tmp"
 mv "$settings.tmp" "$settings"
 (cd "$cache" && shasum -a 256 "$scene" ProjectSettings/{GraphicsSettings,QualitySettings}.asset Assets/Heliopause/Editor/LookViews.cs) >"$out/inputs.sha256"
-cp "$tools/HeronTable.cs" "$tools/HeronViews.cs" "$cache/Assets/Heliopause/Editor/"
-cp "$tools/ChatViews.cs" "$cache/Assets/Heliopause/Editor/"
-cp "$tools/ChatStage.cs" "$cache/Assets/Heliopause/Runtime/"
+# A misspelt view would draw nothing and still pass. Say so before Unity starts.
+python3 -B "$tools/names.py" "$source_root" "$cache" "${HELIOPAUSE_LOOK_VIEWS:-}" | tee "$out/failure.txt"
+rm "$out/failure.txt"
 log="$out/unity.log"
 echo "Unity $version look views, log at $log"
 status=0
