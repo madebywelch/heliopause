@@ -31,6 +31,12 @@ namespace Heliopause
         const float Edge=64; // keeps the beds of two blocks apart
         const float Smallest=1500,Largest=3000; // square metres that feed forty animals
 
+        // A full bed leaves 200 g dry matter after the fungus, a third of
+        // the daily 600 g/km² budget. Only sand bearing plants contributes.
+        internal float Scraps => Alive ? 200*Area/Largest : 0;
+        internal static int Brood(float grams) =>
+            Mathf.FloorToInt(Mathf.Min(Mathf.Max(0,grams)*20/3,(float)(4000*Block*Block/1e6)));
+
         internal readonly uint Seed;
         internal readonly double East,North;
         internal readonly float Height;

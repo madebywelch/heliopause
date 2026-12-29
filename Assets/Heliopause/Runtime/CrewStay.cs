@@ -91,7 +91,14 @@ namespace Heliopause
         void Reclaim()
         {
             game.Drill.Open(LandingSite.Host,IsHost ? coming?.Wells??default : default);
-            game.weather.GetComponent<FloraField>()?.RestoreDamage(IsHost ? coming?.PlantDamage : null);
+            var flora=game.weather.GetComponent<FloraField>();
+            if(IsHost && coming!=null && flora)
+            {
+                // DepartWithCrew set the clock, but Me is not active until after Reclaim.
+                flora.tread.Follow(true,game.EcologyTime);
+                flora.Restore(coming);
+            }
+            else flora?.RestoreDamage(null);
             if(!IsHost || coming==null) return;
             GroundLog.Restore(coming.Ground);
             game.SeekSky(coming.Weather,flight.Away);
@@ -137,7 +144,7 @@ namespace Heliopause
                 own.Ground=GroundLog.Capture();
                 own.Life=LifeLedger.Save();
                 own.Wells=game.Drill.Capture();
-                own.PlantDamage=game.weather.GetComponent<FloraField>()?.CaptureDamage();
+                game.weather.GetComponent<FloraField>()?.Capture(own);
             }
             // The save knows one pilot, numbered zero. A helper's hands
             // disappear with the connection. Recall only the copy on disk.
@@ -325,8 +332,12 @@ namespace Heliopause
             var site=LandingSite.Current;
             state.Seed=session;
             state.Port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
-            (state.Cells,state.Homes,state.Trodden)=(null,null,null);
-            if(!host) state.Ground=state.Life=state.PlantDamage=null;
+            (state.Cells,state.Homes)=(null,null);
+            if(!host)
+            {
+                state.Trodden=null;
+                state.Ground=state.Life=state.PlantDamage=null;
+            }
             return state;
         }
     }

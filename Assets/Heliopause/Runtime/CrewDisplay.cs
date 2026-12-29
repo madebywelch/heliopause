@@ -385,6 +385,9 @@ namespace Heliopause
                 var touch=default(CrewTouch.Reach);
                 busy|=!seated && game.Crew.Get<CrewTouch>()?.Seen(Peer,deck.Peer,deck.position,deck.rotation,out touch)==true;
                 bool line=frame.Floating || frame.Rail!=0;
+                var plant=frame.Outside && !seated && !line && (touch.Raised<=0 || touch.Left)
+                    ? CrewSuit.SedgeFor(game,Peer) : default;
+                busy|=plant.field!=null;
                 // On a ladder the arms and legs belong to its rungs.
                 var rungs=ground || seated || line ? null : Rungway.Under(deck.Pilot.Hull,deck.external?deck.ship?.Ladder:game.steps.Ladder,
                     Quaternion.Inverse(deck.rotation)*(drawn-deck.position),way);
@@ -410,7 +413,7 @@ namespace Heliopause
                     SwiftLift=seated && deck.external ? deck.ship?.SwiftLift : null,
                     Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing,touch);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
-                suit.CarryLoad(seated?null:carried,cell,!seated && (gear.OnBack || rungs!=null),gear.Equipped==Inventory.Tool.Kit);
+                suit.CarryLoad(seated?null:carried,cell,!seated && (gear.OnBack || rungs!=null),gear.Equipped==Inventory.Tool.Kit,plant);
                 if(suit.Hose is { } hose) game.Crew.Get<CrewHose>()?.Hold(Peer,hose);
             }
 

@@ -29,7 +29,8 @@ namespace Heliopause
             // At the visor, where nothing here may move it.
             internal bool Lent;
             // Knuckles up on a level bail, whichever hand it is.
-            internal Quaternion Glove => Quaternion.Euler(0,0,90*Side);
+            internal static Quaternion GloveFor(float side) => Quaternion.Euler(0,0,90*side);
+            internal Quaternion Glove => GloveFor(Side);
             internal Hand(Transform mount,ToolGrip grip,float side) { Mount=mount; Grip=grip; Side=side; }
 
             // Where the grip would sit with the arm hanging as the suit left it.
@@ -75,7 +76,7 @@ namespace Heliopause
         }
 
         // Returns true while the right hand is in use.
-        internal bool Tick(bool free,float dt)
+        internal bool Tick(bool free,float dt,bool returning)
         {
             var cells=game.Cells;
             var held=free?cells.Held:null;
@@ -87,7 +88,7 @@ namespace Heliopause
             int id=held==null?0:!leaving?held.Id:waiting?hauled:0;
             // The right hand is seating the other cell, so the left keeps this one.
             var by=id==0?null:working && !waiting && work.Id!=id?Left():right;
-            if(id!=hauled || by!=bearer) Take(id,by);
+            if(id!=hauled || by!=bearer) Take(id,by,returning);
             if(id!=0) Haul(cells.Ledger.Find(id),waiting,dt);
             if(working) (waiting?Left():right).Reach(game.transform,work.At,work.Frame,work.Hold,.12f);
             if(left!=null && by!=left && !left.Lent && !(working && waiting)) left.Grip.Pose(0,0,1);
@@ -121,7 +122,7 @@ namespace Heliopause
             return to.z<-.1f || to.sqrMagnitude>2.7f*2.7f;
         }
 
-        void Take(int id,Hand by)
+        void Take(int id,Hand by,bool returning)
         {
             if(id!=0 && id==hauled)
             {
@@ -135,6 +136,8 @@ namespace Heliopause
             {
                 load??=new FuelCellBody(game.Cells,eye,true);
                 bool known=game.Cells.Origin(id,out origin,out bool drawn);
+                // The hand already has the bail. Do not replay the pickup at the socket.
+                if(returning) known=drawn=false;
                 startBail=drawn?FuelCellKit.Drawn:0;
                 // The glove is already on a cell it has just drawn.
                 clasp=drawn?0:1;
@@ -188,6 +191,7 @@ namespace Heliopause
                 scale*=clear;
             }
             var mount=bearer.Mount;
+            if(bearer==right && fetch==0) tools.MeetHandle(ref grip,ref attitude);
             var frame=eye.rotation*attitude;
             if(clasp>0) bearer.Reach(game.transform,eye.TransformPoint(grip),frame,SmoothStep(0,1,1-clasp),.12f);
             else

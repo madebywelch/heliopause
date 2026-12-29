@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { requestBody, turnLength, turns } from "../ask/conversation";
 import { searchBook } from "../ask/search";
 
 type Page = { id: string; name: string; kind: string; words: string };
-type Result = { message: string; pages: Pick<Page, "id" | "name">[] };
+type Result = { suggestions?: string[]; message: string; pages: Pick<Page, "id" | "name">[] };
 
 function localSearch(index: Page[]) {
   // Reuse the text already on the page, with one searchable section per entry.
@@ -21,6 +22,8 @@ function localSearch(index: Page[]) {
 }
 
 export default function Ask({ index }: { index: Page[] }) {
+  const input = useRef<HTMLInputElement>(null);
+  const history = useRef<string[]>([]);
   const search = useRef<ReturnType<typeof localSearch> | null>(null);
   const active = useRef<AbortController | null>(null);
   const [result, setResult] = useState<Result>();
@@ -45,7 +48,7 @@ export default function Ask({ index }: { index: Page[] }) {
       const response = await fetch("/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question }),
+        body: requestBody(question, history.current),
         signal: request.signal,
         cache: "no-store",
         credentials: "omit",
@@ -53,12 +56,24 @@ export default function Ask({ index }: { index: Page[] }) {
       });
       if (response.status === 429 && !response.headers.get("Content-Type")?.includes("json"))
         return setResult({ message: "That was quick. Wait ten seconds and ask again.", pages });
-      const { answer, entries } = await response.json();
+      const { answer, entries, suggestions } = await response.json();
       if (active.current !== request) return;
       if (typeof answer !== "string" || !answer.trim() || !Array.isArray(entries))
         throw new Error("Invalid answer");
       const sources = [...new Set(entries)].flatMap((id) => index.filter((page) => page.id === id));
-      setResult({ message: answer, pages: sources.length ? sources : pages });
+      const next =
+        response.ok &&
+        Array.isArray(suggestions) &&
+        suggestions.length === 2 &&
+        suggestions.every((q) => typeof q === "string" && q.length > 0 && q.length <= 80)
+          ? suggestions
+          : undefined;
+      if (next && sources.length)
+        history.current = [
+          ...history.current,
+          [...`${question}\n${answer}`].slice(0, turnLength).join(""),
+        ].slice(-turns);
+      setResult({ message: answer, suggestions: next, pages: sources.length ? sources : pages });
     } catch {
       if (active.current === request)
         setResult({
@@ -80,12 +95,12 @@ export default function Ask({ index }: { index: Page[] }) {
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
-        const input = event.currentTarget.querySelector("input");
-        if (input) void ask(input.value.trim());
+        if (input.current) void ask(input.current.value.trim());
       }}
     >
       <div className="flex">
         <input
+          ref={input}
           aria-label="Ask the Almanac"
           aria-describedby="ask-note"
           placeholder="Ask the Almanac"
@@ -111,6 +126,20 @@ export default function Ask({ index }: { index: Page[] }) {
                 <a key={id} href={`/${id}/`}>
                   {name}
                 </a>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {result.suggestions?.map((q) => (
+                <button
+                  type="button"
+                  key={q}
+                  onClick={() => {
+                    if (input.current) input.current.value = q;
+                    void ask(q);
+                  }}
+                >
+                  {q}
+                </button>
               ))}
             </div>
           </div>

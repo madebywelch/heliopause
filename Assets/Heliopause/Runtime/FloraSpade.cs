@@ -61,41 +61,73 @@ namespace Heliopause
 
     public sealed partial class HeldTools
     {
-        Transform sod;
-        Mesh clod,blades;
-        MeshFilter tuft;
-        int sedgeLine=-1;
+        SedgeModel sedge;
         float raiseSedge;
 
-        void MakeSod(FloraField field)
+        internal sealed class SedgeModel
         {
-            sod=Child(mount,"Ribbon Sedge with roots");
-            var soil=new MakerCasting();
-            soil.Turn(0,Vector3.zero,new Vector2[]{new(0,-63),new(36,-59),new(59,-32),new(78,31),new(74,46),new(0,51)},17);
-            FloraField.Crumbs(soil,61,42);
-            for(int i=0;i<24;i++)
+            static readonly Quaternion Glove=CellHands.Hand.GloveFor(1);
+            internal static readonly Quaternion Hold=Quaternion.Euler(10,-25,8)*Glove;
+            readonly Transform sod;
+            readonly Mesh clod;
+            readonly MeshFilter tuft;
+            Mesh blades;
+            int sedgeLine=-1;
+
+            internal SedgeModel(Transform mount,FloraField field)
             {
-                float a=i*2.4f;
-                Vector3 Point(float angle,float radius,float y) => new(Cos(angle)*radius,y,Sin(angle)*radius);
-                var start=Point(a,76,40);
-                var bend=Point(a+.24f,69,-5);
-                var tip=Point(a+.13f,46,-55);
-                soil.Rod(1,start,bend,2.6f,.6f);
-                soil.Rod(1,bend,tip,2,.4f);
-                soil.Rod(1,tip,Point(a+.4f,29,-74-16*Sin(i*31)),1.4f,.3f);
+                sod=Child(mount,"Ribbon Sedge with roots");
+                var soil=new MakerCasting();
+                soil.Turn(0,Vector3.zero,new Vector2[]{new(0,-63),new(36,-59),new(59,-32),new(78,31),new(74,46),new(0,51)},17);
+                FloraField.Crumbs(soil,61,42);
+                for(int i=0;i<24;i++)
+                {
+                    float a=i*2.4f;
+                    Vector3 Point(float angle,float radius,float y) => new(Cos(angle)*radius,y,Sin(angle)*radius);
+                    var start=Point(a,76,40);
+                    var bend=Point(a+.24f,69,-5);
+                    var tip=Point(a+.13f,46,-55);
+                    soil.Rod(1,start,bend,2.6f,.6f);
+                    soil.Rod(1,bend,tip,2,.4f);
+                    soil.Rod(1,tip,Point(a+.4f,29,-74-16*Sin(i*31)),1.4f,.3f);
+                }
+                var palette=new[]{field.Earth,field.Roots};
+                clod=soil.Cast("Root ball",palette,out _);
+                sod.gameObject.AddComponent<MeshFilter>().sharedMesh=clod;
+                sod.gameObject.AddComponent<MeshRenderer>().sharedMaterials=palette;
+                var plant=Child(sod,"Blades");
+                plant.localPosition=Vector3.up*.046f;
+                tuft=plant.gameObject.AddComponent<MeshFilter>();
+                var surface=plant.gameObject.AddComponent<MeshRenderer>();
+                surface.sharedMaterial=field.leaves;
+                var block=new MaterialPropertyBlock();
+                block.SetVector("_PlantCoverage",new Vector4(1,0,0,0));
+                surface.SetPropertyBlock(block);
+                sod.localRotation=Quaternion.Inverse(Glove);
+                sod.localPosition=sod.localRotation*new Vector3(-.05f,.006f,.024f);
             }
-            var palette=new[]{field.Earth,field.Roots};
-            clod=soil.Cast("Root ball",palette,out _);
-            sod.gameObject.AddComponent<MeshFilter>().sharedMesh=clod;
-            sod.gameObject.AddComponent<MeshRenderer>().sharedMaterials=palette;
-            var plant=Child(sod,"Blades");
-            plant.localPosition=Vector3.up*.046f;
-            tuft=plant.gameObject.AddComponent<MeshFilter>();
-            var surface=plant.gameObject.AddComponent<MeshRenderer>();
-            surface.sharedMaterial=field.leaves;
-            var block=new MaterialPropertyBlock();
-            block.SetVector("_PlantCoverage",new Vector4(1,0,0,0));
-            surface.SetPropertyBlock(block);
+
+            internal void Show(FloraField field,CrewPlants.Change plug)
+            {
+                if(sedgeLine!=plug.line)
+                {
+                    if(blades) Object.Destroy(blades);
+                    tuft.sharedMesh=blades=field.SedgeMesh(sedgeLine=plug.line);
+                }
+                sod.gameObject.SetActive(true);
+                tuft.transform.localScale=Vector3.one*Clamp(plug.size,.6f,1.05f)*(.23f+.77f*plug.clipped);
+            }
+
+            internal void Hide()
+            {
+                if(sod && sod.gameObject.activeSelf) sod.gameObject.SetActive(false);
+            }
+
+            internal void Dispose()
+            {
+                if(blades) Object.Destroy(blades);
+                if(clod) Object.Destroy(clod);
+            }
         }
 
         bool CarrySedge(bool free,float dt)
@@ -103,27 +135,18 @@ namespace Heliopause
             if(!free || !game.Outside || OceanWorld.World!=0 || game.Pack.Held!=Inventory.Tool.None ||
                 !game.weather.TryGetComponent<FloraField>(out var field) || !field.InHand(out var plug))
             {
-                if(sod && sod.gameObject.activeSelf) sod.gameObject.SetActive(false);
+                sedge?.Hide();
                 raiseSedge=0;
                 return false;
             }
-            if(!sod) MakeSod(field);
-            if(sedgeLine!=plug.line)
-            {
-                if(blades) Object.Destroy(blades);
-                tuft.sharedMesh=blades=field.SedgeMesh(sedgeLine=plug.line);
-            }
-            sod.gameObject.SetActive(true);
-            tuft.transform.localScale=Vector3.one*Clamp(plug.size,.6f,1.05f)*(.23f+.77f*plug.clipped);
+            sedge??=new SedgeModel(mount,field);
+            sedge.Show(field,plug);
             raiseSedge=MoveTowards(raiseSedge,1,dt/.36f);
             float up=SmoothStep(0,1,raiseSedge);
-            var hold=Quaternion.Euler(10,-25,8);
             mount.localPosition=new Vector3(.185f,-.19f-.28f*(1-up),.47f)+.024f*game.Feet.Heave;
-            mount.localRotation=hold*cells.Right.Glove;
+            mount.localRotation=SedgeModel.Hold;
             mount.localScale=Vector3.one*.9f;
             hand.Pose(1,up,.9f,.35f);
-            sod.localRotation=Quaternion.Inverse(cells.Right.Glove);
-            sod.localPosition=sod.localRotation*new Vector3(-.05f,.006f,.024f);
             return true;
         }
     }

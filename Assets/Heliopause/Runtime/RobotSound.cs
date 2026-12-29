@@ -22,7 +22,7 @@ namespace Heliopause
         internal RobotSound(Expedition game,Transform body,Transform head)
         {
             this.game=game;
-            if(!belt) Record();
+            Prepare();
             AudioSource Voice(Transform at,AudioClip loop,float near)
             {
                 var source=game.sounds.Own(at.gameObject.AddComponent<AudioSource>());
@@ -54,8 +54,9 @@ namespace Heliopause
         }
 
         // Made once. Nothing here has a steady tone that lasts longer than the move behind it.
-        static void Record()
+        internal static void Prepare()
         {
+            if(belt && joint && hum && arc) return;
             // Twenty shoes a second at 1.17 m/s: a soft slap of rubber, a dry tick of the pin.
             var dice=new System.Random(7);
             var hard=new float[21];

@@ -30,12 +30,16 @@ namespace Heliopause
             var wick=new TreeFall(Vector3.forward,Quaternion.Euler(0,22,0),1.34f,new(-1,.15f,0),.8f,1,.9f){Scale=.92f};
             var visitor=new TreeFall(Vector3.left,Quaternion.identity,1.61f,new(0,.1f,-2),.45f,1.2f,1.7f){Scale=.83f};
             uint vesper=OceanWorld.Seed(0),lumen=OceanWorld.Seed(2);
+            const double east=-1170155.01091766,north=2025325.18858482;
+            uint ochre=OceanWorld.Seed(OceanWorld.Ochre);
             IEnumerator Observe(string label,byte mask,bool guestCut=false)
             {
                 var field=game.weather.GetComponent<FloraField>();
                 yield return Wait(label+" settled Vesper and Lumen poses, plume mask "+mask,()=>
                     field.SettledForCrew(0,x+6,z,tree) && field.SettledForCrew(2,BankX,BankZ,wick) &&
                     field.SettledForCrew(0,x-6,z,guestCut?visitor:null) && field.PlumesForCrew(IceX,IceZ)==mask);
+                yield return Wait(label+" Ochre Panewort plate pressure",()=>
+                    field.tread.Look(OceanWorld.Ochre,ochre,east,north,0).press==FloraTread.Plate);
                 Verify(field.SettledForCrew(0,x+5,z,null) && field.SettledForCrew(2,BankX+1,BankZ,null) &&
                     field.SettledForCrew(2,IceX,IceZ,null) && field.PlumesForCrew(IceX+1,IceZ)==0,
                     label+" neighbours stand and the damaged clump stays rooted");
@@ -51,14 +55,17 @@ namespace Heliopause
                 var rival=carried;
                 rival.carrier=1;
                 Verify(!meadow.AcceptSedge(ref rival,1),"a second pilot cannot lift the same plug");
+                meadow.tread.Disc(OceanWorld.Ochre,ochre,east,north,2,FloraTread.Plate,0,false,FloraTread.Tick(game.EcologyTime));
                 plants.Fell(0,vesper,x+6,z,tree);
                 plants.Fell(2,lumen,BankX,BankZ,wick);
                 plants.Strip(lumen,IceX,IceZ,1);
                 yield return Observe("before shutdown",1);
                 crew.Disconnect();
                 yield return Title();
-                Verify(!string.IsNullOrEmpty(Journey.Shelf(Role+".Host")?.Latest?.PlantDamage),
-                    "host wrote plant damage with the flight");
+                var saved=Journey.Shelf(Role+".Host")?.Latest;
+                Verify(saved?.Stay.Present==true && saved.Now.Present && saved.Hull==game.Hull &&
+                    !string.IsNullOrEmpty(saved.PlantDamage) && saved.Trodden?.Length>0,
+                    "resumable host flight contains plant damage and pressure");
             }
             else
             {
@@ -98,7 +105,7 @@ namespace Heliopause
                     crew.Disconnect();
                     yield return Title();
                     var guestSave=Journey.Shelf(Role+".Guest")?.Latest;
-                    Verify(guestSave!=null && string.IsNullOrEmpty(guestSave.PlantDamage),
+                    Verify(guestSave!=null && guestSave.Trodden is not { Length:>0 } && string.IsNullOrEmpty(guestSave.PlantDamage),
                         "guest flight holds no copy of host vegetation");
                 }
                 yield return Sync("new-damage");

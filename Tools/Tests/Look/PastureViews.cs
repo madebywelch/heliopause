@@ -7,8 +7,13 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("pasture-crew")]
+        static IEnumerator PastureCrew(Vector3 spot,Vector3 light) => ShowPasture(light,true);
+
         [LookView("vesper-pasture")]
-        static IEnumerator Pasture(Vector3 spot,Vector3 light)
+        static IEnumerator Pasture(Vector3 spot,Vector3 light) => ShowPasture(light,false);
+
+        static IEnumerator ShowPasture(Vector3 light,bool crew)
         {
             Helmet(false);
             var field=game.weather.GetComponent<FloraField>();
@@ -34,6 +39,33 @@ namespace Heliopause
                 return Place(e,n,OceanWorld.Height(e,n));
             }
             var source=At(lift.Bed);
+            if(crew)
+            {
+                const int peer=3;
+                lift.carrier=peer;
+                if(!field.AcceptSedge(ref lift,peer)) throw new InvalidOperationException("Crew lift rejected");
+                using var mate=new CrewSuit(game,peer);
+                var facing=Quaternion.LookRotation(-ahead,up);
+                var target=source+up*1.38f+facing*new Vector3(.12f,0,.27f);
+                var home=game.eyes.transform.position;
+                game.eyes.transform.position=target-ahead*1.4f;
+                void Pose()
+                {
+                    mate.Show(source,facing,12,Vector3.zero,false,false,1f/30,outside:true);
+                    mate.CarryLoad(null,null,false,false,plant:CrewSuit.SedgeFor(game,peer));
+                }
+                Pose();
+                var grip=Part<Transform>(mate,"plantGrip");
+                if(!grip || !grip.gameObject.activeInHierarchy) throw new InvalidOperationException("Missing crew sedge");
+                yield return Still("pasture-crew",target+facing*new Vector3(.65f,.12f,1.21f),target,up,42);
+                lift.carrier=-1;
+                if(!field.AcceptSedge(ref lift,peer)) throw new InvalidOperationException("Crew set rejected");
+                Pose();
+                if(grip.gameObject.activeSelf) throw new InvalidOperationException("Crew kept the planted sedge");
+                game.eyes.transform.position=home;
+                game.enabled=true;
+                yield break;
+            }
             field.MoveSedge(lift);
             if(!field.InHand(out _)) throw new InvalidOperationException("No lifted root");
             yield return Frames(12);
@@ -42,7 +74,7 @@ namespace Heliopause
             eye.rotation=Quaternion.LookRotation(ahead-up*.26f,up);
             game.eyes.fieldOfView=62;
             for(int i=0;i<32;i++) { game.Tools.Tick(1f/30); yield return Frames(1); }
-            if(!Part<Transform>(game.Tools,"sod").gameObject.activeInHierarchy)
+            if(!Part<Transform>(Part<HeldTools.SedgeModel>(game.Tools,"sedge"),"sod").gameObject.activeInHierarchy)
                 throw new InvalidOperationException("The plug is missing from the glove");
             Save("pasture-carry");
             FloraField.SedgePoint(lift.Bed,out double x,out double z);

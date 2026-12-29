@@ -1,3 +1,4 @@
+import { maxBytes } from "./conversation";
 import { defaultModel, maxTokens, type Tokens } from "./models";
 import { ratelimits } from "./ratelimits.json";
 
@@ -19,7 +20,7 @@ export type LimitsEnv = {
 };
 
 export const limits = {
-  bytes: 2048,
+  bytes: maxBytes,
   letters: 300,
   seconds: 15,
   visitor: 60,

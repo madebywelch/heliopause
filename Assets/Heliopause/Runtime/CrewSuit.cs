@@ -34,7 +34,8 @@ namespace Heliopause
         MeshRenderer palm;
         readonly Expedition game;
         int peer;
-        Transform instruments;
+        Transform instruments,plantGrip;
+        HeldTools.SedgeModel sedge;
         readonly Transform[] tools=new Transform[Stuff.Range];
         MoverRig mover;
         Tool held;
@@ -436,7 +437,15 @@ namespace Heliopause
         // The Soil Hose, while it is in this hand.
         internal MoverRig Hose => held==Tool.Mover && instruments && instruments.gameObject.activeInHierarchy?mover:null;
 
-        internal void CarryLoad(Shipment job,FuelCell cell,bool strapped,bool kit)
+        internal static (FloraField field,CrewPlants.Change plug) SedgeFor(Expedition game,int peer)
+        {
+            if(OceanWorld.World==0 && game.weather.TryGetComponent<FloraField>(out var field) && field.CarriedSedge(peer,out var plug))
+                return (field,plug);
+            return default;
+        }
+
+        internal void CarryLoad(Shipment job,FuelCell cell,bool strapped,bool kit,
+            (FloraField field,CrewPlants.Change plug) plant=default)
         {
             if(strapped && back.Swing==0)
             {
@@ -448,6 +457,22 @@ namespace Heliopause
             working|=strapped;
             Carry(strapped?null:job);
             Haul(strapped?null:cell);
+            if(!plant.field || working || job!=null || cell!=null || held!=Tool.None || !palm || !walking.gameObject.activeInHierarchy)
+            {
+                if(plantGrip && plantGrip.gameObject.activeSelf) plantGrip.gameObject.SetActive(false);
+                return;
+            }
+            if(!plantGrip)
+            {
+                if(!glove) glove=ToolGrip.MakeGlove();
+                plantGrip=ToolGrip.Attach("Sedge grip",body,glove,palm.sharedMaterials).transform;
+                sedge=new HeldTools.SedgeModel(plantGrip,plant.field);
+            }
+            palm.enabled=false;
+            plantGrip.gameObject.SetActive(true);
+            sedge.Show(plant.field,plant.plug);
+            PlaceGrip(plantGrip,body.TransformPoint(new Vector3(.21f,1.26f-gait.Stance*.47f,.46f)),
+                body.rotation*HeldTools.SedgeModel.Hold,false);
         }
 
         internal void Carry(Shipment job)
@@ -529,12 +554,17 @@ namespace Heliopause
             if(item==Tool.None) return;
             // Align the optic to the eye or the reader below the sightline.
             // Preserve both arm lengths without first-person FOV scaling.
-            var wrist=rig.Right.Wrist;
-            var elbow=wrist.parent;
-            var shoulder=elbow.parent;
             var rotation=body.rotation*Quaternion.Euler(gait.Look,0,0);
             var eyePosition=body.TransformPoint(new Vector3(.042f,1.59f-gait.Stance*.47f,.095f));
             var grip=eyePosition+rotation*(scoped?new Vector3(0,-.115f,.19f):new Vector3(.16f,-.32f,.38f));
+            PlaceGrip(instruments,grip,rotation,scoped);
+        }
+
+        void PlaceGrip(Transform mount,Vector3 grip,Quaternion rotation,bool scoped)
+        {
+            var wrist=rig.Right.Wrist;
+            var elbow=wrist.parent;
+            var shoulder=elbow.parent;
             var upper=elbow.localPosition;
             var lower=wrist.localPosition;
             var target=grip+rotation*ToolGrip.Cuff-shoulder.position;
@@ -549,7 +579,7 @@ namespace Heliopause
             var joint=axis*along+bend*Sqrt(Max(0,upper.sqrMagnitude-along*along));
             shoulder.rotation=Quaternion.FromToRotation(body.rotation*upper,joint)*body.rotation;
             elbow.rotation=Quaternion.FromToRotation(body.rotation*lower,axis*reach-joint)*body.rotation;
-            instruments.SetPositionAndRotation(wrist.position-rotation*ToolGrip.Cuff,rotation);
+            mount.SetPositionAndRotation(wrist.position-rotation*ToolGrip.Cuff,rotation);
         }
 
         public void Hide()
@@ -564,6 +594,7 @@ namespace Heliopause
         {
             back.Dispose();
             load?.Dispose();
+            sedge?.Dispose();
             line?.Dispose();
             mover?.Dispose();
             if(glove) Object.Destroy(glove);

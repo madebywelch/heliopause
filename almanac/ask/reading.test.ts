@@ -68,3 +68,16 @@ Fly the Kestrel. Never the Sounder. Then land.
     { heading: "Controls, Ships", text: "Fly the Kestrel. Then land." },
   ]);
 });
+
+it("keeps the new world ahead of an earlier world and resolves a nameless follow-up", () => {
+  const worlds = reader(
+    {
+      format: 1,
+      entries: [page("vesper", "Vesper", "A green world."), page("rime", "Rime", "A frozen moon.")],
+    },
+    [],
+  );
+  const history = ["How cold is Vesper?\nA green world."];
+  expect(worlds.pages("And there?", 4, history)).toEqual(["vesper"]);
+  expect(worlds.pages("And on Rime?", 4, history)[0]).toBe("rime");
+});

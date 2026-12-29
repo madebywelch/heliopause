@@ -419,7 +419,16 @@ namespace Heliopause
                 yield return Frames(20);
                 int peer=game.FreightPeer;
                 Lift(load);
-                yield return LadderTrip(load,baseline,!porch);
+                yield return Frames(20);
+                yield return LadderTrip(load,baseline,!porch && Environment.GetEnvironmentVariable("HELIOPAUSE_GAPS_ONLY")!="1");
+                if(!porch)
+                {
+                    Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z-.24f*door.Out),90*door.Out,19);
+                    game.Feet.Reset();
+                    yield return Frames(20);
+                    Log($"ladder offset 240 mm {load}");
+                    yield return LadderTrip(load,baseline,false);
+                }
                 if(load=="case")
                 {
                     var job=game.Freight.CarriedBy(peer);
@@ -611,13 +620,45 @@ namespace Heliopause
             if(!game.enabled) return;
             var spine=game.Feet.Spine;
             var mount=spine.parent.parent.Find("Ladder load");
-            if(!mount || !mount.gameObject.activeSelf) return;
+            var back=(LadderLoad)Get(game.Tools,"back");
+            bool held=back.Swing==0;
+            var item=load switch
+            {
+                "case"=>held ? (Transform)Get(game.Tools,"cargo") : (Transform)Get(back,"parcel"),
+                "kit"=>held ? ((Transform[])Get(game.Tools,"items"))[(int)Inventory.Tool.Kit] : (Transform)Get(back,"bundle"),
+                _=>held ? ((CellHands)Get(game.Tools,"cells")).HeldCell : ((FuelCellBody)Get(back,"battery")).Root
+            };
+            Expect(item && item.gameObject.activeInHierarchy,"visible "+load+" during "+phase);
+            if(held) mount=item;
+            at+=$" swing {back.Swing:F3}";
             var half=load=="case" ? FreightCase.Size*.5f : load=="cell" ? FuelCellKit.Half : new Vector3(.084f,.084f,.046f);
-            var center=mount.TransformPoint(0,0,-half.z-.002f);
-            half+=new Vector3(0,.004f,.002f);
+            var center=held ? item.TransformPoint(0,load=="kit"?-.037f:0,0) : mount.TransformPoint(0,0,-half.z-.002f);
+            if(held) half=Vector3.Scale(half,item.lossyScale);
+            else half+=new Vector3(0,.004f,.002f);
+            if(back.Swing<=.81f)
+            {
+                var handle=item.TransformPoint(load=="case" ? FreightCase.Handle : load=="cell" ? FuelCellKit.Handle : Vector3.zero);
+                Vector3 grip;
+                if(held)
+                {
+                    var glove=((Transform)Get(game.Tools,"mount")).Find("Right grip");
+                    Expect(glove && glove.GetComponent<MeshRenderer>().enabled && glove.gameObject.activeInHierarchy,"first-person grip on "+load);
+                    grip=glove.position;
+                    // CellHands grips the bail two centimetres towards the shoulder.
+                    if(load=="cell") handle=item.TransformPoint(FuelCellKit.Grip(FuelCellKit.Raised)+Vector3.right*.02f);
+                }
+                else
+                {
+                    var palm=game.Feet.LoadRig.Right.Wrist.Find("Working hand");
+                    Expect(palm && palm.gameObject.activeInHierarchy,"working glove on "+load);
+                    grip=palm.TransformPoint(Glove.Grip(Glove.Shape.Handle).position+new Vector3(-.001f,0,.003f));
+                }
+                Keep("grip error (negative)",-Vector3.Distance(grip,handle));
+                if(held ? !least.ContainsKey(load+" held pack") : back.Swing<.12f) Log($"handoff {load} {at} grip {spine.InverseTransformPoint(handle):F3}");
+            }
             void Keep(string kind,float metres)
             {
-                string key=load+(phase=="Turn" ? " turn " : " climb ")+kind;
+                string key=load+" "+(held ? "held" : phase)+" "+kind;
                 if(!least.TryGetValue(key,out var was) || metres*1000<was.gap) least[key]=(metres*1000,at);
             }
             var inverse=Quaternion.Inverse(mount.rotation);
@@ -652,10 +693,11 @@ namespace Heliopause
                 for(int i=0;i<=220;i++)
                     Keep("jamb",Gap(new(door.Out*door.Seal,i*.01f,door.Z+side*(dray?.58f:.5f))));
             // Conservative clearance to solid hull colliders, expanding all faces together.
+            string obstacle="";
             bool Hits(float extra)
             {
                 foreach(var hit in Physics.OverlapBox(center,half+Vector3.one*extra,mount.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                    if(!hit.transform.IsChildOf(game.transform)) return true;
+                    if(!hit.transform.IsChildOf(game.transform)) { obstacle=hit.name; return true; }
                 return false;
             }
             float low=-half.z+.001f,high=.5f;
@@ -665,6 +707,7 @@ namespace Heliopause
                 if(Hits(mid)) high=mid;
                 else low=mid;
             }
+            at+=" "+obstacle;
             Keep("hull",low);
         }
 
@@ -742,7 +785,18 @@ namespace Heliopause
                     Press(Key.W);
                     yield return Frames(1);
                 }
-                if(after) UnityEngine.Object.Destroy(after);
+                Press();
+                if(after)
+                {
+                    for(int i=0;i<30;i++)
+                    {
+                        string at="return "+i;
+                        after.Then=()=>LoadGaps(load,"return",at,least);
+                        yield return Frames(1);
+                    }
+                    UnityEngine.Object.Destroy(after);
+                }
+                else yield return Frames(20);
                 if(load!=null)
                 {
                     int at=down?0:1;
@@ -752,9 +806,7 @@ namespace Heliopause
                 }
                 Expect(!game.Feet.OnDoorLadder,"came off the ladder on the way "+way);
                 foreach(var (key,(gap,at)) in least) Log($"ladder {way} least {key} {gap:F1} mm at {at}");
-                // Let go at the bottom, or the same press is no new climb.
-                Press();
-                yield return Frames(20);
+
                 if(load!=null && load!="free")
                     Expect(((LadderLoad)Get(game.Tools,"back")).Swing==0,"load returned after standing");
             }

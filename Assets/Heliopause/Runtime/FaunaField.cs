@@ -709,6 +709,7 @@ namespace Heliopause
             {
                 Gardens();
                 Cellars(dt);
+                Colonies.Duskflakes();
             }
             if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost || !HasHerds(World))
             {

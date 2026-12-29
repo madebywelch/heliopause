@@ -1,3 +1,12 @@
+0230
+- Placing your first builder robot causes less stutter
+- Ask the Almanac a follow-up or pick one of two suggestions
+- Take your load back at your hip, clear of the bottom rung
+- Panewort stays cracked when your crew returns to Ochre
+- You can see crewmates carrying Ribbon Sedge on Vesper
+- Silver Duskflakes rise from Cellarer chimneys at dusk on Ochre
+- The Drover holds its line better at low frame rates
+
 0229
 - Wild Reedharts come and eat the Ribbon Sedge you planted
 - Pulling a buried ship free no longer risks a crash

@@ -1,0 +1,109 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using static Heliopause.OceanWorld;
+
+namespace Heliopause
+{
+    public static partial class LookViews
+    {
+        [LookView("duskflake")]
+        static IEnumerator Duskflake(Vector3 spot,Vector3 light) => DuskflakeTown(true);
+
+        [LookView("duskflake-cost")]
+        static IEnumerator DuskflakeCost(Vector3 spot,Vector3 light) => DuskflakeTown(false);
+
+        static IEnumerator DuskflakeTown(bool pictures)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            World=Ochre;
+            var towns=new List<LifeTown>();
+            while(!LifeTown.Around(-1170155,2025325,80,towns)) yield return Frames(1);
+            var town=towns[0];
+            double x=town.East,z=town.North,lat=x/Radius,lon=z/Radius;
+            if(!Bare(x,z,out float y)) throw new InvalidOperationException("No chimney ground");
+            var day=WorldClimate.DayAt(World,lat,lon,y,0);
+            double dawn=day.Sunrise;
+            // Refine the forecast near sunset. The angular rate at epoch zero
+            // can put a shot several minutes before the actual crossing.
+            double afternoon=dawn+day.Length*.47;
+            var local=WorldClimate.DayAt(World,lat,lon,y,afternoon);
+            double dusk=afternoon+local.Sunset+600;
+            var initial=WorldClimate.DayAt(World,lat,lon,y,dawn+day.Length*.5+420);
+            Debug.Log($"LOOK initial sunset forecast sunlit {initial.Sunlit} until sunset {initial.Sunset:F2} s");
+            BinarySystem.Reset(dusk);
+            game.Local.ManualEntry((x+62)/Radius,lon,y+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var air=game.weather.Airflow;
+            var point=Point(lat,lon);
+            // Pick a real lull in the town forecast and replay it in each view.
+            float calm=0,best=float.PositiveInfinity;
+            for(int i=0;i<4096;i++)
+            {
+                float seconds=i*37;
+                float peak=0;
+                for(int j=0;j<=4;j++)
+                    peak=Mathf.Max(peak,new Squall.FrontReading(World,point,seconds+j,y).SurfaceWind.magnitude);
+                if(peak<best) (calm,best)=(seconds,peak);
+                if(best<3.3f) break;
+            }
+            var lamp=UnityEngine.Object.Instantiate(Part<Light>(game.Tools,"beam"),game.eyes.transform);
+            lamp.transform.localPosition=new Vector3(.10f,-.04f,.04f);
+            lamp.transform.localRotation=Quaternion.identity;
+            lamp.enabled=true;
+            lamp.intensity=60;
+            var field=game.weather.GetComponent<FloraField>();
+            field.enabled=false;
+            var turn=Quaternion.Inverse(game.Rotation);
+            var sun=SolarSystem.Surface(World,lat,lon,y,dusk).Direction;
+            var side=Quaternion.AngleAxis(135,Vector3.up)*Vector3.ProjectOnPlane(sun,Vector3.up).normalized;
+            var record=new System.Text.StringBuilder();
+            record.AppendLine($"seed {Seed(World)} town {town.Seed} {x:F2} {z:F2} bed {town.Area:F1} scraps {town.Scraps:F2} g brood {LifeTown.Brood(town.Scraps)}");
+            foreach(var (label,time) in new[]{("column",dusk),("lamp",dusk),("frost",dawn),("noon",dawn+day.Length*.25)})
+            {
+                BinarySystem.Reset(time);
+                Set("Sun",SolarSystem.Observe(game));
+                bool far=label=="column";
+                lamp.gameObject.SetActive(label=="lamp" || label=="frost");
+                float back=far?200:5;
+                float high=1.65f;
+                // Sight over the intervening dunes from a low flight.
+                for(float d=back;d>0;d-=2)
+                    if(Bare(x+side.x*d,z+side.z*d,out float ground))
+                        high=Mathf.Max(high,(ground-y)*back/d+.5f);
+                var target=Place(x,z,y+(far?3:1.75f));
+                var eye=Place(x+side.x*back,z+side.z*back,y+high);
+                game.eyes.fieldOfView=far?9:43;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,turn*Vector3.up));
+                bool measure=Environment.GetEnvironmentVariable("HELIOPAUSE_SHARED")=="0";
+                var clock=new System.Diagnostics.Stopwatch();
+                int shown=0;
+                air.Seek(calm,y,point);
+                for(int i=0;i<180 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    field.Refresh(true);
+                    game.Fauna.Cellars(1f/60);
+                    if(measure && i>=80 && i<180) clock.Start();
+                    shown=game.Fauna.Colonies.Duskflakes();
+                    clock.Stop();
+                    yield return Frames(1);
+                }
+                var wind=air.Front(lat,lon).SurfaceWind;
+                string cost=measure?$" CPU ms/frame {clock.Elapsed.TotalMilliseconds/100:F4}":"";
+                record.AppendLine($"{label} epoch {time:F2} weather {air.Seconds:F2} wind {wind.magnitude:F2} m/s ground {town.Sand(time):F2} C drawn {shown}{cost}");
+                var sky=WorldClimate.DayAt(World,lat,lon,y,time);
+                Debug.Log($"LOOK {label} sunlit {sky.Sunlit} hours {(sky.Length-sky.Sunrise)/3600:F3} drawn {shown}{cost}");
+                if((shown>0)!=(time==dusk)) throw new InvalidOperationException($"Unexpected Duskflake count at {label}");
+                if(pictures) Save("duskflake-"+label);
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,pictures?"duskflake.txt":"duskflake-cost.txt"),record.ToString());
+            UnityEngine.Object.Destroy(lamp.gameObject);
+            field.enabled=true;
+            game.enabled=true;
+        }
+    }
+}

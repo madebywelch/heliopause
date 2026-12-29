@@ -1,3 +1,4 @@
+import { turnLength, turns } from "./conversation";
 import {
   bookCall,
   keepMissing,
@@ -8,7 +9,7 @@ import {
   type Reply,
 } from "./limits";
 import { chooseModel, type Env } from "./models";
-import { type Part, reader, rules, understood } from "./reading";
+import { budget, type Part, reader, rules, understood } from "./reading";
 import type { Book } from "./search";
 
 const unknown = "The Almanac does not know that yet.";
@@ -32,9 +33,15 @@ function steering(question: string) {
   ].some((pattern) => pattern.test(text));
 }
 
-function reply(answer: string, entries: string[], status = 200, retry?: number) {
+function reply(
+  answer: string,
+  entries: string[],
+  status = 200,
+  retry?: number,
+  suggestions?: string[],
+) {
   return Response.json(
-    { answer, entries },
+    { answer, entries, suggestions },
     {
       status,
       headers: { "Cache-Control": "no-store", ...(retry ? { "Retry-After": String(retry) } : {}) },
@@ -62,20 +69,62 @@ async function readQuestion(request: Request) {
     }
     body += decoder.decode(value, { stream: true });
   }
-  const question = JSON.parse(body + decoder.decode())?.question;
+  const { question, history = [] } = JSON.parse(body + decoder.decode());
+  if (
+    !Array.isArray(history) ||
+    history.length > turns ||
+    history.some((t) => typeof t !== "string" || [...t].length > turnLength)
+  )
+    return;
   if (typeof question === "string" && [...question].length <= limits.letters)
-    return question.trim();
+    return { question: question.trim(), history: history as string[] };
 }
 
 export function createWorker(book: Book, guide: Part[] = []) {
   if (book.format !== 1) throw new Error("Unsupported Almanac format");
   const almanac = reader(book, guide);
   const known = new Set(book.entries.map(({ id }) => id));
+  // Use page topics so even a quoted answer has next questions without another model call.
+  function answered(result: Reply, question: string) {
+    const { answer, entries } = result;
+    const page = book.entries.find((e) => e.id === entries[0]);
+    if (!page) return reply(answer, entries);
+    const topics: Record<string, string[]> = {
+      World: [
+        `How cold is it on ${page.name}?`,
+        `What lives on ${page.name}?`,
+        `How do I reach ${page.name}?`,
+      ],
+      Ship: [
+        `What can ${page.name} carry?`,
+        `How fast is ${page.name}?`,
+        `How heavy is ${page.name}?`,
+      ],
+      Animal: ["Where can I find it?", "What does it eat?", "How do I spot it?"],
+      Plant: ["Where does it grow?", "How do I spot it?", "What eats it?"],
+      Material: ["Where can I find it?", "What can I make with it?", "How do I collect it?"],
+    };
+    const options = topics[page.kind] ?? [
+      `How does ${page.name} work?`,
+      "What do I need first?",
+      "What should I try next?",
+    ];
+    return reply(
+      answer,
+      entries,
+      200,
+      undefined,
+      options.filter((q) => q.toLowerCase() !== question.toLowerCase()).slice(0, 2),
+    );
+  }
   // Something for every question: the words of the Almanac itself when no model finds any.
   const byItself = (question: string, near: string[], status?: number, retry?: number) => {
     const { answer = near.length ? closest : unknown, entries = [] } =
       almanac.quote(question) ?? {};
-    return reply(answer, [...new Set([...entries, ...near])].slice(0, 4), status, retry);
+    const ids = [...new Set([...entries, ...near])].slice(0, 4);
+    return entries.length && !status
+      ? answered({ answer, entries: ids }, question)
+      : reply(answer, ids, status, retry);
   };
   return {
     async fetch(
@@ -86,14 +135,19 @@ export function createWorker(book: Book, guide: Part[] = []) {
       if (new URL(request.url).pathname !== "/ask") return new Response(null, { status: 404 });
       if (request.method !== "POST")
         return new Response(null, { status: 405, headers: { Allow: "POST" } });
-      const question = await readQuestion(request).catch(() => undefined);
-      if (!question)
+      const input = await readQuestion(request).catch(() => undefined);
+      if (!input?.question)
         return reply(`Send a question of up to ${limits.letters} characters.`, [], 400);
-      const pages = almanac.pages(question);
+      const { question, history } = input;
+      if (steering(question) || history.some(steering)) {
+        const pages = almanac.pages(question);
+        return reply(pages.length ? other : unknown, pages);
+      }
+      const prompt = history.length ? JSON.stringify({ history, question }) : question;
+      const matches = almanac.pages(question, 4, history);
+      const matched = matches.length > 0 || almanac.knows(question, history);
       // Only the flight guide has words for it, and it is no page.
-      const nearest =
-        !pages.length && known.has(start) && almanac.knows(question) ? [start] : pages;
-      if (steering(question)) return reply(nearest.length ? other : unknown, nearest);
+      const nearest = !matches.length && known.has(start) && matched ? [start] : matches;
       const address = request.headers.get("CF-Connecting-IP");
       const missing: Missing = {
         question,
@@ -101,31 +155,31 @@ export function createWorker(book: Book, guide: Part[] = []) {
         // A browser names its origin with every POST, the game sends none.
         source: request.headers.has("Origin") ? "website" : "game",
       };
-      if (!almanac.knows(question)) {
+      if (!matched) {
         await keepUnmatched(env, address, missing).catch(() => {});
         return reply(unknown, nearest);
       }
       const askModel = chooseModel(env);
       if (!askModel) return byItself(question, nearest);
 
-      const system = rules + almanac.read(question);
+      const system = rules + almanac.read(question, budget, history);
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const booking = await bookCall(env, address, system, question);
+        const booking = await bookCall(env, address, system, prompt);
         if (!booking) return byItself(question, nearest);
         if ("retry" in booking) return byItself(question, nearest, 429, booking.retry);
-        if ("cached" in booking) return reply(booking.cached.answer, booking.cached.entries);
+        if ("cached" in booking) return answered(booking.cached, question);
         // A second try costs a player a second. Without it one hiccup of the line looks like a broken game.
-        const call = askModel(system, question)
-          .then((first) => (first.text?.trim() ? first : askModel(system, question)))
-          .catch(() => askModel(system, question))
+        const call = askModel(system, prompt)
+          .then((first) => (first.text?.trim() ? first : askModel(system, prompt)))
+          .catch(() => askModel(system, prompt))
           .then(
             async (result) => {
               let valid: Reply | undefined;
               try {
                 const said = understood(result.text ?? "");
                 valid = checked(said.answer, said.entries, known, nearest);
-                if (valid) return reply(valid.answer, valid.entries);
+                if (valid) return answered(valid, question);
                 if (said.missing) {
                   await keepMissing(env, missing).catch(() => {});
                   return nearest.length ? reply(nothing, nearest) : reply(unknown, nearest);

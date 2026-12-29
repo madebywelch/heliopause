@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -22,31 +23,45 @@ namespace Heliopause
             { AllowAutoRedirect=false,UseCookies=false }) { MaxResponseContentBufferSize=16384 });
         readonly HttpClient client;
         CancellationTokenSource cancel;
-        Task<(string text,string[] ids)> pending;
+        Task<(string text,string[] ids,string[] next)> pending;
+        readonly List<string> turns=new();
+        string[] suggestions=Array.Empty<string>();
+        int choice=-1;
+        float nextTop;
+        Rect NextBox(int i) => new(376,nextTop+46*i,676,40);
         double deadline;
         bool askSelected;
         internal string Answer { get; private set; }
         internal bool Waiting => pending!=null;
 
-        static async Task<(string,string[])> Send(HttpClient http,string question,CancellationToken token)
+        static async Task<(string,string[],string[])> Send(HttpClient http,string question,List<string> history,CancellationToken token)
         {
             try
             {
-                using var body=new StringContent(JsonConvert.SerializeObject(new { question }),Encoding.UTF8,"application/json");
+                string json=JsonConvert.SerializeObject(new { question,history });
+                while(history.Count>0 && Encoding.UTF8.GetByteCount(json)>2048)
+                {
+                    history.RemoveAt(0);
+                    json=JsonConvert.SerializeObject(new { question,history });
+                }
+                using var body=new StringContent(json,Encoding.UTF8,"application/json");
                 using var response=await http.PostAsync(Endpoint,body,token).ConfigureAwait(false);
                 bool limited=(int)response.StatusCode==429;
-                if(!limited && response.StatusCode!=HttpStatusCode.OK) return (Unavailable,null);
+                if(!limited && response.StatusCode!=HttpStatusCode.OK) return (Unavailable,null,null);
                 var reply=JObject.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                 if(reply["answer"]?.Type!=JTokenType.String || reply["entries"] is not JArray links ||
-                    links.Any(id=>id.Type!=JTokenType.String)) return (Unavailable,null);
+                    links.Any(id=>id.Type!=JTokenType.String)) return (Unavailable,null,null);
                 string text=((string)reply["answer"]).Trim();
                 if(text.Length is 0 or >900 || text.Contains('<') || text.Contains('>') || text.Contains("://"))
-                    return (Unavailable,null);
-                return (limited?Limited:text,links.Values<string>().ToArray());
+                    return (Unavailable,null,null);
+                var next=!limited && reply["suggestions"] is JArray questions && questions.Count==2 &&
+                    questions.All(q=>q.Type==JTokenType.String && ((string)q).Length is >0 and <=80)
+                    ? questions.Values<string>().ToArray() : null;
+                return (limited?Limited:text,links.Values<string>().ToArray(),next);
             }
-            catch(OperationCanceledException) { return (TimedOut,null); }
-            catch(HttpRequestException) { return (Offline,null); }
-            catch(JsonException) { return (Unavailable,null); }
+            catch(OperationCanceledException) { return (TimedOut,null,null); }
+            catch(HttpRequestException) { return (Offline,null,null); }
+            catch(JsonException) { return (Unavailable,null,null); }
         }
 
         void Ask()
@@ -66,7 +81,8 @@ namespace Heliopause
             deadline=Time.realtimeSinceStartupAsDouble+10;
             cancel=new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var token=cancel.Token;
-            pending=Task.Run(()=>Send(client??service.Value,question,token));
+            var history=new List<string>(turns);
+            pending=Task.Run(()=>Send(client??service.Value,question,history,token));
         }
 
         void StopAsk()
@@ -87,7 +103,7 @@ namespace Heliopause
                 return;
             }
             if(!pending.IsCompleted) return;
-            var (text,ids)=pending.IsCompletedSuccessfully ? pending.Result : (Unavailable,null);
+            var (text,ids,next)=pending.IsCompletedSuccessfully ? pending.Result : (Unavailable,null,null);
             StopAsk();
             Answer=string.Join(" ",text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries));
             if(ids==null) return;
@@ -96,6 +112,14 @@ namespace Heliopause
             {
                 if(ids.Length>0 || text!="The Almanac does not know that yet." && text!=Unavailable && text!=Limited) Answer=Unavailable;
                 return;
+            }
+            if(next!=null)
+            {
+                suggestions=next;
+                string turn=query+"\n"+Answer;
+                if(turn.Length>600) turn=turn[..(char.IsHighSurrogate(turn[599])?599:600)];
+                if(turns.Count==3) turns.RemoveAt(0);
+                turns.Add(turn);
             }
             results.Clear();
             results.AddRange(sources);

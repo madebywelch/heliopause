@@ -247,6 +247,12 @@ namespace Heliopause
         bool reaching;
         Pose? start;
 
+        // Both rigs meet at the same grip. At the foot the rungs occupy
+        // the normal carry position, so keep the long side along the hip.
+        internal static Pose Handoff(bool bottom) => bottom
+            ? new(new(.435f,.25f,.17f),Quaternion.Euler(0,-90,0))
+            : new(new(.25f,.25f,.46f),Quaternion.identity);
+
         internal void From(Transform spine,Transform item)
         {
             start=spine && item ? new Pose(spine.InverseTransformPoint(item.position),Quaternion.Inverse(spine.rotation)*item.rotation) : null;
@@ -315,22 +321,34 @@ namespace Heliopause
             float radius=Lerp(.268f,.244f,seat)+.052f*Sin(PI*around);
             var at=turn*Vector3.back*(radius+depth);
             at.y=Lerp(-.16f,.337f,lift);
+            var handle=freight ? FreightCase.Handle : cell!=null ? FuelCellKit.Handle : Vector3.zero;
             if(Swing<side)
             {
                 float lower=SmoothStep(0,1,Swing/side);
-                var hand=(strapped || !local) && start.HasValue ? start.Value : new Pose(new(.24f,.12f,.46f),Quaternion.identity);
-                at=Vector3.Lerp(hand.position,at,lower)+Vector3.right*(.11f*Sin(PI*lower));
+                bool bottom=local && game.Feet.ByRungs;
+                var hand=Handoff(bottom);
+                hand.position-=hand.rotation*(handle+Vector3.up*item.localPosition.y);
+                if((strapped || !local) && start.HasValue)
+                {
+                    hand=start.Value;
+                    hand.position-=hand.rotation*Vector3.up*item.localPosition.y;
+                }
+                at=Vector3.Lerp(hand.position,at,lower);
+                // The sidestep brings the chest across the inside corner.
+                float wide=local && strapped ? (cell!=null ? .17f : .14f) : .11f;
+                if(!bottom) at.x+=wide*Sin(PI*lower);
                 // CrewSuit carries the symmetric handle the other way round.
                 if(!local && freight) hand.rotation*=Quaternion.Euler(0,180,0);
                 turn=Quaternion.Slerp(hand.rotation,turn,lower);
                 // At the foot the first-person grip can be beyond a rung.
                 // Draw the full-sized load back beside the hip before rotating it.
-                if(local && game.Feet.ByRungs)
+                if(bottom)
                 {
-                    at.x=Max(at.x,.27f+depth);
+                    at.x=Max(at.x,.28f+depth);
                     at.z=Min(at.z,.24f);
                     at.y=Max(at.y,-.16f);
                 }
+                else if(local && strapped) at.z=Min(at.z,.48f);
             }
             mount.SetPositionAndRotation(spine.TransformPoint(at+turn*Vector3.forward*depth),spine.rotation*turn);
             var web=item.Find("Pack straps");
@@ -339,7 +357,6 @@ namespace Heliopause
             if(cell!=null && !freight) battery.Pose(FuelCellKit.Raised*(1-SmoothStep(0,1,InverseLerp(.91f,1,Swing))),0);
             if(Swing<1)
             {
-                var handle=freight ? FreightCase.Handle : cell!=null ? FuelCellKit.Handle : Vector3.zero;
                 float open=SmoothStep(0,1,InverseLerp(.81f,.90f,Swing));
                 float away=SmoothStep(0,1,InverseLerp(.89f,1,Swing));
                 var grip=item.TransformPoint(handle)+spine.right*(.13f*away);
@@ -389,7 +406,8 @@ namespace Heliopause
         internal bool LadderGrip => climber?.Gripping==true;
         internal bool OnRungs => climber?.On==true;
         // Rungs before him that W takes.
-        internal bool RungsAhead => climber?.Near==true && !climber.Braced;
+        internal bool NearRungs => climber?.Near==true;
+        internal bool RungsAhead => NearRungs && !climber.Braced;
         internal bool OnDoorLadder => OnRungs && climber.Door;
         // For the save: which ladder he hangs on, counted from one, or none.
         internal int Ladder => climber?.Held ?? 0;
@@ -484,7 +502,18 @@ namespace Heliopause
                 // Keep the first reach off the bars until the strap has taken the load.
                 if(phase is Phase.Take or Phase.Turn && t==0 && game.Tools?.Stowing==true)
                 {
-                    if(feet.suit) feet.rig.Pose(.5f,Vector3.forward,0,0,0,0,0,true,0);
+                    // Centre the step as the load clears the right hip. Otherwise
+                    // an offset approach sweeps the case into the pool door.
+                    float aside=Door && phase==Phase.Turn ? Vector3.Dot(way.Edge-body.position,way.Across) : 0;
+                    float shift=Clamp(aside,-1.4f*dt,1.4f*dt);
+                    if(Abs(shift)>.0001f)
+                    {
+                        body.position+=way.Across*shift;
+                        from=body.position;
+                        feet.phase=Repeat(feet.phase+Abs(shift)/.24f,2);
+                        if(feet.suit) feet.rig.Pose(feet.phase,Vector3.right*Sign(shift),.24f,.65f,0,0,0,true,0);
+                    }
+                    else if(feet.suit) feet.rig.Pose(.5f,Vector3.forward,0,0,0,0,0,true,0);
                 }
                 else Move(control ? input : Vector3.zero,fast,dt*game.Load.Climb);
                 if(phase==Phase.None) return false;
@@ -540,7 +569,10 @@ namespace Heliopause
                     if(above)
                     {
                         // Out over the sill at a walk. Whoever runs or jumps goes his own way.
-                        float approach=i==0 && game.Tools?.LadderCargo==true ? .90f : .40f;
+                        // Measure from the seal. Turnstone's sill projects another
+                        // 205 mm beyond it and the touch plate is inside the seal.
+                        float approach=i==0 && game.Tools?.LadderCargo==true
+                            ? .94f+Abs(found.Edge.x)-game.ObservedHull.Entry.Seal : .40f;
                         if(at.y>found.Edge.y+.5f || Abs(aside)>.42f || away<(-approach) || away>.35f || wait>0 ||
                             Vector3.Dot(go,found.Out)<.5f || found.Edge.y-found.Ground<.62f) continue;
                         if(i==0)
@@ -753,7 +785,10 @@ namespace Heliopause
             {
                 float top=way.Most;
                 var low=way.Root(top);
-                var way0=way.Stand-low;
+                // Step through the frame before bringing a wide load round.
+                var stand=way.Stand;
+                if(Door && phase==Phase.Over && game.Tools?.LadderCargo==true) stand-=way.Out*.22f;
+                var way0=stand-low;
                 // Out of the climb without a halt.
                 float k=InverseLerp(0,.74f,s), rise=k*k*(3-2*k)+k*(1-k)*(1-k)*Min(1,Pace*Span*.74f/Max(.1f,way0.y)), along=SmoothStep(0,1,InverseLerp(way.Crest ? .26f : .16f,1,s));
                 body.position=low+Vector3.up*(way0.y*rise)+new Vector3(way0.x,0,way0.z)*along;
@@ -763,7 +798,7 @@ namespace Heliopause
                 bool leftLow=(FloorToInt(top)&1)==1;
                 Vector3 lead=leftLow ? l : r, trail=leftLow ? r : l, side=way.Across*.105f;
                 Vector3 onto=way.Edge-way.Out*.05f+(leftLow ? -side : side);
-                Vector3 endLead=way.Stand+(leftLow ? -side : side), endTrail=way.Stand+(leftLow ? side : -side);
+                Vector3 endLead=stand+(leftLow ? -side : side), endTrail=stand+(leftLow ? side : -side);
                 endLead.y=endTrail.y=way.Edge.y+.01f;
                 if(Door) onto.y=endLead.y;
                 static Vector3 Arc(Vector3 a,Vector3 b,float k,float lift) => Vector3.Lerp(a,b,SmoothStep(0,1,k))+Vector3.up*(lift*Sin(PI*Clamp01(k)));

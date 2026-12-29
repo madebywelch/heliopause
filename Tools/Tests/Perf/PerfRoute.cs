@@ -337,6 +337,27 @@ namespace Heliopause
             yield return Aboard("aboard again");
         }
 
+        // Capture the skinned tracks, pad outline and arc in the first list.
+        // The survey needs only the draws, so leave the saved yard alone.
+        IEnumerator RecordBuilder()
+        {
+            var eye=game.eyes.transform;
+            using var robot=RobotModel.Build(eye);
+            using var plan=new RobotYard.Light("Survey pad",eye);
+            plan.Line(new(-1,3),new(1,3),.07f,.1f,Color.white,_=>-1);
+            plan.Present();
+            var pose=new RobotState { Position=new(-.7f,-1,3.5f),Heading=90,Laden=true };
+            robot.Show(pose,1f/60);
+            yield return new WaitForEndOfFrame();
+            pose.Laden=false;
+            pose.Job=RobotJob.Weld;
+            pose.Target=new(.5f,-1,3.5f);
+            pose.End=new(.75f,-1,3.5f);
+            pose.Share=.5f;
+            robot.Show(pose,1f/60);
+            yield return new WaitForEndOfFrame();
+        }
+
         // Until the screen lifts, then twenty seconds beside the ship: once around
         // and a short walk outside.
         IEnumerator Aboard(string leg)
@@ -357,6 +378,9 @@ namespace Heliopause
             // pass before we save the startup list.
             if(states && game.Hull==ShipType.Swift)
             {
+                // Leave the walk for the render thread to finish recording
+                // the builder before Walk.graphicsstate is saved.
+                if(leg=="aboard again") yield return RecordBuilder();
                 using var shoal=new MarineModels();
                 shoal.Draw(new MarineContact { Species=MarineSpecies.Glassfin, Forward=Vector3.forward, Up=Vector3.up, Scale=1 });
                 shoal.Flush(game,new SeaState());

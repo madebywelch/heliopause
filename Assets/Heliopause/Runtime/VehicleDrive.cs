@@ -304,9 +304,9 @@ namespace Heliopause
             for(float left=Mathf.Min(.2f,dt);left>0;)
             {
                 float step=Mathf.Min(left,.1f/Mathf.Max(10,Mathf.Abs(speed)+skid.magnitude));
-                // Split the last pair evenly. At 90 Hz a 10 ms step otherwise
-                // leaves just 1.1 ms to measure wheel and chassis velocities.
-                if(Spec.Slides && left>step && left<1.5f*step) step=left*.5f;
+                // Measure wheel drop over even intervals. Splitting only the
+                // last pair alternates 10 and 6.67 ms intervals at 30 Hz.
+                if(Spec.Slides && left>step) step=left/Mathf.CeilToInt(left/step);
                 left-=step;
                 var p=Root.position;
                 bool metal=OnDeck(p);

@@ -13,6 +13,8 @@ namespace Heliopause
     public static partial class LookViews
     {
         const string Question="What can I lift with the Dray crane?";
+        const string Crane="Use the overhead crane in the hold to move cases or lift a trike or a loaded Drover.";
+        const string Next="How fast is Dray?";
         sealed class Answers : HttpMessageHandler
         {
             internal int calls;
@@ -20,9 +22,11 @@ namespace Heliopause
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
             {
                 int n=Interlocked.Increment(ref calls);
+                string expected=n==7 ? "{\"question\":\""+Next+"\",\"history\":[\""+Question+"\\n"+Crane+"\"]}" :
+                    "{\"question\":\""+Question+"\",\"history\":[]}";
                 if(request.Headers.Contains("Origin") || request.Method!=HttpMethod.Post ||
                     request.RequestUri.AbsoluteUri!="https://heliopause-almanac.madebywelch.com/ask" ||
-                    await request.Content.ReadAsStringAsync()!="{\"question\":\""+Question+"\"}") wrongRequest=true;
+                    await request.Content.ReadAsStringAsync()!=expected) wrongRequest=true;
                 if(n==1) throw new HttpRequestException();
                 if(n==2) await Task.Delay(30000,token);
                 string json=n switch
@@ -30,7 +34,7 @@ namespace Heliopause
                     3=>"not json",
                     4=>"{\"answer\":\"Try later.\",\"entries\":[\"dray\"]}",
                     5=>"{\"answer\":\"The Almanac does not know that yet.\",\"entries\":[]}",
-                    _=>"{\"answer\":\"Use the overhead crane in the hold to move cases or lift a trike or a loaded Drover.\",\"entries\":[\"dray\"]}"
+                    _=>"{\"answer\":\""+Crane+"\",\"suggestions\":[\""+Next+"\",\"How heavy is Dray?\"],\"entries\":[\"dray\"]}"
                 };
                 return new HttpResponseMessage(n==4?(HttpStatusCode)429:HttpStatusCode.OK){Content=new StringContent(json)};
             }
@@ -76,6 +80,11 @@ namespace Heliopause
             if(book.Page?.id!="dray") throw new InvalidOperationException("Answer link");
             yield return Tap(Key.Escape);
             if(book.Page!=null || book.Answer==null || handler.calls!=6) throw new InvalidOperationException("Back to answer");
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.Enter);
+            while(book.Waiting) yield return Frames(1);
+            if(handler.calls!=7 || handler.wrongRequest) throw new InvalidOperationException("Follow-up question");
             yield return Tap(Key.F1);
         }
     }

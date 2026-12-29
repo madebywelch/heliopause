@@ -98,6 +98,9 @@ namespace Heliopause
         void ClearCellars()
         {
             cellars.Clear();
+            chimneys.Clear();
+            if(silver) Object.Destroy(silver);
+            silver=null;
             crowds.Clear();
             tracks.Clear();
             ring.Clear();
@@ -321,7 +324,10 @@ namespace Heliopause
             if((nextLook-=dt)<=0 || lookedSeed!=Seed(World) || RangeSquared(x-lookedEast,z-lookedNorth)>16*16)
             {
                 (lookedEast,lookedNorth,lookedSeed)=(x,z,Seed(World));
-                nextLook=LifeTown.Around(x,z,100,cellars)?.8f:0;
+                nextLook=LifeTown.Around(x,z,280,chimneys)?.8f:0;
+                cellars.Clear();
+                foreach(var town in chimneys)
+                    if(RangeSquared(town.East-x,town.North-z)<100*100) cellars.Add(town);
             }
             double now=BinarySystem.Time;
             Alarms(dt,now);

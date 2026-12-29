@@ -172,6 +172,11 @@ namespace Heliopause
         // The rules of a day, an alarm and a lamp, without a scene.
         static void Lives(LifeTown town)
         {
+            Check(LifeTown.Brood(0)==0 && LifeTown.Brood(.149f)==0 && LifeTown.Brood(15)==100,
+                "No Duskflakes without a full ration of scraps");
+            int adults=LifeTown.Brood(town.Scraps);
+            Check(adults>0 && adults*.15f<=town.Scraps+.0001f && LifeTown.Brood(600)<=4000*.512*.512,
+                $"Duskflakes {adults} on {town.Scraps:F2} g, bounded by scraps and block area");
             const float dt=1f/20;
             double dawn=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,0).Sunrise+49.7*3600;
             string where=$"{town.East:F0}";

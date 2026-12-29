@@ -74,6 +74,8 @@ namespace Heliopause
         {
             StopAsk();
             Answer=null;
+            suggestions=Array.Empty<string>();
+            choice=-1;
             askSelected=false;
             query=input;
             results.Clear();
@@ -154,11 +156,13 @@ namespace Heliopause
             if(Open) Hands.Ignore(Type);
             StopAsk();
             Open=keys=askSelected=false;
+            turns.Clear();
+            if(Answer!=null) Filter("");
         }
 
         void Type(char c)
         {
-            if(Page==null && !char.IsControl(c) && !Hands.Command && query.Length<300) Filter(query+c);
+            if(Page==null && !char.IsControl(c) && !Hands.Command && query.Length<300) Filter(Answer==null?query+c:c.ToString());
         }
 
         internal void Input(Hands k)
@@ -184,7 +188,7 @@ namespace Heliopause
             {
                 PollAnswer();
                 if(click && AskBox.Contains(point)) { Ask(); return; }
-                if(step==Step.NextPage) { keys=!keys; askSelected=false; }
+                if(step==Step.NextPage) { keys=!keys; askSelected=false; choice=-1; }
                 if((step==Step.LastPage || k.Down(Act.Erase)) && query.Length>0) Filter(query[..^1]);
                 if(keys)
                 {
@@ -194,9 +198,22 @@ namespace Heliopause
                     if(click) for(int i=0;i<Letters.Length;i++) if(KeyBox(i).Contains(point)) Type(Letters[i]);
                     return;
                 }
+                if(click) for(int i=0;i<suggestions.Length;i++)
+                    if(NextBox(i).Contains(point)) { query=suggestions[i]; Ask(); return; }
+                if(askSelected && suggestions.Length>0 && (step==Step.Up || step==Step.Down))
+                {
+                    choice=Mathf.Clamp(choice+(step==Step.Down?1:-1),-1,suggestions.Length-1);
+                    return;
+                }
                 if(step==Step.More && !Waiting && !string.IsNullOrWhiteSpace(query)) askSelected=true;
                 if(step is Step.Less or Step.Up or Step.Down || click) askSelected=false;
-                if(askSelected && step==Step.Use) { Ask(); return; }
+                if(!askSelected) choice=-1;
+                if(askSelected && step==Step.Use)
+                {
+                    if(choice>=0) query=suggestions[choice];
+                    Ask();
+                    return;
+                }
             }
             int count=Page?.Related.Length??Count;
             int move=step==Step.Down?1:step==Step.Up?-1:0;
@@ -283,8 +300,8 @@ namespace Heliopause
                     if(face.CalcSize(new GUIContent(input)).x<=516) face.alignment=TextAnchor.UpperLeft;
                     Text(238,29,516,input,18,query.Length==0?Rain:Porcelain);
                     face.alignment=TextAnchor.UpperLeft;
-                    Fill(AskBox,askSelected || !k.OnPad && AskBox.Contains(Event.current.mousePosition)?Focus:Raised);
-                    if(askSelected) Fill(new Rect(780,60,112,2),Cabin);
+                    Fill(AskBox,askSelected && choice<0 || !k.OnPad && AskBox.Contains(Event.current.mousePosition)?Focus:Raised);
+                    if(askSelected && choice<0) Fill(new Rect(780,60,112,2),Cabin);
                     Text(802,29,90,Waiting?"Asking...":"Ask",18,Waiting || string.IsNullOrWhiteSpace(query)?Rain:Cabin);
                     Text(224,63,828,"Questions without an answer are kept without your name, so that we can add what is missing.",16,Porcelain);
                     Text(26,96,304,Count==1?"1 entry":Count+" entries",20,Sounding);
@@ -323,8 +340,17 @@ namespace Heliopause
                     face.wordWrap=true;
                     face.fontSize=20;
                     var content=new GUIContent(Answer);
-                    while(face.fontSize>14 && face.CalcHeight(content,676)>530) face.fontSize--;
+                    while(face.fontSize>14 && face.CalcHeight(content,676)>530-46*suggestions.Length) face.fontSize--;
                     float bottom=Text(376,90,676,Answer,face.fontSize,Porcelain,true)+24;
+                    nextTop=bottom-10;
+                    for(int i=0;i<suggestions.Length;i++)
+                    {
+                        var box=NextBox(i);
+                        bool focus=choice==i || !k.OnPad && box.Contains(Event.current.mousePosition);
+                        Fill(box,focus?Focus:Raised);
+                        Text(390,box.y+7,650,suggestions[i],18,focus?Cabin:Porcelain);
+                        bottom+=46;
+                    }
                     if(Count>0 && bottom<540)
                     {
                         var entry=results[row];
@@ -342,10 +368,12 @@ namespace Heliopause
                     Text(376,y+16,666,e.action,18,Sounding,true);
                 }
                 string hint=k.OnPad ? keys ? $"{Hands.Sign(Btn.Cross)}  Type      {Hands.Sign(Btn.L1)}  Erase      {Hands.Sign(Btn.R1)}  Done" :
+                    Page==null && askSelected && suggestions.Length>0 ? $"{Hands.Sign(Btn.Down)}  Choose question      {Hands.Sign(Btn.Cross)}  Ask      {Hands.Sign(Btn.Left)}  Entries" :
                     Page==null && askSelected ? $"{Hands.Sign(Btn.Cross)}  Ask online      {Hands.Sign(Btn.Left)}  Entries" :
                     Page==null ? $"{Hands.Sign(Btn.Right)}  Ask      {Hands.Sign(Btn.Cross)}  Read      {Hands.Sign(Btn.R1)}  Search      {Hands.Sign(Btn.Circle)}  Close" :
                     $"{Hands.Sign(Btn.RS)}  Scroll      {Hands.Sign(Btn.Left)} {Hands.Sign(Btn.Right)}  Related      {Hands.Sign(Btn.Cross)}  Read      {Hands.Sign(Btn.Circle)}  Back" :
                     keys?"Arrows   Choose      Enter   Type      Backspace   Erase      Tab   Done":
+                    Page==null && askSelected && suggestions.Length>0?"Up / Down   Choose question       Enter   Ask       Left   Entries":
                     Page==null && askSelected?"Enter   Ask online       Left   Entries":
                     Page==null?"Right   Ask       Up / Down   Choose       Enter   Read       Backspace   Erase       F1   Close":
                     "Up / Down   Scroll       Left / Right   Related       Enter   Read       Esc   Back       F1   Close";

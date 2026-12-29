@@ -432,6 +432,10 @@ namespace Heliopause
             if(Lost) throw new InvalidOperationException("The ship was lost before the pilot arrived.");
             way.Settling+=dt;
             way.Frames++;
+            // Unpack the tracks and synthesize the four loops on separate
+            // covered frames. Neither belongs on the first robot placement.
+            if(way.Frames==1) RobotKit.Load();
+            if(way.Frames==2) RobotSound.Prepare();
             // Look round once, so that nothing behind the player is new to the GPU.
             const int turn=4;
             bool turning=way.Frames<=turn && !cut;

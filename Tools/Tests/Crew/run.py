@@ -796,7 +796,7 @@ if __name__ == '__main__':
                         print('PASS Guest joins a host who continued on the ground')
                         continue
                     if kind == 'plants':
-                        print('PASS Two worlds of tree and plume damage after restart, late join, live play and rejoin')
+                        print('PASS Tree damage, plume loss and Panewort pressure after restart, late join, live play and rejoin')
                         continue
                     print(f'PASS Crew world sync, equipment, ship systems, flight, freight, rejoin and host loss, {kind}')
                 elif kind == 'freightkeep':

@@ -136,8 +136,7 @@ namespace Heliopause
         public void Dispose()
         {
             back.Dispose();
-            if(blades) Object.Destroy(blades);
-            if(clod) Object.Destroy(clod);
+            sedge?.Dispose();
             Touch.Dispose();
             wipe.Dispose();
             mover.Dispose();
@@ -354,6 +353,20 @@ namespace Heliopause
             return clearance=Min(target,clearance+dt*3);
         }
 
+        float handoff;
+        bool bottom;
+
+        internal void MeetHandle(ref Vector3 grip,ref Quaternion turn)
+        {
+            if(handoff<=0) return;
+            var pose=LadderLoad.Handoff(bottom);
+            var spine=game.Feet.Spine;
+            var eye=game.eyes.transform;
+            float weight=SmoothStep(0,1,handoff);
+            grip=Vector3.Lerp(grip,eye.InverseTransformPoint(spine.TransformPoint(pose.position)),weight);
+            turn=Quaternion.Slerp(turn,Quaternion.Inverse(eye.rotation)*spine.rotation*pose.rotation,weight);
+        }
+
         void Carry(Shipment job,float dt)
         {
             var cam=game.eyes;
@@ -375,7 +388,9 @@ namespace Heliopause
             grip+=new Vector3(heave.x-.6f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.045f*give);
             var attitude=Quaternion.Euler(-7+7*give*heave.z,-16-6*give*game.Feet.Trail,2.5f*sway*Cos(phase)-7*give*heave.x);
             Retract(eye,grip,attitude,FreightCase.Size*.5f,FreightCase.Handle,scale,dt);
-            mount.localPosition=grip*clearance;
+            grip*=clearance;
+            MeetHandle(ref grip,ref attitude);
+            mount.localPosition=grip;
             mount.localScale=Vector3.one*(scale*clearance);
             mount.localRotation=attitude*FreightCase.Glove;
             hand.Pose(1,raised,scale);
@@ -396,14 +411,26 @@ namespace Heliopause
             var carried=showing ? game.Freight?.CarriedBy(game.FreightPeer) : null;
             if(strapped && back.Swing==0)
                 back.From(game.Feet.Spine,Carrying ? cargo : Current==Tool.Kit ? items[(int)Tool.Kit] : cells.HeldCell);
+            bool returning=!strapped && back.Swing>0;
             strapped|=back.Show(game,game.Feet?.LoadRig,carried,showing?game.Cells.Held:null,
                 showing && kit.KitInHand,strapped,dt,game.Feet?.LadderGrip==true,true);
+            returning&=!strapped && LadderCargo;
+            if(returning)
+            {
+                bottom=game.Feet.ByRungs;
+                handoff=1;
+            }
+            else if(handoff>0)
+            {
+                if(strapped || !LadderCargo) handoff=0;
+                else if(!bottom || !game.Feet.NearRungs) handoff=MoveTowards(handoff,0,dt/.24f);
+            }
             bool free=!strapped && Inventory.OnFoot(game) && !kit.Open && game.Walk?.Gripping!=true;
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
             // Whatever both hands are needed for comes first.
             bool spare=free && !line && job==null && !game.CraneInHand && game.Cells.Held==null && !game.Cells.Grasp(out _);
             if(!spare) wipe.End();
-            bool laden=cells.Tick(free && job==null,dt);
+            bool laden=cells.Tick(free && job==null,dt,returning);
             bool planting=CarrySedge(spare && Touch.Side<=0,dt);
             if(planting) { wipe.End(); spare=false; laden=true; }
             laden|=line && !laden && job==null && cells.Line(game.Walk);
@@ -506,6 +533,13 @@ namespace Heliopause
                 mount.GetPositionAndRotation(out var from,out var tilt);
                 mount.SetPositionAndRotation(Vector3.Lerp(from,berth.position,held),Quaternion.Slerp(tilt,berth.rotation,held));
                 mount.localScale=Vector3.one*Lerp(scale*clearance,1,held);
+            }
+            if(Current==Tool.Kit)
+            {
+                var grip=mount.localPosition;
+                MeetHandle(ref grip,ref turn);
+                mount.localPosition=grip;
+                mount.localRotation=turn;
             }
             hand.Pose((int)Current,raised,scale,0,docked);
             if(Current==Tool.Lamp) Dim(dt);

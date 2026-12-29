@@ -88,8 +88,8 @@ it("groups IPv6 /64 for a minute and a day, resets at UTC midnight", async () =>
 });
 
 it("shares a day's validated answer without another booking", async () => {
-  await ask(0);
-  expect(await (await ask(0, "192.0.2.2")).text()).toBe(text);
+  const first = await (await ask(0)).text();
+  expect(await (await ask(0, "192.0.2.2")).text()).toBe(first);
   expect(run).toHaveBeenCalledOnce();
   expect(day()).toMatchObject({ calls: 1, nanos: 575000 });
   expect(JSON.stringify(day())).not.toContain("192.0.2");
