@@ -8,6 +8,7 @@ const field = suits.find((s) => s.name === "Field suit");
 export default {
   name: "First flight",
   keywords: [
+    "Almanac F1 touchpad scanner jump uphill",
     "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
     "rumble vibration vibrate gamepad playstation xbox screenshot picture photo shot note review",
@@ -16,7 +17,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0199",
+  changed: "0207",
   related: ["swift", "vesper"],
   summary: "From the download to your first landing in about ten steps.",
   action: "Start the engines, rise above the trees, fly a little way and set the ship down.",
@@ -35,10 +36,19 @@ export default {
   sections: [
     {
       heading: "Take a walk",
-      body: "Press F to leave the chair. Walk back from the helm: the side door is on your left. Look at it and press E. It opens and the steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Red rock near the ship is iron. With a controller you feel the soil hose dig.",
+      body: "Press F to leave the chair. Walk back from the helm: the side door is on your left. Look at it and press E. It opens and the steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Red rock near the ship is iron. Hold Shift to run uphill and press Space to jump without losing speed or changing direction.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      // Runtime/Expedition.cs (UnderSight), Almanac.cs (Follow, Input), Hands.cs.
+      heading: "Open the Almanac",
+      body: "Point at a ship or a machine in your home. Press F1 or hold the touchpad to read its entry. A current scan takes priority. With nothing in sight, you get your last matching scan. On the search screen, type a name or press R1 for the on-screen keyboard.",
+      picture: {
+        src: "/ores-field.webp",
+        alt: "A ship stands on rust-stained ground over a copper field on Vesper.",
       },
     },
     {

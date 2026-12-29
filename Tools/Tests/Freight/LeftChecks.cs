@@ -113,11 +113,10 @@ namespace Heliopause
         {
             var trike=game.Trike;
             var ledger=game.Manifest;
-            Require(CourierManifest.CargoFixture.RestorePickup(game,1,FreightKind.Dispatch) && CourierManifest.CargoFixture.RestorePickup(game,2,FreightKind.Trade),"two orders restored");
-            var jobs=ledger.Snapshot();
-            foreach(var j in jobs) if(j!=null) (j.Stage,j.LoadedOnce)=(FreightStage.Secured,true);
+            var jobs=new[]{Shipment.EmptyBox(),Shipment.EmptyBox()};
+            jobs[1].Slot=1;
             Require(ledger.Restore(jobs,ledger.Credits),"both cases aboard");
-            string parcel=ledger[0].Product;
+            string parcel=ledger[0].Contents;
             // HELIOPAUSE_LEFT=ground skips the voyage.
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_LEFT")!="ground") yield return Voyage(trike,ledger,parcel);
             yield return Terrains();
@@ -184,7 +183,7 @@ namespace Heliopause
             yield return null;
             string told=game.Message;
             Require(game.Hovering && trike.Left is Perch,$"nothing holds the ship back: '{told}'");
-            Require(told.Contains("Left behind") && told.Contains("Trike") && told.Contains(parcel),"it says what stays");
+            Require(told.Contains("Left behind") && told.Contains("Trike") && told.Contains(parcel.ToLowerInvariant()),"it says what stays");
             float drift=0;
             int seen=0;
             float slid=0;
@@ -235,7 +234,9 @@ namespace Heliopause
             for(int i=0;i<1500 && game.Route.Active;i++) yield return null;
             Time.captureDeltaTime=Frame;
             Require(game.InOrbit && OceanWorld.World==destination,"across to Ochre");
-            yield return Settle(destination,ledger[0].DropEast-FreightRoute.Apron,ledger[0].DropNorth,Quaternion.identity);
+            double east=0,north=0;
+            Require(FreightRoute.Nearest(destination,ref east,ref north),"dry landing");
+            yield return Settle(destination,east,north,Quaternion.identity);
             Stray("Trike",out where);
             Require(!trike.Root.gameObject.activeSelf && where==home.world,"on Ochre the map still says "+OceanWorld.Name(home.world));
 
@@ -250,7 +251,7 @@ namespace Heliopause
             trike.RestoreCharge(1);
             trike.Tether.Restore(1);
             var read=JsonUtility.FromJson<JourneyRecord>(text);
-            Require(read.Valid() && ledger.Restore(read.Cargo,read.Credits,read.Focus),"cargo read back");
+            Require(read.Valid() && ledger.Restore(read.Cargo,read.Credits),"cargo read back");
             game.RestoreJourney(read);
             for(int i=0;i<30;i++) yield return null;
             Require(trike.Left is Perch kept && Apart(kept,spot)<.02f && !trike.Root.gameObject.activeSelf && Mathf.Abs(trike.ChargeKWh-3.21f)<.001f && trike.Air==air &&
@@ -347,8 +348,9 @@ namespace Heliopause
                     if(world==0) site=LandingSite.Find(seed);
                     else
                     {
-                        FreightRoute.Survey(world,game.weather.Airflow,out double x,out double z);
-                        int a=(int)(x-FreightRoute.Apron), b=(int)z;
+                        double x=seed*1000,z=0;
+                        if(!FreightRoute.Nearest(world,ref x,ref z)) continue;
+                        int a=(int)x, b=(int)z;
                         if(!LandingSite.Survey(world,a,b,OceanWorld.IntactHeight(world,a,b,0),out site,out _)) break;
                     }
                     site=LandingSite.Recover(new Mooring { World=site.World,East=site.East,North=site.North,Deck=site.Deck,Pose=site.Pose });
@@ -421,7 +423,7 @@ namespace Heliopause
             Require(!trike.Crowded && trike.Docked && game.Drover.Docked,"both home");
         }
 
-        // The order of a case that stays behind, and the way out of it.
+        // A carried case stays with the pilot outside at liftoff.
         static IEnumerator Written()
         {
             var ledger=game.Manifest;
@@ -432,9 +434,7 @@ namespace Heliopause
             yield return null;
             // Whoever holds it is outside when the ship goes. Only a crewmate could be, so ask directly.
             typeof(Expedition).GetMethod("CastOff",Inner).Invoke(game,null);
-            Require(ledger[0].Stage==FreightStage.Ground && !ledger.Unsecured && ledger.CanCancel(game,0)==null,"it stays where its bearer stood");
-            int credits=ledger.Credits;
-            Require(ledger.Cancel(game,0) && ledger.Credits==credits && ledger[0]==null,"written off, the bay is free and nothing is paid back");
+            Require(ledger[0].Stage==FreightStage.Ground && !ledger.Unsecured,"it stays where its bearer stood");
             Sit();
             yield return null;
         }

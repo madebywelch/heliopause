@@ -11,7 +11,7 @@ export default {
   keywords: ["sand planet", "hottest world"],
   order: 1,
   since: "0008",
-  changed: "0196",
+  changed: "0198",
   related: ["system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -48,7 +48,7 @@ export default {
     },
     {
       heading: "Fog on the salt pans",
-      body: "On clear, calm nights, look for moonlit fog in the hollows of damp salt pans and beside open water in the cold latitudes. Banks reach 5 m deep. On foot, shine your lamp into the fog to see the droplets glow. Fog lifts at sunrise or when the wind reaches 3 m/s.",
+      body: "On clear, calm nights, look for moonlit fog in the hollows of damp salt pans and beside open water in the cold latitudes. Banks reach 5 m deep. On foot, shine your lamp into the fog to see the droplets glow. Fog lifts at sunrise or when the wind reaches 3 m/s. After thaw, watch the red rims for Dewnecks. One step sends them underground in a wave.",
       picture: {
         src: "/ochre-fog.webp",
         alt: "Before dawn on Ochre a lamp lights snow and red rocks, and thin fog dulls the rocks beyond under orange clouds.",

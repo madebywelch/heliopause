@@ -325,14 +325,8 @@ namespace Heliopause
             CheckSpacewalk(game);
             CheckOpenDoors(game);
             CheckSavedOutside(game);
-            var job=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
-            job.Id="e54520cabfe546078e1aa18c6cd512be";
-            job.Stage=FreightStage.Secured;
-            job.Revision=2;
-            job.LoadedOnce=true;
-            job.Condition=.82f;
-            job.PickupEast=LandingSite.Current.East+10;
-            job.PickupNorth=LandingSite.Current.North-4;
+            var job=Shipment.EmptyBox();
+            job.Slot=2;
             LandingSite site=default;
             for(int i=0;i<8192;i++)
             {
@@ -342,9 +336,7 @@ namespace Heliopause
                 if(y>=3 && LandingSite.Survey(1,x,z,y,out site,out _)) break;
             }
             Require(site.Normal.y>0,"destination has a dry surveyed landing");
-            job.DropEast=site.East+24;
-            job.DropNorth=site.North;
-            Require(game.Manifest.Restore(new[] { job },755),"one active contract aboard");
+            Require(game.Manifest.Restore(new[] { job },755),"one ore box aboard");
             game.Local.Park(site);
             game.StopTurn(site.Pose);
             game.Power.Tick(60,0,true,1,0);
@@ -421,7 +413,7 @@ namespace Heliopause
             Journey.Save(game);
             game.Local.Lift();
             game.Local.ManualEntry(.031,.02,10000,Vector3.forward*300);
-            game.Manifest.Focus.Condition=.55f;
+            Require(game.Manifest[2].Take(Stuff.Lump(Matter.Quartz,.5f))==1,"one lump added in flight");
             // After another warp the return leg points at the departed port.
             OceanWorld.World=3;
             Require(game.Route.Select(1),"arrival selected return to previous port");
@@ -429,18 +421,26 @@ namespace Heliopause
             Require(Journey.Available,"an autosave has reached the disk"); // Asking waits for it.
             var latest=new JourneyStore(DirectoryPath).Latest;
             Require(latest.Port.World==1 && Math.Abs(latest.Port.East-site.East)<.01 &&
-                latest.Cargo[0].Condition==.55f,"in-flight update retains last safe landing");
+                latest.Cargo[0].Filled==1,"in-flight update retains last safe landing");
             // What a crew flight does. It saves places and nothing else.
             game.Map.AddPlace(2,0,.5,"Crew camp",PlaceKind.Camp);
             Journey.KeepPlaces(game);
             var kept=new JourneyStore(DirectoryPath).Latest;
             Require(kept.SurfacePins.Count==latest.SurfacePins.Count+1 && kept.Credits==latest.Credits &&
-                kept.Epoch==latest.Epoch && kept.Cargo[0].Condition==.55f && kept.Port.East==latest.Port.East,
+                kept.Epoch==latest.Epoch && kept.Cargo[0].Filled==1 && kept.Port.East==latest.Port.East,
                 "keeping a place outside a solo flight changes only the places");
             game.Map.SetSurfacePin(2,0,.5);
             game.Map.ClearSurfacePin(2);
             Journey.KeepPlaces(game);
             CheckSavedPins(latest);
+            // Recreate a mixed save at the file boundary. Live manifests only admit ore.
+            var old=new Shipment { Id="e54520cabfe546078e1aa18c6cd512be", Name="Storm recorder",
+                Destination=1, LoadedOnce=true, Stage=FreightStage.Secured, Condition=.55f };
+            LegacyFreight.Reprice(old);
+            // CheckSavedPins has filled its record with pins of its own.
+            var mixed=new JourneyStore(DirectoryPath).Latest;
+            mixed.Cargo=new[]{old,mixed.Cargo[0]};
+            Require(new JourneyStore(DirectoryPath).Write(mixed),"mixed cargo written for Continue");
         }
 
         static void Read(Expedition game)
@@ -459,10 +459,10 @@ namespace Heliopause
                 game.Map.SurfacePinCount(3)==1 && game.Map.Place(3,0) is {Name:"Home on the ridge",Kind:PlaceKind.Home,Shared:false},
                 "pin order and tracked landmarks survive restart independently of freight and the active destination");
             Require(LifeLedger.Dead(Lizards,0,60) && LifeLedger.Trust(Lizards)<-.9f,"the herds remember who was shot and by whom");
-            var job=new JourneyStore(DirectoryPath).Latest.Cargo[0];
-            Require(game.Manifest.Count==0 && game.Manifest.Credits==755+job.Value &&
-                Math.Abs(game.Latitude*OceanWorld.Radius-job.DropEast+24)<.01 &&
-                Math.Abs(game.SurfaceAngle*OceanWorld.Radius-job.DropNorth)<.01,"legacy contract pays out at saved condition and the ship returns to the delivery site");
+            var old=new Shipment { Destination=1, Condition=.55f };
+            LegacyFreight.Reprice(old);
+            Require(game.Manifest.Count==1 && game.Manifest[0]==null && game.Manifest[2] is { Own:true, Filled:1 } &&
+                game.Manifest.Credits==755+old.Value,"Continue settles old freight and keeps the sparse ore slot");
             Require(game.damage.LegsIntact==3 && !game.damage.LegIntact(0) && game.damage.Integrity is >77 and <79 &&
                 game.Power.Percent<100,"physical strut loss, hull and battery restored");
             Require(game.Pack[17]==Inventory.Tool.Monocular && game.Pack.Reserve==84.5,"personal equipment restored");
@@ -554,16 +554,7 @@ namespace Heliopause
             flight.ManualEntry(site.Latitude,site.Longitude,site.Deck+24,new Vector3(0,-78,45));
             for(int i=0;i<900 && !flight.Embedded;i++) flight.Tick(game,Vector3.zero,1f/60,game.Rotation);
             Require(flight.Embedded && game.FreightLanded && game.damage.Scour.Any,"a hard arrival leaves the ship in the ground and its skin scoured");
-            // The crew has dug beside the hull and heaped the earth up behind it,
-            // outside the clearing of the freight terminal.
-            double x=0,z=0;
-            for(int i=0;i<64;i++)
-            {
-                float far=14+4*(i/16);
-                x=flight.Latitude*OceanWorld.Radius+far*Math.Cos(i*Math.PI/8);
-                z=flight.Longitude*OceanWorld.Radius+far*Math.Sin(i*Math.PI/8);
-                if(LandingSite.Freight?.Clear(x,z,14)!=true) break;
-            }
+            double x=flight.Latitude*OceanWorld.Radius+14,z=flight.Longitude*OceanWorld.Radius;
             float turf=OceanWorld.Height(x,z);
             for(int i=0;i<4;i++) GroundJudge.Now(OceanWorld.World,new GroundChange(GroundKind.Dig,x,turf-.5-i*.8,z,new Unity.Mathematics.float3(2,-.4f,1),1.1f));
             GroundJudge.Now(OceanWorld.World,GroundJudge.Heap(x+9,OceanWorld.Height(x+9,z),z,12,0,0,0));

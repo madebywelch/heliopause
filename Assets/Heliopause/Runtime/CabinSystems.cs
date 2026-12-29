@@ -98,12 +98,7 @@ namespace Heliopause
         {
             get
             {
-                if(!game.FreightLanded || game.Crew?.Visiting==true || game.Freight==null) return false;
-                if(FreightDepot.AtLandingSite(game)) return true;
-                for(int i=0;i<game.Freight.Capacity;i++)
-                    if(game.Freight[i] is Shipment job && game.Depot.Terminal(i) &&
-                        CourierManifest.Near(game,job,job.Origin==OceanWorld.World)) return true;
-                return false;
+                return FreightDepot.Attending(game);
             }
         }
 

@@ -27,6 +27,8 @@ export const limits = {
   day: 330_000_000,
   month: 10_000_000_000,
   neurons: 8_000_000_000,
+  missing: 200,
+  keepDays: 90,
 };
 
 // Integer nanodollars for Gemini, microneurons for Workers AI.
@@ -78,19 +80,22 @@ type Booking =
   | { cached: Reply }
   | { expires: number; finish(tokens?: Tokens, reply?: Reply): Promise<void> };
 
-export async function bookCall(
+type Visit = {
+  db: Database;
+  now: number;
+  day: string;
+  yesterday: string;
+  ip: string;
+  id: string;
+  hash(value: string): Promise<string>;
+};
+
+/** Lets a visitor through the limits for a minute, known only by a keyed hash that changes daily. */
+async function admit(
   env: LimitsEnv,
   address: string | null,
-  system: string,
-  question: string,
-): Promise<Booking | undefined> {
-  const {
-    ASK_DB: db,
-    ASK_SECRET: secret,
-    ASK_VISITOR: visitor,
-    ASK_ALL: all,
-    AI_MODEL: model = defaultModel,
-  } = env;
+): Promise<{ retry: number } | Visit | undefined> {
+  const { ASK_DB: db, ASK_SECRET: secret, ASK_VISITOR: visitor, ASK_ALL: all } = env;
   if (!db || !secret || !address || !visitor || !all) return;
   const now = Date.now();
   const day = dayOf(now);
@@ -110,6 +115,55 @@ export async function bookCall(
   const id = await hash(`${day}:${ip}`);
   if (!(await visitor.limit({ key: id })).success || !(await all.limit({ key: "ask" })).success)
     return { retry: ratelimits[0].simple.period };
+  return { db, now, day, yesterday, ip, id, hash };
+}
+
+export type Missing = { question: string; build: string; source: "website" | "game" };
+
+// One statement, so that simultaneous questions cannot pass the day's limit together.
+const keep = `
+INSERT INTO ask_missing(question,source,day,build,times)
+SELECT ?1, ?2, ?3, ?4, 1
+WHERE (SELECT count(*) FROM ask_missing WHERE day = ?3) < ?5
+  OR EXISTS (SELECT 1 FROM ask_missing WHERE question = ?1 AND source = ?2)
+ON CONFLICT(question,source) DO UPDATE SET times = times + 1`;
+
+/**
+ * Keeps a question without an answer. Only Robert reads these, never an agent or a model.
+ * Takes nothing about the visitor, so that nothing about them can be stored.
+ */
+export async function keepMissing(env: LimitsEnv, { question, build, source }: Missing) {
+  const text = question
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .replace(/\p{C}/gu, "")
+    .replace(/[\s?!.]+$/, "")
+    .trim();
+  if (!env.ASK_DB || !text) return;
+  const now = Date.now();
+  // First, so that an old question asked again starts over instead of counting up.
+  await env.ASK_DB.prepare("DELETE FROM ask_missing WHERE day <= ?")
+    .bind(dayOf(now - limits.keepDays * dayMs))
+    .run();
+  await env.ASK_DB.prepare(keep).bind(text, source, dayOf(now), build, limits.missing).run();
+}
+
+/** The same for a question that never reaches the model, under the same limits for a minute. */
+export async function keepUnmatched(env: LimitsEnv, address: string | null, missing: Missing) {
+  const visit = await admit(env, address);
+  if (visit && !("retry" in visit)) await keepMissing(env, missing);
+}
+
+export async function bookCall(
+  env: LimitsEnv,
+  address: string | null,
+  system: string,
+  question: string,
+): Promise<Booking | undefined> {
+  const visit = await admit(env, address);
+  if (!visit || "retry" in visit) return visit;
+  const { db, now, day, yesterday, ip, id, hash } = visit;
+  const { AI_MODEL: model = defaultModel } = env;
 
   const digest = await hash(JSON.stringify([day, model, system, question]));
   const readCache = () =>

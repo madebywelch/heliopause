@@ -60,7 +60,7 @@ namespace Heliopause
 
         static string DepotStatus(Expedition game)
         {
-            if(game.Depot.Attending(game)) return "Depot services available";
+            if(FreightDepot.Attending(game)) return "Depot services available";
             var site=LandingSite.Current;
             if(site.Normal.y<=0) return "";
             string where=OceanWorld.Name(site.World);

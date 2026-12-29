@@ -244,7 +244,7 @@ namespace Heliopause
             return blocks.ConvertAll(b=>b.centre);
         }
 
-        // Hills of ore, their clearings, and a ship and a depot that came first.
+        // Hills of ore, their clearings, and a ship that came first.
         // Yields what was seen and whether it is right.
         public static IEnumerable<(bool,string)> Room(Expedition game)
         {
@@ -269,7 +269,7 @@ namespace Heliopause
                 }
                 yield return (open.Count>=5 && crowded==0 && steep==0,$"{open.Count} of 49 tiles on a hill of {name} keep a clearing, {crowded} blocks stand in one and {steep} are steep");
 
-                // Put a ship and then a depot where the blocks stand closest.
+                // Put a ship where the blocks stand closest.
                 int a=0, b=0;
                 var all=new List<Vector3>();
                 int hollow=0, pieces=0;
@@ -292,19 +292,8 @@ namespace Heliopause
                 var spot=all[all.Count/2];
                 double east=a*(double)side+spot.x, north=b*(double)side+spot.z;
                 OceanWorld.TryLand(east,north,out float deck,out _);
-                foreach(string claim in new[]{ "ship","depot" })
                 {
-                    var route=typeof(LandingSite).GetProperty("Freight",inner);
-                    var other=route.GetValue(null);
-                    if(claim=="ship") LandingSite.Recover(new Mooring{ World=world, East=east, North=north, Deck=deck, Pose=Quaternion.identity });
-                    else
-                    {
-                        now.SetValue(null,default(LandingSite));
-                        var freight=new FreightRoute();
-                        typeof(FreightRoute).GetField("world",inner).SetValue(freight,world);
-                        ((System.Collections.IList)typeof(FreightRoute).GetField("clearings",inner).GetValue(freight)).Add((east,north,true));
-                        LandingSite.UpdateFreight(freight);
-                    }
+                    LandingSite.Recover(new Mooring{ World=world, East=east, North=north, Deck=deck, Pose=Quaternion.identity });
                     var left=Centres(game,a,b);
                     int inside=0, strange=0;
                     foreach(var p in left)
@@ -312,9 +301,8 @@ namespace Heliopause
                         if(LandingSite.Clear(a*(double)side+p.x,b*(double)side+p.z,-.3f)) inside++;
                         if(!all.Contains(p)) strange++;
                     }
-                    if(claim=="depot") LandingSite.UpdateFreight((FreightRoute)other);
                     yield return (inside==0 && strange==0 && left.Count<all.Count,
-                        $"a {claim} on {name} clears {all.Count-left.Count} of {all.Count} blocks, {inside} are left in its way and {strange} others moved");
+                        $"a ship on {name} clears {all.Count-left.Count} of {all.Count} blocks, {inside} are left in its way and {strange} others moved");
                 }
             }
             now.SetValue(null,before);

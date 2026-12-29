@@ -12,8 +12,8 @@ namespace Heliopause
         // and the sight line to a cartridge all cross the same opening.
         static IEnumerator LooseTrial()
         {
-            var job=CourierManifest.CargoFixture.Sample(OceanWorld.World,1,FreightKind.Trade);
-            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,1,new Vector3(.15f,.18f,-15.1f),Quaternion.identity);
+            var job=Shipment.EmptyBox();
+            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,0,new Vector3(.15f,.18f,-15.1f),Quaternion.identity);
             if(!game.Manifest.Restore(new[]{job},5000)) throw new Exception("case restore");
             game.Pack.Stow();
             Stand(job.Rest+new Vector3(0,-.13f,1));

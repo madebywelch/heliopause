@@ -344,7 +344,6 @@ namespace Heliopause
             flight.Bound=state.Now.Bound;
             Stand(flight);
             if(flight.Lies==FlightRecord.Rest.Buried) Local.Restore(flight.Course.Pose);
-            Guidance.Tick(this,0);
             Rejoin(flight);
             Sun=SolarSystem.Observe(this);
             Power.Restore(state);

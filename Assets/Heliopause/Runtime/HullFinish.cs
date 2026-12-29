@@ -11,7 +11,7 @@ namespace Heliopause
         internal enum Kind { Paint, Glaze, Metal, Oxide, Rubber, Grit, Composite, Cloth, Hide, Veneer }
 
         // Where a surface lives decides how it ages.
-        internal enum Place { Skin, Gear, Drive, Entry, Cabin, Hold, Case, Depot, Home, Machine, Bulkhead }
+        internal enum Place { Skin, Gear, Drive, Entry, Cabin, Hold, Case, Home, Machine, Bulkhead }
 
         internal const int Lozenges=4, Studs=5;
         const int Peel=0, Brushed=1, Leather=2, Weave=3;

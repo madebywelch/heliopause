@@ -1,4 +1,4 @@
-// Runtime/HomeFrames.cs, HomeShape.cs, HomeWheel.cs, HomeLedger.cs, JourneyStart.cs.
+// Runtime/HomeBoard.cs, HomeFrames.cs, HomeShape.cs, HomeWheel.cs, HomeLedger.cs, JourneyStart.cs.
 import { flow, photos } from "../../lib/home";
 import { weight } from "../../lib/stock";
 
@@ -9,11 +9,13 @@ export default {
   name: "First home",
   keywords: ["base building", "house", "habitat"],
   since: "0047",
-  changed: "0179",
+  changed: "0202",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
   facts: [
+    ["Building parts per home", "2,048", "parts"],
+    ["Fittings per home", "1,024", "fittings"],
     ["Free flight", "1,200", "kg blocks"],
     ["Free flight, steel, glass, aluminium and wire", "50", "kg each"],
     ["Free flight, carbon, cells, circuits and hard alloy", "50", "kg each"],
@@ -36,7 +38,7 @@ export default {
     },
     {
       heading: "Bring the room to life",
-      body: "Press 4 to stow the Builder, then E to open the door. Inside, press 4 again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Furniture needs steel too. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
+      body: "Press 4 to stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, press 4 again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
       picture: photos.inside,
     },
     {

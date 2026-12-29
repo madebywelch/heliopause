@@ -441,7 +441,7 @@ namespace Heliopause
             return true;
         }
 
-        // What a terminal asks for the same work, in stock instead of credits.
+        // What ship services charge for the same work, in stock instead of credits.
         internal int RepairKg => Lost || damage.Debris?0:CeilToInt(Manifest.RepairCost(this)*(CourierManifest.StockKg/(float)CourierManifest.StockPrice));
         bool Mendable(HomeSite site) => Board.Page==2 && site.Cable.Plugged && site.Cable.Ship==FreightPeer && Crew?.Visiting!=true && RepairKg>0;
 

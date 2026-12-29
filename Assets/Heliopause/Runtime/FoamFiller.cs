@@ -209,7 +209,7 @@ namespace Heliopause
             get
             {
                 if(!game.FreightLanded) return false;
-                if(game.Depot.Attending(game)) return true;
+                if(FreightDepot.Attending(game)) return true;
                 foreach(var view in game.Home.Near) if(view.Root && view.Root.position.sqrMagnitude<80*80) return true;
                 return false;
             }

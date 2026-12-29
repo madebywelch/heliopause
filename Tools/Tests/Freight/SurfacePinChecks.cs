@@ -60,7 +60,7 @@ namespace Heliopause
             var map=game.Map;
             int target=game.Route.TargetWorld;
             bool course=map.WaypointSet;
-            var freight=game.Manifest.Focus;
+            var freight=game.Manifest.Count;
             PlaceNames();
             IEnumerator Focus()
             {
@@ -138,7 +138,7 @@ namespace Heliopause
             yield return Tap(Key.M);
             yield return null;
             Require(!map.Open && game.Route.TargetWorld==target && !game.Route.Active && !game.Route.Assisting &&
-                game.Manifest.Focus==freight,"places leave warp and freight untouched");
+                game.Manifest.Count==freight,"places leave warp and freight untouched");
         }
 
         // At the helm in orbit the same keys mark the ground passing below.

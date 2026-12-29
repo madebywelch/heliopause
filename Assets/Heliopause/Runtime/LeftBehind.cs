@@ -152,11 +152,6 @@ namespace Heliopause
                 var job=manifest[i];
                 if(job?.OnGround!=true || !job.Spot.Locate(game,out var at) ||
                     (at.position-game.eyes.transform.position).sqrMagnitude>Sight*Sight) continue;
-                if(job.Kind==FreightKind.Pillow)
-                {
-                    PillowShape.Draw(at.position,at.rotation,Pillow.Kind(job.Origin),job.Grams);
-                    continue;
-                }
                 if(!views.TryGetValue(job.Id,out var view)) views[job.Id]=view=new View { Root=FreightCase.Build(game.weather.transform) };
                 view.Used=true;
                 view.Root.SetPositionAndRotation(at.position,at.rotation);
@@ -177,7 +172,7 @@ namespace Heliopause
                 var job=manifest[i];
                 if(job?.OnGround!=true || !job.Spot.Locate(game,out var at)) continue;
                 var back=Quaternion.Inverse(at.rotation);
-                var size=job.Kind==FreightKind.Pillow ? Pillow.Size : FreightCase.Size*1.1f;
+                var size=FreightCase.Size*1.1f;
                 if(!new Bounds(Vector3.zero,size).IntersectRay(new Ray(back*(ray.origin-at.position),back*ray.direction),out float d) || d>=far) continue;
                 far=d;
                 found=job;
@@ -274,7 +269,7 @@ namespace Heliopause
                 if(spot.World==OceanWorld.World && FreightRoute.Offset(this,spot.East,spot.North).sqrMagnitude<Beside*Beside) names.Add(name);
             }
             foreach(var vehicle in Vehicles) if(vehicle.Left is Perch spot) Add(vehicle.Spec.Callsign,spot);
-            for(int i=0;i<Manifest.Capacity;i++) if(Manifest[i] is { Stage:FreightStage.Ground } job) Add(job.Own?job.Contents.ToLowerInvariant():job.Product,job.Spot);
+            for(int i=0;i<Manifest.Capacity;i++) if(Manifest[i] is { Stage:FreightStage.Ground } job) Add(job.Contents.ToLowerInvariant(),job.Spot);
             if(Cells.LeftOutside() is >0 and int n) names.Add(n==1?"1 fuel cell":n+" fuel cells");
             return string.Join(", ",names);
         }
@@ -290,8 +285,8 @@ namespace Heliopause
                 if(vehicle.Left is Perch spot) strays.Add((spot.World,At(spot,vehicle.Spec.Callsign,PlaceKind.Ship),
                     spot.Sunk?"Under water. R at the ramp switch has it brought back":"Waits where you left it. R at the ramp switch brings it home"));
             for(int i=0;i<Manifest.Capacity;i++)
-                if(Manifest[i] is { Stage:FreightStage.Ground } job) strays.Add((job.Spot.World,At(job.Spot,job.Own?job.Contents:job.Product,PlaceKind.Flag),
-                    job.Spot.Sunk?"Lost in the sea":job.Kind==FreightKind.Pillow?"Use the sling plate beside the hatch":"Waits where you left it. Pick it up with E"));
+                if(Manifest[i] is { Stage:FreightStage.Ground } job) strays.Add((job.Spot.World,At(job.Spot,job.Contents,PlaceKind.Flag),
+                    job.Spot.Sunk?"Lost in the sea":"Waits where you left it. Pick it up with E"));
             return strays;
         }
 
@@ -300,21 +295,6 @@ namespace Heliopause
         {
             if(Cases.Aim(ray) is not Shipment job) return false;
             focus=Use.Freight;
-            if(job.Kind==FreightKind.Pillow)
-            {
-                slinging=Slinging.None;
-                freightSlot=-1;
-                string verb=job.Stage switch
-                {
-                    FreightStage.Filling=>"Filling",
-                    FreightStage.Draining=>"Draining",
-                    _ when job.LoadedOnce && CourierManifest.Near(this,job,false)=> "Drain at the terminal",
-                    _ when Cargo.Slings?.WaitingPillow()==true=>"Hoist at the hatch plate",
-                    _=>"Park with the port slings beside this tank"
-                };
-                Prompt=$"{job.Contents}   {verb}";
-                return true;
-            }
             bool full=Freight.CarriedBy(FreightPeer)!=null || Cells.Held!=null || Home.Carried!=null;
             (freightSlot,freightAction)=(full?-1:job.Slot,FreightAction.Lift);
             Prompt=full?"Hands full":"E   Pick up "+Tag(job);
@@ -360,9 +340,6 @@ namespace Heliopause
             job.Afield=job.Stage==FreightStage.Strapped;
             job.Spot=spot;
             job.Revision++;
-            if(Focus!=job) return;
-            // The next order aboard needs the marker more.
-            foreach(var other in slots) if(other is { Away:false }) { Select(other.Slot); return; }
         }
 
         internal void Shift(Func<Shipment,bool> which)
@@ -370,7 +347,7 @@ namespace Heliopause
             foreach(var job in slots)
             {
                 if(job?.OnGround!=true || job.Spot.Sunk || job.Spot.Floored || !which(job)) continue;
-                job.Spot.Ground(job.Kind==FreightKind.Pillow ? Pillow.Above : LeftCases.Stoop);
+                job.Spot.Ground(LeftCases.Stoop);
                 job.Revision++;
             }
         }

@@ -76,7 +76,7 @@ namespace Heliopause
 
         static IEnumerator Look()
         {
-            rover.Stow(0,37,1,FreightKind.Trade);
+            rover.Stow(0,37,1,FreightKind.Ore);
             rover.Stow(1,20);
             yield return frames(20);
             yield return Around("rover",("side",new(-4.2f,1.5f,.4f),new(0,.6f,0),44f),("front",new(-2.6f,1.5f,3.3f),new(0,.6f,.1f),44f),
@@ -303,8 +303,8 @@ namespace Heliopause
             light=Vector3.ProjectOnPlane(-RenderSettings.sun.transform.forward,light);
             // Its port bow to the sun.
             float yaw=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg+48;
-            rover.Stow(0,37,1,FreightKind.Trade);
-            rover.Stow(1,21,1,FreightKind.Wildlife);
+            rover.Stow(0,37,1,FreightKind.Ore);
+            rover.Stow(1,21,1,FreightKind.Ore);
             for(int ring=0;ring<8 && !rover.Park(rover.Root.position+rover.Root.right*(.5f*ring),yaw);ring++) yield return frames(1);
             for(int i=0;i<40;i++) { Press(i<14?new[]{Key.D}:Array.Empty<Key>()); yield return frames(1); }
             yield return Around("shoot",("front",new(-2.9f,1.15f,3.5f),new(0,.66f,.05f),38f),("rear",new(-3.0f,1.75f,-3.3f),new(0,.70f,-.15f),38f),
@@ -332,7 +332,7 @@ namespace Heliopause
         static IEnumerator Near()
         {
             yield return Desert();
-            rover.Stow(0,37,1,FreightKind.Trade);
+            rover.Stow(0,37,1,FreightKind.Ore);
             rover.Stow(1,20);
             foreach(var (name,hands) in new[]{("ahead",Array.Empty<Key>()),("lock-left",new[]{Key.A}),("lock-right",new[]{Key.D})})
             {
@@ -402,8 +402,8 @@ namespace Heliopause
             var home=(rover.Root.position,rover.Root.rotation);
             trike.Return();
             rover.Return();
-            rover.Stow(0,37,1,FreightKind.Trade);
-            rover.Stow(1,21,.6f,FreightKind.Wildlife);
+            rover.Stow(0,37,1,FreightKind.Ore);
+            rover.Stow(1,21,.6f,FreightKind.Ore);
             yield return frames(40);
             Log($"in the hold: both inside {rover.Docked && trike.Docked}, crowded {rover.Crowded || trike.Crowded}");
             IEnumerator Shot(string label,Vector3 eye,Vector3 at,float fov) => shot("hold-"+label,eye,at,fov);

@@ -259,7 +259,7 @@ namespace Heliopause
         Item Make(Shipment job)
         {
             var item=new Item { Id=job.Id, Root=FreightCase.Build(frame) };
-            item.Root.name="Case "+job.Product;
+            item.Root.name="Case "+job.Name;
             item.Root.SetLocalPositionAndRotation(job.Rest,job.Turn);
             if(!owner) return item;
             item.Shape=item.Root.gameObject.AddComponent<BoxCollider>();
@@ -483,7 +483,7 @@ namespace Heliopause
                 item.Down=Vector3.down;
                 return;
             }
-            Debug.LogWarning($"No floor left for {job.Product}. It stays where it was.");
+            Debug.LogWarning($"No floor left for {job.Name}. It stays where it was.");
         }
 
         bool Roofed(Vector3 p) => Physics.Raycast(frame.TransformPoint(p),frame.up,out var roof,8,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && roof.collider.name!="Ocean island";
@@ -736,7 +736,6 @@ namespace Heliopause
             Remove();
             if(!owner) return;
             CargoInterior.Release();
-            PillowShape.Dispose();
             FreightCase.Dispose();
         }
     }
@@ -774,7 +773,7 @@ namespace Heliopause
             bool full=Cells.Held!=null || Home.Carried!=null, hung=job.Stage==FreightStage.Hoisted;
             (freightSlot,freightAction)=(full || hung ? -1 : job.Slot,FreightAction.Release);
             Prompt=full ? Cells.Held!=null ? "Set down the fuel cell first" : "Stow the ship cable first" : hung ? job.Contents+" hangs on the crane" :
-                "E   Pick up "+Tag(job)+(job.Own ? "" : "     to "+OceanWorld.Name(job.Destination));
+                "E   Pick up "+Tag(job);
             if(freightSlot>=0) { OfferOre(job); OfferLash(job); }
             return true;
         }
@@ -871,14 +870,12 @@ namespace Heliopause
             return spot;
         }
 
-        // Out of an open door in flight, and the contract with it.
         internal void Spill(Shipment job,Vector3 at,Vector3 speed)
         {
             Fling(null,at,speed);
             var lost=new List<string>();
-            int goods=0;
-            Forfeit(job,lost,ref goods);
-            Mourn("Fell out of the ship: ",lost,job.Own ? 0 : 1,goods);
+            Forfeit(job,lost);
+            Mourn("Fell out of the ship: ",lost);
         }
     }
 }

@@ -73,7 +73,6 @@ namespace Heliopause
                 Check(LandingSite.Extend() && LandingSite.Berths.Length>berths.Length,"Additional crew can find a safe berth");
                 double x=host.East,z=host.North;
                 Check(FreightRoute.Nearest(0,ref x,ref z),"Crew landing has reachable cargo space");
-                Check(FreightRoute.Survey(0,null,out _,out _),"Vesper can accept a new freight route");
                 var own=Fleet.Chosen;
                 try
                 {

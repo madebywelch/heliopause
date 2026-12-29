@@ -292,7 +292,7 @@ namespace Heliopause
                     double dx=x-captain.Latitude*OceanWorld.Radius, dz=z-captain.Longitude*OceanWorld.Radius;
                     if(dx*dx+dz*dz<24*24 || GroundLedger.Opened(OceanWorld.World,x,z,7) ||
                         ImpactField.Intersects(x-7,z-7,x+7,z+7) || OceanWorld.OverlapsRock(x,z,1) ||
-                        LandingSite.Freight?.Clear(x,z,7)==true || !OceanWorld.TryGround(x,z,out float top) || top<1) continue;
+                        !OceanWorld.TryGround(x,z,out float top) || top<1) continue;
                     float left=OceanWorld.Height(x-3,z),right=OceanWorld.Height(x+3,z);
                     if(Mathf.Max(Mathf.Abs(top-left),Mathf.Abs(top-right))>.25f) continue;
                     var at=new Vector3((float)(x-east),top+.05f-game.Local.Position.y,(float)(z-north));

@@ -97,11 +97,10 @@ The two-player check lets a hull and a cutter meet three times, pit first, crate
 
 `TEXCOORD0` and `TEXCOORD4` to `TEXCOORD7` are free. The last two numbers of `TEXCOORD2` are free on tiles as long as the third stays below 2.5, which marks the volume. A mesh without a channel hands the shader another one in its place, so a new one needs values that tell it apart, and `IslandStream.Publish` has to clear the old layout of a reused tile.
 
-## Around ships, depots and the date line
+## Around ships and the date line
 
 - Poured earth stops short of pilots, hulls, landing gear and a stern ramp that is down. It may lie on the roof over a pilot in a tunnel. A parked trike rides up on it.
 - The foot of an open ramp follows the ground when somebody digs or pours there.
-- No stroke reaches into the clearing of a depot, neither with its far end nor with the bank that slides after a deep cut.
 - Tools refuse the last 60 m on both sides of the date line. The count of metres starts again there, and no lattice of blocks fits on both sides, so a pit across it would be cut in two. Hulls still plough across.
 - A site that is out of sight costs nothing until somebody comes near.
 
@@ -149,7 +148,7 @@ The mesh follows within 0.2 to 0.7 s in that hole, all of it on workers. Random 
 | A guest's hopper | The host | A receipt to that guest: what came out, ore and grade, what he holds, and why if nothing happened | 12 B for each stroke, and the sentence of a refusal |
 | Shape, slump, ore, stains, plants | Nobody. Derived | Nothing | 0 |
 
-Two players dig the same spot: the owner takes one first. He measures the second stroke against the ground that the first one left, pays only for what was still there, and drops a stroke that frees nothing. Everybody replays one order, so everybody ends with the same ground. A late arrival gets the list from the start, a few strokes in each frame. A pour that would bury a pilot, a ship or a freight terminal is refused, and so is a pour from an empty hopper. After a refusal the host also refuses the pours that were already on their way, since they may stand on earth that never came. The guest pours again once he has heard of it and let go of the button. Every stroke gets one receipt, in the order of asking, also one that is out of reach or too soon: the guest settles his strokes by that order alone.
+Two players dig the same spot: the owner takes one first. He measures the second stroke against the ground that the first one left, pays only for what was still there, and drops a stroke that frees nothing. Everybody replays one order, so everybody ends with the same ground. A late arrival gets the list from the start, a few strokes in each frame. A pour that would bury a pilot or a ship is refused, and so is a pour from an empty hopper. After a refusal the host also refuses the pours that were already on their way, since they may stand on earth that never came. The guest pours again once he has heard of it and let go of the button. Every stroke gets one receipt, in the order of asking, also one that is out of reach or too soon: the guest settles his strokes by that order alone.
 
 For years of play the list itself has to end. A region server can drop every stroke that no block keeps any more, and send the short lists of the blocks instead of the history. The result is the same ground to the last bit. That snapshot is not built. In the crowded hole above, the history is 103 kB before compression.
 
@@ -194,11 +193,11 @@ The first digs a pit, a ramp and a tunnel through a vein beside the landing site
 
 ## For the owner to decide
 
-Settled for now: no digging on freight terminals, 100 m deep, no roof falls on a player, pits stay dry, a full hopper does not stop the cutter.
+Settled for now: 100 m deep, no roof falls on a player, pits stay dry, a full hopper does not stop the cutter.
 
 | Question | Recommendation |
 |---|---|
-| Where may a player dig? | Anywhere except on the clearings of freight terminals, which are refused today. Later 60 m around public landing sites, and land claims |
+| Where may a player dig? | The date line remains off limits |
 | How deep? | 100 m at first. Tested to 60 m. Neither the format nor the cost sets a limit |
 | Does the ground heal? | Yes, where nobody has a claim: hand-sized holes in a month, the rest within a year. Claims and tunnels in use stay |
 | Can a roof fall on a player? | Not yet. First as a warning sound and dust, later as a real risk for wide roofs in poor rock |

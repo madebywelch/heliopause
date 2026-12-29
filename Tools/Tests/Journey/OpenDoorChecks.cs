@@ -339,9 +339,9 @@ namespace Heliopause
             Doors(game,false,false);
         }
 
-        static Shipment Case(int slot,FreightStage stage,FreightKind kind=FreightKind.Dispatch,int to=1)
+        static Shipment Case(int slot,FreightStage stage)
         {
-            var job=CourierManifest.CargoFixture.Sample(0,to,kind);
+            var job=Shipment.EmptyBox();
             job.Id=Guid.NewGuid().ToString("N");
             job.Slot=slot;
             job.Stage=stage;
@@ -366,7 +366,7 @@ namespace Heliopause
                 var spare=ledger.At(CellPlace.Dock,0,1);
                 Expect(ledger.Take(spare.Id,spare.Revision,0) && ledger.SetDown(spare.Id,spare.Revision,0,
                     new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-13) }),"a spare cell stands on the deck of the hold");
-                Expect(game.Manifest.Restore(new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried,FreightKind.Trade,2),Case(2,FreightStage.Strapped,FreightKind.Dispatch,3)},500),"one case racked, one in hand, one strapped to the Drover");
+                Expect(game.Manifest.Restore(new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried),Case(2,FreightStage.Strapped)},500),"one case racked, one in hand, one strapped to the Drover");
                 string held=game.Manifest[1].Id;
                 if(adrift) game.Drover.Root.position=new Vector3(0,game.Drover.Root.position.y,-19.5f);
                 Ashore(game,InHold);
@@ -376,8 +376,8 @@ namespace Heliopause
                 string said=Said(game);
                 Expect(ledger.Find(spare.Id).Place==CellPlace.Lost && ledger.Count(CellPlace.Dock,0)==1 && ledger.Count(CellPlace.Bay,0)==2,
                     "the loose cell is gone, the docked and the fitted ones are not");
-                Expect(game.Manifest[0]?.Stage==FreightStage.Secured && game.Manifest[1]==null && game.Manifest.Credits==500 && said.Contains("ended unpaid"),
-                    "the case in hand is gone and its contract ended unpaid, \""+said+"\"");
+                Expect(game.Manifest[0]?.Stage==FreightStage.Secured && game.Manifest[1]==null && game.Manifest.Credits==500 && said.Contains("ore box"),
+                    "the case in hand is gone, \""+said+"\"");
                 Expect(game.Trike.Docked && !game.Trike.Gone && game.Drover.Gone==adrift && (game.Manifest[2]==null)==adrift,
                     adrift?"the Drover that stood on the ramp is gone with the case on its bed":"both vehicles at their berths stay, with the case strapped to one");
                 Expect(!adrift || game.Drover.Outside==null && game.Drover.Root.position.y< -1000 && !game.Drover.Available,"nothing waits for a vehicle that is gone");

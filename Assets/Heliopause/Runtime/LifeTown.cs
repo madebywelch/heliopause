@@ -204,9 +204,8 @@ namespace Heliopause
             return block.Town;
         }
 
-        // A freight site keeps its ground clear while it stands, and a home takes
-        // the heart it is built on. The town is there again when they are gone.
-        bool Taken => LandingSite.Freight?.Clear(East,North,Radius)==true || Homes.Occupied(Home,East,North,.25f);
+        // The town returns when the home at its heart is gone.
+        bool Taken => Homes.Occupied(Home,East,North,.25f);
 
         // Every town whose heart is this near. Ask on Ochre only. A call stops
         // looking at new ground after a millisecond, give or take one place, and says

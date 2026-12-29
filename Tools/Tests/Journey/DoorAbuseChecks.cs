@@ -376,7 +376,7 @@ namespace Heliopause
                 ledger.Clear();
                 // Every third time the hands hold a fuel cell instead of a case.
                 bool heavy=sounder && round%3==2;
-                game.Manifest.Restore(heavy?new[]{Case(0,FreightStage.Secured)}:sounder?new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried,FreightKind.Dispatch,2)}:new[]{Case(0,FreightStage.Carried)},500);
+                game.Manifest.Restore(heavy?new[]{Case(0,FreightStage.Secured)}:sounder?new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried)}:new[]{Case(0,FreightStage.Carried)},500);
                 if(sounder)
                 {
                     game.Cells.Join(true);

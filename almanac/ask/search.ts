@@ -12,6 +12,7 @@ type Entry = {
 
 export type Book = {
   format: number;
+  build?: string;
   entries: Entry[];
   words?: Record<string, [string, string, number][]>;
 };

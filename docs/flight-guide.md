@@ -104,7 +104,7 @@ Drive up the stern ramp and park in the hold, and strapped cases count as loaded
 
 **Lash it down in the Dray.** Aim at a parked vehicle, or at a case on the floor, and press **L**. Straps to the floor rails hold it, also with the stern open and the nose high. **L** undoes them, and so does getting in or picking the case up.
 
-**When a vehicle is lost or stuck**, lower the stern ramp, aim at the ramp switch and press **R** to winch it home. This works from anywhere, also for one on another planet or under water. One that fell out of an open stern comes back when you land within 150 m of a depot.
+**When a vehicle is lost or stuck**, lower the stern ramp, aim at the ramp switch and press **R** to winch it home. This works from anywhere, also for one on another planet or under water. One that fell out of an open stern comes back when you land within 150 m of **SITE**.
 
 **You can leave anything behind.** The ship always lifts off. A vehicle that stands outside stays where it is, with its fuel cells, charge, air and strapped cases. An open stern ramp closes by itself while you climb. Come back, walk up to the vehicle and ride it. The map (**M**) lists what you left with its distance, or the planet it is on. Click it to be guided there. Within 5 km it also shows on foot and at the helm.
 
@@ -116,12 +116,12 @@ The trike and the Drover each run on two removable **fuel cells**, one in a draw
 
 - One charged cell still drives the trike at about two thirds of its top speed and pull, for about 23 minutes. With none, **W** and **S** push it at walking pace.
 - Aim at a fitted cell and press **E** to release it. The lever opens, the drawer slides out and the cell comes to your hand. Aim at an empty bay and press **E** to fit it. If the bay is occupied, **E** swaps the two cells. The prompt also gives the charge of the cell on the far side. There is room to walk around the parked trike and reach both.
-- A cell takes one hand. You can walk, use doors and jump, but tools stay stowed, you sprint more slowly and you cannot ride. Aim at clear floor or open ground and press **E** to set it down. If a spot will not do, the prompt says why. Press **E** again to pick it up. A cell on the deck stays there in flight, unless [the stern is open](#open-doors). A cell left on the ground of a planet that you leave comes back to you at the next depot.
+- A cell takes one hand. You can walk, use doors and jump, but tools stay stowed, you sprint more slowly and you cannot ride. Aim at clear floor or open ground and press **E** to set it down. If a spot will not do, the prompt says why. Press **E** again to pick it up. A cell on the deck stays there in flight, unless [the stern is open](#open-doors). A cell left on the ground of a planet that you leave comes back to you at **SITE**.
 - The **dock** is on the port wall of the hold, below the trike's service reel. It has four slots and a new Sounder starts with two full spares in it. Any docked cell charges from the ship. The dock shares its rate, so one flat cell takes about two minutes and four take eight. A swap gets you moving at once, while the service line needs almost three minutes to fill a flat trike.
 
 **If the trike dies far from the ship**, walk back, take a full cell from the dock and carry it out. With a fresh cell in hand the prompt shows the distance and direction to the nearest vehicle it would help. With a flat one it leads you back to the stern ramp and the dock. You can also set the flat cells down on the way. Come back for them before you leave.
 
-**Leaving one behind.** A cell on the ground stays where you left it while your ship is on that world. Once you reach orbit, freight recovery picks it up. Land within 150 m of any freight depot with a free dock slot and the cell is returned to the dock with the charge it had. The ship reminds you on liftoff if a cell is still outside.
+**Leaving one behind.** A cell on the ground stays where you left it while your ship is on that world. Once you reach orbit, freight recovery picks it up. Land within 150 m of **SITE** with a free dock slot and the cell is returned to the dock with the charge it had. The ship reminds you on liftoff if a cell is still outside.
 
 **A case can wait outside.** With a case in hand, aim at dry ground and press **E** to set it down. Press **E** again to pick it up. It stays there when you fly away. The map lists it, and a click guides you back.
 
@@ -223,7 +223,7 @@ Alone out there, you may send the ship on without you. **Z** names the lock, and
 
 The hatch and the stern open everywhere: in orbit, in warp, in flight and afloat. The prompt says what it costs. In fast flight the first press only tells you the speed outside, and the second opens at once.
 
-- **Warp.** As it begins, everything loose in the open room goes out: fuel cells on the deck, a case or a cell in somebody's hands and any vehicle that does not stand in the hold. Racked, strapped, docked and parked things stay. A lost case ends its contract without pay. Fuel cells and vehicles carry beacons, and the next depot you land at returns them. Anyone standing there is dragged to the opening, where the line holds them. Hold **Ctrl** to brace, or sit down. Close the inner doors and the rest of the ship keeps its air.
+- **Warp.** As it begins, everything loose in the open room goes out: fuel cells on the deck, a case or a cell in somebody's hands and any vehicle that does not stand in the hold. Racked, strapped, docked and parked things stay. Lost cases are gone for good. Fuel cells and vehicles carry beacons and return at **SITE**. Anyone standing there is dragged to the opening, where the line holds them. Hold **Ctrl** to brace, or sit down. Close the inner doors and the rest of the ship keeps its air.
 - **In flight** the wind pulls at whoever stands near the opening, from about 80 m/s. Crouch to hold on. Open doors cost speed. Near 200 m/s at sea level, and faster higher up, an open leaf bends and its seal leaks until you patch it at the hatch. With the nose or a wing far down, loose fuel cells slide out of the stern and lie where they land.
 - **Stepping out in thin air**, on Vesper from 12 km up, is like stepping out in orbit. The line clips itself on, pays out, holds with a jolt and hauls you in with **F**, also while the ship climbs into orbit or sinks out of it. It takes 22 kN and shows its load once it is under strain. A fast ship in thicker air can break it. Then you fall.
 - **Stepping out lower down** there is no line. You fall. From a few metres you land on your feet and can walk. After a harder landing, or out of sight, the ship picks you up. Hold **E** to call her at any time.
@@ -328,7 +328,7 @@ Open **AIR + H2O** to check the flow and tank levels. Swift, Dray and Turnstone 
 
 Each tap draws from the 160 L fresh tank and drains into the 120 L grey tank. The flow stops when the fresh tank is empty or the grey tank is full. If an older save still holds black water, its gauge stays visible until you pump it out.
 
-Land on dry ground within 150 m of a depot and select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste. Your first landing site, marked **SITE** at the helm, is always a depot. The **Ship** page shows how far away **SITE** is when you are outside depot range.
+Land on dry ground within 150 m of **SITE** and select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste. Your first landing site, marked **SITE** at the helm, is always a depot. The **Ship** page shows how far away **SITE** is when you are outside depot range.
 
 Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
 
@@ -403,7 +403,7 @@ Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one pe
 - A **cell dock** holds two of the trike's fuel cells. A shelter door has a socket for one. They charge when the batteries are full and carry the home when the batteries are empty. Take them out with **E** before you take the dock down.
 - A **power post** connects your ship. Press **E** at its holster to take the plug, walk to the small cover on the starboard hull beside the boarding steps, and press **E** there. The cable is 30 m long and carries 90 kW. The lever on the post has three positions: the ship charges the home, off, and the home charges the ship. Aim at it to read what happens now and what **E** does next. That way a home revives a ship with an empty pack, but it always keeps a quarter for itself. If you take off with the cable in, the plug lets go and nothing breaks.
 
-A **soil press** turns the ground it stands on into building stock, up to 300 kg an hour. It runs only on sun and wind that the home has to spare, never on the battery or on your ship, and it goes on while you are away. The blocks pile up beside it. Use them to build, or connect your ship and press **F** on the third page of the home panel to mend it: hull, landing gear, leaks and lights, for stock instead of credits and far from any terminal.
+A **soil press** turns the ground it stands on into building stock, up to 300 kg an hour. It runs only on sun and wind that the home has to spare, never on the battery or on your ship, and it goes on while you are away. The blocks pile up beside it. Use them to build, or connect your ship and press **F** on the third page of the home panel to mend it: hull, landing gear, leaks and lights, for stock instead of credits and away from **SITE**.
 
 ### Give the builders separate jobs
 
@@ -442,7 +442,7 @@ The home panel shows what comes in on the left, what is stored in the middle and
 
 When power runs short, charging stops first, then the lamps go out, then the air units slow down. Closed rooms keep the air they have, and every door still opens. Nothing decays while you are away. The lamps go out behind you, the rooms keep their air and the battery keeps its charge. A home catches up on sun and wind when you come back.
 
-At your landing **SITE** or any freight terminal, open **M**, choose **Ship** and buy ten building crates (300 kg) for 360 credits. A ship holds 1,200 kg.
+Within 150 m of your landing **SITE**, open **M**, choose **Ship** and buy ten building crates (300 kg) for 360 credits. A ship holds 1,200 kg.
 
 ### Make things from ore
 
@@ -522,7 +522,7 @@ Take the **soil hose** with **7** and stand outside. Every pilot has one. The li
 - A lamp on the tool comes on in the dark.
 
 - The tool binds the walls that it leaves, so they stand. A roof does not fall on you.
-- The tool works down to 100 m. It refuses the clearing of a freight terminal and the date line, and earth never lands on a ship or its open ramp.
+- The tool works down to 100 m. It refuses the date line, and earth never lands on a ship or its open ramp.
 - A parked ship settles or falls when you take the ground from under it.
 - Pits and heaps stay in your save. In a crew the host decides every cut, so all of you stand on the same ground.
 
@@ -701,7 +701,7 @@ One host and their guests can fly together. How many depends on the host's compu
 3. Press **F2** and **Invite**. The other pilot opens **F2** and chooses **Accept**. Once both ships are parked on dry ground within 250 m, select **Board** on the other pilot’s row. Boarding moves you into their aisle. Your ship stays parked, and so do your vehicles, in the hold or outside. Your friends see a vehicle you left behind in its place, also while you are far away. If you leave the session it goes with you.
 4. Walk around or use the hatch with **E** when landed. The owner flies. **F2** and **Return to my ship** brings you home, including during flight. Leaving the party or losing your captain returns you to your own ship. Ending the host session returns everyone to the title.
 
-A visitor can collect a case, lock it aboard or deliver it. A case in the hands of someone outside stays on the ground there at liftoff. With someone at the stern the first press of **Space** only warns. Press again, or keep holding, to lift off. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold. It also shows the delay and traffic of your link, or of every link if you are the host.
+A visitor can pick up an ore box and secure it aboard. A case in the hands of someone outside stays on the ground there at liftoff. With someone at the stern the first press of **Space** only warns. Press again, or keep holding, to lift off. If the visitor disconnects while holding a box, it returns to the hold. **F2** shows the shared hold. It also shows the delay and traffic of your link, or of every link if you are the host.
 
 Press **Enter** to write to the others. **Esc** closes the chat and keeps your text. While you write, no key reaches the ship. It hovers in air, coasts in orbit and stays on cruise, and a terrain warning appears at the top of the chat. The trike brakes.
 
@@ -722,7 +722,7 @@ Fuel cells work across the crew. Take one from a friend's dock, carry it to thei
 
 The homes in a session are the host's. Those from the host's solo flight stand in the shared world, and what you build together goes back into that flight. If the host has never started a solo flight, the builder says that homes end with the session. Friends may build along and bring stock. They can take parts down only while the owner is there, and the material goes back to the owner. The host's world remembers how much stock was left in each friend's ship.
 
-Flight continues with the roster, inventory and settings open. Give yourself room before using them. The host keeps the clock, weather, waves, changes to the ground, fallen trees and animal deaths consistent across the session. Nearby pilots see the same moving herds and marine life. Each captain flies their own ship. The crew can see hull damage, ice, gear, vehicles, equipment, compartments and freight terminals. Visitors can operate fittings, including lockers and reading lights. The captain controls the drive and life support.
+Flight continues with the roster, inventory and settings open. Give yourself room before using them. The host keeps the clock, weather, waves, changes to the ground, fallen trees and animal deaths consistent across the session. Nearby pilots see the same moving herds and marine life. Each captain flies their own ship. The crew can see hull damage, ice, gear, vehicles, equipment, compartments and cargo. Visitors can operate fittings, including lockers and reading lights. The captain controls the drive and life support.
 
 Rejoin a running session from the same installation and host address to get your pilot number and inventory back. You come back to your own ship where you left it, or into the ship of the crewmate you were visiting. A host who quits can choose **Continue** under **Host** to open the same session again, with its ground and its clock. Guests who join again find their ships in it. Freight, vehicles and fuel cells of a session start anew then. Solo saves stay separate.
 

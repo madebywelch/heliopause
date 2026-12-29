@@ -73,7 +73,7 @@ namespace Heliopause
     internal interface IHomeWorld
     {
         bool Ground(int world,double east,double north,out float height);
-        // Trees, rock, ships, terminals and people in the way of one part.
+        // Trees, rock, ships and people in the way of one part.
         HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind);
         bool Reaches(int peer,HomeSite site,Vector3 local);
         // The asker's own ship, landed within the length of a stock hose.
@@ -1473,7 +1473,7 @@ namespace Heliopause
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.Cable, Key=(ushort)CableAsk.Stow, State=(byte)why });
         }
 
-        // Bought at a terminal. The racks of a ship hold what it came with.
+        // Bought at SITE. The racks of a ship hold what it came with.
         internal int Restock(int peer,int kg)
         {
             int room=Math.Clamp(Issued-Stock(peer),0,kg);

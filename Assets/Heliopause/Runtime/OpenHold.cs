@@ -90,7 +90,7 @@ namespace Heliopause
                 for(int i=0;i<Freight.Capacity;i++) listed|=Freight[i]?.Id==grasped.Id;
                 if(!listed) { lost.Add(grasped.Contents); Fling(null,transform.position+Vector3.up); }
             }
-            if(lost!=null) Mourn("Out of your hands: ",lost,0,0);
+            if(lost!=null) Mourn("Out of your hands: ",lost);
             gripped=Cells.Held?.Id??0;
             grasped=Freight.CarriedBy(FreightPeer);
         }
@@ -105,12 +105,11 @@ namespace Heliopause
         }
 
         // The field takes the ship along, not what lies loose behind an open door.
-        // Fuel cells and vehicles carry beacons, so any depot hands them back. A
-        // case does not, and its contract ends with it.
+        // Only fuel cells and vehicles have beacons for recovery at SITE.
         void Empty(int rooms)
         {
             var lost=new List<string>();
-            int cells=0, contracts=Manifest.Orders, goods=0;
+            int cells=0;
             foreach(var cell in Cells.Ledger.Snapshot())
             {
                 if(!(cell.Place==CellPlace.Deck && cell.Ship==FreightPeer && Among(rooms,cell.Position) ||
@@ -123,41 +122,39 @@ namespace Heliopause
                 if(Manifest[i] is { Stage:FreightStage.Carried } job && Unbraced(job.Carrier,rooms))
                 {
                     if(job.Carrier==FreightPeer) Fling(null,transform.position+Vector3.up);
-                    Forfeit(job,lost,ref goods);
+                    Forfeit(job,lost);
                 }
             // Only what has already come loose. The feet of the others hold against the field.
             for(int i=0;i<Manifest.Capacity;i++)
                 if(Manifest[i] is { Stage:FreightStage.Secured } job && Cargo.Loose(job) && Among(rooms,job.Rest))
                 {
                     Fling(null,job.Rest);
-                    Forfeit(job,lost,ref goods);
+                    Forfeit(job,lost);
                 }
             foreach(var vehicle in Vehicles)
-                if(!vehicle.Gone && !vehicle.Docked && !vehicle.Hung && Among(rooms,vehicle.Root.position)) Cast(vehicle,lost,ref goods);
-            Mourn("Out of the open door: ",lost,contracts-Manifest.Orders,goods);
+                if(!vehicle.Gone && !vehicle.Docked && !vehicle.Hung && Among(rooms,vehicle.Root.position)) Cast(vehicle,lost);
+            Mourn("Out of the open door: ",lost);
         }
 
-        void Forfeit(Shipment job,List<string> lost,ref int goods)
+        void Forfeit(Shipment job,List<string> lost)
         {
-            goods+=job.Cost;
             lost.Add(job.Contents);
             Manifest.Lose(this,job.Slot);
         }
 
-        void Cast(Vehicle vehicle,List<string> lost,ref int goods)
+        void Cast(Vehicle vehicle,List<string> lost)
         {
             Fling(vehicle.Root,vehicle.Root.position);
             for(int i=0;i<Manifest.Capacity;i++)
-                if(Manifest[i] is { Stage:FreightStage.Strapped } job && job.Bed/VehicleBed.Receivers==vehicle.Serial) Forfeit(job,lost,ref goods);
+                if(Manifest[i] is { Stage:FreightStage.Strapped } job && job.Bed/VehicleBed.Receivers==vehicle.Serial) Forfeit(job,lost);
             vehicle.Cast();
             lost.Add(vehicle.Spec.Name);
         }
 
-        void Mourn(string how,List<string> lost,int contracts,int goods)
+        void Mourn(string how,List<string> lost)
         {
             if(lost.Count==0) return;
-            Notify(how+string.Join(", ",lost)+(contracts==0 ? "" : contracts==1 ? "     Contract ended unpaid" : $"     {contracts} contracts ended unpaid")+
-                (goods>0 ? $", {goods:N0} cr of goods gone" : ""),7);
+            Notify(how+string.Join(", ",lost),7);
         }
 
         readonly List<Castoff> castoffs=new();
@@ -278,9 +275,8 @@ namespace Heliopause
                     if(!gone) continue;
                 }
                 var lost=new List<string>();
-                int contracts=Manifest.Orders, goods=0;
-                Cast(vehicle,lost,ref goods);
-                Mourn("Fell out of the stern: ",lost,contracts-Manifest.Orders,goods);
+                Cast(vehicle,lost);
+                Mourn("Fell out of the stern: ",lost);
             }
         }
     }

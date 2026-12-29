@@ -363,11 +363,7 @@ namespace Heliopause
             if(floor)
             {
                 site.Plan(HomeShape.Centre(key),out double e,out double n);
-                if(HomeShape.Storey(key)<=HomeShape.Ground+1)
-                {
-                    if(NearShip(at+facing*block.Centre,site.Anchor.Heading)) return HomeRefusal.Ship;
-                    if(LandingSite.Freight?.Clear(e,n,1.5f)==true) return HomeRefusal.Room;
-                }
+                if(HomeShape.Storey(key)<=HomeShape.Ground+1 && NearShip(at+facing*block.Centre,site.Anchor.Heading)) return HomeRefusal.Ship;
                 if(HomeShape.Storey(key)<=HomeShape.Ground && OceanWorld.OverlapsRock(e,n,1.5f)) return HomeRefusal.Rock;
             }
             // Look down to the ground under a deck, and a hand's width to the side for stems.

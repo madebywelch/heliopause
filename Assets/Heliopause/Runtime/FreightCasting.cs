@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // Shared by handheld instruments, freight cases, clamps and depot hardware.
+    // Shared by handheld instruments, freight cases and clamps.
     // Sweep a filleted perimeter through both rolled shoulders of each
     // machined part. Units are millimetres until submitted to the mesh.
     class FreightCasting

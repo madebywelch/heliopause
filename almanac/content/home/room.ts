@@ -1,4 +1,4 @@
-// Runtime/HomeFrames.cs, HomeWheel.cs, HomeShape.cs, HomeBuild.cs.
+// Runtime/HomeFrames.cs, HomeWheel.cs, HomeShape.cs, HomeBuild.cs, HomeBoard.cs, HomeField.cs.
 // Torn walls: HomeField.cs (Scour, Refresh, Seal), HomeLedger.cs (Machines).
 import { flow, photos } from "../../lib/home";
 import { fitting, weight } from "../../lib/stock";
@@ -7,7 +7,7 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction"],
   since: "0067",
-  changed: "0179",
+  changed: "0202",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
@@ -25,6 +25,11 @@ export default {
       heading: "Finish the shell",
       body: "The frame counts toward the finished price. Take it down with X held to get the steel back. Swap a wall frame for a window or door free. A finished wall costs only the difference to upgrade. Hold E to close frames before hanging anything on them.",
       picture: photos.builder,
+    },
+    {
+      heading: "Close behind me",
+      body: "Stow the Builder and face a finished door. E opens or shuts it. F switches between Stay open and Close behind me. With Close behind me on, step clear of the doorway and watch it shut.",
+      picture: photos.yard,
     },
     {
       heading: "Keep air inside",

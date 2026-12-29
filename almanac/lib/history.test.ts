@@ -62,3 +62,23 @@ it("distinguishes Heron's role and the hand tool from working builders", () => {
     ["heron", "robot"],
   ]);
 });
+
+it("links the home and digging notes even when they omit the entry names", () => {
+  const [build] = history(
+    "0198\n- Each home now holds 2,048 building parts and 1,024 fittings\n- Your controller now shakes as you dig outside, harder in rock",
+    "",
+    entries,
+  );
+  expect(build.changes.map((line) => line.ids)).toEqual([["home"], ["soil-hose"]]);
+});
+
+it("links both 0198 animals to the worlds where players can meet them", () => {
+  for (const [animal, world] of [
+    ["dewneck", "ochre"],
+    ["longhand", "rime"],
+  ]) {
+    expect(entries[animal].related).toContain(world);
+    expect(entries[world].related).toContain(animal);
+    expect(entries[world].facts.flat().join(" ")).toContain(entries[animal].name);
+  }
+});

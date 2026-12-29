@@ -168,7 +168,7 @@ namespace Heliopause
                 bool parked=Beside(world,x,z,1000,out _,out _);
                 Carry(world,ref x,ref z);
                 if(parked) (x,z)=(Port.East,Port.North);
-                if(!CourierManifest.Coordinates(world,x,z) || !parked && !Settled(world,ref x,ref z)) return;
+                if(!LegacyFreight.Coordinates(world,x,z) || !parked && !Settled(world,ref x,ref z)) return;
                 (east,north)=(x+FreightRoute.Apron,z);
             }
             if(Cargo!=null) foreach(var job in Cargo)
@@ -206,7 +206,7 @@ namespace Heliopause
                 if(!found && Settled(on,ref x,ref z)) (spot.East,spot.North)=(x,z);
                 spot.Ground(above);
             }
-            if(Cargo!=null) foreach(var job in Cargo) if(job?.Away==true) Leave(ref job.Spot,job.Kind==FreightKind.Pillow ? Pillow.Above : job.Stage==FreightStage.Ground?LeftCases.Stoop:0);
+            if(Cargo!=null) foreach(var job in Cargo) if(job?.Away==true) Leave(ref job.Spot,job.Kind==FreightKind.Pillow ? LegacyFreight.Above : job.Stage==FreightStage.Ground?LeftCases.Stoop:0);
             Trike.Resize(Leave);
             Drover.Resize(Leave);
             for(int i=0;i<SurfacePins?.Count;i++)
@@ -259,7 +259,7 @@ namespace Heliopause
         {
             if(Version is <1 or >=9) return;
             Version=9;
-            if(Cargo!=null) foreach(var job in Cargo) if(job!=null) CourierManifest.Reprice(job);
+            if(Cargo!=null) foreach(var job in Cargo) if(job!=null) LegacyFreight.Reprice(job);
             if(Now.Present && Now.Course.Valid) Now.Course.Spread();
         }
 
@@ -345,7 +345,7 @@ namespace Heliopause
                     (cargo.Aboard || cargo.Stage==FreightStage.Slung) && !cargo.LoadedOnce || cargo.Stage==FreightStage.Slung && !(cargo.Bed<hull.Slings?.Count) || cargo.Stage==FreightStage.Hoisted && !hull.Craned ||
                     cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
-            return new CourierManifest().Restore(Cargo,Credits,Focus);
+            return CourierManifest.ValidCargo(Cargo,Credits,Focus,true);
         }
     }
 

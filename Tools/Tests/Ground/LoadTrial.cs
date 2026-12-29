@@ -213,7 +213,7 @@ namespace Heliopause
             yield return Oven();
             // Through a save and back.
             var again=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(Journey.Portrait(game)));
-            Require(again.Cargo.Any(j=>j.Own) && new CourierManifest().Restore(again.Cargo,again.Credits,again.Focus),"a save keeps the box");
+            Require(again.Cargo.Any(j=>j.Own) && new CourierManifest().Restore(again.Cargo,again.Credits),"a save keeps the box");
             Load($"saved: {again.Cargo.First(j=>j.Own).Filled} lumps");
         }
 

@@ -131,7 +131,6 @@ namespace Heliopause
                 SessionState.EraseInt(Key);
                 Require(!game.AtTitle && string.IsNullOrEmpty(game.JourneyError) && Fleet.Active==ship && game.Hull==ship &&
                     game.Model.Type==ship && Fleet.Active==ship,$"continue flies the {ship}");
-                // Both flights predate loose goods. Freight orders and the ship locker have separate limits.
                 Require(game.Manifest.Capacity==CourierManifest.Limit && game.Manifest.Count==0 && game.Manifest.Credits==1200 &&
                     game.Stores.Slots.Length==ItemStore.Ship && Array.TrueForAll(game.Stores.Slots,slot=>slot.Empty),
                     $"{ship} opens with its credits, empty manifest and empty locker");

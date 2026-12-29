@@ -27,8 +27,8 @@ export default {
       picture: { src: "/helm.webp", alt: "Swift’s helm under the curved windscreen." },
     },
     {
-      heading: "Carry a case",
-      body: "Anyone in the crew can carry a case. Press E to pick it up and E again to set it down on clear deck or dry ground. You need no delivery job. When you continue an older save, you keep your own cargo and receive refunds for pending pickups and payment for loaded orders.",
+      heading: "Carry an ore box",
+      body: "Anyone in the crew can carry an ore box. Press E to pick it up and E again to set it down on clear deck or dry ground. When you continue an older save, you keep your own cargo and receive refunds for pending pickups and payment for loaded orders.",
       picture: {
         src: "/dray-strap.webp",
         alt: "One case strapped down and one loose on Dray’s deck.",

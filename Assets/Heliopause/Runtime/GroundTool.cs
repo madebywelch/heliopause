@@ -75,19 +75,8 @@ namespace Heliopause
                 wish.Form==GroundForm.Lump ? wish.Radius<=Most+.01f : wish.Crest<=Most+.06f && wish.Radius<=Skirt/math.tan(GroundField.Heap)+.01f);
         }
 
-        // Earth must not land on a pilot, a ship or a freight terminal, and
-        // nobody digs the ground away from under a terminal.
         string Veto(int world,GroundChange change)
         {
-            // A mound can climb along its line, a slope of the plane as well.
-            if(LandingSite.Freight is FreightRoute depots)
-            {
-                // The bank of a deep cut slides from further away than its girth.
-                float wide=change.Radius;
-                if(change.Kind==GroundKind.Dig && depots.Clear(change.X,change.Z,GroundChange.MaxRun)) wide=Mathf.Max(wide,GroundLedger.Shape(world,change).side);
-                for(int i=0;i<=4;i++)
-                    if(depots.Clear(change.X+change.Run.x*.25*i,change.Z+change.Run.z*.25*i,wide)) return "Freight terminals stay clear";
-            }
             if(change.Kind==GroundKind.Dig)
                 return IntactHeight(change.X,change.Z)-change.Y-Mathf.Min(0,change.Run.y)>Deepest?"The tool goes no deeper than 100 m":null;
             float tan=math.tan(GroundField.Heap);

@@ -20,7 +20,8 @@ namespace Heliopause
 
         static JourneyRecord Sample()
         {
-            var job=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
+            var job=new Shipment { Name="Storm recorder", Destination=1 };
+            LegacyFreight.Reprice(job);
             job.Id="e54520cabfe546078e1aa18c6cd512be";
             job.Slot=2;
             job.Revision=3;
@@ -233,7 +234,9 @@ namespace Heliopause
                 old.Port.World=world;
                 old.Port.East=lat*Former;
                 old.Port.North=lon*Former;
-                var job=CourierManifest.CargoFixture.Sample(world,(world+1)%OceanWorld.WorldCount,FreightKind.Trade);
+                var job=new Shipment { Origin=world, Destination=(world+1)%OceanWorld.WorldCount, Kind=FreightKind.Dispatch,
+                    Name=new[]{"Tide survey","Storm recorder","Seed archive","Ice core","Seismometers"}[(world+1)%OceanWorld.WorldCount] };
+                LegacyFreight.Reprice(job);
                 job.Id=old.Cargo[0].Id;
                 job.Slot=2;
                 job.PickupEast=old.Port.East+12;
@@ -591,15 +594,10 @@ namespace Heliopause
             FileRecord(file,old);
             var recovered=new JourneyStore(root);
             var ledger=new CourierManifest();
-            Require(old.Contains("\"Inspected\":true") && !recovered.Recovered && recovered.Latest!=null &&
-                ledger.Restore(recovered.Latest.Cargo,recovered.Latest.Credits,recovered.Latest.Focus) &&
-                ledger.Focus is { } order && order.Id==item.Id && order.Slot==item.Slot && order.Condition==item.Condition &&
-                order.Name=="Isotope samples" && order.Value==item.Value &&
-                order.LoadedOnce && order.Revision==item.Revision && ledger.Credits==1200,
-                "original isotope shipment restores its identity, condition and payout");
-            legacy.Cargo=new[]{ledger.Focus};
-            Require(recovered.Write(legacy) && new JourneyStore(root).Latest.Cargo[0].Name=="Isotope samples" &&
-                !JsonUtility.ToJson(legacy).Contains("Inspected"),"resaved cargo drops obsolete state");
+            Require(!recovered.Recovered && recovered.Latest!=null && ledger.RestoreSaved(recovered.Latest) &&
+                ledger.Count==0 && ledger.Credits==1200+item.Value,"original isotope shipment settles once");
+            Require(recovered.Write(recovered.Latest) && new JourneyStore(root).Latest.Cargo.Length==0,
+                "resaved cargo drops obsolete state");
             Require(!new JourneyStore(file).Write(delivered),"unwritable path remains non-fatal");
             Debug.Log("PASS journey storage checks completed");
         }

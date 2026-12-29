@@ -6068,68 +6068,6 @@ namespace Heliopause
             finally { OceanWorld.World=world; }
         }
 
-        static void CheckFreight(Expedition game)
-        {
-            var m=new CourierManifest();
-            const FreightKind dispatch=FreightKind.Dispatch;
-            int here=OceanWorld.World, target=BinarySystem.Next(here);
-            Check(CourierManifest.CargoFixture.Sample(here,here,dispatch)==null && CourierManifest.CargoFixture.Sample(here,-1,dispatch)==null &&
-                CourierManifest.CargoFixture.Sample(here,OceanWorld.WorldCount,dispatch)==null &&
-                CourierManifest.CargoFixture.Sample(here,target,(FreightKind)CourierManifest.ProductCount)==null &&
-                !m.Act(game,0,FreightAction.Deliver,0),"invalid cargo samples and empty delivery rejected");
-            var job=CourierManifest.CargoFixture.Sample(here,target,dispatch);
-            job.Id="a5f23779b06941d18b8c9b682cfa7589";
-            job.PickupEast=game.Latitude*OceanWorld.Radius;
-            job.PickupNorth=game.SurfaceAngle*OceanWorld.Radius;
-            Check(m.Restore(new[]{job},0,1) && !m.Select(1) &&
-                !m.Act(game,0,FreightAction.Secure,0,-1,default,Pose.identity) && !m.Act(game,0,FreightAction.PickUp,1),
-                "one assigned rack, no phantom case or absent handler");
-            Check(m.Act(game,0,FreightAction.PickUp,0) && !m.Act(game,0,FreightAction.PickUp,0) &&
-                !m.Act(game,0,FreightAction.Deliver,0) && !m.Cancel(game,0),
-                "collect once and retain the case through a wrong terminal");
-            m.Recall(0);
-            Check(m.Focus?.Stage==FreightStage.Pickup,"unloaded cases return to their depot on disconnect");
-            Check(!m.Unsecured,"recall clears the unsecured load");
-            Check(m.CarriedBy(0)==null,"recall frees the handler");
-            Check(m.Act(game,0,FreightAction.PickUp,0),"the recalled case can be collected again");
-            Check(m.Unsecured,"the collected case is unsecured");
-            Check(!m.Act(game,0,FreightAction.Secure,0),"a case cannot be stowed without a place");
-            Check(m.Unsecured,"a rejected placement leaves the case unsecured");
-            var stand=new Pose(new Vector3(.65f,.2f,-2),Quaternion.Euler(0,90,0));
-            Check(m.Act(game,0,FreightAction.Secure,0,-1,default,stand),"the collected case can be secured aboard");
-            Check(!m.Unsecured,"securing the case clears the unsecured load");
-            Check(m.CarriedBy(0)==null,"securing the case frees the handler");
-            Check(m.Focus?.Stage==FreightStage.Secured,"the case is marked secured");
-            Check(m.Focus.Rest==stand.position,"a case is stowed where it is set down");
-            m.Shock(4,1);
-            m.Shock(float.NaN,1);
-            Check(m.Focus.Value==job.Fee,"ordinary landing preserves calibrated instruments");
-            m.Shock(16,2);
-            int value=m.Focus.Value;
-            m.Shock(16,2.1f);
-            Check(value>0 && value<job.Fee && m.Focus.Value==value && m.Act(game,0,FreightAction.Release,0),
-                "one physical shock devalues the case once across simultaneous panel and leg strikes");
-            m.Recall(0);
-            var snapshot=m.Snapshot();
-            snapshot[0].Condition=float.NaN;
-            Check(!m.Restore(snapshot,99,1) && !m.Restore(new[]{job,job},99,3) && m.Credits==0 &&
-                m.Focus.Value==value && m.Focus.Stage==FreightStage.Secured,
-                "partial or duplicate receipt data cannot mutate the ledger");
-            var inbound=CourierManifest.CargoFixture.Sample(target,here,dispatch);
-            inbound.Id=job.Id;
-            inbound.DropEast=job.PickupEast+CourierManifest.Reach+10;
-            inbound.DropNorth=job.PickupNorth;
-            inbound.Stage=FreightStage.Secured;
-            inbound.LoadedOnce=true;
-            inbound.Condition=m.Focus.Condition;
-            Check(m.Restore(new[]{inbound},0,1) && m.Act(game,0,FreightAction.Release,0) &&
-                !m.Act(game,0,FreightAction.Deliver,0),"correct planet outside the receiving yard cannot pay");
-            m.Focus.DropEast=job.PickupEast;
-            Check(m.Act(game,0,FreightAction.Deliver,0) && !m.Act(game,0,FreightAction.Deliver,0) &&
-                !m.Loaded && m.Credits==inbound.Value,"local delivery settles the damaged value once");
-            Check(m.PayCrew(job.Id,75) && !m.PayCrew(job.Id,75) && m.Credits==inbound.Value+75,
-                "a duplicate crew receipt cannot credit a helper twice");
-        }
 
         // The picture that ends the streaks must agree with the skin that the
         // splashes are traced to, or rain falls through the wing.
@@ -6228,7 +6166,6 @@ namespace Heliopause
             CheckChangeList();
             var faults=Hands.Faults();
             Check(faults.Count==0,"every action has a key and a button on the controller"+string.Join(". ",faults));
-            CheckFreight(e);
             CheckGeneratedStart(e);
             CheckGroundChanges();
             CheckOres(e);

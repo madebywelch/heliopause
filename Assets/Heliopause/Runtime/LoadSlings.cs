@@ -167,7 +167,6 @@ namespace Heliopause
         // The middle of a case in ship axes when so much of its way is done.
         internal static Pose Along(ShipPlan.Slings bay,Shipment job,float share)
         {
-            if(job.Kind==FreightKind.Pillow) return PillowPose(bay,job,share);
             var place=bay.Place(job.Bed);
             float roof=bay.Roof-.02f, low=bay.Rim-.045f, high=Lerp(low,roof,Ease(Under,Latched,share))-Hang;
             // Whichever end of it lies ahead stays ahead.
@@ -190,13 +189,8 @@ namespace Heliopause
             for(int i=0;i<(ledger?.Capacity??0);i++)
                 if(ledger[i] is { Stage:FreightStage.Slung } job && job.Bed<bay.Count) hung.Add(job);
             Moving=false;
-            if(PillowLoad is { } tank) ShowPillow(tank,dt,decides);
-            else
-            {
-                if(pillowId!=null) StowPillowRig();
-                for(int r=0;r<rows.Length;r++) Work(rows[r],r,dt,decides);
-                Tie(dt);
-            }
+            for(int r=0;r<rows.Length;r++) Work(rows[r],r,dt,decides);
+            Tie(dt);
             gone.Clear();
             foreach(var pair in views) if(!pair.Value.Seen) gone.Add(pair.Key);
             foreach(var id in gone)
@@ -212,7 +206,7 @@ namespace Heliopause
             if(!views.TryGetValue(job.Id,out var view))
             {
                 views.Add(job.Id,view=new View { Root=FreightCase.Build(root), Share=job.Haul });
-                view.Root.name="Slung "+job.Product;
+                view.Root.name="Slung "+job.Name;
                 if(from is Vector3 hands && job.Haul<.05f) view.Slip=hands-job.Rest;
                 from=null;
             }
@@ -514,25 +508,15 @@ namespace Heliopause
                 // Nothing is let down in the air. The winch takes it in again when she flies calmly.
                 if(flies) job.Leaving=false;
                 float pace=!flies ? 1 : speed<8 ? .6f : 0;
-                bool tank=job.Kind==FreightKind.Pillow;
-                if(tank)
-                {
-                    if(job.Leaving && (tied>0 || rows[0].Tight>0)) continue;
-                    if(!flies && PillowBlocked(job)) continue;
-                }
-                else
-                {
-                    if(job.Leaving ? job.Haul>=1 && (rows[r].Tight>.05f || Abs(rows[r].X-bay.Place(job.Bed).x)>.02f) : job.Haul>Grips && rows[r].Tight>.05f) continue;
-                    if(!flies && Crowded(job)) continue;
-                }
+                if(job.Leaving ? job.Haul>=1 && (rows[r].Tight>.05f || Abs(rows[r].X-bay.Place(job.Bed).x)>.02f) : job.Haul>Grips && rows[r].Tight>.05f) continue;
+                if(!flies && Crowded(job)) continue;
                 float was=job.Haul;
-                job.Haul=Clamp01(job.Haul+(job.Leaving ? -1 : 1)*pace*dt/(tank ? PillowTime : Way));
-                if(job.Leaving && job.Haul<=(tank ? 0 : Grips)) { Lower(job); game.Manifest.Persist(game); continue; }
+                job.Haul=Clamp01(job.Haul+(job.Leaving ? -1 : 1)*pace*dt/Way);
+                if(job.Leaving && job.Haul<=Grips) { Lower(job); game.Manifest.Persist(game); continue; }
                 if(job.Haul>=1) { job.Revision++; game.Manifest.Persist(game); }
                 else
                 {
-                    // The longer tank traverse gets the same update cadence as a box.
-                    int samples=tank ? 18 : 9;
+                    const int samples=9;
                     if((int)(was*samples)!=(int)(job.Haul*samples)) job.Revision++;
                 }
                 // A box that swings outside in a gale does not stay on two fingers.
@@ -550,7 +534,7 @@ namespace Heliopause
         // On the ground beside her, as an ordinary case.
         void Lower(Shipment job)
         {
-            game.Manifest.Drop(job,job.Kind==FreightKind.Pillow ? PillowGround(job.Stand) : game.Ashore(job.Stand));
+            game.Manifest.Drop(job,game.Ashore(job.Stand));
             (job.Haul,job.Leaving)=(0,false);
         }
 
@@ -617,12 +601,6 @@ namespace Heliopause
                 if(Active(r)!=null) continue;
                 tried=true;
                 if(Release(job,game.FreightPeer)) return;
-                if(job.Kind==FreightKind.Pillow)
-                {
-                    Working=0;
-                    game.Tell("The tank needs clear, level ground on the port side");
-                    return;
-                }
             }
             if(!left) Working=0;
             else if(tried && !Moving) { Working=0; game.Tell("No room beside her     Take a box away"); }
@@ -631,7 +609,6 @@ namespace Heliopause
         // The case nearest the side in this row, which is the one that can come out.
         internal Shipment Outer(int row)
         {
-            if(PillowLoad is { } tank) return tank.Haul>=1 && !tank.Leaving ? tank : null;
             Shipment found=null;
             foreach(var job in hung)
                 if(job.Bed/ShipPlan.Slings.Abreast==row && job.Haul>=1 && !job.Leaving && (found==null || job.Bed>found.Bed)) found=job;
@@ -641,7 +618,6 @@ namespace Heliopause
         // The next place of a row, counted in from the far side, or -1.
         int Place(int row)
         {
-            if(PillowLoad!=null) return -1;
             int next=0;
             foreach(var job in hung) if(job.Bed/ShipPlan.Slings.Abreast==row) next=Max(next,job.Bed%ShipPlan.Slings.Abreast+1);
             return next<ShipPlan.Slings.Abreast ? row*ShipPlan.Slings.Abreast+next : -1;
@@ -661,11 +637,9 @@ namespace Heliopause
         // Cases on the ground that she can reach from where she stands.
         internal IEnumerable<(Shipment job,Pose at)> Waiting()
         {
-            if(PillowLoad!=null) yield break;
             var ledger=game.Freight;
             for(int i=0;i<(ledger?.Capacity??0);i++)
                 if(ledger[i] is { Stage:FreightStage.Ground } job && job.Spot.Locate(game,out var at) &&
-                    (job.Kind!=FreightKind.Pillow || hung.Count==0 && WithinRails(at)) &&
                     at.position.x*bay.Side>bay.Flank-.75f && at.position.x*bay.Side<bay.Flank+Beside+Next*Lane+.25f &&
                     Abs(at.position.z-bay.tray.center.z)<bay.tray.size.z*.5f+.35f && Abs(at.position.y-Feet-bay.Ground)<.6f) yield return (job,at);
         }
@@ -676,7 +650,7 @@ namespace Heliopause
             at=new Pose(new Vector3(bay.Side*(bay.Flank+Beside+Next*away),bay.Ground,bay.Row(row)),Quaternion.Euler(0,90,0));
             if(!game.Ashore(at).Locate(game,out var ground)) return false;
             at=ground;
-            if(Abs(at.position.y-Feet-bay.Ground)>.7f || Occupied(at.position) || NearPillow(at.position)) return false;
+            if(Abs(at.position.y-Feet-bay.Ground)>.7f || Occupied(at.position)) return false;
             foreach(var (_,other) in Waiting()) if(Abs(other.position.x-at.position.x)<.31f && Abs(other.position.z-at.position.z)<.5f) return false;
             foreach(var job in hung) if((job.Haul<=Lifted || job.Leaving) && Abs(job.Rest.x-at.position.x)<.31f && Abs(job.Rest.z-at.position.z)<.5f) return false;
             int n=Physics.OverlapBoxNonAlloc(root.TransformPoint(at.position+Vector3.up*.06f),Size*.5f,solids,root.rotation*at.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
@@ -705,7 +679,6 @@ namespace Heliopause
         // Out of a pair of hands. It is set down beside the row, and she takes it from there.
         internal bool Hand(Shipment job,int peer,int row)
         {
-            if(job.Kind==FreightKind.Pillow) return false;
             if(Place(row)<0) row=Free(bay.Row(row));
             if(row<0) return false;
             var at=default(Pose);
@@ -718,13 +691,7 @@ namespace Heliopause
 
         bool Hook(Shipment job,int peer,int row,Pose at)
         {
-            bool tank=job.Kind==FreightKind.Pillow;
-            if(tank && !PillowClear(at,job))
-            {
-                game.Tell("Clear the path between the tank and the slings");
-                return false;
-            }
-            int place=tank ? 0 : Place(row);
+            int place=Place(row);
             return place>=0 && game.Manifest.Act(game,job.Slot,FreightAction.Sling,peer,place,default,at) && Follow(job);
         }
 
@@ -736,9 +703,7 @@ namespace Heliopause
 
         internal bool Release(Shipment job,int peer)
         {
-            Pose at;
-            bool clear=job.Kind==FreightKind.Pillow ? PillowSpot(out at,job) : Room(job.Bed/ShipPlan.Slings.Abreast,out at);
-            return clear && game.Manifest.Act(game,job.Slot,FreightAction.Unsling,peer,job.Bed,default,at);
+            return Room(job.Bed/ShipPlan.Slings.Abreast,out var at) && game.Manifest.Act(game,job.Slot,FreightAction.Unsling,peer,job.Bed,default,at);
         }
 
         // Everything in or everything out. The same again stops after the cases that are on their way.
@@ -793,7 +758,7 @@ namespace Heliopause
                 var job=hung[look];
                 if(!Borne(job)) continue;
                 var at=Along(bay,job,job.Haul);
-                if(!(job.Kind==FreightKind.Pillow ? PillowGround(at) : game.Ashore(at)).Locate(game,out var ground)) return;
+                if(!game.Ashore(at).Locate(game,out var ground)) return;
                 if(ground.position.y-at.position.y<(moves ? .05f : .14f)) continue;
                 Wear(job,speed);
                 Fall(job);
@@ -813,11 +778,6 @@ namespace Heliopause
         void Burst(float jolt)
         {
             float g=(float)Orbit.GravityAt(game.Altitude);
-            if(PillowLoad is { } tank)
-            {
-                if(Borne(tank) && tank.Kilograms*(g+jolt*jolt/(2*Give))>=rows.Length*Strength) Fall(tank);
-                return;
-            }
             for(int r=0;r<rows.Length;r++)
             {
                 float kg=0;
@@ -844,7 +804,7 @@ namespace Heliopause
             var at=Along(bay,job,job.Haul);
             (job.Haul,job.Leaving)=(0,false);
             job.Revision++;
-            if(job.Kind==FreightKind.Pillow || game.InOrbit || !game.Ashore(at).Locate(game,out var ground)) { game.Spill(job,at.position,Vector3.zero); return; }
+            if(game.InOrbit || !game.Ashore(at).Locate(game,out var ground)) { game.Spill(job,at.position,Vector3.zero); return; }
             float drop=at.position.y-ground.position.y;
             Wear(job,Sqrt(Max(0,2*(float)Orbit.GravityAt(game.Altitude)*drop)));
             if(drop>1.5f) game.Fling(null,at.position);
@@ -865,8 +825,6 @@ namespace Heliopause
             hook.Dispose();
             runner.Dispose();
             line.Dispose();
-            clevis.Dispose();
-            pin.Dispose();
             if(root) Object.Destroy(root.gameObject);
         }
     }
@@ -885,25 +843,11 @@ namespace Heliopause
             if(Cargo.Slings is not LoadSlings slings || Freight==null) return false;
             var held=Freight.CarriedBy(FreightPeer);
             int count=slings.Hung, most=slings.Bay.Count;
-            string sum=slings.PillowLoad!=null ? "     Pillow tank" : $"     {count} of {most}";
+            string sum=$"     {count} of {most}";
             if(systems.Board?.Target(ray) is string plate && plate.StartsWith("Slings",System.StringComparison.Ordinal))
             {
                 slinging=plate=="Slings in" ? Slinging.TakeIn : Slinging.LetDown;
-                if(slings.PillowLoad is { } tank)
-                {
-                    if(slings.Moving || slinging==Slinging.TakeIn)
-                    {
-                        slinging=Slinging.None;
-                        Prompt=slings.Moving ? "Tank winch moving" : "Tank secured     "+tank.Contents;
-                    }
-                    else Prompt="E   Lower pillow tank";
-                }
-                else if(slings.WaitingPillow())
-                {
-                    if(slinging==Slinging.TakeIn) Prompt="E   Hoist pillow tank";
-                    else { slinging=Slinging.None; Prompt="Tank on the ground"; }
-                }
-                else Prompt=systems.Board.Label(plate)+sum;
+                Prompt=systems.Board.Label(plate)+sum;
             }
             else
             {
@@ -923,13 +867,12 @@ namespace Heliopause
                 else if(outer!=null)
                 {
                     slinging=Slinging.Drop;
-                    Prompt=outer.Kind==FreightKind.Pillow ? "E   Lower "+outer.Contents :
-                        "E   Let down "+outer.Contents+(waiting>0 ? $"     F   Take in {Boxes(waiting)}" : "")+sum;
+                    Prompt="E   Let down "+outer.Contents+(waiting>0 ? $"     F   Take in {Boxes(waiting)}" : "")+sum;
                 }
                 else if(waiting>0 && count<most)
                 {
                     slinging=Slinging.TakeIn;
-                    Prompt=slings.WaitingPillow() ? "E   Hoist pillow tank" : "E   Take in "+Boxes(waiting)+sum;
+                    Prompt="E   Take in "+Boxes(waiting)+sum;
                 }
                 else Prompt=slings.Moving ? "The slings are at work"+sum : "Slings     Bring a box, or set boxes down here"+sum;
             }
@@ -961,7 +904,6 @@ namespace Heliopause
             Refused();
             Notify(!FreightLanded ? "Land on firm ground first" : slinging switch
             {
-                Slinging.Drop when slings.PillowLoad!=null=>"The tank needs clear, level ground on the port side",
                 Slinging.LetDown=>"Nothing hangs in the slings", Slinging.TakeIn=>slings.Free(0)<0 ? "The slings are full" : "Set boxes down beside her, on the side without the door",
                 _=>"No room beside her     Take a box away"
             },2.4f);

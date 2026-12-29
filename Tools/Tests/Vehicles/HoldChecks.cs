@@ -27,19 +27,16 @@ namespace Heliopause
 
         static readonly string[] Ids={"e54520cabfe546078e1aa18c6cd51200","e54520cabfe546078e1aa18c6cd51201","e54520cabfe546078e1aa18c6cd51202"};
 
-        // Three orders from this world, each at the given stage.
-        static void Orders(params FreightStage[] stages)
+        static void Cases(params FreightStage[] stages)
         {
             var jobs=new Shipment[stages.Length];
             for(int i=0;i<jobs.Length;i++)
             {
-                var job=jobs[i]=CourierManifest.CargoFixture.Sample(OceanWorld.World,(OceanWorld.World+1+i)%OceanWorld.WorldCount,FreightKind.Dispatch);
+                var job=jobs[i]=Shipment.EmptyBox();
                 (job.Id,job.Slot,job.Stage,job.Carrier)=(Ids[i],i,stages[i],stages[i]==FreightStage.Carried?game.FreightPeer:-1);
                 if(stages[i]==FreightStage.Strapped) job.Bed=2+i;
-                job.PickupEast=game.Latitude*OceanWorld.Radius+20;
-                job.PickupNorth=game.SurfaceAngle*OceanWorld.Radius;
             }
-            Require(game.Manifest.Restore(jobs,1200),"orders "+string.Join(", ",stages));
+            Require(game.Manifest.Restore(jobs,1200),"cases "+string.Join(", ",stages));
         }
 
         // The pilot fetches the next case. It keeps what the others have become.
@@ -47,7 +44,7 @@ namespace Heliopause
         {
             var jobs=game.Manifest.Snapshot();
             (jobs[slot].Stage,jobs[slot].Carrier)=(FreightStage.Carried,game.FreightPeer);
-            Require(game.Manifest.Restore(jobs,1200,slot),$"case {slot+1} in hand");
+            Require(game.Manifest.Restore(jobs,1200),$"case {slot+1} in hand");
         }
 
         static IEnumerator Stowage()
@@ -71,7 +68,7 @@ namespace Heliopause
             rover.Stow(0,0);
             rover.Stow(1,0);
             game.Trike.Tether.Restore(TrikeTether.Capacity);
-            Orders();
+            Cases();
             Moor();
             rover.Return();
             Require(bad==0,$"{bad} numbers out of bounds in the hold");
@@ -130,15 +127,15 @@ namespace Heliopause
         static void Straps()
         {
             var manifest=game.Manifest;
-            Orders(FreightStage.Carried,FreightStage.Pickup,FreightStage.Pickup);
+            Cases(FreightStage.Carried,FreightStage.Secured,FreightStage.Secured);
             Require(Outside(game,rover),"the Drover waits beside the ship");
             Vector3 Tail(float x) => rover.Root.TransformPoint(x,.09f,-1.75f);
             var bed=rover.Root.TransformPoint(0,.8f,-1.1f);
             string first=Look(Tail(0),bed);
             Require(first.Contains("E   Strap down") && first.Contains("F   Strap case to Drover and drive"),$"case in hand at the bed: '{first}'");
             Call(game,"Interact");
-            Require(manifest[0].Stage==FreightStage.Strapped && manifest[0].Bed==3 && manifest.CarriedBy(game.FreightPeer)==null && manifest[0].PickupLeg &&
-                manifest.ActiveSlot==1 && game.Mass.CargoKg==0,"E straps it to the nearest receiver and points to the next pickup. The ship does not weigh it yet");
+            Require(manifest[0].Stage==FreightStage.Strapped && manifest[0].Bed==3 && manifest.CarriedBy(game.FreightPeer)==null &&
+                game.Mass.CargoKg==manifest[1].Kilograms+manifest[2].Kilograms,"E straps it to the nearest receiver. The ship does not weigh it yet");
             Fetch(1);
             Look(Tail(0),bed);
             Require(manifest.Act(game,1,FreightAction.Strap,game.FreightPeer,3)==false,"one receiver takes one case");
@@ -153,7 +150,7 @@ namespace Heliopause
             Fetch(2);
             string full=Look(Tail(0),bed);
             Require(full.StartsWith("Both receivers full") && !Try(()=>game.Mount(rover)),$"a third case finds no room: '{full}'");
-            Orders(FreightStage.Strapped,FreightStage.Strapped);
+            Cases(FreightStage.Strapped,FreightStage.Strapped);
             rover.ShowFreight();
             string off=Look(Tail(0),rover.Frame.Mounts[1].position);
             Require(off.Contains("E   Unstrap") && off.Contains("F   Drive"),$"empty hands at a strapped case: '{off}'");
@@ -166,7 +163,7 @@ namespace Heliopause
         // Driven for real with the game running, then stowed with its load.
         static IEnumerator Ride()
         {
-            Orders(FreightStage.Strapped,FreightStage.Strapped);
+            Cases(FreightStage.Strapped,FreightStage.Strapped);
             rover.ShowFreight();
             Look(rover.Root.TransformPoint(1.75f,.09f,0),rover.Root.TransformPoint(0,.7f,0));
             game.Mount(rover);
@@ -213,7 +210,7 @@ namespace Heliopause
             yield return null;
             yield return null;
             var manifest=game.Manifest;
-            Require(rover.Docked && manifest[0].LoadedOnce && manifest[1].LoadedOnce && !manifest.Unsecured && manifest.SecuredCount==2 && !manifest[0].PickupLeg &&
+            Require(rover.Docked && manifest[0].LoadedOnce && manifest[1].LoadedOnce && !manifest.Unsecured && manifest.SecuredCount==2 &&
                 Mathf.Abs(game.Mass.CargoKg-manifest[0].Kilograms-manifest[1].Kilograms)<.01f,"in the hold its cases count as loaded, once each in the ship's mass");
         }
 
@@ -285,8 +282,7 @@ namespace Heliopause
             var trike=game.Trike;
             var ledger=game.Cells.Ledger;
             Journey.Start(game,404);
-            Orders(FreightStage.Strapped,FreightStage.Strapped);
-            foreach(var id in new[]{0,1}) game.Manifest[id].LoadedOnce=true;
+            Cases(FreightStage.Strapped,FreightStage.Strapped);
             // They have changed places since they were built.
             trike.Solid=rover.Solid=false;
             Vector3 there=new(-.45f,.02f,-16.2f),here=new(-.85f,.02f,-13.05f);
@@ -304,9 +300,9 @@ namespace Heliopause
             rover.Return();
             rover.RestoreCharge(1);
             rover.Tether.Restore(1);
-            Orders();
+            Cases();
             game.RestoreJourney(JsonUtility.FromJson<JourneyRecord>(text));
-            Require(game.Manifest.Restore(saved.Cargo,saved.Credits,saved.Focus),"cargo restored");
+            Require(game.Manifest.Restore(saved.Cargo,saved.Credits),"cargo restored");
             yield return null;
             Require(Vector3.Distance(rover.Root.position,there)<.001f && Vector3.Distance(trike.Root.position,here)<.001f && Mathf.Abs(rover.ChargeKWh-3.3f)<.001f &&
                 rover.Air==456 && trike.Air==789 && rover.Loaded && rover.FreightKg>0 && ledger.All.Count==6,"continue puts them back where they stood, with their charge, air and cases");

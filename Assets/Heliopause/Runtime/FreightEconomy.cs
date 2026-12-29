@@ -105,14 +105,14 @@ namespace Heliopause
             return Report($"Ship repaired   -{cost:N0} cr");
         }
 
-        // Ten crates of building stock for the racks of the ship, from any terminal.
+        // Ten crates of building stock for the racks of the ship, at SITE.
         internal const int StockKg=10*Items.KitKg, StockPrice=360;
         internal string CanRestock(Expedition game)
         {
             var reason=Docked(game);
             if(reason!=null) return reason;
             if(game.Crew?.Active==true && !game.Crew.IsHost) return "Host only";
-            if(!game.Depot.Attending(game)) return "Land by a depot";
+            if(!FreightDepot.Attending(game)) return "Land near SITE";
             if(game.Home.Ledger.Stock(game.FreightPeer)>HomeLedger.Issued-StockKg) return "Racks are full";
             return StockPrice>Credits?"Insufficient credits":null;
         }

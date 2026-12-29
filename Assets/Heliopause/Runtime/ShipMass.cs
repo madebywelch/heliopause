@@ -105,7 +105,7 @@ namespace Heliopause
                     for(int i=0;i<manifest.Capacity;i++)
                     {
                         var job=manifest[i];
-                        if(job==null || job.Stage==FreightStage.Pickup || job.OnGround) continue;
+                        if(job==null || job.OnGround) continue;
                         if(job.Stage==FreightStage.Carried)
                         {
                             bool aboard=job.Carrier==owner && riding ? within :

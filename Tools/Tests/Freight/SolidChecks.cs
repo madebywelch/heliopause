@@ -28,7 +28,6 @@ namespace Heliopause
             Sweep("open",Ship);
             yield return Push("ramp down",Round());
             Peer();
-            Depot();
             if(game.Trike!=null) yield return DriveAgainst("level",-1.2f,-.5f,.3f);
             game.transform.position=game.Hull.Deck.HelmExit;
             yield return Shut();
@@ -54,16 +53,6 @@ namespace Heliopause
             PutPilot(new(9,LandingGear.Feet[0].y,0));
             for(int i=0;i<3;i++) other.Show(Vector3.zero,Quaternion.identity,true,0,0,.1f,ramp:1);
             Sweep("another crew's ship",GameObject.Find("Remote "+game.Hull.Name).transform);
-        }
-
-        static void Depot()
-        {
-            var body=new FreightDepotBody(game.avionics);
-            var root=body.Install(out _);
-            root.position=Vector3.up*LandingGear.Feet[0].y;
-            Sweep("depot",root);
-            Object.Destroy(root.gameObject);
-            body.Dispose();
         }
 
         static IEnumerator Shut()

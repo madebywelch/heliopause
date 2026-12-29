@@ -58,7 +58,6 @@ namespace Heliopause
         // the starboard ramp and a forward departure. Turf stays continuous.
         public static bool Clear(double east, double north, float radius)
         {
-            if (Freight?.Clear(east, north, radius) == true) return true;
             // What stood beside a home when it was built still stands on return.
             if (Homes.Occupied(OceanWorld.World, east, north, Mathf.Min(radius, .25f))) return true;
             if (!Current.Valid) return false;
@@ -74,13 +73,10 @@ namespace Heliopause
         internal sealed class Claims
         {
             internal LandingSite[] berths;
-            internal readonly List<(double x, double z, bool landing)> depots = new();
             internal readonly List<HomeSite> homes = new();
 
             internal bool Clear(double east, double north, float radius)
             {
-                foreach (var (x, z, landing) in depots)
-                    if (FreightRoute.Covers(x, z, landing, east, north, radius)) return true;
                 foreach (var home in homes)
                     if (home.Covers(east, north, Mathf.Min(radius, .25f))) return true;
                 foreach (var berth in berths)
@@ -99,7 +95,6 @@ namespace Heliopause
             if (homes == null && !Clear(east, north, range)) return null;
             var claims = new Claims { berths = !Current.Valid ? Array.Empty<LandingSite>() : crew ?? new[] { Current } };
             if (homes != null) claims.homes.AddRange(homes);
-            Freight?.Claim(claims.depots);
             return claims;
         }
 

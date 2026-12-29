@@ -474,13 +474,11 @@ namespace Heliopause
         void OnDestroy()
         {
             if(Model) KestrelHelm.Unmount();
-            Depot.Dispose();
             cases?.Dispose();
             ForgetCrane();
             Cargo.Dispose();
             garage?.Dispose();
             CargoRamp?.Dispose();
-            Guidance.Dispose();
             Map.Dispose();
             Marine?.Dispose();
             Crew?.Leave();

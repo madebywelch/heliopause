@@ -7,8 +7,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The receipt and the remaining contracts are a single transaction. Never
-    // splice today's balance into yesterday's list of undelivered parcels.
+    // Keep the settled balance and its surviving cargo in the same save.
     internal sealed class JourneyStore
     {
         // Room for the longest ground history beside the flight itself. A full

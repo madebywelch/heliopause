@@ -162,7 +162,8 @@ def bunk(r):
     """One lies with the head to the hatch, between two round windows, and can sit up in the aft half."""
     k = r.k; hx0, hx1, hy0, hy1 = size.BUNK["hatch"]; bz = size.BUNK["z"]; y0, y1 = size.BUNK["y"]; W = size.BUNK["half"]
     with k.on(tier=2, r=.006): k.span(-W, W, y0 - .006, y1, bz - .03, bz, "trim"); k.span(-W, W, y0 - .03, y0, bz - .03, bz + .34, "sage"); [k.span(s * W, s * (W - .03), y0, hy1, bz, bz + .16, "oak") for s in (-1, 1)]
-    with k.on(tier=2, r=.004): k.span(-W, hx0 - .04, y1, hy1, bz - .03, bz, "trim"); k.span(hx1 + .04, W, y1, hy1, bz - .03, bz, "trim"); k.span(-W, W, hy1, hy1 + .03, bz - .10, bz + .30, "sage")
+    # Seat the floor 4 mm under both sides of the 40 mm hatch surround.
+    with k.on(tier=2, r=.004): k.span(-W, hx0 - .036, y1, hy1, bz - .03, bz, "trim"); k.span(hx1 + .036, W, y1, hy1, bz - .03, bz, "trim"); k.span(-W, W, hy1, hy1 + .03, bz - .10, bz + .30, "sage")
     with k.on(tier=2, r=.006): k.soft((0, (y0 + y1) / 2 - .01, bz + .067), (1.05, y1 - y0 - .06, .136), "linen", .05); k.soft((0, y0 + .72, bz + .145), (1.09, 1.32, .035), "blanket", .016); k.soft((0, y1 - .22, bz + .185), (.62, .34, .11), "linen", .05)
     r.block("Bunk", -.54, .54, y0, y1, bz, bz + .16); r.block("Bunk floor port", -W, hx0, y0, hy1, bz - .06, bz, "floor"); r.block("Bunk floor starboard", hx1, W, y0, hy1, bz - .06, bz, "floor"); r.block("Bunk floor", hx0, hx1, y0, hy0, bz - .06, bz, "floor")
     r.block("Ceiling port", -1.55, hx0, 6.0, 11.2, HEAD_Z, HEAD_Z + .05, "ceiling"); r.block("Ceiling starboard", hx1, 1.55, 6.0, 11.2, HEAD_Z, HEAD_Z + .05, "ceiling"); r.block("Ceiling aft", hx0, hx1, 6.0, hy0, HEAD_Z, HEAD_Z + .05, "ceiling"); r.block("Ceiling fore", hx0, hx1, hy1, 11.2, HEAD_Z, HEAD_Z + .05, "ceiling")

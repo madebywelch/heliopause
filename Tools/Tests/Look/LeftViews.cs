@@ -26,11 +26,10 @@ namespace Heliopause
             var ledger=game.Manifest;
             var trike=game.Trike;
             void Must(bool good,string what) { if(!good) throw new InvalidOperationException("left: "+what); }
-            Must(CourierManifest.CargoFixture.RestorePickup(game,1,FreightKind.Dispatch) && CourierManifest.CargoFixture.RestorePickup(game,2,FreightKind.Trade),"orders");
-            var jobs=ledger.Snapshot();
-            foreach(var j in jobs) if(j!=null) (j.Stage,j.LoadedOnce)=(FreightStage.Secured,true);
+            var jobs=new[]{Shipment.EmptyBox(),Shipment.EmptyBox()};
+            jobs[1].Slot=1;
             (jobs[0].Stage,jobs[0].Carrier)=(FreightStage.Carried,game.FreightPeer);
-            Must(ledger.Restore(jobs,ledger.Credits,3),"cargo");
+            Must(ledger.Restore(jobs,ledger.Credits),"cargo");
             bool placed=false;
             for(int i=0;i<80 && !placed;i++) placed=trike.Park(new Vector3(12+.4f*i,0,-14-.2f*i),35);
             Must(placed,"trike outside");
@@ -58,7 +57,6 @@ namespace Heliopause
             yield return Tap(Key.M);
             yield return Frames(10);
             yield return Hold("left-system");
-            ledger.Select(0);
             typeof(StarMap).GetProperty("FreightOpen").SetValue(game.Map,true);
             yield return Frames(5);
             yield return Hold("left-board");

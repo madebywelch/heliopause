@@ -414,7 +414,7 @@ namespace Heliopause
                     float air=at.y-(game.GearDown?2.2f:1.4f)-Mathf.Max(Highest(e,n,14),game.Local.WaveHeight);
                     if(!named) silent++;
                     // Trees, rocks and freight stations stand above the ground.
-                    if(air>1.5f && what is not ("Flora trunk" or "Fractured basalt" or "Freight terminal")) high++;
+                    if(air>1.5f && what is not ("Flora trunk" or "Fractured basalt")) high++;
                     string line=FormattableString.Invariant($"{what} on {OceanWorld.Name(world)} speed {speed} height {height} heading {heading} after {t:F2} s at {e:F1} {n:F1}, hull {air:F2} m above all ground and water, {v:F1} becomes {game.Local.Velocity:F1}, rise {game.Local.Position.y-at.y:F2}, wave {game.Local.WaveHeight:F1}, bed {OceanWorld.Height(e,n):F1}, integrity {game.damage.Integrity:F0}, count {(named?game.Local.Contacts.Latest()[0].Speed:0):F1} m/s, cover {Shader.GetGlobalFloat("_GroundCoverage"):F0}");
                     string key=what+(air>1.5f?" IN THE AIR":"");
                     found[key]=found.TryGetValue(key,out var old) ? (old.n+1,Mathf.Max(old.speed,change.magnitude),old.first) : (1,change.magnitude,line);

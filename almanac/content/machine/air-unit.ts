@@ -6,7 +6,7 @@ export default {
   name: "Air unit",
   keywords: ["oxygen generator", "pressurize", "life support"],
   since: "0047",
-  changed: "0179",
+  changed: "0201",
   hero: photos.inside,
   summary: "An air unit fills a sealed room and replenishes your suit.",
   action: "Choose Machines 1 and place it on the finished floor inside.",
@@ -25,7 +25,7 @@ export default {
     },
     {
       heading: "If the room gets cold",
-      body: "Check the home panel. During a power cut a sealed room keeps its air but slowly cools in the cold. The unit draws extra power to warm it again. If you hear a hiss, check the walls for a tear.",
+      body: "Check the home panel. An open outer door lets air escape even if the power is off and you’re away. During a power cut a sealed room keeps its air but slowly cools in the cold. The unit draws extra power to warm it again. If you hear a hiss, check the walls for a tear.",
       picture: photos.board,
     },
   ],

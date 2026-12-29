@@ -16,7 +16,7 @@ namespace Heliopause
             Climb(game);
             var start=game.Mass;
             var manifest=game.Freight;
-            Check(!manifest.Loaded && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
+            Check(manifest.Count==0 && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
             Check(start.CellKg==(game.Hull==ShipType.Sounder?2*FuelCell.Kilograms:0),"two spare cells aboard a new freighter");
             float pack=game.Pack.Store.Kg+game.Stores.Kg;
             Check(Mathf.Abs(start.StoreKg-HomeLedger.Issued-pack)<.1f,"provisions include pack and stores");
@@ -24,13 +24,12 @@ namespace Heliopause
                 start.TrikeKg==0 && Mathf.Abs(start.AccelerationScale-ShipType.Kestrel.ParkedKg/(start.DryKg+start.WaterKg+start.StoreKg))<.00001f,
                 "correct hull and vehicle at spawn");
 
-            var shipment=CourierManifest.CargoFixture.Sample(1,2,FreightKind.Trade);
+            var shipment=Shipment.EmptyBox();
             shipment.Id="d89cc37f7bbb465a8383c48df93b1d83";
             int credits=manifest.Credits;
             try
             {
-                Check(manifest.Restore(new[]{shipment},credits) &&
-                    game.Mass.Kilograms==start.Kilograms,"ordering does not load a case");
+                Check(manifest.Restore(new[]{shipment},credits),"restore a printed box");
                 var job=manifest[0];
                 job.Stage=FreightStage.Carried;
                 job.Carrier=game.FreightPeer;
@@ -39,11 +38,10 @@ namespace Heliopause
                 Check(game.Mass.CargoKg==0,"missing carrier contributes no load");
                 job.Stage=FreightStage.Secured;
                 job.Carrier=-1;
-                job.Condition=.5f;
                 var loaded=game.Mass;
                 Check(loaded.Kilograms==start.Kilograms+shipment.Kilograms &&
                     loaded.AccelerationScale<start.AccelerationScale &&
-                    loaded.AccelerationScale>start.AccelerationScale*.995f,"damaged cargo retains its small mass effect");
+                    loaded.AccelerationScale>start.AccelerationScale*.995f,"an ore box affects acceleration");
                 Debug.Log($"PASS {game.Model.name} {start.Kilograms:F1} kg empty, {loaded.Kilograms:F1} kg loaded, " +
                     $"thrust scale {start.AccelerationScale:F4} to {loaded.AccelerationScale:F4}");
             }
@@ -57,7 +55,7 @@ namespace Heliopause
         static void Climb(Expedition game)
         {
             var mass=new ShipMass(game.Hull,WaterState.Full,game.Mass.TrikeKg,
-                3*new Shipment{Kind=FreightKind.Trade,Origin=1}.Kilograms,game.Mass.CellKg);
+                3*(5+Shipment.Most*Stuff.LumpKg),game.Mass.CellKg);
             foreach(var (name,input,nose) in new[]{("Space",Vector3.up,0f),("W with the nose 35 degrees up",Vector3.forward,35f)})
             {
                 var local=new ProximityFlight();
@@ -125,7 +123,7 @@ namespace Heliopause
                 "wind acceleration reflects inertia");
             // Integrate the actual H controller with no wind or drag. The
             // cockpit estimate should remain conservative at low frame rates.
-            float freight=3*new Shipment{Kind=FreightKind.Trade,Origin=1}.Kilograms;
+            float freight=3*(5+Shipment.Most*Stuff.LumpKg);
             foreach(var mass in new[]{stock,new ShipMass(ShipType.Sounder,tanks,bike,freight),heavy})
             {
                 const float dt=1f/30;

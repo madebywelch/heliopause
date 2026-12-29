@@ -1,3 +1,8 @@
+0212
+- Continue settles old freight orders and keeps your ore boxes
+- Dray and Turnstone hide their slim ladders when the doors shut
+- The floor trim around Heron's bunk hatch no longer flickers
+
 0211
 - Panewort narrows its glassy eye at noon on Ochre's test rim
 

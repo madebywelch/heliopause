@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reproduce the freight handoff in a muted copy, including its own saves and player preferences.
+# Reproduce the cargo flight in a muted copy, including its own saves and player preferences.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
@@ -92,7 +92,7 @@ elif [[ "$method" == Heliopause.ClimbChecks.Start ]]; then
 elif [[ "$method" == Heliopause.WalkChecks.Start ]]; then
     cp Tools/Tests/Walk/WalkChecks.cs "$project/Assets/Heliopause/Runtime/"
 else
-    cp Tools/Tests/Routes/FreightRouteChecks.cs Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
+    cp Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
     cp Tools/Tests/Freight/*.cs "$project/Assets/Heliopause/Editor/"
 fi
 for ship in "${ships[@]}"; do

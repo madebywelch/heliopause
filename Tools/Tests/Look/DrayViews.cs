@@ -171,7 +171,7 @@ namespace Heliopause
         {
             Shipment Case(int slot,float x,float y,float z,float turn,bool lashed)
             {
-                var job=CourierManifest.CargoFixture.Sample(0,1+slot%2,FreightKind.Dispatch);
+                var job=Shipment.EmptyBox();
                 (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Lashed)=((slot+1).ToString("x32"),slot,FreightStage.Secured,true,lashed);
                 (job.Rest,job.Turn)=(new Vector3(x,y,z),Quaternion.Euler(0,turn,0));
                 return job;

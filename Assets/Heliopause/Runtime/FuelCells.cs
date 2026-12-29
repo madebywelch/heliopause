@@ -427,7 +427,7 @@ namespace Heliopause
                 if(cell.Place==CellPlace.Ground && !(anyone??attended)(cell)) Ledger.Abandon(cell.Id);
         }
 
-        // Freight keeps what its beacons find. Any depot hands it back.
+        // Recover lost equipment at SITE.
         internal void Collect()
         {
             if(returning!=0 && Ledger.Find(returning) is { Place:CellPlace.Dock } back)
@@ -436,7 +436,7 @@ namespace Heliopause
                 game.CrewNotice($"Freight returned a fuel cell to the dock at {back.Percent}%");
             }
             if(Time.time<recoverAt || !game.FreightLanded || game.Crew?.Visiting==true ||
-                Ledger.Missing(Peer) is not FuelCell lost || Ledger.FreeSlot(Peer)<0 || !game.Depot.Attending(game)) return;
+                Ledger.Missing(Peer) is not FuelCell lost || Ledger.FreeSlot(Peer)<0 || !FreightDepot.Attending(game)) return;
             recoverAt=Time.time+2;
             returning=lost.Id;
             var request=new CellRequest { Id=lost.Id, Revision=lost.Revision, Action=CellAction.Recover };

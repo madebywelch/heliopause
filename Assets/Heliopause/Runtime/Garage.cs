@@ -97,10 +97,10 @@ namespace Heliopause
             return null;
         }
 
-        // Freight keeps what its beacons find. Any depot hands it back.
+        // Recover lost equipment at SITE.
         void CollectVehicles()
         {
-            if(Any(v=>v.Gone) is Vehicle found && Depot.Attending(this) && found.ToBerth())
+            if(Any(v=>v.Gone) is Vehicle found && FreightDepot.Attending(this) && found.ToBerth())
                 Notify("Freight returned the "+found.Spec.Name+" to the hold",4);
         }
 

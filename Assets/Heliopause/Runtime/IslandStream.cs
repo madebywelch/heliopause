@@ -349,10 +349,8 @@ namespace Heliopause
 
         static int FootSlot(int x, int z) => (x & 1) + 2 * (z & 1);
 
-        // Publish the whole walk from the landing mark to the cabinet on
-        // arrival, even when that path crosses a tile edge. Two extra rows
-        // leave room for the transition into the regional grid.
-        const int WalkMargin = FreightRoute.Apron + 2 * Spacing;
+        // Cover the walk around a landed hull across tile edges, plus two transition rows.
+        const int WalkMargin = 24 + 2 * Spacing;
         const float SeaBedRange = 46;
         static bool Within(Vector2 delta, float reach) => delta.x <= reach && delta.y <= reach
             && delta.x >= -Side - reach && delta.y >= -Side - reach;

@@ -17,6 +17,9 @@ namespace Heliopause
         [SerializeField] internal ItemStack[] Lumps;
         internal bool Own => Kind==FreightKind.Ore;
 
+        internal static Shipment EmptyBox() => new() { Id=Guid.NewGuid().ToString("N"), Name=OreBox, Kind=FreightKind.Ore,
+            Origin=-1, Destination=-1, Stage=FreightStage.Secured, LoadedOnce=true, Condition=0 };
+
         internal int Filled
         {
             get
@@ -93,23 +96,12 @@ namespace Heliopause
         internal bool Box(int peer)
         {
             if(Count>=Capacity || CarriedBy(peer)!=null) return false;
-            var box=new Shipment { Id=Guid.NewGuid().ToString("N"), Name=Shipment.OreBox, Kind=FreightKind.Ore, Origin=-1, Destination=-1,
-                Stage=FreightStage.Carried, Carrier=peer, LoadedOnce=true, Condition=0 };
+            var box=Shipment.EmptyBox();
+            (box.Stage,box.Carrier)=(FreightStage.Carried,peer);
             while(slots[box.Slot]!=null) box.Slot++;
             slots[box.Slot]=box;
             Count++;
             return true;
-        }
-
-        // Orders alone, without the boxes that belong to the pilot.
-        internal int Orders
-        {
-            get
-            {
-                int n=0;
-                foreach(var job in slots) if(job is { Own:false }) n++;
-                return n;
-            }
         }
     }
 
@@ -321,8 +313,8 @@ namespace Heliopause
         const float Tipping=2.6f;
 
         // In the middle of a line, after what the hands do with it.
-        static string Called(Shipment job) => !job.Own ? job.Contents : job.Filled==0 ? "the empty ore box" : $"the ore box   {job.Kilograms:0} kg";
-        static string Tag(Shipment job) => job.Own ? Called(job) : $"{job.Contents}   {Mathf.RoundToInt(100*job.Condition)}%";
+        static string Called(Shipment job) => job.Filled==0 ? "the empty ore box" : $"the ore box   {job.Kilograms:0} kg";
+        static string Tag(Shipment job) => Called(job);
 
         bool PackHasOre
         {

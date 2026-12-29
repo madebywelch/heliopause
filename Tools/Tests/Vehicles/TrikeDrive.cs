@@ -91,13 +91,6 @@ namespace Heliopause
             game.StopTurn(site.Pose);
         }
 
-        static void Carry(float kilograms)
-        {
-            var slots=(Shipment[])typeof(CourierManifest).GetField("slots",Hidden).GetValue(game.Manifest);
-            slots[0]=kilograms>0 ? new Shipment { Id="TEST", Name="Trial case", Kind=FreightKind.Trade, Origin=1, Destination=2,
-                Stage=FreightStage.Carried, Carrier=game.FreightPeer } : null;
-        }
-
         static IEnumerator Board()
         {
             var root=game.Trike.Root;
@@ -158,8 +151,9 @@ namespace Heliopause
             foreach(float cargo in new[]{0f,37f})
             {
                 Stand(berth.Item1,berth.Item2);
-                Carry(cargo);
                 yield return Board();
+                // Match the recorded ballast exactly, independent of ore lump size.
+                trike.Stow(0,cargo,1,FreightKind.Ore);
                 game.enabled=false;
                 Moor();
                 trike.RestoreCharge(CargoTrike.BatteryKWh);
@@ -188,7 +182,7 @@ namespace Heliopause
                 typeof(CargoTrike).GetMethod("ReleaseRider",Hidden).Invoke(trike,null);
                 yield return null;
             }
-            Carry(0);
+            trike.Stow(0,0);
             Object.DestroyImmediate(road);
         }
 

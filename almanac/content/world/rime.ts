@@ -10,7 +10,7 @@ export default {
   keywords: ["ice moon", "frozen satellite"],
   order: 4,
   since: "0008",
-  changed: "0196",
+  changed: "0198",
   related: ["system", "lumen", "vesper", "ochre", "mender", "hemling"],
   summary: "Rime is the frozen moon of Lumen, the smallest world with air.",
   action: "Put on the deep cold suit, then look for hollow ice towers. They mark a buried lake.",
@@ -54,7 +54,7 @@ export default {
     },
     {
       heading: "Tidefelt",
-      body: "Below an opening without a tower lies a dark hall in the ice, with a ledge of rock beside a tidal pool. Bring a lamp and come at low water. A wet, slimy felt covers the wall between low and high tide: black at the bottom, chalk white with hanging strings in the middle, rust red on top. At high water the stripes disappear. Listen for Hemlings rasping on the wall.",
+      body: "Below an opening without a tower lies a dark hall in the ice, with a ledge of rock beside a tidal pool. Bring a lamp and come at low water. A wet, slimy felt covers the wall between low and high tide: black at the bottom, chalk white with hanging strings in the middle, rust red on top. At high water the stripes disappear. Listen for Hemlings rasping on the wall. Shuffle along the ledge and a Longhand may reach out to feel your boot.",
       picture: {
         src: "/rime-tidefelt.webp",
         alt: "By lamplight a wall under the ice shows a wet rust-red stripe above a pale one hung with fine white strings.",

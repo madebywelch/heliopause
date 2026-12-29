@@ -246,7 +246,6 @@ namespace Heliopause
             {
                 site.Plan(spot.Position+spot.Rotation*new Vector3((i%3-1)*half.x*2/3,0,(i/3-1)*half.y*2/3),out double e,out double n);
                 if(OceanWorld.OverlapsRock(e,n,1.3f)) return HomeRefusal.Rock;
-                if(LandingSite.Freight?.Clear(e,n,1)==true) return HomeRefusal.Room;
             }
             var middle=at+facing*(spot.Position+Vector3.up*(pad.Lift*.001f+.62f));
             int count=Physics.OverlapBoxNonAlloc(middle,new Vector3(half.x-.05f,.45f,half.y-.05f),hits,facing*pad.Pose(spot),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);

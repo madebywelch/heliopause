@@ -5,7 +5,7 @@ using Kind=Heliopause.HullFinish.Kind;
 
 namespace Heliopause
 {
-    // Terminal, deck, glove and remote crew all instance the same hardware.
+    // Deck, glove and remote crew all instance the same hardware.
     // Origin at the envelope centre, front towards -Z. Feet bear at -180 mm.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static partial class FreightCase
@@ -321,8 +321,7 @@ namespace Heliopause
             if(light.sharedMaterial!=glass) light.sharedMaterial=glass;
         }
 
-        // The hold owns these session-wide assets, including cases that never
-        // activated at a terminal. Unity skips OnDestroy on inactive instances.
+        // The hold owns these assets. Unity skips OnDestroy on inactive cases.
         internal static void Dispose()
         {
             body.Dispose();

@@ -4,10 +4,8 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // The way up to a crew door: four rigid sections in a flat drawer under the sill.
-    // They run out, swing down and drop until the lowest one meets the ground, and two
-    // rails stand up beside the doorway for the hands. Drawn in code, so it hangs on
-    // any hull with a plan without a new export of her model.
+    // A recessed slide like the Osculati 49.544.04. The sill hides the stack.
+    // Four short sections let it drop even with the landing gear pulled in.
     internal sealed class BoardingLadder
     {
         internal const string Name="Boarding ladder";
@@ -31,11 +29,11 @@ namespace Heliopause
             internal readonly float Hinge, Wall, Height, Edge, Sill, Floor;
             internal Seat(float hinge,float wall,float height,float edge,float sill,float floor) => (Hinge,Wall,Height,Edge,Sill,Floor)=(hinge,wall,height,edge,sill,floor);
         }
-        static readonly Seat dray=new(2.80f,2.57f,-.225f,2.52f,0,2.57f), turnstone=new(2.955f,2.903f,-.022f,2.78f,0,2.51f);
+        static readonly Seat dray=new(2.80f,2.48f,-.225f,2.52f,0,2.57f), turnstone=new(2.955f,2.51f,-.022f,2.78f,0,2.51f);
 
         readonly ShipType ship;
         readonly Seat seat;
-        readonly Transform frame, swing;
+        readonly Transform frame, slide, swing;
         readonly Transform[] sections=new Transform[Sections], rails=new Transform[2];
         readonly BoxCollider shape;
         readonly List<Mesh> meshes=new();
@@ -79,28 +77,22 @@ namespace Heliopause
             var down=Quaternion.Euler(90,0,0);
             var across=Quaternion.Euler(0,90,0);
 
-            // The drawer: a frame round its mouth and the pivots of the rails.
+            // Only the two guides and the lip of the tread come out with the pivot.
+            slide=new GameObject("Ladder slide").transform;
+            slide.SetParent(frame,false);
             var c=new FreightCasting();
-            float back=-(seat.Hinge-seat.Wall)*1000, front=-28, depth=front-back, mid=.5f*(front+back);
-            c.Body(Body,new(0,24,mid),540,12,depth,3,1.5f);
-            c.Body(Body,new(0,-128,mid),540,12,depth,3,1.5f);
-            // A tread from the floor of the door to the housing, level with it. The plan
-            // has it as the solid "Stair head".
-            float gap=(seat.Wall-seat.Floor)*1000;
-            if(gap>0) c.Body(Grip,new(0,24,back-.5f*gap),840,12,gap,3,1.5f);
-            for(int s=-1;s<=1;s+=2) c.Body(Body,new(s*264,-52,mid),12,152,depth,3,1.5f);
-            c.Body(Rubber,new(0,-52,back+4),520,144,6,2,1);
+            float depth=(seat.Hinge-seat.Wall)*1000;
+            float tread=(seat.Hinge-seat.Floor)*1000;
+            c.Body(Grip,new(0,24,-tread*.5f-10),500,12,tread-20,3,1.5f);
             for(int s=-1;s<=1;s+=2)
             {
-                // Bolted to the sill, with a bar out to the pivot.
-                c.Body(Body,new(s*Rail*1000,28,mid),62,96,depth,8,2);
-                c.Body(Body,new(s*367,-8,mid),190,26,Min(depth,60),6,2);
-                c.Body(Steel,new(s*Rail*1000,65,-14),44,44,62,22,3);
+                c.Body(Body,new(s*232,0,-depth*.5f),18,38,depth+24,6,2);
+                c.Body(Steel,new(s*232,0,0),36,36,24,18,2,across);
             }
-            Hang(c,"Ladder housing",finishes,frame,default);
+            Hang(c,"Ladder guides",finishes,slide,default);
 
             swing=new GameObject("Ladder swing").transform;
-            swing.SetParent(frame,false);
+            swing.SetParent(slide,false);
             for(int i=0;i<Sections;i++)
             {
                 sections[i]=new GameObject("Ladder section").transform;
@@ -137,10 +129,16 @@ namespace Heliopause
             {
                 rails[i]=new GameObject("Ladder rail").transform;
                 rails[i].SetParent(frame,false);
-                // Folded they cross the sill, so one passes in front of the other.
-                rails[i].localPosition=new(i==0 ? Rail : -Rail,.065f,i==0 ? 0 : Lap);
+                // The grab bars draw straight out of the jambs on two short stems.
+                float stem=depth+(i==0 ? 0 : Lap*1000);
                 c=new FreightCasting();
-                c.Body(Steel,default,40,40,30,20,3);
+                // Stems land outside the opening. Return to the narrower glove spacing.
+                float offset=(i==0 ? 1 : -1)*(ship==ShipType.Turnstone ? 60 : 110);
+                foreach(float y in new[]{0,high*1000})
+                {
+                    c.Body(Body,new(offset,y,-stem*.5f),30,30,stem+16,10,2);
+                    c.Body(Body,new(offset*.5f,y,0),30,30,Abs(offset)+16,10,2,across);
+                }
                 c.Body(Steel,new(0,high*500,0),30,30,high*1000,15,5,down);
                 c.Body(Grip,new(0,high*1000-.36f*1000,0),34,34,640,17,3,down);
                 Hang(c,"Ladder rail",finishes,rails[i],p => .75f*Clamp01((p.y-.3f)/.3f));
@@ -183,10 +181,15 @@ namespace Heliopause
             if(rise==Rails && way==Out && reach==Reach) return;
             (Rails,Out,Reach)=(rise,way,reach);
             static float Part(float t,float from,float to) => SmoothStep(0,1,InverseLerp(from,to,t));
-            float up=90*(1-SmoothStep(0,1,rise));
-            rails[0].localRotation=Quaternion.Euler(0,0,up);
-            rails[1].localRotation=Quaternion.Euler(0,0,-up);
-            swing.localPosition=new(0,0,-Drawer*(1-Part(way,0,.36f)));
+            for(int i=0;i<rails.Length;i++)
+            {
+                var rail=rails[i];
+                rail.gameObject.SetActive(rise>0);
+                float z=Lerp(seat.Wall-seat.Hinge-.02f,i==0 ? 0 : Lap,SmoothStep(0,1,rise));
+                rail.localPosition=new(i==0 ? Rail : -Rail,.065f,z);
+            }
+            slide.gameObject.SetActive(way>0);
+            slide.localPosition=new(0,0,-(Drawer+seat.Hinge-seat.Wall)*(1-Part(way,0,.36f)));
             swing.localRotation=Quaternion.Euler(-90*(1-Part(way,.32f,.68f)),0,0);
             // The lowest one goes first. Its rungs keep the step of those above.
             float gone=reach*Part(way,.66f,1);

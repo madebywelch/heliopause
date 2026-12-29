@@ -247,7 +247,7 @@ namespace Heliopause
             {
                 Version=JourneyRecord.Schema, Terrain=ReliefMap.Revision, Seed=seed, Port=port,
                 Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=GroundLog.Capture(),
-                Credits=game.Manifest.Credits, Focus=game.Manifest.ActiveSlot,
+                Credits=game.Manifest.Credits,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
                 Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds, Walked=game.Walked|JourneyRecord.Counted,
                 Charge=game.Power.Charge, ReactorOn=core?.Enabled??false, Heat=core?.Heat??0,
@@ -342,7 +342,6 @@ namespace Heliopause
             }
             // Older journeys did not count. Whoever stands there has walked there.
             Walked=state.Walked!=0 ? state.Walked : 1<<state.Port.World | (InOrbit ? 0 : 1<<OceanWorld.World);
-            Guidance.Tick(this,0);
             if(here) Rejoin(flight);
             else
             {

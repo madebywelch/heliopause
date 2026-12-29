@@ -240,7 +240,7 @@ namespace Heliopause
             if(e.Hull!=ShipType.Dray) throw new InvalidOperationException("Set HELIOPAUSE_SHIP=Dray for crash-lash");
             Shipment Case(int slot,float x,float turn)
             {
-                var job=CourierManifest.CargoFixture.Sample(0,1+slot,FreightKind.Dispatch);
+                var job=Shipment.EmptyBox();
                 (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Rest,job.Turn)=((slot+1).ToString("x32"),slot,FreightStage.Secured,true,new Vector3(x,.183f,-2),Quaternion.Euler(0,turn,0));
                 return job;
             }
@@ -284,7 +284,7 @@ namespace Heliopause
                 portrait.Port=new Mooring { World=0, East=x, North=z, Deck=deck, Pose=e.Rotation };
                 var record=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(portrait));
                 Judge(record.Valid(),"the journey with a strap is valid");
-                Judge(e.Manifest.Restore(record.Cargo,record.Credits,record.Focus),"its cargo loads");
+                Judge(e.Manifest.Restore(record.Cargo,record.Credits),"its cargo loads");
                 yield return Wait(.6f);
                 Judge(e.Manifest[0].Lashed && !e.Manifest[1].Lashed,"one case is lashed after loading, the other is not");
                 Judge(Straps()==0,"loading makes no strap");

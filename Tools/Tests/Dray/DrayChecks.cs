@@ -631,9 +631,9 @@ namespace Heliopause
             yield return Until(()=>game.systems.IsOn("Hold") && Lit("Hold port 3"),2,"the hold lights come back");
             var crane=game.Cargo.Crane;
             Require(crane!=null && !crane.Moving,"the crane waits at the front wall");
-            var job=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
+            var job=Shipment.EmptyBox();
             (job.Id,job.Stage,job.LoadedOnce)=(1.ToString("x32"),FreightStage.Secured,true);
-            Require(game.Manifest.Restore(new[]{job},1200,0) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
+            Require(game.Manifest.Restore(new[]{job},1200) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
             float light=game.Mass.Kilograms;
             yield return Walk(.15f,2.9f);
             var floor=new Vector3(1.23f,0,2.42f);
@@ -645,7 +645,7 @@ namespace Heliopause
             Require(!crane.Moving,"the crane waits for somebody to drive it");
             yield return Use(caseOnDeck.Rest,"Pick up");
             Require(game.Manifest.CarriedBy(game.FreightPeer)!=null,"and it is in hand again");
-            game.Manifest.Restore(Array.Empty<Shipment>(),1200,0);
+            game.Manifest.Restore(Array.Empty<Shipment>(),1200);
             yield return Until(()=>!crane.Moving,8,"the crane comes to rest");
             yield return Walk(.6f,3.9f);
             yield return Use(crane.Control,"Take the crane control");

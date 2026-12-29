@@ -225,15 +225,13 @@ namespace Heliopause
 
                 // So does a case.
                 yield return Again(outside,yaw);
-                Require(CourierManifest.CargoFixture.RestorePickup(game,(OceanWorld.World+1)%OceanWorld.WorldCount,FreightKind.Dispatch),"an order");
-                var job=game.Freight.Focus;
-                (job.Carrier,job.Stage)=(game.FreightPeer,FreightStage.Carried);
+                Require(game.Manifest.Box(game.FreightPeer),"a printed ore box");
                 Stand(inside);
                 bool held=true;
                 for(int i=0;i<150;i++) { yield return frames(1); held&=game.Tools.Carrying; Require(!Wipe.Active && !game.Visor.Wiping,"both hands are on the case"); }
                 Require(held,"the case is in hand all the time");
                 save("wipe-hands-case");
-                (job.Carrier,job.Stage)=(-1,FreightStage.Pickup);
+                game.Manifest.Recall(game.FreightPeer);
 
                 // The scanner is in the right hand, so the left one comes up.
                 yield return Again(outside,yaw);

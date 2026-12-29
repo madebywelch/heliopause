@@ -2,13 +2,13 @@ import { shipFacts } from "../../lib/ships";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
 // OreEye.Reach and AvionicsOre.cs (passive sensor), OreSweep.Start and OreDisplay.cs (pulse radius and clearance).
 // lib/ships.ts reads the figures. LoadSlings.cs, LandingStruts.cs, Expedition.cs (steadySeconds, 45 to 60 s).
-// Runtime/ProximityFlight.cs, Expedition.cs (RightSwift, ToggleDepthHold), LandingGear.cs.
+// Runtime/ProximityFlight.cs, Expedition.cs (RightSwift, ToggleDepthHold), LandingGear.cs, Spacewalk.cs.
 export default {
   name: "Swift",
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0183",
+  changed: "0201",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
@@ -66,6 +66,6 @@ export default {
     src: "/deck.svg",
     alt: "From stern to bow, the cabin and utility room lead to the porch, then the helm. The hatch opens on the right side of the ship.",
     caption:
-      "The porch doubles as an airlock. Shut the doors to the helm and cabin before opening the side hatch to space.",
+      "The porch doubles as an airlock. Shut the doors to the helm and cabin before opening the side hatch to space. Walk through the hatch to start a spacewalk.",
   },
 };

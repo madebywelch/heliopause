@@ -23,7 +23,7 @@ The default `pair` builds once and starts five pairs together. Each has its own 
 | `homes` | Shared terrain, wildlife, vehicles, building and world replay on rejoin |
 | `deck` | Chat, boarding, ship systems, hatches, flight and returning to the parked ship |
 | `walks` | One and two pilots outside in orbit, lifelines and drive locks |
-| `freight` | Loading, disconnect with a case, rejoin and payment |
+| `freight` | Loading, disconnect with a case, rejoin and ship mass |
 | `transit` | Open stern, warp, dropout and host loss with a passenger outside |
 
 `matched` gives both players a Sounder, `reverse` has the guest captain the freight run and `far` puts 200 ms between them. These variants still run the full sequence with one pair. One build serves every check named. See [the networking contract](../../../docs/networking.md) for what they protect.
@@ -67,7 +67,7 @@ A golden check that fails means the bytes on the wire changed. Raise the layout 
 
 ## Two players
 
-Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub. Set `CREW_REVERSE=1` to have the guest captain a premium freight run and the host work the shipment. Set `CREW_MATCHED=1` to give both players a Sounder.
+Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub. Set `CREW_REVERSE=1` to have the guest captain the ship and the host handle the ore box. Set `CREW_MATCHED=1` to give both players a Sounder.
 
 The runner builds a disposable, muted, graphics-disabled copy with its own app identifier, save folders, two pilot identities, a fixed terrain seed and a temporary loopback port. The Sounder host and guest (Kestrel by default) exchange game data through the production transport. Strangers then knock with a wrong build, other channels, a bad name and a stolen place, and each hears its own refusal. Empty marker files only synchronize assertions.
 
@@ -87,11 +87,9 @@ The guest opens the side hatch by looking at it and pressing E. The captain cann
 
 On Sounder, compare the parked trike, service hose, tank readings and dashboard on both clients. Boarding disconnects a live service line. Before connecting, each client checks the fuel cell ledger, its packets and the host's decisions when two guests ask for one cell, swap one in a stranded trike or disconnect while carrying. The transport checks also exercise service range and reject invalid scan readings.
 
-The crew then books trade or premium freight on the generated terrain. The helper collects and secures a case, removes it and disconnects while carrying it. With `CREW_REVERSE=1` the host returns to their own ship instead. The guest captain completes the handoff to verify that the helper still earns credit for earlier work. The check requires the case to return to its rack, the helper to board again and both players to see the same shipment.
+The helper picks up an ore box, sets it down on deck and removes it again. Both players check the box and the ship's mass. When the helper disconnects or returns to their own ship, the box returns to the hold.
 
-The fixture positions the helper at the actual rack and terminal. It skips the delivery cruise by parking at the receiver's surveyed landing. Duplicate collection and delivery requests must leave one payment to the captain and one share of net proceeds to the handler. A repeated receipt must be rejected.
-
-After delivery, the helper vents the cabin. The fixture sets up an unobstructed departure orbit. J must refuse warp until the captain seals the cabin. The captain then presses J to warp and presses J again to drop out in deep space. Both players must see the same primary and altitude and be able to target that primary. The captain starts a new return warp. The runner kills its own host process during the crossing and requires the guest to reach the title and start a solo session.
+The helper vents the cabin. The fixture sets up an unobstructed departure orbit. J must refuse warp until the captain seals the cabin. The captain then presses J to warp and presses J again to drop out in deep space. Both players must see the same primary and altitude and be able to target that primary. The captain starts a new return warp. The runner kills its own host process during the crossing and requires the guest to reach the title and start a solo session.
 
 The first line gives the directory containing `build.log` and one folder of player logs per check. Check `CREW FAIL` and the last passing stage on each player. `Crew link closed` lines hold the traffic of every link. The runner removes its temporary project and app on exit.
 

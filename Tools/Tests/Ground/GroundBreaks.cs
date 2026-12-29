@@ -12,7 +12,7 @@ namespace Heliopause
 {
     // What players will do to the ground sooner or later: dig under their own
     // ship, bury the ramp and the trike, crash over a tunnel with somebody in
-    // it, dig on a slope, on the beach, beside a depot, across the corner of
+    // it, dig on a slope, on the beach, across the corner of
     // four tiles and over the date line, and a hundred times in one place.
     // HELIOPAUSE_LOOK_VIEWS=dig-break runs all, dig-break-park-slope
     // those two, dig-break-sand a hole in a dune. Copied into an isolated project by Look/render.sh.
@@ -544,41 +544,6 @@ namespace Heliopause
             yield return Shot("break-shore-crash",x,z,new(26,14,-26),new(0,0,0),58);
             Holes(x,z,22,"a wreck on a dug beach");
             yield return Reload(x,z,"a dug beach with a wreck");
-        }
-
-        // A depot whose clearing starts six metres beside the digger.
-        static IEnumerator Freight()
-        {
-            var (x,z)=Soil();
-            yield return Over(x,z);
-            var before0=LandingSite.Freight;
-            var route=before0??(FreightRoute)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(FreightRoute));
-            if(before0==null) typeof(FreightRoute).GetField("clearings",Any).SetValue(route,new List<(double x,double z,bool landing)>());
-            LandingSite.UpdateFreight(route);
-            var clearings=(List<(double x,double z,bool landing)>)typeof(FreightRoute).GetField("clearings",Any).GetValue(route);
-            typeof(FreightRoute).GetField("world",Any).SetValue(route,0);
-            clearings.Add((x,z,false));
-            Require(route.Clear(x,z,0),"the clearing is known");
-            float turf=Turf(x,z);
-            int before=GroundLedger.Count;
-            Dig(x+4,turf-.3,z,.8f);
-            Require(GroundLedger.Count==before,"nobody digs in the clearing");
-            Dig(x+7.2,turf-.3,z,.8f,new float3(-2.1f,0,0));
-            Require(GroundLedger.Count==before,"nor with the far end of a stroke");
-            GroundJudge.Now(0,GroundJudge.Heap(x+3,turf,z,.6f,0,0,0));
-            Require(GroundLedger.Count==before,"nor pours there");
-            // As close as the rule lets him, down to twelve metres.
-            for(int i=0;i<16;i++)
-                for(double away=6.9;away<14;away+=.25)
-                    if(Dig(x+away,turf-.3-i*.75,z-1.2,.8f,new float3(0,0,2.1f))>0) break;
-            yield return Settle();
-            float lost=0;
-            for(int i=-24;i<=24;i++) for(int j=-24;j<=24;j++) lost=math.max(lost,Turf(x+i*.25,z+j*.25)-Top(x+i*.25,z+j*.25));
-            Say($"{GroundLedger.Count-before} strokes at the edge of the clearing, the ground in it sank by up to {lost:F2} m");
-            yield return Shot("break-freight",x,z,new(15,5,-9),new(4,-1,0),58);
-            Require(GroundLedger.Count-before>8 && lost<.05f,"a pit at the edge does not reach into the clearing");
-            clearings.Remove((x,z,false));
-            LandingSite.UpdateFreight(before0);
         }
 
         // Over the corner of four terrain tiles, then over the date line, where
@@ -1119,7 +1084,7 @@ namespace Heliopause
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             if(wanted=="dig-break-iron") yield return Iron();
             foreach(var (name,run) in new (string,Func<IEnumerator>)[]{ ("park",Park), ("low",Low), ("sites",Sites), ("renew",Renew), ("ramp",Ramp), ("trike",Trike), ("tunnel",Tunnel), ("slope",Slope),
-                ("shore",Shore), ("freight",Freight), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far), ("sand",Sand), ("stuff",Stuffs) })
+                ("shore",Shore), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far), ("sand",Sand), ("stuff",Stuffs) })
             {
                 if(wanted!="dig-break" && Array.IndexOf(wanted.Split('-'),name)<0) continue;
                 Say($"=== {name}");

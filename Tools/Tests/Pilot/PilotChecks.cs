@@ -773,10 +773,10 @@ namespace Heliopause
             yield return Until(() => game.Bay.Door.Aperture==0,4,"and shuts again");
         }
 
-        static Shipment Order(int slot,FreightKind kind,int to,Vector3 at)
+        static Shipment BoxAt(int slot,Vector3 at)
         {
-            var job=CourierManifest.CargoFixture.Sample(OceanWorld.World,to,kind);
-            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),slot,FreightStage.Secured,true,1,at,Quaternion.identity);
+            var job=Shipment.EmptyBox();
+            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),slot,FreightStage.Secured,true,0,at,Quaternion.identity);
             return job;
         }
 
@@ -786,8 +786,8 @@ namespace Heliopause
             bool crane=Ship.Craned;
             var from=crane ? new Vector3(.5f,.18f,.7f) : new(-1.2f,.2f,1);
             var to=crane ? new Vector3(1.35f,.02f,-1.3f) : new(-1.9f,.02f,3);
-            var jobs=new List<Shipment>{ Order(0,FreightKind.Trade,1,from) };
-            if(crane) jobs.Add(Order(1,FreightKind.Premium,2,new(.9f,.18f,1.9f)));
+            var jobs=new List<Shipment>{ BoxAt(0,from) };
+            if(crane) jobs.Add(BoxAt(1,new(.9f,.18f,1.9f)));
             Must(game.Manifest.Restore(jobs.ToArray(),5000),"cases stand aboard");
             if(crane) yield return Way(0,3,-.3f,.7f); else yield return Walk(0,1.2f);
             yield return Aim(from);

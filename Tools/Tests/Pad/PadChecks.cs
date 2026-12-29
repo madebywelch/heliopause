@@ -1212,8 +1212,8 @@ namespace Heliopause
             // One case, down and up again.
             var slots=(Shipment[])typeof(CourierManifest).GetField("slots",Any).GetValue(game.Manifest);
             var kept=slots[0];
-            slots[0]=new Shipment { Id="TEST", Name="Trial case", Kind=FreightKind.Trade, Origin=OceanWorld.World, Destination=(OceanWorld.World+1)%OceanWorld.WorldCount,
-                Stage=FreightStage.Carried, Carrier=game.FreightPeer };
+            slots[0]=Shipment.EmptyBox();
+            (slots[0].Stage,slots[0].Carrier)=(FreightStage.Carried,game.FreightPeer);
             Beside();
             yield return Frames(20);
             yield return Aim(rover.Frame.Mounts[0].position);
@@ -1811,9 +1811,9 @@ namespace Heliopause
             yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
             yield return Until(() => game.Bay.CargoDoor.Aperture==1,5,"Square opens the hold");
             yield return Walk(.15f,2.9f);
-            var job=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
+            var job=Shipment.EmptyBox();
             (job.Id,job.Stage,job.LoadedOnce)=(1.ToString("x32"),FreightStage.Secured,true);
-            Require(game.Manifest.Restore(new[]{job},1200,0) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
+            Require(game.Manifest.Restore(new[]{job},1200) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
             yield return Frames(2);
             yield return Use(new(1.23f,0,2.42f),"Set down");
             yield return Until(() => game.Manifest[0].Stage==FreightStage.Secured,3,"Square sets it on the deck");

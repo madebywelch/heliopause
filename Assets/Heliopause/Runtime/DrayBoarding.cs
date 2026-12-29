@@ -140,7 +140,9 @@ namespace Heliopause
             sampled=true;
             Fallback=Grounded && !ladder.CanLand(depth);
             bool room=struck<=0 && ladder.Room(depth);
-            float rails=Mathf.MoveTowards(ladder.Rails,open || ladder.Out>0 ? 1 : 0,dt/RailTime);
+            // Slide the grips home during the last part of the lift, before the plug seals.
+            bool grips=open || ladder.Out*DropTime>RailTime;
+            float rails=Mathf.MoveTowards(ladder.Rails,grips ? 1 : 0,dt/RailTime);
             float way=Mathf.MoveTowards(ladder.Out,open && room && ladder.Rails>.6f ? 1 : 0,dt/(open && !room ? Spring : DropTime));
             // It gives way to the ground at once and follows it down at its own pace.
             float most=Mathf.Clamp(depth-BoardingLadder.Length,0,BoardingLadder.Full);

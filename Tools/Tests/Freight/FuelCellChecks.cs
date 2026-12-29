@@ -121,7 +121,6 @@ namespace Heliopause
             Require(trike.Fitted==2 && trike.ChargeKWh==6 && game.Mass.Kilograms==mass && ledger.All.Count==6,"trike recharged by hand");
             game.Cells.Cued-=Hear;
 
-            // The order is already waiting at a depot beside this landing.
             var left=Dock(0);
             left.Charge=2;
             var spot=new FuelCell { Place=CellPlace.Ground, World=(OceanWorld.World+2)%OceanWorld.WorldCount, East=4000, North=900 };

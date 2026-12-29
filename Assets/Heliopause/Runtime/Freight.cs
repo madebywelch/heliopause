@@ -6,8 +6,6 @@ namespace Heliopause
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public sealed partial class Expedition
     {
-        public readonly FreightRoute Guidance=new();
-        public readonly FreightDepot Depot=new();
         public CourierManifest Freight => Crew?.Visiting==true ? Crew.VisitingFreight : Manifest;
         public int FreightPeer => Crew?.Active==true ? Crew.LocalPeer : 0;
         public bool FreightLanded => Crew?.Visiting==true ? Crew.FreightLanded :
@@ -23,7 +21,7 @@ namespace Heliopause
             if(slinging==Slinging.Hang) return true;
             // A patch of ground on the walk back is not the loading point.
             if(freightAction==FreightAction.SetDown && SlingPoint(out _)) return false;
-            return freightSlot==slot && freightAction is not (FreightAction.Return or FreightAction.Secure);
+            return freightSlot==slot && freightAction!=FreightAction.Secure;
         }
 
         internal bool SlingPoint(out Vector3 point)
@@ -45,27 +43,12 @@ namespace Heliopause
             // A box that stands in the way of the slings comes first, for empty hands.
             if(Freight.CarriedBy(FreightPeer)==null && AimCase(ray)) return true;
             if(AimSlings(ray)) return true;
-            if(AimCase(ray)) return true;
-            if(!Depot.Aim(this,ray,out freightSlot,out freightAction,out string text)) return false;
-            if((Cells.Held!=null || Home.Carried!=null) && freightSlot>=0)
-            {
-                freightSlot=-1;
-                text=Cells.Held!=null?"Set down the fuel cell first":"Stow the ship cable first";
-            }
-            Prompt=text;
-            focus=Use.Freight;
-            return true;
+            return AimCase(ray);
         }
 
         string CarryingPrompt(Shipment job)
         {
-            bool delivery=job.LoadedOnce && CourierManifest.Near(this,job,false);
-            if(delivery && Depot.Terminal(job.Slot) is Transform site)
-            {
-                // In low visibility the terminal can be beyond sight of the steps.
-                return $"{job.Contents}    {Bearing("Depot",site.position)}";
-            }
-            if(!delivery && SlingPoint(out _)) return $"{job.Contents}    Aim low on the side opposite the door";
+            if(SlingPoint(out _)) return $"{job.Contents}    Aim low on the side opposite the door";
             return Outside ? $"{job.Contents}    {(ObservedRamp!=null ? "Ship, stern ramp" : "Ship")}" : job.Contents+"    Set it down on any free floor";
         }
 
@@ -79,14 +62,10 @@ namespace Heliopause
             else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release or FreightAction.Strap or FreightAction.Unstrap);
             if(success && freightAction==FreightAction.SetDown && Freight[freightSlot] is { } put) Notify(put.Contents+" stays here until somebody picks it up",2.4f);
             if(!success) Notify(freightAction is FreightAction.Strap or FreightAction.Unstrap?"Cargo changed. Check the bed.":freightAction==FreightAction.Secure?"Something is in the way":"Somebody was faster. Look again.",1.8f);
-            else if(!Crew.Visiting && freightAction==FreightAction.Deliver && Manifest[freightSlot]==null) Notify(Manifest.Message);
         }
 
         void TickFreight(float dt)
         {
-            Manifest.PumpFreight(this,dt);
-            Guidance.Tick(this,dt);
-            Depot.Tick(this,dt);
             TickCells(dt);
             Garage.Track();
             Cargo.Tick(this,dt);

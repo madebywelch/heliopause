@@ -171,8 +171,7 @@ namespace Heliopause
 
         static IEnumerator TrikeRun()
         {
-            // Take a real pickup off the ship and back through the same
-            // route. The freight checks subsequently load and deliver it.
+            // Ride off the ship and back with a printed box.
             var trike=game.Trike;
             var shipment=game.Freight.CarriedBy(game.FreightPeer);
             Require(trike is { Docked:true, Riding:false, Loaded:false } && shipment!=null,
