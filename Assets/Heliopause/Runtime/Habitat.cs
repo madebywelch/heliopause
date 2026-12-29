@@ -29,7 +29,7 @@ namespace Heliopause
             _ => Rock>.55f ? "Frozen rock" : Region.Marsh>.5f ? "Ice flats" : "Frost plain"
         };
         public readonly float Richness, Wetland;
-        readonly float grove, barren, canopy, lichen;
+        readonly float grove, barren, canopy, lichen, glade, youth;
         internal readonly float Fringe;
         // See PlantLine. The degrees that decide what can grow.
         readonly float warmth;
@@ -46,7 +46,11 @@ namespace Heliopause
         // The turf that the cold leaves standing, whatever the soil.
         internal float Turf => World==2 ? PlantLine.Mantle(Zone.Celsius) : PlantLine.Hold(3,warmth);
         // The same if no place were too cold for it.
-        internal float Crowding(int kind)
+        internal float Crowding(int kind) => kind==0 ? Stand(0)*(1-.94f*glade) : Stand(kind);
+        // The wood as a whole, glades and all. The herds were settled on it, so
+        // an opening a few crowns wide must not move them.
+        internal float Wooded => World==2 ? Abundance(0) : Stand(0)*PlantLine.Hold(0,warmth);
+        internal float Stand(int kind)
         {
             float sparse=Niche.Abundance(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*(1-barren);
             if(kind==0 && canopy>0) sparse=Mathf.Lerp(sparse,1,canopy);
@@ -64,7 +68,7 @@ namespace Heliopause
         }
         // The last ones before the cold stay low.
         internal float Stature(int kind) => World==2 ? 1.08f+.18f*Grass : PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*
-            Mathf.Lerp(.55f,1,PlantLine.Hold(kind,warmth));
+            Mathf.Lerp(.55f,1,PlantLine.Hold(kind,warmth))*(kind==0 ? 1-.60f*youth : 1);
         readonly bool arid;
         internal readonly int Variety;
         // The ground shader takes zero grass, rock and cracks for a rock stack,
@@ -142,13 +146,19 @@ namespace Heliopause
             Wind=Mathf.Clamp01(.12f+.62f*high+.40f*bed.y+.64f*facing);
             float fines=Noise(p*.133f+(Vector3)Domain(World)*.00091f);
             float scoured=1-Ramp(.18f,.43f,fines-.09f*Wind);
-            canopy=Fringe=0;
+            canopy=Fringe=glade=youth=0;
             float retained=0;
             if(highland)
             {
                 // Follow the same streams and incised gullies that cut the land.
                 float drain=Mathf.Max(flow,Mathf.Clamp01(-cut));
                 float bank=Ramp(.3f,1.2f,Clearance)*(1-Ramp(5,13,Clearance));
+                // Wind throws old crowns on a slope, and the light lets young ones
+                // up around the gap. A wet gully closes again sooner. Match Glade
+                // in Highland.hlsl, or an opening shuts as the last stems recede.
+                float gap=Noise(q*.0173f+new Vector3(67,11,29))+1.6f*(1-Up)-.12f*drain;
+                glade=Ramp(.62f,.67f,gap);
+                youth=Ramp(.54f,.62f,gap);
                 float site=Ramp(.82f,.90f,Up)*Ramp(.25f,.7f,Clearance)*(1-Ramp(36,49,height))*
                     (1-Zone.Frost)*(1-Zone.Heat)*(1-bed.y);
                 if(site>0)

@@ -78,8 +78,18 @@ def moves(D):
     say(not bad, f"nothing runs into anything on its way, {count} poses", "".join(f"\n     {a} and {b} near {WHERE[a, b]}: {c}" for (a, b), c in bad.items()))
 
 
-def yokes(res):
+def yokes(res, plan):
     """Every outboard bearing must carry its engine on the actual axis, with an open path for intake and exhaust."""
+    def covered(p):
+        hit = np.zeros(len(p), dtype=bool)
+        for box in plan["sweep"]:
+            center, size = (np.array([box[key][a] for a in "xzy"]) for key in ("center", "size"))
+            hit |= np.all(np.abs(p - center) <= size / 2 + .00001, axis=1)
+        return hit
+
+    # Beside the stair, below the forward shoulder and beyond the lower root.
+    free = np.array([(2.05, 0, .2), (2.05, 1.5, .75), (1.65, 3.31, -.2)])
+    say(not covered(free).any(), "clear sweep beside steps and forward roots")
     for level in ("Swift", "SwiftNear", "SwiftMid"):
         parts = seams.read(res / f"{level}.bytes")
         frame = seams.Ship(parts, only=lambda q: q["path"] == "Swift/Belly")
@@ -89,6 +99,13 @@ def yokes(res):
         tri = index.ravel()[frame.I]
         islands = seams.merge(tri.ravel(), np.roll(tri, 1, 1).ravel(), len(points))
         arms = np.isin(islands[tri[:, 0]], islands[np.abs(points[:, 0]) > W.POD["x"] + W.POD["r"]])
+        # An edge can bridge two boxes even when both ends are covered.
+        edges = tri[arms]
+        pairs = np.unique(np.sort(np.stack((edges, np.roll(edges, 1, 1)), axis=-1).reshape(-1, 2)), axis=0)
+        a, b = points[pairs.T]
+        probes = np.concatenate([a + (b - a) * t for t in np.linspace(0, 1, 9)])
+        missed = probes[~covered(probes)]
+        say(not len(missed), level + " yoke edges within flight boxes", missed[:1].tolist())
         contacts = set()
         for i, j in frame.tree.overlap(seams.Ship(parts, only=lambda q: q["path"] in ("Swift/Shell", "Swift/Sheet")).tree):
             if arms[i]:
@@ -274,7 +291,7 @@ def seals(D, plan):
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("what", nargs="*"); a.add_argument("--res", type=Path, default=HERE.parents[2] / "Assets/Heliopause/Models/Resources"); a = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []); W.set_level(.0004); W.build(); M.build(); plan = json.loads((a.res / "SwiftPlan.json").read_text()); D = load(a.res)
-    for name, run in (("moves", lambda: moves(D)), ("legs", lambda: legs(D)), ("yokes", lambda: yokes(a.res)), ("walk", lambda: walk(plan)), ("seals", lambda: seals(load(a.res, "Swift"), plan)), ("aft", lambda: aft(a.res)), ("bell", lambda: bell(a.res)), ("jamb", lambda: jamb(a.res)), ("flicker", lambda: flicker(load(a.res, "Swift")))):
+    for name, run in (("moves", lambda: moves(D)), ("legs", lambda: legs(D)), ("yokes", lambda: yokes(a.res, plan)), ("walk", lambda: walk(plan)), ("seals", lambda: seals(load(a.res, "Swift"), plan)), ("aft", lambda: aft(a.res)), ("bell", lambda: bell(a.res)), ("jamb", lambda: jamb(a.res)), ("flicker", lambda: flicker(load(a.res, "Swift")))):
         if not a.what or name in a.what: run()
     print("ALL GOOD" if not FAILED else f"{len(FAILED)} FAILED", flush=True)
     if FAILED: raise SystemExit(1)

@@ -875,6 +875,50 @@ namespace Heliopause
             if(!pass) throw new Exception("Lamp or adjacent glass did not follow the fitting");
         }
 
+        static IEnumerator Rift(Expedition e,Camera shoot)
+        {
+            if(!Find("soil",0,out var x,out var z)) throw new InvalidOperationException("No flat ground");
+            GroundLog.Reset();
+            e.damage.Service();
+            if(e.EngineOn) e.HelmAction("Engine");
+            OceanWorld.TryLand(x,z,out float deck,out _);
+            var pose=Quaternion.identity;
+            var p=new Vector3(2.55f,1.28f,-2);
+            IEnumerator Park(float height)
+            {
+                e.Local.Park(LandingSite.Recover(new Mooring { World=0,East=x,North=z,Deck=deck+height,Pose=pose,Buried=true }));
+                e.StopTurn(pose);
+                e.Local.Restore(pose);
+                e.weather.DebugPanel.Set(e,WeatherPreset.Clear);
+                yield return Wait(3);
+            }
+            IEnumerator View(string label)
+            {
+                for(int i=0;i<4000 && !e.damage.skin.Settled;i++) yield return null;
+                yield return Wait(1);
+                Debug.Log($"LOOK rift {label} {e.Hull} {e.Local.Embedded} soil {e.Local.SoilSeen(pose,p):F2} hull {e.damage.Integrity:F1} leak {e.damage.LeakCount} at {e.damage.LeakPoint:F3}");
+                yield return shoot("rift-"+label,p-Vector3.right*1.55f,p,Vector3.up,62);
+                yield return shoot("rift-"+label+"-close",p-Vector3.right*1.16f,p,Vector3.up,40);
+            }
+            yield return Park(-5);
+            yield return View("intact");
+            e.damage.Contact(p,Vector3.left,44,0);
+            yield return Wait(12);
+            yield return View("buried");
+            yield return Park(-1.75f);
+            yield return View("exposed");
+            yield return Park(-5);
+            yield return View("again");
+            ImpactField.Lay(0,new GroundStroke(GroundStroke.Op.Pit,0,x+p.x,z+p.z,5,2,Vector2.right,4,.75f,.6f,8));
+            yield return Wait(3);
+            yield return View("dug");
+            ImpactField.Reset();
+            yield return Wait(3);
+            yield return View("refilled");
+            yield return Park(0);
+            yield return View("clear");
+        }
+
         public static IEnumerator Visit(Expedition e,string only,Camera shoot)
         {
             if(only=="crash-lamp") { Lamp(e); yield break; }
@@ -892,6 +936,7 @@ namespace Heliopause
             if(Has("seats")) { yield return Seats(e); continue; }
             if(Has("trial")) { yield return Trial(e,shoot,Has,view,Array.Find(words,w=>float.TryParse(w,out _)) is string pace ? float.Parse(pace) : 90); continue; }
             if(Has("pits")) { yield return Pits(e,shoot,grounds,Has,quiet); continue; }
+            if(Has("rift")) { yield return Rift(e,shoot); continue; }
             if(Has("cables")) { yield return Cables(e,shoot,quiet); continue; }
             if(Has("owner"))
             {

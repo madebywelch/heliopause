@@ -1,3 +1,12 @@
+0168
+- Thin obstacles no longer pass through Swift's lift pod arms
+- A lone builder leaves more room for nearby pad work
+- Vesper's woods open into sunlit glades edged with young Tidewillows
+- Turnstone's twin engines have a steady growl of their own
+- The pilot lifts the leading boot before crossing the sill
+- The pilot lifts both gloves clear of the door rails
+- Soil shows through a torn hull while the ship lies buried
+
 0167
 - Reservoir scans show names and reach the edge of the view
 - A new mark in the menus, while loading and as the app icon

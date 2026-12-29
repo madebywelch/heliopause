@@ -18,7 +18,7 @@ Shader "Heliopause/Pressure vent"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
-            float4 _Vent;
+            float4 _Vent, _VentEarth;
 
             struct Vertex
             {
@@ -52,6 +52,7 @@ Shader "Heliopause/Pressure vent"
                 // pressure equalizes. Only shade the liner near the outlet.
                 float3 rim = eye+dir*surface;
                 float deposit = 0, fissure = 0;
+                float3 inside = .012;
                 if (_Vent.z > 0 && abs(rim.z) < .14 && dot(rim.xy,rim.xy)<.62)
                 {
                     float4 grit = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,rim*1.64,0);
@@ -59,11 +60,20 @@ Shader "Heliopause/Pressure vent"
                     float edge = length(offset*float2(1.5,1));
                     deposit = saturate(1-edge*1.58) * (.36+.56*grit.a);
                     fissure = saturate(1-length(offset*float2(17,2.7)));
+                    // The lining is opaque. Only the opening inside its frosted rim
+                    // shows what is pressed against the torn plate outside.
+                    if (_VentEarth.a > 0 && fissure > 0)
+                    {
+                        float4 grain = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,rim*5.7,0);
+                        float3 soil = _VentEarth.rgb*(.35+.55*grain.r+.40*grit.b);
+                        inside = lerp(inside,soil,_VentEarth.a*smoothstep(.08,.36,fissure));
+                        fissure = lerp(fissure,smoothstep(.02,.24,fissure),_VentEarth.a);
+                    }
                 }
                 float3 color = float3(.57,.71,.80);
                 // Foam that is pushed into the hole hides it and its frost.
                 float alpha = max(deposit,fissure)*(1-_Vent.w);
-                float3 result = lerp(color,.012,saturate(2*fissure))*alpha;
+                float3 result = lerp(color,inside,saturate(2*fissure))*alpha;
                 if (_Vent.x > .001)
                 {
                     float stepSize = (exitDist-entry)/7;

@@ -67,6 +67,16 @@ float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands
     return lerp(ground,float3(.70,.75,.80),snow);
 }
 
+// How far slope and water shift a place toward an opening in the wood.
+float GladeSite(Slope s) { return 1.6*(1-s.held.y)-.12*max(s.flow,saturate(-s.cut)); }
+
+// Bare middle of a glade, and the young trees in and around it. Match Habitat.
+float2 Glade(float3 q, float site)
+{
+    float gap = Field(q*.0173+float3(67,11,29))+site;
+    return float2(smoothstep(.62,.67,gap),smoothstep(.54,.62,gap));
+}
+
 // The share of ground under crowns, and their mean colour from afar.
 float WoodShare(float3 q, Slope s, float4 region, float2 bands, float footprint)
 {
@@ -74,6 +84,8 @@ float WoodShare(float3 q, Slope s, float4 region, float2 bands, float footprint)
     [branch] if (footprint<220) wild = lerp(Field(q*.0061),.5,smoothstep(60,220,footprint));
     float wood = saturate(1.35*region.z+.42*region.y-.55*region.x)*(1-bands.x)*(1-bands.y);
     wood = smoothstep(.22,.55,wood+.55*(wild-.5)-.12*s.cut);
+    // Glades stay open until a pixel spans one.
+    [branch] if (footprint<36) wood *= 1-.94*Glade(q,GladeSite(s)).x*(1-smoothstep(12,36,footprint));
     // The last trees stand in the gullies, so the edge of the wood is ragged.
     float limit = s.rise+26*(wild-.5)+11*s.cut;
     return wood*smoothstep(.61,.74,s.steep)*smoothstep(1.2,3,s.height)*(1-smoothstep(58,78,limit))*(1-.8*smoothstep(.7,.95,s.flow));

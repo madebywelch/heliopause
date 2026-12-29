@@ -596,7 +596,7 @@ namespace Heliopause
                 pad.Side=chosen;
             }
             Vector2 a=RobotPlan.Bay(charger,0,RobotPlan.Front), b=RobotPlan.Bay(charger,1,RobotPlan.Front), left=pad.Out(spot,RobotPlan.Stand(0)), right=pad.Out(spot,RobotPlan.Stand(1));
-            float Way(int half) => (a-(half==0?left:right)).magnitude+(b-(half==0?right:left)).magnitude;
+            float Way(int half) => (a-(half==0?left:right)).magnitude+(crew.Solo?0:(b-(half==0?right:left)).magnitude);
             int first=Way(0)<=Way(1)?0:1;
             crew.Units[0].Half=(byte)first;
             if(crew.Mate(0) is RobotUnit mate) mate.Half=(byte)(1-first);

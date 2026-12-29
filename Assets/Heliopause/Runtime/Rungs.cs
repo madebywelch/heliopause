@@ -506,8 +506,18 @@ namespace Heliopause
                 Vector3 onto=way.Edge-way.Out*.05f+(leftLow ? -side : side);
                 Vector3 endLead=way.Stand+(leftLow ? -side : side), endTrail=way.Stand+(leftLow ? side : -side);
                 endLead.y=endTrail.y=way.Edge.y+.01f;
+                if(Door) onto.y=endLead.y;
                 static Vector3 Arc(Vector3 a,Vector3 b,float k,float lift) => Vector3.Lerp(a,b,SmoothStep(0,1,k))+Vector3.up*(lift*Sin(PI*Clamp01(k)));
-                var first=s<.66f ? Arc(lead,onto,InverseLerp(.02f,.40f,s),.10f) : Arc(onto,endLead,InverseLerp(.74f,1,s),.05f);
+                Vector3 first;
+                if(s>=.66f) first=Arc(onto,endLead,InverseLerp(.74f,1,s),.05f);
+                else if(Door)
+                {
+                    // Draw the toe back past the rungs and lift it clear of the bar before stepping in.
+                    float back=SmoothStep(0,.19f,InverseLerp(.02f,.11f,s));
+                    first=Vector3.Lerp(lead+way.Out*back,onto,SmoothStep(0,1,InverseLerp(.20f,.40f,s)));
+                    first.y=SmoothStep(lead.y,onto.y,InverseLerp(.06f,.25f,s))+.10f*Sin(PI*InverseLerp(.02f,.40f,s));
+                }
+                else first=Arc(lead,onto,InverseLerp(.02f,.40f,s),.10f);
                 var second=Arc(trail,endTrail,InverseLerp(.42f,.86f,s),.16f);
                 var (a,b)=way.Hands(top);
                 // Up the rails with the body, and off them at the end.
@@ -520,6 +530,13 @@ namespace Heliopause
                     {
                         var to=way.RailAt(at<0);
                         to.y=way.RailTop;
+                        if(!way.Crest)
+                        {
+                            // Open on the rail, then lift clear of its end before lowering the arm.
+                            hand.Shut=1-SmoothStep(0,1,InverseLerp(.40f,.46f,s));
+                            float lift=SmoothStep(0,1,InverseLerp(.44f,.58f,s));
+                            to+=(Vector3.up*.22f-way.Across*(at*.16f))*lift;
+                        }
                         hand.At=Vector3.Lerp(hand.At,to,up);
                         hand.Along=Vector3.Slerp(hand.Along,Vector3.up,up);
                     }

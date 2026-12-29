@@ -142,6 +142,21 @@ namespace Heliopause
         internal static float Gain(Opening hole,float delta) =>
             Mathf.Sqrt(Mathf.Abs(delta)/101.3f)*Mathf.Clamp01(hole.Rate*.09f);
 
+        // Only the outer end of a puncture can touch soil. A tunnel may
+        // expose it even while the hillside above the ship stays put.
+        internal Color EarthAt(in Opening hole)
+        {
+            if(hole.Hatch || hole.Pane!=Pane.None || !game || game.InOrbit || !game.Local.InGround || game.Local.Digging)
+                return Color.clear;
+            var offset=game.Rotation*hole.Point;
+            double east=game.Latitude*OceanWorld.Radius+offset.x, north=game.SurfaceAngle*OceanWorld.Radius+offset.z;
+            float depth=-GroundLedger.Gap(east,game.Local.Position.y+offset.y,north) ?? game.Local.SoilSeen(game.Rotation,hole.Point);
+            if(depth<=0) return Color.clear;
+            var earth=CrashPlume.Tint(OceanWorld.World,east,north,0);
+            earth.a=Mathf.Clamp01(depth/.08f);
+            return earth;
+        }
+
         internal float VentFlow(Opening hole,out float delta)
         {
             delta=game ? game.Atmosphere.Pressure(ObservedHull.Air.At(hole.Point))-ambient

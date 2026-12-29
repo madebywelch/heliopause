@@ -14,6 +14,7 @@ namespace Heliopause
         // How far foam has closed the hole that is being drawn.
         float choke;
         static readonly int Vent = Shader.PropertyToID("_Vent");
+        static readonly int Earth = Shader.PropertyToID("_VentEarth");
 
         public PressureVent(HullDamage hull)
         {
@@ -50,7 +51,7 @@ namespace Heliopause
                 var axis = glass ? leak.Normal : (inside-leak.Point).normalized;
                 if (axis.sqrMagnitude < .001f) axis = leak.Normal;
                 if (mouth?.Front == true) inside = mouth.Inner;
-                Mouth(inside+open,axis,.86f,strength,-flow,!glass);
+                Mouth(inside+open,axis,.86f,strength,-flow,!glass,damage.EarthAt(leak));
             }
             choke = 0;
         }
@@ -83,11 +84,12 @@ namespace Heliopause
             return new Vector3(Mathf.Clamp(point.x,-width,width),y,z);
         }
 
-        void Mouth(Vector3 point,Vector3 axis,float length,float strength,float flow,bool frost)
+        void Mouth(Vector3 point,Vector3 axis,float length,float strength,float flow,bool frost,Color earth=default)
         {
             var up = Mathf.Abs(axis.y) > .93f ? Vector3.forward : Vector3.up;
             var pose = Matrix4x4.TRS(point,Quaternion.LookRotation(axis,up),new Vector3(.23f,.23f,length));
             draw.matProps.SetVector(Vent,new Vector4(strength,flow,frost ? 1 : 0,choke));
+            draw.matProps.SetVector(Earth,earth);
             Graphics.RenderMesh(draw,volume,0,pose);
         }
 

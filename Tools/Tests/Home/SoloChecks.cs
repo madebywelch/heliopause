@@ -365,22 +365,35 @@ namespace Heliopause
         internal void TestSoloPad(Action<bool,string> check,IHomeWorld world)
         {
             var bay=new HomeFitting { Id=1, Kind=HomeKind.Charger, Mount=HomeMount.Ground, State=HomeFitting.OneBay };
+            var spot=new HomeFitting { Id=2, Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            var padWork=new PadWork { Sided=true, Lift=80 };
+            bay.Set(new Vector3(-4.5f,0,-8),0);
+            check(!RobotPlan.AcrossBay(bay,spot,padWork),"the missing right exit leaves the pad lane free");
+            bay.State=0;
+            check(RobotPlan.AcrossBay(bay,spot,padWork),"the second exit crosses the pad lane");
+            bay.State=HomeFitting.OneBay;
             bay.Set(new Vector3(0,0,-9),0);
-            var site=new HomeSite { Id=1, Stock=1000, Name="Sample", Revision=1, Anchor=new HomeAnchor { World=OceanWorld.World, Level=20 } };
+            var site=new HomeSite { Id=1, Stock=30, Name="Sample", Revision=1, Anchor=new HomeAnchor { World=OceanWorld.World, Level=20 } };
             site.Fittings[1]=bay;
-            site.Fittings[2]=new HomeFitting { Id=2, Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            site.Fittings[2]=spot;
             site.Crews[1]=new RobotCrew(1,true);
-            site.Pads[2]=new PadWork { Sided=true, Lift=80 };
+            site.Pads[2]=padWork;
             Ledger.Adopt(site,world);
             var v=new View { Site=site };
             int lanes=0, tick=0;
-            bool resumed=false;
+            bool resumed=false, supplied=false;
             for(;tick<24000;tick++)
             {
                 Builders(v,.05f,true);
                 var (crew,pad)=(site.Crews[1],site.Pads[2]);
                 var u=crew.Units[0];
                 if(u.Laden) lanes|=1<<u.Half;
+                if(!supplied && crew.Idle && pad.Count==1)
+                {
+                    check(site.Stock==0 && !u.Laden,"one crate paid for one plate");
+                    site.Stock+=970;
+                    supplied=true;
+                }
                 if(pad.Full && crew.Idle) break;
                 if(resumed || !u.Laden || pad.Count<pad.Capacity/2) continue;
                 resumed=true;
@@ -392,8 +405,9 @@ namespace Heliopause
             }
             var done=site.Pads[2];
             var robot=site.Crews[1];
-            check(done.Full && robot.Idle && lanes==3 && resumed && site.Stock==1000-done.Capacity*30,
+            check(done.Full && robot.Solo && robot.Idle && lanes==3 && supplied && resumed && site.Stock==1000-done.Capacity*30,
                 $"one robot lays the whole pad, {done.Count} plates, {site.Stock} kg, {robot.Units[0].Task}, held {robot.Units[0].Held}, charge {robot.Units[0].Charge}");
+            check((robot.At[0]-RobotPlan.Bay(bay,0)).magnitude<.03f,"the solo returned to its left dock");
             Debug.Log($"HOME solo pad {done.Count} plates in {tick*.05f:F0} s");
         }
     }

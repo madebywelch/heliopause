@@ -215,7 +215,7 @@ float3 Willow(float3 floorColor, float3 eye, float3 normal, float2 delta, float2
 }
 
 float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye,
-              float4 region, float2 bands, float3 hold, float altitude, bool willow)
+              float4 region, float2 bands, float3 hold, float altitude, float gladeSite, bool willow)
 {
     // Match the ellipsoidal reach of the last 3D tree mesh.
     // Reach and shore clearance use sea level. Only the exposure of a root
@@ -249,13 +249,16 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float3 root = p+PlanetVector(float3(foot.x,0,foot.y*_SphereEast.x))*anchor;
     float soil, stress;
     float suitable = CanopyHabitat(root,h,normal,soil,stress)*ForestDensity(region,bands,hold);
+    float2 glade = 0;
+    if (willow) glade = Glade(Domain(root,_WorldVariant),gladeSite);
+    suitable *= 1-.94*glade.x;
     float resolved = step(.5,record)*fidelity;
     float standing = lerp(suitable,step(2,record),resolved);
     // Integrate unresolved crown area over the candidate cell as detail fades.
     // A sparse crown admits light through gaps between branches. Match
     // its projected silhouette and opacity as the last stems recede.
     float sparse = _WorldVariant==1 ? 1 : _WorldVariant==2 ? .56 : 0;
-    float growth = (.76+.38*soil)*(1-.19*sparse);
+    float growth = (.76+.38*soil)*(1-.19*sparse)*(1-.60*glade.y);
     float leafy = standing*(1-.48*sparse);
     float coverage = 2.64*growth*_CanopyPatch.z;
     float density = leafy*saturate(3.141593*coverage*coverage);
@@ -327,7 +330,7 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
     float near = 1-smoothstep(520,1500,eye);
     float3 rock = HighlandGround(q,s,footprint,near,kind,climate,wood,hold);
     [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,u.height,footprint,normal);
-    [branch] if (near>0) rock = lerp(rock,Canopy(rock,p,s.rise,xz,s.held,eye,kind,climate,hold,s.height,true),near*(1-wood));
+    [branch] if (near>0) rock = lerp(rock,Canopy(rock,p,s.rise,xz,s.held,eye,kind,climate,hold,s.height,GladeSite(s),true),near*(1-wood));
     // Both meshes see the same titanium beach. Beyond the individual storm
     // layers use the broad band and the midpoint of the swept cover.
     if (stained && near>0) grains = BlackSand(q,u.height)*smoothstep(.86,.97,normal.y);
@@ -377,7 +380,7 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool sta
         if (BroadSand()) sandCover *= (1-snow.cover)/(1-SnowOpacity*snow.cover);
     }
     rock = lerp(rock,float3(.045,.041,.055),sandCover*smoothstep(.80,.96,normal.y));
-    rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands.xy,hold,h,false);
+    rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands.xy,hold,h,0,false);
     [branch] if (snowy) rock = SnowOver(rock,snow,normal.y,detail);
     return rock;
 }

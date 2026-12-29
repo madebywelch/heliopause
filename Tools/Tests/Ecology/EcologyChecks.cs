@@ -82,8 +82,9 @@ namespace Heliopause
                         {
                             if(!h.Suitable(k)) continue;
                             float baseRate=Niche.Abundance(k,r.Heath,r.Meadow,r.Woodland,r.Marsh,h.Zone.Frost,h.Zone.Heat);
-                            float rate=h.Abundance(k);
-                            if(!(rate>=baseRate && rate<=1) || (h.Richness==0 && rate!=baseRate))
+                            // A glade thins a wood below its niche, so that floor holds for the wood.
+                            float rate=k==0?h.Wooded:h.Abundance(k);
+                            if(!(h.Abundance(k)>=0 && h.Abundance(k)<=rate && rate>=baseRate && rate<=1) || (h.Richness==0 && rate!=baseRate))
                                 throw new InvalidOperationException($"Invalid density at {world} ({x},{z}) for species {k}");
                             if(rate<=baseRate+.01f) continue;
                             if(k==0) groves++;

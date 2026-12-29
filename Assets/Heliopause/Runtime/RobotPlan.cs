@@ -353,10 +353,10 @@ namespace Heliopause
         internal static Vector2 Stack(int half) => new(Hand(half)*(Outer+RobotModel.Ahead),Apron);
         internal static Vector2 Stand(int half) => new(Hand(half)*Outer,Apron);
         // A robot rolls straight out of the charger before it can turn.
-        // Keep that exit clear of another pair's loading lanes.
+        // Keep that exit clear of another crew's loading lanes.
         internal static bool AcrossBay(in HomeFitting charger,in HomeFitting site,PadWork pad)
         {
-            for(int i=0;i<RobotCrew.Many;i++)
+            for(int i=0;i<(charger.Solo?1:RobotCrew.Many);i++)
             {
                 var p=pad.In(site,Bay(charger,i,Front));
                 if(InLane(p)) return true;

@@ -113,11 +113,19 @@ def flight():
         box("Hull underside", -w * .78, w * .78, a + .02, b - .02, zc - dn, zc - dn + .05, "underside", into=UNDER)
     P = W.POD
     for k in (0, 1):
-        for s in (1, -1): x, y = s * P["x"], W.ARCH["y"][k]; box("Engine", x - P["r"], x + P["r"], y - .56, y + .56, W.ARCH["z"] - .42, W.ARCH["z"] + .42, "sweep", into=SWEEP)
+        y, z = W.ARCH["y"][k], W.ARCH["z"]
+        for s in (1, -1): x = s * P["x"]; box("Engine", x - P["r"], x + P["r"], y - .56, y + .56, z - .42, z + .42, "sweep", into=SWEEP)
         for s in (1, -1):
-            y, z = W.ARCH["y"][k], W.ARCH["z"]
             box("Pod yoke", s * 1.64, s * W.YOKE_X, y - .91, y + .15, z - .18, z + .86, "sweep", into=SWEEP)
-            box("Pod yoke", s * 1.39, s * W.YOKE_X, y - .11, y + .75, z - .61, z + .18, "sweep", into=SWEEP)
+            box("Pod yoke", s * 1.39, s * W.YOKE_X, y - .11, y + (.75 if y > 0 else .758), z - .61, z + .18, "sweep", into=SWEEP)
+            # The lower forward casting lands on the taper. Keep the space under the nose clear.
+            if y > 0:
+                box("Pod root", s * 1.35, s * 1.505, y + .625, y + .82, z - .465, z - .025, "sweep", into=SWEEP)
+        # The upper roots share a slice through the solid cabin. Step the forward pair
+        # in towards the shell rather than extending the full yoke across the stair approach.
+        box("Pod root", -2.225, 2.225, y - .955, y - .595, z + .56, z + .905, "sweep", into=SWEEP)
+        if y > 0:
+            box("Pod root", -1.98, 1.98, y - 1.085, y - .95, z + .605, z + .735, "sweep", into=SWEEP)
     y, z, L, r = W.BELL["y"], W.BELL["z"], W.BELL["long"], W.BELL["r"]; box("Stern bell", -r, r, y - L * .52, y + .1, z - r, z + r, "sweep", into=SWEEP)
     box("Drive shields", -.65, .65, y - .33, y + .1, z - .66, z + .66, "sweep", into=SWEEP)
 

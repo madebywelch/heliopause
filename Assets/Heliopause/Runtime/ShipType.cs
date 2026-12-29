@@ -488,7 +488,7 @@ namespace Heliopause
             Id=4, Name="Turnstone", Role="Driller", Model="Turnstone", Plan="TurnstonePlan",
             Size=new(11.68f,7.42f,22.39f), DryKg=25000, Drag=1.4f, CargoArm=-6.17f, CargoInertia=.4f,
             Balance=-1.721f, Heart=1.641f, Inertia=new(29.6f,34f,6.4f),
-            Drive=.85f, Tone=.76f, Agility=.75f, LiftKN=500, Waterplane=new(5.2f,20),
+            Drive=.85f, Agility=.75f, LiftKN=500, Waterplane=new(5.2f,20),
             Deck=Layout.Driller, Entry=new(1,2.575f,5.05f,.92f,2.1f,3.1f),
             Side=new(new(2.72f,1.27f,4.4f),new(4,1.08f,5.05f),new(1.6f,.05f,5.05f),new(2.95f,.05f,5.05f),Vector3.right),
             Port=new(new(2.642f,.5f,.7f),Quaternion.LookRotation(Vector3.right)),
