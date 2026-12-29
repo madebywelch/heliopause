@@ -15,7 +15,7 @@ export default {
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   action: "Use the crane to move cases or lift a trike or a loaded Drover.",
   facts: shipFacts("Dray"),
-  related: ["freight", "sounder", "kestrel"],
+  related: ["freight", "drover", "kestrel"],
   hero: {
     src: "/dray.webp",
     alt: "Dray at low sun with an orange frame around the hold and a white cab out front.",
@@ -37,10 +37,19 @@ export default {
     // Runtime/CaseLash.cs, VehicleLash.cs, Vehicle.cs, ShipCargo.cs, LashStraps.cs and Substance.cs (Print).
     {
       heading: "Strap it down",
-      body: "Print a cargo strap at the ship printer for 1 steel and 1 carbon. On foot in the hold, aim at a case on the floor or a parked trike or Drover. Press L at Lash down. One strap from your pack secures the load in a crash. You’ll see one orange band over a case or four around a vehicle. Press L again to return the strap to your pack. Guests can lash cases with their own straps and release them. Only the host can lash vehicles.",
+      body: "Keep a cargo strap in your pack. On foot, aim at a case on the floor or a parked trike or Drover. Press L at Lash down. One orange band crosses a case. Four hold a vehicle, all from one strap. Guests can lash cases with their own straps. Only the host can lash vehicles.",
       picture: {
         src: "/dray-strap.webp",
         alt: "An orange strap holds a white case to the slotted rails in Dray’s hold, a loose case behind it.",
+      },
+    },
+    // Runtime/LashStraps.cs (Return), CrewRequest.cs and CrewFreight.cs.
+    {
+      heading: "Print and reuse a strap",
+      body: "The ship printer makes a cargo strap from 1 steel and 1 carbon. To get it back, press L at Undo the strap. Whoever releases a case keeps the strap, even a guest. If your pack is full, check the ship stores. If both are full, you lose the strap.",
+      picture: {
+        src: "/craft-strap.webp",
+        alt: "A coil of orange webbing and a metal ratchet on the ship printer’s Cargo strap screen.",
       },
     },
     // ShipCargo.cs (Knock, 8 m/s), OpenHold.cs (JoltVehicles, Slide), VehicleDrive.cs (SlideOnDeck), CaseLash.cs (parked).

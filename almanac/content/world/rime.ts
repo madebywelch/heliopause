@@ -9,7 +9,7 @@ export default {
   name: "Rime",
   order: 4,
   since: "0008",
-  changed: "0195",
+  changed: "0196",
   related: ["system", "lumen", "vesper", "ochre", "mender", "hemling"],
   summary: "Rime is the frozen moon of Lumen, the smallest world with air.",
   action: "Put on the deep cold suit, then look for hollow ice towers. They mark a buried lake.",
@@ -57,6 +57,15 @@ export default {
       picture: {
         src: "/rime-tidefelt.webp",
         alt: "By lamplight a wall under the ice shows a wet rust-red stripe above a pale one hung with fine white strings.",
+      },
+    },
+    // Runtime/LifeLonghand.cs (Footfall, Hunt).
+    {
+      heading: "Longhand",
+      body: "Shuffle along the ledge beside the Hemlings and pause. A Longhand can reach out of the wall to touch your boot. A running step sends it back into its hole.",
+      picture: {
+        src: "/longhand-boot.webp",
+        alt: "A pale arm stretches from a hole above the pool to a boot on the rock ledge.",
       },
     },
   ],

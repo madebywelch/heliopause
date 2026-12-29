@@ -15,7 +15,7 @@ export default {
   summary: "Kestrel is a survey cutter with room for two guests on the settee.",
   action: "Scan for ore and bring back cases on the cabin deck.",
   facts: shipFacts("Kestrel"),
-  related: ["swift", "sounder", "freight"],
+  related: ["swift", "dray", "freight"],
   hero: { src: "/kestrel.webp", alt: "Kestrel on its landing gear in the evening light." },
   sections: [
     {

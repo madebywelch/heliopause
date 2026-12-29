@@ -63,7 +63,7 @@ namespace Heliopause
             ("Right-click",Key.None), ("Right click",Key.None), ("right click",Key.None),
             ("Option",Key.LeftAlt), ("OPTION",Key.LeftAlt), ("Space",Key.Space), ("SPACE",Key.Space), ("Shift",Key.LeftShift), ("SHIFT",Key.LeftShift),
             ("Enter",Key.Enter), ("Click",Key.None), ("click",Key.None), ("Ctrl",Key.LeftCtrl), ("Tab",Key.Tab), ("TAB",Key.Tab), ("Esc",Key.Escape),
-            ("Alt",Key.LeftAlt), ("F2",Key.F2), ("F4",Key.F4)
+            ("Alt",Key.LeftAlt), ("F1",Key.F1), ("F2",Key.F2), ("F4",Key.F4)
         };
 
         readonly Dictionary<string,string> said=new();

@@ -76,9 +76,44 @@ namespace Heliopause
             scroll=0;
         }
 
-        internal void Visit(int i)
+        Entry lastScan;
+
+        internal Entry Named(string name)
         {
-            var next=Page==null ? results[i] : Page.Related[i];
+            if(name!=null)
+                foreach(var e in entries)
+                    if(string.Equals(e.name,name,StringComparison.OrdinalIgnoreCase)) return e;
+            return null;
+        }
+
+        // Only a name actually displayed on the scanner can lead to a living thing.
+        internal void Remember(HandheldScanner scan)
+        {
+            if(scan.Name!=null) lastScan=Scan(scan);
+        }
+
+        internal Entry Scan(HandheldScanner scan)
+        {
+            if(scan.Name==null) return null;
+            return Named(scan.Name) ?? (scan.Assay.HasValue ? Named("Ores") :
+                scan.Plant.HasValue ? Named(OceanWorld.World switch {
+                    0=>"Plants of Vesper",2=>"Plants of Lumen",_=>null }) : null);
+        }
+
+        internal Entry Machine(HomeKind kind) => Named(kind==HomeKind.Charger?"Robot charger":HomeShape.Name(kind));
+
+        internal void Follow(Entry sight)
+        {
+            var next=sight??lastScan;
+            lastScan=null;
+            if(next==null || next==Page) return;
+            Visit(next,row);
+        }
+
+        internal void Visit(int i) => Visit(Page==null ? results[i] : Page.Related[i],i);
+
+        void Visit(Entry next,int i)
+        {
             history.Push((Page,i,scroll));
             Page=next;
             row=0;

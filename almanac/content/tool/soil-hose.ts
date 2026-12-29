@@ -58,6 +58,15 @@ export default {
         alt: "Three holes side by side: a fine thread of sand, round brown lumps of clay and flat grey chips of rock fly towards the hose.",
       },
     },
+    // Runtime/GroundHand.cs (ironFace), GroundStream.cs (Iron, Jasper, Hematite).
+    {
+      heading: "Banded iron",
+      body: "Aim the circle at the striped rock and hold the left button. Watch for red jasper and grey hematite chips flying into the nozzle.",
+      picture: {
+        src: "/hose-iron.webp",
+        alt: "A stream of red and grey chips runs from a striped boulder to the soil hose in a grassy clearing.",
+      },
+    },
     {
       heading: "Pour and level",
       body: "Pour under your own feet and the ground lifts you. To level, press R and hold the left button: high spots come down and low ones fill to the height where you began. Start on a slope and it keeps the slope.",

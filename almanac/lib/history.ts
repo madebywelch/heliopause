@@ -9,7 +9,7 @@ const subjects: Record<string, RegExp> = {
   system:
     /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
   "first-flight": /\breview a saved shot\b/i,
-  freight: /\bsecure cargo\b/i,
+  freight: /\b(?:secure cargo|reusable straps)\b/i,
   furnace: /\b(?:large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants": /\b(?:Hollowheath|lantern mats?)\b/i,
@@ -21,7 +21,7 @@ const subjects: Record<string, RegExp> = {
   frost: /\b(?:hull|drive) frost\b/i,
   home: /\b(?:(?:your|closed|torn) home|home (?:parts|frames)|homes)\b/i,
   liquids: /\b(?:oil|brine)\b/i,
-  ores: /\bore\b/i,
+  ores: /\b(?:ore|banded iron|reusable straps)\b/i,
   robot: /\b(?:builders?|robots?)\b/i,
   "sealing-foam": /\bfoam\b/i,
   wells: /\bwell screen\b|\bWELL\b/,

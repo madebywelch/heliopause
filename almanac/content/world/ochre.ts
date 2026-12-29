@@ -10,7 +10,7 @@ export default {
   name: "Ochre",
   order: 1,
   since: "0008",
-  changed: "0194",
+  changed: "0196",
   related: ["system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -51,6 +51,15 @@ export default {
       picture: {
         src: "/ochre-fog.webp",
         alt: "Before dawn on Ochre a lamp lights snow and red rocks, and thin fog dulls the rocks beyond under orange clouds.",
+      },
+    },
+    // Runtime/FloraDawnflush.cs (Survey.Read, Colour).
+    {
+      heading: "Dawnflush",
+      body: "After sunrise, walk the damp rim of a salt pan. As the ground warms above freezing, patches of firm soil turn wine red. The colour starts to fade at 32 °C and disappears at 40 °C.",
+      picture: {
+        src: "/dawnflush-thawed.webp",
+        alt: "Patches of deep red spread between small stones on the brown rim of a salt pan.",
       },
     },
   ],

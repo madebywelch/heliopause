@@ -117,7 +117,13 @@ namespace Heliopause
             }
             if(scanner)
             {
-                yield return ScanHearth(family,root+new HearthShell(site).Vent(0));
+                var original=game.Book;
+                try
+                {
+                    game.Book=ScannerBook();
+                    yield return ScanHearth(family,root+new HearthShell(site).Vent(0));
+                }
+                finally { game.Book=original; }
                 game.enabled=true;
                 yield break;
             }
@@ -287,6 +293,38 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        static Almanac ScannerBook()
+        {
+            var book=new Almanac(@"{
+                ""format"":1,""entries"":[
+                {""id"":""hearthkeeper"",""kind"":""Animal"",""name"":""Hearthkeeper"",""summary"":""""},
+                {""id"":""ores"",""kind"":""Material"",""name"":""Ores"",""summary"":""""},
+                {""id"":""dray"",""kind"":""Ship"",""name"":""Dray"",""summary"":""""},
+                {""id"":""furnace"",""kind"":""Machine"",""name"":""Furnace"",""summary"":""""}]}");
+            void Expect(string id)
+            {
+                if(book.Page?.id!=id) throw new InvalidOperationException($"Expected {id}, opened {book.Page?.id}");
+            }
+            book.Follow(book.Named(ShipType.Dray.Name));
+            Expect("dray");
+            book.Follow(book.Machine(HomeKind.Furnace));
+            Expect("furnace");
+            book.Back();
+            Expect("dray");
+            var scan=new HandheldScanner();
+            typeof(HandheldScanner).GetProperty("Name").SetValue(scan,Ore.Of(Matter.Iron).Name);
+            typeof(HandheldScanner).GetProperty("Assay").SetValue(scan,.6f);
+            book.Remember(scan);
+            scan.Reset();
+            book.Follow(null);
+            Expect("ores");
+            book.Back();
+            book.Follow(book.Machine(HomeKind.Chair));
+            Expect("dray");
+            Debug.Log("LOOK Almanac ship, furnace, stowed iron scan, Back and missing page pass");
+            return book;
+        }
+
         static IEnumerator ScanHearth(HearthField family,Vector3 vent)
         {
             var eye=game.eyes.transform;
@@ -334,7 +372,12 @@ namespace Heliopause
             if(Vector3.Dot(right,game.Sun.Direction)<0) right=-right;
             var from=worker.Position+right*1.6f+worker.Forward*.6f+Vector3.up*1.4f;
             yield return Read("worker",from,worker.Position,"Hearthkeeper","FAUNA");
+            game.Book.Remember(scan);
+            scan.Reset();
+            game.Book.Follow(null);
+            if(game.Book.Page?.id!="hearthkeeper") throw new InvalidOperationException("Lost the named worker");
             yield return Read("vent",vent+new Vector3(1.65f,1.55f,-1.4f),vent,"Keeper hearth","HABITAT");
+            if(game.Book.Scan(scan)!=null) throw new InvalidOperationException("Unnamed animal revealed by its habitat");
             yield return Read("fern",new Vector3(.15f,1.52f,5.88f),new Vector3(2.11f,1.43f,5.88f),"Atrium fern","FLORA");
             yield return Read("clear",vent+Vector3.up*2,vent+Vector3.up*5+Vector3.right,null,"FIELDID");
             if(failures.Count!=0) throw new InvalidOperationException(string.Join(", ",failures));

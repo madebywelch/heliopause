@@ -3817,6 +3817,19 @@ namespace Heliopause
             Check(flat && fastest<=2.51f,$"{e.Route.Origin} sheets run up and back at {fastest:F2} m/s at most");
         }
 
+        static IEnumerator CheckParkedGear(Expedition e)
+        {
+            var parkedGear=e.damage.skin.GetComponent<LandingGear>();
+            foreach(bool down in new[]{false,true})
+            {
+                yield return Tap(Key.L);
+                float deadline=Time.time+8;
+                while(parkedGear.Moving && Time.time<deadline) yield return null;
+                Check(e.GearDown==down && parkedGear.Extension==(down?1:0),
+                    $"parked {e.Hull.Name} {(down?"extends":"folds")} its legs, gear down={e.GearDown}, extension={parkedGear.Extension:F3}");
+            }
+        }
+
         static IEnumerator CheckFailedGear(Expedition e)
         {
             var damage=e.damage;
@@ -3843,9 +3856,11 @@ namespace Heliopause
                 Check(supports is {Length:8} && supports[2*i].w==0 && supports[2*((i+1)%4)].w==1,
                     $"broken leg {i} releases its own vegetation footprint");
                 corner.y=0;
-                corner.z+=1.46f;
-                float tilt=Vector3.Dot(Quaternion.Inverse(e.Rotation)*Vector3.up-initialUp,corner);
-                float drop=height-e.Local.Position.y;
+                // Position tracks the cabin. Measure both height and tilt about midships.
+                var upChange=Quaternion.Inverse(e.Rotation)*Vector3.up-initialUp;
+                var middle=Vector3.forward*LandingSupport.Midships;
+                float tilt=Vector3.Dot(upChange,corner-middle);
+                float drop=height-e.Local.Position.y-Vector3.Dot(upChange,middle);
                 // The struts on the other corners extend as they are relieved,
                 // so the middle of the ship may hardly move.
                 Check(drop-tilt>.25f && drop>-.03f && tilt<-.1f && damage.CanSeal,
@@ -5924,15 +5939,7 @@ namespace Heliopause
                 e.Map.WaypointSet && e.Route.TargetWorld==1,"Shift Escape opens pause over map without discarding course");
             yield return Tap(Key.Escape);
             Check(!e.Paused && Time.timeScale==1,"resume after window recovery");
-            var parkedGear=e.damage.skin.GetComponent<LandingGear>();
-            foreach(bool down in new[]{false,true})
-            {
-                yield return Tap(Key.L);
-                float deadline=Time.time+8;
-                while(parkedGear.Moving && Time.time<deadline) yield return null;
-                Check(e.GearDown==down && parkedGear.Extension==(down?1:0),
-                    $"parked Kestrel {(down?"extends":"folds")} its legs, gear down={e.GearDown}, extension={parkedGear.Extension:F3}");
-            }
+            yield return CheckParkedGear(e);
             yield return Tap(Key.I);
             float level=e.Altitude;
             Press(Key.Space);
@@ -7072,7 +7079,8 @@ namespace Heliopause
             // scrape a little each time, and never twice the same way.
             Check((e.Local.Position-berthPosition).magnitude<.15f,
                 $"it shifts little by losing and refitting every leg, moved {(e.Local.Position-berthPosition)*1000:F1} mm");
-            // The last refitted leg takes a few seconds to bring the hull to rest.
+            yield return CheckParkedGear(e);
+            // Give the struts time to settle after lifting the hull off its belly.
             int resting=0;
             for(float limit=Time.time+15;resting<30 && Time.time<limit;)
             {
@@ -7082,8 +7090,7 @@ namespace Heliopause
             }
             Check(resting>=30,$"the refitted ship comes to rest, speed {e.Local.Velocity.magnitude*1000:F2} mm/s");
             yield return CheckFlora(e);
-            yield return Tap(Key.L);
-            Check(e.GearDown,"loaded gear cannot retract");
+            Check(e.GearDown,"the parked ship rests on deployed gear");
             yield return Tap(Key.H);
             yield return Tap(Key.Space);
             Check(!e.Hovering && !e.InOrbit,"cold engines block departure");

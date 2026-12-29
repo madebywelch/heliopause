@@ -17,7 +17,7 @@ export default {
   name: "Solar system",
   order: 0,
   since: "0071",
-  changed: "0181",
+  changed: "0196",
   related: ["ochre", "vesper", "lumen", "rime"],
   summary:
     "One star, three planets and two moons move by gravity alone, and each pulls on all the others.",

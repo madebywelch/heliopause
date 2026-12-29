@@ -6,9 +6,9 @@ export default {
   since: "0051",
   changed: "0183",
   keywords: ["car", "rover", "buggy", "four-wheeler", "vehicle", "drive", "stuck", "rolled over"],
-  related: ["sounder", "dray", "freight", "cell-dock"],
+  related: ["dray", "freight", "cell-dock"],
   summary:
-    "The Drover is an open four-wheeler with one seat and a bed for two cases, carried in the holds of Sounder and Dray.",
+    "The Drover is an open four-wheeler with one seat and a bed for two cases. It rides in Dray’s hold.",
   action: "Aim at it and press F to drive down the ramp and fetch what lies too far to walk.",
   facts: droverFacts,
   hero: {

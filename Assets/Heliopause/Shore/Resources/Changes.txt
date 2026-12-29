@@ -1,3 +1,7 @@
+0207
+- Operate Heron's empty lifting frame from the aft seat
+- F1 opens the Almanac at your last scan or what's in your sights
+
 0206
 - Jumping while you run uphill keeps your direction and speed
 

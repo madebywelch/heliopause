@@ -85,7 +85,8 @@ export default async function Page({ params }: Props) {
       <details className="mt-6">
         <summary className="cursor-pointer label">Build history</summary>
         {builds.map(({ number, date, changes }) => {
-          const lines = changes.filter((c) => c.ids.includes(id));
+          // Keep notes about the retired ship on the build pages only.
+          const lines = changes.filter((c) => c.ids.includes(id) && !/\bSounder\b/i.test(c.text));
           if (!lines.length && e.since !== number && e.changed !== number) return null;
           return (
             <div key={number} className="border-t border-(--rule) py-4">

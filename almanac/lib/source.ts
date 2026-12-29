@@ -169,7 +169,12 @@ export const system = readGame("world tables", () => {
         w.oxygen >= breath ? "Yes" : "No",
         w.oxygen >= breath ? "(near sea level)" : "(at any height)",
       ],
-      ["Life", w.alive ? "Plants and animals" : "No plants or herds", "on land"],
+      // FloraField.ShowDawnflush and LifeHemling.Hunt run outside WorldShape's general flora flag.
+      w.alive
+        ? ["Life", "Plants and animals", "on land"]
+        : id === "ochre"
+          ? ["Life", "Dawnflush", "on salt pan rims"]
+          : ["Life", "Longhands", "under the ice"],
     ];
   }
 

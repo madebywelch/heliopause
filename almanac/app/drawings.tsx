@@ -234,15 +234,12 @@ export function ReadableOrbits() {
 
 export function worldRows() {
   if (!system) return [];
-  const { facts, world } = system;
+  const { facts } = system;
   const all = ring.map((id) => facts(id));
-  return [
-    ...all[0].slice(0, 9).map(([label, , unit], i) => ({
-      label: i < 8 ? `${label}, ${unit}` : label,
-      values: all.map((f) => f[i][1]),
-    })),
-    { label: "Plants and herds", values: ring.map((id) => (world(id).alive ? "Yes" : "No")) },
-  ];
+  return all[0].map(([label, , unit], i) => ({
+    label: i < 8 ? `${label}, ${unit}` : label,
+    values: all.map((f) => f[i][1]),
+  }));
 }
 export const worldNames = ring.map(names);
 export function Compare() {

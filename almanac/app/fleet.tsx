@@ -73,9 +73,9 @@ export default function Fleet({ entries }: { entries: Record<string, Entry> }) {
       </div>
       <p>
         Swift’s rating applies to a new journey. Loads include supplies and gear. Above its rating a
-        ship climbs slowly, and at twice the rating it stays on the ground on Vesper. All five ships
-        fly on battery power. The reactor recharges the battery when demand falls. You never need to
-        buy fuel.
+        ship climbs slowly, and at twice the rating it stays on the ground on Vesper. All ships fly
+        on battery power. The reactor recharges the battery when demand falls. You never need to buy
+        fuel.
       </p>
     </section>
   );

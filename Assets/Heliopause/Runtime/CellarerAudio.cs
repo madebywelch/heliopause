@@ -1,0 +1,80 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // One voice across all towns. Supply the live ring in world space, caller
+    // first. Keep it current as the terrain moves under the ship.
+    internal sealed class CellarerAudio
+    {
+        internal enum Signal { Foot, Ship, Heat }
+
+        readonly Takes taps=new("Fauna/Cellarer",6);
+        readonly AudioSource voice;
+        readonly AudioLowPassFilter muffle;
+        IReadOnlyList<Vector3> mouths;
+        Signal signal;
+        int beat, count, phrase;
+        float wait;
+
+        internal CellarerAudio(Transform parent)
+        {
+            var child=new GameObject("Cellarers");
+            child.transform.SetParent(parent,false);
+            voice=child.AddComponent<AudioSource>();
+            muffle=child.AddComponent<AudioLowPassFilter>();
+            (voice.playOnAwake,voice.spatialBlend,voice.dopplerLevel,voice.minDistance,voice.maxDistance)=(false,1,0,10,110);
+        }
+
+        internal bool Call(Signal alarm,IReadOnlyList<Vector3> ring)
+        {
+            if(mouths!=null || voice.isPlaying || ring==null || ring.Count==0 || taps.Count==0) return false;
+            signal=alarm;
+            mouths=ring;
+            phrase=alarm==Signal.Foot?3:alarm==Signal.Ship?15:5;
+            count=alarm==Signal.Heat || ring.Count==1?phrase:2*phrase;
+            beat=0;
+            wait=0;
+            return true;
+        }
+
+        internal void Tick(Expedition game,float dt)
+        {
+            if(mouths==null || game.Halted || AudioListener.pause) return;
+            var weather=game.weather;
+            if(weather.Surroundings==null || weather.StormSound==null || AudioListener.volume<=0)
+            {
+                mouths=null;
+                return;
+            }
+            Play(dt,game.eyes.transform.position,game.Settings.nature,weather.LocalAir.Density,weather.StormSound.Exposure,weather.Surroundings);
+        }
+
+        internal bool Play(float dt,Vector3 ear,float nature,float density,float exposure,Soundscape sky)
+        {
+            if(mouths==null) return false;
+            if(mouths.Count==0 || nature<=0) { mouths=null; return false; }
+            wait-=dt;
+            if(wait>0 || voice.isPlaying) return false;
+
+            // Another mouth across the garden answers the alarm. For heat
+            // five mouths trade single beats, crossing the ring each time.
+            bool heat=signal==Signal.Heat, reply=beat>=phrase;
+            int index=heat?(beat*2%5)*mouths.Count/5:reply?mouths.Count/2:0;
+            var at=mouths[index];
+            float d=Vector3.Distance(ear,at);
+            float path=Mathf.SmoothStep(1,0,Mathf.InverseLerp(44,110,d))*Mathf.Lerp(.08f,1,exposure)*Hearing.Level(density);
+            voice.transform.position=at;
+            // Same aperture as ColonyField, with packed sand above the disc.
+            muffle.cutoffFrequency=Hearing.Aperture(Mathf.Min(1650,sky?.Cutoff(d)??Hearing.Cutoff(d,density,1)),exposure);
+            voice.volume=nature*path*(reply?.5f:signal==Signal.Ship?.65f:.9f);
+            voice.clip=taps.Next();
+            voice.Play();
+            beat++;
+            float interval=heat?1.32f:beat==phrase?.65f:signal==Signal.Ship?.10f:.17f;
+            wait=interval+Mathf.Max(-.02f,wait);
+            if(beat==count) mouths=null;
+            return true;
+        }
+    }
+}

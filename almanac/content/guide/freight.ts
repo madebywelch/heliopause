@@ -5,10 +5,10 @@ export default {
   name: "Ship services and freight",
   order: 10,
   since: "0008",
-  changed: "0192",
+  changed: "0197",
   summary: "Ship services show your load, repair bill and building supplies.",
   action: "At the helm, press M and choose Ship. Follow the bearing to SITE for more crates.",
-  related: ["swift", "kestrel", "dray", "sounder", "home"],
+  related: ["swift", "kestrel", "dray", "home"],
   hero: {
     src: "/dray-deck.webp",
     alt: "Two vehicles beneath the crane rail on Dray’s cargo deck.",
@@ -27,8 +27,20 @@ export default {
     },
     {
       heading: "Carry a case",
-      body: "Press E to pick up a case and E again to set it down on clear deck or dry ground. Guests can carry cases and press L to strap them down in Dray. You need no delivery job. When you continue an older save, you keep your own cargo and receive refunds for pending pickups and payment for loaded orders.",
-      picture: { src: "/sounder-hold.webp", alt: "Room for cases in Sounder’s hold." },
+      body: "Anyone in the crew can carry a case. Press E to pick it up and E again to set it down on clear deck or dry ground. You need no delivery job. When you continue an older save, you keep your own cargo and receive refunds for pending pickups and payment for loaded orders.",
+      picture: {
+        src: "/dray-strap.webp",
+        alt: "One case strapped down and one loose on Dray’s deck.",
+      },
+    },
+    // Runtime/Substance.cs (Print.Table, Bar), ShipCargo.cs (Offer), CrewRequest.cs and LashStraps.cs.
+    {
+      heading: "Print a cargo strap",
+      body: "At the ship printer, choose Cargo strap. Each takes 1 steel, 1 carbon and 6 seconds. Put one in your pack for each case or vehicle on Dray’s deck. Aim at the load and press L. Guests can secure cases with their own straps. Only the host can secure vehicles.",
+      picture: {
+        src: "/craft-strap.webp",
+        alt: "The ship printer shows a rolled orange cargo strap with a silver ratchet and the Print button below.",
+      },
     },
     {
       heading: "Load Swift",

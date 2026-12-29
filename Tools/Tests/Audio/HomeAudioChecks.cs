@@ -120,8 +120,81 @@ namespace Heliopause
             foreach(float sample in ears) file.Write(sample);
         }
 
+        static void KnockLevel(string name)
+        {
+            int window=AudioSettings.outputSampleRate/10*2;
+            double sum=0, peak=0;
+            for(int i=0;i<ears.Count;i++)
+            {
+                sum+=ears[i]*ears[i];
+                if(i>=window) sum-=ears[i-window]*ears[i-window];
+                peak=Math.Max(peak,sum);
+            }
+            Require(peak>0,$"{name} loudest 100 ms {Db(peak/window)} dBFS");
+            Record(name);
+        }
+
+        // CELLARER_AUDIO=1 HELIOPAUSE_LOOK_VIEWS=home-audio
+        static IEnumerator Cellarers()
+        {
+            var settings=new FlightSettings();
+            float volume=AudioListener.volume;
+            var sources=UnityEngine.Object.FindObjectsByType<AudioSource>();
+            foreach(var source in sources) source.mute=true;
+            var root=new GameObject("Knock check");
+            var town=new CellarerAudio(root.transform);
+            var boot=root.AddComponent<AudioSource>();
+            // Sand falls through to Soil in Footfalls. Level walk, unit weight.
+            boot.clip=Resources.Load<AudioClip>("Footsteps/Soil1");
+            boot.volume=1.12f*.37f*.8f*settings.steps;
+            boot.panStereo=-.12f;
+            var ring=new Vector3[10];
+            if(!AudioRenderer.Start()) throw new InvalidOperationException("Audio renderer unavailable");
+            try
+            {
+                AudioListener.volume=settings.volume;
+                yield return Tape(10);
+                ears.Clear();
+                taping=true;
+                boot.Play();
+                yield return Tape(24);
+                KnockLevel("sand");
+                foreach(int distance in new[]{5,25})
+                foreach(CellarerAudio.Signal signal in Enum.GetValues(typeof(CellarerAudio.Signal)))
+                {
+                    ears.Clear();
+                    Require(town.Call(signal,ring),"first sender");
+                    int hits=0;
+                    for(int frame=0;frame<180;frame++)
+                    {
+                        var ear=game.eyes.transform;
+                        for(int i=0;i<ring.Length;i++)
+                            ring[i]=ear.position+ear.rotation*Quaternion.Euler(0,36*i,0)*Vector3.forward*distance;
+                        if(town.Play(1f/30,ear.position,settings.nature,1,1,null)) hits++;
+                        if(frame<15 && town.Call(signal,ring)) throw new InvalidOperationException("Overlapping Cellarer calls");
+                        yield return Tape(1);
+                    }
+                    KnockLevel($"{signal}-{distance}m");
+                    Require(hits==(signal==CellarerAudio.Signal.Heat?5:signal==CellarerAudio.Signal.Ship?30:6),$"{signal} {distance} m: {hits} hits");
+                }
+            }
+            finally
+            {
+                taping=false;
+                AudioRenderer.Stop();
+                AudioListener.volume=volume;
+                UnityEngine.Object.Destroy(root);
+                foreach(var source in sources) if(source) source.mute=false;
+            }
+        }
+
         static IEnumerator Listening()
         {
+            if(Environment.GetEnvironmentVariable("CELLARER_AUDIO")=="1")
+            {
+                yield return Cellarers();
+                yield break;
+            }
             Clear();
             BinarySystem.Reset(0);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);

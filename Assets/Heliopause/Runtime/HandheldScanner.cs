@@ -110,7 +110,11 @@ namespace Heliopause
             bool aiming=!game.Writing && game.Zooming && (surface || (game.Model && !game.Outside));
             Steadiness=!aiming?0:Mathf.MoveTowards(Steadiness,Vector3.Angle(held,forward)<=Swing*dt?1:0,dt/Rest);
             held=forward;
-            if(aiming) Identify(game,ray,surface);
+            if(aiming)
+            {
+                Identify(game,ray,surface);
+                game.Book?.Remember(this);
+            }
             else if(Aiming) ClearAim();
             Sighted=!aiming && surface && Readable(game,ray);
             if(!surface) return;

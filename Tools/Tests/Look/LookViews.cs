@@ -3563,6 +3563,7 @@ namespace Heliopause
             {
                 yield return Only switch
                 {
+                    "heron-jog"=>HeronJog(),
                     "heron-table"=>HeronTable(),
                     _=>HeronViews.Run()
                 };

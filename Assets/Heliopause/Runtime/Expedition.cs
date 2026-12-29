@@ -526,6 +526,25 @@ namespace Heliopause
         internal bool Reading => Book?.Open==true;
         bool pointerBeforeBook;
 
+        Almanac.Entry UnderSight()
+        {
+            var scan=Pack.Scanner;
+            if(scan.Name!=null) return Book.Scan(scan);
+            var ray=new Ray(eyes.transform.position,eyes.transform.forward);
+            var sight=Lookout.Look(ray,HandheldScanner.Range);
+            if(Outside && Home!=null)
+            {
+                HomeField.View view=null;
+                ushort fitting=0;
+                if(Physics.Raycast(ray,out var hit,sight.Distance+.01f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    Home.Struck(hit,out view,out _,out fitting);
+                Build.Small(ray,sight.Distance,ref view,ref fitting);
+                if(view!=null && fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var machine))
+                    return Book.Machine(machine.Kind);
+            }
+            return sight.Obstacle==Lookout.Obstacle.Ship ? Book.Named(ObservedHull.Name) : null;
+        }
+
         void Update()
         {
             var k=Hands;
@@ -551,7 +570,12 @@ namespace Heliopause
             if(Lost) SetPointer(true);
             if(Reading || Book!=null && k?.Down(Act.Almanac)==true && !GetComponent<Instruments>().Binding)
             {
-                if(!Reading) pointerBeforeBook=Cursor.lockState==CursorLockMode.None;
+                if(!Reading)
+                {
+                    pointerBeforeBook=Cursor.lockState==CursorLockMode.None;
+                    if(!AtTitle && !Paused && !Lost && !Writing && !Exterior && Lookout!=null)
+                        Book.Follow(UnderSight());
+                }
                 Book.Input(hands);
                 SetPointer(Reading || pointerBeforeBook);
                 if(AtTitle) PrepareSite(Time.unscaledDeltaTime);
@@ -810,6 +834,8 @@ namespace Heliopause
                 Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
             }
             OfferCrane();
+            if(Seat==Station.Window && !weatherInput && !Exterior && !ChangingSeat && !Crew.Visiting &&
+                Model && Model.Works is HeronModel heron) Target??=heron.Jog(k,dt);
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
             else if(!Exterior && !ChangingSeat && Seat==Station.Walking && Lashing && k.Down(Act.Lash)) Lash();
@@ -1259,6 +1285,15 @@ namespace Heliopause
             EngineOn=false;
         }
 
+        void WarnFrameOut()
+        {
+            if(Model && Model.Works is HeronModel { Parked:false, FrameWarned:false } heron)
+            {
+                Notify("Lifting frame out. It may hit the ground.");
+                heron.FrameWarned=true;
+            }
+        }
+
         public void HelmAction(string action)
         {
             if (Seat!=Station.Helm || Lost) return;
@@ -1321,6 +1356,7 @@ namespace Heliopause
                 Leveling=Holding=false;
                 Warp=1;
                 // A restart during rundown retains the rotation already in the drive.
+                WarnFrameOut();
                 EngineOn=true;
                 hands.Ignition();
                 sounds.Ignition(true);
@@ -1340,6 +1376,7 @@ namespace Heliopause
                     Deny($"SLOW TO {GearDeploySpeed:0} M/S TO DEPLOY");
                     return;
                 }
+                WarnFrameOut();
                 GearDown=!GearDown;
                 gearKept=!GearDown || Hull==ShipType.Dray;
                 gearLoadWarned=false;

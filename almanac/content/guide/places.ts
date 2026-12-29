@@ -1,0 +1,34 @@
+// Named places shipped in 0032. Runtime/PlaceMap.cs (SurfacePinLimit, Travel, Insertion),
+// Transfer.cs, OrbitDisplay.cs (FindStops), LeftBehind.cs and TrikeDash.cs (OnDash, ReturnPoint).
+export default {
+  name: "Places",
+  since: "0032",
+  changed: "0196",
+  keywords: ["navigation", "lost", "pin", "job markers", "star map"],
+  related: ["first-flight", "system", "dray", "freight"],
+  summary: "Places are landmarks you can follow on foot, at the helm or on a trike.",
+  action: "Press K where you stand, then open the map with M to name the spot.",
+  facts: [["Saved places", "24", "per world"]],
+  hero: {
+    src: "/place-helm.webp",
+    alt: "A marker in the windscreen points to Home, by the big mast, 19 m ahead.",
+  },
+  sections: [
+    {
+      heading: "Find your way back",
+      body: "Click a place on the globe or in the list. A name and distance appear in your view. The map also lists cases and vehicles you left behind. Cargo jobs no longer add markers or take over your course.",
+      picture: {
+        src: "/left-map.webp",
+        alt: "The map of Vesper lists a storm recorder and a trike.",
+      },
+    },
+    {
+      heading: "From orbit to the ramp",
+      body: "For a place on another world, choose Set course. You arrive in orbit with the place ahead, even at night. Navigation lists it first with a bearing and distance. On the trike, use Tab to show NAV. Press N to switch between your place and the ship’s ramp.",
+      picture: {
+        src: "/dray-deck.webp",
+        alt: "A trike and a Drover parked under the crane rail in Dray’s hold.",
+      },
+    },
+  ],
+};
