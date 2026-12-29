@@ -318,7 +318,7 @@ float WindCrust(float2 xz, float footprint)
     return .5+clamp(tone,-.5,.5)*(1-smoothstep(1,4,footprint));
 }
 
-float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained)
+float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained, float grains = 0)
 {
     float3 q = Domain(p,_WorldVariant);
     Slope s = SlopeOf(u,normal);
@@ -328,6 +328,10 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
     float3 rock = HighlandGround(q,s,footprint,near,kind,climate,wood,hold);
     [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,u.height,footprint,normal);
     [branch] if (near>0) rock = lerp(rock,Canopy(rock,p,s.rise,xz,s.held,eye,kind,climate,hold,s.height,true),near*(1-wood));
+    // Both meshes see the same titanium beach. Beyond the individual storm
+    // layers use the broad band and the midpoint of the swept cover.
+    if (stained && near>0) grains = BlackSand(q,u.height)*smoothstep(.86,.97,normal.y);
+    rock = lerp(rock,float3(.045,.041,.055),.85*.94*(.62+.38*.5)*near*grains);
     [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,u.height,normal,.7*kind.z,WindCrust(xz,footprint),footprint);
     return rock;
 }

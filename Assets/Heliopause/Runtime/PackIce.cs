@@ -10,7 +10,7 @@ namespace Heliopause
     // Rime's frozen surface spans the water. A hull presses an opening through
     // it. The ground journal carries the cut, never a dent in the bed below.
     [AutoStaticsCleanup]
-    internal sealed class PackIce : IDisposable
+    internal sealed partial class PackIce : IDisposable
     {
         internal const int Rime=3;
         const float Thickness=.18f, Edge=1.1f;

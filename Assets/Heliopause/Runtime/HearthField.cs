@@ -39,7 +39,7 @@ namespace Heliopause
                 KeeperPose.Watch=>"VENT WATCH", KeeperPose.Flee=>"RETURNING TO COVER",
                 KeeperPose.Rake=>"RAKING MOSS", KeeperPose.Carry=>"CARRYING MOSS",
                 KeeperPose.Plug=>"CLOSING THE HEARTH", KeeperPose.Hop=>"HOPPING",
-                KeeperPose.Sit=>"SITTING UP", _=>"RESTING"
+                KeeperPose.Sit or KeeperPose.Hold=>"SITTING UP", _=>"RESTING"
             };
         }
         readonly Contact[] contacts=new Contact[16];
@@ -398,7 +398,7 @@ namespace Heliopause
             if(trip.mode==0 && d<25)
             {
                 sound.Alarm(game,h.root+h.inverse*h.site.Trail(k,at),h.site.Seed+(uint)k);
-                trip.loaded=pose==KeeperPose.Carry;
+                trip.loaded=pose is KeeperPose.Carry or KeeperPose.Hold;
                 trip.mode=1;
                 trip.still=now;
                 trip.watched=at;
@@ -566,14 +566,14 @@ namespace Heliopause
                     if(TryFloor(s.East+p.x,s.North+p.z,out float ground))
                         p.y=ground-s.Height+.008f;
                     heading=(s.Trail(k,at+.34f)-s.Trail(k,at-.34f)).normalized;
-                    if(pose is KeeperPose.Flee or KeeperPose.Carry) heading=-heading;
+                    if(pose is KeeperPose.Flee or KeeperPose.Carry or KeeperPose.Hold) heading=-heading;
                 }
                 if(heading.sqrMagnitude<.2f) heading=Vector3.forward;
                 float speed=0;
                 double elapsed=now-trip.time;
                 if(trip.active && elapsed>=0 && elapsed<.65 && !onWatch && !mending && trip.member==member)
                 {
-                    float limit=pose==KeeperPose.Flee?2:pose==KeeperPose.Carry?.25f:1;
+                    float limit=pose==KeeperPose.Flee?2:pose==KeeperPose.Carry?s.CarryLimit:1;
                     p=Vector3.MoveTowards(trip.last,p,limit*(float)elapsed);
                     heading=Vector3.RotateTowards(trip.heading,heading,Max(.002f,dt)*5,0);
                     if(elapsed>.0001) speed=(p-trip.last).magnitude/(float)elapsed;
@@ -593,7 +593,7 @@ namespace Heliopause
                 {
                     if(trip.mode==0)
                     {
-                        trip.loaded=pose==KeeperPose.Carry;
+                        trip.loaded=pose is KeeperPose.Carry or KeeperPose.Hold;
                         trip.mode=1;
                         trip.watched=at;
                         trip.still=now;

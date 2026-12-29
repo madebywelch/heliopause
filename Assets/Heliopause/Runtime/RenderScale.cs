@@ -9,7 +9,7 @@ namespace Heliopause
     // FSR, which keeps edges but softens fine texture. Native resolution is the
     // normal state, without the filter, and is tried again whenever it holds.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
-    public sealed class RenderScale : MonoBehaviour
+    public sealed partial class RenderScale : MonoBehaviour
     {
         // Decides from late frames alone, so that a test can replay any load.
         public struct Governor

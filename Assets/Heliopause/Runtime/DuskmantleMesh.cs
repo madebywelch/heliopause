@@ -119,9 +119,9 @@ namespace Heliopause
                     }
                 }
 
-                // Shorter shoots fill gaps in the living mat. Their clumps
-                // fade together at the transition to the mid-distance mesh.
-                int young=Pick(42,7,0);
+                // Fewer, broader shoots keep the same total blade width on snow.
+                // Keep the original seed stride so retained shoots stay in place.
+                int young=Pick(28,5,0);
                 for(int frond=0;frond<young;frond++)
                 {
                     int index=1100+k*42+frond;
@@ -130,7 +130,7 @@ namespace Heliopause
                     float angle=a+frond*Turn+.4f*phase;
                     var basePoint=centre+Ray(angle)*(.102f*Sqrt(phase));
                     float reach=Bed+height*(.27f+.49f*Noise(index+280));
-                    var leaf=Ray(angle+1.5f)*(lod==0?.0028f:.0048f);
+                    var leaf=Ray(angle+1.5f)*(lod==0?.0042f:.00672f);
                     var middle=basePoint+up*(reach*.79f)+Ray(angle)*.004f;
                     int i=points.Count;
                     Vertex(basePoint,zero,peat,0,0);

@@ -1,3 +1,12 @@
+0162
+- Hearthkeepers stop and sit up while Rime covers the sun
+- The hard dark circle under your ship over Vesper is gone
+- Turnstone checks now expect the drill seat to stay in place
+- Turnstone checks now account for the ladder replacing the stair
+- Round digs now take nearly the same ground at 30 and 60 frames
+- Duskmantle shoots flicker less against Lumen snow
+- Fixed a Unity build error affecting touch plates
+
 0161
 - Vesper treelines keep their shape farther out in low flight
 - Dray and interior pictures no longer stop at the hatch call

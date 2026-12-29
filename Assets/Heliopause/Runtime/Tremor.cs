@@ -7,7 +7,7 @@ namespace Heliopause
     // before he sees anything. The callers say where and how far it can be felt,
     // and everything that hides reads the list with a counter of its own.
     [AutoStaticsCleanup]
-    internal static class Tremor
+    internal static partial class Tremor
     {
         internal struct Beat
         {

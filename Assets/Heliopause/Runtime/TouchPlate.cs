@@ -11,7 +11,7 @@ namespace Heliopause
     // Everything a plate shows is one number of its renderer, so all plates of
     // a ship draw with one material and no mesh is ever made again.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
-    sealed class TouchPlate
+    sealed partial class TouchPlate
     {
         internal enum State { Dead, Off, Half, On, Moving, Refused }
 
@@ -24,6 +24,7 @@ namespace Heliopause
         internal const float Front=Reach+.02f;
         const float Finger=2.05f, Patience=.45f, Sulk=1.1f;
 
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         static readonly Mesh[] casts=new Mesh[4];
         static Material finish;
         static Texture2DArray signs;

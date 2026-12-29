@@ -357,6 +357,8 @@ namespace Heliopause
             foreach(var (order,from,to) in new[]{("work","parked","work"),("leave","work","flight"),("search","flight","search")})
             {
                 rig.Set(from);
+                // The orders move the rig. The drill seat stays where it was, even though the pose presets differ.
+                float seat=rig["drill seat"];
                 rig.Begin(order);
                 float seconds=0;
                 while(rig.Working && seconds<120)
@@ -365,17 +367,23 @@ namespace Heliopause
                     seconds+=1f/60;
                 }
                 var end=rig.Plan.states.First(s=>s.name==to).values;
-                var off=Enumerable.Range(0,end.Length).Where(i=>Mathf.Abs(rig[rig.Plan.channels[i].name]-end[i])>.001f && rig.Plan.channels[i].name is not ("drive" or "string" or "arm starboard" or "arm port")).Select(i=>rig.Plan.channels[i].name).ToArray();
+                var off=rig.Plan.channels.Where((channel,i)=>
+                {
+                    if(channel.name is "drive" or "string" or "arm starboard" or "arm port") return false;
+                    float expected=channel.name=="drill seat"?seat:end[i];
+                    return Mathf.Abs(rig[channel.name]-expected)>.001f;
+                }).Select(channel=>channel.name).ToArray();
                 Require(!rig.Working && off.Length==0,$"order {order} ends in {to} after {seconds:F0} s{(off.Length==0?"":", but not "+string.Join(", ",off))}");
             }
             // An order at the wrong moment must stop, not break anything.
             rig.Set("work");
-            rig["screws"]=1;
-            rig["well"]=1;
-            rig.Pose();
-            Require(rig.Refusal("well",0)=="screws" && rig.Refusal("leg Fore port",1)!=null,$"the seal waits for the screws, the legs for screws and stair");
+            Require(rig.Refusal("leg Fore port",1)=="screws",$"the leg waits for the screws to retract");
+            rig.Set("parked");
+            Require(rig.Refusal("well",0)=="screws",$"the seal waits for the screws to deploy");
+            Require(rig.Refusal("leg Fore port",1)==null,$"the parked leg can retract without the obsolete stair");
             rig.Set("flight");
-            Require(rig.Refusal("crew door",1)=="stair" && rig.Refusal("drive",5.4f)=="tower" && rig.Refusal("arm port",55)=="tower",$"the door waits for the stair, drive and arms for the tower");
+            Require(rig.Refusal("crew door",1)==null,$"the crew door is independent of the obsolete stair");
+            Require(rig.Refusal("drive",5.4f)=="tower" && rig.Refusal("arm port",55)=="tower",$"drive and arms wait for the tower");
             rig.Set("work");
             bool between=rig.Refusal("reach port",.3f)=="arm port";
             rig["arm port"]=145.4f;

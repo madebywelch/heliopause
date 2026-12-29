@@ -103,7 +103,7 @@ namespace Heliopause
 namespace Heliopause
 {
     [AutoStaticsCleanup]
-    internal static class LowmaneYear
+    internal static partial class LowmaneYear
     {
         // A single calf in each family year. Cache the local morning by
         // family and year, so a list of mothers does not rebuild the sky.

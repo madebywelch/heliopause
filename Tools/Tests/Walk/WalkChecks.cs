@@ -14,7 +14,7 @@ namespace Heliopause
     // controller on a course of boxes, then a played walk through the ship.
     // Run HELIOPAUSE_FREIGHT_TEST=walk Tools/Tests/Freight/freight-tests.sh.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
-    public static class WalkChecks
+    public static partial class WalkChecks
     {
         const string Running="Heliopause.WalkTests";
         const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;

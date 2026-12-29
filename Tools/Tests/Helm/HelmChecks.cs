@@ -18,7 +18,7 @@ namespace Heliopause
     // wind, after any takeoff and whichever way up a crash left it.
     // Run HELIOPAUSE_FREIGHT_TEST=helm Tools/Tests/Freight/freight-tests.sh.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
-    public static class HelmChecks
+    public static partial class HelmChecks
     {
         const string Running="Heliopause.HelmTests";
         const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;

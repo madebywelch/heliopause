@@ -9,7 +9,7 @@ namespace Heliopause
     // Turns the chosen settings into what is drawn. High changes nothing at
     // all: every part of it is what the scene and its film already ask for.
     [DefaultExecutionOrder(-600), Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
-    public sealed class PictureOptions : MonoBehaviour
+    public sealed partial class PictureOptions : MonoBehaviour
     {
         const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
         const float Glow=.23f, Grain=.5f;

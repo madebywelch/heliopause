@@ -437,6 +437,20 @@ namespace Heliopause
                     }
                 }
                 Note(clear && doors && loads>0,"Dry trails and unique shifts under open plugs over 308 h");
+                // Two observers arrive at different points in the same eclipse.
+                if(HearthRange.Find(-883,9842,out var bank) && HearthRange.Find(-883,9842,out var late))
+                {
+                    var sun=SolarSystem.Surface(2,bank.East/OceanWorld.Radius,bank.North/OceanWorld.Radius,bank.Height,100000);
+                    Note(sun.Direction.y>0 && sun.Visibility==0 &&
+                        bank.Keeper(1,99533,bank.Hour(99533),8,out float before,out var carry,out _,out int worker) &&
+                        bank.Keeper(1,99600,bank.Hour(99600),8,out float stop,out var held,out _,out int same) &&
+                        late.Keeper(1,101550,late.Hour(101550),8,out float still,out var joined,out _,out int guest) &&
+                        bank.Keeper(1,101630,bank.Hour(101630),8,out float after,out var back,out _,out int resumed) &&
+                        worker==same && same==guest && guest==resumed && before>stop && stop==still && still>after &&
+                        carry==KeeperPose.Carry && held==KeeperPose.Hold && joined==held && back==carry,
+                        "A returning keeper sits through totality with its load and resumes the same trip");
+                }
+                else Note(false,"Eclipse bank in the Duskmantle belt");
                 int[] limits={30000,2000,200};
                 for(int i=0;i<3;i++)
                 {

@@ -125,7 +125,7 @@ namespace Heliopause
         double3 level;              // A point of the plane that is being drawn
         float3 tilt;                // and its normal
         float hard;                 // Share of rock under the nozzle
-        float push;
+        float push, bite;
 
         Matter standing;            // What the block is made of that the sight line ends on, or air
         float rich;
@@ -200,6 +200,7 @@ namespace Heliopause
         void Forget()
         {
             dig.on=fill.on=false;
+            bite=0;
             tail=double.MaxValue;
             asked.Clear();
             owed.Clear();
@@ -345,10 +346,22 @@ namespace Heliopause
                 dig.Start(GroundKind.Dig,GroundForm.Round,Brush,0,start);
             }
             float speed=Speed(Brush);
-            Press(ref dig.now,spotAt,up,Brush,speed,.45f*Brush+.12f,Brush,dt);
-            moved+=2.2f*Brush*Brush*speed*dt*GroundJudge.Bulk;
             game.Goods.Chip(standing,rich,dt);
-            Follow(dig,.03f+.05f*Brush);
+            // Press and the split into straight strokes must sample at the same
+            // rate. Between samples show the partial bite from the last good point.
+            const float interval=1f/30;
+            while(dt>1e-7f)
+            {
+                float step=Mathf.Min(interval-bite,dt);
+                moved+=2.2f*Brush*Brush*speed*step*GroundJudge.Bulk;
+                bite+=step;
+                dt-=step;
+                dig.now=dig.good;
+                Press(ref dig.now,spotAt,up,Brush,speed,.45f*Brush+.12f,Brush,bite);
+                if(bite<interval-1e-7f) break;
+                Follow(dig,.03f+.05f*Brush);
+                bite=0;
+            }
         }
 
         void Give(float dt)
@@ -676,6 +689,11 @@ namespace Heliopause
         void Close(Track t)
         {
             if(!t.on) return;
+            if(t==dig && bite>0)
+            {
+                Follow(dig,.03f+.05f*dig.radius);
+                bite=0;
+            }
             Hand(t);
         }
 
@@ -758,6 +776,7 @@ namespace Heliopause
                 {
                     blocked=true;
                     Hint(reason);
+                    if(track==dig) bite=0;
                     track.now=track.good=track.pushed.x<1e300?track.pushed:track.from;
                     continue;
                 }

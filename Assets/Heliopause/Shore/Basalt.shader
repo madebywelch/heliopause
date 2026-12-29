@@ -539,7 +539,8 @@ Shader "Heliopause/Wet Basalt"
                     crystal.shine *= vein.bare;
                     vein.marked = max(vein.marked,vein.bare);
                 }
-                float strandline = local.y-raised;
+                float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
+                float strandline = local.y-raised, distantSand = 0;
                 float grains = ground>0 && !lump ? BlackSand(Domain(ArcPoint(seaUV),_WorldVariant),strandline)*lerp(smoothstep(.86,.97,i.normal.y)*(1-.15*turf),1,dug) : 0;
                 // Waves only sorted the top of a beach. A bank is that sand mixed with the rest.
                 grains *= smoothstep(1.2+2*grains,.8+2*grains,-raised)*(1-.6*smoothstep(.05,.30,raised));
@@ -551,7 +552,11 @@ Shader "Heliopause/Wet Basalt"
                     float near = 1-smoothstep(3,9,dist);
                     float3 black = lerp(float3(.026,.024,.032),float3(.075,.062,.105),step(.86,speck.x)*near);
                     albedo = lerp(albedo,black*(.7+.6*lightGrain),lamina*.96);
-                    vein.marked = max(vein.marked,lamina);
+                    // As the beach gives way to its regional colour, carry the
+                    // deposit across without repeating the 20 m storm tile.
+                    float distant = Highland(_WorldVariant) ? blend : 0;
+                    distantSand = grains*distant;
+                    vein.marked = max(vein.marked,lamina*(1-distant));
                     vein.bare = max(vein.bare,lamina);
                     gloss = lerp(gloss,.08,lamina*(1-pool));
                     // Every grain is a small mirror, laid down at its own angle.
@@ -677,7 +682,6 @@ Shader "Heliopause/Wet Basalt"
                 drift *= smoothstep(.80,.96,normalize(i.normal).y)*(1-max(scar.a,cutShare));
                 color = lerp(color,SnowTint*(daylight*.52+.45*_MainLightColor.rgb*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
-                float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
                 if (blend > 0)
                 {
                     float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
@@ -687,7 +691,7 @@ Shader "Heliopause/Wet Basalt"
                     [branch] if (Highland(_WorldVariant))
                     {
                         upland.height = local.y;
-                        regional = UplandRock(ArcPoint(seaUV),footprint,seaUV,slope,upland,false);
+                        regional = UplandRock(ArcPoint(seaUV),footprint,seaUV,slope,upland,false,distantSand);
                     }
                     else regional = RegionalRock(local.y,footprint,seaUV,slope,false);
                     if (island<.5 && ground<.5) regional*=.54;

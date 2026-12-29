@@ -8,7 +8,7 @@ namespace Heliopause
     // it and a stick for the thumb. The same thing hangs in its holder on the wall,
     // lies in the hand and is seen in the hand of a friend.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
-    sealed class CraneRemote
+    sealed partial class CraneRemote
     {
         // For the hand of a friend, where every tool has a number. It is no item.
         internal static Inventory.Tool Held => (Inventory.Tool)(Stuff.Range-1);

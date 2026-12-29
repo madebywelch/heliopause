@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    internal enum KeeperPose { Hop, Carry, Rake, Sit, Flee, Watch, Plug, Rest }
+    internal enum KeeperPose { Hop, Carry, Rake, Sit, Flee, Watch, Plug, Rest, Hold }
 
     // All distances inside the rig are millimetres. The origin is between the
     // feet and +Z is forward. Each joint is the frame of a cross section of skin.
@@ -100,7 +100,7 @@ namespace Heliopause
             var draw=Prepare(distance,out var mesh);
             var at=Matrix4x4.TRS(feet,rotation,Vector3.one*size);
             Graphics.RenderMesh(draw,mesh,0,at);
-            if(pose==KeeperPose.Carry || pose==KeeperPose.Plug) Graphics.RenderMesh(draw,mesh,1,at);
+            if(pose is KeeperPose.Carry or KeeperPose.Hold or KeeperPose.Plug) Graphics.RenderMesh(draw,mesh,1,at);
         }
 
         void Frame(int bone,Vector3 p,Vector3 axis)
@@ -125,7 +125,7 @@ namespace Heliopause
             bool carry=pose==KeeperPose.Carry, plugging=pose==KeeperPose.Plug;
             bool flee=pose==KeeperPose.Flee, hop=pose==KeeperPose.Hop || flee;
             bool rake=pose==KeeperPose.Rake, rest=pose==KeeperPose.Rest;
-            bool watch=pose==KeeperPose.Watch, sit=pose==KeeperPose.Sit || watch;
+            bool watch=pose==KeeperPose.Watch, sit=pose is KeeperPose.Sit or KeeperPose.Hold || watch;
             float breathe=Sin(3.4f*clock), gaze=lit?0:Sin(clock*1.15f)*Sin(clock*.49f);
             float stroke=Sin(phase*Tau), stride=Cos(phase*Tau);
             float lean=carry?10*stride:rake?5:0;
@@ -201,14 +201,14 @@ namespace Heliopause
 
                 var shoulder=chest+new Vector3(41*side,-18,-4);
                 Vector3 hand,elbow,wrist,direction;
-                if(sit)
+                if(sit && pose!=KeeperPose.Hold)
                 {
                     hand=new(side*35,chest.y-70+side*8,126);
                     elbow=new(side*94,chest.y-63,51);
                     wrist=hand+new Vector3(31*side,-11,-28);
                     direction=new Vector3(-side*.77f,.34f,.63f).normalized;
                 }
-                else if(carry || plugging)
+                else if(carry || plugging || pose==KeeperPose.Hold)
                 {
                     // Both palms cup the lower half. Stagger the grips as
                     // weight shifts onto the supporting hind foot.

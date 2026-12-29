@@ -68,6 +68,10 @@ namespace Heliopause
         [LookView("lumen-hearth")]
         static IEnumerator HearthStudy(Vector3 spot,Vector3 light) => HearthStudy(false);
 
+        // A keeper with a load before, during and after Rime covers the sun.
+        [LookView("lumen-eclipse")]
+        static IEnumerator EclipseStudy(Vector3 spot,Vector3 light) => HearthStudy(false,false,true);
+
         [LookView("lumen-scan")]
         static IEnumerator KeeperScan(Vector3 spot,Vector3 light) => HearthStudy(true);
 
@@ -79,7 +83,7 @@ namespace Heliopause
             yield return LumenBank(true,false,true);
         }
 
-        static IEnumerator HearthStudy(bool scanner,bool glints=false)
+        static IEnumerator HearthStudy(bool scanner,bool glints=false,bool eclipse=false)
         {
             deadline+=2400;
             Helmet(false);
@@ -88,8 +92,8 @@ namespace Heliopause
             Time.captureDeltaTime=1f/30;
             OceanWorld.World=2;
             Set("InOrbit",false);
-            BinarySystem.Reset();
-            if(!HearthRange.Find(1322,13980,out var site)) throw new InvalidOperationException("No colony on the bank");
+            BinarySystem.Reset(eclipse?99533:0);
+            if(!HearthRange.Find(eclipse?-883:1322,eclipse?9842:13980,out var site)) throw new InvalidOperationException("No colony on the bank");
             double e=0,n=0;
             var plants=game.weather.GetComponent<FloraField>();
             Vector3 Move(HearthRange next)
@@ -126,9 +130,34 @@ namespace Heliopause
                 Debug.Log($"LOOK {name} at {e},{n} epoch {BinarySystem.Time:F1} hour {site.Hour(BinarySystem.Time):F2} sun {game.Sun.Direction.y:F2}, sites {h?.Active}, workers {h?.Count}, snow {game.weather.Snow?.Lying}");
             }
 
-            yield return Picture("lumen-hearth",root+new Vector3(7,2.35f,-10),root+Vector3.up,51,145);
+            yield return Picture(eclipse?"lumen-eclipse-before":"lumen-hearth",root+new Vector3(7,2.35f,-10),root+Vector3.up,51,145);
             var family=game.Fauna.Hearths;
             if(family==null || family.Count==0) throw new InvalidOperationException("No workers on the trails");
+            if(eclipse)
+            {
+                BinarySystem.Reset(99600);
+                yield return Picture("lumen-eclipse",root+new Vector3(7,2.35f,-10),root+Vector3.up,51);
+                int held=-1;
+                for(int i=0;i<family.Count;i++)
+                {
+                    Debug.Log($"LOOK shadow {family[i].Id} {family[i].Pose} offset {family[i].Position-root}");
+                    if(family[i].Pose==KeeperPose.Hold) held=i;
+                    else if(family[i].Pose!=KeeperPose.Sit) throw new InvalidOperationException($"{family[i].Pose} in totality");
+                }
+                if(held<0) throw new InvalidOperationException("Nobody holds a load in totality");
+                var keeper=family[held];
+                var beside=Vector3.Cross(Vector3.up,keeper.Forward).normalized;
+                var close=keeper.Position+beside*.6f+keeper.Forward*.6f+Vector3.up*.18f;
+                yield return Picture("lumen-eclipse-hold",close,keeper.Position,36,20);
+                BinarySystem.Reset(101630);
+                yield return Picture("lumen-eclipse-after",close,keeper.Position,36,20);
+                bool back=false;
+                for(int i=0;i<family.Count;i++) back|=family[i].Id==keeper.Id && family[i].Pose==KeeperPose.Carry;
+                if(!back) throw new InvalidOperationException("The held load was not carried on");
+                BinarySystem.Reset();
+                game.enabled=true;
+                yield break;
+            }
             if(glints)
             {
                 var lip=root+new HearthShell(site).Vent(0);
