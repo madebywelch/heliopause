@@ -1,3 +1,8 @@
+0209
+- Heron now floats at the right depth for her load
+- Ochre's Cellarer knocks with its brow and slips underground
+- Heron has raised hull joints, deeper frames and braced mounts
+
 0208
 - Engines sound through startup and shutdown after a long cold wait
 

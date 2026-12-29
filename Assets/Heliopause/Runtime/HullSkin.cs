@@ -115,9 +115,9 @@ namespace Heliopause
     // frame in the open. The four nacelles turn independently of the spine.
     sealed class BuilderSkin : HullSkin
     {
-        static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Heron/Bow" or "Heron/Waist" or "Heron/Stern";
+        static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Heron/Sheet" or "Heron/Bow" or "Heron/Waist" or "Heron/Stern";
         static bool Enamel(KestrelModel.Part part) => part.Name=="main" &&
-            part.Material is "Heron hull  /  Gear  /  Enamel" or "Heron belly  /  Gear  /  Enamel" or "Heron frames  /  Gear  /  Enamel";
+            part.Material is "Heron hull  /  Gear  /  Enamel" or "Heron belly  /  Gear  /  Enamel" or "Heron frames  /  Gear  /  Enamel" or "Heron joints  /  Gear  /  Enamel";
 
         internal override bool Fixed(KestrelModel.Part part) => Outside(part) && !Clear(part) && !part.Material.StartsWith("Heron lamp",StringComparison.Ordinal);
         internal override bool Plate(KestrelModel.Part part) => Outside(part) && Enamel(part);

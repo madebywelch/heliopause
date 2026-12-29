@@ -26,6 +26,9 @@ def run():
     if sys.argv[1:] == ["--dawnflush"]:
         check = "DawnflushChecks"
         source = HERE.parent / "Flora"
+    if sys.argv[1:] == ["--cellarer"]:
+        check = "CellarerChecks"
+        source = HERE.parent / "Life"
     files[Path(f"Assets/Heliopause/Runtime/{check}.cs")] = (source / f"{check}.cs").read_bytes()
     version = files[verify.VERSION].decode().splitlines()[0].split()[1]
     editor = os.getenv("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")

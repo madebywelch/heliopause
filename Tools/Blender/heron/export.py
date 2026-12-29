@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "parts")]; sys.path.append(str(HERE.parent / "dray")); sys.dont_write_bytecode = True
 import bpy
 import numpy as np
-import checked_export, forge, slim, shape, outside as O, rooms as R
+import checked_export, forge, slim, shape, hullwork, outside as O, rooms as R
 from size import *
 from paints import AFAR, FEW, FINISH, LOW, OUT, ROOM, row
 
@@ -23,8 +23,7 @@ OUTDIR = HERE.parents[2] / "Assets/Heliopause/Models/Resources"
 # on the whole ship changes at once
 LEVELS = [("Heron", .0004, .010, {}, 0, False), ("HeronNear", .002, .03, {}, 0, False), ("HeronMid", .006, .05, FEW, 1, False), ("HeronLow", .013, .07, LOW, 2, True), ("HeronFar", .050, .10, AFAR, None, True), ("HeronVeryFar", .085, .10, AFAR, None, True)]
 FLIP = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], "f4")
-SMOOTH = {"Spine", "Cab", "Door", "Nacelle", "Porthole", "Porthole sleeve", "Window frame", "Pane", "Door pane", "Rear pane", "Rear frame", "Window bar", "Door stop", "Stock magazine", "Band", *(f"Arm {i}" for i in range(1, 5))}      # skins, which come far finer than they need
-GROOVE = .004                                                                                         # half a joint between two plates
+SMOOTH = {"Doubler", "Spine", "Cab", "Door", "Nacelle", "Porthole", "Porthole sleeve", "Window frame", "Pane", "Door pane", "Rear pane", "Rear frame", "Window bar", "Door stop", "Stock magazine", "Band", *(f"Arm {i}" for i in range(1, 5))}      # skins, which come far finer than they need
 
 
 def far(b, level):
@@ -76,27 +75,19 @@ def trim(P, N):
 
 
 def painted(P, N, paint, joints):
-    """A skin in its own axes becomes plates of one colour each, with a dark line sunk between them."""
+    """A skin in its own axes becomes plates of one colour each, with a folded lap between them."""
     k = shape.SKINS[paint]; todo = [(P, N)]; out = []
     if joints:
-        # At arm's length the groove is a folded joint, sharing both edges
-        # with the adjoining skin. At distance use a paler, flat seam.
-        near = forge.SLACK[0] < .001; g = GROOVE if near else 1.1 * GROOVE if forge.SLACK[0] < .004 else 2.6 * GROOVE
         for ax, at in k["seams"]:
             n = np.eye(3)["xyz".index(ax)]; new = []
             for p, q in todo:
-                a, rest = slim.cleave(p, q, n, at + g); gap, b = slim.cleave(*rest, n, at - g); new += [a, b]
-                if not len(gap[0]): continue
-                if near:
-                    for rim, normals in slim.cleave(*gap, n, at):
-                        if not len(rim): continue
-                        depth = .003 * np.maximum(0, 1 - np.abs(rim @ n - at) / g)
-                        rim = rim - normals * depth[..., None]
-                        face = np.cross(rim[:, 1] - rim[:, 0], rim[:, 2] - rim[:, 0])
-                        face /= np.maximum(1e-12, np.linalg.norm(face, axis=1, keepdims=True))
-                        out.append(("void", rim, np.broadcast_to(face[:, None], rim.shape)))
-                else:
-                    out.append(("seam" if forge.SLACK[0] < .004 else "pale seam", *gap))
+                d = p @ n
+                if d.max() <= at - .008 or d.min() >= at + .056:
+                    new.append((p, q))
+                    continue
+                ahead, aft, shoulder, face = hullwork.lap(p, q, n, at)
+                new.extend((ahead, aft, shoulder))
+                if len(face[0]): out.append(("seam", *face))
             todo = [t for t in new if len(t[0])]
     for a, b, c, d, low in k["bands"]:
         new = []
@@ -114,7 +105,9 @@ def draw(lod=0):
 
 def sheet(name, P, N):
     """Glass is one sheet in the game, the outer face of what is drawn. Its dark coat shows from outside only."""
-    mid = P.mean(1); n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    # A very thin triangle can flip when the pane is simplified. Its corner
+    # normals still identify the outside, so the glass keeps a continuous face.
+    mid = P.mean(1); n = N.mean(1)
     if name == "Rear pane": out = np.tile((0.0, -1.0, 0.0), (len(P), 1))
     else: out = mid - np.stack([np.zeros(len(P)), np.minimum(mid[:, 1], 11.4), np.full(len(P), O.PORT_Z if name == "Porthole" else 3.6)], 1); out /= np.linalg.norm(out, axis=1, keepdims=True)
     k = (n * out).sum(1) > .35; return P[k], N[k]
@@ -161,6 +154,7 @@ def gather(level):
         if b is None: continue
         if whole: where = np.full(len(P), "Afar", object)
         elif b: where = np.full(len(P), "Frame" if b.startswith(("Lifting", "Frame", "Carriage", "Corner", "Pin", "Guide")) else "Gangway" if b.startswith(("Gangway", "Tread", "End tread", "Post", "Handrail")) else b, object)
+        elif name == "Doubler": where = np.full(len(P), "Sheet", object)
         elif paint == "inner frame": where = np.full(len(P), "Bunk" if name == "Porthole" else "Cab", object)
         elif f == "walls": where = np.full(len(P), "Bunk" if name in ("Spine", "Porthole sleeve") or paint == "bunk lining" else "Cab", object)          # never cut at a wall, or light shows through the cut
         elif inner: where = room(mid)

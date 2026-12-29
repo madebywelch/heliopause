@@ -19,8 +19,12 @@ namespace Heliopause
             readonly Vector2[] water=new Vector2[Directions],brine=new Vector2[Directions];
             readonly float local;
 
-            public OchreAir(double east,double north)
+            // Life that must stand where the seed says asks for the ground before any digging.
+            readonly bool intact;
+
+            public OchreAir(double east,double north,bool intact=false)
             {
+                this.intact=intact;
                 if(World!=Home) throw new InvalidOperationException("Survey Ochre air on Ochre");
                 latitude=east/Radius;
                 longitude=north/Radius;
@@ -46,11 +50,20 @@ namespace Heliopause
 
             // Lakes and sea share the still waterline. Habitat moisture is a
             // proxy for exposed brine. Dry crust contributes no vapour.
-            static float Source(double east,double north,out float height)
+            float Source(double east,double north,out float height)
             {
                 height=0;
-                if(!TryLand(east,north,out float deck,out var up)) return 1;
-                height=deck+LandingGear.Feet[0].y;
+                Vector3 up;
+                if(intact)
+                {
+                    height=LifeTown.Floor(east,north,out up);
+                    if(height<-OpenOcean.Draft) return 1;
+                }
+                else
+                {
+                    if(!TryLand(east,north,out float deck,out up)) return 1;
+                    height=deck+LandingGear.Feet[0].y;
+                }
                 var h=Habitat.Sample(east,north,height,up);
                 return h.Region.Marsh>.5f && h.Rock<=.55f && h.Sand<=.5f && h.Moisture>=.5f ? Brine : 0;
             }

@@ -26,7 +26,6 @@ FINISH = {
     "rail": _f("Heron rails  /  Gear  /  gunmetal", "7f8282", .55, .52),
     "chrome": _f("Heron  /  Gear  /  Polished piston", "cfd0ce", .95, .14),
     "rod": _f("Heron leg rod  /  Gear  /  gunmetal", "34383a", .55, .34),
-    "pale seam": _f("Heron joints from afar  /  Gear  /  Enamel", "aaa292", .05, .42),
     "seam": _f("Heron joints  /  Gear  /  Enamel", "7d7769", .05, .45),
     "rubber": _f("Heron rubber  /  Gear  /  rubber", "161718", 0, .60),
     "cable": _f("Heron rope  /  Gear  /  Satin titanium", "6d6f70", .85, .40),
@@ -45,7 +44,7 @@ FINISH = {
 }
 for q in ("hteal", "hrib"): dray.FINISH[q]["name"] = dray.FINISH[q]["name"].replace("Entry Dray", "Dray cabin")                              # nobody carries freight past them
 FINISH.update({k: dict({q: f[q] for q in ("col", "col2", "metal", "rough", "coat", "glow", "grain", "glass")}, name=f["name"].replace("Dray", "Heron")) for k, f in dray.FINISH.items() if k not in FINISH and ("Entry Dray" in f["name"] or "Dray cabin" in f["name"] or k in ("glass", "mirror", "glow"))})
-OUT = dict(cream="white", teal="teal", orange="orange", graphite="graphite", steel="steel", chrome="chrome", rail="rail", rod="rod", rubber="rubber", cable="cable", tread="tread", bell="bell", throat="throat", eye="eye", pane="glass", lining="walls", green="lamp green", red="lamp red", beacon="beacon", void="void", seam="seam", **{"pale seam": "pale seam"},
+OUT = dict(cream="white", teal="teal", orange="orange", graphite="graphite", steel="steel", chrome="chrome", rail="rail", rod="rod", rubber="rubber", cable="cable", tread="tread", bell="bell", throat="throat", eye="eye", pane="glass", lining="walls", green="lamp green", red="lamp red", beacon="beacon", void="void", seam="seam",
            **{k: k for k in ("lamp head", "lamp work", "lamp load", "lamp entry")})
 ROOM = {"chassis": "graphite", "slate": "graphite", "slate2": "graphite", "armour": "cream", "armour2": "cream", "bone": "cream", "ink": "cink", "cast": "hsteel", "fastener": "hbolt", "dark": "cvoid"}                # joinery that borrows a paint from the Dray's outside
 

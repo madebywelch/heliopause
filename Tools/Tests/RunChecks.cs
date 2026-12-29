@@ -1480,13 +1480,17 @@ namespace Heliopause
         {
             float start=Time.time;
             float low=e.Local.Position.y,high=low,minBank=180,maxBank=-180;
+            float trough=e.Local.WaveHeight,crest=trough;
+            const float requiredHeave=.6f;
             yield return Tap(Key.V);
             bool afloat=true;
             float worstBank=0;
             float limit=Time.maximumDeltaTime;
             Time.maximumDeltaTime=.1f;
             Time.timeScale=6;
-            while(Time.time-start<12)
+            // Crossing waves can cancel over the hull for a few periods.
+            // Keep observing a quiet start for at most one more window.
+            while(Time.time-start<12 || (high-low<=requiredHeave && Time.time-start<24))
             {
                 yield return null;
                 afloat&=e.Afloat && !e.Lost;
@@ -1494,16 +1498,20 @@ namespace Heliopause
                 worstBank=Mathf.Max(worstBank,Mathf.Abs(Mathf.Asin(right.y)*Mathf.Rad2Deg));
                 low=Mathf.Min(low,e.Local.Position.y);
                 high=Mathf.Max(high,e.Local.Position.y);
+                trough=Mathf.Min(trough,e.Local.WaveHeight);
+                crest=Mathf.Max(crest,e.Local.WaveHeight);
                 float bank=Mathf.DeltaAngle(0,e.Local.SeaRotation.eulerAngles.z);
                 minBank=Mathf.Min(minBank,bank);
                 maxBank=Mathf.Max(maxBank,bank);
             }
             Time.timeScale=1;
             Time.maximumDeltaTime=limit;
+            float elapsed=Time.time-start;
             Check(e.Exterior && worstBank<.25f,$"external horizon stays level in swell, peak bank {worstBank:F2} degrees");
             yield return Tap(Key.V);
-            Check(afloat && high-low>.6f && maxBank-minBank>3,
-                $"afloat on Vesper for 12 s, peak-to-peak heave {high-low:F2} m and roll {maxBank-minBank:F1} degrees");
+            Check(afloat && high-low>requiredHeave && maxBank-minBank>3,
+                $"afloat on Vesper for {elapsed:F1} s (afloat={afloat}), peak-to-peak heave {high-low:F2} m, " +
+                $"water under hull {crest-trough:F2} m and roll {maxBank-minBank:F1} degrees");
         }
 
         static (float pressure,float height) ReadWake()

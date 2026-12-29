@@ -2,6 +2,7 @@
 and the gangway level. Every piece knows its moving body, and motion.py says how that moves.
 
 Colour says what a thing does: cream is hull, teal is belly and machinery, orange moves the load or is held by a hand, graphite is a joint."""
+import hullwork
 from shape import *
 from size import *
 
@@ -47,6 +48,7 @@ class Heron:
         for a, b, c, mt in ((.010, -.029, .045, "graphite"), (-.030, -.042, .01, "pane")):          # frame and glass of the bunk's portholes, from the same skin
             f = carve(hull("Porthole", grow(SPINEK, a), mt, 190, 132, keep=False), hull("cut", grow(SPINEK, b), mt, 190, 132, keep=False)); f = carve(f, [eyelid(c)], "INTERSECT")
             if mt == "graphite": carve(f, [eyelid(0)])
+        hullwork.doubler(SPINEK, (190, 132), eyelid, .040, .090, -.005, .006, "cream")
         self.backbone = carve(o, [slot] + holes)
         p = part("Spine frames"); q = part("Spine fittings", .004)
         # Ring frames in the bay: the two side walls of the spine carry the load, the rings keep them apart
@@ -97,6 +99,7 @@ class Heron:
             M = Matrix.Translation((0, y, 6.22)) @ Matrix(((0, s, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
             hull(f"Arm {i + 1}", K, n, 90, 96, M)
             x = s * L["x"]
+            hullwork.saddle(q, s, y, x)
             q.lathe((x, y, 5.38), Z, [(L["r"][0] + .005, 0), (.40, 0), (.45, .05), (.45, .26), (.42, .32), (.42, .74), (.45, .80), (.45, 1.02), (.40, 1.07), (L["r"][0] + .005, 1.07)], "cream", 56, True)
             for z in (5.52, 6.30): q.lathe((x, y, z), Z, [(.452, -.05), (.470, -.045), (.470, .045), (.452, .05)], "graphite", 56, True)
             for k in range(12):
@@ -210,6 +213,11 @@ class Heron:
         # the deep returns and inside face their own dry cabin finish.
         for k in (0, 1):
             c = self.window(k, .065); f = carve(hull("Window frame", grow(CABK, .014), "graphite", 170, 150, keep=False), hull("cut", grow(CABK, -WALL - .012), "inner frame", 170, 150, keep=False)); f = carve(f, [c], "INTERSECT"); carve(f, [self.window(k), prism(self.aft_cut(.02), "x", -3, 3, "inner frame")])
+            hullwork.doubler(CABK, (170, 150), lambda g, m: self.window(k, g, m),
+                              .055, .122, -.006, .009, "cream")
+        jamb = lambda g, m: prism(dr(g), "x", 1.0, 2.6, m)
+        hullwork.doubler(CABK, (170, 150), jamb, .036, .094, -.006, .008, "cream")
+        hullwork.doubler(CABK, (170, 150), jamb, .002, .043, -.009, .015, "graphite")
         self.aft_ring()
         # Glass
         for k in (0, 1):
@@ -219,7 +227,13 @@ class Heron:
         bars = [prism([(x - .032, 2.2), (x + .032, 2.2), (x + .032, 4.8), (x - .032, 4.8)], "y", 11.0, 13.5, "inner frame") for x in (-.64, .64)]
         for b in bars: f = carve(hull("Window bar", grow(CABK, .010), "graphite", 170, 150, keep=False), hull("cut", grow(CABK, -WALL - .004), "inner frame", 170, 150, keep=False)); f = carve(f, [b], "INTERSECT"); f = carve(f, [self.window(0, .03)], "INTERSECT"); carve(f, [prism([(11.42 - (4.6 - z) * .3036 + 0, z) for z in (2.36, 4.6)] + [(8, 4.6), (8, 2.36)], "x", -3, 3, "inner frame")])
         # Door: its own piece of the same skin, out and forward when it opens
-        RIDE[0] = "Door"; f = carve(hull("Door", grow(CABK, .006), "cabskin", 170, 150, keep=False), hull("cut", grow(CABK, -.07), "lining", 170, 150, keep=False)); f = carve(f, [prism(dr(-.012), "x", 1.0, 2.6, "teal")], "INTERSECT"); w = prism(rounded([(9.52, 3.62), (9.88, 3.62), (9.88, 4.10), (9.52, 4.10)], .12), "x", 1.0, 2.6, "graphite"); carve(f, [w])
+        RIDE[0] = "Door"; f = carve(hull("Door", grow(CABK, .006), "cabskin", 170, 150, keep=False), hull("cut", grow(CABK, -.07), "lining", 170, 150, keep=False)); f = carve(f, [prism(dr(-.012), "x", 1.0, 2.6, "teal")], "INTERSECT")
+        def light(g, mat):
+            outline = [(9.52 - g, 3.62 - g), (9.88 + g, 3.62 - g), (9.88 + g, 4.10 + g), (9.52 - g, 4.10 + g)]
+            return prism(rounded(outline, .12 + g), "x", 1.0, 2.6, mat)
+        carve(f, light(0, "graphite"))
+        hullwork.doubler(CABK, (170, 150), light, .026, .060, .001, .014, "cream")
+        hullwork.doubler(CABK, (170, 150), light, .002, .032, -.002, .020, "graphite")
         gl = carve(hull("Door pane", grow(CABK, -.03), "pane", 170, 150, keep=False), hull("cut", grow(CABK, -.04), "pane", 170, 150, keep=False)); carve(gl, [prism(rounded([(9.50, 3.60), (9.90, 3.60), (9.90, 4.12), (9.50, 4.12)], .13), "x", 1.0, 2.6, "pane")], "INTERSECT")
         xs = self.side(D[0], 3.3) ; h = part("Door handle", .004, 2); h.tube([(xs + .0, 9.36, 3.25), (xs + .045, 9.36, 3.25), (xs + .045, 9.36, 3.62), (xs, 9.36, 3.62)], .016, "orange", 10, 4); h.emit()
         RIDE[0] = ""; q = part("Cab fittings", .005, 2)
@@ -242,6 +256,10 @@ class Heron:
         t, l = V((0, *AFT_TOP)), V((0, *AFT_LOW)); v = (t - l).normalized(); n = V((0, v.z, -v.y))
         big = carve(hull("Rear frame", grow(CABK, .016), "graphite", 170, 150, keep=False), [prism(self.aft_cut(-.035), "x", -3, 3, "graphite")])
         near = prism(self.aft_cut(.10), "x", -3, 3, "inner frame"); carve(big, [near], "INTERSECT"); carve(big, [self.aft_pane(0, -.6, .6)])
+        if forge.SLACK[0] < .01:
+            rim = self.aft_pane(.055, -.053, -.029, "cream")
+            rim.name = "Doubler"
+            carve(rim, self.aft_pane(.008, -.060, -.020, "cream"))
         o = l + v * 1.66; b = part("Rear bars", .006, 2)
         for x in (-.50, .50): b.beam(o + V((x, 0, 0)) - v * 1.35 + n * .03, o + V((x, 0, 0)) + v * 1.35 + n * .03, .05, .09, "graphite", n)
         b.emit()

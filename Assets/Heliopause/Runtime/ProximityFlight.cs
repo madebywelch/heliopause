@@ -40,7 +40,8 @@ namespace Heliopause
         public float WaveHeight { get; private set; }
         public Vector3 DriftVelocity { get; private set; }
         Vector3 slope,waterVelocity;
-        float minimumDepth;
+        float minimumDepth,waterOffset,heronDraft;
+        float FloatLevel => WaveHeight-waterOffset;
         float elevation;
         int dugSeen, floorRevision;
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
@@ -155,7 +156,7 @@ namespace Heliopause
             Velocity=velocity;
             Clearance=(float)altitude;
             Offshore=false;
-            WaveHeight=0;
+            WaveHeight=waterOffset=0;
             DriftVelocity=WaterJets=Vector3.zero;
             stranded=0;
             anchorEast=double.NaN;
@@ -212,6 +213,14 @@ namespace Heliopause
         // and bearing as the mesh. Short ripples cancel across the hull.
         void Waterplane(Expedition game,Vector3 travel=default)
         {
+            // Heron's origin is at her feet. Only the forward cab (2.12 to 4.80 m) floats.
+            waterOffset=0;
+            if(Fleet.Active==ShipType.Heron)
+            {
+                var centre=game.Rotation*new Vector3(0,3.46f,9.35f);
+                travel+=centre;
+                waterOffset=OpenOcean.Draft+centre.y-1.34f+heronDraft;
+            }
             sea.Sample(east+travel.x,north+travel.z,game.weather.Airflow,game.weather.Airflow.SeaTime);
             var bearing=Quaternion.Euler(0,game.Attitude.x,0);
             float length=Fleet.Active.Waterplane.y;
@@ -238,14 +247,14 @@ namespace Heliopause
 
         float WaterMotion(Expedition game,float dt)
         {
-            float previous=WaveHeight;
+            float previous=FloatLevel;
             Waterplane(game);
-            float rise=Mathf.Clamp((WaveHeight-previous)/dt,-3,3);
+            float rise=Mathf.Clamp((FloatLevel-previous)/dt,-3,3);
             var current=OceanCurrent.Sample(OceanWorld.World,Latitude,Longitude,game.weather.Airflow.SeaTime);
             // Leeway from the exposed cabin plus wave drift. A rising face
             // carries water downhill, a falling face carries it uphill. Both
             // move the hull in the direction of the travelling wave.
-            float surface=1-Submerged(WaveHeight-Position.y);
+            float surface=1-Submerged(FloatLevel-Position.y);
             incline*=surface;
             var windage=game.weather.Airflow.SurfaceWind*(.029f*Squall.DensityAt(0));
             waterVelocity=current-Vector3.ClampMagnitude(slope*(.7f+1.5f*rise),.8f)*surface;
@@ -304,7 +313,7 @@ namespace Heliopause
                     speed.y=Mathf.Max(0,speed.y);
                 }
                 // Allow movement back into deeper water and along the beach.
-                if(floor<sea.Mean || bed<=Bed(p.x,p.z)) return;
+                if(floor<sea.Mean-waterOffset || bed<=Bed(p.x,p.z)) return;
                 var normal=new Vector3(Bed(p.x-.35f,p.z)-Bed(p.x+.35f,p.z),0,
                     Bed(p.x,p.z-.35f)-Bed(p.x,p.z+.35f)).normalized;
                 Contacts.Add(game,"Sea bed",p,-Vector3.Dot(speed,normal));
@@ -411,7 +420,7 @@ namespace Heliopause
             for(float left=dt;left>0;left-=1f/120)
             {
                 float t=Mathf.Min(left,1f/120);
-                float immersion=Mathf.Lerp(previous,WaveHeight,(dt-left+t)/dt)-height;
+                float immersion=Mathf.Lerp(previous,FloatLevel,(dt-left+t)/dt)-height;
                 // Ballast trims out buoyancy until the hull reaches the waves again.
                 if(Diving)
                 {
@@ -441,13 +450,13 @@ namespace Heliopause
 
         void Float(Expedition game,Vector3 input,float dt,Quaternion prior)
         {
-            float previous=WaveHeight;
+            float previous=FloatLevel;
             var previousIncline=incline;
             float rise=WaterMotion(game,dt);
             var v=Velocity;
             var heading=Quaternion.Euler(0,game.Attitude.x,0);
             bool sink=!Active && input.y<0 && game.Hull==ShipType.Swift && game.Crew is { Active:false, Connecting:false };
-            Diving=sink || heldHeight.HasValue || Diving && WaveHeight-Position.y>.25f;
+            Diving=sink || heldHeight.HasValue || Diving && FloatLevel-Position.y>.25f;
             var move=WaterTravel(ref v,Position.y,dt,previous,rise,heading,Harbour(game,input,heading,dt),sink);
             for(float left=dt;left>0;left-=1f/120)
             {
@@ -465,7 +474,7 @@ namespace Heliopause
             altitudeMetres+=move.y;
             if(OceanWorld.World==PackIce.Rime && !GroundLog.Guest && Position.y is >= -2 and <= 1)
                 PackIce.Break(game.ObservedHull,east,north,game.Rotation);
-            float waterRest=Mathf.Max(WaveHeight,bed);
+            float waterRest=Mathf.Max(FloatLevel,bed);
             Clearance=Mathf.Max(0,Position.y-waterRest);
             if(Tumbling)
             {
@@ -474,8 +483,8 @@ namespace Heliopause
             }
             // The ship floats once it rides level, even with way still on it.
             var horizontal=new Vector3(v.x,0,v.z);
-            float restSpeed=bed>=WaveHeight ? 0 : rise;
-            bool supported=bed<=WaveHeight || (game.Rotation*Vector3.up).y>.985f;
+            float restSpeed=bed>=FloatLevel ? 0 : rise;
+            bool supported=bed<=FloatLevel || (game.Rotation*Vector3.up).y>.985f;
             if(supported && Mathf.Abs(Position.y-waterRest)<.36f && Mathf.Abs(v.y-restSpeed)<.95f &&
                (horizontal-DriftVelocity).sqrMagnitude<144)
                 settling=Active=false;
@@ -488,13 +497,14 @@ namespace Heliopause
             }
             // Wind and surf may still push a stranded hull along the shore. Only
             // way in the direction of the keys counts.
-            else if(!Aground) stranded=bed>=sea.Mean && Vector3.Dot(horizontal,heading*input.normalized)<.35f ? stranded+dt : 0;
-            else if(bed<sea.Mean-.3f) stranded=0;
+            else if(!Aground) stranded=bed>=sea.Mean-waterOffset && Vector3.Dot(horizontal,heading*input.normalized)<.35f ? stranded+dt : 0;
+            else if(bed<sea.Mean-waterOffset-.3f) stranded=0;
             Velocity=v;
         }
 
         // Static waterline to the lowest part of the keel, in metres.
-        static float Immersed(float gap) => Mathf.SmoothStep(1,0,gap/((Kestrel.Active?Fleet.Active.Form.Keel:.63f)-OpenOcean.Draft));
+        float Immersed(float gap) => Mathf.SmoothStep(1,0,gap/(heronDraft>0 ? heronDraft :
+            (Kestrel.Active?Fleet.Active.Form.Keel:.63f)-OpenOcean.Draft));
 
         Vector3 Departure(Vector3 v,Vector3 acceleration,float lift,float weight,
             float gap,float rise,float spool,float step,Quaternion heading)
@@ -985,6 +995,8 @@ namespace Heliopause
                 }
                 return;
             }
+            var plane=Fleet.Active.Waterplane;
+            heronDraft=Fleet.Active==ShipType.Heron ? (load??=game.Mass).Kilograms/(1000*plane.x*plane.y) : 0;
             if(Waterborne)
             {
                 Float(game,input,dt,prior);
@@ -996,14 +1008,14 @@ namespace Heliopause
             {
                 // Preserve the wave's force and moment while the keel is still
                 // displacing water. Reversing before release stays buoyant.
-                if((!game.Powered || input.y<0) && Position.y<=WaveHeight)
+                if((!game.Powered || input.y<0) && Position.y<=FloatLevel)
                 {
                     Active=lifting=false;
                     Float(game,input,dt,prior);
                     return;
                 }
                 rise=WaterMotion(game,dt);
-                trim=incline*Immersed(Position.y-WaveHeight);
+                trim=incline*Immersed(Position.y-FloatLevel);
             }
             if(heel.sqrMagnitude+heelRate.sqrMagnitude+trim.sqrMagnitude>0)
             {
@@ -1160,7 +1172,7 @@ namespace Heliopause
                 var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale);
                 if(lifting)
                 {
-                    float gap=Offshore ? height-WaveHeight+rise*left : Clearance;
+                    float gap=Offshore ? height-FloatLevel+rise*left : Clearance;
                     acceleration=Departure(v,acceleration,thrust.y,-gravity.y,
                         gap+v.y*(dt-left),rise,game.EngineSpool,step,heading);
                 }
@@ -1179,18 +1191,18 @@ namespace Heliopause
             if(Offshore && height+move.y<KestrelHull.FreightRadius)
             {
                 Waterplane(game,move);
-                elevation=WaveHeight;
-                if(!lifting && v.y<=0 && height+move.y<=WaveHeight)
+                elevation=FloatLevel;
+                if(!lifting && v.y<=0 && height+move.y<=FloatLevel)
                 {
                     // Split this frame at the waterline before sweeping the
                     // hull. Only the dry part travels at airborne speed.
-                    float dry=move.y<0?Mathf.Clamp01((WaveHeight-height)/move.y):0;
+                    float dry=move.y<0?Mathf.Clamp01((FloatLevel-height)/move.y):0;
                     move*=dry;
                     v=Vector3.Lerp(Velocity,v,dry);
                     PackIce.Strike(game.ObservedHull,east+move.x,north+move.z,game.Rotation,mass.Kilograms,ref v);
                     entrySpeed=Mathf.Max(0,-v.y);
                     DriftVelocity=OceanCurrent.Sample(OceanWorld.World,Latitude,Longitude,game.weather.Airflow.SeaTime);
-                    move+=WaterTravel(ref v,height+move.y,dt*(1-dry),WaveHeight,0,heading);
+                    move+=WaterTravel(ref v,height+move.y,dt*(1-dry),FloatLevel,0,heading);
                 }
                 if(lifting || v.y<=0 || entrySpeed>=0)
                 {
@@ -1198,7 +1210,7 @@ namespace Heliopause
                     // ship's centre reaches the waterline.
                     float approach=-v.y;
                     float bed=Shoal(game,ref move,ref v);
-                    elevation=Mathf.Max(WaveHeight,bed);
+                    elevation=Mathf.Max(FloatLevel,bed);
                     if(!lifting && entrySpeed<0 && height+move.y<=bed+.001f)
                         entrySpeed=approach;
                 }
