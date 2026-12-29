@@ -19,7 +19,7 @@ namespace Heliopause
         const float CrouchDrop = .56f, RampReach = 1.65f;
         internal const float DeckSprint = 4;
         internal const float GroundSprint = 6;
-        Vector3 direction, landing, momentum;
+        Vector3 direction, landing, momentum, blocked;
         float stance;
         float phase = .5f, gait, stride, airborne, compression, airTime;
         // Gas in the suit, from trimmed to float, and the pull of the waves.
@@ -234,7 +234,7 @@ namespace Heliopause
             unsteady=0;
             slip=Vector3.zero;
             balance.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
-            direction=momentum=Heave=Vector3.zero;
+            direction=momentum=blocked=Heave=Vector3.zero;
             hold=stagger=Trail=0;
             driven=false;
             knees=default;
@@ -701,7 +701,17 @@ namespace Heliopause
                 if (wants) hold=0;
                 else if (driven) hold=Brace(momentum);
                 driven=wants;
-                step=legs.Drive(ref momentum,AgainstWind(desired,wind),dt,hold);
+                var wanted=AgainstWind(desired,wind);
+                // Against a wall, braking across the input would brake the slide itself.
+                // Drive along the face and keep pressing into it until contact ends.
+                float into=Vector3.Dot(wanted,blocked);
+                if(into>0)
+                {
+                    momentum=Vector3.ProjectOnPlane(momentum,blocked);
+                    wanted-=blocked*into;
+                }
+                step=legs.Drive(ref momentum,wanted,dt,hold);
+                if(into>0) step+=blocked*(into*dt);
             }
             else
             {
@@ -850,6 +860,7 @@ namespace Heliopause
             }
             Grounded = (flags & CollisionFlags.Below) != 0 && VerticalSpeed <= 0;
             if (gravityWalk && !soft && gravityMotor.Slipping) VerticalSpeed = Mathf.Max(VerticalSpeed,-GravityMotor.SlipSpeed);
+            blocked=Vector3.zero;
             if (soft) momentum=soil.Kept(momentum);
             else if ((flags & CollisionFlags.Sides)!=0)
             {
@@ -862,9 +873,16 @@ namespace Heliopause
                 float lift=Vector3.Dot(moved,up);
                 var along=Vector3.ProjectOnPlane(moved,up);
                 var lost=step-(gravityWalk && lift>0 ? along.normalized*moved.magnitude : along);
-                float into=Vector3.Dot(momentum,lost.normalized);
-                if (into>0 && (pushing ? lift<Mathf.Max(.5f*lost.magnitude,.7f*along.magnitude) : !Hillside(lost.normalized)))
-                    momentum-=lost.normalized*Mathf.Min(into,lost.magnitude/dt);
+                var normal=lost.normalized;
+                float into=Vector3.Dot(momentum,normal);
+                bool wall=pushing ? lift<Mathf.Max(.5f*lost.magnitude,.7f*along.magnitude) : into>0 && !Hillside(normal);
+                // In a corner neither component survives. There is no single face to follow.
+                if (wall && pushing && along.sqrMagnitude<1e-8f) momentum=Vector3.zero;
+                else if (wall)
+                {
+                    if (pushing) blocked=normal;
+                    if (into>0) momentum-=normal*Mathf.Min(into,lost.magnitude/dt);
+                }
             }
             if (leaping && outside && Catch(travelDirection,ascend)) supported = false;
             Limber(dt);

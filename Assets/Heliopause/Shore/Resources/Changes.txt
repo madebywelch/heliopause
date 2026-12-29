@@ -1,3 +1,8 @@
+0219
+- Suit closets stay open in ships and homes
+- Sprint along walls without snagging and up steps with less jolt
+- An older Almanac now shows its build number under the title
+
 0218
 - Ask the Almanac answers far more questions, in the words players use
 - New flights on Vesper now land in walking distance of a herd

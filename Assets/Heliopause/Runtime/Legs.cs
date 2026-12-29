@@ -133,7 +133,7 @@ namespace Heliopause
         float step, shock, bend;
         // Metres above or below where the boots would put them.
         // It runs up to its limits softly, or the foot of a slope would jolt the eye.
-        internal float Step => step<0 ? -.12f*(float)System.Math.Tanh(-step/.12f) : .05f*(float)System.Math.Tanh(step/.05f);
+        internal float Step => step<0 ? -.18f*(float)System.Math.Tanh(-step/.18f) : .05f*(float)System.Math.Tanh(step/.05f);
         internal float Bend => bend;
 
         // Two centimetres for each m/s, at most ten.

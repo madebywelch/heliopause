@@ -5,17 +5,14 @@ using Kind=Heliopause.HullFinish.Kind;
 
 namespace Heliopause
 {
-    // A steel closet with a curtain of slats that rolls up into its head. Three suits
-    // hang in it on a rail, a lamp comes on over them, and loose things lie on the
-    // shelf behind. The same one stands in every ship and in homes.
+    // Three suits hang on an open rail or in a steel closet with a shelf behind them.
     internal sealed class SuitCloset
     {
-        internal const float Wide=1.42f, Deep=.70f, Tall=2.04f, Head=1.80f, Pitch=.0855f, Rail=1.735f, RailZ=.355f;
-        const int Slats=20, Hangers=3;
-        const float Reach=2.45f, Patience=2.2f, Seconds=.8f;
+        internal const float Wide=1.42f, Deep=.70f, Tall=2.04f, Head=1.80f, Rail=1.735f, RailZ=.355f;
+        const int Hangers=3;
+        const float Reach=2.45f;
         readonly Expedition game;
-        readonly Transform root, curtain;
-        readonly Transform[] slats=new Transform[Slats];
+        readonly Transform root;
         readonly Transform[] pegs=new Transform[Hangers];
         readonly Transform[] figures=new Transform[Hangers];
         readonly Outfit[] drawn=new Outfit[Hangers];
@@ -24,7 +21,6 @@ namespace Heliopause
         readonly Bounds front;
         readonly float span;
         internal bool OpenRail => span>0;
-        float open, seen=float.NegativeInfinity;
         int hung=-1;
         internal ItemStore Store { get; private set; }
         internal Transform Root => root;
@@ -55,7 +51,6 @@ namespace Heliopause
                     Quaternion.Euler(0,OpenRail?90:-Quarter,0));
                 var hook=Part("Hanger",pegs[i]);
                 if(OpenRail) hook.localScale=new Vector3(1,1+HookDrop/HookNeck,1);
-                pegs[i].gameObject.SetActive(OpenRail);
             }
             if(OpenRail) return;
             // In a home the shell of the home has a block for it.
@@ -66,14 +61,6 @@ namespace Heliopause
                 body.size=new Vector3(Wide,Tall,Deep);
             }
             Part("Frame",root);
-            curtain=new GameObject("Curtain").transform;
-            curtain.SetParent(root,false);
-            curtain.localPosition=new Vector3(0,.09f,Deep-.036f);
-            for(int i=0;i<Slats;i++)
-            {
-                slats[i]=Part("Slat",curtain);
-                slats[i].localPosition=new Vector3(0,i*Pitch,0);
-            }
             lamp=new GameObject("Closet lamp").AddComponent<Light>();
             lamp.transform.SetParent(root,false);
             lamp.transform.localPosition=new Vector3(0,Head-.03f,Deep-.13f);
@@ -82,6 +69,7 @@ namespace Heliopause
             (lamp.range,lamp.spotAngle,lamp.innerSpotAngle)=(2.6f,150,60);
             lamp.color=new Color(1,.86f,.68f);
             lamp.shadows=LightShadows.None;
+            lamp.intensity=4.6f;
             lamp.enabled=false;
         }
 
@@ -145,7 +133,6 @@ namespace Heliopause
             else if(way.z<-.2f) at+=way*((RailZ-at.z)/way.z);
             float near=float.PositiveInfinity;
             for(int i=0;i<Hangers;i++) if(Abs(pegs[i].localPosition.x-at.x) is var off && off<near) (near,hanger)=(off,i);
-            seen=Time.time;
             return true;
         }
 
@@ -156,40 +143,12 @@ namespace Heliopause
             else game.Pack.Unhang(game,Store);
         }
 
-        internal void Tick(float dt)
+        internal void Tick()
         {
-            if(OpenRail)
-            {
-                if(hung!=Store.Revision) Hang();
-                return;
-            }
+            if(hung!=Store.Revision) Hang();
+            if(OpenRail) return;
             bool near=root.gameObject.activeInHierarchy && (game.transform.position-root.TransformPoint(0,0,Deep)).sqrMagnitude<9;
-            bool wants=near && (Time.time-seen<Patience || game.Dressing);
-            float was=open;
-            open=MoveTowards(open,wants?1:0,dt/Seconds);
-            if(open!=was)
-            {
-                if(was==0 || was==1) game.Home.Lockers(was==0,root.TransformPoint(0,1,Deep));
-                Roll();
-            }
-            bool inside=open>0;
-            if(lamp.enabled!=inside) lamp.enabled=inside;
-            lamp.intensity=4.6f*SmoothStep(0,1,open);
-            if(inside && (hung!=Store.Revision || was==0)) Hang();
-            for(int i=0;i<Hangers;i++) if(pegs[i].gameObject.activeSelf!=inside) pegs[i].gameObject.SetActive(inside);
-        }
-
-        // The lowest slat goes all the way, and each one that reaches the drum is wound up.
-        void Roll()
-        {
-            float up=SmoothStep(0,1,open)*(Head-.09f);
-            for(int i=0;i<Slats;i++)
-            {
-                float y=i*Pitch+up;
-                bool shown=y<Head-.06f;
-                if(slats[i].gameObject.activeSelf!=shown) slats[i].gameObject.SetActive(shown);
-                if(shown) slats[i].localPosition=new Vector3(0,y,0);
-            }
+            if(lamp.enabled!=near) lamp.enabled=near;
         }
 
         internal void Hang()
@@ -215,7 +174,7 @@ namespace Heliopause
                     spine.localPosition=new Vector3(0,.875f,0);
                     spine.rotation=pegs[i].rotation;
                     dome.SetPositionAndRotation(spine.TransformPoint(seat.Item1),spine.rotation*seat.Item2);
-                    // Nobody fills out the shoulders. With them the thick one stood through the curtain.
+                    // Nobody fills out the shoulders.
                     f.localScale=Vector3.Scale(game.suit.localScale,new(.88f,1,OpenRail?.88f:1));
                     foreach(var hand in new[]{"Left","Right"}) Drop(f,hand,hand=="Left"?-1:1);
                     foreach(var part in f.GetComponentsInChildren<MeshRenderer>(true))
@@ -397,7 +356,7 @@ namespace Heliopause
         }
 
         // A home can go with its closets in it. Follow clears those away at its next look.
-        internal void Tick(float dt) { foreach(var closet in all) if(closet.Root) closet.Tick(dt); }
+        internal void Tick() { foreach(var closet in all) if(closet.Root) closet.Tick(); }
         internal void Hung() { foreach(var closet in all) if(closet.Root) closet.Hang(); }
         internal void Add(SuitCloset closet) => all.Add(closet);
         internal void Remove(SuitCloset closet) { if(all.Remove(closet)) closet.Dispose(); }

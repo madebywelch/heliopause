@@ -57,7 +57,7 @@ namespace Heliopause
             }
         }
 
-        // The outline of SuitCloset with its curtain down.
+        // The open frame of SuitCloset.
         void Closet()
         {
             const float w=710, d=350, h=2040;
@@ -66,7 +66,6 @@ namespace Heliopause
             Box(new(-w,1800,-d),new(w,h,d));
             Box(new(-w,0,-d),new(w,90,d));
             Box(new(-w+30,90,-d),new(w-30,1800,-d+24));
-            for(int i=0;i<20;i++) Box(new(-w+34,92+85.5f*i,d-44),new(w-34,92+85.5f*i+79,d-28));
         }
 
         void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 normal,int finish)

@@ -124,6 +124,18 @@ namespace Heliopause
                 next+=stoop*h;
             }
             if(Mathf.Abs(next-wanted)<.002f && Mathf.Abs(stoop)<.05f) (next,stoop)=(wanted,0);
+            // A slanted wall may graze the rising head even when the narrow roof
+            // probe misses. A sweep that starts inside it would let the pilot through.
+            if(next<stance && GravityWalk && !OnSoil)
+            {
+                float rise=StandingHeight-motor.height-CrouchDrop*Mathf.SmoothStep(0,1,next);
+                var top=body.position+body.up*(motor.height-motor.radius);
+                if(rise>0 && Physics.SphereCast(top,motor.radius,body.up,out _,rise+GravityMotor.Skin,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                {
+                    stoop=0;
+                    return;
+                }
+            }
             Resize(Mathf.Clamp01(next));
         }
 

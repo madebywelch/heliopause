@@ -906,7 +906,7 @@ namespace Heliopause
             Skylight?.Tick(dt);
             UpdateView(dt);
             closets.Follow(this,dt);
-            closets.Tick(dt);
+            closets.Tick();
             Shiver();
             Bay.Tick(dt);
             if(standing>0)

@@ -244,10 +244,11 @@ namespace Heliopause
             var held=new List<GroundChange>(GroundLedger.Current?.live ?? new());
             try
             {
-                var robot=yard.Robots(1,RobotCrew.Many,null)[0];
-                yard.Solid[1][1].enabled=false;
+                var robot=yard.Robots(1,1,null)[0];
                 var box=(BoxCollider)yard.Solid[1][0];
                 var hull=robot.Root.Find("Hull");
+                // The folded arm can meet the pilot before the hull on a grade.
+                var parts=robot.Root.GetComponentsInChildren<BoxCollider>(true);
                 feet.Style=WalkStyle.New;
                 foreach(var (tilt,grade,dug) in new[]{(0,0,false),(2,0,false),(2,12,false),(2,-12,false),(0,0,true),(2,12,true)})
                 {
@@ -283,7 +284,9 @@ namespace Heliopause
                             for(int k=0;k<=20;k++)
                             {
                                 var p=body.position+body.up*Mathf.Lerp(motor.radius,motor.height-motor.radius,k/20f);
-                                gap=Mathf.Min(gap,Vector3.Distance(p,box.ClosestPoint(p))-motor.radius);
+                                foreach(var part in parts)
+                                    if(part.enabled && (part==box || robot.Arm(part)))
+                                        gap=Mathf.Min(gap,Vector3.Distance(p,part.ClosestPoint(p))-motor.radius);
                             }
                             worst=Mathf.Min(worst,gap);
                             return gap;
@@ -372,7 +375,7 @@ namespace Heliopause
                             float pace=Flat(body.position-before).magnitude/Tick, rise=(Eye-eye)/Tick;
                             Trace(style,name,(i+1)*Tick,pace,Eye-o.y);
                             peak=Mathf.Max(peak,rise);
-                            if(i>50 && i<150) low=Mathf.Min(low,pace);
+                            if(i>35 && i<150) low=Mathf.Min(low,pace);
                             (before,eye)=(body.position,Eye);
                         }
                         Say($"{style} {name}: eye rises at most {peak:F2} m/s, slowest frame on the way {low:F2} m/s, ends {body.position.y-o.y:F2} m up");
@@ -459,7 +462,9 @@ namespace Heliopause
                             line+=$" {ran.magnitude:F2}";
                         }
                         Say($"wall {name}, tilt {tilt:F0}, {style}: ends at{line} m/s at 30, 60 and 120, speed changes by {shake:F3} m/s from frame to frame, load {most:F3}");
-                        if(style==WalkStyle.New) Check(shake<.05f && most<.1f && fastest-slowest<.12f && (!brush || slowest>Footing.GroundSprint*(yaw>45?.6f:.35f)),$"a sprint {name} on a wall is steady, tilt {tilt:F0}, {slowest:F2} to {fastest:F2} m/s");
+                        bool pace=brush ? slowest>Footing.GroundSprint*(yaw>45?.6f:.35f) : fastest<.05f;
+                        if(style==WalkStyle.New) Check(pace && shake<.05f && most<.1f && fastest-slowest<.12f,
+                            $"a sprint {name} on a wall is steady, tilt {tilt:F0}, {slowest:F2} to {fastest:F2} m/s, shake {shake:F3}, load {most:F3}");
                     }
                 }
             }
@@ -748,6 +753,7 @@ namespace Heliopause
         {
             Vector2 Off() => p-new Vector2(body.position.x,body.position.z);
             var way=Off().normalized;
+            float yaw=0,pitch=0;
             bool there=false;
             over=0;
             for(int i=0;i<900;i++)
@@ -755,9 +761,11 @@ namespace Heliopause
                 if(!there)
                 {
                     var d=Off();
-                    body.rotation=feet.Facing(Mathf.Atan2(d.x,d.y)*Mathf.Rad2Deg);
+                    yaw=Mathf.Atan2(d.x,d.y)*Mathf.Rad2Deg;
                     there=d.magnitude<.05f || Vector2.Dot(d,way)<0;
                 }
+                // Braking may carry the pilot from tilted ground onto the level deck.
+                feet.Face(ref yaw,ref pitch);
                 var was=body.position;
                 Step(there?Vector3.zero:Vector3.forward,fast);
                 near=Mathf.Min(near,Clear());
@@ -793,6 +801,18 @@ namespace Heliopause
                 }
             }
             var tip=game.steps.RampTip;
+            // The frozen scene can end at the last tread. Give the turn a level landing.
+            try
+            {
+                Box(tip+new Vector3(-.1f,-1,-2),tip+new Vector3(5,0,2));
+                Physics.SyncTransforms();
+                RoundTrip(tip);
+            }
+            finally { Clean(); }
+        }
+
+        static void RoundTrip(Vector3 tip)
+        {
             foreach(var style in new[]{WalkStyle.Old,WalkStyle.New,WalkStyle.Heavy})
             foreach(bool fast in new[]{false,true})
             {
@@ -810,10 +830,9 @@ namespace Heliopause
                     n++; sum+=over; worst=Mathf.Max(worst,over);
                 }
                 Say($"tour {style} {(fast?"sprint":"walk")}: closest wall {near:F3} m from the middle of the suit, past the mark {sum/Mathf.Max(1,n)*100:F1} cm on average, {worst*100:F1} at worst, {n} marks {stuck}");
-                Check(stuck=="" && near>motor.radius-.01f,$"{style} {(fast?"sprint":"walk")} round the bow, down the stairs and back up, never closer to a wall than {near:F3} m");
+                Check(stuck=="" && near>motor.radius-.01f,$"{style} {(fast?"sprint":"walk")} round the bow, down the stairs and back up, closest wall {near:F3} m {stuck}");
                 if(style==WalkStyle.New && !fast) Check(worst<Hand,$"walking stops within a hand of every mark, {worst*100:F1} cm");
             }
-            feet.Style=WalkStyle.New;
         }
 
         // In front of a closed door, at a run and at a walk.

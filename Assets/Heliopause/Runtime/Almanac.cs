@@ -30,6 +30,7 @@ namespace Heliopause
         internal Entry Page { get; private set; }
         internal int Count => results.Count;
         internal bool Open { get; private set; }
+        readonly string buildNote;
         string query="";
         int row;
         float scroll;
@@ -57,6 +58,9 @@ namespace Heliopause
                 foreach(var e in index.Values)
                     e.Related=e.links.Where(index.ContainsKey).Select(id=>index[id]).ToArray();
                 entries.AddRange(index.Values.OrderBy(e=>e.kind).ThenBy(e=>e.name));
+                if(root["build"] is JValue { Value: string build } &&
+                    !string.IsNullOrWhiteSpace(build) && build!=Instruments.BuildNumber)
+                    buildNote="From build "+build+".";
                 Filter("");
                 if(Count>0) Texture(results[0].hero);
             }
@@ -255,6 +259,7 @@ namespace Heliopause
             GUI.BeginGroup(new Rect(Origin,new Vector2(1080,696)));
             Fill(new Rect(0,0,1080,696),Overlay);
             Text(26,20,320,"Almanac",31,Porcelain);
+            if(buildNote!=null) Text(26,60,190,buildNote,15,Rain);
             Fill(Return,Return.Contains(Event.current.mousePosition)?Focus:Raised);
             Text(935,29,112,keys?"Done":Page!=null?"Back":"Close",18,Cabin);
             if(entries.Count==0) Text(26,100,980,"Almanac unavailable.",20,Rain);

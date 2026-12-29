@@ -2899,7 +2899,7 @@ namespace Heliopause
             var adults=new System.Collections.Generic.HashSet<(uint herd,uint id)>();
             var relays=new System.Collections.Generic.HashSet<uint>();
             bool handedOff=false;
-            string favourite=OceanWorld.World==0?"Ribbon Sedge":"Amber Cushion";
+            const string favourite="Ribbon Sedge";
             int meals=0,preferred=0;
             float gap=0;
             // The herd lives by the clock, so the clock runs while someone sits
@@ -3288,31 +3288,38 @@ namespace Heliopause
                             $"Vesper open water has {e.Marine.Count} swimmers, {species.Count} species and {radar.Count} scanner returns");
                         CheckSweep(e);
                     }
+                    if(world==1)
+                    {
+                        // No herds and no sea life. Dewnecks live in gardens on the damp rim
+                        // of a salt pan, outside the herd field. DewneckChecks counts this one.
+                        const int rimEast=1317600,rimNorth=-2734512;
+                        Check(OceanWorld.TryLand(rimEast,rimNorth,out float deck,out _),"the Ochre pan rim has ground to land on");
+                        Arrive(rimNorth,deck,rimEast);
+                        // One of the nine squares around the pilot is surveyed for each drawn frame.
+                        for(int i=0;i<9;i++) plants.Refresh(true);
+                        int necks=0;
+                        foreach(var rim in plants.rims) necks+=rim?.garden?.Length??0;
+                        radar.Tick(e,animals,LifeDetector.SweepSeconds);
+                        Check(necks>0 && animals.Count==0 && e.Marine.Count==0 && radar.Count==0,
+                            $"Ochre pan rim has {necks} Dewnecks, {animals.Count} herd animals, {e.Marine.Count} swimmers and {radar.Count} scanner returns");
+                        continue;
+                    }
                     // A safe clearing need not have a herd within the active field.
-                    // The flight and alarm checks on Vesper need grazers that run together.
-                    uint seed=world==0?SessionSeed:1u;
-                    var spot=world==0?home:LandingSite.Find(seed);
+                    // The flight and alarm checks need grazers that run together.
+                    var spot=home;
                     Arrive(spot.North,spot.Deck,spot.East);
                     int landings=1;
-                    if(world==0)
+                    if(!LeadsHerd(animals))
+                        foreach(var site in BesideGrazers(home))
+                        {
+                            spot=site;
+                            landings++;
+                            Arrive(spot.North,spot.Deck,spot.East);
+                            if(LeadsHerd(animals) || landings>40) break;
+                        }
+                    if(!LeadsHerd(animals))
                     {
-                        if(!LeadsHerd(animals))
-                            foreach(var site in BesideGrazers(home))
-                            {
-                                spot=site;
-                                landings++;
-                                Arrive(spot.North,spot.Deck,spot.East);
-                                if(LeadsHerd(animals) || landings>40) break;
-                            }
-                    }
-                    else for(;animals.Count==0 && landings<=40;landings++)
-                    {
-                        spot=LandingSite.Find(unchecked(++seed));
-                        Arrive(spot.North,spot.Deck,spot.East);
-                    }
-                    if(!(world==0?LeadsHerd(animals):animals.Count>0))
-                    {
-                        Check(false,$"world {world} has no {(world==0?"grazing herd":"grounded animals")} after {landings} landings");
+                        Check(false,$"world {world} has no grazing herd after {landings} landings");
                         continue;
                     }
                     double east=spot.East,north=spot.North;
@@ -3336,10 +3343,6 @@ namespace Heliopause
                     }
                     Check(suitable>0,$"world {world} has {ids.Count} grounded animals with {suitable} on local forage at landing {landings}");
                     CheckWoods(animals,plants,world);
-                    if(world==1)
-                    {
-                        Check(animals.Count>0 && plants.Population(2)>0,"Sailbacks and live ground cover overlap at the Ochre landing basin");
-                    }
                     void Repopulate()
                     {
                         // Leave and re-enter the stream to start from the same
@@ -3349,7 +3352,6 @@ namespace Heliopause
                         e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,altitude,Vector3.zero);
                         for(int i=0;i<30;i++) animals.Tick(1f/60,false);
                     }
-                    if(world==0)
                     {
                         var gaze=e.eyes.transform.rotation;
                         e.eyes.transform.rotation=Quaternion.LookRotation(animals[0].Position-e.eyes.transform.position);
