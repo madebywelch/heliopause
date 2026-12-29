@@ -266,10 +266,11 @@ namespace Heliopause
         void Claim(Expedition game,Btn b,ref Finger f)
         {
             var on=For(b);
+            var logical=game.Settings.Logical(on,b);
             for(int i=0;i<Rows.Length;i++)
             {
                 ref readonly var r=ref Rows[i];
-                if(r.Btn!=b || (r.On & on)==0 || r.When?.Invoke(game)==false) continue;
+                if(r.Btn!=logical || (r.On & on)==0 || r.When?.Invoke(game)==false) continue;
                 if(f.A==0) f.A=i+1;
                 else { f.B=i+1; break; }
             }
@@ -282,7 +283,8 @@ namespace Heliopause
             if(claim==0) return;
             ref readonly var r=ref Rows[claim-1];
             // The game moved on underneath the thumb.
-            if((r.On & For(b))==0) return;
+            var on=For(b);
+            if((r.On & on)==0 || game.Settings.Physical(on,r.Btn)!=b) return;
             int act=(int)r.Act;
             if(r.Hold<0) { if(!now && since<Quick) fired[act]=true; return; }
             if(!now) { if(r.Hold==0) freed[act]=true; return; }

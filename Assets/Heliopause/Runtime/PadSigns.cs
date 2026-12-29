@@ -49,7 +49,6 @@ namespace Heliopause
             ("Drag between slots, or hold Shift and click to send across.","{Cross} Use     /     {Square} Pick up, put down     /     {Triangle} Send across"),
             ("Click to inspect. Drag between slots to move or swap.","{Cross} Use     /     {Square} Pick up, put down"),
             ("Release to","{Square} to"), ("Right click or Esc to cancel","{Circle} to cancel"), ("Tab or Esc to return","{Circle} to return"),
-            ("Use keys 1 to 8 on foot","{L1} {R1} on foot"),
             ("SPACE   LIFT    /    H   HOVER","{R2}   LIFT"),
             ("Wheel turn","{Left} {Right} turn"),
             ("W / S   Push","{R2} {L2}   Push"), ("W / S   Drive     A / D   Steer","{R2} {L2}   Drive     {LS}   Steer"),
@@ -90,6 +89,8 @@ namespace Heliopause
 
         string Translate(string text)
         {
+            if(text.Contains("Use keys 1 to 8 on foot"))
+                text=text.Replace("Use keys 1 to 8 on foot",$"{Sign(game.Settings.Physical(Ctx.Foot,Btn.L1))} {Sign(game.Settings.Physical(Ctx.Foot,Btn.R1))} on foot");
             foreach(var (keys,own) in Phrases)
             {
                 int at=text.IndexOf(keys,StringComparison.Ordinal);
@@ -206,7 +207,7 @@ namespace Heliopause
             foreach(var r in Rows)
             {
                 if(r.Act!=act || (r.On & on)==0 || now && r.When?.Invoke(game)==false) continue;
-                string sign=Sign(r.Btn==Btn.List?Btn.Down:r.Btn).ToString();
+                string sign=Sign(r.Btn==Btn.List?Btn.Down:game.Settings.Physical(on,r.Btn)).ToString();
                 return r.Btn==Btn.List?"="+sign:r.Hold>0?"+"+sign:sign;
             }
             foreach(var (covered,by,where) in Covered) if(covered==act && (where & on)!=0) return Found(by,on & where,now);

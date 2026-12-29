@@ -169,8 +169,12 @@
   if (failure) history.replaceState(null, "", "/")
   auth("get-session", undefined, async data => {
     await session(data)
-    if (failure && data) status.textContent = failure === "access_denied"
-      ? "Discord connection cancelled." : "Could not connect Discord. Check that it is not linked to another account."
+    if (failure && data) {
+      if (failure === "account_already_linked_to_different_user")
+        status.textContent = "That Discord account already belongs to another Heliopause account."
+      else status.textContent = failure === "access_denied"
+        ? "Discord connection cancelled." : "Could not connect Discord. Please try again."
+    }
     if (failure && !data) status.textContent = failure === "access_denied"
       ? "Discord sign-in cancelled." : "Discord sign-in failed. Please try again."
   })

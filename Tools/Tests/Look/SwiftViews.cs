@@ -7,6 +7,74 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        // HELIOPAUSE_SHIP=Swift orrery picture swift-dive
+        static IEnumerator SwiftDive()
+        {
+            var f=game.Local;
+            float Depth() => f.WaveHeight-f.Position.y;
+            void Check(bool ok,string rule)
+            {
+                string line=$"Swift {rule}, position {f.Position:F2}, depth {Depth():F2}, vertical {f.Velocity.y:F2}";
+                if(!ok) throw new InvalidOperationException(line);
+                Debug.Log("LOOK "+line);
+            }
+            Check(game.Hull==ShipType.Swift && OceanWorld.World==0,"on Vesper");
+            // Pick a shelf wide enough for the drift during the dive.
+            double east=55680,north=49850;
+            bool Shelf()
+            {
+                for(int x=-12;x<=12;x+=6)
+                    for(int z=-12;z<=12;z+=6)
+                        if(OceanWorld.ChartHeight(east+x,north+z) is < -13 or > -7) return false;
+                return true;
+            }
+            for(int i=0;i<10000 && !Shelf();i++)
+            {
+                east=53180+50*(i%100);
+                north=47350+50*(i/100);
+            }
+            Check(Shelf(),"found a shelf");
+            Helmet(false);
+            Call(game,"SetStation",Expedition.Station.Helm);
+            f.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,.3f,Vector3.down*.3f);
+            game.StopTurn(Quaternion.identity);
+            game.weather.Simulate(game,1f/60);
+            yield return Frames(180);
+            Check(game.Afloat && Mathf.Abs(Depth())<.8f,"floats without C");
+            yield return Still("swift-dive-1-afloat",new(8,3,8),Vector3.up*.6f,Vector3.up,48);
+            Press(Key.C);
+            yield return Frames(60);
+            Check(Depth() is >1 and <4 && f.Velocity.y is < -1 and > -2,"sinks slowly");
+            yield return Still("swift-dive-2-down",new(7,-.6f,7),Vector3.up*.7f,Vector3.up,52);
+            for(int i=0;i<420 && f.Velocity.y<-.05f;i++) yield return Frames(1);
+            yield return Frames(20);
+            double e=f.Position.x,n=f.Position.z;
+            if(!OceanWorld.TryFloor(e,n,out float bed)) bed=OceanWorld.ChartHeight(e,n);
+            Check(Depth()>4 && f.Position.y-bed is >=0 and <3 && Mathf.Abs(f.Velocity.y)<.2f,"stops at the bed");
+            Check(game.CabinOxygen>90 && !game.OnSuit,"closed cabin stays dry");
+            yield return Still("swift-dive-3-bottom",new(-8,3,7),Vector3.up*.4f,Vector3.up,50);
+            var saved=game.CaptureFlight();
+            f.Moor(game,saved.Depth,saved.List,saved.Rolling);
+            Check(saved.Valid && Mathf.Abs(Depth()-saved.Depth)<.01f && f.Diving,"restores depth");
+            Call(game,"RequestHatch",true);
+            yield return Frames(60);
+            var room=ShipAir.Room.Engineering;
+            Check(game.Atmosphere.Exposed(room) && game.Atmosphere.Oxygen(room)<75,"open hatch admits water");
+            Call(game,"RequestHatch",false);
+            yield return Frames(45);
+            game.damage.RackHatch();
+            yield return Frames(10);
+            Check(game.damage.LeakCount>0 && game.Atmosphere.Leaking(game.Hull.Air.At(game.damage.Leaks[0].Point)),
+                "broken seal keeps leaking");
+            Press();
+            yield return Frames(30);
+            Check(f.Velocity.y is >1 and <2,"rises on release");
+            for(int i=0;i<480 && Depth()>.3f;i++) yield return Frames(1);
+            yield return Frames(90);
+            Check(game.Afloat && Mathf.Abs(Depth())<.8f,"rides waves again");
+            yield return Still("swift-dive-4-up",new(-7,2,-9),Vector3.up*.65f,Vector3.up,48);
+        }
+
         // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=swift-air
         static IEnumerator SwiftAir()
         {
@@ -177,6 +245,7 @@ namespace Heliopause
         // drawing's frame, with Y counted from level ground. "swift" takes them all.
         static IEnumerator Van()
         {
+            if(Only=="swift-dive") { yield return SwiftDive(); yield break; }
             if(Only=="swift-roof-drop") { yield return SwiftRoofDrop(); yield break; }
             if(Only=="swift-air")
             {

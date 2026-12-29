@@ -534,32 +534,6 @@ namespace Heliopause
                     puff.v.y=Mathf.Max(0,puff.v.y);
                 }
             }
-            for(int i=clodCount-1;i>=0;i--)
-            {
-                ref var lump=ref clods[i];
-                lump.age+=dt;
-                if(lump.age>=lump.life) { lump=clods[--clodCount]; continue; }
-                if(lump.life<60) { lump.p.y-=dt*.12f; continue; }
-                lump.v+=g*dt-lump.v*(.06f*air*dt);
-                lump.p+=lump.v*dt;
-                if(!OceanWorld.TryFloor(east+lump.p.x,north+lump.p.z,out float floor) || lump.p.y+height>floor+.15f*lump.size) continue;
-                // On a steep bank it rolls on down.
-                if(lump.age<9 && OceanWorld.TryFloor(east+lump.p.x+.7,north+lump.p.z,out float across) && OceanWorld.TryFloor(east+lump.p.x,north+lump.p.z+.7,out float along))
-                {
-                    var fall=new Vector3(floor-across,0,floor-along)/.7f;
-                    if(fall.sqrMagnitude>.36f)
-                    {
-                        lump.p.y=floor+.2f*lump.size-(float)height;
-                        lump.v=Vector3.ClampMagnitude(new Vector3(lump.v.x,0,lump.v.z)*.7f+fall*1.6f,3.4f)+Vector3.up*(.5f*lump.seed);
-                        continue;
-                    }
-                }
-                // It lands, stays for a while and works into the loose ground.
-                lump.p.y=floor+.15f*lump.size-(float)height;
-                lump.v=Vector3.zero;
-                lump.life=59;
-                lump.age=Mathf.Max(lump.age,54);
-            }
             Submit();
             Warm();
         }
@@ -617,6 +591,67 @@ namespace Heliopause
                 cloud.SetParticles(particles,dustCount);
             }
             crust.Draw(game,soil);
+        }
+
+        static void SettleStone(ref Parcel lump)
+        {
+            lump.v=Vector3.zero;
+            lump.life=59;
+            lump.age=Mathf.Max(lump.age,54);
+        }
+
+        // Ground and home colliders must both have followed the ship this frame.
+        internal void FlyStones(float dt)
+        {
+            if(clodCount==0 || dt<=0) return;
+            var inverse=Quaternion.Inverse(game.Rotation);
+            var origin=Local(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,game.Local.Position.y);
+            var g=Vector3.down*Orbit.GravityAt(0);
+            float air=Mathf.Max(.03f,Squall.DensityAt(0));
+            bool near=game.Home.Near.Count>0;
+            bool synced=false;
+            for(int i=clodCount-1;i>=0;i--)
+            {
+                ref var lump=ref clods[i];
+                lump.age+=dt;
+                if(lump.age>=lump.life) { lump=clods[--clodCount]; continue; }
+                if(lump.life<60) { lump.p.y-=dt*.12f; continue; }
+                lump.v+=g*dt-lump.v*(.06f*air*dt);
+                if(near && !synced) { Physics.SyncTransforms(); synced=true; }
+                var step=lump.v*dt;
+                if(near && Physics.Raycast(inverse*(lump.p-origin),inverse*step,out var hit,step.magnitude,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                {
+                    // Keep the usual landing on soil. No solid lets the stone reach a second face.
+                    if(GroundBed.Terrain(hit.collider))
+                    {
+                        lump.p=origin+game.Rotation*hit.point;
+                        SettleStone(ref lump);
+                    }
+                    else
+                    {
+                        game.Home.StoneStrike(hit,inverse*lump.v);
+                        lump=clods[--clodCount];
+                    }
+                    continue;
+                }
+                lump.p+=step;
+                if(!OceanWorld.TryFloor(east+lump.p.x,north+lump.p.z,out float floor) || lump.p.y+height>floor+.15f*lump.size) continue;
+                // On a steep bank it rolls on down.
+                if(lump.age<9 && OceanWorld.TryFloor(east+lump.p.x+.7,north+lump.p.z,out float across) && OceanWorld.TryFloor(east+lump.p.x,north+lump.p.z+.7,out float along))
+                {
+                    var fall=new Vector3(floor-across,0,floor-along)/.7f;
+                    if(fall.sqrMagnitude>.36f)
+                    {
+                        lump.p.y=floor+.2f*lump.size-(float)height;
+                        lump.v=Vector3.ClampMagnitude(new Vector3(lump.v.x,0,lump.v.z)*.7f+fall*1.6f,3.4f)+Vector3.up*(.5f*lump.seed);
+                        continue;
+                    }
+                }
+                // It lands, stays for a while and works into the loose ground.
+                lump.p.y=floor+.15f*lump.size-(float)height;
+                SettleStone(ref lump);
+            }
             if(clodCount==0 || !SystemInfo.supportsInstancing) return; // A host without a screen.
             for(int i=0;i<clodCount;i++)
             {

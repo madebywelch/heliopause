@@ -529,8 +529,30 @@ namespace Heliopause
             return false;
         }
 
+        static void StrikeWall(HomeField home,Collider obstacle,Vector3 point,Vector3 normal)
+        {
+            if(home==null) return;
+            foreach(var view in home.Near)
+            {
+                if(view.Shell!=obstacle) continue;
+                // A box sweep gives a contact plane. Struck needs a triangle
+                // on this shell, in the same frame as the original sweep.
+                const float reach=.02f;
+                var ray=new Ray(point+normal*reach,-normal);
+                if(obstacle.Raycast(ray,out var hit,2*reach) && hit.triangleIndex>=0 &&
+                    home.Struck(hit,out _,out var key,out var fitting) && fitting==0 &&
+                    view.Site.Parts.TryGetValue(key,out var panel) && panel.Kind is HomeKind.Wall or HomeKind.FieldWall)
+                    home.Tear(view.Site.Id,key);
+                return;
+            }
+        }
+
         // The last sweep met ground or rock that is too steep to carry the ship.
         internal bool Leaning { get; private set; }
+
+        // A loose log takes one impulse as the bow passes over it. The other
+        // hull sections sweep the same collider until the stern clears it.
+        readonly System.Collections.Generic.List<Collider> crossedLogs=new();
 
         public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt,bool probeOnly=false)
         {
@@ -544,6 +566,12 @@ namespace Heliopause
             var translation=inverse*move;
             float angle=Quaternion.Angle(Quaternion.identity,turn);
             if(angle<.001f && translation.sqrMagnitude<1e-12f) return 0;
+            for(int i=crossedLogs.Count-1;i>=0;i--)
+            {
+                var log=crossedLogs[i];
+                if(!log || !log.enabled || !log.gameObject.activeInHierarchy ||
+                    log.bounds.SqrDistance(Vector3.zero)>SweepRadius*SweepRadius) crossedLogs.RemoveAt(i);
+            }
             // Enclose the outboard drive bells through any change of attitude.
             // A clear path needs just one overlap, even during a rapid tumble.
             var pathHalf=new Vector3(Mathf.Abs(translation.x),Mathf.Abs(translation.y),Mathf.Abs(translation.z))*.5f;
@@ -579,6 +607,16 @@ namespace Heliopause
                     // TryLand ends at the waterline, before the stern leaves the ground.
                     if((OceanWorld.TryLand(east,north,out _,out var land) || FloorNormal(east,north,out land)) && land.y>.74f) return true;
                 }
+                if(Log(c))
+                {
+                    if(up>.12f && bearing) return true;
+                    if(crossedLogs.Contains(c)) return true;
+                    // A skidding hull can sweep below the bed. Furrow already
+                    // accounts for the resistance of the soil there.
+                    var spot=prior*point;
+                    return OceanWorld.TryGround(game.Local.Latitude*OceanWorld.Radius+spot.x,
+                        game.Local.Longitude*OceanWorld.Radius+spot.z,out float ground) && game.Local.Position.y+spot.y<ground;
+                }
                 if(up<=.12f) return false;
                 // A shoe also stands on the edge of one.
                 if(kind==Matter.Rock) return bearing && up>(id>0 ? .12f : .74f);
@@ -586,7 +624,6 @@ namespace Heliopause
                 // Treating it as a wall as well stops the spring before it loads.
                 if(bearing && id>=2 && up>.74f && (sampledMask&(1<<(id-2)))!=0 &&
                     float.IsFinite(tread[id-2]) && game.Home?.DeckFace(c,point)==true) return true;
-                if(Log(c)) return bearing;
                 if(kind!=Matter.Ground || up>.74f) return kind==Matter.Ground;
                 // A steep cut in yielding soil remains part of the support
                 // solve. Treating it as a second rigid wall launches skids.
@@ -733,9 +770,9 @@ namespace Heliopause
                 }
             }
 
-            // Each broken trunk disables its collider. Sweep again from the
-            // fracture to catch the next tree or a rock behind it. A rigid
-            // impact can spend one additional sweep sliding along the face.
+            // Sweep again after a trunk yields to catch the next tree or
+            // a rock behind it. A rigid impact can spend one more sweep
+            // sliding along the face.
             float impact=0;
             bool sliding=false;
             while(true)
@@ -784,6 +821,11 @@ namespace Heliopause
                         // The contact pose is single precision, the flight altitude is double.
                         timberLevel=game.Local.Position.y+(prior*point).y+.0001f;
                     }
+                    else if(closing>6 && (prior*normal).y<=.55f && Log(obstacle))
+                    {
+                        crossedLogs.Add(obstacle);
+                        stemMass=trunk.MassRatio;
+                    }
                     // A crown that she comes down on goes over where it leaves her feet free.
                     else if(closing is >.3f and <=6 && (prior*normal).y>.55f) Timber.Lay(game,trunk,prior);
                     else trunk.Strike(normal,closing,point,inverse*velocity);
@@ -803,6 +845,7 @@ namespace Heliopause
                 Vector3? soil=rockFace || material==Matter.Ground ? prior*point : null;
                 float force=game.Local.Hit(game,localPoint,prior*normal,part,hardness,ref velocity,dt,
                     closing,stemMass,prior*pose,soil,rockFace:rockFace);
+                if(closing>HullDamage.GearLimit) StrikeWall(game.Home,obstacle,point,normal);
                 impact=Mathf.Max(impact,force);
                 Leaning|=soil.HasValue && (prior*normal).y>.12f;
 

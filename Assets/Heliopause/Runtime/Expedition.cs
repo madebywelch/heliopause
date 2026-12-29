@@ -868,6 +868,7 @@ namespace Heliopause
             Marine.Tick(calm);
             Fauna.Tick(calm);
             Home.Tick(calm);
+            weather.Crash.FlyStones(calm);
             TickFreight(calm);
             Pack.Tick(this,dt);
             Goods.Tick(calm);
@@ -1464,6 +1465,8 @@ namespace Heliopause
             sounds.Lift();
         }
 
+        bool diveWarned;
+
         void Flight(Hands k, float dt)
         {
             EngineSpool=DriveResponse.Step(EngineSpool,EngineOn,dt);
@@ -1483,7 +1486,7 @@ namespace Heliopause
             RollCommand=roll;
             float axis=control?k.Go:0;
             float side=control?k.Side:0;
-            if(!control || water && (lift>0 || Fleet.Active!=ShipType.Swift)) lift=0;
+            if(!control || water) lift=0;
             // A held climb key at warp confirmation must not immediately cancel the turn.
             if(pilot && Route.Assisting && !k.Down(Act.Rise) && !k.Down(Act.Sink)) lift=0;
             // X overrides every other hand on the controls and leaves a hover.
@@ -1619,7 +1622,16 @@ namespace Heliopause
                 }
                 bool active=Hovering;
                 Jack();
+                // Ballast works with the drive off. Keep it out of thrust and cruise.
+                if(Afloat && pilot && k.Climb<0 && !k.Held(Act.Brake))
+                    input.y=-1;
                 Local.Tick(this,input,dt,before,mass);
+                if(!Local.Diving) diveWarned=false;
+                else if(!diveWarned && (HatchAperture>0 || Skylight?.Aperture>0 || !damage.CanSeal))
+                {
+                    Notify("HULL OPEN   /   WATER CAN GET IN",4);
+                    diveWarned=true;
+                }
                 if(Local.RollJet!=0) RollTorque=Local.RollJet;
                 if(Hovering) FollowCourse(Local.CourseChange);
                 if(Local.TakeRelease())

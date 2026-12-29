@@ -399,16 +399,9 @@ namespace Heliopause
             game=Object.FindAnyObjectByType<Expedition>();
             yield return Frames(20);
             Require(!game.Poor && !game.Paused && game.Seat==Expedition.Station.Walking && Journey.HasFlight,"a flight begins and is saved");
-            // Everything after this was laid out for one flat clearing. Where a
-            // seed lands may change with the herds.
-            const int east=-10840, north=50976;
-            Require(LandingSite.Survey(0,east,north,OceanWorld.Height(east,north),out var site,out _),"the clearing is still there");
-            var kind=typeof(LandingSite);
-            kind.GetMethod("Reserve",Any|BindingFlags.Static).Invoke(null,new object[]{null});
-            kind.GetProperty("Current").GetSetMethod(true).Invoke(null,new object[]{site});
-            clearing=site;
-            Settle();
-            yield return Frames(5);
+            // Expedition already surveyed and reserved this flight's seeded clearing.
+            clearing=LandingSite.Current;
+            if(!clearing.Valid) throw new InvalidOperationException("Free flight has no surveyed clearing");
             yield return Until(() => game.weather.Ground is var ground && ground.ready==ground.all && !game.weather.GetComponent<FloraField>().Growing,30,"the ground around it stands");
             yield return Frames(20);
         }
@@ -494,8 +487,29 @@ namespace Heliopause
             yield return Aim(KestrelHelm.Seat+Vector3.up*.7f);
             Require(game.Prompt=="E   Take the helm" && game.Hands.Say(game.Prompt)==Hands.Sign(Btn.Square)+"   Take the helm","the prompt shows a square");
             yield return Shot("4-chair");
-            yield return Tap(Btn.Square);
-            yield return Until(() => game.Seat==Expedition.Station.Helm && !game.ChangingSeat,5,"Square takes the helm");
+            yield return Tap(Btn.Options);
+            var menu=game.GetComponent<Instruments>();
+            menu.OpenPage(SettingsTable.Pad);
+            for(int i=0;i<5;i++) yield return Tap(Btn.Down);
+            yield return Tap(Btn.Cross);
+            yield return Tap(Btn.Right);
+            yield return Tap(Btn.Right);
+            yield return Tap(Btn.Cross);
+            var saved=FlightSettings.Parse(game.Settings.Write());
+            Require(saved.Physical(Ctx.Foot,Btn.Cross)==Btn.Square && saved.Physical(Ctx.Foot,Btn.Square)==Btn.Cross &&
+                saved.Physical(Ctx.Menu,Btn.Cross)==Btn.Cross && saved.Physical(Ctx.Build,Btn.Square)==Btn.Square,
+                "the swap survives reloading and only moves on-foot buttons");
+            yield return Tap(Btn.Circle);
+            Require(game.Hands.Say("E   Take the helm")==Hands.Sign(Btn.Cross)+"   Take the helm","the prompt follows Use to Cross");
+            yield return Tap(Btn.Cross);
+            yield return Until(() => game.Seat==Expedition.Station.Helm && !game.ChangingSeat,5,"Cross takes the helm");
+            yield return Tap(Btn.Options);
+            yield return Tap(Btn.Down);
+            yield return Tap(Btn.Cross);
+            Require(game.Settings.Physical(Ctx.Foot,Btn.Cross)==Btn.Cross && game.Settings.Physical(Ctx.Foot,Btn.Square)==Btn.Square,
+                "one choice restores the buttons");
+            menu.OpenPage(SettingsTable.Display);
+            yield return Tap(Btn.Circle);
         }
 
         IEnumerator Flight()
@@ -1104,6 +1118,7 @@ namespace Heliopause
                 parked=rover.Park(new Vector3(Mathf.Sin(a)*r,0,Mathf.Cos(a)*r),90);
             }
             Require(parked,"the Drover stands on level ground");
+            if(!parked) yield break;
             rover.RestoreCharge(Vehicle.BatteryKWh*.8f);
             // To the side of the seat, wherever the ground lies.
             void Beside() => Stand(rover.Root.position-rover.Root.right*(.5f*rover.Spec.Shape.Size.x+.9f));
@@ -1637,7 +1652,7 @@ namespace Heliopause
             yield return Tap(Btn.Left);
             yield return Tap(Btn.Left);
             Require(Mathf.Abs(game.Settings.padLook-look)<.01f,"left moves it back");
-            for(int i=0;i<4;i++) yield return Tap(Btn.Down);
+            for(int i=0;i<6;i++) yield return Tap(Btn.Down);
             var shown=new HashSet<Ctx>();
             for(int i=0;i<7;i++)
             {

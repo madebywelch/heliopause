@@ -1,3 +1,16 @@
+0177
+- Stonepip burrows and Brook Lantern Mat lids are visible again
+- Hoarbroom has fewer straws and finer ice on its windward half
+- Fallen logs no longer stop a fast slide dead
+- Thawfold's smallest fan now lifts clear of the soil as it opens
+- A ship crash can tear a shelter wall. Seal the leak with foam
+- Flying stones can tear panels and vent rooms. Foam seals the tear
+- Swap on-foot controller buttons and see hints follow your layout
+- See when your Discord is already linked to another account
+- You turn on the sill before stepping down the door ladder
+- Thatchcurls carry damp brown thatch with wet threads at the rim
+- Solo in Swift, hold C afloat to dive. Release C to rise
+
 0176
 - Rime's ice towers fly flags of fog that swap shores with the tide
 - The pilot's shirt and shorts show their knit from a metre away

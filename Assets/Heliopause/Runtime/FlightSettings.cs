@@ -16,6 +16,37 @@ namespace Heliopause
         public float padLook=1, padSteer=1;
         public bool padInvertLook, padInvertSteer;
 
+        // Each slot names a whole button in Hands.Rows. Only its physical position moves.
+        internal static readonly Btn[] FootButtons={ Btn.Cross, Btn.Circle, Btn.Square, Btn.Triangle,
+            Btn.L1, Btn.R1, Btn.L2, Btn.R2, Btn.Up, Btn.Left, Btn.Right };
+        [SerializeField] Btn[] footButtons=(Btn[])FootButtons.Clone();
+
+        internal Btn Physical(Ctx on,Btn button)
+        {
+            int slot=on==Ctx.Foot?Array.IndexOf(FootButtons,button):-1;
+            return slot<0?button:footButtons[slot];
+        }
+
+        internal Btn Logical(Ctx on,Btn button)
+        {
+            int slot=on==Ctx.Foot?Array.IndexOf(footButtons,button):-1;
+            return slot<0?button:FootButtons[slot];
+        }
+
+        internal void SwapButtons(Btn a,Btn b)
+        {
+            int i=Array.IndexOf(footButtons,a), j=Array.IndexOf(footButtons,b);
+            if(i<0 || j<0 || i==j) return;
+            (footButtons[i],footButtons[j])=(footButtons[j],footButtons[i]);
+            Revision++;
+        }
+
+        internal void ResetButtons()
+        {
+            footButtons=(Btn[])FootButtons.Clone();
+            Revision++;
+        }
+
         // Where the keys, the window and the words for the machine differ from a Mac.
         internal static readonly bool Windows=Application.platform is RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor;
         internal static string Machine => Windows?"PC":"Mac";
@@ -83,6 +114,8 @@ namespace Heliopause
             options.volume=Bounded(options.volume,.86f);
             options.engine=Bounded(options.engine,.8f);
             options.music=Bounded(options.music,.65f);
+            if(options.footButtons?.Length!=FootButtons.Length ||
+                Array.Exists(FootButtons,b=>Array.IndexOf(options.footButtons,b)<0)) options.ResetButtons();
             options.Mend();
             return options;
         }

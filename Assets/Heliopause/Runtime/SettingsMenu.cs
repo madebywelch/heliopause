@@ -14,7 +14,7 @@ namespace Heliopause
         static readonly Color backdrop=CabinLight.Alpha(CabinLight.Hull,.975f), rail=CabinLight.Rule, chosenRow=CabinLight.Focus;
 
         // One line of the page. Keys have a deed, headings only a title.
-        struct Row { internal Option option; internal int deed; internal string title, always; internal float height; internal bool layout, follows; internal bool Selectable => option!=null || deed>=0 || layout; }
+        struct Row { internal Option option; internal int deed; internal string title, always; internal float height; internal bool layout, swap, restore, follows; internal bool Selectable => option!=null || deed>=0 || layout || swap || restore; }
 
         readonly List<Row> rows=new();
         string page=SettingsTable.Display, listed;
@@ -78,7 +78,13 @@ namespace Heliopause
                 rows.Add(new Row{deed=-1,height=38,title="Floating in space, with the keys from on foot"});
                 foreach(var (keys,action) in LineBindings) rows.Add(new Row{deed=-1,height=KeyRow,title=action,always=keys,follows=true});
             }
-            if(page==SettingsTable.Pad) rows.Add(new Row{deed=-1,height=RowHeight,layout=true});
+            if(page==SettingsTable.Pad)
+            {
+                rows.Add(new Row{deed=-1,height=RowHeight,swap=true});
+                rows.Add(new Row{deed=-1,height=KeyRow,restore=true});
+                rows.Add(new Row{deed=-1,height=RowHeight,layout=true});
+            }
+            firstButton=Btn.None;
             scroll=0;
             // Nothing is chosen yet, so that a stray Enter changes nothing.
             row=foot=-1;
@@ -191,6 +197,7 @@ namespace Heliopause
             // Whoever leaves the menu has seen the picture.
             before=null;
             if(!Application.isBatchMode) game.Settings.Save();
+            firstButton=Btn.None;
             waiting=dragging=foot=-1;
             typingName=confirmReset=confirmQuit=footHit=false;
         }
@@ -217,9 +224,12 @@ namespace Heliopause
                 case MenuStep.Use:
                     if(before!=null) Keep();
                     else if(foot>=0) footHit=true;
+                    else if(row>=0 && rows[row].swap) PickButton();
+                    else if(row>=0 && rows[row].restore) RestoreButtons();
                     else if(row>=0 && row<rows.Count && rows[row].deed>=0) Await(rows[row].deed);
                     else Turn(1);
                     return true;
+                case MenuStep.Back when firstButton!=Btn.None: firstButton=Btn.None; return true;
                 case MenuStep.Back when before!=null: PutBack(); return true;
                 case MenuStep.Back when confirmReset || confirmQuit: confirmReset=confirmQuit=false; return true;
                 default: return false;
@@ -252,6 +262,7 @@ namespace Heliopause
         {
             if(foot>=0) foot=Mathf.Clamp(foot+way,0,Mathf.Max(0,feet-1));
             else if(Selected is {} option) Change(option,s=>option.Turn(s,way));
+            else if(row>=0 && rows[row].swap) StepButton(way);
             else if(row>=0 && row<rows.Count && rows[row].layout) StepLayout(way);
         }
 
@@ -344,6 +355,7 @@ namespace Heliopause
                     if(item.option!=null) OptionRow(item.option,i,r);
                     else if(item.deed>=0) KeyLine(item.deed,i,r);
                     else if(item.layout) LayoutRow(i,r);
+                    else if(item.swap || item.restore) ButtonRow(i,r,item.restore);
                     else if(item.always!=null) FixedLine(item,r);
                     else Text(12,y+12,item.title,14,water,300);
                 }
@@ -537,6 +549,7 @@ namespace Heliopause
             confirmReset=false;
             before=null;
             if(page==SettingsTable.Keys) { KeyMap.Reset(game.Settings); keyNote=null; return; }
+            if(page==SettingsTable.Pad) RestoreButtons();
             var plain=FlightSettings.Fresh();
             bool full=game.Settings.fullscreen;
             foreach(var option in SettingsTable.All)

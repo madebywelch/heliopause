@@ -382,10 +382,10 @@ namespace Heliopause
                             Vector3.Dot(go,found.Out)<.5f || found.Edge.y-found.Ground<.62f) continue;
                         if(i==0)
                         {
-                            // Wait for the edge. Leave the jump its windup and the
+                            // Leave the jump its windup and the
                             // runner his stride even if he lets go of Shift.
                             leaving=fast || jump || feet.wound>=0 || feet.asked>0 || crossing && Vector3.Dot(feet.momentum,found.Out)>0;
-                            if(leaving || away<0) continue;
+                            if(leaving) continue;
                         }
                         if(fast || !feet.Grounded) continue;
                         if(Full()) return false;
@@ -517,9 +517,10 @@ namespace Heliopause
                     {
                         t=Min(1,t+dt/Turning);
                         float s=SmoothStep(0,1,t);
-                        // Turnstone starts below the sill. Keep the rolling sole above
-                        // it and avoid sampling the floor beyond the edge.
-                        var position=Come(way.Stand,Turning);
+                        // Plant at the stand. Carrying walking speed through the turn
+                        // takes both boots out over the ladder.
+                        var position=Door ? Vector3.Lerp(from,way.Stand,s) : Come(way.Stand,Turning);
+                        // Turnstone starts below the sill. Keep the rolling sole above it.
                         if(Door) position.y=Max(position.y,way.Edge.y+.02f);
                         body.position=position;
                         swung=Quaternion.AngleAxis(heading*s,Vector3.up)*Quaternion.Slerp(stood,Quaternion.AngleAxis(-heading,Vector3.up)*way.Facing,s);

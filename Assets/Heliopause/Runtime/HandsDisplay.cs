@@ -24,8 +24,9 @@ namespace Heliopause
         Texture2D body;
         // What a button does there, from the table that does it.
         static readonly Dictionary<(Ctx,Btn),string> layoutLines=new();
-        static string Does(Ctx on,Btn b)
+        string Does(Ctx on,Btn b)
         {
+            b=game.Settings.Logical(on,b);
             if(layoutLines.TryGetValue((on,b),out string line)) return line;
             var said=new List<string>();
             foreach(var r in Hands.Rows)
@@ -43,6 +44,56 @@ namespace Heliopause
             if(b==Btn.RS && on==Ctx.Map) said.Add("Turn the globe");
             if(on is Ctx.Aim or Ctx.Map && b>=Btn.Up && b<=Btn.Right) { said.Clear(); said.Add("Jump that way"); }
             return layoutLines[(on,b)]=string.Join("  /  ",said);
+        }
+
+        int buttonIndex;
+        Btn firstButton;
+        Btn SelectedButton => FlightSettings.FootButtons[buttonIndex];
+
+        void StepButton(int way)
+        {
+            int count=FlightSettings.FootButtons.Length;
+            buttonIndex=(buttonIndex+way+count)%count;
+        }
+
+        void PickButton()
+        {
+            if(firstButton==Btn.None) firstButton=SelectedButton;
+            else
+            {
+                game.Settings.SwapButtons(firstButton,SelectedButton);
+                firstButton=Btn.None;
+                shownLayout=Ctx.Foot;
+            }
+        }
+
+        void RestoreButtons()
+        {
+            firstButton=Btn.None;
+            game.Settings.ResetButtons();
+            shownLayout=Ctx.Foot;
+        }
+
+        void ButtonRow(int index,Rect r,bool restore)
+        {
+            if(index==row && foot<0) { Fill(r.x,r.y,r.width,r.height,chosenRow); Fill(r.x,r.y+6,3,r.height-12,amber); }
+            if(restore)
+            {
+                Plain(12,r.y,"Restore on-foot buttons",15,water,330,TextAnchor.MiddleLeft);
+                if(GUI.Button(r,GUIContent.none,GUIStyle.none)) RestoreButtons();
+                return;
+            }
+            bool picking=firstButton==Btn.None;
+            string label=picking?"Swap buttons on foot":$"Swap  {Hands.Sign(firstButton)}  with";
+            Plain(12,r.y,label,16,frost,238,TextAnchor.MiddleLeft);
+            Line(12,r.y+25,picking?"Choose two buttons in turn.":"Choose the same button to cancel.",muted,238);
+            float x=252;
+            if(Chevron(new Rect(x,r.y+10,26,28),-1)) StepButton(-1);
+            if(Chevron(new Rect(r.xMax-38,r.y+10,26,28),1)) StepButton(1);
+            var box=new Rect(x+26,r.y+6,r.xMax-x-64,36);
+            string action=Does(Ctx.Foot,SelectedButton);
+            Plain(box.x,box.y+3,$"{Hands.Sign(SelectedButton)}  {action}",action.Length>33?12:14,water,box.width,TextAnchor.MiddleCenter);
+            if(GUI.Button(box,GUIContent.none,GUIStyle.none)) PickButton();
         }
 
         const float LayoutHeight=440;
@@ -144,9 +195,9 @@ namespace Heliopause
         float greetUntil;
         int greetings;
 
-        static string Greeting(Ctx on) => on switch
+        string Greeting(Ctx on) => on switch
         {
-            Ctx.Foot=>$"{Hands.Sign(Btn.Square)}  Use        {Hands.Sign(Btn.Up)}  Inventory        {Hands.Sign(Btn.Touch)}  Map        {Hands.Sign(Btn.Down)}  More",
+            Ctx.Foot=>$"{Hands.Sign(game.Settings.Physical(on,Btn.Square))}  Use        {Hands.Sign(game.Settings.Physical(on,Btn.Up))}  Inventory        {Hands.Sign(Btn.Touch)}  Map        {Hands.Sign(Btn.Down)}  More",
             Ctx.Flight=>$"{Hands.Sign(Btn.R2)}  Up        {Hands.Sign(Btn.L2)}  Down        {Hands.Sign(Btn.Square)}  Screens        {Hands.Sign(Btn.Down)}  More        Hold {Hands.Sign(Btn.Triangle)}  Leave",
             Ctx.Aim or Ctx.Dash=>$"{Hands.Sign(Btn.RS)}  Point        {Hands.Sign(Btn.Cross)}  Press        {Hands.Sign(Btn.Circle)}  Back",
             Ctx.Trike=>$"{Hands.Sign(Btn.R2)}  Go        {Hands.Sign(Btn.L2)}  Back up        {Hands.Sign(Btn.Circle)}  Brake        {Hands.Sign(Btn.Triangle)}  Get off        {Hands.Sign(Btn.Down)}  More",
@@ -191,7 +242,7 @@ namespace Heliopause
             else if(Time.unscaledTime<greetUntil && !game.Exterior && !game.Pack.Scoped) Strip(Greeting(greeted),72,w);
             if(pad.Charging<0) return;
             var row=Hands.Rows[pad.Charging];
-            string held=$"{Hands.Sign(row.Btn)}   {row.Label}";
+            string held=$"{Hands.Sign(game.Settings.Physical(pad.Context,row.Btn))}   {row.Label}";
             Strip(held,h*.5f+48,w);
             Fill(w*.5f-70,h*.5f+87,140,4,line);
             Fill(w*.5f-70,h*.5f+87,140*pad.Charge,4,amber);

@@ -11,7 +11,8 @@ namespace Heliopause
         readonly List<Vector3> points=new(), normals=new();
         readonly List<Color> colors=new();
         readonly List<int> faces=new();
-        readonly List<(Vector3 root,Vector3 tip,float exposure)> stems=new();
+        readonly List<(Vector3 root,Vector3 tip,float edge,int start)> stems=new();
+        readonly Color[] straw;
         readonly int fixedVertices,fixedIndices;
         static readonly Color Frost=new(.95f,.98f,1,0);
         static readonly Vector3 Up=Vector3.up, X=Vector3.right, Z=Vector3.forward;
@@ -37,13 +38,14 @@ namespace Heliopause
         {
             var seed=new System.Random(472+variant);
             float Draw() => (float)seed.NextDouble();
-            for(int i=0;i<200;i++)
+            // Equal counts keep the ice budget the same from either wind direction.
+            for(int i=0;i<112;i++)
             {
-                float edge=2*Draw()-1, depth=2*Draw()-1;
+                float edge=(i%2==0?-1:1)*Draw(), depth=2*Draw()-1;
                 var foot=new Vector3(.072f*edge,0,.065f*depth);
                 var tip=new Vector3(.48f+.95f*edge+.14f*Draw(),
                     1.42f+.85f*Draw()-.38f*edge*edge,.28f*depth);
-                stems.Add((foot,tip,edge));
+                stems.Add((foot,tip,edge,points.Count));
                 float radius=.003f+.002f*Draw();
                 float shade=.73f+.30f*Draw();
                 for(int j=0;j<=6;j++)
@@ -66,6 +68,7 @@ namespace Heliopause
                     }
                 }
             }
+            straw=colors.ToArray();
             fixedVertices=points.Count;
             fixedIndices=faces.Count;
         }
@@ -86,29 +89,35 @@ namespace Heliopause
             normals.RemoveRange(fixedVertices,normals.Count-fixedVertices);
             colors.RemoveRange(fixedVertices,colors.Count-fixedVertices);
             faces.RemoveRange(fixedIndices,faces.Count-fixedIndices);
-            foreach(var (foot,tip,edge) in stems)
+            foreach(var (foot,tip,edge,start) in stems)
             {
                 float side=Sign(edge);
                 float load=side<0?state.Left:state.Right;
                 float loose=side<0?fallenLeft:fallenRight;
-                float exposure=InverseLerp(.55f,.98f,Abs(edge));
+                float exposure=Sqrt(InverseLerp(0,.75f,Abs(edge)));
+                for(int j=1;j<=6;j++)
+                {
+                    float frost=load*exposure*Min(1,j*.4f);
+                    for(int k=start+4*j;k<start+4*j+4;k++)
+                        colors[k]=Color.Lerp(straw[k],Frost,frost);
+                }
                 if(exposure==0 || load+loose==0) continue;
                 var outward=side*X;
-                for(int i=0;i<48;i++)
+                for(int i=0;i<74;i++)
                 {
-                    float t=.19f+.81f*i/47;
+                    float t=.19f+.81f*i/73;
                     float phase=i*2.4f+edge*83;
                     var p=Curve(foot,tip,t);
-                    float size=exposure*(.7f+.3f*Cos(phase));
+                    float size=exposure*(.78f+.22f*Cos(phase));
                     if(loose>0)
                     {
                         p+=outward*(.26f*size*fallSeconds)-Up*(4.9f*fallSeconds*fallSeconds);
                         if(p.y<0) continue;
                     }
                     float reach=size*(loose>0?loose:load);
-                    var length=(outward*.036f+Up*(.032f+.02f*Sin(phase))+Z*.023f*Cos(phase))*reach;
-                    Spike(p,length,Up*.012f*reach);
-                    Spike(p,length+Up*.012f*reach,Z*.012f*reach);
+                    var length=(outward*.025f+Up*(.021f+.016f*Sin(phase))+Z*.017f*Cos(phase))*reach;
+                    Spike(p,length,Up*.008f*reach);
+                    Spike(p,length+Up*.008f*reach,Z*.008f*reach);
                 }
                 if(dripSeconds>=0 && load>0)
                 {

@@ -47,6 +47,7 @@ namespace Heliopause
         public Vector3 HoldNormal { get; private set; }=Vector3.up;
         public Vector3 HoldJets { get; private set; }
         bool lifting,settling;
+        internal bool Diving { get; private set; }
         public bool Lifting => lifting;
         internal bool Settling => settling;
         // The legs carry weight on their way in or out, and so they take their time.
@@ -73,6 +74,7 @@ namespace Heliopause
             Seated=Bedded=Prone=false;
             liftStroke=0;
             HoldNormal=GroundNormal;
+            Diving=false;
             lifting=Active=true;
         }
 
@@ -154,7 +156,7 @@ namespace Heliopause
             anchorEast=double.NaN;
             heel=heelRate=incline=Vector2.zero;
             Active=true;
-            lifting=settling=false;
+            Diving=lifting=settling=false;
         }
 
         // Transfer ownership of the propagated orbit. Reconstructing it at
@@ -392,7 +394,7 @@ namespace Heliopause
             return Mathf.Sign(u)*(float)(System.Math.Log(factor)/b);
         }
 
-        Vector3 WaterTravel(ref Vector3 v,float height,float dt,float previous,float rise,Quaternion heading,Vector3 push=default,float dive=0)
+        Vector3 WaterTravel(ref Vector3 v,float height,float dt,float previous,float rise,Quaternion heading,Vector3 push=default,bool sink=false)
         {
             var slip=Quaternion.Inverse(heading)*(new Vector3(v.x,0,v.z)-DriftVelocity)+push*(.5f*dt);
             var move=DriftVelocity*dt+heading*new Vector3(DragDistance(ref slip.x,WaterDrag,BeamForm,dt),0,
@@ -404,14 +406,18 @@ namespace Heliopause
             {
                 float t=Mathf.Min(left,1f/120);
                 float immersion=Mathf.Lerp(previous,WaveHeight,(dt-left+t)/dt)-height;
+                // Ballast trims out buoyancy until the hull reaches the waves again.
+                if(Diving)
+                {
+                    v.y=Mathf.MoveTowards(v.y,sink ? -1.5f : 1.5f,3*t);
+                    height+=v.y*t;
+                    continue;
+                }
                 // Wave motion and surface damping fade as the hull sinks.
                 // Drag opposes velocity relative to that moving water.
                 float deep=Submerged(immersion);
                 float water=.68f*rise*(1-deep);
-                // At full down the drive counters positive buoyancy and
-                // pushes as hard as the ahead jets. Gravity still acts above trim.
-                float heave=Buoyancy(immersion,gravity);
-                float kick=.5f*t*(heave-dive*(Mathf.Max(0,heave)+WaterAhead));
+                float kick=.5f*t*Buoyancy(immersion,gravity);
                 float u=v.y-water+kick;
                 // A bow resting on a shelf can leave the whole keel clear
                 // as the ship rights. Let gravity bring it back to the sea.
@@ -431,8 +437,9 @@ namespace Heliopause
             float rise=WaterMotion(game,dt);
             var v=Velocity;
             var heading=Quaternion.Euler(0,game.Attitude.x,0);
-            float dive=game.Powered ? Mathf.Clamp01(-input.y)*DriveResponse.Pressure(game.EngineSpool) : 0;
-            var move=WaterTravel(ref v,Position.y,dt,previous,rise,heading,Harbour(game,input,heading,dt),dive);
+            bool sink=!Active && input.y<0 && game.Hull==ShipType.Swift && game.Crew is { Active:false, Connecting:false };
+            Diving=sink || Diving && WaveHeight-Position.y>.25f;
+            var move=WaterTravel(ref v,Position.y,dt,previous,rise,heading,Harbour(game,input,heading,dt),sink);
             for(float left=dt;left>0;left-=1f/120)
             {
                 float t=Mathf.Min(left,1f/120);
@@ -983,7 +990,6 @@ namespace Heliopause
                 if((!game.Powered || input.y<0) && Position.y<=WaveHeight)
                 {
                     Active=lifting=false;
-                    input.y=0;
                     Float(game,input,dt,prior);
                     return;
                 }

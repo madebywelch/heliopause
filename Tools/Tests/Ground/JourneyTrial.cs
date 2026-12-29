@@ -9,21 +9,42 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    public readonly partial struct LandingSite
+    {
+        internal static IEnumerable<(int place,string name,int east,int north,int offsetEast,int offsetNorth)> TrialMarks()
+        {
+            var starts=Starts;
+            for(int i=0;i<starts.Length;i++)
+                foreach(var (name,x,z) in starts[i].Marks)
+                    yield return (i,name,starts[i].East,starts[i].North,x,z);
+        }
+
+        internal static void TryStart(int east,int north,Action land)
+        {
+            var starts=Starts;
+            var saved=starts[0];
+            starts[0]=new Start(east,north,default,default,default);
+            try { land(); }
+            finally { starts[0]=saved; }
+        }
+    }
+
     // The first hour of a new journey, with real keys where a hand would press them.
     // HELIOPAUSE_LOOK_VIEWS=power-journey, HELIOPAUSE_SITE_SEED=987735 and a HELIOPAUSE_SAVE_ROOT.
     public static partial class HomeViews
     {
         // Where a journey could begin, seen from the ship. HELIOPAUSE_LOOK_VIEWS=power-journey-places.
-        static readonly (int east,int north)[] tries={ (-11392,50992), (3636,-39132), (-24152,-52632), (5796,-23432), (31260,53320), (-17068,38816), (-11688,51032), (27364,-28056), (15824,18600), (59028,-5204) };
+        static readonly (int east,int north)[] legacyPlaces={ (-11392,50992), (3636,-39132), (-24152,-52632), (5796,-23432), (31260,53320), (-17068,38816), (-11688,51032), (27364,-28056), (15824,18600), (59028,-5204) };
         static IEnumerator Places()
         {
             const System.Reflection.BindingFlags any=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Instance;
-            var firsts=((int east,int north)[])typeof(LandingSite).GetField("firsts",any).GetValue(null);
+            var move=typeof(Expedition).GetMethod("MoveSite",any);
+            var tries=legacyPlaces.Union(LandingSite.TrialMarks().Select(mark=>(mark.east,mark.north))).ToArray();
+            bool captured=false;
             for(int n=0;n<tries.Length;n++)
             {
-                for(int i=0;i<firsts.Length;i++) firsts[i]=tries[n];
                 Clear();
-                typeof(Expedition).GetMethod("MoveSite",any).Invoke(game,new object[]{LandingSite.First});
+                LandingSite.TryStart(tries[n].east,tries[n].north,()=>move.Invoke(game,new object[]{LandingSite.First}));
                 var here=LandingSite.Current;
                 bool fit=Math.Abs(here.East-tries[n].east)<1 && Math.Abs(here.North-tries[n].north)<1;
                 Tell($"place {n}: {tries[n]} {(fit?"is fit":"is not fit")}");
@@ -40,7 +61,9 @@ namespace Heliopause
                 yield return Aim(at+Vector3.up*.5f);
                 yield return hold($"journey-place-{n}-out");
                 yield return shot($"journey-place-{n}-in",KestrelHelm.Seat+KestrelHelm.Eye,at+Vector3.up*.5f,52);
+                captured=true;
             }
+            Require(captured,"at least one fit landing seen from outside and the helm");
         }
 
         // Where a body stands out of the ground nearest to the ship, ahead of it.

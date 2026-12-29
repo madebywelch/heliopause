@@ -111,8 +111,12 @@ try {
     assert.equal(await page.getByRole("button", { name: /^Connect/ }).count(), 0)
   }
 
+  await button("Connect Discord")
+  await button("Cancel")
+  await page.getByText("Discord connection cancelled.").waitFor()
+  assert.equal((await session()).user.id, mailed)
   await connectDiscord("101")
-  await page.getByText(/Could not connect Discord/).waitFor()
+  await page.getByText("That Discord account already belongs to another Heliopause account.").waitFor()
   assert.equal((await session()).user.id, mailed)
   assert.equal(await count("account"), 3)
   await connectDiscord("104")

@@ -937,8 +937,8 @@ namespace Heliopause
             bool wells=WellGuide(game);
             float y=ListEnd+5, height=wells?18:20;
             bool pad=game.Hands.OnPad;
-            string use=pad?Hands.Sign(Btn.Square).ToString():KeyMap.Now(KeyMap.Place.Foot,"E");
-            string pack=pad?Hands.Sign(Btn.Up).ToString():KeyMap.Now(KeyMap.Place.Foot,"Tab");
+            string use=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Square)).ToString():KeyMap.Now(KeyMap.Place.Foot,"E");
+            string pack=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Up)).ToString():KeyMap.Now(KeyMap.Place.Foot,"Tab");
             void Line(string text,bool heading=false)
             {
                 if(heading) y+=5;
@@ -948,7 +948,7 @@ namespace Heliopause
             string Equip(Inventory.Tool tool)
             {
                 for(int i=0;i<Inventory.BeltSize;i++)
-                    if(game.Pack[i]==tool) return pad?$"Cycle with {Hands.Sign(Btn.R1)}":$"Press {i+1}";
+                    if(game.Pack[i]==tool) return pad?$"Cycle with {Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.R1))}":$"Press {i+1}";
                 if(game.Pack.Store.Holds(tool)>0) return $"Press {pack} to set a quick slot";
                 if(game.Stores.Holds(tool)>0) return "Get it from ship stores";
                 return null;
@@ -994,7 +994,7 @@ namespace Heliopause
             {
                 Line("Life detector on foot",true);
                 Line(detector+".");
-                Line($"Aim at rock within {HandheldScanner.Range:0} m. Hold "+(pad?Hands.Sign(Btn.L2).ToString():"right click")+".");
+                Line($"Aim at rock within {HandheldScanner.Range:0} m. Hold "+(pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.L2)).ToString():"right click")+".");
             }
             else
             {

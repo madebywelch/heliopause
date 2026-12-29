@@ -824,6 +824,15 @@ namespace Heliopause
             if(strongest>0) v.StruckByTornado=Tear(site.Id,key);
         }
 
+        internal void StoneStrike(in RaycastHit hit,Vector3 velocity)
+        {
+            // Only speed into the face counts. Rolling clods stay below 4 m/s.
+            const float hard=10;
+            if(!Host || -Vector3.Dot(velocity,hit.normal)<hard || hit.triangleIndex<0) return;
+            if(Struck(hit,out var view,out var key,out var fitting) && hit.collider==view.Shell && fitting==0)
+                Tear(view.Site.Id,key);
+        }
+
         internal bool Tear(byte site,ushort key) => Host && Ledger.SetTorn(site,key,true);
         internal bool Mend(byte site,ushort key) => Host && Ledger.SetTorn(site,key,false);
 

@@ -12,10 +12,14 @@ namespace Heliopause
             var port=new Vector3(-1.6f,TrikeModel.Deck,-14.52f);
             var angle=Quaternion.Euler(0,168,0);
             var across=Quaternion.Euler(0,90,0);
-            Verify(CargoTrike.InBay(port,angle) && CargoTrike.InBay(port,across) &&
-                !CargoTrike.InBay(new Vector3(-1.5f,.02f,-14.52f),across) &&
-                !CargoTrike.InBay(new Vector3(0,.02f,-16.6f),angle),
-                "parking holds at any angle beside the liner, not through it nor over the ramp");
+            Verify(CargoTrike.InBay(port,angle),"angled trike parks beside the port liner");
+            // Sideways, the 1.10 m half-length leaves 1.44 m to centre (2.19 m wall plus .35 m give).
+            Verify(CargoTrike.InBay(new Vector3(-1.43f,port.y,port.z),across),
+                "sideways trike parks just inside the liner allowance");
+            Verify(!CargoTrike.InBay(new Vector3(-1.45f,port.y,port.z),across),
+                "sideways trike cannot park beyond the liner allowance");
+            Verify(!CargoTrike.InBay(new Vector3(0,TrikeModel.Deck,-16.6f),angle),
+                "angled trike cannot park over the ramp");
             var incoming=new Vector3(3,0,-7);
             var glance=CargoTrike.Deflect(incoming,Vector3.forward,true,out float impact);
             var empty=CargoTrike.Deflect(incoming,Vector3.forward,false,out _);

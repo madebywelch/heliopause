@@ -36,13 +36,14 @@ namespace Heliopause
                 faces.Add(c); faces.Add(d); faces.Add(a);
             }
 
-            void Fan(float size,float lean,float yaw,float elevation)
+            float spread=SmoothStep(0,1,InverseLerp(.5f,1,opening));
+            void Fan(float size,float lean,float yaw,float elevation,float lift=0)
             {
                 var rotation=Quaternion.Euler(0,yaw,-lean);
                 var side=rotation*right;
                 var axis=rotation*new Vector3(0,Sin(elevation),Cos(elevation));
                 var face=Cross(axis,side);
-                var neck=size*(rotation*up*.17f+forward*.015f);
+                var neck=size*(rotation*up*.17f+forward*.015f)+up*lift;
                 const int sides=6;
                 for(int row=0;row<=4;row++)
                 {
@@ -68,7 +69,6 @@ namespace Heliopause
                 float halfway=4*opening*(1-opening);
                 float roll=Sign(lean)*.86f*halfway;
                 float angle=Lerp(3.10f,.24f,opening)+.43f*halfway;
-                float spread=SmoothStep(0,1,InverseLerp(.5f,1,opening));
                 for(int back=0;back<2;back++)
                 for(int row=0;row<rows;row++)
                 for(int i=0;i<=ribs;i++)
@@ -114,7 +114,7 @@ namespace Heliopause
 
             Fan(1,-37,-14,.94f);
             Fan(.79f,34,29,.76f);
-            Fan(.43f,-61,-39,1.46f);
+            Fan(.43f,-61,-39,1.46f,lift:.052f*spread);
             var mesh=new Mesh { name="Thawfold" };
             mesh.SetVertices(points);
             mesh.SetColors(colors);
