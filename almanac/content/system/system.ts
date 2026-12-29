@@ -3,6 +3,9 @@ import { round, system } from "../../lib/source";
 
 // Everything is read or worked out in lib/source.ts from SolarSystem.cs, BinarySystem.cs and the table
 // of Ephemeris.cs. The eclipse over the first landing: docs/flight-guide.md.
+// Frost: Runtime/HullFrost.cs, 0.007 a second in full sun at Vesper, so half is gone in 99 s.
+const frost =
+  "In orbit near Vesper, sunlight takes half the frost off your hull in under two minutes. In shadow the frost stays.";
 const [vesper, ochre, lumen, rime] = [0, 1, 2, 3];
 // To the nearest 100 km.
 const near = (km: number) => round(Math.round(km / 100) * 100);
@@ -14,7 +17,7 @@ export default {
   name: "Solar system",
   order: 0,
   since: "0071",
-  changed: "0103",
+  changed: "0181",
   related: ["ochre", "vesper", "lumen", "rime"],
   summary:
     "One star, three planets and two moons move by gravity alone, and each pulls on all the others.",
@@ -48,8 +51,8 @@ export default {
     {
       heading: "Shadows are real",
       body: system
-        ? `When one world passes in front of the star, the ground below goes dark. On a new journey Cinder covers the star over your first valley after a little more than an hour, for ten minutes. Lumen fills nearly ${round((2 * Math.asin(system.world("lumen").diameter / 2 / 16000) * 180) / Math.PI)} degrees of the sky of Rime and can hide the star for an hour and a half.`
-        : "When one world passes in front of the star, the ground below goes dark.",
+        ? `When one world passes in front of the star, the ground below goes dark. On a new journey Cinder covers the star over your first valley after a little more than an hour, for ten minutes. Lumen fills nearly ${round((2 * Math.asin(system.world("lumen").diameter / 2 / 16000) * 180) / Math.PI)} degrees of the sky of Rime and can hide the star for an hour and a half. ${frost}`
+        : `When one world passes in front of the star, the ground below goes dark. ${frost}`,
       picture: { src: "/rime-dusk.webp", alt: "Lumen stands huge over the snow of Rime at dusk." },
     },
   ],

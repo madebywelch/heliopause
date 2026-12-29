@@ -1,5 +1,6 @@
 // Limits, suits and keys: lib/start.ts. Steps: FlightHint in Instruments.cs, SessionDisplay.cs,
-// JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs. Controller: HandsDisplay.cs.
+// JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs. Controller: HandsDisplay.cs,
+// Rumble.cs, HandsFeel.cs. Pictures: Snapshots.cs, ShotReview.cs.
 import { omitted } from "../../lib/game";
 import { deeds, limits, suits } from "../../lib/start";
 
@@ -8,12 +9,13 @@ export default {
   name: "First flight",
   keywords: [
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
+    "vibration rumble screenshot picture photo shot note review",
     "breathe oxygen air cold heat die death crash lost",
     ...deeds.map((d) => d.title),
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0177",
+  changed: "0183",
   related: ["swift", "vesper"],
   summary: "From the download to your first landing in about ten steps.",
   action: "Start the engines, rise above the trees, fly a little way and set the ship down.",

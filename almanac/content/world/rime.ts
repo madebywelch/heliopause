@@ -3,13 +3,13 @@ import { facts } from "../../lib/source";
 // to fainting at -62 °C, and Outfit.cs, field suit to -10 and deep cold suit to -130 °C.
 // Lakes: LifeLake.cs, lid of 15 to 20 m, 300 to 1,000 m long, 8 to 10 openings at each end, a third to half
 // with a tower. Towers: LifeBreathstack.cs, 6 to 15.6 m, Horizon 7200 m. Scope: Changes.txt 0178. Sea ice: PackIce.cs. Sky: 2 asin(2,600/16,000).
-// Runtime/LifeFog.cs, LifeTide.cs, LifeFrost.cs (MouthFog, Wicks), LifeRedwick.cs (Tremor).
+// Runtime/LifeFog.cs, LifeTide.cs, LifeFrost.cs (MouthFog, Wicks), LifeRedwick.cs (Tremor), LifeMender.cs (Watch).
 export default {
   name: "Rime",
   order: 4,
   since: "0008",
-  changed: "0180",
-  related: ["system", "lumen", "vesper", "ochre"],
+  changed: "0181",
+  related: ["system", "lumen", "vesper", "ochre", "mender"],
   summary: "Rime is the frozen moon of Lumen, the smallest world with air.",
   action: "Put on the deep cold suit, then look for hollow ice towers. They mark a buried lake.",
   facts: facts("rime"),
@@ -36,7 +36,7 @@ export default {
     },
     {
       heading: "Breathstacks",
-      body: "Hollow towers of white and blue ice, 6 to 16 m tall, stand over a third to half of the openings. Use the 6× scope to spot one from 7 km away. Trace the crack at its foot to the others. Look for a low gap at the base. Follow the frosted openings down to dark tidal pools. When the tide turns, the plumes of fog switch to the opposite shore. At night the fog settles in the hollows on that side.",
+      body: "Hollow towers of white and blue ice, 6 to 16 m tall, stand over a third to half of the openings. Use the 6× scope to spot one from 7 km away. Trace the crack at its foot to the others. Look for a low gap at the base. Follow the frosted openings down to dark tidal pools. When the tide turns, the plumes of fog switch to the opposite shore. At night the fog settles in the hollows on that side. By day, Menders scrape frost at the foot of a tower that breathes out.",
       picture: {
         src: "/rime-towers.webp",
         alt: "Three towers of ice stand along a thin crack in the snow, with a dark opening between two of them.",

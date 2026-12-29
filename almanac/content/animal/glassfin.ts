@@ -1,10 +1,10 @@
 // Runtime/MarineField.cs: depth of water (Room plus Draft), groups, pace, alarm distances and a round of 6.28 / .13 s
 // from feeding to drifting that knows no day or night. WorldShape.cs, HasSeaLife: Vesper only. Calls: FaunaVoices.cs.
-// Size: Runtime/MarineAnatomy.cs. Nothing in FaunaHunt.cs or KiteField.cs takes a sea animal.
+// Fed and Populate: the share of homes that are taken at each depth, and by whom. Size: Runtime/MarineAnatomy.cs. Nothing in FaunaHunt.cs or KiteField.cs takes a sea animal.
 export default {
   name: "Glassfin",
   since: "0007",
-  changed: "0110",
+  changed: "0181",
   related: ["vesper", "veilray", "ridgewhale"],
   summary:
     "The Glassfin is a silver fish with two long barbels that lives in schools in Vesper’s sea.",
@@ -24,7 +24,7 @@ export default {
   sections: [
     {
       heading: "In the shallows",
-      body: "The Glassfin comes into shallower water than any other sea animal. It filters its food from the water and slows down to eat. A school feeds, drifts and swims on in a round of about 48 seconds, by day and by night. An adult turns toward a young one that falls behind.",
+      body: "The Glassfin comes into shallower water than any other sea animal, and schools are most common where it is less than 4 m deep. It filters its food from the water and slows down to eat. A school feeds, drifts and swims on in a round of about 48 seconds, by day and by night. An adult turns toward a young one that falls behind.",
       picture: {
         src: "/glassfin-school.webp",
         alt: "Glassfins seen through clear green water, with dark backs and forked tails.",

@@ -1,10 +1,11 @@
 // Runtime/MarineField.cs: depth of water (Room plus Draft), groups, pace, alarm distances and a round of 6.28 / .13 s
 // from feeding to drifting that knows no day or night. WorldShape.cs, HasSeaLife: Vesper only. Calls: FaunaVoices.cs.
+// Fed and Populate: one home each 68 m, 21% taken over the deep and 26% of those by whales, so 1.9 within 228 m.
 // Size: Runtime/MarineAnatomy.cs. Nothing in FaunaHunt.cs or KiteField.cs takes a sea animal.
 export default {
   name: "Ridgewhale",
   since: "0007",
-  changed: "0110",
+  changed: "0181",
   related: ["vesper", "glassfin", "veilray"],
   summary: "The Ridgewhale is the largest animal in Vesper’s sea, dark above and pale below.",
   action:
@@ -23,7 +24,7 @@ export default {
   sections: [
     {
       heading: "Ridges and calves",
-      body: "Look for the raised lines along its back, three on each side. It filters its food from the water, about 4 to 10 m down, by day and by night. When two swim together, one is young. If it falls behind, the adult turns back toward it.",
+      body: "Look for the raised lines along its back, three on each side. It filters its food from the water, about 4 to 10 m down, by day and by night. That food is scarce over the deep, so expect one or two groups within 230 m of you, sometimes none. When two swim together, one is young. If it falls behind, the adult turns back toward it.",
       picture: {
         src: "/ridgewhale-under.webp",
         alt: "A Ridgewhale glides through dim blue water beside a shaft of light.",

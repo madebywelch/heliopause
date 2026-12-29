@@ -1,11 +1,11 @@
 import { animalFacts } from "../../lib/fauna";
 // lib/fauna.ts names the file of the game behind each number. Shoulder: lib/shapes.ts, in the middle of the adult sizes.
-// Den: LifeSurvey.cs, Prowl. Hunt, hunger and young: FaunaHunt.cs. She only ever picks animals as prey.
+// Den: LifeSurvey.cs, Prowl. Hunt, hunger and young: FaunaHunt.cs, SeekForager for Thimblebacks. She only ever picks animals as prey.
 export default {
   name: "Riftstalker",
   since: "0021",
-  changed: "0110",
-  related: ["vesper", "reedhart", "frostback", "ledgehorn", "ferndiver"],
+  changed: "0183",
+  related: ["vesper", "reedhart", "frostback", "ledgehorn", "ferndiver", "thimbleback"],
   summary:
     "The Riftstalker is the hunter of Vesper, a long, low animal with rust-red lines in its dark coat.",
   action:
@@ -18,7 +18,7 @@ export default {
   sections: [
     {
       heading: "Metres and breath",
-      body: "She lies in wait downwind of the place where a herd drinks or feeds, or creeps up from the side it can’t see. When a head comes up, she freezes. She runs only the last 10 m or so and leaps from about 3. The old, the young and the lame are in most danger.",
+      body: "She lies in wait downwind of the place where a herd drinks or feeds, or creeps up from the side it can’t see. When a head comes up, she freezes. She runs only the last 10 m or so and leaps from about 3. The old, the young and the lame are in most danger. On her way she also snaps up a Thimbleback, a single mouthful, unless its mate calls in time.",
       picture: {
         src: "/riftstalker-face.webp",
         alt: "A Riftstalker’s head from the side, with a small yellow eye, a ridged muzzle and one long fang.",

@@ -163,7 +163,7 @@ const nodes: Record<string, [number, number, string, string?]> = {
   riftstalker: [262, 74, "Riftstalker", "/riftstalker/"],
   reedhart: [50, 166, "Reedhart", "/reedhart/"],
   ledgehorn: [180, 166, "Ledgehorn", "/ledgehorn/"],
-  stonepip: [312, 166, "Stonepip", "/stonepip/"],
+  stonepip: [306, 166, "Stonepip", "/stonepip/"],
   frostback: [112, 226, "Frostback", "/frostback/"],
   ferndiver: [250, 226, "Ferndiver", "/ferndiver/"],
   sedge: [70, 306, "Ribbon Sedge", "/vesper-plants/"],
@@ -216,6 +216,8 @@ export function FoodWeb() {
           {eaten.map((e) => (
             <path key={e.join()} d={line(e)} markerEnd="url(#eats)" />
           ))}
+          {/* From the Thimbleback to the Riftstalker, around everybody else. */}
+          <path d="M125 366H349Q357 366 357 358V82Q357 74 349 74H320" markerEnd="url(#eats)" />
         </g>
         <g stroke="#88dbdc" strokeWidth="1.5" strokeDasharray="3 5" fill="none">
           {feared.map((e) => (
@@ -253,8 +255,9 @@ export function FoodWeb() {
         <h2>Who eats whom</h2>
         <p>
           Reedharts look for Ribbon Sedge first, the other grazers for Lantern Mats. When they find
-          none, they take the other. The Riftstalker hunts all four. Galekites come down to the
-          dead, and she walks to where they circle. Thimblebacks gather only fallen blades of sedge.
+          none, they take the other. The Riftstalker hunts all four and snaps up Thimblebacks on her
+          way. Galekites come down to the dead, and she walks to where they circle. Thimblebacks
+          gather only fallen blades of sedge.
         </p>
         <p className="mt-4">
           The dashed lines are fear. Stonepips live in colonies and bolt into their burrows when

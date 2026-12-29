@@ -375,6 +375,25 @@ function Keys() {
         it. Choose <b>Swap buttons on foot</b> and select two buttons in turn. The hints follow your
         layout. Select the same button twice to cancel.
       </p>
+      <div className="grid md:grid-cols-2 gap-8 mt-8">
+        <div>
+          <h3>Feel the ship</h3>
+          <p>
+            A controller shakes when the ship touches down or something hits the hull, and hums
+            faintly while the engines pick up. The harder the blow, the stronger the jolt. To turn
+            it off, open the settings, page <b>Comfort</b>, <b>Controller vibration</b>.
+          </p>
+        </div>
+        <div>
+          <h3>Take a picture</h3>
+          <p>
+            Press <Key>U</Key> and the game shows the number of your shot. Flying alone, open the
+            settings and choose <b>Review feedback</b> to see it with the ship, the world and the
+            frame rate, and to write a note. Nothing is sent. Closing the review drops the note, the
+            picture stays in the folder <b>Shots</b>.
+          </p>
+        </div>
+      </div>
     </section>
   );
 }

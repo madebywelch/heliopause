@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 330" font-family="system-ui, sans-serif" font-size="16">
+  <defs>
+    <g id="wheel"><circle r="29" fill="#1c2a35" stroke="#a9bec8" stroke-width="3"/><circle r="4" fill="#ffc47d"/></g>
+    <path id="body" d="M-8 -29H188M8 -44H60L78 -70H100M104 -44L122 -104H132V-50H190" fill="none" stroke="#88dbdc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </defs>
+  <path d="M0 122H52V165H108V122H360V178H0Z" fill="#6b5136"/>
+  <use href="#body" x="82" y="122"/>
+  <use href="#wheel" x="80" y="93"/>
+  <use href="#wheel" x="256" y="93"/>
+  <text x="80" y="156" text-anchor="middle" fill="#f5f3eb">½ m</text>
+  <text x="124" y="156" fill="#f5f3eb">Three wheels pull on</text>
+  <path d="M0 280H360V330H0Z" fill="#6b5136"/>
+  <path d="M112 280V262H152V280ZM292 280V216H332V280Z" fill="#8b98a0"/>
+  <use href="#wheel" x="66" y="251"/>
+  <use href="#wheel" x="260" y="251"/>
+  <path d="M66 251H180M260 251H350" stroke="#ffc47d" stroke-dasharray="4 5" stroke-width="2"/>
+  <text x="20" y="310" fill="#92c69e">Below the hub: over</text>
+  <text x="190" y="310" fill="#ffc47d">Above the hub: stop</text>
+</svg>

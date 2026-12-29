@@ -8,7 +8,7 @@ export default {
   name: "Vesper",
   order: 2,
   since: "0008",
-  changed: "0176",
+  changed: "0181",
   related: ["system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -51,11 +51,11 @@ export default {
       },
     },
   ],
-  // Depths: Runtime/MarineField.cs, Room plus Draft.
+  // Depths: Runtime/MarineField.cs, Room plus Draft. How many: Fed.
   drawing: {
     src: "/vesper-sea.svg",
     alt: "The sea floor falls away from the beach. Glassfins live in water from 1.8 m deep, Veilrays from 4.1 m, Ridgewhales from 8.9 m.",
     caption:
-      "How deep the sea is decides who lives there. Deep water can hold all three animals. They filter their food from the water, do not hunt one another, and no animal on land hunts them.",
+      "How deep the sea is decides who lives there. Deep water can hold all three animals, but it feeds far fewer of them. They filter their food from the water, do not hunt one another, and no animal on land hunts them.",
   },
 };

@@ -29,3 +29,16 @@ it("keeps sea animals on Vesper, shy and filter feeding", () => {
   find(field, /Feeding\?"(FILTER FEEDING)"/);
   for (const id of sea) expect(entries.vesper.related).toContain(id);
 });
+it("keeps the deep sea thinly settled", () => {
+  const [deep, middle] = find(
+    field,
+    /Fed\(float column\) => column>Room\(MarineSpecies\.Ridgewhale\)\?([\d.]+)f:\s*column>Room\(MarineSpecies\.Veilray\)\?([\d.]+)f:1;/,
+  ).map(number);
+  const [whale, ray] = find(
+    field,
+    /trait>([\d.]+)f\?MarineSpecies\.Ridgewhale:\s*column>Room\(MarineSpecies\.Veilray\) && trait>([\d.]+)f/,
+  ).map(number);
+  // About a fifth as many rays below 8.9 m, and a whale at fewer than one home in ten.
+  expect((deep * (whale - ray)) / (middle * (1 - ray))).toBeCloseTo(0.2, 1);
+  expect(deep * (1 - whale)).toBeLessThan(0.1);
+});

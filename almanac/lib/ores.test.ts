@@ -7,7 +7,7 @@ const guide = readFileSync("../docs/flight-guide.md", "utf8");
 it("reads every ore, recipe and print of the game", () => {
   expect(ores).toHaveLength(19);
   expect(recipes).toHaveLength(9);
-  expect(prints).toHaveLength(8);
+  expect(prints).toHaveLength(10);
   expect(prints.find((p) => p.name === "Soil hose")?.cost).toEqual([
     ["Steel", 6],
     ["Circuits", 2],

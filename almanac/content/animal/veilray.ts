@@ -1,14 +1,14 @@
 // Runtime/MarineField.cs: depth of water (Room plus Draft), groups, pace, alarm distances and a round of 6.28 / .13 s
 // from feeding to drifting that knows no day or night. WorldShape.cs, HasSeaLife: Vesper only. Calls: FaunaVoices.cs.
-// Size: Runtime/MarineAnatomy.cs. Nothing in FaunaHunt.cs or KiteField.cs takes a sea animal.
+// Fed and Populate: the share of homes that are taken at each depth, and by whom. Size: Runtime/MarineAnatomy.cs. Nothing in FaunaHunt.cs or KiteField.cs takes a sea animal.
 export default {
   name: "Veilray",
   since: "0007",
-  changed: "0110",
+  changed: "0181",
   related: ["vesper", "glassfin", "ridgewhale"],
   summary:
     "The Veilray is a dark, pale-spotted ray that glides through Vesper’s sea on wide wings.",
-  action: "Swim over sand 5 to 10 m down and watch for one gliding low over the seabed.",
+  action: "Swim over sand 5 to 8 m down and watch for one gliding low over the seabed.",
   facts: [
     ["Wingspan", "about 3.5", "m"],
     ["Group", "1 or 2", "rays"],
@@ -23,7 +23,7 @@ export default {
   sections: [
     {
       heading: "Down to feed",
-      body: "The Veilray filters its food from the water. To feed it sinks toward the seabed for about 15 seconds, but no deeper than 8.5 m. Then it drifts, swims on and begins again, by day and by night.",
+      body: "The Veilray filters its food from the water. To feed it sinks toward the seabed for about 15 seconds, but no deeper than 8.5 m. Then it drifts, swims on and begins again, by day and by night. Look between 4 and 9 m of water. Deeper down there is less food and about a fifth as many rays.",
       picture: {
         src: "/veilray-pair.webp",
         alt: "A Veilray turns with one wing raised, a second one close behind it.",

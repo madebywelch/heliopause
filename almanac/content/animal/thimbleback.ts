@@ -1,11 +1,12 @@
 // Runtime/FaunaThimbleback.cs: FloraField.Bank (marsh, 1.2 to 12 m above the water, under a fern),
 // ThimbleNest.Provision (trips of 48 or 72 s), Safe (air 5 to 32 °C, sand under 38 °C), Pose (turns, plug),
+// Alarm: Reach, CallRange, Spots and PosePair. The bite: FaunaHunt.cs, ResolveHunts. Crew: CrewWildlife.cs.
 // FaunaField.Gather (seen from 16 m). FaunaBuildThimbleback.cs: height .544 at size .18.
 export default {
   name: "Thimbleback",
   since: "0175",
-  changed: "0176",
-  related: ["vesper", "vesper-plants"],
+  changed: "0185",
+  related: ["vesper", "vesper-plants", "riftstalker"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
   action:
@@ -16,6 +17,7 @@ export default {
     ["A new trip starts every", "48 or 72", "seconds"],
     ["Out while the air is", "5 to 32", "°C"],
     ["Goes in before the sand reaches", "38", "°C"],
+    ["Spots a running Riftstalker within", "12", "m"],
     ["Nest can be seen from", "16", "m"],
   ],
   hero: {
@@ -29,6 +31,14 @@ export default {
       picture: {
         src: "/thimbleback-sedge.webp",
         alt: "A Thimbleback walks between blades of grass with a yellow blade in its mouth.",
+      },
+    },
+    {
+      heading: "One calls, both run",
+      body: "A Riftstalker hunts them. The first to see her lifts its head and gives a short, high call. A moment later both run for the hole. You hear the call only within about 7 m. If you do, look up: she is near.",
+      picture: {
+        src: "/thimbleback-alarm.webp",
+        alt: "A Thimbleback with its head up and its mouth open calls beside the nest, its mate behind it.",
       },
     },
     {

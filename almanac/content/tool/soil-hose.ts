@@ -3,11 +3,11 @@ import { hose } from "../../lib/ground";
 import { round } from "../../lib/source";
 // Facts: lib/ground.ts, from GroundTool.cs, GroundHand.cs, GroundJudge.cs and GroundField.cs.
 // Rules: GroundTool.Veto and docs/flight-guide.md.
-// Runtime/WreckExit.cs, GroundHiss.cs, GroundHand.cs, GroundChange.cs, GroundField.cs.
+// Substance.cs, Print.Table (cost, 3 s a bar). Runtime/WreckExit.cs, GroundHiss.cs, GroundHand.cs, GroundChange.cs, GroundField.cs.
 export default {
   name: "Soil hose",
   since: "0081",
-  changed: "0180",
+  changed: "0183",
   related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -26,6 +26,14 @@ export default {
     alt: "The soil hose points into a fresh hole in a meadow, its canister full of brown earth.",
   },
   sections: [
+    {
+      heading: "Print another",
+      body: "Lost yours, or want one for a friend? The printer aboard ship makes a Soil hose from 6 steel and 2 circuits in about 24 seconds.",
+      picture: {
+        src: "/hose-print.webp",
+        alt: "The ship’s printer lists its tools and shows a large picture of the Soil hose, 6 steel and 2 circuits.",
+      },
+    },
     {
       heading: "Dig",
       body: `${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Sweep the rounded edges of a cut to collect the last loose soil. In a dune, listen for the hiss of dry sand sliding back in.`,

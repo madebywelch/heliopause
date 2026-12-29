@@ -55,6 +55,7 @@ const short: Record<string, string> = {
   "foot.takeBack": "Undo",
   "foot.undo": "Remove",
   "foot.copy": "Copy",
+  "foot.lash": "Lash",
   "ship.ahead": "Go",
   "ship.back": "Reverse",
   "ship.left": "Left",

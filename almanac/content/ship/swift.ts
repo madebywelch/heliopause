@@ -7,9 +7,10 @@ export default {
   name: "Swift",
   order: 5,
   since: "0116",
-  changed: "0179",
+  changed: "0183",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
-  summary: "Swift is the small runabout you start with on Vesper.",
+  summary:
+    "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
   action: "Fly low to spot ore, then carry cargo in the slings beneath the hull.",
   ship: {
     work: "First journeys",
@@ -22,7 +23,10 @@ export default {
     ["Passive nose sensor at full reach", "10", "km"],
     ["Maximum clearance for a pulse", "1.5", "km"],
   ],
-  hero: { src: "/swift.webp", alt: "Swift on its landing legs with the side steps down." },
+  hero: {
+    src: "/swift-frame.webp",
+    alt: "Swift on her landing legs by a stand of trees, a raised frame around the big cockpit glass.",
+  },
   sections: [
     {
       heading: "Read the ground",
