@@ -129,6 +129,27 @@ Shader "Heliopause/Dune rocks"
                 float2 at = i.local.xz, dx = ddx(at), dy = ddy(at), screenUV = GetNormalizedScreenSpaceUV(i.clip);
                 scene.shadow = GetMainLight(TransformWorldToShadowCoord(i.p),i.p,half4(1,1,1,1)).shadowAttenuation*CloudBeam(i.p);
                 scene.ao = i.state.x*GetScreenSpaceAmbientOcclusion(screenUV,false).indirectAmbientOcclusion;
+                [branch] if (Highland(_WorldVariant))
+                {
+                    float grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,(at+_WaveOffset.zw)*3).g;
+                    float3 basalt = float3(.15,.16,.18)*(.48+.79*i.piece.x)*(.55+grain);
+                    float3 sky = GroundLight()*float3(.37,.44,.55)*scene.ao*(.62+.38*scene.normal.y);
+                    float3 direct = _MainLightColor.rgb*scene.shadow*saturate(dot(scene.normal,scene.sun));
+                    float3 color = basalt*(sky+direct);
+                    #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
+                        InputData inputData = (InputData)0;
+                        inputData.positionWS = i.p;
+                        inputData.normalizedScreenSpaceUV = screenUV;
+                        uint lampCount = GetAdditionalLightsCount();
+                        LIGHT_LOOP_BEGIN(lampCount)
+                            Light lamp = GetAdditionalLight(lightIndex,i.p,half4(1,1,1,1),true);
+                            color += basalt*lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation
+                                *saturate(dot(scene.normal,DuneDirection(lamp.direction))));
+                        LIGHT_LOOP_END
+                    #endif
+                    color = SnowOnDune(color,at,scene.height,scene.normal,dist*PixelSpread(),scene.shadow);
+                    return half4(ExteriorAir(color,i.p,dist,0,1),1);
+                }
                 DuneSample dune = ReadDunes(at,dx,dy);
                 // At its rim a drift is the ground it lies on.
                 if (i.piece.y>0) scene.form = smoothstep(0,.08,i.state.y);

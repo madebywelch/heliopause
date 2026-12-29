@@ -1,3 +1,6 @@
+0222
+- Small basalt stones cast shadows on Vesper's bare soil
+
 0221
 - Almanac pictures now show their true colours
 - Swing cargo onto your back at ladders and back into your hands

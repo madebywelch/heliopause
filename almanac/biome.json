@@ -11,6 +11,10 @@
     ]
   },
   "css": { "parser": { "tailwindDirectives": true } },
-  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "formatter": {
+    "includes": ["**", "!ask/guide.json"],
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
   "linter": { "rules": { "performance": { "noImgElement": "off" } } }
 }

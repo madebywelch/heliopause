@@ -490,6 +490,7 @@ namespace Heliopause
                 // reused tile would leave a ghost of itself at its last place.
                 cell.collider.transform.localPosition =
                     new Vector3((x0 - stream.ringX) * Side - stream.corner.x, 0, (z0 - stream.ringZ) * Side - stream.corner.y);
+                cell.gravelCentre = null;
                 Set(cell.mesh, cell.collider);
                 cell.renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 if (cell.strewn && !cell.scatter) cell.strewn.enabled = strewn;
