@@ -46,11 +46,12 @@
   },
   {
     "file": "Resources/Ship/RigOil.wav",
-    "prompt": "Constant heavy viscous oil being pulled at full flow through a closed steel pipe. Close contact microphone, muffled liquid rush with a soft loping pump hum. Seamless, smooth and dense. Dry isolated sound effect. No voices, ambience or music.",
+    "prompt": "Close industrial foley of thick liquid rushing steadily through a metal pipe under pressure. Continuous dense low bubbling churn, muffled by the steel, soft pump vibration underneath. Already flowing, constant volume all the way through. Seamless loop. No voices or music.",
     "seconds": 8.7,
+    "take": 0,
     "loop": true,
     "channels": 1,
-    "peakDb": -5,
+    "peakDb": -9.8,
     "lowCut": 39,
     "variants": 1,
     "use": "Oil entering the tank. Dense flow side of a .31 equal-power blend, falling with delivery."

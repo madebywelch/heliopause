@@ -8975,7 +8975,8 @@ namespace Heliopause
                     string name=OceanWorld.Name(world);
                     float view=site.Deck+5;
                     Publish(site.East,site.North,view,30);
-                    int grass=GroundCover();
+                    bool hasLife=OceanWorld.HasLife(world);
+                    int grass=hasLife?GroundCover():0;
                     for(int x=-12;x<=12;x++)
                     for(int z=-12;z<=12;z++)
                         if(!OceanWorld.TryFloor(site.East+x,site.North+z,out before[x+12,z+12]))
@@ -9003,9 +9004,12 @@ namespace Heliopause
                         $"{name} hard oblique impact leaves {ImpactField.Count-count} new terrain scars");
                     e.damage.Service();
                     Publish(site.East,site.North,view,2);
-                    int remaining=GroundCover();
-                    Check(remaining>0 && remaining<grass,
-                        $"{name} soil displacement scours {grass-remaining} of {grass} local grass roots");
+                    if(hasLife)
+                    {
+                        int remaining=GroundCover();
+                        Check(remaining>0 && remaining<grass,
+                            $"{name} soil displacement scours {grass-remaining} of {grass} local grass roots");
+                    }
                     var marks=Shader.GetGlobalVectorArray("_Impact");
                     var furrows=Shader.GetGlobalVectorArray("_Furrow");
                     int trench=-1;
@@ -9034,8 +9038,8 @@ namespace Heliopause
                     Check(!ImpactField.Strike(0,splash,velocity,Vector3.up,.5f),
                         $"{name} deep water at (0, {splash}) rejects excavation");
                     Publish(site.East,site.North,view,30);
-                    Check(ConfirmFloor() && GroundCover()<grass,
-                        $"{name} reload restores the cut in collision, ground cover and rendering");
+                    Check(ConfirmFloor(),$"{name} reload restores the cut in collision and rendering");
+                    if(hasLife) Check(GroundCover()<grass,$"{name} reload restores scoured ground cover");
                     uint seed=OceanWorld.Seed(world);
                     try
                     {

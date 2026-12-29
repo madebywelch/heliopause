@@ -1,3 +1,8 @@
+0227
+- Shorter pauses when placing your first shelter and robot
+- Steps and impacts sound on contact. Storms loop without a click
+- On Mac, Match the screen turns on once for smoother motion
+
 0226
 - Kestrel's side hatch lowers a ladder for you and your cargo
 - Panewort sinks softly into the sand, and its flower casts a shadow

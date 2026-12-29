@@ -40,11 +40,6 @@ class AudioEdges(unittest.TestCase):
                     jump = np.abs(samples[0] - samples[-1]).max()
                 else:
                     jump = np.abs(samples[[0, -1]]).max()
-                # Preserve the original Storm bed. Its right channel moves
-                # 248 PCM units at the join, 1.78% of peak in build 0192.
-                if name == "Storm":
-                    self.assertLessEqual(abs(samples[0, 1] - samples[-1, 1]), 248 / 32768)
-                    jump = abs(samples[0, 0] - samples[-1, 0])
                 self.assertLessEqual(jump / peak, .01)
 
 

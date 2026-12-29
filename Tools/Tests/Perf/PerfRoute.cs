@@ -38,7 +38,7 @@ namespace Heliopause
             "ReflectionProbes.RenderProbe","ReflectionProbes.Convolution","Gfx.WaitForPresentOnGfxThread",
             "SoundManager.LoadFMODSound","SoundHandle.Instance.FinalizeLoading","Loading.ReadObject",
             "Heliopause.Terrain","Heliopause.Plants","Heliopause.GroundJudge","Heliopause.Groundwork","Heliopause.EarthMover",
-            "Physics.Simulate","Physics.BakeMesh","Mesh.UploadMeshData","GUI.Repaint","UniversalRenderPipeline.RenderSingleCameraInternal: First person"
+            "Physics.Simulate","Physics.BakeMesh","Mesh.UploadMeshData","Gfx.UploadTexture","Draw Calls Count","GUI.Repaint","UniversalRenderPipeline.RenderSingleCameraInternal: First person"
         };
 
         struct Row
@@ -137,8 +137,11 @@ namespace Heliopause
                 if(!recorders[i].Valid)
                 {
                     recorders[i].Dispose();
-                    recorders[i]=new ProfilerRecorder(Markers[i],1,ProfilerRecorderOptions.StartImmediately|ProfilerRecorderOptions.WrapAroundWhenCapacityReached|
-                        ProfilerRecorderOptions.SumAllSamplesInFrame);
+                    const ProfilerRecorderOptions options=ProfilerRecorderOptions.StartImmediately|ProfilerRecorderOptions.WrapAroundWhenCapacityReached|
+                        ProfilerRecorderOptions.SumAllSamplesInFrame;
+                    // UI Toolkit also registers a counter with this name.
+                    recorders[i]=Markers[i]=="Draw Calls Count"?new ProfilerRecorder(ProfilerCategory.Render,Markers[i],1,options):
+                        new ProfilerRecorder(Markers[i],1,options);
                 }
         }
 
@@ -556,6 +559,11 @@ namespace Heliopause
             Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));
             yield return For(5);
             Debug.Log($"PERF {SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height} camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} focused {Application.isFocused} ship {game.Hull.Name}");
+            if(Wants("settle"))
+            {
+                yield return Settle();
+                yield break;
+            }
             if(Wants("start"))
             {
                 yield return Launch();
@@ -859,6 +867,139 @@ namespace Heliopause
             var asked=Setting("SIZE","2974x1466").Split('x');
             RenderScale.Apply((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline,
                 Mathf.Sqrt(float.Parse(asked[0],CultureInfo.InvariantCulture)*float.Parse(asked[1],CultureInfo.InvariantCulture)/(Screen.width*(float)Screen.height)));
+        }
+
+        // Replay first use before the background shader survey has time to finish.
+        // State snapshots write to disk, so enable them only on a separate diagnostic run.
+        IEnumerator Settle()
+        {
+            Leg("loading");
+            if(Setting("SAVE","").Length==0) game.RequestNew();
+            else if(Journey.Available) game.RequestContinue();
+            else throw new InvalidOperationException("No readable journey in the perf save root");
+            yield return null;
+            while(!game || game.Boarding)
+            {
+                yield return null;
+                if(!game) game=FindAnyObjectByType<Expedition>();
+            }
+            if(game.AtTitle || game.InOrbit) throw new InvalidOperationException("Expected a surface flight");
+            keys.MakeCurrent();
+            Leg("lift");
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+1);
+            yield return For(1.5f,_=>Press(Key.Space));
+            Press();
+            if(!game.Hovering) throw new InvalidOperationException("Failed to lift");
+            if(Setting("RECORD","0")=="1")
+            {
+                states=new GraphicsStateCollection();
+                if(!states.BeginTrace()) throw new InvalidOperationException("Cannot trace settlement");
+            }
+            void Snapshot(string name)
+            {
+                if(states && !states.SaveToFile(Path.Combine(Folder,name+".graphicsstate")))
+                    throw new InvalidOperationException("Cannot save "+name);
+            }
+            Leg("landing");
+            for(float t=0;game.Hovering && t<20;t+=Time.unscaledDeltaTime)
+            {
+                Press(Key.C);
+                yield return null;
+            }
+            Press();
+            if(game.Hovering) throw new InvalidOperationException("Failed to land");
+            yield return For(2);
+            Leg("exit");
+            Sit(Expedition.Station.Walking);
+            Stand(Ground(new Vector3(18,0,4))+Vector3.up*.05f,0);
+            yield return For(2,_=>Face(0,55));
+            IEnumerator Hold(Inventory.Tool tool)
+            {
+                if(game.Pack.Held==tool) yield break;
+                for(int i=0;i<Inventory.BeltSize;i++)
+                    if(game.Pack[i]==tool)
+                    {
+                        yield return Tap((Key)((int)Key.Digit1+i));
+                        if(game.Pack.Held==tool) yield break;
+                        break;
+                    }
+                throw new InvalidOperationException("Could not equip "+tool);
+            }
+            Leg("dig");
+            yield return Hold(Inventory.Tool.Mover);
+            float before=game.Cutter.Hopper;
+            var mouse=InputSystem.AddDevice<Mouse>();
+            try
+            {
+                mouse.MakeCurrent();
+                InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
+                yield return For(4,_=>Face(0,55));
+                InputSystem.QueueStateEvent(mouse,new MouseState());
+                yield return null;
+            }
+            finally { InputSystem.RemoveDevice(mouse); }
+            if(game.Cutter.Hopper<=before) throw new InvalidOperationException("No soil collected");
+            Snapshot("ground");
+            Leg("builder");
+            yield return Hold(Inventory.Tool.Builder);
+            yield return For(2);
+            Snapshot("builder");
+            Leg("wheel");
+            Press(Key.Q);
+            yield return For(2);
+            if(!game.Build.Choosing) throw new InvalidOperationException("Wheel did not open");
+            Press();
+            yield return For(1);
+            Snapshot("wheel");
+
+            var ledger=game.Home.Ledger;
+            var free=new Open(game.Home);
+            ledger.Provision(0,20000);
+            Leg("shelter");
+            HomeSite site=null;
+            for(int i=0;i<100;i++)
+            {
+                float a=i*2.399963f;
+                var anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+24*Math.Sin(a), North=game.SurfaceAngle*OceanWorld.Radius+24*Math.Cos(a) };
+                if(!HomeLedger.Relief(new HomeSite { Anchor=anchor },HomeShape.Origin,game.Home,out float low,out float high) ||
+                    low<.4f || high-low>1.2f) continue;
+                anchor.Level=high+.18f;
+                if(ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor,
+                    Anchor=anchor, Amount=2|3<<2 },free,out var made)==HomeRefusal.None) { site=made; break; }
+            }
+            if(site==null) throw new InvalidOperationException("No room for shelter");
+            game.Home.Locate(site,out var centre,out var facing);
+            float yaw=facing.eulerAngles.y;
+            Stand(Ground(centre+facing*new Vector3(0,0,-7))+Vector3.up*.05f,yaw);
+            yield return For(4,_=>Face(yaw,12));
+            Snapshot("shelter");
+            foreach(var kind in new[]{HomeKind.Charger,HomeKind.Pad})
+            {
+                Leg(kind+" plan");
+                typeof(HomeBuild).GetMethod("Pick",Hidden).Invoke(game.Build,new object[]{kind});
+                yield return For(3,_=>Face(yaw+70,18));
+                Snapshot(kind+"Plan");
+                Leg(kind.ToString());
+                var no=HomeRefusal.Loose;
+                var anchor=site.Anchor;
+                for(int i=0;i<32;i++)
+                {
+                    float x=kind==HomeKind.Charger?5:12, z=-4+i%8;
+                    x+=i/8;
+                    if(!game.Home.Ground(anchor.World,anchor.East+x,anchor.North+z,out float y)) continue;
+                    var f=new HomeFitting { Kind=kind, Mount=HomeMount.Ground };
+                    f.Set(new Vector3(x,y-anchor.Level,z),0);
+                    no=ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision,
+                        Kind=kind, Anchor=anchor, Spot=f },free,out _);
+                    if(no==HomeRefusal.None) break;
+                }
+                if(no!=HomeRefusal.None) throw new InvalidOperationException(kind+" placement failed "+no);
+                if(game.Home.Of(site) is HomeField.View view) view.Stale=true;
+                yield return For(kind==HomeKind.Pad?10:4,_=>Face(yaw+70,12));
+                Snapshot(kind.ToString());
+            }
         }
 
         // A pair of builders lays pads beside the ship while the pilot walks by, and

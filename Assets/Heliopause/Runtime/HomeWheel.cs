@@ -135,13 +135,19 @@ namespace Heliopause
             return texture;
         }
 
+        internal void PrepareWheel()
+        {
+            if(!sector) sector=Sector(false);
+            if(!sectorEdge) sectorEdge=Sector(true);
+        }
+
         static Vector2 WheelWay(int place) => new(Sin(place*2*PI/HomeWheel.Places),-Cos(place*2*PI/HomeWheel.Places));
 
         // Big and dark enough for snow, and never brighter than a lamp at night.
         void DrawWheel(HomeWheel wheel,float w,float h)
         {
             if(!wheel.Open || wheel.Seen<=0) return;
-            if(!sector) { sector=Sector(false); sectorEdge=Sector(true); }
+            PrepareWheel();
             float seen=SmoothStep(0,1,wheel.Seen);
             var middle=new Vector2(w*.5f,h*.5f);
             var plain=GUI.matrix;

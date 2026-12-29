@@ -15,6 +15,9 @@ frames of space), _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the
 last run). HELIOPAUSE_PERF_RELEASE=1 builds a release player, which times
 scripts honestly but names no markers.
+For settle use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=2698193129 HELIOPAUSE_PERF_SYNC=0.
+Set HELIOPAUSE_PERF_SAVE to a journey file for Continue. HELIOPAUSE_PERF_RECORD=1
+saves cumulative state traces between actions and invalidates timing.
 For present use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_PERF_WEATHER=Clear
 HELIOPAUSE_PERF_SIZE=1900x933 and leave _SYNC unset. Each view runs uncapped,
 then synced and software 60 in both orders, then uncapped again. gpu.tsv pairs
@@ -111,6 +114,10 @@ def play(app, out, patience=0, timeout=1500):
     if any(out.iterdir()):
         sys.exit("Choose an empty output directory.")
     env = dict(os.environ, HELIOPAUSE_PERF=str(out), HELIOPAUSE_SAVE_ROOT=str(out / "save"))
+    if save := env.get("HELIOPAUSE_PERF_SAVE"):
+        root = Path(env["HELIOPAUSE_SAVE_ROOT"])
+        root.mkdir()
+        shutil.copyfile(save, root / "Journey.sav")
     env.setdefault("HELIOPAUSE_SITE_SEED", "1")
     env.setdefault("HELIOPAUSE_SHIP", "Kestrel")
     width, height = env.get("HELIOPAUSE_PERF_SIZE", "2974x1466").split("x")
@@ -290,15 +297,23 @@ def report(out):
         metal(out, timing)
     names = [n for n in frames[0] if n not in ("at", "leg", "ms", "work", "altitude", "collections")]
     typical = {n: statistics.median(int(f[n]) for f in frames) for n in names}
-    print("\n30 longest frames, with every marker well above its own median (ms, or KB for memory)")
+    settlement = "landing" in legs and "builder" in legs
+    title = "Frames over 25 ms from landing" if settlement else "30 longest frames"
+    print(f"\n{title}, with every marker well above its own median (ms, or KB for memory)")
     settled = [i for i, f in enumerate(frames) if f["leg"] not in ("start", "title")]
-    for i in sorted(settled, key=lambda i: -float(frames[i]["ms"]))[:30]:
+    if settlement:
+        first = next(i for i in settled if frames[i]["leg"] == "landing")
+        selected = [i for i in settled if i >= first and float(frames[i]["ms"]) > 25]
+    else:
+        selected = sorted(settled, key=lambda i: -float(frames[i]["ms"]))[:30]
+    for i in selected:
         f = frames[i]
         cause = sorted(((int(f[n]) - typical[n], n) for n in names if n != "PlayerLoop"), reverse=True)
         cause = [f"{n} {(int(f[n])) / (1024 if 'Allocated' in n else 1e6):.1f}" for d, n in cause
                  if d > (200000 if "Allocated" in n else 1.5e6)]
         swept = " collected" if i and f["collections"] != frames[i - 1]["collections"] else ""
-        print(f"{float(f['ms']):6.1f} {f['leg']:12} t={float(f['at']):6.1f} h={f['altitude']:>6}{swept}  " + ", ".join(cause[:9]))
+        detail = f"#{i} work={f['work']} draws={f['Draw Calls Count']} " if settlement else ""
+        print(f"{detail}{float(f['ms']):6.1f} {f['leg']:12} t={float(f['at']):6.1f} h={f['altitude']:>6}{swept}  " + ", ".join(cause[:9]))
 
 
 def metal(out, timing):

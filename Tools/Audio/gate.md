@@ -13,7 +13,7 @@ These are Heliopause screening thresholds. Sources give the measurement or produ
 | Rule | Rejection and reason | Basis |
 | --- | --- | --- |
 | invalid | Unreadable, nonfinite, silent, below 8 kHz or shorter than 10 ms. Need at least one local analysis frame. Mastering needs 20 ms for level and 550 ms for a loop edit. | master.py envelope and loop windows |
-| edge, join | Over 1% of channel peak against silence or across the wrap gives a discontinuity on playback. This audit also reports the old Storm exception. | hp-wr5as and test_edges.py |
+| edge, join | Over 1% of channel peak against silence or across the wrap gives a discontinuity on playback. | hp-wr5as and test_edges.py |
 | click | Absolute second difference over 4% of peak and 10 times local RMS error in 10 ms blocks including neighbours. Finds isolated impulses and steps against the local texture. | [Essentia prediction error](https://essentia.upf.edu/reference/std_DiscontinuityDetector.html) |
 | dc | Absolute mean over 0.005 full scale wastes headroom and moves a cut away from zero. | [Audacity DC offset](https://manual.audacityteam.org/man/dc_offset.html) |
 | clip | Sample at 0.999 full scale or three identical samples at or above 0.95 magnitude indicate overload or a flat top. | [Essentia saturation](https://essentia.upf.edu/reference/std_SaturationDetector.html) |

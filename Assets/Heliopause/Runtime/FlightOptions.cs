@@ -9,7 +9,7 @@ namespace Heliopause
     // Choices are stored as the number of their level, sliders as shown.
     public sealed partial class FlightSettings
     {
-        public int version=3;
+        public int version=4;
         // The name is stored beside its values, so that a later build can
         // improve a preset for everybody who chose it.
         public string preset="High", level="", measured="";
@@ -127,7 +127,9 @@ namespace Heliopause
             static int Level(int value,int count,int fallback) => (uint)value<(uint)count?value:fallback;
             // Older builds wrote false even when the player never chose a window.
             if(version<3) fullscreen=true;
-            version=3;
+            // Old Mac preferences cannot distinguish a manual opt-out from the software limiter default.
+            if(version<4 && Application.platform==RuntimePlatform.OSXPlayer) vsync=true;
+            version=4;
             frames=Array.IndexOf(Rates,frames)>=0?frames:60;
             brightness=Bounded(brightness,0,-30,30);
             size=Nearest(Sizes,size,0);

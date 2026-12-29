@@ -11,6 +11,8 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            if(sector) Destroy(sector);
+            if(sectorEdge) Destroy(sectorEdge);
             if(shade) Destroy(shade);
             if(plain) Destroy(plain);
             if(aperture) Destroy(aperture);

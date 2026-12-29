@@ -223,6 +223,11 @@ namespace Heliopause
             Check(FlightSettings.Fresh().fullscreen && FlightSettings.Parse("{\"version\":2,\"fullscreen\":false}").fullscreen,
                 "first start and old default fill the screen");
             Check(!FlightSettings.Parse(new FlightSettings { fullscreen=false }.Write()).fullscreen,"chosen window survives a restart");
+            var oldPace=FlightSettings.Parse("{\"version\":3,\"vsync\":false,\"fullscreen\":false}");
+            Check(oldPace.vsync==(Application.platform==RuntimePlatform.OSXPlayer) && !oldPace.fullscreen,
+                "only Mac players inherit screen sync and keep their chosen window");
+            oldPace.vsync=false;
+            Check(!FlightSettings.Parse(oldPace.Write()).vsync,"turning off screen sync survives a restart");
             var placement=new PictureOptions.Placement { display="second",size=new(950,720),position=new(21,55) };
             var room=new RectInt(0,20,1600,1000);
             Check(placement.Fit("second",room)==new RectInt(21,55,950,720),"chosen size and place on second display");

@@ -435,6 +435,14 @@ namespace Heliopause
             // Look round once, so that nothing behind the player is new to the GPU.
             const int turn=4;
             bool turning=way.Frames<=turn && !cut;
+            // Spread the first builder preview, wheel textures and robot meshes
+            // over covered frames. Each loader also serves direct rehearsal starts.
+            if(turning && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                if(way.Frames==1) HomeParts.Load();
+                if(way.Frames==2) GetComponent<Instruments>()?.PrepareWheel();
+                if(way.Frames==3) RobotKit.Load();
+            }
             // The same pose that the pilot's first look around starts from.
             // Whoever lies, drives, falls or floats is posed by what holds them.
             bool held=Seat is Station.Berth or Station.Riding || Walk.Floating || Fall.Active;
