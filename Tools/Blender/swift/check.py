@@ -39,7 +39,7 @@ def load(res, name="SwiftNear"):
 
 
 # What runs in, hangs on or is let into the other
-FIT = {"Engine": ("Trim, Swift steel", "Trim, Swift frames"), "Leg": ("Belly",), "Strut": ("Belly", "Trim", "Shell"), "Rod": (), "Foot": ("Belly",), "Step": ("Belly",), "Door": ("Trim", "Porch inside", "Shell"), "Drawer": ("Porch inside",), "Bunk": ("Cabin inside",), "Roof": ("Trim", "Shell", "Cabin inside"), "Stick": ("Helm inside",), "Throttle": ("Helm inside",)}
+FIT = {"Engine": ("Trim, Swift steel", "Trim, Swift frames"), "Leg": ("Belly",), "Strut": ("Belly", "Trim", "Shell", "Sheet"), "Rod": (), "Foot": ("Belly",), "Step": ("Belly",), "Door": ("Trim", "Porch inside", "Shell", "Sheet"), "Drawer": ("Porch inside",), "Bunk": ("Cabin inside",), "Roof": ("Trim", "Shell", "Sheet", "Cabin inside"), "Stick": ("Helm inside",), "Throttle": ("Helm inside",)}
 def kin(a, b):
     p, q = M.BODIES[a]["parent"], M.BODIES[b]["parent"]; tail = lambda n: n.split(" ", 1)[-1]
     return a == q or b == p or p and p == q or a.split()[0] in ("Leg", "Foot", "Strut", "Rod") and b.split()[0] in ("Leg", "Foot", "Strut", "Rod") and tail(a) == tail(b)
@@ -90,7 +90,7 @@ def yokes(res):
         islands = seams.merge(tri.ravel(), np.roll(tri, 1, 1).ravel(), len(points))
         arms = np.isin(islands[tri[:, 0]], islands[np.abs(points[:, 0]) > W.POD["x"] + W.POD["r"]])
         contacts = set()
-        for i, j in frame.tree.overlap(seams.Ship(parts, only=lambda q: q["path"] == "Swift/Shell").tree):
+        for i, j in frame.tree.overlap(seams.Ship(parts, only=lambda q: q["path"] in ("Swift/Shell", "Swift/Sheet")).tree):
             if arms[i]:
                 x, y, z = points[tri[i]].mean(0)
                 contacts.add((x > 0, y > 0, z + G > W.ARCH["z"]))
@@ -182,14 +182,14 @@ def jamb(res):
             for z in np.linspace(1.74, 2.02, 141):
                 ray = V((x, 1.15, z)) - eye
                 face = mesh.tree.ray_cast(eye, ray.normalized())[2]
-                if face is None or parts[mesh.who[face]]["path"] == "Swift/Shell": gaps += 1
+                if face is None or parts[mesh.who[face]]["path"] in ("Swift/Shell", "Swift/Sheet"): gaps += 1
         say(not gaps, level + " jamb screens the outer skin", f"{gaps} exposed lines")
 
 
 def bell(res):
     """From the exhaust axis every radial ray must hit the liner before the support frame."""
     for level in ("Swift", "SwiftNear", "SwiftMid"):
-        shell = [q for q in seams.read(res / f"{level}.bytes") if q["path"] in ("Swift/Bell", "Swift/Shell")]
+        shell = [q for q in seams.read(res / f"{level}.bytes") if q["path"] in ("Swift/Bell", "Swift/Shell", "Swift/Sheet")]
         mesh = seams.Ship(shell)
         b = W.BELL
         axis = V((0, b["y"], b["z"] - G))
@@ -256,7 +256,7 @@ def seals(D, plan):
         along = "z" if abs(normal.x) > .5 else "x"
         say(release["b"] <= slide["a"] and release["most"] >= .007 and abs(slide["axis"][along]) > .999,
             n + " clears the seal before sliding")
-        leaf = [tree(p, t) for tag, p, t in D[n] if tag.endswith("Swift cabin doors")]
+        leaf = [tree(p, t) for tag, p, t in D[n] if tag.endswith(("Swift cabin doors", "Swift cabin frames"))]          # its boards and the frame round them
         def hit(trees, origin, direction):
             hits = (t.ray_cast(origin, direction, .032)[3] for t in trees)
             return min((h for h in hits if h is not None), default=1.)

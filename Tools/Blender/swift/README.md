@@ -18,6 +18,7 @@ blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.p
 |---|---|
 | `ship.py` | Her shape. Every measure stands in its first block |
 | `shell.py` | Skins with real openings, from the drawing |
+| `hullwork.py`, `cabinwork.py` | Plate edges, doublers, deep pressings (drip rail, sill rail, keel, stern ring, arch flares), treads and leg fittings outside. Joints, ribs, door frames, drawer fronts, welts, the door's lining and the engine covers inside |
 | `motion.py` | How each body moves: joints, channels, limits, speeds, states, orders and what waits for what |
 | `solids.py` | What one bumps into and walks on, and the boxes for flight |
 | `paints.py` | Which paint of the drawing is which finish in the game |
@@ -43,5 +44,10 @@ everything shut, engines level, legs standing on level ground, steps out. A turn
 - **The leg goes through straight down.** Its foot dips 0.32 m fore and 0.28 m aft below the ground she stands on. Draw it in only after lifting.
 - **A frame narrower than the grid of the skin falls through it.** The hull is cut from the same fine grid at every level, and only then thinned.
 - **The dark frames inside stand off the lining by more than a level may stray.** Closer, the two show through each other in patches.
+- **The belly has 48 mm on either side of its middle.** Beyond that lie the wells, and a foot sweeps its whole width when it is drawn in. The keel stays inside.
+- **Two skins that meet run past each other.** Each level cuts and thins them by themselves, so edges that end on the same line leave a hair between them.
+- **A pressing deeper than a level may stray belongs in that level too.** Otherwise it vanishes in front of the player. Plate edges go down to `SwiftMid`, the deep pressings to `SwiftLow`.
+- **Sheet that lies on the hull goes with the hull.** What wears her paint belongs in `SHEET` of `export.py`, or it floats over a dented hull and stays clean. Only the shell itself is in `SHELL`: the game tears it plate by plate, by the way each face looks, and a rail in there curls up on its own.
+- **A bevel wider than half its part leaves faces without width, and their normals are zero.** Thin parts get a `Bit` of their own.
 - **The hull has one finish.** Cream, teal, joints and rivets are in the pictures. Move a joint in `livery.py` and bake again.
 - **Touch plates, printer, suits and the load in the slings are not in the files.** The plan says where they belong.

@@ -114,12 +114,13 @@ namespace Heliopause
     // One rounded shell over all rooms, with glass before the helm.
     sealed class VanSkin : HullSkin
     {
-        static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Swift/Shell" or "Swift/Belly" or "Swift/Bell";
+        static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Swift/Shell" or "Swift/Sheet" or "Swift/Belly" or "Swift/Bell";
         internal override bool Sheltered(string path) => path.EndsWith(" inside",StringComparison.Ordinal);
 
         internal override bool Fixed(KestrelModel.Part part) => Outside(part) && !Clear(part) && !part.Material.StartsWith("Swift lamp",StringComparison.Ordinal);
-        internal override bool Plate(KestrelModel.Part part) => part.Parent=="" && part.Path=="Swift/Shell" && part.Material.EndsWith("Enamel",StringComparison.Ordinal);
-        internal override bool Shell(KestrelModel.Part part) => Plate(part);
+        internal override bool Plate(KestrelModel.Part part) => part.Parent=="" && part.Path is "Swift/Shell" or "Swift/Sheet" && part.Material.EndsWith("Enamel",StringComparison.Ordinal);
+        // Rails, doublers and plate edges lie on the shell and go where it goes.
+        internal override bool Shell(KestrelModel.Part part) => Plate(part) && part.Path=="Swift/Shell";
         // Her side door lies in the same stream. It only never bends.
         internal override bool Weathers(KestrelModel.Part part) => Plate(part) || part.Parent=="Door" && part.Material.EndsWith("Gear  /  Enamel",StringComparison.Ordinal);
         internal override bool Outer(KestrelModel.Part part) => Weathers(part);

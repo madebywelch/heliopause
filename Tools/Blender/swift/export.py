@@ -24,17 +24,20 @@ OUTDIR = HERE.parents[2] / "Assets/Heliopause/Models/Resources"
 LEVELS = [("Swift", .0004, .010, {}, False), ("SwiftNear", .002, .03, {}, False), ("SwiftMid", .006, .05, NEAR, False), ("SwiftLow", .013, .07, LOW, True), ("SwiftFar", .050, .10, AFAR, True), ("SwiftVeryFar", .085, .10, AFAR, True)]
 FLIP = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], "f4")
 SHELL = {"Hull plate", "Door skin"}
-SKINS = SHELL | {"Window frame", "Glass", "Canopy", "Door glass", "Door inside", "Lining", "Floor", "Bulkhead", "Well roof", "Arch", "Arch back", "Engine housing", "Sash", "Sash back", "Post", "Post back", "Pod skin", "Pod joint", "Reactor cover", "Rib", "Rail", "Rail slot", "Floor front", "Dent"}
+SHEET = {"Plate edges", "Doublers", "Pressings", "Door pressings"}          # lies on the shell in its paint. The game bends, burns and ices it with the plate below, but never tears it as a plate of its own
+SKINS = SHELL | SHEET | {"Window frame", "Glass", "Canopy", "Door glass", "Door inside", "Lining", "Floor", "Bulkhead", "Well roof", "Arch", "Arch back", "Engine housing", "Sash", "Sash back", "Post", "Post back", "Pod skin", "Pod joint", "Reactor cover", "Rib", "Rail", "Rail slot", "Floor front", "Dent", "Fold"}
+STRIPS = {"Fold", "Rib", "Rib edge", "Bulkhead edge", "Plate edges", "Doublers", "Door pressings", "Pressings"}          # so narrow that nobody sees a normal lean
+ROUND = {"Doublers", "Door pressings"}          # plates with round corners. At 6 mm their upper and lower edge lose different points, and a corner opens into a slanted slit
 ROOMS = ("Helm", "Porch", "Cabin", "Washroom")
-INSIDE = {"Lining", "Window frame", "Floor", "Floor front", "Floor edge", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge", "Engine housing", "Furniture", "Drawer box", "Small things", "Soft", "Strips", "Sill", "Grip in", "Door inside", "Leaves", "Grips", "Post back", "Sash back"}
+INSIDE = {"Lining", "Window frame", "Floor", "Floor front", "Floor edge", "Fold", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge", "Engine housing", "Furniture", "Drawer box", "Small things", "Soft", "Strips", "Sill", "Grip in", "Door inside", "Leaves", "Grips", "Post back", "Sash back"}
 FAR_BODY = lambda b: "" if b == W.STORE["name"] or b.startswith(("Drawer", "Bunk", "Stick", "Throttle", "Roof", "Door ")) else b if not b.startswith(("Fan", "Strut", "Rod")) else {"Fan": "Engine", "Strut": "Leg", "Rod": "Leg"}[b.split()[0]] + b[b.index(" "):]
 
 
 def most(*fns): return lambda *p: W.hi(*[fn(*p) for fn in fns])
-# The cut edge of a sheet has to look away from the sheet. Here is what grows on that side
+# The cut edge of a sheet has to look away from the sheet. Here is what grows on that side. The flanges of a rib run from 12 to 28 mm off its middle
 def ways():
     window = lambda X, Y, Z: W.where(X > .8, W.rect(Y, Z, W.DOOR["y"], 2.44, .43, .38, .17)); wells = [w[0] for w in W.wells()]
-    return {"Reveal": most(*W.OPEN), "Well": most(*wells), "Rib edge": lambda X, Y, Z: np.minimum.reduce([np.abs(Y - y) for y in (-1.95, -.93, .93)]), "Bulkhead edge": lambda *p: -most(*W.WALLS)(*p), "Post edge": lambda X, Y, Z: np.abs(X), "Sash edge": lambda *p: np.abs(W.sky_(*p) - .028), "Door edge": lambda *p: np.where(np.abs(window(*p)) < .02, window(*p), -W.door(*p))}
+    return {"Reveal": most(*W.OPEN), "Well": most(*wells), "Rib edge": lambda X, Y, Z: np.abs(np.minimum.reduce([np.abs(Y - y) for y in (-1.95, -.93, .93)]) - .020), "Bulkhead edge": lambda *p: -most(*W.WALLS)(*p), "Post edge": lambda X, Y, Z: np.abs(X), "Sash edge": lambda *p: np.abs(W.sky_(*p) - .028), "Door edge": lambda *p: np.where(np.abs(window(*p)) < .02, window(*p), -W.door(*p))}
 WAY = {}
 
 
@@ -53,7 +56,7 @@ def gather(level):
         n, b = o.name.split(".")[0], o.parent.name[2:]; b = "" if b == "Hull" else b; P, N, M = slim.corners(o, dg); m = np.array(o.matrix_world); P = P @ m[:3, :3].T + m[:3, 3]; N = N @ m[:3, :3].T
         inner = n in INSIDE; skin = n in SKINS; mid = P.mean(1)
         if n in WAY: P = facing(P, WAY[n])
-        if n.endswith((" edge", "Reveal", "Well")): N = slim.soften(P)
+        if n.endswith((" edge", "Reveal", "Well", "Fold")): N = slim.soften(P)
         where = None if b else room(mid)
         for k in np.unique(M):
             s = M == k; f = (IN if inner else OUT)[str(k)]
@@ -86,6 +89,7 @@ def gather(level):
                 bb = FAR_BODY(b) if whole else b; md = p.mean(1); ids = np.zeros(len(p), int)
                 if whole: paths = np.full(len(p), "Swift/Afar", object)
                 elif n in SHELL and not b: paths = np.full(len(p), "Swift/Shell", object)
+                elif n in SHEET and not b: paths = np.full(len(p), "Swift/Sheet", object)
                 elif g == "glass": paths = np.full(len(p), "Swift/Glass" if not b else "Swift/" + b, object)
                 elif b.startswith(("Engine", "Fan")): paths = np.full(len(p), "Swift/Engines", object)
                 elif b.startswith(("Leg", "Foot", "Strut", "Rod")): paths = np.full(len(p), "Swift/Legs", object)
@@ -94,7 +98,7 @@ def gather(level):
                 elif n == "Stern bell": paths = np.full(len(p), "Swift/Bell", object)
                 elif inner:
                     r = room(md)
-                    if n not in ("Lining", "Window frame", "Floor", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge"): k_ = slim.islands(p); r = np.array([str(room(md[k_ == i].mean(0)[None])[0]) for i in range(k_.max() + 1)], object)[k_]         # one thing stands in one room
+                    if n not in ("Lining", "Window frame", "Floor", "Fold", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge"): k_ = slim.islands(p); r = np.array([str(room(md[k_ == i].mean(0)[None])[0]) for i in range(k_.max() + 1)], object)[k_]         # one thing stands in one room
                     paths = np.array([f"Swift/{q_} inside" for q_ in r], object)
                 elif n in ("Well", "Well roof", "Belly eyes", "Lamps", "Machines", "Yoke", "Legs", "Steps"): paths = np.full(len(p), "Swift/Belly", object)
                 else: paths = np.full(len(p), "Swift/Trim", object)
@@ -105,7 +109,7 @@ def gather(level):
                     if whole and not skin:                           # what is thinner than the error stays as it is drawn
                         k_ = slim.islands(a_); thin = np.array([np.sort(np.ptp(a_[k_ == i].reshape(-1, 3), 0))[1] < 2.2 * slack for i in range(k_.max() + 1)])[k_]
                         if thin.any(): out.setdefault((w, "thin", bb, g), []).append((a_[thin], b__[thin])); a_, b__ = a_[~thin], b__[~thin]
-                    if len(a_) and (skin or level) and (n != "Window frame" or level > 1) and not (level == 1 and n == "Lining"): a_, b__ = slim.simplify(a_, b__, slack * (.6 if skin else .5), turn, slim.PRUNE | slim.PERMISSIVE if whole else 0)
+                    if len(a_) and (skin or level) and (n != "Window frame" or level > 1) and not (level == 1 and n == "Lining"): a_, b__ = slim.simplify(a_, b__, LEVELS[1][1] if level == 2 and n in ROUND else slack * (1 if level == 1 and n in STRIPS else .6 if skin else .5), turn * (.15 if level and n in STRIPS else 1), slim.PRUNE | slim.PERMISSIVE if whole else 0)
                     if len(a_): out.setdefault((w, "canopy" if n == "Canopy" and not whole else "fine" if small else "main", bb, g), []).append((a_, b__))
     return out
 

@@ -1,0 +1,157 @@
+"""Shipbuilder's work on her outside: raised plate edges along the joints that livery.py paints, doublers and screws round the openings,
+the pressings of the door and its rail, the treads and arms of the steps, the fittings of the legs. ship.py says where, this draws it."""
+from shell import *
+
+
+def sheet(b, g, proud, mat, sunk=.003):
+    """A plate that lies on the skin. g is the patch of its upper face, `proud` over the skin; its underside sinks into it."""
+    if not g.F: return
+    used = np.unique([i for f in g.F for i in f]); r = np.full(len(g.P), -1); n = len(used); r[used] = np.arange(n)
+    F = [tuple(int(r[i]) for i in f) for f in g.F]; P = g.P[used]; Q = P - g.N[used] * (proud + sunk); a, c, d = P[list(F[0][:3])]
+    if np.cross(c - a, d - a) @ g.N[used][F[0][0]] < 0: F = [f[::-1] for f in F]
+    rim = [(i, k) for f in F for i, k in zip(f, f[1:] + f[:1])]; inner = {*rim}
+    under = [tuple(i + n for i in f[::-1]) for f in F] if kit.SLACK[0] < .001 else []          # it lies in the skin, only the closest level pays for it
+    b.add([*P, *Q], F + under + [(k, i, i + n, k + n) for i, k in rim if (k, i) not in inner], mat)
+
+
+def bolt(b, a, c, r):
+    """A hexagon head, a in the metal, c on top. From two metres off nobody sees its sides, so only the face is left."""
+    if kit.SLACK[0] < .001: b.cyl(a, c, r, "bright", 6); return
+    c = V(c); u, w = kit.frame(c - V(a)); b.add([c + (u * cos(t) + w * sin(t)) * r for t in np.arange(6) * tau / 6], [range(6)], "bright")
+
+
+def along(hull, a, y):
+    """The skin at an angle from the top: a point, the way out and the way up along the skin."""
+    u = np.array((sin(a), 0, cos(a))); lo_, hi_ = .2, 3.0
+    for _ in range(40): m = (lo_ + hi_) / 2; q = (0, y, 1.75) + u * m; lo_, hi_ = (m, hi_) if hull.inside(*[np.array([v]) for v in q])[0] > 0 else (lo_, m)
+    q = np.array((0, y, 1.75)) + u * lo_; n = np.array([float((hull.inside(*[np.array([v]) for v in q - e]) - hull.inside(*[np.array([v]) for v in q + e]))[0]) for e in np.eye(3) * 1e-3]); n /= np.linalg.norm(n)
+    t = np.cross(n, (0, 1, 0)) * (1 if a > 0 else -1); return q, n, t / np.linalg.norm(t)
+
+
+def stations(n):
+    """How often a pressing is measured along its way at this level."""
+    return max(8, int(n * (1 if kit.SLACK[0] < .001 else .7 if kit.SLACK[0] < .003 else .6 if kit.SLACK[0] < .01 else .42)))
+
+
+def strake(b, hull, a, y0, y1, profile, run=.10):
+    """A pressed rail that runs along her and dies into the skin at both ends. The profile is (up along the skin, out of it)."""
+    out = []
+    for y in np.r_[y0, y0 + run * .4, np.linspace(y0 + run, y1 - run, stations(34)), y1 - run * .4, y1]:
+        p, n, t = along(hull, a, y); k = min(1, min(y - y0, y1 - y) / run); k *= 2 - k; out.append([V(p + t * s + n * ((h + .014) * k - .014 if h > 0 else h)) for s, h in profile])
+    b.loft(out, "hull")
+
+
+def silhouette(hull, arches, hoop, ends):
+    """The deep pressings that one still reads from thirty metres: a drip rail along the edge of the roof, a sill rail above the belly, a keel,
+    a stiffening ring before the stern and a flare over every wheel arch. arches are (loop, middle y), ends the reach of the drip rails."""
+    if kit.SLACK[0] > .03: return
+    b = Bit("Pressings", .003, 1)
+    for s in (1, -1):
+        strake(b, hull, s * .68, ends[0], ends[1], [(-.030, -.014), (-.030, .020), (-.022, .032), (-.010, .034), (-.004, .028), (.004, .012), (.024, .010), (.032, -.014)])
+        strake(b, hull, s * 2.12, -2.08, 1.74, [(-.036, -.014), (-.036, .018), (-.024, .032), (.004, .032), (.040, .008), (.046, -.014)])
+    for y0, y1 in ((1.52, 2.80), (-3.98, -1.82)) if kit.SLACK[0] < .01 else (): strake(b, hull, pi, y0, y1, [(-.042, -.014), (-.034, .030), (-.026, .038), (.026, .038), (.034, .030), (.042, -.014)], .20)          # between the wells of the feet
+    ring = []
+    for y, h in ((hoop - .001, -.014), (hoop - .001, .018), (hoop + .009, .030), (hoop + .046, .030), (hoop + .066, .010), (hoop + .066, -.014)):
+        zc, w, up, dn, nu, nd = hull.row(y); q = []
+        for x, z in zip(*section(w, up, dn, nu, nd, stations(112))): p = np.array((x, y, z + zc)); _, n, _ = along(hull, np.arctan2(p[0], p[2] - 1.75), y); q.append(V(p + n * h))
+        ring.append(q)
+    b.loft([list(q) for q in zip(*ring)], "hull", closed=True)
+    for (P, N, _), y in arches:
+        g = P - (0, y, 1.05); g[:, 0] = 0; keep = P[:, 2] > .90; k = int(np.argmax(keep & ~np.roll(keep, 1))); P, N, g, keep = (np.roll(q, -k, 0) for q in (P, N, g, keep)); P, N, g = P[keep], N[keep], g[keep]
+        g -= N * (g * N).sum(1, keepdims=True); g /= np.linalg.norm(g, axis=1, keepdims=True); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; u = np.linspace(0, d[-1], stations(44)); P, N, g = (np.stack([np.interp(u, d, q[:, i]) for i in range(3)], 1) for q in (P, N, g))
+        rise = np.minimum(1, np.minimum(u, d[-1] - u) / .16); rise = rise * (2 - rise)
+        b.loft([[V(p + o * e + n * ((h + .014) * k - .014)) for e, h in ((.032, -.014), (.032, .034), (.044, .042), (.056, .040), (.104, .008), (.114, -.014))] for p, n, o, k in zip(P, N, g, rise)], "hull")
+
+
+def plating(hull, hoops, runs, clear):
+    """Each joint lies between two joggled plate edges, a groove between them. The hoops run through, the edges along her butt against them.
+    runs are (angle from the top, from y, to y, sides). They wear the paint of the hull, so the line of cream and teal goes on over them."""
+    if kit.SLACK[0] > .01: return
+    b = Bit("Plate edges", .0025, 1); hull = type(hull)(hull.K, 170, 132)          # half her grid strays a millimetre, less than a plate sinks in
+    def lay(proud, *cuts):
+        g = hull.surf(-proud)
+        for fn in cuts: g.cut(fn)
+        for fn in clear: g.cut(lambda *p: -fn(*p))
+        sheet(b, g, proud, "hull")
+    for y in hoops:
+        for s in (1, -1): lay(.013, lambda X, Y, Z: s * (Y - y) - .007, lambda X, Y, Z: .035 - s * (Y - y))
+    for a, y0, y1, xs in runs:
+        off = lambda X, Y, Z: (np.arctan2(np.abs(X), Z - 1.75) - a) * 1.75
+        ends = [lambda X, Y, Z: lo(Y - y0, y1 - Y)] + [lambda X, Y, Z, y=y: np.abs(Y - y) - .039 for y in hoops if y0 < y < y1]
+        for x in xs:
+            for s in (1, -1): lay(.010, lambda X, Y, Z: X * x, lambda *p: s * off(*p) - .007, lambda *p: .030 - s * off(*p), *ends)
+
+
+def surrounds(hull, frames, clear):
+    """The skin is doubled round every opening, and the frame is screwed down through it. frames are (opening, how far the doubler reaches,
+    how proud the frame stands on its middle line, or None where nothing is screwed)."""
+    if kit.SLACK[0] > .01: return
+    b, screws = Bit("Doublers", .0025, 1), Bit("Frame screws", 0)
+    for fn, reach, top in frames:
+        g = hull.surf(-.010); g.cut(lambda *p: -fn(*p) - .012); g.cut(lambda *p: reach + fn(*p))
+        for other in clear: g.cut(lambda *p: -other(*p))
+        sheet(b, g, .010, "hull")
+        if top is None or kit.SLACK[0] > .003: continue
+        g = hull.surf(); g.cut(lambda *p: -fn(*p) - .012)
+        for P, N, closed in g.loops():
+            t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; n = max(8, round(t[-1] / .14))
+            for u in (np.arange(n) + .5) * t[-1] / n:
+                o, d = (V([np.interp(u, t, q[:, k]) for k in range(3)]) for q in (P, N)); d.normalize(); bolt(screws, o + d * (top - .004), o + d * (top + .003), .0075)
+
+
+def door_leaf(hull, door, window):
+    """The leaf is stiffened by a pressed panel under its window and a doubler round the glass."""
+    if kit.SLACK[0] > .01: return
+    b = Bit("Door pressings", .003, 2, "Door")
+    for proud, *cuts in ((.008, lambda X, Y, Z: where(X > .8, rect(Y, Z, 0, 1.475, .515, .345, .11))), (.005, lambda *p: -window(*p) - .012, lambda *p: .070 + window(*p))):
+        g = hull.surf(-proud)
+        for fn in cuts: g.cut(fn)
+        sheet(b, g, proud, "hull")
+
+
+def rail(skin, y, z, half):
+    """The lower rail is a channel: a lip above and below the roller of the door, and a stop bolted across the end."""
+    if kit.SLACK[0] > .01: return
+    b = Bit("Rail lips", .003, 1); track = lambda h, l: lambda X, Y, Z: where(X > .8, rect(Y, Z, y, z, l, h, .015))
+    g = skin.surf(-.022); g.cut(track(.046, half)); g.cut(lambda *p: -track(.029, half - .020)(*p)); sheet(b, g, .022, "bright")
+
+
+def tread(b, x, z, d, w):
+    """One step: a closed pan with cheeks, planks with a grip on each, and a rolled nosing. Stays inside the plain board it is made from."""
+    front, back, n, p = x + d / 2 - .019, x - d / 2, int((d - .08) / .052), Bit("Steps", .003, 1, b.ride)
+    b.span(back, front, -w / 2, w / 2, z - .040, z - .034, "bare")
+    for s in (1, -1): b.span(back, front, s * w / 2, s * (w / 2 - .024), z - .036, z - .001, "dark2")
+    b.span(back, back + .022, -w / 2 + .022, w / 2 - .022, z - .036, z - .003, "dark2")
+    for i in range(n):
+        m = back + .050 + i * .052
+        p.span(m - .021, m + .021, -w / 2 + .022, w / 2 - .022, z - .036, z - .006, "bare"); p.box((m, 0, z - .004), (.018, w - .10, .010), "rubber")
+    last = back + .050 + (n - 1) * .052 + .031
+    if front - last > .02: b.span(last, front + .002, -w / 2 + .022, w / 2 - .022, z - .036, z - .006, "bare")
+    # The nosing turns down over the front, with a grip let into the edge the boot finds
+    h = w / 2 + .003; b.prism([(front - .002, z - .044), (front + .024, z - .044), (front + .030, z - .036), (front + .030, z - .009), (front + .022, z), (front - .010, z), (front - .010, z - .006), (front - .002, z - .006)], "y", -h, h, "orange2")
+    b.box((front + .006, 0, z), (.012, w - .10, .004), "rubber")
+
+
+def link(b, a, c, w, h, mat):
+    """An arm of the steps: a channel between two eyes."""
+    p = Bit("Steps", .003, 1, b.ride); a, c = V(a), V(c); d = (c - a).normalized(); up = Y.cross(d); p.beam(a, c, w * .45, h * .80, mat, up)          # its flanges are too thin for the edge of b
+    for s in (1, -1): p.beam(a + up * s * (h * .5 - .005) + d * .02, c + up * s * (h * .5 - .005) - d * .02, w, .010, mat, up)
+    for o in (a, c): p.cyl(o - Y * (w / 2 + .003), o + Y * (w / 2 + .003), h * .5 + .004, mat, 24)
+
+
+def leg_fittings(nm, P, B, Q, m, d, tops):
+    """What makes a leg a machine: flanges along the forging, the pressure pipe of its shock strut, and the bolts of brackets and sole."""
+    if kit.SLACK[0] > .003: return
+    side = d.cross(Z).normalized(); up = side.cross((B - P).normalized()); arm, bar = Bit("Legs", .002, 1, "Leg " + nm), Bit("Legs", .002, 1, "Strut " + nm); g, ft = Bit("Legs", 0), Bit("Legs", 0, 1, "Foot " + nm)
+    at = lambda t, e, k: P.lerp(B, t) + side * e * ((.150 - .050 * t) / 2 * .94 - .001) + up * k * (.185 - .065 * t) * .27
+    for t0, t1 in ((.15, .46), (.58, .72)):                           # each face of the forging is a pocket between raised flanges
+        for e in (1, -1):
+            for k in (1, -1): arm.beam(at(t0, e, k), at(t1, e, k), .014, .014, "teal2", up)
+            for t in (t0, t1): arm.beam(at(t, e, -1), at(t, e, 1), .014, .014, "teal2", side)
+    ax = (m - Q).normalized(); a, c = Q + ax * .095, m - ax * .045          # a rigid pipe from the port under the bracket to the gland, held by two bands
+    bar.tube([a + side * .040, a + side * .064, c + side * .064, c + side * .040], .008, "bright", 12, 0)
+    for o in (a, c): bar.cyl(o - ax * .014, o + ax * .014, .060, "dark2", 28); bar.cyl(o + side * .054, o + side * .076, .013, "bright", 6)
+    for q, top, u, v in ((P, tops[0], .122, .094), (Q, tops[1], .062, .062)):
+        for i in (u, -u):
+            for j in (v, -v): o = V((q.x, q.y, top)) + d * i + side * j; g.cyl(o - Z * .009, o - Z * .021, .012 if q is P else .009, "bright", 6)
+    for i in range(16): t = (i + .5) * tau / 16; o = B + V((cos(t) * .275, sin(t) * .275, 0)); bolt(ft, o - Z * .066, o - Z * .055, .010)

@@ -7,7 +7,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE)); sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / "parts"))
 from shell import *
+from livery import HOOPS, LONGS, NEWPLATE
 import forge as kit
+import cabinwork as joiner
+import hullwork
 
 DENT = dict(at=(1.850, 1.27, 1.83), s=.095, deep=.075)               # the one real dent
 
@@ -228,6 +231,15 @@ def skins(slid=1.0, roof=0.0):
         return n
     h.cut(lambda X, Y, Z: np.maximum(Y - BELL["y"] - .12, np.hypot(X, Z - BELL["z"]) - .236))
     h.emit("hull", "Hull", "Hull plate"); at_arch = lambda p, q: abs(arch(*((p + q) / 2))) < .004; at_well = lambda p, q: any(abs(mid(w[0], p, q)) < .004 for w in WELLS); h.rim(SKIN + .01, "dark2", "Hull", "Reveal", lambda p, q: any(abs(mid(fn, p, q)) < .006 for fn in (door, quarter, galley, berth)), way=reveal, fns=OPEN)
+    low = lambda f: lambda X, Y, Z: where(Z < 1.35, f(X, Y))
+    fittings = [low(lambda X, Y, o=o, r=r: r - np.hypot(X - o[0], Y - o[1])) for o, r in [(l[2], .20) for l in LEGS] + [((0, EYE["y"]), .25)] + [(o, .06) for o in eyes()]]
+    fittings += [lambda X, Y, Z: where(Z > 2.6, rect(X, Y, 0, -3.89, .44, .31, .09)), lambda X, Y, Z: where(X > .8, rect(Y, Z, -1.40, 1.19, .72, .06, .02))]
+    windows = [(can, .095, .028), (quarter, .080, .022), (galley, .078, .020), (berth, .078, .020), (sky_, .080, .022)]
+    hullwork.surrounds(hull, windows + [(door, .058, None)], [lambda *p: arch(*p, .055)] + [lambda *p, fn=w[0]: fn(*p, .03) for w in WELLS] + fittings)
+    hullwork.plating(hull, HOOPS, [(a, HOOPS[-2], HOOPS[0], (1, -1)) for a in LONGS] + [(NEWPLATE["a"][1], *NEWPLATE["y"], (1,))],
+                     [lambda *p: arch(*p, .055), lambda *p: door(*p, .070)] + [lambda *p, fn=fn, r=r: r + .012 + fn(*p) for fn, r, _ in windows] + [lambda *p, fn=w[0]: fn(*p, .03) for w in WELLS] + fittings)
+    top = lambda s, y: V(hullwork.along(hull, s * .68, y)[0]); bow = min(y for y in np.linspace(2.2, 3.2, 101) if any(can(*[np.array([v]) for v in top(s, y)])[0] > -.10 for s in (1, -1)))
+    hullwork.silhouette(hull, [(L, min(ARCH["y"], key=lambda y: abs(y - L[0][:, 1].mean()))) for L in rings[arch]], -4.234, (-3.752, bow))
     for L in rings[arch]: t.trim(L, .085, .040, "rubber"); t.trim(L, .018, .042, "dark2", .004, inset=.03)
     for L in rings[door]: t.trim(L, .060, .016, "orange2"); t.trim(L, .016, .018, "rubber", .004, inset=-.026)
     for y in ARCH["y"]:                                               # the arch is the circle in which the engine turns
@@ -235,7 +247,7 @@ def skins(slid=1.0, roof=0.0):
             a, x = np.linspace(0, tau, 121), np.linspace(ARCH["x"], 1.92, 16); A, B = np.meshgrid(a, x, indexing="ij"); r = ARCH["r"]
             P = np.stack([s * B, y + r * np.cos(A), ARCH["z"] + r * np.sin(A)], -1).reshape(-1, 3); N = np.stack([0 * B, -np.cos(A), -np.sin(A)], -1).reshape(-1, 3); i = np.arange(A.size).reshape(A.shape)
             c = Patch(P, N, np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)); c.cut(lambda *p: hull.inside(*p) + .004); c.emit("arch", "Hull", "Arch")
-            d = plane("x", s * ARCH["x"], (y - r, y + r), (.3, 1.9), .04); d.cut(lambda X, Y, Z: lo(circ(Y, Z, y, ARCH["z"], r), hull.inside(X, Y, Z))); d.N *= s; d.emit("arch", "Hull", "Arch back")
+            d = plane("x", s * ARCH["x"], (y - r, y + r), (.3, 1.9), .04); d.cut(lambda X, Y, Z: lo(circ(Y, Z, y, ARCH["z"], r + .006), hull.inside(X, Y, Z))); d.N *= s; d.emit("arch", "Hull", "Arch back")
             for a in np.arange(radians(25), radians(160), radians(27)): o = V((0, y + (r - .012) * cos(a), ARCH["z"] + (r - .012) * sin(a))); q = max(v for v in np.linspace(1.3, 1.95, 200) if hull.inside(np.array([v]), np.array([o.y]), np.array([o.z]))[0] > .05) if hull.inside(np.array([1.36]), np.array([o.y]), np.array([o.z]))[0] > .05 else None; q and t.beam((s * 1.29, o.y, o.z), (s * q, o.y, o.z), .030, .024, "arch", (0, cos(a), sin(a)))
     # The door is the piece the hole left. It moves out and slides aft on two rails
     p = lambda *q: door(*q, -.012); dw = lambda X, Y, Z, g=0.0: where(X > .8, rect(Y, Z, DOOR["y"], 2.44, .43 + g, .38 + g, .17))
@@ -243,7 +255,9 @@ def skins(slid=1.0, roof=0.0):
     e = Bit("Door trims", .003, 2, "Door"); [e.trim(L, .055, .020, "dark2") for L in r]; [e.trim(L, .017, .022, "rubber", .004, inset=-.023) for L in r]; [e.trim(L, .022, .006, "orange2", inset=-.02) for L in edge]; g = hull.surf(.026); g.cut(lambda *q: dw(*q) + .015); g.emit("glass", "Door", "Door glass")
     for y in (-.45, .45): x = hull.half(y, 3.13); e.box((x - .005, y, 3.165), (.05, .09, .05), "bright"); e.cyl((x + .0, y, 3.18), (x + .0, y, 3.215), .012, "bright", 12)
     x = hull.half(-.60, 1.19); e.box((x - .02, -.60, 1.19), (.10, .12, .035), "bright"); body("Door").location = (DOOR["out"] * slid, -DOOR["slide"] * slid, .0)
-    r = hull.surf(-.010); r.cut(lambda X, Y, Z: where(X > .8, rect(Y, Z, -1.40, 1.19, .69, .034, .02))); r.emit("bright", "Hull", "Rail"); r.rim(.02, "dark2", "Hull", "Rail edge"); r = hull.surf(-.012); r.cut(lambda X, Y, Z: where(X > .8, rect(Y, Z, -1.40, 1.19, .68, .013, .01))); r.emit("black", "Hull", "Rail slot")
+    track = piece(hull, -2.20, -.60, 40, 600)
+    r = track.surf(-.010); r.cut(lambda X, Y, Z: where(X > .8, rect(Y, Z, -1.40, 1.19, .69, .034, .02))); r.emit("bright", "Hull", "Rail"); r.rim(.02, "dark2", "Hull", "Rail edge"); r = track.surf(-.012); r.cut(lambda X, Y, Z: where(X > .8, rect(Y, Z, -1.40, 1.19, .68, .013, .01))); r.emit("black", "Hull", "Rail slot")
+    hullwork.door_leaf(hull, door, dw); joiner.door_lining(hull, door, dw); hullwork.rail(track, -1.40, 1.19, .705)
     # Rain lip: carries the upper rail and the porch lamp
     l, z0 = Bit("Rain lip", .004, 2), LIP["z"]; ys = np.linspace(*LIP["y"], 60); sec = []
     for y in ys:
@@ -451,6 +465,8 @@ def legs():
         for q, w in ((P, .085), (Q, .050)):                            # brackets on the hull: a plate, two lugs and a pin
             top = belly(q.x, q.y); g.box((q.x, q.y, top + .004), (.30 if q is P else .16, .24 if q is P else .16, .030), "dark2", Matrix.Rotation(atan2(d.y, d.x), 3, "Z")); [g.slab([q + side * e * w + d * a + Z * c for a, c in ((-.07, top - q.z), (-.045, -.05), (.045, -.05), (.07, top - q.z))][::e], .020, "teal2") for e in (1, -1)]; g.cyl(q - side * (w + .03), q + side * (w + .03), .024 if q is P else .017, "bright", 20)
         up = side.cross((B - P).normalized()); limb(arm, P, B, .150, .185, .100, .120, "teal2", up); arm.cyl(P - side * .074, P + side * .074, .092, "teal2", 32); arm.cyl(k - side * .078, k + side * .078, .034, "bright", 20); m = Q.lerp(k, .55); bar.cyl(Q, m, .050, "dark2", 28); bar.cyl(m, m + (m - Q).normalized() * -.022, .056, "bright", 28); rod.cyl(m, k, .031, "chrome", 24); bar.cyl(Q - side * .03, Q + side * .03, .036, "dark2", 24)
+        [limb(arm, P.lerp(B, e), P.lerp(B, f), *size, "dark2", up, fine(20, 12)) for e, f, *size in ((.47, .57, .143, .171, .137, .164), (.74, .80, .127, .150, .123, .146))]          # the saddle the strut pulls on, and the gland of the lower joint
+        hullwork.leg_fittings(nm, P, B, Q, m, d, (belly(P.x, P.y), belly(Q.x, Q.y)))
         cover(arm, leg)
         o = V((B.x, B.y, B.z - BALL)); ft.lathe(B, Z, [(.02, -.060), (.052, -.040), (.066, 0), (.052, .040), (.02, .060)], "chrome", 36); ft.lathe(o, Z, [(.02, .012), (FOOT - .015, .012), (FOOT, .024), (FOOT, .044), (FOOT - .03, .062), (.17, .088), (.105, .100), (.090, .132), (.070, .132), (.066, .09), (.02, .08)], "dark2", 72); ft.lathe(o, Z, [(FOOT - .05, -.004), (FOOT + .006, .0), (FOOT + .006, .024), (FOOT - .05, .02)], "rubber", 72, True); [ft.beam(o + V((cos(a) * .10, sin(a) * .10, .092)), o + V((cos(a) * (FOOT - .03), sin(a) * (FOOT - .03), .056)), .014, .030, "dark2") for a in np.arange(0, tau, tau / 8)]
 
@@ -458,12 +474,12 @@ def legs():
 def steps():
     """Two treads on two pairs of arms. The upper one is the rest for the feet of whoever sits in the door. motion.py folds them into the well."""
     for (x, z, d, w), n in zip(STEPS, ("Step upper", "Step lower")):
-        s = Bit("Steps", .006, 3, n); s.box((x, 0, z - .022), (d, w, .036), "bare"); s.box((x + d / 2 - .004, 0, z - .022), (.030, w + .006, .044), "orange2"); [s.box((x - d / 2 + .05 + i * .052, 0, z - .002), (.018, w - .10, .008), "rubber") for i in range(int((d - .08) / .052))]
+        s = Bit("Steps", .006, 3, n); hullwork.tread(s, x, z, d, w)
     (x1, z1, d1, w1), (x2, z2, d2, w2) = STEPS; s, l, h_ = Bit("Steps", .006, 3, "Step rails"), Bit("Steps", .006, 3, "Step arms"), Bit("Steps", .006, 3)
     # The cross pins keep the paired arms together under each tread.
     s.cyl((x1 + .10, -.475, z1 - .065), (x1 + .10, .475, z1 - .065), .015, "bright", 18)
     l.cyl((x2, -.51, z2 - .06), (x2, .51, z2 - .06), .021, "bright", 18)
-    for k in (1, -1): y = k * .54; zb = belly(1.40, y); h_.beam((1.40, y, zb + .14), (1.40, y, zb - .035), .05, .035, "dark2", X); s.beam((1.40, y, zb - .02), (x1 + .10, y, z1 - .065), .034, .055, "dark2"); l.beam((x1 + .10, y * .90, z1 - .065), (x2, y * .90, z2 - .06), .030, .048, "dark2"); s.cyl((x1 + .10, y - k * .09, z1 - .065), (x1 + .10, y + k * .03, z1 - .065), .024, "bright", 18); s.cyl((1.40, y - .045, zb - .02), (1.40, y + .045, zb - .02), .022, "bright", 18)
+    for k in (1, -1): y = k * .54; zb = belly(1.40, y); h_.beam((1.40, y, zb + .14), (1.40, y, zb - .035), .05, .035, "dark2", X); hullwork.link(s, (1.40, y, zb - .02), (x1 + .10, y, z1 - .065), .034, .055, "dark2"); hullwork.link(l, (x1 + .10, y * .90, z1 - .065), (x2, y * .90, z2 - .06), .030, .048, "dark2"); s.cyl((x1 + .10, y - k * .09, z1 - .065), (x1 + .10, y + k * .03, z1 - .065), .024, "bright", 18); s.cyl((1.40, y - .045, zb - .02), (1.40, y + .045, zb - .02), .022, "bright", 18)
 
 
 def roof_hinge():
@@ -525,8 +541,8 @@ def pressure_door(axis, at, c, half, label):
     lip = jamb(c, half, FLOOR + JAMB_HEIGHT, FLOOR + .012, HOLE["r"])
     rim.tube([point(u, z, at[0] if sign == 1 else at[1]) for u, z in [(c + half, FLOOR), *lip[:26], (c - half, FLOOR)]], .010, "dark2", 12, 0)
     at_leaf = face + sign * .034
-    leaf = Bit("Leaves", .004, 3, "Door " + label)
-    leaf.prism(jamb(c, half + .020, LEAF_TOP, LEAF_BOTTOM, HOLE["r"] + .020), axis, at_leaf - .016, at_leaf + .016, "ply")
+    leaf = Bit("Leaves", .003, 3, "Door " + label)
+    joiner.leaf(leaf, lambda d: jamb(c, half + .020 - d, LEAF_TOP - d, LEAF_BOTTOM + d, HOLE["r"] + .020 - d * .3), axis, at_leaf, .032)
     # A recessed channel holds two carriages across the full stroke, including
     # the initial nine millimetres normal to the wall.
     travel = INNER_TRAVEL[label]
@@ -556,11 +572,11 @@ def screen_mount(t, r, u, n, w, h):
 
 def chair(x, pilot):
     b, q, k = Bit("Furniture", .008, 3), Bit("Soft", 0), Bit("Small things", .003, 2); y, z = SEAT["y"], SEAT["z"]; R = Matrix.Rotation(radians(12), 3, "X"); back = lambda *a: V((x, y - .275, z + .04)) + R @ V(a)
-    b.lathe((x, y, FLOOR - .002), Z, [(.02, -.03), (.10, -.03), (.10, 0), (.215, 0), (.215, .016), (.18, .030), (.075, .045), (.062, .10), (.062, z - FLOOR - .165), (.02, z - FLOOR - .165)], "dark2", 48); b.box((x, y, z - .155), (.36, .38, .05), "dark2"); b.box((x, y, z - .115), (.50, .50, .045), "dark2")
-    pad(q, (x, y + .01, z - .050), (.40, .53, .105), "fabric", .045, None, .012, (-.09, .09), 0, (40, 40, 7)); [pad(q, (x + s * .228, y - .01, z - .040), (.095, .50, .135), "fabric", .044, Matrix.Rotation(radians(s * -14), 3, "Y"), .01, (), 0, (12, 30, 8)) for s in (1, -1)]
+    b.lathe((x, y, FLOOR - .002), Z, [(.02, -.03), (.10, -.03), (.10, 0), (.215, 0), (.215, .016), (.18, .030), (.075, .045), (.062, .10), (.062, z - FLOOR - .165), (.02, z - FLOOR - .165)], "dark2", 48); joiner.seat_frame(b, k, x, y, z, back, R); b.box((x, y, z - .115), (.50, .50, .045), "dark2")
+    pad(q, (x, y + .01, z - .050), (.40, .53, .105), "fabric", .045, None, .012, (-.09, .09), 0, (40, 40, 7)); [pad(q, (x + s * .228, y - .01, z - .040), (.095, .50, .135), "fabric", .044, Matrix.Rotation(radians(s * -14), 3, "Y"), .01, (), 0, (12, 30, 8)) for s in (1, -1)]; [joiner.welt(q, (x + s * .228, y - .01, z - .040), (.095, .50, .135), .044, "fabric", Matrix.Rotation(radians(s * -14), 3, "Y")) for s in (1, -1)]
     Rb = R @ Matrix.Rotation(radians(-90), 3, "X"); fr = Matrix((X, -(R @ Y).cross(X) * -1, R @ Y)).transposed(); Rb = Matrix((X, R @ Z, -(R @ Y))).transposed(); Rb = Matrix((-X, R @ Z, R @ Y)).transposed()
-    b.box(back(0, -.055, .34), (.49, .035, .74), "dark2", R); pad(q, back(0, 0, .335), (.36, .66, .085), "fabric", .040, Rb, .014, (-.16, 0, .16), 1, (34, 44, 7)); [pad(q, back(s * .215, .012, .32), (.095, .62, .115), "fabric", .042, Rb @ Matrix.Rotation(radians(s * 16), 3, "Y"), .008, (), 0, (12, 34, 8)) for s in (1, -1)]
-    pad(q, back(0, .008, .80), (.27, .185, .095), "fabric", .044, Rb, .012, (), 0, (26, 20, 8)); [k.cyl(back(s * .07, -.04, .64), back(s * .07, -.02, .80), .010, "bright", 14) for s in (1, -1)]
+    pad(q, back(0, 0, .335), (.36, .66, .085), "fabric", .040, Rb, .014, (-.16, 0, .16), 1, (34, 44, 7)); [pad(q, back(s * .215, .012, .32), (.095, .62, .115), "fabric", .042, Rb @ Matrix.Rotation(radians(s * 16), 3, "Y"), .008, (), 0, (12, 34, 8)) for s in (1, -1)]; [joiner.welt(q, back(s * .215, .012, .32), (.095, .62, .115), .042, "fabric", Rb @ Matrix.Rotation(radians(s * 16), 3, "Y")) for s in (1, -1)]
+    pad(q, back(0, .008, .80), (.27, .185, .095), "fabric", .044, Rb, .012, (), 0, (26, 20, 8)); joiner.welt(q, back(0, .008, .80), (.27, .185, .095), .044, "fabric", Rb); [k.cyl(back(s * .07, -.04, .64), back(s * .07, -.02, .80), .010, "bright", 14) for s in (1, -1)]
     for s in (1, -1):
         a = x + s * .29; b.beam((a, y - .27, z - .02), (a, y - .27, z + .20), .030, .065, "dark2", Y); b.beam((x + s * .25, y - .27, z - .02), (a, y - .27, z - .02), .05, .04, "dark2"); b.box((a, y + (.09 if pilot else .04), z + .205), (.050, .78 if pilot else .68, .028), "dark2"); pad(q, (a, y - .03, z + .236), (.072, .46, .042), "fabric", .020, None, .004, (), 0, (12, 30, 6))
         if pilot:                                                    # a real stick for each hand and a small screen before it
@@ -583,7 +599,7 @@ def chest(b, x0, x1, y0, y1, z0, z1, ys, zs, mat="cab"):
 
 def drawer(name, x1, yc, w, z0, z1, deep, grip=.20, low=.75):
     """Front, grip and the box behind it, open above."""
-    b, k = Bit("Furniture", .008, 3, name), Bit("Small things", .0035, 2, name); b.box((x1 - .012, yc, (z0 + z1) / 2), (.022, w, z1 - z0), "cab"); k.box((x1 + .0005, yc, z1 - .038), (.004, grip, .030), "black"); k.box((x1 + .001, yc, z1 - .022), (.010, grip, .008), "bright")
+    b, k = Bit("Furniture", .008, 3, name), Bit("Small things", .0035, 2, name); joiner.front(b, k, x1 - .001, yc - w / 2, yc + w / 2, z0, z1, grip)
     xa, xb, h, za, zb = x1 - .022 - deep, x1 - .022, w / 2 - .022, z0 + .012, z0 + .012 + (z1 - z0) * low; q = Bit("Drawer box", .002, 1, name); q.span(xa, xb, yc - h, yc + h, za, za + .010, "ply"); q.span(xa, xa + .012, yc - h, yc + h, za, zb, "ply"); [q.span(xa, xb, yc + e * h - .006, yc + e * h + .006, za, zb, "ply") for e in (1, -1)]; TOUCH.append((name, (x1 + .01, yc, z1 - .03)))
 
 
@@ -664,6 +680,7 @@ def stores(b, k):
     # steps back into the drawer at the top, leaving a finger's depth behind it.
     face.span(x0, x1, y1 - .040, y1 - .012, z0, z1 - .102, "cab")
     face.span(x0, x1, y1 - .072, y1 - .040, z1 - .125, z1, "dark2")
+    joiner.framed(face, y1 - .012, .004, x0 + .001, x1 - .001, z0 + .001, z1 - .103, lambda d, u, z: (u, d, z), .055, .009, ((x0 + x1) / 2,))
     profile = [(y1 - .040, z1 - .025), (y1 - .012, z1 - .025),
                (y1 - .012, z1 - .043), (y1 - .004, z1 - .043),
                (y1, z1 - .039), (y1, z1 - .010), (y1 - .008, z1 - .002),
@@ -681,25 +698,43 @@ def stores(b, k):
     TOUCH.append((s["name"], ((x0 + x1) / 2, y1, z1 - .025)))
 
 
+# Lift-out plates of the deck. Each joint stays clear of the tie-down rings, the feet of the chairs and the sills
+DECK_JOINTS = [lambda X, Y, Z: X + .34, lambda X, Y, Z: X - .46] + [lambda X, Y, Z, y=y: Y - y for y in (-3.15, -2.44, -1.72, -.44, .44, 1.52, 2.62)]
+
+
+def lining_joints():
+    """Where one plate of the lining ends: round every opening, along the wall over bunk and bench, and across at the middle of a window."""
+    o = lambda fn, w: lambda X, Y, Z: joiner.outer(hull, SKIN, fn)(X, Y, Z) + w
+    frames = [o(can, .085), o(quarter, .07), o(galley, .07), o(berth, .07), o(sky_, .046), lambda X, Y, Z: door(X, Y, Z) + .065]
+    return frames, [lambda X, Y, Z: Z - 1.878, lambda X, Y, Z: Z - 2.860, lambda X, Y, Z: where(Z > 2, X, 9.) - .52, lambda X, Y, Z: where(Z > 2, X, 9.) + .72,
+                    *[lambda X, Y, Z, y=y: Y - y for y in (-3.1, -2.42, -.45, .45, 1.9, 2.6)]]          # on the lines where export.py changes from board to cloth
+
+
 def inside():
     i = hull.surf(SKIN); o = hull.surf(); i.cut(lambda *p: lo(-can(*o.P.T) - .020, -sky_(*o.P.T) - .016))
     for fn in (arch, door, quarter, galley, berth): i.cut(lambda *p, fn=fn: -(fn(*p) + (.016 if fn is not arch else .03)))
     for fn in (door,) + PANES: r = hull.surf(SKIN + frame_inset()); at = o.P.T if fn in (can, sky_) else None; r.cut(lambda *p, fn=fn, at=at: lo(fn(*(p if at is None else at)) + (.055 if fn is can else .036), .004 - fn(*(p if at is None else at)), hi(p[2] - FLOOR, p[1] - EDGE))); r.emit("dark2", "Hull", "Window frame", True)
-    i.cut(lambda X, Y, Z: lo(hi(Z - FLOOR, Y - EDGE), Y - STERN[1])); i.emit("liner", "Hull", "Lining", True)
-    f = plane("z", FLOOR, (-1.8, 1.8), (-4.1, 4.5), .05); f.cut(lambda *p: lo(hull.inside(*p, .10), -arch(*p, .03), p[1] - STERN[1], EDGE - p[1], hi(np.abs(p[1]) - DOOR["hy"] + .198, 1.530 - p[0]))); f.emit("floor", "Hull", "Floor")
+    i.cut(lambda X, Y, Z: lo(hi(Z - FLOOR, Y - EDGE), Y - STERN[1])); joiner.plates(i, *lining_joints(), "liner", "Lining", -1, lambda c, _: c[:, 2].mean() < 1.878 and "cloth")
+    f = plane("z", FLOOR, (-1.8, 1.8), (-4.1, 4.5), .05); f.cut(lambda *p: lo(hull.inside(*p, .10), -arch(*p, .03), p[1] - STERN[1], EDGE - p[1], hi(np.abs(p[1]) - DOOR["hy"] + .198, 1.530 - p[0]))); joiner.plates(f, [], DECK_JOINTS, "floor", "Floor")
     v = plane("y", EDGE, (-1.7, 1.7), (.5, FLOOR), .03); v.cut(lambda *p: room(*p, g=.02)); v.emit("leaf", "Hull", "Floor front"); xe = max(q for q in np.linspace(.8, 1.7, 200) if hull.inside(np.array([q]), np.array([EDGE]), np.array([FLOOR]), .15)[0] > 0); e_ = Bit("Floor edge", .003, 2); e_.box((0, EDGE - .010, FLOOR + .014), (2 * xe, .045, .030), "bare")
     for y in (-1.95, -.93, .93):                                      # ribs that carry the hull show inside
-        for lo_, hi_ in (((y - .028, y + .028)),): r = hull.surf(SKIN + .020); r.cut(lambda X, Y, Z: lo(Y - lo_, hi_ - Y, Z - FLOOR)); [r.cut(lambda *p, fn=fn: -(fn(*p) + .02)) for fn in OPEN]; r.emit("leaf", "Hull", "Rib", True); r.rim(-.022, "leaf", "Hull", "Rib edge")
+        joiner.rib(lambda up: hull.surf(SKIN + up), .028, y, [lambda X, Y, Z: Z - FLOOR] + [lambda *p, fn=fn: -(fn(*p) + .02) for fn in OPEN])
     w = lambda ax, a, b, u, v, k: wall(ax, a, b, u, v, k, ("panel", "panel"), "Hull", "Bulkhead", "dark2", .05); full = lambda *p: lo(room(*p, g=.02), clear(*p))
-    w("y", *FORE, (-1.7, 1.7), (1.0, 3.4), rib())
+    hole = lambda X, Y, Z: rect(X, Z, HOLE["x"], FLOOR + (JAMB_HEIGHT - .05) / 2, HOLE["half"], (JAMB_HEIGHT + .05) / 2, HOLE["r"])
+    across = [lambda X, Y, Z: Z - 1.878, lambda X, Y, Z: X + 1.02, lambda X, Y, Z: X - .745]
+    joiner.bulkhead("y", *FORE, (-1.7, 1.7), (1.0, 3.4), rib(), across, across, hole)
     # Above the basin the lining bows past 1.70 m. Let rib() cut the
     # starboard jamb to the actual wall instead of leaving a straight gap.
-    w("y", *AFT, (-1.7, 1.76), (1.0, 3.4), rib())
-    w("y", *STERN, (-1.7, 1.7), (1.0, 3.4), full); w("x", *WET["x"], (WET["wall"][0] - .005, AFT[0] + .02), (1.0, 3.4), wetwall); w("y", *WET["wall"], (WET["x"][1] - .01, 1.7), (1.0, 3.4), full)
+    joiner.bulkhead("y", *AFT, (-1.7, 1.76), (1.0, 3.4), rib(), across, across, hole)
+    joiner.bulkhead("y", *STERN, (-1.7, 1.7), (1.0, 3.4), full, [], [lambda X, Y, Z: Z - 1.878, lambda X, Y, Z: Z - 2.860, lambda X, Y, Z: X + .72, lambda X, Y, Z: X - .52])
+    joiner.bulkhead("x", *WET["x"], (WET["wall"][0] - .005, AFT[0] + .02), (1.0, 3.4), wetwall, *[[lambda X, Y, Z: Z - 1.878, lambda X, Y, Z: Y + 2.44]] * 2, lambda X, Y, Z: rect(Y, Z, sum(WET["door"]) / 2, FLOOR + (JAMB_HEIGHT - .05) / 2, .45, (JAMB_HEIGHT + .05) / 2, HOLE["r"])); w("y", *WET["wall"], (WET["x"][1] - .01, 1.7), (1.0, 3.4), full)
     b, k, q = Bit("Furniture", .008, 3), Bit("Small things", .0035, 2), Bit("Soft", 0)
     pressure_door("y", FORE, HOLE["x"], HOLE["half"], "helm")
     pressure_door("y", AFT, HOLE["x"], HOLE["half"], "cabin")
     pressure_door("x", WET["x"], sum(WET["door"]) / 2, .45, "washroom")
+    joiner.skirting(lambda up: hull.surf(SKIN + up), [lambda X, Y, Z: Z - FLOOR, lambda X, Y, Z: 2.0 - Y, lambda X, Y, Z: Y + 2.3] + [lambda X, Y, Z, y=y, s=s: hi(s * (Y - y) - .054, -s * (Y - y)) for y in (-1.95, -.93, .93) for s in (1, -1)] + [lambda *p, fn=fn: -(fn(*p) + .036) for fn in OPEN],
+                    [("x", WET["x"][0], -1, WET["wall"][0], WET["door"][0] - .052), ("x", WET["x"][0], -1, WET["door"][1] + .052, AFT[0])]
+                    + [("y", y, s, x0, x1) for y, s in ((FORE[0], -1), (FORE[1], 1), (AFT[1], 1), (AFT[0], -1)) for x0, x1 in ((-hull.half(y, FLOOR + .085, SKIN) - .010, HOLE["x"] - HOLE["half"] - .052), (HOLE["x"] + HOLE["half"] + .052, hull.half(y, FLOOR + .085, SKIN) + .010))])
     [b.box((HOLE["x"], sum(a) / 2, FLOOR + .003), (.95, .075, .008), "bare") for a in (FORE, AFT)]; b.box((sum(WET["x"]) / 2, sum(WET["door"]) / 2, FLOOR + .003), (.055, .89, .008), "bare")
 
     aft_return()
@@ -710,26 +745,27 @@ def inside():
             if ax < 0 and s > 0:
                 for q_ in (c, e): q_.cut(lambda X, Y, Z: Y - WET["wall"][0] - .010)
             for q_ in (c, e): q_.cut(lambda X, Y, Z: lo(room(X, Y, Z, g=.02), Z - FLOOR)); q_.emit("housing", "Hull", "Engine housing")
-            if ax > 0: k.tube([(s * (ARCH["x"] - .032), ax + r * cos(t), ARCH["z"] + r * sin(t)) for t in np.linspace(0, pi, 30)], .009, "dark2", 10, 0)
+            if ax > 0: joiner.housing(k, e, c, s, ARCH["x"] - .03, ax, ARCH["z"], r, FLOOR); k.tube([(s * (ARCH["x"] - .032), ax + r * cos(t), ARCH["z"] + r * sin(t)) for t in np.linspace(0, pi, 30)], .009, "dark2", 10, 0)
     # Helm: two chairs side by side, nothing between the pilot and the glass. Eight fields of touch plate beside his left screen, on the same arm
     chair(-SEAT["x"], True); chair(SEAT["x"], False);
     # Porch: a bench with the printer on it and drawers under it, the rest is free floor
-    x0, x1 = BENCH["x"]; y0, y1 = AFT[1] + .012, FORE[0] - .012; zt = BENCH["z"]; b.span(x0 + .10, x1 - .06, y0, y1, FLOOR, FLOOR + .09, "dark2"); b.span(x0, x1, y0, y1, zt - .042, zt, "wood"); b.span(x0 - .0, x0 + .025, y0, .25, zt, zt + .055, "wood"); n = 3; L = (y1 - y0 - .012) / n
+    x0, x1 = BENCH["x"]; y0, y1 = AFT[1] + .012, FORE[0] - .012; zt = BENCH["z"]; b.span(x0 + .10, x1 - .06, y0, y1, FLOOR, FLOOR + .09, "dark2"); b.span(x0, x1, y0, y1, zt - .042, zt, "wood"); b.span(x0 - .0, x0 + .025, y0, .25, zt, zt + .055, "wood"); joiner.edging(b, x1, y0, y1, zt - .034, zt - .008); n = 3; L = (y1 - y0 - .012) / n
     chest(b, x0, x1 - .024, y0, y1, FLOOR + .09, zt - .042, [y0 + .006 + L * i for i in (1, 2)], [FLOOR + .381, FLOOR + .651])
     for i in range(n):
         for j, (z0, z1) in enumerate(((FLOOR + .105, FLOOR + .375), (FLOOR + .387, FLOOR + .645), (FLOOR + .657, zt - .052))): drawer(f"Drawer {i + 1} {j + 1}", x1, y0 + .006 + L * (i + .5), L - .012, z0, z1, .50)
     [ring_(k, x, y) for x in (-.78, .10, .82, 1.42) for y in ((-.88, 0.0, .88) if -.5 < x < 1.4 else (-.52, .52))]
     s_ = Bit("Sill", .003, 2); xs = hull.half(0, 1.02); s_.span(1.51, xs - .003, -.45, .45, FLOOR - .004, FLOOR + .011, "bare"); [s_.box((xs - .135 + i * .036, 0, FLOOR + .013), (.012, .84, .005), "rubber") for i in range(4)]
+    s_.prism([(1.487, FLOOR - .003), (1.512, FLOOR + .0105), (1.512, FLOOR - .003)], "y", -.449, .449, "bare"); [s_.cyl((1.560, y, FLOOR + .008), (1.560, y, FLOOR + .0125), .011, "bright", 6) for y in (-.39, -.13, .13, .39)]
     y, z = -.785, 2.20; x = hull.half(y, z) - SKIN; d_ = -facing(hull.half(y, z), y, z); plate(V((x, y, z)) + d_ * .002, d_, Z, [], "Door"); plate((.60, FORE[0] - .001, 2.20), (0, -1, 0), Z, ["lamps lock", "porch"], "Door helm"); plate((.50, FORE[1] + .001, 2.20), (0, 1, 0), Z, [], "Door helm")
     plate((-.70, AFT[1] + .001, 2.20), (0, 1, 0), Z, [], "Door cabin"); plate((-.70, AFT[0] - .001, 2.20), (0, -1, 0), Z, ["lamps"], "Door cabin"); plate((WET["x"][0] - .001, -1.245, 2.20), (-1, 0, 0), Z, [], "Door washroom")
     g = Bit("Grip in", .003, 2); p = [V((hull.half(-.785, z) - SKIN, -.785, z)) for z in (1.45, 2.02)]; g.tube([p[0], p[0] - X * .07, p[1] - X * .07, p[1]], .016, "orange2", 14, 5)
     # Cabin: the bunk over the engine housing, the head away from the reactor. A step pulls out under it, two hooks for suits at its foot of the wall
-    x0, x1 = BUNK["x"]; y0, y1 = BUNK["y"]; z = BUNK["z"]; L = y1 - y0; b.prism([(-1.20, y0), (-1.20, y1)] + [(-hull.half(q, z - .06, SKIN) - .02, q) for q in np.linspace(y1, y0, 9)], "z", z - .080, z - .056, "wood"); b.span(-1.235, x1, y0, y1, z - .085, z - .052, "wood"); b.span(x1 - .028, x1 + .002, y0, y1, z - .13, z + .045, "wood"); b.span(x1 - .35, x1 - .06, y0, y1, FLOOR, FLOOR + .04, "dark2"); chest(b, x1 - .40, x1 - .020, y0, y1, FLOOR + .04, z - .085, [(y0 + y1) / 2], [FLOOR + .340]); b.span(x1 - .40, x1 - .020, y0, y1, z - .140, z - .085, "cab"); b.span(-1.235, x1 + .002, y1 - .001, y1 + .026, FLOOR, z + .045, "leaf"); b.prism([(-1.22, FLOOR), (-1.22, z + .045)] + [(-hull.half(y1, q, SKIN) - .02, q) for q in np.linspace(z + .045, FLOOR, 12)], "y", y1 + .002, y1 + .023, "leaf")
+    x0, x1 = BUNK["x"]; y0, y1 = BUNK["y"]; z = BUNK["z"]; L = y1 - y0; b.prism([(-1.20, y0), (-1.20, y1)] + [(-hull.half(q, z - .06, SKIN) - .02, q) for q in np.linspace(y1, y0, 9)], "z", z - .080, z - .056, "wood"); b.span(-1.235, x1, y0, y1, z - .085, z - .052, "wood"); b.span(x1 - .028, x1 + .002, y0, y1, z - .13, z + .045, "wood"); joiner.edging(b, x1 + .002, y0, y1 + .004, z + .008, z + .036); b.span(x1 - .35, x1 - .06, y0, y1, FLOOR, FLOOR + .04, "dark2"); chest(b, x1 - .40, x1 - .020, y0, y1, FLOOR + .04, z - .085, [(y0 + y1) / 2], [FLOOR + .340]); b.span(x1 - .40, x1 - .020, y0, y1, z - .140, z - .085, "cab"); b.span(-1.235, x1 + .002, y1 - .001, y1 + .026, FLOOR, z + .045, "leaf"); b.prism([(-1.22, FLOOR), (-1.22, z + .045)] + [(-hull.half(y1, q, SKIN) - .02, q) for q in np.linspace(z + .045, FLOOR, 12)], "y", y1 + .002, y1 + .023, "leaf")
     for j in range(2):
         yc = y0 + L * (.25 + .5 * j); drawer(f"Bunk drawer {j + 1}", x1 + .006, yc, L / 2 - .012, FLOOR + .345, z - .140, .34, .26)
         if not j: drawer("Bunk drawer 3", x1 + .006, yc, L / 2 - .012, FLOOR + .045, FLOOR + .335, .34, .26); continue
-        n_, z0, z1 = "Bunk step", FLOOR + .045, FLOOR + .335; fb, fk = Bit("Furniture", .008, 3, n_), Bit("Small things", .0035, 2, n_); h = L / 4 - .006; fb.span(x1 - .017, x1 + .005, yc - h, yc + h, z0, z1, "cab"); fk.box((x1 + .006, yc, z1 - .040), (.004, .26, .030), "black"); fk.box((x1 + .007, yc, z1 - .024), (.010, .26, .008), "bright"); fb.span(x1 - .33, x1 - .017, yc - h + .02, yc + h - .02, z1 - .028, z1 - .003, "wood"); [fb.span(x1 - .33, x1 - .017, yc + e * (h - .03) - .009, yc + e * (h - .03) + .009, z0, z1 - .028, "leaf") for e in (1, -1)]; [fk.box((x1 - .24 + i * .045, yc, z1 - .001), (.014, .70, .004), "rubber") for i in range(5)]; TOUCH.append((n_, (x1 + .016, yc, z1 - .03)))
-    xm = (x0 + x1) / 2 - .01; ym = (y0 + y1) / 2; pad(q, (xm, ym, z), (x1 - x0 - .06, L - .04, .098), "wool", .045, None, .012, (), 0, (40, 80, 7)); pad(q, (xm, y1 - .25, z + .095), (.60, .36, .115), "pillow", .055, None, .035, (), 0, (40, 30, 9), .0035, 2, True); pad(q, (xm + .018, ym - .27, z + .052), (x1 - x0 - .03, 1.30, .075), "quilt", .035, None, .012, tuple(np.arange(-.60, .61, .15)), 1, (70, 160, 7), .0042, 7); pad(q, (xm + .018, y1 - .74, z + .088), (x1 - x0 - .03, .20, .055), "pillow", .026, None, .010, (), 0, (50, 20, 6), .003, 9)
+        n_, z0, z1 = "Bunk step", FLOOR + .045, FLOOR + .335; fb, fk = Bit("Furniture", .008, 3, n_), Bit("Small things", .0035, 2, n_); h = L / 4 - .006; joiner.front(fb, fk, x1 + .005, yc - h, yc + h, z0, z1, .26); fb.span(x1 - .33, x1 - .017, yc - h + .02, yc + h - .02, z1 - .028, z1 - .003, "wood"); [fb.span(x1 - .33, x1 - .017, yc + e * (h - .03) - .009, yc + e * (h - .03) + .009, z0, z1 - .028, "leaf") for e in (1, -1)]; [fk.box((x1 - .24 + i * .045, yc, z1 - .001), (.014, .70, .004), "rubber") for i in range(5)]; TOUCH.append((n_, (x1 + .016, yc, z1 - .03)))
+    xm = (x0 + x1) / 2 - .01; ym = (y0 + y1) / 2; pad(q, (xm, ym, z), (x1 - x0 - .06, L - .04, .098), "wool", .045, None, .012, (), 0, (40, 80, 7)); joiner.welt(q, (xm, ym, z), (x1 - x0 - .06, L - .04, .098), .045, "wool"); pad(q, (xm, y1 - .25, z + .095), (.60, .36, .115), "pillow", .055, None, .035, (), 0, (40, 30, 9), .0035, 2, True); pad(q, (xm + .018, ym - .27, z + .052), (x1 - x0 - .03, 1.30, .075), "quilt", .035, None, .012, tuple(np.arange(-.60, .61, .15)), 1, (70, 160, 7), .0042, 7); pad(q, (xm + .018, y1 - .74, z + .088), (x1 - x0 - .03, .20, .055), "pillow", .026, None, .010, (), 0, (50, 20, 6), .003, 9)
     b.span(x0 + .06, x1 - .02, y1 - .001, y1 + .024, z + .045, z + .36, "woodx"); pad(q, (xm + .02, y1 - .022, z + .22), (.70, .24, .05), "fabric", .024, Matrix((X, Z, -Y)).transposed(), .012, (-.18, 0, .18), 0, (50, 30, 6))
     yl, zl = -2.02, 2.13; xl = -hull.half(yl, zl) + SKIN; dl = -facing(-hull.half(yl, zl), yl, zl); o = V((xl, yl, zl)); k.lathe(o, dl, [(.02, 0), (.036, 0), (.036, .012), (.02, .016)], "bright", 28); k.tube([o + dl * .01, o + dl * .09 + Z * .02, o + dl * .14 - Z * .01], .008, "bright", 12, 5); e = V((.35, -.30, -1)).normalized(); o2 = o + dl * .145 - Z * .005; k.lathe(o2, e, [(.012, -.01), (.022, 0), (.040, .045), (.036, .045), (.018, .006)], "bright", 28); k.lathe(o2, e, [(.030, .034), (.002, .036)], "lamp reading", 24); lamp("Reading", "reading", o2 + e * .05, e, 90, .02, 6)
     yp, zp = -2.02, 2.00; dp = -facing(-hull.half(yp, zp), yp, zp); plate(V((-hull.half(yp, zp) + SKIN, yp, zp)) + dp * .002, dp, Z, ["reading"])
@@ -738,18 +774,18 @@ def inside():
     # The utility room retains the only working basin in Swift.
     stores(b, k)
     side = lambda y, z0, z1: [(hull.half(y, z) - SKIN + .02, z) for z in np.linspace(z0, z1, 9)]
-    xo = hull.half(-1.47, 1.835) - SKIN + .02; xb = 1.475; b.span(1.29, xo, -1.77, -1.17, 1.815, 1.855, "wood"); b.prism([(1.40, FLOOR)] + side(-1.72, FLOOR, 1.815) + [(1.40, 1.815)], "y", -1.72, -1.17, "cab"); k.lathe((xb, -1.47, 1.855), Z, [(.02, -.008), (.10, .000), (.145, .045), (.164, .095), (.168, .105), (.162, .108), (.152, .100), (.130, .056), (.09, .014), (.02, .006)], "china", 56); k.lathe((xb, -1.47, 1.864), Z, [(.002, .0), (.022, .0), (.022, .004), (.002, .004)], "bright", 24)
+    xo = hull.half(-1.47, 1.835) - SKIN + .02; xb = 1.475; b.span(1.29, xo, -1.77, -1.17, 1.815, 1.855, "wood"); b.prism([(1.40, FLOOR)] + side(-1.72, FLOOR, 1.815) + [(1.40, 1.815)], "y", -1.72, -1.17, "cab"); joiner.framed(b, 0, .004, -1.716, -1.174, FLOOR + .10, 1.805, lambda d, u, z: (1.40 - d, u, z)); b.span(1.391, 1.402, -1.712, -1.178, FLOOR - .002, FLOOR + .085, "dark2"); k.lathe((xb, -1.47, 1.855), Z, [(.02, -.008), (.10, .000), (.145, .045), (.164, .095), (.168, .105), (.162, .108), (.152, .100), (.130, .056), (.09, .014), (.02, .006)], "china", 56); k.lathe((xb, -1.47, 1.864), Z, [(.002, .0), (.022, .0), (.022, .004), (.002, .004)], "bright", 24)
     xt = xb + .185; k.lathe((xt, -1.47, 1.855), Z, [(.01, 0), (.024, 0), (.024, .008), (.014, .014), (.01, .014)], "bright", 28); k.tube([(xt, -1.47, 1.86), (xt, -1.47, 2.08), (xt - .045, -1.47, 2.135), (xt - .12, -1.47, 2.135), (xt - .145, -1.47, 2.085)], .0115, "bright", 16, 7); plate((.92, AFT[0] - .001, 2.20), (0, -1, 0), Z, ["basin", "lamps toilet"], "Door washroom")
     st = Bit("Strips", .002, 1)
     # Lamps in the ceiling: a shallow trough with a soft strip in it
-    for y0_, y1_, x, c in ((1.40, 2.55, .0, "helm"), (-.72, .72, -.05, "hold"), (-3.55, -1.35, -.10, "cabin")): z = min(hull.top(y0_, x), hull.top(y1_, x)) - SKIN; b.box((x, (y0_ + y1_) / 2, z - .010), (.16, y1_ - y0_, .040), "leaf"); st.box((x, (y0_ + y1_) / 2, z - .032), (.060, y1_ - y0_ - .08, .010), "lamp " + c); m = max(2, round((y1_ - y0_) / .6)); [lamp(f"{c.capitalize()} {i + 1}", c, (x, y0_ + (y1_ - y0_) * (i + .5) / m, z - .06), (0, 0, -1), 0, 0, 22 * (y1_ - y0_) / m) for i in range(m)]
-    z = hull.top(-1.9, 1.05) - SKIN; b.box((1.0, -1.9, z - .02), (.12, .60, .04), "leaf"); st.box((1.0, -1.9, z - .042), (.05, .52, .010), "lamp toilet"); lamp("Toilet", "toilet", (1.0, -1.9, z - .07), (0, 0, -1), 0, 0, 16)
+    for y0_, y1_, x, c in ((1.40, 2.55, .0, "helm"), (-.72, .72, -.05, "hold"), (-3.55, -1.35, -.10, "cabin")): z = min(hull.top(y0_, x), hull.top(y1_, x)) - SKIN; b.box((x, (y0_ + y1_) / 2, z - .010), (.16, y1_ - y0_, .040), "leaf"); joiner.lamp_case(x, y0_, y1_, z, .08); st.box((x, (y0_ + y1_) / 2, z - .032), (.060, y1_ - y0_ - .08, .010), "lamp " + c); m = max(2, round((y1_ - y0_) / .6)); [lamp(f"{c.capitalize()} {i + 1}", c, (x, y0_ + (y1_ - y0_) * (i + .5) / m, z - .06), (0, 0, -1), 0, 0, 22 * (y1_ - y0_) / m) for i in range(m)]
+    z = hull.top(-1.9, 1.05) - SKIN; b.box((1.0, -1.9, z - .02), (.12, .60, .04), "leaf"); joiner.lamp_case(1.0, -2.2, -1.6, z - .010, .06); st.box((1.0, -1.9, z - .042), (.05, .52, .010), "lamp toilet"); lamp("Toilet", "toilet", (1.0, -1.9, z - .07), (0, 0, -1), 0, 0, 16)
 
 
 def below():
     """Under the floor and behind the stern wall: what a torn plate shows. The shield keeps the reactor off the bunk."""
     b = Bit("Machines", 0)
-    for a, c, x, m in ((-2.36, -1.74, .80, "leaf"), (-1.62, -1.20, .88, "leaf"), (-1.06, -.07, .92, "teal2"), (.07, 1.06, .92, "teal2"), (1.20, 2.12, .88, "leaf")): b.span(-x, x, a, c, max(belly(x, a), belly(x, c), belly(0, 0)) + (TRAY["deep"] + .045 if a > -1.7 else .115), FLOOR - BASE + .049, m)
+    for a, c, x, m in ((-2.36, -1.74, .80, "leaf"), (-1.62, -1.20, .88, "leaf"), (-1.06, -.07, .92, "teal2"), (.07, 1.06, .92, "teal2"), (1.20, 2.12, .88, "leaf")): b.span(-x, x, a, c, max(belly(x, a), belly(x, c), belly(0, 0)) + (TRAY["deep"] + .045 if a > -1.7 else .115), FLOOR - joiner.SEAT - .001, m)
     b.box((0, STERN[0] - .034, BELL["z"]), (1.30, .070, 1.10), "dark2"); b.lathe((0, STERN[0] - .068, BELL["z"]), -Y, [(.02, 0), (.40, 0), (.44, .03), (.44, .20), (.40, .23), (.24, .26), (.24, .44), (.02, .44)], "bright", 32); [b.cyl((s * .70, STERN[0] - .16, 1.65), (s * .70, STERN[0] - .16, 2.45), .13, "orange2", 16) for s in (1, -1)]
 
 

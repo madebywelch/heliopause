@@ -1,0 +1,184 @@
+"""Joiner's work of the rooms: skins split into plates with real joints, ribs with a foot, and the edges a hand or a boot meets.
+A plate keeps its place. Only the joint goes back from it, so nothing one bumps into or reads from moves."""
+from math import atan2
+from shell import *
+from hullwork import bolt, sheet
+
+FLOOR = 1.00                                                          # as in ship.py
+HALF, FOLD, SEAT = .007, .003, .009                                   # half a joint at the face, its folded edge, how far back its floor lies
+
+
+def close(): return kit.SLACK[0] < .004
+
+
+def outer(hull, skin, fn):
+    """An opening is drawn on the hull. Ask it for a point of the lining."""
+    def at(X, Y, Z, *a):
+        zc, w, up, dn, _, _ = hull.row(Y); h = np.where(Z >= zc, up, dn)
+        return fn(X * w / np.maximum(w - skin, .01), Y, zc + (Z - zc) * h / np.maximum(h - skin, .01), *a)
+    return at
+
+
+def grain(fn, p, n):
+    """Along the skin, across the joint."""
+    d = 1e-3; g = np.array([(float(fn(*[np.array([v]) for v in p + e])[0]) - float(fn(*[np.array([v]) for v in p - e])[0])) for e in np.eye(3) * d]); g -= n * (g @ n)
+    return g / max(1e-9, np.linalg.norm(g))
+
+
+def folds(piece, sides_, side, mat):
+    """The return of a plate: a folded edge that catches the light, then down past the floor of the joint."""
+    P, N, edges, lean = piece.P, piece.N, [], {}
+    for a, b in piece.border():
+        m = (P[a] + P[b]) / 2
+        for k, (fn, s) in enumerate(sides_):
+            if max(abs(float(fn(*[np.array([v]) for v in q])[0]) * s - HALF) for q in (P[a], P[b], m)) < .003:
+                edges.append((a, b))
+                for v in (a, b): lean.setdefault(v, {}).setdefault(k, -s * grain(fn, P[v], N[v]))
+                break
+    if not edges: return
+    at, Q = {}, []
+    for v, t in lean.items():
+        d, n = sum(t.values()), -side * N[v]; at[v] = len(Q); Q += [P[v], P[v] + d * FOLD + n * FOLD, P[v] + d * FOLD + n * (SEAT + .002)]
+    F = []
+    for a, b in edges:
+        look = sum(lean[a].values()) + side * N[a]
+        for j in (0, 1):
+            f = (at[a] + j, at[b] + j, at[b] + j + 1, at[a] + j + 1); w = np.cross(Q[f[1]] - Q[f[0]], Q[f[3]] - Q[f[0]]); F.append(f if w @ look > 0 else f[::-1])
+    me = bpy.data.meshes.new("Fold"); me.from_pydata([tuple(q) for q in Q], [], F); me.materials.append(kit.MAT[mat]); me.shade_flat(); put(me, "Fold", "Hull")
+
+
+def plates(skin, frames, joints, mat, name, side=1, paint=None):
+    """Split a skin along lines, each the zero of a distance in metres: first the frames round its openings, which stay whole,
+    then the field between them. side is 1 where the normals look into the room. paint may give a plate another finish."""
+    if not close() or not frames + joints: skin.emit(mat, "Hull", name, side < 0); return
+    fine = kit.SLACK[0] < .001                                        # from two metres off a joint is a dark line, its folded edge is under a pixel
+    points = lambda p: p.P[np.unique([i for f in p.F for i in f])]; parts = [(skin, [], False)]
+    for fn in frames + joints:
+        out = []
+        for p, s, whole in parts:
+            d = fn(*points(p).T)
+            if whole or d.min() > -HALF or d.max() < HALF: out.append((p, s, whole)); continue
+            for k in (1, -1):
+                q = p.copy(); q.cut(lambda *a, k=k: k * fn(*a) - HALF)
+                if q.F: out.append((q, s + [(fn, k)], fn in frames and k > 0))
+        parts = out
+    for p, s, whole in parts:
+        m = paint and paint(points(p), whole) or mat; p.emit(mat if name == "Lining" else m, "Hull", name, side < 0); fine and folds(p, s, side, m)
+    seat = skin.copy(); seat.cut(lambda *a: hi(*[.034 - np.abs(fn(*a)) for fn in frames + joints])); seat.P -= side * seat.N * (SEAT if fine else .005); seat.emit("black", "Hull", "Rib", side < 0)
+
+
+def bulkhead(axis, a, b, u, v, keep, before, after, hole=None):
+    """A wall of plates on both faces, and a door frame that is a casting of its own."""
+    p = plane(axis, b, u, v, .025 if kit.SLACK[0] < .001 else .05); p.cut(keep); q = p.copy(); q.P[:, "xyz".index(axis)] = a; q.N = -q.N
+    p.rim(b - a, "dark2", "Hull", "Bulkhead edge")
+    for face, cuts in ((q, before), (p, after)): plates(face, [lambda *c: hole(*c) + .050] if hole and cuts else [], cuts, "panel", "Bulkhead", 1, lambda c, whole: whole and "leaf")
+
+
+def rib(skin, half, y, keep):
+    """A channel section: a foot riveted flat to the lining and two flanges with the web between them."""
+    def run(y0, y1, up):
+        r = skin(up); r.cut(lambda X, Y, Z: Y - y0); r.cut(lambda X, Y, Z: y1 - Y); [r.cut(k) for k in keep]
+        r.emit("leaf", "Hull", "Rib", True); r.rim(-up - .002, "leaf", "Hull", "Rib edge")
+    if close(): run(y - half - .026, y + half + .026, .006)
+    if kit.SLACK[0] > .001: run(y - half, y + half, .020); return
+    run(y - half, y - half + .016, .020); run(y + half - .016, y + half, .020); run(y - half + .015, y + half - .015, .010)
+
+
+def front(b, k, face, y0, y1, z0, z1, grip):
+    """A drawer front with a rail all round a sunk field, and a slot behind a rolled pull that takes the fingers."""
+    if close() and kit.SLACK[0] > .001: b.bevel = 0
+    b.span(face - .022, face - .008, y0, y1, z0, z1, "cab"); c = (y0 + y1) / 2
+    if not close(): b.span(face - .010, face, y0, y1, z0, z1, "cab")
+    else:
+        for a, e, f, g in ((y0, y1, z0, z0 + .030), (y0, y0 + .030, z0 + .028, z1 - .062), (y1 - .030, y1, z0 + .028, z1 - .062), (y0, c - grip / 2 - .006, z1 - .064, z1), (c + grip / 2 + .006, y1, z1 - .064, z1), (c - grip / 2 - .008, c + grip / 2 + .008, z1 - .016, z1)): b.span(face - .010, face, a, e, f, g, "cab")
+        k.span(face - .010, face - .006, c - grip / 2 - .004, c + grip / 2 + .004, z1 - .062, z1 - .014, "black")
+    k.prism([(c_, z1 + d) for c_, d in ((face - .009, -.018), (face + .003, -.018), (face + .007, -.022), (face + .007, -.032), (face + .003, -.036), (face + .001, -.034), (face + .001, -.026), (face - .009, -.026))], "y", c - grip / 2, c + grip / 2, "bright") if close() else k.box((face + .002, c, z1 - .022), (.010, grip, .008), "bright")
+
+
+def leaf(b, outline, axis, at, thick):
+    """A sliding leaf: a stiff frame round the rim that bears on the seal, and two boards sunk between it."""
+    h = thick / 2; ring = outline(0)
+    if not close(): b.prism(ring, axis, at - h, at + h, "ply"); return
+    b.prism(outline(.004), axis, at - h + .006, at + h - .006, "black"); inner = outline(.085); mid = 1.878
+    place = lambda p, d: V((p[0], d, p[1])) if axis == "y" else V((d, p[0], p[1]))
+    b.loft([[place(p, at + d) for p in o] for o, d in ((ring, -h), (ring, h), (inner, h), (inner, -h))], "leaf", closed=True)
+    field = outline(.093); c = sum(p[0] for p in field) / len(field)
+    low = [p for p in field if p[1] < mid]; top = [p for p in field if p[1] > mid]; w = max(p[0] for p in field) - c
+    for o in ([*low, (c + w, mid - .004), (c - w, mid - .004)], [*top, (c - w, mid + .004), (c + w, mid + .004)]):
+        o = sorted(o, key=lambda p, m=sum(q[1] for q in o) / len(o): atan2(p[1] - m, p[0] - c))
+        for s in (1, -1): b.prism(o, axis, *sorted((at + s * (h - .007), at + s * (h - .002))), "ply")
+
+
+def skirting(skin, keep, walls):
+    """A rubbing strip where boots meet the wall, one run round each room."""
+    if not close(): return
+    b = Bit("Furniture", .003, 1); r = skin(.006); [r.cut(k) for k in keep]; r.cut(lambda X, Y, Z: FLOOR + .085 - Z); r.emit("dark2", "Hull", "Rib", True); edge = r.rim(-.008, "dark2", "Hull", "Rib")
+    if edge: edge.data.flip_normals()                                 # rim() winds it to look into the strip
+    for axis, at, s, c, d in walls:
+        a = sorted((at - s * .003, at + s * .006)); b.span(*((c, d, *a) if axis == "y" else (*a, c, d)), FLOOR - .003, FLOOR + .085, "dark2")
+
+
+def lamp_case(x, y0, y1, z, half):
+    """The rim of a ceiling lamp hangs lower than its glass, so nobody looks into the light from the side."""
+    if not close(): return
+    b = Bit("Furniture", .003, 1)
+    for s in (1, -1): b.span(*sorted((x + s * (half - .024), x + s * (half + .004))), y0 - .004, y1 + .004, z - .046, z - .024, "leaf")
+    for y in (y0 - .004, y1 - .022): b.span(x - half + .020, x + half - .020, y, y + .026, z - .046, z - .024, "leaf")
+
+
+def seat_frame(b, k, x, y, z, back, R):
+    """What carries a chair: slides on the pedestal, a pan with a rolled front, and a shell with two stiffeners behind the cushions."""
+    for s in (1, -1):
+        b.span(x + s * .150 - .022, x + s * .150 + .022, y - .235, y + .235, z - .176, z - .150, "dark2"); k.span(x + s * .150 - .012, x + s * .150 + .012, y - .222, y + .222, z - .152, z - .134, "bright")
+    b.box((x, y, z - .163), (.30, .17, .038), "dark2")
+    def outline(w, h, r, d): return [back(i * (w - r) + r * cos(t), d, .34 + j * (h - r) + r * sin(t)) for n, (i, j) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))) for t in np.linspace(n * pi / 2, (n + 1) * pi / 2, 7)]
+    b.loft([outline(w, h, r, d) for w, h, r, d in ((.205, .330, .050, -.080), (.232, .357, .062, -.071), (.245, .370, .070, -.056), (.245, .370, .070, -.0375))], "dark2")
+    for s in (1, -1): b.box(back(s * .12, -.083, .32), (.034, .014, .56), "dark2", R)
+    b.box(back(0, -.083, .05), (.30, .014, .050), "dark2", R)
+
+
+def cord(b, pts, r, mat):
+    """The welt sewn into a cushion, a closed run."""
+    P = np.array(pts); d = np.roll(P, -1, 0) - np.roll(P, 1, 0); d /= np.linalg.norm(d, axis=1, keepdims=True); up = np.cross(P[len(P) // 4] - P[0], P[len(P) // 2] - P[0]); up /= np.linalg.norm(up); s = np.cross(d, up)
+    b.loft([[V(p + e * r * cos(t) + up * r * sin(t)) for t in np.linspace(0, tau, 6, endpoint=False)] for p, e in zip(P, s)], mat, closed=True)
+
+
+def welt(b, c, size, r, mat, R=None, rad=.0045):
+    """Runs round a pad() of the same measures, where its soft face turns down into its sides."""
+    if kit.SLACK[0] > .001: return
+    h = np.array(size) / 2; r = min(r, h.min() * .98); e = r * cos(pi / 4); x, y = h[0] - r, h[1] - r; M = np.array(R if R is not None else Matrix.Identity(3))
+    flat = [(i * x + e * cos(t), j * y + e * sin(t), h[2] - r + e) for n, (i, j) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))) for t in np.linspace(n * pi / 2, (n + 1) * pi / 2, 5)]
+    cord(b, [M @ np.array(q) + np.array(c) for q in flat], rad, mat)
+
+
+def door_lining(hull, door, window):
+    """The inner face of the side door: a boot strip, a pressed field and a plate round the glass, dark joints between them."""
+    if not close(): return
+    b = Bit("Furniture", .003, 1, "Door"); fine = piece(hull, -.60, .60, 34, 400)
+    for proud, mat, z0, z1, d in ((.0045, "black", 1.180, 1.216, .003), (.0045, "black", 1.748, 1.784, .003), (.008, "dark2", 1.05, 1.192, 0), (.009, "panel", 1.204, 1.760, 0), (.009, "panel", 1.772, 3.11, 0)):
+        g = fine.surf(-.002); [g.cut(fn) for fn in (lambda X, Y, Z: where(X > .8, rect(Y, Z, 0, 2.08, .540 - d, 1.03, .12)), lambda X, Y, Z: Z - z0, lambda X, Y, Z: z1 - Z, lambda *p: -window(*p) - .030)]; g.P -= g.N * (.065 + proud); g.N = -g.N; sheet(b, g, proud, mat, .008 - d * .7)          # deep enough that no underside comes level with the skin or with the one beside it
+
+
+def edging(b, x, y0, y1, z0, z1, out=.006):
+    """A bumper let into the edge of a board that faces +X."""
+    if not close(): return
+    c = out * .5; b.prism([(x - .004, z0), (x + out - c, z0), (x + out, z0 + c), (x + out, z1 - c), (x + out - c, z1), (x - .004, z1)], "y", y0, y1, "dark2")
+
+
+def framed(b, face, s, u0, u1, z0, z1, at, wide=.045, deep=.008, mullions=(), mat="cab"):
+    """A raised rail round the sunk fields of a front. at(d, u, z) is a point, d out of the face; s how far it is let in."""
+    if not close(): return
+    b = Bit("Furniture", .003, 1, b.ride)
+    def bar(a, c, e, f): p, q = at(face - s, a, e), at(face + deep, c, f); b.span(p[0], q[0], p[1], q[1], p[2], q[2], mat)
+    bar(u0, u1, z0, z0 + wide); bar(u0, u1, z1 - wide, z1)
+    for m in (u0 + wide / 2, *mullions, u1 - wide / 2): bar(m - wide / 2, m + wide / 2, z0 + wide - .004, z1 - wide + .004)
+
+
+def housing(k, disc, drum, s, x, y, z, r, floor):
+    """The cover of an engine is bolted together: a flange round its cheek, two lift-off plates inside it, and straps over the drum."""
+    if not close(): return
+    b = Bit("Engine housing", .003, 1); C = lambda R: lambda X, Y, Z: circ(Y, Z, y, z, R)
+    for proud, *cuts in ((.009, C(r - .012), lambda *p: -C(r - .088)(*p)), (.006, C(r - .102), lambda X, Y, Z: Z - floor - .10, lambda X, Y, Z: Y - y - .006), (.006, C(r - .102), lambda X, Y, Z: Z - floor - .10, lambda X, Y, Z: y - .006 - Y)):
+        g = disc.copy(); [g.cut(fn) for fn in cuts]; g.P += g.N * proud; sheet(b, g, proud, "housing")
+    for at in (x + .070, x + .190): g = drum.copy(); g.cut(lambda X, Y, Z: .022 - np.abs(np.abs(X) - at)); g.P += g.N * .008; sheet(b, g, .008, "housing")
+    for t in np.radians(np.arange(12, 170, 13)): o = V((s * x, y + (r - .050) * cos(t), z + (r - .050) * sin(t))); bolt(k, o - X * s * .006, o - X * s * .0125, .0085)
