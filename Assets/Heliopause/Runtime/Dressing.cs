@@ -268,7 +268,7 @@ namespace Heliopause
         {
             Closet.Clear();
             Closet.Slots[0]=ItemStack.Of(Tool.CabinSuit);
-            if(Hull!=ShipType.Surveyor && Hull!=ShipType.Sounder) Closet.Slots[2]=ItemStack.Of(Tool.ColdSuit);
+            if(Hull!=ShipType.Surveyor) Closet.Slots[2]=ItemStack.Of(Tool.ColdSuit);
             Closet.Revision++;
         }
 

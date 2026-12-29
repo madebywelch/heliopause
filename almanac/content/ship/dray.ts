@@ -12,7 +12,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0199",
+  changed: "0212",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   action: "Use the crane to move cases or lift a trike or a loaded Drover.",
   facts: shipFacts("Dray"),
@@ -26,6 +26,15 @@ export default {
       heading: "Choose a long clearing",
       body: "Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Hold C until the flight display reads LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
       picture: { src: "/dray-helm.webp", alt: "The view from Dray’s high central pilot seat." },
+    },
+    // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
+    {
+      heading: "Board by the side hatch",
+      body: "Press E at the side hatch. The handrails slide out first, then the ladder drops if there’s room below the sill. Face the rungs and walk forward to climb. Close the hatch to tuck the ladder and rails back into the hull.",
+      picture: {
+        src: "/dray-ladder.webp",
+        alt: "A narrow ladder reaches down from Dray’s open side hatch beside a landing leg.",
+      },
     },
     {
       heading: "Take the crane",

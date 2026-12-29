@@ -86,8 +86,8 @@ namespace Heliopause
 
         // Keep the omitted donor components on the layer as well. A guest
         // changing ships must hide them even when there is no replacement.
-        readonly HashSet<(string path,string name,string finish)> replaced=new();
-        public bool Replaces(Part part) => replaced.Contains((part.Path,part.Name,part.Material));
+        HashSet<(string path,string name,string finish)> replaced;
+        public bool Replaces(Part part) => replaced?.Contains((part.Path,part.Name,part.Material))==true;
         internal Material Finish(string name) => finishes.TryGetValue(name,out var finish) ? finish : null;
 
         public static KestrelModel Load(Transform parent,ShipType type) => Build(parent,type,false);
@@ -124,15 +124,13 @@ namespace Heliopause
             model.Type=type;
             try
             {
-                if(type.Donor!=null)
+                if(type.Plan!=null) model.Rig=ShipRig.Of(root.transform,type);
+                if(type.Donor==null) model.Unpack(type.Model,hullOnly:preview);
+                else
                 {
                     model.Unpack(type.Model);
-                    foreach(var part in model.parts)
-                        model.replaced.Add((part.Path,part.Name,part.Material));
+                    if(!preview) model.Unpack(type.Donor.Model,shared:true);
                 }
-                if(type.Plan!=null) model.Rig=ShipRig.Of(root.transform,type);
-                if(type.Donor==null) model.Unpack(type.Model,false,preview);
-                else if(!preview) model.Unpack(type.Donor.Model,true);
                 if(type.Fitout!=null && !preview) model.Unpack(type.Fitout);
                 if(!preview) SuitClosets.MakeRoom(model);
                 if(type.Plan==null) return model;
@@ -154,7 +152,7 @@ namespace Heliopause
 
         void Unpack(string name,bool shared=false,bool hullOnly=false)
         {
-            var pack=ShipPack.Ahead.Take(name,Type.Donor!=null && !shared);
+            var pack=ShipPack.Ahead.Take(name,Type.Donor!=null && name==Type.Model);
             try { Assemble(pack,shared,hullOnly); }
             finally { pack.Dispose(); }
         }
@@ -262,7 +260,7 @@ namespace Heliopause
 
         void Assemble(ShipPack pack,bool shared,bool hullOnly)
         {
-            replaced.UnionWith(pack.Replaced);
+            if(pack.Replaced!=null) replaced=pack.Replaced;
             var lit=Shader.Find("Universal Render Pipeline/Lit");
             var pane=Shader.Find("Heliopause/Pressure glass");
             if(!lit || !pane) throw new InvalidOperationException("Kestrel requires URP Lit and Pressure glass");

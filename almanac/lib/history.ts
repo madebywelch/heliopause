@@ -10,7 +10,7 @@ const subjects: Record<string, RegExp> = {
     /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
   "first-flight":
     /\b(?:review a saved shot|full screen reset|F1|controller vibrates only|run uphill|brief controller taps)\b/i,
-  freight: /\b(?:secure cargo|reusable straps)\b/i,
+  freight: /\b(?:secure cargo|reusable straps|old freight orders)\b/i,
   furnace: /\b(?:large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants": /\b(?:Hollowheath|lantern mats?)\b/i,

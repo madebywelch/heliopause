@@ -148,8 +148,8 @@ namespace Heliopause
             var full=Sightlines.Full(64,2.03f);
             Quaternion Yaw(float y,float x=0) => Quaternion.Euler(x,y,0);
             Sightlines.Window Look(Vector3 eye,Quaternion turn,Sightlines.Openings doors) => Sightlines.Look(eye,turn,full,doors);
-            var shut=new Sightlines.Openings(true,false,false,false,false);
-            var open=new Sightlines.Openings(true,true,true,true,true);
+            var shut=new Sightlines.Openings(ShipType.Sounder.Air,false,false,false,false);
+            var open=new Sightlines.Openings(ShipType.Sounder.Air,true,true,true,true);
             Check(Look(new(0,1.67f,-7.4f),Yaw(180),shut).Empty && Look(new(0,1.67f,-13),Yaw(180),shut).Empty &&
                 Look(new(0,1.67f,-13),Yaw(0),shut).Empty,
                 "closed compartments hide the landscape");
@@ -2982,18 +2982,24 @@ namespace Heliopause
                 {
                     if(h.species is not (FaunaKinds.Reedhart or FaunaKinds.Tidecrown or FaunaKinds.Frostback) ||
                         !LifeScript.Where(h,LifeClock.Now,out var plan) || plan.Moving) continue;
-                    for(int k=0;k<48;k++)
-                    {
-                        double angle=k*2.399963,reach=70+2*k;
-                        int e=(int)Math.Round((plan.East+reach*Math.Sin(angle))/OceanWorld.Spacing)*OceanWorld.Spacing;
-                        int n=(int)Math.Round((plan.North+reach*Math.Cos(angle))/OceanWorld.Spacing)*OceanWorld.Spacing;
-                        float y=OceanWorld.Height(e,n);
-                        if(y<3 || !LandingSite.Survey(OceanWorld.World,e,n,y,out var site,out _)) continue;
-                        yield return site;
-                        break;
-                    }
+                    if(BesideHerd(plan,out var site)) yield return site;
                 }
             }
+        }
+
+        static bool BesideHerd(HerdPlan plan,out LandingSite site)
+        {
+            for(int k=0;k<48;k++)
+            {
+                double angle=k*2.399963,reach=70+2*k;
+                int e=(int)Math.Round((plan.East+reach*Math.Sin(angle))/OceanWorld.Spacing)*OceanWorld.Spacing;
+                int n=(int)Math.Round((plan.North+reach*Math.Cos(angle))/OceanWorld.Spacing)*OceanWorld.Spacing;
+                float y=OceanWorld.Height(e,n);
+                if(y<3 || !LandingSite.Survey(OceanWorld.World,e,n,y,out site,out _)) continue;
+                return true;
+            }
+            site=default;
+            return false;
         }
 
         static void CheckAlarmRelay(Expedition e)
@@ -3475,13 +3481,16 @@ namespace Heliopause
                     Check(e.Marine.Count==0 && !radar.Operating && radar.Count==0 && radar.LoadKW==0,
                         $"world {world} scanner drops returns above its {e.ObservedHull.WildlifeRange} m range");
                 }
-                for(int world=2;world<OceanWorld.PlanetCount;world++)
+                // Only Vesper favours landings near herds. Follow the cold rim family
+                // from LowmaneChecks at the current hour on Lumen.
+                OceanWorld.World=2;
                 {
-                    OceanWorld.World=world;
-                    var site=LandingSite.Find(SessionSeed);
+                    const uint family=463751136;
+                    LifeAtlas.Survey(LifeAtlas.DemeOf(family));
+                    if(!LifeScript.Where(family,LifeClock.Now,out var plan) || !BesideHerd(plan,out var site))
+                        throw new InvalidOperationException($"No landing beside Lumen Lowmane family {family} at {LifeClock.Now}");
                     Arrive(site.North,site.Deck,site.East);
                     CheckFamilies(animals);
-                    // A herd is in sight of a landing, sixty metres off or more.
                     int nearby=0,reached=0,close=0;
                     for(int i=0;i<animals.Count;i++)
                     {
@@ -3490,15 +3499,22 @@ namespace Heliopause
                         if(a.Position.magnitude<e.ObservedHull.WildlifeRange-10) reached++;
                         if(!OceanWorld.TryFloor(a.East,a.North,out float floor) ||
                             Mathf.Abs(floor-site.Deck-a.Position.y)>.02f)
-                            throw new InvalidOperationException($"Invalid {a.Name} on {OceanWorld.Name(world)} at {a.Position}");
-                        if(!a.Predator) nearby++;
+                            throw new InvalidOperationException($"Invalid {a.Name} on Lumen at {a.Position}");
+                        if(a.Species==FaunaKinds.Lowmane && a.Herd==family) nearby++;
                     }
                     for(int i=0;i<90;i++) radar.Tick(e,animals,1f/30);
                     int named=0;
                     for(int i=0;i<radar.Count;i++) if(radar[i].Name!=null && radar[i].Activity!=null) named++;
                     Check(nearby>=2 && (radar.Count>0 || reached==0) && (named>0 || close==0),
-                        $"{OceanWorld.Name(world)} landing has {nearby} animals in sight, {reached} within reach of the scanner and {close} of them close, and {radar.Count} real returns, {named} with a name");
+                        $"Lumen landing has {nearby} Lowmanes in sight, {reached} within reach of the scanner and {close} of them close, and {radar.Count} real returns, {named} with a name");
                 }
+                // Rime lake life lives outside the herd and marine fields.
+                OceanWorld.World=3;
+                var ice=LandingSite.Find(SessionSeed);
+                Arrive(ice.North,ice.Deck,ice.East);
+                radar.Tick(e,animals,LifeDetector.SweepSeconds);
+                Check(animals.Count==0 && e.Marine.Count==0 && radar.Count==0,
+                    $"Rime landing has {animals.Count} herd animals, {e.Marine.Count} swimmers and {radar.Count} scanner returns");
                 OceanWorld.World=0;
                 LandingSite.Find(SessionSeed);
                 radar.Enabled=false;

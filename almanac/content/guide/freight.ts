@@ -6,10 +6,10 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0197",
+  changed: "0212",
   summary: "Ship services show your load, repair bill and building supplies.",
   action: "At the helm, press M and choose Ship. Follow the bearing to SITE for more crates.",
-  related: ["swift", "kestrel", "dray", "home"],
+  related: ["swift", "kestrel", "dray", "ores", "home"],
   hero: {
     src: "/dray-deck.webp",
     alt: "Two vehicles beneath the crane rail on Dray’s cargo deck.",
@@ -28,10 +28,19 @@ export default {
     },
     {
       heading: "Carry an ore box",
-      body: "Anyone in the crew can carry an ore box. Press E to pick it up and E again to set it down on clear deck or dry ground. When you continue an older save, you keep your own cargo and receive refunds for pending pickups and payment for loaded orders.",
+      body: "Anyone in the crew can carry an ore box. Press E to pick it up and E again to set it down on clear deck or dry ground.",
       picture: {
         src: "/dray-strap.webp",
         alt: "One case strapped down and one loose on Dray’s deck.",
+      },
+    },
+    // Runtime/FreightEconomy.cs (RestoreSaved), CourierManifest.cs (Value), OreBox.cs (Own).
+    {
+      heading: "What Continue does with old orders",
+      body: "Choose Continue on an older save. You keep your ore boxes and their contents. Old orders clear automatically. You get back what you paid for pickups you never loaded. For orders loaded at least once, you earn the delivery fee adjusted for cargo condition. Liquid orders count as loaded as soon as filling starts.",
+      picture: {
+        src: "/trike-case.webp",
+        alt: "A single case rides on the rack behind a trike rider in the snow.",
       },
     },
     // Runtime/Substance.cs (Print.Table, Bar), ShipCargo.cs (Offer), CrewRequest.cs and LashStraps.cs.

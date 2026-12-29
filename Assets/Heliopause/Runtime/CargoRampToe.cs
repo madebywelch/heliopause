@@ -4,10 +4,11 @@ namespace Heliopause
 {
     public sealed partial class CargoRamp
     {
+        const float LeafKg=520, SlideKg=170;
         // Each part weighs on the toe by how far along the ramp it lies. The
         // hinge carries the rest, so a little over a third stands on the ground.
-        internal static float ToeKg => (ShipType.Sounder.RampLeafKg*.92f+
-            ShipType.Sounder.RampSlideKg*(4*(PanelStart+PanelEnd)*.5f+10*Stroke))/Run;
+        internal static float ToeKg => (LeafKg*.92f+
+            SlideKg*(4*(PanelStart+PanelEnd)*.5f+10*Stroke))/Run;
         // How far behind the lip its underside can still reach into the ground.
         const float Bite=.30f, Thickness=.038f;
         readonly Footprints.Bearing toe=new();

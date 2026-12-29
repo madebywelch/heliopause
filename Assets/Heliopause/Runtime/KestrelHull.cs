@@ -92,7 +92,7 @@ namespace Heliopause
         };
 
         // Retain the open stair recess on starboard.
-        static readonly Bounds[] cutterFairings=Shoulders(false), freightFairings=Shoulders(true);
+        static readonly Bounds[] cutterFairings=Shoulders(false);
         static Bounds[] Shoulders(bool sounder)
         {
             var result=new List<Bounds>(wings);
@@ -163,15 +163,20 @@ namespace Heliopause
             return sections.ToArray();
         }
 
-        static readonly Bounds[] freighter=Append(Append(vessel,Sounder.Cladding),Trunk(false));
-        static readonly Bounds[] stems=Append(Append(keel,Trunk(true)),
-            Box(4.0f,6.24f,-.41f,-.36f,-10.86f,-7.10f),
-            Box(-6.24f,-4.0f,-.41f,-.36f,-10.86f,-7.10f),
-            Box(-1.23f,1.23f,-1.18f,-1.11f,9.61f,12.89f),
-            Box(-.71f,.71f,-1.11f,-1.02f,12.84f,14.29f),
-            Box(-.37f,.37f,-1.02f,-.94f,14.22f,14.78f),
-            Box(.686f,.898f,-1.405f,-1.19f,11.59f,11.78f),
-            Box(-.898f,-.686f,-1.405f,-1.19f,11.59f,11.78f));
+        internal static Form Freighter(Bounds[] cladding)
+        {
+            var hull=Append(Append(vessel,cladding),Trunk(false));
+            var stems=Append(Append(keel,Trunk(true)),
+                Box(4.0f,6.24f,-.41f,-.36f,-10.86f,-7.10f),
+                Box(-6.24f,-4.0f,-.41f,-.36f,-10.86f,-7.10f),
+                Box(-1.23f,1.23f,-1.18f,-1.11f,9.61f,12.89f),
+                Box(-.71f,.71f,-1.11f,-1.02f,12.84f,14.29f),
+                Box(-.37f,.37f,-1.02f,-.94f,14.22f,14.78f),
+                Box(.686f,.898f,-1.405f,-1.19f,11.59f,11.78f),
+                Box(-.898f,-.686f,-1.405f,-1.19f,11.59f,11.78f));
+            return new(hull,Shoulders(true),stems,Bearings(stems,true));
+        }
+
         // Of the ship this pilot flies.
         internal static Bounds[] Hull => Fleet.Active.Form.Hull;
         internal static Bounds[] Fairings => Fleet.Active.Form.Fairings;
@@ -230,7 +235,6 @@ namespace Heliopause
         }
 
         internal static readonly Form Cutter=new(vessel,cutterFairings,keel,Bearings(keel,false));
-        internal static readonly Form Freighter=new(freighter,freightFairings,stems,Bearings(stems,true));
         // Room for the bearings of any class. Counting them would read the
         // tables of ships that nobody flies, before Unity allows it.
         internal const int StationCapacity=512;

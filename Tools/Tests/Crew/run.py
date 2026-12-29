@@ -213,7 +213,8 @@ def pair(player, port, work, logs, part=''):
                 interrupt = False
             if not dropped and (work / 'guest.drop').exists() and (work / 'host.drop').exists():
                 host.kill()
-                if host.wait(timeout=10) != -signal.SIGKILL:
+                # Reaping a killed host can also stall with the Studio. Keep the pair deadline.
+                if host.wait(timeout=max(0, deadline-time.monotonic())) != -signal.SIGKILL:
                     raise RuntimeError('Host exited before the simulated failure')
                 dropped = True
             time.sleep(.1)

@@ -98,7 +98,10 @@ export default function Ask({ index }: { index: Page[] }) {
           Ask
         </button>
       </div>
-      <p id="ask-note">A machine writes answers from these pages and can be wrong.</p>
+      <p id="ask-note">
+        A machine writes answers from these pages and can be wrong. Questions without an answer are
+        kept without your name, so that we can add what is missing.
+      </p>
       <div role="status" aria-atomic="true">
         {result && (
           <div className="reply">

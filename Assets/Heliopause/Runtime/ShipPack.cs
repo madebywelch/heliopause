@@ -38,7 +38,7 @@ namespace Heliopause
         }
 
         const int Tile=128;
-        internal readonly List<(string path,string name,string finish)> Replaced=new();
+        internal readonly HashSet<(string path,string name,string finish)> Replaced;
         internal readonly List<Paint> Paints=new();
         internal readonly List<Piece> Pieces=new();
         readonly byte[] data, wear;
@@ -63,6 +63,7 @@ namespace Heliopause
             {
                 // A legacy additive layer would leave the original transom across the new hold.
                 if(magic!=0x31444e53) throw new InvalidDataException("Expected SND1. Rebuild Sounder.bytes");
+                Replaced=new();
                 int removed=Count(4096);
                 for(int i=0;i<removed;i++) Replaced.Add((Tag(),Tag(),Tag()));
                 magic=(uint)Int();
@@ -94,6 +95,7 @@ namespace Heliopause
                 Measure(piece);
                 Pieces.Add(piece);
             }
+            if(overlay) foreach(var piece in Pieces) Replaced.Add((piece.Path,piece.Name,piece.Finish));
             if(at!=data.Length) throw new InvalidDataException("Unexpected trailing Kestrel data");
             if(worn==null) return;
             // Four bytes for every vertex, in the same order: rubbed, heated, stained, sheltered.
@@ -396,14 +398,12 @@ namespace Heliopause
                 if(!all) return false;
                 MakeRoom();
                 var own=files[ship.Model].Pack.Result;
-                var gone=new HashSet<(string,string,string)>(own.Replaced);
-                if(ship.Donor!=null) foreach(var piece in own.Pieces) gone.Add((piece.Path,piece.Name,piece.Finish));
                 parts=new();
                 foreach(string name in Files(ship))
                 {
                     var pack=files[name].Pack.Result;
                     foreach(var piece in pack.Pieces)
-                        if(pack==own || !gone.Contains((piece.Path,piece.Name,piece.Finish))) parts.Add((pack,piece));
+                        if(pack==own || own.Replaced?.Contains((piece.Path,piece.Name,piece.Finish))!=true) parts.Add((pack,piece));
                 }
                 return true;
             }

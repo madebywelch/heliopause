@@ -1,3 +1,7 @@
+0221
+- Almanac pictures now show their true colours
+- Swing cargo onto your back at ladders and back into your hands
+
 0220
 - Ship doors stay open. Press F at a door to close it behind you
 - Panewort beds glint in low sunlight around Ochre's Cellarer towns

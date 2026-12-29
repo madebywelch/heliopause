@@ -463,6 +463,70 @@ namespace Heliopause
             }
         }
 
+        // Work in the moving load's axes. Include the web outside the back corners.
+        static void LoadGaps(string load,string phase,string at,SortedDictionary<string,(float gap,string at)> least)
+        {
+            // Film freezes the game before LateUpdate can put the load in place.
+            if(!game.enabled) return;
+            var spine=game.Feet.Spine;
+            var mount=spine.parent.parent.Find("Ladder load");
+            if(!mount || !mount.gameObject.activeSelf) return;
+            var half=load=="case" ? FreightCase.Size*.5f : load=="cell" ? FuelCellKit.Half : new Vector3(.084f,.084f,.046f);
+            var center=mount.TransformPoint(0,0,-half.z-.002f);
+            half+=new Vector3(0,.004f,.002f);
+            void Keep(string kind,float metres)
+            {
+                string key=load+(phase=="Turn" ? " turn " : " climb ")+kind;
+                if(!least.TryGetValue(key,out var was) || metres*1000<was.gap) least[key]=(metres*1000,at);
+            }
+            var inverse=Quaternion.Inverse(mount.rotation);
+            float Gap(Vector3 point)
+            {
+                var p=inverse*(point-center);
+                var d=new Vector3(Mathf.Abs(p.x),Mathf.Abs(p.y),Mathf.Abs(p.z))-half;
+                return Vector3.Max(d,Vector3.zero).magnitude+Mathf.Min(0,Mathf.Max(d.x,Mathf.Max(d.y,d.z)));
+            }
+            var chest=spine.Find("Chest").GetComponent<MeshFilter>();
+            float pack=float.PositiveInfinity;
+            foreach(var p in Corners(chest.sharedMesh)) pack=Mathf.Min(pack,Gap(chest.transform.TransformPoint(p)));
+            Keep("pack",pack);
+            foreach(var rod in Rods())
+            {
+                var a=rod.on.TransformPoint(rod.a);
+                var b=rod.on.TransformPoint(rod.b);
+                // Distance to a box is convex along a straight rail.
+                float lo=0,hi=1;
+                for(int i=0;i<24;i++)
+                {
+                    float d=(hi-lo)/3;
+                    if(Gap(Vector3.Lerp(a,b,lo+d))<Gap(Vector3.Lerp(a,b,hi-d))) hi-=d;
+                    else lo+=d;
+                }
+                Keep(rod.name,Gap(Vector3.Lerp(a,b,(lo+hi)*.5f))-rod.half);
+            }
+            // Door gasket dimensions from DrayWalls and DrillerWalls.
+            var door=game.Hull.Entry;
+            bool dray=game.Hull==ShipType.Dray;
+            for(int side=-1;side<=1;side+=2)
+                for(int i=0;i<=220;i++)
+                    Keep("jamb",Gap(new(door.Out*door.Seal,i*.01f,door.Z+side*(dray?.58f:.5f))));
+            // Conservative clearance to solid hull colliders, expanding all faces together.
+            bool Hits(float extra)
+            {
+                foreach(var hit in Physics.OverlapBox(center,half+Vector3.one*extra,mount.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    if(!hit.transform.IsChildOf(game.transform)) return true;
+                return false;
+            }
+            float low=-half.z+.001f,high=.5f;
+            for(int i=0;i<14;i++)
+            {
+                float mid=(low+high)*.5f;
+                if(Hits(mid)) high=mid;
+                else low=mid;
+            }
+            Keep("hull",low);
+        }
+
         static IEnumerator LadderTrip(string load=null,int[] baseline=null)
         {
             foreach(bool down in new[]{true,false})
@@ -470,6 +534,7 @@ namespace Heliopause
                 string way=down ? "down" : "up";
                 var least=new SortedDictionary<string,(float gap,string at)>(StringComparer.Ordinal);
                 var taken=new HashSet<string>();
+                var after=load!=null && load!="free" ? game.gameObject.AddComponent<Afterwards>() : null;
                 Press(Key.W);
                 yield return Until("the ladder "+way,()=>game.Feet.OnDoorLadder,90,Key.W);
                 int frames=0;
@@ -484,6 +549,17 @@ namespace Heliopause
                     {
                         // The coroutine resumes after Walk but before LateUpdate moves the load.
                         if(frames>0) Expect(game.Feet.OnBack && !game.Tools.Carrying,"hands free on ladder");
+                        if(after)
+                        {
+                            after.Then=()=>LoadGaps(load,phase,at,least);
+                            var swing=((LadderLoad)Get(game.Tools,"back")).Swing;
+                            if(game.Feet.LadderGrip) Expect(swing==1,"load strapped before first grip");
+                            if(!down && load=="case" && phase=="Take" && swing is >.40f and <.62f && taken.Add("swing"))
+                            {
+                                var hip=game.Feet.Spine.position+Vector3.up*.14f;
+                                yield return Film("doors-load-swing",hip+(game.Hull==ShipType.Turnstone ? Vector3.back : Vector3.forward)*2.8f+rungs.Out*1.4f+Vector3.up*.35f,hip,48);
+                            }
+                        }
                         string shot=phase=="Over" && t>.55f ? "door" : phase=="On" ?
                             u>=rungs.Most*.5f ? "middle" : "bottom" : null;
                         if(!down && shot!=null && taken.Add(shot))
@@ -501,8 +577,13 @@ namespace Heliopause
                             {
                                 using var friend=new CrewSuit(game,3);
                                 var tie=new CrewSuit.Tie { Ship=game.Hull, Turn=Quaternion.identity, Rungs=rungs };
+                                // CrewSuit hides a head surrounding the camera.
+                                var eye=game.eyes.transform;
+                                var saved=eye.position;
+                                eye.position=middle+offset;
                                 friend.Show(game.transform.position,rungs.Facing,0,Vector3.zero,false,false,1f/30,default,false,tie,true,1);
                                 friend.CarryLoad(null,game.Cells.Held,true,false);
+                                eye.position=saved;
                                 var back=game.Feet.Spine.parent.parent.Find("Ladder load");
                                 game.suit.gameObject.SetActive(false);
                                 back.gameObject.SetActive(false);
@@ -538,6 +619,7 @@ namespace Heliopause
                     Press(Key.W);
                     yield return Frames(1);
                 }
+                if(after) UnityEngine.Object.Destroy(after);
                 if(load!=null)
                 {
                     int at=down?0:1;
@@ -550,6 +632,8 @@ namespace Heliopause
                 // Let go at the bottom, or the same press is no new climb.
                 Press();
                 yield return Frames(20);
+                if(load!=null && load!="free")
+                    Expect(((LadderLoad)Get(game.Tools,"back")).Swing==0,"load returned after standing");
             }
         }
 

@@ -304,11 +304,12 @@ namespace Heliopause
         internal HullWalls Walls {get;private set;}
         // What the ground and other ships meet, and the farthest that any of it
         // lies from the origin.
+        Func<KestrelHull.Form> buildForm;
         KestrelHull.Form form;
         internal KestrelHull.Form Form
         {
             // Unity reads no table while it builds the scene's objects.
-            get => form??=ShipPlan.Load(Plan).Form(this==Heron ? -3.92f : .388f);
+            get => form??=buildForm?.Invoke()??ShipPlan.Load(Plan).Form(this==Heron ? -3.92f : .388f);
             private set => form=value;
         }
         internal float Reach {get;private set;}
@@ -370,9 +371,6 @@ namespace Heliopause
         // Carries a trike, its fuel cells and their dock, and where they stand.
         public bool Trike => Garage!=null;
         internal VehicleHold Garage {get;private set;}
-        // A stern ramp lies on the ground with its armoured leaf and four slides.
-        public float RampLeafKg {get;private set;}
-        public float RampSlideKg {get;private set;}
         public Tread Shoe {get;private set;}
 
         Leg[] legs=Array.Empty<Leg>();
@@ -426,8 +424,7 @@ namespace Heliopause
             // aft of the gear, so freight there also resists a turn.
             Size=new(14.4f,7.0f,33.2f), DryKg=16300, Drag=1.10f, CargoArm=-12, CargoInertia=1,
             Deck=Layout.Cutter, Air=new(new(160,29,14,64),ShipAir.FreightDoors,ShipAir.FreightPlan), legs=cutterLegs, Shoe=cutterShoe,
-            RampLeafKg=520, RampSlideKg=170,
-            Entry=cutterEntry, Walls=new KestrelWalls(true), Form=KestrelHull.Freighter, Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.FreightPorts,
+            Entry=cutterEntry, Walls=new KestrelWalls(true), buildForm=Heliopause.Sounder.BuildForm, Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.FreightPorts,
             Outlets=KestrelDrives.FreightOutlets, Gear=new CutterGear(),
             Stern=true, ReactorShift=new(-7.515f,.04f,-11.12f), ReactorTurn=-90,
             // The ramp threshold sits beyond the cutter's last row.

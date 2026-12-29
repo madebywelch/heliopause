@@ -14,7 +14,8 @@ namespace Heliopause
     static class WalkHull
     {
         internal const string Plating="Hull plating", Cladding="Freighter plating";
-        static readonly Bounds[] cutter=Sections(false), freighter=Sections(true);
+        static readonly Bounds[] cutter=Sections(false);
+        static Bounds[] freighter;
         // Both ships share the sections up to here. What a freighter adds around
         // the cabin stands apart, because no window looks through it.
         static int shared;
@@ -28,6 +29,7 @@ namespace Heliopause
         internal static void Build(Transform parent,bool sounder)
         {
             if(!sounder) { Build(parent,Plating,cutter); return; }
+            freighter??=Sections(true);
             Build(parent,Plating,freighter.AsSpan(0,shared));
             Build(parent,Cladding,freighter.AsSpan(shared));
         }
@@ -113,9 +115,9 @@ namespace Heliopause
             Box(-4.7f,-4.45f,.45f,.75f,-7.1f,-5.9f); Box(3.55f,4.2f,-.3f,-.2f,-6.8f,-6.45f);
             Box(-2.6f,-1.35f,-.9f,-.7f,-8.2f,-7.9f); Box(-3.9f,-3.75f,-.35f,0,-6.25f,5.5f);
             Box(3.95f,4.8f,-.5f,-.25f,-6.3f,-5.35f); Box(2.95f,3.8f,-.9f,-.75f,-2.9f,-1.8f);
-            shared=result.Count;
             if(sounder)
             {
+                shared=result.Count;
                 // Under the hold these end below the deck, which is solid itself. A vehicle
                 // that tips on to the ramp dips a hand below the edge of the floor.
                 Pair(3.95f,6.1f,-.1f,.5f,-11.2f,-6.6f); Box(-2,2,-.6f,-.12f,-16.4f,-10.65f);

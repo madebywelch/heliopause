@@ -112,6 +112,7 @@ namespace Heliopause
         }
 
         // One hand full is enough to leave the line to the reel.
+        internal Transform HeldCell => hauled!=0 ? load?.Root : null;
         internal bool Carrying => hauled!=0 || game.Freight?.CarriedBy(game.FreightPeer)!=null;
 
         bool Beyond(Vector3 at)

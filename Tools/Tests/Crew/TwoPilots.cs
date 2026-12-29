@@ -131,11 +131,17 @@ namespace Heliopause
         {
             stage=label;
             // With two windows, building the landing site and reloading the title can each take over 22 seconds.
-            var deadline=now+(limit??(RenderedLanding?90:22));
+            var started=now;
+            var budget=limit??(RenderedLanding?90:22);
+            double elapsed=0;
+            // Pair checks can cross a paused title. Count unscaled frames, capped like the simulation
+            // so a Studio stall cannot spend the whole wait. run.py bounds wall time for the pair.
+            bool pair=Part is "homes" or "deck" or "walks" or "freight" or "transit";
             while(!ready())
             {
-                if(now>deadline) throw new TimeoutException($"{label}; boarding={game?.Way?.Open()}, landed={crew?.Me?.Frame.Landed}, active={crew?.Active}, title={(game && game.AtTitle)}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game?.Paused}, message={game?.Message}, prompt={game?.Prompt}, feet={game?.transform.position}, stern={game?.ObservedRamp?.Progress}, hatch={game?.HatchAperture}, walk={game?.Walk?.State} on {game?.Walk?.Line.On}, blocked={game?.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
+                if(elapsed>budget) throw new TimeoutException($"{label} after {elapsed:F1}s of {now-started:F1}s wall time; boarding={game?.Way?.Open()}, landed={crew?.Me?.Frame.Landed}, active={crew?.Active}, title={(game && game.AtTitle)}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game?.Paused}, message={game?.Message}, prompt={game?.Prompt}, feet={game?.transform.position}, stern={game?.ObservedRamp?.Progress}, hatch={game?.HatchAperture}, walk={game?.Walk?.State} on {game?.Walk?.Line.On}, blocked={game?.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
                 yield return null;
+                elapsed=pair?elapsed+Math.Min(Time.unscaledDeltaTime,Time.maximumDeltaTime):now-started;
             }
             Debug.Log("CREW PASS "+Role+" "+label);
         }

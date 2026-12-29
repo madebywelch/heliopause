@@ -242,12 +242,19 @@ namespace Heliopause
             return texture;
         }
 
-        void Photo(Picture p,Rect box)
+        // Graphics.DrawTexture ignores the GUI group's edges, so the crop also cuts at top 0 and at this height.
+        void Photo(Picture p,Rect box,float height)
         {
             if(p==null) return;
             var texture=Texture(p);
-            if(texture) GUI.DrawTexture(box,texture,ScaleMode.ScaleAndCrop);
-            else Text(box.x,box.y,box.width,p.alt,16,Rain,true);
+            if(!texture) { Text(box.x,box.y,box.width,p.alt,16,Rain,true); return; }
+            float top=Mathf.Max(0,box.y), bottom=Mathf.Min(height,box.yMax);
+            if(bottom<=top) return;
+            float across=box.width/box.height*texture.height/texture.width;
+            float wide=Mathf.Min(1,across), tall=wide/across;
+            var part=new Rect((1-wide)*.5f,(1-tall)*.5f+(box.yMax-bottom)/box.height*tall,wide,(bottom-top)/box.height*tall);
+            // The interface's own material applies gamma a second time and makes the picture pale.
+            Graphics.DrawTexture(new Rect(box.x,top,box.width,bottom-top),texture,part,0,0,0,0);
         }
 
         internal void Draw(Hands k)
@@ -322,14 +329,14 @@ namespace Heliopause
                     {
                         var entry=results[row];
                         Text(376,bottom,676,entry.name,22,Sounding);
-                        if(bottom<470) Photo(entry.hero,new Rect(376,bottom+42,676,580-bottom));
+                        if(bottom<470) Photo(entry.hero,new Rect(376,bottom+42,676,580-bottom),696);
                     }
                 }
                 else if(Count==0) Text(376,96,600,"No matching entries",22,Rain);
                 else
                 {
                     var e=results[row];
-                    Photo(e.hero,new Rect(376,84,676,330));
+                    Photo(e.hero,new Rect(376,84,676,330),696);
                     Text(376,434,660,e.name,32,Porcelain);
                     float y=Text(376,488,666,e.summary,20,Porcelain,true);
                     Text(376,y+16,666,e.action,18,Sounding,true);
@@ -358,7 +365,7 @@ namespace Heliopause
             void Show(Picture p)
             {
                 if(p==null) return;
-                if(y<height && y+300>0) Photo(p,new Rect(0,y,width,300));
+                if(y<height && y+300>0) Photo(p,new Rect(0,y,width,300),height);
                 y+=320;
             }
             Show(e.hero);

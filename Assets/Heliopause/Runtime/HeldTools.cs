@@ -12,6 +12,9 @@ namespace Heliopause
         readonly Expedition game;
         readonly Transform mount;
         readonly LadderLoad back=new();
+        internal bool Stowing => back.Swing<1 && LadderCargo;
+        internal bool LadderCargo => game.Feet.Spine &&
+            (game.Pack.KitInHand || game.Cells.Held!=null || game.Freight?.CarriedBy(game.FreightPeer)!=null);
         readonly ToolGrip hand;
         Transform cargo;
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
@@ -387,8 +390,12 @@ namespace Heliopause
             bool line=game.Walk is { State:not Spacewalk.Phase.Aboard } walk && (walk.Clasp>0 || walk.Fasten>0);
             // On the hull the suit's own two gloves do the holding.
             bool strapped=game.Feet?.OnBack==true && game.Seat==Expedition.Station.Walking && !game.AtTitle;
-            back.Show(game,game.Feet?.Spine,strapped?game.Freight?.CarriedBy(game.FreightPeer):null,
-                strapped?game.Cells.Held:null,strapped && kit.KitInHand);
+            bool showing=strapped || back.Swing>0 && Inventory.OnFoot(game) && !kit.Open;
+            var carried=showing ? game.Freight?.CarriedBy(game.FreightPeer) : null;
+            if(strapped && back.Swing==0)
+                back.From(game.Feet.Spine,Carrying ? cargo : Current==Tool.Kit ? items[(int)Tool.Kit] : cells.HeldCell);
+            strapped|=back.Show(game,game.Feet?.LoadRig,carried,showing?game.Cells.Held:null,
+                showing && kit.KitInHand,false,strapped,dt,game.Feet?.LadderGrip==true,true);
             bool free=!strapped && Inventory.OnFoot(game) && !kit.Open && game.Walk?.Gripping!=true;
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
             // Whatever both hands are needed for comes first.

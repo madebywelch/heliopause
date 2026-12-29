@@ -92,8 +92,6 @@ namespace Heliopause
         // Dug out all round. Seconds since the soil in the hull's place was let go.
         float loose=-1;
 
-        // Principal moments per kilogram, the same ones that contact uses.
-        static Vector3 Inertia => Fleet.Active==ShipType.Sounder ? new(95,102,14) : Fleet.Active.Inertia;
         static Vector3 Heart => new(0,Fleet.Active.Heart,(LandingGear.Feet[0].z+LandingGear.Feet[2].z)*.5f);
 
         // Take over from the rigid contact when the ground would fail under the
@@ -125,7 +123,7 @@ namespace Heliopause
                 pose=prior,velocity=v,spin=AngularVelocity };
             bool wasStarted=soil.Started;
             if(!wasStarted) body.pose=game.Rotation;
-            bool stopped=soil.Advance(ref body,Heart,Inertia,thrust,mass.Kilograms,dt);
+            bool stopped=soil.Advance(ref body,Heart,Fleet.Active.Inertia,thrust,mass.Kilograms,dt);
             // Still in the air. Let ordinary flight move the ship, which keeps
             // the controls live until the moment of contact.
             if(!soil.Started) return false;

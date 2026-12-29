@@ -9,7 +9,7 @@ namespace Heliopause
     {
         // The external parts that the freighter adds, as the ground and other
         // ships meet them. WalkHull holds what stops a suit.
-        [NoAutoStaticsCleanup] internal static readonly Bounds[] Cladding=BuildCladding();
+        internal static KestrelHull.Form BuildForm() => KestrelHull.Freighter(BuildCladding());
         static Bounds[] BuildCladding()
         {
             var result=new System.Collections.Generic.List<Bounds>();

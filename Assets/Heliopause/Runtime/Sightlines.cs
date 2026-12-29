@@ -18,9 +18,10 @@ namespace Heliopause
 
         public readonly struct Openings
         {
-            public readonly bool Sounder, Hatch, Bay, Cargo, Ramp;
-            public Openings(bool sounder,bool hatch,bool bay,bool cargo,bool ramp) =>
-                (Sounder,Hatch,Bay,Cargo,Ramp)=(sounder,hatch,bay,cargo,ramp);
+            public readonly ShipAir.Layout Air;
+            public readonly bool Hatch, Bay, Cargo, Ramp;
+            public Openings(ShipAir.Layout air,bool hatch,bool bay,bool cargo,bool ramp) =>
+                (Air,Hatch,Bay,Cargo,Ramp)=(air,hatch,bay,cargo,ramp);
         }
 
         // Tangents to the left, bottom, right and top of the camera axis.
@@ -84,7 +85,7 @@ namespace Heliopause
             // The walk volume is tested at the feet. Seated eyes ride lower.
             !game.ObservedHull.Walls.Outside(new(at.x,Mathf.Clamp(at.y-1.62f,0,2),at.z));
 
-        static Openings Doors(Expedition game) => new(game.ObservedRamp!=null,
+        static Openings Doors(Expedition game) => new(game.ObservedHull.Air,
             game.SideHatchOpen,game.Bay.Door.Progress>0,game.Bay.CargoDoor?.Aperture>0,game.RampUnsealed);
 
         // The part of the game camera that can hold the landscape.
@@ -142,7 +143,7 @@ namespace Heliopause
         public static Window Look(Vector3 position,Quaternion rotation,Window view,Openings doors)
         {
             var eye=new Eye(position,rotation);
-            var room=(doors.Sounder ? ShipType.Sounder : ShipType.Kestrel).Air.At(position);
+            var room=doors.Air.At(position);
             Window Cabin(Window w)
             {
                 if(w.Empty) return w;

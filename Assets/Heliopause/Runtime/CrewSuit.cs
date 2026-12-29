@@ -26,6 +26,8 @@ namespace Heliopause
         Tideline soaked;
         bool ported;
         readonly LadderLoad back=new();
+        float loadStep;
+        bool onRungs,privateCase;
         Transform parcel;
         FuelCellBody load;
         Mesh glove;
@@ -206,6 +208,8 @@ namespace Heliopause
             if(seatedPilot && seatedPilot.gameObject.activeSelf!=(seated && !atDesk)) seatedPilot.gameObject.SetActive(seated && !atDesk);
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
+            loadStep=step;
+            onRungs=tie.Rungs!=null;
             // Nothing extra is sent. The pace of the replicated feet sets the
             // effort, and the peer's own air supply moves the visor.
             lungs.Step(step,seated?0:Pow(velocity.magnitude/Footing.GroundSprint,1.5f),.6f*shut);
@@ -434,7 +438,14 @@ namespace Heliopause
 
         internal void CarryLoad(Shipment job,FuelCell cell,bool strapped,bool kit,bool order=false)
         {
-            back.Show(game,rig?.Spine,strapped?job:null,strapped?cell:null,strapped && kit,strapped && order);
+            if(strapped && back.Swing==0)
+            {
+                var item=job!=null ? parcel : cell!=null ? load?.Root : held==Tool.Kit ? instruments : null;
+                back.From(rig?.Spine,item && item.gameObject.activeSelf ? item : null);
+            }
+            if(strapped) privateCase=order;
+            if(!walking || !walking.gameObject.activeSelf) back.Reset();
+            else strapped|=back.Show(game,rig,job,cell,kit,privateCase && (strapped || back.Swing>0),strapped,loadStep,strapped && onRungs);
             working|=strapped;
             Carry(strapped?null:job);
             Haul(strapped?null:cell);
@@ -544,6 +555,7 @@ namespace Heliopause
 
         public void Hide()
         {
+            back.Reset();
             line?.Unclip();
             LetGo();
             if(body && body.gameObject.activeSelf) body.gameObject.SetActive(false);
