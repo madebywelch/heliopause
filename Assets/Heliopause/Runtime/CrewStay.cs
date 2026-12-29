@@ -13,6 +13,8 @@ namespace Heliopause
         // Earlier flights used the LAN wallet and saved no cases or receipts.
         public bool Account;
         public string Receipts;
+        public string[] PilotHashes;
+        public CrewSession.CrewShare[] Unpaid,WorkProof;
     }
 
     // Nobody loses their place by leaving. Each machine keeps the flight of its own
@@ -64,6 +66,14 @@ namespace Heliopause
             game.SelectTerrain(coming?.Terrain??Journey.Terrain);
             if(coming==null) { notes=Notes(true); seed=FreshSeed(); Begin(0,0,0,0,null); return; }
             seed=coming.Seed;
+            foreach(string hash in coming.Stay.PilotHashes??Array.Empty<string>())
+                if(string.IsNullOrEmpty(hash) || !known.TryAdd(hash,++issued))
+                {
+                    Fail("The saved crew has invalid pilot numbers.");
+                    return;
+                }
+            if(coming.Stay.WorkProof!=null) workProof.AddRange(coming.Stay.WorkProof);
+            if(coming.Stay.Unpaid!=null) unpaid.AddRange(coming.Stay.Unpaid);
             flight=coming.Now.At(FlightRecord.Now);
             Begin(0,0,Math.Max(flight.Course.Epoch,coming.Epoch),0,null);
         }
@@ -97,16 +107,21 @@ namespace Heliopause
             if(!IsHost) flight=data.Now.Until(BinarySystem.Time);
             own=data;
             game.RestoreCrew(data,flight,data.Stay.Aboard<0);
+            if(!IsHost && data.Stay.Unpaid!=null)
+            {
+                unpaid.AddRange(data.Stay.Unpaid);
+                ReplayShares(0);
+            }
             SyncRide();
             if(Visiting && data.Stay.Aboard==Me.Aboard) game.Wake(flight.Pilot);
         }
 
-        internal void Keep(bool now=false)
+        internal bool Keep(bool now=false)
         {
-            if(!Active || coming!=null || notes==null || game.Boarding || game.Lost || game.AtTitle) return;
+            if(!Active || coming!=null || notes==null || game.Boarding || game.Lost || game.AtTitle) return false;
             noted=Time.unscaledTime;
             if(!Visiting) own=Journey.CrewPortrait(game,seed,IsHost);
-            else if(own==null) return;
+            else if(own==null) return false;
             else
             {
                 own=own.Copy();
@@ -134,9 +149,19 @@ namespace Heliopause
                     if(job.Carrier==LocalPeer && !Visiting) job.Carrier=0;
                     else job.Recall();
                 }
+            own.Version=JourneyRecord.CrewShares;
             own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1,
                 Account=true, Receipts=game.Manifest.CrewReceipts };
-            if(!(now ? notes.Write(own) : notes.Queue(own))) game.CrewNotice(notes.Problem);
+            own.Stay.Unpaid=unpaid.ToArray();
+            if(IsHost)
+            {
+                own.Stay.PilotHashes=new string[issued];
+                foreach(var pair in known) own.Stay.PilotHashes[pair.Value-1]=pair.Key;
+                own.Stay.WorkProof=workProof.ToArray();
+            }
+            if(now ? notes.Write(own) : notes.Queue(own)) return true;
+            game.CrewNotice(notes.Problem);
+            return false;
         }
 
         // Many cases can move in one turn. Save their final state together.

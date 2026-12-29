@@ -82,7 +82,9 @@ namespace Heliopause
             float swell=Noise(q*.0000021f+Vector3.one*(basin*1.3f));
             float front=1-Fade(.02f,.11f,Mathf.Abs(Noise(RotateBand(q)*.0000013f+new Vector3(5,41,11)+Vector3.one*(swell*.9f))-.5f));
             float fray=Noise(RotateBand(q)*.0000115f+Vector3.one*(band*1.9f));
-            return abroad*(.71f*(basin-.5f)+.30f*(swell-.5f)+.16f*(front-.28f)+.22f*(fray-.5f)+.18f*Squall.Humidity(world)-.144f);
+            float wet=.71f*(basin-.5f)+.30f*(swell-.5f)+.16f*(front-.28f)+.22f*(fray-.5f)+.18f*Squall.Humidity(world)-.144f;
+            if(world==0) wet+=.60f*(basin-.5f)+.22f*(front-.5f)-.12f*(fray-.5f);
+            return abroad*wet;
         }
     }
 }

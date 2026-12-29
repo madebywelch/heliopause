@@ -528,12 +528,12 @@ namespace Heliopause
             return true;
         }
 
-        // Minutes for what is left of a pad, as two robots do it from where they stand.
-        internal static float Minutes(PadWork pad,float way)
+        // Minutes for what is left of a pad. Two robots do a half each, one does both in turn.
+        internal static float Minutes(PadWork pad,float way,int robots)
         {
             var u=new RobotUnit { Task=RobotTask.Plate };
             var f=new HomeFitting();
-            float longest=0;
+            float longest=0, both=0;
             var trial=new PadWork();
             for(int half=0;half<2;half++)
             {
@@ -547,7 +547,9 @@ namespace Heliopause
                     sum+=Weld*1.5f;
                 }
                 longest=Max(longest,sum);
+                both+=sum;
             }
+            if(robots==1) longest=both;
             return longest<=0?0:(longest+8+way/Empty)/60;
         }
     }

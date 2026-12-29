@@ -43,7 +43,7 @@ namespace Heliopause
         internal const float Step=.05f, Turn=15;
         // Shade is something in the way of the sun or the wind, as last seen.
         internal const byte On=1, Shade=2, Stopped=4, Socketed=8;
-        // A charger with one robot. Every charger from before has state zero and two.
+        // A charger with one robot, as they are sold now. Every charger from before has state zero and two.
         internal const byte OneBay=16;
         internal readonly bool Solo => Kind==HomeKind.Charger && State==OneBay;
         internal ushort Id;
@@ -123,7 +123,7 @@ namespace Heliopause
         internal static bool Framable(HomeKind kind) => kind is >=HomeKind.Deck and <=HomeKind.Roof;
         // What a part weighs as it stands, and what it still takes to close it.
         internal const int FrameKg=5;
-        internal static int Kg(in HomeFitting f) => f.Solo?Kg(f.Kind)/2:Kg(f.Kind);
+        internal static int Kg(in HomeFitting f) => f.Kind==HomeKind.Charger && !f.Solo?2*Kg(f.Kind):Kg(f.Kind);
         internal static int Kg(in HomePart part) => part.Framed?FrameKg:Kg(part.Kind);
         internal static int Due(in HomePart part) => part.Framed?Kg(part.Kind)-FrameKg:0;
         // Everything but a frame and a flight of steps keeps the weather out.
@@ -137,7 +137,7 @@ namespace Heliopause
             HomeKind.Lamp=>3, HomeKind.Locker=>15, HomeKind.AirUnit=>30, HomeKind.Panel=>5,
             HomeKind.Solar=>40, HomeKind.Turbine=>70, HomeKind.Battery=>95, HomeKind.PowerPost=>60, HomeKind.Dock=>20,
             HomeKind.Press=>120, HomeKind.Bunk=>14, HomeKind.Table=>9, HomeKind.Chair=>4, HomeKind.Shelf=>6, HomeKind.Closet=>24, HomeKind.Furnace=>110,
-            HomeKind.Charger=>240, _=>0 // With both robots. A pad is paid plate by plate.
+            HomeKind.Charger=>120, _=>0 // With one robot. A pad is paid plate by plate.
         };
 
         internal static string Name(HomeKind kind) => kind switch
@@ -149,7 +149,7 @@ namespace Heliopause
             HomeKind.Solar=>"Solar panel", HomeKind.Turbine=>"Wind turbine", HomeKind.Battery=>"Battery",
             HomeKind.PowerPost=>"Power post", HomeKind.Dock=>"Cell dock",
             HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace",
-            HomeKind.Charger=>"Robots", HomeKind.Pad=>"Pad", _=>""
+            HomeKind.Charger=>"Robot", HomeKind.Pad=>"Pad", _=>""
         };
         internal static string Colour(int paint) => paint switch { 1=>"Rust", 2=>"Slate", 3=>"Moss", _=>"Sand" };
 

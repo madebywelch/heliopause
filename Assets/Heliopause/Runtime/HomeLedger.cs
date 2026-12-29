@@ -1100,7 +1100,7 @@ namespace Heliopause
             if(site.Fittings.Count>=HomeShape.Fittings) return HomeRefusal.Full;
             var spot=edit.Spot;
             spot.Kind=edit.Kind;
-            spot.State=edit.Kind==HomeKind.Lamp?HomeFitting.On:(byte)0;
+            spot.State=edit.Kind switch { HomeKind.Lamp=>HomeFitting.On, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
             ushort id=1;
             while(site.Fittings.ContainsKey(id)) id++;
             spot.Id=id;
@@ -1118,7 +1118,7 @@ namespace Heliopause
             site.Fittings[id]=spot;
             if(HomeShape.Store(edit.Kind) is ItemStore store) site.Lockers[id]=store;
             if(edit.Kind==HomeKind.Pad) site.Pads[id]=surveyed;
-            if(edit.Kind==HomeKind.Charger) site.Crews[id]=new RobotCrew(id);
+            if(edit.Kind==HomeKind.Charger) site.Crews[id]=new RobotCrew(id,spot.Solo);
             change.Fitting=id;
             return HomeRefusal.None;
         }
@@ -1331,9 +1331,9 @@ namespace Heliopause
             HomeRefusal.Doorway=>"In the way of the door", HomeRefusal.Absent=>"Only while its owner is here",
             HomeRefusal.Hung=>"Take down what hangs there first", HomeRefusal.Framed=>"Close the frame first",
             HomeRefusal.Lane=>"Leave a clear track from the charger to the outside of this frame",
-            HomeRefusal.Power=>"The robots need a charge",
+            HomeRefusal.Power=>"No robot has enough charge",
             HomeRefusal.Unsettled=>"Wait for the ship to settle", HomeRefusal.ShortCable=>"The cable is too short",
-            HomeRefusal.Busy=>"Wait until the robots are back", _=>""
+            HomeRefusal.Busy=>"Wait until every robot is back", _=>""
         };
     }
 }

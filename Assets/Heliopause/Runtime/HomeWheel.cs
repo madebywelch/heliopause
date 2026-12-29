@@ -184,7 +184,7 @@ namespace Heliopause
                     Plate(new Rect(key.x-10,key.y-10,20,20),chosen?Brass:SteelText,4,1);
                     Text(key.x-16,key.y-14,BeltKeys[i],14,chosen?Brass:Ivory,32,true);
                 }
-                string title=parts[i]==HomeKind.Charger?"Robot pair":HomeWheel.Name(parts[i]);
+                string title=HomeWheel.Name(parts[i]);
                 string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} kg":$"{HomeShape.Kg(parts[i])} kg";
                 Text(at.x-75,at.y+12,title,17,chosen?Color.white:Ivory,150,true);
                 Text(at.x-75,at.y+33,cost,13,chosen?Brass:SteelText,150,true);

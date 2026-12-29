@@ -22,7 +22,7 @@ namespace Heliopause
         // anything that depends on them. Nothing may withhold them.
         // Bump when a Shipment gains a field or a stage, or a share is confirmed
         // differently. Only the greeting compares it, no save holds it.
-        const int CargoLayout=9;
+        const int CargoLayout=10;
         [Serializable]
         sealed class CargoFacts
         {
@@ -383,6 +383,7 @@ namespace Heliopause
             roster[roster.Length-1]=pilot;
             Pilots=roster;
             Rouse(pilot);
+            ReplayShares(pilot.Peer);
             arriving.Add(pilot.Peer);
             Survey();
             foreach(var member in members.Values) member.Near.Due=double.NegativeInfinity;
@@ -734,6 +735,7 @@ namespace Heliopause
                 }
                 Return();
                 SyncRide();
+                SettleShares();
                 Remember();
                 link?.Push();
                 spent=CrewTransport.Now-begun;
@@ -835,6 +837,10 @@ namespace Heliopause
             members.Clear();
             pilots.Clear();
             known.Clear();
+            unpaid.Clear();
+            workProof.Clear();
+            incomingShares.Clear();
+            confirmations.Clear();
             announced.Clear();
             entries.Clear();
             interest.Clear();

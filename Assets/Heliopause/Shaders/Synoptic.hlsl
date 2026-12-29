@@ -45,7 +45,10 @@ float Weave(float3 p, float band, float world, float footprint)
     [branch] if (footprint<80000) fray = lerp(Field(RotateBand(q)*.0000115+band*1.9),.5,smoothstep(27000,80000,footprint));
     // A dry world has more fair basins than foul ones, a wet one fewer. The last two
     // terms leave the mean wind of each as it was, by which homes make power.
-    return .71*(basin-.5)+.30*(swell-.5)+.16*(front-.28)+.22*(fray-.5)+.18*WeatherDomain(world).w-.144;
+    float wet = .71*(basin-.5)+.30*(swell-.5)+.16*(front-.28)+.22*(fray-.5)+.18*WeatherDomain(world).w-.144;
+    // On humid Vesper concentrate rain along fronts and leave the air between them drier.
+    if (world==0) wet += .60*(basin-.5)+.22*(front-.5)-.12*(fray-.5);
+    return wet;
 }
 
 // The first landing sites of every world keep the weather they were chosen for.

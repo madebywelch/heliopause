@@ -1,3 +1,12 @@
+0165
+- One builder and its left dock now cost 120 kg
+- Your legs no longer pass through the rungs of the door ladder
+- Boots rest on the rail at Turnstone's drill window
+- Wider gaps in Vesper's clouds reveal snowy valleys from orbit
+- The frost-backed Mender walks on six legs, three at a time
+- Helpers keep their pay through restarts and lost connections
+- The Earth Mover is now called the Soil Hose
+
 0164
 - Tidewillows on Vesper grow different low branches, stubs and trunks
 - Standing feet stay level on the edge of a step

@@ -92,6 +92,7 @@ namespace Heliopause
             Require(game.Build.Ready,$"the charger fits, {game.Build.Why}");
             yield return Click();
             yield return frames(6);
+            Twin(Yard);
             yield return Take(HomeKind.Pad);
             yield return Aim(Ground(draft,middle+new Vector3(-3,0,-3)));
             for(int i=0;i<15;i++) yield return film.Next();
@@ -216,6 +217,7 @@ namespace Heliopause
             var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site?.Id??0, Revision=site?.Revision??0, Kind=kind, Spot=f, Anchor=anchor },Free,out var made);
             Require(no==HomeRefusal.None,$"{kind} stands, {no}");
             site=made;
+            if(kind==HomeKind.Charger) Twin(site);
             ushort id=site.Fittings.Keys.Max();
             if(done) for(int i=0;i<16;i++) Ledger.Lay(site,id,i);
             return id;

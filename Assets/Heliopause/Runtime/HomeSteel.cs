@@ -28,7 +28,8 @@ namespace Heliopause
                 case Part.FrameDoor: Door(); break;
                 case Part.FrameRoof: Roof(); break;
                 case Part.Closet: Closet(); break;
-                case Part.Charger: Charger(); break;
+                case Part.Charger: Charger(-1,1); break;
+                case Part.OneBay: Charger(-1); break;
                 case Part.Slab: Slab(); break;
                 case Part.Robot: Robot(); break;
                 default: Rim(); break;
@@ -101,14 +102,15 @@ namespace Heliopause
             for(int i=1;i+1<m;i++) Triangles.AddRange(new[]{top,top+i+1,top+i});
         }
 
-        // Two posts on one beam, each with a dark glass and two sprung contacts at the
-        // height of a robot's tail.
-        void Charger()
+        // Posts on one beam, each with a dark glass and two sprung contacts at the
+        // height of a robot's tail. With the left one alone the beam ends past the cable.
+        void Charger(params int[] posts)
         {
             const int gasket=0, cassette=2, core=5, screen=12;
             const float back=-960;
-            Body(new Vector3(0,0,back),1960,70,250,40,core);
-            foreach(int s in new[]{-1,1})
+            float end=posts.Length>1?980:150;
+            Body(new Vector3((end-980)/2,0,back),end+980,70,250,40,core);
+            foreach(int s in posts)
             {
                 var foot=new Vector3(s*660,60,back);
                 Body(foot,460,430,170,46,cassette);

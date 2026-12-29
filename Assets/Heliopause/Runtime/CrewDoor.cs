@@ -174,7 +174,7 @@ namespace Heliopause
 
         // A pilot's place in the session outlives any socket. The host gives
         // the number to one secret and never to another.
-        readonly Dictionary<Guid,int> known=new();
+        readonly Dictionary<string,int> known=new();
         readonly Dictionary<int,Admission> waiting=new();
         int issued;
 
@@ -235,7 +235,9 @@ namespace Heliopause
             if(!w.Finished || hello.Secret==Guid.Empty || ShipType.Find(hello.Ship)==null) { waiting.Remove(socket); link.Disconnect(socket,"Malformed greeting."); return; }
             if(!ValidName(hello.Name)) { Refuse(socket,CrewRefusal.Name); return; }
             double now=Time.unscaledTimeAsDouble;
-            bool resumes=known.TryGetValue(hello.Secret,out int number) && hello.Call>0 && Find(number)!=null;
+            using var hash=SHA256.Create();
+            string identity=Convert.ToBase64String(hash.ComputeHash(hello.Secret.ToByteArray()));
+            bool resumes=known.TryGetValue(identity,out int number) && hello.Call>0 && Find(number)!=null;
             if(resumes && members.TryGetValue(number,out var seated) && seated.Call>=hello.Call) { waiting.Remove(socket); link.Disconnect(socket,"A later call is here."); return; }
             if(number!=0) Evict(number,resumes);
 
@@ -243,7 +245,7 @@ namespace Heliopause
             int dock=resumes ? Find(number).Dock : CrewLimits.Admits(members.Count+1,work) ? FreeBerth() : -1;
             if(dock<0) { Refuse(socket,CrewRefusal.Full); return; }
 
-            if(number==0) known.Add(hello.Secret,number=++issued);
+            if(number==0) known.Add(identity,number=++issued);
             link.Admit(socket);
             pending.Pilot=resumes ? Find(number) : NewPilot(number,dock,hello.Name);
             pending.Pilot.Ship=hello.Ship;

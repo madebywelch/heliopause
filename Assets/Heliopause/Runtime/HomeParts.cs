@@ -26,8 +26,8 @@ namespace Heliopause
             Furnace,
             // For the wheel and the preview. SuitCloset draws the real one.
             Closet,
-            // The post that two robots back up to, and one plate of a pad.
-            Charger, Slab,
+            // The posts that two robots back up to, the left one alone, and one plate of a pad.
+            Charger, OneBay, Slab,
             // Its outline alone, for the preview.
             Robot
         }
@@ -71,6 +71,7 @@ namespace Heliopause
             _=>throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
+        internal static Part Of(in HomeFitting f) => f.Solo?Part.OneBay:Of(f.Kind);
         internal static Part Of(in HomePart part) => !part.Framed?Of(part.Kind):part.Kind switch
         {
             HomeKind.Deck=>Part.FrameDeck, HomeKind.Wall=>Part.FrameWall, HomeKind.Window=>Part.FrameWindow, HomeKind.Door=>Part.FrameDoor, _=>Part.FrameRoof
@@ -234,8 +235,9 @@ namespace Heliopause
                 for(int i=0;i<PadWork.Plates;i++) { var at=PadWork.Middle(i); Put(Part.Slab,new Vector3(at.x,0,at.y)*1.05f,Quaternion.identity); }
             else if(kind==HomeKind.Charger)
             {
-                Put(Part.Charger,Vector3.zero,Quaternion.identity);
-                foreach(int s in new[]{-1,1}) Put(Part.Robot,new Vector3(s*.66f,0,.05f),Quaternion.identity);
+                // In the middle of the picture, though it stands on the left of its place.
+                Put(Part.OneBay,Vector3.right*.66f,Quaternion.identity);
+                Put(Part.Robot,Vector3.forward*.05f,Quaternion.identity);
             }
             else
             {

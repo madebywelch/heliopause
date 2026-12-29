@@ -4,7 +4,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // Stakes for the earth mover are personal. They reserve neither land nor stock.
+    // Stakes for the soil hose are personal. They reserve neither land nor stock.
     // HomeSite supplies the same planet coordinates as a pad, without a ledger entry.
     internal sealed class PadSurvey
     {
@@ -273,7 +273,7 @@ namespace Heliopause
             var no=Send(edit);
             if(no!=HomeRefusal.None) return;
             if(home==draft) draft=null;
-            if(!Guest) game.CrewNotice(blade?$"Blade queued. Keep the {survey.Size} strip clear":Served(home,fitting,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set the robots nearby");
+            if(!Guest) game.CrewNotice(blade?$"Blade queued. Keep the {survey.Size} strip clear":Served(home,fitting,out _,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set a robot nearby");
             spent=true;
         }
 
@@ -358,20 +358,20 @@ namespace Heliopause
                 !survey.Valid?"Water or missing ground inside the outline. Clear it and choose dry land.":
                 survey.Surface==HomeRefusal.Steep?$"Rise {CeilToInt(survey.Rise*100)} cm    Limit {RoundToInt(PadWork.Uneven*100)} cm    {survey.Guide}":
                 survey.Surface==HomeRefusal.Water?"This section needs dry ground":
-                survey.Selected?$"{survey.Name} survey    {survey.Width} x {survey.Length} m    Earth mover    R level":
+                survey.Selected?$"{survey.Name} survey    {survey.Width} x {survey.Length} m    Soil hose    R level":
                 $"Amber cut {survey.Cut:F1} m³     Blue fill {survey.Fill:F1} m³     Level {survey.Level:F2} m";
             Keys=Grade==null?$"T {(survey.Width==15?"Dray survey":"6 m pad")}     Wheel turn     Hold Q parts":
                 dragging?"Let go to pin the survey":
-                survey.Selected && survey.Hand && survey.Surface==HomeRefusal.Steep?"Finish with the earth mover    R level    Hold left button on a mark":
+                survey.Selected && survey.Hand && survey.Surface==HomeRefusal.Steep?"Finish with the soil hose    R level    Hold left button on a mark":
                 survey.Booked?"Already marked. Aim at another section     T clear survey":
                 distant?"Move closer to the middle of this section     T clear survey":
-                canGrade?"Shift + click    Grade and pave      Earth mover    R level":
-                blocked?"No blade clearance beside the adjoining pad    Earth mover    R level":
-                survey.Blade?"Set robots nearby for grading     Earth mover    R level     T clear":
-                survey.Surface==HomeRefusal.Steep?"Earth mover    R level    Hold left button on a mark     T clear survey":
+                canGrade?"Shift + click    Grade and pave      Soil hose    R level":
+                blocked?"No blade clearance beside the adjoining pad    Soil hose    R level":
+                survey.Blade?"Set robots nearby for grading     Soil hose    R level     T clear":
+                survey.Surface==HomeRefusal.Steep?"Soil hose    R level    Hold left button on a mark     T clear survey":
                 survey.Surface==HomeRefusal.Water?"Aim at another section     T clear survey":
                 survey.Selected?"Click to order this section     T clear survey":
-                (survey.Valid?"Earth mover    R level    Aim inside to order a section     ":"")+"T clear survey";
+                (survey.Valid?"Soil hose    R level    Aim inside to order a section     ":"")+"T clear survey";
             return true;
         }
 

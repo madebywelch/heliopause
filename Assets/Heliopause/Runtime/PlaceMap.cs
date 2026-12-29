@@ -1003,7 +1003,7 @@ namespace Heliopause
                 Line("Find quartz to print a detector later.");
             }
 
-            Line("Earth mover on foot",true);
+            Line("Soil hose on foot",true);
             if(Equip(Inventory.Tool.Mover) is string mover)
             {
                 Line(mover+".");
@@ -1012,7 +1012,7 @@ namespace Heliopause
             }
             else
             {
-                Line("Retrieve your earth mover first.");
+                Line("Retrieve your soil hose first.");
                 Line("Check your lockers and suit closet.");
                 Line("Dig into the rock for a sample.");
             }

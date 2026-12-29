@@ -217,19 +217,33 @@ namespace Heliopause
         {
             var hill=new Hill();
             var ledger=Started(hill,out var site);
-            int before=ledger.Stock(0)+site.Stock;
-            var no=Fit(ledger,hill,site,HomeKind.Charger,new Vector3(0,-.4f,-9),0,HomeMount.Ground);
+            int All() => ledger.Stock(0)+site.Stock;
+            HomeRefusal Buy() => Fit(ledger,hill,site,HomeKind.Charger,new Vector3(0,-.4f,-9),0,HomeMount.Ground);
+            HomeRefusal Return(ushort id) => ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=HomeKind.Charger },hill,out _);
+            int full=ledger.Stock(0), stands=site.StandingKg;
+            ledger.Provision(0,119-site.Stock);
+            var no=Buy();
+            Check(no==HomeRefusal.Stock && All()==119 && site.Crews.Count==0 && !site.Fittings.Values.Any(f=>f.Kind==HomeKind.Charger),"119 kg buy no robot and stay whole, "+no);
+            ledger.Provision(0,full);
+            int before=All();
+            no=Buy();
             Quiet(no==HomeRefusal.None,"a charger beside the deck, "+no);
             var bay=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Charger);
-            Check(!bay.Solo && site.Crews[bay.Id].Units.Length==2 && before-ledger.Stock(0)-site.Stock==240,"an order is still two robots for 240 kg");
-            int stands=site.StandingKg;
-            bay.State=HomeFitting.OneBay;
+            Check(bay.Solo && site.Crews[bay.Id].Units.Length==1 && before-All()==120 && site.StandingKg==stands+120,"an order is one robot for 120 kg");
+            Check(Buy()==HomeRefusal.Room && before-All()==120,"and the same click again pays nothing");
+            no=Return(bay.Id);
+            Check(no==HomeRefusal.None && All()==before && site.Crews.Count==0,"an idle solo gives 120 kg back, "+no);
+            // As an older save has it.
+            Quiet(Buy()==HomeRefusal.None,"the place is free again");
+            bay=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Charger);
+            bay.State=0;
             site.Fittings[bay.Id]=bay;
-            site.Crews[bay.Id]=new RobotCrew(bay.Id,true);
-            Check(site.StandingKg==stands-120,"a charger with one robot weighs half");
-            before=ledger.Stock(0)+site.Stock;
-            no=ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=bay.Id, Found=HomeKind.Charger },hill,out _);
-            Check(no==HomeRefusal.None && ledger.Stock(0)+site.Stock-before==120 && site.Crews.Count==0,"and gives 120 kg back, "+no);
+            site.Crews[bay.Id]=new RobotCrew(bay.Id);
+            before=All();
+            Check(site.StandingKg==stands+240,"a pair still weighs 240 kg");
+            no=Return(bay.Id);
+            Check(no==HomeRefusal.None && All()==before+240,"and gives 240 kg back, "+no);
+            Check(RobotPlan.Minutes(null,8,1) is var alone && RobotPlan.Minutes(null,8,2) is var both && alone>both*1.6f && alone<both*2,$"one robot needs {alone:F1} minutes for a pad and two need {both:F1}");
         }
 
         static void SoloPad()

@@ -7,9 +7,15 @@ namespace Heliopause
     public sealed partial class CrewSession
     {
         internal bool CutShare;
-        partial void BeforeShare(int peer)
+        internal bool Paid(int peer) => !unpaid.Exists(s=>s.Helper==peer);
+        bool holdReceipt;
+        internal bool ReceiptRetried;
+        partial void BeforeShare(int peer,ref bool drop)
         {
+            if(holdReceipt) { ReceiptRetried=drop=true; return; }
             if(!CutShare) return;
+            holdReceipt=!IsHost;
+            drop=true;
             CutShare=false;
             link.Disconnect(members[peer].Socket,"Dropped freight payment");
         }
@@ -103,7 +109,7 @@ namespace Heliopause
             yield return Wait("one case held by the visitor",()=>game.Freight[0]?.Carrier==guest);
             if(!deliver) yield break;
             int credit=IsHost?order.Value:order.Profit/5;
-            // Lose the host payment, then lose the helper's first acknowledgement.
+            // Lose the host payment, then withhold receipts until both restart.
             crew.CutShare=true;
             yield return Sync("unloaded");
             if(!IsHost)
@@ -113,13 +119,14 @@ namespace Heliopause
                     "repeat delivery requests");
             }
             yield return Wait("exact settlement",()=>game.Freight[0]==null && game.Manifest.Credits==640+credit);
-            Verify(!crew.CutShare,"payment connection interrupted");
-            if(IsHost) yield return Wait("replayed share acknowledged",()=>Find(guest)?.Unpaid?.Count==0);
+            yield return Wait("payment connection interrupted",()=>!crew.CutShare);
             crew.Keep(true);
             Verify(crew.SavedForTest.Credits==640+credit,"payment recorded even on a visit");
+            if(IsHost) Verify(crew.SavedForTest.Stay.Unpaid.Length==1,"host saved the unconfirmed share");
             yield return Sync("paid");
             if(!IsHost)
             {
+                yield return Wait("helper reconnected and retried receipt",()=>crew.ReceiptRetried);
                 Verify(!game.Manifest.PayCrew(order.Id,credit),"duplicate helper receipt refused");
                 Act(CrewAction.Return,guest);
             }
@@ -205,6 +212,16 @@ namespace Heliopause
                 (IsHost?CourierManifest.Limit:paid?3:4));
             yield return Sync("observed");
             if(!paid) yield return HandleTrade(!first);
+            else
+            {
+                if(IsHost)
+                {
+                    Verify(prior.Stay.Unpaid.Length==1,"payment survived host restart");
+                    yield return Wait("restarted helper confirmed payment",()=>crew.Paid(guest));
+                }
+                yield return Sync("confirmed");
+                Verify(m.Credits==prior.Credits,"replaying after restart paid neither pilot twice");
+            }
         }
     }
 }

@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace Heliopause
 {
@@ -305,6 +307,137 @@ namespace Heliopause
             Expect(!game.Outside && !game.Lost && game.Recovery==0,"the line reaches the deck without a rescue");
         }
 
+        // The parts of the ladder as they hang now, each a rod of its own transform:
+        // two ends, half the thickness, and whether hands and boots belong on it.
+        static List<(string name,Transform on,Vector3 a,Vector3 b,float half)> Rods()
+        {
+            var ladder=game.steps.Ladder;
+            float first=(float)Get(ladder,"first");
+            var rods=new List<(string,Transform,Vector3,Vector3,float)>();
+            var sections=(Transform[])Get(ladder,"sections");
+            for(int i=0;i<sections.Length;i++)
+            {
+                for(int s=-1;s<=1;s+=2) rods.Add(("upright",sections[i],new(s*.205f,0,0),new(s*.205f,-BoardingLadder.Length,0),.012f));
+                for(float y=first;y<BoardingLadder.Length-.03f;y+=BoardingLadder.Pitch) rods.Add(("rung",sections[i],new(-.205f,-y,0),new(.205f,-y,0),.013f));
+                if(i==0) rods.Add(("rung",sections[i],new(-.205f,0,0),new(.205f,0,0),.015f));
+            }
+            float high=.86f-ladder.Hinge.y-.065f;
+            foreach(var rail in (Transform[])Get(ladder,"rails")) rods.Add(("rail",rail,Vector3.zero,Vector3.up*high,.015f));
+            return rods;
+        }
+
+        // Corners of a drawn mesh, also of one that only the graphics card still has.
+        static readonly Dictionary<Mesh,Vector3[]> corners=new();
+        static Vector3[] Corners(Mesh mesh)
+        {
+            if(corners.TryGetValue(mesh,out var known)) return known;
+            if(mesh.isReadable) return corners[mesh]=mesh.vertices;
+            Expect(mesh.GetVertexAttributeFormat(VertexAttribute.Position)==VertexAttributeFormat.Float32,"plain positions in "+mesh.name);
+            int stream=mesh.GetVertexAttributeStream(VertexAttribute.Position), stride=mesh.GetVertexBufferStride(stream)/4, offset=mesh.GetVertexAttributeOffset(VertexAttribute.Position)/4;
+            using var buffer=mesh.GetVertexBuffer(stream);
+            var raw=new float[mesh.vertexCount*stride];
+            buffer.GetData(raw);
+            var points=new Vector3[mesh.vertexCount];
+            for(int i=0;i<points.Length;i++) points[i]=new(raw[i*stride+offset],raw[i*stride+offset+1],raw[i*stride+offset+2]);
+            return corners[mesh]=points;
+        }
+
+        // How far every part of the suit is from every kind of rod, in millimetres.
+        // Below zero it is inside. The sill is the deck behind the edge.
+        static SortedDictionary<string,float> Gaps(Rungway way)
+        {
+            var gaps=new SortedDictionary<string,float>(StringComparer.Ordinal);
+            var rods=Rods();
+            void Measure(string part,Transform on,Vector3[] points)
+            {
+                void Keep(string kind,float gap)
+                {
+                    string key=part+" "+kind;
+                    if(!gaps.TryGetValue(key,out float least) || gap<least) gaps[key]=gap;
+                }
+                foreach(var rod in rods)
+                {
+                    var to=rod.on.worldToLocalMatrix*on.localToWorldMatrix;
+                    var line=rod.b-rod.a;
+                    float square=line.sqrMagnitude, least=float.PositiveInfinity;
+                    foreach(var point in points)
+                    {
+                        var p=to.MultiplyPoint3x4(point)-rod.a;
+                        float t=Mathf.Clamp01(Vector3.Dot(p,line)/square);
+                        least=Mathf.Min(least,(p-line*t).sqrMagnitude);
+                    }
+                    Keep(rod.name,1000*(Mathf.Sqrt(least)-rod.half));
+                }
+                foreach(var point in points)
+                {
+                    var p=on.TransformPoint(point)-way.Edge;
+                    float inside=-Vector3.Dot(p,way.Out);
+                    if(inside>0) Keep("sill",1000*Mathf.Max(p.y,-inside));
+                }
+            }
+            foreach(var part in game.transform.GetComponentsInChildren<MeshRenderer>())
+                if(!part.forceRenderingOff && Array.IndexOf(SuitModel.Limbs,part.name)>=0 && part.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh)
+                    Measure(part.name,part.transform,Corners(filter.sharedMesh));
+            foreach(var skin in game.transform.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if(skin.name!="Working hand" || !skin.sharedMesh.isReadable) continue;
+                var baked=new Mesh();
+                skin.BakeMesh(baked,true);
+                Measure(skin.transform.parent.name.StartsWith("Left",StringComparison.Ordinal) ? "LeftGrip" : "RightGrip",skin.transform,baked.vertices);
+                UnityEngine.Object.Destroy(baked);
+            }
+            return gaps;
+        }
+
+        // Down the ladder and up again, from the side: he is stopped in mid step, on
+        // the rungs and while he crosses the edge, and every frame is measured.
+        static IEnumerator LadderStrip()
+        {
+            if(!game.steps.Laddered) throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Dray or Turnstone for doors-ladder");
+            var door=game.Hull.Entry;
+            Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
+            game.Feet.Reset();
+            yield return Frames(18);
+            yield return Tap(Key.E);
+            yield return Frames(90);
+            Expect(game.HatchAperture>.99f,"crew hatch opened");
+            foreach(bool down in new[]{true,false})
+            {
+                string way=down ? "down" : "up";
+                var least=new SortedDictionary<string,(float gap,string at)>(StringComparer.Ordinal);
+                var taken=new HashSet<string>();
+                Press(Key.W);
+                yield return Until("the ladder "+way,()=>game.Feet.OnDoorLadder,90,Key.W);
+                for(int i=0;i<400 && game.Feet.OnDoorLadder;i++)
+                {
+                    var climber=Get(game.Feet,"climber");
+                    var rungs=(Rungway)Get(climber,"way");
+                    string phase=Get(climber,"phase").ToString();
+                    float u=(float)Get(climber,"u"), t=(float)Get(climber,"t");
+                    string at=FormattableString.Invariant($"{phase} u {u:F2} t {t:F2}");
+                    var gaps=Gaps(rungs);
+                    foreach(var (key,gap) in gaps) if(!least.TryGetValue(key,out var was) || gap<was.gap) least[key]=(gap,at);
+                    // Quarters of the way over the edge, and halves of a step on the rungs.
+                    string stop=phase=="On" ? "step-"+Mathf.RoundToInt(2*u) : phase.ToLowerInvariant()+"-"+Mathf.RoundToInt(4*t);
+                    if(taken.Add(stop))
+                    {
+                        Log($"ladder {way} {taken.Count:00} {stop} at {at} feet {game.transform.position:F3}");
+                        foreach(var (key,gap) in gaps) if(gap<3 || key.Contains("Grip") || key.Contains("Boot")) Log($"ladder {way} {stop} {key} {gap:F1} mm");
+                        // Level with his hips, from ahead of the door, where the open leaf is not.
+                        var middle=new Vector3(rungs.Edge.x,0,rungs.Edge.z)+rungs.Out*.28f+Vector3.up*(game.transform.position.y+.95f);
+                        yield return Film($"doors-ladder-{way}-{taken.Count:00}-{stop}",middle+Vector3.forward*3.1f+rungs.Out*.9f,middle,44);
+                    }
+                    Press(Key.W);
+                    yield return Frames(1);
+                }
+                Expect(!game.Feet.OnDoorLadder,"came off the ladder on the way "+way);
+                foreach(var (key,(gap,at)) in least) Log($"ladder {way} least {key} {gap:F1} mm at {at}");
+                // Let go at the bottom, or the same press is no new climb.
+                Press();
+                yield return Frames(20);
+            }
+        }
+
         static IEnumerator Doorways()
         {
             deadline+=1800;
@@ -315,6 +448,7 @@ namespace Heliopause
                 if(game.steps.Laddered) yield return CrewReturn(true);
                 else if(game.steps.Hoisted) yield return StrandedStair();
             }
+            if(Wanted("doors-ladder")) yield return LadderStrip();
             if(Wanted("doors-warp")) yield return WarpStrip();
             if(Wanted("doors-speed")) yield return SpeedStrip();
             if(Wanted("doors-step")) yield return StepStrip();

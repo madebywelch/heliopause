@@ -15,9 +15,10 @@ namespace Heliopause
         public static bool Same(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<=.001f*.001f;
 
         public static float Yaw(Vector3 seat) => Same(seat,Sill) ? 90*Fleet.Active.Entry.Out : (Fleet.Active.Deck??ShipType.Kestrel.Deck).LoungeYaw;
-        // How far the boots stand higher than they do in the pilot's chair. The step
-        // under the door is only a hand's breadth lower than the seat.
-        internal static float Heel(Vector3 seat) => Same(seat,Sill) ? .20f : Drop;
+        // Rise above the helm pose. Turnstone's foot rail tops out at 2.355 m,
+        // 229.5 mm above the seat origin. The helm sole starts at 31.5 mm.
+        internal static float Heel(Vector3 seat) =>
+            Same(seat,Sill) || Same(seat,ShipType.Layout.Driller.LoungeAft) ? .20f : Drop;
 
         public static bool Aim(Ray ray,out Vector3 seat)
         {

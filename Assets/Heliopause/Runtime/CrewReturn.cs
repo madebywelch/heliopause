@@ -43,11 +43,8 @@ namespace Heliopause
         void Reseat(int socket,int number,double now)
         {
             absent.Remove(number);
-            var pilot=Find(number);
-            pilot.Away=false;
-            // Replay before the new roster replaces the helper's pre-delivery mirror.
-            if(pilot.Unpaid!=null)
-                foreach(var share in pilot.Unpaid.Values) Post(number,share);
+            Find(number).Away=false;
+            ReplayShares(number);
             waiting.Remove(socket);
             arriving.Remove(number);
             arriving.Add(number);
@@ -123,6 +120,7 @@ namespace Heliopause
             if(welcome.Berths.Length>have) LandingSite.Add(welcome.Berths[have..]);
             rosterOpen=false;
             // Whatever this machine alone can tell was perhaps lost on the way.
+            ReplayShares(0);
             facts.All(LocalPeer,packet=>Transmit(0,packet));
             urgent=rosterDue=true;
             Status="Connected again.";

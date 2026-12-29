@@ -37,7 +37,7 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 | `DugGround` | Which chunks exist, at what size, and when they appear |
 | `Strata`, `Ore`, `Lode`, `Lodes.hlsl`, `Outcrop.hlsl` | Bodies of ore, soil depth, black sand and placers. Mirrored for the picture |
 | `Strata.hlsl` | Soil and rock in a cut wall |
-| `GroundTool`, `GroundHand` | The earth mover: the rules for what one pair of hands may do, and what they do with it frame by frame |
+| `GroundTool`, `GroundHand` | The soil hose: the rules for what one pair of hands may do, and what they do with it frame by frame |
 | `GroundLive` | Strokes that a hand is still working on |
 | `GroundStream`, `Digging.hlsl`, `MoverRig` | Grains, dust, sparks and sound, the light on the ground, the canister and its lamps |
 | `CrewTerrain` | The host orders and sends, guests ask |
@@ -48,7 +48,7 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 
 **The same for everybody.** Everything that is kept follows from the order of the list and from the shape that each stroke comes to rest in: its bounds, the opened squares, the short lists. The clock decides nothing. A guest who gets the whole list in one frame ends up on the same ground, to the last bit, as the host who lived through it.
 
-**The earth mover.** The hand is on one stroke at a time. It grows with every new mesh, some ten to twenty times a second, and stands at the end of the ground's list as a live stroke that no log knows (`GroundLive`). A stroke is written down once the hand has left its line, after 2.4 m, after 1.6 s, or when the button comes up. `GroundJudge` then measures it against the ground without any live stroke, and it becomes one record of the usual 26 bytes. The shape is the same before and after, so nothing moves at that moment. A straight sweep costs a record every 2.4 m. A guest shows himself his own live strokes, asks the host at the same moment, and keeps them until the record comes back. A round cut is sampled thirty times a second whatever the frame rate, and between two samples the hand shows a part of the next bite. So the same sweep takes the same ground at 30 and 120 frames. What is left, 0.85 percent in the last live trial, comes from the moment at which a new mesh can be hit by the sight line.
+**The soil hose.** The hand is on one stroke at a time. It grows with every new mesh, some ten to twenty times a second, and stands at the end of the ground's list as a live stroke that no log knows (`GroundLive`). A stroke is written down once the hand has left its line, after 2.4 m, after 1.6 s, or when the button comes up. `GroundJudge` then measures it against the ground without any live stroke, and it becomes one record of the usual 26 bytes. The shape is the same before and after, so nothing moves at that moment. A straight sweep costs a record every 2.4 m. A guest shows himself his own live strokes, asks the host at the same moment, and keeps them until the record comes back. A round cut is sampled thirty times a second whatever the frame rate, and between two samples the hand shows a part of the next bite. So the same sweep takes the same ground at 30 and 120 frames. What is left, 0.85 percent in the last live trial, comes from the moment at which a new mesh can be hit by the sight line.
 
 Three bits in the first byte of a record mark these strokes: `Fine`, and a `GroundForm` of round, passage or plane for a cut, round, pad or lump for a fill. A fill keeps the width of its crest in the free upper bits of the girth. Older saves have zeros there and read as before. The walls that this tool leaves are bound, so no bank slides after it, and neighbouring strokes melt into each other over 16 cm.
 
@@ -154,7 +154,7 @@ A guest's wish and the strokes of a guest's own hull use the same message. The h
 
 ## Try it
 
-Take the earth mover with **7**. The [flight guide](flight-guide.md#dig-the-ground) has the controls.
+Take the soil hose with **7**. The [flight guide](flight-guide.md#dig-the-ground) has the controls.
 
 ```sh
 HELIOPAUSE_LOOK_VIEWS=dig bash Tools/Tests/Look/render.sh "$PWD" /tmp/ground

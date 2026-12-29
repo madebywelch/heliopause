@@ -259,7 +259,7 @@ namespace Heliopause
             float up=rungs.Find((Quaternion.Inverse(tie.Turn)*(feet-tie.Deck)).y);
             var (left,right,_)=rungs.Boots(up);
             var (a,b)=rungs.Hands(up);
-            rig.Climb(tie.Deck,tie.Turn,left,right,a,b,1,1,rungs.Lean(up),lungs.Swell);
+            rig.Climb(tie.Deck,tie.Turn,left,right,a,b,1,1,rungs.Lean(up),rungs.Splay,lungs.Swell);
             rig.Look(nod);
             working=true;
         }

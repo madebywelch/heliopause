@@ -236,7 +236,12 @@ namespace Heliopause
             w.RailTop=Top-.06f;
             w.RailLane=Lap;
             w.Crest=false;
-            w.Toe=.045f;
+            // The ball of the foot on the rung and the hips well out, or the shins go
+            // through the rungs above.
+            w.Toe=.17f;
+            w.Far=.50f;
+            w.Splay=.9f;
+            w.Bar=Out==1 ? new Vector3(x,seat.Height,z) : null;
             w.Treads.Clear();
             w.Treads.Add(w.Edge);
             float ground=seat.Height-depth, last=seat.Sill;
@@ -261,7 +266,7 @@ namespace Heliopause
             if(w.Grounded)
             {
                 // On a slope it lies a little higher or lower where he stands than under the ladder.
-                float there=seat.Height-Probe(new(0,0,Rungway.Off+Rungway.Clear),4);
+                float there=seat.Height-Probe(new(0,0,w.Far+Rungway.Clear),4);
                 w.Treads.Add(new(x,Abs(there-ground)<.3f ? there : ground,z));
             }
             w.Treads.Reverse();

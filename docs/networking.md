@@ -84,6 +84,8 @@ The pilot simulates, the host judges, and the host alone commits anything of sha
 
 **Freight on restart.** Each booking captain saves the cases, balance and recent helper receipts in one crew flight. A visiting pilot keeps their own account while working on the captain's deck. The save puts a helper's case back in the hold or at pickup. A captain carrying their own case gets it back in hand, even if the host assigns them a different number. A new session or a flight from before these accounts uses the LAN wallet. Solo has its own file.
 
+The host saves pilot numbers by a hash of each greeting secret and records the case and pay limit when forwarding a helper's request. A guest captain saves each claim with the completed delivery. The host checks it against that work, saves the payment and confirms it. The helper saves the balance and shipment receipt before confirming. Each sender repeats unconfirmed shares on rejoin, including after a restart. Only the captain, host and helper exchange these 26-byte records. No payment depends on the clock or a local copy of a departed ship.
+
 **Lists.** Twice a second [`CrewInterest`](../Assets/Heliopause/Runtime/CrewInterest.cs) sorts everybody for each listener by how large they look. A ship counts from twelve times as far as a suit.
 
 | Who | Samples a second |
@@ -156,7 +158,7 @@ Nobody stood still or jumped in more than 0.2% of the pictures, and nobody was m
 - Beyond 672 pilots in sight of one listener the farthest are heard every 5 s only, and may be drawn standing.
 - Fuel cells travel as one list with room for 227. After about 56 Sounders a further one starts without cells, sooner if they own more vehicles.
 - A reconnect sends the whole history again. Most of it is trodden ground, up to 160 KB. It comes in pieces behind live news and does no harm twice, but a cursor per pilot would save it.
-- What a guest asked in the last moment before its line broke can be lost. The world stays the same for everybody. The host keeps a crew share until the helper confirms it and sends it again when the line is back. It is still lost if the helper restarts the game, stays away longer than a minute, or if a guest captain loses the line at the moment of delivery.
+- What a guest asked in the last moment before its line broke can be lost. The world stays the same for everybody.
 - From the fifth pilot on, each group of four new landings clears trees and rocks there, and every machine lays its plants out again once.
 - Weather noise takes a 32-bit time. It would move in visible steps after about two weeks of one session. A session starts at zero and ends with its host, so nothing reaches that yet.
 - Undocked vehicles still travel in their ship's frame and will move with it if it rocks.

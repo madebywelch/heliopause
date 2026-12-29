@@ -373,7 +373,7 @@ Press **Tab** to open the pack. Drag items between the storage slots and the num
 
 **3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail. It works through every window, on foot, from the lounge and at the helm. Hold still and it reads farther: a grown Reedhart to about 180 m, a calf or a small fish less, a Frostback more. Far away it gives only a name and how certain it is. A dot in the middle of the view means it can read what you are looking at. Otherwise the screen says **HOLD STEADY**, **TOO FAR** with the distance, or **BLOCKED** and by what. Cracked or streaming glass shortens its reach. Aim it at bare rock or stained ground within 64 m, or at the wall of a pit, to name the ore and see its grade. Over a bleached hillside it reads ALTERED: there is no ore at the surface, but there may be a stock below.
 
-- A line of pale or stained rock is the tip of a larger body. Loose stones of the same rock lie downhill from it, so walk up the trail. Metals change toward the middle of a copper field: silver and gold at the rim, then zinc and lead, then copper. A crash or a hole cuts into the same bodies and shows what lies below. Large hills of ore keep level places between their blocks where you can land. The [earth mover](#dig-the-ground) breaks it out.
+- A line of pale or stained rock is the tip of a larger body. Loose stones of the same rock lie downhill from it, so walk up the trail. Metals change toward the middle of a copper field: silver and gold at the rim, then zinc and lead, then copper. A crash or a hole cuts into the same bodies and shows what lies below. Large hills of ore keep level places between their blocks where you can land. The [soil hose](#dig-the-ground) breaks it out.
 - Land animals show age, role and diet. Watch juveniles follow adults and sentinels warn the herd. A hard ship strike can kill an animal and remove its signal from both scanners.
 - Vesper and Lumen support life. Ochre, Rime and Cinder have bare terrain.
 - Where Vesper gets colder the trees go first, then the ferns, then the grass. Where the ground stays frozen there is only rock and snow.
@@ -453,15 +453,15 @@ Use the same build when playing together. To go back to an older build, finish o
 
 ### Lay a steel pad
 
-For your first pad, choose **Free flight** or gather **720 kg of building stock**. New journey starts with 180 kg.
+For your first pad, choose **Free flight** or gather **600 kg of building stock**. New journey starts with 180 kg.
 
-1. Step outside and equip the Builder. In Free flight, press **4**. Hold **Q**, choose **Robots** and press **2**. Release **Q** and click level ground within 60 m of Swift. The pair and charger cost 240 kg and need power from the ship or a nearby home.
-2. Hold **Q** again, choose **Pad** and release **Q**. Drag a 6 m square nearby with the left mouse button. The pair lays 16 steel plates for another 480 kg. If you run short, the robots park until you bring more stock.
+1. Step outside and equip the Builder. In Free flight, press **4**. Hold **Q**, choose **Robot** and press **2**. Release **Q** and click level ground within 60 m of Swift. One robot and its charger cost 120 kg and need power from the ship or a nearby home.
+2. Hold **Q** again, choose **Pad** and release **Q**. Drag a 6 m square nearby with the left mouse button. The robot lays 16 steel plates for another 480 kg. If you run short, it parks until you bring more stock.
 
 For a larger site, select **Pad** and tap **T** once for Kestrel or twice for Dray. Click a corner for the full footprint, or drag right and forward in 3 m steps. Release to pin the survey. The stakes cost nothing.
 
 - **Level ground.** Click a green section to order it. A 6 × 12 m strip takes 32 plates (960 kg), a 3 × 6 m edge takes eight (240 kg) and a 3 × 3 m corner takes four (120 kg).
-- **Rough ground.** Aim inside the stakes. When you see **Grade and pave**, hold **Shift** and click. Leave room for the blade to turn. The robots move soil before laying steel. If the blade cannot make the pass, use **R** on the earth mover to level the section. Cut the amber marks and fill the blue ones.
+- **Rough ground.** Aim inside the stakes. When you see **Grade and pave**, hold **Shift** and click. Leave room for the blade to turn. The robots move soil before laying steel. If the blade cannot make the pass, use **R** on the soil hose to level the section. Cut the amber marks and fill the blue ones.
 - **Stop a job.** Press **T** to clear the pinned survey. The crew keeps working. To cancel grading, aim the Builder at the ordered section and hold **X**. Either half of a linked strip cancels the whole grading job.
 
 You can save and resume with a plate in transit.
@@ -478,7 +478,7 @@ At any freight terminal, open **M**, choose **Freight** and buy 250 kg of buildi
 
 ### Make things from ore
 
-1. **Dig.** Work on an ore with the [earth mover](#dig-the-ground). Blocks that stand out of the ground are ore as well. Lumps of 3 kg fly off the rock, about one a second, and land in your pack, up to 20 in a slot. A rich grade gives more in the furnace, a poor one less.
+1. **Dig.** Work on an ore with the [soil hose](#dig-the-ground). Blocks that stand out of the ground are ore as well. Lumps of 3 kg fly off the rock, about one a second, and land in your pack, up to 20 in a slot. A rich grade gives more in the furnace, a poor one less.
    - **Weight.** Up to 60 kg you feel nothing. At 240 kg you have half your pace, jump half as high and breathe hard, and with far more you only creep. Nothing stops you. The pack shows its weight in the color of your pace.
    - **Ore box.** The ship's printer makes it from 4 steel and 1 carbon. Set it down within 10 m of where you dig and the lumps go in, up to 200 kg. **F** puts in the ore from your pack. Carry it, stand it in the ship or strap it to the Drover like any case. Beside a furnace, look at the furnace and press **F** to empty it.
    - **The ship's load.** The Swift on a new journey carries 1 t, the Kestrel 3 t and the Dray 24 t. Everything aboard counts: stock, stores, cases, vehicles and your pack. Above that she sinks on her legs and climbs slowly. With twice as much she stays on the ground on Vesper. The helm shows the load while you are parked.
@@ -509,7 +509,7 @@ Hold **O** to locate each leak and see where to find a can. On foot, equip **Sea
 
 ### Dig the ground
 
-Take the **earth mover** with **7** and stand outside. Every pilot has one. The light on the ground shows what will go or come before you press.
+Take the **soil hose** with **7** and stand outside. Every pilot has one. The light on the ground shows what will go or come before you press.
 
 - **Take.** Hold the left mouse button. The ground loosens and streams into the nozzle while the surface sinks. Earth goes quickly, rock takes about three times as long and throws sparks. The best lumps of any ore go into your pack, the rest into the canister.
 - **Fell a tree.** Stand within 3 m and aim at the trunk. Hold the left mouse button or **R2** for a second and a half. Look away to cancel. The tree falls away from you, so leave room for the log. Wickwood on Lumen takes a ship to bring down.
@@ -569,8 +569,8 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | F4 | Test ships in solo play, change local weather, add building stock or try three ways to walk | Test ships in solo play, change local weather or add building stock |
 | U | Take a picture and show its number | Take a picture and show its number |
 | Y | Show what is new in this build | Show what is new in this build |
-| Hold left or right button | With the earth mover: take earth, give earth. The wheel sets the width | |
-| R | With the earth mover: level, or dig again | |
+| Hold left or right button | With the soil hose: take earth, give earth. The wheel sets the width | |
+| R | With the soil hose: level, or dig again | |
 | N | | Switch between Wildlife and Ore |
 | Tab | Inventory | Send a scan pulse |
 | M | Open or close the star map | Open or close the star map and freight board |
@@ -606,7 +606,7 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 
 With sealing foam in hand, press **down** and choose **Change foam colour**. Hold **R2** to spray.
 
-With the earth mover, **R2** takes and **L2** gives, **left** and **right** set the width, and pressing the right stick switches between digging and levelling. The outside camera, the hull scan and the charger move to the list under **down**. Everything else is as on foot.
+With the soil hose, **R2** takes and **L2** gives, **left** and **right** set the width, and pressing the right stick switches between digging and levelling. The outside camera, the hull scan and the charger move to the list under **down**. Everything else is as on foot.
 
 - **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, Scanner mode, Scan pulse, hull scan, boarding steps, suit refill, marking a spot, crew, test menu, sound names and what is new. You keep flying while it is open.
 - **The screens.** **Square** at the helm brings a pointer that the right stick moves. It slows down over a key and settles on it. The directions jump from key to key. **Cross**, **Square** or **R1** presses, so you can hold **R1** and turn the speed dial. Push against the edge to turn your head. **Circle** puts the pointer away.
@@ -649,7 +649,7 @@ To leave a buried ship, look at the hatch and press **E**. If earth holds it shu
 
 You can climb all over the ship, however it lies. Boots hold on slopes up to 60 degrees, and you slide down anything steeper. Face an edge up to 2.3 m above you and press **Space** to pull yourself up.
 
-You can also dig the ship out with the [earth mover](#dig-the-ground). The less soil lies against the hull, the more easily it pulls free. Once its sides are clear, it settles on the floor of your pit.
+You can also dig the ship out with the [soil hose](#dig-the-ground). The less soil lies against the hull, the more easily it pulls free. Once its sides are clear, it settles on the floor of your pit.
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 

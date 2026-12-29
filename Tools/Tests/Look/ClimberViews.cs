@@ -383,6 +383,45 @@ namespace Heliopause
             Debug.Log("LOOK nobody did "+label);
         }
 
+        [LookView("mender")]
+        static IEnumerator Mender(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            OceanWorld.World=PackIce.Rime;
+            game.Local.Park(LandingSite.Find(1));
+            game.StopTurn(LandingSite.Current.Pose);
+            double x=0,z=0;
+            yield return Settle(12,(e,n)=>Grade(e,n)<1,12,2,(e,n)=>(x,z)=(e,n));
+            Bare(x,z,out float y);
+            var at=Place(x,z,y);
+            var sun=SolarSystem.Observe(game).Direction;
+            var front=Quaternion.Euler(0,35,0)*Vector3.ProjectOnPlane(sun,Vector3.up).normalized;
+            var a=new FaunaContact {Species=FaunaKinds.Mender,Id=1,Scale=1,Position=at,Forward=front,
+                Travel=Vector2.up,Normal=Vector3.up,Up=Vector3.up,Maturity=1,Vitality=1};
+            var models=new FaunaModels();
+            game.eyes.fieldOfView=30;
+            for(int i=-40;i<=18;i++)
+            {
+                if(i>=0)
+                {
+                    a.Speed=.32f;
+                    a.Phase=i*Mathf.PI/12;
+                    a.Position=at+front*(i*.16f/24);
+                }
+                var target=a.Position+Vector3.up*.125f+front*.08f;
+                var eye=target+Vector3.ProjectOnPlane(sun,Vector3.up).normalized*1.30f+Vector3.up*.39f;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                models.Look(game.eyes);
+                models.Draw(in a,true,20+i/48f);
+                models.Flush();
+                yield return Frames(1);
+                if(i==-1) Save("mender-stand");
+                if(i==6 || i==18) Save("mender-walk-"+i);
+            }
+            models.Dispose();
+            game.enabled=true;
+        }
+
         [LookView("stonepip")]
         static IEnumerator Stonepip(Vector3 spot,Vector3 light)
         {

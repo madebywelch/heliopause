@@ -873,7 +873,7 @@ namespace Heliopause
             if(HomeShape.Fitted(Kind))
             {
                 var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),Vector3.one*1.002f);
-                Field.Preview(HomeParts.Of(Kind),pose,no);
+                Field.Preview(Kind==HomeKind.Charger?HomeParts.Of(spot):HomeParts.Of(Kind),pose,no);
                 if(Kind==HomeKind.Charger) DrawCharger(frame,no);
                 if(Kind==HomeKind.Solar) Field.Preview(Part.SolarFace,frame*HomeField.Face(spot.Position+Vector3.up*HomeField.Pivot,spot.Yaw*HomeFitting.Turn,35),no);
                 if(Kind==HomeKind.Press) Field.Preview(Part.Ram,frame*Matrix4x4.TRS(spot.Position+spot.Rotation*new Vector3(.17f,.84f,0),spot.Rotation,Vector3.one),no);

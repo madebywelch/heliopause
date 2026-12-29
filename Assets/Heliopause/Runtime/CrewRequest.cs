@@ -202,7 +202,7 @@ namespace Heliopause
             if(!Credible(actor,captain,r.Body)) return CrewAnswer.Reach;
             if(captain==Me) return Perform(actor,r);
             if(!members.ContainsKey(captain.Peer)) return CrewAnswer.Gone;
-            if(r.What==CrewAsk.Freight && captain.Mirror?[r.Slot] is Shipment job && Same(job,r.Cargo)) Worked(actor,job);
+            if(r.What==CrewAsk.Freight && captain.Mirror?[r.Slot] is Shipment job && Same(job,r.Cargo)) RecordWork(actor,job);
             if(!Post(captain.Peer,r)) return CrewAnswer.Unfit;
             relays[(actor.Peer,r.Number)]=captain.Peer;
             return CrewAnswer.Pending;

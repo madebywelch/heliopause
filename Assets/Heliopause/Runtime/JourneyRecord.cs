@@ -20,7 +20,8 @@ namespace Heliopause
         // 14: the terrain on which the ship, homes and ore surveys stand.
         // 15: overlapping frame orders. 16: those orders beside a completed pad.
         // 17: a charger with one robot.
-        internal const int Schema=14, LatestSchema=17, Sized=5;
+        // 18: crew pilot numbers and pending freight shares.
+        internal const int Schema=14, CrewShares=18, LatestSchema=CrewShares, Sized=5;
         public int Terrain;
         public int Version;
         public uint Seed;
@@ -291,8 +292,8 @@ namespace Heliopause
         internal int SchemaForOrders()
         {
             if(Version>LatestSchema || Version<1) return -1;
-            if(Homes?.Sites==null) return Schema;
-            int schema=Schema;
+            int schema=Stay.Present && Version==CrewShares ? CrewShares : Schema;
+            if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
             {
@@ -303,7 +304,7 @@ namespace Heliopause
                 bool solo=HomeRecord.Solo(s);
                 if(!solo && (bytes.Length==0 || bytes[0]==1)) continue;
                 if(solo && (!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out _))) return -1;
-                if(solo) schema=17;
+                if(solo) schema=Math.Max(schema,17);
                 if(bytes[0]==1) continue;
                 if(bytes[0] is not (2 or 3) || !Homes.Present || Homes.Stock is <0 or >1000000 ||
                     !HomeRecord.Read(s,0,out var site) || s.Chargers?.Length!=1) return -1;

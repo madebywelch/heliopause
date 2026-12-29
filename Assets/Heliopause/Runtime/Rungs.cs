@@ -23,6 +23,10 @@ namespace Heliopause
         internal float Rail, RailTop, RailLane, Toe;
         // Over the shoulder of a hull he leans in, and takes the rails sooner and lower.
         internal bool Crest;
+        // How far the hips keep from this one, and how wide the knees part around it.
+        internal float Far=Off, Splay=.55f;
+        // A bar that hands may take and boots never stand on, where there is one.
+        internal Vector3? Bar;
 
         internal int Last => Treads.Count-1;
         // The highest place from which one steps over.
@@ -43,9 +47,9 @@ namespace Heliopause
             int i=FloorToInt(u);
             float hang=Lerp(Step(i),Step(i+1),u-i);
             // On the ground he stands a little farther off, clear of the ladder on a slope too.
-            return Tread(u)+Out*(Off-.15f*Lean(u)+(Grounded ? Clear*Clamp01(1-u) : 0))+Vector3.down*Min(Low*hang,.26f);
+            return Tread(u)+Out*(Far-(Crest ? .15f*Lean(u) : 0)+(Grounded ? Clear*Clamp01(1-u) : 0))+Vector3.down*Min(Low*hang,.26f);
         }
-        internal float Lean(float u) => Crest ? SmoothStep(0,1,(u-Most+3)/2) : 0;
+        internal float Lean(float u) => Crest ? SmoothStep(0,1,(u-Most+3)/2) : .23f;
         float Step(int i) => At(i).y-At(i-1).y;
 
         internal float Find(float height)
@@ -73,7 +77,7 @@ namespace Heliopause
             return right ? (still-side,moving+side,t) : (moving-side,still+side,t);
         }
         // A sole lies on the round of the rung.
-        Vector3 Place(int i) => At(Max(i,0))+(i<=0 && Grounded ? Out*(Off+Clear) : Out*Toe+(i<Last ? .014f : 0)*Vector3.up);
+        Vector3 Place(int i) => At(Max(i,0))+(i<=0 && Grounded ? Out*(Far+Clear) : Out*Toe+(i<Last ? .014f : 0)*Vector3.up);
 
         internal struct Hand { internal Vector3 At, Along; internal float Shut; }
 
@@ -90,7 +94,9 @@ namespace Heliopause
             }
             int best=Grounded ? 1 : 0;
             for(int k=best;k<Last;k++) if(Treads[k].y<=At(i).y+1.52f) best=k;
-            return new Hand { At=Treads[Min(best,Last)]+Across*(side*.125f), Along=Across*-side, Shut=1 };
+            var on=Treads[Min(best,Last)];
+            if(Bar is { } bar && bar.y>on.y && bar.y<=At(i).y+1.52f) on=bar;
+            return new Hand { At=on+Across*(side*.125f), Along=Across*-side, Shut=1 };
         }
 
         internal (Hand left,Hand right) Hands(float u)
@@ -278,7 +284,7 @@ namespace Heliopause
             float Give => phase switch { Phase.Take or Phase.Turn=>SmoothStep(0,1,t), Phase.Over=>1-SmoothStep(0,1,InverseLerp(.4f,.95f,t)), _=>1 };
 
             // Upright again by the time he stands behind the edge.
-            float Lean => way.Lean(u)*(phase switch { Phase.Turn=>0, Phase.Over or Phase.Back=>1-SmoothStep(0,1,InverseLerp(.25f,.8f,t)), _=>1 });
+            float Lean => way.Lean(u)*(phase switch { Phase.Turn=>0, Phase.Take=>SmoothStep(0,1,t), Phase.Over or Phase.Back=>1-SmoothStep(0,1,InverseLerp(.25f,.8f,t)), _=>1 });
 
             // The way round for the body while the head looks elsewhere.
             internal bool Sway()
@@ -490,7 +496,7 @@ namespace Heliopause
                 var low=way.Root(top);
                 var way0=way.Stand-low;
                 // Out of the climb without a halt.
-                float k=InverseLerp(0,.74f,s), rise=k*k*(3-2*k)+k*(1-k)*(1-k)*Min(1,Pace*Span*.74f/Max(.1f,way0.y)), along=SmoothStep(0,1,InverseLerp(.26f,1,s));
+                float k=InverseLerp(0,.74f,s), rise=k*k*(3-2*k)+k*(1-k)*(1-k)*Min(1,Pace*Span*.74f/Max(.1f,way0.y)), along=SmoothStep(0,1,InverseLerp(way.Crest ? .26f : .16f,1,s));
                 body.position=low+Vector3.up*(way0.y*rise)+new Vector3(way0.x,0,way0.z)*along;
                 swung=way.Facing;
                 var (l,r,_)=way.Boots(top);
@@ -533,7 +539,7 @@ namespace Heliopause
                 }
                 (boot0,boot1,hand0,hand1)=(left,right,a,b);
                 feet.balance.SetPositionAndRotation(body.position,swung);
-                if(feet.suit) feet.rig.Climb(Vector3.zero,Quaternion.identity,left,right,a,b,bend,grasp,Lean,game.Visor.Lungs.Swell);
+                if(feet.suit) feet.rig.Climb(Vector3.zero,Quaternion.identity,left,right,a,b,bend,grasp,Lean,way.Splay,game.Visor.Lungs.Swell);
             }
 
             internal void Leave(bool falling)
@@ -571,7 +577,7 @@ namespace Heliopause
     {
         // On rungs: both soles and both gloves are told where to be, in the ship's frame
         // that stands at deck and turn. The hips go as low as the longer leg asks.
-        internal void Climb(Vector3 deck,Quaternion turn,Vector3 left,Vector3 right,in Rungway.Hand a,in Rungway.Hand b,float weight,float grasp,float lean,float breath)
+        internal void Climb(Vector3 deck,Quaternion turn,Vector3 left,Vector3 right,in Rungway.Hand a,in Rungway.Hand b,float weight,float grasp,float lean,float splay,float breath)
         {
             // A bare pose first, so that nothing is left of the last stride.
             Pose(.5f,Vector3.forward,0,0,0,0,0,false,0,breath:breath);
@@ -583,8 +589,8 @@ namespace Heliopause
             suit.localPosition=hips;
             torso.rotation=body.rotation*Quaternion.Euler(5*weight+22*lean-.4f*breath,0,0);
             if(helmet) helmet.SetPositionAndRotation(torso.TransformPoint(helmetBind),torso.rotation*helmetRotation);
-            Left.Kneel(body,weight);
-            Right.Kneel(body,weight);
+            Left.Kneel(body,splay*weight);
+            Right.Kneel(body,splay*weight);
             if(!(grasp>0)) { Bare(); return; }
             // What the fingers close on lies between them and the palm.
             Haul(true,deck+turn*a.At,turn*a.Along,a.Shut,grasp,out _,out _,out _);

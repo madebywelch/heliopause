@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 namespace Heliopause
 {
     // A square of light on the ground, pulled from one corner, and the charger with
-    // its two robots. Both may stand where there is no house.
+    // its robot. Both may stand where there is no house.
     internal sealed partial class HomeBuild
     {
         const float Whole6=PadWork.Half*2, Snap6=4.4f, Sight=26;
@@ -148,6 +148,8 @@ namespace Heliopause
             var p=Quaternion.Inverse(facing)*(solid.point-at);
             // The bays look at him who sets them down.
             spot=new HomeFitting { Kind=HomeKind.Charger, Mount=HomeMount.Ground, Id=moveSite!=null?moveFitting:(ushort)0 };
+            // One that is moved keeps the robots it has.
+            spot.State=moveSite!=null && home.Fittings.TryGetValue(moveFitting,out var old)?old.State:HomeFitting.OneBay;
             spot.Set(p,Facing(home)+180);
             (site,key)=(home,0);
             set=true;
@@ -164,13 +166,13 @@ namespace Heliopause
                 if(Busy) return;
                 if(Why!=HomeRefusal.None) { Refuse(Why); site=null; set=Aimed=false; return; }
                 int crates=site==draft?Ledger.Stock(game.FreightPeer)/Items.KitKg:Stock/Items.KitKg;
-                bool robots=Served(site,spot,out _);
+                bool robots=Served(site,spot,out _,out _);
                 var edit=Edit();
                 RememberSet(site,spot);
                 if(Send(edit)==HomeRefusal.None)
                 {
-                    if(!robots) game.CrewNotice("Set the robots down within 60 m, then they begin");
-                    else if(crates<PadWork.Plates) game.CrewNotice($"{Max(0,crates)} of {PadWork.Plates} crates are here. The robots start with what there is");
+                    if(!robots) game.CrewNotice("Set a robot down within 60 m, then it begins");
+                    else if(crates<PadWork.Plates) game.CrewNotice($"{Max(0,crates)} of {PadWork.Plates} crates are here. Work starts with what there is");
                 }
                 if(site==draft) draft=null;
                 site=null;
@@ -186,11 +188,13 @@ namespace Heliopause
             }
         }
 
-        // A charger near enough to come for this pad, and how far that is.
-        static bool Served(HomeSite home,in HomeFitting pad,out float way)
+        // A charger near enough to come for this pad, how far that is, and how many robots it has.
+        static bool Served(HomeSite home,in HomeFitting pad,out float way,out int robots)
         {
             way=float.PositiveInfinity;
-            foreach(var f in home.Fittings.Values) if(f.Kind==HomeKind.Charger) way=Min(way,(f.Position-pad.Position).magnitude);
+            robots=0;
+            foreach(var f in home.Fittings.Values)
+                if(f.Kind==HomeKind.Charger && (f.Position-pad.Position).magnitude is var d && d<way) (way,robots)=(d,f.Solo?1:RobotCrew.Many);
             return way<=HomeLedger.Hose;
         }
 
@@ -214,31 +218,31 @@ namespace Heliopause
 
         void DrawCharger(in Matrix4x4 frame,bool no)
         {
-            for(int i=0;i<RobotCrew.Many;i++)
+            for(int i=0;i<(spot.Solo?1:RobotCrew.Many);i++)
             {
                 var at=RobotPlan.Bay(spot,i);
                 Field.Preview(HomeParts.Part.Robot,frame*Matrix4x4.TRS(new Vector3(at.x,spot.Position.y,at.y),spot.Rotation,Vector3.one),no);
             }
         }
 
-        // How long two robots take, for the glass of the tool.
-        internal string Minutes => Aimed && site!=null && Served(site,spot,out float way)?$"  {Max(1,RoundToInt(RobotPlan.Minutes(null,way)))} min":"";
+        // How long the nearest charger takes, for the glass of the tool.
+        internal string Minutes => Aimed && site!=null && Served(site,spot,out float way,out int robots)?$"  {Max(1,RoundToInt(RobotPlan.Minutes(null,way,robots)))} min":"";
 
-        // Both lines on the card for the two of them. Null leaves them as they are.
-        string CardOf(HomeFitting f) => Paving?$"Pad 6 x 6 m    {PadWork.Plates} crates{(Aimed && site!=null && Served(site,f,out float way)?$"    about {Max(1,RoundToInt(RobotPlan.Minutes(null,way)))} min":"")}":
-            $"Two robots and their charger    {HomeShape.Kg(HomeKind.Charger)} kg";
+        // Both lines on the card for pads and chargers. Null leaves them as they are.
+        string CardOf(HomeFitting f) => Paving?$"Pad 6 x 6 m    {PadWork.Plates} crates{(Aimed && site!=null && Served(site,f,out float way,out int robots)?$"    about {Max(1,RoundToInt(RobotPlan.Minutes(null,way,robots)))} min":"")}":
+            $"One robot and its charger    {HomeShape.Kg(HomeKind.Charger)} kg";
         string NoteOf()
         {
             if(!Aimed) return Paving?"Aim at open ground to draw a pad":"Aim at the ground near a frame or pad";
             if(Paving)
             {
                 if(edge!=0 && !stretching) return Why==HomeRefusal.None?"Click to join this edge, or aim away to draw freely":HomeLedger.Explain(Why);
-                if(!stretching) return Served(site,spot,out _)?"Hold and pull the square out from this corner":"Hold and pull the square out. Robots come from a charger within 60 m";
+                if(!stretching) return Served(site,spot,out _,out _)?"Hold and pull the square out from this corner":"Hold and pull the square out. Robots come from a charger within 60 m";
                 if(!spread) return "Pull it out to 6 x 6 m";
                 if(Why==HomeRefusal.Steep) return "The ground is too uneven here";
                 if(Why!=HomeRefusal.None) return HomeLedger.Explain(Why);
                 int crates=Stock/Items.KitKg;
-                return crates<PadWork.Plates?$"{crates} of {PadWork.Plates} crates are here. They can start anyway":Served(site,spot,out _)?"Let go, and the robots begin":"No robots here yet. Let go to leave the outline";
+                return crates<PadWork.Plates?$"{crates} of {PadWork.Plates} crates are here. Work can start anyway":Served(site,spot,out _,out _)?"Let go, and work begins":"No robot here yet. Let go to leave the outline";
             }
             if(Why==HomeRefusal.Far) return "More than 60 m from your home";
             if(Why==HomeRefusal.Steep) return "Needs a level place";

@@ -488,7 +488,7 @@ namespace Heliopause
             if(pad.Told || pad.Count==0 || !crew.Idle || !MayBuild(game.FreightPeer,site.Owner)) return;
             pad.Told=true;
             int n=pad.Capacity-pad.Count;
-            game.CrewNotice($"The robots wait for {n} more crate{(n==1?"":"s")}");
+            game.CrewNotice($"{(crew.Solo?"The robot waits":"The robots wait")} for {n} more crate{(n==1?"":"s")}");
         }
 
         // The ship that a charger hangs on pays for it on its own machine.
@@ -1333,7 +1333,7 @@ namespace Heliopause
         static string Short(HomeSite site,RobotCrew crew) => crew.Pad!=0 && site.Pads.TryGetValue(crew.Pad,out var pad) && !pad.Full && pad.Pile[0]+pad.Pile[1]==0?
             pad.Grading?BladeNote(pad):$"Waits for {pad.Capacity-pad.Count} crates":"Ready";
 
-        static string BladeNote(PadWork pad) => pad.Pass==PadWork.ByHand?"Finish the grade with the earth mover":"Grading    Keep the pad clear";
+        static string BladeNote(PadWork pad) => pad.Pass==PadWork.ByHand?"Finish the grade with the soil hose":"Grading    Keep the pad clear";
 
         internal string About(View v,in HomeFitting f)
         {
@@ -1346,7 +1346,7 @@ namespace Heliopause
                 foreach(var c in site.Crews.Values) served|=c.Pad==f.Id;
                 int lacking=pad.Capacity-pad.Count-pad.Pile[0]-pad.Pile[1];
                 foreach(var c in site.Crews.Values) if(c.Pad==f.Id) foreach(var u in c.Units) if(u.Laden) lacking--;
-                return $"{pad.Count} of {pad.Capacity} plates{(!served?"    No robots here yet":lacking>0?$"    {lacking} crates missing":"")}";
+                return $"{pad.Count} of {pad.Capacity} plates{(!served?"    No robot here yet":lacking>0?$"    {lacking} crates missing":"")}";
             }
             if(f.Kind!=HomeKind.Charger || !site.Crews.TryGetValue(f.Id,out var crew)) return null;
             string from=crew.Source==RobotCrew.None?"No power. Needs a home with power or a ship within 60 m":crew.Source==RobotCrew.Home?"Power from the home":"Power from the ship";

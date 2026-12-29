@@ -117,7 +117,7 @@ namespace Heliopause
                 return source;
             }
             // A motor two octaves under the voice, and air with grit in it.
-            hum=Voice(CrashPlume.Synthesize("Earth mover motor",2,(_,t) =>
+            hum=Voice(CrashPlume.Synthesize("Soil hose motor",2,(_,t) =>
                 .30f*Mathf.Sin(2*Mathf.PI*92*t)+.16f*Mathf.Sin(2*Mathf.PI*184*t+.6f*Mathf.Sin(2*Mathf.PI*3*t))+.07f*Mathf.Sin(2*Mathf.PI*276.5f*t)));
             float slow=0, body=0, grit=0;
             rush=Voice(CrashPlume.Synthesize("Earth in the hose",4,(white,t) =>

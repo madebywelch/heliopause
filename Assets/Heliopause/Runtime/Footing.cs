@@ -1548,7 +1548,7 @@ namespace Heliopause
                 foot = body.InverseTransformPoint(sole) + .171f*(boot*Vector3.up);
             }
 
-            internal void Kneel(Transform body, float apart) => Stand(body, .2f, boot*new Vector3(side*.55f*apart,0,1));
+            internal void Kneel(Transform body, float apart) => Stand(body, .2f, boot*new Vector3(side*apart,0,1));
 
             void Stand(Transform body, float least, Vector3 ahead)
             {

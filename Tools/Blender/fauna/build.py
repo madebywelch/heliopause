@@ -165,7 +165,8 @@ def high(species, sculpt, noise, fine):
 def largest(points, faces):
     """The outer skin alone. Pockets sealed inside the skull only confuse the remesher."""
     label = np.arange(len(points))
-    pairs = np.concatenate([faces[:, [i, (i + 1) % 4]] for i in range(4)])
+    width = faces.shape[1]
+    pairs = np.concatenate([faces[:, [i, (i + 1) % width]] for i in range(width)])
     while True:
         new = label.copy()
         np.minimum.at(new, pairs[:, 0], label[pairs[:, 1]])
@@ -288,7 +289,7 @@ def unwrap(species, sculpt, ob):
     print('islands', len(ids))
 
 
-def surface_material(high_ob):
+def surface_material(high_ob, texture=None):
     mat = bpy.data.materials.new('Bake source')
     mat.use_nodes = True
     tree = mat.node_tree
@@ -298,8 +299,12 @@ def surface_material(high_ob):
     high_ob.data.materials.clear()
     high_ob.data.materials.append(mat)
     tree.links.new(emit.outputs[0], out.inputs[0])
-    paint = tree.nodes.new('ShaderNodeVertexColor')
-    paint.layer_name = 'Paint'
+    if texture is None:
+        paint = tree.nodes.new('ShaderNodeVertexColor')
+        paint.layer_name = 'Paint'
+    else:
+        paint = tree.nodes.new('ShaderNodeTexImage')
+        paint.image = texture
     code = tree.nodes.new('ShaderNodeAttribute')
     code.attribute_name = 'Code'
     open_sky = tree.nodes.new('ShaderNodeAmbientOcclusion')
@@ -321,14 +326,14 @@ def surface_material(high_ob):
     return tree, emit, sources
 
 
-def bake(high_ob, low_ob):
+def bake(high_ob, low_ob, texture=None):
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     prefs = bpy.context.preferences.addons['cycles'].preferences
     prefs.compute_device_type = 'METAL'
     prefs.get_devices()
     scene.cycles.device = 'GPU'
-    tree, emit, sources = surface_material(high_ob)
+    tree, emit, sources = surface_material(high_ob, texture)
     mat = bpy.data.materials.new('Bake target')
     mat.use_nodes = True
     low_ob.data.materials.clear()
@@ -433,8 +438,11 @@ def pack_level(ob, volume, extras):
     """Split skin at UV seams, append the loose parts and return arrays."""
     mesh = ob.data
     points = coords(mesh)
-    normals = volume.normal(points)
-    mesh.normals_split_custom_set_from_vertices(to_blender(normals))
+    if volume is None:
+        normals = np.array([v.normal[:] for v in mesh.vertices])[:, [0, 2, 1]]
+    else:
+        normals = volume.normal(points)
+        mesh.normals_split_custom_set_from_vertices(to_blender(normals))
     mesh.calc_tangents()
     n = len(mesh.loops)
     vertex = np.empty(n, np.int32)

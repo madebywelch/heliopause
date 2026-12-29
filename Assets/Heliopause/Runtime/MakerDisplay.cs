@@ -96,7 +96,7 @@ namespace Heliopause
             if(n==0)
             {
                 Text(36,110,"Nothing to print yet",20,Ivory,520);
-                Text(36,142,"Use the earth mover to dig up ore. Recipes appear here.",16,SteelText,540);
+                Text(36,142,"Use the soil hose to dig up ore. Recipes appear here.",16,SteelText,540);
                 if(game.Poor)
                 {
                     KitImage(Tool.Mover,new Rect(674,122,400,288));

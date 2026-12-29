@@ -1032,7 +1032,7 @@ namespace Heliopause
                 float warm=Bounce(site,cell,dim>0);
                 // A furnace moves and glows, and a closet opens and shows what hangs in it,
                 // so each is a thing of its own.
-                if(f.Kind is not (HomeKind.Furnace or HomeKind.Closet)) Add(HomeParts.Of(f.Kind),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
+                if(f.Kind is not (HomeKind.Furnace or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
                 if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
                 if(Solids(f,out var block)) v.Blocks.Add(block);
@@ -1064,7 +1064,12 @@ namespace Heliopause
             };
             if(bulk==default) return false;
             block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,f.Kind==HomeKind.Closet?0:-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };
-            if(f.Kind==HomeKind.Charger) block.Centre=f.Position+f.Rotation*new Vector3(0,bulk.y,-.96f);
+            if(f.Kind==HomeKind.Charger)
+            {
+                // The beam of one bay ends past the cable.
+                if(f.Solo) block.Half.x=.565f;
+                block.Centre=f.Position+f.Rotation*new Vector3(f.Solo?-.415f:0,bulk.y,-.96f);
+            }
             return true;
         }
 

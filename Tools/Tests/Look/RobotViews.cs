@@ -9,7 +9,7 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    // Two robots lay a pad beside the ship, asked for with real keys and watched
+    // Robots lay a pad beside the ship, asked for with real keys and watched
     // from first crate to last plate. home-robots takes the pictures, home-robots-mishaps
     // stands in their way, throws one over and takes the crates away.
     public static partial class HomeViews
@@ -26,6 +26,18 @@ namespace Heliopause
                 if(i%60==59) yield return frames(1);
             }
             yield return frames(2);
+        }
+
+        // The charger just bought becomes one from an older save: two robots, and 240 kg paid.
+        const int TwinKg=240;
+        static void Twin(HomeSite site)
+        {
+            var bay=site.Fittings.Values.Last(f=>f.Kind==HomeKind.Charger && f.Solo);
+            Ledger.Provision(0,Ledger.Stock(0)-(TwinKg-HomeShape.Kg(bay)));
+            bay.State=0;
+            site.Fittings[bay.Id]=bay;
+            site.Crews[bay.Id]=new RobotCrew(bay.Id);
+            if(game.Home.Of(site) is HomeField.View view) view.Stale=true;
         }
 
         static Vector3 Flat(Vector3 p) => new(p.x,0,p.z);
@@ -250,6 +262,7 @@ namespace Heliopause
             site.Plan(new Vector3(0,0,-9),out var e,out var n);
             Require(game.Home.Ground(anchor.World,e,n,out var y),"ground for the door crew");
             Fit(site,HomeKind.Charger,new Vector3(0,y-site.Anchor.Level,-9),0,HomeMount.Ground);
+            Twin(site);
             place(World(site,new Vector3(-8.5f,.1f,-8.8f)),0);
             yield return Settle(40);
             var crew=site.Crews.Values.Single();
@@ -289,7 +302,7 @@ namespace Heliopause
             foreach(var crew in site.Crews.Values)
             {
                 line.Append(site.Pads.TryGetValue(crew.Pad,out var pad)?$"pad {pad.Count}/{pad.Capacity} piles {pad.Pile[0]}+{pad.Pile[1]} seams {Convert.ToString(pad.Seams,2).Count(c=>c=='1')}  source {crew.Source}":$"no pad  source {crew.Source}");
-                for(int i=0;i<2;i++)
+                for(int i=0;i<crew.Units.Length;i++)
                 {
                     var u=crew.Units[i];
                     line.Append(FormattableString.Invariant($" | {i}: {u.Task} half {u.Half} n{u.Order} leg {u.Leg}/{u.Legs.Count} {(u.Leg<u.Legs.Count?u.Legs[u.Leg].Kind.ToString():"-")} t{u.Time:F1} at {crew.At[i].x:F1},{crew.At[i].y:F1} yaw {crew.Yaw[i]:F0} {(u.Held?"HELD ":"")}{(u.Help?"HELP ":"")}{(u.Laden?"laden ":"")}{(u.Charging?"charging ":"")}{100*u.Charge:F0}% wait {u.Waits:F1} fallen {u.Fallen:F0}"));
@@ -316,7 +329,7 @@ namespace Heliopause
             yield return frames(1);
             press(new[]{Key.Q});
             yield return Pause(.5f);
-            Require(wheel.Choice==HomeKind.Charger,"2 selects the pair");
+            Require(wheel.Choice==HomeKind.Charger,"2 selects the robot");
             yield return hold("home-robots-wheel");
             int previous=game.Settings.text;
             try
@@ -332,7 +345,7 @@ namespace Heliopause
             }
             finally { game.Settings.text=previous; }
             hud.enabled=false;
-            Require(game.Build.Kind==HomeKind.Charger && game.Pack.Held==Tool.Builder,"releasing Q equips the pair");
+            Require(game.Build.Kind==HomeKind.Charger && game.Pack.Held==Tool.Builder,"releasing Q equips the robot");
         }
 
         // Dry ground just outside the common-bed tolerance with its high
@@ -478,7 +491,8 @@ namespace Heliopause
             Require(game.Build.Ready,$"room for the paid pair, {game.Build.Why}");
             yield return Click();
             yield return frames(6);
-            steel-=HomeShape.Kg(HomeKind.Charger);
+            Twin(Yard);
+            steel-=TwinKg;
             Require(Yard.Crews.Count==1 && Ledger.Stock(0)+Yard.Stock==steel,"a paid pair supplies the blade");
             Stand(At(0,-3)+Vector3.up*.04f);
             yield return Settle(12);
@@ -778,13 +792,14 @@ namespace Heliopause
             yield return Aim(At(3,-5));
             Require(b.Ready,$"there is room for a pair, {b.Why}");
             yield return Click();
-            Require(Yard.Crews.Count==1 && Ledger.Stock(0)+Yard.Stock==steel-HomeShape.Kg(HomeKind.Charger),"a paid pair starts with the real remaining steel");
+            Twin(Yard);
+            Require(Yard.Crews.Count==1 && Ledger.Stock(0)+Yard.Stock==steel-TwinKg,"a paid pair starts with the real remaining steel");
             Stand(At(-4,0)+Vector3.up*.04f);
             yield return Tap(Key.Digit4);
             yield return Settle(15);
             int Laid() => Yard.Pads.Values.Sum(p=>p.Count);
             yield return Hurry(800,()=>Laid()==32 && Yard.Crews.Values.All(c=>c.Idle));
-            Require(Laid()==32 && Yard.Crews.Values.All(c=>c.Idle) && Ledger.Stock(0)+Yard.Stock==steel-HomeShape.Kg(HomeKind.Charger)-32*Items.KitKg,$"the raised strip is built and paid for, {Laid()} plates, {Tell(Yard)}");
+            Require(Laid()==32 && Yard.Crews.Values.All(c=>c.Idle) && Ledger.Stock(0)+Yard.Stock==steel-TwinKg-32*Items.KitKg,$"the raised strip is built and paid for, {Laid()} plates, {Tell(Yard)}");
             hud.enabled=false;
             yield return shot("home-grade-finished",World(yard,new Vector3(-6,8,-4)),World(yard,new Vector3(3,0,6)),56);
             var records=GroundLog.Capture();
@@ -935,6 +950,7 @@ namespace Heliopause
             Require(game.Build.Ready,$"charger alongside the site, {game.Build.Why}");
             yield return Click();
             var site=Yard;
+            Twin(site);
             int initial=Ledger.Stock(0);
             Require(initial==960,"the starter has 960 kg after paying for its pair");
             yield return Take(HomeKind.Pad);
@@ -1154,7 +1170,7 @@ namespace Heliopause
             Require(yards.Commit(take,Free,out _)==HomeRefusal.None,"one pair packs while another remains assigned");
             var idle=yard.Pads[3];
             var busy=yard.Pads[4];
-            Require(yard.Stock==15*Items.KitKg && yards.Stock(0)==15*Items.KitKg+HomeShape.Kg(HomeKind.Charger) &&
+            Require(yard.Stock==15*Items.KitKg && yards.Stock(0)==15*Items.KitKg+TwinKg &&
                 idle.Count==1 && busy.Count==1 && busy.Pile[0]+busy.Pile[1]==15,"only the loose stacks and charger return");
             Require(idle.Pile[0]+idle.Pile[1]==0,"no crates remain beside the abandoned section");
             idle.Pile[0]=3; // Data left by a previous version.
@@ -1197,6 +1213,7 @@ namespace Heliopause
             yield return Aim(On(site,0,-9));
             yield return Click();
             yield return frames(8);
+            Twin(site);
             Require(site.Crews.Count==1 && site.StandingKg==270,"the charger belongs to the room");
             var window=K(0,0,0,HomeShape.South);
             var door=K(0,1,0,HomeShape.South);
@@ -1350,6 +1367,7 @@ namespace Heliopause
                 var no=game.Home.Submit(e);
                 Require(no==HomeRefusal.None,$"charger {x} {no}");
                 site=Yard;
+                Twin(site);
             }
             Place(0);
             yield return frames(4);
@@ -1523,7 +1541,8 @@ namespace Heliopause
             Require(game.Build.Ready,$"room for the paid pair, {game.Build.Why}");
             yield return Click();
             yield return frames(6);
-            steel-=HomeShape.Kg(HomeKind.Charger);
+            Twin(Yard);
+            steel-=TwinKg;
             Require(Yard.Crews.Count==1 && Ledger.Stock(0)+Yard.Stock==steel,"a paid pair supplies the blade");
             Stand(At(0,-3)+Vector3.up*.04f);
             yield return Settle(12);
@@ -1729,6 +1748,7 @@ namespace Heliopause
             Require(game.Build.Ready,$"ship powers a charger near the survey, {game.Build.Why}");
             yield return Click();
             var site=Yard;
+            Twin(site);
             int afterPair=Ledger.Stock(0);
             Require(afterPair==32*Items.KitKg,"the starter has exactly 32 crates after buying the charger");
             yield return Take(HomeKind.Pad);
@@ -1896,11 +1916,26 @@ namespace Heliopause
             yield return frames(12);
             Debug.Log($"LOOK robots card '{game.Build.Card}' note '{game.Build.Note}' why {game.Build.Why} stock {game.Build.Stock}");
             Require(game.Build.Ready,$"the charger fits on open ground without a house, {game.Build.Why}");
+            Require(game.Build.Cost==120 && game.Build.Card=="One robot and its charger    120 kg","the preview quotes 120 kg");
+            // The crate in his pack pays too, so 119 kg are ship and pack together.
+            int carried=game.Build.Stock-Ledger.Stock(0), aboard=119-carried;
+            Ledger.Provision(0,aboard);
+            yield return Pause(.5f);
+            Require(game.Build.Stock==119 && game.Build.Why==HomeRefusal.Stock,$"119 kg are too little, {game.Build.Stock} kg {game.Build.Why}");
+            yield return Click();
+            yield return frames(6);
+            Require(Ledger.Sites.Count==0 && Ledger.Stock(0)==aboard && HomeLedger.Carried(game.Pack.Store)==carried,$"119 kg buy nothing, {Ledger.Sites.Count} sites, {Ledger.Stock(0)} aboard");
+            Ledger.Provision(0,HomeLedger.Issued);
+            yield return Pause(.5f);
+            Require(game.Build.Ready,$"and with the full stock it fits again, {game.Build.Why}");
             if(Wanted("home-robots-ghost")) { game.Build.Draw(); yield return hold("home-robots-ghost"); }
             yield return Click();
             yield return frames(6);
-            Require(Ledger.Sites.Count==1 && Yard.Crews.Count==1 && Ledger.Stock(0)==HomeLedger.Issued-HomeShape.Kg(HomeKind.Charger),$"a click sets robots and charger for {HomeShape.Kg(HomeKind.Charger)} kg, {Ledger.Stock(0)} left");
+            Require(Ledger.Sites.Count==1 && Yard.Crews.Count==1 && Ledger.Stock(0)==HomeLedger.Issued-120,$"a click sets one robot and its charger for 120 kg, {Ledger.Stock(0)} left");
             var site=Yard;
+            var bay=site.Fittings[site.Crews.Keys.Single()];
+            Require(bay.Solo && site.Crews[bay.Id].Units.Length==1 && game.Home.Of(site).Yard.Models[bay.Id].Length==1,"one robot stands on the charger");
+            yield return View("home-robots-bought",site,bay.Position+bay.Rotation*new Vector3(-2.6f,1.6f,3.6f),bay.Position+Vector3.up*.3f,50);
             Debug.Log("LOOK robots "+Tell(site));
             yield return Aim(game.eyes.transform.position+Vector3.up*4+game.transform.forward);
             yield return Take(HomeKind.Pad);
@@ -1933,17 +1968,17 @@ namespace Heliopause
             float began=0, last=-1;
             int count=0, picture=0;
             var pair=site.Crews.Values.First();
-            bool[] working=new bool[RobotCrew.Many];
-            bool welded=false;
+            int halves=0;
+            bool welded=false, resumed=false;
             float[] when={3,9,20,33,52,75,110,150,200};
-            for(int second=0;second<600 && !(pad().Full && site.Crews.Values.First().Idle);second++)
+            for(int second=0;second<900 && !(pad().Full && site.Crews.Values.First().Idle);second++)
             {
                 yield return Hurry(1);
                 began++;
                 for(int i=0;i<pair.Units.Length;i++)
                 {
                     var unit=pair.Units[i];
-                    working[i]|=unit.Laden;
+                    if(unit.Laden) halves|=1<<unit.Half;
                     if(welded || pad().Count<4 || unit.Leg>=unit.Legs.Count || unit.Time<1.4f || unit.Time>2.7f) continue;
                     var leg=unit.Legs[unit.Leg];
                     if(leg.Kind!=RobotLeg.Sort.Weld) continue;
@@ -1954,6 +1989,20 @@ namespace Heliopause
                     yield return View("home-robots-weld",site,new Vector3(eye.x,spot.Position.y+1.3f,eye.y),new Vector3(bead.x,spot.Position.y+.36f,bead.y),49,false);
                     welded=true;
                 }
+                // Continue with a plate on its rack.
+                if(!resumed && pad().Count>=6 && pair.Units[0].Laden)
+                {
+                    resumed=true;
+                    int plates=pad().Count, steel=Ledger.Stock(0)+site.Stock;
+                    var at=pair.At[0];
+                    var half=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(Ledger,0)));
+                    HomeRecord.Restore(half,Ledger,0,game.Home);
+                    site=Yard;
+                    pair=site.Crews.Values.Single();
+                    yield return frames(3);
+                    Require(pair.Solo && pair.Units[0].Laden && pad().Count==plates && Ledger.Stock(0)+site.Stock==steel && (pair.At[0]-at).magnitude<.6f,
+                        $"Continue finds the solo, its plate and the steel where they were, {Tell(site)}");
+                }
                 if(pad().Count!=count) { count=pad().Count; Debug.Log($"LOOK robots {began} s, plate {count}, {began-last:F0} s after the last, stock {Ledger.Stock(0)}+{site.Stock}"); last=began; }
                 if(second%10==0) Debug.Log($"LOOK robots {began} s  {Tell(site)}");
                 if(picture<when.Length && began>=when[picture])
@@ -1963,10 +2012,11 @@ namespace Heliopause
                 }
             }
             Debug.Log($"LOOK robots done after {began} s  {Tell(site)}  stock {Ledger.Stock(0)}+{site.Stock}");
-            Require(working.All(carried=>carried) && welded,"both robots carried plates and a seam was welded");
+            Require(halves==3 && welded && resumed,"one robot carried plates to both halves, before and after Continue, and welded a seam");
             Require(pair.Source==game.FreightPeer,$"the charger draws from our ship, source {pair.Source}");
-            Require(pad().Full && pair.Idle,"the pad is whole and the robots have parked");
-            Require(Ledger.Stock(0)+site.Stock==HomeLedger.Issued-HomeShape.Kg(HomeKind.Charger)-PadWork.Plates*Items.KitKg,"one pair and sixteen plates were paid for");
+            Require(pad().Full && pair.Idle,"the pad is whole and the robot has parked");
+            Require((pair.At[0]-RobotPlan.Bay(site.Fittings[pair.Id],0)).magnitude<.06f,$"it docks on the left, {(pair.At[0]-RobotPlan.Bay(site.Fittings[pair.Id],0)).magnitude:F3} m off");
+            Require(Ledger.Stock(0)+site.Stock==HomeLedger.Issued-120-PadWork.Plates*Items.KitKg,"one robot and sixteen plates were paid for");
             yield return View("home-robots-whole",site,spot.Position+spot.Rotation*new Vector3(-5.5f,0,-6.5f),spot.Position,52);
             yield return View("home-robots-plates",site,spot.Position+spot.Rotation*new Vector3(-2.5f,0,-4.3f),spot.Position,60);
             yield return View("home-robots-charging",site,site.Fittings[site.Crews.Keys.First()].Position+new Vector3(-3,0,3.4f),site.Fittings[site.Crews.Keys.First()].Position+Vector3.up*.3f,50);
@@ -1983,6 +2033,8 @@ namespace Heliopause
             int before=Ledger.Stock(0)+site.Stock;
             var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=HomeKind.Pad },Free,out _);
             Require(no==HomeRefusal.None && Ledger.Stock(0)+(Ledger.Sites.Count>0?Ledger.Sites[0].Stock:0)==before+480,$"taken up it gives 16 crates back, {no} {before} to {Ledger.Stock(0)}");
+            no=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=bay.Id, Found=HomeKind.Charger },Free,out _);
+            Require(no==HomeRefusal.None && Ledger.Stock(0)+(Ledger.Sites.Count>0?Ledger.Sites[0].Stock:0)==before+600,$"and an idle solo gives 120 kg back, {no}");
         }
 
         // Ship, trike and boots on finished plates, a home with power beside it, the wheel, snow
@@ -2007,6 +2059,7 @@ namespace Heliopause
                 var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site?.Id??0, Revision=site?.Revision??0, Kind=kind, Spot=f, Anchor=anchor },Free,out var made);
                 Require(no==HomeRefusal.None,$"{kind} stands, {no}");
                 site=made;
+                if(kind==HomeKind.Charger) Twin(site);
                 ushort id=site.Fittings.Keys.Max();
                 if(done) for(int i=0;i<16;i++) Ledger.Lay(site,id,i);
                 return id;
@@ -2355,6 +2408,7 @@ namespace Heliopause
                 var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site?.Id??0, Revision=site?.Revision??0, Kind=kind, Spot=f, Anchor=anchor },Free,out var made);
                 Require(no==HomeRefusal.None,$"{kind} stands, {no}");
                 site=made;
+                if(kind==HomeKind.Charger) Twin(site);
             }
             place(World(new HomeSite { Anchor=anchor },middle+new Vector3(-12,0,0)),90);
             yield return Settle(10);
