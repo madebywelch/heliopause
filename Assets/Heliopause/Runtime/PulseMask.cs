@@ -26,7 +26,8 @@ namespace Heliopause
             internal PulseMask(Instruments owner)
             {
                 hud=owner;
-                renderPassEvent=RenderPassEvent.BeforeRenderingTransparents;
+                // After the scene, see RecordRenderGraph.
+                renderPassEvent=RenderPassEvent.BeforeRenderingPostProcessing;
                 RenderPipelineManager.beginCameraRendering+=Begin;
             }
 
@@ -59,6 +60,7 @@ namespace Heliopause
             {
                 internal RendererListHandle panes,skin;
                 internal bool exterior;
+                internal TextureHandle mask, depth;
                 internal PulseMask owner;
             }
 
@@ -71,8 +73,11 @@ namespace Heliopause
                 var target=new RenderTextureDescriptor(screen.width,screen.height,GraphicsFormat.R8_UNorm,0)
                     { msaaSamples=screen.msaaSamples };
                 RenderingUtils.ReAllocateHandleIfNeeded(ref mask,target,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Scan windows");
-                var output=graph.ImportTexture(mask,new ImportResourceParams {clearOnFirstUse=true,clearColor=Color.black});
-                using var builder=graph.AddRasterRenderPass<Data>("Scan windows",out var data);
+                var output=graph.ImportTexture(mask,new ImportResourceParams());
+                // A raster pass would merge with the pass that draws the scene. Its new
+                // layout made Metal build every shader in view again: 3.4 s at the
+                // first pulse. An unsafe pass never merges.
+                using var builder=graph.AddUnsafePass<Data>("Scan windows",out var data);
                 // Glass.shader is unlit at Transparent-10. The crane picture shares
                 // that queue but has a different LightMode. Instruments use -20.
                 const int glass=(int)RenderQueue.Transparent-10;
@@ -94,10 +99,16 @@ namespace Heliopause
                 }
                 data.owner=this;
                 builder.UseRendererList(data.panes);
-                builder.SetRenderAttachment(output,0);
-                builder.SetRenderAttachmentDepth(resources.activeDepthTexture,AccessFlags.Read);
-                builder.SetRenderFunc(static (Data data,RasterGraphContext context) =>
+                data.mask=output;
+                data.depth=resources.activeDepthTexture;
+                builder.UseTexture(data.mask,AccessFlags.WriteAll);
+                builder.UseTexture(data.depth);
+                builder.AllowPassCulling(false);
+                builder.SetRenderFunc(static (Data data,UnsafeGraphContext context) =>
                 {
+                    context.cmd.SetRenderTarget(data.mask,RenderBufferLoadAction.DontCare,RenderBufferStoreAction.Store,
+                        data.depth,RenderBufferLoadAction.Load,RenderBufferStoreAction.Store);
+                    context.cmd.ClearRenderTarget(false,true,Color.black);
                     if(data.exterior) context.cmd.DrawRendererList(data.skin);
                     context.cmd.DrawRendererList(data.panes);
                     data.owner.drawn=Time.frameCount;

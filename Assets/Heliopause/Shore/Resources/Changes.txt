@@ -1,3 +1,12 @@
+0169
+- Press E at the charger to add a second builder and dock for 120 kg
+- The first ore scan no longer freezes the game for seconds
+- The launcher and installer now show the new Heliopause mark
+- broad cloud banks and clearings near the first landing on Vesper
+- Sealing foam is blue now, press T for other colours
+- Hollow ice towers mark living lakes on Rime
+- Cabin engines quiet down after a minute of steady flight
+
 0168
 - Thin obstacles no longer pass through Swift's lift pod arms
 - A lone builder leaves more room for nearby pad work

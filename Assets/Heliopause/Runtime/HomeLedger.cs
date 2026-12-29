@@ -10,7 +10,7 @@ namespace Heliopause
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -90,6 +90,7 @@ namespace Heliopause
         bool Present(int peer,HomeSite site);
         // An order must fit a complete home snapshot and checkpoint before payment.
         bool CanReserve(HomeSite site) => false;
+        bool BayClear(HomeSite site,in HomeFitting charger) => false;
         // A track to this frame, chosen by the host and never by the caller.
         HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
         {
@@ -506,7 +507,7 @@ namespace Heliopause
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
             // A run can roll back if the last affordable face leaves a roof unsupported.
             // Reserve whole crates here and open them only once the work stands.
-            int carried=edit.Action is HomeAction.Place or HomeAction.Set or HomeAction.Frame?Carried(pack):0, left=carried;
+            int carried=edit.Action is HomeAction.Place or HomeAction.Set or HomeAction.Frame or HomeAction.Expand?Carried(pack):0, left=carried;
             var no=edit.Action switch
             {
                 HomeAction.Place=>HomeShape.Fitted(edit.Kind)?Fit(site,edit,world,ref change,ref left):Set(site,One(edit,edit.Kind),world,ref change,ref left),
@@ -521,6 +522,7 @@ namespace Heliopause
                 HomeAction.Cable=>Cable(site,edit,world,ref change),
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
+                HomeAction.Expand=>Expand(site,edit,world,ref left),
                 HomeAction.Frame=>Order(site,edit,world,ref left),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),
                 _=>HomeRefusal.Changed
@@ -1120,6 +1122,23 @@ namespace Heliopause
             if(edit.Kind==HomeKind.Pad) site.Pads[id]=surveyed;
             if(edit.Kind==HomeKind.Charger) site.Crews[id]=new RobotCrew(id,spot.Solo);
             change.Fitting=id;
+            return HomeRefusal.None;
+        }
+
+        HomeRefusal Expand(HomeSite site,in HomeEdit edit,IHomeWorld world,ref int carried)
+        {
+            if(edit.Revision!=site.Revision || edit.Kind!=HomeKind.Charger ||
+                !site.Fittings.TryGetValue(edit.Fitting,out var bay) || !bay.Solo ||
+                !site.Crews.TryGetValue(bay.Id,out var crew) || !crew.Solo) return HomeRefusal.Changed;
+            if(!world.Reaches(edit.Peer,site,bay.Position)) return HomeRefusal.Reach;
+            if(crew.Pad!=0 || site.Queued.HasValue && !RobotCode.CanPair(site,out _,out _)) return HomeRefusal.Busy;
+            if(!world.BayClear(site,bay)) return HomeRefusal.Occupied;
+            if(!world.CanReserve(site)) return HomeRefusal.Busy;
+            var no=Pay(site,edit.Peer,HomeShape.Kg(bay),world,ref carried);
+            if(no!=HomeRefusal.None) return no;
+            bay.State=0;
+            site.Fittings[bay.Id]=bay;
+            crew.Expand(bay);
             return HomeRefusal.None;
         }
 

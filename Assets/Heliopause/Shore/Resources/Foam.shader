@@ -199,8 +199,12 @@ Shader "Heliopause/Foam"
                     half3 crust=lerp(half3(.58,.37,.12),half3(.34,.19,.07),saturate(.6*smear+.5*crease));
                     crust=lerp(crust,half3(.46,.36,.22),.55*old*r1.z);
                     s.albedo=lerp(wet,crust,dry);
-                    s.albedo=lerp(s.albedo,s.albedo.r*i.dye.rgb,i.dye.a);
-                    s.smoothness=lerp(lerp(.62,.93,_Wet)-.15*froth*fine,.12,dry);
+                    // Dye is deep in the folds. Air makes the domes paler, and all of it chalky when dry.
+                    half tone=s.albedo.r;
+                    half3 dyed=lerp(i.dye.rgb,1,lerp(.34*smoothstep(.60,.88,tone),.16,dry))*tone*lerp(1,1.45,dry);
+                    s.albedo=lerp(s.albedo,dyed,i.dye.a);
+                    // The gloss of cream would mirror the room, grey on a deep colour and like plastic.
+                    s.smoothness=lerp(lerp(lerp(.62,.93,_Wet),lerp(.34,.46,_Wet),i.dye.a)-.15*froth*fine,.12,dry);
                     s.occlusion=1-.45*crease*mid-.2*froth*fine;
                     through=lerp(.52,.06,dry)*(1-.6*_Cold);
                     // It shrinks, and tears open between the blisters.
@@ -214,7 +218,8 @@ Shader "Heliopause/Foam"
                     if(_Cold>0)
                     {
                         float rime=saturate(.55+.6*n.y+.5*(r1.z-.5)+.4*froth);
-                        s.albedo=lerp(s.albedo,half3(.80,.86,.90),_Cold*.8*rime);
+                        half3 frost=lerp(half3(.80,.86,.90),.88*lerp(i.dye.rgb,1,.3),i.dye.a);
+                        s.albedo=lerp(s.albedo,frost,_Cold*.8*rime);
                         s.smoothness=lerp(s.smoothness,.34,_Cold);
                     }
                     s.specular=0;
@@ -241,9 +246,9 @@ Shader "Heliopause/Foam"
                 half3 color=UniversalFragmentPBR(d,s,false,true,false,false,true,false,true).rgb;
                 if(through>.01)
                 {
-                    // Light that went in at the far side comes out here, warmer.
+                    // Light that went in at the far side comes out here, warmer unless it is dyed.
                     SurfaceData inner=s;
-                    inner.albedo=s.albedo*half3(1.0,.86,.56);
+                    inner.albedo=s.albedo*lerp(half3(1.0,.86,.56),1,i.dye.a);
                     inner.smoothness=0;
                     inner.occlusion=1;
                     d.normalWS=normalize(-normal+.9*view);

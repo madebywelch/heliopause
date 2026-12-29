@@ -1,0 +1,277 @@
+import { facts, months, order, paths, round, starRadius, suit, world } from "../lib/source";
+
+const tint = {
+  vesper: "#92c69e",
+  ochre: "#d88859",
+  lumen: "#88dbdc",
+  rime: "#deeaf1",
+  cinder: "#d8b8a1",
+};
+const names = (id: string) => id[0].toUpperCase() + id.slice(1);
+// From the star outwards.
+const ring = ["ochre", "vesper", "lumen", "rime"] as const;
+
+// Open ground over one day at three latitudes. The scale is the same on every page.
+export function Climate({ id }: { id: string }) {
+  const w = world(id);
+  const x = (t: number) => 44 + t * 300;
+  const y = (c: number) => 22 + ((150 - c) / 250) * 250;
+  const places = [
+    [0, "Equator", "#ffc47d"],
+    [45, "Halfway", "#f5f3eb"],
+    [90, "Cold pole", "#88dbdc"],
+  ] as const;
+  const row = (latitude: number, turn: number) => `${round(w.celsius(latitude, turn))} °C`;
+  return (
+    <figure className="system grid md:grid-cols-2 gap-6 items-center">
+      <svg
+        viewBox="0 0 360 306"
+        role="img"
+        aria-label={`Temperature on ${names(id)} over one day.`}
+      >
+        <rect
+          x="44"
+          y={y(suit.high)}
+          width="300"
+          height={y(suit.low) - y(suit.high)}
+          fill="#1b3b3e"
+        />
+        <g stroke="#30424e" fill="#a9bec8" fontSize="12">
+          {[150, 100, 50, 0, -50, -100].map((c) => (
+            <g key={c}>
+              <path d={`M44 ${y(c)}H344`} />
+              <text x="38" y={y(c) + 4} textAnchor="end" stroke="none">
+                {round(c)}°
+              </text>
+            </g>
+          ))}
+          {["Sunrise", "Noon", "Sunset", "Midnight"].map((label, i) => (
+            <text
+              key={label}
+              x={x(i / 4)}
+              y="292"
+              textAnchor={i ? "middle" : "start"}
+              stroke="none"
+            >
+              {label}
+            </text>
+          ))}
+        </g>
+        {places.map(([latitude, , colour]) => (
+          <path
+            key={latitude}
+            fill="none"
+            stroke={colour}
+            strokeWidth="2.5"
+            d={Array.from(
+              { length: 97 },
+              (_, i) =>
+                `${i ? "L" : "M"}${x(i / 96).toFixed(1)} ${y(w.celsius(latitude, i / 96 - 0.25)).toFixed(1)}`,
+            ).join("")}
+          />
+        ))}
+      </svg>
+      <figcaption>
+        <h2>Heat and cold</h2>
+        <table aria-label={`Temperature on ${names(id)} by place and hour`}>
+          <thead>
+            <tr>
+              <th scope="col">Sea level</th>
+              <td>Noon</td>
+              <td>Sunset</td>
+              <td>Midnight</td>
+            </tr>
+          </thead>
+          <tbody>
+            {places.map(([latitude, place, colour]) => (
+              <tr key={place}>
+                <th scope="row">
+                  <span aria-hidden="true" style={{ color: colour }}>
+                    ━{" "}
+                  </span>
+                  {place}
+                </th>
+                {[0, 0.25, 0.5].map((turn) => (
+                  <td key={turn}>{row(latitude, turn)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-4">
+          In the green band, {round(suit.low)} to {round(suit.high)} °C, the field suit costs no
+          extra air. Every 100 m uphill is 2 °C colder, and one region can be milder than the next.
+        </p>
+      </figcaption>
+    </figure>
+  );
+}
+
+// True sizes, true distances, true paths. One unit is 1,000 km.
+export function TrueOrbits() {
+  const line = (p: [number, number][]) =>
+    p.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(1)} ${b.toFixed(1)}`).join("");
+  return (
+    <svg
+      viewBox="-425 -425 850 850"
+      role="img"
+      aria-label="The orbits seen from above, everything to scale."
+    >
+      {order.map((id, i) => (
+        <path
+          key={id}
+          d={line(paths.lines[i])}
+          fill="none"
+          stroke={tint[id]}
+          strokeWidth="1"
+          opacity=".6"
+        />
+      ))}
+      <circle cx={paths.first[5][0]} cy={paths.first[5][1]} r={starRadius / 1000} fill="#ffc47d" />
+      {order.map((id, i) => {
+        const [a, b] = paths.first[i];
+        const r = (id === "cinder" ? 800 : world(id).diameter) / 2000;
+        const moon = id === "rime" || id === "cinder";
+        return (
+          <g key={id} fill={tint[id]}>
+            <circle cx={a} cy={b} r={r} />
+            <text
+              x={a + (moon ? -14 : 14)}
+              y={b + (moon ? -8 : 10)}
+              textAnchor={moon ? "end" : "start"}
+              fontSize="28"
+            >
+              {names(id)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+// Distances squeezed, so that names and numbers fit. The globes are true to one another.
+export function ReadableOrbits() {
+  const rows = [
+    ["ochre", 92, null],
+    ["vesper", 178, ["cinder", 800, months.cinder]],
+    ["lumen", 280, ["rime", world("rime").diameter, months.rime]],
+  ] as const;
+  const size = (km: number) => km / 230;
+  return (
+    <svg
+      viewBox="0 0 360 336"
+      role="img"
+      aria-label="The star, its planets and their moons in order."
+    >
+      <circle cx="78" cy="-44" r="70" fill="#ffc47d" />
+      <text x="160" y="20" fontSize="15" fill="#f5f3eb">
+        The star
+      </text>
+      {rows.map(([id, y, moon]) => (
+        <g key={id}>
+          <path d={`M4 ${y - 12}Q78 ${y + 12} 152 ${y - 12}`} fill="none" stroke="#557481" />
+          {moon && (
+            <>
+              <ellipse
+                cx="78"
+                cy={y}
+                rx="46"
+                ry="12"
+                fill="none"
+                stroke="#557481"
+                strokeDasharray="2 4"
+              />
+              <circle cx="122" cy={y - 4} r={size(moon[1])} fill={tint[moon[0]]} />
+            </>
+          )}
+          <circle cx="78" cy={y} r={size(world(id).diameter)} fill={tint[id]} />
+          <text x="160" y={y - 8} fontSize="17" fill="#f5f3eb">
+            {names(id)}
+          </text>
+          <g fontSize="13" fill="#a9bec8">
+            <text x="160" y={y + 10}>
+              {round(world(id).distance)} km out, {round(world(id).day)} h a turn
+            </text>
+            {moon && (
+              <text x="160" y={y + 27}>
+                {names(moon[0])} circles it in {round(moon[2])} h
+              </text>
+            )}
+          </g>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export function Compare() {
+  const all = ring.map((id) => facts(id));
+  return (
+    <section className="chart" id="compare">
+      <h2>Side by side</h2>
+      <table className="compare" aria-label="The four worlds compared">
+        <thead>
+          <tr>
+            <td />
+            {ring.map((id) => (
+              <th scope="col" key={id}>
+                <a href={`/${id}/`}>{names(id)}</a>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {all[0].slice(0, 9).map(([label, , unit], i) => (
+            <tr key={label}>
+              <th scope="row">
+                {label}
+                {i < 8 && `, ${unit}`}
+              </th>
+              {all.map((f, k) => (
+                <td key={ring[k]}>{f[i][1]}</td>
+              ))}
+            </tr>
+          ))}
+          <tr>
+            <th scope="row">Plants and herds</th>
+            {ring.map((id) => (
+              <td key={id}>{world(id).alive ? "Yes" : "No"}</td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export function System() {
+  return (
+    <>
+      <figure className="system grid md:grid-cols-2 gap-6 items-center">
+        <ReadableOrbits />
+        <figcaption>
+          <h2>In order</h2>
+          <p>
+            The globes are true to one another in size. The distances are squeezed. No world spins:
+            a planet’s day is one turn around the star, and a moon has the day of its planet.
+          </p>
+        </figcaption>
+      </figure>
+      <figure className="system grid md:grid-cols-2 gap-6 items-center">
+        <TrueOrbits />
+        <figcaption>
+          <h2>In true proportion</h2>
+          <p>
+            The dots are the real size of the worlds and the star. From Vesper to Lumen there is
+            room for{" "}
+            {round((world("lumen").distance - world("vesper").distance) / world("lumen").diameter)}{" "}
+            globes as wide as Lumen. The wavy lines are the ways of Rime and Cinder, which circle a
+            planet while it circles the star.
+          </p>
+        </figcaption>
+      </figure>
+      <Compare />
+    </>
+  );
+}

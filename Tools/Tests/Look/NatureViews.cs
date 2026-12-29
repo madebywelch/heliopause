@@ -169,11 +169,11 @@ namespace Heliopause
                 game.StopTurn(Quaternion.identity);
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             }
-            IEnumerator Picture(string name,LifeLake.Mouth m,Vector2 from,float high,float aim,float fov,int settle=60)
+            IEnumerator Picture(string name,LifeLake.Mouth m,Vector2 from,float high,float aim,float fov,int settle=60,float lift=.1f)
             {
                 Vector3 At(Vector2 p,float y) => Place(m.East+p.x,m.North+p.y,LifeLake.Floor(m.East+p.x,m.North+p.y)+y);
                 var eye=At(from,high);
-                var target=At(from.normalized*-aim,.1f);
+                var target=At(from.normalized*-aim,lift);
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
                 game.eyes.fieldOfView=fov;
                 for(int i=0;i<settle || UnityEditor.ShaderUtil.anythingCompiling;i++)
@@ -199,7 +199,16 @@ namespace Heliopause
             Land(open,0);
             yield return Picture("rime-mouth-day",open,inward*2.6f+open.Along*1.4f,1.5f,0,48,150);
             yield return Picture("rime-crack",open,open.Along*-9+inward*2.5f,1.8f,22,55);
-            yield return Picture("rime-tower-slot",tower,inward*2.6f+tower.Along*1.4f,1.5f,0,48);
+            var door=new Vector2(-tower.Along.y,tower.Along.x);
+            Land(tower,0);
+            yield return Picture("rime-breathstack",tower,door*13+tower.Along*10,1.7f,0,56,100,6);
+            Physics.SyncTransforms();
+            var foot=Place(tower.East,tower.North,tower.Height);
+            var forward=new Vector3(door.x,0,door.y);
+            bool Wall(float y) => Physics.RaycastAll(foot+forward*3+Vector3.up*y,-forward,3)
+                .Any(hit=>hit.collider.name=="Breathstack");
+            if(!Wall(1.1f) || Wall(.3f)) throw new InvalidOperationException("Breathstack wall or doorway missing");
+            Debug.Log($"LOOK rime-lake wall solid above the open doorway at set {tower.Index}");
             BinarySystem.Reset(morning);
             yield return Picture("rime-mouth-cold",open,inward*2.6f+open.Along*1.4f,1.5f,0,48,90);
             BinarySystem.Reset(noon);

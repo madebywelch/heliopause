@@ -209,8 +209,8 @@ namespace Heliopause
             site.Crews[2].Units[1].Charge=.25f;
             Check(Hear(site.Crews[1]) && Hear(site.Crews[2]) && Hear(site.Crews[1]) && far.Crews[1].Units.Length==1 && far.Crews[2].Units.Length==2 &&
                 Mathf.Abs(far.Crews[1].Units[0].Charge-.5f)<.003f && Mathf.Abs(far.Crews[2].Units[1].Charge-.25f)<.003f,"a guest hears of a solo and of a pair");
-            Check(!Hear(new RobotCrew(2,true)) && !Hear(new RobotCrew(1)) && far.Crews[1].Units.Length==1 && far.Crews[2].Units.Length==2,
-                "and turns down one robot for a pair and two for a solo");
+            Check(Hear(new RobotCrew(2,true)) && !Hear(new RobotCrew(1)) && far.Crews[1].Units.Length==1 && far.Crews[2].Units.Length==2,
+                "and ignores a late solo update and rejects two for a solo");
         }
 
         // One dock becomes two while a guest looks on, through the real receiver.
@@ -269,21 +269,59 @@ namespace Heliopause
             // The guest has heard this very revision of the crew.
             int heard=crew.Revision+1;
             var bay=site.Fittings[1];
-            bay.State=0;
-            site.Fittings[1]=bay;
-            site.Revision++;
+            var late=CrewHomes.Robots(site,crew);
             var before=State(Far());
             void Refused(byte[] packet,string what) => Quiet(Hear(packet)==Verdict.Malformed && State(Far())==before,$"{yard}: {what} is turned down and changes nothing");
             if(!waits)
             {
+                bay.State=0;
+                site.Fittings[1]=bay;
                 Refused(Word(false),"two docks with one robot");
                 site.Crews.Remove(1);
                 Refused(Word(false),"two docks without their robots");
                 Refused(Word(true),"a whole yard missing its robots");
                 site.Crews[1]=crew;
+                site.Fittings[1]=bay=fittings[1];
             }
-            crew.Expand(bay);
-            crew.Expand(bay);
+            var world=new BuilderYard();
+            var buy=new HomeEdit { Action=HomeAction.Expand, Site=site.Id, Revision=site.Revision, Fitting=1, Kind=HomeKind.Charger };
+            using var reader=new BinaryReader(new MemoryStream(CrewHomes.Encode(buy)));
+            reader.ReadByte();
+            Quiet(CrewHomes.Decode(reader,out buy),"the second dock request decodes");
+            int stock=ledger.Stock(0);
+            string pending=State(site);
+            void Reject(HomeRefusal why)
+            {
+                int kg=ledger.Stock(0);
+                Quiet(ledger.Commit(buy,world,out _)==why && pending==State(site) && ledger.Stock(0)==kg,"no change on "+why);
+            }
+            buy.Revision--;
+            Reject(HomeRefusal.Changed);
+            buy.Revision++;
+            buy.Peer=1;
+            Reject(HomeRefusal.Owner);
+            buy.Peer=0;
+            world.Near=false;
+            Reject(HomeRefusal.Reach);
+            world.Near=true;
+            world.Clear=false;
+            Reject(HomeRefusal.Occupied);
+            world.Clear=true;
+            world.Room=false;
+            Reject(HomeRefusal.Busy);
+            world.Room=true;
+            ledger.Provision(0,119);
+            Reject(HomeRefusal.Stock);
+            ledger.Provision(0,stock);
+            var route=first.Way;
+            Quiet(ledger.Commit(buy,world,out _)==HomeRefusal.None && ledger.Stock(0)==stock-120 &&
+                site.Crews[1]==crew && crew.Units[0]==first && first.Way==route && first.Laden && first.Charge==.61f &&
+                !site.Fittings[1].Solo && site.Queued.HasValue==waits,"buy a second dock during delivery");
+            pending=State(site);
+            Reject(HomeRefusal.Changed);
+            buy.Revision=site.Revision;
+            Reject(HomeRefusal.Changed);
+            change.Action=HomeAction.Expand;
             Quiet(crew.Units.Length==2 && crew.Revision==heard,"a second dock is added once");
             var seen=site.Crews.ToDictionary(c=>c.Key,c=>c.Value.Revision);
             var grown=Word(waits,waits?null:seen);
@@ -295,9 +333,21 @@ namespace Heliopause
                 Quiet(units.Length==2 && units[0].Task==RobotTask.Frame && units[0].Frame.Key==SoloFace && units[0].Laden && Mathf.Abs(units[0].Charge-.61f)<.003f &&
                     units[1].Task==RobotTask.Parked && !units[1].Laden,yard+" keeps the first robot and has one new one");
             }
-            if(!waits) Quiet(Far().Crews[1]==worker && worker.At[0]==place && worker.At[1]==RobotPlan.Bay(bay,1),"the first robot stays in its place and the new one stands in its bay");
+            Quiet(Far().Crews[1]==worker && worker.At[0]==place && worker.At[1]==RobotPlan.Bay(bay,1),"the first robot stays in its place and the new one stands in its bay");
             before=State(Far());
-            Quiet(Hear(old)==Verdict.Applied && State(Far())==before,yard+" does not go back to an old word");
+            Quiet(Hear(old)==Verdict.Applied && Hear(late)==Verdict.Applied && State(Far())==before,yard+" does not go back to an old word");
+            if(waits)
+            {
+                HomeLedger.Claim(site,world);
+                var back=new HomeLedger();
+                HomeRecord.Restore(Saved(HomeRecord.Capture(ledger,0)),back,0,world);
+                var resumed=back.Sites.Single();
+                Quiet(resumed.Queued==null && resumed.WorkingOn(SoloFace)==resumed.Crews[1].Units[0] &&
+                    resumed.WorkingOn(PairFace)==resumed.Crews[1].Units[1] && resumed.Crews[1].Units[0].Laden &&
+                    back.Stock(0)==stock-120,"Continue keeps both claims and the paid stock");
+                home.Ledger.Clear();
+                Quiet(Hear(Word(true))==Verdict.Applied && Hear(late)==Verdict.Applied && Same(),"rejoin keeps both claims after a stale solo update");
+            }
             crew.Units[1].Charge=.42f;
             crew.Revision++;
             (parts,fittings)=(site.Parts.ToDictionary(p=>p.Key,p=>p.Value),site.Fittings.ToDictionary(f=>f.Key,f=>f.Value));

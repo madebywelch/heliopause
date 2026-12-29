@@ -22,7 +22,10 @@ func linear(_ svg: String) -> String {
     return out
 }
 
-func draw(_ svg: String, _ size: Int, high: Int? = nil, _ path: String, tile margin: CGFloat? = nil, mark part: CGFloat = 1) throws {
+let launcher = CommandLine.arguments.count == 3
+let output = launcher ? URL(fileURLWithPath: CommandLine.arguments[2]) : root.appendingPathComponent("Assets/Heliopause")
+
+func draw(_ svg: String, _ size: Int, high: Int? = nil, _ path: String, tile margin: CGFloat? = nil, mark part: CGFloat = 1, radius: CGFloat = 0.2) throws {
     let map = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: high ?? size, bitsPerSample: 8, samplesPerPixel: 4,
                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: map)
@@ -30,11 +33,29 @@ func draw(_ svg: String, _ size: Int, high: Int? = nil, _ path: String, tile mar
     if let margin {
         NSColor(deviceRed: 0x10 / 255, green: 0x1C / 255, blue: 0x25 / 255, alpha: 1).setFill() // Hull in CabinLight.cs
         let tile = NSRect(x: 0, y: 0, width: s, height: s).insetBy(dx: s * margin, dy: s * margin)
-        NSBezierPath(roundedRect: tile, xRadius: s * 0.2, yRadius: s * 0.2).fill()
+        NSBezierPath(roundedRect: tile, xRadius: s * radius, yRadius: s * radius).fill()
     }
     let inset = s * (1 - part) / 2
     NSImage(data: Data(svg.utf8))!.draw(in: NSRect(x: 0, y: 0, width: s, height: CGFloat(high ?? size)).insetBy(dx: inset, dy: inset))
-    try map.representation(using: .png, properties: [:])!.write(to: root.appendingPathComponent("Assets/Heliopause/" + path))
+    try map.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(path))
+}
+
+if launcher {
+    try draw(master, 96, "Mark.png")
+    try draw(name, 570, high: 48, "Name.png")
+    for size in [16, 24, 32, 48, 64, 256] {
+        try draw(size == 16 ? plain : master, size, "Icon\(size).png", tile: 0, mark: size == 16 ? 0.875 : 0.8)
+    }
+    for size in [16, 32, 128, 256, 512] {
+        for scale in [1, 2] {
+            let pixels = size * scale
+            let file = "Heliopause.iconset/icon_\(size)x\(size)\(scale == 1 ? "" : "@2x").png"
+            try draw(pixels == 16 ? plain : master, pixels, file, tile: 0.06, mark: 0.62)
+        }
+    }
+    try draw(master, 1024, "Square.png", tile: 0, mark: 0.66, radius: 0)
+    try draw(master, 1024, "Round.png", tile: 0, mark: 0.66, radius: 0.5)
+    exit(0)
 }
 
 try draw(linear(master), 256, "Shore/Resources/Mark.png")

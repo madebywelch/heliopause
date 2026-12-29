@@ -113,12 +113,46 @@ pub fn place(root: &Path, first: bool, newer: bool) -> Result<(), Trouble> {
     let gone = !target.is_file();
     // Written, not copied: a copy would carry the mark "from the internet" along, and Windows would ask at every start.
     if gone || newer && !own.starts_with(root) && super::may_replace(&own, &target)? { crate::store::write_whole(&target, &read(&own)?)?; }
-    if !first && !gone { return Ok(()); }
+    if !first && !gone {
+        // An update runs from a slot. Keep the original starter as the fallback and
+        // give its existing shortcuts an icon that survives either slot being reused.
+        let icon = root.join("BowShock.ico");
+        if own.starts_with(root.join("launcher")) {
+            if !icon.is_file() { crate::store::write_whole(&icon, include_bytes!("../../windows/heliopause.ico"))?; }
+            let mut result = Ok(());
+            for file in shortcuts().into_iter().map(|folder| folder.join(SHORTCUT)).filter(|file| file.is_file()) {
+                result = result.and(refresh_icon(&file, &target, &icon).map_err(|e| Trouble::at(&file, io::Error::from(e))));
+            }
+            return result;
+        }
+        return Ok(());
+    }
     let mut result = Ok(());
     for folder in shortcuts() { result = result.and(shortcut(&target, &folder.join(SHORTCUT))); }
     result.and(entry(root, &target)).map_err(|e| Trouble::from(io::Error::from(e)))
 }
 fn shortcuts() -> Vec<PathBuf> { [known(&FOLDERID_Desktop), known(&FOLDERID_Programs)].into_iter().flatten().collect() }
+
+fn refresh_icon(file: &Path, target: &Path, icon: &Path) -> windows::core::Result<()> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        let saved: IPersistFile = link.cast()?;
+        let path = HSTRING::from(file);
+        saved.Load(&path, STGM_READ)?;
+        let mut dest = [0u16; 32768];
+        link.GetPath(&mut dest, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
+        if Path::new(&PCWSTR(dest.as_ptr()).to_string()?) != target { return Ok(()); }
+        // Preserve a custom icon and leave an already updated link alone.
+        let mut index = 0;
+        link.GetIconLocation(&mut dest, &mut index)?;
+        if dest[0] == 0 {
+            link.SetIconLocation(&HSTRING::from(icon), 0)?;
+            saved.Save(&path, true)?;
+        }
+        Ok(())
+    }
+}
 
 fn shortcut(target: &Path, file: &Path) -> windows::core::Result<()> {
     unsafe {

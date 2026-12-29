@@ -186,14 +186,13 @@ namespace Heliopause
 
         internal RobotModel[] Robots(ushort charger,int count,Expedition game)
         {
-            if(Models.TryGetValue(charger,out var pair))
-            {
-                if(pair.Length==count) return pair;
-                Drop(charger);
-            }
-            pair=new RobotModel[count];
-            var solid=new Collider[count];
-            for(int i=0;i<pair.Length;i++)
+            if(Models.TryGetValue(charger,out var pair) && pair.Length==count) return pair;
+            if(pair!=null && pair.Length>count) { Drop(charger); pair=null; }
+            int first=pair?.Length??0;
+            var solid=first==0?null:Solid[charger];
+            Array.Resize(ref pair,count);
+            Array.Resize(ref solid,count);
+            for(int i=first;i<pair.Length;i++)
             {
                 var box=Box("Robot body",new Vector3(RobotModel.Size.x,RobotModel.Size.y-.06f,RobotModel.Size.z));
                 box.center=new Vector3(0,RobotModel.Size.y/2+.03f,.02f);

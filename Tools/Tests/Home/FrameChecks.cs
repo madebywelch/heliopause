@@ -48,7 +48,8 @@ namespace Heliopause
         {
             public bool Ground(int world,double east,double north,out float height) { height=20; return true; }
             public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => HomeRefusal.None;
-            public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
+            internal bool Near=true, Clear=true, Room=true;
+            public bool Reaches(int peer,HomeSite site,Vector3 local) => Near;
             public bool ShipNear(int peer,int world,double east,double north) => true;
             public bool MayBuild(int peer,int owner) => peer==owner;
             public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
@@ -56,7 +57,8 @@ namespace Heliopause
             public HomeRefusal AtPort(int peer,int ship,HomeSite site) => HomeRefusal.Reach;
             public bool Trodden(HomeSite site,in HomeFitting spot) => false;
             public bool Present(int peer,HomeSite site) => true;
-            public bool CanReserve(HomeSite site) => true;
+            public bool CanReserve(HomeSite site) => Room;
+            public bool BayClear(HomeSite site,in HomeFitting charger) => Clear;
             public HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
             {
                 crew=site.Crews[1];

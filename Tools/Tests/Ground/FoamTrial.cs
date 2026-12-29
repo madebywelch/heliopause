@@ -118,6 +118,8 @@ namespace Heliopause
             if(wanted.Contains("shelter")) yield return Shelter();
             if(wanted.Contains("undercut")) yield return Undercut();
             if(wanted.Contains("ground")) yield return Ground();
+            if(wanted.Contains("bluehull")) yield return Blue(false);
+            if(wanted.Contains("bluedark")) yield return Blue(true);
             if(ship)
             {
                 Orbit(.35f);
@@ -490,6 +492,61 @@ namespace Heliopause
             yield return Play(3,.5f);
             Say($"ground: {string.Join(" ",game.Foam.All.Select(c=>$"[ship {c.Ship} outer {c.Outer} blobs {c.Blobs.Count} at {c.At:F2}]"))}");
             Film("b-after");
+        }
+
+        // dig-trial-foam-bluehull by day at her side, dig-trial-foam-bluedark in the cabin with
+        // its lamps off. The first press of a new can, wet, dry, crumbling, then saves.
+        static IEnumerator Blue(bool dark)
+        {
+            strip=dark?"blue-dark":"blue-day";
+            typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
+            film=0;
+            Vector3 at;
+            if(dark)
+            {
+                game.systems.Toggle("Cabin");
+                Stand(new Vector3(0,.05f,-2));
+                yaw=90; pitch=0;
+                yield return Play(1);
+                Physics.Raycast(game.eyes.transform.position,Vector3.right,out var wall,8);
+                at=wall.point;
+                Stand(new Vector3(Mathf.Max(0,at.x-1.5f),.05f,-2));
+            }
+            else
+            {
+                var side=game.Hull==ShipType.Dray ? new Vector3(5.2f,0,1) : new Vector3(6.4f,0,1.5f);
+                if(Physics.Raycast(side+Vector3.up*3,Vector3.down,out var floor,12)) side=floor.point;
+                Stand(side+Vector3.up*.1f);
+                at=side+new Vector3(-3,1.75f,0);
+            }
+            yield return Play(.5f,0,_=>at);
+            yield return Take();
+            left=true;
+            yield return Play(1.2f,0,t=>at+new Vector3(0,.15f*Mathf.Sin(t*3),.3f*t-.2f));
+            Film("a-jet");
+            yield return Play(.6f,0,t=>at+new Vector3(0,-.1f,.2f-.4f*t));
+            left=false;
+            yield return Play(1.2f,0,_=>at);
+            Film("b-fresh");
+            Say($"blue: tints {string.Join(" ",game.Foam.All.Select(c=>c.Tint).Distinct())}, {game.Foam.All.Count} lumps");
+            if(game.Foam.All.Count==0 || game.Foam.All.Any(c=>c.Tint!=FoamTint.Blue)) throw new Exception("A new can does not spray blue");
+            foreach(var c in game.Foam.All) c.Age=.5f*FoamClump.Dry;
+            yield return Play(1,0,_=>at);
+            Film("c-dry");
+            foreach(var c in game.Foam.All) c.Age=.78f*FoamClump.Dry;
+            yield return Play(3.2f,.8f,_=>at);
+            Film("d-chips");
+            string kept=game.Foam.Capture();
+            game.Foam.Restore(kept);
+            bool blue=game.Foam.All.Count>0 && game.Foam.All.All(c=>c.Tint==FoamTint.Blue);
+            // A save from before the colours ends at the reserve.
+            var bytes=Convert.FromBase64String(kept);
+            game.Foam.Restore(Convert.ToBase64String(bytes,0,bytes.Length-bytes[1]));
+            bool cream=game.Foam.All.Count>0 && game.Foam.All.All(c=>c.Tint==FoamTint.Cream);
+            Say($"blue: read back blue {blue}, old save cream {cream}");
+            if(!blue || !cream) throw new Exception("A save changed the colour of its foam");
+            yield return Play(1,0,_=>at);
+            Film("e-old-save");
         }
     }
 }

@@ -488,7 +488,7 @@ namespace Heliopause
             var where=at+facing*(spot+Vector3.up*.6f);
             switch(change.Action)
             {
-                case HomeAction.Place or HomeAction.Move:
+                case HomeAction.Place or HomeAction.Move or HomeAction.Expand:
                     if(!HomeShape.Fitted(change.Kind)) v.Rising[change.Key]=(Time.time,Unfold);
                     Cue(setting.Next(),where,VesselAudio.Answer);
                     break;
@@ -626,11 +626,29 @@ namespace Heliopause
 
         public bool Present(int peer,HomeSite site) => Feet(peer,site,out var p) && p.sqrMagnitude<120*120;
 
-        public bool Trodden(HomeSite site,in HomeFitting spot)
+        public bool BayClear(HomeSite site,in HomeFitting charger)
         {
-            var bulk=HomeShape.Bulk(spot.Kind)*.92f;
-            var at=spot.Position;
-            float yaw=spot.Yaw*HomeFitting.Turn;
+            // Cover the right track box and the extra length of the beam behind it.
+            var centre=charger.Position+charger.Rotation*new Vector3(.66f,0,-.12f);
+            var bulk=new Vector3(.50f,.65f,.94f);
+            if(Trodden(site,centre,charger.Yaw*HomeFitting.Turn,bulk)) return false;
+            for(int i=0;i<4;i++)
+            {
+                var corner=centre+charger.Rotation*new Vector3(i<2?-bulk.x:bulk.x,0,i%2==0?-bulk.z:bulk.z);
+                if(!Under(site,corner,out float y) || Mathf.Abs(y-centre.y)>.3f || y+site.Anchor.Level<.25f) return false;
+            }
+            Locate(site,out var at,out var facing);
+            int count=Physics.OverlapBoxNonAlloc(at+facing*(centre+Vector3.up*.35f),new Vector3(bulk.x,.31f,bulk.z),
+                hits,facing*charger.Rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++) if(!GroundBed.Terrain(hits[i])) return false;
+            return count<hits.Length;
+        }
+
+        public bool Trodden(HomeSite site,in HomeFitting spot) =>
+            Trodden(site,spot.Position,spot.Yaw*HomeFitting.Turn,HomeShape.Bulk(spot.Kind)*.92f);
+
+        bool Trodden(HomeSite site,Vector3 at,float yaw,Vector3 bulk)
+        {
             bool On(int peer) => Feet(peer,site,out var p) && p.y<at.y+bulk.y && p.y+1.8f>at.y &&
                 HomeShape.Crossed(new(at.x,at.z),yaw,new(bulk.x,bulk.z),new(p.x,p.z),yaw,Vector2.one*.3f);
             if(game.Outside && On(game.FreightPeer)) return true;

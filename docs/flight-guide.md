@@ -563,7 +563,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | G | | Open or close the stern ramp |
 | R | Connect or disconnect a vehicle's service line in the hold | Level pitch and bank |
 | J | | Align and warp, cancel guidance or exit warp in place |
-| T | With sealing foam in hand, cycle through cream, coral, blue and green. Hold left click to spray. All colours seal equally well. | Toggle 30× orbital time |
+| T | Sealing foam starts blue. With it in hand, cycle through blue, coral, green and cream. Hold left click to spray. All colours seal equally well. | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
 | F4 | Test ships in solo play, change local weather, add building stock or try three ways to walk | Test ships in solo play, change local weather or add building stock |

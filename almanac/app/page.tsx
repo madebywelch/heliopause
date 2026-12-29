@@ -1,4 +1,5 @@
 import { entries } from "../lib/entries";
+import { ReadableOrbits } from "./drawings";
 export default function Home() {
   return (
     <>
@@ -38,8 +39,11 @@ export default function Home() {
             Start on Vesper. Head inward for the heat of Ochre or outward to the snowfields of Lumen
             and its frozen moon, Rime.
           </p>
+          <p className="details mt-4">
+            <a href="/system/#compare">Compare the four worlds ↗</a>
+          </p>
         </figcaption>
-        <img src="/orbits.svg" alt={entries.vesper.drawing.alt} width="520" height="178" />
+        <ReadableOrbits />
       </figure>
     </>
   );

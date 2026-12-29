@@ -1,4 +1,5 @@
 import { entries } from "../../lib/entries";
+import { Climate, System } from "../drawings";
 
 type Props = { params: Promise<{ id: string }> };
 export const generateStaticParams = () => Object.keys(entries).map((id) => ({ id }));
@@ -7,7 +8,8 @@ export async function generateMetadata({ params }: Props) {
   return { title: e.name, description: e.summary };
 }
 export default async function Page({ params }: Props) {
-  const e = entries[(await params).id];
+  const { id } = await params;
+  const e = entries[id];
   return (
     <article>
       <div className="hero relative">
@@ -45,10 +47,14 @@ export default async function Page({ params }: Props) {
           </div>
         </section>
       ))}
-      <figure className="system grid md:grid-cols-2 gap-6 items-center">
-        <img src={e.drawing.src} alt={e.drawing.alt} loading="lazy" />
-        <figcaption>{e.drawing.caption}</figcaption>
-      </figure>
+      {e.kind === "World" && <Climate id={id} />}
+      {e.kind === "System" && <System />}
+      {e.drawing && (
+        <figure className="system grid md:grid-cols-2 gap-6 items-center">
+          <img src={e.drawing.src} alt={e.drawing.alt} loading="lazy" />
+          <figcaption>{e.drawing.caption}</figcaption>
+        </figure>
+      )}
       <div className="flex flex-wrap gap-4 justify-between details">
         <div>
           Related{" "}
@@ -59,8 +65,8 @@ export default async function Page({ params }: Props) {
           ))}
         </div>
         <div>
-          Since build <a href={`/build/${e.since}/`}>{e.since}</a> · Last changed{" "}
-          <a href={`/build/${e.changed}/`}>{e.changed}</a>
+          Since build <a href={`/builds/${e.since}/`}>{e.since}</a> · Last changed{" "}
+          <a href={`/builds/${e.changed}/`}>{e.changed}</a>
         </div>
       </div>
     </article>

@@ -499,12 +499,11 @@ fn check(out: &Path, public: &str) -> Done<()> {
 fn icons(out: &Path) -> Done<()> {
     let set = out.join("Heliopause.iconset");
     fs::create_dir_all(&set)?;
-    for n in [16, 32, 128, 256, 512] {
-        launcher::draw::icon(n, 8.0).save_png(set.join(format!("icon_{n}x{n}.png")))?;
-        launcher::draw::icon(n * 2, 8.0).save_png(set.join(format!("icon_{n}x{n}@2x.png")))?;
-    }
-    launcher::draw::icon(64, 2.0).save_png(out.join("Icon64.png"))?;
-    let images: Vec<(u32, Vec<u8>)> = [16, 24, 32, 48, 64, 256].into_iter().map(|n| Ok((n, launcher::draw::icon(n, 2.0).encode_png()?))).collect::<Done<_>>()?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("swift").arg(root.join("Tools/Mark/draw.swift")).arg(root).arg(out).status()?;
+    if !status.success() { return stop("Could not draw the launcher icons."); }
+    let images: Vec<(u32, Vec<u8>)> = [16, 24, 32, 48, 64, 256].into_iter()
+        .map(|n| Ok((n, fs::read(out.join(format!("Icon{n}.png")))?))).collect::<Done<_>>()?;
     let mut ico: Vec<u8> = [0u16, 1, images.len() as u16].into_iter().flat_map(u16::to_le_bytes).collect();
     let mut at = 6 + 16 * images.len() as u32;
     for (n, png) in &images {

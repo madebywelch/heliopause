@@ -331,6 +331,8 @@ namespace Heliopause
             if(fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var thing))
                 prompt=thing.Kind switch
                 {
+                    HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
+                        $"E   Add second robot and dock    {HomeShape.Kg(thing)} kg    {Home.About(view,thing)}",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
@@ -475,7 +477,8 @@ namespace Heliopause
                     if(Pack.LockerSite!=null) Home.Lockers(true,homeView.Root.TransformPoint(thing.Position+Vector3.up));
                     return;
                 }
-                edit.State=(byte)(thing.State^HomeFitting.On);
+                if(thing.Solo) (edit.Action,edit.Kind)=(HomeAction.Expand,HomeKind.Charger);
+                else edit.State=(byte)(thing.State^HomeFitting.On);
             }
             else if(site.Parts.TryGetValue(homeKey,out var part))
             {

@@ -85,8 +85,10 @@ float4 Front(float3 p, float humidity, float4 spiral, float footprint, Cyclone c
         cell = lerp(Field(p*.00022+band*.81),.5,smoothstep(900,3600,footprint));
     band = lerp(band,.5,smoothstep(15000,90000,footprint));
     float moisture = .52*pressure+.29*band+.19*cell+.24*humidity;
-    float abroad = Abroad(p-WeatherDomain(world).xyz);
+    float3 surface = p-WeatherDomain(world).xyz;
+    float abroad = Abroad(surface), homeward = Homeward(surface,world);
     [branch] if (abroad>0) moisture += abroad*Weave(p+spiral.xyz,band,world,footprint);
+    [branch] if (homeward>0) moisture += homeward*Banks(p+spiral.xyz,band,world,footprint);
     float storm = smoothstep(.51,.86,moisture+spiral.w);
     storm = lerp(max(storm,cyclone.band),.025,cyclone.eye);
     return float4(max(moisture+spiral.w,cyclone.band),band,pressure,lerp(storm,_TestFront.x,cyclone.test));

@@ -112,6 +112,8 @@ namespace Heliopause
         Quaternion observerFrame=Quaternion.identity;
         bool followImpact;
         float engineHeard, idled, appeared=-1000;
+        float steadySeconds, steadyBurn;
+        bool surging;
         internal float Aboard => Time.time-appeared;
         RaycastHit[] viewHits=new RaycastHit[24];
         Transform helmet;
@@ -1675,17 +1677,32 @@ namespace Heliopause
             bool resting=!InOrbit && !Hovering && burn<=0;
             idled=resting ? idled+dt : 0;
             float rest=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(45,60,idled));
+            bool cabinFlight=!Exterior && !Outside && !resting && EngineOn;
+            // Compare with the start of the hold so a slow throttle sweep counts too.
+            if(!cabinFlight || Mathf.Abs(burn-steadyBurn)>=.12f || (surge>0 && !surging))
+            {
+                if(cabinFlight) engineHeard=0;
+                steadySeconds=0;
+            }
+            else steadySeconds+=dt;
+            // Let Output finish its ramp before fixing the reference level.
+            if(steadySeconds<1) steadyBurn=burn;
+            surging=surge>0;
             float tone;
             if(Exterior || Outside) tone=transmission*(resting ? .18f*rest : .18f*air+.68f*Mathf.Sqrt(burn)+.12f*surge);
             else
             {
                 tone=resting ? .029f*rest : .075f*air+.068f*burn;
-                // Held for long it sinks by a third, and it is close only near the drive.
+                // The first few seconds take a third off the cabin tone.
                 tone=Mathf.Lerp(tone,EngineFeedback.Settle(ref engineHeard,tone,dt,Aboard),.5f)*(1+.58f*surge);
                 tone*=Mathf.Lerp(.35f,1,Mathf.Sqrt(Mathf.Clamp01(damage.Pressure/101.3f)))*(.85f+.4f*transmission);
                 cutoff=Mathf.Lerp(900,3200,Mathf.Max(.4f*air,burn));
             }
             tone*=spool*Settings.engine*sounds.Tone*(Route.Active?0:1);
+            // Lose another 12 dB by a minute. Never cross MusicDirector's still
+            // threshold through this fade or raise a quiet or muted drive.
+            if(steadySeconds>45 && tone>.0035f)
+                tone=Mathf.SmoothStep(tone,Mathf.Max(.0035f,tone*.25f),Mathf.InverseLerp(45,60,steadySeconds));
             engines.volume=tone<engines.volume && engines.volume<.0008f ? 0 :
                 Mathf.Lerp(engines.volume,tone,1-Mathf.Exp(-dt/(tone<engines.volume ? .5f : .22f)));
             float voice=Fleet.Active.Tone*(1+.19f*surge);

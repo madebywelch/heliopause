@@ -529,6 +529,7 @@ namespace Heliopause
             r.sharedMaterial=FoamYard.Material;
             r.shadowCastingMode=ShadowCastingMode.Off;
             var block=new MaterialPropertyBlock();
+            FoamYard.Colour(block,FoamYard.Usual);
             block.SetFloat("_Age",.33f);
             block.SetFloat("_Wet",0);
             block.SetFloat("_Room",.6f);

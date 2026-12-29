@@ -56,7 +56,9 @@ namespace Heliopause
         // Zero at rest, one with the valve open. The hand shakes with it.
         internal float Force { get; private set; }
 
-        FoamTint selected;
+        // What every can holds until T is pressed. Zero stays cream, old saves count on it.
+        internal const FoamTint Usual=FoamTint.Blue;
+        FoamTint selected=Usual;
         static readonly int Pigment=Shader.PropertyToID("_Pigment");
         internal static void Colour(MaterialPropertyBlock look,FoamTint tint) => look.SetVector(Pigment,Dye(tint));
         static Vector4 Dye(FoamTint tint) => tint switch
@@ -189,7 +191,13 @@ namespace Heliopause
             bool free=Ready && !game.Pack.Open && !game.Paused && Filler.Held<=0;
             if(free && k?.Context is Ctx.Foot or Ctx.Space && k.Down(Act.FoamColour))
             {
-                selected=selected==FoamTint.Green ? FoamTint.Cream : selected+1;
+                selected=selected switch
+                {
+                    FoamTint.Blue=>FoamTint.Coral,
+                    FoamTint.Coral=>FoamTint.Green,
+                    FoamTint.Green=>FoamTint.Cream,
+                    _=>FoamTint.Blue
+                };
                 game.CrewNotice($"Sealing foam   {selected}",2);
             }
             bool on=free && k?.Held(Act.Click)==true && game.Tools.Spout;
@@ -460,6 +468,7 @@ namespace Heliopause
         internal void Set(in FoamSeal seal)
         {
             Wire?.Flush();
+            var tint=selected;
             foreach(bool outer in new[]{ false,true })
             {
                 var at=outer?seal.Hole.Point:seal.Inner;
@@ -472,7 +481,8 @@ namespace Heliopause
                     near=far;
                     best=c;
                 }
-                if(best==null) Keep(best=new FoamClump { At=at, Outer=outer, Cold=outer && Vacuum });
+                if(best==null) Keep(best=new FoamClump { Tint=tint, At=at, Outer=outer, Cold=outer && Vacuum });
+                tint=best.Tint;
                 best.Seal=seal;
                 Wire?.Tell(best);
             }
@@ -596,6 +606,11 @@ namespace Heliopause
                 var r=stream.AddComponent<MeshRenderer>();
                 r.sharedMaterial=Material;
                 r.lightProbeUsage=LightProbeUsage.Off;
+                // Lit like the can it leaves, or it is grey in a dark cabin.
+                var block=new MaterialPropertyBlock();
+                block.SetFloat("_Room",.6f);
+                block.SetFloat("_Wet",0);
+                r.SetPropertyBlock(block);
             }
             bool any=beads.Count>1;
             if(stream.activeSelf!=any) stream.SetActive(any);
@@ -718,7 +733,7 @@ namespace Heliopause
         {
             if(c.Crumb(random,out var at)) Chips(at,1,c.Tint,speed);
         }
-        void Chips(Vector3 at,int count,FoamTint tint=default,float speed=.9f)
+        void Chips(Vector3 at,int count,FoamTint tint,float speed=.9f)
         {
             if(flakes.Count>90) return;
             float floor=12;

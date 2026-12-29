@@ -65,9 +65,14 @@ impl Painter {
         // Start the dark part of the gradient above the first line of a two-line warning.
         shade(&mut map, 300.0, 380.0, 0, 166);
         shade(&mut map, 380.0, HEIGHT, 166, 237);
-        sign(&mut map, s, LEFT + 23.0, 62.0, 22.0, HULL);
-        let mut x = LEFT + 66.0;
-        for letter in "HELIOPAUSE".chars() { x += self.text(&mut map, s, &letter.to_string(), x, 70.0, 23.0, false, PORCELAIN, 255) + 6.2; }
+        // The two masters share a 64-unit grid. The name begins at (84, 16).
+        let scale = 0.75 * s;
+        for (bytes, x, y) in [(include_bytes!("../assets/Mark.png").as_slice(), 0.0, 0.0),
+                              (include_bytes!("../assets/Name.png").as_slice(), 84.0, 16.0)] {
+            let image = Pixmap::decode_png(bytes).unwrap();
+            let transform = Transform::from_scale(s / 2.0, s / 2.0).post_translate(LEFT * s + x * scale, 38.0 * s + y * scale);
+            map.draw_pixmap(0, 0, image.as_ref(), &PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() }, transform, None);
+        }
         self.ground = Some(map.clone());
         map
     }
@@ -244,31 +249,10 @@ fn outline(map: &mut Pixmap, s: f32, x: f32, y: f32, w: f32, h: f32, r: f32, c: 
     map.stroke_path(&round(x * s, y * s, w * s, h * s, r * s), &colour(c, 255), &Stroke { width: 1.5 * s, ..Stroke::default() }, Transform::identity(), None);
 }
 fn disc(map: &mut Pixmap, s: f32, x: f32, y: f32, r: f32, c: [u8; 3]) { fill(map, &PathBuilder::from_circle(x * s, y * s, r * s).unwrap(), c, 255, None); }
-fn ring(map: &mut Pixmap, s: f32, x: f32, y: f32, r: f32, width: f32, c: [u8; 3]) {
-    map.stroke_path(&PathBuilder::from_circle(x * s, y * s, r * s).unwrap(), &colour(c, 255), &Stroke { width: width * s, ..Stroke::default() }, Transform::identity(), None);
-}
 #[allow(clippy::too_many_arguments)]
 fn stroke(map: &mut Pixmap, s: f32, ax: f32, ay: f32, bx: f32, by: f32, width: f32, c: [u8; 3]) {
     let mut p = PathBuilder::new(); p.move_to(ax * s, ay * s); p.line_to(bx * s, by * s);
     map.stroke_path(&p.finish().unwrap(), &colour(c, 255), &Stroke { width: width * s, ..Stroke::default() }, Transform::identity(), None);
-}
-
-/// The sign of the game: a planet, its orbit, a path across, and the sun.
-fn sign(map: &mut Pixmap, s: f32, cx: f32, cy: f32, r: f32, behind: [u8; 3]) {
-    disc(map, s, cx, cy, r * 0.63, PORCELAIN);
-    ring(map, s, cx, cy, r, r * 0.086, PORCELAIN);
-    let (ax, ay, bx, by) = (cx - r * 1.03, cy + r * 0.60, cx + r * 1.03, cy - r * 0.60);
-    stroke(map, s, ax, ay, bx, by, r * 0.27, behind);
-    stroke(map, s, ax, ay, bx, by, r * 0.1, PORCELAIN);
-    disc(map, s, cx + r * 0.80, cy - r * 0.48, r * 0.155, CABIN);
-}
-
-pub fn icon(size: u32, margin: f32) -> Pixmap {
-    let mut map = Pixmap::new(size, size).unwrap();
-    let (s, m) = (size as f32 / 100.0, margin);
-    slab(&mut map, s, m, m, 100.0 - 2.0 * m, 100.0 - 2.0 * m, 22.0, HULL, 255);
-    sign(&mut map, s, 50.0, 50.0, 33.0 - m / 2.0, HULL);
-    map
 }
 
 #[cfg(test)]
@@ -304,7 +288,7 @@ mod tests {
                 least
             };
             let ratios = [
-                minimum(PORCELAIN, 114, 74, 318, 78), // Sky just below the pre-rendered wordmark.
+                minimum(PORCELAIN, 111, 76, 396, 80), // Sky just below the pre-rendered wordmark.
                 minimum(PORCELAIN, 48, 378, 610, 464),
                 minimum(FLARE, 48, 426, 907, 476),
                 minimum(SOUNDING, 48, 426, 907, 476),

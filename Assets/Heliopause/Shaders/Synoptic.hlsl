@@ -53,4 +53,18 @@ float Weave(float3 p, float band, float world, float footprint)
 
 // The first landing sites of every world keep the weather they were chosen for.
 float Abroad(float3 surface) { return smoothstep(140000,320000,length(surface)); }
+
+// Around the landing on Vesper the basins of Weave would be wider than all a pilot
+// sees from 26 km up. Banks some 45 km wide lie there instead, drawn out down the
+// wind. The air is a little drier than at the landing, which keeps its own weather,
+// or the clearings would close to holes.
+float Homeward(float3 surface, float world)
+{
+    return world==0 ? smoothstep(6000,30000,length(surface))*(1-Abroad(surface)) : 0;
+}
+float Banks(float3 p, float band, float world, float footprint)
+{
+    float3 wind = _Trade[(int)world].xyz, q = p-wind*(.62*dot(p,wind));
+    return 1.3*(lerp(Field(RotateBand(q)*.000022+float3(31,7,13)+band*.6),.5,smoothstep(14000,42000,footprint))-.5)-.07;
+}
 #endif

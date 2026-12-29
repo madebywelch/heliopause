@@ -382,6 +382,7 @@ namespace Heliopause
                 else if(wet>0) { wet=0; Stream(0); }
                 look??=new MaterialPropertyBlock();
                 look.SetFloat("_Room",.45f);
+                FoamYard.Colour(look,FoamYard.Usual);
                 look.SetFloat("_Wet",1);
                 look.SetFloat("_Seed",3);
                 foam.SetPropertyBlock(look);

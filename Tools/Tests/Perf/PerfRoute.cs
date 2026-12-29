@@ -656,12 +656,65 @@ namespace Heliopause
                 yield return For(4,_=>Press(Key.Space));
                 Press();
             }
+            if(Wants("scan")) yield return Scans();
             if(Wants("sky")) yield return Sky();
             if(Setting("LEGS","").Contains("flight")) yield return Flight();
             if(Wants("survey")) yield return Survey();
             // Asked for by name, as the ship is a wreck afterwards.
             if(Wants("crash")) yield return Crash();
             yield return null;
+        }
+
+        // The first pulses after a start, by key, from the cabin and from outside.
+        // The states met here are saved, to compare with those in Pipelines. The first of a kind waits for its captions, which
+        // come after ten seconds.
+        IEnumerator Scans()
+        {
+            Stand(new Vector3(0,.05f,3),0);
+            yield return For(.5f);
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+.5f);
+            Leg("scan lift");
+            yield return For(3,_=>Press(Key.Space));
+            Press();
+            yield return For(3);
+            if(!states)
+            {
+                states=new GraphicsStateCollection();
+                Debug.Log("PERF recording "+states.BeginTrace());
+            }
+            Leg("scan before");
+            yield return For(4);
+            foreach(var (view,kind,times) in new[]{("cabin","life",1),("cabin","ore",5),("outside","ore",2),("outside","life",1)})
+            {
+                if(game.Exterior!=(view=="outside"))
+                {
+                    Leg("scan turn "+view);
+                    yield return Tap(Key.V);
+                    yield return For(4);
+                }
+                if(game.avionics.OreMode!=(kind=="ore"))
+                {
+                    Leg("scan switch "+view);
+                    yield return Tap(Key.N);
+                    yield return For(2);
+                }
+                for(int i=1;i<=times;i++)
+                {
+                    Leg($"{view} {kind} {i}");
+                    yield return Tap(Key.Tab);
+                    if(i==times && Setting("SHOT","0")=="1")
+                    {
+                        yield return For(1.5f);
+                        ScreenCapture.CaptureScreenshot(Path.Combine(Folder,$"scan-{view}-{kind}.png"));
+                    }
+                    yield return For(i==1 && kind=="ore" ? 13 : 4.5f);
+                    var sweep=game.avionics.Minerals;
+                    Debug.Log(FormattableString.Invariant($"PERF {view} {kind} {i} active {sweep.Active} found {sweep.Count} height {game.Local.Clearance:F0} m"));
+                    if(kind=="ore" && !sweep.Active) throw new InvalidOperationException("The pulse did not start");
+                }
+            }
         }
 
         // Shots 0001 and 0002 of the owner: from a hover to 618 m/s in half a

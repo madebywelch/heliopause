@@ -423,7 +423,7 @@ namespace Heliopause
             }
             if(c.Ship==FoamClump.Mine) game.damage.Reopen(seal);
             if(c.Foamy) { Pull(c); if(!c.Wet) Crunch(c,c.Middle); }
-            else { Chips(seal.Inner,6); Sound(crack,seal.Inner,.34f,.8f); }
+            else { Chips(seal.Inner,6,c.Tint); Sound(crack,seal.Inner,.34f,.8f); }
         }
 
         // One part has begun to move. Its share of the lump goes with it.

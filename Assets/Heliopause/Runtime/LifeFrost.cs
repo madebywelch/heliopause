@@ -13,9 +13,9 @@ namespace Heliopause
         // Rime has no herds, so this comes before the gate that asks for them.
         void Rim(bool draw)
         {
-            if(OceanWorld.World==LifeLake.Home && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<LifeFrost.Seen)
+            if(OceanWorld.World==LifeLake.Home && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<LifeFrost.Horizon)
             {
-                if(draw) (frost??=new LifeFrost(game)).Show();
+                (frost??=new LifeFrost(game)).Show(draw);
             }
             else if(frost!=null)
             {
@@ -29,9 +29,9 @@ namespace Heliopause
     // every mouth in it. The breath that comes out freezes to the edge. Near -15
     // degrees it grows flat ferns and stars, in deep cold long needles, so the
     // frost tells how cold it is.
-    internal sealed class LifeFrost : IDisposable
+    internal sealed partial class LifeFrost : IDisposable
     {
-        internal const float Seen=700;
+        const float Seen=700;
         const float Far=170;                 // to the last rosette
         const int Rosettes=600, Forms=3, Parts=60;
 
@@ -99,7 +99,7 @@ namespace Heliopause
         }
         static int Revision => GroundLedger.Count*7919+ImpactField.Version;
 
-        internal void Show()
+        internal void Show(bool draw)
         {
             east=game.Latitude*OceanWorld.Radius;
             north=game.SurfaceAngle*OceanWorld.Radius;
@@ -115,6 +115,9 @@ namespace Heliopause
             var eye=game.eyes.transform.position;
             var level=game.Rotation*eye;
             double x=east+level.x,z=north+level.z;
+            LifeLake.Around(x,z,Horizon+500,lakes);
+            Stacks(eye,draw);
+            if(!draw) return;
             LifeLake.Around(x,z,Seen+500,lakes);
             Trace(eye);
             Bloom(eye);
@@ -421,6 +424,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            DisposeStacks();
             foreach(var c in cracks) if(c.mesh) Object.Destroy(c.mesh);
             foreach(var mesh in forms) Object.Destroy(mesh);
             Object.Destroy(crystal);

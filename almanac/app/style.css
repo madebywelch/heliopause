@@ -143,6 +143,29 @@ h2 {
 .system img {
   width: 100%;
 }
+.system svg {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+.system table,
+.compare {
+  width: 100%;
+}
+.compare {
+  font-size: 17px;
+  table-layout: fixed;
+}
+.compare thead a {
+  color: var(--gold);
+}
+.compare thead th {
+  text-align: right;
+}
+.chart {
+  scroll-margin-top: 20px;
+  margin-block: clamp(36px, 6vw, 82px);
+}
 .chapter div,
 .system figcaption {
   max-width: 42ch;
@@ -232,6 +255,10 @@ footer {
   }
   .chapter:nth-of-type(even) img {
     order: 0;
+  }
+  .compare {
+    font-size: 12px;
+    letter-spacing: -0.02em;
   }
   .chapter div,
   .system figcaption {

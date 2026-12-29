@@ -170,7 +170,9 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Frame || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Expand || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(e.Action==HomeAction.Expand && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.Charger ||
+                e.Amount!=0 || e.State!=0 || e.Key!=0 || e.From!=0 || e.Found!=HomeKind.None || e.FoundState!=0 || !End(r))) return false;
             if(e.Action==HomeAction.Frame && (e.Site==0 || e.State>1 || e.Amount!=0 || e.Fitting!=0 || e.Kind!=HomeKind.None ||
                 !HomeShape.Fits(e.Found,e.Key) || !new HomePart(e.Key,e.Found,e.FoundState).Framed)) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);
@@ -326,7 +328,10 @@ namespace Heliopause
             if(r.ReadBoolean() && !PadWork.Read(r.ReadBytes(PadWork.Bytes),out id,out pad)) return false;
             if(!RobotCrew.Read(r,out var word) || pad!=null && word.Pad!=id || !End(r)) return false;
             if(site==null) return true;
-            if(!word.MatchesFrames(site) || site.Fittings.TryGetValue(word.Id,out var bay) && bay.Solo!=word.Solo) return false;
+            // An in-flight solo update can arrive after the second dock was bought.
+            if(site.Fittings.TryGetValue(word.Id,out var bay) && bay.Solo!=word.Solo)
+                return word.Solo && bay.Kind==HomeKind.Charger;
+            if(!word.MatchesFrames(site)) return false;
             if(pad!=null && site.Pads.TryGetValue(id,out var known))
             {
                 if(!site.Fittings.TryGetValue(id,out var f) || !pad.Bind(f)) return false;
@@ -805,12 +810,9 @@ namespace Heliopause
                 Copy(site.Fittings,current.Fittings);
                 Copy(site.Lockers,current.Lockers);
                 Copy(site.Pads,current.Pads);
-                if(whole)
-                {
-                    Copy(site.Crews,current.Crews);
-                    (current.Queued,current.Delay)=(site.Queued,site.Delay);
-                }
-                else foreach(var (key,crew) in site.Crews)
+                // Paid orders travel whole. Adopt prunes any removed chargers.
+                if(whole) (current.Queued,current.Delay)=(site.Queued,site.Delay);
+                foreach(var (key,crew) in site.Crews)
                 {
                     current.Crews.TryGetValue(key,out var had);
                     if(had!=null && !crew.Solo) had.Expand(site.Fittings[key]);

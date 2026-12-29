@@ -24,6 +24,19 @@ A local signature is enough on the Mac that builds the app. An app that others d
 
 The default client reads the Windows feed at `https://heliopause-dl.madebywelch.com`. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
 
+## Refresh the launcher artwork
+
+From `Tools/Updater` on a Mac, render the shared [mark and lettering](../Mark/) in sRGB. The game UI uses linear colours.
+
+```sh
+cargo run --locked --features publish --bin publish -- icons target/art
+cp target/art/{Mark,Name,Icon64}.png assets/
+cp target/art/heliopause.ico windows/
+iconutil -c icns target/art/Heliopause.iconset -o mac/Heliopause.icns
+```
+
+The same run exports `Square.png` and `Round.png` in `target/art`.
+
 ## Test changes
 
 Run `./test.sh` on a Mac to exercise updates with test data. Some checks open windows. `./test.sh windows` also cross-compiles the Windows test programs. Run those binaries on Windows to exercise the Windows code. The `sample` feature is for tests only.

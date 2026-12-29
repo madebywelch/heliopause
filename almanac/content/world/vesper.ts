@@ -1,19 +1,16 @@
-// Runtime/WorldShape.cs (radii), SolarSystem.cs (distance and period), JourneyStart.cs (stock).
+import { facts } from "../../lib/source";
+// Facts: lib/source.ts names the file of the game behind each. JourneyStart.cs (stock).
+// Visor: OutsideAir.cs and docs/flight-guide.md. Cold: WorldClimate.cs.
 // Vesper predates numbered releases. 0008 is the first numbered Standalone build in git.
 export default {
   name: "Vesper",
   kind: "World",
   since: "0008",
   changed: "0165",
-  related: ["swift"],
+  related: ["system", "ochre", "lumen", "rime", "swift"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
-  facts: [
-    ["Diameter", "4,000", "km"],
-    ["Mean day", "110", "h"],
-    ["Mean orbit radius", "200,000", "km"],
-    ["Moon diameter (Cinder)", "800", "km"],
-  ],
+  facts: facts("vesper"),
   hero: {
     src: "/ridge.webp",
     alt: "Sunlight breaks through the clouds over a valley of drooping trees on Vesper.",
@@ -35,11 +32,13 @@ export default {
         alt: "A band of woodland thins out on the hills above a coastal valley.",
       },
     },
+    {
+      heading: "What can hurt you",
+      body: "Vesper is the mild one. You breathe without a visor up to about 700 m, or 330 m in the worst storm. Near the poles the cold is more than a field suit likes, and the sea carries ice that will not hold you.",
+      picture: {
+        src: "/orbit.webp",
+        alt: "Kestrel above the blue edge of Vesper, with white cloud far below.",
+      },
+    },
   ],
-  drawing: {
-    src: "/orbits.svg",
-    alt: "Vesper and its moon Cinder orbit between Ochre and Lumen. Rime circles Lumen.",
-    caption:
-      "Vesper doesn’t spin. One trip around the star gives the valley one day and one night.",
-  },
 };

@@ -82,6 +82,7 @@ namespace Heliopause
             Require(game.Home.Ground(anchor.World,e,n,out var y),"dry charger below the steps");
             charger.y=y-site.Anchor.Level;
             Fit(site,HomeKind.Charger,charger,0,HomeMount.Ground);
+            Twin(site);
             place(World(site,new Vector3(-8.5f,.1f,-8.8f)),0);
             yield return Settle(40);
             var c=site.Crews.Values.Single();
@@ -262,7 +263,6 @@ namespace Heliopause
             site.Plan(new Vector3(0,0,-9),out var e,out var n);
             Require(game.Home.Ground(anchor.World,e,n,out var y),"ground for the door crew");
             Fit(site,HomeKind.Charger,new Vector3(0,y-site.Anchor.Level,-9),0,HomeMount.Ground);
-            Twin(site);
             place(World(site,new Vector3(-8.5f,.1f,-8.8f)),0);
             yield return Settle(40);
             var crew=site.Crews.Values.Single();
@@ -271,18 +271,33 @@ namespace Heliopause
             try
             {
                 int ticks=0;
+                bool parallel=false;
                 for(;ticks<3600;ticks++)
                 {
-                    if(ticks%40==0 && ticks<120)
+                    if(ticks==0 || ticks==40 || !parallel && !crew.Solo && site.Queued==null)
                     {
-                        int number=ticks/40;
+                        int number=ticks==0?0:ticks==40?1:2;
+                        if(number==2)
+                        {
+                            parallel=site.WorkingOn(doors[0])==crew.Units[0] && site.WorkingOn(doors[1])==crew.Units[1];
+                            Require(parallel,"two distinct claims on the original charger");
+                        }
                         var face=site.Parts[doors[number]];
                         var order=game.Home.Submit(new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision,
                             Key=face.Key, Found=face.Kind, FoundState=face.State });
-                        Require(order==HomeRefusal.None && Stock()==765-40*(number+1) &&
-                            (number==2?site.Queued?.Key==face.Key:site.WorkingOn(face.Key)!=null),$"door order {number+1} paid once, {order}");
+                        Require(order==HomeRefusal.None && Stock()==(crew.Solo?885:765)-40*(number+1) &&
+                            (number==0?site.WorkingOn(face.Key)!=null:site.Queued?.Key==face.Key),$"door order {number+1} paid once, {order}");
+                    }
+                    if(crew.Solo && site.Queued.HasValue && crew.Units[0].Laden)
+                    {
+                        var first=crew.Units[0];
+                        var edit=new HomeEdit { Action=HomeAction.Expand, Kind=HomeKind.Charger, Site=site.Id, Revision=site.Revision, Fitting=crew.Id };
+                        var no=game.Home.Submit(edit);
+                        Require(no==HomeRefusal.None && Stock()==685 && crew.Units[0]==first && first.Laden && site.Queued?.Key==doors[1] &&
+                            game.Home.Submit(edit)==HomeRefusal.Changed && Stock()==685,$"second dock during delivery, {no}, {Stock()} kg");
                     }
                     game.Home.Tick(.05f);
+                    if(crew.Solo) continue;
                     var tracks=game.Home.Of(site).Yard.Solid[crew.Id];
                     var a=tracks[0];
                     var b=tracks[1];
@@ -290,7 +305,9 @@ namespace Heliopause
                         throw new InvalidOperationException("Door crew contact "+Tell(site));
                     if(ticks>=80 && crew.Idle && !site.Queued.HasValue) break;
                 }
-                Require(crew.Idle && !site.Queued.HasValue && doors.All(k=>!site.Parts[k].Framed) && Stock()==645 &&
+                var charger=site.Fittings[crew.Id];
+                Require(parallel && crew.Idle && crew.At[0]==RobotPlan.Bay(charger,0) && crew.At[1]==RobotPlan.Bay(charger,1) &&
+                    !site.Queued.HasValue && doors.All(k=>!site.Parts[k].Framed) && Stock()==645 &&
                     Stock()+site.StandingKg==HomeLedger.Issued,$"three doors and both builders home in {ticks*.05f:F2}s, {Tell(site)}");
             }
             finally { game.enabled=true; }

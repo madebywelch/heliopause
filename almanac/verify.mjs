@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const base = "https://almanac.invalid";
+const errors = new Set();
 for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsWith(".html"))) {
   const html = readFileSync(join("out", file), "utf8");
   for (const [, ref] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) {
@@ -13,8 +14,12 @@ for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsW
     );
     const stat = statSync(target, { throwIfNoEntry: false });
     if (url.origin !== base || !stat?.isFile() || !stat.size)
-      throw Error(`${file}: missing or external resource ${ref}`);
-    if (url.hash && !readFileSync(target, "utf8").includes(`id="${url.hash.slice(1)}"`))
-      throw Error(`${file}: missing anchor ${ref}`);
+      errors.add(`${file}: missing or external resource ${ref}`);
+    else if (url.hash && !readFileSync(target, "utf8").includes(`id="${url.hash.slice(1)}"`))
+      errors.add(`${file}: missing anchor ${ref}`);
   }
+}
+if (errors.size) {
+  console.error([...errors].join("\n"));
+  process.exitCode = 1;
 }

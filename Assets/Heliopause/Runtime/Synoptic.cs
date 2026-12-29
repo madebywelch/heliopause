@@ -75,16 +75,20 @@ namespace Heliopause
         {
             // The first landing sites of every world keep the weather they were chosen for.
             float abroad=Fade(140000,320000,location.magnitude);
-            if(abroad<=0) return 0;
+            // Around the landing on Vesper lie banks some 45 km wide, see Banks in Synoptic.hlsl.
+            float homeward=world==0 ? Fade(6000,30000,location.magnitude)*(1-abroad) : 0;
+            if(abroad<=0 && homeward<=0) return 0;
             var wind=Squall.Flow(world).normalized;
             var q=p-wind*(.62f*Vector3.Dot(p,wind));
+            float banks=homeward>0 ? homeward*(1.3f*(Noise(RotateBand(q)*.000022f+new Vector3(31,7,13)+Vector3.one*(band*.6f))-.5f)-.07f) : 0;
+            if(abroad<=0) return banks;
             float basin=Noise(RotateBand(p)*.00000074f+new Vector3(17,3,29));
             float swell=Noise(q*.0000021f+Vector3.one*(basin*1.3f));
             float front=1-Fade(.02f,.11f,Mathf.Abs(Noise(RotateBand(q)*.0000013f+new Vector3(5,41,11)+Vector3.one*(swell*.9f))-.5f));
             float fray=Noise(RotateBand(q)*.0000115f+Vector3.one*(band*1.9f));
             float wet=.71f*(basin-.5f)+.30f*(swell-.5f)+.16f*(front-.28f)+.22f*(fray-.5f)+.18f*Squall.Humidity(world)-.144f;
             if(world==0) wet+=.60f*(basin-.5f)+.22f*(front-.5f)-.12f*(fray-.5f);
-            return abroad*wet;
+            return abroad*wet+banks;
         }
     }
 }
