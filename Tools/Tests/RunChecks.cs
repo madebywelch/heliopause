@@ -9587,22 +9587,30 @@ namespace Heliopause
             CheckGlazingSweeps(e,swept,block.transform);
             CheckWaterContact(e,block.transform);
             // The same swept fixture now represents a log across the keel.
-            // A slow landing used to stay airborne 67 mm above spring equilibrium.
+            // Measure spring equilibrium without the log, then sample it in the approach frame.
+            block.SetActive(false);
+            e.StopTurn(Quaternion.identity);
             e.Local.ManualEntry(0,1000/OceanWorld.Radius,0,Vector3.zero);
-            block.AddComponent<FloraTrunk>();
-            block.transform.SetPositionAndRotation(new Vector3(0,-.75f,0),Quaternion.Euler(0,0,90));
-            Physics.SyncTransforms();
             var up=Vector3.up;
             swept.FitLandingPlane(e,e.Rotation,0,ref up);
             float baseHeight=swept.Floor(e,0,up);
             e.Local.ManualEntry(0,1000/OceanWorld.Radius,baseHeight+.095f,Vector3.down);
+            block.AddComponent<FloraTrunk>();
+            block.transform.SetPositionAndRotation(new Vector3(0,-.75f,0),Quaternion.Euler(0,0,90));
+            block.SetActive(true);
+            Physics.SyncTransforms();
+            swept.FitLandingPlane(e,e.Rotation,0,ref up);
             var approach=Vector3.down*.08f;
             swept.Resolve(e,e.Rotation,ref still,ref approach,.1f);
-            float supported=swept.Floor(e,0,up);
+            // As in ProximityFlight, the sweep leaves bearing surfaces to GroundContact.
+            float supported=swept.GroundContact(e,up,0,out var keel,out _,out _);
             Check(supported>baseHeight+.04f && supported<baseHeight+.09f &&
-                Mathf.Abs(supported-e.Local.Position.y-approach.y)<.001f,"fallen wood supports the keel within suspension travel");
+                e.Local.Position.y+approach.y<=supported &&
+                Mathf.Abs(supported+keel.y-e.Local.Position.y-block.GetComponent<MeshCollider>().bounds.max.y)<.001f,
+                $"fallen wood supports the keel within suspension travel (rise {supported-baseHeight:F4} m, keel {keel.y:F4} m)");
             block.SetActive(false);
             Object.Destroy(block);
+            swept.FitLandingPlane(e,e.Rotation,0,ref up);
             var lift=Vector3.up*.2f;
             swept.Resolve(e,e.Rotation,ref still,ref lift,.1f);
             Check(Mathf.Abs(swept.Floor(e,0,up)-baseHeight)<.001f,"departure releases the log contact");

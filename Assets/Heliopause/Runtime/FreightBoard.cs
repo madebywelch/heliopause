@@ -2,11 +2,75 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    public sealed partial class CourierManifest
+    {
+        // One whole consignment fits beside the six starter crates.
+        internal const int ReturnCrates=34, ReturnKg=ReturnCrates*Items.KitKg;
+        internal const int IronLumps=(int)(ReturnKg/Stuff.LumpKg);
+
+        internal int IronAboard(Expedition game)
+        {
+            var iron=Stuff.Item(Matter.Iron);
+            int count=game.Stores.Holds(iron);
+            foreach(var box in slots)
+                if(box is { Own:true, Aboard:true, Lumps:not null })
+                    foreach(var stack in box.Lumps)
+                        if(stack.Item==iron) count+=stack.Count;
+            return count;
+        }
+
+        internal string IronOrder(Expedition game,int count)
+        {
+            if(game.Hull!=ShipType.Dray || game.Crew?.Visiting==true) return "Dray captain only";
+            if(game.Crew?.Active==true && !game.Crew.IsHost) return "Host only";
+            if(count<IronLumps) return "Load banded iron in ship stores or boxes on deck";
+            var ledger=game.Home.Ledger;
+            if(!ledger.Provisioned(game.FreightPeer) || ledger.Stock(game.FreightPeer)>HomeLedger.Issued-ReturnKg)
+                return $"Make room for {ReturnCrates} crates on the racks";
+            return OceanWorld.World!=2 || !game.FreightLanded ? "Land on dry ground on Lumen" : null;
+        }
+
+        internal bool DeliverIron(Expedition game)
+        {
+            var reason=IronOrder(game,IronAboard(game));
+            if(reason!=null) return Report(reason,false);
+            var iron=Stuff.Item(Matter.Iron);
+            int left=IronLumps;
+            var stores=game.Stores;
+            for(int i=0;i<stores.Slots.Length && left>0;i++)
+                if(stores.Slots[i].Item==iron) left-=stores.Draw(i,left);
+            foreach(var box in slots)
+            {
+                if(left==0) break;
+                if(box is not { Own:true, Aboard:true, Lumps:not null }) continue;
+                var rest=new System.Collections.Generic.List<ItemStack>();
+                int before=left;
+                foreach(var lump in box.Lumps)
+                {
+                    var stack=lump;
+                    if(stack.Item==iron && left>0)
+                    {
+                        int n=System.Math.Min(left,stack.Count);
+                        left-=n;
+                        stack.Charge-=stack.Charge*n/stack.Count;
+                        stack.Count-=(byte)n;
+                    }
+                    if(stack.Count>0) rest.Add(stack);
+                }
+                if(before!=left) box.Hold(rest);
+            }
+            game.Home.Ledger.Restock(game.FreightPeer,ReturnKg);
+            Persist(game);
+            return Report($"Iron delivered    /    {ReturnCrates} building crates aboard");
+        }
+    }
+
     public sealed partial class StarMap
     {
         readonly Rect freight=new(598,33,142,43);
         int? repairPrice;
-        bool stocking;
+        bool stocking, trading;
+        readonly Rect trade=new(632,588,228,44);
 
         public bool FreightOpen {get;private set;}
         public Rect FreightButton=>Pixels(freight);
@@ -14,7 +78,7 @@ namespace Heliopause
         void ClearConfirmation()
         {
             repairPrice=null;
-            stocking=false;
+            stocking=trading=false;
         }
 
         static void Answer(Expedition game,bool done)
@@ -27,7 +91,7 @@ namespace Heliopause
         {
             if(suit) return false;
             var repair=repairPrice;
-            bool stock=stocking;
+            bool stock=stocking, confirmTrade=trading;
             ClearConfirmation();
             var manifest=game.Manifest;
             if(freight.Contains(pointer) || !FreightOpen && Services.Contains(pointer))
@@ -38,6 +102,16 @@ namespace Heliopause
                 return true;
             }
             if(!FreightOpen) return false;
+            if(game.Hull==ShipType.Dray && trade.Contains(pointer))
+            {
+                if(confirmTrade) Answer(game,manifest.DeliverIron(game));
+                else if(manifest.IronOrder(game,manifest.IronAboard(game))==null)
+                {
+                    trading=true;
+                    game.SwitchSound(true);
+                }
+                return true;
+            }
             if(Services.Contains(pointer))
             {
                 if(manifest.CanRepair(game)!=null) return true;
@@ -90,6 +164,18 @@ namespace Heliopause
             Weight(304,"Fuel cells",mass.CellKg);
             Weight(340,"Stores",mass.StoreKg);
             Weight(392,"Total",mass.Kilograms,true);
+            if(game.Hull!=ShipType.Dray) return;
+
+            var manifest=game.Manifest;
+            int count=manifest.IronAboard(game);
+            string reason=manifest.IronOrder(game,count);
+            Fill(new Rect(28,479,852,180),panel);
+            Text(new Rect(48,494,812,36),"Lumen    /    Banded iron",23,paper,bold:true);
+            Text(new Rect(48,536,812,36),$"Bring {CourierManifest.ReturnKg:N0} kg of ore for {CourierManifest.ReturnCrates} building crates",18,paper);
+            Text(new Rect(48,536,812,36),$"{count*Stuff.LumpKg:N0} kg aboard",17,aqua,TextAnchor.MiddleRight);
+            Fill(new Rect(48,577,812,1),rule);
+            Text(new Rect(48,588,576,44),reason??"Take the building stock home",16,reason==null?aqua:muted);
+            Button(trade,trading?"Confirm exchange":"Deliver iron",reason==null,true);
         }
 
         void DrawFreightSummary(Expedition game,in ShipMass mass)

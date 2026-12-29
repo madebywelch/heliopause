@@ -58,10 +58,49 @@ namespace Heliopause
             Time.timeScale=1;
         }
 
+        static IEnumerator OilSeep()
+        {
+            Call(game,"MoveSite",LandingSite.First);
+            var drill=game.Drill;
+            drill.Open(LandingSite.Current);
+            yield return Frames(150);
+            var bed=drill.Finder.First;
+            Vector4 Read(Drilling rig) => rig.Seep(0,bed.East,bed.North);
+            var full=Read(drill);
+            if(full.z!=3 || Shader.GetGlobalVector("_OilSeep").z!=3)
+                throw new InvalidOperationException("Missing wet seep at first landing");
+            double x=bed.East+full.x,z=bed.North+full.y;
+            var centre=Local3(x,OceanWorld.Height(x,z),z);
+            Vector3 Eye(double dx,double dz) => Local3(x+dx,OceanWorld.Height(x+dx,z+dz)+1.65f,z+dz);
+            yield return Still("ore-seep-landing",Eye(2,-8),centre+Vector3.up*.52f,Plumb,59);
+            yield return Still("ore-seep-ten",Eye(10,0),centre+Vector3.up*.36f,Plumb,48);
+            yield return Still("ore-seep-rim",Eye(3,-1),centre,Plumb,64);
+
+            drill.Store.SetUsed(bed,bed.Stock*3/4);
+            var half=Read(drill);
+            var restored=new Drilling();
+            restored.Open(LandingSite.Current,drill.Capture());
+            if(half.z!=1.5f || Read(restored)!=half) throw new InvalidOperationException("Seep drawdown lost");
+            restored.Store.Survey=PoolStore.Replay.Receiving;
+            if(Read(restored)!=default) throw new InvalidOperationException("Seep visible during replay");
+            restored.Store.Survey=PoolStore.Replay.Complete;
+            if(Read(restored)!=half) throw new InvalidOperationException("Guest seep differs");
+            float before=GroundLedger.Land(0,x,z);
+            if(!GroundLedger.Submit(new GroundChange(GroundKind.Dig,x,before,z,default,1)))
+                throw new InvalidOperationException("Seep cut rejected");
+            yield return Frames(60);
+            if(GroundLedger.Top(x,z,before)>=before || Shader.GetGlobalVector("_OilSeep").z!=half.z)
+                throw new InvalidOperationException("Cut failed or changed the bed");
+            drill.Store.SetUsed(bed,bed.Stock);
+            if(Read(drill).z!=0) throw new InvalidOperationException("Dry seep still wet");
+            Debug.Log("LOOK seep landed, drawdown, restore, replay visibility, cut and dry passed");
+        }
+
         static IEnumerator Ores()
         {
             deadline=EditorApplication.timeSinceStartup+2400;
             using var reefs=Unity.Profiling.ProfilerRecorder.StartNew(new Unity.Profiling.ProfilerMarker("Heliopause.Groundwork"),4096);
+            if(Only=="ore-seep") { yield return OilSeep(); yield break; }
             if(Only=="ore-reservoir") throw new ArgumentException("Shot 148 retired. Use ore-swift-liquid for the Swift scanner.");
             if(Only=="ore-swift-liquid" || Only.Contains("ore-truth")) OreSurvey.ScannerChecks();
             if(Only=="ore-swift-liquid") yield return SwiftLiquid();

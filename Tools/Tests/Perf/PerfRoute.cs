@@ -586,6 +586,8 @@ namespace Heliopause
             if(Wants("settle"))
             {
                 yield return Settle();
+                Leg("drain");
+                for(int i=0;i<BoundaryFrames;i++) yield return null;
                 yield break;
             }
             if(Wants("start"))
@@ -937,6 +939,8 @@ namespace Heliopause
             yield return For(2);
             Leg("exit");
             Sit(Expedition.Station.Walking);
+            yield return For(1);
+            Leg("dig setup");
             Stand(Ground(new Vector3(18,0,4))+Vector3.up*.05f,0);
             yield return For(2,_=>Face(0,55));
             IEnumerator Hold(Inventory.Tool tool)
@@ -951,20 +955,34 @@ namespace Heliopause
                     }
                 throw new InvalidOperationException("Could not equip "+tool);
             }
-            Leg("dig");
-            yield return Hold(Inventory.Tool.Mover);
-            float before=game.Cutter.Hopper;
-            var mouse=InputSystem.AddDevice<Mouse>();
-            try
+            IEnumerator Dig(bool ore)
             {
-                mouse.MakeCurrent();
-                InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
-                yield return For(4,_=>Face(0,55));
-                InputSystem.QueueStateEvent(mouse,new MouseState());
-                yield return null;
+                Matter collected=Matter.Air;
+                void Landed(Inventory.Tool item) => collected=Stuff.Ore(item);
+                var mouse=InputSystem.AddDevice<Mouse>();
+                game.Goods.Flight.Landed+=Landed;
+                try
+                {
+                    mouse.MakeCurrent();
+                    yield return null;
+                    Leg(ore?"ore":"dig");
+                    yield return Hold(Inventory.Tool.Mover);
+                    float before=game.Cutter.Hopper;
+                    InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
+                    yield return For(ore?8:4,_=>Face(0,ore?78:55));
+                    InputSystem.QueueStateEvent(mouse,new MouseState());
+                    yield return For(1);
+                    Debug.Log($"PERF collected {collected}, hopper {before} to {game.Cutter.Hopper}");
+                    if(ore && collected==Matter.Air) throw new InvalidOperationException("No ore collected");
+                    if(game.Cutter.Hopper<=before) throw new InvalidOperationException("No soil collected");
+                }
+                finally
+                {
+                    game.Goods.Flight.Landed-=Landed;
+                    InputSystem.RemoveDevice(mouse);
+                }
             }
-            finally { InputSystem.RemoveDevice(mouse); }
-            if(game.Cutter.Hopper<=before) throw new InvalidOperationException("No soil collected");
+            yield return Dig(false);
             Snapshot("ground");
             Leg("builder");
             yield return Hold(Inventory.Tool.Builder);
@@ -978,10 +996,11 @@ namespace Heliopause
             yield return For(1);
             Snapshot("wheel");
 
+            Leg("shelter setup");
             var ledger=game.Home.Ledger;
             var free=new Open(game.Home);
             ledger.Provision(0,20000);
-            Leg("shelter");
+            HomeEdit shelter=default;
             HomeSite site=null;
             for(int i=0;i<100;i++)
             {
@@ -990,13 +1009,19 @@ namespace Heliopause
                 if(!HomeLedger.Relief(new HomeSite { Anchor=anchor },HomeShape.Origin,game.Home,out float low,out float high) ||
                     low<.4f || high-low>1.2f) continue;
                 anchor.Level=high+.18f;
-                if(ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor,
-                    Anchor=anchor, Amount=2|3<<2 },free,out var made)==HomeRefusal.None) { site=made; break; }
+                shelter=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor,
+                    Anchor=anchor, Amount=2|3<<2 };
+                var candidate=new HomeSite { Anchor=anchor };
+                if(ledger.TestBundle(candidate,shelter,free)==HomeRefusal.None) { site=candidate; break; }
             }
             if(site==null) throw new InvalidOperationException("No room for shelter");
             game.Home.Locate(site,out var centre,out var facing);
             float yaw=facing.eulerAngles.y;
             Stand(Ground(centre+facing*new Vector3(0,0,-7))+Vector3.up*.05f,yaw);
+            yield return For(2,_=>Face(yaw,12));
+            Leg("shelter");
+            var placed=ledger.Commit(shelter,free,out site);
+            if(placed!=HomeRefusal.None) throw new InvalidOperationException("Shelter placement failed "+placed);
             yield return For(4,_=>Face(yaw,12));
             Snapshot("shelter");
             foreach(var kind in new[]{HomeKind.Charger,HomeKind.Pad})
@@ -1005,7 +1030,8 @@ namespace Heliopause
                 typeof(HomeBuild).GetMethod("Pick",Hidden).Invoke(game.Build,new object[]{kind});
                 yield return For(3,_=>Face(yaw+70,18));
                 Snapshot(kind+"Plan");
-                Leg(kind.ToString());
+                Leg(kind+" setup");
+                HomeFitting fitting=default;
                 var no=HomeRefusal.Loose;
                 var anchor=site.Anchor;
                 for(int i=0;i<32;i++)
@@ -1013,17 +1039,62 @@ namespace Heliopause
                     float x=kind==HomeKind.Charger?5:12, z=-4+i%8;
                     x+=i/8;
                     if(!game.Home.Ground(anchor.World,anchor.East+x,anchor.North+z,out float y)) continue;
-                    var f=new HomeFitting { Kind=kind, Mount=HomeMount.Ground };
-                    f.Set(new Vector3(x,y-anchor.Level,z),0);
-                    no=ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision,
-                        Kind=kind, Anchor=anchor, Spot=f },free,out _);
+                    fitting=new HomeFitting { Kind=kind, Mount=HomeMount.Ground,
+                        State=kind==HomeKind.Charger?HomeFitting.OneBay:(byte)0 };
+                    fitting.Set(new Vector3(x,y-anchor.Level,z),0);
+                    no=ledger.TestFit(site,fitting,0,free);
                     if(no==HomeRefusal.None) break;
                 }
+                if(no!=HomeRefusal.None) throw new InvalidOperationException(kind+" setup failed "+no);
+                yield return null;
+                Leg(kind.ToString());
+                no=ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision,
+                    Kind=kind, Anchor=anchor, Spot=fitting },free,out _);
                 if(no!=HomeRefusal.None) throw new InvalidOperationException(kind+" placement failed "+no);
                 if(game.Home.Of(site) is HomeField.View view) view.Stale=true;
                 yield return For(kind==HomeKind.Pad?10:4,_=>Face(yaw+70,12));
                 Snapshot(kind.ToString());
             }
+            Leg("weld");
+            if(site.Pads.Count!=1) throw new InvalidOperationException("Expected one pad");
+            foreach(var pad in site.Pads.Values)
+            {
+                for(float t=0;t<120 && pad.Seams==0;t+=Time.unscaledDeltaTime) yield return null;
+                Debug.Log($"PERF pad {pad.Count} plates, seams {pad.Seams}");
+                if(pad.Seams==0) throw new InvalidOperationException("No completed weld");
+            }
+
+            // The seed's clearing has no shallow vein. Keep its first actions
+            // comparable, then move to a second landing for ore collection.
+            Leg("ore setup");
+            int world=OceanWorld.World;
+            var veins=new List<Lode>();
+            PulseVeins.Search(world,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,4500,veins);
+            foreach(var vein in veins)
+            {
+                if(!Smelt.Uses(vein.ore) || !PulseVeins.Outcrop(world,vein,out double x,out double z)) continue;
+                var ground=Strata.Layers(world,x,z);
+                if(ground.x<2 || ground.y>1.4f || !vein.Holds(new Unity.Mathematics.float3(
+                    (float)(x-vein.x),ground.x-1.5f-vein.y,(float)(z-vein.z)),1.5f)) continue;
+                for(int i=0;i<48;i++)
+                {
+                    int e=4*(int)Math.Round(x/4+8*Math.Cos(i*2.4)), n=4*(int)Math.Round(z/4+8*Math.Sin(i*2.4));
+                    if(!LandingSite.Survey(world,e,n,OceanWorld.Height(e,n),out var berth,out _)) continue;
+                    Debug.Log($"PERF {vein.ore} at {x:F2} {z:F2}, landing {e} {n}");
+                    Sit(Expedition.Station.Helm);
+                    game.Local.Park(berth);
+                    game.StopTurn(berth.Pose);
+                    yield return For(5);
+                    Sit(Expedition.Station.Walking);
+                    var offset=FreightRoute.Offset(game,x,z);
+                    var at=Quaternion.Inverse(game.Rotation)*new Vector3(offset.x,ground.x-game.Local.Position.y,offset.y);
+                    Stand(Ground(at-Vector3.forward*.65f)+Vector3.up*.05f,0);
+                    yield return For(2,_=>Face(0,78));
+                    yield return Dig(true);
+                    yield break;
+                }
+            }
+            throw new InvalidOperationException($"No landing near shallow ore among {veins.Count} veins");
         }
 
         // A pair of builders lays pads beside the ship while the pilot walks by, and

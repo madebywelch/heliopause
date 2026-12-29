@@ -10,6 +10,41 @@ float4 _LodePlane[14];  // Normal and seed
 float4 _LodeKind[14];   // Reach, ore, reach down the dip, form with richness in its fraction
 float4 _LodeTrail[14];  // Downhill grade in x and z, waviness of a sheet or metres of rotten rock around a pod, strength
 float _BlackSand;
+float4 _OilSeep; // Ship-relative east and north, wet radius, known vent
+
+// La Brea. A ragged apron of bitumen remains after the wet skin recedes.
+// Shade the existing floor so a cut cannot leave a disc hanging in midair.
+float SeepFilm(float2 at, float up, float printDepth, float packing,
+               inout float3 albedo, inout float gloss, inout float3 normal)
+{
+    float2 q = at-_OilSeep.xy;
+    [branch] if (_OilSeep.w==0 || dot(q,q)>81 || up<.58) return 0;
+    float broad = Field(float3(q*1.3,2));
+    float fine = Field(float3(q*6,7));
+    float d = length(q)*(.85+.24*broad+.06*fine);
+    float stain = (1-smoothstep(3.05,4.6,d))*smoothstep(.58,.88,up);
+    float track = saturate(max(-printDepth*65,packing*1.6))*(1-smoothstep(4,8,d));
+    albedo *= 1-max(stain*(.91-.18*fine),track*.97);
+    float wet = (1-smoothstep(_OilSeep.z-.09,_OilSeep.z,d))*smoothstep(.78,.96,up);
+    [branch] if (wet>0)
+    {
+        // A slow gas dome collapses into one spreading ring.
+        float t = frac(_Time.y*.21);
+        float2 vent = q-float2(.72,-.53);
+        float r = length(vent);
+        float size = .19*smoothstep(0,.68,t);
+        float dome = smoothstep(0,.07,size)*(1-smoothstep(.68,.74,t))
+                   * (1-smoothstep(.78,1,r/max(.001,size)));
+        float ring = (r-.16-max(0,t-.68)*1.2)*22;
+        float wave = ring*exp(-ring*ring)*smoothstep(.64,.73,t)*(1-smoothstep(.75,1,t));
+        float2 slope = (.85*dome+.34*wave)*vent/max(.03,r);
+        slope += .055*(float2(broad,fine)-.5)+.12*normal.xz;
+        normal = normalize(lerp(normal,float3(slope.x,1,slope.y),wet));
+        albedo = lerp(albedo,float3(.004,.0028,.0035)*(.68+.65*broad),wet);
+        gloss = lerp(gloss,1,wet);
+    }
+    return wet;
+}
 
 // One row for each ore, in the order of Matter from Quartz on. The last row is
 // the red layered rock that carries the rare earths on Rime.

@@ -654,10 +654,14 @@ Shader "Heliopause/Wet Basalt"
 
                 [branch] if (_PaneBedCount>0 && _WorldVariant==1 && island>.5 && !lump)
                     albedo = PanewortPaint(albedo,seaUV,arcX,arcY,1);
+                float oil = 0;
+                if (_OilSeep.w>0 && island>.5 && !lump && (ground>0 || Dug(i.ground)))
+                    oil = SeepFilm(seaUV,i.normal.y,tread.height,tread.packing,albedo,gloss,n);
+                meadow *= 1-oil;
                 float3 reflection = reflect(-v,n);
                 float sky = smoothstep(-.10,.13,reflection.y);
                 float film = (1-snow)*saturate(max(gloss,_RainAmount*(.57-.30*blanket)));
-                float f0 = lerp(.041,.021,film);
+                float f0 = lerp(lerp(.041,.021,film),.047,oil);
                 float fresnel = F_Schlick(f0,saturate(dot(n,v)))*(1-sunk);
                 // Upright sedges hide the sky reflected by the flat bed.
                 fresnel *= 1-.78*meadow*(1-max(glaze,snow));

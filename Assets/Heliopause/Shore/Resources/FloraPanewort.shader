@@ -14,8 +14,11 @@ Shader "Heliopause/FloraPanewort"
         HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "../../Shaders/MarineSky.hlsl"
+            #include "../../Shaders/AerialPerspective.hlsl"
+            // Metal knows a sampler only beside its own texture, which nothing reads here.
+            #define sampler_WeatherVolume sampler_LinearRepeat
             #include "../../Shaders/Snow.hlsl"
+            #include "../../Shaders/Geology.hlsl"
             #include "../../Shaders/SurfaceBRDF.hlsl"
 
             TEXTURE2D(_Quartz); SAMPLER(sampler_Quartz);
@@ -40,7 +43,22 @@ Shader "Heliopause/FloraPanewort"
                 float3 east:TEXCOORD3;
                 float3 north:TEXCOORD4;
                 half4 tint:COLOR;
+                float2 snow:TEXCOORD5;
             };
+
+            // The share of the ground here that snow hides, and its brightness. Beds
+            // stand in the sand sea only, so match SnowOnDune. Snow outlasts the frost.
+            float2 SnowHere(float3 p)
+            {
+                float2 xz=AirTangent(p).xz;
+                [branch] if(!SnowAbout(xz)) return 0;
+                float3 at=ArcPoint(xz),q=Domain(at,_WorldVariant);
+                float warm=SnowWarmer(q,dot(_SnowPlane,float4(p,1)),float3(0,1,0),0,0,0,SnowSun(_WorldVariant));
+                float depth=SnowDepth(ReadSnow(at/_SphereOrigin.w+float3(0,1,0),_WorldVariant),warm);
+                float tone=Field(RotateBand(q)*.00027);
+                return float2(.93*SnowHeld(depth,1,lerp(tone,Field(q*.13),.4)),.80+.34*tone);
+            }
+
             Output Vert(Input v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
@@ -61,6 +79,8 @@ Shader "Heliopause/FloraPanewort"
                 o.north=TransformObjectToWorldDir(float3(0,0,1));
                 o.data=v.data;
                 o.tint=v.tint;
+                // Glass, flower and shards stay bare.
+                o.snow=v.data.w<.5 ? SnowHere(o.p) : 0;
                 return o;
             }
 
@@ -143,6 +163,7 @@ Shader "Heliopause/FloraPanewort"
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p),i.p,half4(1,1,1,1),true,false);
                 float3 dye=i.tint.rgb;
                 float gloss=.38, cover=1, shade=0;
+                float buried=0;
                 if(i.data.w<.5)
                 {
                     // From the rim 0, at the end of the skirt 1. The shade goes on to 1.4.
@@ -152,16 +173,19 @@ Shader "Heliopause/FloraPanewort"
                     float2 at=p+radius*900+7;
                     float mottle=.6*Lumps(at*170)+.4*Lumps(at*430);
                     dye*=lerp(1,.78+.44*mottle,wax);
-                    // Sand gathers in the channels first and covers the whole edge.
+                    // Sand, or the snow that lies on it, gathers in the channels
+                    // first and covers the whole edge.
                     float bed=out01+.22*saturate(4.7*(.37-i.tint.g))*wax+.34*(mottle-.5)*saturate(6*(out01-.08));
-                    dye=lerp(dye,float3(.35,.21,.11),.85*smoothstep(.22,.72,bed)*wax);
+                    float drift=smoothstep(.22,.72,bed)*wax;
+                    dye=lerp(dye,lerp(float3(.35,.21,.11),SnowTint*i.snow.y,i.snow.x),lerp(.85,1,i.snow.x)*drift);
+                    buried=i.snow.x*drift*(1-frost);
                     if(_Edge>0)
                     {
                         // At .5 the solid part begins, so there it covers fully.
                         float hold=saturate(5*(out01-.5));
                         cover=(1-smoothstep(.5,.95,lerp(out01,bed,hold)))*(1-smoothstep(.8,1,out01));
                         cover=lerp(1,cover,saturate(12*(out01-.5)));
-                        shade=.30*(1-smoothstep(.72,1.4,out01))*(1-.6*frost);
+                        shade=.30*(1-smoothstep(.72,1.4,out01))*(1-.6*max(frost,i.snow.x));
                     }
                     // The same crust as on the ground, whiter on the keels.
                     float crust=saturate(2.6*i.tint.g);
@@ -211,6 +235,7 @@ Shader "Heliopause/FloraPanewort"
                 float3 sky=GroundLight()*lerp(.55,float3(.36,.46,.62),frost);
                 AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.clipPos),false);
                 float3 color=dye*sky*ao.indirectAmbientOcclusion+SurfaceLight(sun,surface,n,view,dye,0);
+                color=lerp(color,SnowTint*i.snow.y*TerrainLight(dot(n,sun.direction),sun.shadowAttenuation),buried);
                 if(i.data.w>.5 && i.data.w<1.5)
                 {
                     // Broaden the reflected sun as individual quartz grains become subpixel.

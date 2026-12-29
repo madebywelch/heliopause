@@ -69,6 +69,13 @@ Shader "Heliopause/Flora"
         float4x4 _FloraToTrike;
         float4 _FloraPrints[8], _FloraSupports[8], _FloraRampAxis;
         float4 _FloraFlights[4];
+        float4 _OilSeep;
+
+        float OilDamage(float3 root)
+        {
+            float2 at = float2(dot(root,_FloraEast.xyz),dot(root,_FloraNorth.xyz));
+            return _OilSeep.w*(1-smoothstep(3.2,4.9,length(at-_OilSeep.xy)));
+        }
         float4 _FloraSoleL, _FloraSoleR, _FloraKneeL, _FloraKneeR;
         float4 _FloraSweepL, _FloraSweepR, _FloraToeL, _FloraToeR;
         float4 _FloraAxes[8], _FloraTrail, _FloraSpan;
@@ -952,6 +959,9 @@ Shader "Heliopause/Flora"
                 p += change;
                 tilt += (change-up*dot(change,up))/max(.15,lift*scale);
             }
+            // The dry apron stays barren even after the well runs dry.
+            if (_OilSeep.w>0 && tree==0)
+                p = lerp(p,root,smoothstep(.45,.98,OilDamage(root)));
             return p;
         }
 
@@ -1119,6 +1129,8 @@ Shader "Heliopause/Flora"
                 o.local = v.pos;
                 o.seed = hue*23.87+v.joint.z*3.73;
                 o.tint = half4(SRGBToLinear(v.color.rgb),v.color.a);
+                if (_OilSeep.w>0)
+                    o.tint.rgb = lerp(o.tint.rgb,half3(.14,.066,.021),saturate(2.5*OilDamage(TransformObjectToWorld(float3(0,0,0)))));
                 // Each root's yaw is a fixed random pair. Neighbours differ in
                 // vigour and in how much they lean towards yellow.
                 float3 face = TransformObjectToWorldDir(float3(1,0,0));

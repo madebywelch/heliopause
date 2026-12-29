@@ -255,6 +255,7 @@ namespace Heliopause
             // the physical origin for landing gear, spray and engine wash.
             GroundObserver = new Vector2(observer.x, observer.z);
             Shader.SetGlobalVector("_GroundObserver", observer);
+            Shader.SetGlobalVector("_OilSeep",game.Drill.Seep(OceanWorld.World,east,north));
             islands.Update(east, north, height, inverse, game.Local.Velocity, observer, air.Wind, air.Rain, game.Fall?.Active==true ? eyeAltitude : float.PositiveInfinity);
             Crash.Press(game);
             bool nearby = (game.Fall?.Active==true ? Mathf.Min(altitude, eyeAltitude) : altitude) < OceanWorld.LocalRange && OceanWorld.HasSea(OceanWorld.World);

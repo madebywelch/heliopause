@@ -55,6 +55,16 @@ namespace Heliopause
                 field.Refresh(true);
                 yield return Frames(1);
             }
+            // The clock jumped, so the first maps may hold the snow of another hour.
+            var snow=game.weather.Snow;
+            float early=snow.On(x,z,ground,Vector3.up).depth;
+            for(int k=0;!snow.SettleMaps();k++)
+            {
+                if(k>=1800) throw new TimeoutException("Snow maps still pending");
+                yield return Frames(1);
+            }
+            var hour=WorldClimate.DayAt(World,x/Radius,z/Radius,ground,BinarySystem.Time);
+            Debug.Log($"LOOK bed snow {snow.On(x,z,ground,Vector3.up).depth:F3}, before the maps settled {early:F3}, ground {hour.Now:F1} C, day {hour.Low:F1} to {hour.High:F1}, plant {PanewortPlant.State(hour.Now)}");
             Debug.Log($"LOOK observer {game.Latitude*Radius} {game.SurfaceAngle*Radius} altitude {game.Local.Position.y} world {World} orbit {game.InOrbit}");
             field.CheckBed();
             if(measure) yield return MeasurePanewort(field.SubmitBed);

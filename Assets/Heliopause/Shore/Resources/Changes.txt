@@ -1,3 +1,10 @@
+0232
+- Less delay when you first use the builder and place a robot
+- Morning snow on Ochre now gathers on Panewort's skirt
+- A black oil seep bubbles beside your first landing
+- Distant Panewort no longer leaves brown rings on Ochre's snow
+- Trade a Dray load of iron for 34 building crates on Lumen
+
 0231
 - The Builder and the Soil Hose are redrawn to look like real tools
 - On Mac, automatic resolution works again with Match the screen

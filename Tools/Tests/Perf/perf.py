@@ -271,6 +271,16 @@ def report(out):
             print(line)
     frames = table(out / "frames.tsv")
     timing = table(out / "gpu.tsv") if (out / "gpu.tsv").exists() else []
+    # The first Update has no preceding capture. Check both boundaries
+    # against elapsed time so a late Update does not lose the rest of a run.
+    aligned = {}
+    if any(f["leg"] == "builder" for f in frames):
+        drift = 0
+        for i, (f, t) in enumerate(zip(frames[1:], timing), 1):
+            start = drift
+            drift += float(f["ms"]) - float(t["frame"])
+            if max(abs(start), abs(drift)) < 3:
+                aligned[i] = t
     excluded = sum(t["leg"] == "unknown" for t in timing)
     if excluded:
         print(f"Excluded {excluded} timing samples at leg boundaries")
@@ -303,7 +313,7 @@ def report(out):
     settled = [i for i, f in enumerate(frames) if f["leg"] not in ("start", "title")]
     if settlement:
         first = next(i for i in settled if frames[i]["leg"] == "landing")
-        selected = [i for i in settled if i >= first and float(frames[i]["ms"]) > 25]
+        selected = [i for i in settled if i >= first and frames[i]["leg"] != "drain" and float(frames[i]["ms"]) > 25]
     else:
         selected = sorted(settled, key=lambda i: -float(frames[i]["ms"]))[:30]
     for i in selected:
@@ -313,6 +323,12 @@ def report(out):
                  if d > (200000 if "Allocated" in n else 1.5e6)]
         swept = " collected" if i and f["collections"] != frames[i - 1]["collections"] else ""
         detail = f"#{i} work={f['work']} draws={f['Draw Calls Count']} " if settlement else ""
+        if settlement:
+            if i in aligned:
+                t = aligned[i]
+                detail += f"main={t['main']} wait={t['presentWait']} render={t['render']} gpu={t['gpu']} "
+            else:
+                detail += "timing unavailable "
         print(f"{detail}{float(f['ms']):6.1f} {f['leg']:12} t={float(f['at']):6.1f} h={f['altitude']:>6}{swept}  " + ", ".join(cause[:9]))
 
 

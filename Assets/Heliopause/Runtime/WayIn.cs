@@ -1,4 +1,8 @@
 using System;
+#if ENABLE_MONO && !UNITY_EDITOR
+using System.Reflection;
+using System.Threading.Tasks;
+#endif
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -11,6 +15,33 @@ namespace Heliopause
     [AutoStaticsCleanup]
     internal sealed partial class WayIn
     {
+#if ENABLE_MONO && !UNITY_EDITOR
+        // Mono compiles these paths on the first preview, shelter and robot.
+        // Resolve the code once while loading, without running gameplay or
+        // touching Unity objects. A late worker never holds up boarding.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void PrepareBuilding()
+        {
+            const BindingFlags flags=BindingFlags.DeclaredOnly|BindingFlags.Instance|BindingFlags.Static|
+                BindingFlags.Public|BindingFlags.NonPublic;
+            Task.Run(()=>
+            {
+                try
+                {
+                    foreach(var type in new[]{typeof(HomeBuild),typeof(HomeField),typeof(HomeLedger),typeof(HomeSite),
+                        typeof(RobotModel),typeof(RobotHose),typeof(RobotTrack),typeof(RobotSound),typeof(RobotYard)})
+                    {
+                        foreach(var method in type.GetMethods(flags))
+                            if(!method.ContainsGenericParameters && !method.IsAbstract) method.MethodHandle.GetFunctionPointer();
+                        foreach(var ctor in type.GetConstructors(flags))
+                            if(!ctor.IsStatic) ctor.MethodHandle.GetFunctionPointer();
+                    }
+                }
+                catch(Exception error) { Debug.LogWarning($"Building code will compile on first use: {error}"); }
+            });
+        }
+#endif
+
         internal enum Step { Flight, Ship, Ground, Plants, Animals, Shaders, Sounds, Sky, Cabin }
 
         internal sealed class Part
@@ -439,13 +470,12 @@ namespace Heliopause
             // Look round once, so that nothing behind the player is new to the GPU.
             const int turn=4;
             bool turning=way.Frames<=turn && !cut;
-            // Spread the first builder preview, wheel textures and robot meshes
+            // Spread the first builder preview and wheel textures
             // over covered frames. Each loader also serves direct rehearsal starts.
             if(turning && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
             {
-                if(way.Frames==1) HomeParts.Load();
-                if(way.Frames==2) GetComponent<Instruments>()?.PrepareWheel();
-                if(way.Frames==3) RobotKit.Load();
+                if(way.Frames==3) HomeParts.Load();
+                if(way.Frames==4) GetComponent<Instruments>()?.PrepareWheel();
             }
             // The same pose that the pilot's first look around starts from.
             // Whoever lies, drives, falls or floats is posed by what holds them.

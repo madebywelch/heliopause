@@ -47,6 +47,17 @@ namespace Heliopause
         internal static Pool Starter(in LandingSite landing) => landing.World==0 ?
             new Pool { Kind=Pool.Oil, East=(int)Math.Round(landing.East), North=(int)Math.Round(landing.North), Seep=true } : default;
 
+        // The vent breaks through on the forward starboard side of the
+        // six metre lens. Keep the drill axis and saved bed where they are.
+        internal Vector4 Seep(int world,double east,double north)
+        {
+            var bed=Finder.First;
+            if(!bed.Seep || world!=bed.World || !Store.SurveyReady) return default;
+            float x=(float)(bed.East-east)+4, z=(float)ImpactField.Wrap(bed.North-north)+4;
+            float left=(bed.Stock-Store.Used(bed))/(float)bed.Stock;
+            return new Vector4(x,z,3*Mathf.Sqrt(left),1);
+        }
+
         internal void Open(in LandingSite landing,WellRecord saved=default)
         {
             Finder.First=saved.First.Kind!=0 ? saved.First : Starter(landing);

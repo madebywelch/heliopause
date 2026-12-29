@@ -42,9 +42,10 @@ float3 PanewortPaint(float3 ground, float2 arc, float2 dx, float2 dy, float3 lig
             float edge = max(.001,blur);
             float cover = 1-smoothstep(radius-edge,radius+edge,d);
             float skirt = smoothstep(.31,.47,d/radius);
-            float3 dye = lerp(float3(.065,.094,.04),float3(.37,.24,.12),skirt);
-            dye = lerp(dye,SnowTint*.95,_PaneBeds[bed].z*lerp(.65,1,skirt));
-            ground = lerp(ground,dye*light,cover*saturate(radius/edge));
+            // Snow can outlast plant frost. The skirt follows the already lit surface.
+            float3 centre = lerp(float3(.065,.094,.04),SnowTint*.95,_PaneBeds[bed].z*.65);
+            float3 plant = lerp(centre*light,ground*.95,skirt);
+            ground = lerp(ground,plant,cover*saturate(radius/edge));
         }
         break;
     }
