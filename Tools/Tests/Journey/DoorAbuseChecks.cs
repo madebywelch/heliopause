@@ -311,10 +311,10 @@ namespace Heliopause
         // The steps move in LateUpdate, which these checks do not have.
         static bool StepsFollow(Expedition game)
         {
-            float reach=game.steps.Requested?1:0;
+            float reach=(game.steps.Laddered?game.HatchRequested:game.steps.Requested)?1:0;
             if(game.steps.Deployment==reach) return false;
             Unfold(game,reach);
-            typeof(BoardingSteps).GetMethod("Pose",Hidden,null,Type.EmptyTypes,null).Invoke(game.steps,null);
+            game.steps.Settle(game.steps.Deployment,false,game.steps.Incline,game.steps.Reach);
             Physics.SyncTransforms();
             return false;
         }

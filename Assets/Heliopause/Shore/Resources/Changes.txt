@@ -1,3 +1,7 @@
+0231
+- The Builder and the Soil Hose are redrawn to look like real tools
+- On Mac, automatic resolution works again with Match the screen
+
 0230
 - Placing your first builder robot causes less stutter
 - Ask the Almanac a follow-up or pick one of two suggestions

@@ -101,6 +101,8 @@ namespace Heliopause
             }
         }
 
+        static readonly Ray HatchView=new(new Vector3(1.5f,1.47f,KestrelWalk.Entrance),new Vector3(1.18f,.08f,.08f).normalized);
+
         static void CheckGlass()
         {
             var cache=new Dictionary<KestrelModel.Part,(Vector3[],int[])>();
@@ -186,19 +188,13 @@ namespace Heliopause
                 }
 
             var open=views[0,3].Find(Empty);
-            // The light in the boarding door, with the stair down outside it.
-            var stands=new Vector3(1.5f,1.47f,-4.1f);
-            Ray? door=null;
-            for(int i=0;i<60 && door==null;i++)
-            {
-                var ray=new Ray(stands,new Vector3(1.18f,.03f+.05f*(i/20),.022f*(i%20-10)).normalized);
-                if(Drawn(ray,cache,out _,out _)==null && Empty(ray)) door=ray;
-            }
-            Require(door!=null,"the boarding door has an open view");
-            decoy.Stand(door.Value,60);
-            var past=Scan(door.Value);
-            Require(past.Name=="REEDHART",$"the boarding door's glass reads {past.Name} at {past.Distance:F1} m, {past.State} {past.Away:F2}");
-            var solid=new Ray(stands,new Vector3(1.18f,-.55f,0).normalized);
+            // The closed wind shutters are visible through the pressure door's pane.
+            var cover=Drawn(HatchView,cache,out _,out _);
+            Require(cover!=null && cover.Parent.StartsWith("Wind shutter ",StringComparison.Ordinal),
+                $"the closed hatch looks onto a wind shutter, saw {cover?.Name}");
+            decoy.Stand(HatchView,60);
+            Require(Scan(HatchView).State==HandheldScanner.Verdict.Blocked,"the wind shutter blocks scanning through the pane");
+            var solid=new Ray(HatchView.origin,new Vector3(1.18f,-.55f,0).normalized);
             decoy.Stand(solid,6);
             Require(Scan(solid).State==HandheldScanner.Verdict.Blocked,"the door below its glass blocks");
             // Panes in the engine room doors, and the metal between them.
@@ -219,6 +215,16 @@ namespace Heliopause
                 var scan=Scan(ray);
                 Require(scan.State==HandheldScanner.Verdict.Blocked && scan.Name==null,$"{what} blocks at {scan.Away:F2} m");
             }
+        }
+
+        static void CheckOpenHatch()
+        {
+            using var decoy=new Decoy();
+            var ray=HatchView;
+            Require(Drawn(ray,new(),out _,out _)==null,"the open hatch clears the view");
+            decoy.Stand(ray,60);
+            var scan=Scan(ray);
+            Require(scan.Name=="REEDHART",$"the open hatch reads {scan.Name} at {scan.Distance:F1} m, {scan.State}");
         }
 
         static void CheckReach(Ray ray,Decoy decoy)

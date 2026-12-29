@@ -42,8 +42,8 @@ namespace Heliopause
             Field(game,"spaceSteps",hatch);
             Field(game,"venting",0);
             Unfold(game,hatch?1:0);
-            typeof(BoardingSteps).GetMethod("LateUpdate",Hidden).Invoke(game.steps,null);
-            typeof(BoardingSteps).GetMethod("Pose",Hidden,null,Type.EmptyTypes,null).Invoke(game.steps,null);
+            if(!game.steps.Laddered) typeof(BoardingSteps).GetMethod("LateUpdate",Hidden).Invoke(game.steps,null);
+            game.steps.Settle(game.steps.Deployment,false,game.steps.Incline,game.steps.Reach);
             Call(game,"MoveHatch");
             if(game.CargoRamp!=null)
             {
@@ -537,16 +537,25 @@ namespace Heliopause
                 }
                 Expect(eye is >-.4f and <1.2f,$"eyes {eye:F2} m above the waves in the mean, {highest:F2} m over a trough");
                 var step=stern?game.CargoRamp.Tip:game.steps.RampTip;
-                for(float t=0;t<60 && !game.Fall.AtDoor(out _);t+=Tick)
+                bool ladder=!stern && game.steps.Laddered;
+                for(float t=0;t<60 && !(ladder?game.Feet.OnDoorLadder:game.Fall.AtDoor(out _));t+=Tick)
                 {
                     var way=game.Rotation*(step-game.transform.position);
                     var facing=game.Rotation*game.transform.forward;
                     game.Face(game.Heading+Vector3.SignedAngle(new Vector3(facing.x,0,facing.z),new Vector3(way.x,0,way.z),Vector3.up));
                     Live(game,Tick,Vector3.forward,rise:true,fast:true);
                 }
-                Call(game,"Focus");
-                Expect(game.Prompt=="E   Climb aboard",$"back at the {rail}, \"{game.Prompt}\", feet {game.transform.position:F1}, step {step:F1}, hatch {game.HatchAperture:F2}, water {game.Feet.Water:F1}, ship {game.Local.Velocity:F1}");
-                ReturnToShip(game);
+                if(ladder)
+                {
+                    Expect(game.Feet.OnDoorLadder,$"the swimmer takes the ladder at {game.transform.position:F1}, foot {step:F1}");
+                    Live(game,12,Vector3.forward,until:()=>!game.Feet.OnRungs && !game.Outside);
+                }
+                else
+                {
+                    Call(game,"Focus");
+                    Expect(game.Prompt=="E   Climb aboard",$"back at the {rail}, \"{game.Prompt}\", feet {game.transform.position:F1}, step {step:F1}, hatch {game.HatchAperture:F2}, water {game.Feet.Water:F1}, ship {game.Local.Velocity:F1}");
+                    ReturnToShip(game);
+                }
                 Expect(!game.Outside && !game.Fall.Active && game.Recovery==0,$"and up again without a rescue, {game.transform.position:F1}");
             }
             // Let go, she drifts, and the way back does not depend on catching her.

@@ -956,39 +956,6 @@ namespace Heliopause
                 Tube(Lens,-105,44,2,1);
             }
 
-            // A cam driver: it throws the locks of a panel from the outside.
-            void Driver()
-            {
-                Body(Alloy,new(0,72,4),46,44,30,9,4,Vertical);
-                Body(Pale,new(0,122,34),86,84,150,24,10);
-                Body(Rubber,new(0,122,-44),92,90,16,24,5);
-                Body(AmberSeal,new(0,122,104),88,86,6,24,2);
-                void Tube(int mat,float z,float d,float length,float bevel) => Body(mat,new(0,118,z),d,d,length,d*.5f,bevel);
-                Tube(Alloy,124,78,36,6);
-                Tube(Rubber,146,66,10,3);
-                Tube(Steel,164,44,34,4);
-                Tube(Alloy,186,30,20,4);
-                for(int i=0;i<4;i++)
-                {
-                    var q=Quaternion.Euler(0,0,90*i+45);
-                    Body(Steel,new Vector3(0,118,200)+q*Vector3.up*10,7,7,18,2.4f,1.4f,q);
-                }
-                // Sockets for the next locks ride in a rack along the top.
-                Body(Alloy,new(0,170,30),44,14,96,5,2.4f);
-                for(int i=0;i<4;i++) Body(Steel,new(0,179,-4+i*23),17,17,10,8.5f,2,Vertical);
-                for(int s=-1;s<=1;s+=2)
-                {
-                    Body(Rubber,new(s*44,122,30),6,46,96,5,2.6f);
-                    for(int i=0;i<5;i++) Body(Alloy,new(s*47,122,-6+i*18),3,34,4,1.4f,1);
-                    // Two work lights aim at the joint.
-                    Body(Alloy,new(s*30,160,112),18,18,16,9,3);
-                    Body(Lens,new(s*30,160,121),12,12,2,6,.6f);
-                }
-                Body(Alloy,new(0,136,-50),118,78,12,12,4);
-                Body(Glass,new(0,136,-55),108,66,2.4f,9,.8f);
-                Body(AmberSeal,new(0,44,30),14,26,8,4,2);
-            }
-
             // A squat can on its side of the fist, a short trigger and a bent nozzle.
             // A dense puck in a thin sleeve, as wide as the glass of the socket.
             void Refill()
@@ -1034,88 +1001,6 @@ namespace Heliopause
                     Body(Rubber,new(s*40,116,0),8,30,52,4,2.4f);
                     for(int i=0;i<4;i++) Body(Alloy,new(s*44,98+i*13,0),2.4f,3,22,1,.8f);
                 }
-            }
-
-            // A pump in a cast frame. The canister stands beside it, its hose runs
-            // to the barrel, and the wide mouth is worn bright by what went through.
-            void Mover()
-            {
-                void Tube(int mat,float z,float d,float length,float bevel) => Body(mat,new(0,122,z),d,d,length,d*.5f,bevel);
-                Body(Alloy,new(0,72,6),48,46,34,10,4,Vertical);
-                Body(Pale,new(6,124,34),92,88,78,22,9);
-                Body(Alloy,new(6,124,-8),84,80,14,20,3);
-                Body(Pale,new(6,117,-34),88,70,40,18,7);
-                // The motor sits bare behind the shell, between its fins.
-                void Motor(int mat,float z,float d,float length,float bevel) => Body(mat,new(6,124,z),d,d,length,d*.5f,bevel);
-                Motor(Alloy,-66,70,46,5);
-                for(int i=0;i<6;i++) Motor(Rubber,-52-i*7,82,3.4f,1.2f);
-                Motor(Steel,-94,60,8,2.4f);
-                Motor(Rubber,-101,46,8,3);
-                for(int i=0;i<3;i++)
-                {
-                    var q=Quaternion.Euler(0,0,120*i);
-                    Body(Steel,new Vector3(6,124,-99)+q*Vector3.up*23,6,6,5,3,1);
-                }
-                // A bar to lift it by, and the feed line of the lamps.
-                for(int i=0;i<2;i++) Body(Steel,new(6,178,58-i*78),8,34,8,4,1.4f);
-                Body(Steel,new(6,194,19),9,9,92,4.5f,2);
-                Body(Rubber,new(6,194,19),15,15,54,7.5f,2.4f);
-                for(int i=0;i<9;i++) Body(Rubber,new(50,150-i*2.2f,60+i*17),7,7,19,3.5f,1.4f,Quaternion.Euler(-7,0,0));
-                Body(Alloy,new(6,124,78),98,92,12,24,4);
-                Body(AmberSeal,new(6,124,68),95,91,4,23,1.5f);
-                // Ribs that cool the motor.
-                for(int i=0;i<4;i++) Body(Alloy,new(6,168,12+i*13),60,8,5,2.4f,1.6f);
-                for(int s=-1;s<=1;s+=2)
-                for(int i=0;i<4;i++) Body(Rubber,new(6+s*46,112+i*9,36),3,4,44,1.4f,.9f);
-                for(int s=-1;s<=1;s+=2)
-                for(int h=-1;h<=1;h+=2) Body(Steel,new(6+s*38,124+h*34,85),9,9,5,4.5f,1.2f);
-                Tube(Alloy,104,84,44,6);
-                Tube(Rubber,150,74,56,5);
-                for(int i=0;i<5;i++) Tube(Rubber,130+i*10,80,5,2);
-                Tube(Alloy,196,82,40,4);
-                Tube(Steel,218,88,5,1.6f);
-                // The mouth opens in steps, a rolled lip at the end.
-                for(int i=0;i<6;i++) Tube(i==5?Steel:Alloy,226+i*11,90+i*9,14,3);
-                Tube(AmberSeal,232,95,4,1.4f);
-                Tube(Rubber,291,146,10,4);
-                Tube(Steel,298,140,5,2);
-                for(int i=0;i<6;i++)
-                {
-                    var q=Quaternion.Euler(0,0,60*i+30);
-                    Body(Alloy,new Vector3(0,122,256)+q*Vector3.up*59,9,10,62,3,2,q);
-                }
-                // The second handle, under the barrel.
-                Body(Alloy,new(0,84,176),30,26,40,8,3);
-                Body(Rubber,MoverRig.Fore*1000,33,41,96,14,4,MoverRig.Hold*Vertical);
-                Body(Alloy,new(0,-17,176),36,45,8,13,2,MoverRig.Hold*Vertical);
-                // Cradle and caps of the canister on the left.
-                Body(Alloy,new(-58,120,-10),34,30,66,8,3);
-                void Cap(int mat,float y,float d,float length,float bevel) => Body(mat,new(-104,y,-14),d,d,length,d*.5f,bevel,Vertical);
-                Cap(Alloy,52,96,16,4);
-                Cap(Rubber,62,92,6,2);
-                Cap(Rubber,198,92,6,2);
-                Cap(Alloy,208,96,16,4);
-                Cap(Steel,219,46,10,3);
-                Cap(AmberSeal,214,72,3,1);
-                for(int i=0;i<4;i++)
-                {
-                    var q=Quaternion.Euler(0,90*i+45,0);
-                    Body(Steel,new Vector3(-104,130,-14)+q*Vector3.forward*46,5,5,146,2.4f,1,Vertical);
-                }
-                // The hose climbs to the barrel before it meets the wrist.
-                Vector3 a=new(-104,42,-14),b=new(-98,-25,72),c=new(-77,175,108),d=new(-34,112,196);
-                const int turns=34;
-                for(int i=0;i<=turns;i++)
-                {
-                    float t=i/(float)turns,u=1-t;
-                    var p=a*(u*u*u)+b*(3*u*u*t)+c*(3*u*t*t)+d*(t*t*t);
-                    var way=(b-a)*(u*u)+(c-b)*(2*u*t)+(d-c)*(t*t);
-                    Body(Rubber,p,i%2==0?36:31,i%2==0?36:31,11,i%2==0?18:15.5f,2.4f,Quaternion.LookRotation(way));
-                }
-                Body(Steel,a+Vector3.up*3,42,42,8,21,2,Vertical);
-                Body(Steel,d,42,42,10,21,2,Quaternion.LookRotation(d-c));
-                // Scuffed bumper where it is set down.
-                Body(Rubber,new(6,76,-52),74,16,70,7,4);
             }
 
             // Six panels, folded flat under two straps.

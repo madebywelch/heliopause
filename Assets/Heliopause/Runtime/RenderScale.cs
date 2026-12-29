@@ -25,27 +25,45 @@ namespace Heliopause
 
             public readonly float Scale => Steps[level];
 
+            public bool Tick(float dt,float budget,FrameTiming timing)
+            {
+                // Discard the partial window across a loading hitch.
+                if(dt>.1f && dt*1000>4*budget) { Forget(); return false; }
+                double gpu=timing.gpuFrameTime, main=timing.cpuMainThreadFrameTime;
+                // Metal can report zero while waiting for the display. Only
+                // infer GPU pressure if both CPU threads had room to spare.
+                bool limited=gpu==0 ? main<.6f*budget && timing.cpuRenderThreadFrameTime<.6f*budget
+                                    : gpu>.95f*budget && gpu>main;
+                return Tick(dt,dt*1000>1.2f*budget && limited,gpu==0);
+            }
+
             // True when the scale changed.
-            public bool Tick(float dt,bool missed)
+            public bool Tick(float dt,bool missed,bool inferred=false)
             {
                 if(missed) late++;
                 held+=dt;
                 steady+=dt;
-                if(++frames<Window) return false;
+                // With no GPU time a good frame tells us little about spare
+                // capacity. Probe slowly, but drop as soon as 13 misses make
+                // a failed window certain, even if the other frames all fit.
+                float delay=inferred ? 12 : 6;
+                frames++;
+                bool overloaded=inferred && missed && late>Window/4;
+                if(frames<Window && !overloaded) return false;
                 float share=late/(float)frames;
                 frames=late=0;
                 if(share>.25f && level<Steps.Length-1 && Steps[level+1]>Floor-.01f)
                 {
                     // Falling straight back means the larger image does not
                     // fit here. Wait longer before the next try.
-                    patience=climbed && held<4 ? Mathf.Min(patience*2,60) : 6;
+                    patience=climbed && held<4 ? Mathf.Min(patience*2,60) : delay;
                     Move(1);
                     return true;
                 }
                 // One miss in 48 already exceeds 2%. Let isolated misses
                 // through so a nearly steady scene can try a larger picture.
                 if(share>.05f) steady=0;
-                else if(level>0 && steady>patience)
+                else if(level>0 && steady>Mathf.Max(patience,delay))
                 {
                     Move(-1);
                     return true;
@@ -61,7 +79,11 @@ namespace Heliopause
             }
 
             // A pause or a change of window says nothing about the load.
-            public void Forget() => frames=late=0;
+            public void Forget()
+            {
+                frames=late=0;
+                steady=0;
+            }
         }
 
         readonly FrameTiming[] latest=new FrameTiming[8];
@@ -95,11 +117,7 @@ namespace Heliopause
             // smaller image chosen then would sharpen in front of the player.
             if(chosen>0 || !Application.isFocused || TitleView.Current) { governor.Forget(); return; }
             if(available==0) return;
-            // A late frame counts only while the GPU is what kept it. A capped
-            // GPU lowers its clock, so its time alone proves nothing.
-            float budget=1000f/rate, dt=Time.unscaledDeltaTime;
-            double gpu=latest[newest].gpuFrameTime;
-            if(!governor.Tick(dt,dt*1000>1.2f*budget && gpu>.95f*budget && gpu>latest[newest].cpuMainThreadFrameTime)) return;
+            if(!governor.Tick(Time.unscaledDeltaTime,1000f/rate,latest[newest])) return;
             Apply(asset,governor.Scale);
         }
 

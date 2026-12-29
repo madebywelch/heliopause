@@ -283,7 +283,8 @@ namespace Heliopause
             Debug.Log("RAIL PASS Swift, full pack, legacy gear and restart");
         }
 
-        // The handle occupies a 34 x 43 x 112 mm box in the grip frame.
+        // The handle occupies a 34 x 43 x 112 mm box in the grip frame, the battery
+        // below it 66 x 46 x 83 mm.
         // Measure the closest sleeve vertex against that box, including the cuff.
         static float HandleMargin(Transform grip,MeshFilter sleeve)
         {
@@ -296,7 +297,8 @@ namespace Heliopause
             {
                 var p=into.MultiplyPoint3x4(point)*1000;
                 float margin=Math.Max(Math.Max(Math.Abs(p.x)-17,Math.Abs(p.z)-21.5f),Math.Abs(p.y)-56);
-                gap=Math.Min(gap,margin);
+                float pack=Math.Max(Math.Max(Math.Abs(p.x)-33,Math.Abs(p.z-7.5f)-41.5f),Math.Abs(p.y+81)-23);
+                gap=Math.Min(gap,Math.Min(margin,pack));
             }
             return gap*grip.lossyScale.x;
         }

@@ -5210,6 +5210,26 @@ namespace Heliopause
             int moves=0;
             for(int i=0;i<3600;i++) if(spike.Tick(1f/60,i%20==0)) moves++;
             Check(moves==0,"scattered late frames do not change the resolution");
+
+            const float ms=1000f/60;
+            var sync=new RenderScale.Governor{Floor=.7f};
+            var timing=new FrameTiming{cpuMainThreadFrameTime=5,cpuRenderThreadFrameTime=2};
+            for(int i=0;i<48;i++)
+            {
+                sync.Tick(1f/30,ms,new FrameTiming{cpuMainThreadFrameTime=12});
+                sync.Tick(1f/30,ms,new FrameTiming{cpuRenderThreadFrameTime=12});
+            }
+            Check(sync.Scale==1,"busy CPU threads prevent a drop without GPU timing");
+            for(int i=0;i<12;i++) sync.Tick(1f/30,ms,timing);
+            sync.Tick(.383f,ms,timing);
+            sync.Tick(1f/30,ms,timing);
+            Check(sync.Scale==1,"a loading hitch clears the partial window");
+            for(int i=0;i<46;i++) sync.Tick(1f/24,ms,timing);
+            Check(sync.Scale==.7f,"missed display beats without GPU timing reach the floor within two seconds");
+            for(int i=0;i<600;i++) sync.Tick(1f/60,ms,timing);
+            Check(sync.Scale==.7f,"ten quiet seconds without GPU timing do not trigger a probe");
+            for(int i=0;i<1800;i++) sync.Tick(1f/60,ms,timing);
+            Check(sync.Scale==1,"sustained recovery without GPU timing returns to native resolution");
         }
 
         static void CheckWeatherVolumes()

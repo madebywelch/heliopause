@@ -147,27 +147,37 @@ namespace Heliopause
             if(game.Forewarned && !requested()) yield return Tap(Key.E);
         }
 
-        static IEnumerator DownRamp()
+        static IEnumerator DownLadder()
         {
             yield return Walk(0,KestrelWalk.Entrance);
             yield return Walk(1.35f,KestrelWalk.Entrance);
             yield return Hatch();
-            yield return Walk(game.steps.RampTip.x+1,KestrelWalk.Entrance);
-            Require(game.Outside && game.Feet.Grounded,"descend the ramp to solid ground");
+            for(int i=0;i<80 && game.steps.Deployment<1;i++) yield return null;
+            Require(game.steps.Deployment==1,"the open hatch lowers the ladder");
+            if(game.Freight.Count==0) CheckOpenHatch();
+            yield return ClimbLadder(true);
         }
 
-        static IEnumerator UpRamp()
+        static IEnumerator ClimbLadder(bool down)
         {
-            yield return Walk(game.steps.RampTip.x+.5f,KestrelWalk.Entrance);
-            if(game.Freight.CarriedBy(game.FreightPeer)?.Slot==0)
+            yield return Aim(game.steps.HatchBounds.center);
+            if(!down) Capture("ladder");
+            for(int i=0;i<100 && !game.Feet.OnDoorLadder;i++)
             {
-                yield return Aim(game.steps.HatchBounds.center);
-                Capture("ramp");
+                Input(default,Key.W);
+                yield return null;
             }
-            yield return Walk(3.92f,KestrelWalk.Entrance);
-            yield return Hatch();
-            yield return Walk(1.3f,KestrelWalk.Entrance);
-            Require(!game.Outside && game.Feet.Grounded,"board via the ramp");
+            Require(game.Feet.OnDoorLadder,down?"step onto the ladder":"take the ladder with the case");
+            for(int i=0;i<600 && game.Feet.OnDoorLadder;i++)
+            {
+                Input(default,Key.W);
+                yield return null;
+            }
+            Input();
+            yield return new WaitForSeconds(.5f);
+            Require(!game.Feet.OnDoorLadder && game.Feet.Grounded,"step off the ladder");
+            if(!down) yield return Walk(1.3f,KestrelWalk.Entrance);
+            Require(game.Outside==down,down?"descend to solid ground":"board with the case");
         }
 
         static void Capture(string label)
@@ -621,13 +631,13 @@ namespace Heliopause
             for(int slot=0;slot<boxes;slot++)
             {
                 if(sounder) yield return DescendStern(slot==0);
-                else yield return DownRamp();
+                else yield return DownLadder();
                 if(slot==0) yield return MapOnFoot();
                 if(slot==0) yield return BuyStock();
                 Require(ledger.Box(game.FreightPeer),"take a printed box");
                 yield return null;
                 if(sounder) yield return ClimbStern(slot==0);
-                else yield return UpRamp();
+                else yield return ClimbLadder(false);
                 if(sounder && slot==0)
                 {
                     yield return MakeWay(true);
@@ -666,7 +676,7 @@ namespace Heliopause
             Require(ledger.CarriedBy(game.FreightPeer).Own && ledger.Credits==expected,"ore box in hand after landing");
             if(!sounder)
             {
-                yield return DownRamp();
+                yield return DownLadder();
                 Require(ledger.CarriedBy(game.FreightPeer).Own,"carry the ore box outside on Ochre");
             }
             Complete();
