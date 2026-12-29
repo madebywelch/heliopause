@@ -275,6 +275,11 @@ float BlackSand(float3 q, float h)
 // Each storm left one lamina, and they follow the height of its waves.
 float SandLaminae(float3 p, float h, float footprint)
 {
+    // A level slice of the tile repeats every 20 m, which a pilot sees as a grid.
+    // Cut it at a slant and let the cut wander in depth. The place wraps at 4 km,
+    // so 250 m must divide that and the turn has to stay in steps of 1/200.
+    p.y += 40*(Masses(p,250,footprint).r-.5);
+    p = p.x*float3(.905,.385,.185)+p.y*float3(.42,-.875,-.24)+p.z*float3(.07,.29,-.955);
     float4 swash = Masses(p,20,footprint);
     float phase = h*3.1+2.6*(swash.r-.5)+1.1*(swash.a-.5);
     float line3 = smoothstep(.18,.62,abs(frac(phase)*2-1)), thin = smoothstep(.25,.7,abs(frac(phase*4.3)*2-1));

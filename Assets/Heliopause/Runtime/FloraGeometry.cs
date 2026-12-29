@@ -152,7 +152,7 @@ namespace Heliopause
             int stems=species==0 && lineage.World==2 ? WickCount(variant) : 0;
             int capacity = stems>0 ? 2+stems*(collision ? 42 : Pick(4551,423,250)) : collision ? 88 : species switch
             {
-                0 => Pick(14336,2240,672),
+                0 => Pick(16384,2560,768),
                 1 => lineage.World==2?Pick(64016,336,80):Pick(2624,336,80),
                 2 => Pick(1248,148,48),
                 _ => Pick(480,168,64)
@@ -436,6 +436,13 @@ namespace Heliopause
                  +right*(variant*.81f-.87f),Ray(variant+.4f)*(ochre?.68f:.56f))
         };
 
+        // Some willows stay slender, others carry a stout bole. The foot and
+        // the tip keep their width, so the roots and the leader still fit.
+        float Girth => (2*variant+lineage.Population) switch
+        {
+            0 => .20f, 1 => -.12f, 2 => .10f, 3 => .24f, 4 => -.08f, _ => .15f
+        };
+
         void Core(int sides, int steps) => Stem(Axis, .235f, .048f, sides, steps, true);
 
         // Sweep a closed taper with shared rings. The same profile, including
@@ -451,7 +458,7 @@ namespace Heliopause
                 Vector3 axis = path.Axis(t), v = Cross(axis,u).normalized;
                 u = Cross(v,axis);
                 float r = Mathf.Lerp(radius,end,t*t*.64f+t*.36f);
-                if (main) r *= 1 + .62f * Pow(1-t,18) + (ochre ? .14f * Sin(2*PI*t) : 0);
+                if (main) r *= 1 + .62f * Pow(1-t,18) + (ochre ? .14f * Sin(2*PI*t) : lineage.World==0 ? Girth * Sin(PI*t) : 0);
                 int row = points.Count;
                 for (int i = 0; i < sides; i++)
                 {
@@ -665,6 +672,70 @@ namespace Heliopause
                 var fork = new Shoot(branch.Join(attach,sections),Ray(b)*(.66f*reach)+up*(.37f-.97f*k),
                     up*.24f-direction*.12f);
                 Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f);
+            }
+            LowerForks(trunkSteps,sections);
+        }
+
+        // What grows between the roots and the crown tells neighbours apart:
+        // a second leader, a bough sweeping out low, or the stubs of dead ones.
+        // All of it leans to one side, so the yaw of a tree changes its outline.
+        void LowerForks(int trunkSteps, int sections)
+        {
+            switch (2*variant+lineage.Population)
+            {
+                case 0:
+                    Low(0,.23f,.4f,1.35f,2.7f,.80f);
+                    Low(1,.45f,2.7f,1.9f,.35f,.72f);
+                    Stub(2,.33f,4.3f,.74f);
+                    break;
+                case 1:
+                    Low(0,.34f,3.6f,2.35f,.45f,.84f);
+                    Stub(1,.24f,1.1f,.56f);
+                    Stub(2,.42f,5.5f,.88f);
+                    Stub(3,.49f,1.9f,.67f);
+                    break;
+                case 2: // The wind strips the exposed side.
+                    Low(0,.28f,.35f,2.2f,.5f,.70f);
+                    Stub(1,.32f,2.8f,.62f);
+                    Stub(2,.41f,3.7f,.80f);
+                    break;
+                case 3:
+                    Low(0,.20f,-.7f,1.15f,2.5f,.72f);
+                    Stub(1,.36f,2.4f,.72f);
+                    break;
+                case 4:
+                    Low(0,.24f,5.1f,1.7f,1.2f,.66f);
+                    Stub(1,.29f,2.2f,.58f);
+                    break;
+                default:
+                    Low(0,.27f,1.6f,1.3f,2.3f,.76f);
+                    Stub(1,.20f,3.9f,.48f);
+                    Stub(2,.31f,5.4f,.83f);
+                    break;
+            }
+
+            void Low(int i, float t, float a, float reach, float rise, float size)
+            {
+                float k = Sample(i+607);
+                a += .5f*(k-.5f);
+                // A leader leaves outwards and then turns up, a bough arches over.
+                var bow = Ray(a)*(.16f*rise)+up*(.24f-.12f*rise);
+                var bough = new Shoot(Axis.Join(t,trunkSteps),Ray(a)*(reach*lineage.Spread)+up*rise,bow);
+                Curtain(bough,new Bough(Sample(i+631)),a,i+26,size,sections,.072f+.016f*rise);
+            }
+
+            void Stub(int i, float t, float a, float reach)
+            {
+                float k = Sample(i+653);
+                a += .6f*(k-.5f);
+                var stub = new Shoot(Axis.Join(t,trunkSteps),Ray(a)*reach+up*(.34f*k-.06f),down*.05f);
+                var hinge = new Bough(k);
+                Limb(stub,hinge,.036f+.016f*k,Pick(5,2,1));
+                if (lod == 2) return;
+                // Narrower than a pixel before the coarse shape takes over.
+                float b = a+(i%2==0 ? .9f : -.8f);
+                var twig = new Shoot(stub.Join(.58f,Pick(5,2,1)),Ray(b)*(.42f*reach)+up*(.16f*k-.09f),zero);
+                Limb(twig,hinge.Fork(.58f),.017f,Pick(3,1,1));
             }
         }
 

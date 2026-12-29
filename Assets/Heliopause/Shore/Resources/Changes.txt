@@ -1,3 +1,10 @@
+0164
+- Tidewillows on Vesper grow different low branches, stubs and trunks
+- Standing feet stay level on the edge of a step
+- Dark sand on Vesper no longer repeats like tiles from the air
+- Fastener rings no longer overlap at the corners of hull plates
+- Visor clicks are no longer lost while the Turnstone drills
+
 0163
 - Press N at the helm for Wildlife or Ore, then Tab to scan
 - The Mac launcher loads every new build, a few megabytes each

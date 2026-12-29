@@ -1252,7 +1252,7 @@ namespace Heliopause
             // A sole is stiff. It lies on the two highest points under it, one before
             // the ankle and one behind, whatever the rest of it hangs over: a sill,
             // the edge of a step, a lump.
-            void Rest(Transform body, Vector3 axis, float probe, float middle, ref float correction, ref Vector3 normal)
+            void Rest(Transform body, Vector3 axis, float probe, float middle, bool standing, ref float correction, ref Vector3 normal)
             {
                 int n = 0;
                 under[n++] = new Vector2(.02f,probe-middle);
@@ -1276,6 +1276,14 @@ namespace Heliopause
                     if (at > best) (best,slope) = (at,rise);
                 }
                 if (float.IsNegativeInfinity(best)) return;
+                // The middle ray is at the pivot. If the flat tread continues past
+                // the load point, dropping the toes would cut through its lip.
+                bool level = standing && slope < 0 && normal.y > .9999f;
+                for (int i = 1; level && i < n; i++) level = under[i].y <= under[0].y+.001f;
+                if (level &&
+                    Physics.Raycast(body.TransformPoint(foot+axis*ankle)+body.up*probe,-body.up,out var lip,2*probe-.02f,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Mathf.Abs(lip.distance-middle) < .001f)
+                    slope = 0;
                 correction = best-slope*ankle;
                 // Across the boot the floor under its middle decides.
                 var across = Vector3.Cross(Vector3.up,axis);
@@ -1335,6 +1343,7 @@ namespace Heliopause
                 float weight, float airborne, bool grounded, bool walking)
             {
                 float lateral = Mathf.Abs(travel.x);
+                bool standing = weight == 0;
                 weight = Legs.Settle(weight,phase);
                 float width = .156f + .083f * lateral * weight;
                 float stand = Legs.Contact(travel,stride), reach = stride*Legs.Stroke(phase,stand);
@@ -1393,7 +1402,7 @@ namespace Heliopause
                     }
                     else
                     {
-                        Rest(body,axis,probe,floor.distance,ref correction,ref normal);
+                        Rest(body,axis,probe,floor.distance,standing,ref correction,ref normal);
                         correction += Foam;
                         // It is set down there, not switched there.
                         raised = placed ? Mathf.MoveTowards(raised,Mathf.Clamp(correction,-.18f,High),4*Time.deltaTime) : Mathf.Clamp(correction,-.18f,High);

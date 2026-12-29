@@ -375,18 +375,6 @@ namespace Heliopause
             latch=Resources.Load<AudioClip>("Ship/RigLock");
         }
 
-        internal bool OilPlaying => oil!=null && (oil.Source.isPlaying || draw.Source.isPlaying);
-
-        // Give up only the layers needed for a visor action, quieter first.
-        internal bool YieldOil(int count)
-        {
-            if(oil==null || count>(oil.Source.isPlaying?1:0)+(draw.Source.isPlaying?1:0)) return false;
-            if(count==2) { oil.Stop(); draw.Stop(); }
-            else if(!draw.Source.isPlaying || oil.Source.isPlaying && oil.Source.volume<=draw.Source.volume) oil.Stop();
-            else draw.Stop();
-            return true;
-        }
-
         internal void StopRig()
         {
             if(!rig.Watching) return;

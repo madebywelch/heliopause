@@ -59,6 +59,8 @@ namespace Heliopause
                 // Inside the helmet no compartment can add a tail.
                 source.bypassListenerEffects=true;
                 source.bypassReverbZones=true;
+                // Ahead of the rig and the hull in the mixer, so the suit never
+                // waits for room under VesselAudio.Voices.
                 source.priority=40;
                 return source;
             }
@@ -76,7 +78,7 @@ namespace Heliopause
         internal void Latch(bool shut)
         {
             float cues=game.Settings.steps;
-            if(cues<=0 || !owner.RoomForSuit(2)) return;
+            if(cues<=0) return;
             void Play(AudioSource source,AudioClip clip,float gain,float pitch,float delay)
             {
                 source.Stop();
@@ -199,7 +201,7 @@ namespace Heliopause
             if(walking && feet.Crouched!=crouched) push=Mathf.Max(push,.9f);
             if(sway>.5f) push=Mathf.Max(push,.6f*sway);
             crouched=feet.Crouched;
-            if(push<=0 || fabric.isPlaying || owner.Playing>=VesselAudio.Voices) return;
+            if(push<=0 || fabric.isPlaying) return;
             fabric.clip=cloth.Next();
             fabric.volume=.15f*push*game.Settings.steps;
             fabric.pitch=.95f+.1f*Mathf.Repeat(Time.time*3.7f,1);
@@ -209,7 +211,7 @@ namespace Heliopause
         // A glove drawn once across the glass, right in front of the face.
         internal void Wipe()
         {
-            if(game.Exterior || game.Settings.steps<=0 || !owner.RoomForSuit(1)) return;
+            if(game.Exterior || game.Settings.steps<=0) return;
             fabric.clip=cloth.Next();
             fabric.volume=.11f*game.Settings.steps;
             fabric.pitch=1.12f;

@@ -75,11 +75,11 @@ Sheet Plates(float3 p,float3 n,float pixel,float opened)
     float frame=floor(station), aft=(station-frame)/rate;
     s.behind=1/rate-aft;
     float2 tilt=rsqrt(max(.02,1-float2(n.z*n.z,side?n.y*n.y:n.x*n.x)));
-    float dz=min(aft,s.behind)*tilt.x;
+    float nearest=min(aft,s.behind), dz=nearest*tilt.x;
 
     float across=side?p.y:p.x;
     float2 row=float2(frame,side?17+sign(n.x):3);
-    float t=across/rise+Scatter(row), cell=floor(t), up=(t-cell)*rise;
+    float phase=Scatter(row), t=across/rise+phase, cell=floor(t), up=(t-cell)*rise;
     s.below=side?rise-up:10;
     float dt=min(up,rise-up)*tilt.y;
 
@@ -96,8 +96,22 @@ Sheet Plates(float3 p,float3 n,float pixel,float opened)
     float2 head=float2(dz-.021,(frac(across/.075)-.5)*.075*tilt.y);
     float2 seam=float2(dt-.021,(frac(p.z/.075)-.5)*.075*tilt.x);
     s.lip*=saturate(2-pixel/.0022); // a glint thinner than a pixel crawls
-    float r=min(length(head),length(seam)+(1-sure));
     float seen=saturate(2-pixel/.0026);
+    // Give the transverse row priority. Test fixed centres so a changing
+    // normal cannot cut through a ring. Filtered radii stay below 7.2 mm.
+    // Outside (.033 + .008 * .921) / .559 the centre is always clear.
+    [branch] if(seen>0 && nearest<.074 && all(abs(seam)<.008))
+    {
+        // Across the dominant projection a 21 mm inset spans 14.8 to 21 mm.
+        float joint=(cell+step(.5*rise,up)-phase)*rise;
+        float cx=joint+(up<.5*rise?.018:-.018);
+        float cz=(floor(p.z/.075)+.5)*.075;
+        float at=cz*.74+.16*sin(cz*1.13);
+        // Station advances at most .921 per metre over a 35.4 mm clearance.
+        if(abs(frac(cx/.075)-.5)*.075<.018 && abs(frac(at+.5)-.5)<.033)
+            seam.x=1;
+    }
+    float r=min(length(head),length(seam)+(1-sure));
     s.stud=saturate((.0036-r)/pixel+.5)*seen;
     s.gap=max(s.gap,Joint(abs(r-.0041),.0005,pixel)*.7*seen);
     return s;

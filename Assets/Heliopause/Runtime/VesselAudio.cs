@@ -14,7 +14,8 @@ namespace Heliopause
         // What the hand did is answered at one loudness. The recordings themselves are
         // levelled: a fingertip at -34 LUFS, a hand at -30, a moving mass at -27.
         internal const float Answer=.7f;
-        // Real voices this ship may hold at once, drives, suit and trikes included.
+        // The rig, the hull and the drives start nothing new at this many playing voices.
+        // The suit counts here but is never refused. The mixer holds 32.
         internal const int Voices=24;
         readonly System.Collections.Generic.List<AudioSource> owned=new();
         internal int Playing {get;private set;}
@@ -79,14 +80,6 @@ namespace Heliopause
             for(int i=owned.Count-1;i>=0;i--)
                 if(!owned[i]) owned.RemoveAt(i);
                 else if(owned[i].isPlaying) Playing++;
-        }
-
-        internal bool RoomForSuit(int voices)
-        {
-            // An intake can have started since the last frame's count.
-            if(Rooms?.OilPlaying==true) Census();
-            int excess=Playing+voices-Voices;
-            return excess<=0 || Rooms?.YieldOil(excess)==true;
         }
 
         void Awake()
