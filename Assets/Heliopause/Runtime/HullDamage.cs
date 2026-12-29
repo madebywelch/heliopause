@@ -139,8 +139,9 @@ namespace Heliopause
         // A puncture draws gas from its own room, even if the listener
         // stands on the protected side of a closed bulkhead.
         internal ShipType ObservedHull => game ? game.ObservedHull : Fleet.Active;
+        // Ignore sub-display differences, including the crew wire's .025 kPa steps.
         internal static float Gain(Opening hole,float delta) =>
-            Mathf.Sqrt(Mathf.Abs(delta)/101.3f)*Mathf.Clamp01(hole.Rate*.09f);
+            Mathf.Sqrt(Mathf.Max(0,Mathf.Abs(delta)-.1f)/101.3f)*Mathf.Clamp01(hole.Rate*.09f);
 
         // Only the outer end of a puncture can touch soil. A tunnel may
         // expose it even while the hillside above the ship stays put.
@@ -185,7 +186,7 @@ namespace Heliopause
                 }
             if(!CanSeal && vent.transform.position!=source) vent.transform.position=source;
             if(vent.pitch!=pitch) vent.pitch=pitch;
-            bool audible=LeakGain>(venting?.005f:.02f);
+            bool audible=LeakGain>0;
             if(venting==audible) return;
             venting=audible;
             if(venting) vent.Play();

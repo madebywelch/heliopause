@@ -214,7 +214,8 @@ def pair(player, port, work, logs, part=''):
                 if part in ('', 'transit') and not dropped:
                     raise RuntimeError(f'{role} exited before host loss ({child.returncode}). {stage(role)}')
                 if child.returncode or f'CREW DONE {role}' not in (logs / (role+'.log')).read_text(errors='replace'):
-                    raise RuntimeError(f'{role} exited with status {child.returncode}. {stage(role)}')
+                    other = "guest" if role == "host" else "host"
+                    raise RuntimeError(f'{role} exited with status {child.returncode}. {stage(role)} / {stage(other)}')
             if guest and host.returncode is not None and guest.returncode is not None:
                 return
             if interrupt and (work / 'guest.interrupt').exists() and (work / 'host.interrupt').exists():

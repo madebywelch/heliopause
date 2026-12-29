@@ -777,7 +777,7 @@ namespace Heliopause
             if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
-            bool click=!weatherInput && (!Build.Active && !Cutter.Ready && !Foam.Ready && k.Down(Act.Click) ||
+            bool click=!weatherInput && (!Build.Active && !Cutter.Ready && !Foam.Ready && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
                 Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
@@ -997,7 +997,7 @@ namespace Heliopause
                 {
                     focus=Use.Hatch;
                     Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
-                        open?"E   Close hatch":InnerHatchHeld?"Close the inner lock door first":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
+                        open?"E   Close hatch":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
                         DoorsLocked?"E   Open hatch and unlock":
                         steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
                     if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
@@ -1198,7 +1198,6 @@ namespace Heliopause
         void ToggleHatch(bool guest=false)
         {
             if(!open && !guest && Heed()) return;
-            if(!open && InnerHatchHeld) { Deny("Close the inner lock door first."); return; }
             if(!open && Aloft) { OpenToSpace(null,guest); return; }
             if(!open && !steps.CanOpen)
             {
@@ -1215,12 +1214,9 @@ namespace Heliopause
             RequestHatch(!open);
         }
 
-        bool InnerHatchHeld => Hull==ShipType.Heron && Bay?.Door!=null && (Bay.Door.Open || Bay.Door.Progress>0);
-
         void RequestHatch(bool value)
         {
             if(open==value) return;
-            if(value && InnerHatchHeld) return;
             open=value;
             sounds.Hatch(open);
         }

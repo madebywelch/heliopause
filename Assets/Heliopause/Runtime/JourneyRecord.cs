@@ -7,7 +7,60 @@ using UnityEngine;
 namespace Heliopause
 {
     [Serializable]
-    internal sealed class JourneyRecord
+    internal class ShipRecord
+    {
+        // Saves from before ship numbers have only the flag. It is still
+        // written, so that the build before this one can open these two ships.
+        public int Ship;
+        public bool Sounder;
+        public Shipment[] Cargo;
+        public Mooring Port;
+        public double Charge;
+        public bool ReactorOn, Cooling;
+        public float Heat, Integrity, Pressure;
+        public ShipAir.State Air;
+        public WaterState Tanks;
+        public int LostGear;
+        public Vector3 FrameAnchor;
+        public bool FrameEroded;
+        public HullDamage.StrikeRecord[] Strikes;
+        // Missing from journeys before the frame showed where it broke.
+        public HullDamage.FrameRecord[] Frames;
+        public float Erosion;
+        public ushort Ice; // Older journeys start with a bare hull and drives.
+        public DriftRecord Drift; // Not known in older saves
+        public HullDamage.ScourRecord Scour;
+        // Sealing foam and the welds it left, with their age. Older saves have none.
+        public string Foam;
+        // What a pilot left open, lit and lowered. Only hulls with a plan write it.
+        public VesselRecord Vessel;
+
+        internal bool ValidShip(ShipType hull,bool drover,int credits,int focus)
+        {
+            if(!Port.Valid || !Scour.Valid ||
+                !(Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
+                  Integrity is >=0 and <=100 && FrameAnchor.sqrMagnitude<10000 &&
+                  Pressure is >=0 and <=250 && LostGear is >=0 and <=15) ||
+                Air.Present && (!Air.Valid || !Tanks.Valid) ||
+                Strikes==null || Strikes.Length>HullDamage.Limit ||
+                Cargo==null || Cargo.Length>CourierManifest.Limit) return false;
+            foreach(var strike in Strikes) if(!strike.Valid) return false;
+            if(!(Erosion is >=0 and <=1) || Frames?.Length>HullDamage.FrameLimit) return false;
+            if(Frames!=null) foreach(var frame in Frames) if(!(frame.Point.sqrMagnitude<10000)) return false;
+            foreach(var cargo in Cargo)
+                if(cargo==null || cargo.Carrier>0 ||
+                    hull!=null && (cargo.Kind==FreightKind.Pillow && hull!=ShipType.Swift ||
+                        cargo.Stage==FreightStage.Slung && !(cargo.Bed<hull.Slings?.Count) ||
+                        cargo.Stage==FreightStage.Hoisted && !hull.Craned) ||
+                    (cargo.Aboard || cargo.Stage==FreightStage.Slung) && !cargo.LoadedOnce ||
+                    cargo.Stage==FreightStage.Strapped && (!drover || cargo.Bed/VehicleBed.Receivers!=1) ||
+                    cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
+            return CourierManifest.ValidCargo(Cargo,credits,focus,true);
+        }
+    }
+
+    [Serializable]
+    internal sealed class JourneyRecord : ShipRecord
     {
         // 2: up to 24 named places on a world. 3: a ship after the Sounder, or one
         // in the ground. 4: a case left on the ground. All of them on worlds of
@@ -22,16 +75,14 @@ namespace Heliopause
         // 17: a charger with one robot.
         // 18: crew pilot numbers and pending freight shares.
         // 19: larger homes, including wide pad links, pad counts and battery banks.
-        internal const int Schema=14, CrewShares=18, LargeHomes=19, LatestSchema=LargeHomes, Sized=5;
+        // 20: ships left at home. Empty flights keep their earlier format.
+        internal const int Schema=14, CrewShares=18, LargeHomes=19, ParkedShips=20, LatestSchema=ParkedShips, Sized=5;
+        internal const int ParkedLimit=8;
+        public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
         public int Version;
         public uint Seed;
-        // Saves from before ship numbers have only the flag. It is still
-        // written, so that the build before this one can open these two ships.
-        public int Ship;
-        public bool Sounder;
         public int Credits, Focus;
-        public Shipment[] Cargo;
         // Three unique tools and one bottle, as written before stacks.
         public Inventory.Tool[] Slots;
         public double Reserve;
@@ -55,34 +106,16 @@ namespace Heliopause
         // not been outside yet from a journey that is older than this field.
         public int Walked;
         internal const int Counted=1<<30;
-        public Mooring Port;
-        public double Charge;
-        public bool ReactorOn, Cooling;
-        public float Heat, Integrity, Pressure;
-        public ShipAir.State Air;
-        public WaterState Tanks;
         public WellRecord Wells;
         public float TrikeAir, DroverAir;
         public TrikeRecord Trike, Drover;
         public FuelCell[] Cells;
-        public int LostGear;
-        public Vector3 FrameAnchor;
-        public bool FrameEroded;
-        public HullDamage.StrikeRecord[] Strikes;
-        // Missing from journeys before the frame showed where it broke.
-        public HullDamage.FrameRecord[] Frames;
-        public float Erosion;
-        public ushort Ice; // Older journeys start with a bare hull and drives.
-        public DriftRecord Drift; // Not known in older saves
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
         public string PlantDamage;
         // Everything that has moved the ground, on every world, in its order, and how deep the hull went
         // through it. Older saves have neither.
         public string Ground;
-        public HullDamage.ScourRecord Scour;
-        // Sealing foam and the welds it left, with their age. Older saves have none.
-        public string Foam;
         public DungPat[] Dung;
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What this pilot has held, what the ship's printer makes and how far it is. Older saves have none.
@@ -95,8 +128,6 @@ namespace Heliopause
         public double Played;
         public int Firsts;
         public int Clues; // One bit for each line that a new pilot has been told
-        // What a pilot left open, lit and lowered. Only hulls with a plan write it.
-        public VesselRecord Vessel;
         // Where the ship is and goes on to, and where its pilot sleeps. Saves before
         // schema 6 have none and continue at the port.
         public FlightRecord Now;
@@ -382,6 +413,7 @@ namespace Heliopause
         {
             if(Version>LatestSchema || Version<1) return -1;
             int schema=Stay.Present && Version>=CrewShares ? CrewShares : Schema;
+            if(Parked?.Length>0) schema=ParkedShips;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
@@ -403,6 +435,19 @@ namespace Heliopause
             return schema;
         }
 
+        internal bool ValidParked()
+        {
+            if(Parked==null) return true;
+            if(Parked.Length>ParkedLimit) return false;
+            foreach(var ship in Parked)
+            {
+                // A missing hull definition only rules out checks against its deck plan.
+                if(ship==null || ship.Ship<=0 || !ship.Tanks.Valid || !ship.Drift.Valid ||
+                    !ship.ValidShip(ShipType.Find(ship.Ship),drover:false,credits:0,focus:0)) return false;
+            }
+            return true;
+        }
+
         internal bool Valid()
         {
             // A flight that cannot be read never costs the journey. It continues at its port.
@@ -411,27 +456,15 @@ namespace Heliopause
             var hull=Hull;
             if(hull==null || Sounder!=(hull.Id==SounderId) || !Wells.Valid(hull)) return false;
             if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
-            if(Version<1 || Version>LatestSchema || SchemaForOrders()!=Math.Max(Version,Schema) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
-                !GroundLog.Parse(Ground,null) || !Scour.Valid ||
+            if(Version<1 || Version>LatestSchema || SchemaForOrders()!=Math.Max(Version,Schema) || (uint)Target>=OceanWorld.WorldCount ||
+                !GroundLog.Parse(Ground,null) ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
-                  Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
-                  Integrity is >=0 and <=100 && FrameAnchor.sqrMagnitude<10000 &&
-                  Pressure is >=0 and <=250 && LostGear is >=0 and <=15 &&
                   Suit>=0 && Suit<=Outfits.LargestTank && Worn is >=0 and <=Outfits.Count &&
                   (!(Closet?.Length>0) || ItemStore.Valid(Closet,ItemStore.Locker)) && Oxygen is >=0 and <=100 && Credits>=0) ||
-                Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
-                !Trike.Valid(hull.Garage) || !Drover.Valid(hull.Garage,VehicleSpec.Drover) || !(DroverAir is >=0 and <=TrikeTether.Capacity) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
-                Trodden?.Length>FloraTread.Capacity ||
-                Cargo==null || Cargo.Length>CourierManifest.Limit) return false;
-            foreach(var strike in Strikes) if(!strike.Valid) return false;
-            if(!(Erosion is >=0 and <=1) || Frames?.Length>HullDamage.FrameLimit) return false;
-            if(Frames!=null) foreach(var frame in Frames) if(!(frame.Point.sqrMagnitude<10000)) return false;
-            foreach(var cargo in Cargo)
-                if(cargo==null || cargo.Carrier>0 || cargo.Kind==FreightKind.Pillow && hull!=ShipType.Swift ||
-                    (cargo.Aboard || cargo.Stage==FreightStage.Slung) && !cargo.LoadedOnce || cargo.Stage==FreightStage.Slung && !(cargo.Bed<hull.Slings?.Count) || cargo.Stage==FreightStage.Hoisted && !hull.Craned ||
-                    cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
-                    cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
-            return CourierManifest.ValidCargo(Cargo,Credits,Focus,true);
+                Air.Present && !(TrikeAir is >=0 and <=TrikeTether.Capacity) ||
+                !Trike.Valid(hull.Garage) || !Drover.Valid(hull.Garage,VehicleSpec.Drover) || !(DroverAir is >=0 and <=TrikeTether.Capacity) || !CellRecord.Valid(Cells,hull.Trike) ||
+                !Inventory.ValidPack(this) || Trodden?.Length>FloraTread.Capacity) return false;
+            return ValidShip(hull,Drover.Present,Credits,Focus) && ValidParked();
         }
     }
 

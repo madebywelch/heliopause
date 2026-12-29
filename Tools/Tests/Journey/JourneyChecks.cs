@@ -58,7 +58,13 @@ namespace Heliopause
         {
             if(!Application.isBatchMode) throw new InvalidOperationException("Run in batch mode");
             var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
-            try { OldSaveChecks.Files(dir.FullName); SounderTransfer(dir.CreateSubdirectory("Loaded").FullName); Exercise(dir.FullName); }
+            try
+            {
+                OldSaveChecks.Files(dir.FullName);
+                SounderTransfer(dir.CreateSubdirectory("Loaded").FullName);
+                ParkedShips(dir.CreateSubdirectory("Parked").FullName);
+                Exercise(dir.FullName);
+            }
             finally { dir.Delete(true); }
         }
 
@@ -71,6 +77,36 @@ namespace Heliopause
                 writer.Write(payload);
                 writer.Write(sha.ComputeHash(payload));
             }
+        }
+
+        static void ParkedShips(string root)
+        {
+            var store=new JourneyStore(root);
+            var data=Sample();
+            Require(store.Write(data),"flight before parking");
+            var dray=new ShipRecord { Ship=ShipType.Dray.Id, Port=data.Port, Charge=data.Charge, Tanks=WaterState.Full,
+                Vessel=new VesselRecord { Present=true, Ramp=true }, Strikes=Array.Empty<HullDamage.StrikeRecord>(), Cargo=data.Cargo };
+            var kestrel=new ShipRecord { Ship=ShipType.Kestrel.Id, Port=data.Port, Tanks=WaterState.Full,
+                Integrity=42, Strikes=data.Strikes, Cargo=Array.Empty<Shipment>() };
+            kestrel.Port.East+=40;
+            data.Cargo=Array.Empty<Shipment>();
+            data.Parked=new ShipRecord[JourneyRecord.ParkedLimit+1];
+            Array.Fill(data.Parked,dray);
+            Require(!store.Write(data) && new JourneyStore(root).Latest.Cargo.Length==1,"too many parked ships leave the flight intact");
+            data.Parked=new[] { dray,kestrel };
+            Require(store.Write(data),"two ships left at home");
+            var saved=new JourneyStore(root).Latest;
+            Require(saved.Version==JourneyRecord.ParkedShips && saved.Parked.Length==2 &&
+                JsonUtility.ToJson(saved.Parked[0])==JsonUtility.ToJson(dray) &&
+                JsonUtility.ToJson(saved.Parked[1])==JsonUtility.ToJson(kestrel),"parked freight and damage survive restart");
+            saved.Parked[0].Ship=int.MaxValue;
+            Require(store.Write(saved) && new JourneyStore(root).Latest.Parked[0].Ship==int.MaxValue,"unknown parked hull kept");
+            saved.Parked[1].Port.Pose=default;
+            Require(!store.Write(saved),"bad parked attitude refused");
+            FileRecord(Path.Combine(root,"Journey.sav"),JsonUtility.ToJson(saved));
+            var recovered=new JourneyStore(root);
+            Require(!recovered.Recovered && recovered.Latest is { Credits:1200, Parked:{ Length:0 } },
+                "a damaged list leaves the current flight playable");
         }
 
         static void SounderTransfer(string root)

@@ -199,7 +199,7 @@ namespace Heliopause
         internal bool SurveyReady => Survey is Replay.Local or Replay.Complete;
         internal uint SurveyRevision {get;private set;}
 
-        // Change the bed reading alone. Only Move and Return transfer liquid.
+        // Change the bed reading alone. Only Fill, Move and Return transfer liquid.
         internal void SetUsed(in Pool bed,int used)
         {
             if(used==0) log.Remove(bed.Key);
@@ -239,6 +239,18 @@ namespace Heliopause
             if(ship.Grams==0) ship.Kind=0;
             if(used==bed.Stock) Availability?.Invoke(bed,used-amount);
             return amount;
+        }
+
+        internal int Fill(in Pool bed,int wanted,ref ItemStack can)
+        {
+            if(Survey!=Replay.Local || !bed.Seep || !bed.Valid || can.Item!=Inventory.Tool.Canister || !can.Valid) return 0;
+            int used=Used(bed);
+            int grams=Math.Min(wanted,Math.Min(bed.Stock-used,ItemStack.OilCapacity-(int)can.Charge));
+            if(grams<=0) return 0;
+            can.Charge+=grams;
+            SetUsed(bed,used+grams);
+            Availability?.Invoke(bed,bed.Stock);
+            return grams;
         }
 
         internal int Move(in Pool bed,int wanted,ref WellState ship)

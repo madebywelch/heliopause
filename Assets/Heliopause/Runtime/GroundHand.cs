@@ -157,9 +157,47 @@ namespace Heliopause
         }
 
         static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.EarthMover");
+        float oilTime;
+        internal bool FillingOil { get; private set; }
+
+        bool Dip(Hands hands,float dt)
+        {
+            var pack=game.Pack;
+            if(pack.Held!=Inventory.Tool.Canister || game.Tools.Current!=Inventory.Tool.Canister ||
+                !game.Outside || !Inventory.OnFoot(game) || pack.Open || game.Paused || game.InOrbit ||
+                game.Exterior || game.Walk?.Floating==true || hands?.Held(Act.Click)!=true) return false;
+            int slot=pack.CanisterSlot;
+            if(slot<0) return false;
+            if(game.Crew?.Visiting==true) { Hint("The captain fills oil canisters"); return false; }
+            ref var can=ref pack.Store.Slots[slot];
+            if(can.Charge>=ItemStack.OilCapacity) return false;
+            var eye=game.eyes.transform;
+            if(!Physics.Raycast(eye.position,eye.forward,out var hit,2.5f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                || !GroundBed.Terrain(hit.collider) || (game.Rotation*hit.normal).y<=.78f) return false;
+            var point=Planet(hit.point);
+            var drill=game.Drill;
+            var vent=drill.Seep(World,point.x,point.z);
+            // Stay inside the ragged wet edge in SeepFilm.
+            if(vent.z<=0 || vent.x*vent.x+vent.y*vent.y>vent.z*vent.z*.75f)
+            {
+                Hint("Aim at the wet centre of the seep");
+                return false;
+            }
+            // Half-litre strokes keep pack revisions and crew reports off the frame clock.
+            oilTime+=dt;
+            int strokes=(int)(oilTime*10);
+            if(strokes==0) return true;
+            oilTime-=strokes*.1f;
+            if(drill.Store.Fill(drill.Finder.First,strokes*Pool.Density(Pool.Oil)/2,ref can)==0) return false;
+            pack.Store.Revision++;
+            return can.Charge<ItemStack.OilCapacity;
+        }
+
         internal void Tick(Hands hands,float dt)
         {
             using var _=Cost.Auto();
+            FillingOil=Dip(hands,dt);
+            if(!FillingOil) oilTime=0;
             GroundJudge.Tick();
             stream.Ready();
             // Consume the published step before Hand queues another on this frame.

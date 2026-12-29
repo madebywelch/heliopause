@@ -344,9 +344,9 @@ namespace Heliopause
                 if(shares[i]<.0005f && goal[i]==0) shares[i]=0;
             }
             Reverberate(air);
-            bool fans=systems.IsOn("Ventilation");
-            Set(grille,fans?.10f*ambience*owner.Others:0);
-            Set(extract,fans?.06f*ambience*owner.Others:0);
+            bool Running(Emitter fan) => game.Atmosphere.Pumping(game.ObservedHull.Air.At(fan.Source.transform.position));
+            Set(grille,Running(grille)?.10f*ambience*owner.Others:0);
+            Set(extract,Running(extract)?.06f*ambience*owner.Others:0);
             Set(tap,systems.IsOn("Tap")?.34f*ambience*owner.Others:0);
             Set(basin,systems.IsOn("Basin tap")?.30f*ambience*owner.Others:0,1.06f);
             if(crane!=null && game.Cargo.Crane is DrayCrane hoist)

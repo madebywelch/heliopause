@@ -14,7 +14,6 @@ namespace Heliopause
         readonly Transform root;
         readonly float plane, middle, halfWidth, sill;
         readonly float duration=Duration;
-        readonly string interlock;
         // The doorway leads across the ship and not along it.
         readonly bool athwart;
         // A hull with a plan has its own leaf, and touch plates beside the doorway.
@@ -30,10 +29,7 @@ namespace Heliopause
         public bool Open { get; private set; }
         public float Aperture => Mathf.SmoothStep(0, 1, progress);
         public string Prompt => Open ? Occupied ? "Stand clear of the doorway" : "E   Close "+Name
-            : Held ? "Close the outer hatch first" : "E   Open "+Name+game.Leeway(ShipAir.Control.Engineering);
-        // The lock cannot open into a venting chamber, including the time
-        // between an outer-door request and the first movement of its leaf.
-        bool Held => interlock!=null && (game.SideHatchOpen || game.Vents(ShipAir.Room.Engineering) || rig.Works.Refusal(interlock,1)!=null);
+            : "E   Open "+Name+game.Leeway(ShipAir.Control.Engineering);
         string Name => game.ObservedHull.Air.Title(ShipAir.Control.Engineering)??"engineering door";
 
         internal bool Occupied
@@ -67,7 +63,6 @@ namespace Heliopause
                 if(game.Hull==ShipType.Heron)
                 {
                     sill=opening.center.y-opening.size.y*.5f;
-                    interlock=opening.channel;
                     duration=TravelTime(rig,opening);
                 }
                 athwart=opening.size.z>opening.size.x;
@@ -133,14 +128,13 @@ namespace Heliopause
 
         public void Toggle()
         {
-            if (Open ? Occupied : Held) return;
+            if (Open && Occupied) return;
             Open = !Open;
             Play();
         }
 
         internal void Follow(bool open,float stroke,bool boarding)
         {
-            if(interlock!=null && game.SideHatchOpen) (open,stroke)=(false,0);
             bool changed=Open!=open;
             Open=open;
             if(changed && !boarding) Play();
@@ -174,13 +168,7 @@ namespace Heliopause
         public void Tick(float dt)
         {
             if (game.Crew?.Visiting==true) return;
-            // The valve can start between an accepted request and this frame.
-            if(Open && Held) Open=false;
-            if (!Open && progress > 0 && Occupied)
-            {
-                Toggle();
-                if(!Open) return;
-            }
+            if (!Open && progress > 0 && Occupied) Toggle();
             float next = Mathf.MoveTowards(progress, Open ? 1 : 0, dt / duration);
             if (next == progress) return;
             progress = next;

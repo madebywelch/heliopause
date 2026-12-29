@@ -37,7 +37,7 @@ namespace Heliopause
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         // The numbers are saved and sent.
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Ore=64 }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -58,6 +58,10 @@ namespace Heliopause
         internal Furnace Oven { get; private set; }
         internal Crafting Printer { get; private set; }
         Tool equipped;
+        int canisterSlot=-1;
+        internal int CanisterSlot => this[canisterSlot]==Tool.Canister ? canisterSlot :
+            Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==Tool.Canister);
+        internal bool Holding(int slot) => Held==this[slot] && (Held!=Tool.Canister || slot==CanisterSlot);
         // Sitting down puts the tool away until it is asked for again.
         Expedition.Station place;
         bool resting;
@@ -352,7 +356,8 @@ namespace Heliopause
                 if(Open) Inspect(game,accepted);
                 return;
             }
-            equipped=Held==item?Tool.None:item;
+            equipped=Holding(slot)?Tool.None:item;
+            if(item==Tool.Canister) canisterSlot=slot;
             resting=false;
             transferEnd=0;
             Scoped=false;
@@ -426,7 +431,7 @@ namespace Heliopause
         // Bumpers include an empty hand. The wheel wraps directly between tools.
         void Change(Expedition game,int way,bool wheel=false)
         {
-            int held=equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
+            int held=equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
             for(int i=0;i<BeltSize;i++)
             {
                 at=(at+1+way+BeltSize+1)%(BeltSize+1)-1;
@@ -438,7 +443,7 @@ namespace Heliopause
                 }
                 var item=this[at];
                 if(item is Tool.None or Tool.Cartridge || Stuff.Loose(item)) continue;
-                if(wheel && (item==equipped || Outfits.Is(item) || !Store.Takes(at,item))) continue;
+                if(wheel && (item==equipped && item!=Tool.Canister || Outfits.Is(item) || !Store.Takes(at,item))) continue;
                 Use(game,at);
                 return;
             }
@@ -613,7 +618,7 @@ namespace Heliopause
             for(int i=0;i<Inventory.BeltSize;i++)
             {
                 var item=kit[i];
-                bool empty=item==Inventory.Tool.None,held=!empty && item==kit.Held;
+                bool empty=item==Inventory.Tool.None,held=!empty && kit.Holding(i);
                 // Only the places that the worn suit has.
                 if(empty && !kit.Store.Takes(i,Inventory.Tool.Kit)) continue;
                 float x=start+64*i;
@@ -623,7 +628,8 @@ namespace Heliopause
                 Text(x+1,y-3,BeltKeys[i],13,held?Brass:empty?SteelText:Ivory,17,true);
                 if(empty) continue;
                 GUI.DrawTexture(new Rect(x+10,y+4,46,41),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
-                if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Store.Slots[i].Charge/Items.Bottle),2,water);
+                if(item==Inventory.Tool.Canister) Fill(x+8,y+45,44*kit.Store.Slots[i].OilLevel,2,Brass);
+                else if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Store.Slots[i].Charge/Items.Bottle),2,water);
                 else if(item==Inventory.Tool.Foam) Fill(x+8,y+45,44*(float)(1-kit.Store.Slots[i].Charge/Items.Can),2,water);
                 else if(kit.Store.Slots[i].Count>1) Text(x+34,y+27,kit.Store.Slots[i].Count.ToString(),14,Ivory,24,true);
             }
@@ -642,7 +648,7 @@ namespace Heliopause
             bool over=kit.Hover==i && !ghost && (kit.Moving || !empty);
             bool selected=kit.Selected==i && !ghost;
             bool belt=i<Inventory.BeltSize;
-            bool held=!empty && belt && kit.Held==item;
+            bool held=!empty && belt && kit.Holding(i);
             float x=r.x,y=r.y,size=r.width/84;
             Plate(r,over?Burnished:selected?CabinLight.Selected:empty||ghost?Inset:CabinLight.Raised);
             Plate(r,over?Ivory:selected?Brass:held?SteelText:Lip,5,over||selected?2:1);
@@ -673,6 +679,8 @@ namespace Heliopause
                 Fill(x+14*size,r.yMax-8,56*size,2,Lip);
                 Fill(x+14*size,r.yMax-8,56*size*(float)(stack.Charge/tank),2,water);
             }
+            else if(item==Inventory.Tool.Canister)
+                Fill(x+14*size,r.yMax-8,56*size*stack.OilLevel,2,Brass);
             else if(item==Inventory.Tool.Foam)
             {
                 Fill(x+14*size,r.yMax-8,56*size,2,Lip);
@@ -750,13 +758,14 @@ namespace Heliopause
             if(item==Inventory.Tool.None) { Text(824,357,"Empty slot",19,SteelText,304); return; }
             ref readonly var about=ref Items.Of(item);
             bool oxygen=item==Inventory.Tool.Cartridge;
-            bool held=kit.Held==item;
+            bool held=kit.Holding(kit.Selected);
             bool stored=kit.Selected>=Inventory.BeltSize;
             Plate(new Rect(824,110,300,232),CabinLight.Raised,7);
             KitImage(item,new Rect(827,120,294,207));
             Text(824,357,about.Name,23,Ivory,230);
-            Text(1044,362,about.Kg<.05f?$"{about.Kg*1000:0} g":$"{about.Kg:0.0} kg",15,SteelText,80,true);
-            Text(824,393,oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
+            var kg=item==Inventory.Tool.Canister?kit.At(kit.Selected).Kg:about.Kg;
+            Text(1044,362,kg<.05f?$"{kg*1000:0} g":$"{kg:0.0} kg",15,SteelText,80,true);
+            Text(824,393,item==Inventory.Tool.Canister?$"{kit.At(kit.Selected).Charge:0} g oil   /   20 L capacity":oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
             Paragraph(new Rect(824,430,300,92),kit.Delivery??about.Purpose,15,SteelText);
             string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(Stuff.Loose(item)) return;

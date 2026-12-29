@@ -28,7 +28,9 @@ namespace Heliopause
         readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
         int sketched=-1;
-        readonly Panel display,gauge,card,sight;
+        readonly Panel display,gauge,card,sight,oil;
+        readonly AudioSource glug;
+        float dip;
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
         float lift,clearance=1;
@@ -114,6 +116,10 @@ namespace Heliopause
                 return new Panel(t,game.avionics.Typeface,ink);
             }
             display=Face(Tool.Detector,ScreenCenter,"Field receiver");
+            oil=Face(Tool.Canister,new(0,.155f,-.091f),"Oil sight glass");
+            glug=items[(int)Tool.Canister].gameObject.AddComponent<AudioSource>();
+            glug.playOnAwake=false;
+            glug.loop=true;
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
             card=Face(Tool.Builder,new(0,.136f,-.0565f),"Part in hand");
             sight=Face(Tool.Foam,new(0,.118f,-.0485f),"Foam left");
@@ -144,6 +150,7 @@ namespace Heliopause
             cells.Dispose();
             display.Dispose();
             gauge.Dispose();
+            oil.Dispose();
             card.Dispose();
             sight.Dispose();
             if(stains) Object.Destroy(stains);
@@ -507,6 +514,21 @@ namespace Heliopause
                 depth*half*(-drop+.011f*(breath-.5f)-lower*(1-down))+.09f*down,depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
                 Quaternion.Euler(-5-22*down,(detector?-4:-23)-24*down,1.1f*(breath-.5f)-16*(1-raised));
+            if(Current==Tool.Canister)
+            {
+                bool filling=game.Cutter.FillingOil && !game.Paused;
+                dip=MoveTowards(dip,filling?1:0,dt*4);
+                center+=new Vector3(-.045f,-.026f,.105f)*dip;
+                turn*=Quaternion.Euler(13*dip,0,-9*dip);
+                if(filling)
+                {
+                    if(!glug.clip) glug.clip=Resources.Load<AudioClip>("Ship/RigOil");
+                    glug.volume=.42f*game.Settings.nature*(game.sounds?game.sounds.Others:1);
+                    glug.pitch=.86f+.28f*kit.Store.Slots[kit.CanisterSlot].OilLevel;
+                    if(!glug.isPlaying && glug.clip) glug.Play();
+                }
+                else if(glug.isPlaying) glug.Stop();
+            }
             if(Current==Tool.Foam)
             {
                 // It points ahead, and the valve shakes the whole arm.
@@ -554,6 +576,15 @@ namespace Heliopause
             ink.mainTexture=type.material.mainTexture;
             if(Current==Tool.Detector) Draw(kit.Scanner);
             else if(Current==Tool.Builder) Draw(game.Build);
+            else if(Current==Tool.Canister)
+            {
+                float level=kit.Store.Slots[kit.CanisterSlot].OilLevel;
+                oil.Text(0,17,$"{20*level:0.0} L",14,White,true);
+                oil.Bar(-45,-9,90,9,Grid);
+                if(level>0) oil.Bar(-45,-9,90*level,9,Amber);
+                for(int i=1;i<4;i++) oil.Bar(-45+22.5f*i,-9,1,9,CabinLight.Hull);
+                oil.Present();
+            }
             else if(Current==Tool.Foam) Sight(game.Foam.Level);
             else
             {
@@ -853,6 +884,7 @@ namespace Heliopause
                     case Tool.Detector: Receiver(); break;
                     case Tool.Monocular: Scope(); break;
                     case Tool.Cartridge: Flask(); break;
+                    case Tool.Canister: Canister(); break;
                     case Tool.Builder: Driver(); break;
                     case Tool.Kit: Bundle(); break;
                     case Tool.Foam: Sprayer(); break;
@@ -920,6 +952,22 @@ namespace Heliopause
                 Body(Rubber,new(0,146,0),92,22,16,9,5);
                 for(int s=-1;s<=1;s+=2) Body(Rubber,new(s*42,130,0),14,44,18,6,4);
                 Body(AmberSeal,new(-52*fat,-46,-l*.5f-1),38,30,4,5,1.4f);
+            }
+
+            void Canister()
+            {
+                Body(Alloy,new(0,83,52),72,52,156,18,7);
+                Body(Pale,new(0,189,73),241,263,302,36,22);
+                foreach(int y in new[]{91,283})
+                {
+                    Body(Alloy,new(0,y,73),246,24,307,12,5);
+                    Body(AmberSeal,new(0,y,73),248,10,309,5,2);
+                }
+                Body(Rubber,new(0,155,-79),139,90,20,16,6);
+                Body(Glass,new(0,155,-89),123,73,3,12,1);
+                Body(Steel,new(0,224,232),91,91,38,45,6);
+                Body(AmberSeal,new(0,224,255),99,99,19,49,4);
+                Body(Rubber,new(0,224,267),74,74,12,37,3);
             }
 
             void Flask()

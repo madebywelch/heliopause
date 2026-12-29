@@ -312,6 +312,40 @@ namespace Heliopause
                 older.SurfacePinCount(2)==0,"excess places, unknown worlds and malformed coordinates are left out");
         }
 
+        static void CheckBoardingSave(Expedition game)
+        {
+            var home=new JourneyStore(DirectoryPath).Latest;
+            Doors(game,true,false);
+            Ashore(game,new Vector3(4.02f,.035f,-4.1f));
+            game.Face(90);
+            Journey.Save(game);
+            var porch=new JourneyStore(DirectoryPath).Latest;
+            // The old stairs ran through what is now solid hull.
+            var old=porch.Now;
+            old.Pilot.Feet=new(4.6f,-.45f,-4.1f);
+            game.RestoreJourney(porch,old);
+            Require(game.steps.OnPorch(game.transform.position) && game.transform.position.y>=0,
+                $"old stair save wakes on the porch at {game.transform.position:F2}");
+            game.RestoreJourney(porch,porch.Now);
+            Require(game.HatchRequested && game.steps.OnPorch(game.transform.position) &&
+                game.transform.position==porch.Now.Pilot.Feet,"the open door and standing place survive a reload");
+            // Live steps the pilot and flight without the ladder's LateUpdate.
+            typeof(BoardingSteps).GetMethod("TickLadder",Hidden).Invoke(game.steps,new object[]{2f});
+            Live(game,3,Vector3.forward,until:()=>game.Feet.OnDoorLadder && game.transform.position.y<-.4f);
+            Require(game.Feet.OnDoorLadder,$"down the ladder to {game.transform.position:F2}");
+            Journey.Save(game);
+            var climb=new JourneyStore(DirectoryPath).Latest;
+            game.RestoreJourney(home,home.Now);
+            game.RestoreJourney(climb,climb.Now);
+            Require(climb.Now.Pilot.Ladder==1 && game.Feet.OnDoorLadder &&
+                Mathf.Abs(game.transform.position.y-climb.Now.Pilot.Feet.y)<.1f,
+                $"back on the ladder at {game.transform.position:F2}, saved at {climb.Now.Pilot.Feet:F2}");
+            game.Face(-90*game.Hull.Entry.Out);
+            Live(game,6,Vector3.forward,until:()=>!game.Feet.OnRungs && !game.Outside);
+            Require(!game.Feet.OnRungs && !game.Outside && game.Recovery==0,"climbed back aboard after loading");
+            game.RestoreJourney(home,home.Now);
+        }
+
         static void Write(Expedition game)
         {
             Require(!Journey.Available && Journey.Summary=="","no previous journey on first boot");
@@ -323,6 +357,7 @@ namespace Heliopause
             game.damage.Ice=default;
             game.RestoreJourney(new JourneyStore(DirectoryPath).Latest);
             Require(game.damage.Ice.Packed==0x52e6,"hull and drive frost survive a reload independently");
+            CheckBoardingSave(game);
             CheckSpacewalk(game);
             CheckOpenDoors(game);
             CheckSavedOutside(game);

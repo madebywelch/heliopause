@@ -48,6 +48,7 @@ namespace Heliopause
             Row(Tool.ColdSuit,"Deep cold suit","For nights on ice and for open space. Heavy, slow and full of pockets. Takes two places.","20 minutes   /   -130 to 45 °C",1,31);
             Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Runs on the suit",1,.7f);
             Row(Tool.Box,"Ore box","Set it down where you dig and the lumps go in. Beside a furnace it empties in one go.","200 kg when full   /   Carried like a case",1,5);
+            Row(Tool.Canister,"Oil canister","Aim at the wet centre of an oil seep and hold left click to fill. Carry it back to your ship.","20 L   /   Light oil",1,3);
             Row(Tool.Strap,"Cargo strap","In the Dray, aim at a case or a parked vehicle on the floor and press L. The strap holds it in a crash, and comes back when you undo it.","One for each case or vehicle",10,1.9f);
             Row(Tool.Dung,"Grazer dung","Mix with spent sedge for compost. Keep out of water.","Dry weight   /   5 g",100,DungPat.Grams*.001f);
             Row(Tool.Steel,"Steel","For bottles, housings and anything that has to hold.","Iron melted with a little graphite",Bars,1);
@@ -165,7 +166,8 @@ namespace Heliopause
             new(Tool.Strap,.04f,(Substance.Steel,1),(Substance.Carbon,1)),
             // A kilogram of suit for each bar. Both draw a little less than a furnace.
             new(Tool.FieldSuit,.20f,(Substance.Carbon,8),(Substance.Steel,2),(Substance.Glass,2),(Substance.Wire,2)),
-            new(Tool.ColdSuit,.50f,(Substance.Carbon,14),(Substance.Alloy,8),(Substance.Aluminium,3),(Substance.Glass,2),(Substance.Wire,4))
+            new(Tool.ColdSuit,.50f,(Substance.Carbon,14),(Substance.Alloy,8),(Substance.Aluminium,3),(Substance.Glass,2),(Substance.Wire,4)),
+            new(Tool.Canister,.10f,(Substance.Steel,3))
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.

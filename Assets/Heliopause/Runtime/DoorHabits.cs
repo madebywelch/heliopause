@@ -119,9 +119,8 @@ namespace Heliopause
             return "";
         }
 
-        // One outer and one inner door make a lock. Opening to space shuts the inner
-        // one first, or the whole ship would lose its air, and the plate says so.
+        bool ShutsWorkshop(ShipAir.Room room) => room==ShipAir.Room.Engineering && ObservedHull!=ShipType.Heron && Bay.Door.Open;
         bool Locks(ShipAir.Room room) => Presses(room) &&
-            (room!=ShipAir.Room.Cabin && Bay.CargoDoor?.Open==true || room==ShipAir.Room.Engineering && Bay.Door.Open);
+            (room!=ShipAir.Room.Cabin && Bay.CargoDoor?.Open==true || ShutsWorkshop(room));
     }
 }

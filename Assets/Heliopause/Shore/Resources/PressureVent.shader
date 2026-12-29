@@ -48,7 +48,7 @@ Shader "Heliopause/Pressure vent"
                 float exitDist = min(length(path),surface);
                 clip(exitDist-entry);
 
-                // Frost remains on damaged seals and inner plating after
+                // Keep the fissure visible for repairs after
                 // pressure equalizes. Only shade the liner near the outlet.
                 float3 rim = eye+dir*surface;
                 float deposit = 0, fissure = 0;
@@ -58,7 +58,7 @@ Shader "Heliopause/Pressure vent"
                     float4 grit = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,rim*1.64,0);
                     float2 offset = rim.xy + .12*(grit.rg-.5);
                     float edge = length(offset*float2(1.5,1));
-                    deposit = saturate(1-edge*1.58) * (.36+.56*grit.a);
+                    deposit = saturate(4*_Vent.x) * saturate(1-edge*1.58) * (.36+.56*grit.a);
                     fissure = saturate(1-length(offset*float2(17,2.7)));
                     // The lining is opaque. Only the opening inside its frosted rim
                     // shows what is pressed against the torn plate outside.

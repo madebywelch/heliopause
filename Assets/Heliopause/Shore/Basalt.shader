@@ -633,7 +633,8 @@ Shader "Heliopause/Wet Basalt"
                     [branch] if (Highland(_WorldVariant) && skin.cover>0)
                     {
                         float width = dist/max(1,_ScaledScreenParams.y);
-                        float ribs = WindCrust(seaUV,width);
+                        float ribs;
+                        WindCrust(seaUV,width,length(normalize(i.normal).xz),ribs);
                         float scour = WindScour(normalize(i.normal),seaUV,width)*ground*(1-cutShare);
                         albedo = lerp(albedo,basalt*shade*(.70+.57*cavities),scour*skin.cover);
                         skin.cover *= 1-scour;

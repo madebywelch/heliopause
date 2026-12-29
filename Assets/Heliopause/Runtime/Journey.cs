@@ -12,6 +12,7 @@ namespace Heliopause
         static Expedition owner;
         static uint seed;
         static Mooring port;
+        static ShipRecord[] parked;
         static bool landed;
         static float elapsed;
         // After a loss the flight continues at its last landing.
@@ -102,6 +103,7 @@ namespace Heliopause
             if(!store.NewerVersion) Keep();
             owner=game;
             seed=sessionSeed;
+            parked=Array.Empty<ShipRecord>();
             game.Map.ClearSurfacePins();
             var site=LandingSite.Current;
             port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
@@ -142,6 +144,7 @@ namespace Heliopause
             owner=game;
             seed=data.Seed;
             port=data.Port;
+            parked=data.Parked;
             landed=game.FreightLanded;
             elapsed=0;
             Times.Resume(data,back);
@@ -247,6 +250,7 @@ namespace Heliopause
             var state=new JourneyRecord
             {
                 Version=JourneyRecord.Schema, Terrain=ReliefMap.Revision, Seed=seed, Port=port,
+                Parked=game.Crew?.Active==true ? null : parked,
                 Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=GroundLog.Capture(),
                 Credits=game.Manifest.Credits,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),

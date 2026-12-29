@@ -325,20 +325,17 @@ namespace Heliopause
                 yield return Walk(1.05f,inner.center.z);
                 if(!Check(!game.Outside && game.AirRoom==ShipAir.Room.Engineering,"entering lock")) yield break;
                 yield return Use(outer.center);
-                yield return Frames(5);
-                Check(!game.SideHatchOpen && Rig["door"]==0 && bay.Aperture==1,"outer opened with inner ajar");
+                yield return Frames(65);
+                if(!Check(game.HatchAperture==1 && Rig["door"]==1 && bay.Aperture==1,"outer failed with inner open")) yield break;
                 yield return Use(inner.panels[1].position);
                 yield return Frames(42);
                 if(!Check(bay.Aperture==0 && Rig["lock door"]==0,"inner did not seal")) yield break;
-                float cabin=air.Pressure(ShipAir.Room.Cabin);
-                yield return Use(outer.center);
-                yield return Frames(65);
-                if(!Check(game.HatchAperture==1 && Rig["door"]==1,"outer did not open")) yield break;
+                Check(air.Exposed(ShipAir.Room.Engineering) && !air.Exposed(ShipAir.Room.Cabin),"lock vented the cab");
                 yield return Use(inner.center);
-                yield return Frames(8);
-                Check(!bay.Open && bay.Aperture==0 && Rig["lock door"]==0 && game.HatchAperture==1,"inner opened with outer ajar");
-                Check(air.Exposed(ShipAir.Room.Engineering) && !air.Exposed(ShipAir.Room.Cabin) &&
-                    Mathf.Abs(cabin-air.Pressure(ShipAir.Room.Cabin))<.1f,"lock vented the cab");
+                yield return Frames(42);
+                Check(bay.Aperture==1 && Rig["lock door"]==1 && game.HatchAperture==1 && air.Exposed(ShipAir.Room.Cabin),"inner failed with outer open");
+                yield return Use(inner.panels[1].position);
+                yield return Frames(42);
                 Debug.Log($"LOOK Heron hatch open, lock {air.Pressure(ShipAir.Room.Engineering):F1} kPa, cabin {air.Pressure(ShipAir.Room.Cabin):F1} kPa");
                 if(Wanted("heron-rain")) Rain(true);
                 for(int i=0;i<120 && steps.Deployment<1;i++) yield return Frames(1);

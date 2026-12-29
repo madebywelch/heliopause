@@ -442,8 +442,9 @@ float WillowShade(float2 xz, float altitude, float3 normal, float3 sun, float ca
 
 // Old snow packs into ribs along the prevailing wind. Use whole repeats
 // across the 4096 m relief lattice so neither gusts nor a map wrap move them.
-float WindCrust(float2 xz, float footprint)
+float WindCrust(float2 xz, float footprint, float slope, out float tint)
 {
+    tint = .5;
     [branch] if (footprint>=4) return .5;
     float2 at = (_UplandPhase[0].xy*4+xz)/4096;
     float2 wind = _CloudTrade.xz;
@@ -452,7 +453,25 @@ float WindCrust(float2 xz, float footprint)
     float2 ripple = uv*4+.18*(bank.ag-.5);
     float4 crest = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(ripple,bank.g*.4),log2(max(1,footprint*3.2)));
     float tone = .62*(bank.r-.5)+.72*(crest.g-.52)+.56*(crest.a-.5);
-    return .5+clamp(tone,-.5,.5)*(1-smoothstep(1,4,footprint));
+    float resolved = 1-smoothstep(1,4,footprint);
+    float crust = .5+clamp(tone,-.5,.5)*resolved;
+    tint = crust;
+
+    // Keep the original grain for snow coverage and exposed rock. On the
+    // valley floor, group the colour into roughly 130 by 20 m streaks.
+    float flat = 1-smoothstep(.05,.14,slope);
+    [branch] if (flat>0)
+    {
+        float2 across = float2(-wind.y,wind.x);
+        float2 patchUV = float2(dot(at,round(3*wind)),dot(at,round(7*across)));
+        float group = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(patchUV,.28),0).g;
+        float2 lane = float2(dot(at,round(4*wind)),dot(at,round(26*across)));
+        lane.y += .16*(group-.5);
+        float ridge = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(lane,.63),log2(max(1,footprint*.31))).g;
+        float swept = smoothstep(.42,.73,ridge+.55*(group-.52)+.15*(bank.g-.52));
+        tint = lerp(crust,.5+resolved*(.33-.83*swept+.15*tone),flat);
+    }
+    return crust;
 }
 
 // The weather volume has eight cells across 512 m. Let those pockets
@@ -484,10 +503,11 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
     rock = lerp(rock,float3(.045,.041,.055),.85*.94*(.62+.38*.5)*near*grains);
     [branch] if (SnowAbout(xz))
     {
-        float crust = WindCrust(xz,footprint);
+        float tint;
+        float crust = WindCrust(xz,footprint,length(normal.xz),tint);
         SnowLayer snow = SnowOnLand(xz,q,u.height,normal,.7*kind.z,crust,footprint);
         float scour = WindScour(normal,xz,footprint)*snow.cover;
-        rock = SnowOver(rock,snow,normal.y,crust);
+        rock = SnowOver(rock,snow,normal.y,tint);
         [branch] if (scour>0) rock = lerp(rock,WetRock(q,s,crust,footprint),scour);
     }
     return rock;

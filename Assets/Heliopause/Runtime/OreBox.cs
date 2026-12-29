@@ -109,7 +109,7 @@ namespace Heliopause
     // one a second. The counting is done where a lump lands.
     internal sealed class OreFlight : IDisposable
     {
-        const float Beat=.8f, Span=.62f, Reach=10;
+        const float Beat=1f, Span=.62f, Reach=10;
         // What a stroke may leave waiting. More than that is spoil, so a wider brush brings no more.
         const int Waiting=5;
         struct Lump

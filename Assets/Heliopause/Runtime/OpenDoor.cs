@@ -122,7 +122,6 @@ namespace Heliopause
         {
             var room=which??Hull.Air.Entry;
             if(room==Room.Cargo ? RampRequested : open) return true;
-            if(room==Hull.Air.Entry && InnerHatchHeld) { Deny("Close the inner lock door first."); return false; }
             int bit=1<<(int)room;
             if(Vents(room))
             {
@@ -141,9 +140,8 @@ namespace Heliopause
             if(InOrbit && weather.Contact) weather.Contact.Cook();
             spaceSteps|=room!=Room.Cargo;
             if(!Presses(room)) return true;
-            // Only the hold has to be empty, or the hauler's lock. The rest of the ship keeps its air.
             if(room!=Room.Cabin && Bay.CargoDoor is { Open:true } gate) gate.Toggle();
-            if(room==Room.Engineering && Bay.Door.Open) Bay.Door.Toggle();
+            if(ShutsWorkshop(room)) Bay.Door.Toggle();
             if(fast) { Notify("Opening. Hold Ctrl to hold on."+(Tethers ? " The line clips on by itself." : " No line this low."),6); return true; }
             Notify("Letting the air out."+(Tethers && !Route.Active ? " The line clips on by itself." : "")+(standing ? " Step back to cancel." : ""),6);
             return true;

@@ -12,6 +12,59 @@ namespace Heliopause
     // HELIOPAUSE_LOOK_VIEWS=tool-builder, tool-hose, tool-monocular, tool-scanner or tool-foam.
     public static partial class LookViews
     {
+        [LookView("oil-canister")]
+        static IEnumerator OilCanister(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            game.Pack.Reset();
+            var pack=game.Pack.Store;
+            var ship=game.Stores;
+            var drill=game.Drill;
+            var bed=drill.Finder.First;
+            int before=drill.Store.Used(bed);
+            var vent=drill.Seep(OceanWorld.World,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
+            var at=Quaternion.Inverse(game.Rotation)*new Vector3(vent.x,0,vent.y);
+            float yaw=Mathf.Atan2(-at.x,-at.z)*Mathf.Rad2Deg;
+            Place(at+at.normalized*1.4f,yaw);
+            yield return Frames(60);
+            var can=Print.Table[Print.Row(Tool.Canister)-1].Thing;
+            pack.Slots[0]=can;
+            pack.Revision++;
+            float empty=pack.Kg;
+            yield return Grip(Tool.Canister);
+            Face(yaw,54);
+            yield return Frames(40);
+            Squeeze(MouseButton.Left);
+            bool half=false;
+            for(int i=0;i<600 && pack.Slots[0].OilLevel<1;i++)
+            {
+                Press();
+                yield return Frames(1);
+                if(half || pack.Slots[0].OilLevel<.45f) continue;
+                half=true;
+                Save("oil-canister-filling");
+                var saved=new JourneyRecord();
+                game.Pack.Capture(saved);
+                var copy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(saved));
+                var wells=JsonUtility.FromJson<WellRecord>(JsonUtility.ToJson(drill.Capture()));
+                var field=new PoolStore();
+                if(!Inventory.ValidPack(copy) || !field.Restore(wells.Beds) ||
+                    field.Used(bed)-before!=copy.Pack[0].Charge) throw new InvalidOperationException("Oil lost in snapshot");
+            }
+            Squeeze(null);
+            Press();
+            Face(yaw,12);
+            yield return Frames(40);
+            Save("oil-canister-full");
+            int slot=ship.Room(Tool.Canister);
+            if(!half || drill.Store.Used(bed)-before!=ItemStack.OilCapacity || Mathf.Abs(pack.Kg-empty-16.6f)>.001f ||
+                !Items.Move(pack,0,pack.Revision,ship,slot,ship.Revision) ||
+                !Items.Move(ship,slot,ship.Revision,pack,0,pack.Revision) || pack.Slots[0].Charge!=ItemStack.OilCapacity)
+                throw new InvalidOperationException($"Oil trip failed, vent {vent}, oil {pack.Slots[0].Charge}, ship slot {slot}");
+            Debug.Log($"LOOK canister {pack.Slots[0].Charge} g on return, {drill.Store.Used(bed)-before} g taken");
+        }
+
         [LookView("tool-builder")]
         static IEnumerator ToolBuilder(Vector3 spot,Vector3 light) => ToolSheet("tool-builder",Tool.Builder,spot);
 

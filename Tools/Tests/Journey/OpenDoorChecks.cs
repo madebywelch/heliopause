@@ -548,6 +548,9 @@ namespace Heliopause
                 if(ladder)
                 {
                     Expect(game.Feet.OnDoorLadder,$"the swimmer takes the ladder at {game.transform.position:F1}, foot {step:F1}");
+                    // The climb keeps the swimmer's gaze. Turn from the foot of the
+                    // ladder to face straight through the hatch before walking on.
+                    game.Face(-90*game.Hull.Entry.Out);
                     Live(game,12,Vector3.forward,until:()=>!game.Feet.OnRungs && !game.Outside);
                 }
                 else

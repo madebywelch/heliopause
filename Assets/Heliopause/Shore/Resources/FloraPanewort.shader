@@ -171,7 +171,7 @@ Shader "Heliopause/FloraPanewort"
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p),i.p,half4(1,1,1,1),true,false);
                 float3 dye=i.tint.rgb;
                 float gloss=.38, cover=1, shade=0;
-                float buried=0;
+                float buried=0, retro=0;
                 if(i.data.w<.5)
                 {
                     // From the rim 0, at the end of the skirt 1. The shade goes on to 1.4.
@@ -215,7 +215,9 @@ Shader "Heliopause/FloraPanewort"
                     float rays=.72+.18*sin(79*a+3*sin(17*a))+.1*sin(131*a);
                     float3 iris=lerp(float3(.62,.29,.041),float3(.13,.34,.09),_PupilFrost.x)*rays;
                     float3 core=lerp(float3(.004,.003,.001),float3(.006,.088,.033),_PupilFrost.x);
-                    dye=lerp(core,iris,smoothstep(1-edge,1+edge,size));
+                    float ring=smoothstep(1-edge,1+edge,size);
+                    dye=lerp(core,iris,ring);
+                    retro=(1-ring)*(.64+.36*grain.b)*(1-.92*frost);
                     dye*=1-.84*smoothstep(.79,1.02,length(q));
                     dye=lerp(dye,float3(.33,.39,.12),.17*grain.a*lerp(.4,1,smoothstep(.9,1.1,size)))*(.70+.30*grain.b);
                     dye+=float3(.19,.31,.33)*(.09+Pow4(1-saturate(dot(n,view))));
@@ -260,6 +262,18 @@ Shader "Heliopause/FloraPanewort"
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp=GetAdditionalLight(lightIndex,i.p,half4(1,1,1,1),true);
                         color+=SurfaceLight(lamp,surface,n,view,dye,0);
+                        // URP stores inverse cone width in z only for spotlights.
+                        #if USE_CLUSTER_LIGHT_LOOP
+                            uint index=lightIndex;
+                        #else
+                            uint index=GetPerObjectLightIndex(lightIndex);
+                        #endif
+                        if(retro>0 && _AdditionalLightsAttenuation[index].z>0)
+                        {
+                            float back=pow(saturate(dot(view,lamp.direction)),40);
+                            float beam=lamp.color.g*lamp.distanceAttenuation*lamp.shadowAttenuation;
+                            color+=float3(.21,3.6,.48)*retro*beam*back;
+                        }
                     LIGHT_LOOP_END
                 #endif
                 // Where the skirt ends only its shade is left on the ground.

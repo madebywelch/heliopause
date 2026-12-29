@@ -67,6 +67,16 @@ namespace Heliopause
                     Problem="Newer game required";
                     return null;
                 }
+                int diskVersion=record?.Version??0;
+                // Reject a bad list on write. On read keep the flight and its other work.
+                if(record!=null && ((record.Version==JourneyRecord.ParkedShips)!=(record.Parked?.Length>0) ||
+                    !record.ValidParked()))
+                {
+                    Debug.LogWarning("Invalid parked ships. Continuing the flight without them.");
+                    record.Parked=Array.Empty<ShipRecord>();
+                    int schema=record.SchemaForOrders();
+                    if(record.Version==JourneyRecord.ParkedShips && schema>0) record.Version=schema;
+                }
                 record?.Resize();
                 record?.Unrack();
                 record?.Spread();
@@ -81,7 +91,7 @@ namespace Heliopause
                     throw new InvalidDataException("Unsupported version or invalid flight state");
                 }
                 record.Version=Math.Max(record.Version,JourneyRecord.Schema); // Whatever is written next is written in full.
-                committedVersion=record.Version;
+                committedVersion=Math.Max(diskVersion,record.Version);
                 return record;
             }
             catch(FileNotFoundException) { return null; }
@@ -169,7 +179,9 @@ namespace Heliopause
 
         static byte[] Pack(JourneyRecord record)
         {
-            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares) record.Version=record.SchemaForOrders();
+            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips ||
+                record.Version is >JourneyRecord.Schema and <JourneyRecord.ParkedShips && record.Parked?.Length>0)
+                record.Version=record.SchemaForOrders();
             if(!record.Valid()) throw new InvalidDataException("Invalid flight state");
             byte[] bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(record));
             if(bytes.Length+DigestSize>Limit) throw new InvalidDataException("Flight exceeds storage limit");

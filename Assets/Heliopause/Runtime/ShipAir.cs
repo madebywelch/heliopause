@@ -297,7 +297,7 @@ namespace Heliopause
         // can breathe the air outside.
         public void Step(float dt,float ambient,bool ventilation,Layout layout,
             float hatch=0,float ramp=0,float engineering=0,float cargo=0,float wet=0,
-            IReadOnlyList<HullDamage.Opening> holes=null,float fresh=0)
+            IReadOnlyList<HullDamage.Opening> holes=null,float fresh=0,bool landed=false)
         {
             if(!(dt>0) || !float.IsFinite(dt) || !(ambient is >=0 and <=250) || !(fresh is >=0 and <=100)) return;
             this.fresh=fresh;
@@ -343,8 +343,15 @@ namespace Heliopause
                     {
                         double delta=ambient-air.Pressure;
                         double rate=90*opening+air.Leak*Math.Sqrt(Math.Abs(delta)/Standard);
-                        air.Pressure+=Math.Clamp(delta,-rate*h,rate*h);
                         double stir=(70*opening+air.Leak*100/Standard)*h;
+                        // In breathable air on the pad, let even a torn gasket refill
+                        // an empty room in under three seconds. Keep the flight curve aloft.
+                        if(landed && fresh>0 && air.Leak>0)
+                        {
+                            rate=Math.Max(rate,40);
+                            stir=Math.Max(stir,40*h);
+                        }
+                        air.Pressure+=Math.Clamp(delta,-rate*h,rate*h);
                         air.Oxygen+=Math.Clamp(fresh-air.Oxygen,-stir,stir);
                     }
                     else if(Pumping(room))
@@ -409,7 +416,8 @@ namespace Heliopause
             Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,layout,
                 hatch:Mathf.Max(HatchAperture,Bleeds(layout.Entry)?Bleed:0),
                 ramp:layout.Airy?1:Mathf.Max(Skylight?.Aperture??SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
-                cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks,fresh:hullAir.Fresh);
+                cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks,fresh:hullAir.Fresh,
+                landed:!InOrbit && !Hovering && !WaterSite);
             double demand=BreathDemand*dt;
             if(!Outside) Atmosphere.Breathe(layout.At(transform.position),layout,demand,MinimumAir);
             if(Crew?.Active!=true) return;

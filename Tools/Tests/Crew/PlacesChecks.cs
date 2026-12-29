@@ -63,6 +63,7 @@ namespace Heliopause
             yield return Wait("the other pilot's shared place arrives with its owner",()=>
                 places.On(0).Any(p=>p.place.Name==theirs && p.owner==(IsHost?Visitor:Captain) && p.place.Kind==PlaceKind.Camp));
             Verify(!places.On(2).Any(),"a private place stays on its own machine");
+            yield return Sync("place-received");
             yield return Tap(Key.M);
             Verify(map.Open,"the map opens in a crew flight");
             IEnumerator Edit(string name)
@@ -88,7 +89,9 @@ namespace Heliopause
             yield return Tap(Key.Enter);
             Verify(map.SurfacePinCount(0)==2 && map.Place(0,1).Name==theirs && !map.Place(0,1).Shared,"Enter keeps a private copy");
             map.Close();
-            yield return Sync("place-shared");
+            // Only the host has a saved flight. Discard and Enter can both write it
+            // synchronously. Give those local edits their own budget before unsharing.
+            yield return Sync("place-shared",60);
             map.Share(0,open,false);
             yield return Wait("a place taken back disappears",()=>!places.On(0).Any());
             yield return Sync("place-private");

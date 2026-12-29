@@ -44,7 +44,7 @@ namespace Heliopause
         // What a thing holds when it is full, in seconds of breathing.
         internal static double Tank(Tool item) => item==Tool.Cartridge?Bottle:Outfits.Is(item)?Outfits.Of(Outfits.Worn(item)).Tank:0;
         // The amount in it is saved and sent.
-        internal static bool Charged(Tool item) => item is Tool.Kit or Tool.Foam or >=Tool.Ore || Tank(item)>0;
+        internal static bool Charged(Tool item) => item is Tool.Kit or Tool.Foam or Tool.Canister or >=Tool.Ore || Tank(item)>0;
         // Materials, ores, suits and what only a printer makes have a table of their own.
         internal static bool Known(Tool item) => item>Tool.None && ((int)item<table.Length || Stuff.Known(item));
         internal static ref readonly Info Of(Tool item) => ref (int)item<table.Length?ref table[(int)item]:ref Stuff.Of(item);
@@ -106,11 +106,16 @@ namespace Heliopause
         public byte Count;
         public double Charge;
 
+        // Charge is whole grams for liquid, including a last short draw from a dry bed.
+        internal static int OilCapacity => 20*Pool.Density(Pool.Oil);
+        internal readonly float OilLevel => (float)Charge/OilCapacity;
+        internal readonly float Kg => Count*Items.Of(Item).Kg+(Item==Tool.Canister?(float)Charge*.001f:0);
         internal readonly bool Empty => Item==Tool.None;
         internal readonly bool Valid => Item==Tool.None ? Count==0 && Charge==0 :
             Items.Known(Item) && Count>0 && Count<=Items.Of(Item).Limit &&
             (Item switch
             {
+                Tool.Canister=>Charge>=0 && Charge<=OilCapacity && Charge==Math.Truncate(Charge),
                 Tool.Cartridge or Tool.CabinSuit or Tool.FieldSuit or Tool.ColdSuit=>Charge>=0 && Charge<=Items.Tank(Item),
                 Tool.Kit=>Charge>=0 && Charge<=Count*HomePower.Reserve+1e-6, Tool.Foam=>Charge is >=0 and <=Items.Can,
                 >=Tool.Ore=>Charge>=0 && Charge<=Count*Stuff.Richest+1e-6, _=>Charge==0
@@ -150,7 +155,7 @@ namespace Heliopause
             get
             {
                 float kg=0;
-                foreach(var s in Slots) kg+=s.Count*Items.Of(s.Item).Kg;
+                foreach(var s in Slots) kg+=s.Kg;
                 return kg;
             }
         }

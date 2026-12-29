@@ -37,7 +37,7 @@ namespace Heliopause
             for (int i=0; i<damage.LeakCount; i++)
             {
                 var leak = damage.Leaks[i];
-                float gain = Mathf.Sqrt(damage.VentFlow(leak,out float delta));
+                float gain = damage.VentFlow(leak,out float delta);
                 float flow = Mathf.Sign(delta);
                 bool glass = leak.Pane != HullDamage.Pane.None;
                 if (glass && gain < .001f) continue;
@@ -59,7 +59,7 @@ namespace Heliopause
         internal void DrawOutside(Transform deck,HullDamage.Opening hole,float delta)
         {
             if(!mist) return;
-            float gain=Mathf.Sqrt(HullDamage.Gain(hole,delta));
+            float gain=HullDamage.Gain(hole,delta);
             if(gain<.001f) return;
             Mouth(deck.TransformPoint(hole.Point),-deck.TransformDirection(hole.Normal),1.17f,
                 gain*Mathf.Clamp01(hole.Rate/18),Mathf.Sign(delta),hole.Hatch);

@@ -1,3 +1,11 @@
+0238
+- You can open both of Heron's airlock doors at once
+- Ochre's Paneworts shine back green in your lamp, like cats' eyes
+- Captains can print a 20 L canister and fill it at the oil seep
+- Hull holes go quiet on Vesper and hiss as you climb
+- Broad wind streaks cross the snow in Vesper's valley
+- The Soil Hose now collects about 180 kg of ore per minute
+
 0237
 - Monocular, life detector and foam gun now look like real tools
 

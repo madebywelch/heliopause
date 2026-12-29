@@ -32,9 +32,9 @@ export default {
       },
     },
     {
-      // Runtime/EngineeringDoor.cs (Held), Expedition.cs (InnerHatchHeld), Tools/Blender/heron/rooms.py (lock).
+      // Runtime/EngineeringDoor.cs, OpenDoor.cs, ShipAir.cs (HeronDoors).
       heading: "Through the airlock",
-      body: "Only one door opens at a time. Inside the lock, face the outer hatch and press E to close it. Turn to the green inner door and press E to slide it open. To leave the cabin, step into the lock and close the green door behind you. It slides tight against both sides of the frame before you can open the outer hatch.",
+      body: "Face either door and press E to open or close it. Both can stay open. In space or on Cinder, close the green inner door before opening the outer hatch to keep air in the cabin and bunk.",
       picture: {
         src: "/heron-lock.webp",
         alt: "From the cabin, the green inner door stands open on the left. The white outer hatch is shut.",

@@ -92,13 +92,12 @@ def finish():
         "stow": [{"slew": 0, "trolley along": 0, "trolley across": 0}, {g: 0 for g in GUIDES}, {"lines": 0}, {"jaws": 0}],                       # with a room or without
         "let go": [{"pins": 0}],
         "leave": [{"door": 0}, ALL("engine", 90), ALL("leg", 1)],
-        "board": [ALL("leg", 1), {"lock door": 0}, {"door": 1}],
+        "board": [ALL("leg", 1), {"door": 1}],
         "rise": [{"door": 0}, ALL("leg", 0)],
     })
     # What must be true before a channel may move to where it is asked: (channel, from, to) needs (other, from, to). With from above to
     # the other has to stand outside the two. `check.py ranges` plays with every channel at random and finds the pairs that miss here
     h = lambda a, b: HOLDS.append((a, b)); near = .02
-    h(("door", near, 1), ("lock door", 0, near)); h(("lock door", near, 1), ("door", 0, near))      # one of the two is always shut
     h(("lines", near, H["drop"]), ("jaws", .98, 1)); h(("jaws", 0, .98), ("lines", 0, .005))
     h(("frame wide", w0 + near, w1), ("frame long", l1 - .001, l2)); h(("frame long", l0, l1 - .001), ("frame wide", w0, w0 + near))        # the wide beams come out of the ends, which stay with the long beams
     # The frame turns and changes its size only below the jaws and the trolley, and goes up into them straight and in one of its sizes

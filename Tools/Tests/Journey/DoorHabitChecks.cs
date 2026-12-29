@@ -3,6 +3,7 @@ using System;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Room=Heliopause.ShipAir.Room;
 using Control=Heliopause.ShipAir.Control;
 
 namespace Heliopause
@@ -74,41 +75,44 @@ namespace Heliopause
         {
             string ship=game.Hull.Name;
             var aisle=game.Hull.Deck?.Spawn ?? new Vector3(0,.035f,-1.82f);
-            bool lockDoor=game.Hull==ShipType.Heron;
-            var doors=Array.FindAll((Control[])Enum.GetValues(typeof(Control)),d=>Has(game,d) && !(lockDoor && d==Control.Engineering));
+            var doors=Array.FindAll((Control[])Enum.GetValues(typeof(Control)),d=>Has(game,d));
             void All(bool open) { foreach(var d in doors) Swing(game,d,open); }
             string Closed() => string.Join(", ",Array.FindAll(doors,d=>!Asked(game,d)));
             Require(game.Closers==0,$"{ship}: no door closes by itself from the start");
 
             game.Walk.Release();
-            if(lockDoor)
+            if(game.Hull==ShipType.Heron)
             {
-                Swing(game,Control.Hatch,false);
+                All(false);
                 game.Bay.Door.Toggle();
                 game.Bay.Door.Tick(5);
                 Call(game,"RequestHatch",true);
-                Expect(game.Bay.Door.Open && !game.HatchRequested,"Heron: inner door holds the hatch shut");
-                Put(game,Doorstep(game,Control.Engineering));
-                Idle(game,1);
-                Put(game,aisle);
-                Idle(game,600);
-                Expect(game.Bay.Door.Open,"Heron: inner door stays open after passage");
-                game.SetHabit(Control.Engineering,true);
-                Put(game,Doorstep(game,Control.Engineering));
-                Idle(game,3);
-                Expect(game.Bay.Door.Open,"Heron: inner door waits for clear passage");
-                Put(game,aisle);
-                Idle(game,2);
-                Expect(!game.Bay.Door.Open,"Heron: inner door closes behind the pilot");
-                game.Bay.Door.Tick(5);
-                game.SetHabit(Control.Engineering,false);
+                Expect(game.Bay.Door.Aperture==1 && game.HatchRequested,"Heron: hatch opens with inner door open on Vesper");
+
+                int world=OceanWorld.World;
+                OceanWorld.World=4; // Cinder
+                try
+                {
+                    Swing(game,Control.Engineering,false);
+                    Swing(game,Control.Hatch,true);
+                    game.Atmosphere.Reset((float)ShipAir.Standard,100);
+                    Call(game,"SimulateAir",3f);
+                    Expect(game.Atmosphere.Pressure(Room.Engineering)<1 && game.Atmosphere.Pressure(Room.Cabin)>95,
+                        "Heron: shut inner door keeps air in the cabin and bunk on Cinder");
+                    Expect(game.Bay.Door.Prompt.Contains("The air goes out"),"Heron: inner door warns before venting");
+                    game.Bay.Door.Toggle();
+                    game.Bay.Door.Tick(5);
+                    for(int i=0;i<20;i++) Call(game,"SimulateAir",3f);
+                    Expect(game.Bay.Door.Aperture==1 && game.HatchAperture==1 && game.Atmosphere.Pressure(Room.Cabin)<1,
+                        "Heron: inner door opens with hatch open and vents the cabin on Cinder");
+                }
+                finally
+                {
+                    OceanWorld.World=world;
+                    game.Atmosphere.Reset((float)ShipAir.Standard,100);
+                }
             }
             All(true);
-            if(lockDoor)
-            {
-                game.Bay.Door.Toggle();
-                Expect(!game.Bay.Door.Open && game.Bay.Door.Prompt.Contains("outer hatch"),"Heron: hatch holds the inner door shut and says why");
-            }
             foreach(var d in doors)
             {
                 Put(game,Doorstep(game,d));
@@ -154,8 +158,22 @@ namespace Heliopause
             var heard=new CrewFrame();
             var read=new CrewWire();
             CrewFrame.Walk(CrewFrame.Part.Doors,read.Read(write.Written.ToArray()),ref heard);
-            Expect(write.Ok && read.Finished && heard.Closers==both && heard.HatchOpen && heard.BayOpen==!lockDoor && heard.WetOpen &&
+            Expect(write.Ok && read.Finished && heard.Closers==both && heard.HatchOpen && heard.BayOpen && heard.WetOpen &&
                 heard.CargoDoorOpen==(game.Bay.CargoDoor!=null) && heard.RampRequested==(game.CargoRamp!=null || roof),$"{ship}: a guest sees the same doors and settings");
+
+            if(game.Hull==ShipType.Heron)
+            {
+                Swing(game,Control.Engineering,false);
+                game.Bay.Door.Follow(heard.BayOpen,heard.BayProgress,true);
+                Expect(game.Bay.Door.Aperture==1 && game.HatchAperture==1,"Heron: guest sees both doors open");
+                Swing(game,Control.Hatch,false);
+                game.Atmosphere.Reset((float)ShipAir.Standard,100);
+                Expect(game.OpenToSpace() && game.Bay.Door.Open,"Heron: valve leaves inner door open in orbit");
+                game.Bay.Door.Tick(5);
+                for(int i=0;i<30;i++) Call(game,"SimulateAir",3f);
+                Expect(game.Atmosphere.Pressure(Room.Cabin)<1 && game.Atmosphere.Pressure(Room.Engineering)<1,
+                    "Heron: valve vents the connected rooms in orbit");
+            }
 
             Set(game,"InOrbit",false);
             game.SetHabit(Control.Engineering,false);

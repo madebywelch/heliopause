@@ -317,14 +317,16 @@ namespace Heliopause
             float height=hull.CanPatch || leaks || shop ? 112 : 85;
             if(hull.CanPatch && leaks) height+=24;
             if(service) height+=24;
-            var accent=hull.CanPatch || leaks ? critical : shop ? amber : water;
+            bool flowing=hull.LeakGain>0;
+            var accent=hull.CanPatch || flowing ? critical : shop || leaks ? amber : water;
             Fill(25,24,310,height,panel);
             Fill(25,24,3,height,accent);
             Text(42,28,hull.FrameFailed?"FRAME FAILED    /    DRIVE LOCKED":"STRUCTURAL SURVEY",14,accent,284);
             Text(42,50,$"Hull  {hull.Integrity:0.#}%     Gear  {hull.LegsIntact}/4",17,frost,280);
-            string pressure=!hull.CanSeal ? hull.LeakCount==1?"1 breach":$"{hull.LeakCount} breaches" :
+            string pressure=leaks ? hull.LeakCount==1?"1 hole":$"{hull.LeakCount} holes" :
                 game.RampUnsealed ? "Stern open" : game.SideHatchOpen ? "Hatch open" : "Sealed";
-            Text(42,77,$"{hull.Pressure:0.0} kPa      {pressure}",14,hull.CanSeal?muted:critical,280);
+            if(leaks) pressure+=flowing?"   Air flowing":"   No flow";
+            Text(42,77,$"{hull.Pressure:0.0} kPa      {pressure}",14,leaks?accent:muted,280);
             if(hull.CanPatch) Text(42,102,$"F at hatch    /    {hull.PatchAction}",14,frost,285);
             if(leaks)
             {
