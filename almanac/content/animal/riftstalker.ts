@@ -4,7 +4,7 @@ import { animalFacts } from "../../lib/fauna";
 export default {
   name: "Riftstalker",
   since: "0021",
-  changed: "0183",
+  changed: "0185",
   related: ["vesper", "reedhart", "frostback", "ledgehorn", "ferndiver", "thimbleback"],
   summary:
     "The Riftstalker is the hunter of Vesper, a long, low animal with rust-red lines in its dark coat.",

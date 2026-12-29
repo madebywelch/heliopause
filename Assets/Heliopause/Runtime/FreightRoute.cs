@@ -46,67 +46,6 @@ namespace Heliopause
             return Vector2.Lerp(grid, sphere, Mathf.InverseLerp(1000, 4000, grid.magnitude));
         }
 
-        // Previewing a world must not change the selected order. Keep a
-        // matching selection, then prefer a loaded consignment over a pickup.
-        internal static Shipment ForWorld(CourierManifest manifest, int world)
-        {
-            if (manifest == null) return null;
-            bool Deliver(Shipment s) => s?.Stowed == true && s.Destination == world;
-            bool Collect(Shipment s) => s is { Stage: FreightStage.Pickup } && s.Origin == world;
-            var selected = manifest.Focus;
-            if (selected?.NextWorld == world) return selected;
-            Shipment pickup = null;
-            for (int i = 0; i < manifest.Capacity; i++)
-            {
-                var job = manifest[i];
-                if (Deliver(job)) return job;
-                if (Collect(job)) pickup ??= job;
-            }
-            return pickup;
-        }
-
-        internal static void FocusCourse(CourierManifest manifest, int world)
-        {
-            var job = ForWorld(manifest, world);
-            if (job != null) manifest.Select(job.Slot);
-        }
-
-        // The windshield marker and the NAV computer share the same pin.
-        // Walk to the counter once parked. Until then aim for its clear apron.
-        public static bool Site(Expedition game, out double east, out double north, out string label)
-        {
-            east = north = 0;
-            label = null;
-            var job = game.Freight?.Focus;
-            if (job == null || game.Route.Active || game.Route.Assisting) return false;
-            if (job.Away)
-            {
-                // Fetching it comes before everything else on the order.
-                (east, north, label) = (job.Spot.East, job.Spot.North, job.Kind == FreightKind.Pillow ? "TANK" : job.Stage == FreightStage.Ground ? "CASE" : "LEFT BEHIND");
-                return job.Spot.World == OceanWorld.World && !job.Spot.Sunk;
-            }
-            // A case in hand or strapped down on its first leg belongs in the ship.
-            if (job.NextWorld != OceanWorld.World || job.PickupLeg && job.Stage != FreightStage.Pickup) return false;
-            bool pickup = job.PickupLeg;
-            east = pickup ? job.PickupEast : job.DropEast;
-            north = pickup ? job.PickupNorth : job.DropNorth;
-            bool parked = game.FreightLanded && Offset(game, east, north).magnitude <= CourierManifest.Reach;
-            if (!parked) east = pickup ? job.PickupLZEast : job.DropEast - Apron;
-            label = pickup ? parked || !job.PickupApron ? "PICKUP" : "PICKUP LZ" : parked ? "DELIVERY" : "CARGO LZ";
-            return true;
-        }
-
-        public static bool Approach(Expedition game, out Vector2 offset, out float pitch, out string label)
-        {
-            offset = Vector2.zero;
-            pitch = 0;
-            if (!Site(game, out double x, out double z, out label)) return false;
-            offset = Offset(game, x, z);
-            if (!game.FreightLanded && OceanWorld.TryLand(x, z, out float deck, out _))
-                pitch = Mathf.Atan2(Mathf.Max(0, game.Altitude - deck), offset.magnitude) * Mathf.Rad2Deg;
-            return true;
-        }
-
 #if UNITY_EDITOR || HELIOPAUSE_CREW_TEST
         public bool Prepare(Expedition game, Shipment job)
         {
@@ -312,19 +251,6 @@ namespace Heliopause
             return 0;
         }
 
-        // A known terminal stays fixed even if the player waits until night.
-        // Transfer still tests the approach lane for planets and the star.
-        internal static bool Insertion(Shipment job, int world, out double3 radial)
-        {
-            radial = default;
-            if (job == null) return false;
-            if (job.Away) return job.Spot.World == world && !job.Spot.Sunk && Capture(world, job.Spot.East, job.Spot.North, out radial);
-            if (job.Stage == FreightStage.Pickup && job.Origin == world)
-                return Capture(world, job.PickupLZEast, job.PickupNorth, out radial);
-            return job.Stowed && job.Destination == world &&
-                Capture(world, job.DropEast - Apron, job.DropNorth, out radial);
-        }
-
         // A circular capture starts northbound, or southbound at a satellite. Solve the inverse great-circle
         // step to put the landing area ahead of the bow, a manual dive away.
         internal static bool Capture(int world, double east, double north, out double3 radial)
@@ -353,7 +279,6 @@ namespace Heliopause
         public void Tick(Expedition game, float dt)
         {
             var manifest = game.Freight;
-            game.Route.Freight = manifest;
             Terminals.Clear();
             if (world != OceanWorld.World)
             {

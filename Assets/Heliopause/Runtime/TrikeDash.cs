@@ -7,17 +7,14 @@ namespace Heliopause
         TrikeDash dash;
         Instruments guidance;
         float guidanceDelay;
-        Vector3? delivery,place;
-        enum Goal { Job, Place, Ramp }
-        Goal goal;
+        Vector3? place;
+        // The rider asked for the ramp although a place is followed.
+        bool homeward;
         bool lifePage;
         LifeDetector receiver;
         internal TrikeDash.Scan Scope {get;private set;}
-        bool Offers(Goal g) => g==Goal.Ramp || (g==Goal.Job?delivery:place).HasValue;
-        // The chosen target while it exists, otherwise the first that does.
-        Goal Shown => Offers(goal)?goal:Offers(Goal.Job)?Goal.Job:Offers(Goal.Place)?Goal.Place:Goal.Ramp;
-        internal bool FreightSelected => Shown==Goal.Job && !lifePage;
-        internal bool PlaceSelected => Shown==Goal.Place && !lifePage;
+        bool Placed => place.HasValue && !homeward;
+        internal bool PlaceSelected => Placed && !lifePage;
         Vector3 ReturnPoint => Ramp.Walkable?Ramp.Tip:Hold.Hinge;
         internal Vector3 NavTarget => ReturnPoint;
         public bool Headlamp {get;internal set;}
@@ -32,11 +29,9 @@ namespace Heliopause
             if(guidanceDelay<=0)
             {
                 guidanceDelay=.1f;
-                delivery=guidance && game.Manifest?.Focus!=null && guidance.FreightPin(out var point,out _) &&
-                    (point-home).sqrMagnitude>1?point:null;
                 place=guidance && guidance.SurfacePin(out var pin)?pin:null;
             }
-            if(delivery==null && place==null) goal=Goal.Job;
+            if(place==null) homeward=false;
             bool controls=k!=null && CanDrive && !game.weather.DebugPanel.Open;
             var hit=dash.Aim(controls && !game.Behind?k:null);
             bool click=controls && k.Down(Act.Click);
@@ -60,32 +55,24 @@ namespace Heliopause
                     lifePage=false;
                     game.SwitchSound(false);
                 }
-                else if(delivery.HasValue || place.HasValue)
+                else if(place.HasValue)
                 {
-                    goal=Next(Shown);
-                    game.SwitchSound(goal!=Goal.Ramp);
+                    homeward=!homeward;
+                    game.SwitchSound(!homeward);
                 }
             }
             game.pointer.DashHover(hit switch
             {
                 TrikeDash.Key.Power=>ChargeKWh>0 && flood.Runs,
                 TrikeDash.Key.Lamp=>Powered,
-                TrikeDash.Key.Route=>(delivery.HasValue || place.HasValue) && !lifePage,
+                TrikeDash.Key.Route=>place.HasValue && !lifePage,
                 TrikeDash.Key.Page=>true,
                 _=>false
             });
             Scope=ReadLife(dt);
-            string Label(Goal g) => g==Goal.Job?"JOB":g==Goal.Ramp?"RAMP":game.Map.ShortName(OceanWorld.World,10);
-            var next=Next(Shown);
             dash.Render(Powered,Headlamp,Gauges,Speed,100*Air/TrikeTether.Capacity,
-                Shown switch { Goal.Job=>delivery.Value, Goal.Place=>place.Value, _=>home },Label(Shown),Shown==Goal.Job,
-                next==Shown?null:next==Goal.Ramp?"RAMP":next==Goal.Job?"JOB":"PLACE",hit,controls,Inside,Scope,tracks:receiver,water:flood.State);
-        }
-
-        Goal Next(Goal from)
-        {
-            do from=(Goal)(((int)from+1)%3); while(!Offers(from));
-            return from;
+                Placed?place.Value:home,Placed?game.Map.ShortName(OceanWorld.World,10):"RAMP",
+                Placed?"RAMP":place.HasValue?"PLACE":null,hit,controls,Inside,Scope,tracks:receiver,water:flood.State);
         }
 
         TrikeDash.Scan ReadLife(float dt)
@@ -117,9 +104,9 @@ namespace Heliopause
             dash?.Hide();
             game.pointer.Release();
             lifePage=false;
-            goal=Goal.Job;
+            homeward=false;
             guidanceDelay=0;
-            delivery=place=null;
+            place=null;
             Scope=default;
             receiver?.Reset();
         }
@@ -242,7 +229,7 @@ namespace Heliopause
         }
 
         internal void Render(bool powered,bool lamp,Bays cells,float speedMS,float oxygenPercent,
-            Vector3 target,string label="RAMP",bool job=false,string other=null,Key focus=Key.None,bool controls=true,
+            Vector3 target,string label="RAMP",string other=null,Key focus=Key.None,bool controls=true,
             bool inside=false,Scan scan=default,bool servicing=false,LifeDetector tracks=null,TrikeFlood.Stage water=TrikeFlood.Stage.Dry)
         {
             // Drowned glass stays dark. Damp contacts drop the picture.
@@ -283,7 +270,7 @@ namespace Heliopause
             else
             {
                 var relative=Direction(forward,level*(target-bike.position));
-                Compass(relative,Direction(forward,Vector3.forward),label,job);
+                Compass(relative,Direction(forward,Vector3.forward),label);
             }
             panel.Text(-19,30,$"{speedMS*3.6f:0}",21,white,false,29);
             panel.Text(11,31,"KM/H",9,muted,false,24);
@@ -356,7 +343,7 @@ namespace Heliopause
             panel.Text(-65,-20,$"{kind} {metres:0} M",11,color,true,75);
         }
 
-        void Compass(Vector2 delta,Vector2 north,string label,bool job)
+        void Compass(Vector2 delta,Vector2 north,string label)
         {
             var centre=new Vector2(-65,20);
             panel.Circle(centre,26,1.4f,rail);
@@ -369,19 +356,18 @@ namespace Heliopause
             var mark=centre+north.normalized*25;
             panel.Text(mark.x,mark.y-3,"N",9,white,true);
             float range=delta.magnitude;
-            Color color=job?amber:cyan;
-            if(range<1.5f) panel.Circle(centre,4,8,color);
+            if(range<1.5f) panel.Circle(centre,4,8,cyan);
             else
             {
                 var dir=delta.normalized;
                 var side=Vector2.Perpendicular(dir)*7;
                 var tip=centre+dir*16;
-                panel.Line(centre-dir*13,tip,3.4f,color);
-                panel.Line(tip,centre+dir*4+side,3.4f,color);
-                panel.Line(tip,centre+dir*4-side,3.4f,color);
+                panel.Line(centre-dir*13,tip,3.4f,cyan);
+                panel.Line(tip,centre+dir*4+side,3.4f,cyan);
+                panel.Line(tip,centre+dir*4-side,3.4f,cyan);
             }
             string distance=range<1000?$"{range:0} M":$"{range*.001f:0.0} KM";
-            panel.Text(-65,-20,label+" "+distance,12,color,true,75);
+            panel.Text(-65,-20,label+" "+distance,12,cyan,true,75);
         }
 
         void Gauge(float y,string label,float fraction,string value)

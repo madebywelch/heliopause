@@ -210,7 +210,7 @@ namespace Heliopause
             Forget();
             Active=Assisting=Waiting=false;
             SetFrame(path);
-            selected=(uint)world<OceanWorld.WorldCount && (path==null || world!=path.World || InTransitSpace || LocalDepot(world)!=null) ? world : -1;
+            selected=(uint)world<OceanWorld.WorldCount && (path==null || world!=path.World || InTransitSpace) ? world : -1;
             if(path==null || course.Way!=VesselCourse.Motion.Crossing) return;
             arrival=course.GoalPath;
             (clock,duration,initialRoll,OrbitalHop,Active)=(course.Clock,course.Duration,course.Roll,course.Hop,true);

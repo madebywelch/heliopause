@@ -380,8 +380,9 @@ function Keys() {
           <h3>Feel the ship</h3>
           <p>
             A controller shakes when the ship touches down or something hits the hull, and hums
-            faintly while the engines pick up. The harder the blow, the stronger the jolt. To turn
-            it off, open the settings, page <b>Comfort</b>, <b>Controller vibration</b>.
+            faintly while the engines pick up. On the trike you feel hard landings and collisions.
+            The harder the blow, the stronger the jolt. To turn it off, open the settings, page{" "}
+            <b>Comfort</b>, <b>Controller vibration</b>.
           </p>
         </div>
         <div>

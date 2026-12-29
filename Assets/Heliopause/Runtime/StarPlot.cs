@@ -568,17 +568,6 @@ namespace Heliopause
             return !clip || Area.Contains(point);
         }
 
-        Vector4 Depot(Expedition game)
-        {
-            if(FocusedWorld<0) return default;
-            var job=FreightRoute.ForWorld(game.Manifest,FocusedWorld);
-            if(job==null) return default;
-            StarMap.DepotPosition(job,out double lat,out double lon);
-            if(!ProjectSurface(lat,lon,out var point)) return default;
-            point-=Area.position;
-            return new(point.x,point.y,1,job.PickupLeg?1:0);
-        }
-
         // See-through turns the space around the globes to glass, for a visor.
         public void Draw(float scale,int selected,int target,Expedition game,float seeThrough=0)
         {
@@ -606,7 +595,6 @@ namespace Heliopause
             material.SetFloat("_Globe",FocusedWorld);
             material.SetFloat("_SeeThrough",seeThrough);
             material.SetFloat("_ShowShip",showShip?1:0);
-            material.SetVector("_Depot",Depot(game));
             material.SetVector("_PlotSize",Area.size);
             material.SetVector("_Lens",new(axis.x,axis.y,Focal,scale));
             material.SetVectorArray("_Bodies",bodies);

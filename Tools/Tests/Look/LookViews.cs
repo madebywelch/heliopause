@@ -1485,7 +1485,7 @@ namespace Heliopause
             body.position=root.position-root.right*1.2f;
             game.eyes.transform.SetPositionAndRotation(body.position+Vector3.up*1.6f,Quaternion.LookRotation(root.position+Vector3.up*.6f-body.position-Vector3.up*1.6f));
             Physics.SyncTransforms();
-            Call(game,"Mount",game.Trike);
+            game.Mount(trike);
             if(!trike.Riding) throw new InvalidOperationException("Could not mount");
             Press();
             yield return Frames(40);
@@ -1802,7 +1802,7 @@ namespace Heliopause
                 var eye=body.position+Vector3.up*1.6f;
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(trike.Root.position+Vector3.up*.6f-eye));
                 Physics.SyncTransforms();
-                Call(game,"Mount",game.Trike);
+                game.Mount(trike);
                 Expect(trike.Riding,"mounted");
                 yield return Frames(60);
                 yield return Hold("place-trike");
@@ -3343,9 +3343,9 @@ namespace Heliopause
                     // Each view begins on Vesper, wherever the last one ended.
                     if(OceanWorld.World!=0)
                     {
-                        OceanWorld.World=0;
-                        game.Local.Park(LandingSite.Find(1));
-                        game.StopTurn(LandingSite.Current.Pose);
+                        Call(game,"MoveSite",1u);
+                        // Frozen cameras stop the terrain stream. Publish Vesper's floor before sampling it.
+                        game.enabled=true;
                         yield return new WaitForSeconds(3);
                     }
                     yield return method.Invoke(null,new object[]{spot,light});

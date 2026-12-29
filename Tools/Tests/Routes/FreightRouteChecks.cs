@@ -37,20 +37,17 @@ namespace Heliopause
                     Require(OceanWorld.World == BinarySystem.Next(world), "survey switched active world");
                     Require(FreightRoute.Survey(world, air, out double repeatX, out double repeatZ) &&
                         repeatX == x && repeatZ == z, "survey drifted");
-                    var job = new Shipment { Origin = OceanWorld.World, Destination = world, DropEast = x, DropNorth = z };
-                    Require(!FreightRoute.Insertion(job, world, out _), "uncollected job diverted warp");
-                    job.Stage = FreightStage.Secured;
-                    Require(!FreightRoute.Insertion(job, OceanWorld.World, out _), "wrong planet diverted warp");
-                    Require(FreightRoute.Insertion(job, world, out var radial), "no daylight approach");
-                    OceanWorld.World = world;
+                    double cabinet = x;
                     x -= FreightRoute.Apron;
+                    Require(FreightRoute.Capture(world, x, z, out var radial), "no daylight approach");
+                    OceanWorld.World = world;
                     Require(OceanWorld.TryLand(x, z, out float deck, out var ground) && ground.y > .99f,
                         "unsafe landing zone");
                     float low = float.PositiveInfinity, high = float.NegativeInfinity;
                     for (int i = -2; i <= 2; i += 2)
                     for (int j = -2; j <= 2; j += 2)
                     {
-                        Require(OceanWorld.TryLand(job.DropEast + i, z + j, out float floor, out _), "wet terminal");
+                        Require(OceanWorld.TryLand(cabinet + i, z + j, out float floor, out _), "wet terminal");
                         low = Mathf.Min(low, floor);
                         high = Mathf.Max(high, floor);
                     }
@@ -63,7 +60,8 @@ namespace Heliopause
                     Fly(path, x, z, deck);
                 }
                 BinarySystem.Reset();
-                MixedCargo();
+                Cross(0, 3);
+                Cross(3, 0);
                 ValidateOrbitalWarp();
                 // An eclipse at the foot of the star's light once invalidated the
                 // entire initial search sector.
@@ -92,6 +90,8 @@ namespace Heliopause
             }
         }
 
+        // No warp round one world starts any more. One that was saved on the
+        // way still arrives, and a passenger still sees it.
         public static void ValidateOrbitalWarp()
         {
             int previous = OceanWorld.World;
@@ -100,89 +100,32 @@ namespace Heliopause
                 for (int world = 0; world < OceanWorld.WorldCount; world++)
                 {
                     OceanWorld.World = world;
-                    double radius = OceanWorld.Radius;
-                    double lead = FreightRoute.LeadOn(world);
-                    int other = BinarySystem.Next(world);
-                    CheckCoast(world, other);
-                    // A quarter of the way home the moon has let go already.
+                    CheckCoast(world, BinarySystem.Next(world));
                     OceanWorld.World = world;
-                    bool pickup = world % 2 == 0;
-                    var job = CourierManifest.CargoFixture.Sample(pickup ? world : other, pickup ? other : world, FreightKind.Dispatch);
-                    job.Id = (world + 1).ToString("x32");
-                    job.LoadedOnce = !pickup;
-                    job.Stage = pickup ? FreightStage.Pickup : FreightStage.Secured;
-                    job.PickupApron = true;
-                    job.PickupEast = job.DropEast = FreightRoute.Apron;
-                    job.PickupNorth = Math.PI * OceanWorld.RadiusOf(job.Origin);
-                    job.DropNorth = Math.PI * OceanWorld.RadiusOf(job.Destination);
-                    var ledger = new CourierManifest();
-                    Require(ledger.Restore(new[] { job }, 100), "local warp manifest rejected");
-                    var route = new Transfer { Freight = ledger };
-                    Require(route.Select(world), "local depot unavailable");
-                    var near = new Orbit(Math.PI - (lead * 12 / 7 - 1) / radius);
-                    route.Observe(near, Vector2.zero);
-                    Require(!route.OrbitalHop && !route.Begin(near, Quaternion.identity) &&
-                        route.TargetWorld == world, "near depot skipped by warp");
+                    var path = new Orbit(0, 0, world);
+                    var fresh = new Transfer();
+                    fresh.Observe(path, Vector2.zero);
+                    Require(!fresh.CanSelect(world) && !fresh.DestinationSet && !fresh.Clear && !fresh.OrbitalHop &&
+                        !fresh.Begin(path, Quaternion.identity), "warp without a waypoint");
 
-                    // Include the antipode, a westbound crossing of the seam,
-                    // an oblique approach and both sides of the capture shell.
-                    var path = new Orbit();
-                    path.Follow(new CrewFrame { World = world, Latitude = world == 2 ? .8 : 0,
-                        Longitude = world == 0 ? 0 : -2, Epoch = BinarySystem.Time,
-                        Velocity = world == 0 ? Vector3.zero : Vector3.forward * 5891.5f,
-                        Altitude = world == 1 ? Squall.TopFor(world) + 100 : world == 3 ? 210000 : ProximityFlight.OrbitHeight });
-                    void Engage()
-                    {
-                        route.Observe(path, Vector2.zero);
-                        Require(route.OrbitalHop && route.Clear && Math.Abs(route.Target.y) < .001, "incorrect orbit bearing");
-                        route.Observe(path, new Vector2(route.Error.x, -route.Error.y));
-                        var facing = Quaternion.LookRotation(route.Target);
-                        Require(route.Begin(path, facing), "orbital ignition");
-                        Require(math.distance(path.BarycentricPosition, route.BarycentricPosition) < .01,
-                            "orbital warp jumped at departure");
-                    }
-                    Engage();
-                    path = route.Advance(path, route.SecondsLeft * .4f);
-                    var frame = new CrewFrame { World = world, Orbit = true, Warp = 1, Latitude = path.Latitude,
-                        Longitude = path.Angle, Altitude = path.Altitude, Epoch = path.Epoch,
-                        Facing = Quaternion.identity, Rotation = route.Orientation, Velocity = path.LocalVelocity,
-                        Air = new ShipAir.State { Present = true }, Water = WaterState.Full };
-                    route.CapturePassage(ref frame);
-                    Require(CrewFrame.Valid(frame), "orbital cruise rejected for passenger");
-                    var passenger = new Transfer();
-                    var passengerPath = new Orbit();
-                    passengerPath.Follow(frame);
-                    passenger.Follow(frame, passengerPath);
-                    var position = route.BarycentricPosition;
-                    Require(passenger.OrbitalHop && math.distance(position, passenger.BarycentricPosition) < .01 &&
-                        Math.Abs(passenger.SpeedKm - route.SpeedKm) < .001f,
-                        "passenger diverged from orbital path");
-                    path = route.Drop(path);
-                    Require(!route.Active && path.World == world && path.OrbitSafe &&
-                        math.distance(position, path.BarycentricPosition) < .01 && route.TargetWorld == world,
-                        "orbital dropout left local route or displaced ship");
-                    Engage();
-                    double last = double.PositiveInfinity;
-                    var site = Orbit.Radial(0, Math.PI);
+                    var goal = new Orbit(2, 0, world);
+                    goal.Arrive(path.Epoch);
+                    var course = new VesselCourse { Kind = (int)VesselCourse.Motion.Crossing, Goal = world,
+                        GoalPosition = goal.RelativePosition, GoalVelocity = goal.RelativeVelocity,
+                        Clock = 1, Duration = 8, Hop = true };
+                    var route = new Transfer();
+                    route.Restore(-1, course, path);
+                    Require(route.Active && route.OrbitalHop && !route.DestinationSet && route.TargetWorld == world, "saved orbital warp lost");
                     for (int i = 0; route.Active && i < 500; i++)
                     {
-                        path = route.SecondsLeft <= .06f ? Capture(route, path) : route.Advance(path, .05f);
-                        var v = route.BarycentricPosition - BinarySystem.Centre(world, path.Epoch);
-                        double distance = radius * math.acos(math.clamp(math.dot(math.normalize(v), site), -1, 1));
-                        Require(math.length(v) > radius + Squall.TopFor(world) && distance <= last + .01,
-                            "orbital warp crossed terrain or passed the depot");
-                        last = distance;
+                        path = route.Advance(path, .05f);
+                        Require(math.length(route.BarycentricPosition - BinarySystem.Centre(world, path.Epoch)) >
+                            OceanWorld.RadiusOf(world) + Squall.TopFor(world), "orbital warp crossed terrain");
                     }
-                    var bearing = Vector3.ProjectOnPlane(path.Local(site), Vector3.up).normalized;
-                    Require(!route.Active && path.World == world && path.OrbitSafe && Math.Abs(last - lead) < .01 &&
-                        Vector3.Dot(path.LocalVelocity.normalized, bearing) > .999f &&
-                        Vector3.Dot(route.Course, path.LocalVelocity.normalized) > .999f,
-                        "orbital capture failed to line up a manual descent");
-                    route.Observe(path, Vector2.zero);
-                    Require(!route.OrbitalHop && route.TargetWorld == world && ledger.Focus.Stage == job.Stage,
-                        "arrival skipped freight stage or rearmed warp");
+                    Require(!route.Active && !route.OrbitalHop && path.World == world && path.OrbitSafe &&
+                        Math.Abs(path.Angle - goal.Angle) < .01, "saved orbital warp failed to arrive");
                 }
-                Debug.Log("PASS local cargo orbital warp, drop, passenger replay and final approach on every world");
+                Debug.Log("PASS coasting, and a saved orbital warp arrives on every world");
             }
             finally { OceanWorld.World = previous; }
         }
@@ -243,67 +186,30 @@ namespace Heliopause
             return path;
         }
 
-        static void MixedCargo()
+        static void Cross(int origin, int target)
         {
-            var jobs = new Shipment[3];
-            for (int i = 0; i < jobs.Length; i++)
+            OceanWorld.World = origin;
+            var up = math.normalize(BinarySystem.Separation(origin, target, BinarySystem.Time));
+            var path = new Orbit(math.atan2(up.z, up.y), math.asin(up.x), origin);
+            var route = new Transfer();
+            Require(route.Select(target), "select jump target");
+            var blocked = new Orbit(math.atan2(-up.z, -up.y), math.asin(-up.x), origin);
+            route.Observe(blocked, Vector2.zero);
+            route.Observe(blocked, new Vector2(route.Error.x, -route.Error.y));
+            Require(!route.Clear && !route.Begin(blocked, Quaternion.identity), "warp through departure world");
+            route.Observe(path, Vector2.zero);
+            route.Observe(path, new Vector2(route.Error.x, -route.Error.y));
+            Require(route.Begin(path, Quaternion.identity), "ignition");
+            for (int i = 0; i < 360 && route.Active; i++)
             {
-                int world = i == 0 ? 1 : 3;
-                var job = jobs[i] = CourierManifest.CargoFixture.Sample(0, world, FreightKind.Dispatch);
-                job.Slot = i;
-                job.Id = (i + 1).ToString("x32");
-                job.Stage = FreightStage.Secured;
-                job.LoadedOnce = true;
-                job.DropEast = 600000 + i * 10000;
-                job.DropNorth = 810000;
-                job.PickupEast = 10.2;
-                job.PickupNorth = -4.1;
+                path = route.SecondsLeft <= .26f ? Capture(route, path) : route.Advance(path, .25f);
+                var at = route.BarycentricPosition;
+                for (int planet = 0; planet < OceanWorld.WorldCount; planet++)
+                    Require(math.distance(at, BinarySystem.Centre(planet, path.Epoch)) >
+                        OceanWorld.RadiusOf(planet) + Squall.TopFor(planet), "warp entered atmosphere");
+                Require(math.distance(at, SolarSystem.Centre(path.Epoch)) > SolarSystem.Radius, "warp entered star");
             }
-            // Stowing Ochre last must not move a jump to Rime off the delivery course.
-            var manifest = new CourierManifest();
-            Require(manifest.Restore(jobs, 0), "mixed freight setup");
-            Jump(0, 3, 1);
-            manifest.Select(2);
-            Jump(0, 3, 2);
-            Require(FreightRoute.ForWorld(manifest, 0) == null, "secured cargo routed back to source");
-            jobs[0].Stage = FreightStage.Pickup;
-            jobs[0].LoadedOnce = false;
-            jobs[0].PickupNorth = Math.PI * OceanWorld.RadiusOf(0) - 1; // Night over the missed terminal.
-            Require(manifest.Restore(jobs, 0, 2), "missed pickup setup");
-            Jump(3, 0, 0);
-
-            void Jump(int origin, int target, int expected)
-            {
-                OceanWorld.World = origin;
-                var up = math.normalize(BinarySystem.Separation(origin, target, BinarySystem.Time));
-                var path = new Orbit(math.atan2(up.z, up.y), math.asin(up.x), origin);
-                var route = new Transfer { Freight = manifest };
-                int before = manifest.ActiveSlot;
-                Require(route.Select(target), "select jump target");
-                var blocked = new Orbit(math.atan2(-up.z, -up.y), math.asin(-up.x), origin);
-                route.Observe(blocked, Vector2.zero);
-                route.Observe(blocked, new Vector2(route.Error.x, -route.Error.y));
-                Require(!route.Clear && !route.Begin(blocked, Quaternion.identity), "warp through departure world");
-                route.Observe(path, Vector2.zero);
-                route.Observe(path, new Vector2(route.Error.x, -route.Error.y));
-                Require(manifest.ActiveSlot == before, "preview changed rack");
-                Require(route.Begin(path, Quaternion.identity) && manifest.ActiveSlot == expected, "wrong active rack");
-                for (int i = 0; i < 360 && route.Active; i++)
-                {
-                    path = route.SecondsLeft <= .26f ? Capture(route, path) : route.Advance(path, .25f);
-                    var at = route.BarycentricPosition;
-                    for (int planet = 0; planet < OceanWorld.WorldCount; planet++)
-                        Require(math.distance(at, BinarySystem.Centre(planet, path.Epoch)) >
-                            OceanWorld.RadiusOf(planet) + Squall.TopFor(planet), "warp entered atmosphere");
-                    Require(math.distance(at, SolarSystem.Centre(path.Epoch)) > SolarSystem.Radius, "warp entered star");
-                }
-                var job = manifest.Focus;
-                bool pickup = job.Stage == FreightStage.Pickup;
-                var aim = FreightRoute.Offset(path.World, path.Latitude, path.Angle, pickup ? job.PickupEast : job.DropEast - FreightRoute.Apron,
-                    pickup ? job.PickupNorth : job.DropNorth);
-                Require(path.World == target && Mathf.Abs(aim.x) < .1f && Math.Abs(aim.y - Bound(target) * FreightRoute.LeadOn(target)) < .1f,
-                    "wrong insertion for selected rack " + expected);
-            }
+            Require(!route.Active && path.World == target && path.OrbitSafe, "crossing failed to arrive");
         }
 
         // Follow rounded NAV cues twice a second, including a ten-second delay

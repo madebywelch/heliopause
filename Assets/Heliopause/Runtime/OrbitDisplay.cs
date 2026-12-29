@@ -94,8 +94,7 @@ namespace Heliopause
         readonly Stop[] stops=new Stop[3];
         int stopCount;
 
-        // Freight in hand comes first, then the followed place, then whatever
-        // is nearest.
+        // The followed place comes first, then whatever is nearest.
         void AddStop(string name,double east,double north,Color tint,bool chosen,float rank)
         {
             var offset=FreightRoute.Offset(game,east,north);
@@ -114,20 +113,10 @@ namespace Heliopause
         {
             stopCount=0;
             const float later=1e9f;
-            var manifest=game.Freight;
-            for(int i=0;i<(manifest?.Capacity??0);i++)
-            {
-                var job=manifest[i];
-                bool pickup=job?.Stage==FreightStage.Pickup;
-                if(job?.NextWorld!=OceanWorld.World || !pickup && !job.Aboard) continue;
-                bool focus=job==manifest.Focus;
-                AddStop(pickup?"PICKUP":"DELIVERY",pickup?job.PickupLZEast:job.DropEast-FreightRoute.Apron,
-                    pickup?job.PickupNorth:job.DropNorth,Gold,focus,focus?0:later);
-            }
             int world=OceanWorld.World;
             double r=OceanWorld.Radius;
             bool any=game.Map.TrySurfacePin(world,out double followLat,out double followLon);
-            if(any) AddStop(game.Map.FollowedName(world).ToUpperInvariant(),followLat*r,followLon*r,Cyan,true,later*.5f);
+            if(any) AddStop(game.Map.FollowedName(world).ToUpperInvariant(),followLat*r,followLon*r,Cyan,true,0);
             for(int i=0;any && i<game.Map.SurfacePinCount(world);i++)
             {
                 game.Map.TrySurfacePin(world,i,out double lat,out double lon);
@@ -320,7 +309,6 @@ namespace Heliopause
             if(deep) return ($"NOSE DOWN AND THRUST TO RETURN TO {route.Origin}",White);
             if(falling) return (OceanWorld.HasAir(OceanWorld.World)?$"COMING DOWN   /   AIR FROM {top*.001f:0} KM   /   H BRAKES":
                 "COMING DOWN   /   NO AIR   /   H BRAKES",Gold);
-            if(route.OrbitalHop) return ("J   FOLLOW THE ORBIT TO THE DEPOT",Cyan);
             if(stopCount>0 && stops[0].chosen)
             {
                 double range=stops[0].offset.magnitude, height=game.Altitude;
@@ -337,15 +325,14 @@ namespace Heliopause
             var path=game.Path;
             bool deep=route.InTransitSpace,bound=route.DestinationSet;
             var (low,high)=path.Apsides();
-            bool freight=FreightApproach(out _,out _,out var mark);
             bool leaving=!path.IsBound,grazing=low<Squall.AtmosphereTop;
             // A held ship sinks only when released. A rising one comes back later.
             bool falling=grazing && !game.Holding && game.VerticalSpeed<0;
             // Beside the name stands how the ship moves round this world. Only
             // the bottom line speaks of a destination.
             string state=route.Waiting?"WAIT 30X":route.Assisting?"ALIGNING":game.Warp>1?"TIME 30X":
-                freight?mark:falling?"COMING DOWN":leaving?"LEAVING":!grazing?"IN ORBIT":game.Holding?"HOLDING":"RISING";
-            NavigationHeader(p,state,game.Warp>1 || freight || leaving || falling);
+                falling?"COMING DOWN":leaving?"LEAVING":!grazing?"IN ORBIT":game.Holding?"HOLDING":"RISING";
+            NavigationHeader(p,state,game.Warp>1 || leaving || falling);
 
             float heading=TerrainChart.Heading(game);
             var velocity=path.LocalVelocity;
@@ -394,12 +381,6 @@ namespace Heliopause
                 float ground=chart.Elevation(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,
                     game.PilotSpeed*game.Warp*Refresh);
                 string below=$"HDG {Bearing(Direction(heading)):000}°   OVER {(ground<0 && OceanWorld.HasSea(OceanWorld.World)?"OCEAN":"LAND")}";
-                if(freight)
-                {
-                    ApproachWeather(p);
-                    p.Text(8,-106,below,17,White,false,226);
-                }
-                else
                 {
                     p.Text(8,-60,below,17,White,false,226);
                     var light=SurfaceLight();

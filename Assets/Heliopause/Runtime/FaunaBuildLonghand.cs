@@ -20,6 +20,7 @@ namespace Heliopause
         const float Length=2.5f, Hidden=-.16f;
         readonly FaunaRig.Bone[] bones;
         float reach,feel,grip;
+        Vector4[] arm;
 
         internal LonghandMotion(FaunaRig.Bone[] bones) => this.bones=bones;
 
@@ -30,6 +31,7 @@ namespace Heliopause
         public void Advance(in FaunaContact a,float seconds)
         {
             Seconds=seconds;
+            arm=a.Arm;
             reach=Clamp(a.Phase,Hidden,Length);
             feel=a.ActAge;
             grip=SmoothStep(0,1,a.Graze)*SmoothStep(0,1,(reach-.25f)/.4f);
@@ -52,7 +54,24 @@ namespace Heliopause
                 var track=new Vector3(.4f/4.8f*(1-Cos(bend)),
                     radius+.55f*Min(0,s-.07f),s-.04f*Max(0,s)+.04f/9.6f*Sin(2*bend));
                 var frame=Quaternion.Euler(pitch,yaw,0);
-                if(i>=Wrist-1)
+                if(arm!=null && s>0)
+                {
+                    int k=1;
+                    while(k<arm.Length-1 && arm[k].w<s) k++;
+                    Vector4 a=arm[k-1],b=arm[k];
+                    Vector3 tangent=b-a;
+                    track=Vector3.Lerp(a,b,InverseLerp(a.w,b.w,s))+Vector3.up*radius;
+                    frame=Quaternion.FromToRotation(Vector3.forward,tangent);
+                    // Only the web comes off the support to taste the surface.
+                    if(i==Wrist)
+                    {
+                        track+=frame*new Vector3(.012f*Sin(3*feel),.014f*grip,0);
+                        frame*=Quaternion.Euler(32*grip,10*Sin(2*feel),0);
+                    }
+                    point=track;
+                    turn=frame;
+                }
+                else if(i>=Wrist-1 && arm==null)
                 {
                     float probe=SmoothStep(0,1,(reach-.12f)/.45f);
                     float wave=Sin(2*feel-1.1f*(i-Wrist));

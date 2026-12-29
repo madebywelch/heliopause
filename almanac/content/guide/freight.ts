@@ -26,16 +26,13 @@ export default {
       picture: { src: "/helm.webp", alt: "Swift’s helm under the curved windscreen." },
     },
     {
-      heading: "Where did my freight go?",
-      body: "The map no longer takes bookings. When you choose Continue, you get a refund for orders awaiting pickup and payment for freight you loaded. Your own cargo stays with you.",
-      picture: {
-        src: "/delivery.webp",
-        alt: "A pilot holds a storm recorder at the receiving cabinet on Ochre in an earlier flight.",
-      },
+      heading: "Carry a case",
+      body: "Press E to pick up a case and E again to set it down on clear deck or dry ground. If you fly away, select the case on the map to find your way back. When you continue an older save, you keep your own cargo and receive refunds for pending pickups and payment for loaded orders.",
+      picture: { src: "/sounder-hold.webp", alt: "Room for cases in Sounder’s hold." },
     },
     {
       heading: "Load Swift",
-      body: "Use the hatch plate outside to load or unload Swift’s slings. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
+      body: "With a case in hand, follow SLINGS to the loading side of the hull and press E. Use the hatch plate outside to load or unload Swift’s slings. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
       picture: {
         src: "/swift.webp",
         alt: "Swift parked with the side hatch accessible for loading.",

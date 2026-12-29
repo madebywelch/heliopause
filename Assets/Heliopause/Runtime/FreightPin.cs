@@ -40,119 +40,26 @@ namespace Heliopause
             return true;
         }
 
-        public bool FreightPin(out Vector3 point,out string label)
+        // With a case in hand under a ship with slings: where it hangs up.
+        public bool SlingPin(out Vector3 point)
         {
             point=default;
-            label=null;
-            if(!CanShowPin()) return false;
-            bool helm=game.Seat==Expedition.Station.Helm;
-            bool riding=game.Seat==Expedition.Station.Riding;
-            var manifest=game.Freight;
-            var held=manifest?.CarriedBy(game.FreightPeer);
-            if(held is { Own:true })
-            {
-                if(helm || riding || !game.SlingPoint(out point)) return false;
-                label="SLINGS";
-                return true;
-            }
-            if(manifest?.Focus==null) return false;
-            var job=held??manifest.Focus;
-            if(job.Kind==FreightKind.Pillow && game.FreightLanded && !helm && TankPin(job,out point,out label)) return true;
-            bool parked=game.FreightLanded && !job.Away && CourierManifest.Near(game,job,job.PickupLeg);
-            if(!helm && game.FreightLanded && !job.Away)
-            {
-                bool strapped=held==null && job.Stage==FreightStage.Strapped && job.PickupLeg;
-                bool store=strapped || held!=null && (job.PickupLeg || !parked);
-                bool unload=parked && held==null && job.Stage is FreightStage.Secured or FreightStage.Slung && game.Depot.Terminal(job.Slot);
-                // Inside with a case in hand any floor will do.
-                if(held!=null && !game.Outside && store) return false;
-                if((riding || strapped) && (store || unload) && game.Outside && game.CargoRamp is SternGate ramp)
-                {
-                    point=ramp.Walkable?ramp.Tip:ramp.Sill;
-                    label="STERN RAMP";
-                    return true;
-                }
-                if(strapped) return false;
-                if(store && game.SlingPoint(out point))
-                {
-                    label="SLINGS";
-                    return true;
-                }
-                if(store || unload)
-                {
-                    point=store?game.ObservedHull.Floor:job.Stage==FreightStage.Slung && game.ObservedHull.Slings is { } bay && job.Bed<bay.Count?bay.Place(job.Bed):job.Rest;
-                    label=store?"SHIP":"UNLOAD    "+job.Product;
-                    return true;
-                }
-                if(parked && (job.Stage==FreightStage.Pickup || held!=null) &&
-                    game.Depot.Terminal(job.Slot) is Transform cabinet)
-                {
-                    point=cabinet.TransformPoint(game.Depot.Across(job.Slot),1.4f,-.44f);
-                    label=(held==null?"PICKUP":"DELIVERY")+"    "+job.Product;
-                    return true;
-                }
-            }
-            if(!game.Map.LocalGuidance(game) ||
-                !FreightRoute.Site(game,out var east,out var north,out label)) return false;
-            if(parked && game.Depot.Terminal(job.Slot) is Transform terminal)
-                point=terminal.TransformPoint(0,1.65f,0);
-            else
-                point=Quaternion.Inverse(game.Rotation)*SurfaceOffset(game,east,north,OceanWorld.Height(east,north));
-            return true;
+            return CanShowPin() && Inventory.OnFoot(game) && game.Freight?.CarriedBy(game.FreightPeer)!=null &&
+                game.SlingPoint(out point);
         }
 
-        bool TankPin(Shipment job,out Vector3 point,out string label)
-        {
-            point=default;
-            label=null;
-            if(job.Stage is FreightStage.Filling or FreightStage.Draining)
-            {
-                if(!job.Spot.Locate(game,out var at)) return false;
-                point=at.position+at.rotation*Vector3.up*Pillow.Above;
-                label=(job.Stage==FreightStage.Filling?"FILLING   ":"DRAINING   ")+Pillow.Volume(job);
-                return true;
-            }
-            bool issue=job.Stage==FreightStage.Pickup;
-            bool drain=job.Stage==FreightStage.Ground && Pillow.Connection(game,job,false,out _)==null;
-            if((issue || drain) && game.Depot.Terminal(job.Slot) is Transform terminal)
-            {
-                point=terminal.TransformPoint(game.Depot.Across(job.Slot),1.35f,-.44f);
-                label=issue?"PICKUP    FILL TANK":"DELIVERY    DRAIN TANK";
-                return true;
-            }
-            bool lower=job.Stage==FreightStage.Slung && CourierManifest.Near(game,job,false);
-            bool hoist=job.Stage==FreightStage.Ground && game.Cargo.Slings?.WaitingPillow()==true;
-            if(!(lower || hoist) || game.Model.Rig.Plan?.touchPlates==null) return false;
-            string act=lower?"slings out":"slings in";
-            foreach(var plate in game.Model.Rig.Plan.touchPlates)
-                if(Array.IndexOf(plate.fields,act)>=0)
-                {
-                    point=plate.center;
-                    label=lower?"LOWER TANK":"HOIST TANK";
-                    return true;
-                }
-            return false;
-        }
-
-        void DrawFreightPin(float w,float h,float scale)
+        void DrawPins(float w,float h,float scale)
         {
             Rect navigation=default;
             var card=game.pointer.Card;
             if(game.Seat==Expedition.Station.Helm && !game.Exterior && card.width>0)
                 navigation=new Rect(card.x/scale,h-card.yMax/scale,card.width/scale,card.height/scale);
-            (Rect icon,Rect caption) freight=default;
-            if(FreightPin(out var point,out var label))
-            {
-                // Keep the chosen order marked until its own use prompt takes over.
-                var order=game.Freight.CarriedBy(game.FreightPeer)??game.Freight.Focus;
-                if(!game.AimingAtFreight(order.Slot))
-                {
-                    var accent=label.StartsWith("PICKUP",StringComparison.Ordinal)?amber:water;
-                    freight=DrawPin(w,h,scale,point,label,accent,default,navigation);
-                }
-            }
-            Rock(w,h,scale,freight);
-            DrawFollowed(w,h,scale,freight,navigation);
+            (Rect icon,Rect caption) sling=default;
+            // Until its own use prompt takes over.
+            if(SlingPin(out var point) && !game.AimingAtFreight(game.Freight.CarriedBy(game.FreightPeer).Slot))
+                sling=DrawPin(w,h,scale,point,"SLINGS",water,default,navigation);
+            Rock(w,h,scale,sling);
+            DrawFollowed(w,h,scale,sling,navigation);
         }
 
         // Leads up to the belt of a moon, then to its nearest great rock.
@@ -215,7 +122,7 @@ namespace Heliopause
             float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
             var caption=new Rect(x,y,width,28);
             // Keep the bearing fixed. Flip only the secondary caption when it
-            // would obscure a freight instruction or warp control.
+            // would obscure another marker or warp control.
             if(Obstructed(caption))
             {
                 caption.y=pin.y+(y>pin.y?-46:17);

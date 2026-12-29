@@ -55,6 +55,7 @@ namespace Heliopause
         public float Side, Reverse, Turn, TurnRate, Rest;
         public Vector4 Soles;
         public Vector2[] Scuffs;
+        internal Vector4[] Arm; // Longhand in bore space, w is distance along the wall
         public Vector2 RearSoles;
         public int Species;
         public string Name => Species switch {

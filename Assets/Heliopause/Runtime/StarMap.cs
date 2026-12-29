@@ -101,17 +101,7 @@ namespace Heliopause
             signs.Dispose();
         }
 
-        // A local freight leg takes precedence until the pilot plots another course.
-        public bool LocalGuidance(Expedition game)
-        {
-            if(game.Route.Active || game.Route.Assisting || game.Route.InTransitSpace || game.Route.DestinationSet) return false;
-            var job=game.Freight?.Focus;
-            return job?.NextWorld==OceanWorld.World;
-        }
-
-        bool CanSet(Expedition game) => game.Crew?.Visiting!=true && (game.Route.CanSelect(SelectedWorld) ||
-            SelectedWorld==OceanWorld.World && !game.Route.Active && !game.Route.Assisting &&
-            FreightRoute.ForWorld(game.Manifest,SelectedWorld)!=null);
+        bool CanSet(Expedition game) => game.Crew?.Visiting!=true && game.Route.CanSelect(SelectedWorld);
 
         bool CanJump(Expedition game)
         {
@@ -161,7 +151,7 @@ namespace Heliopause
         void Approach(Expedition game,int world)
         {
             if(!TrySurfacePin(world,out double lat,out double lon))
-                ChartPosition(game,world,out _,out lat,out lon);
+                ChartPosition(game,world,out lat,out lon);
             plot.Focus(world,lat,lon);
             game.SwitchSound(true);
         }
@@ -197,26 +187,12 @@ namespace Heliopause
             game.SwitchSound(false);
         }
 
-        static bool ChartPosition(Expedition game,int world,out Shipment job,out double lat,out double lon)
+        static bool ChartPosition(Expedition game,int world,out double lat,out double lon)
         {
-            job=FreightRoute.ForWorld(game.Manifest,world);
-            if(job!=null)
-            {
-                DepotPosition(job,out lat,out lon);
-                return true;
-            }
             lat=game.Latitude;
             lon=game.SurfaceAngle;
             return world==OceanWorld.World && !game.Route.InTransitSpace ||
                 game.Route.Insertion(world,out lat,out lon);
-        }
-
-        internal static void DepotPosition(Shipment job,out double lat,out double lon)
-        {
-            if(job.Away) { (lat,lon)=(job.Spot.Latitude,job.Spot.Longitude); return; }
-            double r=OceanWorld.RadiusOf(job.PickupLeg?job.Origin:job.Destination);
-            lat=(job.PickupLeg?job.PickupEast:job.DropEast)/r;
-            lon=(job.PickupLeg?job.PickupNorth:job.DropNorth)/r;
         }
 
         public void SetCourse(Expedition game,int world)
@@ -230,10 +206,8 @@ namespace Heliopause
 
         void SetWaypoint(Expedition game)
         {
-            if(!CanSet(game)) return;
-            if(game.Route.CanSelect(SelectedWorld) && !game.Route.Select(SelectedWorld)) return;
+            if(!CanSet(game) || !game.Route.Select(SelectedWorld)) return;
             waypoint=SelectedWorld;
-            FreightRoute.FocusCourse(game.Manifest,SelectedWorld);
             if(game.InOrbit) game.Route.Observe(game.Path,game.Attitude);
             else game.Route.Track(game.Latitude,game.SurfaceAngle,game.Altitude);
             game.CourseChosen();
@@ -295,9 +269,8 @@ namespace Heliopause
         public bool Handle(Expedition game,Hands k)
         {
             // The route holds the destination, also after Continue or for a
-            // passenger. The map itself only remembers a tracked local depot.
-            if(game.Route.DestinationSet) waypoint=game.Route.TargetWorld;
-            else if(waypoint!=OceanWorld.World || !LocalGuidance(game) && !game.Route.OrbitalHop) waypoint=-1;
+            // passenger.
+            waypoint=game.Route.DestinationSet?game.Route.TargetWorld:-1;
             game.Route.Places=this;
             bool toggle=k.Down(Act.Map);
             if(!Open)
@@ -351,8 +324,7 @@ namespace Heliopause
                 if(FocusedWorld>=0) plot.Focus(-1);
                 return true;
             }
-            if(FreightOpen) TurnOrders(wheel);
-            else
+            if(!FreightOpen)
             {
                 if(click && reset.Contains(pointer)) { plot.Reset(); clickWorld=-1; }
                 plot.Tick(Time.unscaledDeltaTime,k.Held(Act.Time));
@@ -390,12 +362,6 @@ namespace Heliopause
                 {
                     if(CanDrop(game) && SelectedWorld==game.Route.TargetWorld) DropCourse(game);
                     else if(waypoint!=SelectedWorld) SetWaypoint(game);
-                }
-                if(jump.Contains(pointer) && SelectedWorld==OceanWorld.World && LocalGuidance(game) && !game.Route.OrbitalHop)
-                {
-                    Close();
-                    game.SwitchSound(false);
-                    return true;
                 }
             }
             if((k.Down(Act.Warp) || click && jump.Contains(pointer)) && CanJump(game))
@@ -690,13 +656,13 @@ namespace Heliopause
                     FlightStatus(game);
                     Button(freight,FreightOpen?"System map":"Ship",!suit,!suit);
                     Button(close,FocusedWorld>=0 && !direct || !FreightOpen && plot.Family>=0?"M    Close":"Esc    Close");
-                    var mass=FreightOpen || game.Manifest.Focus==null?game.Mass:default;
+                    var mass=game.Mass;
                     if(FreightOpen) DrawShip(game,mass);
                     else
                     {
                         Button(reset,FocusedWorld>=0 && StarPlot.Group(FocusedWorld)>=0?direct?"Back":"Esc    Back":
                             FocusedWorld<0 && plot.Family<0?"Reset view":direct?"System":"Esc    System");
-                        plot.Draw(Scale,SelectedWorld,LocalGuidance(game)?OceanWorld.World:game.Route.TargetWorld,game,suit?.42f:0);
+                        plot.Draw(Scale,SelectedWorld,game.Route.TargetWorld,game,suit?.42f:0);
                     }
                     DrawLabels(game);
                     DrawInspector(game);
@@ -747,7 +713,7 @@ namespace Heliopause
             }
             else if(route.Assisting)
             {
-                mode=route.OrbitalHop?"Aligning for orbital warp":"Aligning with "+route.Destination;
+                mode="Aligning with "+route.Destination;
                 float angle=Vector3.Angle(game.Rotation*Vector3.forward,route.Target);
                 detail=$"{angle:0.0}° remaining";
             }
@@ -776,7 +742,6 @@ namespace Heliopause
 
         void DrawLabels(Expedition game)
         {
-            bool local=LocalGuidance(game);
             for(int i=0;i<OceanWorld.WorldCount;i++)
             {
                 bool home=i==OceanWorld.World && !game.Route.InTransitSpace;
@@ -798,7 +763,7 @@ namespace Heliopause
                 Text(new Rect(row.x+13,row.y+2,112,53),OceanWorld.Name(i),16,ink,bold:selected);
                 if(home || target)
                 {
-                    string caption=home ? local ? (game.Manifest.Focus.Away?"CASE":game.Manifest.Focus.PickupLeg?"PICKUP":"DELIVERY") :
+                    string caption=home ?
                         game.Route.OrbitalHop?"ORBITAL":game.Route.Active?"ORIGIN":"LOCAL" : "WAYPOINT";
                     Text(new Rect(row.xMax-101,row.y+2,88,53),caption,13,ink,TextAnchor.MiddleRight);
                 }
@@ -841,10 +806,8 @@ namespace Heliopause
             int world=SelectedWorld;
             var route=game.Route;
             bool home=world==OceanWorld.World && !route.InTransitSpace;
-            bool local=LocalGuidance(game);
             bool target=route.DestinationSet && world==route.TargetWorld;
-            bool clear=ChartPosition(game,world,out var cargo,out double latitude,out double longitude);
-            bool away=cargo?.Away==true, pickup=cargo?.PickupLeg==true;
+            bool clear=ChartPosition(game,world,out double latitude,out double longitude);
             bool sample=plot.Surface(pointer,out double sampleLat,out double sampleLon);
             if(sample) { latitude=sampleLat; longitude=sampleLon; }
             var air=game.weather.Airflow;
@@ -881,8 +844,7 @@ namespace Heliopause
                 Avionics.SpaceRange(RangeKm(game,world));
             Read(287,home && !route.Active?"Altitude":"To orbit",range,paper);
             Fill(new Rect(929,315,302,1),rule);
-            string forecast=away?"Case left behind":pickup?"Pickup terminal":cargo!=null?"Delivery terminal":
-                home?(route.Active?"Departure surface":"Surface below ship"):"Arrival forecast";
+            string forecast=home?(route.Active?"Departure surface":"Surface below ship"):"Arrival forecast";
             if(sample) forecast=Coordinates(latitude,longitude);
             Text(new Rect(929,318,302,25),sample || clear?forecast:"Entry point in eclipse",16,sample || clear?aqua:gold,bold:true);
             string falls=SnowReading.Name(world,latitude,longitude).ToLowerInvariant();
@@ -910,10 +872,8 @@ namespace Heliopause
             bool drop=target && CanDrop(game);
             bool canSet=CanSet(game);
             bool jumpable=CanJump(game);
-            bool marker=home && local && !route.OrbitalHop;
-            bool secure=marker && !away && pickup && cargo.Stage!=FreightStage.Pickup;
             string homeHint=null;
-            if(home && FocusedWorld==world && !FreightOpen && !Naming && !local && !route.DestinationSet &&
+            if(home && FocusedWorld==world && !FreightOpen && !Naming && !route.DestinationSet &&
                 !route.Active && !route.Assisting && !canSet && !jumpable && !game.Manifest.Unsecured)
             {
                 var guide=Guidance(world);
@@ -927,15 +887,10 @@ namespace Heliopause
             }
             if(homeHint==null)
             {
-                Button(set,drop?"Drop waypoint":target?"Waypoint set":local && home?away?"Tracking case":"Tracking depot":"Set waypoint",
-                    drop || canSet && !target && !(local && home));
-                string action=marker?(away?"Show case":secure?"Show ship":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
-                Button(jump,action,marker || jumpable,true);
+                Button(set,drop?"Drop waypoint":target?"Waypoint set":"Set waypoint",drop || canSet && !target);
+                Button(jump,jumpable?game.pointer.Command(game):"Warp",jumpable,true);
             }
-            string hint=suit && !marker && target?"Take the helm to warp":route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":
-                home && local && route.OrbitalHop ? game.pointer.Hint(game,true):
-                secure?"Secure the case before liftoff":
-                marker ? (game.FreightLanded?"Follow the marker on foot":"Follow the marker to land") :
+            string hint=suit && target?"Take the helm to warp":route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":
                 game.Manifest.Unsecured?"A case is still in hand":
                 homeHint!=null?homeHint:
                 home?"Select another world":!target?"Set this world as your waypoint":

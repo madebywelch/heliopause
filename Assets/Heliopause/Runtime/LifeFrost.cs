@@ -492,6 +492,7 @@ namespace Heliopause
             fog.Dispose();
             wickForms?.Dispose();
             rasp?.Dispose();
+            if(slap) Object.Destroy(slap.gameObject);
             DisposeStacks();
             Object.Destroy(slush);
             Object.Destroy(rust);

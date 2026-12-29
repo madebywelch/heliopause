@@ -31,7 +31,6 @@ Shader "Heliopause/System Chart"
             float3 _PlotRight, _PlotUp, _PlotNear;
             float2 _PlotSize, _Bearing;
             float _HiddenShip, _ShowShip, _Globe, _SeeThrough;
-            float4 _Depot;
             static const float3 Mint=float3(.13,1,.78), Gold=float3(1,.51,.15);
 
             struct Output { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; };
@@ -243,13 +242,6 @@ Shader "Heliopause/System Chart"
                     color=lerp(color,surface,mask);
                 }
                 if(_ShowShip>.5) color=Beacon(color,p);
-                if(_Depot.z>.5)
-                {
-                    float2 delta=abs(p-_Depot.xy);
-                    float edge=abs(delta.x+delta.y-15);
-                    color*=1-.78*(1-smoothstep(2,4,edge));
-                    color+=lerp(float3(.23,.87,1),Gold,_Depot.w)*(1-smoothstep(.7,2.3,edge));
-                }
                 // IMGUI applies its own transfer on the final blit.
                 float solid=max(mask,smoothstep(.12,.5,max(color.r,max(color.g,color.b))));
                 return float4(SRGBToLinear(saturate(color)),lerp(1-_SeeThrough,1,solid));

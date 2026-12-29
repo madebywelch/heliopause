@@ -357,7 +357,6 @@ namespace Heliopause
                 jobs[job.Slot]=job;
                 if(!manifest.Restore(jobs,manifest.Credits-job.Cost,job.Slot)) return false;
                 if(game.Crew?.Active==true) game.Crew.FreightChanged();
-                game.Map.SetCourse(game,job.Origin);
                 return true;
             }
         }
@@ -555,7 +554,6 @@ namespace Heliopause
         void Aboard(Expedition game,Shipment job)
         {
             var next=Pending();
-            game.Map.SetCourse(game,next?.Origin??job.Destination);
             ActiveSlot=next?.Slot??job.Slot;
         }
 

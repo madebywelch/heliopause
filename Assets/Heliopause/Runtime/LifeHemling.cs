@@ -75,6 +75,7 @@ namespace Heliopause
         sealed class Hem
         {
             internal Hemlings herd;
+            internal readonly Longhand hand=new();
             internal Vector2[] at;            // where each one sits now
             internal float[] shut,stride,wall;
             internal Vector3[] normal;        // east, up, north
@@ -109,9 +110,11 @@ namespace Heliopause
                 if(beat.Time>now || now-beat.Time>110) continue;
                 var step=new Vector2((float)(beat.East-m.East),(float)ImpactField.Wrap(LifeLake.Home,beat.North-m.North));
                 if(step.magnitude>Hemlings.Reach) continue;
+                Footfall(h.hand,m,step,beat,root,now);
                 for(int i=0;i<count;i++)
                     h.wake[i]=Math.Max(h.wake[i],beat.Time+h.herd.Wait(i,(Hemlings.Out(m,h.at[i].x/RimePit.Radius,RimePit.Radius)-step).magnitude));
             }
+            Hunt(h,lake,m,tide,root,water,above,now,dt,fresh);
             var heard=Vector3.zero;
             float loud=0;
             // Four walls a frame keep up with animals this slow.
@@ -133,6 +136,7 @@ namespace Heliopause
                 var way=new Vector3(outward.x,0,outward.y);
                 var axis=root+turn*new Vector3(0,y-m.Height,0);
                 if((i-probe+count)%count<probes) h.wall[i]=Wall(axis,way,out h.normal[i]);
+                if(i==0 && now<h.hand.gone) continue;
                 if(h.wall[i]<=0) continue; // Somebody has dug its wall away.
                 var up=turn*h.normal[i];
                 var along=turn*new Vector3(-way.z,0,way.x);

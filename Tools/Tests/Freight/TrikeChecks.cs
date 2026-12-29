@@ -95,20 +95,14 @@ namespace Heliopause
             Require(trike.Scope.Active && !game.Paused && !game.Pack.Open,"Tab displays LIFE without opening the pack");
             Capture("trike-life");
             yield return Tap(Key.Tab);
-            Require(!trike.Scope.Active && trike.FreightSelected,"Tab restores NAV with the pickup selected");
-            yield return Tap(Key.N);
-            Require(!trike.FreightSelected,"N guides the rider home");
-            yield return Tap(Key.N);
-            Require(trike.FreightSelected,"N restores the tracked freight route");
+            Require(!trike.Scope.Active && !trike.PlaceSelected,"Tab restores NAV, which leads to the ramp");
             game.Map.SetSurfacePin(OceanWorld.World,game.Latitude+80/OceanWorld.Radius,game.SurfaceAngle);
             yield return new WaitForSeconds(.2f);
-            Require(trike.FreightSelected,"following a place leaves the freight route on the dash");
+            Require(trike.PlaceSelected,"the dash leads to the followed place");
             yield return Tap(Key.N);
-            Require(trike.PlaceSelected && !trike.FreightSelected,"N reaches the followed place");
+            Require(!trike.PlaceSelected,"N guides the rider home");
             yield return Tap(Key.N);
-            Require(!trike.PlaceSelected && !trike.FreightSelected,"then the ramp");
-            yield return Tap(Key.N);
-            Require(trike.FreightSelected,"and freight again");
+            Require(trike.PlaceSelected,"and back to the place");
             game.Map.ClearSurfacePins();
             yield return new WaitForSeconds(.2f);
 
@@ -266,7 +260,7 @@ namespace Heliopause
                 System.Array.TrueForAll(hose.sharedMaterials,m=>!m.HasProperty("_Wear")),"the hose stays drawn along its whole length and never chips");
             ShipMassChecks.Trike(game,shipment,false);
             Require(Voice("OxygenLock"),"oxygen fitting seats when the rider is supplied");
-            CheckPin("STERN RAMP",game.CargoRamp.Tip);
+            Require((trike.NavTarget-game.CargoRamp.Tip).magnitude<.1f,"the dash leads back to the stern ramp");
             Input(default,Key.Space,Key.D);
             yield return new WaitForSeconds(.25f);
             Require(Quaternion.Angle(fork.localRotation,Quaternion.identity)>20 &&

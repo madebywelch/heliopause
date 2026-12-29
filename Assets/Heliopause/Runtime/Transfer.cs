@@ -8,8 +8,8 @@ namespace Heliopause
     public sealed partial class Transfer
     {
         public const float WarpReserve=6;
-        // Mean field speed in km/s between worlds and around one.
-        const float LaneKm=900, HopKm=500;
+        // Mean field speed in km/s between worlds.
+        const float LaneKm=900;
         static float RadiusKm(int world)=>(float)OceanWorld.RadiusOf(world)/1000;
         static float CaptureKm(int world)=>RadiusKm(world)+ProximityFlight.OrbitHeightOf(world)/1000;
         Orbit forecast;
@@ -17,21 +17,20 @@ namespace Heliopause
         double predictedAt,clearAt;
         float travel,clock,duration,initialRoll,progress,speedKm;
         Orbit arrival;
-        internal CourierManifest Freight;
         internal StarMap Places;
 
-        // Only the star map and a freight run set a destination. Arriving
+        // Only the star map sets a destination. Arriving
         // ends it. Without one every reading is about the world below.
         int selected=-1,assistTarget;
         bool Bound(int world) => Active ? !OrbitalHop : selected>=0 && (selected!=world || InTransitSpace);
         int TargetFor(int world) => Active ? arrival.World : Bound(world) ? selected : world;
         public bool DestinationSet => Bound(OceanWorld.World);
-        Shipment LocalDepot(int world) => FreightRoute.ForWorld(Freight,world);
         public int TargetWorld => TargetFor(OceanWorld.World);
         public string Origin => OceanWorld.Name(OceanWorld.World);
         public string Destination => OceanWorld.Name(TargetWorld);
 
         public bool InTransitSpace {get; private set;}
+        // A warp round one world. None starts any more, one in a save still arrives.
         public bool OrbitalHop {get; private set;}
         double3 primaryRadial;
         internal void SetFrame(Orbit path)
@@ -48,7 +47,7 @@ namespace Heliopause
         }
 
         public bool CanSelect(int world) => (uint)world<OceanWorld.WorldCount &&
-            (world!=OceanWorld.World || InTransitSpace || LocalDepot(world)!=null) && !Active && !Assisting && !Waiting;
+            (world!=OceanWorld.World || InTransitSpace) && !Active && !Assisting && !Waiting;
 
         public bool Select(int world)
         {
@@ -136,16 +135,9 @@ namespace Heliopause
             OrbitalHop=false;
             if(!Bound(path.World))
             {
-                forecast=null;
-                Eclipsed=CanWait=WaitRequired=false;
-                WaitSeconds=HomeRadius=TargetRadius=0;
-                double3 tangent=default;
-                double arc=0;
-                OrbitalHop=Clear=!InTransitSpace && DepotCourse(path,out tangent,out arc);
-                Target=path.Local(tangent);
-                DistanceKm=(float)(arc*CaptureKm(path.World));
+                Forget();
+                WaitSeconds=HomeRadius=0;
                 Error=SteeringError(Target,attitude);
-                Aligned=Clear && Vector3.Dot(Quaternion.Euler(attitude.y,attitude.x,0)*Vector3.forward,Target)>=Mathf.Cos(6*Mathf.Deg2Rad);
                 return;
             }
             var start=path.Local(BinarySystem.Separation(path.World,destination,path.Epoch)-path.RelativePosition)*.001f;
@@ -314,7 +306,7 @@ namespace Heliopause
         {
             if(!Assisting || dt<=0) return;
             // Falling into local orbit ends the selected destination during
-            // alignment. Never let a depot below inherit the jump.
+            // alignment.
             if(pilotOverride || TargetWorld!=assistTarget || !CanAssist(game) ||
                 (Waiting ? WaitRequired && !CanWait : !Clear))
             {
@@ -352,28 +344,7 @@ namespace Heliopause
             return math.normalize(n);
         }
 
-        // Short local legs already have a direct descent marker. For a distant
-        // depot leave the pilot 175 km to descend, with the nose and velocity
-        // on the same great circle as the final approach.
         static double DirectRange(int world)=>FreightRoute.LeadOn(world)*12/7;
-        bool DepotCourse(Orbit path,out double3 tangent,out double arc)
-        {
-            tangent=default;
-            arc=0;
-            var job=LocalDepot(path.World);
-            if(job==null || Freight.Unsecured || path.Altitude<Squall.TopFor(path.World)) return false;
-            bool pickup=job.Stage==FreightStage.Pickup;
-            double east=pickup?job.PickupLZEast:job.DropEast-FreightRoute.Apron;
-            double north=pickup?job.PickupNorth:job.DropNorth;
-            double ground=OceanWorld.RadiusOf(path.World),lead=FreightRoute.LeadOn(path.World);
-            var site=Orbit.Radial(east/ground,north/ground);
-            var up=math.normalize(path.RelativePosition);
-            double angle=math.acos(math.clamp(math.dot(up,site),-1,1));
-            if(!(angle>DirectRange(path.World)/ground)) return false;
-            tangent=math.cross(PlaneNormal(up,site),up);
-            arc=angle-lead/ground;
-            return true;
-        }
 
         internal static bool ValidHop(in CrewFrame frame)
         {
@@ -390,7 +361,8 @@ namespace Heliopause
         // lighting epoch. Bias towards the incoming limb to keep the turn short.
         bool Daylight(int origin,int world,double epoch,out double3 radial)
         {
-            if(FreightRoute.Insertion(LocalDepot(world),world,out radial) || Places?.Insertion(world,out radial)==true) return true;
+            radial=default;
+            if(Places?.Insertion(world,out radial)==true) return true;
             var sun=math.normalize(SolarSystem.Centre(epoch)-BinarySystem.Centre(world,epoch));
             // Arrive in the plane of the belt and on the morning side.
             // Its planet's shadow covers a whole satellite, so waiting for a
@@ -441,7 +413,7 @@ namespace Heliopause
         }
 
         // Planets are entered northbound. Around a satellite a ship joins the
-        // stream of the rubble, or runs south to a depot off that plane. The
+        // stream of the rubble, or runs south to a place off that plane. The
         // point alone decides, since it is all that a passenger is told.
         static Orbit Insertion(double3 radial,int world)
         {
@@ -456,19 +428,8 @@ namespace Heliopause
         {
             int destination=TargetFor(path.World);
             if(Active || !Clear || !Aligned) return false;
-            double3 radial,heading=default;
-            if(OrbitalHop)
-            {
-                if(destination!=path.World || !DepotCourse(path,out var tangent,out double arc)) return false;
-                var up=math.normalize(path.RelativePosition);
-                math.sincos(arc,out double s,out double c);
-                radial=up*c+tangent*s;
-                heading=tangent*c-up*s;
-            }
-            else if(!Bound(path.World) || !Daylight(path.World,destination,path.Epoch,out radial)) return false;
-            FreightRoute.FocusCourse(Freight, destination);
+            if(!Bound(path.World) || !Daylight(path.World,destination,path.Epoch,out var radial)) return false;
             arrival=Insertion(radial,destination);
-            if(OrbitalHop) arrival.CaptureCourse(heading);
             clock=initialRoll=0;
             Position(path);
             var aligned=Quaternion.FromToRotation(orientation*Vector3.forward,Course)*orientation;
@@ -480,9 +441,7 @@ namespace Heliopause
             TakeSides(path);
             // A local recapture may start only a few kilometres above the
             // shell. Limit launch acceleration to fit that first turn.
-            if(OrbitalHop)
-                duration=Mathf.Max(4,travel/HopKm);
-            else if(destination==path.World)
+            if(destination==path.World)
                 duration=Mathf.Max(duration,.7f*Mathf.Sqrt(travel*1000/(float)(path.Altitude-ProximityFlight.OrbitHeightOf(destination))));
             // The crossing to a satellite is short. Keep it long enough to see.
             else duration=Mathf.Max(duration,15);

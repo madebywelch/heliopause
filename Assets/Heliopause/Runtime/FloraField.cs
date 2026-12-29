@@ -1489,6 +1489,7 @@ namespace Heliopause
             north=game.SurfaceAngle*Radius;
             float above=height-Shoulder(east,north);
             if(draw && World==LifeLake.Home && !game.InOrbit) ShowFelt();
+            if(draw && World==OchreStorms.World && !game.InOrbit && above<60) ShowDawnflush();
             bool plants=World==Ochre || HasLife(World);
             draw&=above<LocalRange && plants;
             if(forest.gameObject.activeSelf!=draw) forest.gameObject.SetActive(draw);
@@ -1586,6 +1587,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            ClearDawnflush();
             if(feltMesh) Destroy(feltMesh);
             if(sulphur) Destroy(sulphur);
             foreach(var soil in soils) soil?.Dispose();

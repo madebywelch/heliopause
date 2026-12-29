@@ -309,7 +309,7 @@ namespace Heliopause
         internal static bool Available(Expedition game)
         {
             var route=game.Route;
-            return route.Active || route.Assisting || (route.DestinationSet || route.OrbitalHop) && game.InOrbit && game.Bay?.Isolated!=true &&
+            return route.Active || route.Assisting || route.DestinationSet && game.InOrbit && game.Bay?.Isolated!=true &&
                 game.PowerPercent>=Transfer.WarpReserve && (!route.WaitRequired || route.CanWait);
         }
 
@@ -334,7 +334,6 @@ namespace Heliopause
             {
                 if(!game.EngineOn) return "Ignition required";
                 if(route.WaitRequired) return $"Clear in {route.WaitSeconds/30:0} s at 30×";
-                if(route.OrbitalHop) return "Follow orbit to depot";
                 return route.Aligned ? "Aligned" : "Auto alignment";
             }
             if(game.Warp>1) return "Time 30×    T resume";
@@ -350,7 +349,6 @@ namespace Heliopause
             if(route.Active) return "Exit warp";
             if(route.Assisting) return "Cancel guidance";
             if(!game.EngineOn) return "Start engines";
-            if(route.OrbitalHop) return "Orbital warp";
             return route.WaitRequired ? "Wait 30× + warp" : route.Aligned ? "Warp" : "Align + warp";
         }
 

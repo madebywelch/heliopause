@@ -4,12 +4,13 @@ import { facts } from "../../lib/source";
 // Glades: Habitat.cs (glade, youth). Cloud banks near the first landing: Synoptic.cs, some 45 km wide.
 // Visor: OutsideAir.cs and docs/flight-guide.md. Cold: WorldClimate.cs.
 // Vesper predates numbered releases. 0008 is the first numbered Standalone build in git.
+// Storm sound on foot: StormAudio.cs (Walk).
 // Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
 export default {
   name: "Vesper",
   order: 2,
   since: "0008",
-  changed: "0184",
+  changed: "0185",
   related: ["system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -45,7 +46,7 @@ export default {
     },
     {
       heading: "What can hurt you",
-      body: "Vesper is the mild one. You breathe without a visor up to about 700 m, or 330 m in the worst storm. Near the poles the cold is more than a field suit likes, and the sea carries ice that will not hold you.",
+      body: "Vesper is the mild one. You breathe without a visor up to about 700 m, or 330 m in the worst storm. Near the poles the cold is more than a field suit likes, and the sea carries ice that will not hold you. Walk through a storm and rain drowns out the wind and your steps, and thunder the rain. A suit in trouble is heard above both.",
       picture: {
         src: "/orbit.webp",
         alt: "Kestrel above the blue edge of Vesper, with white cloud far below.",

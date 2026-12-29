@@ -129,8 +129,7 @@ namespace Heliopause
             Require(map.WaypointSet && game.Route.TargetWorld==destination && map.FollowedName(destination)=="My home" &&
                 map.Insertion(destination,out _),"a place can be the destination of a crossing");
             map.ClearSurfacePins();
-            if(freight!=null) map.SetCourse(game,freight.NextWorld);
-            else if(!course) game.Route.ClearDestination();
+            if(!course) game.Route.ClearDestination();
             yield return Tap(Key.Escape);
             Require(map.Open && map.FocusedWorld<0,"back to the system");
             yield return RightClick(map.WorldPixel(destination));

@@ -28,6 +28,39 @@ namespace Heliopause
                 (float)(Math.Asin(size/range)*180/Math.PI));
         }
 
+        [LookView("dawnflush")]
+        static IEnumerator DawnflushRim(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            OceanWorld.World=OceanWorld.Ochre;
+            const double east=-1083655,north=-232467;
+            double lat=east/OceanWorld.Radius,lon=north/OceanWorld.Radius;
+            if(!OceanWorld.TryLand(east,north,out float deck,out var normal))
+                throw new InvalidOperationException("Missing Dawnflush rim");
+            float ground=deck+LandingGear.Feet[0].y;
+            var day=WorldClimate.DayAt(OceanWorld.World,lat,lon,ground,0);
+            double rise=day.Sunrise;
+            var dawn=WorldClimate.DayAt(OceanWorld.World,lat,lon,ground,rise);
+            double morning=rise+dawn.Until(0,true)+7200;
+            var sun=SolarSystem.Surface(OceanWorld.World,lat,lon,ground,morning).Direction;
+            var side=Quaternion.AngleAxis(65,Vector3.up)*Vector3.ProjectOnPlane(sun,Vector3.up).normalized;
+            foreach(var (label,time) in new[]{("before",rise-600),("thawed",morning),("noon",rise+day.Length/4)})
+            {
+                BinarySystem.Reset(time);
+                game.Local.ManualEntry((east+12)/OceanWorld.Radius,lon,ground+2,Vector3.zero);
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                var turn=Quaternion.Inverse(game.Rotation);
+                var target=Place(east,north,ground);
+                var eye=target+turn*(side*1.95f+normal*1.45f);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,turn*Vector3.up));
+                for(int i=0;i<120;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+                yield return Still("dawnflush-"+label,eye,target,turn*Vector3.up,59);
+            }
+            game.enabled=true;
+        }
+
         static IEnumerator PanNight(bool rim)
         {
             OceanWorld.World=OceanWorld.Ochre;

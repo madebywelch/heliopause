@@ -97,10 +97,10 @@ namespace Heliopause
             var nav=game.GetComponent<Instruments>();
             place(new Vector3(Bay.Side*(Bay.Flank+8),0,.15f),0);
             yield return frames(15);
-            Require(nav.FreightPin(out var marker,out var label) && label=="SLINGS" &&
+            Require(nav.SlingPin(out var marker) &&
                 marker.x*Bay.Side>=Bay.Flank,"a carried box leads to the loading side from afar");
             yield return Beside(marker.z);
-            Require(nav.FreightPin(out var near,out _) && (near-marker).sqrMagnitude<.001f,
+            Require(nav.SlingPin(out var near) && (near-marker).sqrMagnitude<.001f,
                 "the marker still points to the same free row up close");
             yield return Aim(near);
             yield return frames(3);

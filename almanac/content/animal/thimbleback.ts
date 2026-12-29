@@ -42,6 +42,14 @@ export default {
       },
     },
     {
+      heading: "In time or too late",
+      body: "Movement gives her away. They spot her running from up to 12 m, but standing still only within 7. If the warning comes late, she swallows one whole and the other stays at the nest. Friends in your crew see the same escape.",
+      picture: {
+        src: "/thimbleback-hunt.webp",
+        alt: "A Riftstalker leaps with open jaws over the grass and ferns of a marsh bank.",
+      },
+    },
+    {
       heading: "The living door",
       body: "When the sand heats up, one goes down first. The other comes home, even without a blade, dives in head first and closes the hole with its rump. Take it as a sign that the ground is getting hot. They come out again when it cools, and shut the nest the same way for the night.",
       picture: {

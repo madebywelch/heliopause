@@ -1,13 +1,14 @@
 import { omitted } from "../../lib/game";
 import { hose } from "../../lib/ground";
 import { round } from "../../lib/source";
+// Kinds of ground: GroundLive.cs (Stuff, Rock) and GroundStream.cs.
 // Facts: lib/ground.ts, from GroundTool.cs, GroundHand.cs, GroundJudge.cs and GroundField.cs.
 // Rules: GroundTool.Veto and docs/flight-guide.md.
 // Substance.cs, Print.Table (cost, 3 s a bar). Runtime/WreckExit.cs, GroundHiss.cs, GroundHand.cs, GroundChange.cs, GroundField.cs.
 export default {
   name: "Soil hose",
   since: "0081",
-  changed: "0183",
+  changed: "0185",
   related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -40,6 +41,14 @@ export default {
       picture: {
         src: "/dig-pit.webp",
         alt: "A pilot stands at the edge of a dug hole among ferns and grass.",
+      },
+    },
+    {
+      heading: "Read the stream",
+      body: "Watch and listen to what flies into the nozzle. Sand hisses in as a thin, fast stream. Clay comes in wet clumps and rock in flat, clattering chips. Loose fill in a rock pit digs as fast as soil.",
+      picture: {
+        src: "/dig-kinds.webp",
+        alt: "Three holes side by side: a fine thread of sand, round brown lumps of clay and flat grey chips of rock fly towards the hose.",
       },
     },
     {

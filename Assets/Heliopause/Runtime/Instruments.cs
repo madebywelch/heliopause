@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0195";
+        public const string BuildNumber="0196";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -157,11 +157,6 @@ namespace Heliopause
             if(game.Manifest.Unsecured) return "A case is still in hand. Set it down on the deck or strap it to the Drover. One that is outside at liftoff stays behind.";
             if(game.Route.Active) return "Press J to drop out of warp here and resume free flight.";
             if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
-            if(game.Route.OrbitalHop) return "Press J to follow the planet's curve to the depot. Press J again to exit warp.";
-            if(game.Map.LocalGuidance(game))
-                return game.Freight.Focus.Away ? "A case that you left behind is on this world. Follow the marker to fetch it." : game.Freight.Focus.Stage==FreightStage.Pickup ?
-                    "Pickup is on this world. Follow the gold marker to the terminal and collect your case." :
-                    "Delivery is on this world. Follow the marker and take the case to the terminal.";
             if(game.Warp>1) return "Time is running at 30×. Press T to restore real time.";
             if(game.InOrbit && game.Path.OrbitSafe && !game.EngineOn)
                 return "Coasting in stable orbit. Press T for 30× time or I to restart the engines.";
@@ -319,7 +314,7 @@ namespace Heliopause
             if(game.Pack.Scanner.Operating && !game.Exterior) DrawScanner(w,h);
             if(helm) DriveDisplay(w,h);
             else if(game.Behind) RideDisplay(w,h);
-            if(chosen.markers) DrawFreightPin(w,h,scale);
+            if(chosen.markers) DrawPins(w,h,scale);
             if (game.Stuck.Length>0) Strip(game.Stuck,h-128,w);
             if (game.Exterior || game.Pack.Scoped) return;
             if(game.Walk.Floating)

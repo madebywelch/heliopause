@@ -111,15 +111,6 @@ namespace Heliopause
                 return n;
             }
         }
-        internal int OrdersAboard
-        {
-            get
-            {
-                int n=0;
-                foreach(var job in slots) if(job is { Own:false, Stowed:true }) n++;
-                return n;
-            }
-        }
     }
 
     // The way of the lumps: off the face, through the air and into a box or the pack,

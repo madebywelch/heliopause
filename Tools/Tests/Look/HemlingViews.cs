@@ -14,7 +14,12 @@ namespace Heliopause
         // The living hem in the launch bell, at an hour of warm breath. It grazes,
         // clamps at one step, and starts again from the far side.
         [LookView("hemling-hem")]
-        static IEnumerator HemlingHem(Vector3 spot,Vector3 light)
+        static IEnumerator HemlingHem(Vector3 spot,Vector3 light) => Bell(false);
+
+        [LookView("longhand-boot")]
+        static IEnumerator LonghandBoot(Vector3 spot,Vector3 light) => Bell(true);
+
+        static IEnumerator Bell(bool hand)
         {
             deadline+=2400;
             Helmet(false);
@@ -35,7 +40,12 @@ namespace Heliopause
             {
                 var tide=lake.Tide(t);
                 float off=Mathf.Abs(lake.PoolLevel(open,t)-low-1.45f);
-                if(tide.Out(open.Set) && tide.Draught>.5f && off<best) (hour,best)=(t,off);
+                if(hand && tide.Out(open.Set) && t-tide.Start>3000 && off<1.45f)
+                {
+                    hour=tide.Start+3080;
+                    break;
+                }
+                if(!hand && tide.Out(open.Set) && tide.Draught>.5f && off<best) (hour,best)=(t,off);
             }
             BinarySystem.Reset(hour);
             double e=open.East+(lake.Way.x*34+open.Along.x*14),n=open.North+(lake.Way.y*34+open.Along.y*14);
@@ -74,6 +84,47 @@ namespace Heliopause
                 var got=(shut.Count(s=>s>.5f),wall.Count(w=>w<=0),shut.Length);
                 Debug.Log(FormattableString.Invariant($"LOOK Hemlings epoch {BinarySystem.Time:F0} water {lake.PoolLevel(open,BinarySystem.Time)-low:F2} flow {lake.Tide(BinarySystem.Time).Draught:F2} shut {got.Item1} no wall {got.Item2} of {got.Item3}"));
                 return got;
+            }
+            if(hand)
+            {
+                var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+                var shelf=open.Along*3.87f+side*.56f;
+                var feet=At(shelf,RimePit.Landing+.015f);
+                var facing=Quaternion.LookRotation(At(shelf+side,0)-At(shelf,0),up);
+                var camera=At(open.Along*2.92f+side*2.18f,3.32f);
+                var aim=At(open.Along*4.18f+side*1.28f,2.57f);
+                game.eyes.transform.SetPositionAndRotation(camera,Quaternion.LookRotation(aim-camera,up));
+                game.eyes.fieldOfView=43;
+                yield return Settle(300);
+                using var visitor=new CrewSuit(game,3);
+                visitor.Show(feet,facing,30,Vector3.zero,false,false,1f/30,outside:true);
+                if(!visitor.Legs(out _,out var left,out _,out var right,out _,out _))
+                    throw new InvalidOperationException("No suit boots");
+                var sole=(left-aim).sqrMagnitude<(right-aim).sqrMagnitude?left:right;
+                var step=game.Rotation*(sole-At(Vector2.zero,0));
+                void Strike(float reach) => Tremor.Feel(open.East+step.x,open.North+step.z,reach);
+                object arm=Field(Hem(),"hand");
+                float Reach() => (float)Field(arm,"reach");
+                Strike(Tremor.Step);
+                for(int i=0;i<400 && double.IsNaN((double)Field(arm,"touched"));i++) yield return Settle(1,.25);
+                yield return Settle(12,.1);
+                Debug.Log($"LOOK Longhand {open.East:F3},{open.North:F3} epoch {BinarySystem.Time:F2} step {step:F3} reach {Reach():F3} grip {Field(arm,"grip")}");
+                if((float)Field(arm,"grip")<.9f || Reach()<=0) throw new InvalidOperationException("No taste");
+                Save("longhand-boot");
+                for(int i=0;i<160 && (bool)Field(arm,"chasing");i++) yield return Settle(1,.25);
+                if(Reach()>0 || (bool)Field(arm,"chasing")) throw new InvalidOperationException("Held the boot");
+                Strike(Tremor.Step);
+                yield return Settle(32,.25);
+                float before=Reach();
+                Strike(Tremor.Run);
+                yield return Settle(15);
+                if(before<.2f || Reach()>0) throw new InvalidOperationException("Did not snap home");
+                BinarySystem.Reset(lake.Tide(BinarySystem.Time).Turn+5400);
+                yield return Settle(3);
+                if(!(bool)Field(arm,"closed") || Reach()>0) throw new InvalidOperationException("Open to the cold");
+                Debug.Log($"LOOK Longhand released, snapped from {before:F2} m, sealed at {BinarySystem.Time:F2}");
+                game.enabled=true;
+                yield break;
             }
             yield return Settle(300);
             var awake=State();

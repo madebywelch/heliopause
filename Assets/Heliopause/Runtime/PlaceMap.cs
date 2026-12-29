@@ -257,8 +257,7 @@ namespace Heliopause
             return count;
         }
 
-        // Aim an arrival at the place followed on that world, the same way as
-        // at a depot. Freight comes first.
+        // Aim an arrival at the place followed on that world.
         internal bool Insertion(int world,out double3 radial)
         {
             radial=default;
@@ -771,7 +770,7 @@ namespace Heliopause
                 int planet=right?plot.Hit(pointer):-1;
                 if(planet<0) return false;
                 SelectedWorld=planet;
-                ChartPosition(game,planet,out _,out double a,out double b);
+                ChartPosition(game,planet,out double a,out double b);
                 plot.Focus(planet,a,b);
                 Say("Right-click the spot you want to name.");
                 game.SwitchSound(true);

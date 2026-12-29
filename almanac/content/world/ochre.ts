@@ -3,6 +3,7 @@ import { facts } from "../../lib/source";
 // to fainting at 143 °C, and Outfit.cs for the suit. Storms: OchreStorms.cs, HurricaneCount, radius
 // 157 to 236 km, three funnels each, funnel wind 74 to 108 m/s. Belt: DebrisField.cs. Brine: WellPanel.cs.
 // Runtime/HomeField.cs (Scour), GroundChange.cs (Slides).
+// Map warning: StarMap.cs and WorldClimate.cs (DeadlyHeat, UntilDeadly, UntilSafe).
 // Fog: WorldDamp.cs, Dew: sun down, cloud under 25%, wind under 3 m/s. Brine holds 75.5% damp and clear nights cool the
 // ground by 4 °C, so a pan fogs only in air below about 4 °C. AerialPerspective.hlsl, PanColumn: 5 m. WeatherFog.cs: lamp.
 export default {
@@ -21,7 +22,7 @@ export default {
   sections: [
     {
       heading: "Noon is deadly",
-      body: "In the open at noon you pass out after about two minutes and wake up aboard. Get into shade, water or a powered home. For a tunnel, dig into rock. Deep dry sand collapses into an open trench. By sunset the equator is down to 64 °C, which a field suit can bear at the cost of extra air.",
+      body: "Before landing, point at a spot on the star map. “Deadly outside” tells you how soon the air will reach 75 °C or how long the heat will last. In the open at noon you pass out after about two minutes and wake up aboard. Get into shade, water or a powered home. For a tunnel, dig into rock. Deep dry sand collapses into an open trench. By sunset the equator is down to 64 °C, which a field suit can bear at the cost of extra air.",
       picture: {
         src: "/ochre-day.webp",
         alt: "Yellow gravel and a red mesa on Ochre by day, with Vesper and Cinder in the sky.",

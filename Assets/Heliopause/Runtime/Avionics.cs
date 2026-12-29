@@ -322,11 +322,9 @@ namespace Heliopause
             if(command=="Jump")
             {
                 string hint=game.Route.Active?"Exit warp":game.Route.Assisting?"Cancel assisted warp":
-                    game.Route.OrbitalHop?"Warp around the planet to the depot":
-                    LocalFreight?"Show freight marker":NoCourse?"Choose a destination on the map":"Jump to "+game.Route.Destination;
+                    NoCourse?"Choose a destination on the map":"Jump to "+game.Route.Destination;
                 if(click)
                 {
-                    if(LocalFreight) WeatherChart=WorldSurvey=LifeMap=InspectingWeather=false;
                     game.HelmAction(command);
                     next=0;
                 }
@@ -367,8 +365,7 @@ namespace Heliopause
         }
 
         bool CanSurvey => !game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
-        bool LocalFreight => CanSurvey && game.Map.LocalGuidance(game);
-        bool NoCourse => game.InOrbit && !LocalFreight && !game.Route.DestinationSet && !game.Route.OrbitalHop;
+        bool NoCourse => game.InOrbit && !game.Route.DestinationSet && !game.Route.OrbitalHop;
         bool RangeActive => game.InOrbit?game.Route.Active || game.Route.Assisting:LifeMap?fullScope:wide;
 
         bool Enabled(int index,bool power)
@@ -376,7 +373,7 @@ namespace Heliopause
             if((game.Route.Active || game.Route.Assisting) && index<10) return index is 0 or 5;
             return index switch
             {
-                0 when NoCourse || game.InOrbit && LocalFreight && !game.Route.OrbitalHop => power,
+                0 when NoCourse => power,
                 0 when game.InOrbit => power && game.DriveReady && game.PowerPercent>=Transfer.WarpReserve &&
                     (!game.Route.WaitRequired || game.Route.CanWait),
                 0 when LifeMap => power && (OreMode?Minerals.Count>0:Detector?.Count>0),
@@ -396,7 +393,6 @@ namespace Heliopause
 
         string KeyLabel(int index) => index switch
         {
-            0 when game.InOrbit && LocalFreight && !game.Route.OrbitalHop => "PIN",
             0 when game.InOrbit => game.Route.Assisting?"CANCEL":game.Route.Active ? "EXIT":"JUMP",
             0 when LifeMap => fullScope?"AUTO":"FULL",
             4 when game.InOrbit => game.Warp>1?"1X":"30X",
@@ -532,15 +528,6 @@ namespace Heliopause
                 p.Line(center+Direction(i*90)*7,center+Direction((i+1)*90)*7,3,tint);
         }
 
-        bool FreightApproach(out Vector2 offset,out float pitch,out string label)
-        {
-            if(LocalFreight) return FreightRoute.Approach(game,out offset,out pitch,out label);
-            offset=default;
-            pitch=0;
-            label=null;
-            return false;
-        }
-
         static void OrbitTrack(Panel p,float progress)
         {
             var center=new Vector2(0,-316);
@@ -585,9 +572,8 @@ namespace Heliopause
             NavigationHeader(p,route.OrbitalHop?"ORBITAL WARP":"IN WARP");
             if(route.OrbitalHop) OrbitTrack(p,route.Progress);
             else TransferTrack(p,route);
-            string target=route.OrbitalHop ? game.Freight?.Focus?.PickupLeg==true?"PICKUP":"DELIVERY" : route.Destination;
             p.Text(-164,-27,"TO",14,Muted,true);
-            p.Text(-164,-59,target,22,Cyan,true,142);
+            p.Text(-164,-59,route.Destination,22,Cyan,true,142);
             p.Text(0,-27,"PASSAGE",14,Muted,true);
             p.Text(0,-59,$"{route.Progress*100:0.0}%",22,White,true);
             p.Text(164,-27,"ARRIVAL IN",14,Muted,true);
@@ -910,22 +896,6 @@ namespace Heliopause
             WeatherAdvisory(p,air,surface);
         }
 
-        void ApproachWeather(Panel p)
-        {
-            var job=game.Freight.Focus;
-            StarMap.DepotPosition(job,out double x,out double z);
-            var air=game.weather.Airflow;
-            var now=air.Front(x,z);
-            string warning=now.Warning;
-            string forecast=$"WIND {now.SurfaceWind.magnitude:0} M/S";
-            if(warning.Length>0)
-            {
-                int gap=FreightRoute.NextGap(air,OceanWorld.World,x,z);
-                forecast=gap>0?$"GAP +{TimeLeft(gap)}":"HOLD / CHECK WX";
-            }
-            Readout(p,-71,"DEPOT / "+(warning.Length>0?warning:$"{now.Rain:0%} {SnowReading.Name(OceanWorld.World,x,z)}"),forecast,warning.Length>0?Red:Cyan);
-        }
-
         void Navigation(Panel p)
         {
             chartHeading=TerrainChart.Heading(game);
@@ -936,14 +906,10 @@ namespace Heliopause
             if(WeatherChart) { WeatherMap(p); return; }
             if(game.InOrbit) { Orbital(p); return; }
             bool low=game.Hovering && game.Local.Clearance<80;
-            bool freight=FreightApproach(out var approach,out float descent,out var mark);
             bool acid=game.Exposure.HullAcid>.02f;
             bool leaving=game.Route.DestinationSet;
             string course=$"HDG {Bearing(Direction(TerrainChart.Heading(game))):000}°";
             string state=leaving?course:low?game.WaterSite?"OVER WATER":"OVER LAND":"SURFACE";
-            if(freight) state=mark;
-            else if(LocalFreight && game.Freight.Focus is { Stage: FreightStage.Carried, LoadedOnce: false } pickup)
-                state=$"TO {(game.ObservedRamp==null?"RACK":"BAY")} {pickup.Slot+1}";
             NavigationHeader(p,acid?$"ACID {game.Exposure.HullAcid:0%}":game.Afloat && !leaving?"SWELL":state,acid);
 
             var c=new Vector2(-125,-6);
@@ -963,7 +929,7 @@ namespace Heliopause
             var site=LandingSite.Current;
             bool pinned=game.Map.TrySurfacePin(OceanWorld.World,out double pinLat,out double pinLon);
             var pin=pinned?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,pinLat,pinLon):Vector2.zero;
-            var flat=freight?approach:pinned?pin:site.Valid?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
+            var flat=pinned?pin:site.Valid?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
             chart.Draw(p,c,game,Wide);
             Finds(p,c,heading);
             p.Circle(c,48,1.5f,Muted);
@@ -985,24 +951,18 @@ namespace Heliopause
             if(flat.magnitude>.1f)
             {
                 var marker=c+Vector2.ClampMagnitude(TerrainChart.Relative(flat,heading)*(96/chart.Range),87);
-                if(freight) DestinationMark(p,marker,Gold);
-                else if(pinned) DestinationMark(p,marker,Cyan);
+                if(pinned) DestinationMark(p,marker,Cyan);
                 else p.Circle(marker,7,3,Gold);
-                if(freight && pinned && pin.magnitude>1)
-                {
-                    var second=c+Vector2.ClampMagnitude(TerrainChart.Relative(pin,heading)*(96/chart.Range),87);
-                    if((second-marker).sqrMagnitude>16*16) DestinationMark(p,second,Cyan);
-                }
             }
             PlaceMarks(p,c,heading);
             Bow(p,c);
 
             var air=game.weather.Airflow;
             var wind=air.SurfaceWind;
-            if(freight || !low && (pinned || site.Valid))
+            if(!low && (pinned || site.Valid))
             {
-                string bearing=flat.magnitude<(freight?1:.1f)?"HERE":$"{Bearing(flat):000}°";
-                Readout(p,55,(freight?mark:pinned?game.Map.ShortName(OceanWorld.World,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned && !freight?Cyan:Gold);
+                string bearing=flat.magnitude<.1f?"HERE":$"{Bearing(flat):000}°";
+                Readout(p,55,(pinned?game.Map.ShortName(OceanWorld.World,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned?Cyan:Gold);
             }
             else if(low)
             {
@@ -1020,17 +980,12 @@ namespace Heliopause
                 string label=moving?$"TRACK   /   {Bearing(track):000}°":"GROUND SPEED";
                 Readout(p,55,label,$"{track.magnitude/lookAhead:0.0} M/S",Cyan);
             }
-            if(!freight && FindsLine(p,-8)) {}
+            if(FindsLine(p,-8)) {}
             else if(low || game.Afloat && game.EngineOn)
             {
                 var drift=Drift(v,nose);
                 Readout(p,-8,low?"DRIFT   /   M/S":"WAY   /   M/S",$"{drift.x:R 0.0;L 0.0;0}   {drift.y:FWD 0.0;AFT 0.0;0}",
                     drift.magnitude>5?Gold:White);
-            }
-            else if(freight && game.Hovering)
-            {
-                float closing=Vector2.Dot(flat.normalized,new Vector2(v.x,v.z));
-                Readout(p,-8,$"PATH  DN {descent:0}°   /   CLOSING",$"{closing:0.0} M/S",closing<0?Gold:White);
             }
             else Readout(p,-8,"SURFACE WIND",$"{wind.magnitude:0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
             if(game.Afloat)
@@ -1042,7 +997,6 @@ namespace Heliopause
                 active && risk.Urgent?Red:Gold);
             else if(low)
                 Readout(p,-71,"CLEARANCE",$"{game.Local.Clearance:0.0} M",Cyan);
-            else if(freight) ApproachWeather(p);
             else
             {
                 // The cyan ground-track dot marks the sampled weather at
@@ -1056,13 +1010,7 @@ namespace Heliopause
             p.Bar(-235,-111,470,1.5f,Grid);
             if(leaving) { DestinationLine(p,Gold); return; }
             p.Text(-232,-135,$"{course}    RANGE {Distance(chart.Range)}",17,White,false,229);
-            if(freight && low && !game.WaterSite)
-            {
-                float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
-                int dry=chart.DryPads(game);
-                p.Text(12,-135,$"SLOPE {slope:0.0}°  /  {dry} DRY",17,dry<3 || slope>20?Gold:White,false,221);
-            }
-            else p.Text(12,-135,light.label,17,light.tint,false,221);
+            p.Text(12,-135,light.label,17,light.tint,false,221);
         }
 
         // Ground velocity in the ship's horizontal frame, independent of bank.
@@ -1360,12 +1308,6 @@ namespace Heliopause
                 float surface=(float)(stop*OceanWorld.Radius/(OceanWorld.Radius+game.Altitude));
                 cue=$"{(game.Holding?"BRAKING":"H   BRAKE")}   /   EST STOP {Distance(surface)}";
                 color=Cyan;
-            }
-            else if(space && FreightApproach(out var cargoAim,out float dive,out _))
-            {
-                cue=dive<30?"TRACK FREIGHT MARKER    /    R   LEVEL":
-                    $"HDG {Bearing(cargoAim):000}°    /    NOSE DOWN {dive:0}°    /    THRUST";
-                color=Gold;
             }
             else if(game.ThrustCut && flying) { cue="THRUST CUT BY IMPACT   /   SPACE   LIFT"; color=Gold; }
             else if(game.UpsideDown) { cue="UPSIDE DOWN    /    R   LEVEL"; color=Gold; }

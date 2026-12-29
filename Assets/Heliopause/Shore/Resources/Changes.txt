@@ -1,3 +1,8 @@
+0196
+- Map, helm and trike follow your places without job markers
+- Damp salt pan rims on Ochre turn wine red after thaw
+- Shuffle on Rime and a Longhand gently feels your boot
+
 0195
 - Guests can lift and park vehicles with the Dray crane
 - See the canister fill and the lamps run on a friend's Soil Hose

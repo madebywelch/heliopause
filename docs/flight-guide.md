@@ -44,19 +44,9 @@ In space nothing slows the ship when you let go. It coasts. **W** never brakes a
 
 Press **M** at the helm and choose **Ship** to check mass, repair damage or buy building crates. The page shows the distance and bearing to **SITE** when you need to return for supplies. Choose **System map** to go back to the chart.
 
-If you have cargo from an earlier flight, choose **Manage cargo** and **Track** to follow it. You can finish or cancel existing orders.
-
 ![View from Sounder's stern with three transit cases secured to the cargo deck](images/hold.webp)
 
-Swift carries freight in slings under the hull. Use the controls beside the hatch to load and unload from outside. Kestrel and Dray carry freight on their cargo decks.
-
-### Carry a liquid shipment in Swift
-
-Vesper supplies oil and Ochre supplies lithium brine. Each dispatch holds 600 L. Allow **503 kg** for oil or **725 kg** for brine, including the empty tank.
-
-1. Empty the slings. Land on level ground with the port side of Swift within 30 m of the pickup terminal.
-2. Press **E** at the terminal to fill the tank beside Swift. Once the hose disconnects, press **E** at the hatch plate to hoist it.
-3. At the destination, land within hose reach again. Lower the tank with the hatch plate, then press **E** at the terminal to drain it. Payment arrives when the transfer finishes.
+Swift carries cases in slings under the hull. Use the controls beside the hatch to load and unload from outside. Kestrel and Dray carry them on their cargo decks.
 
 ### Drill a well in Turnstone
 
@@ -76,22 +66,14 @@ Both screens control the same well. You can stop at the rig and resume at the he
 
 **Controller.** Press **Square** (Xbox **X**) to use a button on foot or open the helm pointer. Move the pointer with the right stick and select with **Cross** (Xbox **A**). **Triangle** (Xbox **Y**) leaves the chair.
 
-### Load and deliver saved cargo
-
-Follow the amber **PICKUP LZ** marker to the landing zone. Land on dry ground within 150 m of the orange terminal. Press **F** to stand.
+### Carry a case aboard
 
 - In **Kestrel**, use **E** at the side hatch and descend the steps. The cargo rack is on your left as you come back aboard.
 - In **Sounder**, open the engineering doors with **E**, walk aft through the machinery and use either wall pad to open the cargo bulkhead. Close it behind you to keep engineering pressurized. Use **E** on the starboard wall control, on your left facing aft. Once the ramp levels, you can step onto it as it extends. Wait for the toe to reach the ground before stepping off. An outside control sits beside the opening.
 
-Follow **PICKUP** to the orange cabinet. Several orders can share the cabinet. Aim at the marked door, check the name of the case and press **E**. Carry the case aboard, aim at a clear patch of deck and press **E** to set it down. Repeat for each case. A loose case in hand blocks liftoff.
+Aim at a case and press **E** to pick it up. Carry it aboard, aim at a clear patch of deck and press **E** to set it down. A loose case in hand blocks liftoff.
 
-After the last pickup is secure, guidance switches to the receiver automatically. For different destinations, select the shipment you want to deliver first.
-
-1. Clear both doorways and the ramp. At the helm, hold **Option** or **Alt** and click **SEAL + LOCK** on **Habitat**. You can lift with an open hatch or ramp. Close interior doors to protect occupied rooms. An open door does not stop a warp, but [everything loose behind it goes out](#open-doors).
-2. [Climb and warp](#warp-between-worlds) to the destination. Follow the cyan **CARGO LZ** marker and check the weather on NAV. Land within 150 m of the receiving terminal. A hard impact reduces cargo condition and payment.
-3. Stand, follow **UNLOAD** and press **E** to pick up the case. Carry the case to **DELIVERY** and press **E** on the matching terminal bay. The receiver takes the case and credits your balance immediately. Check **M** for the payment.
-
-![Holding a recorder at the receiving terminal on Ochre](images/delivery.webp)
+Clear both doorways and the ramp before you leave. At the helm, hold **Option** or **Alt** and click **SEAL + LOCK** on **Habitat**. You can lift with an open hatch or ramp. Close interior doors to protect occupied rooms. An open door does not stop a warp, but [everything loose behind it goes out](#open-doors).
 
 ### Ride the cargo trike
 
@@ -99,7 +81,7 @@ Aim at the trike in Sounder's hold and press **F**. A case in your hands locks o
 
 - **I** starts and stops the motor. **L** toggles the lamp. Hold **Option** or **Alt** and click the display. Hold the right mouse button for a closer look.
 - **V** shows the trike or the Drover from behind and back. The mouse looks around, and the view swings back behind you as you drive on. The wheel brings it nearer or farther, and **C** steps through three distances. Speed, charge and air stand at the lower right. The game remembers the view you chose.
-- **Tab** switches between **NAV** and **LIFE**. On NAV, press **N** to switch between freight, the place you follow and the ship. LIFE shows the nearest detected animal relative to the trike.
+- **Tab** switches between **NAV** and **LIFE**. On NAV, press **N** to switch between the place you follow and the ship. LIFE shows the nearest detected animal relative to the trike.
 - **W** drives forward, **S** reverses, **A** and **D** steer. Release the throttle for motor braking. Switch off the motor to coast. Local gravity matters on slopes. **Space** brakes harder. The tires hold less on a light world. On Rime allow twice the distance to stop and a wider line through a turn. Stop with room to step off and press **F** to dismount.
 - The trike carries 20 minutes of air at normal demand, for planets where you need it. Keep the suit hose clear and within 12 m. If it disconnects, your suit takes over. Return within 2 m to reconnect.
 
@@ -118,7 +100,7 @@ Every Sounder also carries a **Drover**, an open four-wheeler with one seat and 
 
 **Carry two cases.** You still carry one case at a time. Aim at the Drover with a case in hand and press **E** to strap it down, or **F** to strap it down and drive. Fetch the second one the same way. Cases stay strapped when you step off. Aim at one and press **E** to take it off. Your crew can load and unload the bed too, while nobody is in the seat.
 
-Drive up the stern ramp and park in the hold, and strapped cases count as loaded. They can fly on the bed or go to their own bays. At the destination, drive to the orange terminal, unstrap each case and deliver it by hand.
+Drive up the stern ramp and park in the hold, and strapped cases count as loaded. They can fly on the bed or go to their own bays.
 
 **Lash it down in the Dray.** Aim at a parked vehicle, or at a case on the floor, and press **L**. Straps to the floor rails hold it, also with the stern open and the nose high. **L** undoes them, and so does getting in or picking the case up.
 
@@ -141,11 +123,7 @@ The trike and the Drover each run on two removable **fuel cells**, one in a draw
 
 **Leaving one behind.** A cell on the ground stays where you left it while your ship is on that world. Once you reach orbit, freight recovery picks it up. Land within 150 m of any freight depot with a free dock slot and the cell is returned to the dock with the charge it had. The ship reminds you on liftoff if a cell is still outside.
 
-### Cancel a saved order
-
-Under **Ship**, choose **Cancel** and confirm. For a case already collected, return it to the original terminal first. Damage reduces the refund.
-
-**A case can wait outside.** With a case in hand, aim at dry ground and press **E** to set it down. Press **E** again to pick it up. It stays there when you fly away, and the delivery is only late: it still pays in full. If you do not want it back, choose **Cancel** on its order. The bay is free and nothing is paid back.
+**A case can wait outside.** With a case in hand, aim at dry ground and press **E** to set it down. Press **E** again to pick it up. It stays there when you fly away. The map lists it, and a click guides you back.
 
 ### Continue a flight
 
@@ -202,21 +180,19 @@ Double-click a planet or its name along the bottom to go there. A planet with a 
 - **K** marks the ground you stand on. It works in one press without opening the map. Open the map with **M** to give it a name.
 - **S** in the map marks your ship.
 - Click a place, on the globe or in the list beside it, to follow it. Right-click it to rename it, change its sign or delete it. **Z** brings back what you deleted.
-- **Set course** on a place on another world also sets the waypoint. You arrive in orbit with that place ahead of you. Freight for that world still comes first.
+- **Set course** on a place on another world also sets the waypoint. You arrive in orbit with that place ahead of you.
 
-The place you follow shows its name and distance on foot, on the trike and at the helm, with an arrow when it is out of view. The Navigation display gives its bearing and range. Outdoors, up to six other places within 5 km show quietly where they are. On the trike, **N** steps through freight, the place you follow and the ramp.
+The place you follow shows its name and distance on foot, on the trike and at the helm, with an arrow when it is out of view. The Navigation display gives its bearing and range. Outdoors, up to six other places within 5 km show quietly where they are. On the trike, **N** switches between the place you follow and the ramp.
 
 Your journey saves your places. They are private. In a LAN flight you can share up to eight of them with the crew, one at a time, and take them back. Sharing ends with the session. Click a crew mate’s place to follow it and keep a copy of your own. Right-click it to name the copy first, or press **Esc** to leave it alone.
 
-For a tracked freight stop on your current world, climb clear of the atmosphere. If the terminal is more than 300 km away along the surface, **J** follows an orbital arc above the planet. The ship arrives at 145 km altitude with the terminal 175 km ahead. Press **J** in transit to drop out early. For a closer stop, follow the surface marker directly.
-
-Your ship has no destination until you choose one. In orbit or open space, hold **Option** and move the pointer to a world in the windscreen. Its name, distance, gravity and air appear. Click it to make it your destination, then click **Warp** on the same card. While you hold **Option**, faint corners show every world you can click, also one too small to see. A world behind the planet below, or seen from inside an atmosphere, does not answer. You can also pick a planet on the map and click **Set waypoint**. A freight run sets it for you once the last case is on board. **Drop waypoint** on the map or **DROP** on Navigation takes it away again. Use **Align + warp** when clear of the atmosphere. The chart shows the remaining angle or wait time. **Esc** closes the chart and keeps the approach active. **J** or manual steering cancels alignment. Open the chart again in transit to see your progress. A hollow marker means your ship is behind the planet.
+Your ship has no destination until you choose one. In orbit or open space, hold **Option** and move the pointer to a world in the windscreen. Its name, distance, gravity and air appear. Click it to make it your destination, then click **Warp** on the same card. While you hold **Option**, faint corners show every world you can click, also one too small to see. A world behind the planet below, or seen from inside an atmosphere, does not answer. You can also pick a planet on the map and click **Set waypoint**. **Drop waypoint** on the map or **DROP** on Navigation takes it away again. Use **Align + warp** when clear of the atmosphere. The chart shows the remaining angle or wait time. **Esc** closes the chart and keeps the approach active. **J** or manual steering cancels alignment. Open the chart again in transit to see your progress. A hollow marker means your ship is behind the planet.
 
 1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Hold **Option** and click a world, or press **M**, pick a planet and click **Set waypoint**. Navigation then shows one line for it with the distance, the angle to turn or how long the path stays blocked, and **DROP**. The diamond on the rim of the ground map gives its direction. Steer until the target clears the horizon.
 2. Press **J** for the ship to align and warp. Without a destination, **J** reminds you to choose one. Without **Option**, bring the dot in the middle of the view onto a world and click to select it, then confirm. Hold either **Option** or **Alt** key to click any other world, its label or the helm panels.
-3. Warp requires a clear path, instruments, ignition and 6% battery reserve. The helm says **STERN OPEN** or **HATCH OPEN** once and then goes. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
+3. Warp requires a clear path, instruments, ignition and 6% battery reserve. The helm says **STERN OPEN** or **HATCH OPEN** once and then goes.
 4. Press **J** during alignment or a wait to cancel. During a crossing, **J** or **Exit warp** drops you into free flight at your current position. Your destination stays set, and Navigation shows whichever world now pulls on you most. In deep space you keep your pre-warp speed along the crossing. Steer freely. Press **J** again to realign and continue. To go back, choose your departure world on **M**, set the waypoint and start a new warp.
-5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. When a larger world covers the star, a smaller one can lie in its shadow for hours and you arrive in the dark. If the planet below blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears. The lane bends round the star, a moon or a planet that stands in the way. Only close to its two ends there is no room for that. The helm then names the world that blocks it. Warp there first and go on from its other side.
+5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. If you follow a place on that world, you arrive with it ahead of you, even after nightfall. Other trips favor daylight. When a larger world covers the star, a smaller one can lie in its shadow for hours and you arrive in the dark. If the planet below blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears. The lane bends round the star, a moon or a planet that stands in the way. Only close to its two ends there is no room for that. The helm then names the world that blocks it. Warp there first and go on from its other side.
 
 Hands off, you coast. In vacuum gravity is in control, with the engine on or off. Use **X** or **H** to brake and hold or **S** for reverse thrust. If **W** does nothing, you are already above the speed limit. Roll the wheel up. **T** carries the ship along a stable coasting orbit at 30× speed. The worlds and the daylight keep their own time.
 
@@ -279,7 +255,7 @@ The spoken **Terrain** and **Pull up** calls share the prediction on the navigat
 - **Flight** shows local horizon, pitch, bank, speed, altitude and vertical speed. Each pitch mark spans 5°. The gold wings meet the horizon in level flight.
 - **Navigation** is always about the world you are at. Its name fills the top left corner, with what the ship is doing there on the right. The screen keeps the ship pointing up on the map as the terrain turns beneath it. It shows terrain relative to your deck. Orange ground rises above it. A gold ring marks the landing site. The cyan track projects eight seconds ahead. A red track warns of a terrain or water strike. Use **WX** to inspect surface wind and storm intensity and **NAV** to return.
 - **In orbit** the left picture shows your orbit to scale, looking straight down on it. The lit half of the planet faces the star, the small gold dot. The arrowhead is your ship, a dim stretch of the line lies in the planet’s shadow, and a gold cross marks where you would hit the ground. **L** and **H** mark the lowest and highest point of a long orbit. The numbers beside it give height, speed, lowest and highest point, the time for one round and **TRACK**, the way you move over the ground. The right picture is the ground below with your nose up. Compare **HDG** (where the nose points) with **TRACK**.
-- Below the pictures Navigation lists up to three places on this world with an arrow, bearing and distance: your freight stop first, then the pin you track, then the nearest of the others. Next to it you see whether it is day or night below, how long that lasts and where the air begins. The bottom line says how to come down. Above 500 km the star’s bearing, distance to its surface and incident solar flux replace the ground readings.
+- Below the pictures Navigation lists up to three places on this world with an arrow, bearing and distance: the pin you track first, then the nearest of the others. Next to it you see whether it is day or night below, how long that lasts and where the air begins. The bottom line says how to come down. Above 500 km the star’s bearing, distance to its surface and incident solar flux replace the ground readings.
 - Hold **Option** or **Alt** and click **WORLD** at the top of Navigation. Compare the air pressure, oxygen partial pressure and gravity at the ship with the sea-level reference for the ground below. The oxygen percentage describes the planet’s atmosphere even when the ship is in vacuum. The survey also reports terrain or ocean depth, wind, storm intensity and sunlight. Click **NAV** or **WX** to return.
 - Hold **Option** or **Alt** and double-click Navigation to enlarge it. Use **Back** or **Esc** to return. On Ochre, **WX** tracks moving storm eyes and funnels. Strong winds can overturn the ship and acid rain damages exposed surfaces.
 - Click **SCAN** on Navigation. In **Wildlife** mode, **AUTO ON** means the detector sweeps every 2.4 seconds. If you see **AUTO OFF**, click it to start. Swift reaches 200 m. Terrain and tree trunks can block a return. Click a contact or **NEXT**. The white ring marks the last fix and the arrow shows travel direction. Bearing is relative to the bow and facing is relative to true north. Use **FULL** for the whole range or **AUTO** to follow the selected contact.
@@ -351,7 +327,7 @@ Open **AIR + H2O** to check the flow and tank levels. Swift, Dray and Turnstone 
 
 Each tap draws from the 160 L fresh tank and drains into the 120 L grey tank. The flow stops when the fresh tank is empty or the grey tank is full. If an older save still holds black water, its gauge stays visible until you pump it out.
 
-Land on dry ground within 150 m of a depot and select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste. Your first landing site, marked **SITE** at the helm, is always a depot, with or without a freight order. So is every open pickup or delivery on the world you are on. The **Ship** page shows how far away **SITE** is when you are outside depot range.
+Land on dry ground within 150 m of a depot and select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste. Your first landing site, marked **SITE** at the helm, is always a depot. The **Ship** page shows how far away **SITE** is when you are outside depot range.
 
 Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
 

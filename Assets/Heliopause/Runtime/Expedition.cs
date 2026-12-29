@@ -1268,11 +1268,6 @@ namespace Heliopause
                 Deny(DrivesLocked);
                 return;
             }
-            if(action=="Jump" && Map.LocalGuidance(this) && !Route.OrbitalHop)
-            {
-                Notify("LOCAL DEPOT  /  M TO CHANGE COURSE");
-                return;
-            }
             if(action=="Jump" && !Route.DestinationSet && !Route.OrbitalHop)
             {
                 Notify(ChooseWorld);

@@ -222,12 +222,6 @@ namespace Heliopause
             yield return Helm("07-coming-down");
             Fly(new Orbit(lon+Math.PI*.9,-.2,0));
             yield return Helm("08-orbit-night");
-            if(CourierManifest.CargoFixture.RestorePickup(game,1,FreightKind.Dispatch))
-            {
-                yield return Helm("09-orbit-freight-pickup");
-                game.Manifest.Cancel(game,0);
-            }
-
             // Find a side of Vesper that sees Ochre.
             var lane=new Transfer();
             lane.Select(1);
@@ -307,7 +301,7 @@ namespace Heliopause
             yield return Close("21-close-orbit-with-course");
             game.Map.DropCourse(game);
 
-            // Every other world, with a loaded freight run on the last one.
+            // Every other world.
             for(int world=2;world<OceanWorld.WorldCount;world++)
             {
                 Fly(new Orbit(.6,.2,world));
@@ -315,21 +309,6 @@ namespace Heliopause
                 Say("names the world it circles",game.Route.Origin==OceanWorld.Name(world) && !route.DestinationSet);
                 yield return Helm($"22-orbit-{OceanWorld.Name(world).ToLowerInvariant()}");
             }
-            if(CourierManifest.CargoFixture.RestorePickup(game,1,FreightKind.Dispatch))
-            {
-                var job=game.Manifest.Focus;
-                job.Stage=FreightStage.Secured;
-                job.LoadedOnce=true;
-                game.Map.SetCourse(game,job.Destination);
-                yield return Frames(4);
-                Say("a loaded run sets the course",route.TargetWorld==job.Destination && route.DestinationSet);
-                yield return Helm("23-orbit-loaded-freight-run");
-                game.Map.DropCourse(game);
-                Fly(new Orbit(1.25,.25,job.Destination));
-                yield return Helm("24-orbit-over-delivery");
-                game.Manifest.Cancel(game,0);
-            }
-
             yield return Tap(Key.J);
             game.systems.Toggle("Instruments");
             yield return Helm("25-instruments-off");

@@ -37,9 +37,9 @@ namespace Heliopause
             get
             {
                 if(lifePage) return Scope.Count==1?"1 contact":$"{Scope.Count} contacts";
-                var target=Shown switch { Goal.Job=>delivery.Value, Goal.Place=>place.Value, _=>ReturnPoint };
+                var target=Placed?place.Value:ReturnPoint;
                 float away=Vector3.ProjectOnPlane(target-Root.position,GravityUp).magnitude;
-                string name=Shown==Goal.Job?"Job":Shown==Goal.Ramp?"Ramp":game.Map.ShortName(OceanWorld.World,10);
+                string name=Placed?game.Map.ShortName(OceanWorld.World,10):"Ramp";
                 return away>=1000?$"{name}   {away*.001f:0.0} km":$"{name}   {away:0} m";
             }
         }

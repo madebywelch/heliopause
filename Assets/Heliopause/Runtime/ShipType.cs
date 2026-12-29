@@ -405,7 +405,7 @@ namespace Heliopause
             Printer=new(new(1.56f,.952f,-1.441f),Quaternion.Euler(0,180,0)),
             // On the bare lining opposite the hatch.
             Foam=new(new(-1.03f,1.2f,-4.62f),Quaternion.LookRotation(Vector3.right)),
-            Purpose="Quick trips, surveys and small deliveries"
+            Purpose="Quick trips and surveys"
         };
 
         public static readonly ShipType Sounder=new()
