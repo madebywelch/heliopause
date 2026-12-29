@@ -10,7 +10,7 @@ namespace Heliopause
     // on one house, and what a look means. Failures come first.
     public static partial class HomeChecks
     {
-        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Bars,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
+        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Bars,Fittings,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
 
         const byte Steel=HomePart.Frame;
         static HomeRefusal Lay(HomeLedger ledger,IHomeWorld world,HomeSite site,IEnumerable<HomeWish> run,int peer=0) =>
@@ -197,12 +197,13 @@ namespace Heliopause
             Check(ledger.Commit(close,hill,out _,pack)==HomeRefusal.None && site.StandingKg==60 && site.Stock==5 && pack.Empty &&
                 ledger.Commit(close,hill,out _,pack)==HomeRefusal.Changed,"two crates close the deck once and leave five blocks");
             hill.Near=true;
-            site.Stock=7;
+            site.Stock=4;
             ledger.Provision(0,3);
+            pack.Put(Inventory.Tool.Steel,3,-1);
             pack.Add(new ItemStack { Item=kit, Count=2, Charge=.5 });
             var locker=new HomeEdit { Site=site.Id, Kind=HomeKind.Locker, Spot=new HomeFitting { Mount=HomeMount.Floor } };
             Check(ledger.Commit(locker,hill,out _,pack)==HomeRefusal.None && site.Stock==25 && ledger.Stock(0)==0 &&
-                pack.Holds(kit)==1 && pack.Spent(kit)==.25,"a locker uses 7 kg at home, 3 aboard and 5 from one crate, leaving the other's charge alone");
+                pack.Holds(kit)==1 && pack.Spent(kit)==.25,"a locker uses 3 steel, 4 kg at home, 3 aboard and 5 from one crate, leaving the other's charge alone");
             Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,1,1,HomeKind.Locker)==HomeRefusal.None &&
                 Do(ledger,hill,site,HomeKind.None,deck.Key,0,HomeAction.Remove,1)==HomeRefusal.None && ledger.Sites.Count==0 &&
                 ledger.Stock(0)==100 && ledger.Stock(1)==0 && pack.Holds(kit)==1,"a helper returns the steel and change to the owner once");
@@ -269,6 +270,36 @@ namespace Heliopause
             string before=Text(site);
             Check(Send(Clear(site,south),Clear(site,west),Want(K(1,0,2,HomeShape.West),HomeKind.Window,0))==HomeRefusal.Glass && Text(site)==before && pack.Revision==seen,
                 "a run that ends without glass rolls back and moves no bar");
+        }
+
+        // Machines and furniture: every bar comes back, also for both robots of a pair.
+        static void Fittings()
+        {
+            foreach(var kind in new[]{HomeKind.Lamp,HomeKind.Panel,HomeKind.AirUnit,HomeKind.Press,HomeKind.Charger,HomeKind.Locker,HomeKind.Closet,HomeKind.Bunk,HomeKind.Table,HomeKind.Chair,HomeKind.Shelf})
+                Quiet(HomeCost.Of(kind) is var cost && cost.Kg==HomeShape.Kg(kind) && cost.Blocks>=0 && cost.Kg>cost.Blocks,$"{kind} takes bars and keeps its weight");
+            foreach(var kind in new[]{HomeKind.Furnace,HomeKind.PowerPost})
+                Quiet(HomeCost.Of(kind).Blocks==HomeShape.Kg(kind),$"{kind} is blocks alone, or nobody gets a first bar");
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            ItemStore pack=new(ItemStore.Pack), ship=new(ItemStore.Ship);
+            HomeRefusal Send(HomeEdit edit) { (edit.Site,edit.Revision)=(site.Id,site.Revision); return ledger.Commit(edit,new BuilderYard(),out _,pack,ship); }
+            int Kg() => ledger.Stock(0)+site.Stock+site.StandingKg+(int)Math.Round(pack.Kg+ship.Kg);
+            int Blocks() => ledger.Stock(0)+site.Stock;
+            var spot=new HomeFitting { Kind=HomeKind.Charger, Mount=HomeMount.Ground };
+            spot.Set(new Vector3(0,-.4f,-9),0);
+            var one=new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Charger, Spot=spot };
+            ship.Put(Inventory.Tool.Steel,20,-1);
+            ship.Put(Inventory.Tool.Wire,10,-1);
+            int all=Kg(), stock=Blocks();
+            Check(Send(one)==HomeRefusal.None && Blocks()==stock-100 && ship.Holds(Inventory.Tool.Steel)==5 && ship.Holds(Inventory.Tool.Wire)==5 && Kg()==all,"one robot takes 100 blocks, 15 steel and 5 wire");
+            ushort bay=site.Crews.Keys.Single();
+            var second=new HomeEdit { Action=HomeAction.Expand, Kind=HomeKind.Charger, Fitting=bay };
+            Check(Send(second)==HomeRefusal.Steel && site.Fittings[bay].Solo && Blocks()==stock-100 && Kg()==all,"a second one without steel names it and takes nothing");
+            ship.Put(Inventory.Tool.Steel,10,-1);
+            all=Kg();
+            Check(Send(second)==HomeRefusal.None && !site.Fittings[bay].Solo && Blocks()==stock-200 && ship.Empty && Kg()==all,"with steel it costs the same again");
+            Check(Send(new HomeEdit { Action=HomeAction.Remove, Fitting=bay, Found=HomeKind.Charger })==HomeRefusal.None && Blocks()==stock &&
+                pack.Holds(Inventory.Tool.Steel)==30 && pack.Holds(Inventory.Tool.Wire)==10 && Kg()==all,"a pair gives back 200 blocks, 30 steel and 10 wire");
         }
 
         static string Text(HomeSite site) => string.Join(" ",site.Parts.Values.OrderBy(p=>p.Key).Select(p=>$"{p.Key}:{p.Kind}:{p.State}"));

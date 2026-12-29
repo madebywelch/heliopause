@@ -39,6 +39,9 @@ JET_CLEAR = (POD["x"] - POD["r"] * .66 - .016, 1.31 - ARCH["r"])
 CHANNEL, BRIDGE = (.755, .955, .110), (.842, .935, .046)
 LIP = dict(y=(-2.10, .82), z=3.225, out=.20)
 FORE, AFT, STERN = (1.10, 1.16), (-1.16, -1.10), (-3.84, -3.78)      # bulkheads
+BAY_INSET = .100
+BAY_JOINT = STERN[0] - .075
+COVER = (-4.15, BAY_JOINT - .035)
 HOLE = dict(x=-.10, half=.48, r=.22)                                 # the door in both bulkheads
 INNER_TRAVEL = dict(helm=-.86, cabin=.955, washroom=-.93)
 JAMB_HEIGHT = 2.115                                                  # sweep the curved cabin roof at full opening
@@ -66,6 +69,17 @@ EYE = dict(y=3.13)
 
 
 class Hull(Loft):
+    def __init__(s, *args):
+        super().__init__(*args)
+        # Step the sampled loft, so the spline cannot round the shoulder or move the bunk.
+        # Blend back to the original seat before the bell and shields meet the end plate.
+        wall = STERN[0]
+        rows = [[y, *s.row(y)] for y in (BAY_JOINT, wall - .018, wall - .012, wall, wall + .006)]
+        s.R = np.vstack((s.R[s.R[:, 0] < BAY_JOINT - .004], rows, s.R[s.R[:, 0] > wall + .010]))
+        y = s.R[:, 0]
+        inset = np.interp(y, [-4.34, -4.20, wall - .012, wall], [0, BAY_INSET, BAY_INSET, 0])
+        s.R[:, 2:5] -= inset[:, None]
+
     def surf(s, off=0.0):
         g = Loft.surf(s, off)
         if off < .05:                                                # one real dent, with the light bending in it
@@ -248,7 +262,7 @@ def skins(slid=1.0, roof=0.0):
     h.emit("hull", "Hull", "Hull plate"); at_arch = lambda p, q: abs(arch(*((p + q) / 2))) < .004; at_well = lambda p, q: any(abs(mid(w[0], p, q)) < .004 for w in WELLS); h.rim(SKIN + .01, "dark2", "Hull", "Reveal", lambda p, q: any(abs(mid(fn, p, q)) < .006 for fn in (door, quarter, galley, berth)), way=reveal, fns=OPEN)
     low = lambda f: lambda X, Y, Z: where(Z < 1.35, f(X, Y))
     fittings = [low(lambda X, Y, o=o, r=r: r - np.hypot(X - o[0], Y - o[1])) for o, r in [(l[2], .20) for l in LEGS] + [((0, EYE["y"]), .25)] + [(o, .06) for o in eyes()]]
-    fittings += [lambda X, Y, Z: where(Z > 2.6, rect(X, Y, 0, -3.89, .44, .31, .09)), lambda X, Y, Z: where(X > .8, rect(Y, Z, -1.40, 1.19, .72, .06, .02))]
+    fittings += [lambda X, Y, Z: where(Z > 2.6, rect(X, Y, 0, sum(COVER) / 2, .44, (COVER[1] - COVER[0]) / 2 + .04, .09)), lambda X, Y, Z: where(X > .8, rect(Y, Z, -1.40, 1.19, .72, .06, .02))]
     windows = [(can, .095, .028), (quarter, .080, .022), (galley, .078, .020), (berth, .078, .020), (sky_, .080, .022)]
     hullwork.surrounds(hull, windows + [(door, .058, None)], [lambda *p: arch(*p, .055)] + [lambda *p, fn=w[0]: fn(*p, .03) for w in WELLS] + fittings)
     hullwork.plating(hull, HOOPS, [(a, HOOPS[-2], HOOPS[0], (1, -1)) for a in LONGS] + [(NEWPLATE["a"][1], *NEWPLATE["y"], (1,))],
@@ -256,7 +270,8 @@ def skins(slid=1.0, roof=0.0):
     top = lambda s, y: V(hullwork.along(hull, s * .68, y)[0]); bow = min(y for y in np.linspace(2.2, 3.2, 101) if any(can(*[np.array([v]) for v in top(s, y)])[0] > -.10 for s in (1, -1)))
     for seat, crown in ENGINE_FRAMES:
         hullwork.engine_frame(hull, seat, crown, FRAME_DEPTH)
-    hullwork.silhouette(hull, [(L, min(ARCH["y"], key=lambda y: abs(y - L[0][:, 1].mean()))) for L in rings[arch]], -4.234, (-3.752, bow))
+    hullwork.drive_joint(hull, BAY_JOINT, STERN[0])
+    hullwork.silhouette(hull, [(L, min(ARCH["y"], key=lambda y: abs(y - L[0][:, 1].mean()))) for L in rings[arch]], -4.234, (STERN[0] + .025, bow))
     hullwork.side_beams(hull, belly, *BEAM, STAIR_CLEAR, CHANNEL, BRIDGE, JET_CLEAR)
     for L in rings[arch]: t.trim(L, .085, .040, "rubber"); t.trim(L, .018, .042, "dark2", .004, inset=.03)
     for L in rings[door]: t.trim(L, .060, .016, "orange2"); t.trim(L, .016, .018, "rubber", .004, inset=-.026)
@@ -437,10 +452,10 @@ def service():
     f = Bit("Service", .003, 2)
     for s in (1, -1):
         for i in range(7):                                           # each slot a dark gap with a lip over it that turns the rain away
-            z = 2.38 + i * .085; ys = np.linspace(-4.10, -3.88, 12); lp, gp = [], []
+            z = 2.38 + i * .085; ys = np.linspace(-4.13, BAY_JOINT - .015, 12); lp, gp = [], []
             for y in ys: p = V((s * hull.half(y, z), y, z)); d = facing(*p); v = d.cross(Y).normalized(); v = v if v.z > 0 else -v; lp.append([p + v * .020 - d * .01, p + v * .020 + d * .006, p - v * .004 + d * .026, p - v * .008 + d * .022, p + v * .008 - d * .01]); gp.append([p + v * .014 - d * .01, p + v * .014 + d * .0025, p - v * .026 + d * .0025, p - v * .026 - d * .01])
             f.loft(gp, "black"); f.loft(lp, "cream")
-    y0, y1, xw = -4.16, -3.62, .40; c = hull.surf(.0); c.cut(lambda X, Y, Z: where(Z > 2.6, rect(X, Y, 0, (y0 + y1) / 2, xw, (y1 - y0) / 2, .09))); L = c.loops(); c.P += c.N * .008; c.emit("cream", "Hull", "Reactor cover"); c.rim(.02, "dark2", "Hull", "Reactor cover edge"); [f.trim(l, .012, .003, "black", 0, .010) for l in L]
+    y0, y1 = COVER; xw = .40; c = hull.surf(.0); c.cut(lambda X, Y, Z: where(Z > 2.6, rect(X, Y, 0, (y0 + y1) / 2, xw, (y1 - y0) / 2, .09))); L = c.loops(); c.P += c.N * .008; c.emit("cream", "Hull", "Reactor cover"); c.rim(.02, "dark2", "Hull", "Reactor cover edge"); [f.trim(l, .012, .003, "black", 0, .010) for l in L]
     for x in (-.35, -.12, .12, .35):
         for y in (y0 + .045, y1 - .045): o = V((x, y, hull.top(y, x))); d = facing(*o); f.cyl(o, o + d * .013, .012, "bright", 6)
     for x in (-.35, .35): o = V((x, (y0 + y1) / 2, hull.top((y0 + y1) / 2, x))); d = facing(*o); f.cyl(o, o + d * .013, .012, "bright", 6)

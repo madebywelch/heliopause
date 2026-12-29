@@ -103,6 +103,17 @@ def side_beams(hull, belly, aft, fore, stair, channel, neck, clearance):
         beam.loft(loops, "bare")
 
 
+def drive_joint(hull, aft, wall):
+    """Dark seat behind the pressure wall. The return covers the step without opening the skin."""
+    ring = []
+    for y, h in ((aft, -.018), (aft, .012), (wall - .018, .012),
+                 (wall - .006, .040), (wall + .004, -.006), (wall - .012, -.018)):
+        zc, w, up, dn, nu, nd = hull.row(y)
+        x, z = section(w + h, up + h, dn + h, nu, nd, stations(144))
+        ring.append([V((a, y, b + zc)) for a, b in zip(x, z)])
+    Bit("Pressings", 0).loft(list(zip(*ring)), "dark2", closed=True)
+
+
 def silhouette(hull, arches, hoop, ends):
     """The deep pressings that one still reads from thirty metres: a drip rail along the edge of the roof, a sill rail above the belly, a keel,
     a stiffening ring before the stern and a flare over every wheel arch. arches are (loop, middle y), ends the reach of the drip rails."""
@@ -111,7 +122,7 @@ def silhouette(hull, arches, hoop, ends):
     for s in (1, -1):
         strake(b, hull, s * .68, ends[0], ends[1], [(-.030, -.014), (-.030, .020), (-.022, .032), (-.010, .034), (-.004, .028), (.004, .012), (.024, .010), (.032, -.014)])
         strake(b, hull, s * 2.12, -2.08, 1.74, [(-.036, -.014), (-.036, .018), (-.024, .032), (.004, .032), (.040, .008), (.046, -.014)])
-    for y0, y1 in ((1.52, 2.80), (-3.98, -1.82)) if kit.SLACK[0] < .01 else (): strake(b, hull, pi, y0, y1, [(-.042, -.014), (-.034, .030), (-.026, .038), (.026, .038), (.034, .030), (.042, -.014)], .20)          # between the wells of the feet
+    for y0, y1 in ((1.52, 2.80), (ends[0], -1.82)) if kit.SLACK[0] < .01 else (): strake(b, hull, pi, y0, y1, [(-.042, -.014), (-.034, .030), (-.026, .038), (.026, .038), (.034, .030), (.042, -.014)], .20)          # between the wells of the feet
     ring = []
     for y, h in ((hoop - .001, -.014), (hoop - .001, .018), (hoop + .009, .030), (hoop + .046, .030), (hoop + .066, .010), (hoop + .066, -.014)):
         zc, w, up, dn, nu, nd = hull.row(y); q = []

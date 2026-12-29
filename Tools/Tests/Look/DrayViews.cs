@@ -148,6 +148,7 @@ namespace Heliopause
                 yield return Frames(260);
             }
             if(Wanted("dray-wood")) yield return Wood();
+            if(Asked("dray-lash")) yield return Straps();
             if(Asked("dray-aloft") || Asked("dray-aloft-below") || Asked("dray-shot94"))
             {
                 Seat();
@@ -162,6 +163,34 @@ namespace Heliopause
                 yield return Moving("dray-shot94",new(-0.774f,3.032f,12.985f),new(-2.465f,2.153f,12.380f),64);
                 yield return Moving("dray-aloft-below",new(16,-5,-24),new(0,2,-2),52);
             }
+        }
+
+        // Cases under straps: square, turned both ways, on another case, at the wall, and with one in the way.
+        static IEnumerator Straps()
+        {
+            Shipment Case(int slot,float x,float y,float z,float turn,bool lashed)
+            {
+                var job=CourierManifest.CargoFixture.Sample(0,1+slot%2,FreightKind.Dispatch);
+                (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Lashed)=((slot+1).ToString("x32"),slot,FreightStage.Secured,true,lashed);
+                (job.Rest,job.Turn)=(new Vector3(x,y,z),Quaternion.Euler(0,turn,0));
+                return job;
+            }
+            IEnumerator Look(string label,Vector3 eye,Vector3 target,float fov) => Still(label,eye,target,Vector3.up,fov);
+            if(!game.Manifest.Restore(new[]
+            {
+                Case(0,.18f,.183f,-2,0,true),Case(1,.18f,.183f,-3,90,true),Case(2,1.4f,.183f,-1.6f,30,true),
+                Case(3,1.35f,.183f,-3.5f,80,false),Case(4,1.35f,.543f,-3.5f,60,true),Case(5,1.92f,.183f,-2.5f,90,true),
+                Case(6,1.2f,.183f,-.5f,0,true),Case(7,1.62f,.183f,-.5f,90,false)
+            },5000)) throw new InvalidOperationException("Cases refused");
+            yield return Frames(30);
+            yield return Look("dray-lash",new(.45f,1.62f,-5.2f),new(.85f,.2f,-2.3f),64);
+            yield return Look("dray-lash-near",new(-.15f,.75f,-2.75f),new(-.05f,.2f,-2),50);
+            yield return Look("dray-lash-hook",new(-.05f,.36f,-2.3f),new(-.28f,.06f,-2),44);
+            yield return Look("dray-lash-turned",new(.75f,.85f,-3.75f),new(.2f,.2f,-3),50);
+            yield return Look("dray-lash-stack",new(.75f,1.15f,-4.4f),new(1.38f,.38f,-3.5f),56);
+            yield return Look("dray-lash-slant",new(.9f,.95f,-2.4f),new(1.4f,.2f,-1.6f),56);
+            yield return Look("dray-lash-wall",new(1.1f,1.0f,-3.0f),new(2.0f,.2f,-2.5f),56);
+            yield return Look("dray-lash-beside",new(1.3f,.95f,-1.45f),new(1.42f,.2f,-.5f),60);
         }
 
         // Every solid trunk that goes through her sections or her legs, as she lies now.

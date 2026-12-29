@@ -594,7 +594,7 @@ namespace Heliopause
                 HomeAction.Cable=>Cable(site,edit,world,ref change),
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
-                HomeAction.Expand=>Expand(site,edit,world,ref left),
+                HomeAction.Expand=>Expand(site,edit,world,ref left,ref bars),
                 HomeAction.Frame=>Order(site,edit,world,ref left,ref bars),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),
                 _=>HomeRefusal.Changed
@@ -1216,7 +1216,7 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
-        HomeRefusal Expand(HomeSite site,in HomeEdit edit,IHomeWorld world,ref int carried)
+        HomeRefusal Expand(HomeSite site,in HomeEdit edit,IHomeWorld world,ref int carried,ref HomeCost? bars)
         {
             if(edit.Revision!=site.Revision || edit.Kind!=HomeKind.Charger ||
                 !site.Fittings.TryGetValue(edit.Fitting,out var bay) || !bay.Solo ||
@@ -1226,8 +1226,11 @@ namespace Heliopause
             var blocked=world.CheckBay(site,bay);
             if(blocked!=HomeRefusal.None) return blocked;
             if(!world.CanReserve(site)) return HomeRefusal.Busy;
-            var no=Pay(site,edit.Peer,HomeShape.Kg(bay),world,ref carried);
+            var cost=HomeCost.Of(bay);
+            var no=bars is HomeCost have?cost.Short(have):HomeRefusal.None;
+            if(no==HomeRefusal.None) no=Pay(site,edit.Peer,bars.HasValue?cost.Blocks:cost.Kg,world,ref carried);
             if(no!=HomeRefusal.None) return no;
+            if(bars.HasValue) bars=bars.Value-cost;
             bay.State=0;
             site.Fittings[bay.Id]=bay;
             crew.Expand(bay);
@@ -1262,11 +1265,10 @@ namespace Heliopause
                 Unload(site,world);
             }
             change.Kind=fitting.Kind;
-            var cost=HomeCost.Of(fitting.Kind);
+            var cost=HomeCost.Of(fitting);
             if(bars.HasValue) bars=bars.Value+cost;
-            // Extra charger bays and pad plates always come back as blocks.
-            int extra=HomeShape.Kg(fitting)-cost.Kg+plates*(int)PadWork.PlateKg;
-            Pay(site,edit.Peer,-extra-(bars.HasValue?cost.Blocks:cost.Kg),world,!site.Standing && site.Fittings.Count==0);
+            // Pad plates are blocks and come back as blocks.
+            Pay(site,edit.Peer,-plates*(int)PadWork.PlateKg-(bars.HasValue?cost.Blocks:cost.Kg),world,!site.Standing && site.Fittings.Count==0);
             return HomeRefusal.None;
         }
 

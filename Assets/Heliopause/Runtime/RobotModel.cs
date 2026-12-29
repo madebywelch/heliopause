@@ -80,9 +80,9 @@ namespace Heliopause
         Color light;
         bool fresh=true,held,shown=true;
         // Lean of the hull over its belts, and what the arm and the drive do to it.
-        Vector3 plane; // Height, pitch and roll of the ground under it.
+        Vector3 plane,groundPlane; // Height, pitch and roll of the ground under it.
         Vector2 lean,rocking;
-        float pace,puffing;
+        float pace,puffing,poseTime;
         readonly RaycastHit[] hits=new RaycastHit[6];
         readonly float[,] ground=new float[2,4];
         Vector3 felt=Vector3.positiveInfinity;
@@ -191,8 +191,8 @@ namespace Heliopause
             if(!Root) return;
             clock+=dt;
             fresh|=(s.Position-was.Position).sqrMagnitude>1.5f*1.5f;
-            var eye=game?game.eyes.transform.position:Camera.main?Camera.main.transform.position:Root.position;
-            float away=(Root.position-eye).magnitude;
+            var eyes=game?game.eyes:Camera.main;
+            float away=eyes?(Root.position-eyes.transform.position).magnitude:0;
             bool close=away<22;
 
             var heading=Quaternion.Euler(0,s.Heading,0);
@@ -203,9 +203,18 @@ namespace Heliopause
                 moved=Vector3.Dot(s.Position-was.Position,ahead);
                 turned=DeltaAngle(was.Heading,s.Heading)*Deg2Rad;
             }
-            Stand(s,heading,moved,away,dt);
-            for(int i=0;i<2;i++) belts[i].Pose(s.Fallen==0?moved-(2*i-1)*RobotKit.Side*turned:0,dt,away<60);
-            Move(s,dt);
+            // Only a stationary, distant placement can hold a pose for up to 1/30 s.
+            // Keep the solid links with the drawing and check release and sound every frame.
+            poseTime+=dt;
+            if(fresh || close || poseTime>=1f/30 || s.Job!=RobotJob.Lay || was.Job!=s.Job ||
+                s.Fallen!=0 || was.Fallen!=0 || !s.Position.Equals(was.Position) || s.Heading!=was.Heading ||
+                s.Share<was.Share || Passed(s,Raised) || Passed(s,Laid) || s.Share>=1)
+            {
+                Stand(s,heading,moved,away,poseTime);
+                for(int i=0;i<2;i++) belts[i].Pose(s.Fallen==0?moved-(2*i-1)*RobotKit.Side*turned:0,poseTime,away<60);
+                Move(s,poseTime);
+                poseTime=0;
+            }
             Carry(s,close);
             if(fresh || close || (Time.frameCount+number)%4==0 && away<60)
             {
@@ -239,10 +248,10 @@ namespace Heliopause
                 (plane,felt)=(Vector3.zero,Vector3.positiveInfinity);
                 return;
             }
-            Root.SetLocalPositionAndRotation(at,heading);
+            if(fresh || was.Fallen!=0 || !at.Equals(was.Position) || s.Heading!=was.Heading)
+                Root.SetLocalPositionAndRotation(at,heading);
             Feel(s,away,dt);
-            var want=Fit();
-            plane=fresh?want:plane+(want-plane)*(1-Exp(-9*dt));
+            plane=fresh?groundPlane:plane+(groundPlane-plane)*(1-Exp(-9*dt));
             // The hull nods when it starts and stops, and gives way under the arm.
             float speed=dt>0?moved/dt:0, surge=dt>0?Clamp((speed-pace)/dt,-4,4):0;
             pace=fresh?0:Lerp(pace,speed,1-Exp(-10*dt));
@@ -311,6 +320,7 @@ namespace Heliopause
                     }
                     ground[i,k]=best<.86f?Clamp(.55f-best,-.25f,.25f):0;
                 }
+            groundPlane=Fit();
         }
 
         // Height, rise ahead and rise to starboard of the plane through them.
@@ -459,23 +469,23 @@ namespace Heliopause
             // Both ends of each ram ride on the hull while the blade stays put.
             if(!fresh && before==down) return;
             if(before>0 && down==0 && sound!=null) sound.Thud();
-            blade.localRotation=Quaternion.Euler(-15*SmoothStep(0,1,down),0,0);
+            var tilt=Quaternion.Euler(-15*SmoothStep(0,1,down),0,0);
+            blade.localRotation=tilt;
 
+            // Both rams are hull children. Pitching the blade leaves their lateral spacing unchanged.
             var at=RobotKit.At;
             for(int i=0;i<2;i++)
             {
                 var side=new Vector3(2*i-1,1,1);
-                Ram(push[i],pushRod[i],body.TransformPoint(Vector3.Scale(at.PushBody,side)),blade.TransformPoint(Vector3.Scale(at.PushBlade,side)-at.Hinge),body.right);
+                var a=Vector3.Scale(at.PushBody,side);
+                var b=at.Hinge+tilt*(Vector3.Scale(at.PushBlade,side)-at.Hinge);
+                var way=b-a;
+                var up=Vector3.Cross(way,Vector3.right);
+                push[i].SetLocalPositionAndRotation(a,Quaternion.LookRotation(way,up));
+                pushRod[i].SetLocalPositionAndRotation(b,Quaternion.LookRotation(-way,up));
             }
         }
         float swing;
-
-        static void Ram(Transform barrel,Transform rod,Vector3 a,Vector3 b,Vector3 pin)
-        {
-            var way=(b-a).normalized;
-            barrel.SetPositionAndRotation(a,Quaternion.LookRotation(way,Vector3.Cross(way,pin)));
-            rod.SetPositionAndRotation(b,Quaternion.LookRotation(-way,Vector3.Cross(way,pin)));
-        }
 
         // The plate goes with the magnet, and lies on the rack in between.
         void Carry(in RobotState s,bool close)

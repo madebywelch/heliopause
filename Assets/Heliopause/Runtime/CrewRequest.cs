@@ -19,7 +19,7 @@ namespace Heliopause
     // on a pose or a roster having arrived first.
     internal struct CrewRequest
     {
-        internal const int Layout=9;
+        internal const int Layout=10;
         // Seconds without an answer before the player is told so.
         internal const float Patience=3;
         internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading","Galley","Washroom","Porch","Ventilation","Heater",
@@ -67,7 +67,7 @@ namespace Heliopause
             {
                 int handling=(int)r.Handling;
                 w.Int(ref r.Slot,0,CourierManifest.Limit-1);
-                w.Int(ref handling,0,(int)FreightAction.UnslingAll);
+                w.Int(ref handling,0,(int)FreightAction.Unlash);
                 w.Int(ref r.Bed,0,VehicleBed.Receivers*CellLedger.Garage-1);
                 r.Handling=(FreightAction)handling;
                 w.Int(ref r.Revision,0,int.MaxValue);

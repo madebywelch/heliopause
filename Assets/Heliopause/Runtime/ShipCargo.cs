@@ -25,7 +25,7 @@ namespace Heliopause
             internal Rigidbody Body;
             internal ConstantForce Pull;
             internal float Condition=-1, Still, Told;
-            internal bool Loose, Seen, Hung, Fresh=true;
+            internal bool Loose, Seen, Hung, Tied, Fresh=true;
             internal Vector3 Slip;
             internal int Lamp=-1;
             // Which way was down when it took hold, in ship axes.
@@ -163,7 +163,7 @@ namespace Heliopause
 
         // Whether a strap from rail to rail would hold it: upright or not, but on the floor.
         internal bool Lashable(Shipment job) => job?.Stage==FreightStage.Secured && items.TryGetValue(job.Id,out var item) && !item.Loose &&
-            item.Down.y<-.7f && CaseLash.Reaches(ship,job.Stand);
+            (!Decides || item.Down.y<-.7f) && CaseLash.Reaches(ship,job.Stand);
 
         void Show(CourierManifest ledger,float dt)
         {
@@ -178,9 +178,7 @@ namespace Heliopause
                 if(item.Condition!=job.Condition || item.Kind!=job.Kind) { (item.Condition,item.Kind)=(job.Condition,job.Kind); FreightCase.Condition(item.Root,job); }
                 bool hung=job.Stage==FreightStage.Hoisted;
                 // Taut only over a case that has come to its place.
-                bool tied=job.Lashed && !hung && !item.Loose && item.Root.localPosition==job.Rest && item.Root.localRotation==job.Turn && CaseLash.Reaches(ship,job.Stand);
-                if(tied) item.Strap??=new CaseLash(frame);
-                item.Strap?.Show(tied ? job.Stand : null);
+                item.Tied=job.Lashed && !hung && !item.Loose && item.Root.localPosition==job.Rest && item.Root.localRotation==job.Turn && CaseLash.Reaches(ship,job.Stand);
                 if(item.Shape && item.Shape.enabled==hung) item.Shape.enabled=!hung;
                 if(hung && item.Loose) Freeze(item);
                 if(hung && crane!=null)
@@ -222,7 +220,21 @@ namespace Heliopause
                 Object.Destroy(item.Root.gameObject);
             }
             if(gone.Count>0) check=0;
+            Lash();
         }
+
+        // Once everything is in its place, because a strap also goes over what stands beside.
+        void Lash()
+        {
+            standing.Clear();
+            foreach(var item in items.Values)
+            {
+                if(!item.Tied) { item.Strap?.Show(null,standing); continue; }
+                if(standing.Count==0) foreach(var other in items.Values) if(!other.Loose && !other.Hung) standing.Add(other.Root);
+                (item.Strap??=new CaseLash(frame)).Show(item.Root,standing);
+            }
+        }
+        readonly List<Transform> standing=new();
 
         Item Make(Shipment job)
         {
@@ -746,17 +758,20 @@ namespace Heliopause
         // A case that the sight line ends on and that a strap can hold.
         Shipment lashAimed;
 
-        // After the prompt for hands. The captain lashes, a guest sees it.
+        // Only the captain simulates the support under the case and checks it again on request.
         void OfferLash(Shipment job)
         {
-            if(Crew?.Visiting==true || Build.Active || Cutter?.Ready==true || !Cargo.Lashable(job)) return;
+            if(Build.Active || Cutter?.Ready==true || !Cargo.Lashable(job)) return;
             lashAimed=job;
             Prompt+=job.Lashed ? "     R   Undo the strap" : "     R   Lash down";
         }
 
         void LashCase()
         {
-            if(!Manifest.Act(this,lashAimed.Slot,lashAimed.Lashed ? FreightAction.Unlash : FreightAction.Lash,FreightPeer)) Refused();
+            var action=lashAimed.Lashed ? FreightAction.Unlash : FreightAction.Lash;
+            bool accepted=Crew?.Visiting==true ? Crew.RequestFreight(lashAimed.Slot,action) :
+                Manifest.Act(this,lashAimed.Slot,action,FreightPeer);
+            if(!accepted) Refused();
             else if(sounds) sounds.Cargo(true);
         }
 

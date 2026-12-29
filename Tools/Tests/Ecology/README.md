@@ -43,5 +43,6 @@ Every `*Checks.cs` file here compiles beside `EcologyChecks.cs`. A static method
 - `Waterhole` sits down where a real herd is about to drink, bask or feed, and writes down twenty minutes.
 - `Wanderer` walks with a herd for a third of its year, or for all of it with `HELIOPAUSE_YEAR=1`. It prints how the time was spent at each kind of place and how far the herd fell behind its script. `HELIOPAUSE_TRACE=1` adds a line every thirty seconds.
 - `Trespass` walks straight in on a pair of Ferndivers, a band of Ledgehorns and a den.
+- `MarshPair` looks for a Riftstalker route past an occupied Thimbleback bank in daylight. It does nothing unless `HELIOPAUSE_MARSH=1.5` (minutes to search, `HELIOPAUSE_SHARD=2` for other squares) or `HELIOPAUSE_BANK=herd,east,north,start` (sit fifteen minutes at one known bank and log each hunt) is set. A good one is `719617728,518733.5,2811592.8,540`.
 
 Look views for the same subjects are in `Tools/Tests/Look/PlacesViews.cs`: `atlas`, `far-herd`, `water`, `frostback-home`, `ledgehorn-home` and `far-cost`. `NatureViews.cs` films twenty minutes beside a real herd: `nature-sit`, `nature-sit-ochre`, `nature-sit-lumen` and `nature-sit-rime`. `LivesViews.cs`, `ClimberViews.cs` and `WingViews.cs` show the acts and the newer bodies.

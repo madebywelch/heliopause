@@ -156,19 +156,6 @@ h2 {
     font-size: 48px;
   }
 }
-.system table,
-.compare {
-  width: 100%;
-}
-.compare {
-  table-layout: fixed;
-}
-.compare thead a {
-  color: var(--gold);
-}
-.compare thead th {
-  text-align: right;
-}
 .chart {
   scroll-margin-top: 20px;
   margin-block: clamp(36px, 6vw, 82px);
@@ -211,6 +198,16 @@ td {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.system table,
+.compare {
+  width: 100%;
+}
+.compare {
+  table-layout: fixed;
+}
+.compare thead th {
+  text-align: right;
+}
 .ores {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
@@ -243,8 +240,7 @@ h3 {
 .ore .none {
   color: #6f8794;
 }
-.ore a,
-.chapter p a {
+.ore a {
   color: var(--gold);
 }
 footer,
@@ -300,9 +296,6 @@ footer {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
   }
-  .compare thead td {
-    display: none;
-  }
   .compare tbody th {
     grid-column: 1 / -1;
     padding-bottom: 0;
@@ -311,6 +304,9 @@ footer {
   .compare td,
   .compare thead th {
     text-align: center;
+  }
+  .compare thead td {
+    display: none;
   }
   .chapter div,
   .system figcaption {
@@ -350,6 +346,8 @@ a:focus-visible,
   color: #0a131a;
   background: #88dbdc;
 }
+.chapter p a,
+.compare thead a,
 .chart p a,
 .chart th a {
   color: var(--gold);

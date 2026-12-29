@@ -10,9 +10,10 @@ namespace Heliopause
     {
         // What the ship may carry on such a journey, in kilograms of goods.
         internal const float PoorLoad=1000;
-        // A furnace and the post for the cable that feeds it, and a lamp over them.
+        // A furnace and the post for the cable that feeds it, with 10 blocks left.
         const int PoorStock=180;
-        internal const int FreeBars=Stuff.Bars;
+        // One of each part with a pair of builders takes 95 steel plus six frames.
+        internal static int FreeBars(Tool item) => item==Tool.Steel?95+6*HomeShape.FrameKg:Stuff.Bars;
         internal static readonly Tool[] FreeGoods={Tool.Steel,Tool.Glass,Tool.Aluminium,Tool.Wire,Tool.Carbon,Tool.Cells,Tool.Circuits,Tool.Alloy};
         internal bool Poor { get; private set; }
 
@@ -21,8 +22,8 @@ namespace Heliopause
             Poor=poor;
             if(!poor)
             {
-                // Nothing is melted in a free flight, and doors, windows and power parts take bars.
-                foreach(var item in FreeGoods) Stores.Put(item,FreeBars-Stores.Holds(item),-1);
+                // Nothing is melted in a free flight, and most parts take bars.
+                foreach(var item in FreeGoods) Stores.Put(item,FreeBars(item)-Stores.Holds(item),-1);
                 return;
             }
             var pack=Pack.Store;

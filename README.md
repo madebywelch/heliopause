@@ -21,7 +21,7 @@ Fly Swift to another world or set two builders to work on a landing pad. A hard 
 
 1. Open the repository folder in Unity Hub with **Unity 6000.7.1f1**.
 2. Open [Heliopause.unity](Assets/Scenes/Heliopause.unity) and press **Play**. Choose **New journey** or **Free flight** to start on Vesper.
-3. Walk to the right-hand seat and press **E**. Press **I** to start the engines, hold **Space** to lift off, then **W** to go. The mouse wheel sets top speed and **Shift** boosts.
+3. Walk to the left-hand seat and press **E**. Press **I** to start the engines, hold **Space** to lift off, then **W** to go. The mouse wheel sets top speed and **Shift** boosts.
 
 The editor shows the original ship until you press Play. New sessions start in Swift. Continue returns you to your saved ship. Press **M** at the helm to open the map and [plot a course to another world](docs/flight-guide.md#warp-between-worlds). Press **Esc** for controls and settings.
 

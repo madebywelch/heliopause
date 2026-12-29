@@ -47,4 +47,4 @@ it("discovers a new kind, page, backlink and search result from one file", async
   } finally {
     rmSync(root, { recursive: true });
   }
-});
+}, 30_000); // Copies and loads the whole site, slow on a busy machine.

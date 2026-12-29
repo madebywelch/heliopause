@@ -1,24 +1,62 @@
-import { builds, entries } from "../../../lib/entries";
+import { builds } from "../../../lib/builds";
+import { entries } from "../../../lib/entries";
 
 type Props = { params: Promise<{ build: string }> };
-export const generateStaticParams = () => builds.map((build) => ({ build }));
+export const generateStaticParams = () => builds.map(({ number }) => ({ build: number }));
 export async function generateMetadata({ params }: Props) {
   return { title: `Build ${(await params).build}` };
 }
 export default async function Page({ params }: Props) {
   const { build } = await params;
+  const i = builds.findIndex((b) => b.number === build);
+  const { date, changes } = builds[i];
+  const older = builds[i + 1];
+  const newer = builds[i - 1];
   return (
-    <>
-      <h1 className="my-12">Build {build}</h1>
-      {Object.entries(entries)
-        .filter(([, e]) => e.since === build || e.changed === build)
-        .map(([id, e]) => (
-          <a key={id} className="block py-6" href={`/${id}/`}>
-            <p className="label">{e.since === build ? "Present since" : "Changed"}</p>
-            <h2>{e.name} ↗</h2>
-            {e.summary}
-          </a>
+    <article className="mx-auto max-w-3xl">
+      <a href="/builds/" className="label">
+        ← Build history
+      </a>
+      <h1 className="mt-8 mb-3">Build {build}</h1>
+      <p className="mb-8">{date ? <time dateTime={date}>{date}</time> : "Date unavailable"}</p>
+      {!changes.length && <p>No release notes survive for this build.</p>}
+      <ul>
+        {changes.map(({ text, ids }) => (
+          <li key={text} className="border-t border-(--rule) py-4">
+            {text}
+            {ids.length > 0 && (
+              <div className="details flex flex-wrap gap-x-4">
+                {ids.map((id) => (
+                  <a key={id} href={`/${id}/`}>
+                    {entries[id].name} ↗
+                  </a>
+                ))}
+              </div>
+            )}
+          </li>
         ))}
-    </>
+      </ul>
+      <div className="details flex flex-wrap gap-4 my-6">
+        {Object.entries(entries)
+          .filter(
+            ([id, e]) =>
+              (e.since === build || e.changed === build) &&
+              !changes.some((c) => c.ids.includes(id)),
+          )
+          .map(([id, e]) => (
+            <a key={id} href={`/${id}/`}>
+              {e.since === build ? "Introduced" : "Changed"} · {e.name} ↗
+            </a>
+          ))}
+      </div>
+      <nav className="details flex justify-between my-10">
+        {older && <a href={`/builds/${older.number}/`}>← {older.number}</a>}
+        {newer && (
+          <a className="ml-auto" href={`/builds/${newer.number}/`}>
+            {newer.number} →
+          </a>
+        )}
+      </nav>
+    </article>
   );
 }

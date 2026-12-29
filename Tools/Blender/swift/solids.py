@@ -20,7 +20,7 @@ def capsule(name, a, b, r, use="solid", body="", room=""):
 def shell():
     """Her skin with its lining, 0.14 thick, in slices. Glass is as solid as steel. The side door and the four arches stay open."""
     H, S_ = W.hull, W.SKIN; D = W.DOOR; d0, d1 = D["y"] - D["hy"], D["y"] + D["hy"]; top_ = D["z"] + D["hz"]
-    cuts = [-4.40, -4.20, -3.84, -3.69, -3.30, -2.80, -2.37, -1.95, -1.50, -1.10, d0, 0, d1, 1.10, 1.50, 1.86, 2.52, 3.00, 3.18, 3.50, 3.76, 3.98, 4.14, 4.28, 4.38, 4.45]
+    cuts = [-4.40, -4.20, -4.05, W.STERN[0], -3.69, -3.30, -2.80, -2.37, -1.95, -1.50, -1.10, d0, 0, d1, 1.10, 1.50, 1.86, 2.52, 3.00, 3.18, 3.50, 3.76, 3.98, 4.14, 4.28, 4.38, 4.45]
     arches = [(y - W.ARCH["r"], y + W.ARCH["r"]) for y in W.ARCH["y"]]
     for a, b in zip(cuts, cuts[1:]):
         m = (a + b) / 2; ends = (a, b); wide = lambda z, o=0.0: min(H.half(q, z, o) for q in ends); glass = "Canopy" if b > 3.1 else "Side"; eng = any(a >= p - .02 and b <= q + .02 for p, q in arches); inner = a >= W.STERN[0] - .01
@@ -150,7 +150,7 @@ def outside():
 
 def flight():
     """The outline for ground, sea and other hulls."""
-    H = W.hull; cuts = [-4.47, -4.32, -4.05, -3.55, -2.4, -.6, 1.2, 2.4, 3.1, 3.6, 3.95, 4.2, 4.36, 4.46]
+    H = W.hull; cuts = [-4.47, -4.32, -4.05, W.STERN[0], -3.55, -2.4, -.6, 1.2, 2.4, 3.1, 3.6, 3.95, 4.2, 4.36, 4.46]
     for a, b in zip(cuts, cuts[1:]):
         m = (a + b) / 2; zc, w, up, dn, nu, nd = H.row(m)
         for kx, z0, z1 in ((.97, zc - dn * .62, zc + up * .62), (.80, zc - dn * .985, zc + up * .985)): box("Hull", -w * kx, w * kx, a, b, z0, z1, "sweep", into=SWEEP)

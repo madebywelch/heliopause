@@ -48,6 +48,10 @@ namespace Heliopause
         public Vector3 HoldJets { get; private set; }
         bool lifting,settling;
         internal bool Diving { get; private set; }
+        // Hold height against a fixed datum so ballast doesn't chase each wave.
+        float? heldHeight;
+        internal void ToggleDepthHold() => heldHeight=heldHeight.HasValue ? null : Position.y;
+
         public bool Lifting => lifting;
         internal bool Settling => settling;
         // The legs carry weight on their way in or out, and so they take their time.
@@ -74,6 +78,7 @@ namespace Heliopause
             Seated=Bedded=Prone=false;
             liftStroke=0;
             HoldNormal=GroundNormal;
+            heldHeight=null;
             Diving=false;
             lifting=Active=true;
         }
@@ -156,6 +161,7 @@ namespace Heliopause
             anchorEast=double.NaN;
             heel=heelRate=incline=Vector2.zero;
             Active=true;
+            heldHeight=null;
             Diving=lifting=settling=false;
         }
 
@@ -409,7 +415,10 @@ namespace Heliopause
                 // Ballast trims out buoyancy until the hull reaches the waves again.
                 if(Diving)
                 {
-                    v.y=Mathf.MoveTowards(v.y,sink ? -1.5f : 1.5f,3*t);
+                    float targetSpeed=heldHeight is float target
+                        ? Mathf.Clamp(2*(target-height),-1.5f,1.5f)
+                        : sink ? -1.5f : 1.5f;
+                    v.y=Mathf.MoveTowards(v.y,targetSpeed,3*t);
                     height+=v.y*t;
                     continue;
                 }
@@ -438,7 +447,7 @@ namespace Heliopause
             var v=Velocity;
             var heading=Quaternion.Euler(0,game.Attitude.x,0);
             bool sink=!Active && input.y<0 && game.Hull==ShipType.Swift && game.Crew is { Active:false, Connecting:false };
-            Diving=sink || Diving && WaveHeight-Position.y>.25f;
+            Diving=sink || heldHeight.HasValue || Diving && WaveHeight-Position.y>.25f;
             var move=WaterTravel(ref v,Position.y,dt,previous,rise,heading,Harbour(game,input,heading,dt),sink);
             for(float left=dt;left>0;left-=1f/120)
             {

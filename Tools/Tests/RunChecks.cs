@@ -451,7 +451,7 @@ namespace Heliopause
         static void CheckBiomes(int world)
         {
             var names=new System.Collections.Generic.HashSet<string>();
-            int land=0,edges=0;
+            int land=0,edges=0,frozen=0;
             for(int i=0;i<2048;i++)
             {
                 double east=OceanWorld.Radius*Math.Asin((i+.5)/1024-1);
@@ -464,8 +464,16 @@ namespace Heliopause
                     h.Zone.Frost*next.Zone.Heat!=0 || Mathf.Abs(h.Zone.Temperature-next.Zone.Temperature)>.02f)
                     throw new InvalidOperationException($"Abrupt thermal edge on {world} at {east}, {north}");
                 if(h.Zone.Frost is >0 and <1 || h.Zone.Heat is >0 and <1) edges++;
+                if(h.Zone.Frost==1) frozen++;
                 names.Add(h.BiomeName);
                 land++;
+            }
+            // Rime stays frozen across all three types of bare ground.
+            if(world==3)
+            {
+                Check(frozen==land && names.SetEquals(new[]{"Frozen rock","Frost plain","Ice flats"}),
+                    $"Rime {frozen} of {land} land sites fully frozen, regions {string.Join(", ",names)}");
+                return;
             }
             Check(names.Count>=4 && edges>0,
                 $"{OceanWorld.Name(world)} {land} land sites, {edges} transition sites, regions {string.Join(", ",names)}");
@@ -653,8 +661,16 @@ namespace Heliopause
                         $"world {world} {(replay?"return":"first visit")} has matching terrain and contact at {land} land and {sea} sea samples");
                     Check(Array.FindAll(biomeCounts,count=>count>0).Length>=3,
                         $"world {world} dominant biomes at dry samples: {biomeCounts[0]} heath, {biomeCounts[1]} meadow, {biomeCounts[2]} woodland, {biomeCounts[3]} marsh");
-                    Check(grass>0 && rock>0,
-                        $"world {world} has {grass} grass sites and {rock} exposed rock sites across {land} samples");
+                    // Lumen is frozen and bare at its origin, so look across the climates too.
+                    for(int n=0;n<256;n++)
+                    {
+                        double x=20011*(n%16-8),z=20011*(n/16-8);
+                        if(OceanWorld.TryLand(x,z,out _,out var up) &&
+                            Habitat.Sample(x,z,OceanWorld.Height(x,z),up).Suitable(3)) grass++;
+                    }
+                    // Only a world with life of its own carries turf (OceanWorld.HasLife).
+                    Check(grass>0==OceanWorld.HasLife(world) && rock>0,
+                        $"world {world} has {grass} grass sites and {rock} exposed rock sites, {land} dry samples at the origin");
                     var flooded=Habitat.Sample(0,434000,OceanWorld.Height(0,434000),Vector3.up);
                     var cliff=Habitat.Sample(0,0,12,Vector3.right);
                     for(int species=0;species<5;species++)

@@ -1343,6 +1343,11 @@ namespace Heliopause
                 SetLimiter(Limiter+(action=="Increase"?1:-1)/WheelSteps);
                 return;
             }
+            if(action=="Hover" && Afloat && Local.Diving)
+            {
+                Local.ToggleDepthHold();
+                return;
+            }
             if (!EngineOn) { Deny("IGNITION REQUIRED"); return; }
             if(action=="Cruise")
             {

@@ -2,7 +2,6 @@ import { catalog } from "./catalog";
 import { content } from "./discovered";
 
 export const entries = catalog(content);
-export const builds = [...new Set(Object.values(entries).flatMap((e) => [e.since, e.changed]))];
 export const index = Object.entries(entries).map(([id, e]) => ({
   id,
   name: e.name,

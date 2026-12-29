@@ -1,0 +1,31 @@
+import { expect, it } from "vitest";
+import { entries } from "./entries";
+import { history } from "./history";
+
+it("rejects orphaned notes and duplicate build numbers", () => {
+  expect(() => history("- Lost change", "", entries)).toThrow("Lost change");
+  expect(() => history("0170\n0170", "", entries)).toThrow("0170");
+});
+
+it("picks up new builds, matching whole names and retaining unmatched lines", () => {
+  const [next, previous] = history(
+    "0172\r\n- Swift's view of Ochre and Lumen\r\n- Swiftly\n0171\n- Vesper",
+    "2026-12-30 feat: new view in 0172",
+    entries,
+  );
+  expect(next.number).toBe("0172");
+  expect(next.date).toBe("2026-12-30");
+  expect(next.changes[0].ids.sort()).toEqual(["lumen", "ochre", "swift"]);
+  expect(next.changes[1]).toEqual({ text: "Swiftly", ids: [] });
+  expect(previous.date).toBeUndefined();
+});
+
+it("dates a build that is not committed yet and lists every build an entry names", () => {
+  const log = "2026-12-29 feat: older in 0176";
+  const builds = history("0177\n- Two chargers\n0176\n- Vesper", log, entries, "2026-12-30");
+  expect(builds[0]).toMatchObject({ number: "0177", date: "2026-12-30" });
+  expect(builds[0].changes[0].ids).toEqual(["charger"]);
+  expect(builds[1].date).toBe("2026-12-29");
+  const numbers = builds.map((b) => b.number);
+  for (const e of Object.values(entries)) expect(numbers).toContain(e.since);
+});

@@ -30,7 +30,7 @@ def run():
         log = logs / "Unity.log"
         command = [editor, "-batchmode", "-disable-audio", "-job-worker-count", "3", "-projectPath", str(project),
                    "-logFile", str(log), "-executeMethod", "Heliopause.PadChecks.StartTests"]
-        env = dict(os.environ, HELIOPAUSE_SHIP="Sounder", HELIOPAUSE_SITE_SEED="1", HELIOPAUSE_PAD_OUTPUT=str(logs),
+        env = dict(os.environ, HELIOPAUSE_SHIP=os.getenv("HELIOPAUSE_SHIP", "Sounder"), HELIOPAUSE_SITE_SEED="1", HELIOPAUSE_PAD_OUTPUT=str(logs),
                    HELIOPAUSE_SAVE_ROOT=str(logs / "profile"))
         code = verify.unity(command, env, int(os.getenv("UNITY_TIMEOUT", "900")))
         checks, _, failure, last = verify.evidence(log)

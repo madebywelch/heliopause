@@ -497,12 +497,24 @@ namespace Heliopause
                 HomeKind.Turbine=>new(0,steel:12,wire:4),
                 HomeKind.Battery=>new(0,steel:4,wire:4,cells:12),
                 HomeKind.Dock=>new(0,steel:4,wire:2),
+                HomeKind.Lamp=>new(0,steel:1,glass:1,wire:1),
+                HomeKind.Panel=>new(0,glass:2,wire:1),
+                HomeKind.AirUnit=>new(0,steel:5,wire:3),
+                HomeKind.Press=>new(0,steel:15,wire:5),
+                HomeKind.Charger=>new(0,steel:15,wire:5), // With one robot, like its weight.
+                HomeKind.Locker or HomeKind.Bunk=>new(0,steel:3),
+                HomeKind.Closet=>new(0,steel:4),
+                HomeKind.Table=>new(0,steel:2),
+                HomeKind.Chair or HomeKind.Shelf=>new(0,steel:1),
+                // The furnace and the power post stay blocks, or a new journey never gets its first bar.
                 _=>default
             };
             // Steps go down in one piece, including their steel frame.
             if(HomeShape.Framable(kind) || kind==HomeKind.Steps) bars+=Frames(1);
             return new HomeCost(HomeShape.Kg(kind)-bars.Kg)+bars;
         }
+        // A pair of robots is two times one, and so is what it gives back.
+        internal static HomeCost Of(in HomeFitting f) => f.Kind==HomeKind.Charger && !f.Solo?Of(f.Kind)+Of(f.Kind):Of(f.Kind);
         internal static HomeCost Frames(int count) => new(0,steel:count*HomeShape.FrameKg);
         internal static HomeCost Of(in HomePart part) => part.Framed?Frames(1):Of(part.Kind);
         internal static HomeCost Due(in HomePart part) => part.Framed?Of(part.Kind)-Of(part):default;

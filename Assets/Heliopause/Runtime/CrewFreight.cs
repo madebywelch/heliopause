@@ -90,7 +90,7 @@ namespace Heliopause
         static bool CanHandle(Shipment job,int peer,FreightAction action) => action switch {
             FreightAction.Deliver when job.Kind==FreightKind.Pillow => job.Stage==FreightStage.Ground && job.LoadedOnce,
             FreightAction.PickUp => job.Stage==FreightStage.Pickup,
-            FreightAction.Release => job.Stage==FreightStage.Secured,
+            FreightAction.Release or FreightAction.Lash or FreightAction.Unlash => job.Stage==FreightStage.Secured,
             FreightAction.Hook => job.Stage is FreightStage.Secured or FreightStage.Strapped,
             FreightAction.Unhook => job.Stage==FreightStage.Hoisted,
             FreightAction.Unstrap => job.Stage==FreightStage.Strapped,
@@ -128,7 +128,7 @@ namespace Heliopause
             if(action==FreightAction.Lift)
                 return frame.Outside && game.Freight?[slot] is Shipment left && left.Spot.Locate(Find(Me.Aboard).Frame,out var there) &&
                     (there.position-frame.Feet).sqrMagnitude<(LeftCases.Reach+.6f)*(LeftCases.Reach+.6f);
-            if(action is FreightAction.Secure or FreightAction.Release)
+            if(action is FreightAction.Secure or FreightAction.Release or FreightAction.Lash or FreightAction.Unlash)
             {
                 var eyes=frame.Feet+Vector3.up*(frame.Crouched?1.06f:1.62f);
                 var at=action==FreightAction.Secure ? stand : game.Freight?[slot]?.Rest??Vector3.positiveInfinity;
@@ -163,6 +163,7 @@ namespace Heliopause
                 return r.Handling switch
                 {
                     FreightAction.PickUp or FreightAction.Release or FreightAction.Unstrap or FreightAction.Lift => job.Carrier==helper.Peer,
+                    FreightAction.Lash or FreightAction.Unlash => job.Stage==FreightStage.Secured && job.Lashed==(r.Handling==FreightAction.Lash),
                     FreightAction.Secure => job.Stage==FreightStage.Secured,
                     FreightAction.Unhook => job.Stage is FreightStage.Secured or FreightStage.Strapped,
                     FreightAction.Hook => job.Stage==FreightStage.Hoisted,
@@ -176,6 +177,7 @@ namespace Heliopause
             var body=r.Body;
             body.Settle(Me.Frame);
             if(!Near(body,r.Slot,r.Handling,r.Handling==FreightAction.Unstrap?job.Bed:r.Bed,r.Stand.position)) return CrewAnswer.Reach;
+            if(r.Handling is FreightAction.Lash or FreightAction.Unlash && !game.Cargo.Lashable(job)) return CrewAnswer.Unfit;
             if(r.Handling is FreightAction.Secure or FreightAction.Unhook) return game.Cargo.Put(job,helper.Peer,r.Stand) ? CrewAnswer.Done : CrewAnswer.Blocked;
             if(r.Handling is FreightAction.Sling or FreightAction.Unsling or FreightAction.SlingAll or FreightAction.UnslingAll)
                 return game.Cargo.Slings?.Ask(job,helper.Peer,r.Handling,r.Bed)==true ? CrewAnswer.Done : CrewAnswer.Unfit;

@@ -381,10 +381,11 @@ namespace Heliopause
             // Secure, Hook and Unhook also carry the case position and rotation.
             // Request 9: an answer may be NotReceived and a guest can check on a
             // circuit request. The request itself is as in 8, so its hash stays.
+            // Request 10: Lash and Unlash take freight actions to five bits.
             // Welcome 2: the number of landings is no longer four but sent along.
             // Frame 5 and welcome 3: a fifth world, and one that is wider.
             // Welcome 4: a returning flight retains its terrain revision.
-            const string golden="5:2d078694 9:dc731f16 4:a4634675 head:251fb4aa";
+            const string golden="5:2d078694 10:b347fa8b 4:a4634675 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

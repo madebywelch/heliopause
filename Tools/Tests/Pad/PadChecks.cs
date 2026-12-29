@@ -319,6 +319,13 @@ namespace Heliopause
                 yield return Quit();
                 yield break;
             }
+            // The hauler is flown for her crane alone.
+            if(Fleet.Active==ShipType.Dray)
+            {
+                yield return Crane();
+                yield return Quit();
+                yield break;
+            }
             yield return OnFoot();
             yield return Flight();
             yield return Screens();
@@ -1225,7 +1232,7 @@ namespace Heliopause
             yield return Aim(game.steps.HatchBounds.center);
             Require(game.Prompt.Contains("Open the hatch") && game.Prompt.Contains("The air goes out"),"the hatch opens to space and says what it costs, "+game.Prompt);
             yield return Tap(Btn.Square);
-            Require(game.Venting,"Square lets the air out");
+            yield return Until(() => game.Venting && !game.HatchRequested,5,"Square lets the air out before the hatch moves");
             Require(game.Hands.Say("Opening with air inside. Hold Ctrl to brace.").Contains($"Hold {Hands.Sign(Btn.Circle)} to brace"),"the hint names the button to brace with");
             yield return Tap(Btn.Circle);
             yield return Frames(12);
@@ -1705,6 +1712,79 @@ namespace Heliopause
 
         static int Foot(Instruments menu) => (int)typeof(Instruments).GetField("foot",Any).GetValue(menu);
 
+        // From the lock into the hold, a case on the deck, and the crane that moves it.
+        IEnumerator Crane()
+        {
+            IEnumerator Use(Vector3 point,string prompt)
+            {
+                yield return Aim(point);
+                Require(game.Prompt.Contains(prompt) || game.Target?.Contains(prompt)==true,$"the hand finds '{prompt}'");
+                yield return Tap(Btn.Square);
+            }
+            yield return Walk(0,5.6f);
+            yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Until(() => game.Bay.CargoDoor.Aperture==1,5,"Square opens the hold");
+            yield return Walk(.15f,2.9f);
+            var job=CourierManifest.CargoFixture.Sample(0,1,FreightKind.Dispatch);
+            (job.Id,job.Stage,job.LoadedOnce)=(1.ToString("x32"),FreightStage.Secured,true);
+            Require(game.Manifest.Restore(new[]{job},1200,0) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
+            yield return Frames(2);
+            yield return Use(new(1.23f,0,2.42f),"Set down");
+            yield return Until(() => game.Manifest[0].Stage==FreightStage.Secured,3,"Square sets it on the deck");
+            yield return Frames(20);
+            var from=game.Manifest[0].Rest;
+
+            var crane=game.Cargo.Crane;
+            yield return Walk(.6f,3.9f);
+            yield return Use(crane.Control,"Take the crane control");
+            yield return Until(() => game.CraneDriving && game.Hands.Context==Ctx.Crane,3,"Square takes the crane control");
+            // The left stick carries the hook, and let go of she stops and centres herself.
+            IEnumerator Haul(float x,float z)
+            {
+                Vector2 Off() => new Vector2(x,z)-crane.Pose.At;
+                for(int i=0;i<400 && Off().magnitude>.12f;i++)
+                {
+                    left=Off().normalized*Mathf.Clamp(Off().magnitude*2,.45f,1);
+                    Send();
+                    yield return Frames(1);
+                }
+                Rest();
+                yield return Frames(45);
+                Require(Off().magnitude<.3f,$"the left stick brings the hook to {x:F1}, {z:F1}, it is at {crane.Pose.At:F2}");
+            }
+            float drop=crane.Pose.Drop;
+            Set(Btn.L2,true);
+            yield return Until(() => crane.Pose.Drop>drop+.15f,4,"L2 lets the hook down");
+            Set(Btn.L2,false);
+            yield return Frames(20);
+            drop=crane.Pose.Drop;
+            Set(Btn.R2,true);
+            yield return Until(() => crane.Pose.Drop<drop-.1f,4,"R2 pulls it up");
+            Set(Btn.R2,false);
+            yield return Haul(from.x,from.z);
+            string said=game.Hands.Say(game.Prompt);
+            Require(game.Prompt.Contains("Hold F   Grab") && said.Contains($"Hold {Hands.Sign(Btn.Square)}   Grab") && said.Contains($"{Hands.Sign(Btn.Circle)}   Put back"),
+                $"over the case the hint shows Square to grab and Circle to put back, '{Hands.Print(game.Prompt)}'");
+            Set(Btn.Square,true);
+            yield return Until(() => game.Manifest.Hoisted!=null,8,"holding Square grabs the case");
+            yield return Frames(30);
+            Require(game.Manifest.Hoisted!=null,"and the same hold does not let go of it again");
+            Set(Btn.Square,false);
+            yield return Until(() => crane.Pose.Drop<=.25f,6,"she lifts it clear of the deck by herself");
+            yield return Haul(from.x-.1f,from.z+.55f);
+            yield return Shot("26-crane");
+            Require(game.Hands.Say(game.Prompt).Contains($"Hold {Hands.Sign(Btn.Square)}   Set down"),"there the hint shows Square to set down");
+            Set(Btn.Square,true);
+            yield return Until(() => game.Manifest.Hoisted==null && game.Manifest[0]?.Stage==FreightStage.Secured,8,"holding Square sets the case down");
+            Set(Btn.Square,false);
+            yield return Frames(30);
+            Require(game.Manifest[0].Rest.z>from.z+.3f && Mathf.Abs(game.Manifest[0].Rest.y-from.y)<.03f,$"it stands on the deck where the hook was, {from:F2} to {game.Manifest[0].Rest:F2}");
+            yield return Tap(Btn.Circle);
+            yield return Until(() => !game.CraneInHand,3,"Circle puts the control back");
+            Require(game.Hands.Context==Ctx.Foot && !game.Feet.Crouched,"and the pilot stands with free hands");
+            Require(reached.Contains(Act.Grab) && reached.Contains(Act.Rise) && reached.Contains(Act.Sink),"Grab, Rise and Sink were heard from the controller");
+        }
+
         IEnumerator Lose()
         {
             typeof(Expedition).GetField("suitSeconds",Any).SetValue(game,0d);
@@ -1712,8 +1792,14 @@ namespace Heliopause
             game.Pack.Draw(1e9);
             // The air of this world can be breathed.
             FoulAir.Set(game,true);
-            yield return Until(() => { typeof(Expedition).GetField("suitSeconds",Any).SetValue(game,0d); return game.Lost; },10,"the air runs out");
+            yield return Until(() => game.Fainting,10,"the air runs out");
+            FoulAir.Set(game,false);
+            yield return Until(() => !game.Fainting && !game.Lost && game.Air>0 && game.Recovery==0,15,"the pilot recovers without losing the flight");
+
+            // Only a lost ship offers Restart.
+            game.CrashKilled();
             yield return Frames(4);
+            Require(game.Hands.Context==Ctx.Lost && game.Hands.Say("Enter    Restart flight").StartsWith(Hands.Sign(Btn.Cross).ToString()),"Cross offers to restart the flight");
             yield return Shot("23-lost");
             yield return Tap(Btn.Cross);
             yield return Until(() => { var next=Object.FindAnyObjectByType<Expedition>(); if(next && next!=game) game=next; return game && game.Crew!=null && !game.Lost && !game.Boarding; },60,"Cross starts again");

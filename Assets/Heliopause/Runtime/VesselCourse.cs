@@ -245,6 +245,7 @@ namespace Heliopause
             heel=list;
             Waterplane(game);
             altitudeMetres=WaveHeight-depth;
+            heldHeight=null;
             Diving=!rolling && game.Hull==ShipType.Swift && depth>.25f;
             Clearance=0;
         }

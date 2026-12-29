@@ -66,19 +66,21 @@ namespace Heliopause
                 var escape=new Orbit(0,0,world);
                 Check(escape.Burn(1000) && !escape.IsBound && !escape.OrbitSafe &&
                     double.IsPositiveInfinity(escape.Apsides().high),"Escape burn was inhibited or retained a false apoapsis");
+                // Every world has a day of its own length.
+                double night=.5*SolarSystem.DayOf(world);
                 var dawn=SolarSystem.Surface(world,0,0,0,0);
-                var dusk=SolarSystem.Surface(world,0,0,0,.5*SolarSystem.Period);
+                var dusk=SolarSystem.Surface(world,0,0,0,night);
                 Check(dawn.Direction.y*dusk.Direction.y<0 && Mathf.Min(dawn.Visibility,dusk.Visibility)<.001f &&
                     Mathf.Max(dawn.Visibility,dusk.Visibility)>.99f,"Surface daylight did not follow the solar orbit");
                 var light=Avionics.Daylight(world,0,0,0);
-                var dark=Avionics.Daylight(world,0,0,.5*SolarSystem.Period);
+                var dark=Avionics.Daylight(world,0,0,night);
                 Check(light.metres==0 && light.elevation>0 && dark.metres>0 && dark.elevation<0,
                     "Daylight guidance disagrees with surface illumination");
                 // Follow the indicated great-circle arc from the night side.
                 double arc=dark.metres/OceanWorld.RadiusOf(world), heading=dark.heading*Math.PI/180;
                 double lat=Math.Asin(Math.Sin(arc)*Math.Sin(heading));
                 double lon=Math.Atan2(Math.Sin(arc)*Math.Cos(heading),Math.Cos(arc));
-                var horizon=SolarSystem.Surface(world,lat,lon,0,.5*SolarSystem.Period);
+                var horizon=SolarSystem.Surface(world,lat,lon,0,night);
                 Check(Math.Abs(horizon.Direction.y)<.01,"Indicated day boundary misses the solar horizon");
             }
             var drift=Avionics.Drift(new Vector3(3,17,4),Vector2.right);

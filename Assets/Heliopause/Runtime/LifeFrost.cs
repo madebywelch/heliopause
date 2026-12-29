@@ -39,6 +39,8 @@ namespace Heliopause
         sealed class Collar
         {
             internal LifeLake.Mouth mouth;
+            internal Redwick[] wicks;
+            internal int felt;
             internal int count;
             internal readonly Vector3[] at=new Vector3[Rosettes];
             internal readonly Quaternion[] pose=new Quaternion[Rosettes];
@@ -311,7 +313,11 @@ namespace Heliopause
                         else if(c==null) continue;
                     }
                     Draw(c,root,distance);
-                    if(!m.Tower && c.count>0) MouthFog(lake,m,root,distance);
+                    if(!m.Tower && c.count>0)
+                    {
+                        MouthFog(lake,m,root,distance);
+                        if(distance<38) Wicks(c,lake.Tide(BinarySystem.Time),root,distance);
+                    }
                 }
         }
 
@@ -464,6 +470,7 @@ namespace Heliopause
         public void Dispose()
         {
             fog.Dispose();
+            wickForms?.Dispose();
             DisposeStacks();
             foreach(var c in cracks) if(c.mesh) Object.Destroy(c.mesh);
             foreach(var mesh in forms) Object.Destroy(mesh);

@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { builds, latest } from "../../lib/builds";
 import type { Entry } from "../../lib/catalog";
 import { kinds } from "../../lib/discovered";
 import { entries } from "../../lib/entries";
@@ -18,6 +19,7 @@ export async function generateMetadata({ params }: Props) {
 export default async function Page({ params }: Props) {
   const { id } = await params;
   const e = entries[id];
+  const changed = latest(id);
   const Drawing = drawings.get(e.kind.toLowerCase());
   const sections = e.sections.map((s) => (
     <section key={s.heading} className="chapter grid md:grid-cols-2 gap-6 items-center">
@@ -75,9 +77,30 @@ export default async function Page({ params }: Props) {
         </div>
         <div>
           Since build <a href={`/builds/${e.since}/`}>{e.since}</a> · Last changed{" "}
-          <a href={`/builds/${e.changed}/`}>{e.changed}</a>
+          <a href={`/builds/${changed}/`}>{changed}</a>
         </div>
       </div>
+      <details className="mt-6">
+        <summary className="cursor-pointer label">Build history</summary>
+        {builds.map(({ number, date, changes }) => {
+          const lines = changes.filter((c) => c.ids.includes(id));
+          if (!lines.length && e.since !== number && e.changed !== number) return null;
+          return (
+            <div key={number} className="border-t border-(--rule) py-4">
+              <a className="label" href={`/builds/${number}/`}>
+                Build {number} ↗
+              </a>{" "}
+              {date}
+              {e.since === number && <p>First appearance</p>}
+              <ul className="list-disc pl-6">
+                {lines.map((c) => (
+                  <li key={c.text}>{c.text}</li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </details>
     </article>
   );
 }

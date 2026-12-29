@@ -1,3 +1,4 @@
+import { builds, latest } from "../lib/builds";
 import "./style.css";
 import type { ReactNode } from "react";
 import { index } from "../lib/entries";
@@ -30,11 +31,12 @@ export default function Layout({ children }: { children: ReactNode }) {
               height="16"
             />
           </a>
-          <Search index={index} />
+          <Search index={index.map((e) => ({ ...e, words: `${e.words} ${latest(e.id)}` }))} />
         </header>
         <main className="wrap">{children}</main>
-        <footer className="wrap flex items-center justify-between">
+        <footer className="wrap flex flex-wrap gap-4 items-center justify-between">
           <a href="/">Heliopause Almanac</a>
+          <a href="/builds/">Build history · {builds[0].number}</a>
           <a href="#top">Back to top ↑</a>
         </footer>
       </body>

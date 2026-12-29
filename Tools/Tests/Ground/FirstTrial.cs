@@ -12,7 +12,7 @@ namespace Heliopause
 {
     // The first two hours of a new journey in one go, on foot and with keys, by somebody who has
     // never seen the game. No jump from place to place: every metre is walked and every lump dug.
-    // HELIOPAUSE_LOOK_VIEWS=power-first, HELIOPAUSE_SITE_SEED=987735 and a HELIOPAUSE_SAVE_ROOT.
+    // HELIOPAUSE_LOOK_VIEWS=power-first, HELIOPAUSE_SHIP=Swift, HELIOPAUSE_SITE_SEED=987735 and a HELIOPAUSE_SAVE_ROOT.
     // power-first-1 and -2 begin at the second and third place, -ore unfolds the crate at the iron.
     public static partial class HomeViews
     {
@@ -416,10 +416,7 @@ namespace Heliopause
         // Where each ore lies nearest to the grass, so that a mark does not stand over metres of soil.
         static IEnumerator Finds()
         {
-            const BindingFlags any=BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
-            var firsts=((int east,int north)[])typeof(LandingSite).GetField("firsts",any).GetValue(null);
-            var finds=((string name,int east,int north)[][])typeof(LandingSite).GetField("finds",any).GetValue(null);
-            for(int p=0;p<firsts.Length;p++) foreach(var (name,east,north) in finds[p])
+            foreach(var (p,name,siteEast,siteNorth,east,north) in LandingSite.TrialMarks())
             {
                 var ore=Enum.Parse<Matter>(name);
                 var seen=new List<(float score,string line)>();
@@ -438,7 +435,7 @@ namespace Heliopause
                     }
                     return first;
                 }
-                double e0=firsts[p].east+east, n0=firsts[p].north+north;
+                double e0=siteEast+east, n0=siteNorth+north;
                 Note($"place {p} {name} now at {east},{north}: {Deep(e0,n0,out int was,out float good):F1} m of soil, {was*.3f:F1} m of ore, grade {good:F2}");
                 for(int x=-240;x<=240;x+=4)
                 {
@@ -461,10 +458,11 @@ namespace Heliopause
             if(only is "power-first-continue" or "power-first-continue-full") { yield return Again(); yield break; }
             const BindingFlags any=BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
             Type.GetType("Heliopause.LookViews,Assembly-CSharp-Editor").GetField("deadline",any).SetValue(null,UnityEditor.EditorApplication.timeSinceStartup+4200);
-            var firsts=((int east,int north)[])typeof(LandingSite).GetField("firsts",any).GetValue(null);
+            var starts=(Array)typeof(LandingSite).GetProperty("Starts",any).GetValue(null);
             int which=only.Contains("first-1")?1:only.Contains("first-2")?2:0;
-            var finds=((string name,int east,int north)[][])typeof(LandingSite).GetField("finds",any).GetValue(null);
-            if(which>0) (firsts[0],firsts[which],finds[0],finds[which])=(firsts[which],firsts[0],finds[which],finds[0]);
+            if(which>0) { var first=starts.GetValue(0); starts.SetValue(starts.GetValue(which),0); starts.SetValue(first,which); }
+            // Another ship would load the scene anew, and this run would end with the old one in silence.
+            Require(Fleet.Starter==Fleet.Active,"HELIOPAUSE_SHIP=Swift, the ship of a new journey");
             Clear();
             Page(true);
             typeof(Expedition).GetMethod("MoveSite",any).Invoke(game,new object[]{5u});

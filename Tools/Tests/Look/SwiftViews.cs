@@ -39,6 +39,7 @@ namespace Heliopause
             f.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,.3f,Vector3.down*.3f);
             game.StopTurn(Quaternion.identity);
             game.weather.Simulate(game,1f/60);
+            if(!game.Exterior) yield return Tap(Key.V);
             yield return Frames(180);
             Check(game.Afloat && Mathf.Abs(Depth())<.8f,"floats without C");
             yield return Still("swift-dive-1-afloat",new(8,3,8),Vector3.up*.6f,Vector3.up,48);
@@ -53,6 +54,8 @@ namespace Heliopause
             Check(Depth()>4 && f.Position.y-bed is >=0 and <3 && Mathf.Abs(f.Velocity.y)<.2f,"stops at the bed");
             Check(game.CabinOxygen>90 && !game.OnSuit,"closed cabin stays dry");
             yield return Still("swift-dive-3-bottom",new(-8,3,7),Vector3.up*.4f,Vector3.up,50);
+            Check(game.Exterior && Shader.GetGlobalVector("_DiveOptics").w>0 && Shader.GetGlobalFloat("_DiveFloor")>0,
+                "submerged exterior draws the surface and bed");
             var saved=game.CaptureFlight();
             f.Moor(game,saved.Depth,saved.List,saved.Rolling);
             Check(saved.Valid && Mathf.Abs(Depth()-saved.Depth)<.01f && f.Diving,"restores depth");
@@ -322,9 +325,30 @@ namespace Heliopause
             yield return Look("swift-shape-walk",At(20,1.75f,-22),At(0,1.7f,0),60);
             yield return Look("swift-shape-side-near",At(9,1.75f,0),At(0,1.7f,0),60);
             yield return Look("swift-shape-under",At(5.5f,.5f,-6),At(0,.8f,0),55);
+            yield return Look("swift-bay",At(4.6f,5.2f,-7.6f),At(0,2.25f,-3.9f),38);
             state="flight";
             yield return Look("swift-flight",At(7.6f,.35f,9.8f),At(.1f,1.55f,.05f),40);
             yield return Look("swift-flight-belly",At(3.4f,.15f,2.2f),At(.1f,.7f,1.6f),70);
+            yield return Look("swift-bay-burn",At(6.2f,2.8f,-7.2f),At(0,2,-4.65f),40,()=>
+            {
+                // Swift hands thrust from the pods to the bell at speed. Pose only the exhaust.
+                var velocity=game.Local.Velocity;
+                var translation=game.Translation;
+                var output=game.Output;
+                var spool=game.EngineSpool;
+                var running=game.EngineOn;
+                Set(game.Local,"Velocity",game.Rotation*Vector3.forward*260);
+                Set(game,"Translation",Vector3.forward);
+                Set(game,"EngineOn",true);
+                Set(game,"EngineSpool",1f);
+                Set(game,"Output",1f);
+                for(int i=0;i<30;i++) game.weather.exhaust.Simulate(game,1,Vector3.zero,.05f);
+                Set(game.Local,"Velocity",velocity);
+                Set(game,"Translation",translation);
+                Set(game,"EngineOn",running);
+                Set(game,"EngineSpool",spool);
+                Set(game,"Output",output);
+            });
             state="parked";
             // Inside.
             yield return Look("swift-porch",At(1.5f,2.56f,-.36f),At(-1.15f,1.88f,.34f),70,Open);

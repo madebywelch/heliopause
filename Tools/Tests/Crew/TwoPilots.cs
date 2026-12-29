@@ -1481,6 +1481,7 @@ namespace Heliopause
             }
             if(Part is "" or "homes") PacketChecks();
             yield return Connect();
+            if(Part=="openings") { yield return OpeningPair(); yield break; }
             yield return Roster();
             switch(Part)
             {

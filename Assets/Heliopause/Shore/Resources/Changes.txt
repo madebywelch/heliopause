@@ -1,3 +1,12 @@
+0179
+- Swift's drive now sits in a recessed bay behind the cabin
+- Redwick plumes on Rime fold away at your footsteps
+- Machines, furniture and robots now cost steel, glass or wire
+- See the seabed and waves from below when you dive in Swift
+- Ratchet straps hook lashed cases to the floor rails in the Dray
+- Guests on a Dray can press R to lash or free cases
+- Tap H to hold Swift at depth. Tap H again to float back up
+
 0178
 - Rime's Breathstacks now show through the 6x scope from 7 km
 - A frame your builder cannot reach no longer holds up the others

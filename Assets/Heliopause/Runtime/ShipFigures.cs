@@ -48,7 +48,7 @@ namespace Heliopause
             float belt=0;
             for(int i=1;i<Items.Count;i++) belt+=Items.Of((Inventory.Tool)i).Kg;
             float bars=0;
-            foreach(var item in Expedition.FreeGoods) bars+=Expedition.FreeBars*Items.Of(item).Kg;
+            foreach(var item in Expedition.FreeGoods) bars+=Expedition.FreeBars(item)*Items.Of(item).Kg;
             FullKg=EmptyKg+WaterState.FreshCapacity+CargoKg+(rated ? 0 : vehicles+HomeLedger.Issued+belt+bars);
         }
     }

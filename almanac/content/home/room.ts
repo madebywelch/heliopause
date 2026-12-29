@@ -1,4 +1,5 @@
 // Runtime/HomeFrames.cs, HomeWheel.cs, HomeShape.cs, HomeBuild.cs.
+// Torn walls: HomeField.cs (Scour, Refresh, Seal), HomeLedger.cs (Machines).
 import { flow, photos } from "../../lib/home";
 import { kg } from "../../lib/stock";
 export default {
@@ -30,8 +31,8 @@ export default {
       picture: photos.builder,
     },
     {
-      heading: "Make an airlock",
-      body: "Draw a small room against the entrance. Fit a second door to the outer wall and close all frames. Close one door before opening the other to keep your main room from losing air.",
+      heading: "Keep air inside",
+      body: "Build an airlock with a small room at the entrance and a second door. Close all frames, then shut one door before opening the other. On Ochre, a tornado can tear an outside wall. Air leaks through the split even without power. Spray sealing foam at the centre from either side for about a second to stop the leak.",
       picture: photos.shelter,
     },
     {
@@ -41,5 +42,5 @@ export default {
     },
   ],
   drawing: flow,
-  related: ["home", "air-unit", "home-panel", "furnace", "robot"],
+  related: ["home", "air-unit", "home-panel", "furnace", "robot", "sealing-foam", "ochre"],
 };

@@ -103,15 +103,18 @@ namespace Heliopause
             bool ocean=sea && sea.isActiveAndEnabled && !game.InOrbit;
             bool chase=ocean && game.Exterior && game.Local.Position.y<28;
             if(sea && sea.Separate(camera) is {} surface) cameraData.scriptableRenderer.EnqueuePass(surface);
-            // On foot or in the saddle the lens itself goes under. The bed is
-            // then drawn as far down as anyone can walk.
-            bool wading=ocean && !chase && !game.AtTitle && game.Waters.Eye>-.7f;
+            // The chase lens can cross the surface while the pilot stays dry.
+            // Sample it at render time so the bed and wave ceiling agree.
+            bool nearSea=chase && game.Local.Position.y+(game.Rotation*transform.position).y<9;
+            bool inWater=ocean && !game.AtTitle && (chase
+                ? nearSea && game.Waters.Under(transform.position)>-.7f
+                : game.Waters.Eye>-.7f);
             Shader.SetGlobalVector("_DiveOptics",new Vector4(ocean?game.Local.WaterImpact:0,
-                chase?1:0,game.Exterior?1:0,wading?1:0));
-            Shader.SetGlobalFloat("_DiveFloor",wading?Wading.DeepestSuit+30:0);
+                chase?1:0,game.Exterior?1:0,inWater?1:0));
+            Shader.SetGlobalFloat("_DiveFloor",inWater?Wading.DeepestSuit+30:0);
             // The pressure cabin never receives the camera pass. Individual
             // windows sample the water at their own curved glass surfaces.
-            if(wading || chase && game.Local.Position.y+(game.Rotation*transform.position).y<9)
+            if(inWater || nearSea)
             {
                 water??=new Submersion();
                 cameraData.scriptableRenderer.EnqueuePass(water);

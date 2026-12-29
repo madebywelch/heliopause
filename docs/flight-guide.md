@@ -385,7 +385,7 @@ Hold **O** to inspect the local ship. Internal structure shows through the press
 
 ## Build a home
 
-Your ship carries 1,200 kg of building stock and one shelter kit. In Free flight 50 steel and 50 glass lie in the ship stores as well. Stand outside within 60 m of the ship, or of a home with stock of its own.
+Your ship carries 1,200 kg of building stock and one shelter kit. In Free flight 125 steel and 50 each of glass, aluminium, wire, carbon, cells, circuits and alloy lie in the ship stores as well. On a new journey you begin with 180 kg and melt the rest yourself: see [Make things from ore](#make-things-from-ore). Stand outside within 60 m of the ship, or of a home with stock of its own.
 
 Press **5** for the shelter kit. Look at open ground and click. Six panels unfold into a closed room in about eight seconds, with a lamp, an air unit and a door on your side. Hold **X** to fold it again.
 
@@ -401,7 +401,7 @@ The wheel has three pages of eight, for the shell, the machines and what you liv
 
 With a single part in the hand, hold the button and look or walk along to lay a row. Outer walls come first. For a wall inside, look at its line on the floor, or press **T** to step to the next place. Clicking twice on the same spot sets one part. The mouse wheel turns a part. The first floor goes anywhere the ground allows, and **Option** with the wheel raises it. Everything after it snaps to what stands. Within ten meters of your home the next room joins it. Hold **Option** to start a second home there. A part that does not fit turns amber and the card says why. Decks reach the ground on legs up to three meters long, and a door above the ground brings its own steps.
 
-- Each frame takes 5 steel. Closing it takes blocks from your building stock. Steps take 5 steel and 20 blocks in one go. A door also takes 10 steel and a window 10 glass, due when you close the frame. They come out of your pack, or out of the ship stores if the ship stands within 60 m. Taking the part down gives them back. On a crew flight a guest still pays the whole weight in blocks.
+- Each frame takes 5 steel. Closing it takes blocks from your building stock. Steps take 5 steel and 20 blocks in one go. A door also takes 10 steel and a window 10 glass, due when you close the frame. The builder's wheel shows [what each part takes](#what-each-part-takes). Bars come from your pack or from ship stores within 60 m. Guests use bars from their packs. Taking a part down returns its materials, including both robots of a pair.
 - A frame holds no air, keeps no rain out and carries no lamp. Close it first.
 - **F** lifts the part you look at so that you can set it down elsewhere. **C** copies it. Hold **X** to take it down. You always get the full weight back.
 - A roof reaches three cells from a wall, so a hall can be 18 m wide without columns. A part that carries something stays until you take that away.
@@ -430,7 +430,7 @@ A **soil press** turns the ground it stands on into building stock, up to 300 kg
 
 Draw the room first. On the Builder's **Robots** page, choose **2**. Set the charger on level ground near the room. Leave a clear path from the front of the charger to the outside of the wall.
 
-A new charger comes with one robot. Once any pad work is finished, aim at the charger and press **E** to add a second robot and dock for **120 kg**.
+A new charger comes with one robot. Once any pad work is finished, aim at the charger and press **E** to add a second robot and dock for **100 blocks, 15 steel and 5 wire**.
 
 Aim the Builder at an unfinished frame. Hold **Option** on Mac or **Alt** on Windows and press **E**. If you changed **Use**, press that key instead. On PlayStation, hold **Circle** and press **Square**. On Xbox, hold **B** and press **X**. Tapping the first button puts the tool away.
 
@@ -442,9 +442,9 @@ Use the same build when playing together. To go back to an older build, finish o
 
 ### Lay a steel pad
 
-For your first pad, choose **Free flight** or gather **600 kg of building stock**. New journey starts with 180 kg.
+For your first pad, choose **Free flight** or gather **580 kg of building stock, 15 steel and 5 wire**. New journey starts with 180 kg.
 
-1. Step outside and equip the Builder. In Free flight, press **4**. Hold **Q**, choose **Robot** and press **2**. Release **Q** and click level ground within 60 m of Swift. One robot and its charger cost 120 kg and need power from the ship or a nearby home.
+1. Step outside and equip the Builder. In Free flight, press **4**. Hold **Q**, choose **Robot** and press **2**. Release **Q** and click level ground within 60 m of Swift. One robot and its charger cost 100 kg of stock, 15 steel and 5 wire and need power from the ship or a nearby home.
 2. Hold **Q** again, choose **Pad** and release **Q**. Drag a 6 m square nearby with the left mouse button. The robot lays 16 steel plates for another 480 kg. If you run short, it parks until you bring more stock.
 
 For a larger site, select **Pad** and tap **T** once for Kestrel or twice for Dray. Click a corner for the full footprint, or drag right and forward in 3 m steps. Release to pin the survey. The stakes cost nothing.
@@ -485,6 +485,39 @@ At your landing **SITE** or any freight terminal, open **M**, choose **Ship** an
 | Cells | Lithium with nickel or cobalt, and graphite |
 | Circuits | Tin with silver or gold, quartz and graphite |
 | Hard alloy | Nickel with chromite and black sand |
+
+#### What each part takes
+
+A bar weighs one kilogram. Blocks come from your building stock.
+
+| Part | Blocks | Bars |
+|---|---|---|
+| Deck | 55 | 5 steel |
+| Wall | 30 | 5 steel |
+| Roof | 35 | 5 steel |
+| Steps | 20 | 5 steel |
+| Door | 30 | 15 steel |
+| Window | 25 | 5 steel, 10 glass |
+| Pad plate | 30 | none |
+| Air unit | 22 | 5 steel, 3 wire |
+| Lamp | 0 | 1 steel, 1 glass, 1 wire |
+| Home panel | 2 | 2 glass, 1 wire |
+| Solar panel | 24 | 6 glass, 6 aluminium, 4 wire |
+| Wind turbine | 54 | 12 steel, 4 wire |
+| Battery | 75 | 4 steel, 4 wire, 12 cells |
+| Cell dock | 14 | 4 steel, 2 wire |
+| Soil press | 100 | 15 steel, 5 wire |
+| Robot and charger, and a second robot | 100 each | 15 steel, 5 wire each |
+| Locker | 12 | 3 steel |
+| Suit closet | 20 | 4 steel |
+| Bunk | 11 | 3 steel |
+| Table | 7 | 2 steel |
+| Chair | 3 | 1 steel |
+| Shelf | 5 | 1 steel |
+| Furnace | 110 | none |
+| Power post | 60 | none |
+
+These totals include the frame. The furnace and power post take 170 blocks together, leaving 10 of the 180 you start with on a new journey.
 
 The printer makes a hand lamp, spare air, sealing foam, foam refills, a monocular and a life detector. A new bottle comes empty and fills with your suit.
 
@@ -667,8 +700,8 @@ On Swift, extra gear stays in dimmed pack slots when you change into a smaller s
 
 | | Air | Good from / to | Places | |
 |---|---|---|---|---|
-| **Cabin suit** | 4 minutes | -5 to 38 °C | 4 + 4 | Lightweight. Its hood lies rolled in the collar and folds out by itself |
-| **Field suit** | 10 minutes | -25 to 50 °C | 8 + 20 | The one you start in |
+| **Cabin suit** | 4 minutes | 0 to 38 °C | 4 + 4 | Lightweight. Its hood lies rolled in the collar and folds out by itself |
+| **Field suit** | 10 minutes | -10 to 50 °C | 8 + 20 | The one you start in |
 | **Deep cold suit** | 20 minutes | -130 to 45 °C | 8 + 24 | Slows your movement. Swift, Kestrel, Dray and Turnstone carry one |
 
 - Outside its range a suit heats or cools itself with your air, and the display shows how much faster it goes. Far outside you get cold or hot all the same.

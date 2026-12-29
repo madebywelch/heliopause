@@ -230,7 +230,7 @@ namespace Heliopause
 
         // Both lines on the card for pads and chargers. Null leaves them as they are.
         string CardOf(HomeFitting f) => Paving?$"Pad 6 x 6 m    {PadWork.Plates} crates{(Aimed && site!=null && Served(site,f,out float way,out int robots)?$"    about {Max(1,RoundToInt(RobotPlan.Minutes(null,way,robots)))} min":"")}":
-            $"One robot and its charger    {HomeShape.Kg(HomeKind.Charger)} kg";
+            $"One robot and its charger    {HomeCost.Of(HomeKind.Charger).Words}";
         string NoteOf()
         {
             if(!Aimed) return Paving?"Aim at open ground to draw a pad":"Aim at the ground near a frame or pad";

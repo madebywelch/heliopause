@@ -18,6 +18,8 @@ def run():
     check = "TerrainFlights" if flights else "ReliefChecks"
     if sys.argv[1:] == ["--damp"]:
         check = "DampChecks"
+    if sys.argv[1:] == ["--hoarbroom"]:
+        check = "HoarbroomChecks"
     files[Path(f"Assets/Heliopause/Runtime/{check}.cs")] = (HERE / f"{check}.cs").read_bytes()
     version = files[verify.VERSION].decode().splitlines()[0].split()[1]
     editor = os.getenv("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")

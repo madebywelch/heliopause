@@ -173,8 +173,8 @@ namespace Heliopause
                 bool chosen=i==wheel.Place;
                 var at=middle+WheelWay(i)*184;
                 var price=HomeCost.Of(parts[i]);
-                // Keep both rows above the battery shortcut and inside the solar sector.
-                float lift=price.Kg==price.Blocks?0:parts[i] switch { HomeKind.Battery=>38, HomeKind.Solar=>28, _=>0 };
+                // Two rows stay clear of the shortcut and inside their sector. The battery has the widest.
+                float lift=price.Kg==price.Blocks?0:parts[i]==HomeKind.Battery?38:i switch { 0=>12, 1 or 2 or 6 or 7=>28, _=>0 };
                 if(game.Tools.Sketch(parts[i]) is Texture2D picture)
                 {
                     GUI.color=new Color(1,1,1,seen);
@@ -189,8 +189,7 @@ namespace Heliopause
                 }
                 string title=HomeWheel.Name(parts[i]);
                 at.y-=lift;
-                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} kg":
-                    HomeShape.Fitted(parts[i]) && price.Blocks==price.Kg?$"{price.Kg} kg":price.Words;
+                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} blocks":price.Words;
                 Text(at.x-75,at.y+12,title,17,chosen?Color.white:Ivory,150,true);
                 Materials(at.x,at.y+33,cost,chosen?Brass:SteelText);
             }

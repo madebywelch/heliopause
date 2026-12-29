@@ -1,0 +1,72 @@
+import type { Entry } from "./catalog";
+
+type Change = { text: string; ids: string[] };
+type Build = { number: string; date?: string; changes: Change[] };
+
+// Words the notes use for an entry other than its full name.
+const subjects: Record<string, RegExp> = {
+  system:
+    /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
+  battery: /\bbatteries\b/i,
+  charger: /\bchargers?\b/i,
+  drilling: /\bdrill(?:s|ing)?\b/i,
+  home: /\b(?:(?:your|closed|torn) home|home (?:parts|frames)|homes)\b/i,
+  liquids: /\b(?:oil|brine)\b/i,
+  ores: /\bore\b/i,
+  robot: /\b(?:builders?|robots?)\b/i,
+  "sealing-foam": /\bfoam\b/i,
+  wells: /\bwell screen\b|\bWELL\b/,
+  swift: /^(?:All five ships have|Board on folding steps or climb out through the roof)/i,
+};
+
+// The site is built just before the newest build is committed, so that one takes `today`.
+export function history(
+  notes: string,
+  log: string,
+  entries: Record<string, Entry>,
+  today?: string,
+) {
+  const dates = new Map<string, string>();
+  for (const [, date, number] of log.matchAll(/^(\d{4}-\d\d-\d\d) .* in (\d{4})$/gm)) {
+    dates.set(number, date);
+  }
+  // The first change list (0045) included five builds between two same-day commits.
+  if (dates.get("0039") === dates.get("0045") && dates.has("0045")) {
+    for (let i = 40; i < 45; i++)
+      dates.set(String(i).padStart(4, "0"), dates.get("0045") as string);
+  }
+  const builds: Build[] = [];
+  const names = Object.entries(entries).map(([id, entry]) => ({
+    id,
+    since: entry.since,
+    pattern: new RegExp(`\\b${entry.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i"),
+  }));
+  for (const raw of notes.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const current = builds.at(-1);
+    if (/^\d{4}$/.test(line) && (!current || current.number > line)) {
+      builds.push({ number: line, date: dates.get(line), changes: [] });
+    } else if (current && line.startsWith("- ")) {
+      const text = line.slice(2);
+      const ids = names
+        .filter(
+          ({ id, since, pattern }) =>
+            since <= current.number && (pattern.test(text) || subjects[id]?.test(text)),
+        )
+        .map(({ id }) => id);
+      current.changes.push({ text, ids });
+    } else throw Error(`Unexpected change list line: ${line}`);
+  }
+  if (!builds.length) throw Error("Empty change list");
+  if (dates.size) builds[0].date ??= today;
+  // Entries also point to builds from before the change lists.
+  dates.set("0008", "2026-12-24");
+  const newest = builds[0].number;
+  const listed = new Set(builds.map((b) => b.number));
+  for (const number of new Set(Object.values(entries).flatMap((e) => [e.since, e.changed]))) {
+    if (number < newest && !listed.has(number))
+      builds.push({ number, date: dates.get(number), changes: [] });
+  }
+  return builds.sort((a, b) => b.number.localeCompare(a.number));
+}
