@@ -294,7 +294,7 @@ namespace Heliopause
         {
             var pilot=flight.Pilot;
             if(flight.Lies!=FlightRecord.Rest.Landed || !pilot.Present || (Station)pilot.Seat!=Station.Walking ||
-                pilot.Tether.Present || pilot.Overboard.Present || !Outside || Home.Ledger.Sites.Count==0) return;
+                pilot.Tether.Present || pilot.Overboard.Present || Feet.OnRungs || !Outside || Home.Ledger.Sites.Count==0) return;
             var port=flight.Mark;
             if(port.World!=OceanWorld.World) return;
             var offset=port.Pose*pilot.Feet;

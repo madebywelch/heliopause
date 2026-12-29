@@ -43,8 +43,9 @@ export default {
   },
   sections: [
     {
+      // Runtime/FaunaMind.cs, FaunaShy.cs and FaunaHunt.cs govern wild animals.
       heading: "Take a walk",
-      body: "Press F to leave the chair. Walk back from the helm: the side door is on your left. Look at it and press E. It opens and the steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Red rock near the ship is iron. Hold Shift to run uphill and press Space to jump without losing speed or changing direction.",
+      body: "Press F to leave the chair. Walk back from the helm: the side door is on your left. Look at it and press E. It opens and the steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. You can watch wild animals, but you can’t tame them or keep them as pets. Red rock near the ship is iron. Hold Shift to run uphill and press Space to jump without losing speed or changing direction.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
@@ -72,7 +73,7 @@ export default {
     {
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "It brings its own air wherever there is none to breathe. The panel at the lower left shows how much time is left. Go back inside, shut the door and it fills up again. To change suits, look at one on the rail by the bunk and press E.",
+      body: "It brings its own air wherever there is none to breathe. The panel at the lower left shows how much time is left. Go back inside, shut the door and it fills up again. To change suits, look at one on the rail by the bunk and press E. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

@@ -1460,6 +1460,7 @@ namespace Heliopause
             if(BoardingRun) { yield return EarlyBoard(); yield break; }
             if(PlantRun) { yield return PlantReturn(); yield break; }
             if(Touching) { yield return PairOfHands(); yield break; }
+            if(Laddering) { yield return PairOnLadder(); yield break; }
             if(Hosing) { yield return PairOfHoses(); yield break; }
             if(Slinging) { yield return PairOfSlings(); yield break; }
             if(LandedTest)

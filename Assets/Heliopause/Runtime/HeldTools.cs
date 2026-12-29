@@ -397,7 +397,7 @@ namespace Heliopause
             if(strapped && back.Swing==0)
                 back.From(game.Feet.Spine,Carrying ? cargo : Current==Tool.Kit ? items[(int)Tool.Kit] : cells.HeldCell);
             strapped|=back.Show(game,game.Feet?.LoadRig,carried,showing?game.Cells.Held:null,
-                showing && kit.KitInHand,false,strapped,dt,game.Feet?.LadderGrip==true,true);
+                showing && kit.KitInHand,strapped,dt,game.Feet?.LadderGrip==true,true);
             bool free=!strapped && Inventory.OnFoot(game) && !kit.Open && game.Walk?.Gripping!=true;
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
             // Whatever both hands are needed for comes first.

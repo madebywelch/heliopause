@@ -8,9 +8,9 @@ namespace Heliopause
 {
     public sealed partial class FloraGeometry
     {
-        internal static Mesh PaneDisc(bool cracked)
+        internal static Mesh CrackedPane()
         {
-            int sides=cracked?32:8;
+            const int sides=32;
             var points=new Vector3[sides+1];
             var data=new List<Vector4>();
             var triangles=new int[3*sides];
@@ -18,14 +18,14 @@ namespace Heliopause
             {
                 float angle=2*PI*i/sides;
                 float x=i==sides?0:Cos(angle),z=i==sides?0:Sin(angle);
-                points[i]=new Vector3(x,cracked?.16f:.065f,z);
-                data.Add(new Vector4(x,z,1,cracked?4:3));
+                points[i]=new Vector3(x,.16f,z);
+                data.Add(new Vector4(x,z,1,4));
                 if(i==sides) break;
                 triangles[3*i]=sides;
                 triangles[3*i+1]=(i+1)%sides;
                 triangles[3*i+2]=i;
             }
-            var mesh=new Mesh {name=cracked?"Cracked pane":"Panewort dot",vertices=points,triangles=triangles};
+            var mesh=new Mesh {name="Cracked pane",vertices=points,triangles=triangles};
             mesh.SetUVs(0,data);
             mesh.RecalculateNormals();
             return mesh;

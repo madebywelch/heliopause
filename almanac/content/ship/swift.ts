@@ -70,7 +70,7 @@ export default {
       heading: "Speed and engine sound",
       // Runtime/ProximityFlight.cs (Goal, PlanetCruise, Traverse), FlightControls.cs (LimitAt).
       keywords: ["fly fast", "flight speed", "cruise speed"],
-      body: "With the limiter at MAX, holding W low over Vesper sets a cruise target of 3,900 m/s. Swift can fly faster in level flight high in the atmosphere. Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
+      body: "Hold W with the limiter at MAX to aim for cruise speed low over Vesper. All five ships share that target and can fly faster in level flight high in the atmosphere. Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
       picture: {
         src: "/swift-fans.webp",
         alt: "Swift hovers over the grass. Two of the green fan pods hang beside the hull.",

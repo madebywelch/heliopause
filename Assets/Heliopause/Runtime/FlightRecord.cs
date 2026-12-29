@@ -134,6 +134,8 @@ namespace Heliopause
         public Vector3 Feet;
         public float Heading, Gaze;
         public bool Crouched;
+        // The ladder he hangs on, counted from one. The door has the first.
+        public int Ladder;
         public bool Exterior;
         public float Azimuth, Elevation;
         // The item in the hand, and whether it was put away to sit down.
@@ -178,7 +180,7 @@ namespace Heliopause
         }
 
         internal readonly bool Valid => !Present || (uint)Seat<=(uint)Expedition.Station.Riding && Feet.sqrMagnitude<1e10f && float.IsFinite(Heading) && float.IsFinite(Gaze) &&
-            float.IsFinite(Azimuth) && float.IsFinite(Elevation) && Hand is >=0 and <256 && Tether.Valid && Overboard.Valid &&
+            float.IsFinite(Azimuth) && float.IsFinite(Elevation) && Hand is >=0 and <256 && Ladder is >=0 and <16 && Tether.Valid && Overboard.Valid &&
             (!Flying || Speed.sqrMagnitude<1e6f) && (Seat!=(int)Expedition.Station.Riding || At.sqrMagnitude<1e10f && Quaternion.Dot(Pose,Pose) is >.99f and <1.01f);
     }
 
@@ -232,7 +234,7 @@ namespace Heliopause
             var ride=Seat==Station.Riding ? Mounted : null;
             var pilot=new PilotRecord
             {
-                Present=true, Seat=(int)Seat, Feet=Seat==Station.Window ? windowSeat : transform.position, Heading=yaw, Gaze=pitch, Crouched=Feet.Crouched,
+                Present=true, Seat=(int)Seat, Feet=Seat==Station.Window ? windowSeat : transform.position, Heading=yaw, Gaze=pitch, Crouched=Feet.Crouched, Ladder=Seat==Station.Walking ? Feet.Ladder : 0,
                 Exterior=Exterior && !damage.Surveying, Azimuth=azimuth, Elevation=elevation, Tether=Walk.Capture(), Overboard=Fall.Capture()
             };
             (pilot.Hand,pilot.Idle)=Pack.Grip;
@@ -348,7 +350,7 @@ namespace Heliopause
             slide=flight.Slide;
             MoveHatch();
             spaceSteps=flight.Treads;
-            steps.Settle(flight.Steps,flight.Stowed,flight.Incline,flight.Reach);
+            steps.Settle(flight.Steps,flight.Stowed,flight.Incline,flight.Reach,flight.Pilot.Ladder>0);
             RampRequested=flight.Stern && CargoRamp!=null;
             CargoRamp?.Pose(flight.Ramp,flight.Slope);
         }
@@ -442,6 +444,7 @@ namespace Heliopause
                 motor.enabled=!Feet.GravityWalk;
                 if(pilot.Tether.Present && (InOrbit || Hovering && Model)) Walk.Resume(pilot.Tether);
                 else if(pilot.Overboard.Present && Hovering) Fall.Resume(pilot.Overboard);
+                else if(pilot.Ladder>0) Feet.Regain(pilot.Ladder);
             }
             eyes.fieldOfView=ViewAngle;
             if(Seat==Station.Berth) Bunk.Tick(0,ref yaw,ref pitch);

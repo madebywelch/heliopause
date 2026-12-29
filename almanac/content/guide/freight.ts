@@ -22,8 +22,9 @@ export default {
   ],
   sections: [
     {
-      heading: "Repair and restock",
-      body: "Land on dry ground for repairs. To buy crates, land within 150 m of your original landing site, marked SITE. It doubles as a depot. Leave room for all ten crates, then select the offer and confirm the price. In a crew, only the host can buy crates.",
+      // Runtime/CourierManifest.cs (ReadBalance) and FreightEconomy.cs (legacy payments).
+      heading: "Credits, repairs and supplies",
+      body: "You start with 1,200 credits and can’t earn more money on a new flight. You can’t sell ore, cargo or other items. Land on dry ground for repairs. To buy crates, land within 150 m of your original landing site, marked SITE. It doubles as a depot. Leave room for all ten crates, then select the offer and confirm the price. In a crew, only the host can buy crates.",
       picture: { src: "/helm.webp", alt: "Swift’s helm under the curved windscreen." },
     },
     {

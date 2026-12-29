@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { hours, temperatures, worldNames, worldRows } from "../app/drawings";
 import { columns, comparison } from "../app/fleet";
-import { breathing, dangers, friends, groups, requirements, suitRows } from "../app/guide";
+import {
+  breathing,
+  dangers,
+  friends,
+  groups,
+  replaceSave,
+  requirements,
+  suitRows,
+} from "../app/guide";
 import { parts, printerCosts } from "../app/kinds/material";
 import { indexWords } from "../ask/search";
 import { builds, latest } from "./builds";
@@ -120,6 +128,7 @@ function tables(id: string) {
     );
   if (id === "first-flight") {
     add("install", "Windows and Mac requirements", [requirements]);
+    add("replace-save", "Replace a saved flight", [replaceSave]);
     add("friends", "Play with friends", [friends.network, friends.host, friends.join]);
     add("air", "Breathing without a visor", [
       ...breathing.map((w) => `${w.name}: ${w.answer}`),

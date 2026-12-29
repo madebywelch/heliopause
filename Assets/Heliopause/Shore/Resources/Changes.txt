@@ -1,3 +1,7 @@
+0228
+- Reload on the same ladder rung with your load on your back
+- Distant Panewort beds follow the ground around Cellarer towns
+
 0227
 - Shorter pauses when placing your first shelter and robot
 - Steps and impacts sound on contact. Storms loop without a click

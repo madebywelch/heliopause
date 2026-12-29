@@ -17,7 +17,7 @@ namespace Heliopause
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
-            public bool Scoped,OnSuit,Refilling,OnBack,CaseOnBack;
+            public bool Scoped,OnSuit,Refilling,OnBack;
             public Outfit Outfit;
             public Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
@@ -56,7 +56,7 @@ namespace Heliopause
 
             public readonly bool Same(in State other,bool air=true)
             {
-                if(Pack==null || other.Pack==null || Outfit!=other.Outfit || Selected!=other.Selected || Held!=other.Held || OnBack!=other.OnBack || CaseOnBack!=other.CaseOnBack || Scoped!=other.Scoped || Equipped!=other.Equipped ||
+                if(Pack==null || other.Pack==null || Outfit!=other.Outfit || Selected!=other.Selected || Held!=other.Held || OnBack!=other.OnBack || Scoped!=other.Scoped || Equipped!=other.Equipped ||
                     OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
                 for(int i=0;i<Pack.Length;i++)
                     if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count ||
@@ -83,7 +83,7 @@ namespace Heliopause
                 writer.Write(Selected);
                 writer.Write((byte)Equipped);
                 writer.Write((byte)Held);
-                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3|(OnBack?32:0)|(CaseOnBack?64:0)));
+                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3|(OnBack?32:0)));
                 writer.Write(Suit);
                 int filled=0;
                 foreach(var s in Pack) if(!s.Empty) filled++;
@@ -119,10 +119,8 @@ namespace Heliopause
                 state.Scoped=(flags&1)!=0;
                 state.OnSuit=(flags&2)!=0;
                 state.Refilling=(flags&4)!=0;
-                if((flags&128)!=0) return false;
+                if((flags&0xC0)!=0) return false;
                 state.OnBack=(flags&32)!=0;
-                state.CaseOnBack=(flags&64)!=0;
-                if(state.CaseOnBack && !state.OnBack) return false;
                 state.Outfit=(Outfit)((flags>>3)&3);
                 state.Suit=reader.ReadDouble();
                 state.Pack=new ItemStack[ItemStore.Pack];
@@ -274,8 +272,6 @@ namespace Heliopause
             {
                 Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)Math.Min(Selected,SlotCount-1), Equipped=equipped, Held=hand,
                 Scoped=Scoped && hand==Tool.Monocular, OnBack=back,
-                // Only ore boxes travel in CrewFreight. A sealed order stays private.
-                CaseOnBack=back && game.Freight?.CarriedBy(game.FreightPeer) is { Own:false },
                 Outfit=game.Outfit, Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
         }

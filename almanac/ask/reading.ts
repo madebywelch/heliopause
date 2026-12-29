@@ -67,10 +67,6 @@ export function understood(text: string): {
   return { answer: useful.join("").trim(), entries };
 }
 
-// What players ask before anything else and no page says yet. Once a page says it, it goes from here.
-const basics = `Heliopause can be downloaded for Windows 10 and 11 (64-bit) only. There is no download for Mac, Linux, consoles or phones yet.
-There is no hunger and no thirst, so you never eat or drink. Only animals do.`;
-
 /**
  * What the model reads at most, in letters. Four of them are about a token.
  * Measured on 2026-12-29 with 60 questions: 24,000 missed more, and with all 200,000 it missed three times as many at three times the price.
@@ -250,7 +246,7 @@ export function reader(book: Book, guide: Part[]) {
   return {
     /** The passages that fit best, best first, as many as the budget holds. */
     read(question: string, letters = budget) {
-      let left = letters - list.length - basics.length;
+      let left = letters - list.length;
       const chosen: string[] = [];
       // What fits no word still comes last, as long as there is room.
       for (const { id, title, text } of new Set([...rank(question), ...all])) {
@@ -259,7 +255,7 @@ export function reader(book: Book, guide: Part[]) {
         left -= piece.length;
         chosen.push(piece);
       }
-      return `BASICS\n${basics}\n\nALL PAGES\n${list}\n\nPASSAGES\n${chosen.join("\n\n")}`;
+      return `ALL PAGES\n${list}\n\nPASSAGES\n${chosen.join("\n\n")}`;
     },
     /** Whether a single word of the question means anything here. */
     knows: (question: string) => rank(question).length > 0,

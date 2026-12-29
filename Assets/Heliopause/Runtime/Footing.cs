@@ -553,7 +553,8 @@ namespace Heliopause
         internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control,bool ascend=false)
         {
             if (dt <= 0) return;
-            if(Grounded) released=false;
+            // Whoever swims has his hands free for the load again, and for the way back.
+            if(Grounded || Swimming) released=false;
             if(AtWindow && ClimbWindow(input.z,jumpPressed,control,dt)) return;
             // Finish the last pull on firm footing. A held key should not turn
             // into a stride straight back into the opening.

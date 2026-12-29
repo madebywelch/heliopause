@@ -652,6 +652,8 @@ Shader "Heliopause/Wet Basalt"
                     litter.shade = lerp(litter.shade,1,snow);
                 }
 
+                [branch] if (_PaneBedCount>0 && _WorldVariant==1 && island>.5 && !lump)
+                    albedo = PanewortPaint(albedo,seaUV,arcX,arcY,1);
                 float3 reflection = reflect(-v,n);
                 float sky = smoothstep(-.10,.13,reflection.y);
                 float film = (1-snow)*saturate(max(gloss,_RainAmount*(.57-.30*blanket)));

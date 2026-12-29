@@ -9,7 +9,7 @@ namespace Heliopause
     public sealed partial class FloraField
     {
         const int PaneForms=PanewortPlant.Flower+1;
-        const int Dot=4*PaneForms,Crack=Dot+1;
+        const int Crack=4*PaneForms;
 
         readonly struct PaneRoot
         {
@@ -17,11 +17,12 @@ namespace Heliopause
             internal readonly float y,lod;
             internal readonly Quaternion turn;
             internal readonly uint site;
-            internal readonly int form;
+            internal readonly int form,cell;
 
-            internal PaneRoot(double x,double z,float y,Vector3 normal,uint site)
+            internal PaneRoot(double x,double z,float y,Vector3 normal,uint site,int cell)
             {
                 (this.x,this.z,this.y,this.site)=(x,z,y,site);
+                this.cell=cell;
                 turn=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.AngleAxis(360*Hash(site+3),Vector3.up);
                 form=Hash(site+4)<.02f?PanewortPlant.Flower:Math.Min(9,(int)(Hash(site+5)*10));
                 lod=Hash(site+6);
@@ -54,7 +55,7 @@ namespace Heliopause
                     if(((i|j)&1)!=0 && Hash(site)>=(1-radial)*(town.Alive?1:.5)) continue;
                     double x=town.East+dx,z=ImpactField.Wrap(Ochre,town.North+dz);
                     if(town.Grows(x,z) && TryLand(x,z,out float deck,out var normal))
-                        roots.Add(new PaneRoot(x,z,deck+LandingGear.Feet[0].y,normal,site));
+                        roots.Add(new PaneRoot(x,z,deck+LandingGear.Feet[0].y,normal,site,cell));
                 }
             }
         }
@@ -67,8 +68,18 @@ namespace Heliopause
         Material glass,hem;
         Texture2D quartz;
 
+        // A 360 m survey square intersects at most four 512 m LifeTown plots.
+        // Each strip has one texel per half-metre Grow cell, including empty cells.
+        readonly Vector4[] paneCentres=new Vector4[4];
+        Color32[] panePixels;
+        Texture2D paneMap;
+        static readonly int PaneCount=Shader.PropertyToID("_PaneBedCount");
+
         void ClearBeds()
         {
+            Shader.SetGlobalInteger(PaneCount,0);
+            if(paneMap) Destroy(paneMap);
+            panePixels=null;
             bedTowns.Clear();
             beds.Clear();
             if(glass) Destroy(glass);
@@ -102,21 +113,31 @@ namespace Heliopause
             glass.SetTexture("_Ice",Resources.Load<Texture2D>("VisorFrost"));
             hem=PanewortPlant.Edge(glass);
             for(int i=0;i<PaneForms;i++) paneShades[i]=FloraGeometry.PanewortShade(i);
-            for(int i=0;i<Dot;i++)
+            for(int i=0;i<Crack;i++)
                 panes[i]=FloraGeometry.Panewort(i%PaneForms,(i/PaneForms&1)!=0,i>=2*PaneForms);
-            panes[Dot]=FloraGeometry.PaneDisc(false);
-            panes[Crack]=FloraGeometry.PaneDisc(true);
+            panes[Crack]=FloraGeometry.CrackedPane();
             for(int i=0;i<panes.Length;i++) panePoses[i]=new List<Matrix4x4>();
         }
 
         void DrawBeds(Vector3 camera,Quaternion inv)
         {
+            int bedCount=0;
             foreach(var bed in beds)
             {
                 var town=bed.town;
                 var centre=new Vector3((float)(town.East-east),town.Height-height,(float)ImpactField.Wrap(Ochre,town.North-north));
                 if((centre-camera).sqrMagnitude>135*135) continue;
                 if(!glass) PreparePanes();
+                if(!paneMap)
+                {
+                    paneMap=new Texture2D(128,128*paneCentres.Length,TextureFormat.RGBA32,false,true);
+                    panePixels=new Color32[paneMap.width*paneMap.height];
+                }
+                int offset=bedCount*128*128;
+                Array.Clear(panePixels,offset,128*128);
+                var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,game.EcologyTime);
+                var state=PanewortPlant.State(day.Now);
+                paneCentres[bedCount++]=new Vector4(centre.x,centre.z,state.y,0);
                 foreach(var poses in panePoses) poses.Clear();
                 foreach(var root in bed.roots)
                 {
@@ -126,25 +147,25 @@ namespace Heliopause
                     if(square>95*95 || view.cone!=Vector3.zero && !view.Visible(delta,square,.15f,1)) continue;
                     if(Scoured(root.x,root.z) || Homes.Overgrown(Ochre,root.x,root.z,2)) continue;
                     float distance=Mathf.Sqrt(square);
-                    var turn=inv*root.turn;
                     float radius=.02f+.0025f*root.form;
-                    bool cracked=FloraHarm.Cracked(tread.Look(Ochre,seed,root.x,root.z,0),root.site+7);
-                    // Stagger detail changes by root. Far dots share the exact pose.
+                    // One decision per root, including exclusions and the staggered switch.
                     if(distance>29+6*root.lod)
                     {
                         float size=radius*2.7f*Mathf.InverseLerp(95,65,distance);
-                        panePoses[Dot].Add(Matrix4x4.TRS(inv*at,turn,Vector3.one*size));
+                        double u=(root.x-town.East)*2+64-root.cell%128;
+                        double v=ImpactField.Wrap(Ochre,root.z-town.North)*2+64-root.cell/128;
+                        panePixels[offset+root.cell]=new Color32((byte)(255*u+.5),(byte)(255*v+.5),
+                            (byte)(2000*size+.5),255);
                         continue;
                     }
+                    var turn=inv*root.turn;
+                    bool cracked=FloraHarm.Cracked(tread.Look(Ochre,seed,root.x,root.z,0),root.site+7);
                     int index=root.form+(distance>3+3*root.lod?2*PaneForms:0);
                     var pose=Matrix4x4.TRS(inv*at,turn,Vector3.one);
                     panePoses[index].Add(pose);
                     if(cracked) panePoses[Crack].Add(Matrix4x4.TRS(inv*at,turn,Vector3.one*radius));
                     else panePoses[index+PaneForms].Add(pose);
                 }
-                double now=game.EcologyTime;
-                var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,now);
-                var state=PanewortPlant.State(day.Now);
                 var props=bed.props;
                 props.SetVector("_PupilFrost",new Vector4(state.x,state.y,0,0));
                 props.SetFloat("_Opening",PanewortPlant.Opening((day.Length-day.Sunrise)/3600));
@@ -158,7 +179,7 @@ namespace Heliopause
                 {
                     var poses=panePoses[i];
                     // Whole panes only: the dome of a cracked one would darken the shards.
-                    bool whole=i<Dot && (i/PaneForms&1)!=0;
+                    bool whole=i<Crack && (i/PaneForms&1)!=0;
                     for(int k=0;k<poses.Count;k+=511)
                     {
                         int count=Math.Min(511,poses.Count-k);
@@ -168,6 +189,12 @@ namespace Heliopause
                     }
                 }
             }
+            if(bedCount==0) return;
+            paneMap.SetPixels32(panePixels);
+            paneMap.Apply(false);
+            Shader.SetGlobalTexture("_PaneRoots",paneMap);
+            Shader.SetGlobalVectorArray("_PaneBeds",paneCentres);
+            Shader.SetGlobalInteger(PaneCount,bedCount);
         }
     }
 }

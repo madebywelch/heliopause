@@ -1502,6 +1502,7 @@ namespace Heliopause
 
         void Refresh(bool draw,Camera viewer)
         {
+            Shader.SetGlobalInteger(PaneCount,0);
             if(!forest) Initialise();
             GrownPatches=0;
             foreach(var layer in layers) layer.visible=layer.crossing=0;
@@ -1608,6 +1609,7 @@ namespace Heliopause
             Homes.Cleared-=Impact;
             GroundLedger.Published-=Impact;
             pressure.Reset();
+            Shader.SetGlobalInteger(PaneCount,0);
             Shader.SetGlobalFloat("_CanopySpan",0);
             Shader.SetGlobalVector(LeeMap,Vector4.zero);
             if(forest) forest.gameObject.SetActive(false);

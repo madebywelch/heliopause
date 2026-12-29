@@ -206,14 +206,6 @@ Shader "Heliopause/FloraPanewort"
                     float split=abs(sin(3*atan2(p.y,p.x)+.35*sin(14*length(p))))*length(p);
                     dye=lerp(float3(.62,.62,.48),float3(.042,.027,.014),smoothstep(.02,.07,split));
                 }
-                else if(i.data.w>2.5)
-                {
-                    float skirt=smoothstep(.31,.47,length(p));
-                    dye=lerp(float3(.065,.094,.04),float3(.37,.24,.12),skirt);
-                    // As white as the near skirt, with the pane a little dimmer.
-                    dye=lerp(dye,SnowTint*.95,frost*lerp(.65,1,skirt));
-                    gloss=lerp(gloss,.18,frost);
-                }
                 DielectricSurface surface=Dielectric(n,view,gloss,.035);
                 // Snow around the plant takes the blue of the sky, so its frost does too.
                 float3 sky=GroundLight()*lerp(.55,float3(.36,.46,.62),frost);

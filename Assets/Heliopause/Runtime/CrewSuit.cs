@@ -27,7 +27,7 @@ namespace Heliopause
         bool ported;
         readonly LadderLoad back=new();
         float loadStep;
-        bool onRungs,privateCase;
+        bool onRungs;
         Transform parcel;
         FuelCellBody load;
         Mesh glove;
@@ -436,16 +436,15 @@ namespace Heliopause
         // The Soil Hose, while it is in this hand.
         internal MoverRig Hose => held==Tool.Mover && instruments && instruments.gameObject.activeInHierarchy?mover:null;
 
-        internal void CarryLoad(Shipment job,FuelCell cell,bool strapped,bool kit,bool order=false)
+        internal void CarryLoad(Shipment job,FuelCell cell,bool strapped,bool kit)
         {
             if(strapped && back.Swing==0)
             {
                 var item=job!=null ? parcel : cell!=null ? load?.Root : held==Tool.Kit ? instruments : null;
                 back.From(rig?.Spine,item && item.gameObject.activeSelf ? item : null);
             }
-            if(strapped) privateCase=order;
             if(!walking || !walking.gameObject.activeSelf) back.Reset();
-            else strapped|=back.Show(game,rig,job,cell,kit,privateCase && (strapped || back.Swing>0),strapped,loadStep,strapped && onRungs);
+            else strapped|=back.Show(game,rig,job,cell,kit,strapped,loadStep,strapped && onRungs);
             working|=strapped;
             Carry(strapped?null:job);
             Haul(strapped?null:cell);

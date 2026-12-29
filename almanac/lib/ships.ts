@@ -46,6 +46,12 @@ export function shipFacts(name: string) {
         ["Parked height", size[2], "m"],
         ["Dry mass", format(number(ship, "DryKg")), "kg"],
         ["Main thrust", format(drive), "× Kestrel"],
+        // ProximityFlight.Goal uses PlanetCruise for forward thrust low over Vesper on every hull.
+        [
+          "Cruise speed target low over Vesper",
+          format(number(runtime("ProximityFlight"), "PlanetCruise")),
+          "m/s",
+        ],
         ["Battery", format(battery), "kWh"],
         ["Reactor", format(reactor), "kW"],
         ["Crew seats", "1 pilot +", passengers],

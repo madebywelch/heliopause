@@ -14,6 +14,43 @@ float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outsi
 #include "Relief.hlsl"
 #include "../Shaders/Snow.hlsl"
 #include "Highland.hlsl"
+// FloraField supplies only roots beyond the last mesh. RG is the offset
+// in a half-metre cell, B the radius in half-millimetres.
+TEXTURE2D(_PaneRoots);
+int _PaneBedCount;
+float4 _PaneBeds[4]; // east, north from the ship, frost, unused
+
+float3 PanewortPaint(float3 ground, float2 arc, float2 dx, float2 dy, float3 light)
+{
+    [loop] for (int bed=0; bed<_PaneBedCount; ++bed)
+    {
+        float2 at = arc-_PaneBeds[bed].xy;
+        if (any(abs(at)>31.5)) continue;
+        // A large skirt can cross a cell boundary. Only the four cells
+        // touching the nearest corner can reach this point.
+        float2 grid = at*2+64;
+        int2 start = (int2)floor(grid-.5);
+        [unroll] for (int j=0; j<4; ++j)
+        {
+            int2 cell = start+int2(j&1,j>>1);
+            float3 root = LOAD_TEXTURE2D(_PaneRoots,cell+int2(0,128*bed)).rgb;
+            float radius = root.b*.1275;
+            float2 delta = (grid-cell-root.rg)*.5;
+            float d = length(delta);
+            float blur = min(.08,.5*(length(dx)+length(dy)));
+            if (radius<=0 || d>=radius+blur) continue;
+            float edge = max(.001,blur);
+            float cover = 1-smoothstep(radius-edge,radius+edge,d);
+            float skirt = smoothstep(.31,.47,d/radius);
+            float3 dye = lerp(float3(.065,.094,.04),float3(.37,.24,.12),skirt);
+            dye = lerp(dye,SnowTint*.95,_PaneBeds[bed].z*lerp(.65,1,skirt));
+            ground = lerp(ground,dye*light,cover*saturate(radius/edge));
+        }
+        break;
+    }
+    return ground;
+}
+
 float4 _TerrainFocus;
 float _GroundCoverage;
 float4 _RegionalBands; // Band edges as a multiple of their spacing, less an offset
@@ -557,6 +594,8 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
         float3 sand = SnowOnDune(ShadeSand(dune,xz,dx,dy,scene),xz,h,up,footprint,scene.shadow);
         rock = lerp(rock,sand,dune.share);
     }
+    [branch] if (_PaneBedCount>0 && _WorldVariant==1)
+        rock = PanewortPaint(rock,xz,dx,dy,TerrainLight(dot(TransformObjectToWorldNormal(up),_MainLightPosition.xyz),CloudBeam(pos)));
     float extinction = distanceToEye*_MarineFog.w;
     float fog = 1-exp(-min(36,extinction*extinction));
     float3 haze = HazeRadiance(PlanetVector(TransformWorldToObjectDir(pos-_WorldSpaceCameraPos)));

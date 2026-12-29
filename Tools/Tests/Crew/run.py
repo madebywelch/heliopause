@@ -765,8 +765,8 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'openings', 'touch', 'hose', 'movement'}:
-        sys.exit('usage: run.py [pair] [homes] [deck] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [openings] [touch] [hose] [soak] [movement]')
+    if set(wanted) - {'pair', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'openings', 'touch', 'ladder', 'hose', 'movement'}:
+        sys.exit('usage: run.py [pair] [homes] [deck] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [openings] [touch] [ladder] [hose] [soak] [movement]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -822,6 +822,9 @@ if __name__ == '__main__':
                 elif kind == 'touch':
                     aboard(player, port, run, logs / kind, 'CREW_TOUCH', 'Kestrel', seen=False)
                     print('PASS Each sees the hand of the other on the hatch plate, and the guest\'s on a drawer')
+                elif kind == 'ladder':
+                    aboard(player, port, run, logs / kind, 'CREW_LADDER', 'Dray', seen=False)
+                    print('PASS The captain sees what his guest carries up the ladder')
                 elif kind == 'hose':
                     if not os.environ.get('CREW_SEE'):
                         raise RuntimeError('Both players of the hose check need a window. Set CREW_SEE')

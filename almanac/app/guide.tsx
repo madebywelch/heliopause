@@ -7,7 +7,11 @@ const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
 // README.md and Tools/Windows/build.sh describe the public download.
 export const requirements =
-  "There is no public Mac version. You need a PC with 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or Vulkan, and internet for the first download.";
+  "The download is for Windows only. There is no download for Mac, Linux, consoles or phones. You need a PC with 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or Vulkan, and internet for the first download.";
+
+// Runtime/SessionDisplay.cs (confirmNew) and Journey.cs (Start, Keep).
+export const replaceSave =
+  "You can’t delete a save in the game, but choosing New journey or Free flight and then Replace & start keeps a backup and starts a new flight.";
 
 function Install() {
   return (
@@ -47,6 +51,9 @@ function Install() {
         On the title screen choose <b>New journey</b>. It starts beside red iron rock with enough
         supplies for a first furnace. <b>Free flight</b> gives you a full pack and building
         supplies. The game saves by itself, and <b>Continue</b> brings you back.
+      </p>
+      <p className="mt-6" id="replace-save">
+        {replaceSave}
       </p>
     </section>
   );
@@ -408,10 +415,11 @@ function Keys() {
   );
 }
 
-// Runtime/CrewSession.cs (private addresses) and CrewMenu.cs.
+// Runtime/CrewSession.cs (private addresses), CrewMenu.cs (Pilot name), ShipType.cs, CrewLimits.cs (Admits) and docs/flight-guide.md.
 export const friends = {
-  network: "Use the same game build and the same home network or private network (VPN).",
-  host: "Choose Multiplayer, enter a name and click Start hosting. Press F2, click Copy address and send it to your friends.",
+  network:
+    "Use the same game build and the same home network or private network (VPN). Ten players have flown together in tests, but how many can join depends on the host’s computer and upload speed.",
+  host: "Choose Multiplayer, enter a name and click Start hosting. You can change your pilot name, but you can’t rename your ship. Press F2, click Copy address and send it to your friends.",
   join: "Choose Multiplayer, then Join a session. Enter the host’s address and click Join flight. Each of you gets a ship nearby.",
 };
 

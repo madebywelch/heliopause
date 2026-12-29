@@ -112,11 +112,13 @@ namespace Heliopause
         bool Occupied => Folding ? game.Outside && InStairSweep || !game.Outside && game.transform.position.x*Out>game.Hull.Entry.Seal-.56f && Mathf.Abs(game.transform.position.z-stairFoot.z)<1.1f :
             game.Outside || game.transform.position.x>1.47f && Mathf.Abs(game.transform.position.z-RampStart.z)<.84f;
 
-        internal void Settle(float deployment,bool stowed,float incline,float reach)
+        internal void Settle(float deployment,bool stowed,float incline,float reach,bool climbed=false)
         {
             // A ladder follows its door. A save from the time of the stairs has nothing to say.
+            // One that somebody hangs on is out as it was, or it would go from under him.
             if(Laddered)
             {
+                if(climbed) { Set(incline,deployment,reach); return; }
                 float open=game.HatchRequested ? 1 : 0;
                 Set(open,Deployment,0);
                 return;

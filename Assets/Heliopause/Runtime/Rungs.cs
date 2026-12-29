@@ -259,11 +259,11 @@ namespace Heliopause
         }
 
         // A late crew sample can already have both gloves on rungs.
-        internal bool Show(Expedition game,SuitRig rig,Shipment job,FuelCell cell,bool kit,bool order,
+        internal bool Show(Expedition game,SuitRig rig,Shipment job,FuelCell cell,bool kit,
             bool strapped,float dt,bool gripping=false,bool local=false)
         {
             var spine=rig?.Spine;
-            bool freight=job!=null || order;
+            bool freight=job!=null;
             Swing=gripping ? 1 : MoveTowards(Swing,strapped ? 1 : 0,dt/.60f);
             if(!spine || !freight && cell==null && !kit) Swing=0;
             if(reaching && !gripping && (Swing==0 || Swing==1)) rig?.Right.Bare();
@@ -299,8 +299,7 @@ namespace Heliopause
             if(parcel) parcel.gameObject.SetActive(freight);
             if(battery!=null) battery.Visible=!freight && cell!=null;
             if(bundle) bundle.gameObject.SetActive(!freight && cell==null && kit);
-            if(job!=null) FreightCase.Condition(parcel,job);
-            else if(order) FreightCase.Condition(parcel,1);
+            if(freight) FreightCase.Condition(parcel,job);
             else if(cell!=null) battery.Show(cell,false);
 
             var item=freight ? parcel : cell!=null ? battery.Root : bundle;
@@ -392,6 +391,9 @@ namespace Heliopause
         // Rungs before him that W takes.
         internal bool RungsAhead => climber?.Near==true && !climber.Braced;
         internal bool OnDoorLadder => OnRungs && climber.Door;
+        // For the save: which ladder he hangs on, counted from one, or none.
+        internal int Ladder => climber?.Held ?? 0;
+        internal void Regain(int ladder) => Rungs.Regain(ladder-1);
 
         // One hand after the other, at the pace of whoever climbs. The body is held to
         // the ship, so it goes where she goes. The head stays free.
@@ -428,6 +430,8 @@ namespace Heliopause
             internal bool ByRungs => way!=null && body.position.y<way.Edge.y-.12f;
             internal bool Gripping => phase is Phase.On or Phase.Back or Phase.Over || phase==Phase.Take && t>0;
             internal bool Door => which==0;
+            // Whoever still turns round behind the edge has the floor under him.
+            internal int Held => phase is Phase.None or Phase.Turn ? 0 : which+1;
             internal bool Near { get; private set; }
             // Continuing down on W should not slide the boots along an angled hull.
             internal bool Braced => Door && Near && pressed && way.Grounded;
@@ -584,6 +588,20 @@ namespace Heliopause
                 turned=0;
                 // The shorter way round, for body and head alike.
                 heading=Vector3.SignedAngle(Vector3.ProjectOnPlane(body.forward,Vector3.up),-found.Out,Vector3.up);
+            }
+
+            // Out of a save, on the rung at that height. Without the ladder he falls, as he
+            // would if it went away under him.
+            internal void Regain(int i)
+            {
+                if(Way(i) is not { Last:>0 } found) return;
+                Take(i,found,Phase.On);
+                u=found.Find(body.position.y);
+                step=FloorToInt(u);
+                body.position=held=soft=found.Root(u);
+                swung=found.Facing;
+                feet.Sway();
+                Physics.SyncTransforms();
             }
 
             // Somebody else on the same rungs, over him and under him.

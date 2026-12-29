@@ -418,26 +418,7 @@ namespace Heliopause
                 game.Feet.Reset();
                 yield return Frames(20);
                 int peer=game.FreightPeer;
-                if(load=="case")
-                {
-                    Expect(game.Freight.Box(peer),"lift ore box");
-                    var box=game.Freight.CarriedBy(peer);
-                    for(int i=0;i<5;i++) Expect(box.Take(Stuff.Lump(Matter.Iron,.6f))==1,"load ore box");
-                }
-                if(load=="kit")
-                {
-                    Expect(game.Pack.Store.Add(Inventory.Tool.Kit),"pack kit");
-                    game.Pack.Use(game,0);
-                    Expect(game.Pack.KitInHand,"lift kit");
-                }
-                if(load=="cell")
-                {
-                    var ledger=game.Cells.Ledger;
-                    if(ledger.All.Count==0) ledger.Issue(peer);
-                    var cell=ledger.All[0];
-                    int revision=cell.Revision;
-                    Expect(ledger.Take(cell.Id,revision,peer) && !ledger.Take(cell.Id,revision,peer+1),"one pilot gets cell");
-                }
+                Lift(load);
                 yield return LadderTrip(load,baseline,!porch);
                 if(load=="case")
                 {
@@ -468,6 +449,129 @@ namespace Heliopause
                 }
             }
             if(porch) yield return Porch(door);
+        }
+
+        static void Lift(string load)
+        {
+            int peer=game.FreightPeer;
+            if(load=="case")
+            {
+                Expect(game.Freight.Box(peer),"lift ore box");
+                var box=game.Freight.CarriedBy(peer);
+                for(int i=0;i<5;i++) Expect(box.Take(Stuff.Lump(Matter.Iron,.6f))==1,"load ore box");
+            }
+            if(load=="kit")
+            {
+                Expect(game.Pack.Store.Add(Inventory.Tool.Kit),"pack kit");
+                game.Pack.Use(game,0);
+                Expect(game.Pack.KitInHand,"lift kit");
+            }
+            if(load=="cell")
+            {
+                var ledger=game.Cells.Ledger;
+                if(ledger.All.Count==0) ledger.Issue(peer);
+                var cell=ledger.All[0];
+                int revision=cell.Revision;
+                Expect(ledger.Take(cell.Id,revision,peer) && !ledger.Take(cell.Id,revision,peer+1),"one pilot gets cell");
+            }
+        }
+
+        // His, and there once: the box and the cell by their number, the kit by its count.
+        static string InHands(string load)
+        {
+            int n=0;
+            if(load=="case") for(int i=0;i<game.Freight.Capacity;i++) if(game.Freight[i]!=null) n++;
+            if(load=="cell") foreach(var cell in game.Cells.Ledger.All) if(cell.Place==CellPlace.Hands) n++;
+            if(load=="kit") n=game.Pack.Store.Holds(Inventory.Tool.Kit);
+            string id=load=="case" ? game.Freight.CarriedBy(game.FreightPeer)?.Id : load=="cell" ? game.Cells.Held?.Id.ToString() : game.Pack.KitInHand ? "kit" : null;
+            return $"{id??"nobody"} of {n}";
+        }
+
+        // A load on the back through a whole save, a ship that flies off and the sea.
+        static IEnumerator LadderKept()
+        {
+            if(!game.steps.Laddered) throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Dray or Turnstone for doors-keep");
+            var door=game.Hull.Entry;
+            void AtDoor() { Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19); game.Feet.Reset(); }
+            AtDoor();
+            yield return Frames(18);
+            yield return Tap(Key.E);
+            yield return Frames(90);
+            Expect(game.HatchAperture>.99f,"crew hatch opened");
+            game.Pack.Store.Clear();
+            foreach(string load in new[]{"case","kit","cell"})
+            {
+                Expect(game.Manifest.Restore(new Shipment[0],900),"an empty hold");
+                game.Pack.Store.Clear();
+                AtDoor();
+                yield return Frames(20);
+                Lift(load);
+                string mine=InHands(load);
+                IEnumerator Down()
+                {
+                    yield return Until("half way down",()=>game.Feet.OnDoorLadder && Get(Get(game.Feet,"climber"),"phase").ToString()=="On" &&
+                        (float)Get(Get(game.Feet,"climber"),"u")<.6f*((Rungway)Get(Get(game.Feet,"climber"),"way")).Most,200,Key.W);
+                    Press();
+                    yield return Frames(15);
+                }
+                yield return Down();
+                var hung=game.transform.position;
+                string text=JsonUtility.ToJson(Journey.Portrait(game));
+                IEnumerator Back()
+                {
+                    game.Fall.End();
+                    var state=JsonUtility.FromJson<JourneyRecord>(text);
+                    Expect(state.Now.Valid && state.Now.Pilot.Ladder==1,"the save knows the ladder");
+                    Expect(game.Manifest.RestoreSaved(state),"the freight of the save");
+                    game.RestoreJourney(state,state.Now);
+                    yield return Frames(60);
+                }
+                yield return Back();
+                float off=(game.transform.position-hung).magnitude;
+                Log($"kept {load} {InHands(load)} was {mine}, {1000*off:F0} mm from the rung, on {game.Feet.OnDoorLadder} back {game.Feet.OnBack}");
+                Expect(game.Feet.OnDoorLadder && game.Feet.OnBack && !game.Tools.Carrying && off<.05f,"wakes on the rung with the load on the back");
+                Expect(InHands(load)==mine,"the same load, once, after the save");
+                yield return Until("up after the save",()=>!game.Feet.OnDoorLadder,300,Key.W);
+                Press();
+                yield return Frames(20);
+                Expect(!game.Outside && game.Feet.Grounded && !game.Feet.OnBack && InHands(load)==mine,"aboard with it in the hands");
+
+                // She hovers with him on the rungs, then flies off and draws the ladder in.
+                yield return Back();
+                Cruise(9,0);
+                yield return Frames(30);
+                Expect(game.Feet.OnDoorLadder && game.Feet.OnBack,"he rides on the ladder of a hovering ship");
+                Cruise(9,Expedition.Brisk+5);
+                yield return Until("the ladder goes",()=>!game.Feet.OnRungs,200);
+                Expect(game.Feet.OnBack && InHands(load)==mine,"it stays on the back as he falls");
+                yield return Until("the ground",()=>Fallen=="Afoot" && game.Feet.Grounded,400);
+                yield return Frames(3);
+                Log($"flown {load} {InHands(load)}, {Fallen}, back {game.Feet.OnBack}");
+                Expect(!game.Feet.OnBack && InHands(load)==mine,"in the hands on the ground");
+
+                yield return Back();
+                AtDoor();
+                game.Local.ManualEntry(0,2800/OceanWorld.Radius,2,Vector3.zero);
+                game.StopTurn(Quaternion.identity);
+                Set(game,"EngineOn",false);
+                yield return Frames(240);
+                Expect(game.Afloat,"afloat");
+                AtDoor();
+                yield return Frames(20);
+                yield return Until("the ladder over the sea",()=>game.Feet.OnDoorLadder && Get(Get(game.Feet,"climber"),"phase").ToString()=="On",200,Key.W);
+                Press(Key.Space);
+                yield return Frames(1);
+                Press();
+                Expect(game.Feet.OnBack && !game.Feet.OnRungs,"it stays on the back as he drops to the sea");
+                yield return Until("the sea",()=>game.Feet.Swimming,200);
+                yield return Frames(3);
+                Log($"sea {load} {InHands(load)}, back {game.Feet.OnBack}");
+                Expect(!game.Feet.OnBack && InHands(load)==mine,"a swimmer has it in his hands again");
+                yield return Back();
+                yield return Until("up again",()=>!game.Feet.OnDoorLadder,300,Key.W);
+                Press();
+                yield return Frames(10);
+            }
         }
 
         // Between the pressure door and the cover nobody is shut in, by hand or by
@@ -610,24 +714,6 @@ namespace Heliopause
                                 Expect(manifest.Restore(manifest.Snapshot(),manifest.Credits) && manifest.CarriedBy(game.FreightPeer)?.Id==id,"case survives manifest restore");
                                 yield return Film("doors-load-"+shot,middle+offset,middle,47);
                             }
-                            if(load=="cell" && shot=="middle")
-                            {
-                                using var friend=new CrewSuit(game,3);
-                                var tie=new CrewSuit.Tie { Ship=game.Hull, Turn=Quaternion.identity, Rungs=rungs };
-                                // CrewSuit hides a head surrounding the camera.
-                                var eye=game.eyes.transform;
-                                var saved=eye.position;
-                                eye.position=middle+offset;
-                                friend.Show(game.transform.position,rungs.Facing,0,Vector3.zero,false,false,1f/30,default,false,tie,true,1);
-                                friend.CarryLoad(null,game.Cells.Held,true,false);
-                                eye.position=saved;
-                                var back=game.Feet.Spine.parent.parent.Find("Ladder load");
-                                game.suit.gameObject.SetActive(false);
-                                back.gameObject.SetActive(false);
-                                yield return Film("doors-load-friend",middle+offset,middle,47);
-                                game.suit.gameObject.SetActive(true);
-                                back.gameObject.SetActive(true);
-                            }
                         }
                         Press(Key.W);
                         yield return Frames(1);
@@ -684,6 +770,7 @@ namespace Heliopause
                 if(game.steps.Laddered) yield return CrewReturn(true);
                 else if(game.steps.Hoisted) yield return StrandedStair();
             }
+            if(Wanted("doors-keep")) yield return LadderKept();
             if(Wanted("doors-load") || Wanted("doors-kestrel")) yield return LadderStrip(true);
             if(Wanted("doors-ladder")) yield return LadderStrip();
             if(Wanted("doors-warp")) yield return WarpStrip();
