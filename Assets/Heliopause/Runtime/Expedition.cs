@@ -1692,7 +1692,11 @@ namespace Heliopause
                 // Ballast works with the drive off. Keep it out of thrust and cruise.
                 if(Afloat && pilot && k.Climb<0 && !k.Held(Act.Brake))
                     input.y=-1;
-                Local.Tick(this,input,dt,before,mass);
+                // The goods of a new flight come aboard while the screen is dark, and the
+                // struts give 3 mm. Long steps finish that before anybody looks: in view
+                // it takes 1.4 s and 2 ms of every frame.
+                bool sinking=TitleView.Covers && !active && Local.Sprung && !Local.Seated;
+                Local.Tick(this,input,sinking ? Mathf.Max(dt,.2f) : dt,before,mass);
                 if(!Local.Diving) diveWarned=false;
                 else if(!diveWarned && (HatchAperture>0 || Skylight?.Aperture>0 || !damage.CanSeal))
                 {
@@ -1806,7 +1810,8 @@ namespace Heliopause
             float air=InOrbit ? 0 : Mathf.Clamp01(Squall.DensityAt(Altitude)/.25f);
             // In orbit a quarter of the drive only keeps her warm. Idling at rest is news for a minute.
             bool resting=!InOrbit && !Hovering && burn<=0;
-            idled=resting ? idled+dt : 0;
+            // Cold time on the pad must not spend the next ignition's idle fade.
+            idled=resting && EngineSpool>0 ? idled+dt : 0;
             float rest=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(45,60,idled));
             bool cabinFlight=!Exterior && !Outside && !resting && EngineOn;
             // Compare with the start of the hold so a slow throttle sweep counts too.
@@ -1834,7 +1839,7 @@ namespace Heliopause
             // threshold through this fade or raise a quiet or muted drive.
             if(steadySeconds>45 && tone>.0035f)
                 tone=Mathf.SmoothStep(tone,Mathf.Max(.0035f,tone*.25f),Mathf.InverseLerp(45,60,steadySeconds));
-            engineTone=tone<engineTone && engineTone<.0008f ? 0 :
+            engineTone=EngineSpool==0 || (tone<engineTone && engineTone<.0008f) ? 0 :
                 Mathf.Lerp(engineTone,tone,1-Mathf.Exp(-dt/(tone<engineTone ? .5f : .22f)));
             // After the easing, or a call would be over before the drive had stepped back.
             engines.volume=engineTone*sounds.Yield;

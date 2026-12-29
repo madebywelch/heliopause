@@ -1,3 +1,6 @@
+0208
+- Engines sound through startup and shutdown after a long cold wait
+
 0207
 - Operate Heron's empty lifting frame from the aft seat
 - F1 opens the Almanac at your last scan or what's in your sights
