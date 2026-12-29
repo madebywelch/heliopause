@@ -1,3 +1,6 @@
+0200
+- Repairs that you will not notice
+
 0199
 - Full screen reset for all. Toggle: Alt+Enter or Ctrl+Cmd+F on Mac
 - Choose Heron in F4, climb the gangway and fly the base builder
