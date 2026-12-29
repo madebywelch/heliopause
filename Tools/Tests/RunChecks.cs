@@ -664,6 +664,17 @@ namespace Heliopause
             finally { OceanWorld.World=origin; }
         }
 
+        static double SplashdownNorth()
+        {
+            // Stay far from the scar tile. Pick by intact height so TryLand is tested independently.
+            for(int i=0;i<64;i++)
+            {
+                double north=434000+20011*i;
+                if(OceanWorld.IntactHeight(0,north)<-10) return north;
+            }
+            throw new InvalidOperationException($"No water deeper than 10 m along the {OceanWorld.Name(OceanWorld.World)} splashdown transect");
+        }
+
         static void CheckWorlds()
         {
             int origin=OceanWorld.World;
@@ -742,6 +753,11 @@ namespace Heliopause
                     // Only a world with life of its own carries turf (OceanWorld.HasLife).
                     Check(grass>0==OceanWorld.HasLife(world) && rock>0,
                         $"world {world} has {grass} grass sites and {rock} exposed rock sites, {land} dry samples at the origin");
+                    double splash=SplashdownNorth();
+                    float bottom=OceanWorld.Height(0,splash);
+                    Check(bottom<-10 && !OceanWorld.TryLand(0,splash,out _,out _),
+                        $"world {world} splashdown at (0, {splash}) over {-bottom:F1} m of water");
+                    var deep=Habitat.Sample(0,splash,bottom,Vector3.up);
                     // Stay below even the marsh reeds' shallow-water allowance.
                     float floor=OceanWorld.Waterline(0,0)-OpenOcean.Draft-1;
                     var flooded=Habitat.Sample(0,0,floor,Vector3.up);
@@ -750,6 +766,8 @@ namespace Heliopause
                     {
                         if(flooded.Suitable(species))
                             throw new InvalidOperationException($"World {world} species {species} accepts open water at clearance {flooded.Clearance} m");
+                        if(deep.Suitable(species))
+                            throw new InvalidOperationException($"World {world} species {species} accepts deep water at clearance {deep.Clearance} m");
                         if(cliff.Suitable(species))
                             throw new InvalidOperationException($"World {world} species {species} accepts vertical rock with up {cliff.Up}");
                     }
@@ -806,7 +824,6 @@ namespace Heliopause
                     Check(Squall.DensityAt(0)>Squall.DensityAt(5000) && Squall.DensityAt(5000)>0 &&
                         air.Density==0 && air.Wind==Vector3.zero && air.Rain==0,
                         $"world {world} air thins and stops above {Squall.AtmosphereTop:F0} m");
-                    Check(!OceanWorld.TryLand(0,434000,out _,out _),$"world {world} splashdown targets deep water");
                     var clearAir=WorldAtmosphere.Sample(world,0,0);
                     var storm=WorldAtmosphere.Sample(world,0,1);
                     var high=WorldAtmosphere.Sample(world,5000,1);
@@ -4607,9 +4624,10 @@ namespace Heliopause
             var bag=e.Pack;
             bool Initial()
             {
-                for(int i=5;i<Inventory.SlotCount;i++) if(bag[i]!=Inventory.Tool.None) return false;
+                for(int i=7;i<Inventory.SlotCount;i++) if(bag[i]!=Inventory.Tool.None) return false;
                 return bag[0]==Inventory.Tool.Cartridge && bag[1]==Inventory.Tool.Monocular &&
-                    bag[2]==Inventory.Tool.Detector && bag[3]==Inventory.Tool.Builder && bag[4]==Inventory.Tool.Kit;
+                    bag[2]==Inventory.Tool.Detector && bag[3]==Inventory.Tool.Builder && bag[4]==Inventory.Tool.Kit &&
+                    bag[5]==Inventory.Tool.Foam && bag[6]==Inventory.Tool.Mover;
             }
             Rect Slot(int i) => Inventory.SlotRect(i,1280,800);
             bool grid=Inventory.BeltSize==8 && Inventory.SlotCount==32;
@@ -4644,7 +4662,7 @@ namespace Heliopause
             }
             yield return Tap(Key.Tab);
             Check(bag.Open && Initial() && bag.Held==Inventory.Tool.None,
-                "spare air, monocular, scanner, builder and shelter kit occupy the first five hotbar slots");
+                "spare air, monocular, scanner, builder, crate, foam and soil hose occupy the first seven hotbar slots");
             yield return Move(2,true);
             yield return Tap(Key.Escape);
             yield return Move(5,false);
@@ -4662,19 +4680,21 @@ namespace Heliopause
                 e.Tools.Current==Inventory.Tool.Detector && e.Tools.Screen,"8 raises the scanner assigned to the final hotbar slot");
             yield return Tap(Key.Tab);
             Check(!e.Tools.Visible && !bag.Scanner.Operating,"the open pack suspends the held scanner");
-            yield return Drag(7,31);
-            Check(!bag.ScannerEquipped && bag[7]==Inventory.Tool.None && bag[31]==Inventory.Tool.Detector,
+            // The field suit opens twenty storage pockets. The last four are closed.
+            yield return Drag(7,27);
+            Check(!bag.ScannerEquipped && bag[7]==Inventory.Tool.None && bag[27]==Inventory.Tool.Detector,
                 "moving the held scanner into storage stows it");
             yield return Tap(Key.Numpad8);
             Check(bag.Open && bag.Held==Inventory.Tool.None,"a stored item is unbound");
-            yield return Drag(31,16);
+            yield return Drag(27,16);
             yield return Drag(16,8);
             yield return Drag(8,6);
             yield return Tap(Key.Numpad7);
             Check(!bag.Open && bag.ScannerEquipped,"keypad 7 raises the newly assigned detector");
             yield return Tap(Key.Digit7);
             yield return Tap(Key.Tab);
-            yield return Drag(6,1);
+            yield return Drag(6,8);
+            yield return Drag(8,1);
             yield return Drag(1,2);
             Check(Initial(),"returning tools from storage restores the original hotbar");
             yield return Tap(Key.Tab);
@@ -4689,8 +4709,8 @@ namespace Heliopause
             var bag=e.Pack;
             float normal=e.eyes.fieldOfView;
             yield return Tap(Key.Tab);
-            Check(bag.Open && e.Paused && Time.timeScale==0 && bag.Reserve==600,
-                "Tab opens the carried supplies and freezes simulation");
+            Check(bag.Open && e.Paused && Time.timeScale==1 && bag.Reserve==600,
+                "Tab opens the carried supplies while simulation continues");
             yield return Tap(Key.Digit1);
             Check(bag.Open && bag.Reserve==600 && e.SuitSeconds==600,"a full suit cannot waste stored oxygen");
             yield return Tap(Key.Escape);
@@ -8811,11 +8831,12 @@ namespace Heliopause
                     bool ConfirmFloor()=>OceanWorld.TryFloor(east,north,out float actual) &&
                         Mathf.Abs(actual-before[dx+12,dz+12]-cut)<.004f && StreamedFloor(new(dx,actual-view,dz));
                     Check(ConfirmFloor(),$"{name} physical collider and rendered surface lowered together");
-                    Publish(0,434000,4,30);
+                    double splash=SplashdownNorth();
+                    Publish(0,splash,4,30);
                     plants.Refresh(false);
-                    Check(!OceanWorld.TryFloor(east,north,out _) &&
-                        !ImpactField.Strike(0,434000,velocity,Vector3.up,.5f),
-                        $"{name} scar tile evicts and deep water rejects excavation");
+                    Check(!OceanWorld.TryFloor(east,north,out _),$"{name} scar tile evicts");
+                    Check(!ImpactField.Strike(0,splash,velocity,Vector3.up,.5f),
+                        $"{name} deep water at (0, {splash}) rejects excavation");
                     Publish(site.East,site.North,view,30);
                     Check(ConfirmFloor() && GroundCover()<grass,
                         $"{name} reload restores the cut in collision, ground cover and rendering");

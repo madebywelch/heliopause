@@ -65,7 +65,6 @@ namespace Heliopause
         internal uint key;
         internal Vector2 path;
         internal bool brood;
-        internal const int PairInterval=72;
         internal int interval;
         double dawn,length;
         // Seconds after dawn. Out from first to hot and again from cool to last.
@@ -104,7 +103,7 @@ namespace Heliopause
             // Hot noons and nights are spent below, so the trips follow quickly
             // enough to fetch the whole ration in half of the daylight. A fern
             // needs half again as much leaf catchment to water hatchlings.
-            const int pair=PairInterval,family=48;
+            const int pair=72,family=48;
             // Both schedules need the same time (24 x 72 = 36 x 48).
             double open=nest.hot-nest.first+nest.last-nest.cool;
             if(open<24*hours*pair || tips<open/pair) return false;
@@ -162,6 +161,8 @@ namespace Heliopause
             public uint caller;
             public Vector2 danger;
             public bool called;
+            public double held; // Start of the latest trip they sat out
+            internal readonly bool Covers(double trip) => Math.Max(seen,held)>=trip;
         }
 
         // The one who was out last comes home last, and is the plug.
@@ -169,7 +170,8 @@ namespace Heliopause
         {
             a=default;
             bool outside=Outing(now,out double open,out double shut);
-            double start=Departure(Math.Min(now,shut));
+            // A warned pair finishes its own trip, also when the next one is due.
+            double start=Departure(Math.Min(alarm.caller!=0?Math.Min(alarm.seen,now):now,shut));
             bool runner=Runner(start)==seat,abroad=start>=open+8;
             if(!runner) start-=interval;
             float reach=Clamp((float)(shut-start),0,Walk);
@@ -192,8 +194,10 @@ namespace Heliopause
             uint id=LifeHash.Of(key,(uint)seat);
             bool first=alarm.caller==id;
             double reaction=alarm.seen+(first?0:CallDelay+.07f);
-            bool warned=under<=0 && alarm.caller!=0 && alarm.seen>=start && reaction<=now;
             float age=(float)(now-reaction);
+            // Once in flight they stay below, whatever dusk or dawn would have them do.
+            bool warned=alarm.caller!=0 && age>=0 && under-age<=0;
+            if(warned) under=0;
             float t=(float)((warned?reaction:now)-start)-Max(0,under);
             // Nobody leaves until both have come up.
             if(!abroad) t=Max(t,2*Walk+Pivot+4);
@@ -324,10 +328,20 @@ namespace Heliopause
                 ref var nest=ref nests[k];
                 ref var left=ref pairPoses[2*k];
                 ref var right=ref pairPoses[2*k+1];
-                if(warnings.TryGetValue(nest.key,out var alarm) && (alarm.seen<nest.Departure(now) || alarm.seen>now+CrewWildlife.Fresh))
+                double trip=nest.Departure(now);
+                if(warnings.TryGetValue(nest.key,out var alarm) && (!alarm.Covers(trip) || alarm.seen>now+CrewWildlife.Fresh))
                 {
-                    warnings.Remove(nest.key);
-                    alarm=default;
+                    // Each new trip asks once more whether it is safe to come up.
+                    if(alarm.seen<=now && Prowled(in nest))
+                    {
+                        alarm.held=trip;
+                        warnings[nest.key]=alarm;
+                    }
+                    else
+                    {
+                        warnings.Remove(nest.key);
+                        alarm=default;
+                    }
                 }
                 PosePair(k,now,alarm);
                 if(followed) continue;
@@ -349,6 +363,20 @@ namespace Heliopause
                     CryOut(in caller,caller.Position.y,ThimbleNest.CallRange,FaunaSight.Eye(in caller));
                 }
             }
+        }
+
+        // Could she still go for one at the far end of its trail? A hunter that
+        // eats or lies down to rest keeps nobody below.
+        bool Prowled(in ThimbleNest nest)
+        {
+            const float near=ThimbleNest.SurveyRange;
+            for(int i=0;i<Count;i++)
+            {
+                ref readonly var p=ref animals[i].pose;
+                if(p.Predator && p.Hunt is not (HuntPhase.Feeding or HuntPhase.Dragging or HuntPhase.Resting) &&
+                    DistanceSq(p.East-nest.east,p.North-nest.north)<near*near) return true;
+            }
+            return false;
         }
 
         void PosePair(int k,double now,ThimbleNest.Alarm alarm)

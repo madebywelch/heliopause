@@ -99,6 +99,13 @@ def lowcut(x, hertz):
     return np.fft.irfft(spectrum * ratio / (1 + ratio), len(x), axis=0)
 
 
+def highcut(x, hertz):
+    """Take the edge off a take that is brighter than what it stands for."""
+    spectrum = np.fft.rfft(x, axis=0)
+    ratio = (np.fft.rfftfreq(len(x), 1 / RATE) / hertz)[:, None] ** 2
+    return np.fft.irfft(spectrum / (1 + ratio), len(x), axis=0)
+
+
 def levelled(x, target, ceiling):
     if target is None:
         return x * ceiling / max(1e-6, np.abs(x).max())
@@ -166,6 +173,8 @@ def main(manifests):
                     x = x.mean(axis=1, keepdims=True)
                 if "lowCut" in clip:
                     x = lowcut(x, clip["lowCut"])
+                if "highCut" in clip:
+                    x = highcut(x, clip["highCut"])
                 wanted = 10 ** (clip["loudDb"] / 20) if "loudDb" in clip else None if music else standin(name)
                 x = levelled(x, wanted, 10 ** (clip.get("peakDb", -3) / 20))
                 target = install(clip, name, x)

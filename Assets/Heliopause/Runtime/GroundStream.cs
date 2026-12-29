@@ -162,12 +162,13 @@ namespace Heliopause
                 knocks[i]=AudioClip.Create("Stone in the canister "+i,data.Length,1,rate,false);
                 knocks[i].SetData(data,0);
             }
-            for(int i=0;i<stones.Length;i++) stones[i]=Voice(null);
-            // Recorded ground. The slide of dry sand at -30 LUFS is as loud at .55 as the
-            // earth in the hose, boots in mud and on ledge give the clumps and the chips.
+            // A shot is scaled by the volume of its source, so these stay open.
+            for(int i=0;i<stones.Length;i++) (stones[i]=Voice(null)).volume=1;
+            // Recorded ground. With the levels in Sound every ground is within 1 dB of
+            // -34.5 LUFS, motor included.
             pour=Voice(Resources.Load<AudioClip>("Outdoors/RunningSand"));
-            slaps=new Takes("Footsteps/Mud",5);
-            chips=new Takes("Footsteps/Rock",5);
+            slaps=new Takes("Outdoors/Clump",5);
+            chips=new Takes("Outdoors/Chip",5);
         }
 
         static Vector3 Any() => Random.insideUnitSphere;
@@ -433,8 +434,9 @@ namespace Heliopause
                 hum.pitch=Mathf.Lerp(.62f,1+.22f*tool.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
                 // Clumps leave the hose half empty, and between chips there is mostly air.
                 rush.volume=.075f*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
-                pour.volume=.55f*loud*mix.y;
-                pour.pitch=(doing==GroundTool.Work.Give?.95f:1.12f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);
+                pour.volume=.50f*loud*mix.y;
+                // Slower than recorded, or its hiss is the shrillest of the four.
+                pour.pitch=(doing==GroundTool.Work.Give?.76f:.87f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);
                 rush.pitch=(doing==GroundTool.Work.Give?.86f:1)*(.94f+.1f*Mathf.PerlinNoise1D(Time.time*1.3f));
             }
             else if(hum.isPlaying) { hum.Stop(); rush.Stop(); pour.Stop(); }
@@ -453,7 +455,7 @@ namespace Heliopause
                 source.pitch=pitch;
                 source.PlayOneShot(clip,level*loud);
             }
-            if(plop) Hit(slaps.Next(),Random.Range(.62f,.85f),Random.Range(.10f,.19f)*mix.z);
+            if(plop) Hit(slaps.Next(),Random.Range(.62f,.85f),Random.Range(.15f,.25f)*mix.z);
             plop=false;
             // There are no stones in a dune, and few in clay.
             float loam=5*mix.x+mix.z, ledge=11*mix.w;
@@ -461,7 +463,7 @@ namespace Heliopause
             click-=dt*(loam+ledge);
             if(click>0) return;
             click=Random.Range(.4f,1.9f);
-            if(Random.value*(loam+ledge)<ledge) Hit(chips.Next(),Random.Range(1.2f,1.7f),Random.Range(.18f,.38f));
+            if(Random.value*(loam+ledge)<ledge) Hit(chips.Next(),Random.Range(.8f,1.15f),Random.Range(.12f,.24f));
             else Hit(knocks[Random.Range(0,knocks.Length)],Random.Range(.7f,1.25f),Random.Range(.03f,.09f));
         }
 

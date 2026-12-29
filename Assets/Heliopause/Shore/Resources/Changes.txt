@@ -1,3 +1,7 @@
+0187
+- Thimblebacks stay in their burrow until the Riftstalker has left
+- Soil Hose: hear soft clumps in clay, chips in rock, calmer sand
+
 0186
 - Thawfold fans stay attached to their stalks as they fold
 - Press L in the Dray to lash down a trike, Drover or case

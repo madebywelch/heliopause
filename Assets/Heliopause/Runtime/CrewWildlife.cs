@@ -338,7 +338,7 @@ namespace Heliopause
             for(int i=0;i<banks;i++)
             {
                 ref readonly var nest=ref nests[i];
-                bool alarmed=warnings.TryGetValue(nest.key,out var alarm) && alarm.seen>=nest.Departure(now) && alarm.seen<=now;
+                bool alarmed=warnings.TryGetValue(nest.key,out var alarm) && alarm.Covers(nest.Departure(now)) && alarm.seen<=now;
                 if(!whole && !alarmed) continue;
                 if(!wrote)
                 {
@@ -383,7 +383,7 @@ namespace Heliopause
                 alarm.seen=r.ReadDouble();
                 alarm.danger=new(r.ReadSingle(),r.ReadSingle());
                 byte called=r.ReadByte();
-                if(called>1 || !(alarm.seen>=0 && alarm.seen<=sent && sent-alarm.seen<=ThimbleNest.PairInterval) ||
+                if(called>1 || !(alarm.seen>=0 && alarm.seen<=sent) ||
                     !(alarm.danger.sqrMagnitude<=ThimbleNest.Reach*ThimbleNest.Reach)) return Verdict.Malformed;
                 alarm.called=called==1;
             }
@@ -399,7 +399,12 @@ namespace Heliopause
                 if(caught[i]==NoSeat) field.taken.Remove(key);
                 else field.taken[key]=caught[i];
                 if(alarms[i].caller==0) field.warnings.Remove(key);
-                else field.warnings[key]=alarms[i];
+                else
+                {
+                    // The host vouches for the trip it sent this in, however old the sighting.
+                    alarms[i].held=field.nests[k].Departure(sent);
+                    field.warnings[key]=alarms[i];
+                }
             }
             return Verdict.Applied;
         }
