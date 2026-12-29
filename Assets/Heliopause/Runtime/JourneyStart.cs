@@ -12,7 +12,7 @@ namespace Heliopause
         internal const float PoorLoad=1000;
         // A furnace and the post for the cable that feeds it, and a lamp over them.
         const int PoorStock=180;
-        const int FreeBars=50; // Of steel and of glass.
+        const int FreeBars=50;
         internal bool Poor { get; private set; }
 
         internal void Equip(bool poor)
@@ -20,8 +20,8 @@ namespace Heliopause
             Poor=poor;
             if(!poor)
             {
-                // Nothing is melted in a free flight, and doors and windows take bars.
-                foreach(var item in new[]{Tool.Steel,Tool.Glass}) Stores.Put(item,FreeBars-Stores.Holds(item),-1);
+                // Nothing is melted in a free flight, and doors, windows and power parts take bars.
+                foreach(var item in new[]{Tool.Steel,Tool.Glass,Tool.Aluminium,Tool.Wire,Tool.Cells}) Stores.Put(item,FreeBars-Stores.Holds(item),-1);
                 return;
             }
             var pack=Pack.Store;

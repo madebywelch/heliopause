@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Reflection;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
@@ -320,12 +321,31 @@ namespace Heliopause
             Require(rough<.2f && headroom>1.9f,"strokes join to a level floor under a closed roof");
             Require(cover>1.5f && lowest<-3,"a pilot walks down the ramp and stands in the tunnel under a roof");
             Say($"sky at the walker {GroundLedger.Sky(East+foot.x,game.Local.Position.y+foot.y+1.6f,North+foot.z):F3}, prints {game.GetComponent<Footprints>()?.Count}");
-            var eye=game.eyes.transform.position;
-            yield return shot("dig-tunnel",World(At(-6,.2f).x,level+Floor(-6)+1.65f,At(-6,.2f).z),World(At(4,0).x,level+Floor(4)+1.1f,At(4,0).z),66);
-            yield return shot("dig-vein",World(At(-3,.7f).x,level+Floor(0)+1.6f,At(-3,.7f).z),World(At(.4f,-1.3f).x,level+Floor(0)+1.25f,At(.4f,-1.3f).z),56);
+            var walkingEye=game.eyes.transform.localPosition;
             yield return shot("dig-out",World(At(2.5f,.2f).x,level+Floor(2.5f)+1.6f,At(2.5f,.2f).z),World(At(-12,0).x,level+Floor(-12)+2.2f,At(-12,0).z),66);
             var (px,pz)=At(-9,0);
             yield return shot("dig-prints",World(px,level+Floor(-9)+1.5f,pz),World(At(-7,.1f).x,level+Floor(-7),At(-7,.1f).z),52);
+
+            game.eyes.transform.localPosition=walkingEye;
+            // Photograph freezes the pilot and the work light. Move both before
+            // it freezes them. The usual placement ray would land on the roof.
+            IEnumerator Inside(string label,float ahead,float right,float turn,float pitch,float fov)
+            {
+                var (x,z)=At(ahead,right);
+                var motor=game.GetComponent<CharacterController>();
+                motor.enabled=false;
+                game.transform.position=World(x,level+Floor(ahead)+.05f,z);
+                motor.enabled=true;
+                Physics.SyncTransforms();
+                const BindingFlags fields=BindingFlags.Instance|BindingFlags.NonPublic;
+                typeof(Expedition).GetField("yaw",fields).SetValue(game,Yaw(yaw+turn));
+                typeof(Expedition).GetField("pitch",fields).SetValue(game,pitch);
+                for(int i=0;i<30;i++) yield return null;
+                var eye=game.eyes.transform;
+                yield return shot(label,eye.position,eye.position+eye.forward,fov);
+            }
+            yield return Inside("dig-tunnel",-4.5f,.15f,0,6,66);
+            yield return Inside("dig-vein",-1.8f,.45f,-46,15,54);
 
             // The seam: every open square must hand over to the volume without
             // a hole that a ray from above could fall through.

@@ -419,6 +419,18 @@ namespace Heliopause
                 try { File.WriteAllBytes(Path.Combine(Folder,name+".png"),shot.EncodeToPNG()); }
                 finally { UnityEngine.Object.Destroy(shot); }
             }
+            byte[] ReadMask(RenderTexture mask,out int covered)
+            {
+                var read=AsyncGPUReadback.Request(mask,0);
+                read.WaitForCompletion();
+                if(read.hasError) throw new InvalidOperationException("Cannot read scan mask");
+                var pixels=read.GetData<byte>().ToArray();
+                covered=0;
+                foreach(byte p in pixels) if(p>127) covered++;
+                if(pixels.Length!=mask.width*mask.height || covered==0 || covered==pixels.Length)
+                    throw new InvalidOperationException($"Invalid scan mask coverage {covered}/{pixels.Length}, exterior {game.Exterior}");
+                return pixels;
+            }
             try
             {
                 hud.enabled=game.Settings.hud=game.Settings.markers=true;
@@ -475,13 +487,8 @@ namespace Heliopause
                     !sweep.Active || !sweep.Running || game.Exterior || (swift && (fill<3 || sweep.Count==0)))
                     throw new InvalidOperationException($"Missing {game.Hull.Name} scan. Pane {pane?.graphicsFormat}, active {sweep.Active}, running {sweep.Running}, outside {game.Exterior}, fill {fill}, hits {sweep.Count}, age {sweep.Age}");
                 if(swift) Picture("scan");
-                var read=AsyncGPUReadback.Request(pane,0);
-                read.WaitForCompletion();
-                if(read.hasError) throw new InvalidOperationException("Cannot read scan windows");
-                var pixels=read.GetData<byte>().ToArray();
-                int visible=0;
-                foreach(byte p in pixels) if(p>127) visible++;
-                if(pixels.Length!=pane.width*pane.height || visible<pixels.Length/100 || visible>pixels.Length*.99f)
+                var pixels=ReadMask(pane,out int visible);
+                if(visible<pixels.Length/100 || visible>pixels.Length*.99f)
                     throw new InvalidOperationException("Scan mask must contain both window and frame pixels");
                 File.WriteAllBytes(Path.Combine(Folder,"windows.r8"),pixels);
                 Debug.Log($"PERF scan {game.Hull.Name} R8 {pane.width}x{pane.height} visible {visible} fill {fill} hits {sweep.Count}");
@@ -489,9 +496,11 @@ namespace Heliopause
                 {
                     yield return Tap(Key.V);
                     yield return new WaitForEndOfFrame();
-                    if(!game.Exterior || !sweep.Active || !hud.SurveyOutside)
-                        throw new InvalidOperationException("Missing exterior survey ink");
-                    Debug.Log("PERF scan exterior DebugLines");
+                    var hull=hud.SurveyPane(out int outsideFill);
+                    if(!game.Exterior || !sweep.Active || !hull || hull.graphicsFormat!=UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm)
+                        throw new InvalidOperationException($"Missing exterior scan mask. Hull {hull?.graphicsFormat}, active {sweep.Active}, outside {game.Exterior}, fill {outsideFill}");
+                    ReadMask(hull,out int blocked);
+                    Debug.Log($"PERF scan exterior hull R8 {hull.width}x{hull.height} blocked {blocked} fill {outsideFill}");
                 }
             }
             finally
@@ -1603,8 +1612,6 @@ namespace Heliopause
             var handle=typeof(PulseMask).GetField("mask",BindingFlags.Instance|BindingFlags.NonPublic);
             return (handle?.GetValue(pulseMask) as RTHandle)?.rt;
         }
-
-        internal bool SurveyOutside => stylus && stylus.shader.name=="Heliopause/DebugLines" && !SurveyPane(out _);
     }
 
     // Only compiled into the performance player. These marks never enter the save or crew lists.

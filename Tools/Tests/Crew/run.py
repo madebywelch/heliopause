@@ -1,5 +1,7 @@
 """Run the Mac player pair outside the working project."""
 import bisect
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 import math
 import os
 from pathlib import Path
@@ -105,8 +107,40 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
                             env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
 
-def pair(player, port, work, logs):
-    # A healthy run needs about 490 s, most of it hatches, air and lifelines at their own pace.
+PARTS = ('homes', 'deck', 'walks', 'freight', 'transit')
+
+
+def parallel_pair(player, work, logs, parts):
+    # Reserve all ports together so no two parts draw the same one.
+    with ExitStack() as stack:
+        ports = {}
+        for part in parts:
+            probe = stack.enter_context(socket.socket())
+            probe.bind(('127.0.0.1', 0))
+            ports[part] = probe.getsockname()[1]
+            (work / part).mkdir()
+            (logs / part).mkdir()
+
+    started = time.monotonic()
+    failures = []
+    with ThreadPoolExecutor(max_workers=len(parts)) as pool:
+        runs = {pool.submit(pair, player, port, work / part, logs / part, part): part
+                for part, port in ports.items()}
+        for run in as_completed(runs):
+            part = runs[run]
+            elapsed = time.monotonic() - started
+            try:
+                run.result()
+            except Exception as error:
+                failures.append(part)
+                print(f'FAIL {part} ({elapsed:.1f}s) {error}', flush=True)
+            else:
+                print(f'PASS {part} ({elapsed:.1f}s)', flush=True)
+    if failures:
+        raise RuntimeError(f'Crew pair failed in {", ".join(failures)}. See {logs}')
+
+
+def pair(player, port, work, logs, part=''):
     deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 720))
     host_saves = None
     if os.getenv('CREW_PLANTS') == 'resume':
@@ -136,7 +170,7 @@ def pair(player, port, work, logs):
         matched = role == 'host' or os.getenv('CREW_MATCHED') == '1'
         return launch(player, work, logs, role, link.port if link and role == 'guest' else port,
                       saves=host_saves if role == 'host' else None,
-                      HELIOPAUSE_SHIP='Sounder' if matched else 'Kestrel')
+                      CREW_PART=part, HELIOPAUSE_SHIP='Sounder' if matched else 'Kestrel')
 
     host = start('host')
     guest = None
@@ -144,14 +178,17 @@ def pair(player, port, work, logs):
     interrupt = os.getenv('CREW_PLANTS') == 'resume'
     try:
         while time.monotonic() < deadline:
-            if host.poll() is not None and not dropped:
-                raise RuntimeError(f'Host exited before the disconnect test ({host.returncode}). {stage("host")}')
             if guest is None and (work / 'listening').exists():
                 guest = start('guest')
-            if guest is not None and guest.poll() is not None:
-                if dropped and guest.returncode == 0 and 'CREW DONE' in (logs / 'guest.log').read_text(errors='replace'):
-                    return
-                raise RuntimeError(f'Guest exited with status {guest.returncode}, host dropped={dropped}. {stage("guest")}')
+            for role, child in (('host', host), ('guest', guest)):
+                if child is None or child.poll() is None or (role == 'host' and dropped):
+                    continue
+                if part in ('', 'transit') and not dropped:
+                    raise RuntimeError(f'{role} exited before host loss ({child.returncode}). {stage(role)}')
+                if child.returncode or f'CREW DONE {role}' not in (logs / (role+'.log')).read_text(errors='replace'):
+                    raise RuntimeError(f'{role} exited with status {child.returncode}. {stage(role)}')
+            if guest and host.returncode is not None and guest.returncode is not None:
+                return
             if interrupt and (work / 'guest.interrupt').exists() and (work / 'host.interrupt').exists():
                 link.away(1.5)
                 interrupt = False
@@ -704,11 +741,11 @@ def soak(player, port, work, logs, role):
 if __name__ == '__main__':
     # The two-player variants are the whole game. crowd is four players on bad
     # links. soak is fuzzing, sockets and many simulated pilots.
-    pairs = {'pair': {}, 'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
+    pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {*pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'movement'}:
-        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [soak] [movement]')
+    if set(wanted) - {'pair', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'movement'}:
+        sys.exit('usage: run.py [pair] [homes] [deck] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [soak] [movement]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -724,7 +761,9 @@ if __name__ == '__main__':
                 run.mkdir()
                 # Each check keeps its own player logs.
                 (logs / kind).mkdir()
-                if kind in pairs:
+                if kind == 'pair' or kind in PARTS:
+                    parallel_pair(player, run, logs / kind, PARTS if kind == 'pair' else [kind])
+                elif kind in pairs:
                     before = dict(os.environ)
                     os.environ.update(pairs[kind])
                     try:

@@ -105,6 +105,8 @@ namespace Heliopause
             internal Vector3 Middle;
             internal float Reach, Distance=float.PositiveInfinity, Asleep;
             internal bool Awake, Stale=true, Hardening, Lively;
+            internal bool StruckByTornado;
+            internal float StormCheck;
             internal readonly HomeHearing Hearing=new();
             internal bool Unheard=true; // The plan changed since anybody listened in it.
             internal Mesh Hull;
@@ -711,6 +713,13 @@ namespace Heliopause
                     if(Host && Ledger.Reseat(v.Site,this)) v.Stale=true;
                     v.Site.Unsettled=false;
                 }
+                if(Host && local && OceanWorld.World==OchreStorms.World && (v.StormCheck-=dt)<=0)
+                {
+                    v.StormCheck=.5f;
+                    var anchor=v.Site.Anchor;
+                    var storm=OchreStorms.At(anchor.East,anchor.North,game.weather.Airflow.Seconds);
+                    Scour(v,storm.Tornado,storm.Wind);
+                }
                 if(v.Stale || v.Dark!=v.Site.Power.Dark) Rebuild(v);
                 Pose(v);
                 Doors(v,dt);
@@ -780,6 +789,29 @@ namespace Heliopause
                     HomeShape.Beside(key,0,out var a) && Of(a) || HomeShape.Beside(key,1,out var b) && Of(b)) return true;
             }
             return false;
+        }
+
+        // Same onset as airborne grit on a hull (StormExposure). One hit per
+        // funnel, even if the pilot seals the wall while the wind is turning.
+        void Scour(View v,float tornado,Vector3 wind)
+        {
+            if(tornado<.18f) v.StruckByTornado=false;
+            if(v.StruckByTornado || tornado<=.22f || wind.sqrMagnitude<=40*40 || Rising(v)) return;
+            var site=v.Site;
+            wind=Quaternion.Euler(0,-site.Anchor.Heading,0)*wind;
+            float strongest=0;
+            ushort key=0;
+            foreach(var p in site.Parts.Values)
+            {
+                if(p.Condition==PanelCondition.Torn) { v.StruckByTornado=true; return; }
+                if(p.Kind is not (HomeKind.Wall or HomeKind.FieldWall) || !p.CanTear) continue;
+                bool outside=site.Side(p.Key,0)==HomeAir.Outdoors;
+                if(outside==(site.Side(p.Key,1)==HomeAir.Outdoors)) continue;
+                float speed=HomeShape.Slot(p.Key)==HomeShape.West?wind.x:wind.z;
+                if(outside) speed=-speed;
+                if(speed>strongest || speed==strongest && p.Key<key) (strongest,key)=(speed,p.Key);
+            }
+            if(strongest>0) v.StruckByTornado=Tear(site.Id,key);
         }
 
         internal bool Tear(byte site,ushort key) => Host && Ledger.SetTorn(site,key,true);
@@ -1049,7 +1081,14 @@ namespace Heliopause
                 if(part.Kind==HomeKind.Window) Add(Part.Pane,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
                 if(!HomeShape.Doorway(part.Kind))
                 {
-                    v.Blocks.Add(Bounds(part.Key,part.Kind));
+                    var wall=Bounds(part.Key,part.Kind);
+                    v.Blocks.Add(wall);
+                    if(part.Condition==PanelCondition.Torn)
+                    {
+                        var offset=turn*Vector3.forward*wall.Half.z;
+                        Add(Part.Rip,wall.Centre+offset,turn,Vector3.one,room,part.Key,0,false,warm,cold);
+                        Add(Part.Rip,wall.Centre-offset,turn*Quaternion.Euler(0,180,0),Vector3.one,Sides(back,ahead),part.Key,0,false,cold,warm);
+                    }
                     continue;
                 }
                 var full=Bounds(part.Key,part.Kind);

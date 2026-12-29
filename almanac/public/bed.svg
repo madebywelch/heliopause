@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 210" fill="none" stroke="#88dbdc" stroke-width="2">
+<circle cx="137" cy="105" r="93" fill="#142a35"/><path d="M137 105V12M130 105H144M47 105H137" stroke-dasharray="5 5"/>
+<path d="M137 105L188 138H266" stroke="#ffc47d"/><circle cx="188" cy="138" r="8" fill="#ffc47d" stroke="#ffc47d"/><circle cx="137" cy="105" r="4" fill="#88dbdc"/>
+<g font-family="sans-serif" font-size="18" fill="#f5f3eb" stroke="none">
+<text x="65" y="95">Centre</text><text x="145" y="64">Radius</text><text x="275" y="144" fill="#ffc47d">Drill</text></g></svg>

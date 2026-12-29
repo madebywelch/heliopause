@@ -366,8 +366,11 @@ namespace Heliopause
             return part;
         }
 
-        Part Aim(Ray ray)
+        Part Aim(Ray ray) => Aim(ray,out _);
+
+        Part Aim(Ray ray,out RaycastHit contact)
         {
+            contact=default;
             // An open leaf runs close behind the wall that carries a plate.
             if (parts==null || TouchPlate.Room(ray)) return null;
             float best=2.35f;
@@ -379,6 +382,7 @@ namespace Heliopause
                 // The panels slide behind the fixed partition.
                 if (!Kestrel.Active && part.bathroom && ray.origin.x>-.62f && hit.point.z> -2.906f) continue;
                 best=hit.distance;
+                contact=hit;
                 choice=part;
             }
             if (panel!=null)
@@ -386,6 +390,7 @@ namespace Heliopause
                 if (Physics.Raycast(ray,out var hit,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && panel.Owns(hit.collider))
                 {
                     best=hit.distance;
+                    contact=hit;
                     choice=panels[0];
                 }
             }
@@ -419,13 +424,20 @@ namespace Heliopause
         {
             if (game.Seat!=Expedition.Station.Walking) return null;
             var ray=new Ray(origin,direction);
-            var part=Aim(ray);
-            if(part!=null && part==stores)
+            var part=Aim(ray,out var hit);
+            if(part!=null && part==stores && !CanUseBin(ray)) return null;
+            if(activate && part!=null && game.Crew?.Visiting!=true)
             {
-                if(!CanUseBin(ray)) return null;
-                if(activate) presentStores=!part.open;
+                var hand=game.Tools.Touch;
+                if(!hand.Reaching) hand.Begin(hit);
+                var fitting=part;
+                hand.Then(()=>
+                {
+                    if(fitting==stores) presentStores=!fitting.open;
+                    Use(fitting,true);
+                });
             }
-            return Use(part,activate && game.Crew?.Visiting!=true);
+            return Use(part,false);
         }
 
         internal string GuestTarget(Ray ray,out int slot,out bool open)
@@ -469,8 +481,7 @@ namespace Heliopause
             {
                 if (choice.bathroom)
                 {
-                    bool wide=!choice.open;
-                    game.Tools.Touch.Then(()=>SetWet(wide));
+                    SetWet(!choice.open);
                 }
                 else
                 {

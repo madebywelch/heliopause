@@ -770,6 +770,8 @@ namespace Heliopause
             }
             const int destination=1;
             var ledger=game.Freight;
+            Require(!ledger.Loaded && game.Guidance.Terminals.Count==0 && game.Depot.Attending(game) && game.systems.CanServiceWater,
+                "the starting berth offers depot service without a freight order");
             FootingWind();
             CheckDryRooms();
             WadingSuit();

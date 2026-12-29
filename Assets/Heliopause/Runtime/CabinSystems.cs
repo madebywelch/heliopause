@@ -99,6 +99,7 @@ namespace Heliopause
             get
             {
                 if(!game.FreightLanded || game.Crew?.Visiting==true || game.Freight==null) return false;
+                if(FreightDepot.AtLandingSite(game)) return true;
                 for(int i=0;i<game.Freight.Capacity;i++)
                     if(game.Freight[i] is Shipment job && game.Depot.Terminal(i) &&
                         CourierManifest.Near(game,job,job.Origin==OceanWorld.World)) return true;
@@ -453,7 +454,9 @@ namespace Heliopause
             AddFixture("Tap",new(-1.205f,1.158f,-1.17f),new(.068f,.081f,.073f));
         }
 
-        public string Target(Vector3 eye,Vector3 direction)
+        public string Target(Vector3 eye,Vector3 direction) => Target(eye,direction,null);
+
+        internal string Target(Vector3 eye,Vector3 direction,TouchHand hand)
         {
             bool live=game.Power.Live;
             var ray=new Ray(eye,direction);
@@ -486,10 +489,10 @@ namespace Heliopause
                 }
             }
             if(choice==null) return null;
-            if(!Physics.Raycast(ray,out var obstacle,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                return choice;
-            if(game.Model) return distance-obstacle.distance<.026f ? choice : null;
-            return null;
+            if(Physics.Raycast(ray,out var obstacle,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                (!game.Model || distance-obstacle.distance>=.026f)) return null;
+            if(hand!=null && !hand.Reaching) hand.Begin(null,ray.GetPoint(distance),-direction);
+            return choice;
         }
 
 #if UNITY_EDITOR

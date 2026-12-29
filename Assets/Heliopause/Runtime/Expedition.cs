@@ -113,6 +113,8 @@ namespace Heliopause
         Quaternion observerFrame=Quaternion.identity;
         bool followImpact;
         float engineHeard, idled, appeared=-1000;
+        // The drive's own level, before it gives way to a warning.
+        internal float engineTone;
         float steadySeconds, steadyBurn;
         bool surging;
         internal float Aboard => Time.time-appeared;
@@ -205,6 +207,7 @@ namespace Heliopause
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
         enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof }
         Use focus;
+        RaycastHit engineeringHit;
 
         void Start()
         {
@@ -747,10 +750,14 @@ namespace Heliopause
                 if(focus==Use.None && Hull==ShipType.Turnstone)
                     Target=avionics.RigPoint(eyes.transform.position,eyes.transform.forward,click);
                 Target??=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
-                var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
+                var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward,click ? Tools.Touch : null) : null;
                 if (localSwitch!=null)
                 {
-                    if (click) systems.Toggle(localSwitch);
+                    if (click)
+                    {
+                        var circuit=localSwitch;
+                        Tools.Touch.Then(()=>systems.Toggle(circuit));
+                    }
                     Target=systems.Describe(localSwitch);
                 }
                 Target??=systems.Panel?.PointAt(new Ray(eyes.transform.position,eyes.transform.forward),click,false);
@@ -1003,11 +1010,13 @@ namespace Heliopause
                 }
                 else if(hit && Bay.CanUseReactor(surface,out bool boost))
                 {
+                    engineeringHit=surface;
                     focus=boost?Use.ReactorBoost:Use.ReactorPower;
                     Prompt=Bay.ReactorPrompt(boost);
                 }
                 else if(hit && Bay.CanUse(surface))
                 {
+                    engineeringHit=surface;
                     focus=Use.Isolator;
                     Prompt=Bay.Prompt;
                 }
@@ -1046,9 +1055,17 @@ namespace Heliopause
                     if(Crew.Visiting) { if(open || Dare(ObservedHull.Air.Entry)) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard); }
                     else Tools.Touch.Then(()=>ToggleHatch());
                     break;
-                case Use.ReactorPower: Bay.ToggleReactor(false); break;
-                case Use.ReactorBoost: Bay.ToggleReactor(true); break;
-                case Use.Isolator: Bay.Toggle(); break;
+                case Use.ReactorPower:
+                case Use.ReactorBoost:
+                case Use.Isolator:
+                    if(!Tools.Touch.Reaching) Tools.Touch.Begin(engineeringHit);
+                    if(focus==Use.Isolator) Tools.Touch.Then(Bay.Toggle);
+                    else
+                    {
+                        bool boost=focus==Use.ReactorBoost;
+                        Tools.Touch.Then(()=>Bay.ToggleReactor(boost));
+                    }
+                    break;
                 case Use.Stern:
                     if(Crew.Visiting) { if(ObservedRamp is { Open:true } || Dare(ShipAir.Room.Cargo)) Crew.RequestRamp(); }
                     else Tools.Touch.Then(()=> { if(RampRequested || !Heed()) ToggleCargoRamp(); });
@@ -1299,6 +1316,12 @@ namespace Heliopause
                 gearKept=!GearDown || Hull==ShipType.Dray;
                 gearLoadWarned=false;
                 Jacking=!InOrbit && !Afloat && Local.Clearance<1.8f && !Local.Offshore;
+                if(Jacking && GearDown && Local.OnSide(this))
+                {
+                    if(damage.LegsIntact<4) Deny("Repair the broken leg before righting Swift");
+                    else if(!Power.Live) Deny("Restore power to the roll jets");
+                    else Local.RightSwift();
+                }
                 return;
             }
             if(action=="Warp")
@@ -1595,6 +1618,7 @@ namespace Heliopause
                 bool active=Hovering;
                 Jack();
                 Local.Tick(this,input,dt,before,mass);
+                if(Local.RollJet!=0) RollTorque=Local.RollJet;
                 if(Hovering) FollowCourse(Local.CourseChange);
                 if(Local.TakeRelease())
                 {
@@ -1663,7 +1687,8 @@ namespace Heliopause
             Home.Exchange(dt);
             float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active && !Boarding?6400:0)+BoostKW*surge;
             if(Hull==ShipType.Turnstone) services+=Drill.Power(this,dt);
-            Power.Tick(elapsed,services,EngineOn,DriveReady?Output:0,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
+            Power.Tick(elapsed,services,EngineOn || Local.RollJet!=0,DriveReady?Output:0,
+                Translation.magnitude+Torque.magnitude+Mathf.Abs(roll)+Mathf.Abs(Local.RollJet));
             if(live!=Power.Live)
             {
                 if(!Power.Live)
@@ -1728,8 +1753,10 @@ namespace Heliopause
             // threshold through this fade or raise a quiet or muted drive.
             if(steadySeconds>45 && tone>.0035f)
                 tone=Mathf.SmoothStep(tone,Mathf.Max(.0035f,tone*.25f),Mathf.InverseLerp(45,60,steadySeconds));
-            engines.volume=tone<engines.volume && engines.volume<.0008f ? 0 :
-                Mathf.Lerp(engines.volume,tone,1-Mathf.Exp(-dt/(tone<engines.volume ? .5f : .22f)));
+            engineTone=tone<engineTone && engineTone<.0008f ? 0 :
+                Mathf.Lerp(engineTone,tone,1-Mathf.Exp(-dt/(tone<engineTone ? .5f : .22f)));
+            // After the easing, or a call would be over before the drive had stepped back.
+            engines.volume=engineTone*sounds.Yield;
             float voice=Fleet.Active.Tone*(1+.19f*surge);
             engines.pitch=Mathf.Lerp(engines.pitch,voice*(.55f+.25f*spool+.35f*burn),1-Mathf.Exp(-dt/.75f));
             engineFilter.cutoffFrequency=Mathf.Lerp(engineFilter.cutoffFrequency,cutoff,1-Mathf.Exp(-12*dt));

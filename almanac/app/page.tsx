@@ -1,5 +1,6 @@
 import { entries } from "../lib/entries";
 import { ReadableOrbits } from "./drawings";
+import Fleet from "./fleet";
 export default function Home() {
   return (
     <>
@@ -13,11 +14,12 @@ export default function Home() {
         <div>
           <h1>Almanac</h1>
           <p>
-            A field guide to the worlds and ships of Heliopause, a first-person space exploration
-            game.
+            A field guide to the worlds, animals, plants, materials and ships of Heliopause, a
+            first-person space exploration game.
           </p>
         </div>
       </section>
+      <Fleet entries={entries} />
       <div className="grid md:grid-cols-2 gap-8">
         {Object.entries(entries).map(([id, e]) => (
           <a key={id} href={`/${id}/`} className="story">

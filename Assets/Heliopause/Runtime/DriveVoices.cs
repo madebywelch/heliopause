@@ -53,7 +53,7 @@ namespace Heliopause
             float density=game.InOrbit?0:Mathf.Clamp01(Squall.DensityAt(game.Altitude)), pressure=game.damage.Pressure/101.3f;
             var wash=game.weather.exhaust;
             var home=game.Passage;
-            float power=game.Route.Active ? 0 : game.Settings.engine*owner.Others;
+            float power=game.Route.Active ? 0 : game.Settings.engine*owner.Others*owner.Yield;
             // The main jet leaves astern, the lift jets under the belly. The louder one
             // is the roar. A home keeps out the whine, but the jets shake its panels.
             float main=Mathf.Clamp01(wash.MainDrive), lift=.82f*Mathf.Clamp01(wash.LiftDrive);

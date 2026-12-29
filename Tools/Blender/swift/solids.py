@@ -83,6 +83,29 @@ def rooms():
     box("Basin", 1.32, 1.72, -1.76, -1.16, F, 1.97, room="Washroom")
 
 
+def engine_frames():
+    """Short tangent boxes carry boots over the cap without filling the space beneath the shoulders."""
+    for seat, crown in W.ENGINE_FRAMES:
+        path = []
+        for station in W.hullwork.frame_path(seat, crown, 7):
+            p = W.hullwork.frame_point(W.hull, station, .5, W.FRAME_DEPTH)
+            path.append((p.x, p.z, *station[2:]))
+        for (x, z, a, b), (u, v, c, d) in zip(path, path[1:]):
+            length = hypot(x - u, v - z)
+            angle = degrees(atan2(v - z, x - u))
+            half = length / 2 + .005
+            cx = (x + u) / 2 - .06 * (v - z) / length
+            cz = (z + v) / 2 - .06 * (x - u) / length
+            for side in (1, -1):
+                box("Engine frame", side * cx - half, side * cx + half, (a + c) / 2, (b + d) / 2,
+                    cz - .06, cz + .06, turn=(side * angle, (0, 1, 0)))
+        # Flight uses axis-aligned boxes. Separate the broad seats from the narrower roof.
+        for band in (path[:len(seat)], path[len(seat)-1:-3], path[-4:]):
+            width = max(q[0] for q in band)
+            box("Engine frame", -width, width, min(q[2] for q in band), max(q[3] for q in band),
+                min(q[1] for q in band), max(q[1] for q in band), "sweep", into=SWEEP)
+
+
 def outside():
     P = W.POD
     for s in (1, -1):
@@ -145,4 +168,4 @@ def flight():
 
 
 def build():
-    SOLIDS.clear(); SWEEP.clear(); UNDER.clear(); shell(); rooms(); outside(); flight()
+    SOLIDS.clear(); SWEEP.clear(); UNDER.clear(); shell(); rooms(); outside(); flight(); engine_frames()

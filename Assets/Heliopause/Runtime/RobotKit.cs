@@ -15,17 +15,17 @@ namespace Heliopause
     {
         internal enum Part
         {
-            Hull, Blade, Turret, Upper, Fore, Wrist, Head, Pads, Plate, Shoe, Road, Idler, Sprocket, Rocker, Lift, LiftRod, Bend, BendRod, Push, PushRod
+            Hull, Blade, Turret, Upper, Elbow, Fore, Extension, Wrist, Head, Pads, Plate, Shoe, Road, Idler, Sprocket, Rocker, Push, PushRod
         }
 
-        const int Parts=20, Gear=Parts, Vertex=28; // Position, normal and four bytes of wear.
+        const int Parts=18, Gear=Parts, Vertex=28; // Position, normal and four bytes of wear.
         internal const int Ring=11, Lamp=12;
         const int Finishes=15;
 
         // Metres on right, up and forward.
-        internal struct Points { internal Vector3 Turret,LiftLow,LiftHigh,BendLow,BendHigh,Hinge,PushBody,PushBlade,Rack; }
+        internal struct Points { internal Vector3 Turret,Hinge,PushBody,PushBlade,Rack; }
         internal static Points At;
-        internal static float Shoulder,Long,Short,Roll,Face,Tip,Between,Pitch,Thick,Side,Pin;
+        internal static float UpperStroke,ForeStroke,Shoulder,Long,Short,Roll,Face,Tip,Between,Pitch,Thick,Side,Pin;
         internal static readonly Vector3[] Wheels=new Vector3[6]; // Ahead, height and radius. Idler, sprocket, then the four that carry.
         internal static int Shoes,Teeth;
         internal static float[] Slack;
@@ -51,10 +51,11 @@ namespace Heliopause
                 using var packed=new MemoryStream(asset.bytes,false);
                 using var gzip=new GZipStream(packed,CompressionMode.Decompress);
                 using var input=new BinaryReader(gzip);
-                if(input.ReadUInt32()!=0x31544252) throw new InvalidDataException("Expected RBT1 robot");
+                if(input.ReadUInt32()!=0x32544252) throw new InvalidDataException("Expected RBT2 robot");
                 float One() => input.ReadSingle();
                 Vector3 Point() => new(One(),One(),One());
-                At=new Points { Turret=Point(),LiftLow=Point(),LiftHigh=Point(),BendLow=Point(),BendHigh=Point(),Hinge=Point(),PushBody=Point(),PushBlade=Point(),Rack=Point() };
+                At=new Points { Turret=Point(),Hinge=Point(),PushBody=Point(),PushBlade=Point(),Rack=Point() };
+                (UpperStroke,ForeStroke)=(One(),One());
                 (Shoulder,Long,Short,Roll,Face,Tip,Between,Pitch,Thick,Side)=(One(),One(),One(),One(),One(),One(),One(),One(),One(),One());
                 for(int i=0;i<Wheels.Length;i++) Wheels[i]=Point();
                 One(); One(); One();
@@ -79,7 +80,6 @@ namespace Heliopause
                     bones.Add((Part.Push,s));
                     bones.Add((Part.PushRod,s));
                 }
-                foreach(var part in new[]{Part.Lift,Part.LiftRod,Part.Bend,Part.BendRod}) bones.Add((part,1));
                 Bones=bones.ToArray();
                 for(int level=0;level<Slack.Length;level++) Join(raw,level);
             }

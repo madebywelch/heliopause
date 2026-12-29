@@ -296,6 +296,7 @@ namespace Heliopause
             StormSound.Home = game.Passage;
             (StormSound.Lee,StormSound.Sky,StormSound.Drift) = (Surroundings.Lee,Surroundings.Sky,Surroundings.Drift);
             (StormSound.Helmet,StormSound.Others) = (Surroundings.Here.Helmet,game.sounds ? game.sounds.Others : 1);
+            StormSound.Yield = game.sounds ? game.sounds.Yield : 1;
             // The view from outside follows the ship and has no wind of its own.
             StormSound.Motion = game.Exterior ? 0 : (relativeWind-air.Wind).magnitude;
             if(game.Route.Active || game.Lost) StormSound.Stop();
@@ -354,7 +355,17 @@ namespace Heliopause
             float acid=air.Hazard.Acid;
             shade*=Color.Lerp(Color.white,new Color(1.07f,.98f,.78f),acid);
             shade+=new Color(.050f,.062f,.080f)*(SatelliteLight.Moon(game,out _)*(1-skylight)*(1-.6f*beamCoverage));
-            FlightScenery.Illuminate(star,beamCoverage,shade);
+            // The ledge screens direct light and the sky probe together.
+            // Local lights, including the work lamp, keep their full output.
+            float skyShare=1;
+            if(onFoot && OceanWorld.World==LifeLake.Home)
+            {
+                var eye=game.Rotation*game.eyes.transform.position;
+                float y=game.Local.Position.y+eye.y;
+                if(LifeLake.InBell(game.Latitude*OceanWorld.Radius+eye.x,y,game.SurfaceAngle*OceanWorld.Radius+eye.z,out var field))
+                    skyShare=Mathf.InverseLerp(RimePit.Roof,LifeLake.Hall,y-field.pit.low);
+            }
+            FlightScenery.Illuminate(star,beamCoverage,shade*skyShare);
             Color daylightFog = Color.Lerp(fog,new Color32(125,105,82,255),dust);
             daylightFog=Color.Lerp(daylightFog,new Color32(133,119,83,255),acid);
             Color haze = Color.Lerp(new Color32(19,27,45,255),daylightFog,skylight);
@@ -362,6 +373,7 @@ namespace Heliopause
             haze=Color.Lerp(haze,Color.Lerp(new Color(.87f,.88f,.89f),new Color(1,.81f,.62f),dust),fair*.85f);
             haze=Color.Lerp(haze,new Color(.60f,.635f,.675f)*Mathf.Lerp(.16f,1,skylight),.9f*white);
             float glow = Mathf.Pow(power,1/2.2f); // These colours are not linear yet.
+            glow *= skyShare;
             haze *= glow;
             RenderSettings.fogColor = haze;
             Color ambientDay = Color.Lerp(ambient,new Color32(143,120,95,255),dust);
@@ -374,7 +386,7 @@ namespace Heliopause
                 glow*Color.Lerp(new Color32(11,13,20,255),Color.Lerp(Color.Lerp(ground,new Color(.37f,.31f,.24f),fair),drift*.82f,white),skylight),space,
                 PlanetShine(star.Direction.y,star.Brightness,dust)*space,altitude);
             // The live cube already darkens with the sky it shows.
-            RenderSettings.reflectionIntensity = radiance?.Ready==true ? 1 : reflection*Mathf.Lerp(.16f,1,skylight);
+            RenderSettings.reflectionIntensity = skyShare*(radiance?.Ready==true ? 1 : reflection*Mathf.Lerp(.16f,1,skylight));
             Color clearSun = Color.Lerp(Color.Lerp(sun,new Color32(255,211,154,255),dust),
                 new Color32(255,248,225,255),space);
             clearSun=Color.Lerp(clearSun,new Color(1,.878f,.72f),fair*.9f);
@@ -391,6 +403,7 @@ namespace Heliopause
             var upAxis = Mathf.Abs(elevation)>.998f ? Vector3.forward : Vector3.up;
             daylight.transform.rotation = inverse*Quaternion.LookRotation(-star.Direction,upAxis);
             SatelliteLight.Moonlight(game,star,daylight,inverse,air.Coverage*overhead);
+            daylight.intensity*=skyShare;
             // Exterior shaders account for the extra rain optical depth.
             // Cap ordinary material fog so it cannot fill the pressure cabin.
             float extinction = air.Conditions.extinction+Snow.Veil;

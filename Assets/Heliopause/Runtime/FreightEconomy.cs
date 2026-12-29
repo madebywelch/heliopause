@@ -76,7 +76,7 @@ namespace Heliopause
             var reason=Docked(game);
             if(reason!=null) return reason;
             if(game.Crew?.Active==true && !game.Crew.IsHost) return "Host only";
-            if(!game.Depot.Attending(game)) return "Land by a terminal";
+            if(!game.Depot.Attending(game)) return "Land by a depot";
             if(game.Home.Ledger.Stock(game.FreightPeer)>HomeLedger.Issued-StockKg) return "Racks are full";
             return StockPrice>Credits?"Insufficient credits":null;
         }

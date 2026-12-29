@@ -83,10 +83,17 @@ namespace Heliopause
             var board=game.systems.Board;
             // The seat's own controls answer to the seat.
             if(!seated && act is "Engine" or "Gear") return board.Label(act)+"    from the helm";
-            if(click && (!seated || !board.Work(act,true)))
+            if(click && !seated)
+            {
+                var hand=game.Tools.Touch;
+                hand.Begin(spot.Frame,spot.Grip,spot.Frame.InverseTransformDirection(-ray.direction));
+                var circuit=act;
+                hand.Then(()=>game.systems.Toggle(circuit));
+            }
+            else if(click && !board.Work(act,true))
             {
                 game.systems.Toggle(act);
-                if(seated) game.SwitchSound(board.On(act));
+                game.SwitchSound(board.On(act));
             }
             return board.Label(act);
         }

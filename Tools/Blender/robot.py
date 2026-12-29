@@ -36,8 +36,7 @@ ROLLERS, TOP = (.16, -.20), .262
 TURRET, SHOULDER = V((0, .385, .468)), .185
 L1, L2, ROLL = .72, .66, .425               # Upper arm, forearm, and where the turning part of the forearm begins
 FACE, TIP, OTHER = .128, .176, 115          # Magnet and torch from the wrist, and degrees between the two
-LIFT_T, LIFT_U = V((0, .062, .098)), V((0, .255, -.040))     # Lifting ram: on the turret, on the upper arm
-BEND_U, BEND_F = V((0, .125, .080)), V((0, .100, .068))      # Elbow ram: on the upper arm, on the forearm
+STROKE = .26, .13  # Upper and fore slides, fully retracted
 HINGE = V((0, .345, .185))                  # The blade swings about this
 PUSH_B, PUSH_K = V((.12, .590, .300)), V((.12, .708, .150))  # Its rams: on the hull, on the blade
 RACK, PLATE, DEEP = V((0, -.57, .600)), 1.5, .08
@@ -483,50 +482,55 @@ def turret():
     # Where the hoses leave the turret
     for y, r in ((-.085, .020), (-.050, .014)):
         d.lathe(V((.086, y, .046)), Z, [(r, 0), (r, .018), (r * .8, .024), (0, .024)], "alloy", 14)
-    d.box((LIFT_T.x, LIFT_T.y + .004, .086), (.052, .036, .030), "iron")
     return [b, d]
+
+
+def guide(end, half, height):
+    """Open cheeks and two shoes around the sliding box section."""
+    b = Part(.002)
+    b.used = (.18, 0, .15, .25)
+    for side in (-1, 1):
+        x = side * half
+        b.span(x, x + side * .009, .030, end, -height, height, "ochre")
+        for y in (.076, end - .016):
+            b.span(-half, half, y - .014, y + .014, side * (height - .009), side * height, "iron")
+            b.bolts([(x + side * .009, y, z) for z in (-height * .66, height * .66)], X * side, .005, "steel", .004)
+    return b
 
 
 def upper():
-    b, d, l_ = Part(.003), Part(.0015), L1
-    b.used = d.used = (.18, 0, .15, .25)
-    b.prism(rounded([(-.010, -.040), (.07, -.050), (l_ * .55, -.034), (l_ - .03, -.030), (l_ + .005, -.012), (l_ + .005, .022), (l_ - .04, .034), (l_ * .50, .048), (.08, .058), (-.010, .044)], .018), "x", -.040, .040, "ochre")
+    b = guide(.37, .034, .033)
+    for y in (.18, .33):
+        b.box((.049, y, .005), (.014, .016, .042), "iron")
+    return b
+
+
+def elbow():
+    """Origin at the elbow axle. The fork stays outside the motor caps."""
+    b = Part(.002)
+    b.span(-.032, .032, -.39, -.058, -.022, .022, "steel")
+    b.box((0, -.066, 0), (.158, .024, .046), "ochre")
     for s in (-1, 1):
-        b.prism(rounded([(.085, -.024), (l_ * .52, -.012), (l_ * .52, .022), (.085, .036)], .012, 2), "x", s * .039, s * .046, "ochre2", .002)
-        b.prism(rounded([(l_ * .60, -.012), (l_ - .085, -.010), (l_ - .085, .014), (l_ * .60, .020)], .010, 2), "x", s * .039, s * .046, "ochre2", .002)
-        d.bolts([(s * .046, y, z) for y, z in ((.105, -.006), (.105, .020), (l_ * .49, 0), (l_ * .49, .014))], X * s, .0052, "steel", .004)
-        # The fork that holds the elbow
-        b.prism(rounded([(l_ - .11, -.026), (l_ + .012, -.036), (l_ + .036, 0), (l_ + .012, .036), (l_ - .11, .028)], .016, 2), "x", s * .094, s * .104, "ochre", .002)
-        b.box((s * .066, l_ - .105, 0), (.066, .040, .044), "ochre")
-    b.lathe(V((-.105, l_, 0)), X, [(0, 0), (.024, 0), (.024, .210), (0, .210)], "steel", 16)
-    d.box((0, BEND_U.y, .058), (.05, .040, .026), "alloy")
-    d.cyl((-.034, BEND_U.y, BEND_U.z), (.034, BEND_U.y, BEND_U.z), .010, "steel", 12)
-    d.box((0, LIFT_U.y, -.036), (.044, .036, .020), "alloy")
-    d.cyl((-.030, LIFT_U.y, LIFT_U.z), (.030, LIFT_U.y, LIFT_U.z), .010, "steel", 12)
-    for y in (.20, .42):                    # Clips of the hoses
-        d.box((.056, y, .012), (.026, .022, .052), "iron")
-    return [b, d]
+        b.prism(rounded([(-.078, -.022), (.010, -.032), (.032, 0), (.010, .032), (-.078, .022)], .012, 2), "x", s * .070, s * .081, "ochre")
+        b.cyl((s * .062, 0, 0), (s * .085, 0, 0), .016, "steel", 16)
+    return b
 
 
 def fore():
-    b, d = Part(.0025), Part(.0015)
-    b.used = d.used = (.18, 0, .15, .25)
-    barrel(b, (0, 0, 0), .090, .050, "alloy")
-    b.prism(rounded([(-.042, -.030), (.045, -.036), (.12, -.030), (.12, .030), (.045, .042), (-.042, .030)], .014), "x", -.034, .034, "ochre")
-    b.lathe(V((0, .10, 0)), Y, [(.036, 0), (.036, .020), (.0295, .030), (.0295, ROLL - .132), (.037, ROLL - .124), (.037, ROLL - .106), (0, ROLL - .106)], "ochre", 24)
-    for y in (.20, .33):
-        d.lathe(V((0, y, 0)), Y, [(.029, 0), (.0345, 0), (.0345, .018), (.029, .018)], "iron", 20)
-        d.box((.043, y + .009, 0), (.028, .016, .026), "iron")
-    d.box((-.046, .17, .004), (.036, .100, .056), "alloy")
-    d.box((-.066, .17, .004), (.006, .080, .040), "ochre2")
-    d.lathe(V((-.046, .218, .004)), Y, [(.014, 0), (.014, .026), (.008, .034), (0, .034)], "copper", 14)
-    d.box((0, BEND_F.y, .044), (.040, .036, .030), "alloy")
-    d.cyl((-.028, BEND_F.y, BEND_F.z), (.028, BEND_F.y, BEND_F.z), .009, "steel", 12)
-    # Rotary union: the hoses end here, before the part that turns
-    d.used = (.3, 0, .1, .2)
-    d.lathe(V((0, ROLL - .040, 0)), Y, [(.030, 0), (.040, .002), (.040, .030), (.033, .034), (0, .034)], "alloy", 24)
-    d.box((.046, ROLL - .025, .004), (.030, .026, .046), "alloy")
-    return [b, d]
+    b = guide(.23, .026, .027)
+    barrel(b, (0, 0, 0), .052, .041, "alloy")
+    b.box((-.044, .16, .004), (.020, .080, .040), "alloy")
+    b.box((.044, .19, 0), (.020, .016, .034), "iron")
+    return b
+
+
+def extension():
+    b = Part(.0015)
+    b.span(-.024, .024, -.46, ROLL - L2 - .012, -.016, .016, "steel")
+    c = V((0, ROLL - L2 - .040, 0))
+    b.lathe(c, Y, [(0, 0), (.040, .002), (.040, .030), (.033, .034), (0, .034)], "alloy", 24)
+    b.box(c + V((.046, .015, .004)), (.030, .026, .046), "alloy")
+    return b
 
 
 def wrist():
@@ -634,9 +638,8 @@ BELT = outline([IDLER, SPROCKET] + ROAD)
 PITCH = BELT[1][-1] / SHOES
 TEETH = round(tau * (SPROCKET[2] + THICK) / PITCH)
 
-PARTS = dict(Hull=hull, Blade=blade, Turret=turret, Upper=upper, Fore=fore, Wrist=wrist, Head=head, Pads=pads, Plate=plate,
+PARTS = dict(Hull=hull, Blade=blade, Turret=turret, Upper=upper, Elbow=elbow, Fore=fore, Extension=extension, Wrist=wrist, Head=head, Pads=pads, Plate=plate,
              Shoe=shoe, Road=road, Idler=idler, Sprocket=sprocket, Rocker=rocker,
-             Lift=lambda: ram(.021, .150), LiftRod=lambda: rod(.021, .175), Bend=lambda: ram(.018, .250), BendRod=lambda: rod(.018, .290),
              Push=lambda: ram(.019, .105), PushRod=lambda: rod(.019, .115))
 
 
@@ -725,12 +728,12 @@ def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     materials()
     out, kept, table = io.BytesIO(), {}, {}
-    out.write(b"RBT1")
+    out.write(b"RBT2")
     point = lambda q: out.write(pack("<3f", q[0], q[2], q[1]))  # noqa: E731
     # RobotKit reads these in the same order.
-    for q in (TURRET, LIFT_T, LIFT_U, BEND_U, BEND_F, HINGE, PUSH_B, PUSH_K, RACK):
+    for q in (TURRET, HINGE, PUSH_B, PUSH_K, RACK):
         point(q)
-    out.write(pack("<10f", SHOULDER, L1, L2, ROLL, FACE, TIP, OTHER, PITCH, THICK, TX))
+    out.write(pack("<12f", *STROKE, SHOULDER, L1, L2, ROLL, FACE, TIP, OTHER, PITCH, THICK, TX))
     for y, z, r in [IDLER, SPROCKET] + ROAD:
         out.write(pack("<3f", y, z, r))
     out.write(pack("<5f", *ROLLERS, TOP, PIN, 0))
@@ -832,9 +835,8 @@ def studio(kept, folder):
         mh = mw @ rx(lean)
         for name, m in (("Turret", mt), ("Upper", mu), ("Fore", mf), ("Wrist", mw), ("Head", mh), ("Pads", mh)):
             put(name, m, k)
-        for one, two, a, b in (("Lift", "LiftRod", mt @ LIFT_T, mu @ LIFT_U), ("Bend", "BendRod", mu @ BEND_U, mf @ BEND_F)):
-            put(one, aim(a, b), k)
-            put(two, aim(b, a), k)
+        put("Elbow", mu @ Matrix.Translation(Y * L1), k)
+        put("Extension", mf @ Matrix.Translation(Y * L2), k)
         if load:
             put("Plate", at @ Matrix.Translation(RACK + Z * DEEP), k)
 

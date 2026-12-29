@@ -19,6 +19,7 @@ namespace Heliopause
         float scan, clearTime;
         bool cautioned, escalated;
         public int Calls { get; private set; }
+        internal bool Calling => Voice.isPlaying && Voice.volume>0;
 
         public TerrainWarning(Expedition owner)
         {
@@ -32,6 +33,8 @@ namespace Heliopause
             Voice=owner.gameObject.AddComponent<AudioSource>();
             Voice.playOnAwake=false;
             Voice.spatialBlend=0;
+            // The mixer drops the highest number first when it runs out of voices.
+            Voice.priority=0;
         }
 
         void Include(Bounds b)

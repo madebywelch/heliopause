@@ -3651,7 +3651,9 @@ namespace Heliopause
             if(Only.StartsWith("crash",StringComparison.Ordinal))
             {
                 deadline+=2400;
-                yield return CrashChecks.Visit(game,Only,Still);
+                if(Only is "crash-rightself" or "crash-rightself-log")
+                    yield return CrashChecks.RightSwift(game,Only=="crash-rightself" ? Save : null);
+                else yield return CrashChecks.Visit(game,Only,Still);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

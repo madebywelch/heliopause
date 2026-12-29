@@ -56,6 +56,17 @@ namespace Heliopause
         internal float LiftPressure => Mathf.SmoothStep(0,1,liftStroke);
         Vector3 groundNormal=Vector3.up;
 
+        bool righting;
+        float rightRate;
+        internal float RollJet { get; private set; }
+        internal bool OnSide(Expedition game) => game.Hull==ShipType.Swift && HullRest && !Active &&
+            !Embedded && !Offshore && Mathf.Abs((game.Rotation*Vector3.right).y)>.5f;
+        internal void RightSwift()
+        {
+            righting=true;
+            rightRate=0;
+        }
+
         public void Lift()
         {
             if(settling || Active) return;
@@ -926,6 +937,8 @@ namespace Heliopause
 
         public void Tick(Expedition game,Vector3 input,float dt,Quaternion prior,ShipMass? load=null)
         {
+            RollJet=0;
+            if(righting && (Active || !game.GearDown || !game.Power.Live || game.damage.LegsIntact<4 || Offshore || Embedded)) righting=false;
             HardLanding=false;
             CourseChange=0;
             Impact=Mathf.MoveTowards(Impact,0,dt*2);
@@ -938,6 +951,7 @@ namespace Heliopause
             }
             WaterImpact=Mathf.MoveTowards(WaterImpact,0,dt*.25f);
             ResetTrim();
+            hull.Timber.Clear(game,prior,dt);
             if(folds>0) Fold(game,dt);
             Jacked=game.Jacking && (Embedded ? Bearing(game)>1 : hull.Borne(game));
             if(Embedded)
@@ -990,14 +1004,14 @@ namespace Heliopause
                     // it disturbs a ship that has already come to rest.
                     bool plates=Sprung && floorRevision!=RobotYard.FloorRevision;
                     floorRevision=RobotYard.FloorRevision;
-                    bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=plates || hull.SupportChanged(game) || dug || game.Jacking;
+                    bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=plates || hull.SupportChanged(game) || dug || game.Jacking || righting;
                     if(woke) (dug,bedFirm)=(false,true);
                     if(shifted || Reloaded(mass)) Seated=false;
                     if(shifted || Sprung && !Seated)
                     {
                         Physics.SyncTransforms();
                         Surface(game);
-                        hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
+                        hull.FitLandingPlane(game,prior,elevation,ref groundNormal,!righting);
                         // New steel can start above a strut's travel stop. Seat the hull
                         // before applying spring pressure or the buried shoe launches it.
                         if(plates) altitudeMetres=System.Math.Max(altitudeMetres,hull.Floor(game,elevation,groundNormal));
@@ -1018,9 +1032,14 @@ namespace Heliopause
                         Velocity=Vector3.zero;
                         return;
                     }
-                    // A leg gets under a ship on her side. She turns over it as her weight
-                    // says, comes down on what she finds there and is lifted again.
-                    if(HullRest && Jacked)
+                    if(righting)
+                    {
+                        righting=RollOnGround(game,prior,mass,dt);
+                        return;
+                    }
+                    // Other hulls can tip over a leg as it takes the weight.
+                    // A stopped Swift must stay put even as her legs finish moving.
+                    if(HullRest && Jacked && !OnSide(game))
                     {
                         ClearContact();
                         Active=Tumbling=toppling=true;
@@ -1283,6 +1302,8 @@ namespace Heliopause
 
         void ClearContact()
         {
+            righting=false;
+            RollJet=0;
             Tumbling=HullRest=Bedded=Prone=false;
             touch=0;
             AngularVelocity=Vector3.zero;

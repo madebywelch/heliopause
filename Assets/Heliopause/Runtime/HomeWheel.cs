@@ -172,10 +172,13 @@ namespace Heliopause
                 if(parts[i]==HomeKind.None) continue;
                 bool chosen=i==wheel.Place;
                 var at=middle+WheelWay(i)*184;
+                var price=game.Home.Price(HomeCost.Of(parts[i]));
+                // Keep both rows above the battery shortcut and inside the solar sector.
+                float lift=price.Kg==price.Blocks?0:parts[i] switch { HomeKind.Battery=>38, HomeKind.Solar=>28, _=>0 };
                 if(game.Tools.Sketch(parts[i]) is Texture2D picture)
                 {
                     GUI.color=new Color(1,1,1,seen);
-                    GUI.DrawTexture(new Rect(at.x-54,at.y-58,108,76),picture,ScaleMode.ScaleToFit);
+                    GUI.DrawTexture(new Rect(at.x-54,at.y-58,108,76-lift),picture,ScaleMode.ScaleToFit);
                     GUI.color=Color.white;
                 }
                 if(!game.Hands.OnPad)
@@ -185,11 +188,23 @@ namespace Heliopause
                     Text(key.x-16,key.y-14,BeltKeys[i],14,chosen?Brass:Ivory,32,true);
                 }
                 string title=HomeWheel.Name(parts[i]);
-                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} kg":HomeShape.Fitted(parts[i])?$"{HomeShape.Kg(parts[i])} kg":game.Home.Price(HomeCost.Of(parts[i])).Words;
+                at.y-=lift;
+                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} kg":
+                    HomeShape.Fitted(parts[i]) && price.Blocks==price.Kg?$"{price.Kg} kg":price.Words;
                 Text(at.x-75,at.y+12,title,17,chosen?Color.white:Ivory,150,true);
-                // The segments at the bottom are too narrow for blocks and bars on one line.
-                var lines=cost.Split(" + ");
-                for(int n=0;n<lines.Length;n++) Text(at.x-75,at.y+33+16*n,lines[n],13,chosen?Brass:SteelText,150,true);
+                Materials(at.x,at.y+33,cost,chosen?Brass:SteelText);
+            }
+            // Two rows per part, with room for a third row in the hub.
+            void Materials(float x,float y,string words,Color tint)
+            {
+                var items=words.Split(" + ");
+                for(int i=0;i<items.Length;i++)
+                {
+                    string line=items[i];
+                    if(i+1<items.Length && (i>0 || items.Length>=4)) line+="   "+items[++i];
+                    Text(x-75,y,line,13,tint,150,true);
+                    y+=16;
+                }
             }
             // Show all pages before the first click, even at the largest text setting.
             int pages=HomeWheel.Pages.Length;
@@ -202,9 +217,9 @@ namespace Heliopause
                 if(i==wheel.Page) Fill(x+16,y+29,84,2,Brass);
             }
             Plate(new Rect(middle.x-WheelHub+9,middle.y-WheelHub+9,2*WheelHub-18,2*WheelHub-18),WheelPlate,WheelHub-9);
-            Text(middle.x-80,middle.y-32,"Stock",14,SteelText,160,true);
-            Text(middle.x-80,middle.y-9,$"{game.Build.Stock:N0} kg",19,Ivory,160,true);
-            if(game.Build.Bars is { Kg:>0 } bars) Text(middle.x-80,middle.y+17,bars.Words,13,SteelText,160,true);
+            Text(middle.x-80,middle.y-51,"Stock",14,SteelText,160,true);
+            Text(middle.x-80,middle.y-30,$"{game.Build.Stock:N0} kg",19,Ivory,160,true);
+            if(game.Build.Bars is { Kg:>0 } bars) Materials(middle.x,middle.y-3,bars.Words,SteelText);
             if(wheel.Push.magnitude>.08f)
             {
                 var tip=middle+new Vector2(wheel.Push.x,-wheel.Push.y).normalized*Lerp(52,WheelHub-13,Clamp01(wheel.Push.magnitude));

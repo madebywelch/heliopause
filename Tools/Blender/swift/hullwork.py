@@ -41,6 +41,40 @@ def strake(b, hull, a, y0, y1, profile, run=.10):
     b.loft(out, "hull")
 
 
+def frame_path(seat, crown, count):
+    """Side stations by height, then shoulder and roof by angle from the horizontal."""
+    for z, aft, fore in seat:
+        yield z, None, aft, fore
+    for angle in np.linspace(.36, pi / 2, count):
+        # Narrow the aft frame between the escape pane and reactor cover.
+        t = np.clip((angle - .86) / .36, 0, 1)
+        aft, fore = [u + (v - u) * t for u, v in zip(seat[-1][1:], crown)]
+        yield None, angle, aft, fore
+
+
+def frame_point(hull, station, fraction, height):
+    """Fit each edge separately to the taper of the stern."""
+    z, angle, aft, fore = station
+    y = aft + (fore - aft) * fraction
+    if angle is None:
+        return V((hull.half(y, z, -height), y, z))
+    zc, w, up, _, n, _ = hull.row(y)
+    r = (cos(angle) ** n + sin(angle) ** n) ** (-1 / n)
+    return V(((w + height) * r * cos(angle), y, zc + (up + height) * r * sin(angle)))
+
+
+def engine_frame(hull, seat, crown, depth):
+    """Boxed seat and continuous pressed cap. The returns bury in the shell on both sides."""
+    b = Bit("Pressings", .004, 1)
+    profile = [(0, -.018), (0, .025), (.09, .025), (.09, depth - .018),
+               (.16, depth), (.84, depth), (.91, depth - .018), (.91, .025), (1, .025), (1, -.018)]
+    if kit.SLACK[0] >= .013:
+        profile = [(0, -.018), (.10, depth), (.90, depth), (1, -.018)]
+    loops = [[frame_point(hull, station, f, h) for f, h in profile]
+             for station in frame_path(seat, crown, stations(36))]
+    b.loft(loops + [[V((-p.x, p.y, p.z)) for p in row] for row in reversed(loops[:-1])], "hull")
+
+
 def side_beams(hull, belly, aft, fore, stair, channel, neck, clearance):
     """Flanged titanium channels. Fill the web at each arch and lift the starboard lower flange over the folding treads."""
     beam = Bit("Yoke", .003, 1)

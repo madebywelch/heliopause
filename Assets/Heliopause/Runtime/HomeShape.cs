@@ -482,28 +482,42 @@ namespace Heliopause
     internal readonly struct HomeCost
     {
         const int Fittings=10; // Bars in the leaf of a door or the pane of a window.
-        internal readonly int Blocks, Steel, Glass;
-        internal HomeCost(int blocks,int steel=0,int glass=0) => (Blocks,Steel,Glass)=(blocks,steel,glass);
-        internal int Kg => Blocks+Steel+Glass;
+        internal readonly int Blocks, Steel, Glass, Aluminium, Wire, Cells;
+        internal HomeCost(int blocks,int steel=0,int glass=0,int aluminium=0,int wire=0,int cells=0) =>
+            (Blocks,Steel,Glass,Aluminium,Wire,Cells)=(blocks,steel,glass,aluminium,wire,cells);
+        internal int Kg => Blocks+Steel+Glass+Aluminium+Wire+Cells;
         // The same weight in blocks alone. Guests pay so, because their bars are on another machine.
         internal HomeCost Flat => new(Kg);
 
-        internal static HomeCost Of(HomeKind kind) => kind switch
+        internal static HomeCost Of(HomeKind kind)
         {
-            HomeKind.Door=>new(HomeShape.Kg(kind)-Fittings,Fittings),
-            HomeKind.Window=>new(HomeShape.Kg(kind)-Fittings,0,Fittings),
-            _=>new(HomeShape.Kg(kind))
-        };
+            HomeCost bars=kind switch
+            {
+                HomeKind.Door=>new(0,steel:Fittings),
+                HomeKind.Window=>new(0,glass:Fittings),
+                HomeKind.Solar=>new(0,glass:6,aluminium:6,wire:4),
+                HomeKind.Turbine=>new(0,steel:12,wire:4),
+                HomeKind.Battery=>new(0,steel:4,wire:4,cells:12),
+                HomeKind.Dock=>new(0,steel:4,wire:2),
+                _=>default
+            };
+            return new HomeCost(HomeShape.Kg(kind)-bars.Kg)+bars;
+        }
         // Every frame is blocks. The bars are due when it is closed.
         internal static HomeCost Of(in HomePart part) => part.Framed?new(HomeShape.FrameKg):Of(part.Kind);
         internal static HomeCost Due(in HomePart part) => part.Framed?Of(part.Kind)-Of(part):default;
 
-        public static HomeCost operator +(in HomeCost a,in HomeCost b) => new(a.Blocks+b.Blocks,a.Steel+b.Steel,a.Glass+b.Glass);
-        public static HomeCost operator -(in HomeCost a,in HomeCost b) => new(a.Blocks-b.Blocks,a.Steel-b.Steel,a.Glass-b.Glass);
+        public static HomeCost operator +(in HomeCost a,in HomeCost b) => new(a.Blocks+b.Blocks,a.Steel+b.Steel,a.Glass+b.Glass,
+            a.Aluminium+b.Aluminium,a.Wire+b.Wire,a.Cells+b.Cells);
+        public static HomeCost operator -(in HomeCost a,in HomeCost b) => new(a.Blocks-b.Blocks,a.Steel-b.Steel,a.Glass-b.Glass,
+            a.Aluminium-b.Aluminium,a.Wire-b.Wire,a.Cells-b.Cells);
 
         // The bars that are missing. Blocks are HomeRefusal.Stock and counted by the ledger.
-        internal HomeRefusal Short(in HomeCost have) => Steel>0 && Steel>have.Steel?HomeRefusal.Steel:Glass>0 && Glass>have.Glass?HomeRefusal.Glass:HomeRefusal.None;
-        internal HomeCost Beyond(in HomeCost have) => new(Math.Max(0,Blocks-have.Blocks),Math.Max(0,Steel-have.Steel),Math.Max(0,Glass-have.Glass));
+        internal HomeRefusal Short(in HomeCost have) => Steel>0 && Steel>have.Steel?HomeRefusal.Steel:Glass>0 && Glass>have.Glass?HomeRefusal.Glass:
+            Aluminium>0 && Aluminium>have.Aluminium?HomeRefusal.Aluminium:Wire>0 && Wire>have.Wire?HomeRefusal.Wire:
+            Cells>0 && Cells>have.Cells?HomeRefusal.Cells:HomeRefusal.None;
+        internal HomeCost Beyond(in HomeCost have) => new(Math.Max(0,Blocks-have.Blocks),Math.Max(0,Steel-have.Steel),Math.Max(0,Glass-have.Glass),
+            Math.Max(0,Aluminium-have.Aluminium),Math.Max(0,Wire-have.Wire),Math.Max(0,Cells-have.Cells));
 
         // For the small screen in the hand.
         internal string Brief => Steel>0?$"{Blocks} + {Steel} steel":Glass>0?$"{Blocks} + {Glass} glass":$"{Blocks} blocks";
@@ -511,9 +525,12 @@ namespace Heliopause
         {
             get
             {
-                string text=Blocks!=0 || Steel<=0 && Glass<=0?$"{Blocks:N0} blocks":"";
+                string text=Blocks!=0 || Kg==0?$"{Blocks:N0} blocks":"";
                 if(Steel>0) text+=(text.Length>0?" + ":"")+$"{Steel:N0} steel";
                 if(Glass>0) text+=(text.Length>0?" + ":"")+$"{Glass:N0} glass";
+                if(Aluminium>0) text+=(text.Length>0?" + ":"")+$"{Aluminium:N0} aluminium";
+                if(Wire>0) text+=(text.Length>0?" + ":"")+$"{Wire:N0} wire";
+                if(Cells>0) text+=(text.Length>0?" + ":"")+$"{Cells:N0} cells";
                 return text;
             }
         }

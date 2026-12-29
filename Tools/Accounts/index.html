@@ -17,6 +17,7 @@
 <form hidden>
   <label>Email address<input type="email" required autocomplete="email"></label>
   <button>Send code</button>
+  <button type="button" id="discord">Sign in with Discord</button>
 </form>
 <form hidden>
   <p id="delivery"></p>
@@ -74,7 +75,8 @@
 
   function session(data) {
     if (!data) return show(send)
-    document.querySelector("#identity").textContent = data.user.email
+    document.querySelector("#identity").textContent =
+      data.user.email.endsWith("@discord.invalid") ? "Signed in with Discord" : data.user.email
     account.querySelector("code").textContent = data.user.id
     document.querySelector("#pilot").textContent = data.user.name && "Pilot " + data.user.name
     naming.hidden = !!data.user.name
@@ -91,6 +93,8 @@
       show(verify)
     })
   }
+  document.querySelector("#discord").onclick = () => auth("sign-in/social",
+    { provider: "discord", callbackURL: "/", errorCallbackURL: "/" }, ({ url }) => location.assign(url))
   verify.onsubmit = event => {
     event.preventDefault()
     auth("sign-in/email-otp", { email: email.value, otp: otp.value }, session)
@@ -106,6 +110,12 @@
     document.querySelector("#pilot").textContent = ""
     show(send)
   })
-  auth("get-session", undefined, session)
+  const failure = new URLSearchParams(location.search).get("error")
+  if (failure) history.replaceState(null, "", "/")
+  auth("get-session", undefined, data => {
+    session(data)
+    if (failure && !data) status.textContent = failure === "access_denied"
+      ? "Discord sign-in cancelled." : "Discord sign-in failed. Please try again."
+  })
 </script>
 </html>

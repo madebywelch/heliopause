@@ -54,6 +54,8 @@ namespace Heliopause
             // No wave stands this far above its own water, at sea or in a lake,
             // and a crater inland stays dry however deep it is.
             double x=ship.latitude*OceanWorld.Radius+p.x, z=ship.angle*OceanWorld.Radius+p.z;
+            if(LifeLake.InBell(x,height,z,out _) && LifeLake.Nearest(x,z,6,out var mouth) is LifeLake lake)
+                return lake.PoolLevel(mouth,BinarySystem.Time)-height;
             float standing=OceanWorld.Waterline(x,z);
             if(y>standing+6 || OceanWorld.DryAt(x,height,z)) return -100;
             float level=sea.Surface(p,out float column);
@@ -80,6 +82,11 @@ namespace Heliopause
             if(!Sample()) { surge.Still(); return Vector3.zero; }
             var ship=game.Underfoot;
             var p=ship.turn*point;
+            if(LifeLake.InBell(ship.latitude*OceanWorld.Radius+p.x,ship.height+p.y,ship.angle*OceanWorld.Radius+p.z,out _))
+            {
+                surge.Still();
+                return Vector3.zero;
+            }
             const float d=.4f;
             float here=sea.Surface(p,out float column);
             if(column<=0)

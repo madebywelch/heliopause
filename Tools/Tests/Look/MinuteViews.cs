@@ -164,6 +164,7 @@ namespace Heliopause
             if(Pick("home")) yield return Safe("home",AtHome());
             if(Pick("mine")) yield return Safe("mine",Mine());
             if(Pick("storm")) yield return Safe("storm",InStorm());
+            if(Pick("terrain")) yield return Safe("terrain",TowardsTheGround());
             if(Pick("wreck")) yield return Safe("wreck",InWreck());
             if(Pick("beach")) yield return Safe("beach",Beach());
             if(Pick("flight")) yield return Safe("flight",InFlight());
@@ -271,6 +272,42 @@ namespace Heliopause
             game.weather.DebugPanel.Set(game,WeatherPreset.Squall);
             for(int i=0;i<1800 && game.weather.LocalAir.Rain<.5f;i++) yield return Frames(1);
             yield return Minute("storm",60,Stroll(0));
+        }
+
+        // Down through a squall with the drive on until the ship calls, then up again. No
+        // score, so what steps back does so for the call alone.
+        static IEnumerator TowardsTheGround()
+        {
+            yield return Home();
+            SitMinute(Expedition.Station.Helm);
+            game.HelmAction("Engine");
+            game.weather.DebugPanel.Set(game,WeatherPreset.Squall);
+            for(int i=0;i<1800 && (i<200 || game.weather.LocalAir.Rain<.5f);i++) yield return Frames(1);
+            float music=game.Settings.music;
+            game.Settings.music=0;
+            game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,game.Local.Position.y+420,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            yield return Frames(60);
+            int calls=game.Warning.Calls;
+            float called=-1;
+            float ground=game.Local.Position.y-420, drop=4, from=110;
+            yield return Minute("terrain",22,t=>
+            {
+                // The helm alone never lets her sink fast enough to be warned, so she is
+                // thrown at the ground, each time from lower, until she calls.
+                if(called<0 && t>=drop && from>20)
+                {
+                    game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,ground+from,new Vector3(0,-70,10));
+                    (drop,from)=(t+.6f,from-20);
+                }
+                if(called<0 && game.Warning.Calls>calls)
+                {
+                    called=t;
+                    Debug.Log(FormattableString.Invariant($"LOOK minute terrain called {game.Warning.Text} at {t:F2} s"));
+                }
+                Press(t<4 ? new Key[0] : called<0 || t<called+.6f ? new[]{Key.C} : new[]{Key.Space});
+            });
+            game.Settings.music=music;
         }
 
         static IEnumerator InWreck()

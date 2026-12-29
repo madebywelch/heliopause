@@ -222,7 +222,7 @@ namespace Heliopause
             var route=game.Route;
             if(route.Active) arrived=clock+3;
             Drawn=clock<arrived || route.Assisting && !route.Waiting && Vector3.Angle(game.Rotation*Vector3.forward,route.Target)<32;
-            still=game.engines.volume<.003f ? still+dt : 0;
+            still=game.engineTone<.003f ? still+dt : 0;
             // The ship has to have stood on the ground. Skipping along the edge of
             // the air is no ascent.
             if(!game.InOrbit && !game.Hovering) stood+=dt;

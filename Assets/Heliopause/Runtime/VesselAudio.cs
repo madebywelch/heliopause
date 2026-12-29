@@ -489,6 +489,7 @@ namespace Heliopause
 
         void StarterGain(float engine)
         {
+            engine*=Yield;
             starter.volume=.64f*engine*driveGain;
             float path=game.Exterior || game.Outside?driveGain:Mathf.Sqrt(driveGain);
             crank.volume=.76f*engine*path;
@@ -513,6 +514,16 @@ namespace Heliopause
         internal float Others => director?.Others ?? 1;
         // The ship may burn on under a piece, twelve decibels down.
         internal float Tone => director==null ? 1 : director.Drawn ? Others : Mathf.Max(.25f,Others);
+        // What a terrain call leaves of the drives, the weather, the hull and the ground
+        // under it. Six decibels, so the voice is understood without being louder. Down
+        // before its first word is over, back so slowly that nobody hears it return.
+        // His own hand, the suit and a crash are not asked.
+        internal float Yield {get; private set;}=1;
+        void GiveWay(float dt)
+        {
+            bool calling=game.Warning?.Calling==true;
+            Yield=Mathf.MoveTowards(Yield,calling ? .5f : 1,dt/(calling ? .25f : 3));
+        }
         internal void Freed() => director?.Ask(MusicDirector.Mood.Freed);
         internal void Rested()
         {
@@ -606,6 +617,7 @@ namespace Heliopause
                 enabled=false;
                 return;
             }
+            GiveWay(Time.deltaTime);
             var settings=game.Settings;
             bool outside=game.Exterior || game.Outside;
             var home=game.Passage;
@@ -614,13 +626,13 @@ namespace Heliopause
             if(ventWalls) (ventWalls.enabled,ventWalls.cutoffFrequency)=(walls.enabled,home.Cutoff);
             float air=outside?Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)))*home.Gain:0;
             float cabin=outside?0:Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/101.3f));
-            float drive=settings.engine*driveGain;
+            float drive=settings.engine*driveGain*Yield;
             // The warp field envelops the ship, independent of the turbine.
             float warp=settings.engine*(outside?air:Mathf.Lerp(.38f,1,cabin));
             float structure=settings.cabin*(outside?air:Mathf.Lerp(.35f,1,cabin));
-            Undercarriage(structure);
-            Stern(structure);
-            Stair(structure);
+            Undercarriage(structure*Yield);
+            Stern(structure*Yield);
+            Stair(structure*Yield);
             Plumbing(outside?0:settings.cabin*cabin);
             var core=game.Power.Reactor;
             var stations=game.Bay?.Stations;
@@ -640,7 +652,7 @@ namespace Heliopause
                 float metres=Vector3.Distance(game.eyes.transform.position,bay);
                 // A warning, so it says nothing while the core only runs warm.
                 float gain=EngineFeedback.Fizzle(Mathf.InverseLerp(.5f,1,heat),metres,!outside,game.damage.Pressure/101.3f);
-                Loop(thermal,thermalVent,gain>0,ref fizz,5,settings.engine*gain*RoomGain(Room.Engineering,machinery));
+                Loop(thermal,thermalVent,gain>0,ref fizz,5,settings.engine*Yield*gain*RoomGain(Room.Engineering,machinery));
                 Pan(thermal,bay);
             }
             if(!game.AtTitle)
@@ -661,7 +673,7 @@ namespace Heliopause
             }
             if(vent)
             {
-                float gain=game.damage.LeakGain*settings.cabin;
+                float gain=game.damage.LeakGain*settings.cabin*Yield;
                 if(gain>0 && !outside)
                     gain*=ThroughDoors(game,game.ObservedHull.Air.At(vent.transform.position));
                 vent.volume=outside?gain*air:gain;
@@ -738,6 +750,7 @@ namespace Heliopause
                 source.clip=null;
             }
             showering=warping=needsAir=false;
+            Yield=1;
             flow=field=compression=fizz=flushed=0;
         }
     }

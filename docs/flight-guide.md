@@ -192,7 +192,7 @@ Every planet has its own ring round the star. The nearer the star, the hotter th
 | Ochre | 118,000 km | 50 hours | 143 °C and -7 °C |
 | Vesper | 200,000 km | 110 hours | 22 °C and 7 °C |
 | Cinder, moon of Vesper | 200,000 km | 110 hours | 108 °C and -178 °C, no air |
-| Lumen | 398,000 km | 308 hours | 12 °C and 1 °C |
+| Lumen | 398,000 km | 308 hours | 12 °C and 2 °C |
 | Rime, moon of Lumen | 398,000 km | 308 hours | -18 °C and -62 °C |
 
 No world spins. Once round the star is a day. Cinder circles Vesper in 23 hours and Rime circles Lumen in 30, so close that Lumen fills 20 degrees of Rime’s sky. Ochre has a large hot sun and Rime a small pale one. On a new journey the moon covers the star over the first landing after a little more than an hour, for ten minutes.
@@ -363,7 +363,7 @@ Open **AIR + H2O** to check the flow and tank levels. Swift, Dray and Turnstone 
 
 Each tap draws from the 160 L fresh tank and drains into the 120 L grey tank. The flow stops when the fresh tank is empty or the grey tank is full. If an older save still holds black water, its gauge stays visible until you pump it out.
 
-Land on dry ground within 150 m of an active pickup or delivery. Before the last handoff, select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste.
+Land on dry ground within 150 m of a depot and select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste. Your first landing site, marked **SITE** at the helm, is always a depot, with or without a freight order. So is every open pickup or delivery on the world you are on. Without orders, the freight board shows how far the depot is.
 
 Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
 
@@ -475,7 +475,7 @@ The home panel shows what comes in on the left, what is stored in the middle and
 
 When power runs short, charging stops first, then the lamps go out, then the air units slow down. Closed rooms keep the air they have, and every door still opens. Nothing decays while you are away. The lamps go out behind you, the rooms keep their air and the battery keeps its charge. A home catches up on sun and wind when you come back.
 
-At any freight terminal, open **M**, choose **Freight** and buy 250 kg of building stock for 300 credits. A ship holds 1,200 kg.
+At your landing **SITE** or any freight terminal, open **M**, choose **Orders** and buy 250 kg of building stock for 300 credits. A ship holds 1,200 kg.
 
 ### Make things from ore
 

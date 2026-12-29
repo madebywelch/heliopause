@@ -524,7 +524,7 @@ namespace Heliopause
                 free.source.Play();
             }
             Playing=0;
-            float ambience=game.Settings.nature*(game.sounds ? game.sounds.Others : 1);
+            float ambience=game.Settings.nature*(game.sounds ? game.sounds.Others*game.sounds.Yield : 1);
             foreach(var channel in channels)
             {
                 int i=channel.layer;

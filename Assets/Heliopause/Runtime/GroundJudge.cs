@@ -41,7 +41,7 @@ namespace Heliopause
             internal GroundChange wish;
             internal Action<Yield> done;
             internal Func<float> available;
-            internal bool crumb, measure;
+            internal bool crumb, measure, rejected;
         }
 
         [NoAutoStaticsCleanup] static readonly LinkedList<Case> waiting=new();
@@ -64,6 +64,13 @@ namespace Heliopause
         {
             waiting.AddLast(new Case { world=world, wish=wish, done=done, available=available });
             Tick();
+        }
+
+        // A rejected stroke still owes a receipt behind any earlier strokes.
+        internal static void Reject(Action<Yield> done)
+        {
+            if(Idle) done(default);
+            else waiting.AddLast(new Case { rejected=true, done=done });
         }
 
         // A blade first finds two strokes with identical loose volume. Run
@@ -142,7 +149,7 @@ namespace Heliopause
                 else sift.Dispose();
             }
             var left=new List<Case>(waiting);
-            if(current!=null && stage!=2) left.Add(current);
+            if(current!=null && stage!=2) left.Insert(0,current);
             waiting.Clear();
             current=null;
             foreach(var c in left) if(!c.crumb) c.done(new Yield { refusal="" });
@@ -163,6 +170,12 @@ namespace Heliopause
         static void Begin()
         {
             var c=current;
+            if(c.rejected)
+            {
+                current=null;
+                c.done(default);
+                return;
+            }
             struck=GroundLog.Order.Count;
             // Only the world that is simulated here has plants and animals to
             // disturb, and a pilot who digs there is in it.

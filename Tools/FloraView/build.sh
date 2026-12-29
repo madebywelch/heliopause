@@ -40,7 +40,7 @@ mkdir -p "$project"
 if [[ -z "$(ls -A "$project")" ]]; then touch "$project/.flora-build"; fi
 [[ -f "$project/.flora-build" && ! -e "$project/Temp/UnityLockfile" ]] || fail "Choose an empty or idle viewer cache."
 
-# Stage only the flight model and fauna render resources. Leave flight audio out.
+# Stage the models, materials and simulation data used by the viewer. Leave flight audio out.
 for hull in Kestrel Sounder; do
     [[ -s "$root/Assets/Heliopause/Models/Resources/$hull.bytes" ]] || fail "Missing playable $hull geometry."
 done
@@ -59,9 +59,13 @@ for dir in Assets Packages ProjectSettings; do
         --include='/Heliopause/Models/Resources/Thatchcurl.bytes*' \
         --include='/Heliopause/Models/Resources/Ferndiver.bytes*' \
         --include='/Heliopause/Models/Resources/Galekite.bytes*' \
+        --include='/Heliopause/Models/Resources/Lowmane.bytes*' \
         --exclude='/Heliopause/Models/Resources/*' \
         --include='/Heliopause/Shore/Resources.meta' --include='/Heliopause/Shore/Resources/' \
         --include='/Heliopause/Shore/Resources/Backsilver.shader*' \
+        --include='/Heliopause/Shore/Resources/Ephemeris.bytes*' \
+        --include='/Heliopause/Shore/Resources/HullSurface.shader*' \
+        --include='/Heliopause/Shore/Resources/TouchPlate.shader*' \
         --include='/Heliopause/Shore/Resources/FaunaRig.shader*' --include='/Heliopause/Shore/Resources/Burrow.shader*' \
         --include='/Heliopause/Shore/Resources/ReedhartSkin.mat*' \
         --include='/Heliopause/Shore/Resources/SailbackSkin.mat*' \
@@ -75,6 +79,7 @@ for dir in Assets Packages ProjectSettings; do
         --include='/Heliopause/Shore/Resources/ThatchcurlSkin.mat*' \
         --include='/Heliopause/Shore/Resources/FerndiverSkin.mat*' \
         --include='/Heliopause/Shore/Resources/GalekiteSkin.mat*' \
+        --include='/Heliopause/Shore/Resources/LowmaneSkin.mat*' \
         --exclude='/Heliopause/Shore/Resources/*' --exclude='Resources/' --exclude='Resources.meta' \
         --exclude='FloraView*.meta' --exclude='BuildFloraView.cs.meta' \
         "$root/$dir/" "$project/$dir/"

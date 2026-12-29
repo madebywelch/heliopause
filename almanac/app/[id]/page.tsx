@@ -3,9 +3,10 @@ import type { Entry } from "../../lib/catalog";
 import { kinds } from "../../lib/discovered";
 import { entries } from "../../lib/entries";
 
-const drawings = new Map<string, ComponentType<{ id: string; entry: Entry }>>(
-  Object.entries(kinds),
-);
+const drawings = new Map<
+  string,
+  ComponentType<{ id: string; entry: Entry; entries: Record<string, Entry> }>
+>(Object.entries(kinds));
 
 type Props = { params: Promise<{ id: string }> };
 export const generateStaticParams = () => Object.keys(entries).map((id) => ({ id }));
@@ -54,7 +55,7 @@ export default async function Page({ params }: Props) {
           </div>
         </section>
       ))}
-      {Drawing && <Drawing id={id} entry={e} />}
+      {Drawing && <Drawing id={id} entry={e} entries={entries} />}
       {e.drawing && (
         <figure className="system grid md:grid-cols-2 gap-6 items-center">
           <img src={e.drawing.src} alt={e.drawing.alt} loading="lazy" />

@@ -411,6 +411,7 @@ namespace Heliopause
             Array.Clear(stems,0,stems.Length);
             Array.Clear(seedlings,0,seedlings.Length);
             foreach(var layer in layers) layer.settled=layer.bare=0;
+            silverEast=double.NaN;
             world=World;
             seed=Seed(world);
             Array.Clear(bodies,0,bodies.Length);
@@ -1468,6 +1469,7 @@ namespace Heliopause
                 JobHandle.ScheduleBatchedJobs();
                 for(int i=0;i<layers.Length;i++) soils[i].Submit(this,layers[i],i);
                 Mouths(camera,inv,game.EcologyTime);
+                DrawSilver(camera,inv);
                 shreds.Draw(game,inv,east,north,height,farParams);
             }
             if(!game.Halted && (height>=LocalRange || height>60 && velocity.y<0)) WarmApproach();
@@ -1507,6 +1509,8 @@ namespace Heliopause
             shreds.Clear();
             ForgetDoors();
             DisposeLee();
+            foreach(var mesh in silverFans) if(mesh) Destroy(mesh);
+            if(silverSkin) Destroy(silverSkin);
             if(canopy) Destroy(canopy);
             if(cushionShell) Destroy(cushionShell);
             if(forest) Destroy(forest.gameObject);

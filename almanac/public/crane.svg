@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 185" fill="none" stroke="#88dbdc" stroke-width="2">
+<path d="M14 40H346V164H14ZM14 49H346M46 49V111M180 49V71M314 49V111"/>
+<path d="M24 121H68V163H24ZM158 81H202V123H158ZM292 121H336V163H292Z" fill="#142a35"/>
+<path stroke="#ffc47d" d="M36 121V111H56V121M170 81V71H190V81M304 121V111H324V121M82 138V92H140m-10-6 10 6-10 6M220 92H278V138m-6-10 6 10 6-10"/>
+<g font-family="sans-serif" font-size="18" fill="#f5f3eb" text-anchor="middle" stroke="none">
+<text x="46" y="26">Grab</text><text x="180" y="26">Lift clear</text><text x="310" y="26">Set down</text></g></svg>

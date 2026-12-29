@@ -33,6 +33,19 @@ namespace Heliopause
         static IEnumerator Touches()
         {
             Require(game.Hull==ShipType.Kestrel,"aboard Kestrel");
+            if(only=="touch-controls")
+            {
+                var arch=Array.Find(KestrelPlates.All,p=>p.name=="Arch port");
+                var lamp=new ShipPlan.Panel{ position=arch.center-Vector3.right*(TouchPlate.Pitch*.5f),normal=arch.normal };
+                var console=new Vector3(0,.045f,-8.48f);
+                var power=new ShipPlan.Panel{ position=new(.166f,1.341f,-9.210f-TouchPlate.Proud),normal=Vector3.forward };
+                yield return Touch("touch-lamp",new(-1.27f,.045f,-.49f),lamp,()=>game.systems.IsOn("Galley"),false);
+                yield return Touch("touch-isolator",console,KestrelPlates.Isolator[0],()=>game.Bay.Isolated,false);
+                yield return Touch("touch-reactor",console,power,()=>game.Power.Reactor.Enabled,false);
+                yield return Touch("touch-leave",console,power,()=>game.Power.Reactor.Enabled,true);
+                Require(missed==0,$"every control answers, {missed} misses");
+                yield break;
+            }
             var hatch=new Vector3(1.55f,.045f,-3.25f);
             var bay=new Vector3(1.05f,.045f,-4.52f);
             yield return Touch("touch-hatch-suit",hatch,BoardingSteps.HatchPanels[0],()=>game.HatchRequested,false);
@@ -87,7 +100,7 @@ namespace Heliopause
                 if(i is 2 or 5 or 11) save($"{label}-{i:00}");
             }
             press(Array.Empty<Key>());
-            Expect(answered>=0,$"{label}: the door answers at frame {answered}");
+            Expect(answered>0,$"{label}: answers at frame {answered}");
             if(!leave) Expect(nearest<.003f && deepest>-.002f,$"{label}: touches, {nearest*1000:F1} mm, deepest {deepest*1000:F1} mm");
             yield return frames(45);
         }

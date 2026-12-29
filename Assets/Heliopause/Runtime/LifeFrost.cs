@@ -72,7 +72,8 @@ namespace Heliopause
         readonly List<LifeLake> lakes=new();
         readonly List<uint> gone=new();
         readonly Mesh[] forms=new Mesh[2*Forms];
-        readonly Material crystal,ice,rim;
+        readonly Material crystal,ice,rim,pool;
+        readonly Mesh water;
         Vector3 place;
         Quaternion turn;
         double east,north,seenEast=double.NaN,seenNorth;
@@ -86,6 +87,9 @@ namespace Heliopause
             crystal=TrikeHose.Finish("Hoarbloom",new Color(.90f,.95f,1),0,.40f);
             crystal.enableInstancing=true;
             ice=TrikeHose.Finish("Black ice",new Color(.012f,.035f,.055f),0,.86f);
+            pool=TrikeHose.Finish("Bell water",new Color(.045f,.23f,.28f),0,.89f);
+            pool.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            water=Pool();
             rim=TrikeHose.Finish("Lip of a crack",new Color(.84f,.88f,.92f),0,.25f);
         }
 
@@ -149,6 +153,15 @@ namespace Heliopause
                 var way=(c.set?.5f:-.5f)*c.lake.Width*c.lake.Way;
                 var middle=Root(c.lake.East+way.x,c.lake.North+way.y,c.lake.Water);
                 if((middle-eye).magnitude>Seen+.45f*c.lake.Width) continue;
+                foreach(var m in c.lake.Mouths)
+                {
+                    if(m.Set!=c.set || m.Tower) continue;
+                    var lip=Root(m.East,m.North,m.Height);
+                    if((lip-eye).sqrMagnitude>96*96) continue;
+                    var level=Root(m.East,m.North,c.lake.PoolLevel(m,BinarySystem.Time));
+                    var surface=new RenderParams(pool) { shadowCastingMode=ShadowCastingMode.Off,layer=Sightlines.Landscape };
+                    Graphics.RenderMesh(surface,water,0,Matrix4x4.TRS(level,turn,Vector3.one));
+                }
                 if(!c.laying && c.ground!=Revision) Begin(c);
                 if(c.laying) Lay(c,ref budget);
                 if(!c.mesh) continue;
@@ -173,24 +186,23 @@ namespace Heliopause
             var p=c.lake.Crack(c.set,c.angle);
             (c.east,c.north)=(c.lake.East+p.x,c.lake.North+p.y);
             c.height=LifeLake.Floor(c.east,c.north);
-            foreach(var m in c.lake.Mouths)
+        }
+
+        static Mesh Pool()
+        {
+            const int sides=48;
+            var points=new Vector3[sides+1];
+            var faces=new int[sides*3];
+            for(int i=0;i<sides;i++)
             {
-                if(m.Set!=c.set || m.Tower) continue;
-                var centre=new Vector3((float)(m.East-c.east),m.Height-c.height-LifeLake.Hall+.04f,
-                    (float)ImpactField.Wrap(LifeLake.Home,m.North-c.north));
-                int start=c.points.Count;
-                c.points.Add(centre);
-                c.normals.Add(Vector3.up);
-                for(int i=0;i<32;i++)
-                {
-                    float a=i*PI/16;
-                    c.points.Add(centre+3.1f*new Vector3(Cos(a),0,Sin(a)));
-                    c.normals.Add(Vector3.up);
-                    c.dark.Add(start);
-                    c.dark.Add(start+1+(i+1)%32);
-                    c.dark.Add(start+1+i);
-                }
+                float a=i*2*PI/sides;
+                points[i+1]=(RimePit.Radius+.3f)*new Vector3(Cos(a),0,Sin(a));
+                faces[3*i+1]=1+(i+1)%sides;
+                faces[3*i+2]=1+i;
             }
+            var mesh=new Mesh { name="Bell water",vertices=points,triangles=faces };
+            mesh.RecalculateNormals();
+            return mesh;
         }
 
         // Metres along the crack to the closest mouth.
@@ -455,6 +467,8 @@ namespace Heliopause
             Object.Destroy(crystal);
             Object.Destroy(ice);
             Object.Destroy(rim);
+            Object.Destroy(pool);
+            Object.Destroy(water);
         }
     }
 }

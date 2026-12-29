@@ -32,7 +32,28 @@ namespace Heliopause
                 case Part.OneBay: Charger(-1); break;
                 case Part.Slab: Slab(); break;
                 case Part.Robot: Robot(); break;
+                case Part.Rip: Rip(); break;
                 default: Rim(); break;
+            }
+        }
+
+        // A split through the dark core with the two ragged edges peeled back.
+        void Rip()
+        {
+            Vector3[] seam={ new(-190,-145,1),new(-86,-48,18),new(-62,-58,24),
+                new(0,0,36),new(26,62,16),new(84,74,11),new(154,172,1) };
+            for(int i=1;i<seam.Length;i++)
+            {
+                var a=seam[i-1];
+                var b=seam[i];
+                Vector3 Edge(Vector3 p,float side) => new(p.x+side*p.z,p.y,7);
+                Quad(Edge(a,-1),Edge(a,1),Edge(b,1),Edge(b,-1),Vector3.forward,5);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Vector3 Lip(Vector3 p) => new(p.x+side*p.z*1.6f,p.y,7+p.z*(i%2==0?.45f:1));
+                    var normal=Vector3.Cross(Lip(a)-Edge(a,side),Edge(b,side)-Edge(a,side)).normalized*side;
+                    Quad(Edge(a,side),Lip(a),Lip(b),Edge(b,side),normal,Bolt);
+                }
             }
         }
 

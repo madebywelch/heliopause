@@ -1,0 +1,36 @@
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { ores, prints, pulse, recipes } from "./ores";
+
+const guide = readFileSync("../docs/flight-guide.md", "utf8");
+
+it("reads every ore, recipe and print of the game", () => {
+  expect(ores).toHaveLength(19);
+  expect(recipes).toHaveLength(9);
+  expect(prints).toHaveLength(7);
+  expect(recipes.find((r) => r.makes === "Circuits")?.parts).toEqual([
+    { ore: "Silver", or: "Gold", share: 0.25 },
+    { ore: "Quartz", or: undefined, share: 0.5 },
+    { ore: "Graphite", or: undefined, share: 0.1 },
+  ]);
+});
+it("puts each ore on the worlds the game gives it", () => {
+  const worlds = (id: string) => ores.find((o) => o.id === id)?.worlds;
+  expect(worlds("Iron")).toEqual(["common", "common", "none", "common"]);
+  expect(worlds("Opal")).toEqual(["none", "some", "none", "none"]);
+});
+it("agrees with the flight guide on what the furnace makes", () => {
+  for (const name of [
+    "Steel",
+    "Glass",
+    "Wire",
+    "Carbon",
+    "Aluminium",
+    "Cells",
+    "Circuits",
+    "Hard alloy",
+  ])
+    expect(guide).toContain(`| ${name} |`);
+  expect(guide).toContain(`**${pulse.least} km** on Swift`);
+  expect(guide).toContain(`**${pulse.most} km** on Dray`);
+});

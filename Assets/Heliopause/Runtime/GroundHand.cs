@@ -20,7 +20,7 @@ namespace Heliopause
         {
             internal GroundKind kind;
             internal GroundForm form;
-            internal float radius, crest, since;
+            internal float radius, crest, since, pour;
             internal float foot;        // Of a mound, below its crest
             internal float lie;         // Rise over run where the hand is, of a ramp or a slope
             internal double3 from, good, now, pushed, origin;
@@ -38,7 +38,7 @@ namespace Heliopause
             {
                 origin=from=good=now=at;
                 pushed=double.MaxValue;
-                foot=lie=0;
+                foot=lie=pour=0;
                 since=Time.time;
                 path.Clear();
             }
@@ -381,9 +381,6 @@ namespace Heliopause
             }
             Doing=Work.Give;
             bool mound=up.y>.5f;
-            // A mound rises over its whole foot, so a large one grows slowly.
-            float foot=fill.foot/math.tan(GroundField.Heap), broad=mound?math.max(.35f,foot*(foot+2*Brush)):Brush*Brush;
-            float flow=3+2*Brush, speed=Mathf.Clamp(flow/(math.PI*broad),.05f,1.1f);
             var way=mound?new float3(0,-1,0):-up;
             float reach=mound?0:Brush;
             var form=mound?GroundForm.Round:GroundForm.Lump;
@@ -393,24 +390,49 @@ namespace Heliopause
                 Close(fill);
                 fill.Start(GroundKind.Fill,form,Brush,Brush,start);
             }
-            var before=fill.now;
-            Press(ref fill.now,spotAt,way,reach,speed,.35f*Brush+.12f,Brush,dt);
-            // The pilot is lifted, unless something is over his head or in the way.
-            if(Crushed(mound)) { blocked=true; fill.now=before; return; }
-            moved-=Mathf.Min(held,Mathf.Min(flow,math.PI*broad*speed)*dt);
-            if(!mound) { Follow(fill,.03f+.05f*Brush); return; }
-            Rise(fill);
+            // Rise pins the crest until the brush pulls clear. Only a full
+            // sample advances that anchor, even when we preview half a step.
+            const float interval=1f/30;
+            float flow=3+2*Brush;
+            while(dt>1e-7f)
+            {
+                // A mound rises over its whole foot, so a large one grows slowly.
+                float foot=fill.foot/math.tan(GroundField.Heap), broad=mound?math.max(.35f,foot*(foot+2*Brush)):Brush*Brush;
+                float speed=Mathf.Clamp(flow/(math.PI*broad),.05f,1.1f);
+                float step=Mathf.Min(interval-fill.pour,dt);
+                var before=fill.now;
+                fill.now=fill.good;
+                Press(ref fill.now,spotAt,way,reach,speed,.35f*Brush+.12f,Brush,fill.pour+step);
+                // The pilot is lifted, unless something is over his head or in the way.
+                if(Crushed(mound)) { blocked=true; fill.now=before; return; }
+                float spent=Mathf.Min(held,Mathf.Min(flow,math.PI*broad*speed)*step);
+                moved-=spent;
+                held-=spent;
+                fill.pour+=step;
+                dt-=step;
+                if(fill.pour<interval-1e-7f)
+                {
+                    if(mound) Rise(fill,false);
+                    break;
+                }
+                FollowPour(fill);
+                if(held<=.01f) break;
+            }
         }
 
         // A mound that grows in one place stays one mound with a higher crest.
-        void Rise(Track t)
+        static void Rise(Track t,bool advance)
         {
-            if(math.distance(t.now.xz,t.from.xz)<.3f*t.crest)
-            {
-                double y=math.max(t.now.y,t.from.y);
-                t.now=new double3(t.from.x,y,t.from.z);
-                t.from=t.good=t.now;
-            }
+            if(math.distance(t.now.xz,t.from.xz)>=.3f*t.crest) return;
+            t.now=new double3(t.from.x,math.max(t.now.y,t.from.y),t.from.z);
+            if(advance) t.from=t.good=t.now;
+        }
+
+        void FollowPour(Track t)
+        {
+            t.pour=0;
+            if(t.form==GroundForm.Lump) { Follow(t,.03f+.05f*Brush); return; }
+            Rise(t,true);
             Follow(t,.05f+.05f*t.crest);
         }
 
@@ -725,6 +747,7 @@ namespace Heliopause
                 Follow(dig,.03f+.05f*dig.radius);
                 bite=0;
             }
+            if(t.pour>0) FollowPour(t);
             Hand(t);
         }
 
@@ -808,6 +831,7 @@ namespace Heliopause
                     blocked=true;
                     Hint(reason);
                     if(track==dig) bite=0;
+                    track.pour=0;
                     track.now=track.good=track.pushed.x<1e300?track.pushed:track.from;
                     continue;
                 }
@@ -885,7 +909,8 @@ namespace Heliopause
             {
                 asking=Time.time+.25f;
                 var p=Planet(game.eyes.transform.position);
-                bool cave=afoot && GroundLedger.Cover(p.x,(float)p.y,p.z)>.8f;
+                bool cave=afoot && (GroundLedger.Cover(p.x,(float)p.y,p.z)>.8f ||
+                    LifeLake.InBell(p.x,(float)p.y,p.z,out var field) && p.y<field.pit.low+RimePit.Roof);
                 bool night=free && Shader.GetGlobalVector("_MainLightPosition").y<.02f;
                 dark=cave || night?1:0;
             }

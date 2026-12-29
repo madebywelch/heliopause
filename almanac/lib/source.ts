@@ -4,9 +4,9 @@ import { join } from "node:path";
 // Every number about a world is read here from the game itself. A file that no longer
 // says what is expected stops the build.
 const root = join(process.cwd(), "..", "Assets", "Heliopause");
-const text = (file: string) => readFileSync(join(root, "Runtime", `${file}.cs`), "utf8");
-const number = (s: string) => Number(s.replaceAll("_", "").replace(/f$/, ""));
-function find(source: string, pattern: RegExp) {
+export const text = (file: string) => readFileSync(join(root, "Runtime", `${file}.cs`), "utf8");
+export const number = (s: string) => Number(s.replaceAll("_", "").replace(/f$/, ""));
+export function find(source: string, pattern: RegExp) {
   const hit = source.match(pattern);
   if (!hit) throw Error(`The game no longer says ${pattern}`);
   return hit.slice(1);

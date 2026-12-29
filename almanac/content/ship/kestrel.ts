@@ -1,0 +1,44 @@
+import { shipFacts } from "../../lib/ships";
+
+// Runtime/ShipType.cs, ShipMass.cs, Expedition.cs and ShipCargo.cs.
+// First public Kestrel playtest in git history, 645d2317.
+export default {
+  name: "Kestrel",
+  order: 6,
+  ship: {
+    work: "Surveys",
+    profile:
+      "M0 6H9L15 2 55 0 81 2 95 8 100 15 95 20 81 23H76L79 29H81V30H73V29H75L72 23H26L23 29H25V30H17V29H19L22 22 9 20 0 21Z M78 5L89 8 96 14H81Z M45 6H64V10H45Z",
+  },
+  since: "0008",
+  changed: "0140",
+  summary: "Kestrel is a survey cutter with room for two guests on the settee.",
+  action: "Scan for ore and bring back cases on the cabin deck.",
+  facts: shipFacts("Kestrel"),
+  related: ["swift", "sounder", "freight"],
+  hero: { src: "/kestrel.webp", alt: "Kestrel on its landing gear in the evening light." },
+  sections: [
+    {
+      heading: "Land beside the pickup",
+      body: "Press H to brake and R to level. Below 70 m/s, lower the gear with L. Hold C to settle, leaving clear ground for the side steps.",
+      picture: {
+        src: "/kestrel-helm.webp",
+        alt: "The view over Kestrel’s instruments from the pilot’s chair.",
+      },
+    },
+    {
+      heading: "Keep the aisle open",
+      body: "Press F to stand. Take the side steps down to collect a case. As you come back aboard, look left for the rack. Set cases down gently so their feet grip the deck.",
+      picture: {
+        src: "/kestrel-salon.webp",
+        alt: "The aisle beside Kestrel’s lounge leads back toward the hatch.",
+      },
+    },
+  ],
+  drawing: {
+    src: "/cutter.svg",
+    alt: "From the helm, walk aft past the lounge to the side steps.",
+    caption:
+      "The side hatch serves both people and freight. Leave a path from the steps to the helm.",
+  },
+};

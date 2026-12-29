@@ -6,7 +6,9 @@ const picture = z.strictObject({ src: z.string().regex(/^\/[a-z0-9-]+\.webp$/), 
 const entry = z
   .strictObject({
     name: text,
+    keywords: z.array(text).optional(),
     order: z.number().optional(),
+    ship: z.strictObject({ work: text, profile: text }).optional(),
     summary: text,
     action: text,
     facts: z.array(z.tuple([text, text, text])).min(1),
@@ -35,6 +37,7 @@ export function catalog(content: Record<string, unknown>) {
   );
   for (const [path, value] of sorted) {
     const [kind, id] = path.split("/");
+    if (kind === "ship" && !value.ship) throw Error(`${path}: missing ship profile`);
     if (Object.hasOwn(entries, id)) throw Error(`${path}: duplicate entry id ${id}`);
     entries[id] = { ...value, kind: kind[0].toUpperCase() + kind.slice(1) };
   }

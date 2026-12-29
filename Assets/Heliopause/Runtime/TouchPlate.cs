@@ -208,7 +208,7 @@ namespace Heliopause
             plate.TransformPoint((field-(states.Length-1)*.5f)*Pitch,.004f,-Proud);
 
         // A finger on the glass of whatever plate the ray meets. The light answers
-        // at once, on a door when the hand arrives. When nothing has changed a
+        // when the hand arrives, or at once if both hands are busy. When nothing has changed a
         // moment later, the field turns amber.
         static TouchPlate touched;
         static bool late;
@@ -233,10 +233,11 @@ namespace Heliopause
             }
             if(plate==null) return;
             var at=plate.nearest;
+            var point=at.InverseTransformPoint(plate.Middle(at,field));
+            // Begin can finish a previous press. Keep its glass until it answers.
+            late=hand?.Begin(at,point,Vector3.back)==true;
             (touched,spot,before,since)=(plate,field,plate.states[field],0);
-            press=at;
-            pressed=at.InverseTransformPoint(plate.Middle(at,field));
-            late=plate.pads.Length>0 && hand?.Begin(at,pressed,Vector3.back)==true;
+            (press,pressed)=(at,point);
             if(!late) Glow();
         }
 

@@ -17,6 +17,80 @@ namespace Heliopause
     // the roll round, so that the door lies underneath.
     public static partial class CrashChecks
     {
+        // HELIOPAUSE_SHIP=Swift, crash-rightself or crash-rightself-log.
+        internal static IEnumerator RightSwift(Expedition e,Action<string> capture)
+        {
+            var site=LandingSite.Current;
+            var f=e.Local;
+            var gear=e.damage.skin.GetComponent<LandingGear>();
+            const float dt=1f/30;
+            void Step()
+            {
+                Call(e,"Flight",null,dt);
+                e.weather.Simulate(e,dt);
+            }
+            Call(e,"SetStation",Expedition.Station.Helm);
+            e.enabled=false;
+            Time.captureDeltaTime=dt;
+            int picture=0;
+            foreach(var (start,trial) in new[]{(90,"clear"),(-90,"clear"),(55,"clear"),(-55,"clear"),(90,"rock"),(90,"broken"),(90,"cancel")})
+            {
+                bool blocked=trial=="rock",broken=trial=="broken",cancel=trial=="cancel";
+                e.damage.Service();
+                f.ManualEntry(site.Latitude,site.Longitude,site.Deck+12,Vector3.zero);
+                typeof(Expedition).GetProperty("GearDown").SetValue(e,false);
+                for(int i=0;i<400 && gear.Moving;i++) yield return null;
+                f.Park(site);
+                e.StopTurn(site.Pose*Quaternion.AngleAxis(start,Vector3.forward));
+                typeof(ProximityFlight).GetProperty("HullRest").SetValue(f,true);
+                void Frame()
+                {
+                    if(capture==null || trial!="clear") return;
+                    var turn=Quaternion.Inverse(e.Rotation);
+                    var eye=turn*new Vector3(5,site.Deck+3-f.Position.y,12);
+                    var target=turn*Vector3.up*(site.Deck+.75f-f.Position.y);
+                    e.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,turn*Vector3.up));
+                    e.eyes.fieldOfView=38;
+                }
+                for(int i=0;i<90;i++) { Step(); Frame(); yield return null; }
+                GameObject rock=null;
+                if(blocked)
+                {
+                    rock=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    rock.name="Fractured basalt";
+                    rock.transform.position=Quaternion.Inverse(e.Rotation)*new Vector3(2.6f,.5f,0);
+                    rock.transform.localScale=Vector3.one*3.9f;
+                    rock.AddComponent<MeshCollider>().sharedMesh=rock.GetComponent<MeshFilter>().sharedMesh;
+                    Physics.SyncTransforms();
+                }
+                if(broken) typeof(HullDamage).GetMethod("BreakLeg",Hidden).Invoke(e.damage,new object[]{0,Vector3.down,false});
+                float initial=e.Bank,last=initial,peak=0,held=0;
+                e.HelmAction("Gear");
+                if(broken) Judge(e.Message.Contains("broken leg"),e.Message);
+                for(int frame=0;frame<=420;frame++)
+                {
+                    if(rock) rock.transform.position=Quaternion.Inverse(e.Rotation)*new Vector3(2.6f,site.Deck+1.85f-f.Position.y,0);
+                    if(cancel && frame==90) e.HelmAction("Gear");
+                    Step();
+                    peak=Mathf.Max(peak,Mathf.Abs(e.Bank-last)/dt);
+                    last=e.Bank;
+                    if(frame==330) held=last;
+                    if(frame%90==0) Debug.Log($"LOOK right {trial} {start} frame {frame} bank {last:F2} jet {f.RollJet:F2} height {f.Position.y:F3} gear {gear.Extension:F2} rest {f.HullRest}");
+                    Frame();
+                    yield return null;
+                    if(capture!=null && trial=="clear" && frame%3==0 && frame<(Math.Abs(start)==90 ? 375 : 300))
+                        capture($"swift-right-{picture++:0000}");
+                }
+                bool stood=Mathf.Abs(last)<5 && !f.Active && !f.HullRest;
+                bool stopped=Mathf.Abs(last)>40 && Mathf.Abs(last-held)<.01f && f.RollJet==0;
+                Judge(peak<18 && (trial=="clear" ? stood : stopped && (broken ? Mathf.Abs(last-initial)<.01f : last<initial-1) && (!cancel || gear.Extension==0)),
+                    $"right {trial} {start} from {initial:F2} to {last:F2}, peak {peak:F2} deg/s, active {f.Active}");
+                if(rock) UnityEngine.Object.Destroy(rock);
+            }
+            Time.captureDeltaTime=0;
+            e.enabled=true;
+        }
+
         // crash-coastsave, Swift or Dray, site seed 1. The submerged end of
         // this bank used to catch the bow like a wall at 30 Hz. With film a camera
         // that stands beside the bank takes every fourth step.

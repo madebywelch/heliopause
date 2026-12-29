@@ -40,5 +40,17 @@ export function options(env, baseURL = issuer) {
         if (!response.ok) throw new Error("Local mail capture failed")
       },
     })],
+    socialProviders: { discord: {
+      clientId: env.DISCORD_ID,
+      clientSecret: env.DISCORD_SECRET,
+      authorizationEndpoint: env.DISCORD_AUTHORIZE, // Only set locally, Better Auth knows the real one.
+      disableDefaultScope: true,
+      scope: ["identify"],
+      // Better Auth finds accounts by email too. An address nobody can receive mail at keeps
+      // Discord and email-code accounts apart in both directions.
+      mapProfileToUser: ({ id }) => ({ name: "", email: `${id}@discord.invalid`, emailVerified: false }),
+    } },
+    account: { encryptOAuthTokens: true, accountLinking: { disableImplicitLinking: true } },
+    onAPIError: { errorURL: baseURL },
   }
 }

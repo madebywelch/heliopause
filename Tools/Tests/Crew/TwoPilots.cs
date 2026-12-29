@@ -35,6 +35,7 @@ namespace Heliopause
         const string Captain="Rowan", Visitor="Linden";
         static readonly string Role=Environment.GetEnvironmentVariable("CREW_ROLE");
         static readonly string Run=Environment.GetEnvironmentVariable("CREW_RUN");
+        static readonly string Part=Environment.GetEnvironmentVariable("CREW_PART") ?? "";
         static bool installed;
         static bool IsHost=>Role=="host";
         static bool LandedTest=>Environment.GetEnvironmentVariable("CREW_LANDED")=="1";
@@ -133,7 +134,7 @@ namespace Heliopause
                 $"isolated test preferences, volume {AudioListener.volume} before connection");
             // The two launches on one Mac share stored preferences. Keep each
             // pilot's own secret between visits, as two Macs would.
-            crew.Shelf=Role+".";
+            crew.Shelf=Part+Role+".";
             crew.OpenMenu();
             Verify(crew.MenuOpen && game.AtTitle,"multiplayer menu opens at title");
             crew.Name=IsHost?Captain:Visitor;
@@ -220,6 +221,8 @@ namespace Heliopause
             Verify(leader.Hull==ShipType.Sounder && visitor.Hull==(Matched?ShipType.Sounder:ShipType.Kestrel) &&
                 crew.Me.Hull==game.Hull && game.Hull==Fleet.Active,"every pilot is listed with the number of their ship");
             CheckShipNumbers(crew);
+            // A roster can arrive before the first flight snapshot.
+            yield return Wait("independent dry parking",()=>Find(host).Frame.Landed && Find(guest).Frame.Landed);
             var frame=leader.Frame;
             Verify(CrewFrame.Valid(frame),"valid captain frame");
             frame.Walking.x=float.NaN;
@@ -274,13 +277,13 @@ namespace Heliopause
             Verify(!CrewFrame.Valid(frame),"orbital warp below atmosphere rejected");
             frame.Altitude=ProximityFlight.DeepAltitude+100;
             Verify(CrewFrame.Valid(frame),"same-world return admitted in deep space");
-            yield return Wait("independent dry parking",()=>Find(host).Frame.Landed && Find(guest).Frame.Landed);
             float separation=CrewCoordinates.Distance(Find(host).Frame,Find(guest).Frame);
             Verify(separation is >39 and <161 && leader.Dock!=visitor.Dock && leader.Frame.World==visitor.Frame.World,
                 $"independent vessels at docks {leader.Dock}, {visitor.Dock} separated by {separation:F2} m");
-            Verify(crew.Authority(guest,200)==host && crew.Authority(guest,30)==guest &&
-                !crew.Nearby(host,guest,30) && crew.Nearby(host,guest,200),
-                "both pilots resolve nearby wildlife to the captain and separate distant observers");
+            // Survey indexes the received positions on the next network tick.
+            yield return Wait("both pilots resolve nearby wildlife to the captain and separate distant observers",()=>
+                crew.Authority(guest,200)==host && crew.Authority(guest,30)==guest &&
+                !crew.Nearby(host,guest,30) && crew.Nearby(host,guest,200));
             var damage=crew.Get<CrewDamage>();
             yield return Wait("both hull damage histories available",()=>
                 damage.For(host)?.Revision>0 && damage.For(guest)?.Revision>0);
@@ -516,6 +519,7 @@ namespace Heliopause
                 yield return Wait("captain ready with passenger carrying",()=>game.DriveReady &&
                     game.Seat==Expedition.Station.Helm && !game.DoorOpen && game.damage.CanSeal);
             }
+            yield return Sync("carrier-seen");
             yield return CaseOnGround();
             yield return Sync("collected");
             if(Helper)
@@ -552,7 +556,7 @@ namespace Heliopause
             {
                 if(Helper) yield return Connect();
                 yield return BackAboard();
-                yield return ReplayedWorld();
+                if(Part=="") yield return ReplayedWorld();
             }
             yield return JoinFreighter("again");
             yield return Wait("same case after return",()=>game.Freight[0]?.Id==id);
@@ -642,7 +646,7 @@ namespace Heliopause
             yield return Sync("visor-down");
         }
 
-        IEnumerator Transit()
+        IEnumerator Depart()
         {
             if(Helper)
             {
@@ -679,9 +683,15 @@ namespace Heliopause
                     "J says once that the hatch is open and turns to the course, "+game.Message);
                 yield return Tap(Key.J);
                 Verify(!game.Route.Assisting && !game.Route.Active,"J again cancels the turn");
-                yield return Sync("refused");
-                yield return Outside();
-                yield return OpenWarp();
+            }
+            yield return Sync("refused");
+        }
+
+        IEnumerator Transit()
+        {
+            yield return OpenWarp();
+            if(!Helper)
+            {
                 Verify(game.SealDoors(),"captain starts sealing ship for warp");
                 yield return Wait("ready for warp",()=>game.DoorsLocked && !game.DoorOpen && game.seal.enabled);
                 yield return Sync("plotted");
@@ -689,9 +699,6 @@ namespace Heliopause
             }
             else
             {
-                yield return Sync("refused");
-                yield return Outside();
-                yield return OpenWarp();
                 yield return Wait("passenger reads the range to the world the captain clicked",()=>game.InOrbit && !game.Route.Active &&
                     game.Route.DestinationSet && game.Route.TargetWorld==BinarySystem.Next(game.Path.World) &&
                     game.Route.DistanceKm>1000 && game.Route.Target.sqrMagnitude>.9f);
@@ -1449,6 +1456,71 @@ namespace Heliopause
                 yield return LandedHost();
                 yield break;
             }
+            if(Part is "" or "homes") PacketChecks();
+            yield return Connect();
+            yield return Roster();
+            switch(Part)
+            {
+                case "homes":
+                    yield return World();
+                    yield return Reconnect();
+                    yield return ReplayedWorld();
+                    break;
+                case "deck":
+                    CheckOwnedTrike();
+                    yield return Deck();
+                    break;
+                case "freight":
+                    if(IsHost) Take(Expedition.Station.Helm);
+                    yield return Wait("captain at helm",()=>Find(host).Frame.Seated);
+                    yield return FormParty();
+                    yield return Freight();
+                    break;
+                case "walks":
+                case "transit":
+                    yield return FormParty();
+                    yield return JoinFreighter("boarding");
+                    if(Part=="walks")
+                    {
+                        yield return Depart();
+                        yield return Outside();
+                    }
+                    else
+                    {
+                        if(IsHost)
+                        {
+                            Take(Expedition.Station.Helm);
+                            if(!game.EngineOn) yield return Tap(Key.I);
+                            yield return Wait("drive available for warp",()=>game.DriveReady);
+                            Outbound();
+                        }
+                        yield return Wait("both aboard in orbit",()=>game.InOrbit && !game.GearDown && game.Route.DestinationSet);
+                        yield return Sync("in-orbit");
+                        yield return Transit();
+                    }
+                    break;
+                case "":
+                    // Matched hulls, reversed roles and bad links still exercise the whole journey.
+                    CheckOwnedTrike();
+                    yield return World();
+                    yield return Deck();
+                    yield return FormParty();
+                    yield return Freight();
+                    yield return Depart();
+                    yield return Outside();
+                    yield return Transit();
+                    break;
+                default: throw new ArgumentException("Unknown crew part: "+Part);
+            }
+            if(Part is "" or "transit") yield return HostLoss();
+            else yield return Sync("complete");
+            finished=true;
+            Debug.Log("CREW DONE "+Role);
+            Application.Quit(0);
+        }
+
+        void PacketChecks()
+        {
             stage="replication packet checks";
             // In a window the title stands at the captain's saved port on Ochre.
             // The packets below come from Vesper, whose size and calendar differ.
@@ -1471,9 +1543,10 @@ namespace Heliopause
             }
             CheckCells();
             CheckCellAuthority(game);
-            yield return Connect();
-            yield return Roster();
-            CheckOwnedTrike();
+        }
+
+        IEnumerator World()
+        {
             yield return Strangers();
             yield return SharedWeather();
             yield return SharedTerrain();
@@ -1483,6 +1556,11 @@ namespace Heliopause
             yield return CheckTread();
             yield return CheckPublicDepots();
             yield return CheckRovers();
+            yield return SharedHome();
+        }
+
+        IEnumerator Deck()
+        {
             yield return Wait("remote vessel materialized",()=>GameObject.Find(RemoteName));
             var other=GameObject.Find(RemoteName).transform;
             Verify((other.Find("Sounder stern gate")!=null)==(!IsHost || Matched),
@@ -1505,7 +1583,6 @@ namespace Heliopause
             Verify(crew.MenuOpen && !game.Paused,"crew roster opens without pausing");
             yield return Tap(Key.Escape);
             Verify(!crew.MenuOpen && !game.Paused,"Escape closes roster without pausing");
-            yield return SharedHome();
             var parked=crew.Me.Frame;
             yield return Sync("initial");
             yield return ChatBefore();
@@ -1639,6 +1716,20 @@ namespace Heliopause
             yield return Wait("leaving party restores independent leaders",()=>Find(guest).Leader!=Find(host).Leader);
             yield return Sync("left");
             yield return Exchange("after the party",ChatText.Party,false);
+            yield return Reconnect();
+            ChatReturned();
+            yield return Exchange("again",ChatText.Global,true);
+            yield return PersonalStorage(true);
+            if(Reverse) yield return ReplayedWorld();
+            Verify(!crew.Visiting && crew.Me.InvitedBy<0 && crew.Me.Leader==crew.LocalPeer,
+                "rejoin restores identity without restoring party permissions");
+            yield return Sync("rejoined");
+            yield return LeftTrike("rejoined");
+            yield return FetchTrike();
+        }
+
+        IEnumerator Reconnect()
+        {
             if(IsHost)
             {
                 yield return Wait("visitor departure clears vessel and suit",()=>crew.Pilots.Length==1 &&
@@ -1654,23 +1745,20 @@ namespace Heliopause
             }
             yield return Sync("departure");
             if(!IsHost) yield return Connect();
-            else StartCoroutine(DigMeanwhile());
+            else if(Part!="deck") StartCoroutine(DigMeanwhile());
             yield return Roster();
-            ChatReturned();
-            yield return Exchange("again",ChatText.Global,true);
-            yield return PersonalStorage(true);
-            if(Reverse) yield return ReplayedWorld();
-            Verify(!crew.Visiting && crew.Me.InvitedBy<0 && crew.Me.Leader==crew.LocalPeer,
-                "rejoin restores identity without restoring party permissions");
-            yield return Sync("rejoined");
-            yield return LeftTrike("rejoined");
-            yield return FetchTrike();
+        }
+
+        IEnumerator FormParty()
+        {
             if(IsHost) Act(CrewAction.Invite,guest);
             yield return Wait("new invitation received",()=>Find(guest).InvitedBy==host);
             if(!IsHost) Act(CrewAction.Accept,host);
             yield return Wait("new party formed",()=>Find(guest).Leader==host);
-            yield return Freight();
-            yield return Transit();
+        }
+
+        IEnumerator HostLoss()
+        {
             yield return Wait("passenger aboard before host loss",()=>Find(Handler).Aboard==Owner);
             yield return LostOutside();
             // The supervisor terminates only this test's host after both markers exist.
@@ -1682,9 +1770,6 @@ namespace Heliopause
             yield return null;
             Verify(!game.AtTitle && !game.Paused && !crew.Active && !crew.Visiting,
                 "passenger can start a solo session after sudden host loss");
-            finished=true;
-            Debug.Log("CREW DONE "+Role);
-            Application.Quit(0);
         }
     }
 }

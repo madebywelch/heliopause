@@ -20,6 +20,14 @@ HULL = [(-4.47, 2.02, .60, .60, .60, 2.0, 2.0), (-4.42, 2.01, .92, .87, .78, 2.4
         (-2.90, 1.77, 1.81, 1.68, 1.17, 3.3, 3.2), (-1.40, 1.75, 1.86, 1.79, 1.21, 3.3, 3.3), (.40, 1.75, 1.86, 1.81, 1.21, 3.3, 3.3), (1.90, 1.75, 1.83, 1.73, 1.20, 3.2, 3.2),
         (2.85, 1.75, 1.73, 1.62, 1.16, 2.9, 3.0), (3.58, 1.74, 1.52, 1.29, 1.06, 2.6, 2.8), (4.08, 1.72, 1.20, .94, .89, 2.4, 2.5), (4.34, 1.70, .74, .55, .56, 2.2, 2.2), (4.43, 1.69, .39, .29, .29, 2.05, 2.05), (4.465, 1.69, .14, .10, .10, 2, 2), (4.47, 1.69, .012, .01, .01, 2, 2)]
 ARCH = dict(y=(2.52, -3.03), z=1.05, r=.66, x=1.28)
+# Upper yoke seats (height, aft edge, forward edge), then the narrower span over the roof.
+# The forward knee passes above the repair and below the quarterlight.
+ENGINE_FRAMES = (
+    ([(1.54, 1.58, 2.01), (1.69, 1.51, 2.04), (1.87, 1.49, 1.85),
+      (1.965, 1.39, 1.61), (2.035, 1.14, 1.50), (2.15, .985, 1.34), (2.28, .96, 1.24)], (.96, 1.22)),
+    ([(1.54, -3.92, -3.55), (1.70, -3.96, -3.50), (1.92, -3.91, -3.45),
+      (2.10, -3.81, -3.43), (2.28, -3.79, -3.44)], (-3.565, -3.39)))
+FRAME_DEPTH = .110
 AFT_CASE = ARCH["x"] - .062
 POD = dict(r=.415, x=1.77, fore=.50, aft=.50, bell=.10)              # from the pivot to the lip and to the end of the nozzle
 YOKE_X = 2.37                                                        # outboard face of the pivot bush
@@ -244,6 +252,8 @@ def skins(slid=1.0, roof=0.0):
     hullwork.plating(hull, HOOPS, [(a, HOOPS[-2], HOOPS[0], (1, -1)) for a in LONGS] + [(NEWPLATE["a"][1], *NEWPLATE["y"], (1,))],
                      [lambda *p: arch(*p, .055), lambda *p: door(*p, .070)] + [lambda *p, fn=fn, r=r: r + .012 + fn(*p) for fn, r, _ in windows] + [lambda *p, fn=w[0]: fn(*p, .03) for w in WELLS] + fittings)
     top = lambda s, y: V(hullwork.along(hull, s * .68, y)[0]); bow = min(y for y in np.linspace(2.2, 3.2, 101) if any(can(*[np.array([v]) for v in top(s, y)])[0] > -.10 for s in (1, -1)))
+    for seat, crown in ENGINE_FRAMES:
+        hullwork.engine_frame(hull, seat, crown, FRAME_DEPTH)
     hullwork.silhouette(hull, [(L, min(ARCH["y"], key=lambda y: abs(y - L[0][:, 1].mean()))) for L in rings[arch]], -4.234, (-3.752, bow))
     hullwork.side_beams(hull, belly, *BEAM, STAIR_CLEAR, CHANNEL, BRIDGE, JET_CLEAR)
     for L in rings[arch]: t.trim(L, .085, .040, "rubber"); t.trim(L, .018, .042, "dark2", .004, inset=.03)

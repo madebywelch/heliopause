@@ -38,6 +38,8 @@ namespace Heliopause
         public float Helmet {get; set;}
         // What a piece of music leaves of the weather. Thunder is not asked.
         public float Others {get; set;}=1;
+        // What a terrain call leaves of all of it, thunder too.
+        public float Yield {get; set;}=1;
         // What a rock or a hull upwind leaves of the wind, and the earth overhead.
         public float Lee {get; set;}=1;
         public float Sky {get; set;}=1;
@@ -189,7 +191,7 @@ namespace Heliopause
             float weather = Blow(Settled*Lee)*Sky;
             float blow = Mathf.Max(weather*(1-Drift),Rush(Motion));
             level = Mathf.MoveTowards(level,1,dt*3);
-            float gain = ambience*level*Mathf.Sqrt(air.Density);
+            float gain = ambience*level*Mathf.Sqrt(air.Density)*Yield;
             // Thunder is brief and keeps its level.
             float bed = gain*Bed*(1-.4f*Hush)*Others;
             float wet = Mathf.Sqrt(air.Rain);

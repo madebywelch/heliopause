@@ -694,7 +694,7 @@ namespace Heliopause
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));
             var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4,edge);
-            Price=Kit || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?new(HomeShape.Kg(Kind)):
+            Price=Kit || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?Field.Price(HomeCost.Of(Kind)):
                 Field.Price(HomeCost.Of(now)-(site.Parts.TryGetValue(key,out var old)?HomeCost.Of(old):default));
             if(!state.Equals(tested) || Time.time>asked)
             {

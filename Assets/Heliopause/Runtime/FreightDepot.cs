@@ -41,10 +41,19 @@ namespace Heliopause
             return (offset-new Vector2(feet.x,feet.z)).sqrMagnitude<=Range*Range;
         }
 
+        // SITE marks this pilot's surveyed berth even without a shipment.
+        internal static bool AtLandingSite(Expedition game)
+        {
+            var site=LandingSite.Current;
+            return site.Valid && FreightRoute.Offset(game,site.East,site.North).sqrMagnitude<=CourierManifest.Reach*CourierManifest.Reach;
+        }
+
         internal bool Attending(Expedition game)
         {
+            if(!game.FreightLanded || game.Crew?.Visiting==true) return false;
+            if(AtLandingSite(game)) return true;
             foreach(var s in sites)
-                if(s!=null && s.Root.gameObject.activeSelf && s.Distance<=CourierManifest.Reach) return game.FreightLanded;
+                if(s!=null && s.World==OceanWorld.World && s.Root.gameObject.activeSelf && s.Distance<=CourierManifest.Reach) return true;
             return false;
         }
 

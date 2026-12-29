@@ -88,41 +88,109 @@ pub fn launch(program: &Path, word: &str) -> Result<(), Trouble> {
 pub fn remove_rest(_root: &Path) {}
 
 const PROGRAM: &str = "Contents/MacOS/Heliopause";
-/// Where the launcher behind the icon lives. Newer ones lie elsewhere, see `starter`. Some people put it into the folder for
-/// everybody themselves.
-fn placed() -> PathBuf {
-    let shared = PathBuf::from("/Applications").join(BUNDLE);
-    match own() {
-        Some(app) if app.parent() == Some(&applications()) || app.parent() == shared.parent() => app,
-        _ if super::sandbox().is_none() && shared.join(PROGRAM).is_file() => shared,
-        _ => applications().join(BUNDLE),
+const ALTERNATE: &str = "Heliopause Updater.app";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Icon { Vacant, Managed, Other }
+
+fn icon(app: &Path) -> Icon { inspect(app, None) }
+
+fn inspect(app: &Path, expected: Option<&[u8]>) -> Icon {
+    match fs::symlink_metadata(app) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Icon::Vacant,
+        Ok(meta) if meta.is_dir() => (),
+        _ => return Icon::Other,
     }
+    for dir in ["Contents", "Contents/MacOS"] {
+        if !fs::symlink_metadata(app.join(dir)).is_ok_and(|m| m.is_dir()) { return Icon::Other; }
+    }
+    if !matches!(fs::symlink_metadata(app.join("Contents/MacOS/Launcher")), Err(e) if e.kind() == io::ErrorKind::NotFound) {
+        return Icon::Other;
+    }
+    let program = app.join(PROGRAM);
+    if !fs::symlink_metadata(&program).is_ok_and(|m| m.is_file()) { return Icon::Other; }
+    let Ok(data) = fs::read(program) else { return Icon::Other };
+    if expected.is_some_and(|bytes| bytes != data) { return Icon::Other; }
+    if super::installed_number(&data).is_some() ||
+        cfg!(feature = "sample") && data.windows(crate::MARK.len()).any(|w| w == crate::MARK.as_bytes()) {
+        Icon::Managed
+    } else { Icon::Other }
+}
+
+// The Swift launcher has the same bundle name but a different program and local feed.
+// Keep the second name even when the first later becomes free.
+fn destination(user: &Path, shared: Option<&Path>, own: Option<&Path>) -> Option<(PathBuf, bool)> {
+    let local = user.join(BUNDLE);
+    let alternate = user.join(ALTERNATE);
+    let common = shared.map(|dir| dir.join(BUNDLE));
+    if let Some(app) = own {
+        if (app == local || app == alternate || Some(app) == common.as_deref()) && icon(app) == Icon::Managed {
+            return Some((app.to_owned(), true));
+        }
+    }
+    let primary = icon(&local);
+    if primary == Icon::Managed { return Some((local, true)); }
+    let second = icon(&alternate);
+    if second == Icon::Managed { return Some((alternate, true)); }
+    let public = common.as_deref().map_or(Icon::Vacant, icon);
+    if public == Icon::Managed { return common.map(|app| (app, true)); }
+    if primary == Icon::Vacant && public == Icon::Vacant { return Some((local, false)); }
+    (second == Icon::Vacant).then_some((alternate, false))
+}
+
+fn placed(own: Option<&Path>) -> Option<(PathBuf, bool)> {
+    destination(&applications(), super::sandbox().is_none().then_some(Path::new("/Applications")), own)
 }
 fn own() -> Option<PathBuf> { bundle(&std::env::current_exe().ok()?).map(Into::into) }
 
 /// Puts the launcher behind the icon if there is none, or in place of an older one if this is a `newer` one from the internet.
 pub fn place(root: &Path, _first: bool, newer: bool) -> Result<(), Trouble> {
-    let (Some(own), target) = (own(), placed()) else { return Ok(()) };
+    let Some(own) = own() else { return Ok(()) };
+    let (target, replacing) = placed(Some(&own)).ok_or_else(|| Trouble::new(Kind::NoWrite, "both launcher names are occupied"))?;
     let read = |app: &Path| { let path = app.join(PROGRAM); fs::read(&path).map_err(|e| Trouble::at(&path, e)) };
     if own == target { return Ok(()); }
-    if target.join(PROGRAM).is_file() && (!newer || own.starts_with(root.join("launcher")) || !super::may_replace(&own.join(PROGRAM), &target.join(PROGRAM))?) { return Ok(()); }
-    let new = target.with_extension("new");
-    let clear = || if new.exists() { fs::remove_dir_all(&new).map_err(|e| Trouble::at(&new, e)) } else { Ok(()) };
+    if replacing && (!newer || own.starts_with(root.join("launcher"))) { return Ok(()); }
+    let original = if replacing {
+        let bytes = read(&target)?;
+        if !super::may_replace(&own.join(PROGRAM), &target.join(PROGRAM))? { return Ok(()); }
+        Some(bytes)
+    } else { None };
+    // An external copy can change the destination despite the launcher lock.
+    let unchanged = |app: &Path| inspect(app, original.as_deref()) == Icon::Managed;
     fs::create_dir_all(target.parent().unwrap()).map_err(|e| Trouble::at(&target, e))?;
-    clear()?;
-    let done = Command::new("/bin/cp").arg("-R").arg(&own).arg(&new).status().map_err(Trouble::from)?;
-    if !done.success() || read(&own)? != read(&new)? { let _ = clear(); return Err(Trouble::new(Kind::NoWrite, "the launcher could not be copied")); }
+    let stage = target.with_extension(format!("new-{}", std::process::id()));
+    fs::create_dir(&stage).map_err(|e| Trouble::at(&stage, e))?;
+    let new = stage.join(BUNDLE);
+    let clear = || fs::remove_dir_all(&stage).map_err(|e| Trouble::at(&stage, e));
+    let copy = || {
+        let done = Command::new("/bin/cp").arg("-R").arg(&own).arg(&new).status().map_err(Trouble::from)?;
+        if !done.success() || read(&own)? != read(&new)? { return Err(Trouble::new(Kind::NoWrite, "the launcher could not be copied")); }
+        Ok(())
+    };
+    if let Err(error) = copy() { let _ = clear(); return Err(error); }
     let _ = Command::new("/usr/bin/xattr").args(["-dr", "com.apple.quarantine"]).arg(&new).status();
     // In one step, so that there is never half a launcher behind the icon. An old one changes places with it and goes.
     let name = |path: &Path| CString::new(path.as_os_str().as_bytes()).map_err(|e| Trouble::new(Kind::Other, e));
-    let how = if target.exists() { libc::RENAME_SWAP } else { libc::RENAME_EXCL };
-    if unsafe { libc::renamex_np(name(&new)?.as_ptr(), name(&target)?.as_ptr(), how) } != 0 { return Err(Trouble::at(&target, io::Error::last_os_error())); }
+    let how = if replacing {
+        if !unchanged(&target) { clear()?; return Err(Trouble::new(Kind::NoWrite, "launcher changed during installation")); }
+        libc::RENAME_SWAP
+    } else { libc::RENAME_EXCL };
+    if unsafe { libc::renamex_np(name(&new)?.as_ptr(), name(&target)?.as_ptr(), how) } != 0 {
+        let error = io::Error::last_os_error();
+        let _ = clear();
+        return Err(Trouble::at(&target, error));
+    }
+    if replacing && !unchanged(&new) {
+        return Err(Trouble::new(Kind::NoWrite, format!("unexpected bundle retained at {}", new.display())));
+    }
     clear()
 }
 pub fn remove(root: &Path) -> Result<(), Trouble> {
-    let target = placed();
+    let target = placed(own().as_deref());
     fs::remove_dir_all(root).map_err(|e| Trouble::at(root, e))?;
-    if target.exists() { fs::remove_dir_all(&target).map_err(|e| Trouble::at(&target, e))?; }
+    if let Some((target, true)) = target {
+        if icon(&target) == Icon::Managed { fs::remove_dir_all(&target).map_err(|e| Trouble::at(&target, e))?; }
+    }
     Ok(())
 }
 

@@ -33,7 +33,7 @@ namespace Heliopause
             // Some seats of a herd stand empty at any date. Take the first that does not.
             while(!FaunaPopulation.Profile(ref Subject,0) && Subject.Seat<FaunaPopulation.Seats(world)) Subject.Seat++;
             float fraction=stage switch { 0=>.026f, 1=>.106f, 2=>.43f, _=>.925f };
-            FaunaPopulation.Grow(ref Subject,Subject.Born+fraction*Subject.LifespanYears*FaunaPopulation.YearSeconds);
+            FaunaPopulation.Grow(ref Subject,Subject.Born+fraction*Subject.LifespanYears*LifeClock.Duration);
             state=Herd.Family(Subject.Herd,Subject.BodyPlan,0);
             Play(Motion);
         }

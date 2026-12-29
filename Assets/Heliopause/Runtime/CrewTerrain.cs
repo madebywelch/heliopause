@@ -246,17 +246,27 @@ namespace Heliopause
             return Verdict.Applied;
         }
 
-        // A stroke that is out of reach or too soon is dropped in silence.
         Verdict Bite(int source,int world,Cursor cursor,CrewPilot pilot,in GroundChange c)
         {
-            if(Vessel(source) is not CrewPilot deck || cursor.credit<1) return Verdict.Ignored;
+            var kind=c.Kind;
+            void Reply(GroundJudge.Yield got)
+            {
+                if(crew.IsHost && Pilot(source)!=null && cursors.TryGetValue(source,out var active) && active==cursor)
+                    Send(Write(got,cursor.hopper,kind),source);
+            }
+            Verdict Reject()
+            {
+                GroundJudge.Reject(Reply);
+                return Verdict.Ignored;
+            }
+
+            if(Vessel(source) is not CrewPilot deck || cursor.credit<1) return Reject();
             cursor.credit--;
             var f=deck.Frame;
-            if(f.World!=world || f.InTransfer || f.Orbit || !pilot.Frame.Outside) return Verdict.Ignored;
+            if(f.World!=world || f.InTransfer || f.Orbit || !pilot.Frame.Outside) return Reject();
             var eye=f.Rotation*(pilot.Frame.Feet+Vector3.up*1.6f);
             var place=new Unity.Mathematics.double3(f.Latitude*RadiusOf(world)+eye.x,f.Altitude+eye.y,f.Longitude*RadiusOf(world)+eye.z);
-            if(!GroundTool.Allowed(c,place,cursor.hopper,world)) return Verdict.Ignored;
-            var kind=c.Kind;
+            if(!GroundTool.Allowed(c,place,cursor.hopper,world)) return Reject();
             // The load is spent on the way, so two quick pours cannot share it.
             float load=kind==GroundKind.Fill && !c.Fine?GroundJudge.Volume(c.Radius,0):0;
             cursor.hopper-=load;
@@ -264,7 +274,7 @@ namespace Heliopause
             {
                 cursor.hopper+=load;
                 GroundTool.Bank(ref cursor.hopper,got);
-                if(crew.IsHost && Pilot(source)!=null) Send(Write(got,cursor.hopper,kind),source);
+                Reply(got);
             },()=>cursor.hopper);
             return Verdict.Applied;
         }

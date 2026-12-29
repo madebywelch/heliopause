@@ -4,4 +4,5 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 .proof/
+/public/brand/
 lib/discovered.ts

@@ -1,0 +1,40 @@
+import { shipFacts } from "../../lib/ships";
+
+// Runtime/ShipType.cs, Expedition.cs, WellState.cs, Drilling.cs and WellPanel.cs.
+export default {
+  name: "Turnstone",
+  order: 9,
+  ship: {
+    work: "Drilling",
+    profile:
+      "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
+  },
+  since: "0092",
+  changed: "0170",
+  summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
+  action: "Pump light oil on Vesper or lithium brine on Ochre.",
+  facts: shipFacts("Turnstone"),
+  related: ["wells", "drilling", "vesper"],
+  hero: { src: "/turnstone.webp", alt: "Turnstone standing on four feet in low sunlight." },
+  sections: [
+    {
+      heading: "Land over the bed",
+      body: "From the side hatch, cross the workshop and climb to the helm. Hold Alt or Option and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L below 70 m/s. Hold C until all four feet settle.",
+      picture: {
+        src: "/turnstone-helm.webp",
+        alt: "The centre console beneath Turnstone’s forward windows.",
+      },
+    },
+    {
+      heading: "Watch the load",
+      body: "Select DRILL to start. The rig anchors and pumps automatically. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full. Choose RECOVER and wait for the drill to retract before lifting off.",
+      picture: { src: "/tanks.webp", alt: "The tank fittings behind Turnstone’s cab." },
+    },
+  ],
+  drawing: {
+    src: "/pump.svg",
+    alt: "A pipe reaches down to the liquid bed and feeds the tanks on the ship.",
+    caption:
+      "The tanks carry what you pump. Freight terminals supply their own liquid shipments. Turnstone carries no freight cases.",
+  },
+};

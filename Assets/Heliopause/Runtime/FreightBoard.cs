@@ -382,6 +382,23 @@ namespace Heliopause
             else Text(new Rect(718,row.y,160,row.height),tank?reserved?"Reserved":"Finish tank first":reason,15,muted,TextAnchor.MiddleCenter);
         }
 
+        static int Bearing(Vector2 offset)=>Mathf.RoundToInt(Mathf.Atan2(offset.x,offset.y)*Mathf.Rad2Deg+360)%360;
+
+        // Water, foam, stock and lost vehicles need a depot, never an order.
+        static string DepotStatus(Expedition game)
+        {
+            if(game.Depot.Attending(game)) return "Depot services available";
+            var site=LandingSite.Current;
+            if(site.Normal.y<=0) return "";
+            string where=OceanWorld.Name(site.World);
+            if(site.Valid)
+            {
+                var offset=FreightRoute.Offset(game,site.East,site.North);
+                where=offset.magnitude<1?"Below":$"{Range(offset.magnitude)}    {Bearing(offset):000}°";
+            }
+            return $"Depot    /    Land within {CourierManifest.Reach} m of SITE    /    {where}";
+        }
+
         void DrawHold(Expedition game)
         {
             var manifest=game.Manifest;
@@ -400,7 +417,8 @@ namespace Heliopause
             if(lines.Count==0)
             {
                 Fill(new Rect(48,OrderRow(0).y,814,1),rule);
-                Text(new Rect(48,OrderRow(0).y,300,32),"No orders",16,muted);
+                Text(new Rect(48,OrderRow(0).y,136,32),"No orders",16,muted);
+                Text(new Rect(184,OrderRow(0).y,678,32),DepotStatus(game),16,aqua);
             }
             for(int n=firstOrder;n<Mathf.Min(lines.Count,firstOrder+Shown);n++)
             {
@@ -576,7 +594,7 @@ namespace Heliopause
             string detail="";
             if(here && !secure && FreightRoute.Approach(game,out var offset,out _,out string mark))
             {
-                int bearing=Mathf.RoundToInt(Mathf.Atan2(offset.x,offset.y)*Mathf.Rad2Deg+360)%360;
+                int bearing=Bearing(offset);
                 detail=$"    /    {mark}    {Avionics.SpaceRange(offset.magnitude*.001)}    {bearing:000}°";
             }
             Line(0,$"{cargo.Product}    /    {next}{detail}",cargo.PickupLeg?gold:aqua);

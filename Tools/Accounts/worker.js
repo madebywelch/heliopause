@@ -5,6 +5,8 @@ import page from "./index.html"
 const paths = new Set([
   "/api/auth/email-otp/send-verification-otp",
   "/api/auth/sign-in/email-otp",
+  "/api/auth/sign-in/social",
+  "/api/auth/callback/discord",
   "/api/auth/get-session",
   "/api/auth/sign-out",
   "/api/auth/update-user",

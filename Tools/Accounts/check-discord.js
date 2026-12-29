@@ -1,0 +1,104 @@
+import assert from "node:assert/strict"
+import { randomBytes } from "node:crypto"
+import { betterAuth } from "better-auth"
+import { chromium } from "playwright-core"
+import { issuer, options } from "./auth.js"
+import { start } from "./local.js"
+
+const callback = "/api/auth/callback/discord"
+const mail = []
+const { runtime, origin, DB } = await start(message => mail.push(message))
+let browser
+try {
+  const live = await betterAuth(options({ DB, SECRET: randomBytes(32).toString("base64url"), DISCORD_ID: "id", DISCORD_SECRET: "secret" }))
+    .api.signInSocial({ body: { provider: "discord" } })
+  const authorize = new URL(live.url)
+  assert.equal(authorize.origin, "https://discord.com")
+  assert.equal(authorize.pathname, "/api/oauth2/authorize")
+  assert.equal(authorize.searchParams.get("redirect_uri"), issuer + callback)
+  assert.equal(authorize.searchParams.get("scope"), "identify")
+
+  browser = await chromium.launch({ channel: "chrome" })
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  const email = "pilot@example.com"
+  const button = name => page.getByRole("button", { name, exact: true }).click()
+  const session = async () => (await page.request.get(origin + "/api/auth/get-session")).json()
+  const count = async table => (await DB.prepare(`SELECT COUNT(*) AS n FROM "${table}"`).first()).n
+
+  async function signOut() {
+    await button("Sign out")
+    await page.getByLabel("Email address").waitFor()
+    assert.equal(await session(), null)
+  }
+
+  async function emailCode() {
+    await page.getByLabel("Email address").fill(email)
+    await button("Send code")
+    const code = page.getByLabel("Six-digit code")
+    await code.waitFor()
+    await code.fill(mail.shift().text.match(/\b\d{6}\b/)[0])
+    await button("Sign in")
+    await page.getByText(email, { exact: true }).waitFor()
+    return (await session()).user.id
+  }
+
+  async function openDiscord() {
+    await button("Sign in with Discord")
+    await page.getByLabel("Discord ID").waitFor()
+    assert.equal(new URL(page.url()).searchParams.get("redirect_uri"), origin + callback)
+  }
+
+  async function discord(id, address, verified) {
+    await openDiscord()
+    await page.getByLabel("Discord ID").fill(id)
+    await page.getByLabel("Email", { exact: true }).fill(address)
+    await page.getByLabel("Email verified").setChecked(verified)
+    await button("Authorize")
+    await page.getByText("Signed in with Discord", { exact: true }).waitFor()
+    assert.equal(page.url(), origin + "/")
+    const { user } = await session()
+    assert.equal(user.name, "")
+    assert.equal(await page.locator("code").innerText(), user.id)
+    return user.id
+  }
+
+  await page.goto(origin)
+  await openDiscord()
+  await button("Cancel")
+  await page.getByText("Discord sign-in cancelled.").waitFor()
+  assert.equal(page.url(), origin + "/")
+  assert.equal(await session(), null)
+  for (const table of ["user", "account", "session"]) assert.equal(await count(table), 0)
+
+  await page.goto(origin + callback + "?code=stolen&state=forged")
+  await page.getByText("Discord sign-in failed. Please try again.").waitFor()
+  assert.equal(await session(), null)
+
+  // Discord first: the owner of the address must not land in the Discord account.
+  const first = await discord("101", email, false)
+  await signOut()
+  const mailed = await emailCode()
+  assert.notEqual(mailed, first)
+  await signOut()
+
+  // Email code first: neither a verified nor an unverified matching address opens it.
+  const unverified = await discord("102", email, false)
+  await signOut()
+  const verified = await discord("103", email, true)
+  await signOut()
+  assert.equal(new Set([first, mailed, unverified, verified]).size, 4)
+
+  // The Discord ID alone decides who returns, whatever address comes with it.
+  assert.equal(await discord("101", "moved@example.com", true), first)
+  await signOut()
+  assert.equal(await emailCode(), mailed)
+  assert.equal(await count("user"), 4)
+  assert.equal(await count("account"), 3)
+  const stored = await DB.prepare("SELECT accessToken FROM account WHERE accountId = '101'").first()
+  assert.throws(() => JSON.parse(atob(stored.accessToken)))
+  console.log("Passed: Discord callback, cancel, forged state, new, returning, matching email stays apart")
+} finally {
+  await browser?.close()
+  await runtime.dispose()
+}

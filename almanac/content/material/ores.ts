@@ -1,0 +1,55 @@
+import { boxLumps, lumpKg, materials, ores, prints, pulse, scannerReach } from "../../lib/ores";
+// Facts: lib/ores.ts names the file of the game behind each. Finding: OreSweep.cs, OreEye.cs,
+// HandheldScanner.cs, Strata.cs. Digging: Crafting.cs, OreBox.cs, Burden.cs. Furnace: Maker.cs.
+export default {
+  name: "Ores",
+  since: "0070",
+  changed: "0163",
+  related: ["soil-hose", "liquids", "swift", "vesper", "ochre", "lumen", "rime"],
+  summary: "Ores are the rocks you dig up and melt into steel, glass, wire and more.",
+  action:
+    "Find a deposit from the air, name the rock with the scanner, break it out with the soil hose and carry the lumps to a furnace.",
+  keywords: [
+    ...ores.flatMap((o) => [o.name, o.mineral, o.mark]),
+    ...Object.values(materials),
+    ...prints.map((p) => p.name),
+  ],
+  facts: [
+    ["Kinds of ore", String(ores.length), "on four worlds"],
+    ["Useful in the furnace", String(ores.filter((o) => o.makes.length).length), "of them"],
+    ["Pulse from a ship", `${pulse.least} to ${pulse.most}`, "km"],
+    ["Reach of the hand scanner", String(scannerReach), "m"],
+    ["One lump", String(lumpKg), "kg"],
+    ["A full ore box", String(boxLumps * lumpKg), "kg of ore"],
+  ],
+  hero: {
+    src: "/ores-field.webp",
+    alt: "A ship stands on rust-stained ground over a copper field on Vesper.",
+  },
+  sections: [
+    {
+      heading: "From the air",
+      body: "At the helm, press N to switch the scanner from Wildlife to Ore, then Tab to send a pulse. Deposits glow for ten seconds and leave a marker. A square is solid ore, a ring is oil or brine. Pick one and follow STEER.",
+      picture: {
+        src: "/ores-pulse.webp",
+        alt: "A label over the grass outside Swift’s window says light oil, 15 m.",
+      },
+    },
+    {
+      heading: "On foot",
+      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. Aim the life detector at bare rock to read the ore and its grade. If it says ALTERED, there is no ore on top, but some may lie below.",
+      picture: {
+        src: "/ores-line.webp",
+        alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",
+      },
+    },
+    {
+      heading: "Out of the rock",
+      body: "Hold the left button of the soil hose on the ore. Lumps fly off, about one a second, into your pack. Over 60 kg you slow down, so set an ore box within 10 m and they land there instead.",
+      picture: {
+        src: "/ores-crust.webp",
+        alt: "Green and blue crust on a brown rock, the sign of copper.",
+      },
+    },
+  ],
+};

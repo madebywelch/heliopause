@@ -272,8 +272,9 @@ namespace Heliopause
         bool Distant(HomeSite home,in HomeCost lacks)
         {
             home.Plan(Vector3.zero,out double e,out double n);
-            return (lacks.Blocks>0 && Ledger.Stock(game.FreightPeer)>0 || lacks.Steel>0 && game.Stores.Holds(Tool.Steel)>0 || lacks.Glass>0 && game.Stores.Holds(Tool.Glass)>0) &&
-                !Field.ShipNear(game.FreightPeer,home.Anchor.World,e,n);
+            if(Field.ShipNear(game.FreightPeer,home.Anchor.World,e,n)) return false;
+            if(lacks.Blocks>0 && Ledger.Stock(game.FreightPeer)>0) return true;
+            return lacks.Beyond(HomeLedger.Bars(null,game.Stores)).Kg<lacks.Kg;
         }
 
         // What the panels have come to, said once: a room, or walls with a side still open.
@@ -555,7 +556,7 @@ namespace Heliopause
                 moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
                 Drawing?!Aimed || Why!=HomeRefusal.None?"Room"+coat:$"{Size.w} x {Size.d} cells    {Whole.Words} to finish    you have {Stock:N0}":
                 HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {first.Words} now    {(whole-first).Words} to close{coat}":
-                HomeShape.Fitted(Kind)?$"{HomeShape.Name(Kind)}    {HomeShape.Kg(Kind)} kg":$"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
+                HomeShape.Fitted(Kind) && whole.Blocks==whole.Kg?$"{HomeShape.Name(Kind)}    {whole.Kg} kg":$"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
             string space=counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
             Note=shut>0 && wait>0?$"{wait} frame{(wait==1?"":"s")} left":
                 hinders?HomeLedger.Explain(HomeRefusal.Framed):
@@ -566,7 +567,7 @@ namespace Heliopause
                     HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
                 Why==HomeRefusal.Far?$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m":
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?$"Take the {thing} down first":
-                Why is HomeRefusal.Stock or HomeRefusal.Steel or HomeRefusal.Glass && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?"Your ship is too far away to give its stock":
+                Why is HomeRefusal.Stock or HomeRefusal.Steel or HomeRefusal.Glass or HomeRefusal.Aluminium or HomeRefusal.Wire or HomeRefusal.Cells && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?"Your ship is too far away to give its stock":
                 Why!=HomeRefusal.None?HomeLedger.Explain(Why):
                 Drawing && !rectangle && wait>0?Waiting(near,wait):
                 Drawing?Sketch():

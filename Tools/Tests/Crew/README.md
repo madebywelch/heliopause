@@ -3,7 +3,8 @@
 On macOS with Python 3.9+ and the Unity version in `ProjectSettings/ProjectVersion.txt`, run
 
 ```sh
-python3 Tools/Tests/Crew/run.py              # the whole game with two players
+python3 Tools/Tests/Crew/run.py              # five independent host and guest pairs
+python3 Tools/Tests/Crew/run.py transit      # just warp and host loss
 python3 Tools/Tests/Crew/run.py crowd        # four players on bad links
 python3 Tools/Tests/Crew/run.py ten          # ten players at once
 python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 100 simulated pilots
@@ -12,7 +13,17 @@ python3 Tools/Tests/Crew/run.py freightkeep  # restart both players with freight
 python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one ship
 ```
 
-`matched` gives both players a Sounder, `reverse` has the guest captain the freight run and `far` puts 200 ms between them. One build serves every check named. See [the networking contract](../../../docs/networking.md) for what they protect.
+The default `pair` builds once and starts five pairs together. Each has its own loopback port, saves, barriers and player logs under `pair/<part>/`. The runner reports each result as it finishes and fails if any part fails. Pass a part name to run just that pair.
+
+| Part | Checks |
+| --- | --- |
+| `homes` | Shared terrain, wildlife, vehicles, building and world replay on rejoin |
+| `deck` | Chat, boarding, ship systems, hatches, flight and returning to the parked ship |
+| `walks` | One and two pilots outside in orbit, lifelines and drive locks |
+| `freight` | Loading, disconnect with a case, rejoin and payment |
+| `transit` | Open stern, warp, dropout and host loss with a passenger outside |
+
+`matched` gives both players a Sounder, `reverse` has the guest captain the freight run and `far` puts 200 ms between them. These variants still run the full sequence with one pair. One build serves every check named. See [the networking contract](../../../docs/networking.md) for what they protect.
 
 | Setting | Effect |
 | --- | --- |
@@ -24,7 +35,7 @@ python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one 
 | `CREW_WAIT=600` | Seconds to wait for a free Unity slot on a shared machine |
 | `CREW_MANY=10` | Players in the ten player check. Each needs about a gigabyte of memory. |
 | `CREW_LONG=60` | Seconds the ten player check goes on after its last test |
-| `CREW_LIMIT=600` | Seconds allowed for the two-player check |
+| `CREW_LIMIT=720` | Seconds allowed per pair |
 
 ## Crowd
 

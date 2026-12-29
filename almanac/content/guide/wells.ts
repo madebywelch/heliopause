@@ -1,0 +1,44 @@
+import { drillReach, format } from "../../lib/ships";
+// Runtime/Pools.cs, Drilling.cs, WellPanel.cs and WellState.cs.
+export default {
+  name: "Wells",
+  order: 11,
+  since: "0119",
+  changed: "0171",
+  summary: "A well taps a buried bed of light oil on Vesper or lithium brine on Ochre.",
+  action: "Use Turnstone’s WELL display to find a bed within reach and centre the drill over it.",
+  related: ["turnstone", "drilling", "vesper"],
+  hero: {
+    src: "/turnstone.webp",
+    alt: "Turnstone’s drill tower rises over the middle of the ship.",
+  },
+  facts: [
+    ["Scan altitude limit", "3,000", "m"],
+    ["Search radius", "3", "km"],
+    ["Depth limit", format(drillReach), "m"],
+  ],
+  sections: [
+    {
+      heading: "Search the low ground",
+      body: "Oil gathers in Vesper’s basins, brine under Ochre’s low salt flats. Fly there, hold Alt or Option at the helm and click WELL. If NO BED appears, keep flying low. TOO DEEP means the pipe cannot reach. Look for another bed.",
+      picture: {
+        src: "/well-screen.webp",
+        alt: "WELL shows a light oil bed 18 m deep, with the pump running and the feet locked.",
+      },
+    },
+    {
+      heading: "Line up the drill",
+      body: "Read the sideways and forward distances from the drill. If the centre is left and aft, slide left and reverse. When ON TARGET appears, lower the gear and land. If the slope is too steep, move to flatter ground within the radius or level a pad.",
+      picture: {
+        src: "/drill-room.webp",
+        alt: "The drill passes through the floor of Turnstone’s drill room.",
+      },
+    },
+  ],
+  drawing: {
+    src: "/bed.svg",
+    alt: "Top view of the drill inside the circular target, offset from the centre by less than the radius.",
+    caption:
+      "The radius measures sideways from the centre of the bed. Depth measures down from the ground. You only need to be inside the circle.",
+  },
+};

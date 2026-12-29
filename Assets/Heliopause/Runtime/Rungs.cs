@@ -463,7 +463,11 @@ namespace Heliopause
                     {
                         t=Min(1,t+dt/Turning);
                         float s=SmoothStep(0,1,t);
-                        body.position=Come(way.Stand,Turning);
+                        // Turnstone starts below the sill. Keep the rolling sole above
+                        // it and avoid sampling the floor beyond the edge.
+                        var position=Come(way.Stand,Turning);
+                        if(Door) position.y=Max(position.y,way.Edge.y+.02f);
+                        body.position=position;
                         swung=Quaternion.AngleAxis(heading*s,Vector3.up)*Quaternion.Slerp(stood,Quaternion.AngleAxis(-heading,Vector3.up)*way.Facing,s);
                         game.Swivel(heading*(s-turned));
                         turned=s;
@@ -474,7 +478,7 @@ namespace Heliopause
                             Cross(t);
                             break;
                         }
-                        if(feet.suit) feet.rig.Pose(feet.phase,Vector3.back,.45f,Sin(PI*t),0,0,0,true,0,breath:game.Visor.Lungs.Swell);
+                        if(feet.suit) feet.rig.Pose(feet.phase,Vector3.back,.45f,Sin(PI*t),0,0,0,!Door,0,breath:game.Visor.Lungs.Swell);
                         if(t==1) phase=Phase.Back;
                         break;
                     }

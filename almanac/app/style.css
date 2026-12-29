@@ -21,7 +21,6 @@ body {
 header {
   height: 84px;
 }
-.brand,
 .label {
   font-size: 12px;
   text-transform: uppercase;
@@ -204,12 +203,49 @@ td {
 }
 th {
   text-align: left;
+  padding-right: 20px;
   font-weight: 400;
   color: var(--rain);
 }
 td {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.ores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 0 32px;
+}
+.ore {
+  border-top: 1px solid var(--rule);
+  padding-block: 18px;
+  scroll-margin-top: 20px;
+}
+.ore:target {
+  border-color: var(--gold);
+}
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+}
+.ore p {
+  font-size: 15px;
+}
+.ore ul {
+  display: flex;
+  gap: 14px;
+  font-size: 14px;
+  margin-block: 6px;
+  color: var(--paper);
+}
+.ore .none {
+  color: #6f8794;
+}
+.ore a,
+.chapter p a {
+  color: var(--gold);
 }
 footer,
 .details {
@@ -224,13 +260,6 @@ footer {
   }
   header {
     height: 70px;
-  }
-  .brand {
-    font-size: 10px;
-    gap: 6px;
-  }
-  .brand img {
-    width: 28px;
   }
   .cover {
     min-height: 380px;
@@ -292,4 +321,20 @@ a:hover,
 a:focus-visible,
 .story:hover h2 {
   color: #88dbdc;
+}
+.fleet :is(th, td) {
+  text-align: right;
+  padding-inline: 12px;
+}
+.fleet :is(th, td):nth-child(-n + 2) {
+  text-align: left;
+  padding-left: 0;
+}
+.fleet a {
+  color: var(--gold);
+}
+.fleet th:first-child {
+  position: sticky;
+  left: 0;
+  background: #0a131a;
 }

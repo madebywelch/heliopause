@@ -1,3 +1,25 @@
+0173
+- Two raised frames over Swift's cabin now carry her engine arms
+- Swift now prepares scan window and foam shaders before you see them
+- Builders fold their arms low to drive and raise them to work
+- Look up plants, 19 ores, oil, brine, digging and foam in the Almanac
+- Power parts now use and return the materials on the build wheel
+- Engines and storms quiet down during TERRAIN and PULL UP calls
+- Backsilver grows in crescents behind rocks in Vesper's marshes
+- Your hand reaches for reactor controls, lights and lockers
+- Your boots stay clear of the sill as you turn onto a door ladder
+- Ochre tornadoes can tear walls. Seal the split with foam
+- Rejected Soil Hose strokes no longer leave guests waiting
+- Brook Lantern Mats hide when trikes pass or ships land nearby
+- Explore dark tidal pools beneath Rime's ice
+- No tree stands up through the Dray after a landing in a wood
+- Press L to roll Swift upright on dry ground with her jets
+- Fixed the white spot on crew shirts in Kestrel's utility room
+- Your landing site is a depot now, no freight order needed
+- Mac updates keep a newer launcher installed during the copy
+- Moving pours build up evenly at 30 and 60 frames per second
+- The flight guide now lists 2 °C at night on Lumen's equator
+
 0172
 - Thatchcurls walk, scrape and hide under a strip of thatch
 - You and your guests see the pilot seated at Surveyor's desk

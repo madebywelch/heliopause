@@ -83,7 +83,7 @@ namespace Heliopause
         readonly Vector3[] planted=new Vector3[5];
         readonly double[] renewed=new double[5];
         (int x,int z,float yaw,Vector4 load,float speed) wheeled;
-        bool rolling;
+        bool rolling,airborne;
         int rolledFrame=-2;
         float jetClock;
 
@@ -246,6 +246,8 @@ namespace Heliopause
             float moved=new Vector2(a-wheeled.x,b-wheeled.z).magnitude/FloraPassage.Grid;
             float turned=Mathf.Abs(Mathf.DeltaAngle(yaw*Mathf.Rad2Deg,wheeled.yaw*Mathf.Rad2Deg));
             if(moved<.5f && (moved<.12f || turned<7)) return;
+            // A rolling axle shakes nearby roots even on a bare strip of ground.
+            if(load.sqrMagnitude>0) Tremor.Feel(x,z,Tremor.Run);
             if(!Grown(x,z,1.7f))
             {
                 path.count=0;
@@ -362,11 +364,17 @@ namespace Heliopause
         // to rest. The lift jets comb the plants outward and singe the middle.
         void Settle()
         {
-            if(game.InOrbit || height>40 || game.Crew is { Visiting:true }) return;
+            if(game.InOrbit || game.Crew is { Visiting:true }) return;
+            if(game.Local.Clearance>40)
+            {
+                airborne=true;
+                return;
+            }
             double now=game.EcologyTime;
             var stern=game.CargoRamp is { Progress:>.95f } ramp?ramp:null;
             var tip=stern!=null?stern.Tip:game.steps.RampTip;
             bool grounded=game.damage.LegsIntact<3; // On its keel
+            float clearance=float.PositiveInfinity;
             float keel=game.Hull.Plan!=null ? -.35f : -.6f;
             for(int i=0;i<5;i++)
             {
@@ -374,7 +382,11 @@ namespace Heliopause
                     (new Vector4(tip.x,tip.y,tip.z,1),new Vector4(.6f,.2f,.6f));
                 if(center.w==0) continue;
                 var p=game.Rotation*(Vector3)center;
-                if(!TryFloor(east+p.x,north+p.z,out float floor) || height+p.y-extent.y>floor+.1f) continue;
+                if(!TryFloor(east+p.x,north+p.z,out float floor)) continue;
+                float gap=height+p.y-extent.y-floor;
+                // Count the legs or keel together, before pressure retries. Ignore the ramp.
+                if(i<4 || grounded) clearance=Mathf.Min(clearance,gap);
+                if(gap>.1f) continue;
                 var place=new Vector3((float)(east%4096+p.x),i,(float)(north%4096+p.z));
                 if((place-planted[i]).sqrMagnitude<.04f && now-renewed[i]<600 && now>=renewed[i]) continue;
                 planted[i]=place;
@@ -390,6 +402,12 @@ namespace Heliopause
                 if(i==4 && grounded)
                     for(int z=-7;z<=5;z+=2) Bear(new Vector3(0,keel,z),1.9f);
             }
+            if(clearance<=.1f)
+            {
+                if(airborne) Tremor.Feel(east,north,2*Tremor.Run);
+                airborne=false;
+            }
+            else if(game.Hovering && clearance>.35f && float.IsFinite(clearance)) airborne=true;
             if((jetClock-=Time.deltaTime)>0) return;
             jetClock=.5f;
             Shader.GetGlobalVectorArray(EngineWash.JetMouth,jets);

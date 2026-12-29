@@ -703,8 +703,10 @@ namespace Heliopause
             {
                 if(p.z> -5.4f)
                 {
-                    Beam(circuit=="Washroom"?"Wet room":"Overhead",Vector3.down,3.72f,3.35f,144,p.z< -3);
-                    Return(.87f,2.56f,circuit=="Washroom"?.57f:.69f);
+                    bool utility=circuit=="Washroom";
+                    Beam(utility?"Wet room":"Overhead",Vector3.down,3.72f,3.35f,144,p.z< -3);
+                    // A point below the utility panel would sit inside a standing crew member.
+                    Return(utility?0:.87f,2.56f,utility?.57f:.69f);
                 }
                 else
                 {

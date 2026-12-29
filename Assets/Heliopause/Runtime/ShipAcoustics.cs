@@ -141,7 +141,7 @@ namespace Heliopause
             readonly AudioLowPassFilter filter;
             readonly float reach;
             float level, pitch=1;
-            internal float Wanted, Tone=22000, Speed=1;
+            internal float Wanted, Tone=22000, Speed=1, Yield=1;
 
             internal Emitter(VesselAudio owner,Transform frame,string name,string clip,Vector3 at,float near,float reach)
             {
@@ -191,7 +191,7 @@ namespace Heliopause
                     Source.Stop();
                     return;
                 }
-                Source.volume=level;
+                Source.volume=level*Yield;
                 Source.pitch=pitch;
                 filter.cutoffFrequency=Mathf.Clamp(Tone,60,22000);
                 if(Source.isPlaying) return;
@@ -222,6 +222,7 @@ namespace Heliopause
         readonly AudioReverbFilter reverb;
         readonly AudioSource[] frame=new AudioSource[3];
         readonly AudioLowPassFilter[] frameTone=new AudioLowPassFilter[3];
+        readonly float[] struck=new float[3];
         readonly Takes ticks=new("Ship/HullTick",6), creaks=new("Ship/HullCreak",5), settles=new("Ship/GearSettle",3);
         readonly System.Random random=new(40961);
         float enclosed, tick, gap, creak=-1, spared;
@@ -318,6 +319,7 @@ namespace Heliopause
             bool aboard=!game.Exterior && !game.Outside;
             emitter.Wanted=gain>0 && aboard ? gain*Route(emitter.Source.transform.position,out emitter.Tone) : 0;
             emitter.Tone=Mathf.Min(emitter.Tone,tone);
+            emitter.Yield=owner.Yield;
         }
 
         internal void Tick(float dt)
@@ -357,6 +359,7 @@ namespace Heliopause
             foreach(var machine in machines) machine.Tick(ear,dt);
             Drill(ear,dt);
             Structure(sky,dt);
+            for(int i=0;i<frame.Length;i++) frame[i].volume=struck[i]*owner.Yield;
         }
 
         // The frame and the open drill floor meet the outside air directly.
@@ -502,11 +505,12 @@ namespace Heliopause
             gain*=path*game.Settings.cabin;
             if(gain<.002f) return;
             var voice=frame[next];
+            struck[next]=gain;
             frameTone[next].cutoffFrequency=Mathf.Max(game.Passage.Indoors?60:420,cutoff);
             next=(next+1)%frame.Length;
             voice.transform.localPosition=at;
             voice.clip=clip;
-            voice.volume=gain;
+            voice.volume=gain*owner.Yield;
             voice.pitch=pitch;
             voice.Play();
         }

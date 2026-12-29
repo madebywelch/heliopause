@@ -423,7 +423,7 @@ namespace Heliopause
         // Whether any stroke can matter within reach of a place.
         internal bool Bare(double east,float y,double north,float reach)
         {
-            if(pit.active && y+reach>=pit.water && pit.Cut(east,pit.water,north,pit.water+LifeLake.Hall)<=reach) return false;
+            if(pit.active && y+reach>=pit.low+RimePit.Bed && pit.Cut(east,pit.low+RimePit.Landing,north,pit.low+LifeLake.Hall)<=reach*1.6f) return false;
             if(blocks.Length==0) return true;
             var low=int3((int)Math.Floor((east-reach)/Block),(int)floor((y-reach)/Block),(int)Math.Floor((north-reach)/Block))-origin;
             var high=int3((int)Math.Floor((east+reach)/Block),(int)floor((y+reach)/Block),(int)Math.Floor((north+reach)/Block))-origin;
@@ -501,12 +501,12 @@ namespace Heliopause
             var c=At(east,north);
             var b=int3((int)Math.Floor(east/Block),size.y-1,(int)Math.Floor(north/Block))-int3(origin.x,0,origin.z);
             bool mouth=pit.active && pit.Cut(east,c.height,north,c.height)<0;
-            float intact=mouth?pit.water:c.height;
+            float intact=mouth?pit.Bottom(east,north):c.height;
             if(blocks.Length==0) return intact;
             while(b.y>=0 && !Changed(b)) b.y--;
             if(b.y<0) return intact;
             float y=max(c.height,(origin.y+b.y+1)*Block)+.2f, low=origin.y*Block;
-            if(mouth) low=min(low,pit.water-.1f);
+            if(mouth) low=min(low,pit.low+RimePit.Bed-.1f);
             for(int i=0;i<2000 && y>low;i++)
             {
                 b.y=(int)floor(y/Block)-origin.y;

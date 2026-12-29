@@ -17,6 +17,7 @@ export const index = Object.entries(entries).map(([id, e]) => ({
     e.drawing?.caption,
     e.drawing?.alt,
     e.hero.alt,
+    ...(e.keywords ?? []),
     e.since,
     e.changed,
   ]

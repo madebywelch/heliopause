@@ -637,7 +637,7 @@ namespace Heliopause
             throwing=Mathf.Lerp(throwing,work,1-Mathf.Exp(-dt*(work>throwing?40:3.2f)));
             trickle=Mathf.MoveTowards(trickle,0,dt*.17f);
             // It ends with the slide, and with the last pull out of the ground.
-            float level=game.Lost || AudioListener.pause ? 0 : game.sounds.Others*game.Settings.cabin*(flight.InGround ? 1 : .5f)*game.Passage.Gain;
+            float level=game.Lost || AudioListener.pause ? 0 : game.sounds.Others*game.sounds.Yield*game.Settings.cabin*(flight.InGround ? 1 : .5f)*game.Passage.Gain;
             void Set(AudioSource voice,float volume,float pitch)
             {
                 voice.volume=volume;

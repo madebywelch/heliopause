@@ -5,8 +5,8 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    // A free hand goes to a door plate, the right one if it can. It lays its
-    // fingertips on the glass and lets go. The door waits for the touch, which is
+    // A free hand goes to a control, the right one if it can. It lays its
+    // fingertips on the glass and lets go. The control waits for the touch, which is
     // a sixth of a second, and no longer: whatever breaks the reach off answers too.
     internal sealed class TouchHand
     {
@@ -52,6 +52,12 @@ namespace Heliopause
                     game.Walk is null or { State:Spacewalk.Phase.Aboard } && !game.Cells.Grasp(out _) &&
                     game.Freight?.CarriedBy(game.FreightPeer)==null && kit.Held is not (Tool.Builder or Tool.Kit or Tool.Mover);
             }
+        }
+
+        internal void Begin(RaycastHit hit)
+        {
+            var on=hit.collider.transform;
+            Begin(on,on.InverseTransformPoint(hit.point),on.InverseTransformDirection(hit.normal));
         }
 
         // False when no hand can go. Whatever is touched then answers by itself.

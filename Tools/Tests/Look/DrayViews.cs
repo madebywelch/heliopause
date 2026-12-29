@@ -147,6 +147,7 @@ namespace Heliopause
                 BinarySystem.Reset(noon);
                 yield return Frames(260);
             }
+            if(Wanted("dray-wood")) yield return Wood();
             if(Asked("dray-aloft") || Asked("dray-aloft-below") || Asked("dray-shot94"))
             {
                 Seat();
@@ -161,6 +162,143 @@ namespace Heliopause
                 yield return Moving("dray-shot94",new(-0.774f,3.032f,12.985f),new(-2.465f,2.153f,12.380f),64);
                 yield return Moving("dray-aloft-below",new(16,-5,-24),new(0,2,-2),52);
             }
+        }
+
+        // Every solid trunk that goes through her sections or her legs, as she lies now.
+        static string Skewered(out int count,out Vector3 worst)
+        {
+            count=0;
+            worst=default;
+            float most=0;
+            var said=new System.Text.StringBuilder();
+            var probe=new GameObject("Wood probe").AddComponent<BoxCollider>();
+            probe.enabled=false;
+            Physics.SyncTransforms();
+            var parts=new System.Collections.Generic.List<(string name,Bounds box)>();
+            foreach(var box in HullSweep.Hull) parts.Add(("hull",box));
+            foreach(var box in HullSweep.Fairings) parts.Add(("fairing",box));
+            var legs=game.damage.skin.GetComponent<LandingGear>();
+            for(int i=0;i<4;i++) foreach(var part in legs.Parts(i)) parts.Add((part.name,part.GetComponent<Renderer>().bounds));
+            foreach(var trunk in UnityEngine.Object.FindObjectsByType<FloraTrunk>())
+            {
+                if(!trunk.isActiveAndEnabled) continue;
+                bool any=false;
+                foreach(var (name,box) in parts)
+                {
+                    probe.size=box.size;
+                    if(!HullSweep.Inside(probe,box.center,Quaternion.identity,trunk.shape,out _,out float depth) || depth<.03f) continue;
+                    any=true;
+                    if(depth>most) (most,worst)=(depth,trunk.transform.position);
+                    said.Append(FormattableString.Invariant($" [{trunk.x},{trunk.z} at {trunk.transform.position:F1} up {trunk.transform.up.y:F2} solid {trunk.shape.enabled} size {trunk.transform.localScale.y:F2}: {name} y {box.min.y:F1} to {box.max.y:F1} z {box.min.z:F1}, {depth:F2}]"));
+                }
+                if(any) count++;
+            }
+            UnityEngine.Object.Destroy(probe.gameObject);
+            return said.ToString();
+        }
+
+        // Down among the trees with C held, as a pilot does it, at one wood after another.
+        // One of them twice, first without her look for trunks, and then loaded from the saves
+        // of both landings.
+        static IEnumerator Wood()
+        {
+            deadline+=3000;
+            Seat();
+            yield return Tap(Key.I);
+            yield return Frames(100);
+            var plants=game.weather.GetComponent<FloraField>();
+            var timber=((HullSweep)typeof(ProximityFlight).GetField("hull",Instance).GetValue(game.Local)).Timber;
+            var delay=typeof(HullTimber).GetField("delay",Instance);
+            void Look(bool on) => delay.SetValue(timber,on ? 0 : float.PositiveInfinity);
+            var home=LandingSite.Current;
+            bool Grows(double e,double n)
+            {
+                float y=OceanWorld.Height(e,n);
+                var up=new Vector3(OceanWorld.Height(e-1,n)-OceanWorld.Height(e+1,n),2,OceanWorld.Height(e,n-1)-OceanWorld.Height(e,n+1)).normalized;
+                return y>3 && up.y>.985f && Habitat.Sample(e,n,y,up).Suitable(0);
+            }
+            var woods=new System.Collections.Generic.List<(double e,double n,int turn)>();
+            for(int ring=2;ring<60 && woods.Count<11;ring++)
+            for(int k=0;k<12 && woods.Count<11;k++)
+            {
+                double e=home.East+ring*70*Math.Cos(k*Math.PI/6),n=home.North+ring*70*Math.Sin(k*Math.PI/6);
+                int grown=0;
+                for(int i=0;i<8;i++) if(Grows(e+13*Math.Cos(i*Math.PI/4),n+13*Math.Sin(i*Math.PI/4))) grown++;
+                if(grown>=7 && Grows(e,n)) woods.Add((e,n,30*k));
+            }
+            var total=new int[2];
+            string name=game.Hull.Name.ToLowerInvariant();
+            int wood=0;
+            foreach(var (e,n,turn) in woods)
+            {
+                wood++;
+                var eye=Vector3.zero;
+                JourneyRecord spoiled=null;
+                bool twice=wood==5;
+                for(int on=0;on<2;on++)
+                {
+                    plants.RestoreDamage(null);
+                    float deck=OceanWorld.Height(e,n);
+                    game.damage.Service();
+                    if(!game.EngineOn) game.HelmAction("Engine");
+                    if(!game.GearDown) game.HelmAction("Gear");
+                    Press();
+                    Look(false);
+                    for(int i=0;i<60;i++)
+                    {
+                        game.Local.ManualEntry(e/OceanWorld.Radius,n/OceanWorld.Radius,deck+19,Vector3.zero);
+                        game.StopTurn(Quaternion.Euler(0,turn,0));
+                        yield return Frames(1);
+                    }
+                    plants.Refresh(true);
+                    var trees=Array.FindAll(UnityEngine.Object.FindObjectsByType<FloraTrunk>(),t=>t.isActiveAndEnabled);
+                    int near=Array.FindAll(trees,t=>Mathf.Abs(t.transform.position.x)<9 && Mathf.Abs(t.transform.position.z)<17).Length;
+                    if(near<3) break;
+                    if(on==0)
+                    {
+                        // The side with the fewest trees between the camera and her.
+                        float best=float.PositiveInfinity;
+                        for(int a=0;a<24;a++)
+                        {
+                            var at=Quaternion.Euler(0,15*a,0)*Vector3.forward*23;
+                            float shut=.1f*Mathf.Abs(at.z)/23;
+                            foreach(var t in trees)
+                            {
+                                var p=Vector3.ProjectOnPlane(t.transform.position,Vector3.up);
+                                float along=Vector3.Dot(p,at)/at.sqrMagnitude;
+                                if(along>.38f && along<1.25f) shut+=Mathf.Max(0,1-(p-at*along).magnitude/7);
+                            }
+                            if(shut<best) (best,eye)=(shut,at+Vector3.up*1.6f);
+                        }
+                    }
+                    if(on==0 && !twice) continue;
+                    int felled=plants.Felled,frames=0;
+                    Look(on==1);
+                    Press(Key.C);
+                    for(;frames<1200 && game.Local.Active;frames++) yield return Frames(1);
+                    Press();
+                    yield return Frames(170);
+                    string said=Skewered(out int count,out _);
+                    total[on]+=count;
+                    Debug.Log(FormattableString.Invariant($"LOOK wood {name} {wood} {(on==0?"before":"after")} at {e:F0},{n:F0} heading {turn}: {near} trees near, {plants.Felled-felled} felled in {frames} frames, legs {game.damage.LegsIntact}, hull {game.damage.Integrity:F0}, active {game.Local.Active}, in her {count}:{said}"));
+                    yield return Still($"{name}-wood-{wood}-{(on==0?"before":"after")}",eye,new(0,1,0),Vector3.up,62);
+                    if(!twice) continue;
+                    var portrait=Journey.Portrait(game);
+                    portrait.Port=new Mooring { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius, North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation };
+                    var kept=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(portrait));
+                    if(on==0) { spoiled=kept; continue; }
+                    foreach(var (what,record) in new[]{("the clean landing",kept),("an old save with trees in her",spoiled)})
+                    {
+                        bool good=record.Valid();
+                        game.RestoreJourney(record,record.Now);
+                        yield return Frames(220);
+                        said=Skewered(out count,out _);
+                        Debug.Log($"LOOK wood {name} after Continue from {what}, valid {good}: {plants.Felled} felled, active {game.Local.Active}, in her {count}:{said}");
+                        yield return Still($"{name}-wood-{wood}-continue-{(record==kept?"clean":"old")}",eye,new(0,1,0),Vector3.up,62);
+                    }
+                }
+            }
+            Debug.Log($"LOOK wood {name} total {woods.Count} woods, trunks in her {total[0]} before, {total[1]} after");
         }
 
         // Every control beside a ramp or a door, near and from a few steps away.

@@ -282,6 +282,9 @@ namespace Heliopause
 
         // The living lakes of Rime from above: a count over the whole belt, the same
         // answers across the seam of longitude, and one end of a lake by day and by night.
+        [LookView("rime-bell")]
+        static IEnumerator RimeBellStudy(Vector3 spot,Vector3 light) => RimeLake(spot,light);
+
         [LookView("rime-pit")]
         static IEnumerator RimePitStudy(Vector3 spot,Vector3 light) => RimeLake(spot,light);
 
@@ -415,6 +418,50 @@ namespace Heliopause
             var inward=-shown.Way;
             BinarySystem.Reset(noon);
             Land(open,0);
+            if(Wanted("rime-bell"))
+            {
+                var side=new Vector2(-open.Along.y,open.Along.x);
+                float low=open.Height-LifeLake.Hall;
+                float ebb=float.PositiveInfinity,flood=float.NegativeInfinity;
+                double when=0;
+                for(double t=0;t<130000;t+=300)
+                {
+                    float level=shown.PoolLevel(open,t);
+                    ebb=Mathf.Min(ebb,level);
+                    flood=Mathf.Max(flood,level);
+                    if(Mathf.Abs(level-low-1.65f)<Mathf.Abs(shown.PoolLevel(open,when)-low-1.65f)) when=t;
+                }
+                BinarySystem.Reset(when);
+                Vector3 At(Vector2 p,float up) => Place(open.East+p.x,open.North+p.y,low+up);
+                Call(game,"SetStation",Expedition.Station.Walking);
+                game.GetComponent<CharacterController>().enabled=false;
+                var from=-side*1.4f+open.Along*1.8f;
+                game.transform.position=At(from,RimePit.Landing+.02f);
+                var eye=At(from,RimePit.Landing+1.55f);
+                var target=At(side*3-open.Along*.6f,2.55f);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
+                game.eyes.fieldOfView=68;
+                for(int i=0;i<270 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                {
+                    BinarySystem.Advance(1d/30);
+                    Set("Sun",SolarSystem.Observe(game));
+                    game.weather.Simulate(game,1f/30);
+                    Call(game.Cutter,"Lamp",false);
+                    game.Fauna.Tick(1f/30);
+                    yield return Frames(1);
+                }
+                Physics.SyncTransforms();
+                var down=Quaternion.Inverse(game.Rotation)*Vector3.down;
+                float floor=Felt(eye,down,3,out var contact)?contact.distance:float.PositiveInfinity;
+                float depth=game.Waters.Depth(At(side*3.6f,0));
+                float expected=shown.PoolLevel(open,BinarySystem.Time)-low;
+                Debug.Log(FormattableString.Invariant($"LOOK rime-bell {open.East:F3},{open.North:F3} shelf {low+RimePit.Landing:F2} eye above rock {floor:F2} ebb {ebb:F2} flood {flood:F2} epoch {BinarySystem.Time:F0} depth {depth:F2} expected {expected:F2}"));
+                if(Mathf.Abs(floor-1.55f)>.15f || Mathf.Abs(depth-expected)>.05f || flood-ebb<.5f || game.weather.daylight.intensity>.01f)
+                    throw new InvalidOperationException("Bell water or darkness disagrees with the room");
+                Save("rime-bell");
+                game.enabled=true;
+                yield break;
+            }
             if(Wanted("rime-pit"))
             {
                 var side=new Vector2(-open.Along.y,open.Along.x);
@@ -429,7 +476,7 @@ namespace Heliopause
                 float rim=Felt(Place(x,z,LifeLake.Floor(x,z)+1),down,2,out var contact)?contact.distance-1:float.PositiveInfinity;
                 float cap=GroundLedger.Top(tower.East,tower.North,tower.Height);
                 Debug.Log(FormattableString.Invariant($"LOOK rime-pit open {open.East:F3},{open.North:F3} sphere depth {depth:F3} rim error {rim:F3} tower {tower.East:F3},{tower.North:F3} drop {tower.Height-cap:F3}"));
-                if(Mathf.Abs(depth-LifeLake.Hall)>.2f || Mathf.Abs(rim)>.15f || cap!=tower.Height)
+                if(Mathf.Abs(depth-(LifeLake.Hall-RimePit.Landing))>.2f || Mathf.Abs(rim)>.15f || cap!=tower.Height)
                     throw new InvalidOperationException("Rime mouth contact disagrees with its collar");
                 game.enabled=true;
                 yield break;

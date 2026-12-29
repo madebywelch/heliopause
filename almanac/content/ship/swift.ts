@@ -1,21 +1,24 @@
+import { shipFacts } from "../../lib/ships";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
 // OreEye.Reach and AvionicsOre.cs (passive sensor), OreSweep.Start and OreDisplay.cs (pulse radius and clearance).
+// lib/ships.ts reads the figures. LoadSlings.cs, Expedition.cs.
 export default {
   name: "Swift",
   order: 5,
   since: "0116",
-  changed: "0163",
-  related: ["vesper", "ochre", "lumen", "rime"],
+  changed: "0170",
+  related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary: "Swift is the small runabout you start with on Vesper.",
   action: "Fly low to spot ore, then carry freight in the slings beneath the hull.",
+  ship: {
+    work: "First journeys",
+    profile:
+      "M0 13L7 11Q9 1 28 1L68 0Q88 0 96 10L100 16Q99 23 88 24L84 23 91 29H94V30H84V29H87L78 23H24L20 29H23V30H13V29H16L19 23 5 20Z M63 2H73Q89 3 94 14H72Z M34 5H45V19H34Z",
+  },
   facts: [
-    ["Length", "9.42", "m"],
-    ["Width", "4.74", "m"],
-    ["Height", "3.56", "m"],
-    ["Load on a new journey", "1,000", "kg"],
+    ...shipFacts("Swift"),
     ["Passive nose sensor when parked", "350", "m"],
     ["Passive nose sensor at full reach", "10", "km"],
-    ["Ore pulse radius (N then Tab)", "1.5", "km"],
     ["Maximum clearance for a pulse", "1.5", "km"],
   ],
   hero: { src: "/swift.webp", alt: "Swift on its landing legs with the side steps down." },
@@ -29,8 +32,8 @@ export default {
       },
     },
     {
-      heading: "Make room for cargo",
-      body: "Your pack, building stock and stores count toward the load. Check your gear at the suit rail by the bunk and leave spare supplies ashore. Use the plate outside by the hatch to lift freight into the slings.",
+      heading: "Land for loading",
+      body: "Brake with H, level with R and lower the gear with L below 70 m/s. Hold C to land with space beside the hull. Use the hatch plate outside to load the slings. Your pack, stock and stores count toward the lower journey limit.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",

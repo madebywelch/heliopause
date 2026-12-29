@@ -34,7 +34,7 @@ namespace Heliopause
         internal static Material[] PlateCoats(int level) { RobotKit.Load(); return RobotKit.Coats(Part.Plate,level); }
 
         readonly Transform parent,body,blade,turret,upper,fore,wrist,head,pads,plate;
-        readonly Transform lift,liftRod,bend,bendRod;
+        readonly Transform elbow,extension;
         readonly Transform[] push=new Transform[2],pushRod=new Transform[2];
         readonly RobotTrack[] belts=new RobotTrack[2];
         readonly RobotHose[] hoses=new RobotHose[4]; // The last is the sleeve again, seen from farther away.
@@ -59,8 +59,6 @@ namespace Heliopause
         Vector3 plane; // Height, pitch and roll of the ground under it.
         Vector2 lean,rocking;
         float pace,puffing;
-        // Two loops of hose swing freely, at the shoulder and at the elbow.
-        readonly Vector3[] loop=new Vector3[2], swinging=new Vector3[2];
         readonly RaycastHit[] hits=new RaycastHit[6];
         readonly float[,] ground=new float[2,4];
         Vector3 felt=Vector3.positiveInfinity;
@@ -88,9 +86,13 @@ namespace Heliopause
             Hang(turret,Part.Turret);
             upper=Node(turret,"Upper arm",new(0,RobotKit.Shoulder,0));
             Hang(upper,Part.Upper);
-            fore=Node(upper,"Forearm",new(0,0,RobotKit.Long));
+            elbow=Node(upper,"Elbow slide",default);
+            Hang(elbow,Part.Elbow);
+            fore=Node(elbow,"Forearm",default);
             Hang(fore,Part.Fore);
-            wrist=Node(fore,"Wrist",new(0,0,RobotKit.Short));
+            extension=Node(fore,"Wrist slide",default);
+            Hang(extension,Part.Extension);
+            wrist=Node(extension,"Wrist",default);
             Hang(wrist,Part.Wrist);
             head=Node(wrist,"Head",default);
             Hang(head,Part.Head);
@@ -110,7 +112,6 @@ namespace Heliopause
                 belts[s]=new RobotTrack(2*s-1,Bone);
                 (push[s],pushRod[s])=(Bone(),Bone());
             }
-            (lift,liftRod,bend,bendRod)=(Bone(),Bone(),Bone(),Bone());
             (gear.bones,gear.rootBone,gear.quality)=(bones,body,SkinQuality.Bone1);
             gear.localBounds=new Bounds(new(0,.5f,0),new(2.2f,2f,2.6f));
             var (shapes,coats)=Looks(null);
@@ -182,7 +183,7 @@ namespace Heliopause
             for(int i=0;i<2;i++) belts[i].Pose(s.Fallen==0?moved-(2*i-1)*RobotKit.Side*turned:0,dt,away<60);
             Move(s,dt);
             Carry(s,close);
-            if(close || fresh || (Time.frameCount+number)%4==0 && away<60) Hoses(away<12 || fresh,dt);
+            if(close || fresh || (Time.frameCount+number)%4==0 && away<60) Hoses(away<12 || fresh);
             Lights(s,dt);
             Work(s,moved,turned,away,dt);
             was=s;
@@ -354,7 +355,8 @@ namespace Heliopause
                     var p=body.InverseTransformPoint(parent.TransformPoint(s.Target))-RobotKit.At.Turret;
                     var look=Glance(2.9f);
                     float far=Sqrt(p.x*p.x+p.z*p.z);
-                    return new(Clamp(Atan2(p.x,p.z)*Rad2Deg,-120,120)+7*look.x,.60f,.44f+.03f*look.y,Clamp(Atan2(p.y-.55f,Max(.3f,far-.5f))*Rad2Deg,-65,20)+7*look.y,0,9*look.x);
+                    // Keep the slides in so the forearm clears the fork when looking close.
+                    return new(Clamp(Atan2(p.x,p.z)*Rad2Deg,-120,120)+7*look.x,.60f,.44f+.03f*look.y,Clamp(Atan2(p.y-.55f,Max(.3f,far-.5f))*Rad2Deg,-65,20)+7*look.y,0,9*look.x,fold:1);
                 }
                 case RobotJob.Shake when !s.Laden:
                 {
@@ -365,16 +367,7 @@ namespace Heliopause
                     return p;
                 }
             }
-            if(s.Laden) return RobotPose.Holding;
-            var rest=RobotPose.Folded;
-            // At work it glances about even as it rolls. At the charger it sleeps.
-            if(s.Ring==RobotRing.Working && s.Fallen==0)
-            {
-                var look=Glance(4.2f);
-                rest.Yaw+=9*look.x;
-                rest.Tilt+=8*Max(0,look.y);
-            }
-            return rest;
+            return RobotPose.Folded;
         }
 
         void Move(in RobotState s,float dt)
@@ -384,7 +377,8 @@ namespace Heliopause
                 from=pose;
                 blending=0;
             }
-            blending=fresh?1:Min(1,blending+dt/Blend);
+            float duration=s.Job==RobotJob.Rest?RobotPlan.Ease:Blend;
+            blending=fresh?1:Min(1,blending+dt/duration);
             var want=Wanted(s);
             // However fast the job goes, the arm is there when the work begins.
             float begun=s.Job switch { RobotJob.Take=>s.Share/.22f, RobotJob.Lay=>s.Share/.06f, RobotJob.Weld=>s.Share/(Strike-.02f), RobotJob.Rise=>s.Share/.2f, _=>0 };
@@ -392,8 +386,8 @@ namespace Heliopause
             if(w<1)
             {
                 var p=RobotPose.Lerp(from,want,w);
-                // A turning head needs room below it.
-                p.Up+=Abs(want.Tool-from.Tool)*.34f*w*(1-w);
+                // Lift clear of the rack before slewing or rolling the head.
+                p.Up+=Max(Abs(want.Tool-from.Tool)*.34f,Abs(want.Fold-from.Fold)*1.12f)*w*(1-w);
                 want=p;
             }
             pose=want;
@@ -402,6 +396,8 @@ namespace Heliopause
             swing=quick;
             joints=next;
             turret.localRotation=Quaternion.Euler(0,next.Yaw,0);
+            elbow.localPosition=Vector3.forward*next.UpperLength;
+            extension.localPosition=Vector3.forward*next.ForeLength;
             upper.localRotation=Quaternion.Euler(-next.Upper,0,0);
             fore.localRotation=Quaternion.Euler(next.Upper-next.Fore,0,0);
             wrist.localRotation=Quaternion.Euler(0,0,next.Roll);
@@ -421,8 +417,6 @@ namespace Heliopause
                 var side=new Vector3(2*i-1,1,1);
                 Ram(push[i],pushRod[i],body.TransformPoint(Vector3.Scale(at.PushBody,side)),blade.TransformPoint(Vector3.Scale(at.PushBlade,side)-at.Hinge),body.right);
             }
-            Ram(lift,liftRod,turret.TransformPoint(at.LiftLow),upper.TransformPoint(at.LiftHigh),turret.right);
-            Ram(bend,bendRod,upper.TransformPoint(at.BendLow),fore.TransformPoint(at.BendHigh),turret.right);
         }
         float swing;
 
@@ -456,34 +450,22 @@ namespace Heliopause
         static Vector3 P(float x,float y,float z) => new(x,z,y);
         Vector3 On(Transform link,float x,float y,float z) => body.InverseTransformPoint(link.TransformPoint(P(x,y,z)));
 
-        void Hoses(bool near,float dt)
+        void Hoses(bool near)
         {
-            float l=RobotKit.Long, r=RobotKit.Roll;
-            var fall=body.InverseTransformDirection(-parent.up);
-            // Slack: the loops hang, lag behind and swing out.
-            var rest0=(On(turret,.165f,-.055f,.235f)+On(upper,.118f,.050f,.075f))*.5f+fall*.030f;
-            var rest1=(On(upper,.158f,l-.03f,.085f)+On(fore,.158f,.045f,.085f))*.5f+fall*.026f;
-            for(int i=0;i<2;i++)
-            {
-                var rest=i==0?rest0:rest1;
-                if(fresh || (loop[i]-rest).sqrMagnitude>.04f) (loop[i],swinging[i])=(rest,default);
-                for(int n=0,steps=Clamp(CeilToInt(dt/.012f),1,6);n<steps;n++)
-                {
-                    float h=dt/steps;
-                    swinging[i]+=((rest-loop[i])*170-swinging[i]*9)*h;
-                    loop[i]+=swinging[i]*h;
-                }
-                loop[i]=rest+Vector3.ClampMagnitude(loop[i]-rest,.055f);
-            }
+            // Keep the loops outside the axle caps even when the slides are home.
+            float l=joints.UpperLength, r=joints.ForeLength-RobotKit.Short+RobotKit.Roll;
             for(int k=0;k<2;k++)
             {
-                float d=.021f*k, x=k==0?.046f:.038f;
-                var along=On(upper,.090f,l*.5f,-d*.5f)-On(upper,.090f,l*.5f-.02f,-d*.5f);
+                float d=.024f*k, x=.114f+.023f*k;
                 Span<Vector3> way=stackalloc Vector3[]
                 {
-                    On(turret,.086f,k==0?-.085f:-.050f,.050f), On(turret,.090f,k==0?-.088f:-.054f,.110f), loop[0]-new Vector3(0,d,0)*.8f,
-                    On(upper,.080f,.165f,.012f-d), On(upper,.079f,.225f,.010f-d), On(upper,.079f,.42f,.010f-d), On(upper,.092f,.53f,.022f-d),
-                    loop[1]+along.normalized*(k==0?0:-.018f), On(fore,.106f,.125f,.032f-d*.6f), On(fore,.066f,.205f,.004f-d), On(fore,.066f,.34f,.004f-d), On(fore,x+.014f,r-.045f,.006f-d), On(fore,x,r-.018f,.004f-d*.7f)
+                    On(turret,.086f,k==0?-.085f:-.050f,.069f), On(turret,.142f,-.082f+d,.115f),
+                    On(turret,.158f+.023f*k,.01f,.200f), On(upper,.142f+.023f*k,.083f,.026f-d),
+                    On(upper,.068f,.18f,.014f-d), On(upper,.068f,.33f,.014f-d),
+                    On(upper,x,l-.085f,.024f-d), On(upper,x,l,.046f-d),
+                    On(fore,x,.059f,.033f-d), On(fore,.067f,.145f,.012f-d),
+                    On(fore,.067f,.19f,.012f-d), On(fore,.064f,r-.048f,.012f-d),
+                    On(fore,.052f,r-.024f,.012f-d)
                 };
                 // VehicleDetail may swap the sleeve after this, so whatever could be shown has to be right.
                 if(k==0)
@@ -494,11 +476,12 @@ namespace Heliopause
                 else hoses[1].Run(way);
             }
             {
-                var above=loop[1]-On(upper,0,l,0);
                 Span<Vector3> way=stackalloc Vector3[]
                 {
-                    On(turret,-.154f,.052f,.235f), On(turret,-.128f,.072f,.285f), On(upper,-.056f,.21f,.066f), On(upper,-.054f,.44f,.056f),
-                    On(upper,0,l,0)+On(upper,-.118f,0,0)-On(upper,0,0,0)+above*.72f*Max(.2f,1-2*Abs(Vector3.Dot(above.normalized,(On(upper,1,0,0)-On(upper,0,0,0))))), On(fore,-.066f,.07f,.044f), On(fore,-.046f,.125f,.014f)
+                    On(turret,-.154f,.052f,.235f), On(turret,-.128f,.090f,.285f),
+                    On(upper,-.070f,.165f,.025f), On(upper,-.060f,.32f,.022f),
+                    On(upper,-.102f,l-.08f,.026f), On(upper,-.108f,l,.044f),
+                    On(fore,-.101f,.065f,.028f), On(fore,-.049f,.125f,.014f)
                 };
                 hoses[2].Run(way);
             }

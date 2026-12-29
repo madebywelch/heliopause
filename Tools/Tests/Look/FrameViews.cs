@@ -710,6 +710,10 @@ namespace Heliopause
                 yield return View($"home-steel-{name}-day",site,new Vector3(-5.6f,0,-6),new Vector3(3,1.2f,1),50);
                 var hud=game.GetComponent<Instruments>();
                 hud.enabled=true;
+                // The wheel as a player sees it, without build, FPS and test menu.
+                bool numbers=hud.ShowFps;
+                var showFps=typeof(Instruments).GetProperty("ShowFps");
+                showFps.SetValue(hud,false);
                 yield return Tap(Key.Digit4);
                 IEnumerator Ring(string label,int page,int part)
                 {
@@ -734,6 +738,7 @@ namespace Heliopause
                 yield return Settle(60);
                 yield return Ring($"home-steel-{name}-wheel-night",world==0?2:0,world==0?0:2);
                 hud.enabled=false;
+                showFps.SetValue(hud,numbers);
                 game.Pack.Stow();
                 yield return View($"home-steel-{name}-night",site,new Vector3(-5.6f,0,-6),new Vector3(3,1.2f,1),50);
                 BinarySystem.Reset(0);

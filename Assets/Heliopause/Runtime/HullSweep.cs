@@ -87,6 +87,7 @@ namespace Heliopause
         };
 
         readonly LandingSupport support=new();
+        internal readonly HullTimber Timber=new();
         int sampledMask=-1;
         bool fitted,keelRest;
         // What each shoe met at the start of the step, a boulder included. The
@@ -194,6 +195,13 @@ namespace Heliopause
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             return support.Height(up,sampledMask,out _)>support.Belly(up)+.01f;
         }
+        // Change in potential energy per unit weight, including the springs.
+        internal float RollHeight(Vector3 up)
+        {
+            support.Height(up,sampledMask,out float energy);
+            return energy/(4*support.load)+Fleet.Active.Heart*up.y;
+        }
+
         internal float Keel(Expedition game,float elevation) =>
             elevation+Belly(Quaternion.Inverse(game.Rotation)*Vector3.up,elevation);
 
@@ -524,7 +532,7 @@ namespace Heliopause
         // The last sweep met ground or rock that is too steep to carry the ship.
         internal bool Leaning { get; private set; }
 
-        public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt)
+        public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt,bool probeOnly=false)
         {
             timberLevel=float.NegativeInfinity;
             Leaning=false;
@@ -761,6 +769,7 @@ namespace Heliopause
                 }
                 offset+=translation*limit;
                 if(part<0) break;
+                if(probeOnly) return closing;
 
                 var pose=Quaternion.Slerp(startPose,turn,limit);
                 float stemMass=0;
@@ -774,8 +783,10 @@ namespace Heliopause
                         // The contact pose is single precision, the flight altitude is double.
                         timberLevel=game.Local.Position.y+(prior*point).y+.0001f;
                     }
-                    else if(trunk.Strike(normal,closing,point,inverse*velocity) && !obstacle.enabled)
-                        stemMass=trunk.MassRatio;
+                    // A crown that she comes down on goes over where it leaves her feet free.
+                    else if(closing is >.3f and <=6 && (prior*normal).y>.55f) Timber.Lay(game,trunk,prior);
+                    else trunk.Strike(normal,closing,point,inverse*velocity);
+                    if(!obstacle.enabled) stemMass=trunk.MassRatio;
                 }
                 if(angle>.001f && stemMass==0) game.StopTurn(prior*pose);
                 var material=Of(obstacle);

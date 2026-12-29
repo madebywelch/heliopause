@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace Heliopause
 {
@@ -317,19 +318,56 @@ namespace Heliopause
             yield return Round("cost");
             var timing=new FrameTiming[1];
             var spent=new[]{new List<double>(),new List<double>()};
-            for(int round=0;round<240;round++)
+            // EntryHeat.LateUpdate writes these globals after the coroutine resumes.
+            var sides=Sides;
+            var ice=new IceLoad(0x6060);
+            int kind=0, mismatches=0;
+            var rendered=new int[2];
+            void Apply(ScriptableRenderContext context,Camera camera)
             {
-                int kind=round%2;
-                for(int i=0;i<12;i++)
+                if(camera!=game.eyes) return;
+                if(kind==0) HullFrost.Show(default,default,default,0);
+                else HullFrost.Show(ice,sides,sides,0);
+            }
+            void Verify(ScriptableRenderContext context,Camera camera)
+            {
+                if(camera!=game.eyes) return;
+                var drift=kind==0 ? Vector4.zero : sides;
+                var hoar=kind==0 ? Vector4.zero : new Vector4(ice.Hull,ice.Engines,0,0);
+                if(Shader.GetGlobalVector("_HullDrift")!=drift || Shader.GetGlobalVector("_LandDrift")!=drift ||
+                    Shader.GetGlobalVector("_HullHoar")!=hoar) mismatches++;
+                rendered[kind]++;
+            }
+            Log($"sides cost {SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceType} {game.eyes.pixelWidth}x{game.eyes.pixelHeight} bow drift {sides:F3}");
+            ulong stamp=0;
+            RenderPipelineManager.beginCameraRendering+=Apply;
+            RenderPipelineManager.endCameraRendering+=Verify;
+            try
+            {
+                for(int round=0;round<240;round++)
                 {
-                    if(kind==0) HullFrost.Show(default,default,default,0); else HullFrost.Show(new IceLoad(0x6060),Sides,Sides,0);
-                    FrameTimingManager.CaptureFrameTimings();
-                    yield return frames(1);
-                    if(i>5 && FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0) spent[kind].Add(timing[0].gpuFrameTime);
+                    kind=round%2;
+                    for(int i=0;i<12;i++)
+                    {
+                        FrameTimingManager.CaptureFrameTimings();
+                        yield return frames(1);
+                        if(FrameTimingManager.GetLatestTimings(1,timing)==0 || timing[0].frameStartTimestamp<=stamp) continue;
+                        stamp=timing[0].frameStartTimestamp;
+                        if(i>5 && timing[0].gpuFrameTime>0) spent[kind].Add(timing[0].gpuFrameTime);
+                    }
                 }
             }
+            finally
+            {
+                RenderPipelineManager.beginCameraRendering-=Apply;
+                RenderPipelineManager.endCameraRendering-=Verify;
+            }
+            Log($"sides cost rendered {rendered[0]} off {rendered[1]} on, {mismatches} mismatches, GPU samples {spent[0].Count} off {spent[1].Count} on");
+            if(mismatches!=0 || rendered[0]<1440 || rendered[1]<1440 || spent[0].Count<10 || spent[1].Count<10)
+                throw new InvalidOperationException("Hull snow needs verified camera renders and GPU timings in both states");
             foreach(var list in spent) list.Sort();
-            if(spent[0].Count>9 && spent[1].Count>9) Log($"sides cost {spent[0][spent[0].Count/20]:F3} ms without, {spent[1][spent[1].Count/20]:F3} ms with, best twentieth of {spent[0].Count} frames");
+            double off=spent[0][spent[0].Count/20], on=spent[1][spent[1].Count/20];
+            Log($"sides cost GPU p05 {off:F4} ms without, {on:F4} ms with, delta {on-off:F4} ms");
         }
     }
 

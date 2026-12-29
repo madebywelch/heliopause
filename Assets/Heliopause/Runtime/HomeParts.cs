@@ -29,9 +29,9 @@ namespace Heliopause
             // The posts that two robots back up to, the left one alone, and one plate of a pad.
             Charger, OneBay, Slab,
             // Its outline alone, for the preview.
-            Robot
+            Robot, Rip
         }
-        internal const int Count=(int)Part.Robot+1, Sculpted=(int)Part.Hatch+1, Levels=3;
+        internal const int Count=(int)Part.Rip+1, Sculpted=(int)Part.Hatch+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
         const int Glow=10, Glass=11, Finishes=14;
         internal static readonly Color Warm=new(1,.81f,.58f);

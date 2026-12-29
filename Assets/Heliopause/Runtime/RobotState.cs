@@ -5,7 +5,7 @@ namespace Heliopause
     // What the arm is busy with. Every job runs from share 0 to 1.
     internal enum RobotJob : byte
     {
-        Rest,  // Folded over the nose. Also while driving, laden or not.
+        Rest,  // Folded over the rack. Also while driving, laden or not.
         Watch, // Raised, the head turned to Target. Waiting for the other one, or looking at finished work.
         Take,  // Lifts the plate that lies at Target and sets it on its own rack.
         Lay,   // Lifts the plate off the rack and sets it down at Target.
