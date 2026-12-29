@@ -12,7 +12,8 @@ from Perf import perf
 
 def recording(ships):
     return json.dumps({"m_VariantInfoMap": [{"second": {"shaderName": name, "graphicsStateInfoSet": states}}
-                                            for name, states in [(ship, [{}]) for ship in ships] + [("warmed", [])]]})
+                                            for name, states in [(ship, [{"renderPass": 1, "subPassIndex": 0}]) for ship in ships] + [("warmed", [])]],
+                       "m_RenderPassInfoMap": [{"first": 1, "second": {"subPassCount": 1, "subPasses": []}}]})
 
 
 def names(path):
@@ -95,8 +96,26 @@ class Survey(unittest.TestCase):
     def test_starter_and_slow_sounder_both_in_the_final_list(self):
         self.record()
         self.assertEqual(names(self.asset), ["Swift", "Kestrel", "Sounder", "Dray", "Turnstone", "warmed"])
+        self.assertEqual(self.asset.read_bytes(), (self.out / "Turnstone/Pipelines.graphicsstate").read_bytes())
         # What was only built and never drawn is no part of the first minute.
         self.assertEqual(names(self.first), ["Swift"])
+
+    def test_each_state_warms_with_its_own_subpass_last(self):
+        def state(chain, index):
+            return {"renderPass": chain, "subPassIndex": index}
+        passes = [{"first": 10, "second": {"subPassCount": 1, "subPasses": ["only", "", "", ""]}},
+                  {"first": 20, "second": {"subPassCount": 3, "subPasses": ["depth", "scene", "blit", ""]}}]
+        states = [state(10, 0), state(10, -1), state(20, 0), state(20, 1), state(20, 1), state(20, 2)]
+        found = perf.aligned({"m_VariantInfoMap": [{"second": {"graphicsStateInfoSet": states}}], "m_RenderPassInfoMap": passes})
+        chains = {entry["first"]: entry["second"] for entry in found["m_RenderPassInfoMap"]}
+        ends = []
+        for s in found["m_VariantInfoMap"][0]["second"]["graphicsStateInfoSet"]:
+            chain = chains[s["renderPass"]]
+            self.assertEqual(len(chain["subPasses"]), 4)
+            ends.append(chain["subPasses"][chain["subPassCount"] - 1])
+        self.assertEqual(ends, ["only", "only", "depth", "scene", "scene", "blit"])
+        self.assertEqual(len(chains), 4)
+        self.assertEqual(json.dumps(perf.aligned(found)), json.dumps(found))
 
 
 if __name__ == "__main__":

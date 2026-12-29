@@ -24,6 +24,21 @@ namespace Heliopause
         }
 
         Breath breath;
+        double recall=double.NaN;
+
+        // A visitor arriving halfway through the retreat sees the same procession.
+        internal double Recall()
+        {
+            if(!double.IsNaN(recall)) return recall;
+            double lo=breath.Peak,hi=breath.Turn;
+            while(hi-lo>.01)
+            {
+                double mid=(lo+hi)*.5;
+                if(Math.Abs(Speed(mid))<.28*bestSpeed) hi=mid;
+                else lo=mid;
+            }
+            return recall=hi;
+        }
         double sampled=double.NaN,bestSpeed;
         double3 up,towardSet;
 
@@ -80,6 +95,7 @@ namespace Heliopause
             double start=breath.Start,turn=breath.Turn,peak=breath.Peak;
             if(epoch<start || epoch>=turn || (speed>0)!=breath.SetOut)
             {
+                recall=double.NaN;
                 start=Boundary(epoch,-1,speed>0);
                 turn=Boundary(epoch,1,speed>0);
                 // Between adjacent slack waters the speed has one crest.

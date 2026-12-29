@@ -3112,7 +3112,8 @@ namespace Heliopause
                                 throw new InvalidOperationException($"Invalid {a.Name} at {a.Position}, depth {a.Depth} m");
                             species.Add(a.Species);
                         }
-                        Check(species.Count==3 && radar.Count>0,
+                        // Deep water feeds few homes, so not every kind is near.
+                        Check(species.Count>1 && species.Contains(MarineSpecies.Ridgewhale) && radar.Count>0,
                             $"Vesper open water has {e.Marine.Count} swimmers, {species.Count} species and {radar.Count} scanner returns");
                         CheckSweep(e);
                     }

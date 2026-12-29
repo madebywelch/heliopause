@@ -445,7 +445,8 @@ namespace Heliopause
         // is the one that the player will go on seeing.
         void Settle(float dt,bool cut)
         {
-            Pipelines.Hurry();
+            // Prepare finished the required shaders. A survey job started here
+            // can stall the first visible frame after Continue.
             if(CrewInput(null) && !Boarding) return;
             if(Lost) throw new InvalidOperationException("The ship was lost before the pilot arrived.");
             way.Settling+=dt;

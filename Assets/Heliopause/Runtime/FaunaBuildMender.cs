@@ -19,12 +19,13 @@ namespace Heliopause
     // immediately after Advance, so the whole troupe shares one player.
     internal sealed class MenderMotion : IFaunaPose
     {
-        const int Steps=24;
+        const int Steps=24, Scrape=Steps+1, Lift=Steps+2;
         static MenderMotion shared;
         readonly FaunaRig.Bone[] bones;
-        readonly Vector4[][] frames=new Vector4[Steps+1][];
+        readonly Vector4[][] frames=new Vector4[Lift+1][];
         int frame,next;
-        float mix,weight;
+        float mix,weight,tuck;
+        bool loaded;
 
         internal static MenderMotion Of(FaunaRig.Bone[] bones) =>
             shared!=null && shared.bones==bones ? shared : shared=new MenderMotion(bones);
@@ -33,13 +34,13 @@ namespace Heliopause
         {
             this.bones=bones;
             var a=new FaunaContact {Species=FaunaKinds.Mender,Scale=1,Travel=Vector2.up};
-            for(int i=0;i<=Steps;i++)
+            for(int i=0;i<=Lift;i++)
             {
-                a.Speed=i==Steps?0:.32f;
+                a.Speed=i>=Steps?0:.32f;
                 a.Phase=i*(2*PI/Steps);
                 var rows=frames[i]=new Vector4[3*bones.Length];
                 var trunk=bones[0].Pivot;
-                Carry(a,i==Steps,out var lean,out var shift);
+                Carry(a,i>=Steps,out var lean,out var shift);
                 Put(rows,0,lean,trunk+shift-lean*trunk);
                 for(int leg=0;leg<6;leg++)
                 {
@@ -51,6 +52,8 @@ namespace Heliopause
                     var knee=start+lean*(bones[hip+1].Pivot-socket);
                     var ankle=bones[hip+2].Pivot;
                     var step=FaunaModels.Step(a,leg)-FaunaModels.Foot(a.Species,leg);
+                    if(leg<2 && i>=Scrape)
+                        step=i==Scrape?new Vector3(0,0,.085f):new Vector3(leg==0?.07f:-.07f,.095f,-.06f);
                     var aim=ankle+step-start;
                     float d=aim.magnitude;
                     float thigh=(knee-start).sqrMagnitude, shank=(ankle-bones[hip+1].Pivot).sqrMagnitude;
@@ -92,6 +95,16 @@ namespace Heliopause
         public void Advance(in FaunaContact a,float seconds)
         {
             Seconds=seconds;
+            tuck=a.Rest;
+            loaded=a.CarryingFrost;
+            if(a.Feeding)
+            {
+                frame=Scrape;
+                next=Lift;
+                mix=.5f+.5f*Cos(a.Phase);
+                weight=1;
+                return;
+            }
             float at=Repeat(a.Phase/(2*PI),1)*Steps;
             frame=(int)at%Steps;
             next=(frame+1)%Steps;
@@ -101,11 +114,14 @@ namespace Heliopause
 
         public void Write(Span<Vector4> rows)
         {
-            if(weight==0) { frames[Steps].CopyTo(rows); return; }
             for(int i=0;i<rows.Length;i++)
             {
                 var moving=Vector4.LerpUnclamped(frames[frame][i],frames[next][i],mix);
                 rows[i]=weight==1?moving:Vector4.LerpUnclamped(frames[Steps][i],moving,weight);
+                if(loaded && i>=3 && i<21) rows[i]=frames[Lift][i];
+                // Draw the legs in under the shell to pass through the door.
+                if(tuck>0 && i>=3 && i%3==0)
+                    rows[i]*=1-.47f*tuck;
             }
         }
 

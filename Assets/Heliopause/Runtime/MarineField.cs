@@ -76,6 +76,13 @@ namespace Heliopause
             MarineSpecies.Glassfin=>1.65f,MarineSpecies.Veilray=>3.95f,_=>8.8f
         };
 
+        // The share of homes the light in the water can feed. A tenth of what
+        // grows per km² and day against what the groups of that depth eat, each
+        // taken at the shallow end of its band: 4.3 of 6.7 GJ where rays live,
+        // 7.0 of 32.5 where whales do. Glassfin alone need less than grows.
+        static float Fed(float column) => column>Room(MarineSpecies.Ridgewhale)?.21f:
+            column>Room(MarineSpecies.Veilray)?.63f:1;
+
         // Bound the entire stroke, including banked wingtips and the fluke,
         // against the same water surface and floor triangles the ship uses.
         bool WaterColumn(in MarineContact animal,Vector2 heading,double x,double z,out float bottom,out float top)
@@ -133,7 +140,7 @@ namespace Heliopause
             double z=(double)cz*Cell+42*(Unit(group>>16)-.5f);
             if(Square(x-eyeX,z-eyeZ)>Reach*Reach || !Bed(x,z,out float bed)) return;
             float column=-OpenOcean.Draft-bed;
-            if(column<Room(MarineSpecies.Glassfin)) return;
+            if(column<Room(MarineSpecies.Glassfin) || Unit(SiteSeed(world,cx-877,cz+263))>=Fed(column)) return;
             for(int i=0;i<Count;i++) if(animals[i].contact.Group==group) return;
             uint key=SiteSeed(world,cz+531,cx-309);
             float trait=Unit(key);

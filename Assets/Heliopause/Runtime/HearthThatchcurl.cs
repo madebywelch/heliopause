@@ -98,6 +98,13 @@ namespace Heliopause
                         a.Normal=h.inverse*a.Normal;
                         a.Forward=h.inverse*a.Forward;
                         a.Up=h.inverse*a.Up;
+                        // Append after the keepers so hearth interaction still reads only them.
+                        contacts[Count+curlCount++]=new Contact {
+                            Id=a.Id,Name=a.Name,East=a.East,North=a.North,Forward=a.Forward,Speed=a.Speed,
+                            Position=a.Position+a.Normal*FaunaModels.Build(a.Species).Chest.y,
+                            ThatchcurlActivity=a.Rest>=.5f?"UNDER THATCH":a.Graze>.5f?"SCRAPING":
+                                a.Speed>0?"WALKING":"AT EASE"
+                        };
                         models.Draw(in a,true);
                     }
                 }

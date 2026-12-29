@@ -40,14 +40,18 @@ namespace Heliopause
                 }
                 static BinaryReader Reader(byte[] packet) => new(new MemoryStream(packet));
 
+                // An animal of this world. Where none is native, every crew refuses the claim.
+                int species=0;
+                while(species<FaunaKinds.Count && !LifeNiche.Native(species,world)) species++;
+                bool native=species<FaunaKinds.Count;
                 var death=new CrewMortality.Record { world=world,seed=OceanWorld.Seed(world),stamp=100,cause=LifeCause.Hunter,wait=3 };
                 death.body.normal=Vector3.up;
-                death.body.pose=new FaunaContact { Dead=true,Id=77,Herd=5,East=east,North=-north,Scale=1,AgeYears=5,LifespanYears=20,
+                death.body.pose=new FaunaContact { Dead=true,Species=native?species:0,Id=77,Herd=5,East=east,North=-north,Scale=1,AgeYears=5,LifespanYears=20,
                     Maturity=1,Direction=Vector2.up,Clearance=float.PositiveInfinity };
                 var packet=Bytes(w=>CrewMortality.Write(w,death));
                 bool Dead() => CrewMortality.Read(Reader(packet),out var r) && r.body.pose.East==east;
-                Check(Dead() & Same(Dead) & Same(()=>CrewMortality.LongitudeDelta(world,2*north)),
-                    $"a death near the edge of {OceanWorld.Name(world)} reads the same from every world");
+                Check(Dead()==native & Same(Dead) & Same(()=>CrewMortality.LongitudeDelta(world,2*north)),
+                    $"a death near the edge of {OceanWorld.Name(world)} is {(native?"read":"refused")} alike from every world");
 
                 var front=new CrewWeather { Start=50,World=world,Preset=WeatherPreset.Clear,East=east,North=north,Direction=Vector2.up };
                 if(WeatherDebug.CountFor(world)>1)

@@ -222,6 +222,40 @@ namespace Heliopause
         static IEnumerator Hulls()
         {
             if(!only.Contains("snow-sides")) yield break;
+            if(Wanted("snow-sides-orbit"))
+            {
+                OceanWorld.World=0;
+                var sun=SolarSystem.AtWorld(0,BinarySystem.Time).PlanetDirection;
+                void Place(Vector3 radial)
+                {
+                    double lat=Math.Asin(radial.x), lon=Math.Atan2(radial.z,radial.y);
+                    game.Local.ManualEntry(lat,lon,145000,Vector3.zero);
+                    typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,new Orbit(lon,lat,0));
+                    typeof(Expedition).GetProperty(nameof(game.InOrbit)).SetValue(game,true);
+                    typeof(Expedition).GetProperty(nameof(game.Sun)).SetValue(game,SolarSystem.Observe(game));
+                }
+                Place(-sun);
+                Bare();
+                game.damage.Ice=new IceLoad(0xe6e6);
+                Frost.Tick(game,720,0);
+                Require(game.Sun.Visibility==0 && game.damage.Ice.Packed==0xe6e6,"hoar survives twelve minutes in eclipse");
+                Place(sun);
+                game.StopTurn(Quaternion.identity);
+                game.suit.gameObject.SetActive(false);
+                var eye=new Vector3(8,10,13);
+                game.transform.position=eye-Vector3.up*1.7f;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(new Vector3(0,2,3)-eye));
+                game.eyes.fieldOfView=54;
+                yield return Run(60);
+                while(UnityEditor.ShaderUtil.anythingCompiling) yield return Run(1);
+                save("hoar-orbit-before");
+                Frost.Tick(game,720,0);
+                Require(game.Sun.Visibility>.99f && game.damage.Ice.Hull<.01f && game.damage.Ice.Engines<.01f,
+                    $"twelve minutes in sunlight leave {game.damage.Ice.Hull:F4} hull and {game.damage.Ice.Engines:F4} drive hoar");
+                yield return Run(30);
+                save("hoar-orbit-after");
+                yield break;
+            }
             var cold=RimeSite(1,24);
             yield return Park(cold);
             yield return Sun(24);

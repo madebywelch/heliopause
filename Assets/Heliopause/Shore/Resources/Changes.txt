@@ -1,3 +1,11 @@
+0181
+- Rime's Menders carry frost home as the tower flag fades
+- Swift's cabin appears with a shorter pause on first launch
+- Breathstacks now stand on Rime's ridges even from 7 km away
+- Swift's cabin appears smoothly when you continue a saved flight
+- Ridgewhales and Veilrays are rarer in the deep sea of Vesper
+- Sunlight clears hull frost in orbit. It stays in eclipse
+
 0180
 - On Rime, night fog lies flat over the shore that breathes out
 - Thawfold folds silver along Lumen's narrow meltwater channels

@@ -135,7 +135,40 @@ def first(app, out):
         del os.environ["HELIOPAUSE_PERF_CONTINUE"]
 
 
+def aligned(found):
+    # Unity 6 warms every state with the attachments of the last subpass in its
+    # pass. On Metal those are constants inside the fragment shader, so the first
+    # draw compiled the sky and the ground again, 1.8 s in one frame (hp-c1sj).
+    # Such a state gets a copy of its pass that ends with its own subpass.
+    # Check again with a new Unity.
+    passes = {entry["first"]: entry["second"] for entry in found["m_RenderPassInfoMap"]}
+    unused = {"inputs": {"attachments": [0] * 8, "activeAttachments": 0},
+              "colorOutputs": {"attachments": [0] * 8, "activeAttachments": 0}, "flags": 0}
+    shortened = {}
+    for variant in found["m_VariantInfoMap"]:
+        for state in variant["second"]["graphicsStateInfoSet"]:
+            key, count = state["renderPass"], state["subPassIndex"] + 1
+            whole = passes[key]
+            if not 0 < count < whole["subPassCount"]:
+                continue
+            if (key, count) not in shortened:
+                name = (key + count) % 2 ** 64
+                if name in passes:
+                    raise ValueError(f"Render pass {name} exists already")
+                parts = whole["subPasses"]
+                passes[name] = dict(whole, subPassCount=count, subPasses=parts[:count] + [unused] * (len(parts) - count))
+                shortened[key, count] = name
+            state["renderPass"] = shortened[key, count]
+    found["m_RenderPassInfoMap"] = [{"first": key, "second": passes[key]} for key in sorted(passes)]
+    return found
+
+
 def renew(state, asset):
+    # The farm compares the final survey file byte for byte with the installed list.
+    with tempfile.TemporaryDirectory(dir=state.parent) as tmp:
+        result = Path(tmp) / state.name
+        result.write_text(json.dumps(aligned(json.loads(state.read_text())), indent=4))
+        result.replace(state)
     with tempfile.TemporaryDirectory(dir=asset.parent) as tmp:
         staged = Path(tmp) / asset.name
         shutil.copy(state, staged)

@@ -177,7 +177,8 @@ namespace Heliopause
 
         internal void Render(Expedition game,Squall air,RainContact contact,Quaternion inverse,Vector3 observer,float altitude,float dt)
         {
-            var up=inverse*Vector3.up;
+            // In orbit keep the surviving coat and its roof mask fixed to the deck as she turns.
+            var up=game.InOrbit ? Vector3.up : inverse*Vector3.up;
             var wind=air.Wind;
             float speed=air.SurfaceWind.magnitude;
             var way=inverse*(speed>.01f ? air.SurfaceWind/speed : Vector3.forward);

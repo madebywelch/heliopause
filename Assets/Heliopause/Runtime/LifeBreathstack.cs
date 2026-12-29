@@ -35,6 +35,18 @@ namespace Heliopause
             float dx=(float)(e-east),dz=(float)ImpactField.Wrap(LifeLake.Home,n-north);
             var level=game.Rotation*eye;
             float away=Sqrt((dx-level.x)*(dx-level.x)+(dz-level.z)*(dz-level.z));
+            if(!OceanWorld.Highland(OceanWorld.World))
+            {
+                // RegionalTerrain counts a degree of longitude in full and drops by a
+                // parabola round the eye. Past 2944 m its triangles are 128 m wide.
+                float x=dx-level.x,z=dz-level.z,reach=Max(Abs(x),Abs(z));
+                if(reach>400)
+                {
+                    int step=reach<640?16:reach<1408?32:reach<2944?64:128;
+                    y+=Facet(e,n,step,Min(64,(reach+128)/48))-OceanWorld.IntactHeight(e,n);
+                }
+                return turn*new Vector3(dx,y-height-(x*x+z*z)/(2*R),dz);
+            }
             // Distant land is drawn smoother, as FaunaStage.Ring reads it for the herds.
             float blur=(Max(Abs(dx-level.x),Abs(dz-level.z))-320)/78;
             if(blur>0) y+=OceanWorld.IntactHeight(e,n,blur)-OceanWorld.IntactHeight(e,n);
@@ -42,6 +54,16 @@ namespace Heliopause
             float lat=Cos(here)*Cos(a)-Sin(here)*Sin(a);
             float along=Lerp(1,lat,SmoothStep(0,1,InverseLerp(380,3200,away)))*Sin(b);
             return turn*((R+y)*new Vector3(Sin(a)+lat*Sin(here)*fall,-2*half*half-lat*Cos(here)*fall,along)+Vector3.up*(y-height));
+        }
+
+        // The drawn triangle over a place, on the diagonal of the regional grid.
+        static float Facet(double e,double n,int step,float blur)
+        {
+            double x=System.Math.Floor(e/step)*step,z=System.Math.Floor(n/step)*step;
+            float u=(float)((e-x)/step),v=(float)((n-z)/step);
+            float right=OceanWorld.IntactHeight(x+step,z,blur),top=OceanWorld.IntactHeight(x,z+step,blur);
+            float corner=u+v<=1?OceanWorld.IntactHeight(x,z,blur):OceanWorld.IntactHeight(x+step,z+step,blur);
+            return u+v<=1?corner*(1-u-v)+right*u+top*v:corner*(u+v-1)+top*(1-u)+right*(1-v);
         }
 
         void Stacks(Vector3 eye,bool draw)

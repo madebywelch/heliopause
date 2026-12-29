@@ -53,15 +53,16 @@ namespace Heliopause
             return (float)(equilibrium+(ice-equilibrium)*Math.Exp(-dt*rate));
         }
 
-        internal void Advance(float dt,float frost,float moisture,float density,float flux,float drive)
+        internal void Advance(float dt,float frost,float moisture,float density,float flux,float drive,float sunlight=0)
         {
-            if(!(dt>0) || !float.IsFinite(dt+frost+moisture+density+flux+drive)) return;
+            if(!(dt>0) || !float.IsFinite(dt+frost+moisture+density+flux+drive+sunlight)) return;
             float cold=Math.Clamp(frost,0,1);
             float air=Math.Clamp(density,0,1);
             float heat=Math.Clamp(flux,0,1);
             float engines=Math.Clamp(drive,0,1);
             float deposit=.038f*cold*Math.Clamp(moisture,0,1)*air*Math.Max(0,1-heat*9);
-            float melt=.085f*air*(1-cold)+2.5f*heat;
+            // At Vesper in full sun, match driven snow in vacuum (.35 * .02 per second).
+            float melt=.085f*air*(1-cold)+2.5f*heat+.007f*Math.Max(0,sunlight);
             Hull=Film(Hull,dt,deposit,melt);
             Engines=Film(Engines,dt,deposit*Math.Max(0,1-4*engines),melt+.85f*engines);
         }
@@ -173,11 +174,12 @@ namespace Heliopause
             else
             {
                 // Above the wet layer the last sampled ground temperature
-                // no longer applies. Only engine and entry heat shed the film.
+                // no longer applies.
                 refresh=0;
                 density=0;
             }
-            game.damage.Ice.Advance(dt,climate.Zone.Frost,damp,density,flux,.25f*game.EngineSpool+.75f*game.Output);
+            float sunlight=game.InOrbit ? game.Sun.Flux/SolarSystem.ReferenceFlux : 0;
+            game.damage.Ice.Advance(dt,climate.Zone.Frost,damp,density,flux,.25f*game.EngineSpool+.75f*game.Output,sunlight);
         }
 
         internal void Tick(Expedition game,float dt,float flux)

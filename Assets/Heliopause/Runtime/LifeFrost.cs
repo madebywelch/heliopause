@@ -15,7 +15,7 @@ namespace Heliopause
         {
             if(OceanWorld.World==LifeLake.Home && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<LifeFrost.Horizon)
             {
-                (frost??=new LifeFrost(game)).Show(draw);
+                (frost??=new LifeFrost(game,models)).Show(draw);
             }
             else if(frost!=null)
             {
@@ -82,9 +82,12 @@ namespace Heliopause
         float height;
         int frame;
 
-        internal LifeFrost(Expedition game)
+        readonly FaunaModels models;
+
+        internal LifeFrost(Expedition game,FaunaModels models)
         {
             this.game=game;
+            this.models=models;
             for(int i=0;i<Forms;i++) { forms[i]=Fern(i); forms[Forms+i]=Needles(i); }
             crystal=TrikeHose.Finish("Hoarbloom",new Color(.90f,.95f,1),0,.40f);
             crystal.enableInstancing=true;
@@ -127,7 +130,10 @@ namespace Heliopause
             LifeLake.Around(x,z,Seen+500,lakes);
             NightFog();
             Trace(eye);
+            models.Look(game.eyes);
+            workers=0;
             Bloom(eye);
+            if(workers>0) models.Flush();
         }
 
         Vector3 Root(double e,double n,float y) =>
@@ -313,6 +319,7 @@ namespace Heliopause
                         else if(c==null) continue;
                     }
                     Draw(c,root,distance);
+                    if(m.Tower && distance<55 && c.count>0) Mend(lake,m,root,distance);
                     if(!m.Tower && c.count>0)
                     {
                         MouthFog(lake,m,root,distance);
@@ -472,6 +479,8 @@ namespace Heliopause
             fog.Dispose();
             wickForms?.Dispose();
             DisposeStacks();
+            Object.Destroy(slush);
+            Object.Destroy(rust);
             foreach(var c in cracks) if(c.mesh) Object.Destroy(c.mesh);
             foreach(var mesh in forms) Object.Destroy(mesh);
             Object.Destroy(crystal);

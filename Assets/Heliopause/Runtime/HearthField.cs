@@ -35,14 +35,19 @@ namespace Heliopause
             internal double East,North;
             internal float Speed;
             internal bool Mending;
-            internal string Activity => Mending?"MENDING THATCH":Pose switch {
+            internal string ThatchcurlActivity;
+            internal string Name;
+            internal string Activity => ThatchcurlActivity??(Mending?"MENDING THATCH":Pose switch {
                 KeeperPose.Watch=>"VENT WATCH", KeeperPose.Flee=>"RETURNING TO COVER",
                 KeeperPose.Rake=>"RAKING MOSS", KeeperPose.Carry=>"CARRYING MOSS",
                 KeeperPose.Plug=>"CLOSING THE HEARTH", KeeperPose.Hop=>"HOPPING",
                 KeeperPose.Sit or KeeperPose.Hold=>"SITTING UP", _=>"RESTING"
-            };
+            });
         }
-        readonly Contact[] contacts=new Contact[16];
+        // Two homes, each with eight keepers and up to three curls per old ring.
+        readonly Contact[] contacts=new Contact[2*(8+4*3)];
+        int curlCount;
+        internal int ScanCount => Count+curlCount;
         internal int Count { get; private set; }
         internal Contact this[int index]=>contacts[index];
 
@@ -232,7 +237,7 @@ namespace Heliopause
         void Clear()
         {
             for(int i=0;i<Active;i++) { homes[i].Drop(); homes[i]=null; }
-            Active=Count=0;
+            Active=Count=curlCount=0;
             glints?.Dispose();
             glints=null;
             seenX=double.NaN;
@@ -250,7 +255,7 @@ namespace Heliopause
 
         internal void Tick(float dt,bool draw,FloraField moss=null)
         {
-            Count=0;
+            Count=curlCount=0;
             east=game.Latitude*Radius;
             north=game.SurfaceAngle*Radius;
             height=game.Local.Position.y;
@@ -603,7 +608,7 @@ namespace Heliopause
                     pose=trip.loaded?KeeperPose.Carry:KeeperPose.Sit;
                 }
                 uint id=unchecked((s.Seed*31u+(uint)member+1u)|0x80000000u);
-                contacts[Count++]=new Contact {Position=centre,Forward=turn*Vector3.forward,Id=id,Pose=pose,
+                contacts[Count++]=new Contact {Position=centre,Forward=turn*Vector3.forward,Id=id,Pose=pose,Name="Hearthkeeper",
                     Speed=speed,East=s.East+p.x,North=s.North+p.z,Mending=mending};
                 if(draw)
                 {

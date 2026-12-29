@@ -37,6 +37,7 @@ namespace Heliopause
         public bool Predator => Species==FaunaPopulation.Riftstalker;
         public int BodyPlan => FaunaPopulation.BodyPlan(Species);
         public bool Sentinel, Running, Watching, Regrouping, Feeding;
+        internal bool CarryingFrost;
         public bool Dead;
         public float DeathTime, Clearance;
         public Vector2 Impact;
