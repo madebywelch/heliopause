@@ -133,6 +133,8 @@ namespace Heliopause
 
         static IEnumerator Reel(string label)
         {
+            game.SetHabit(ShipAir.Control.Hatch,true);
+            game.SetHabit(ShipAir.Control.Ramp,true);
             yield return Go(label+" reel",4,()=>Phase!="Adrift",Key.F);
             yield return Still(label+"-7-reel");
             yield return Go(label+" reel",40,()=>Phase=="Clipped" || Phase=="Aboard",Key.F);

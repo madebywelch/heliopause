@@ -173,7 +173,8 @@ namespace Heliopause
                 drift=Mathf.Max(drift,Apart(spot,Perch.Capture(game,trike.Root.position,trike.Root.rotation)));
             }
             Require(seen>60 && drift<.02f && slid<.03f,$"it stands still under the climbing ship, off by {1000*drift:F1} mm and {1000*slid:F1} mm on its tile of ground over {seen} frames");
-            Require(game.CargoRamp.Safe && !game.RampRequested,"the ramp has closed by itself");
+            Require(game.CargoRamp.Open && game.RampRequested && told.Contains("Stern open"),"the ramp stays down and it says so");
+            Require(game.ToggleCargoRamp(),"closed by hand");
             var from=(game.Latitude,game.SurfaceAngle);
             float Gone() => FreightRoute.Offset(OceanWorld.World,from.Latitude,from.SurfaceAngle,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius).magnitude;
             Input(default,Key.Space);

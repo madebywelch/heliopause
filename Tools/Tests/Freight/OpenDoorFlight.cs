@@ -71,12 +71,8 @@ namespace Heliopause
 
             if(!sounder)
             {
-                yield return Until(()=>!game.DoorOpen,8,"the hatch shuts behind whoever comes back");
-                yield return Walk(.2f,-4.1f);
-                yield return Walk(1.45f,-4.1f);
-                yield return Aim(game.steps.HatchBounds.center);
-                yield return Tap(Key.E);
-                yield return Until(Open,25,"and opens again");
+                yield return new WaitForSeconds(4);
+                Require(Open(),"the hatch stays open for whoever comes back");
                 yield return Walk(0,2.5f);
             }
 

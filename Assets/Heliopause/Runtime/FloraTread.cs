@@ -199,7 +199,10 @@ namespace Heliopause
             byte down=(byte)(press*weight+.5f),across=(byte)(sweep*weight+.5f);
             // A later boot must not erase an axle strike.
             if(world==OceanWorld.Ochre && Math.Max(cell.press,cell.sweep)>Tread && Math.Max(down,across)<=Tread) return;
+            // A second axle after the shrub clock resets cannot mend a pane.
+            byte previous=cell.press;
             Lay(ref cell,t,down,across,way,passes);
+            if(world==OceanWorld.Ochre) cell.press=Math.Max(previous,cell.press);
         }
 
         internal bool Any(int world,uint seed,double east,double north,float side)

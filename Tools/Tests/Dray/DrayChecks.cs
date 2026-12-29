@@ -855,6 +855,7 @@ namespace Heliopause
             yield return Use(Panel("Crew door",0),"Open hatch");
             yield return Until(()=>game.HatchAperture==1,4,"the plug comes out and runs aft");
             Require(!game.seal.enabled && Near(game.hatch.localPosition,new Vector3(-.135f,0,-1.24f),.01f),"the crew door stands beside its opening");
+            game.SetHabit(ShipAir.Control.Hatch,true);
             yield return Walk(-4.6f,6.5f);
             yield return Walk(-1.4f,6.5f);
             Require(!game.Outside && game.AirRoom==Room.Engineering && game.transform.position.y is >-.02f and <.06f,$"the pilot climbs the stair from {foot:F2} m into the lock");
@@ -1272,6 +1273,8 @@ namespace Heliopause
                 $"cab {Pressure(Room.Cabin):F0} and hold {Pressure(Room.Cargo):F0} kPa keep their air, the lock has {Pressure(Room.Engineering):F1}");
             Require(game.OnSuit && !game.Outside && game.Walk.State==Spacewalk.Phase.Aboard && game.steps.Clear && game.steps.Stowed,"the pilot stands in the open lock on suit air");
             Capture("space-door");
+            game.SetHabit(ShipAir.Control.Hatch,true);
+            game.SetHabit(ShipAir.Control.Ramp,true);
             yield return Walk(-2.15f,6.5f);
             Require(game.Walk.State==Spacewalk.Phase.Clipped && game.HatchBlocked,"the hook closes before the first step outside");
             yield return Walk(-3.0f,6.5f,.2f);

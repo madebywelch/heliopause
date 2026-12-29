@@ -60,6 +60,7 @@ namespace Heliopause
             try
             {
                 if(step==1) Write(game);
+                else if(step==4) CheckDoorHabits(game);
                 else if(step==2)
                 {
                     Require(Journey.Available && Journey.Seed==Seed && Journey.SavedShip==ShipType.Kestrel &&
@@ -77,7 +78,7 @@ namespace Heliopause
                     return;
                 }
                 else Read(game);
-                Debug.Log(step==1?"PASS journey written":"PASS journey resumed");
+                Debug.Log(step==4?"PASS door habits checked":step==1?"PASS journey written":"PASS journey resumed");
                 EditorApplication.Exit(0);
             }
             catch(Exception error)

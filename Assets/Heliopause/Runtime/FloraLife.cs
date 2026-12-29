@@ -122,7 +122,7 @@ namespace Heliopause
                 {
                     ref readonly var tree=ref stems[k];
                     ref readonly var line=ref lines[tree.line];
-                    float radius=(line.Variant==1?2.28f:2.85f)*line.Spread*tree.scale*1.25f;
+                    float radius=(line.Variant==1?2.28f:2.85f)*line.Spread*tree.CrownScale*1.25f;
                     float cx=(float)(i*(double)TreeSide-x)+tree.root.x;
                     float cz=(float)(j*(double)TreeSide-z)+tree.root.z;
                     if(radius<=0 || cx< -radius || cx>side+radius || cz< -radius || cz>side+radius ||
@@ -280,13 +280,14 @@ namespace Heliopause
                     patch.x*layer.rows+plant.site%layer.rows,patch.z*layer.rows+plant.site/layer.rows),out var log))
                 {
                     patch.cut=true;
+                    if(world==0 && log.FellAt>0) plant.ecology=Live(in plant,log.FellAt);
                     plant.scale=log.Scale;
                     plant.root.y=plant.ground-Burial(species)*plant.scale;
                     litter+=plant.scale*plant.scale*2;
                     continue;
                 }
                 Resize(ref plant,species);
-                cover+=plant.scale*plant.scale;
+                cover+=plant.CrownScale*plant.CrownScale;
                 // Fixed nitrogen reaches the surrounding moss even before
                 // the slow-growing colony sheds its first lobes.
                 if(lichen) litter+=.6f*plant.thaw*exposure*plant.remaining;

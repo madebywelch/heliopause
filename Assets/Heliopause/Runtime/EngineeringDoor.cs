@@ -30,7 +30,7 @@ namespace Heliopause
         public bool Open { get; private set; }
         public float Aperture => Mathf.SmoothStep(0, 1, progress);
         public string Prompt => Open ? Occupied ? "Stand clear of the doorway" : "E   Close "+Name
-            : Held ? "Close the outer hatch first" : "E   Open "+Name;
+            : Held ? "Close the outer hatch first" : "E   Open "+Name+game.Leeway(ShipAir.Control.Engineering);
         // The lock cannot open into a venting chamber, including the time
         // between an outer-door request and the first movement of its leaf.
         bool Held => interlock!=null && (game.SideHatchOpen || game.Vents(ShipAir.Room.Engineering) || rig.Works.Refusal(interlock,1)!=null);

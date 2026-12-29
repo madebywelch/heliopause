@@ -195,6 +195,11 @@ namespace Heliopause
         {
             if(world==Ochre)
             {
+                foreach(var town in bedTowns)
+                {
+                    double dx=town.East-x,dz=ImpactField.Wrap(Ochre,town.North-z);
+                    if(dx*dx+dz*dz<(town.Radius+reach)*(town.Radius+reach)) return true;
+                }
                 foreach(var site in brooms)
                     if(site!=null && (site.x-x)*(site.x-x)+(site.z-z)*(site.z-z)<reach*reach) return true;
                 return false;

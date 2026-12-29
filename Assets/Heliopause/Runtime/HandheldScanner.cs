@@ -260,6 +260,12 @@ namespace Heliopause
             bool animal=land>=0 || marine>=0,seen=animal && distance<=limit;
             if(surface)
             {
+                if(OceanWorld.World==OceanWorld.Ochre &&
+                    game.Fauna.Colonies.Chimney(ray,seen?distance:limit,out float chimney,out Matter ore,out float grade))
+                {
+                    ReadOre(ore,grade,chimney,sight.Clarity);
+                    return;
+                }
                 // Only the simplified trunk physics shell can precede its bark mesh.
                 if(!flora) flora=game.weather.GetComponent<FloraField>();
                 float reach=Mathf.Min(Meadow,sight.Obstacle==Lookout.Obstacle.Trunk?limit+.04f:limit);
@@ -331,13 +337,13 @@ namespace Heliopause
                 if(flora && flora.Opening(east,north,out var plant,out bool down))
                 {
                     (Family,Name,Detail)=("FLORA",plant,down?"Drawn into the ground":"The mouth of its tube");
-                    Read(limit);
+                    Read(limit,clarity);
                     return;
                 }
                 if(OceanWorld.HasHerds(OceanWorld.World) && game.Fauna.Colonies.Opening(east,north,out down))
                 {
                     (Family,Name,Detail)=("HABITAT","Stonepip burrow",down?"Stopped from within. They sleep":"Somebody is at home");
-                    Read(limit);
+                    Read(limit,clarity);
                     return;
                 }
             }
@@ -354,22 +360,27 @@ namespace Heliopause
                 Name="Bleached rock";
                 Detail="Clay, rust. Ore may lie below";
                 Leached=true;
-                Read(limit);
+                Read(limit,clarity);
                 return;
             }
             if(ore<Matter.Quartz) return;
+            ReadOre(ore,grade,limit,clarity);
+        }
+
+        void ReadOre(Matter ore,float grade,float distance,float clarity)
+        {
             ref readonly var row=ref Ore.Of(ore);
             Name=row.Name;
             Detail=row.Mineral;
             Assay=grade;
-            Read(limit);
+            Read(distance,clarity);
+        }
 
-            void Read(float distance)
-            {
-                Distance=Away=distance;
-                State=Verdict.Read;
-                Certainty=clarity;
-            }
+        void Read(float distance,float clarity)
+        {
+            Distance=Away=distance;
+            State=Verdict.Read;
+            Certainty=clarity;
         }
 
         internal static float Ellipsoid(Vector3 start,Vector3 direction,Vector3 radii)

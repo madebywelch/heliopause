@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    internal enum CrewAsk : byte { Gate, Hatch, Bay, Cargo, Wet, Fitting, Circuit, Valve, Freight, Party }
+    internal enum CrewAsk : byte { Gate, Hatch, Bay, Cargo, Wet, Fitting, Circuit, Valve, Freight, Habit, Party }
 
     // Every request gets exactly one of these. Pending never travels: it means
     // another machine owns the decision and will give it.
@@ -19,7 +19,7 @@ namespace Heliopause
     // on a pose or a roster having arrived first.
     internal struct CrewRequest
     {
-        internal const int Layout=10;
+        internal const int Layout=11;
         // Seconds without an answer before the player is told so.
         internal const float Patience=3;
         internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading","Galley","Washroom","Porch","Ventilation","Heater",
@@ -92,6 +92,7 @@ namespace Heliopause
             w.Step(ref r.Eye.z,-.32,.32,grain);
             w.Flag(ref r.Open);
             if(r.What==CrewAsk.Fitting) w.Int(ref r.Slot,0,255);
+            else if(r.What==CrewAsk.Habit) w.Int(ref r.Slot,0,Expedition.Doors-1);
             else if(r.What==CrewAsk.Circuit) w.Int(ref r.Slot,0,Circuits.Length-1);
             else if(r.What==CrewAsk.Valve)
             {

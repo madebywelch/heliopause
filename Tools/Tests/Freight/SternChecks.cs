@@ -259,10 +259,7 @@ namespace Heliopause
             yield return Lift();
             if(stern)
             {
-                Require(!game.RampRequested && !game.CargoRamp.Open && !game.DoorsLocked,"an open stern ramp closes by itself during the climb");
-                for(int i=0;i<160 && !game.CargoRamp.Safe;i++) yield return null;
-                Require(game.CargoRamp.Safe && game.ToggleCargoRamp(),"and opens again in flight on request");
-                for(int i=0;i<160 && !game.CargoRamp.Open;i++) yield return null;
+                Require(game.RampRequested && game.CargoRamp.Open && !game.DoorsLocked,"an open stern ramp stays open during the climb");
                 for(int i=0;i<400 && !(game.OnSuit && game.CabinOxygen<75);i++) yield return null;
             }
             Require(Open(),$"in the air with open {door}");

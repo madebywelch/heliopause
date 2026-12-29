@@ -39,6 +39,7 @@ namespace Heliopause
             public Quaternion rotation;
             public float scale,adultScale,ground,water,humus,remaining,thaw;
             public uint lineageSite;
+            public readonly float CrownScale => scale*(1-ecology.LeafLoss);
             // Snow is the share of a cap on a cushion, and metres over the root of moss.
             public float warmth,fruit,snow;
             // Raintripe contracts as a whole after a bite. The free channel
@@ -50,7 +51,7 @@ namespace Heliopause
                 if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,remaining<.9f?9:fruit+1);
                 // The same fraction carries the missing fan tip on Lumen.
                 if(ecology.Role==FloraRole.PeatFormer) mutation+=.5f*(1-remaining);
-                float amount=kind==0 ? thaw+2*plumes+(frozen?512:0) :
+                float amount=kind==0 ? thaw-ecology.LeafLoss+2*plumes+(frozen?512:0) :
                     ecology.Role==FloraRole.PeatFormer || kind==2 && ecology.Role==FloraRole.GrazerFood ? thaw : remaining;
                 // The second thaw interval marks tall bank shoots in Flora.shader.
                 return new(ecology.Age,mutation,bank?2+amount:amount,ecology.Growth);
@@ -122,7 +123,7 @@ namespace Heliopause
             int[] faces;
             Bounds bounds;
             Bounds[] blocks;
-            List<Vector4> folds;
+            List<Vector4> folds, buds;
             const int Block=3*64;
 
             public void ClearMesh()
@@ -132,12 +133,12 @@ namespace Heliopause
                 points=null;
                 faces=null;
                 blocks=null;
-                folds=null;
+                folds=buds=null;
             }
 
             // A batch shares one indexed surface among all its instances.
             // Resolve only rays passing the local bounds. Leaves are two-sided.
-            public bool Hit(Ray ray,float scale,ref float nearest,float curl,byte broken,bool any=false)
+            public bool Hit(Ray ray,float scale,ref float nearest,float curl,byte broken,float leafLoss,bool any=false)
             {
                 if(!mesh) return false;
                 if(points==null)
@@ -165,6 +166,7 @@ namespace Heliopause
                     }
                 }
                 if(!bounds.IntersectRay(ray,out float entry) || entry*scale>nearest) return false;
+                if(leafLoss>0 && buds==null) mesh.GetUVs(3,buds=new List<Vector4>(points.Length));
                 // The scanner must follow the rolled lip. The boxes above
                 // cover every intermediate pose without rebuilding the mesh.
                 Vector3 Vertex(int i) => folds==null?points[i]:points[i]+curl*(Vector3)folds[i];
@@ -177,6 +179,12 @@ namespace Heliopause
                     for(int i=start;i<end;i+=3)
                     {
                         if(broken!=0 && (broken & (int)folds[faces[i]].w)!=0) continue;
+                        // Same bud order as Unfurl. Negative values are wood.
+                        if(leafLoss>0)
+                        {
+                            float bud=buds[faces[i]].w;
+                            if(bud>0 && 5*(1-leafLoss)<=4*(bud-Mathf.Floor(bud))) continue;
+                        }
                         var a=Vertex(faces[i]);
                         var ab=Vertex(faces[i+1])-a;
                         var ac=Vertex(faces[i+2])-a;
@@ -416,6 +424,7 @@ namespace Heliopause
             Array.Clear(seedlings,0,seedlings.Length);
             foreach(var layer in layers) layer.settled=layer.bare=0;
             ClearBrooms();
+            ClearBeds();
             silverEast=double.NaN;
             ClearHeath();
             world=World;
@@ -485,8 +494,8 @@ namespace Heliopause
                 {
                     ref var tree=ref patch.plants[i];
                     int col=tree.site%n,row=tree.site/n;
-                    if(!fallen.ContainsKey((world,seed,x+col,z+row)))
-                        crowns[origin+col+row*span]=(byte)(2+lines[tree.line].Variant+8*Mathf.Clamp(Mathf.RoundToInt(tree.scale*20),1,31));
+                    if(tree.CrownScale>=.025f && !fallen.ContainsKey((world,seed,x+col,z+row)))
+                        crowns[origin+col+row*span]=(byte)(2+lines[tree.line].Variant+8*Mathf.Clamp(Mathf.RoundToInt(tree.CrownScale*20),1,31));
                 }
             Sail(patch,loaded);
             changed=true;
@@ -809,6 +818,7 @@ namespace Heliopause
         {
             bool lichen=world==2 && species==2;
             bool meadow=Meadow(species);
+            bool fern=species==1 && Highland(world);
             int n=layer.rows;
             float spacing=layer.side/(float)n;
             double x=i*(double)layer.side,z=j*(double)layer.side;
@@ -867,6 +877,17 @@ namespace Heliopause
                         +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
                     if(OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f,.61f,pocket)) continue;
                     scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
+                }
+                else if(fern && habitat.Region.Meadow>0)
+                {
+                    // A thicket spans several four metre root cells. Damp, sheltered
+                    // ground extends its margin, where the fronds stay short.
+                    float open=Mathf.InverseLerp(0,.55f,habitat.Region.Meadow);
+                    float pocket=Noise(RotateBand(point)*.11f)
+                        +.24f*(habitat.Moisture-.62f)-.18f*(habitat.Wind-.25f);
+                    float density=Mathf.InverseLerp(.43f,.61f,pocket);
+                    if(OceanWorld.Hash(lineageSite)<open*(1-density)) continue;
+                    scale*=Mathf.Lerp(1,.35f,open*(1-Mathf.InverseLerp(.43f,.78f,pocket)));
                 }
                 if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
                 if(cushion)
@@ -1236,7 +1257,7 @@ namespace Heliopause
                     {
                         float far=reach;
                         var ray=new Ray(local*(points[j]-root)/plant.scale,beam);
-                        if(!batch.Hit(ray,plant.scale,ref far,world==2?1-plant.thaw:-1,plant.plumes,true)) continue;
+                        if(!batch.Hit(ray,plant.scale,ref far,world==2?1-plant.thaw:-1,plant.plumes,plant.ecology.LeafLoss,true)) continue;
                         points[j]=points[--n];
                         if(n==0) return 0;
                     }
@@ -1298,7 +1319,7 @@ namespace Heliopause
                             plant.harm.Any?plant.harm.Lay(plant.rotation,game.EcologyTime):plant.rotation);
                         var local=new Ray(turn*(-relative/plant.scale),turn*direction);
                         float curl=world==2 && species is 0 or 2?1-plant.thaw:-1;
-                        if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl,plant.plumes))
+                        if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl,plant.plumes,plant.ecology.LeafLoss))
                         {
                             selected=plant.line;
                             ecology=plant.ecology;
@@ -1504,6 +1525,7 @@ namespace Heliopause
             forest.rotation=inv;
             tread.Follow(game.Crew is { Active:true },game.EcologyTime);
             windResponse.Apply(game.weather.LocalAir,inv);
+            if(draw && world==Ochre) SurveyBeds();
             if(draw)
             {
                 pressure.Apply(game,inv,east,north,height);
@@ -1523,7 +1545,11 @@ namespace Heliopause
             nearParams.shadowCastingMode=hidden?ShadowCastingMode.ShadowsOnly:ShadowCastingMode.On;
             if(world==Ochre)
             {
-                if(draw && !shut) DrawBrooms(camera,inv);
+                if(draw && !shut)
+                {
+                    DrawBrooms(camera,inv);
+                    DrawBeds(camera,inv);
+                }
                 Canopy(east,north,false);
                 return;
             }
@@ -1599,6 +1625,7 @@ namespace Heliopause
             ForgetDoors();
             DisposeLee();
             ClearBrooms();
+            ClearBeds();
             foreach(var mesh in silverFans) if(mesh) Destroy(mesh);
             if(silverSkin) Destroy(silverSkin);
             ClearHeath();

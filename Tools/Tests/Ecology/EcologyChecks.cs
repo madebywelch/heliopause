@@ -142,7 +142,9 @@ namespace Heliopause
                     var shoot=Next(1.02f);
                     if(shoot.Stage!=FloraStage.Sprout || young.Stage!=FloraStage.Juvenile ||
                         full.Stage!=FloraStage.Mature || old.Stage!=FloraStage.Senescent ||
-                        !(shoot.Scale<young.Scale && young.Scale<full.Scale && full.Scale>old.Scale &&
+                        !(shoot.Scale<young.Scale && young.Scale<full.Scale && (world==0 && species==0
+                            ? full.Scale==old.Scale && old.LeafLoss==1 && old.Forage==0
+                            : full.Scale>old.Scale) &&
                           // Nothing grazes on a peat former.
                           (full.Role==FloraRole.PeatFormer ? young.Forage==0 && full.Forage==0 && old.Forage==0 :
                            young.Forage<full.Forage && old.Forage<full.Forage) && old.Litter>full.Litter) ||

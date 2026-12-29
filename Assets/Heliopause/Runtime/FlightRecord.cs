@@ -35,7 +35,9 @@ namespace Heliopause
         public Vector3 Seat;
         public Quaternion Stance;
 
-        public bool Locked, Hatch, Boarding, Stern, Stowed, Treads;
+        public bool Locked, Hatch, Stern, Stowed, Treads;
+        // The doors that close behind whoever goes through. Older saves have none.
+        public int Closers;
         public float Slide, Steps, Incline, Reach, Ramp, Slope;
         public PilotRecord Pilot;
         public CabinRecord Cabin;
@@ -203,7 +205,7 @@ namespace Heliopause
                 Present=true, Left=FlightRecord.Now, Course=VesselCourse.Capture(this),
                 Engine=EngineOn, Holding=Holding, Cruising=Cruising, Cut=ThrustCut, Gear=GearDown, GearKept=gearKept,
                 Spool=EngineSpool, Limit=Limiter, Pace=cruiseSpeed, Bound=Route.Selected,
-                Locked=doorsLocked, Hatch=open, Boarding=boarding, Stern=RampRequested, Treads=spaceSteps, Slide=slide,
+                Locked=doorsLocked, Hatch=open, Closers=Closers, Stern=RampRequested, Treads=spaceSteps, Slide=slide,
                 Ramp=CargoRamp?.Progress??0, Slope=CargoRamp?.SlopeDegrees??0, Pilot=CapturePilot(), Cabin=CaptureCabin(),
                 Vehicles=Vehicles.ConvertAll(v=>v.Note()).ToArray()
             };
@@ -341,7 +343,7 @@ namespace Heliopause
             gearKept=flight.GearKept && (!GearDown || Hull==ShipType.Dray);
             gearLoadWarned=false;
             doorsLocked=flight.Locked;
-            boarding=flight.Boarding;
+            Closers=flight.Closers&(1<<Doors)-1;
             open=flight.Hatch;
             slide=flight.Slide;
             MoveHatch();

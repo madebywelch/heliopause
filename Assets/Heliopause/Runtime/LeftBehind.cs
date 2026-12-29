@@ -226,18 +226,17 @@ namespace Heliopause
         }
 
         // Nothing outside keeps the ship on the ground. What stands there stays,
-        // and an open ramp closes by itself during the climb.
+        // and so does an open door. It is told once.
         void CastOff()
         {
-            bool sealing=RampRequested;
-            RampRequested=false;
             foreach(var vehicle in Vehicles) if(!vehicle.Riding && !vehicle.Aboard) vehicle.Leave();
             foreach(var vehicle in Vehicles) if(vehicle.Left is Perch spot) Manifest.Strand(vehicle.Serial,spot);
             for(int i=0;i<Manifest.Capacity;i++)
                 if(Manifest[i] is { Stage:FreightStage.Carried } held && Bearer(held.Carrier,out var feet,out var facing)) Manifest.Drop(held,Spot(feet,facing));
             string left=LeftNearby();
-            if(left.Length>0) Notify("Left behind: "+left+"     M   Map",5);
-            else if(sealing) Notify("Stern ramp closing",2);
+            string ajar=!DoorOpen ? "" : DoorsStand+(RampUnsealed ? ". Loose things can fall out." : ".");
+            if(left.Length>0) Notify("Left behind: "+left+"     M   Map"+(ajar.Length>0 ? "     "+ajar : ""),5);
+            else if(ajar.Length>0) Notify(ajar,5);
         }
 
         // Whoever has a case in hand and stands on the ground. A rider of the ramp comes along.

@@ -207,11 +207,13 @@ namespace Heliopause
             bool above=Outside && (feet-Skylight.Middle).sqrMagnitude<1.7f*1.7f && feet.y>Skylight.Middle.y-.5f;
             if(Outside && !above) return false;
             bool contact=Physics.Raycast(ray,out var hit,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            if(contact && Skylight.Owns(hit.collider) || above && !Skylight.Open && ray.direction.y<-.4f)
+            bool plate=contact && Skylight.Owns(hit.collider);
+            if(plate || above && !Skylight.Open && ray.direction.y<-.4f)
             {
                 focus=Use.Roof;
                 Prompt=Skylight.Open ? "E   Close roof window" : RoofHeld ? "Land before you open the roof window" :
                     RoofCover>.12f ? $"{RoofCover:0.0} m of {Cover} lies on the roof window" : "E   Open roof window";
+                if(plate) Prompt+=Habit(ShipAir.Control.Ramp);
                 return true;
             }
             if(!Feet.Grounded || Skylight.Aperture<1 || !above && AirRoom!=Room.Cargo || !Skylight.Through(ray,out float d) || d>2.6f || contact && hit.distance<d-.35f) return false;

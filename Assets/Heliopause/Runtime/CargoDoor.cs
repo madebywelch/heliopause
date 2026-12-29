@@ -24,7 +24,8 @@ namespace Heliopause
         internal float Progress {get;private set;}
         public float Aperture => Mathf.SmoothStep(0,1,Progress);
         public string Prompt => Open ? Occupied?"Stand clear of the doorway":"E   Close "+Name :
-            "E   Open "+Name+(Spills ? "     "+game.Price(ShipAir.Room.Engineering) : "");
+            "E   Open "+Name+(Spills ? "     "+game.Price(ShipAir.Room.Engineering) : game.Leeway(ShipAir.Control.Cargo))+
+            (!Open && Spills && game.Bay.Door.Open ? "     The inner door shuts to keep the rest" : "");
         bool Airy => game.ObservedHull.Air.Airy;
         string Name => game.ObservedHull.Air.Title(ShipAir.Control.Cargo)??"cargo bulkhead";
         // There is nothing but the open drill room behind it.

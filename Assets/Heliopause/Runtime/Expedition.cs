@@ -200,7 +200,7 @@ namespace Heliopause
         CharacterController motor;
         Vector3 closed;
         float yaw, pitch, slide, until;
-        bool open, boarding;
+        bool open;
         bool doorsLocked;
         string notice;
         PilotSeat pilotSeat;
@@ -760,18 +760,8 @@ namespace Heliopause
                 else if(Seat!=Station.Berth) transform.rotation=Quaternion.Euler(0,yaw,0);
                 if(Seat==Station.Walking && !ChangingSeat)
                 {
-                    var start=transform.position;
                     Feet.Walk(k,dt,!Exterior);
                     if(!Exterior) StepOut(k);
-                    // A turn on the steps can reverse the crossing. Opening the
-                    // hatch and stepping away on the same side leaves it alone.
-                    if(open && Model && !Crew.Visiting && !Aloft && (steps.Kestrel || steps.Hoisted))
-                    {
-                        var door=Hull.Entry;
-                        var feet=transform.position;
-                        bool wasOut=start.x*door.Out>door.Seal;
-                        if(door.Blocked(feet) && wasOut!=(feet.x*door.Out>door.Seal)) boarding=wasOut;
-                    }
                 }
                 if(Seat!=Station.Berth) eyes.transform.localRotation=Feet.Gaze(pitch);
                 Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
@@ -815,6 +805,8 @@ namespace Heliopause
                 }
                 Target??=systems.Panel?.PointAt(new Ray(eyes.transform.position,eyes.transform.forward),click,false);
             }
+            if(Target!=null && Seat==Station.Walking && focus==Use.None && joinery.AimWet(new Ray(eyes.transform.position,eyes.transform.forward)))
+                Target+=Habit(ShipAir.Control.WetRoom);
             if (Seat==Station.Helm)
             {
                 if (k.Down(Act.Engine)) HelmAction("Engine");
@@ -846,6 +838,7 @@ namespace Heliopause
             else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
             else if(focus==Use.Home && !Build.Active && k.Down(Act.Mount)) NameHome();
+            else if(doorAimed is ShipAir.Control door && !weatherInput && !Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount)) TurnHabit(door);
             Simulate(k,dt);
         }
 
@@ -868,12 +861,8 @@ namespace Heliopause
             {
                 // Reversing direction during the closing stroke must leave an exit.
                 if(!open && slide>0 && HatchBlocked) RequestHatch(true);
-                if (open)
-                {
-                    var feet=transform.position;
-                    bool crossed=Model ? Hull.Entry.Crossed(feet,boarding) : boarding ? feet.x<1.1f : feet.x>2.65f;
-                    if((doorsLocked || crossed && !Fall.Active && !steps.OnOuterStair(feet)) && !HatchBlocked) RequestHatch(false);
-                }
+                if(open && doorsLocked && !HatchBlocked) RequestHatch(false);
+                CloseBehind(dt);
                 TickSpaceDoor(calm);
                 slide = Mathf.MoveTowards(slide,open ? 1 : 0,dt*.85f);
                 MoveHatch();
@@ -966,6 +955,7 @@ namespace Heliopause
             focus = Use.None;
             Prompt = "";
             climbs=false;
+            doorAimed=null;
             Stowing=false;
             slinging=Slinging.None;
             reeled=null;
@@ -1011,6 +1001,7 @@ namespace Heliopause
                         DoorsLocked?"E   Open hatch and unlock":
                         steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
                     if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
+                    else if(!(DoorsLocked && Crew.Visiting)) Prompt+=Habit(ShipAir.Control.Hatch);
                 }
                 else if(ObservedRamp is SternGate ramp && ramp.Aim(ray))
                 {
@@ -1023,17 +1014,18 @@ namespace Heliopause
                         ramp.Open ? "E   Raise and seal stern ramp" :
                         Aloft?SpacePrompt(ShipAir.Room.Cargo):
                         DoorsLocked?"E   Lower stern ramp and unlock":"E   Lower stern ramp";
+                    if(!(DoorsLocked && Crew.Visiting)) Prompt+=Habit(ShipAir.Control.Ramp);
                     Prompt+=WinchPrompt;
                 }
                 else if(hit && Bay.CargoDoor?.CanUse(surface)==true)
                 {
                     focus=Use.CargoDoor;
-                    Prompt=Bay.CargoDoor.Prompt;
+                    Prompt=Bay.CargoDoor.Prompt+Habit(ShipAir.Control.Cargo);
                 }
                 else if(hit && Bay.Door.CanUse(surface))
                 {
                     focus=Use.BayDoor;
-                    Prompt=Bay.Door.Prompt;
+                    Prompt=Bay.Door.Prompt+Habit(ShipAir.Control.Engineering);
                 }
                 else if(Freight?.CarriedBy(FreightPeer) is Shipment held)
                 {
@@ -1225,7 +1217,6 @@ namespace Heliopause
         {
             if(open==value) return;
             if(value && (InnerHatchHeld || steps.Gangway && Model.Rig.Works.Refusal("door",1)!=null)) return;
-            if(value) boarding=Outside;
             open=value;
             sounds.Hatch(open);
         }
@@ -2007,7 +1998,8 @@ namespace Heliopause
                 else if(!scant && left<Spacewalk.Recall(outfit) && !Walk.Floating && Pack.Reserve<=0)
                 {
                     scant=true;
-                    Notify(LowAir,5);
+                    if(!outside && Thin && Atmosphere.Exposed(AirRoom)) Notify("Suit air low. Close the door and the air comes back.",6);
+                    else Notify(LowAir,5);
                 }
             }
             else if(RefillingSuit)
@@ -2030,7 +2022,6 @@ namespace Heliopause
             bed=GroundLedger.Floor(east,altitude+.5f,north,bed);
             if(altitude>bed-3 && (altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-Wading.DeepestSuit ||
                OceanWorld.DryAt(east,altitude,north))) return;
-            if(!visiting) open=false;
             Mounted?.ReleaseRider();
             Rescue();
         }

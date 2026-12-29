@@ -39,11 +39,8 @@ namespace Heliopause
         {
             Field(game,"open",hatch);
             Field(game,"slide",hatch?1f:0f);
-            Field(game,"boarding",false);
             Field(game,"spaceSteps",hatch);
             Field(game,"venting",0);
-            Field(game,"manned",false);
-            Field(game,"homeward",false);
             Unfold(game,hatch?1:0);
             typeof(BoardingSteps).GetMethod("LateUpdate",Hidden).Invoke(game.steps,null);
             typeof(BoardingSteps).GetMethod("Pose",Hidden,null,Type.EmptyTypes,null).Invoke(game.steps,null);
@@ -123,8 +120,6 @@ namespace Heliopause
             Set(game,"Recovery",0f);
             Field(game,"suitSeconds",600d);
             Put(game,feet);
-            // As if they had walked here through the doorway.
-            Field(game,"boarding",game.Outside);
             game.Face(0);
             game.Feet.Reset();
         }

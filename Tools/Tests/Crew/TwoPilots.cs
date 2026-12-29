@@ -922,8 +922,12 @@ namespace Heliopause
                 Place(new Vector3(0,.06f,-2.8f));
             }
             yield return Wait("both see the passenger inside again",()=>!Find(Handler).Frame.Floating && !Find(Handler).Frame.Outside && Find(Handler).Frame.Rail==0);
-            // Nobody asked for it. The last one in has the hatch shut behind them.
-            yield return Wait("hatch shut behind the passenger",()=>!game.SideHatchOpen);
+            // Nobody asked for it to close, so it stands open for both until the captain shuts it.
+            yield return new WaitForSeconds(3);
+            Verify(game.HatchRequested,"the hatch stays open behind the passenger");
+            yield return Sync("still-open");
+            if(!Helper) typeof(Expedition).GetMethod("RequestHatch",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(game,new object[]{false});
+            yield return Wait("hatch shut by hand",()=>!game.SideHatchOpen);
             yield return Sync("inside-again");
             yield return BothOutside();
         }
@@ -1164,14 +1168,14 @@ namespace Heliopause
             {
                 Place(new(0,.04f,-2.69f));
                 yield return AimControl(KestrelPlates.Washroom[0].position);
-                yield return Wait("guest can open the utility room",()=>game.Target=="Open utility room");
+                yield return Wait("guest can open the utility room",()=>game.Target?.StartsWith("Open utility room")==true);
                 yield return Tap(Key.E);
             }
             yield return Wait("utility room open on both pilots",()=>game.joinery.WetAperture>.999f);
             yield return Sync("wet-open");
             if(!IsHost)
             {
-                yield return Wait("guest can shut the utility room",()=>game.Target=="Close utility room");
+                yield return Wait("guest can shut the utility room",()=>game.Target?.StartsWith("Close utility room")==true);
                 yield return Tap(Key.E);
             }
             yield return Wait("utility room sealed for the stern check",()=>game.joinery.WetAperture==0);
@@ -1192,8 +1196,15 @@ namespace Heliopause
                 Place(new Vector3(.10f,.08f,-4.32f));
                 LookAt(new Vector3(.16f,1.32f,-5.57f));
                 yield return Wait("guest can aim at engineering door",()=>game.Prompt.Contains("Open engineering"));
-                yield return Tap(Key.E);
+                Verify(game.Prompt.Contains("F   Stay open"),"the door says that it stays open");
+                yield return Tap(Key.F);
+                yield return Wait("the guest's F reaches the prompt",()=>game.Prompt.Contains("F   Close behind me"));
             }
+            yield return Wait("both pilots see the setting",()=>game.ClosesBehind(ShipAir.Control.Engineering));
+            yield return Sync("habit");
+            if(!IsHost) yield return Tap(Key.F);
+            yield return Wait("and see it taken back",()=>!game.ClosesBehind(ShipAir.Control.Engineering));
+            if(!IsHost) yield return Tap(Key.E);
             yield return Wait("both pilots see the engineering passage open",()=>game.Bay.Door.Aperture>.995f);
             yield return Sync("engineering");
             if(!IsHost) Place(new Vector3(0,.08f,-5.57f));
@@ -1287,13 +1298,13 @@ namespace Heliopause
                 yield return new WaitForSeconds(.4f);
                 double rest=game.Local.Position.y;
                 yield return Tap(Key.Space);
-                Verify(game.Hovering && !game.RampRequested,"the second press lifts off all the same");
+                Verify(game.Hovering && game.RampRequested,"the second press lifts off all the same");
                 yield return new WaitForSeconds(1);
-                Verify(game.ObservedRamp.Open && crew.RampBlocked,"and the ramp waits for its rider before it closes");
+                Verify(game.ObservedRamp.Open && crew.RampBlocked,"and the ramp stays down under its rider");
                 KeyState(Key.C);
                 yield return Wait("back on the ground with the rider",()=>game.FreightLanded && Math.Abs(game.Local.Position.y-rest)<.5);
                 KeyState();
-                Verify(game.ToggleCargoRamp() && game.ObservedRamp.Open,"the captain keeps it open again");
+                Verify(game.RampRequested && game.ObservedRamp.Open,"it is still open on the ground");
                 yield return Tap(Key.I);
             }
             yield return Sync("ramp-clearance");

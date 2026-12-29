@@ -574,7 +574,7 @@ namespace Heliopause
             yield return Real(()=>game.Pack.Open && game.Pack.Beside==game.Stores,4,"the drawer gives access to ship stores");
             yield return Shot("stores");
             yield return Tap(Key.Escape,Btn.Circle);
-            yield return Until(()=>!game.Pack.Open && game.Model.Rig.Works["stores drawer"]==0,4,"the drawer closes with the inventory");
+            yield return Until(()=>!game.Pack.Open && game.Model.Rig.Works["stores drawer"]==1,4,"the drawer stays open when the inventory closes");
             yield return Way(.85f,-1.8f,-.1f,-1.8f);
             yield return Slide("Door washroom","utility room",() => game.joinery.WetAperture,0);
             yield return Walk(-.2f,-2.75f);
@@ -707,7 +707,7 @@ namespace Heliopause
             yield return Real(()=>game.Pack.Open && game.Pack.Beside==game.Stores,4,"the drawer gives access to ship stores");
             yield return Shot("stores");
             yield return Tap(Key.Escape,Btn.Circle);
-            yield return Until(()=>!game.Pack.Open && game.Model.Rig.Works["stores drawer"]==0,4,"the drawer closes with the inventory");
+            yield return Until(()=>!game.Pack.Open && game.Model.Rig.Works["stores drawer"]==1,4,"the drawer stays open when the inventory closes");
             yield return Way(1.09f,7.9f,1.08f,8.45f,.25f,8.45f,.05f,7.95f);
             yield return Use(new(.67f,2.45f,7.62f),"Close utility room");
             yield return Until(() => game.joinery.WetAperture==0,4,"and shuts again");
@@ -758,7 +758,7 @@ namespace Heliopause
             yield return Real(()=>game.Pack.Open && game.Pack.Beside==game.Stores,4,"the drawer gives access to ship stores");
             yield return Shot("stores");
             yield return Tap(Key.Escape,Btn.Circle);
-            yield return Until(()=>!game.Pack.Open && !game.joinery.FittingOpen(0),4,"inventory closes and stows the drawer");
+            yield return Until(()=>!game.Pack.Open && game.joinery.FittingOpen(0),4,"the drawer stays open when the inventory closes");
             yield return Walk(-.1f,-3.31f);
             yield return Use(KestrelPlates.Washroom[0].position,"Close utility room");
             yield return Until(() => game.joinery.WetAperture==0,4,"and shuts again");
@@ -1038,7 +1038,7 @@ namespace Heliopause
             yield return Real(()=>game.Pack.Open && game.Pack.Beside==game.Stores,4,"the drawer gives access to ship stores");
             yield return Shot("stores");
             yield return Tap(Key.Escape,Btn.Circle);
-            yield return Until(()=>!game.Pack.Open && !game.joinery.FittingOpen(Joinery.StoreSlot(plan)),4,"the drawer closes with the inventory");
+            yield return Until(()=>!game.Pack.Open && game.joinery.FittingOpen(Joinery.StoreSlot(plan)),4,"the drawer stays open when the inventory closes");
             yield return Aim(new Vector3(-1.352f,2.778f,10.54f));
             Say($"at the blind: '{game.Prompt}' '{game.Target}'");
             int shade=game.joinery.Shade;
@@ -1095,9 +1095,10 @@ namespace Heliopause
                 yield return Walk(.95f,.1f);
                 yield return SitDown(new(1.6f,0,.1f),"sill");
             }
+            game.SetHabit(ShipAir.Control.Hatch,true);
             yield return Walk(Foot.x,Foot.y);
             Note(game.Outside && game.Feet.Grounded,"down the stair");
-            yield return Until(() => game.HatchAperture==0,8,"the door shuts behind the pilot");
+            yield return Until(() => game.HatchAperture==0,8,"set to close behind, the door shuts");
             yield return Way(Side*(Van?4.5f:10),Van?1:12,Side*(Van?5:10),Van?6:12);
             yield return Aim(new Vector3(0,Van?.8f:2,Van?0:2));
             yield return Shot("beside");
@@ -1139,6 +1140,7 @@ namespace Heliopause
             yield return Walk(Step1.x,Step1.y);
             Note(!game.Outside,"and in again");
             yield return Until(() => game.HatchAperture==0,8,"all shut");
+            game.SetHabit(ShipAir.Control.Hatch,false);
         }
 
         IEnumerator Helm()

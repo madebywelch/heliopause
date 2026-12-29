@@ -140,7 +140,7 @@ namespace Heliopause
         {
             internal readonly int Out;
             // Seal, how near its middle one blocks it, and how far in or out one
-            // has to be before it shuts behind a boarding or a leaving pilot.
+            // is clear of it.
             internal readonly float Seal, Z, Reach, Inside, Clear;
             internal Doorway(int side,float seal,float z,float reach,float inside,float clear)
             {
@@ -152,7 +152,6 @@ namespace Heliopause
                 Clear=clear;
             }
             internal bool Blocked(Vector3 feet) => Mathf.Abs(feet.x*Out-Seal)<.55f && Mathf.Abs(feet.z-Z)<Reach;
-            internal bool Crossed(Vector3 feet,bool boarding) => boarding ? feet.x*Out<Inside : feet.x*Out>Clear;
         }
 
         // What the pilot of a hull with a plan sees between the uprights, as slopes

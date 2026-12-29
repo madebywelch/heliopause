@@ -19,6 +19,8 @@ namespace Heliopause
         public ShipAir.State Air;
         public WaterState Water;
         public byte Plumbing;
+        // The doors that close behind whoever goes through, one bit for each control.
+        public byte Closers;
         public int Warp, TargetWorld;
         public float Spool, Output, Draw, RampPitch, RampExtension;
         public bool ReactorOn, ReactorBoost, ReactorCooling;
@@ -48,7 +50,7 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=5;
+        internal const int Layout=6;
 
         internal static void Walk(Part part,CrewWire w,ref CrewFrame f)
         {
@@ -145,6 +147,7 @@ namespace Heliopause
             w.Flag(ref f.Gear); w.Flag(ref f.Lights); w.Flag(ref f.DeckLight); w.Flag(ref f.DoorsLocked);
             w.Flag(ref f.HatchOpen); w.Flag(ref f.BayOpen); w.Flag(ref f.CargoDoorOpen); w.Flag(ref f.WetOpen);
             w.Flag(ref f.RampRequested); w.Flag(ref f.RampFallback); w.Flag(ref f.RampStowed); w.Flag(ref f.RampBlocked);
+            f.Closers=(byte)w.Bits(f.Closers,Expedition.Doors);
             const int bits=14;
             w.Fraction(ref f.Door,bits); w.Fraction(ref f.Ramp,bits); w.Fraction(ref f.RampProgress,bits);
             w.Fraction(ref f.BayProgress,bits); w.Fraction(ref f.CargoDoorProgress,bits); w.Fraction(ref f.WetProgress,bits);

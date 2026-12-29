@@ -9,6 +9,75 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("panewort-bed")]
+        static IEnumerator BedFlight(Vector3 spot,Vector3 light) => BedSite(false);
+
+        [LookView("panewort-bed-cost")]
+        static IEnumerator BedCost(Vector3 spot,Vector3 light) => BedSite(true);
+
+        static IEnumerator BedSite(bool measure)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            World=Ochre;
+            var sites=new List<LifeTown>();
+            foreach(var (e,n) in new[]{(-1170155d,2025325.2),(-633423.7,1236344.6),(536359.2,-3086461.1)})
+            {
+                while(!LifeTown.Around(e,n,100,sites)) yield return Frames(1);
+                Debug.Log($"LOOK town {e} {n} found {sites.Count} judge {LifeTown.Judge(e,n,out _)} seed {Seed(World)} world {World}");
+                if(sites.Count==1) break;
+            }
+            if(sites.Count!=1) throw new InvalidOperationException("No recorded towns in this world");
+            double x=sites[0].East,z=sites[0].North;
+            if(!TryLand(x,z,out float deck,out _)) throw new InvalidOperationException("Missing town ground");
+            float ground=deck+LandingGear.Feet[0].y;
+            var day=WorldClimate.DayAt(World,x/Radius,z/Radius,ground,0);
+            BinarySystem.Reset(day.Sunrise+2.4*3600);
+            game.Local.ManualEntry((x+44)/Radius,z/Radius,ground+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            Set("Sun",SolarSystem.Observe(game));
+            var field=game.weather.GetComponent<FloraField>();
+            field.enabled=false;
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,up).normalized;
+            var target=Place(x,z,ground);
+            game.eyes.fieldOfView=49;
+            void Aim(float back,float above)
+            {
+                var eye=target-sun*back+up*above;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
+            }
+            Aim(30,4);
+            for(int k=0;k<240 || UnityEditor.ShaderUtil.anythingCompiling;k++)
+            {
+                game.weather.Simulate(game,1f/60);
+                field.Refresh(true);
+                yield return Frames(1);
+            }
+            Debug.Log($"LOOK observer {game.Latitude*Radius} {game.SurfaceAngle*Radius} altitude {game.Local.Position.y} world {World} orbit {game.InOrbit}");
+            field.CheckBed();
+            if(measure) yield return MeasurePanewort(field.SubmitBed);
+            else
+            {
+                for(int k=0;k<=160;k++)
+                {
+                    float t=Mathf.Clamp01((k-12)/132f);
+                    Aim(Mathf.Lerp(48,1.25f,t),Mathf.Lerp(17,1.55f,t));
+                    game.weather.Simulate(game,1f/60);
+                    field.Refresh(true);
+                    yield return Frames(1);
+                    if(k==12 || k==64 || k==160)
+                    {
+                        Debug.Log($"LOOK bed frame {k} triangles {field.BedTriangles()}");
+                        Save(k==12?"panewort-flight":k==64?"panewort-30m":"panewort-2m");
+                    }
+                }
+            }
+            field.enabled=true;
+            game.enabled=true;
+        }
+
         [LookView("panewort")]
         static IEnumerator Panewort(Vector3 spot,Vector3 light) => PanewortSite(false);
 

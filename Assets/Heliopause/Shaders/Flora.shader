@@ -702,12 +702,38 @@ Shader "Heliopause/Flora"
                 v.color.rgb = lerp(v.color.rgb,half3(1.03,1.40,.57)*light,.8*open*v.tissue.w);
                 return 0;
             }
+            // The willow loses whole fronds in stable bud order at every LOD.
+            // Collapse shed blades (including their rain beads) in every pass.
+            bool willow = _WorldVariant==0 && v.joint.w==0;
+            if (willow && life.z<1)
+            {
+                v.crown.x *= life.z;
+                if (v.crown.w>0)
+                {
+                    float width = saturate(5*life.z-4*frac(v.crown.w));
+                    if (width==0)
+                    {
+                        v.pos = 0;
+                        v.tissue = 0;
+                        v.blade = float4(0,0,0,v.blade.w);
+                        return 0;
+                    }
+                    v.pos -= v.tissue.xyz*(1-width);
+                    v.tissue.xyz *= width;
+                }
+            }
             float young = 1-smoothstep(.018,.16,life.x);
             float old = smoothstep(.80,.986,life.x+.073*(v.joint.z-.5));
+            if (willow)
+            {
+                float renewal = smoothstep(.98,1,life.x);
+                young += renewal;
+                old *= 1-renewal;
+            }
             // Duskmantle has no grazers. Its biomass channel carries the thaw instead.
             bool bank = moss && life.z>=2;
             float ice = moss ? 1-life.z+(bank ? 2 : 0) : 0;
-            float grazed = moss ? 0 : 1-life.z;
+            float grazed = moss || willow ? 0 : 1-life.z;
             float broad = life.y==2 ? 1 : 0;
             float dwarf = life.y==3 ? 1 : 0;
             float pale = life.y==1 ? 1 : 0;

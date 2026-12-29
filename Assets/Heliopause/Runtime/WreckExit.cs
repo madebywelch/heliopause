@@ -289,7 +289,6 @@ namespace Heliopause
             bool hanging=!stern.HasValue && !Local.Embedded;
             var door=Hull.Entry;
             var gap=hanging ? new Vector3(door.Out*door.Seal,Height-.12f,door.Z) : stern ?? HatchMiddle;
-            if(hanging) boarding=into;
             // Through whatever the earth has left open.
             float least=float.PositiveInfinity;
             for(int i=0;!hanging && !stern.HasValue && i<9;i++)

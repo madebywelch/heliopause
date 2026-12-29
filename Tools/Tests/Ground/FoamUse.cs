@@ -345,7 +345,7 @@ namespace Heliopause
             Charge(1);
             float sill=door.Seal*side;
             Stand(new Vector3(sill-1.3f*side,.05f,door.Z));
-            Field("open",true); Field("slide",1f); Field("boarding",false); Field("doorsLocked",false);
+            Field("open",true); Field("slide",1f); Field("doorsLocked",false);
             yield return Play(1.2f,0,t=>new Vector3(sill+2*side,.4f,door.Z));
             Say($"body: hatch {game.HatchAperture:F2} sill {sill:F2}");
             Dress(sill-.02f*side,door.Z,.42f,side);

@@ -41,7 +41,7 @@ namespace Heliopause
                 RampRequested=RampRequested, BayOpen=Bay.Door.Open, BayProgress=Bay.Door.Progress,
                 CargoDoorOpen=Bay.CargoDoor?.Open==true, CargoDoorProgress=Bay.CargoDoor?.Progress??0,
                 WetOpen=joinery.WetOpen, WetProgress=joinery.WetProgress,
-                DeckLight=systems.IsOn("Deck"), DoorsLocked=DoorsLocked,
+                DeckLight=systems.IsOn("Deck"), DoorsLocked=DoorsLocked, Closers=(byte)Closers,
                 Door=HatchAperture, HatchOpen=open, Engine=EngineOn, Limiter=Limiter,
                 Output=Output, Spool=EngineSpool, Translation=Translation,
                 Drive=weather.exhaust.ChamberDrive, Integrity=damage.Integrity,
@@ -67,7 +67,6 @@ namespace Heliopause
         Transfer parkedRoute;
         PowerSupply parkedPower;
         Quaternion parkedRotation;
-        bool parkedBoarding;
 
         readonly CrewMotion cabinMotion=new();
         internal CrewFrame ObserverShip => cabinMotion.Current;
@@ -84,7 +83,6 @@ namespace Heliopause
                 parkedRoute=Route;
                 parkedPower=Power;
                 parkedRotation=Rotation;
-                parkedBoarding=this.boarding;
                 Local=new();
                 Path=new();
                 Route=new();
@@ -142,7 +140,6 @@ namespace Heliopause
             var current=home;
             current.Rotation=parkedRotation;
             ApplyCabin(current,true,live!=Power.Live);
-            boarding=parkedBoarding;
             steps.enabled=true;
             systems.enabled=true;
             EnterAisle(default,false);
@@ -170,6 +167,7 @@ namespace Heliopause
 
             if(open!=frame.HatchOpen && !changed) sounds.Hatch(frame.HatchOpen);
             open=frame.HatchOpen;
+            Closers=frame.Closers;
             // The wire carries the visible aperture. Invert the easing once
             // so the sliding mesh and seal use the ordinary hatch stroke.
             slide=frame.Door is 0 or 1 ? frame.Door : .5f-Mathf.Sin(Mathf.Asin(1-2*frame.Door)/3);

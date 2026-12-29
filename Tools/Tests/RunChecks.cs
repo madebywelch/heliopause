@@ -6584,6 +6584,8 @@ namespace Heliopause
             Check(rain.SillDrips==sill && rain.DeckHits==deckDrops && rain.IngressCount==ingress,
                 "rain ingress and deck impacts cease after resealing");
             yield return Tap(Key.E);
+            yield return Tap(Key.F);
+            Check(e.ClosesBehind(ShipAir.Control.Hatch) && e.Prompt.Contains("F   Close behind me"),"F at the hatch sets it to close behind");
             yield return new WaitForSeconds(1.4f);
             yield return LookFrom(new(.13f,.035f,-3.32f),new(2,1.62f,-3.32f));
             yield return new WaitForSeconds(.2f);
@@ -6607,7 +6609,7 @@ namespace Heliopause
             Check(rampSteps>0,$"heard {rampSteps} contacts on the boarding ramp");
             Check(e.Outside && e.transform.position.x>=5.45f && unsupported==0,
                 $"walked down both boarding panels to {e.transform.position} with {unsupported} frames airborne");
-            yield return new WaitForSeconds(.65f);
+            yield return new WaitForSeconds(3.2f);
             Check(!e.DoorOpen && e.seal.enabled,"hatch reseals once the occupant clears the ramp");
             // The visor shuts in the rain, and then the drops are heard on the helmet.
             float patter=e.weather.Surroundings.Level(Soundscape.Layer.Helmet);
@@ -6686,15 +6688,17 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(1.4f);
             Check(e.DoorOpen && !e.seal.enabled,"exterior approach opens hatch from steps");
+            yield return LookFrom(new(1.83f,.035f,-3.32f),new(0,1.6f,-3.32f));
+            yield return null;
             yield return LookFrom(aisle,hatchCenter);
-            yield return new WaitForSeconds(1.4f);
+            yield return new WaitForSeconds(3.2f);
             Check(!e.DoorOpen && e.seal.enabled,"boarding and clearing doorway reseals hatch");
 
             yield return LookFrom(aisle,new(-.689f,1.12f,-3.84f));
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.85f);
             yield return LookFrom(aisle,new(-.689f,1.12f,-2.98f));
-            Check(e.Target=="Close utility room" && e.joinery.WetAperture==1,"aimed use opens the utility room");
+            Check(e.Target?.StartsWith("Close utility room")==true && e.joinery.WetAperture==1,"aimed use opens the utility room");
             {
                 var water=cabin.Water;
                 foreach(string retired in new[]{"Basin tap","Shower","Toilet lid","Flush"})
@@ -6713,17 +6717,25 @@ namespace Heliopause
                 // Opening the inventory pauses scaled time on a solo flight.
                 float until=Time.unscaledTime+1;
                 while(!e.Pack.Open && Time.unscaledTime<until) yield return null;
-                Check(e.Pack.Open && e.AtStores && e.Pack.Beside==e.Stores &&
-                    Mathf.Abs(tray.bounds.max.z-front-.280f)<.001f,"extended drawer opens the ship stores");
+                // The pack pauses time, often before physics has seen the last
+                // step of the drawer. Bring the box to where the drawer is drawn.
+                Physics.SyncTransforms();
+                Check(e.Pack.Open,"extended drawer opens the pack");
+                Check(e.AtStores && e.Pack.Beside==e.Stores,$"extended drawer opens the ship stores, in reach {e.AtStores}");
+                Check(Mathf.Abs(tray.bounds.max.z-front-.280f)<.001f,$"stores drawer runs out {tray.bounds.max.z-front:F4} m");
                 var fittings=new byte[e.joinery.FittingCount];
                 e.joinery.CaptureFittings(fittings);
                 Check(fittings.Length==39 && fittings[27]==255,"the open drawer occupies the first spare crew fitting");
                 yield return Tap(Key.Escape);
-                Check(!e.Pack.Open && !e.Paused && !e.AtStores,"closing stores returns control to the pilot");
+                Check(!e.Pack.Open && !e.Paused,"closing stores returns control to the pilot");
+                yield return new WaitForSeconds(.6f);
+                Physics.SyncTransforms();
+                e.joinery.CaptureFittings(fittings);
+                Check(Mathf.Abs(tray.bounds.max.z-front-.280f)<.001f && fittings[27]==255,"the drawer stays open when the stores close");
+                yield return Tap(Key.E);
                 yield return new WaitForSeconds(.6f);
                 e.joinery.CaptureFittings(fittings);
-                Check(Mathf.Abs(tray.bounds.max.z-front)<.001f && fittings[27]==0,
-                    "closing stores retracts the drawer and clears its crew state");
+                Check(Mathf.Abs(tray.bounds.max.z-front)<.001f && fittings[27]==0,"E pushes it shut and clears its crew state");
                 Check(cabin.Water.Fresh==water.Fresh && cabin.Water.Grey==water.Grey && cabin.Water.Black==water.Black &&
                     cabin.FlushProgress==0 && cabin.DeflectedJets==0 && !Routed(audio.shower,true),
                     "retired fixtures use no water and produce no spray or shower audio");
@@ -6732,7 +6744,7 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.85f);
             yield return LookFrom(aisle,new(-.689f,1.12f,-3.84f));
-            Check(e.Target=="Open utility room" && e.joinery.WetAperture==0,"aimed use seals the utility room");
+            Check(e.Target?.StartsWith("Open utility room")==true && e.joinery.WetAperture==0,"aimed use seals the utility room");
 
             IEnumerator Hinge(string door,Vector3 front)
             {
@@ -6892,7 +6904,8 @@ namespace Heliopause
             Press();
             Check(e.transform.position.z<=bayApproach.z,"walk aft from the helm to the closed bulkhead");
             yield return LookFrom(bayApproach,new(.365f,1.225f,-5.76f));
-            Check(e.Prompt==door.Prompt && !e.Bay.Isolated,"closed leaf occludes the drive isolator");
+            Check(e.Prompt?.StartsWith(door.Prompt,StringComparison.Ordinal)==true && !e.Bay.Isolated,
+                $"closed leaf occludes the drive isolator, prompt '{e.Prompt}'");
             yield return LookFrom(bayApproach,forwardLatch);
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.9f);
@@ -7923,7 +7936,7 @@ namespace Heliopause
             stop=Time.time+3;
             while(e.transform.position.x<2.85f && Time.time<stop) yield return null;
             Press();
-            yield return new WaitForSeconds(1.9f);
+            yield return new WaitForSeconds(3.4f);
             Check(e.Outside && e.Feet.Grounded && !e.OnSuit && e.transform.position.x>2.65f &&
                 !e.DoorOpen && e.seal.enabled,$"escape the overturned ship onto solid ground at {e.transform.position}");
             Station(e,Expedition.Station.Helm);

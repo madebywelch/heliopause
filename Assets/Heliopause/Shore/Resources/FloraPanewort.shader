@@ -37,7 +37,7 @@ Shader "Heliopause/FloraPanewort"
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 Output o;
-                if(v.data.w>1.5) v.p.y=lerp(-.004,v.p.y,_Opening);
+                if(v.data.w>1.5 && v.data.w<2.5) v.p.y=lerp(-.004,v.p.y,_Opening);
                 o.p=TransformObjectToWorld(v.p);
                 o.clipPos=TransformWorldToHClip(o.p);
                 o.n=TransformObjectToWorldNormal(v.n);
@@ -134,8 +134,26 @@ Shader "Heliopause/FloraPanewort"
                     dye=lerp(dye,float3(.71,.86,.94)*(.43+.65*crystal),frost);
                     gloss=lerp(.9,.23,frost);
                 }
+                else if(i.data.w>3.5)
+                {
+                    float split=abs(sin(3*atan2(p.y,p.x)+.35*sin(14*length(p))))*length(p);
+                    dye=lerp(float3(.62,.62,.48),float3(.042,.027,.014),smoothstep(.02,.07,split));
+                }
+                else if(i.data.w>2.5)
+                {
+                    dye=lerp(float3(.065,.094,.04),float3(.37,.24,.12),smoothstep(.31,.47,length(p)));
+                    dye=lerp(dye,float3(.76,.82,.84),frost);
+                }
                 DielectricSurface surface=Dielectric(n,view,gloss,.035);
                 float3 color=dye*GroundLight()*.55+SurfaceLight(sun,surface,n,view,dye,0);
+                if(i.data.w>.5 && i.data.w<1.5)
+                {
+                    // Broaden the reflected sun as individual quartz grains become subpixel.
+                    float3 h=SafeNormalize(view+sun.direction);
+                    float alignment=saturate(dot(n,h));
+                    float flash=pow(alignment,180)*(1-frost)*sun.shadowAttenuation;
+                    color+=sun.color*flash*.85;
+                }
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData=(InputData)0;
                     inputData.positionWS=i.p;

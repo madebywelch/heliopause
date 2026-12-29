@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE.parent))
 import verify
 
 
-def run():
+def run(only="", ship=""):
     files, _ = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     for source in HERE.glob("*.cs"):
@@ -34,7 +34,11 @@ def run():
             root.mkdir(parents=True)
             shutil.copyfile(HERE / "Saves" / f"{saved}.sav", root / "Journey.sav")
             steps.append(("OldSaveChecks.Resume", vessel, "old journey resumed", root))
+        steps += [("JourneyPlayChecks.DoorHabits", vessel, "door habits checked", project / "Build" / f"Doors{vessel}")
+                  for vessel in ("Swift", "Dray", "Turnstone", "Kestrel", "Heron", "Sounder", "Surveyor")]
         for method, vessel, expected, saves in steps:
+            if only not in method or ship not in vessel:
+                continue
             log = logs / f"{method}-{vessel}.log"
             command = [editor, "-batchmode", "-job-worker-count", "3", "-projectPath", str(project),
                        "-logFile", str(log), "-executeMethod", "Heliopause." + method]
@@ -51,4 +55,4 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    run(*sys.argv[1:3])  # a part of a name runs those alone, a ship after it only that ship

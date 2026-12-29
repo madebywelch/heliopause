@@ -112,18 +112,12 @@ namespace Heliopause
                 Walk.Release();
                 if(Seat!=Station.Walking) SetStation(Station.Walking);
                 Alight(feet,heading,8);
-                boarding=false;
                 Recovery=1.5f;
                 Notify(blamed+" You woke up at home.",6);
             }
             else
             {
                 Rescue(blamed,inside);
-                if(Crew?.Visiting!=true)
-                {
-                    if(open && !HatchBlocked) RequestHatch(false);
-                    if(RampRequested && !RampBlocked) RampRequested=false;
-                }
                 if(Choking) Rouse();
             }
             // Enough to shut a door or a hole before it could happen again.

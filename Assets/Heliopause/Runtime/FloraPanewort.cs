@@ -7,6 +7,29 @@ namespace Heliopause
 {
     public sealed partial class FloraGeometry
     {
+        internal static Mesh PaneDisc(bool cracked)
+        {
+            int sides=cracked?32:8;
+            var points=new Vector3[sides+1];
+            var data=new List<Vector4>();
+            var triangles=new int[3*sides];
+            for(int i=0;i<=sides;i++)
+            {
+                float angle=2*PI*i/sides;
+                float x=i==sides?0:Cos(angle),z=i==sides?0:Sin(angle);
+                points[i]=new Vector3(x,cracked?.16f:.065f,z);
+                data.Add(new Vector4(x,z,1,cracked?4:3));
+                if(i==sides) break;
+                triangles[3*i]=sides;
+                triangles[3*i+1]=(i+1)%sides;
+                triangles[3*i+2]=i;
+            }
+            var mesh=new Mesh {name=cracked?"Cracked pane":"Panewort dot",vertices=points,triangles=triangles};
+            mesh.SetUVs(0,data);
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
         // The last form carries the evening flower. Both meshes share the
         // same seam. Distances in the shader stay in metres at either detail.
         internal static Mesh Panewort(int form,bool pane,bool far)

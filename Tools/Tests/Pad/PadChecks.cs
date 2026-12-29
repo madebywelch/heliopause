@@ -1378,11 +1378,13 @@ namespace Heliopause
             Set(Btn.L2,true);
             yield return Frames(4);
             Require(walk.Hauling,"L2 hauls in along the line");
+            game.SetHabit(ShipAir.Control.Hatch,true);
             yield return Until(() => !walk.Floating && !game.Outside,90,"all the way back on to the deck");
             Rest();
             yield return Frames(2);
             Require(game.Recovery==0 && game.Hands.Context==Ctx.Foot,"without a rescue, and on foot again");
-            yield return Until(() => !game.DoorOpen,40,"the hatch shuts behind");
+            yield return Until(() => !game.DoorOpen,40,"the hatch closes behind them where it is set to");
+            game.SetHabit(ShipAir.Control.Hatch,false);
         }
 
         // A whole warp to the next world, then one that is left half way.

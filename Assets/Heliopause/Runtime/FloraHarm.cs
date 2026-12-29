@@ -50,6 +50,10 @@ namespace Heliopause
         internal readonly bool Any => set+lean>0 || dead>0 || lost>0;
         internal readonly bool Dead => dead>0;
 
+        // Pressure on the glass, independent of the sweep above it.
+        internal static bool Cracked(in FloraTread.Mark mark,uint site) =>
+            mark.press>FloraTread.Tread+120*OceanWorld.Hash(site);
+
         static float Ease(float from,float to,float x)
         {
             float t=Mathf.Clamp01((x-from)/(to-from));

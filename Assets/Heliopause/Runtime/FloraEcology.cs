@@ -17,7 +17,7 @@ namespace Heliopause
         public readonly FloraStage Stage;
         public readonly FloraMutation Mutation;
         public readonly float LightNeed, WaterNeed, NutrientNeed;
-        public readonly float Age, LifetimeSeconds, Growth, Scale, Forage, Regrowth, Litter;
+        public readonly float Age, LifetimeSeconds, Growth, Scale, Forage, Regrowth, Litter, LeafLoss;
 
         public static FloraEcology At(in FloraLineage line,uint site,float sunlight,float moisture,
             float detritus,double seconds=0,float spread=1)
@@ -107,8 +107,10 @@ namespace Heliopause
             LifetimeSeconds=lifetime*stiffness;
             double phase=(individual>>8)*(1d/16777216)+(double.IsFinite(seconds)?seconds/LifetimeSeconds:0);
             Age=Math.Min(.99999994f,(float)(phase-Math.Floor(phase)));
+            bool willow=world==0 && role==FloraRole.Canopy;
+            float decline=willow?.83f:SenescentAt;
             Stage=Age<.04f ? FloraStage.Sprout : Age<MatureAt ? FloraStage.Juvenile :
-                Age<SenescentAt ? FloraStage.Mature : FloraStage.Senescent;
+                Age<decline ? FloraStage.Mature : FloraStage.Senescent;
 
             float wet=Uptake(moisture,WaterNeed);
             float nutrients=Uptake(detritus,NutrientNeed);
@@ -119,12 +121,17 @@ namespace Heliopause
             float supply=energy*(.25f+.75f*wet);
             float fade=Smooth((Age-SenescentAt)/(1-SenescentAt));
             float canopy=Smooth(Age/MatureAt)*(1-fade);
-            Growth=canopy*(.80f+.20f*supply);
+            // A Tidewillow sheds its crown before the standing wood decays.
+            // The next shoot opens over the last bare stem at the phase wrap.
+            LeafLoss=willow ? (Age<.025f ? 1-Smooth(Age/.025f) : Smooth((Age-decline)/.10f)) : 0;
+            float vigour=.80f+.20f*supply;
+            Growth=willow ? Smooth(Age/MatureAt)*(1-LeafLoss)*vigour : canopy*vigour;
+            float wood=willow ? Smooth(Age/MatureAt)*(1-Smooth((Age-.98f)/.02f))*vigour : Growth;
             // A woody pad survives dry spells. Only its plumes respond on
             // the half-hour clock, keeping the collider steady in the dark.
             Scale=world==2 && role==FloraRole.Canopy
                 ? Wickwood.Minimum+(dwarf?.09f:1-Wickwood.Minimum)*canopy
-                : .50f+(dwarf ? .31f : .57f)*(role==FloraRole.Cushion?canopy:Growth);
+                : .50f+(dwarf ? .31f : .57f)*(role==FloraRole.Cushion?canopy:wood);
             Scale*=spread;
             Growth*=spread;
             Forage=browse*Growth*(dwarf ? .61f : pale ? .74f : 1);

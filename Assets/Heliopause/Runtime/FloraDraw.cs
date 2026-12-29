@@ -143,7 +143,7 @@ namespace Heliopause
                 }
                 // Fill only the missing grazing silhouette from an existing root.
                 // Leave the actual plant's LOD, visibility and contact state alone.
-                if(distantCoverage>0 && coverage<1)
+                if(distantCoverage>0 && coverage<1 && plant.ecology.LeafLoss<1)
                 {
                     float grazing=1-Blend(.06f,.32f,math.abs(delta.y)*math.rsqrt(distance));
                     float weight=distantCoverage*(1-coverage)*grazing*(1-Blend(far,far+62,reach*far))*arrival;
@@ -169,6 +169,10 @@ namespace Heliopause
                 // Resolve the individual succulent leaves only inside a few
                 // strides. Their dense skin becomes relief a little farther out.
                 float closeUp=plant.ecology.Role==FloraRole.Cushion?near*(4f/18f):near;
+                // Bare boughs need no close leaf detail. Move through the usual
+                // crossfades as the crown opens, keeping solid limbs near the eye.
+                if(plant.ecology.LeafLoss>0)
+                    metres+=plant.ecology.LeafLoss*(1.1f*near+.45f*metres);
                 int lod=metres<closeUp*1.1f?0:1;
                 float boundary=lod==0?closeUp:mid;
                 int contact=0;

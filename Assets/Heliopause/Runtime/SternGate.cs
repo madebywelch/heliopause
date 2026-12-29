@@ -37,7 +37,7 @@ namespace Heliopause
         // has dug or poured near it.
         bool shifted;
         int dug;
-        float fitted;
+        float fitted, settled;
         bool measured;
 
         private protected SternGate(bool contacts) => this.contacts=contacts;
@@ -106,6 +106,7 @@ namespace Heliopause
                     Pose(Mathf.MoveTowards(Progress,target,dt/Duration),SlopeDegrees);
                 (fitted,measured)=(SlopeDegrees,true);
             }
+            bool stirred=false;
             if(Safe) shifted=false;
             else if(!game.Local.Settled || game.Aloft || GroundLedger.Stirred(ref dug,game.Latitude*OceanWorld.Radius,
                 game.SurfaceAngle*OceanWorld.Radius,30)) shifted=true;
@@ -121,7 +122,13 @@ namespace Heliopause
             }
             // Held out into the stream it shivers, unless somebody stands on it.
             else if(Open && requested && game.Aloft && game.Ram>.02f && !InUse(game))
-                Pose(Progress,Level+1.1f*Mathf.Min(1,game.Ram)*Mathf.Sin(Time.time*17)*Mathf.Sin(Time.time*5.3f+1));
+            {
+                // One that was fitted to the ground eases out to level first.
+                settled=Mathf.MoveTowards(settled,Level,6*dt);
+                Pose(Progress,settled+1.1f*Mathf.Min(1,game.Ram)*Mathf.Sin(Time.time*17)*Mathf.Sin(Time.time*5.3f+1));
+                stirred=true;
+            }
+            if(!stirred) settled=SlopeDegrees;
             LightWork(!Safe && game.systems.IsOn("Deck"));
             Bed(game,game.FreightLanded,dt);
         }

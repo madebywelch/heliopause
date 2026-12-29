@@ -156,8 +156,8 @@ namespace Heliopause
                 Require(walk.State==Phase.Clipped,$"on the line at {tread.x:F1} m");
                 Field(game,"suitSeconds",Spacewalk.Recall(Outfit.Field)-1d);
                 float taken=Fetched(game);
-                Require(!game.Outside && game.Recovery==0 && !game.HatchRequested && taken<12,
-                    $"standing at {tread.x:F1} m with the air running out, they are on the deck and the hatch is shutting after {taken:F1} s");
+                Require(!game.Outside && game.Recovery==0 && game.HatchRequested && taken<12,
+                    $"standing at {tread.x:F1} m with the air running out, they are on the deck and the hatch is still open after {taken:F1} s");
             }
             Field(game,"open",true);
             Field(game,"slide",1f);
@@ -185,7 +185,6 @@ namespace Heliopause
             Set(game,"Path",path);
             Field(game,"open",false);
             Field(game,"slide",0f);
-            Field(game,"boarding",false);
             Field(game,"spaceSteps",false);
             typeof(Expedition).GetMethod("MoveHatch",Hidden).Invoke(game,null);
             Put(game,home);
@@ -279,8 +278,6 @@ namespace Heliopause
             game.Walk.Release();
             Field(game,"open",false);
             Field(game,"slide",0f);
-            Field(game,"homeward",false);
-            Field(game,"manned",false);
             typeof(Expedition).GetMethod("MoveHatch",Hidden).Invoke(game,null);
             game.Atmosphere.Reset((float)ShipAir.Standard,100);
             Put(game,new Vector3(1.4f,.05f,-4.1f));
@@ -333,7 +330,7 @@ namespace Heliopause
         {
             var door=typeof(Expedition).GetMethod("TickSpaceDoor",Hidden);
             float clock=0;
-            while(clock<60 && (game.HatchRequested || game.RampRequested))
+            while(clock<60 && (game.Outside || game.Walk.Floating))
             {
                 game.Walk.Steer(Vector3.zero);
                 game.Walk.Tick(Tick);
@@ -358,8 +355,8 @@ namespace Heliopause
                 for(int i=0;i<60*10 && adrift;i++) walk.Tick(Tick);
                 Field(game,"suitSeconds",Spacewalk.Recall(Outfit.Field)-1d);
                 float taken=Fetched(game);
-                Require(!game.Outside && game.Recovery==0 && !game.RampRequested && taken<30 && !game.CargoRamp.Blocked(game.transform.position),
-                    $"{(adrift?"adrift":"standing on the ramp")} behind the stern with the air running out, they are in and the ramp is rising after {taken:F1} s");
+                Require(!game.Outside && game.Recovery==0 && game.RampRequested && taken<30,
+                    $"{(adrift?"adrift":"standing on the ramp")} behind the stern with the air running out, they are in and the ramp is still down after {taken:F1} s");
                 Field(game,"suitSeconds",full);
             }
             walk.Release();
@@ -377,8 +374,6 @@ namespace Heliopause
             {
                 walk.Release();
                 Set(game,"RampRequested",false);
-                Field(game,"homeward",false);
-                Field(game,"manned",false);
                 ramp.Pose(0,0);
                 game.Atmosphere.Reset((float)ShipAir.Standard,100);
                 Put(game,new Vector3(1.05f,.05f,-16.65f));

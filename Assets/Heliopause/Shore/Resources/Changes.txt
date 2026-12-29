@@ -1,3 +1,10 @@
+0220
+- Ship doors stay open. Press F at a door to close it behind you
+- Panewort beds glint in low sunlight around Ochre's Cellarer towns
+- Old Tidewillows shed their leaves and stand bare on Vesper
+- Scan Cellarer chimney crumbs on Ochre for ore and grade
+- Vesper's meadow ferns grow in clumps with open ground between them
+
 0219
 - Suit closets stay open in ships and homes
 - Sprint along walls without snagging and up steps with less jolt

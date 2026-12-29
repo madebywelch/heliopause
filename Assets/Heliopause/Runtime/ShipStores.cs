@@ -91,8 +91,8 @@ namespace Heliopause
         internal bool AtBin => stores is { open:true, progress:1 } &&
             CanUseBin(new Ray(game.eyes.transform.position,game.eyes.transform.forward));
 
-        // Let the runner finish before the inventory pauses movement. Losing
-        // sight of it, a blocked opening, or closing the pack cancels the use.
+        // Let the runner finish before the inventory pauses movement. The drawer
+        // stays open when the pack closes.
         bool PresentStores()
         {
             if(!stores.open) presentStores=false;
@@ -102,8 +102,6 @@ namespace Heliopause
                 presentStores=false;
                 if(game.Pack.OpenStores(game)) return true;
             }
-            if(game.Pack.Beside!=game.Stores && !Blocked(stores,0,game.transform.position) &&
-                !GuestBlocked(stores,0)) Use(stores,true);
             return false;
         }
     }

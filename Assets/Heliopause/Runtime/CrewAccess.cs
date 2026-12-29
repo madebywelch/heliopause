@@ -25,19 +25,6 @@ namespace Heliopause
 
         static bool Out(CrewPilot p,Lifeline.Rail rail) => p.Frame.Rail==(int)rail && (p.Frame.Floating || p.Frame.Outside);
 
-        // A guest aboard this ship at the end of their suit air. Their own reel
-        // can bring them in, but only the captain's machine can shut the door.
-        internal bool Gasping
-        {
-            get
-            {
-                if(!Active || Visiting || Get<CrewGear>() is not CrewGear gear) return false;
-                foreach(var p in Pilots)
-                    if(Guest(p,Me) && !p.Frame.Outside && gear.For(p.Peer) is { OnSuit:true } worn && worn.Suit<Spacewalk.Recall(worn.Outfit)) return true;
-                return false;
-            }
-        }
-
         // A guest beyond the doors of this ship.
         internal bool Overside
         {
@@ -117,6 +104,7 @@ namespace Heliopause
         public bool RequestRamp() => RequestControl(CrewAsk.Gate);
         public bool RequestEngineeringDoor() => RequestControl(CrewAsk.Bay);
         public bool RequestCargoDoor() => RequestControl(CrewAsk.Cargo);
+        internal bool RequestHabit(ShipAir.Control door) => RequestControl(CrewAsk.Habit,(int)door,!game.ClosesBehind(door));
 
         bool RequestControl(CrewAsk what,int slot=0,bool open=false)
         {
@@ -149,7 +137,7 @@ namespace Heliopause
         CrewAnswer Operate(CrewPilot actor,in CrewRequest r)
         {
             var ray=r.Gaze(Me.Frame,out var suit);
-            bool outer=r.What is CrewAsk.Gate or CrewAsk.Hatch;
+            bool outer=r.What is CrewAsk.Gate or CrewAsk.Hatch or CrewAsk.Habit;
             if(!outer && suit.Outside) return CrewAnswer.Reach;
             static CrewAnswer Now(bool reached) => reached ? CrewAnswer.Done : CrewAnswer.Blocked;
             switch(r.What)
@@ -180,16 +168,28 @@ namespace Heliopause
                     game.Bay.Door.Toggle();
                     return Now(game.Bay.Door.Open==r.Open);
                 case CrewAsk.Cargo:
-                    if(game.Bay.CargoDoor is not CargoDoor door) return CrewAnswer.Unfit;
-                    if(door.Open==r.Open) return CrewAnswer.Done;
-                    if(!door.Aim(ray)) return CrewAnswer.Reach;
-                    door.Toggle();
-                    return Now(door.Open==r.Open);
+                    if(game.Bay.CargoDoor is not CargoDoor hold) return CrewAnswer.Unfit;
+                    if(hold.Open==r.Open) return CrewAnswer.Done;
+                    if(!hold.Aim(ray)) return CrewAnswer.Reach;
+                    hold.Toggle();
+                    return Now(hold.Open==r.Open);
                 case CrewAsk.Wet:
                     if(game.joinery.WetOpen==r.Open) return CrewAnswer.Done;
                     if(!game.joinery.AimWet(ray)) return CrewAnswer.Reach;
                     game.joinery.SetWet(r.Open);
                     return Now(game.joinery.WetOpen==r.Open);
+                case CrewAsk.Habit:
+                    var door=(ShipAir.Control)r.Slot;
+                    if(!(door switch
+                    {
+                        ShipAir.Control.Hatch=>game.CrewHatchAim(ray,suit.Outside),
+                        ShipAir.Control.Ramp=>game.CargoRamp?.Aim(ray)==true,
+                        ShipAir.Control.Engineering=>!suit.Outside && game.Bay.Door.Aim(ray),
+                        ShipAir.Control.Cargo=>!suit.Outside && game.Bay.CargoDoor?.Aim(ray)==true,
+                        _=>!suit.Outside && game.joinery.AimWet(ray)
+                    })) return CrewAnswer.Reach;
+                    game.SetHabit(door,r.Open);
+                    return CrewAnswer.Done;
                 case CrewAsk.Fitting:
                     if(r.Slot>=game.joinery.FittingCount) return CrewAnswer.Unfit;
                     if(game.joinery.FittingOpen(r.Slot)==r.Open) return CrewAnswer.Done;

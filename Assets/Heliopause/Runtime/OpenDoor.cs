@@ -32,7 +32,7 @@ namespace Heliopause
         internal bool Presses(Room room) => Mathf.Abs(Atmosphere.Pressure(room)-AmbientPressure)>=Mathf.Max(Vacuum,.08f*AmbientPressure);
         // One bit for each room, because the hatch and the stern can both be on their way.
         int venting, impatient, byHand;
-        bool spaceSteps, manned, homeward;
+        bool spaceSteps;
         OutrushMist mist;
 
         // The steps swing out of the hatch before it opens, and stay out until
@@ -113,7 +113,8 @@ namespace Heliopause
             if(Crew.Visiting && Drains(room)) return $"Venting   {Atmosphere.Pressure(room):0} kPa     Opens when the air is out";
             if(Vents(room)) return Bleeds(room) && Presses(room) ? $"Venting   {Atmosphere.Pressure(room):0} kPa     E   Open now and hold on" : room==Room.Cargo ? "The stern is opening" : "Steps unfolding";
             var price=Price(room);
-            return (Dared(room) && Airspeed>=Brisk ? "E   Open it anyway" : room==Room.Cargo ? "E   Open the stern" : "E   Open the hatch")+(price.Length>0 ? "     "+price : "");
+            return (Dared(room) && Airspeed>=Brisk ? "E   Open it anyway" : room==Room.Cargo ? "E   Open the stern" : "E   Open the hatch")+(price.Length>0 ? "     "+price : "")+
+                (Locks(room) ? "     The inner door shuts to keep the rest" : "");
         }
 
         // By the side door unless a room is named.
@@ -222,10 +223,8 @@ namespace Heliopause
             Release(Hull.Air.Entry);
             Release(Room.Cargo);
             if(spaceSteps && !SideHatchOpen && !Outside && !Vents(Hull.Air.Entry)) spaceSteps=false;
-            // Whoever comes back in, on foot or on the line, has it shut behind them.
-            if(Aloft && open && Outside) boarding=true;
             if(CrewOutside && UntilAir<Fetched) Notify("Falling fast into the air. The line brings everyone in.",1);
-            Homeward();
+            Spill();
             Blow(dt);
             Slide(dt);
 
@@ -248,23 +247,11 @@ namespace Heliopause
                 {
                     venting&=~bit;
                     doorsLocked=false;
+                    spilled=true;
                     if(aft) RampRequested=true;
                     else RequestHatch(true);
                 }
             }
-        }
-
-        // The last one in has every door shut behind them. So has anyone who is
-        // breathing the end of their suit air in an open ship, asked for or not.
-        void Homeward()
-        {
-            bool away=CrewOutside || Walk.Floating && !Walk.Left, gasping=!away && (OnSuit && Walk.AirLeft<Spacewalk.Recall(Outfit) || Crew?.Gasping==true);
-            if(manned && !away && !Walk.Left && !Outside || InOrbit && gasping && (open || RampRequested)) homeward=true;
-            manned=away;
-            if(!Aloft || away || !open && !RampRequested) homeward=false;
-            if(!homeward) return;
-            if(open && !HatchBlocked) RequestHatch(false);
-            if(RampRequested && !RampBlocked) RampRequested=false;
         }
 
         // Pressure falls to nothing in a second or two, and in flight the stream tears
@@ -340,9 +327,8 @@ namespace Heliopause
             eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
             Feet.Reset();
             motor.enabled=true;
-            // The hatch shuts behind whoever comes in, as it does on the ground.
-            boarding=true;
             RefreshAir();
+            if(Thin && DoorOpen && !Outside) Notify(DoorsStand+". Close up and the air comes back.",6);
         }
 
         internal void Face(float heading) => yaw=Mathf.DeltaAngle(0,heading);
@@ -357,7 +343,8 @@ namespace Heliopause
             // may be standing where the visitor would normally wake up.
             var captain=visiting ? Crew.Pilot(Crew.Me.Aboard) : null;
             EnterAisle(captain?.Frame.Feet??default,visiting);
-            Notify((why==null ? "" : why+" ")+(aboard ? "You woke up aboard." : "The ship picked you up."),6);
+            string draught=Thin && DoorOpen ? " "+DoorsStand+"." : "";
+            Notify((why==null ? "" : why+" ")+(aboard ? "You woke up aboard." : "The ship picked you up.")+draught,6);
         }
 
         // The ship comes when E is held, never for a tap. It gets dark first.

@@ -88,7 +88,7 @@ namespace Heliopause
                 {
                     ref readonly var tree=ref patch.plants[i];
                     if(!Fallen(patch,layers[0],tree.site))
-                        bulk[origin+tree.site%n+tree.site/n*span]=(byte)(255*Mathf.Clamp01(tree.scale*tree.scale));
+                        bulk[origin+tree.site%n+tree.site/n*span]=(byte)(255*Mathf.Clamp01(tree.CrownScale*tree.CrownScale));
                 }
             bulkChanged=true;
         }

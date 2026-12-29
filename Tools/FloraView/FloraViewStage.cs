@@ -346,7 +346,7 @@ namespace Heliopause
                     {
                         var life=Specimen(world,species,variant,population,age,mutation);
                         plant.transform.localScale=Vector3.one*life.Scale;
-                        browse.SetVector("_PlantLife",new Vector4(life.Age,(int)life.Mutation,1,life.Growth));
+                        browse.SetVector("_PlantLife",new Vector4(life.Age,(int)life.Mutation,1-life.LeafLoss,life.Growth));
                         leavesRenderer.SetPropertyBlock(browse);
                     }
                     var points = growth.vertices;
