@@ -219,24 +219,13 @@ namespace Heliopause
 
         static void Boarding(string directory,string name,Transform rig,KestrelModel model)
         {
-            BoxCollider Panel()
-            {
-                var panel=new GameObject("Boarding probe").AddComponent<BoxCollider>();
-                panel.transform.SetParent(rig,false);
-                return panel;
-            }
-            var deck=Panel();
-            var shoe=Panel();
-            var guards=new[]{Panel(),Panel()};
-            var entry=BoardingSteps.BuildKestrelEntry(rig,rig,model,part=>part.Transform,deck,shoe,guards);
+            var entry=BoardingSteps.BuildKestrelEntry(rig,rig,model,part=>part.Transform);
             var shutter=BoardingSteps.BuildShutter(rig,model,part=>part.Transform);
-            Vector3 Stairs(float deployment,bool blocked=false) => BoardingSteps.PoseKestrel(
-                rig,entry.upper,entry.lower,entry.rails,deck,shoe,guards,-33,deployment,false,blocked,shutter);
             void Pressure(float aperture)
             {
                 BoardingSteps.Slide(entry.aft,entry.fore,entry.seal,aperture);
                 Physics.SyncTransforms();
-                // Standing capsule from the lobby through the pressure door to the stairhead.
+                // Standing capsule from the lobby through the pressure door to the sill.
                 bool blocked=Physics.CapsuleCast(new(1.35f,.35f,KestrelWalk.Entrance),
                     new(1.35f,1.5f,KestrelWalk.Entrance),.29f,Vector3.right,out var hit,2.35f);
                 if(aperture<1) Require(blocked && hit.collider==entry.seal,name+" seal blocks transit");
@@ -245,26 +234,19 @@ namespace Heliopause
             for(int i=0;i<=20;i++)
             {
                 float t=i/20f;
-                Stairs(t);
-                bool ready=i==20;
-                Require(deck.enabled==ready && shoe.enabled==ready && guards.All(g=>g.enabled==ready),
-                    $"{name} premature or missing walk surface at {t:P0}");
+                BoardingSteps.OpenShutter(shutter,t);
                 if(t<.18f) continue;
                 foreach(var blade in shutter)
                     foreach(var renderer in blade.GetComponentsInChildren<MeshRenderer>())
                         Require(renderer.bounds.max.z<KestrelWalk.Entrance-.98f ||
                             renderer.bounds.min.z>KestrelWalk.Entrance+.98f,
-                            $"{name} {renderer.name} intrudes into stairwell at {t:P0}");
+                            $"{name} {renderer.name} intrudes into porch at {t:P0}");
             }
-            Stairs(1,true);
-            Require(!deck.enabled && !shoe.enabled && guards.All(g=>!g.enabled),name+" obstructed stair");
-            var tip=Stairs(1);
-            Require(Mathf.Abs(tip.y+2.25f)<.03f && tip.x>7,name+" foot at landing level");
             Pressure(0);
             Pressure(.75f);
             Pressure(1);
             Pressure(0);
-            Debug.Log($"PASS {name} shutter travel, ramp floor and guards, pressure seal and standing clearance");
+            Debug.Log($"PASS {name} shutter travel, pressure seal and standing clearance");
             CargoDoor.Rig gate=null;
             if(model.Type.Stern)
             {

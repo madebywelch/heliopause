@@ -11,7 +11,7 @@ export default {
   keywords: ["sand planet", "hottest world"],
   order: 1,
   since: "0008",
-  changed: "0198",
+  changed: "0223",
   related: ["system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -21,6 +21,15 @@ export default {
     alt: "A white ship stands with its lights on among orange dunes on Ochre, a mesa behind them.",
   },
   sections: [
+    // Runtime/ColonyCellarer.cs (Crumbs, Chimney), HandheldScanner.cs, CellarerCrowd.cs.
+    {
+      heading: "Cellarer towns",
+      body: "Look for pale Cellarers crossing the sand between low, dark rings. Even when the animals hide, their chimneys give away what lies underground. Aim the handheld scanner at the crumbs on a chimney to read the ore and its grade.",
+      picture: {
+        src: "/cellarer-shut.webp",
+        alt: "A closed Cellarer entrance with a dark rim on the golden sand.",
+      },
+    },
     // Runtime/FloraHoarbroomField.cs (Survey), FloraHoarbroom.cs (Advance, Brush), HoarbroomVoice.cs.
     {
       heading: "Hoarbroom",

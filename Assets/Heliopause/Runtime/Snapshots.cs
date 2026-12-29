@@ -22,6 +22,9 @@ namespace Heliopause
             public float Altitude, Cloud, Rain, Snow, Lying, Celsius, Weather, View, FramesPerSecond;
             // Which files this player was made from, in case two builds share a number.
             public string Player, Screen, Graphics, Message;
+            public string System;
+            public int Width, Height, MemoryMb, GraphicsMemoryMb;
+            public Chosen Settings;
             public uint Seed;
             public int TimeWarp, Pilots;
             public bool Engine, Gear, Holding, Cruising, Boosting, Afloat, Paused, Map;
@@ -39,6 +42,16 @@ namespace Heliopause
             // stands for the ship, and the sine of half its width.
             public bool Warping;
             public Vector4 Planet;
+        }
+
+        // The picture options, by the names they have in a report.
+        [Serializable]
+        internal struct Chosen
+        {
+            public string Preset, Level;
+            public int Frames, Enlarge, Edges, Shadows, Corners, Clouds, Plants, Visor;
+            public float Brightness, Size, Floor, Sharpness, Blur, Glow, Grain, ViewFoot, ViewSeat;
+            public bool MatchScreen, FullScreen, Reflections, Haze, Vignette;
         }
 
         // Half a minute of the way here, because a fault often starts before it shows.
@@ -247,13 +260,14 @@ namespace Heliopause
                 sample.RenderScale=Scale;
                 sample.Walking=game.Seat==Expedition.Station.Walking;
                 if(sample.Walking) sample.Feet=game.transform.position;
+                if(game.Crew?.Active==true) foreach(var pilot in game.Crew.Pilots) GameLog.Hide(pilot.Name);
             }
             if(draining is { IsCompleted:true })
             {
                 if(draining.IsFaulted) Debug.LogWarning(draining.Exception.GetBaseException().Message);
                 draining=null;
             }
-            if(Busy && details!=null && Sensitive) details=null;
+            if(Busy && Sensitive) held=null;
             if(waitingForFile) ReadNative();
             if(asked>=0)
             {
@@ -288,7 +302,7 @@ namespace Heliopause
                 number=Next(Folder);
                 string name=Path.Combine(Folder,number.ToString("0000",CultureInfo.InvariantCulture));
                 var shot=Describe();
-                if(!Sensitive) details=Project(shot);
+                if(!Sensitive) (held,lines)=(shot,GameLog.Latest());
                 string record=JsonUtility.ToJson(shot,true);
                 using(var writer=new StreamWriter(File.Open(name+".json",FileMode.CreateNew,FileAccess.Write)))
                     writer.Write(record);
@@ -327,6 +341,8 @@ namespace Heliopause
                 View=game.eyes.fieldOfView, FramesPerSecond=(float)GetComponent<Instruments>().FramesPerSecond,
                 Position=game.Local.Position, Velocity=Velocity, Attitude=game.Rotation, Eye=eye.position, Look=eye.rotation,
                 Player=Application.dataPath, Screen=$"{UnityEngine.Screen.width} x {UnityEngine.Screen.height}", Graphics=SystemInfo.graphicsDeviceName,
+                System=SystemInfo.operatingSystem, Width=UnityEngine.Screen.width, Height=UnityEngine.Screen.height,
+                MemoryMb=SystemInfo.systemMemorySize, GraphicsMemoryMb=SystemInfo.graphicsMemorySize, Settings=Choices(game.Settings),
                 Message=game.Message, Seed=game.TestFlight?LandingSite.First:Journey.Seed, TimeWarp=game.Warp, Pilots=game.Crew?.Active==true ? game.Crew.Pilots.Length : 1,
                 Engine=game.EngineOn, Gear=game.GearDown, Holding=game.Holding, Cruising=game.Cruising, Boosting=game.Boosting,
                 Afloat=game.Afloat, Paused=game.Paused, Map=game.Map.Open,
@@ -340,6 +356,14 @@ namespace Heliopause
             };
         }
 
+        static Chosen Choices(FlightSettings s) => new()
+        {
+            Preset=s.preset, Level=s.level, Frames=s.frames, Enlarge=s.enlarge, Edges=s.edges, Shadows=s.shadows, Corners=s.corners,
+            Clouds=s.clouds, Plants=s.plants, Visor=s.visor, Brightness=s.brightness, Size=s.size, Floor=s.floor, Sharpness=s.sharpness,
+            Blur=s.blur, Glow=s.glow, Grain=s.grain, ViewFoot=s.viewFoot, ViewSeat=s.viewSeat, MatchScreen=s.vsync, FullScreen=s.fullscreen,
+            Reflections=s.reflections, Haze=s.haze, Vignette=s.vignette
+        };
+
         void Show(string text)
         {
             asked=-1;
@@ -350,7 +374,7 @@ namespace Heliopause
 
         void OnGUI()
         {
-            if(Busy && details!=null && Sensitive) details=null;
+            if(Busy && Sensitive) held=null;
             if(Event.current.type!=EventType.Repaint || Time.unscaledTime>=until || Reviewing) return;
             bool review=GetComponent<Instruments>().NoticeAvailable;
             if(CanReview && (game.Paused && !game.Pack.Open || game.TitleSettings)) return;

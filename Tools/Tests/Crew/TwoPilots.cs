@@ -1370,7 +1370,6 @@ namespace Heliopause
         IEnumerator SideHatch()
         {
             var aisle=game.transform.position;
-            yield return Wait("captain steps ready",()=>Find(host).Frame.Ramp>.96f);
             if(!IsHost)
             {
                 Act(CrewAction.Hatch,host);
@@ -1383,6 +1382,7 @@ namespace Heliopause
             }
             yield return Wait("passenger opens shared side hatch",()=>game.HatchAperture>.96f &&
                 Find(host).Frame.Door>.96f);
+            yield return Wait("captain's ladder down",()=>Find(host).Frame.Ramp>.96f);
             yield return Sync("open");
             if(!IsHost) Place(new Vector3(KestrelWalk.Seal,.06f,KestrelWalk.Entrance));
             else
@@ -1392,6 +1392,10 @@ namespace Heliopause
                     "side threshold rejects helm closure");
             }
             yield return Sync("hatchway");
+            if(!IsHost) Place(new Vector3(3.7f,.06f,KestrelWalk.Entrance));
+            yield return Wait("guest stands on the porch",()=>Find(guest).Frame.Feet.x>3.5f);
+            if(IsHost) Verify(crew.HatchBlocked && !game.SealDoors() && game.SideHatchOpen,"porch rejects helm closure");
+            yield return Sync("porch");
             if(!IsHost)
             {
                 Place(aisle);
@@ -1587,7 +1591,7 @@ namespace Heliopause
             foreach(Transform t in other) if(t.name=="Plasma") jets++;
             bool rig=Kestrel.Active
                 ? other.Find("Landing 0 Shoe") && other.Find("Landing 3 Shoe") &&
-                    other.Find("Inboard stair/Outboard stair") && other.Find(game.hatch.name)?.childCount>0 &&
+                    other.Find(BoardingLadder.Name) && other.Find(game.hatch.name)?.childCount>0 &&
                     other.Find("Remote hull/"+game.seal.name)?.GetComponent<BoxCollider>()
                 : other.Find("Hull") && other.Find("Gear") && other.Find("GearFLFoot") &&
                     other.Find("Boarding ramp") && other.Find("Hatch");

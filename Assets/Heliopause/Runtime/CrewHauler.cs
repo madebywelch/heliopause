@@ -16,9 +16,10 @@ namespace Heliopause
             internal SternGate ramp {get;private protected set;}
             // What a visitor walks up on, where plants have to give way.
             internal BoxCollider stair {get;private protected set;}
-            internal BoxCollider landing {get;private protected set;}
-            // The rungs under the door of a hull with a plan.
-            internal virtual BoardingLadder Ladder => null;
+            internal BoardingLadder Ladder {get;private protected set;}
+
+            private protected void PoseLadder(float deployment,float pitch,float extension) =>
+                Ladder.Pose(float.IsFinite(pitch)?Mathf.Clamp01(pitch):0,deployment>.999f ? 1 : deployment,extension*Ladder.TravelScale);
 
             private protected HullPeer(CrewShip owner,KestrelModel model)
             {
@@ -27,7 +28,7 @@ namespace Heliopause
             }
 
             internal abstract void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
-                float extension,int lostGear,bool blocked);
+                float extension,int lostGear);
             internal abstract void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage);
 
             // A leg on the ground, in the dent that it presses there.
@@ -96,6 +97,7 @@ namespace Heliopause
 
             public virtual void Dispose()
             {
+                Ladder?.Dispose();
                 ramp?.Dispose();
                 foreach(var leg in gear) leg?.Dispose();
             }
@@ -107,14 +109,12 @@ namespace Heliopause
         {
             private protected readonly ShipRig rig;
             private protected float lastDoor=-1;
-            readonly BoardingLadder ladder;
             readonly Vector3 shoe;
             internal (Vector3 tip,Vector3 start) StepEnds()
             {
                 var body=rig.Body(rig.Plan.stair.body);
                 return (body.TransformPoint(rig.Plan.stair.foot),body.TransformPoint(shoe));
             }
-            internal override BoardingLadder Ladder => ladder;
             Collider[] solids;
             bool solid,probed;
             readonly int storeSlot;
@@ -126,7 +126,7 @@ namespace Heliopause
             {
                 rig=ShipRig.Of(owner.root,model.Type);
                 storeSlot=Joinery.StoreSlot(rig.Plan);
-                if(!rig.Plan.FoldingSteps) ladder=new(owner.root,model.Type);
+                if(!rig.Plan.FoldingSteps) Ladder=new(owner.root,model.Type);
                 // The rendered shoe exists before walking range builds the colliders.
                 else shoe=BoardingSteps.Shoe(rig.Plan.Find(rig.Plan.colliders,
                     s=>s.body==rig.Plan.stair.body && s.name=="Stair slope","stair slope"));
@@ -135,7 +135,6 @@ namespace Heliopause
             public override void Dispose()
             {
                 if(stair && owner.game.steps) owner.game.steps.visiting.Remove(stair);
-                ladder?.Dispose();
                 base.Dispose();
             }
 
@@ -168,7 +167,7 @@ namespace Heliopause
             }
 
             internal override void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
-                float extension,int lostGear,bool blocked)
+                float extension,int lostGear)
             {
                 bool walk=owner.game.Outside && !owner.game.InOrbit && distanceSquared<35*35;
                 if(walk && solids==null)
@@ -196,7 +195,7 @@ namespace Heliopause
                 }
                 if(deployment>.999f) deployment=1;
                 // The host sends its rails in the place of a stair's slope.
-                if(ladder!=null) ladder.Pose(float.IsFinite(pitch)?Mathf.Clamp01(pitch):0,deployment,extension*ladder.TravelScale);
+                if(Ladder!=null) PoseLadder(deployment,pitch,extension);
                 else BoardingSteps.Fold(rig,deployment,extension,deployment==1,walk ? stair : null);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;

@@ -30,7 +30,8 @@ const subjects: Record<string, RegExp> = {
   "sealing-foam": /\bfoam\b/i,
   "soil-hose": /\b(?:dig outside|digging now give brief controller taps)\b/i,
   wells: /\bwell screen\b|\bWELL\b/,
-  swift: /^(?:All five ships have|Board on folding steps or climb out through the roof)/i,
+  swift:
+    /^(?:All five ships have|Board on folding steps or climb out through the roof|Ridges between the landing legs)/i,
 };
 
 // The site is built just before the newest build is committed, so that one takes `today`.

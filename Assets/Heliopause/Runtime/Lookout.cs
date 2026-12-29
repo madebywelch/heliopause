@@ -212,8 +212,8 @@ namespace Heliopause
                     var leaf=box.transform.InverseTransformPoint(hit.point);
                     return Mathf.Abs(leaf.x) is >.17f and <.66f && leaf.y is >1.39f and <1.78f;
                 case "Pressure seal":
-                    // A folded stair and its wind cover shut off the view outside.
-                    if(box!=game.seal || !game.steps.Clear) return false;
+                    // The wind cover shuts off the view through the pressure door.
+                    if(box!=game.seal || game.HatchAperture<.18f) return false;
                     var door=game.hatch.InverseTransformPoint(hit.point);
                     return Mathf.Abs(door.z)<.32f && door.y is >.205f and <.735f;
                 default: return false;

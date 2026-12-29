@@ -51,14 +51,14 @@ namespace Heliopause
             using var ship=new CrewShip(game);
             var position=Vector3.right*26;
             var orientation=Quaternion.Euler(0,39,0);
-            void Show(int lost,bool blocked)
+            void Show(int lost,bool stowed)
             {
-                ship.Show(position,orientation,true,1,.15f,.05f,lights:true,ramp:1,
-                    rampPitch:-27,lostGear:lost,blocked:blocked);
+                ship.Show(position,orientation,true,1,.15f,.05f,lights:true,ramp:stowed ? 0 : 1,
+                    rampPitch:stowed ? 0 : 1,lostGear:lost);
             }
             Show(1,true);
-            Verify(!ship.Shoe(0) && ship.Shoe(1) && !ship.Stair.enabled && !ship.Landing.enabled,
-                "peer missing shoe and blocked stair disable their contacts");
+            Verify(!ship.Shoe(0) && ship.Shoe(1) && ship.Ladder.Out==0 && ship.Ladder.Rails==0,
+                "peer missing shoe and stowed ladder");
             var root=ship.Shoe(1).parent;
             Verify(!root.Find("Landing 0 Body").gameObject.activeSelf &&
                 root.Find("Landing 0 Socket").gameObject.activeSelf,"remote sheared strut retains its socket");
@@ -82,7 +82,7 @@ namespace Heliopause
             frame.RampSlope=22;
             Show(0,false);
             ship.Aft(-1,frame,game.Manifest,.05f,null);
-            Verify(ship.Shoe(0) && ship.Stair.enabled && ship.Landing.enabled && Lit(lens),
+            Verify(ship.Shoe(0) && ship.Ladder.Out==1 && ship.Ladder.Rails==1 && Lit(lens),
                 "repair and clearance restore peer hardware without rebuilding the hull");
             Verify(leaf.localPosition==EngineeringDoor.LeafOffset(1) &&
                 root.Find("Accommodation/Privacy0").localPosition==Joinery.PrivacyOffset(0,1),

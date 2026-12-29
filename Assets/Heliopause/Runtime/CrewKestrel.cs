@@ -40,10 +40,10 @@ namespace Heliopause
                 float distance=(root.position-game.eyes.transform.position).sqrMagnitude;
                 if(!game.InOrbit && distance<85*85 && frame.Landed)
                 {
-                    var surface=Landing ?? Stair ?? toe;
+                    var surface=Stair ?? toe;
                     bool walk=surface && surface.enabled && surface.gameObject.activeInHierarchy;
                     var (tip,start)=kestrel is PlanPeer plan ? plan.StepEnds() :
-                        (root.TransformPoint(stairTip),BoardingSteps.Shoe(Landing ?? toe));
+                        (root.TransformPoint(stairTip),BoardingSteps.Shoe(toe));
                     (flight??=new BoardingSteps.DropFlight()).Follow(frame,root,tip,start,root.rotation,
                         kestrel?.model.Type ?? ShipType.Surveyor,walk,dt);
                 }
@@ -74,10 +74,10 @@ namespace Heliopause
             CrewDamage.Snapshot faults;
             int revision=int.MinValue;
             bool landingLights,deckLights;
-            readonly (Transform aft,Transform fore,BoxCollider seal,Transform upper,Transform lower,Transform[] rails) entry;
-            bool walking,probed,lastBlocked;
+            readonly (Transform aft,Transform fore,BoxCollider seal) entry;
+            bool walking,probed;
             int lastLost;
-            float lastFold=-1,lastDoor=-1,lastRamp=-1,lastPitch;
+            float lastFold=-1,lastDoor=-1;
 
             internal KestrelPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
@@ -106,12 +106,9 @@ namespace Heliopause
                     if(throat) owner.throats.Add((renderer,0));
                 }
                 owner.damagePorts=(MeshRenderer)owner.Copy(KestrelDrives.Ports(owner.game,model).transform,null);
-                stair=owner.Panel(Vector3.one);
-                landing=owner.Panel(Vector3.one);
-                for(int i=0;i<owner.rails.Length;i++) owner.rails[i]=owner.Panel(Vector3.one);
+                Ladder=new(owner.root,model.Type);
                 Transform Moving(KestrelModel.Part part) => Skin(part,owner.root).transform;
-                entry=BoardingSteps.BuildKestrelEntry(owner.root,owner.contacts,model,
-                    Moving,stair,landing,owner.rails);
+                entry=BoardingSteps.BuildKestrelEntry(owner.root,owner.contacts,model,Moving);
                 shutter=BoardingSteps.BuildShutter(owner.root,model,Moving);
             }
 
@@ -243,7 +240,7 @@ namespace Heliopause
             }
 
             internal override void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
-                float extension,int lostGear,bool blocked)
+                float extension,int lostGear)
             {
                 // Do not allocate hundreds of hidden cabin parts for a pilot
                 // who only ever passes in the distance.
@@ -273,21 +270,8 @@ namespace Heliopause
                     BoardingSteps.Slide(entry.aft,entry.fore,entry.seal,door);
                     lastDoor=door;
                 }
-                // Interpolated deployment approaches 1 asymptotically. The
-                // walk surface becomes solid only on the end stop.
-                if(deployment>.999f) deployment=1;
-                // Landings fit between -41 and -9 degrees. The overturned
-                // clearance pose parks at -44 with the rails folded.
-                pitch=float.IsFinite(pitch)?Mathf.Clamp(pitch,-44,-9):-33;
-                if(deployment!=lastRamp || pitch!=lastPitch || blocked!=lastBlocked)
-                {
-                    var tip=BoardingSteps.PoseKestrel(owner.root,entry.upper,entry.lower,entry.rails,
-                        stair,landing,owner.rails,pitch,deployment,pitch< -42,blocked,shutter);
-                    owner.stairTip=owner.root.InverseTransformPoint(tip);
-                    lastRamp=deployment;
-                    lastPitch=pitch;
-                    lastBlocked=blocked;
-                }
+                PoseLadder(deployment,pitch,extension);
+                BoardingSteps.OpenShutter(shutter,door,Ladder);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
                 for(int i=0;i<gear.Length;i++)

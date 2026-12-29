@@ -101,12 +101,12 @@ namespace Heliopause
 
         // Average sky transmission under Tidewillow boughs. Rebuild from the
         // standing trees each growth tick so cuts and streamed patches need no cache.
-        void CrownLight(Patch patch,Span<float> transmission)
+        void CrownLight(Patch patch,Span<float> transmission) =>
+            CrownLight(patch.x*(double)patch.layer.side,patch.z*(double)patch.layer.side,patch.layer.side,patch.plants,transmission);
+
+        void CrownLight(double x,double z,int side,Span<Specimen> plants,Span<float> transmission)
         {
             transmission.Fill(1);
-            var plants=patch.plants;
-            int side=patch.layer.side;
-            double x=patch.x*(double)side,z=patch.z*(double)side;
             // Allow for the longest bough at full scale on either side of a seam.
             const int margin=12;
             int west=(int)Math.Floor((x-margin)/TreeSide),east=(int)Math.Floor((x+side+margin)/TreeSide);
@@ -266,6 +266,14 @@ namespace Heliopause
                         z-.5*layer.side+plant.root.z,plant.ground,plant.rotation*Vector3.up).depth;
                 }
                 plant.ecology=Live(in plant,now);
+                if(plant.transplanted && sedgeBeds.TryGetValue((patch.x,patch.z,plant.site),out var donor))
+                {
+                    var plug=sedges[donor];
+                    plant.remaining=plug.Blades(now);
+                    float wilt=plug.Wilt(now);
+                    plant.adultScale=plug.size*(1-.48f*wilt);
+                    if(wilt>0) plant.rotation=Quaternion.AngleAxis(68*wilt,Vector3.forward);
+                }
                 if(cushion) plant.fruit=plant.ecology.Stage is FloraStage.Sprout or FloraStage.Juvenile ?
                     8 : stove.Fruit(plant.lineageSite);
                 plant.harm=default;

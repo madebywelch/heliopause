@@ -388,7 +388,7 @@ namespace Heliopause
         // From gear.py.
         static readonly Tread cutterShoe=new(new(.446f,.7245f),.163f,.0175f);
         static readonly Vector3 cutterFloor=new(.9f,.18f,-4.75f);
-        static readonly Doorway cutterEntry=new(1,KestrelWalk.Seal,KestrelWalk.Entrance,1.15f,2.1f,3.3f);
+        static readonly Doorway cutterEntry=new(1,KestrelWalk.Seal,KestrelWalk.Entrance,1.15f,2.1f,5.5f);
 
         public static readonly ShipType Surveyor=new()
         {

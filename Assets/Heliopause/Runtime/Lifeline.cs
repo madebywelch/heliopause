@@ -263,7 +263,7 @@ namespace Heliopause
             }
         }
 
-        // Height of the deck, the unfolded steps of the Kestrel or the ramp under a point.
+        // Height of the deck, the Kestrel porch or the ramp under a point.
         float Tread(Vector3 p)
         {
             if(Ship.Plan!=null)
@@ -273,8 +273,7 @@ namespace Heliopause
                 return p.x*Ship.Entry.Out<Ship.Entry.Seal+.15f ? .02f : float.NegativeInfinity;
             }
             if(p.z<CargoRamp.Hinge.z) return Abs(p.x)<1.9f && p.z>-24.9f ? .02f : float.NegativeInfinity;
-            if(p.x<3.8f) return .02f;
-            return p.x<6.98f && Abs(p.z-KestrelWalk.Entrance)<.9f ? (3.8f-p.x)*.649f : float.NegativeInfinity;
+            return p.x<4.42f ? .02f : float.NegativeInfinity;
         }
 
         // Without slack there is only one shape left.

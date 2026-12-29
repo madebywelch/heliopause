@@ -107,11 +107,16 @@ namespace Heliopause
             material.SetTexture("_Ice",Resources.Load<Texture2D>("VisorFrost"));
             var draw=new RenderParams(material) {layer=Sightlines.Landscape,receiveShadows=true,
                 shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off};
-            var batches=new List<(Mesh skirt,Mesh pane,List<Matrix4x4> poses)>();
+            var cast=draw;
+            cast.shadowCastingMode=ShadowCastingMode.ShadowsOnly;
+            var hem=PanewortPlant.Edge(material);
+            var fade=draw;
+            fade.material=hem;
+            var batches=new List<(Mesh skirt,Mesh pane,Mesh shade,List<Matrix4x4> poses)>();
             const int forms=PanewortPlant.Flower+1;
             for(int i=0;i<forms*2;i++)
                 batches.Add((FloraGeometry.Panewort(i%forms,false,i>=forms),
-                    FloraGeometry.Panewort(i%forms,true,i>=forms),new List<Matrix4x4>()));
+                    FloraGeometry.Panewort(i%forms,true,i>=forms),FloraGeometry.PanewortShade(i%forms),new List<Matrix4x4>()));
             // Four per square metre, one flowering individual per fifty.
             for(int i=0;i<1000;i++)
             {
@@ -127,21 +132,24 @@ namespace Heliopause
                 bool far=(e-x)*(e-x)+(n-z)*(n-z)>36;
                 batches[form+(far?forms:0)].poses.Add(Matrix4x4.TRS(pos,rotation,Vector3.one));
             }
-            long triangles=0;
+            long triangles=0,shades=0;
             int close=0;
-            foreach(var (skirt,pane,poses) in batches)
+            foreach(var (skirt,pane,shade,poses) in batches)
             {
-                triangles+=(skirt.GetIndexCount(0)+pane.GetIndexCount(0))/3*poses.Count;
+                triangles+=(skirt.GetIndexCount(0)+skirt.GetIndexCount(1)+pane.GetIndexCount(0))/3*poses.Count;
+                shades+=shade.GetIndexCount(0)/3*poses.Count;
                 if(pane.GetIndexCount(0)>300) close+=poses.Count;
             }
-            Debug.Log($"LOOK Panewort 1000 plants, {close} detailed, {triangles} triangles, cellar {day.Mean:F2}");
+            Debug.Log($"LOOK Panewort 1000 plants, {close} detailed, {triangles} triangles, {shades} more in each shadow map, cellar {day.Mean:F2}");
             void Draw()
             {
-                foreach(var (skirt,pane,poses) in batches)
+                foreach(var (skirt,pane,shade,poses) in batches)
                 {
                     if(poses.Count==0) continue;
                     Graphics.RenderMeshInstanced(draw,skirt,0,poses);
                     Graphics.RenderMeshInstanced(draw,pane,0,poses);
+                    Graphics.RenderMeshInstanced(fade,skirt,1,poses);
+                    Graphics.RenderMeshInstanced(cast,shade,0,poses);
                 }
             }
             foreach(var (label,hour) in new[]{("frost",.8),("morning",5d),("noon",12.5),("evening",24.5)})
@@ -153,8 +161,11 @@ namespace Heliopause
                 float temp=WorldClimate.Celsius(World,x/Radius,z/Radius,ground,ground,time);
                 var state=PanewortPlant.State(temp);
                 float opening=PanewortPlant.Opening(hour);
-                material.SetVector("_PupilFrost",new Vector4(state.x,state.y,0,0));
-                material.SetFloat("_Opening",opening);
+                foreach(var paint in new[]{material,hem})
+                {
+                    paint.SetVector("_PupilFrost",new Vector4(state.x,state.y,0,0));
+                    paint.SetFloat("_Opening",opening);
+                }
                 Debug.Log($"LOOK Panewort {label} {temp:F2} C pupil {state.x} frost {state.y} flower {opening}");
                 lamp.gameObject.SetActive(label=="frost" || label=="evening");
                 foreach(bool low in new[]{false,true})
@@ -193,12 +204,14 @@ namespace Heliopause
                     Save("panewort-"+label+(low?"-low":"-standing"));
                 }
             }
-            foreach(var (skirt,pane,_) in batches)
+            foreach(var (skirt,pane,shade,_) in batches)
             {
                 UnityEngine.Object.Destroy(skirt);
                 UnityEngine.Object.Destroy(pane);
+                UnityEngine.Object.Destroy(shade);
             }
             UnityEngine.Object.Destroy(material);
+            UnityEngine.Object.Destroy(hem);
             UnityEngine.Object.Destroy(quartz);
             UnityEngine.Object.Destroy(lamp.gameObject);
             game.enabled=true;

@@ -237,7 +237,7 @@ namespace Heliopause
         static void CheckLateLine(Expedition game)
         {
             var hull=new HullShape();
-            hull.Fit(game.Hull,0,1);
+            hull.Fit(game.Hull,0);
             var random=new System.Random(31);
             float Any(float low,float high) => Mathf.Lerp(low,high,(float)random.NextDouble());
             var nodes=typeof(Lifeline).GetField("now",Hidden);

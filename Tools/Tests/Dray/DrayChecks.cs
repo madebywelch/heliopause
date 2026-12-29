@@ -1222,6 +1222,48 @@ namespace Heliopause
         }
 
         // The file knows the ship by its number and gives it back.
+        static Shipment[] StrappedCases()
+        {
+            var cases=new[]{Shipment.EmptyBox(),Shipment.EmptyBox()};
+            for(int i=0;i<cases.Length;i++)
+                (cases[i].Slot,cases[i].Stage,cases[i].Bed)=(i,FreightStage.Strapped,2+i);
+            return cases;
+        }
+
+        static void SavedVehicles(string folder,JourneyStore store,JourneyRecord state)
+        {
+            var trike=game.Trike;
+            var rover=game.Drover;
+            Vector3 front=new(-.8f,0,1.6f),aft=new(-.9f,0,-3);
+            Require(trike.RestorePark(front,Quaternion.identity) && rover.RestorePark(aft,Quaternion.identity),"both parked away from their berths");
+            trike.RestoreCharge(4.2f);
+            rover.RestoreCharge(3.3f);
+            trike.Tether.Restore(789);
+            rover.Tether.Restore(456);
+            var cases=StrappedCases();
+            Require(game.Manifest.Restore(cases,1200),"two cases strapped to the Drover");
+            var loaded=Journey.Portrait(game);
+            loaded.Port=state.Port;
+            Require(store.Write(loaded),"save the loaded Dray");
+            trike.Return();
+            rover.Return();
+            Require(game.Manifest.RestoreSaved(state),"clear the load");
+            game.RestoreJourney(state);
+            var saved=new JourneyStore(folder).Latest;
+            Require(saved!=null && saved.Hull==Ship && game.Manifest.RestoreSaved(saved),"read the loaded Dray from disk");
+            game.RestoreJourney(saved);
+            rover.ShowFreight();
+            Require(trike.Docked && rover.Docked && trike.Root.position==front && rover.Root.position==aft,
+                $"restored trike at {trike.Root.position:F4} and Drover at {rover.Root.position:F4}");
+            Require(game.Cells.Ledger.All.Count==6 && Mathf.Abs(trike.ChargeKWh-4.2f)<.001f && Mathf.Abs(rover.ChargeKWh-3.3f)<.001f &&
+                trike.Air==789 && rover.Air==456,$"six cells, trike {trike.ChargeKWh} kWh and {trike.Air} s, Drover {rover.ChargeKWh} kWh and {rover.Air} s");
+            Require(game.Manifest.Count==2 && game.Manifest.StrappedTo(2)?.Id==cases[0].Id && game.Manifest.StrappedTo(3)?.Id==cases[1].Id &&
+                rover.FreightKg==10,"both cases back on the Drover, 10 kg");
+            Require(game.Manifest.RestoreSaved(state),"restore the original manifest");
+            game.RestoreJourney(state);
+            rover.ShowFreight();
+        }
+
         static void Saved()
         {
             var folder=Path.Combine(Path.GetTempPath(),"Dray-"+Guid.NewGuid().ToString("N"));
@@ -1240,6 +1282,7 @@ namespace Heliopause
                 game.RestoreJourney(back);
                 Require(!game.systems.IsOn("Cab"),"a lamp that was off is off again");
                 game.systems.Toggle("Cab");
+                SavedVehicles(folder,store,back);
                 // As the first build with a Dray wrote it.
                 var first=back.Copy();
                 (first.Version,first.Terrain,first.Trike,first.Drover,first.Cells,first.Vessel)=(3,0,default,default,null,default);

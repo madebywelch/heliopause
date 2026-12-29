@@ -105,6 +105,7 @@ namespace Heliopause
 
             public void Upload()
             {
+                if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
                 int total = 0;
                 for (int k = 0; k < Kinds; k++)
                 {

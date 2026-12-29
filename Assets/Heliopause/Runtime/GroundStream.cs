@@ -17,6 +17,10 @@ namespace Heliopause
     {
         const int Most=1000, Puffs=90, Flashes=90;
         const float Earshot=40;
+        // Seconds between two chips on ledge, so that each is heard as a hit of its own.
+        // That is 120 ms at the ear: the mixer starts a clip up to 21 ms late, and the
+        // takes reach their attack up to 9 ms apart.
+        const float Apart=.15f;
         // The order of GroundTool.Stuff. Sand pours in a thin fast stream, clay comes
         // off in clumps, rock in flat chips.
         const int Loam=0, Sand=1, Clay=2, Rock=3, Kinds=4, Jasper=4, Hematite=5, Batches=6;
@@ -58,7 +62,7 @@ namespace Heliopause
         readonly Material[] stuffs=new Material[Batches];
         readonly ParticleSystem.Particle[] drawn=new ParticleSystem.Particle[Puffs];
         int count, clouds;
-        float dusty, fly, click, work, gulp;
+        float dusty, fly, click, work, gulp, chipped=float.NegativeInfinity;
         float4 due, mix=new(1,0,0,0);
         // What the canister holds, so that it pours what it took.
         float4 load=new(1,0,0,0);
@@ -530,7 +534,13 @@ namespace Heliopause
             click-=dt*(loam+ledge);
             if(click>0) return;
             click=Random.Range(.4f,1.9f);
-            if(Random.value*(loam+ledge)<ledge) Hit(chips.Next(),Random.Range(.8f,1.15f),Random.Range(.12f,.24f));
+            if(Random.value*(loam+ledge)<ledge)
+            {
+                // One that comes too early is left out. Kept for later it would beat in time.
+                if(Time.time-chipped<Apart) return;
+                chipped=Time.time;
+                Hit(chips.Next(),Random.Range(.8f,1.15f),Random.Range(.12f,.24f));
+            }
             else Hit(knocks[Random.Range(0,knocks.Length)],Random.Range(.7f,1.25f),Random.Range(.03f,.09f));
         }
 

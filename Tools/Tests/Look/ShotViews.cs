@@ -5,6 +5,8 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.DualShock;
+using UnityEngine.InputSystem.HID;
+using UnityEngine.InputSystem.Layouts;
 using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
@@ -21,6 +23,8 @@ namespace Heliopause
             }
             var ui=game.GetComponent<Instruments>();
             ui.enabled=true;
+            // A view a player would have, without the numbers of the test flight.
+            game.Settings.numbers=0;
             var shots=game.GetComponent<Snapshots>();
             var type=typeof(Snapshots);
             yield return Frames(5);
@@ -37,39 +41,35 @@ namespace Heliopause
             string home=Path.Combine(Application.persistentDataPath,"canary.sav");
             foreach(string field in new[]{"Player","Time","Screen","Graphics","Message","Ship","Seat","World"})
                 Set(field,home+" 192.0.2.1");
-            Set("Seed",123456789u);
-            Set("Before",new[]{new Snapshots.Moment{ Frames=123456789 }});
             Set("FramesPerSecond",float.NaN);
             Set("RenderScale",float.PositiveInfinity);
-            Snapshots.Details Project()=>(Snapshots.Details)type.GetMethod("Project",Static).Invoke(null,new[]{record});
-            var restricted=Project();
-            Require(restricted!=null && restricted.Ship==null && restricted.Seat==null && restricted.World==null &&
-                restricted.FramesPerSecond==null && restricted.RenderScale==null,"unknown IDs and nonfinite samples omitted");
-            Set("Build","123x");
-            Require(Project()==null,"bad build rejected");
-            Set("Build","0183");
             int calls=0;
-            void Sink(Snapshots.Details info,ReadOnlyMemory<byte> image,string note)
+            void Sink(byte[] body)
             {
                 calls++;
-                string[] allowed={"Build","Platform","Id","Ship","Seat","World","Title","Orbit","Landed","Exterior","Warping","Paused","Map","FramesPerSecond","RenderScale"};
-                var fields=info.GetType().GetFields(Instance);
-                Require(fields.Length==allowed.Length && fields.All(f=>allowed.Contains(f.Name) && f.IsInitOnly &&
-                    f.GetValue(info)?.ToString().Contains("canary")!=true),"only v1 fields leave the record");
-                Require(info==restricted && Guid.TryParseExact(info.Id,"N",out _) && note=="" && image.Equals(shots.Image) &&
-                    image.Length<=4194304 && image.Span[0]==255 && image.Span[1]==216 &&
+                int end=Array.IndexOf(body,(byte)'\n');
+                string text=System.Text.Encoding.UTF8.GetString(body,0,end);
+                // The graphics field keeps the name of the file, never its folder.
+                string rest=text.Replace("\"Graphics\":\"[folder]/canary.sav [address]\"","");
+                int leak=rest.IndexOf("canary",StringComparison.Ordinal);
+                Require(rest!=text && leak<0 && !rest.Contains(Application.persistentDataPath) && !rest.Contains("192.0.2.1"),
+                    leak<0 ? "nothing private leaves the record" : "found "+rest.Substring(leak,Math.Min(40,rest.Length-leak)));
+                Require(text.Contains("\"Note\":\"\"") && !text.Contains("\"Ship\"") && !text.Contains("\"World\":\"/") && text.Contains("\"Id\":\""+shots.Report.Id),
+                    "unknown names are left out");
+                Require(body.AsSpan(end+1).SequenceEqual(shots.Image.Span) && shots.Image.Length<=4194304 && body[end+1]==255 && body[end+2]==216 &&
                     shots.Preview.width<=1920 && shots.Preview.height<=1080,"one bounded preview JPEG and blank note");
             }
-            void Saved(Snapshots.Details info)
+            void Saved()
             {
                 void Put(string key,object value)=>type.GetField(key,Instance).SetValue(shots,value);
                 Put("file",file);
                 Put("number",12);
-                Put("details",info);
+                Put("held",record);
+                Put("lines",GameLog.Latest());
                 Put("asked",Time.unscaledTime);
                 type.GetMethod("Saved",Instance).Invoke(shots,new object[]{bytes});
             }
-            Saved(restricted);
+            Saved();
             yield return Frames(3);
             Require(ui.NoticeAvailable && !game.Paused && !shots.TrySynthetic(Sink),"ignored notice leaves play alone");
             InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Middle));
@@ -98,8 +98,12 @@ namespace Heliopause
             game.SetPaused(false);
             yield return Frames(4);
             record=type.GetMethod("Describe",Instance).Invoke(shots,null);
-            Saved(Project());
-            var pad=InputSystem.AddDevice<DualSenseGamepadHID>();
+            Saved();
+            var pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
+            {
+                interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
+                capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
+            });
             void Create(float value)
             {
                 using(StateEvent.From(pad,out var ev))
@@ -119,6 +123,21 @@ namespace Heliopause
             Require(game.Hands.OnPad && game.Paused && shots.Reviewing && shots.Number==12 && !shots.Busy && calls==1,
                 "DualSense Create opens without recapture or sink");
             Save("shot-review");
+            void Shoulder(float value)
+            {
+                using(StateEvent.From(pad,out var ev))
+                {
+                    pad.rightShoulder.WriteValueIntoEvent(value,ev);
+                    InputSystem.QueueEvent(ev);
+                }
+                InputSystem.Update();
+            }
+            Shoulder(1);
+            yield return null;
+            Shoulder(0);
+            yield return Frames(3);
+            Require(shots.Reviewing && calls==1,"R1 reads everything and sends nothing");
+            Save("shot-everything");
         }
     }
 }

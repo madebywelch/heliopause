@@ -218,12 +218,11 @@ namespace Heliopause
 
         // Heron's ladder leads to the bunk. Berth takes the sleeper through its hatch.
         internal static ShipPlan.Ladder[] DeckLadders(ShipType ship) =>
-            ship==ShipType.Heron ? null : ShipPlan.Load(ship.Plan).ladders;
+            ship.Plan==null || ship==ShipType.Heron ? null : ShipPlan.Load(ship.Plan).ladders;
 
         // The rungs under a friend's boots, in the axes of the ship they belong to.
         internal static Rungway Under(ShipType ship,BoardingLadder ladder,Vector3 boots,Rungway spare)
         {
-            if(ship.Plan==null) return null;
             if(ladder is { Rails: 1 } && ladder.Holds(boots) && ladder.Refresh(ladder.Depth(4)) is { } way && way.Carries(boots)) return way;
             if(DeckLadders(ship) is not { } ladders) return null;
             foreach(var fixture in ladders)
@@ -520,13 +519,13 @@ namespace Heliopause
             {
                 bool crossing=leaving;
                 leaving=control && fast && input.z>.25f;
-                if(!control || game.ObservedHull.Plan==null || game.InOrbit || game.Fall?.Active==true || game.steps.Overturned || feet.haul>=0 || feet.beaching>0) return false;
+                if(!control || !game.steps.Laddered && game.ObservedHull.Plan==null || game.InOrbit || game.Fall?.Active==true || game.steps.Overturned || feet.haul>=0 || feet.beaching>0) return false;
                 var go=body.TransformDirection(input);
                 var ladders=Rungway.DeckLadders(game.ObservedHull);
                 for(int i=0;i<=(ladders?.Length??0);i++)
                 {
                     // Most of the time he is nowhere near.
-                    var foot=i==0 ? new Vector3(game.ObservedHull.Entry.Seal*game.ObservedHull.Entry.Out,0,game.ObservedHull.Entry.Z) : ladders[i-1].top;
+                    var foot=i==0 ? game.steps.RampStart : ladders[i-1].top;
                     var gap=body.position-foot;
                     if(gap.x*gap.x+gap.z*gap.z>3*3 || Way(i) is not { } found) continue;
                     var at=body.position;

@@ -64,6 +64,10 @@ namespace Heliopause
         readonly AudioLowPassFilter suit;
         int next, drag;
         float facing;
+        Bank lastBank;
+        double lastContact;
+        int repeats;
+
         public Footfalls(Expedition game)
         {
             this.game = game;
@@ -176,7 +180,17 @@ namespace Heliopause
             suit.cutoffFrequency = 300;
             if (suit.enabled) loud *= .9f;
             // The first step on a new world stands alone.
-            else if (GroundBed.Terrain(hit.collider) && game.sounds && game.sounds.Landfall()) loud *= 1.6f;
+            else if (GroundBed.Terrain(hit.collider) && game.sounds && game.sounds.Landfall())
+            {
+                lastBank = null;
+                loud *= 1.6f;
+            }
+            // Let the heel and toe recede together by a quarter dB per repeat.
+            double now = Time.unscaledTimeAsDouble;
+            repeats = !rung && bank == lastBank && now - lastContact < 1 ? Mathf.Min(12, repeats + 1) : 0;
+            lastBank = rung ? null : bank;
+            lastContact = now;
+            loud *= Mathf.Pow(10f, -.25f * repeats / 20f);
             loud *= Outfits.Of(game.Outfit).Loud;
             // Keep the heel under the rain and lose the toe in a full storm.
             var storm = indoors ? null : game.weather.StormSound;
@@ -210,6 +224,7 @@ namespace Heliopause
 
         public void Reset()
         {
+            lastBank = null;
             foreach (var voice in heels) voice.Stop();
             foreach (var voice in scuffs) voice.Stop();
         }

@@ -47,18 +47,19 @@ namespace Heliopause
         }
 
         // Version one wrote zero in the existing time slot for every log.
-        const byte Format=2;
-        // Two 16-bit counts, then 82 bytes per tree and 23 per Lumen root.
-        const int MaxBytes=5+MaxLogs*(82+23);
+        const byte Format=3;
+        // Format three adds a count and 60 bytes per moved sedge.
+        const int MaxBytes=7+MaxLogs*(82+23)+MaxSedges*60;
 
         internal string CaptureDamage()
         {
-            if(Timber.Count+shedRoots.Count==0) return null;
+            if(Timber.Count+shedRoots.Count+sedges.Count==0) return null;
             using var stream=new MemoryStream(5+Timber.Count*82+shedRoots.Count*23);
             using var writer=new BinaryWriter(stream);
-            writer.Write(Format);
+            writer.Write(sedges.Count==0?(byte)2:Format);
             writer.Write((ushort)Timber.Count);
             writer.Write((ushort)shedRoots.Count);
+            if(sedges.Count>0) writer.Write((ushort)sedges.Count);
             foreach(var tree in Timber)
             {
                 var rest=tree;
@@ -66,11 +67,19 @@ namespace Heliopause
                 rest.Write(writer);
             }
             foreach(var key in shedRoots) Plume(key).Write(writer);
+            foreach(var plug in sedges.Values)
+            {
+                // A guest number can belong to someone else next flight.
+                var saved=plug;
+                if(saved.carrier>0) saved.carrier=-1;
+                saved.Write(writer);
+            }
             return Convert.ToBase64String(stream.GetBuffer(),0,(int)stream.Length);
         }
 
         internal void ClearHistory()
         {
+            ClearSedge();
             while(Timber.TryDequeue(out var tree)) Forget(tree);
             while(shedRoots.TryDequeue(out var key)) RegrowPlumes(key);
         }
@@ -85,7 +94,7 @@ namespace Heliopause
                     Forget(new Change {planet=planet,seed=terrain,x=x,z=z});
             if(string.IsNullOrEmpty(data)) return;
             if(!LoadDamage(data))
-                Debug.LogWarning("The fallen trees in this save could not be read. The forest stands again.");
+                Debug.LogWarning("Plant history could not be read. Restoring wild growth.");
         }
 
         // Fully validate before touching a single root. A damaged optional
@@ -98,19 +107,29 @@ namespace Heliopause
             using var stream=new MemoryStream(bytes,0,length,false);
             using var reader=new BinaryReader(stream);
             byte format=reader.ReadByte();
-            if(format is not (1 or Format)) return false;
+            if(format is <1 or >Format || format==Format && length<7) return false;
             int trees=reader.ReadUInt16(),roots=reader.ReadUInt16();
-            if(trees>MaxLogs || roots>MaxLogs || length!=5+trees*82+roots*23) return false;
+            int plugs=format==Format?reader.ReadUInt16():0;
+            if(trees>MaxLogs || roots>MaxLogs || plugs>MaxSedges || length!=stream.Position+trees*82+roots*23+plugs*60) return false;
             var seen=new HashSet<(int,uint,int,int)>();
-            var entries=new Change[trees+roots];
+            var donors=new HashSet<(int,int,int)>();
+            var beds=new HashSet<(int,int,int)>();
+            bool carrying=false;
+            var entries=new Change[trees+roots+plugs];
             for(int i=0;i<entries.Length;i++)
             {
                 if(i==trees) seen.Clear();
                 // Reject the wrong variant before reading its variable tail.
-                if(bytes[stream.Position]!=(i<trees?0:1)) return false;
+                if(bytes[stream.Position]!=(i<trees?0:i<trees+roots?1:Change.Sedge)) return false;
                 var entry=Change.Read(reader);
-                bool dated=format==Format && entry.kind==0 && entry.planet==0;
-                if(!entry.Valid() || !dated && entry.time!=0 || !seen.Add(entry.Key)) return false;
+                if(!entry.Valid()) return false;
+                if(entry.kind==Change.Sedge)
+                {
+                    if(!donors.Add(entry.Donor) || !beds.Add(entry.Bed) || entry.carrier>0 ||
+                        entry.carrier==0 && carrying) return false;
+                    carrying|=entry.carrier==0;
+                }
+                else if(entry.time!=0 && (format==1 || entry.planet!=0) || !seen.Add(entry.Key)) return false;
                 entries[i]=entry;
             }
             foreach(var item in entries)
@@ -118,6 +137,7 @@ namespace Heliopause
                 if(item.seed!=Seed(item.planet)) continue;
                 var c=item;
                 if(c.kind==0) ApplyFall(c,0,settled:true);
+                else if(c.kind==Change.Sedge) PutSedge(c);
                 else ApplyStrip(ref c);
             }
             return true;

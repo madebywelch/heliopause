@@ -210,7 +210,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -927,7 +927,7 @@ namespace Heliopause
 
         bool NeedsService => damage.CanPatch;
         public bool InHatch(Vector3 feet) => Model
-            ? ObservedHull.Entry.Blocked(feet) || steps.OnLadder(feet)
+            ? ObservedHull.Entry.Blocked(feet) || steps.OnPorch(feet) || steps.OnLadder(feet)
             : Mathf.Abs(feet.x-1.83f)<.55f && Mathf.Abs(feet.z+3.32f)<.85f;
 
         void Focus()
@@ -1038,6 +1038,7 @@ namespace Heliopause
                     Prompt=hit && surface.collider.name is "Helm" or "Settee" or "Chart desk" or "Folding seat" or "Berth" or "Berth pillow" ?
                         "Set down the fuel cell first" : Cells.Prompt;
                 }
+                else if(hit && AimSedge(surface)) focus=Use.Sedge;
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
                     KestrelLounge.Aim(ray,out var cushion))
                 {
@@ -1096,6 +1097,7 @@ namespace Heliopause
                 case Use.Roof: UseRoof(); break;
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
+                case Use.Sedge: HandleSedge(); break;
                 case Use.Crane: TakeCrane(); break;
                 case Use.Home: HandleHome(); break;
                 case Use.Printer: Goods.Use(); break;

@@ -47,7 +47,9 @@ namespace Heliopause
         internal int BedTriangles()
         {
             int total=0;
-            for(int i=0;i<panes.Length;i++) total+=panePoses[i].Count*(int)panes[i].GetIndexCount(0)/3;
+            for(int i=0;i<panes.Length;i++)
+            for(int part=0;part<panes[i].subMeshCount;part++)
+                total+=panePoses[i].Count*(int)panes[i].GetIndexCount(part)/3;
             return total;
         }
     }

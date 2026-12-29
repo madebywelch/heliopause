@@ -2787,7 +2787,17 @@ namespace Heliopause
             }
             try
             {
-                foreach(int world in new[]{0,1}) Walk(world,0,5248,0,560,0);
+                foreach(int world in new[]{0,1})
+                {
+                    // Both ends of the walk must be on land in this world's terrain.
+                    const int distance=560;
+                    int north=5248;
+                    for(;north<65000;north+=128)
+                        if(OceanWorld.TryLand(world,0,north,out _,out _) &&
+                            OceanWorld.TryLand(world,distance,north,out _,out _)) break;
+                    Check(north<65000,$"world {world} has dry ground at both ends of a {distance} m walk");
+                    Walk(world,0,north,0,distance,0);
+                }
                 // Cross a recycled collider slot at 486 m, then double back.
                 Walk(1,-4032,-122816,0,6,130,252,302,330,428,486,525,392,130,18,330,525);
             }
@@ -5064,6 +5074,19 @@ namespace Heliopause
                 "pictures keep the newest thirty seconds without changing the track");
         }
 
+        // A new ship or world has to be named in the file as well, or reports leave it out.
+        static void CheckShotReport()
+        {
+            var schema=ShotReport.Schema();
+            var fields=(Newtonsoft.Json.Linq.JObject)schema["properties"];
+            bool Known(string field,string name) => ShotReport.Fits(name,(Newtonsoft.Json.Linq.JObject)fields[field],schema);
+            bool all=true;
+            foreach(var ship in ShipType.All) all&=Known("Ship",ship.Name);
+            foreach(var seat in Enum.GetNames(typeof(Expedition.Station))) all&=Known("Seat",seat);
+            for(int i=0;i<OceanWorld.WorldCount;i++) all&=Known("World",OceanWorld.Name(i));
+            Check(all && !Known("Ship","Nobody"),"ShotReport.json names every ship, seat and world");
+        }
+
         static void CheckShotCosts()
         {
             var costs=new Snapshots.Costs();
@@ -5860,6 +5883,10 @@ namespace Heliopause
             }
             Check(e.steps.Kestrel && e.steps.CanOpen && e.steps.HatchBounds.Contains(e.seal.bounds.center),
                 "Kestrel boarding hardware is live at the pressure door");
+            var oldTread=new Vector3(4.16f,-.19f,KestrelWalk.Entrance);
+            var below=new Vector3(4.16f,-2.25f,KestrelWalk.Entrance);
+            Check(e.steps.ResumePorch(oldTread).y>0 && e.steps.ResumePorch(below)==below,
+                "a save on the former top treads resumes on the porch without moving a pilot underneath");
             var shield=e.Interior.Root.Find("Reactor mounts");
             float cold=DriveVibration.Strength(0,0,1), fast=DriveVibration.Strength(1200,0,1);
             float hot=DriveVibration.Strength(1200,1,1);
@@ -5873,31 +5900,11 @@ namespace Heliopause
             CheckHatchRain(e);
             CheckDrips(e);
             e.weather.GetComponent<FloraField>().Refresh(true);
-            var stairs=Shader.GetGlobalVectorArray("_FloraFlights");
-            Check(stairs is {Length:4} && Shader.GetGlobalFloat("_KestrelWeather")>.5f,
-                "Kestrel pressure hull and both stair sections protect against vegetation");
-            bool Covered(int i,Vector3 p)
-            {
-                var delta=p-(Vector3)stairs[i];
-                var a=stairs[i+1];
-                return Mathf.Abs(delta.z)<=stairs[i].w &&
-                    Mathf.Abs(a.x*delta.x+a.y*delta.y)<=a.z && Mathf.Abs(a.x*delta.y-a.y*delta.x)<=a.w;
-            }
-            var rails=new System.Collections.Generic.HashSet<string>();
-            foreach(var part in e.Model.Parts)
-            {
-                int i=part.Parent switch {
-                    "Inner aft rail" or "Inner fore rail"=>0,
-                    "Outer aft rail" or "Outer fore rail"=>2,
-                    _=>-1
-                };
-                if(i<0) continue;
-                rails.Add(part.Parent);
-                foreach(var v in part.Mesh.vertices)
-                    if(!Covered(i,part.Transform.TransformPoint(v))) Check(false,"exposed boarding rail "+part.Name);
-            }
-            Check(rails.Count==4 && Covered(0,(Vector3)Shader.GetGlobalVector("_FloraHinge")+Vector3.up*1.8f),
-                "foliage clears all four handrails and a standing passenger on the inclined flight");
+            var flights=Shader.GetGlobalVectorArray("_FloraFlights");
+            Check(e.steps.Laddered && e.steps.Stowed && flights is {Length:4} &&
+                Shader.GetGlobalFloat("_KestrelWeather")>.5f &&
+                Vector3.Distance((Vector3)Shader.GetGlobalVector("_FloraHinge"),e.steps.Ladder.Hinge)<.001f,
+                "vegetation clearance follows the Kestrel ladder at the closed hatch");
             Check(!e.Paused && !e.Lost && AudioListener.volume==0,"Kestrel automated flight is silent");
             var originalHull=e.Hull;
             var front=e.weather.DebugPanel;
@@ -5998,8 +6005,13 @@ namespace Heliopause
             Check(e.Map.SelectedWorld==OceanWorld.World && e.Map.FocusedWorld<0 && e.Route.TargetWorld==previousTarget,
                 "single click selects without changing course");
             yield return ClickHome();
-            // Let the camera settle on Vesper and Cinder before aiming at Vesper again.
-            yield return new WaitForSeconds(1);
+            // StarPlot.Tick advances both transitions in unscaled time. Batch capture
+            // can simulate a second while the camera is still moving and ignores scroll.
+            IEnumerator SettleChart()
+            {
+                for(float elapsed=0;elapsed<1;elapsed+=Time.unscaledDeltaTime) yield return null;
+            }
+            yield return SettleChart();
             var pairZoom=e.Map.Zoom;
             Check(pairZoom>1 && e.Map.FocusedWorld<0 && e.Route.TargetWorld==previousTarget,
                 "double click shows home and its moon without changing course");
@@ -6017,7 +6029,7 @@ namespace Heliopause
             Check(e.Map.Open && e.Map.FocusedWorld<0 && !e.Paused && Mathf.Approximately(e.Map.Zoom,pairZoom),
                 "Escape returns to home and its moon");
             yield return Tap(Key.Escape);
-            yield return new WaitForSeconds(1);
+            yield return SettleChart();
             Check(e.Map.Open && e.Map.FocusedWorld<0 && !e.Paused && Mathf.Approximately(e.Map.Zoom,1),
                 "Escape backs out of planet inspection and restores the system lens");
             InputSystem.RemoveDevice(chartMouse);
@@ -6048,7 +6060,7 @@ namespace Heliopause
                 $"powered lift clears the ground by {e.Altitude-level:F2} m");
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.9f);
-            Check(!e.GearDown && e.steps.Deployment<.01f && e.damage.LegsIntact==4,"retracted stair and four intact unloaded gear");
+            Check(!e.GearDown && e.steps.Deployment<.01f && e.damage.LegsIntact==4,"retracted ladder and four intact unloaded gear");
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.9f);
             Check(e.GearDown && e.damage.Integrity==100 && !e.Lost,"airborne gear cycles without damage");
@@ -6251,6 +6263,7 @@ namespace Heliopause
             InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
             CheckShotNumbers();
             CheckShotHistory();
+            CheckShotReport();
             CheckChangeList();
             var faults=Hands.Faults();
             Check(faults.Count==0,"every action has a key and a button on the controller"+string.Join(". ",faults));
@@ -7954,13 +7967,17 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(1.4f);
             Check(e.DoorOpen && !e.seal.enabled,"open the overhead exit from inside the wreck");
+            bool closesBehind=e.ClosesBehind(ShipAir.Control.Hatch);
+            if(!closesBehind) yield return Tap(Key.F);
             Press(Key.W);
             stop=Time.time+3;
             while(e.transform.position.x<2.85f && Time.time<stop) yield return null;
             Press();
             yield return new WaitForSeconds(3.4f);
-            Check(e.Outside && e.Feet.Grounded && !e.OnSuit && e.transform.position.x>2.65f &&
-                !e.DoorOpen && e.seal.enabled,$"escape the overturned ship onto solid ground at {e.transform.position}");
+            Check(e.Outside && e.Feet.Grounded && !e.OnSuit && e.transform.position.x>2.65f,
+                $"escape the overturned ship onto solid ground at {e.transform.position}");
+            Check(!e.DoorOpen && e.seal.enabled,"overturned hatch seals after crossing with Close behind me enabled");
+            e.SetHabit(ShipAir.Control.Hatch,closesBehind);
             Station(e,Expedition.Station.Helm);
             e.StopTurn(Quaternion.identity);
         }

@@ -45,7 +45,7 @@ namespace Heliopause
             internal bool Floating, Hauling, Gripping, Outside;
             internal ShipType Ship;
             internal Lifeline.Rail Rail;
-            internal float Line, Gate, Steps;
+            internal float Line, Gate;
             internal float? SwiftLift;
             internal Vector3 Deck;
             internal Quaternion Turn;
@@ -377,7 +377,7 @@ namespace Heliopause
             hull??=new HullShape();
             line.Place(tie.Deck,tie.Turn);
             line.Ship=tie.Ship;
-            hull.Fit(tie.Ship,tie.Gate,tie.Steps);
+            hull.Fit(tie.Ship,tie.Gate);
             // Everything about the line is in the deck it hangs from.
             var back=Quaternion.Inverse(tie.Turn);
             var wear=back*body.rotation;

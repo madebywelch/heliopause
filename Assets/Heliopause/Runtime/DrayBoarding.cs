@@ -53,7 +53,12 @@ namespace Heliopause
                 PoseFold();
                 return;
             }
-            ladder=new BoardingLadder(rig.Root,game.Hull);
+            InitializeLadder(rig.Root);
+        }
+
+        void InitializeLadder(Transform root)
+        {
+            ladder=new BoardingLadder(root,game.Hull);
             pitch=extension=0;
             Deployment=0;
             RampTip=ladder.Tip;
@@ -68,7 +73,7 @@ namespace Heliopause
 
         // The ladder cannot bring anyone in or out. The line from the door does, as from
         // a wreck.
-        internal bool Stranded => Hoisted && Grounded && sampled && (Parked || Fallback);
+        internal bool Stranded => (Hoisted || Laddered) && Grounded && sampled && (Parked || Fallback);
 
         // The control beside the door, on either face of the wall, or its open leaf.
         internal bool IsSwitch(Collider hit) => panel?.Owns(hit)==true || hoist!=null && hit==plugLeaf;
@@ -228,8 +233,8 @@ namespace Heliopause
             var frame=deck.transform;
             var toe=stairFoot+new Vector3(-.02f*Out,.07f,0);
             var rise=Vector3.up*lift;
-            return KestrelHits(hoist.Root.TransformPoint(frame.localPosition+rise),deck.size*.5f,hoist.Root.rotation*frame.localRotation) ||
-                KestrelHits(hoist.Root.TransformPoint(toe+rise),new(.16f,.06f,.42f),hoist.Root.rotation);
+            return HitsGround(hoist.Root.TransformPoint(frame.localPosition+rise),deck.size*.5f,hoist.Root.rotation*frame.localRotation) ||
+                HitsGround(hoist.Root.TransformPoint(toe+rise),new(.16f,.06f,.42f),hoist.Root.rotation);
         }
 
         void FitFold()

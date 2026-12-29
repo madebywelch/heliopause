@@ -10,7 +10,7 @@ namespace Heliopause
         static readonly Vector3 Hinge = new(2.218f,-.064f,-3.32f);
         const float Stroke = .989f, BaseLength = 1.552f, Length = BaseLength+Stroke, Sole = .083f;
         const float Duration = 1.5f;
-        const float RampLow=-39, KestrelLow=-41;
+        const float RampLow=-39;
         [SerializeField] Expedition game;
         [SerializeField] BoxCollider deck, toe;
         [SerializeField] BoxCollider[] guards;
@@ -44,7 +44,7 @@ namespace Heliopause
         public string HatchHint => !Grounded ? game.Local.Sprung ? "Hold C at the helm to set down" : "Land before deploying ramp" :
             Overturned ? CanOpen ? "Hatch clear above the lintel" : "Clearing the hatch" :
             game.SideHatchOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
-            Moves && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
+            Folding && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
             Occupied && Ready ? "Stand clear of ramp" :
             !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
             !Ready ? "Deploying ramp" : Fallback ? "Check drop at ramp" : "Ramp deployed";
@@ -96,13 +96,21 @@ namespace Heliopause
             (Mathf.Atan2(Sole,Length)-Mathf.Asin((Hinge.y-floor) /
                 Mathf.Sqrt(Length*Length+Sole*Sole)))*Mathf.Rad2Deg;
 
-        // The stair of a complete hull travels on its own and leaves the ground
-        // free to walk on until it is down.
-        bool Moves => Kestrel || Folding;
+        static Quaternion Tilt(float degrees) => Quaternion.AngleAxis(degrees,Vector3.forward);
+
+        bool HitsGround(Vector3 center,Vector3 half,Quaternion pose) => HitsGround(center,half,pose,contacts);
+
+        static bool HitsGround(Vector3 center,Vector3 half,Quaternion pose,Collider[] contacts)
+        {
+            int n=Physics.OverlapBoxNonAlloc(center,half,contacts,pose,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<n;i++) if(HullSweep.Firm(contacts[i])) return true;
+            return n==contacts.Length;
+        }
+
+        bool InStairSweep => HoistSweep(game.transform.position);
 
         bool Occupied => Folding ? game.Outside && InStairSweep || !game.Outside && game.transform.position.x*Out>game.Hull.Entry.Seal-.56f && Mathf.Abs(game.transform.position.z-stairFoot.z)<1.1f :
-            game.Outside && (!Moves || InStairSweep) || !game.Outside && game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
-            Mathf.Abs(game.transform.position.z-RampStart.z)<(Kestrel ? 1.12f : .84f);
+            game.Outside || game.transform.position.x>1.47f && Mathf.Abs(game.transform.position.z-RampStart.z)<.84f;
 
         internal void Settle(float deployment,bool stowed,float incline,float reach)
         {
@@ -127,7 +135,7 @@ namespace Heliopause
 
         public void Deploy()
         {
-            if(Laddered || !Grounded || game.Lost || game.SideHatchOpen || game.Outside && (!Moves || InStairSweep)) return;
+            if(Laddered || !Grounded || game.Lost || game.SideHatchOpen || game.Outside && (!Folding || InStairSweep)) return;
             manualStow=false;
         }
 
@@ -139,11 +147,7 @@ namespace Heliopause
             var turn=Quaternion.AngleAxis(angle,Vector3.forward);
             const float halfHeight=(.935f+Sole)*.5f;
             var center=Hinge+turn*new Vector3(length*.5f,halfHeight-Sole,0);
-            int count=Physics.OverlapBoxNonAlloc(center,new Vector3(length*.5f,halfHeight,.603f),
-                contacts,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count;i++)
-                if(HullSweep.Firm(contacts[i])) return true;
-            return count==contacts.Length;
+            return HitsGround(center,new(length*.5f,halfHeight,.603f),turn);
         }
 
         // Test the boot path just beyond the last tread. A high corner may
@@ -211,11 +215,11 @@ namespace Heliopause
             if(!Grounded) { sampled=false; flight.Stow(); }
             else if(!flight.Latched && Requested) flight.Slide(true,Time.deltaTime);
             if(Time.deltaTime<=0 || game.Lost || game.SideHatchOpen && (!Grounded || sampled && game.Local.Settled)) return;
-            if(game.Outside && (!Moves || !Requested || Deployment==1 && game.Local.Settled || InStairSweep)) return;
+            if(game.Outside && (!Folding || !Requested || Deployment==1 && game.Local.Settled || InStairSweep)) return;
             bool landed=Grounded;
             if(!landed) manualStow=false;
             // Over nothing at all the treads lie level with the deck.
-            if(game.SpaceSteps && Deployment<1) pitch=Grade;
+            if(game.SpaceSteps && Deployment<1) pitch=-33;
             var site=game.weather.landscape;
             var position=site.gameObject.activeInHierarchy ? site.position : game.Local.Position;
             bool moved=landed && (!sampled || (lastPosition-position).sqrMagnitude>.000004f
@@ -229,14 +233,11 @@ namespace Heliopause
                 {
                     // The folded deck covers the door. Park it beyond the
                     // sill toward the keel, clear of the opening and terrain.
-                    // Kestrel's lift cowl stops the shaft at -45 degrees.
-                    // Reserve -44 for inverted egress, past the walking limit.
-                    pitch=Kestrel ? -44 : -68;
+                    pitch=-68;
                     extension=Folding ? FoldAway : 0;
                     Fallback=pathBlocked=false;
                 }
                 else if(Folding) FitFold();
-                else if(Kestrel) FitKestrel();
                 else FitToGround();
                 // Terrain colliders can still be streaming at touchdown.
                 retry=Time.time+.5f;
@@ -253,7 +254,7 @@ namespace Heliopause
                 return;
             }
             if(Deployment==goal && !moved) return;
-            float duration=Moves ? 3.2f : Duration;
+            float duration=Folding ? 3.2f : Duration;
             Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/duration);
             Pose();
             FitDrop();
@@ -357,7 +358,7 @@ namespace Heliopause
                     hits??=new RaycastHit[16];
                     // A hinged stair at its lower stop never found contact,
                     // even when the gap is shorter than a normal step.
-                    bool atStop=!folding && frame.RampPitch==(ship==ShipType.Surveyor ? RampLow : KestrelLow);
+                    bool atStop=!folding && frame.RampPitch==RampLow;
                     if(atStop || Gap(tip,turn,hits,folding ? .12f*ship.Entry.Out : .08f)>.2f)
                         Fit(parent,start,turn,folding);
                     else Stow();
@@ -464,9 +465,8 @@ namespace Heliopause
         bool RoomForStairs()
         {
             if(Folding) return !FoldHits(FoldHigh);
-            if(!Kestrel) { FitToGround(); return !pathBlocked; }
-            FitKestrel();
-            return !pathBlocked && !Fallback;
+            FitToGround();
+            return !pathBlocked;
         }
 
         internal static Vector3 RampEnd(Quaternion tilt,float reach) => Hinge+tilt*new Vector3(BaseLength+reach,-Sole,0);
@@ -474,7 +474,6 @@ namespace Heliopause
         void Pose()
         {
             if(Folding) { PoseFold(); return; }
-            if(Kestrel) { PoseKestrel(); return; }
             // Unfold the nested deck, slide the tongue, swing the rails upright,
             // then extend the risers. Reverse the same path on departure.
             float Phase(float start,float span) => Mathf.SmoothStep(0,1,(Deployment-start)/span);

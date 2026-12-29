@@ -10,8 +10,8 @@ namespace Heliopause
     {
         readonly KestrelModel ship;
         readonly Texture2D shell;
-        readonly Transform upper,lower;
-        readonly Transform[] rails,shutter;
+        readonly BoardingLadder ladder;
+        readonly Transform[] shutter;
         readonly CargoRamp gate;
         readonly float incline;
         public float FloorRadius {get;}
@@ -33,7 +33,7 @@ namespace Heliopause
             if(panes!=2 || bounds.size.z<26 || bounds.size.y<5)
                 throw new InvalidOperationException($"Incomplete {ship.name} display, {panes} panes, {bounds.size} m");
             Bounds=bounds;
-            (_,_,upper,lower,rails)=BoardingSteps.EntryJoints(ship.transform,ship,p=>p.Transform);
+            ladder=new BoardingLadder(ship.transform,type);
             shutter=BoardingSteps.BuildShutter(ship.transform,ship,p=>p.Transform);
             if(type.Stern)
             {
@@ -59,7 +59,8 @@ namespace Heliopause
 
         public void Pose(float stairs,float ramp)
         {
-            BoardingSteps.Articulate(upper,lower,rails,shutter,stairs);
+            BoardingSteps.OpenShutter(shutter,stairs);
+            ladder.Pose(Mathf.Clamp01(stairs*3),Mathf.InverseLerp(.2f,1,stairs),BoardingLadder.Full);
             gate?.Pose(ramp,incline);
             WeatherShell.Gate(gate);
         }
@@ -75,6 +76,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            ladder.Dispose();
             gate?.Dispose();
             Shader.SetGlobalFloat("_KestrelWeather",0);
             Shader.SetGlobalTexture("_PressureShell",null);

@@ -1,58 +1,79 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace Heliopause
 {
     public sealed partial class Snapshots
     {
-        // The local record can grow without changing what appears in the review.
-        internal sealed class Details
+        // Everything of the record that a report may carry. The install path, the
+        // message on screen, the number of pilots and the local time stay here.
+        // What a field may hold stands in ShotReport.json, not here.
+        static JObject Facts(in Record shot,string[] lines,IReadOnlyCollection<string> folders,IReadOnlyCollection<string> names)
         {
-            internal const int Version=1;
-            internal readonly string Id=Guid.NewGuid().ToString("N");
-            internal readonly string Build, Platform, Ship, Seat, World;
-            internal readonly bool Title, Orbit, Landed, Exterior, Warping, Paused, Map;
-            internal readonly int? FramesPerSecond, RenderScale;
-
-            internal Details(string build,string platform,string ship,string seat,string world,
-                bool title,bool orbit,bool landed,bool exterior,bool warping,bool paused,bool map,float fps,float scale)
+            static JValue Num(double v,int digits=3) => ShotReport.Num(v,digits);
+            static JArray At(Vector3 v) => ShotReport.Vector(v);
+            string Clean(string text) => GameLog.Clean(text??"",folders,names);
+            var s=shot.Settings;
+            return new JObject
             {
-                if(build?.Length!=4 || platform is not ("Mac" or "Windows")) throw new ArgumentException();
-                foreach(char ch in build) if(ch<'0' || ch>'9') throw new ArgumentException();
-                Build=build;
-                Platform=platform;
-                Ship=ShipType.Named(ship)?.Name;
-                for(int i=0;i<OceanWorld.WorldCount;i++) if(world==OceanWorld.Name(i)) World=OceanWorld.Name(i);
-                if(Enum.TryParse(seat,out Expedition.Station station) && Enum.IsDefined(typeof(Expedition.Station),station) &&
-                    station.ToString()==seat) Seat=station.ToString();
-                (Title,Orbit,Landed,Exterior,Warping,Paused,Map)=(title,orbit,landed,exterior,warping,paused,map);
-                if(fps is >=1 and <=1000) FramesPerSecond=Mathf.RoundToInt(fps);
-                if(scale is >=.1f and <=4) RenderScale=Mathf.RoundToInt(scale*100);
-            }
-        }
-
-        static Details Project(in Record shot)
-        {
-            string platform=Application.platform switch
-            {
-                RuntimePlatform.OSXPlayer or RuntimePlatform.OSXEditor=>"Mac",
-                RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor=>"Windows",
-                _=>null
+                ["Build"]=shot.Build, ["Platform"]=FlightSettings.Windows?"Windows":"Mac",
+                ["System"]=Clean(shot.System), ["MemoryMb"]=shot.MemoryMb, ["Graphics"]=Clean(shot.Graphics), ["GraphicsMemoryMb"]=shot.GraphicsMemoryMb,
+                ["Width"]=shot.Width, ["Height"]=shot.Height, ["RefreshHz"]=Num(shot.RefreshHz), ["VSyncCount"]=shot.VSyncCount,
+                ["TargetFrameRate"]=shot.TargetFrameRate, ["RenderScale"]=Num(shot.RenderScale), ["FramesPerSecond"]=Num(shot.FramesPerSecond,1),
+                ["Settings"]=new JObject
+                {
+                    ["Preset"]=s.Preset, ["Level"]=s.Level, ["Frames"]=s.Frames, ["MatchScreen"]=s.MatchScreen, ["FullScreen"]=s.FullScreen,
+                    ["Brightness"]=Num(s.Brightness), ["Size"]=Num(s.Size), ["Floor"]=Num(s.Floor), ["Enlarge"]=s.Enlarge, ["Edges"]=s.Edges,
+                    ["Shadows"]=s.Shadows, ["Corners"]=s.Corners, ["Clouds"]=s.Clouds, ["Plants"]=s.Plants, ["Visor"]=s.Visor,
+                    ["Sharpness"]=Num(s.Sharpness), ["Blur"]=Num(s.Blur), ["Glow"]=Num(s.Glow), ["Grain"]=Num(s.Grain),
+                    ["Reflections"]=s.Reflections, ["Haze"]=s.Haze, ["Vignette"]=s.Vignette, ["ViewFoot"]=Num(s.ViewFoot), ["ViewSeat"]=Num(s.ViewSeat)
+                },
+                ["Ship"]=shot.Ship, ["Seat"]=shot.Seat, ["World"]=shot.World, ["Seed"]=shot.Seed, ["Clock"]=Num(shot.Epoch), ["TimeWarp"]=shot.TimeWarp,
+                ["Latitude"]=Num(shot.Latitude,9), ["Longitude"]=Num(shot.Longitude,9), ["Altitude"]=Num(shot.Altitude),
+                ["Title"]=shot.Title, ["Orbit"]=shot.Orbit, ["Landed"]=shot.Landed, ["Exterior"]=shot.Exterior, ["Warping"]=shot.Warping,
+                ["Paused"]=shot.Paused, ["Map"]=shot.Map, ["Engine"]=shot.Engine, ["Gear"]=shot.Gear, ["Holding"]=shot.Holding,
+                ["Cruising"]=shot.Cruising, ["Boosting"]=shot.Boosting, ["Afloat"]=shot.Afloat,
+                ["Position"]=At(shot.Position), ["Velocity"]=At(shot.Velocity), ["Attitude"]=ShotReport.Turn(shot.Attitude),
+                ["Eye"]=At(shot.Eye), ["Look"]=ShotReport.Turn(shot.Look), ["View"]=Num(shot.View),
+                ["Speed"]=Num(shot.Speed), ["Climb"]=Num(shot.Climb), ["Clearance"]=Num(shot.Clearance), ["SpeedCap"]=Num(shot.SpeedCap),
+                ["Battery"]=Num(shot.Battery), ["Hull"]=Num(shot.Hull), ["Trike"]=At(shot.Trike),
+                ["Cloud"]=Num(shot.Cloud), ["Rain"]=Num(shot.Rain), ["Snow"]=Num(shot.Snow), ["Lying"]=Num(shot.Lying), ["Celsius"]=Num(shot.Celsius,1),
+                ["Weather"]=Num(shot.Weather), ["SunHeight"]=Num(shot.SunHeight),
+                ["Log"]=new JArray((lines??Array.Empty<string>()).Select(Clean)),
+                ["Contacts"]=new JArray((shot.Contacts??Array.Empty<HullContacts.Touch>()).Select(t=>new JObject
+                {
+                    ["What"]=Clean(t.What), ["World"]=t.World, ["Ago"]=Num(t.Ago), ["East"]=Num(t.East), ["North"]=Num(t.North),
+                    ["Height"]=Num(t.Height), ["Speed"]=Num(t.Speed), ["Cover"]=Num(t.Cover)
+                })),
+                ["Before"]=new JArray((shot.Before??Array.Empty<Moment>()).Select(m=>
+                {
+                    var moment=new JObject
+                    {
+                        ["Ago"]=Num(m.Ago), ["Seconds"]=Num(m.Seconds), ["Frames"]=m.Frames, ["Milliseconds"]=Num(m.Milliseconds,1),
+                        ["RenderScale"]=Num(m.RenderScale), ["Unfocused"]=m.Unfocused, ["Paused"]=m.Paused, ["Walking"]=m.Walking,
+                        ["Position"]=At(m.Position), ["Velocity"]=At(m.Velocity), ["Attitude"]=ShotReport.Turn(m.Attitude)
+                    };
+                    if(m.Walking) moment["Feet"]=At(m.Feet);
+                    return moment;
+                })),
+                ["FrameCosts"]=new JArray((shot.FrameCosts??Array.Empty<FrameCost>()).Select(c=>new JObject
+                {
+                    ["ObservedAgo"]=Num(c.ObservedAgo), ["FrameMs"]=Num(c.FrameMs), ["MainMs"]=Num(c.MainMs), ["RenderMs"]=Num(c.RenderMs),
+                    ["GpuMs"]=Num(c.GpuMs), ["PresentWaitMs"]=Num(c.PresentWaitMs)
+                }))
             };
-            if(platform==null) return null;
-            try
-            {
-                return new Details(shot.Build,platform,shot.Ship,shot.Seat,shot.World,shot.Title,shot.Orbit,
-                    shot.Landed,shot.Exterior,shot.Warping,shot.Paused,shot.Map,shot.FramesPerSecond,shot.RenderScale);
-            }
-            catch(ArgumentException) { return null; }
         }
 
         const int MaxSource=32*1024*1024, MaxImage=4*1024*1024;
-        Details details;
+        // The shot as it was taken. It becomes a report only when somebody opens the review.
+        Record? held;
+        string[] lines;
         byte[] source;
         bool waitingForFile;
         float readUntil,nextRead;
@@ -60,7 +81,7 @@ namespace Heliopause
         internal bool Reviewing => Preview;
         internal bool CanReview => source!=null && !Reviewing && !Sensitive;
         internal Texture2D Preview { get; private set; }
-        internal Details Diagnostics => Reviewing?details:null;
+        internal ShotReport Report { get; private set; }
         internal ReadOnlyMemory<byte> Image { get; private set; }
         internal string Note="";
         bool PrivateContent => game.Writing || game.Crew?.Connecting==true || game.Chat && game.Chat.enabled;
@@ -72,10 +93,10 @@ namespace Heliopause
         internal bool SafeReview => Reviewing && !Unsafe;
 
 #if UNITY_EDITOR
-        internal bool TrySynthetic(Action<Details,ReadOnlyMemory<byte>,string> sink)
+        internal bool TrySynthetic(Action<byte[]> sink)
         {
-            if(!SafeReview || Problem(Note)!="") return false;
-            sink(details,Image,Note);
+            if(!SafeReview || Report.Write(Note,Image.Span) is not { } body) return false;
+            sink(body);
             return true;
         }
 #endif
@@ -84,7 +105,9 @@ namespace Heliopause
         {
             waitingForFile=false;
             source=null;
-            details=null;
+            held=null;
+            lines=null;
+            Report=null;
             Image=default;
             Note="";
             if(Preview) Destroy(Preview);
@@ -96,7 +119,7 @@ namespace Heliopause
             // One deadline covers file creation and completion, including a late worker.
             readUntil=asked+Patience;
             Show($"SHOT {number}");
-            if(details==null || Time.unscaledTime>=readUntil || Sensitive) { Dismiss(); return; }
+            if(held==null || Time.unscaledTime>=readUntil || Sensitive) { Dismiss(); return; }
             if(png!=null)
             {
                 if(Complete(png)) source=png;
@@ -175,6 +198,10 @@ namespace Heliopause
                 }
                 var jpeg=picture.EncodeToJPG(90);
                 if(jpeg==null || jpeg.Length is 0 or >MaxImage || !picture.LoadImage(jpeg,true)) return false;
+                var folders=GameLog.Folders();
+                var report=ShotReport.From(Facts(held.Value,lines,folders,GameLog.Names(game.Crew?.Name)),jpeg,w,h);
+                if(report==null) return false;
+                Report=report;
                 Image=jpeg;
                 Preview=picture;
                 source=null;
@@ -215,6 +242,10 @@ namespace Heliopause
         GUIStyle noteStyle;
         int returnFocus;
         bool focusNote;
+        (string name,string value)[] summary;
+        string[] everything;
+        int firstLine;
+        GUIStyle reportStyle;
 
         internal bool NoticeAvailable => !Choosing && !game.Pack.Open && !confirmNew && !game.Hands.Covering &&
             !PictureOptions.Racing && !game.weather.DebugPanel.Open && shots.CanReview;
@@ -231,6 +262,8 @@ namespace Heliopause
         void CloseReview()
         {
             shots.Dismiss();
+            summary=null;
+            everything=null;
             caughtAt=Time.frameCount;
             GUIUtility.keyboardControl=returnFocus;
             foot=0;
@@ -240,22 +273,52 @@ namespace Heliopause
 
         bool ReviewInput(Hands hands)
         {
-            if(!Choosing || !shots.SafeReview || hands?.Down(Act.Menu)==true || hands?.OnPad==true && hands.Step()==MenuStep.Use)
-                CloseReview();
+            var step=hands?.OnPad==true ? hands.Step() : MenuStep.None;
+            if(!Choosing || !shots.SafeReview || hands?.Down(Act.Menu)==true || step==MenuStep.Use) CloseReview();
+            else if(step is MenuStep.NextPage or MenuStep.LastPage) ReadEverything();
+            else if(step is MenuStep.Up or MenuStep.Down) firstLine+=step==MenuStep.Down?PageLines/2:-PageLines/2;
             return true;
+        }
+
+        const int PageLines=19;
+
+        void ReadEverything()
+        {
+            everything=everything==null ? shots.Report.Everything(94) : null;
+            firstLine=0;
+        }
+
+        void DrawEverything()
+        {
+            // Words from the log are never markup.
+            reportStyle??=new GUIStyle(GUI.skin.label){ fontSize=12,wordWrap=false,richText=false,clipping=TextClipping.Clip,
+                alignment=TextAnchor.MiddleLeft,padding=new RectOffset(),normal={ textColor=frost } };
+            var wheel=Event.current;
+            if(wheel.type==EventType.ScrollWheel && new Rect(0,72,608,342).Contains(wheel.mousePosition))
+            {
+                firstLine+=wheel.delta.y>0?3:-3;
+                wheel.Use();
+            }
+            int last=Mathf.Max(0,everything.Length-PageLines);
+            firstLine=Mathf.Clamp(firstLine,0,last);
+            for(int i=0;i<PageLines && firstLine+i<everything.Length;i++)
+                GUI.Label(new Rect(12,76+i*17.5f,580,18),everything[firstLine+i],reportStyle);
+            float thumb=Mathf.Max(18,342f*PageLines/Mathf.Max(PageLines,everything.Length));
+            Fill(603,72+(last>0?(342-thumb)*firstLine/last:0),5,thumb,rail);
         }
 
         void DrawReview(float w,float h)
         {
             GUI.depth=-12;
             Fill(0,0,w,h,CabinLight.Hull);
-            GUI.BeginGroup(new Rect((w-932)/2,(h-574)/2,932,574));
+            GUI.BeginGroup(new Rect((w-932)/2,(h-598)/2,932,598));
             Text(0,0,$"Review feedback   /   Shot {shots.Number}",26,frost);
-            Plain(500,8,"Local only     /     Nothing is sent",16,water,432,TextAnchor.MiddleRight);
+            Plain(500,8,"Local only     /     Nothing is sent yet",16,water,432,TextAnchor.MiddleRight);
             Fill(0,52,932,1,rail);
             Fill(0,72,608,342,CabinLight.Recess);
+            if(everything!=null) DrawEverything();
             // IMGUI's texture material applies gamma again to an sRGB screenshot.
-            if(Event.current.type==EventType.Repaint)
+            else if(Event.current.type==EventType.Repaint)
             {
                 var frame=shots.Preview;
                 float fit=Mathf.Min(608f/frame.width,342f/frame.height);
@@ -263,32 +326,16 @@ namespace Heliopause
                 Graphics.DrawTexture(new Rect(new Vector2(304,243)-size*.5f,size),frame);
             }
 
-            var info=shots.Diagnostics;
-            string Yes(bool value)=>value?"Yes":"No";
-            float y=66;
-            void Detail(string name,string value)
+            float y=60;
+            summary??=shots.Report.Plain().Where(row=>row.value!=null).ToArray();
+            foreach(var (name,value) in summary)
             {
-                if(value==null) return;
-                Plain(636,y,name,15,muted,126,TextAnchor.MiddleLeft);
-                Plain(766,y,value,15,frost,166,TextAnchor.MiddleRight);
-                y+=24;
+                Plain(636,y,name,13,muted,104,TextAnchor.MiddleLeft);
+                Plain(736,y,value,13,frost,196,TextAnchor.MiddleRight);
+                y+=20;
             }
-            Detail("Build",info.Build);
-            Detail("Platform",info.Platform);
-            Detail("Ship",info.Ship);
-            Detail("Station",info.Seat);
-            Detail("World",info.World);
-            Detail("Title screen",Yes(info.Title));
-            Detail("In orbit",Yes(info.Orbit));
-            Detail("Landed",Yes(info.Landed));
-            Detail("Exterior view",Yes(info.Exterior));
-            Detail("In warp",Yes(info.Warping));
-            Detail("Paused",Yes(info.Paused));
-            Detail("Map open",Yes(info.Map));
-            Detail("Frame rate",info.FramesPerSecond is int fps?$"{fps} fps":null);
-            Detail("Render scale",info.RenderScale is int scale?$"{scale}%":null);
 
-            Plain(636,409,$"Report v{Snapshots.Details.Version}    {info.Id}",13,muted,296,TextAnchor.MiddleLeft);
+            Plain(636,409,$"Report    {shots.Report.Id}",13,muted,296,TextAnchor.MiddleLeft);
             Plain(636,431,$"JPEG    {shots.Preview.width} × {shots.Preview.height}    {shots.Image.Length:N0} bytes",13,muted,296,TextAnchor.MiddleLeft);
             Text(0,426,"Note (optional)",16,frost,190);
             Plain(182,427,"The image and your words may identify you or others.",14,muted,426,TextAnchor.MiddleRight);
@@ -298,10 +345,11 @@ namespace Heliopause
             if(focusNote) { GUI.FocusControl("Shot note"); focusNote=false; }
             string issue=Snapshots.Problem(shots.Note);
             Plain(0,541,issue==""?"Closing this review discards your note. The screenshot stays in Shots.":issue,14,issue==""?muted:amber,608,TextAnchor.MiddleLeft);
+            Plain(0,563,"Once sent, a report goes to the makers and is kept for up to a year. Nobody answers.",14,frost,932,TextAnchor.MiddleLeft);
             string keep=game.Hands.OnPad?$"{Hands.Sign(Btn.Cross)}  Keep local":"Keep local";
-            string cancel=game.Hands.OnPad?$"{Hands.Sign(Btn.Circle)}  Cancel":"Cancel";
+            string open=everything!=null?"Show the picture":"Read everything";
             bool close=Button(new Rect(636,462,296,42),keep,true);
-            close|=Button(new Rect(636,516,296,42),cancel);
+            if(Button(new Rect(636,512,296,42),game.Hands.OnPad?$"{Hands.Sign(Btn.R1)}  {open}":open)) ReadEverything();
             GUI.EndGroup();
             if(close) CloseReview();
         }

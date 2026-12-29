@@ -185,6 +185,14 @@ namespace Heliopause
                 }
                 if(plot.owner!=0 && (plot.lease-=recovery)>0) continue;
                 plot.owner=0;
+                // The durable stand owns regrowth. Keep a finished bite only
+                // until the crew channel has published it.
+                if(plot.planet==0 && plot.root.kind==3 && sedgeBeds.Count>0 &&
+                    sedgeBeds.ContainsKey((plot.root.x,plot.root.z,plot.root.site)))
+                {
+                    if(!plot.changed || game.Crew?.Active!=true) plots[i]=plots[--occupied];
+                    continue;
+                }
                 plot.radius=1.05f;
                 var patch=plot.Here(world,seed)?Locate(in plot.root):null;
                 if(plot.clipped>0)
@@ -238,7 +246,7 @@ namespace Heliopause
 
         internal bool Claim(in Forage.Root root,uint id)
         {
-            if(id==0) return false;
+            if(id==0 || !CanBrowse(root.kind,root.x,root.z,root.site)) return false;
             int i=Plot(root.east,root.north);
             if(i>=0)
             {
@@ -262,7 +270,7 @@ namespace Heliopause
 
         internal void Crop(in Forage.Root root,uint id,float dt)
         {
-            if(!(dt>0) || !float.IsFinite(dt)) return;
+            if(!(dt>0) || !float.IsFinite(dt) || !CanBrowse(root.kind,root.x,root.z,root.site)) return;
             int i=Plot(root.east,root.north);
             if(i<0 || plots[i].owner!=id || Locate(in root) is not Patch patch) return;
             ref var plot=ref plots[i];
@@ -273,6 +281,8 @@ namespace Heliopause
             float duration=3+.68f*plant.ecology.Forage;
             plot.remaining=plant.remaining=Mathf.Max(limit,plant.remaining-dt*(1-Stubble)/duration);
             plot.renewal=plant.ecology.Regrowth;
+            if(world==0 && root.kind==3 && sedges.Count>0)
+                BiteSedge(root.x,root.z,root.site,plant.remaining,plot.renewal,game.EcologyTime);
             // The change per frame on Lumen is below float precision.
             // Count from the bite itself, including in single-player games.
             if(game.Crew?.Active==true || world==2 && root.kind is 1 or 2 or 3)
@@ -305,7 +315,7 @@ namespace Heliopause
 
         internal bool Standing(in Forage.Root root)
         {
-            if(Locate(in root) is not Patch patch) return false;
+            if(!CanBrowse(root.kind,root.x,root.z,root.site) || Locate(in root) is not Patch patch) return false;
             var layer=layers[root.kind];
             ref var plant=ref patch.plants[root.index];
             double x=root.east-browseX,z=root.north-browseZ,y=plant.root.y-browseY;
@@ -361,6 +371,7 @@ namespace Heliopause
                         // A higher grazing jaw needs a taller plant.
                         if(kind==1 && plant.fruit>=8) continue;
                         if(size<minSize || plant.ecology.Forage<.18f || plant.remaining<1 || plant.harm.Any || plant.shy) continue;
+                        if(!CanBrowse(kind,x,z,plant.site)) continue;
                         float turn=1-Vector2.Dot(p.Direction,offset)/distance;
                         float cost=Mathf.Abs(distance-reach)+1.15f*turn-.19f*size-(.32f+3*density)*plant.ecology.Forage;
                         if(line.Variant==(int)(p.Id%FloraLineage.Varieties)) cost-=.12f;

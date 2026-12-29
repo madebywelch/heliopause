@@ -1,5 +1,5 @@
 """Articulate the photographed Kestrel entry. Runs in a temporary export scene."""
-from math import cos, hypot, pi, sin
+from math import cos, pi
 
 import bpy
 import boarding as source
@@ -7,106 +7,6 @@ import boarding as source
 
 # Coordinates as in Source/boarding.py, measured from centre of the hatch.
 D=source.DECK
-L=source.LANDING
-run=source.RUN
-rise=source.RISE
-step=hypot(run,rise)
-cosine=run/step
-sine=rise/step
-split=6*step+.031
-
-
-def at(s,n):
-    return L+s*cosine+n*sine, D-s*sine+n*cosine
-
-
-def along(y,z):
-    return (y-L)*cosine-(z-D)*sine
-
-
-def clip(profile,near):
-    # A clearance cut across both stringers, their enamel inlay and the shield.
-    out=[]
-    for i,q in enumerate(profile):
-        p=profile[i-1]
-        a=along(*p)-split
-        b=along(*q)-split
-        if not near:a,b=-a,-b
-        if (a<-.002)!=(b<-.002):
-            t=(-.002-a)/(b-a)
-            out.append(tuple(x+(y-x)*t for x,y in zip(p,q)))
-        if b<-.002:out.append(q)
-    return out
-
-
-def staircase(col,mats):
-    inner=source.Parts(col,mats,'Inner flight',source.PIN)
-    outer=source.Parts(col,mats,'Outer flight',(0,*at(split,-.385)))
-    rails={}
-    for side,name in ((1,'aft'),(-1,'fore')):
-        for near,flight in ((True,'Inner'),(False,'Outer')):
-            rails[near,side]=source.Parts(col,mats,flight+' '+name+' rail',(side*.856,*at(0,.047)))
-
-    class Stair(source.Parts):
-        def __init__(self):
-            pass
-
-        def add(self,key,points,faces,smooth=0):
-            # Rotary trunnions replace struts, which would cross the folding flight.
-            name=key[0]
-            if name in ('Upper anchor','Lower anchor','Lift lug','Lift pin','Ram pin head',
-                        'Strut cylinder','Gland','Polished ram'):
-                return
-            if name in ('Rail boots','Rail collars','Weather cuffs','Socket pin','Pivot cap','Rail key'):
-                # Move both top posts just clear of the sill when collapsed.
-                if points[0][1]<5:
-                    points=[(x,y+.29,z-.29*rise/run) for x,y,z in points]
-            near=sum(along(y,z) for _,y,z in points)/len(points)<split
-            if name in ('Lamp holder','Return guard','Progress lights','Lens clamps','Retainers','Rolled nose'):
-                near=points[0][1] < L+6.5*run
-            body=inner if near else outer
-            if name in ('Rail collars','Weather cuffs'):
-                body=rails[near,1 if points[0][0]>0 else -1]
-            body.add(key,points,faces,smooth)
-
-        def prism(self,name,mat,xy,lo,hi,axis=2,bevel=0):
-            if name in ('Rear shield','Box stringers','Stringer enamel','Spine reveal'):
-                for target in (inner,outer):
-                    target.prism(name,mat,clip(xy,target==inner),lo,hi,axis,bevel)
-            else:super().prism(name,mat,xy,lo,hi,axis,bevel)
-
-        def bent_rail(self,name,mat,x,profile,r,bend):
-            side=1 if x>0 else -1
-            for near in (True,False):
-                # A slip joint divides the continuous rail directly over the pin.
-                y=4.332 if near else 6.779
-                z=D-(y-L)*rise/run
-                nodes=[(y,z+.021),(y,z+.922),at(split+(-.002 if near else .002),.922*cosine)]
-                rail=rails[near,side]
-                rail.bent_rail(name,mat,x,nodes,r,bend)
-                p=at(split+(-.04 if near else .04),.922*cosine)
-                rail.rod('Grip ferrule','liner',(x,*p),(x,*nodes[-1]),.025,32,.001)
-
-    source.stair(Stair())
-    for side in (-1,1):
-        # Each half carries a trunnion on its own cheek. The common pin is
-        # below the rear shield, so neither stair tread cuts through its mate.
-        y,z=at(split,-.385)
-        for flight,direction,a,b in ((inner,-1,.819,.858),(outer,1,.86,.899)):
-            web=[at(split+s*direction,h) for s,h in ((.179,-.105),(.045,-.12),
-                                                     (.008,-.348),(.024,-.419),(.168,-.287))]
-            flight.prism('Fold lug','liner',web,*sorted((side*a,side*b)),axis=0,bevel=.008)
-        for label,finish,a,b,r in (
-                ('Fold bearing','graphite',.804,.921,.049),('Axle','edge',.794,.931,.042),
-                ('Axle cap','brass',.931,.941,.030),('Axle key','rubber',.941,.942,.014)):
-            inner.rod(label,finish,(a*side,y,z),(b*side,y,z),r,6 if label=='Axle key' else 40,.0015)
-    # The stair turns on a through-shaft. Close the gap below the nosing
-    # with its cylindrical bearing instead of extending the moving tread.
-    _,y,z = source.PIN
-    inner.rod('Root shaft','liner',(-.79,y,z),(.79,y,z),.128,64,.002)
-    inner.box('Apron','liner',-.745,.745,3.759,L,2.152,2.229,.005)
-    for body in (inner,outer,*rails.values()):
-        body.link()
 
 
 def cut(w,b,t,chamfer,foot=None):
@@ -275,12 +175,14 @@ def doors(col,mats):
 
 def sill(col,mats):
     pan=source.Parts(col,mats,'Sill recess')
-    pan.prism('Stowed well','graphite',[(3.625,1.185),(4.308,1.185),(4.308,1.314),
-              (3.625,1.838)],-.961,.961,axis=0,bevel=.014)
-    pan.box('Landing bed','liner',-1.085,1.085,2.768,3.623,2.202,2.228,.004)
-    pan.box('Landing grip','grip',-.75,.75,2.907,3.657,2.228,2.25,.005)
-    pan.box('Threshold nosing','edge',-.75,.75,3.657,3.685,2.22,2.25,.005)
-    pan.box('Threshold guide','lamp',-.72,.72,3.685,3.689,2.23,2.239,.001)
+    # Fixed landing behind the wind cover. Leave a slot under the nosing
+    # for the guides that carry the ladder out past the keel rail.
+    pan.box('Landing case','graphite',-.949,.949,3.61,4.41,1.026,2.086,.012)
+    pan.box('Guide slot','rubber',-.265,.265,4.39,4.407,2.085,2.204,.003)
+    pan.box('Landing bed','liner',-1.085,1.085,2.768,4.408,2.202,2.228,.004)
+    pan.box('Landing grip','grip',-.75,.75,2.907,4.392,2.228,2.25,.005)
+    pan.box('Threshold nosing','edge',-.75,.75,4.392,4.420,2.22,2.25,.005)
+    pan.box('Threshold guide','lamp',-.72,.72,4.420,4.424,2.23,2.239,.001)
     for sign in (-1,1):
         a,b=sorted((sign*.75,sign*.948))
         # Straight wipers run along the flared reveals outside the rail
@@ -288,14 +190,12 @@ def sill(col,mats):
         span=lambda lo,hi: sorted((sign*lo,sign*hi))
         pan.box('Side wiper','rubber',*span(.951,1.078),3.888,4.49,1.141,1.984,.004)
         pan.box('Bearing return','rubber',*span(.963,1.078),3.61,3.914,1.141,2.052,.004)
-        pan.box('Side tread','graphite',a,b,2.906,3.623,2.228,2.247,.005)
+        pan.box('Side tread','graphite',a,b,2.906,4.408,2.228,2.247,.005)
         for k in range(11):
             a,b=sorted((sign*.869,sign*.931))
             pan.box('Scuppers','rubber',a,b,3.02+.052*k,3.038+.052*k,2.247,2.249,.0008)
-    _,y,z=source.PIN
-    arc=[(y-.130*cos(t*pi/60),z+.130*sin(t*pi/60)) for t in range(-6,21)]
-    pan.prism('Sill bearing','rubber',[(3.59,2.064),*arc,(3.617,2.227)],-.754,.754,axis=0)
-    pan.box('Landing rib','graphite',-.753,.753,3.596,3.6265,1.692,2.209,.001)
+        pan.box('Guide cheek','liner',*span(.265,.948),3.615,4.407,2.084,2.204,.004)
+        pan.box('Grip socket','graphite',*span(.91,.955),4.33,4.42,2.247,3.104,.004)
     pan.link()
 
 
@@ -324,15 +224,13 @@ def shutter(col,mats):
     # the hull flare. Neither skin needs an outward stroke to clear it.
     frame=source.Parts(col,mats,'Shutter case')
     approach_lights(frame.parent)
-    # The two tracks continue across the bottom of the pocket, below the
-    # lowest point swept by the inverted stair. The shutter runners bear on
-    # them all the way to the centre seam.
+    # The shutter runners bear on the tracks all the way to the centre seam.
     frame.box('Keel rail','belly',-1.27,1.27,4.324,4.595,1.003,1.029,.006)
     frame.box('Keel rail','graphite',-1.57,1.57,4.411,4.595,1.021,1.040,.002)
 
     frame.box('Crown rail','graphite',-1.083,1.083,4.391,4.621,4.302,4.342,.006)
     # The crown follows the shell curved deck and thins into the side
-    # caps. Keep its underside above the vertical flight and runners.
+    # caps. Keep its underside above the runners.
     crown=[(4.290,4.342),(4.618,4.342),(4.618,4.446),(4.411,4.477),(4.290,4.482)]
     frame.prism('Crown return','shell',crown,-1.158,1.158,axis=0,bevel=.008)
     for sign,label in ((1,'Aft'),(-1,'Fore')):
@@ -350,8 +248,7 @@ def shutter(col,mats):
         if sign<0: faces=[tuple(reversed(f)) for f in faces]
         frame.add(('Crown shoulder','shell',.006),points,faces)
 
-        # The inverted flight sweeps the two lower corners. Carry their
-        # armour on the outer sliders rather than narrowing the stairwell.
+        # Carry the lower corner armour on the outer sliders.
         shell('Pressure rim','rubber',[(.001,4.345),(.679,4.345),(.989,4.035),
               (.989,1.534),(1.550,1.785),(1.550,3.878),(1.005,4.428),
               (.001,4.428)],4.605,.013,.004)
@@ -488,7 +385,7 @@ def prepare():
                           ob.name.removeprefix('Entry  /  ') in replaced):
             bpy.data.objects.remove(ob,do_unlink=True)
     # The jamb ends bear directly on the shoulder fairings. Carry the
-    # inner sill down onto the cassette beneath the folding stair.
+    # inner sill down onto the landing case.
     for ob in col.objects:
         if ob.name=='Entry  /  Light jamb':
             for v in ob.data.vertices:
@@ -499,7 +396,6 @@ def prepare():
             for v in ob.data.vertices:
                 if v.co.z<-.02:
                     v.co.z-=.026
-    staircase(col,mats)
     doors(col,mats)
     sill(col,mats)
     shutter(col,mats)

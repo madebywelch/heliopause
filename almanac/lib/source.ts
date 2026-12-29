@@ -173,7 +173,7 @@ export const system = readGame("world tables", () => {
       w.alive
         ? ["Life", "Plants and animals", "on land"]
         : id === "ochre"
-          ? ["Life", "Dawnflush and Dewnecks", "on salt pan rims"]
+          ? ["Life", "Dawnflush, Dewnecks", "and Cellarers"]
           : ["Life", "Menders, Hemlings and Longhands", "under the ice"],
     ];
   }

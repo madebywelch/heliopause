@@ -68,9 +68,9 @@ Both screens control the same well. You can stop at the rig and resume at the he
 
 ### Carry a case aboard
 
-- In **Kestrel**, use **E** at the side hatch and descend the steps. The cargo rack is on your left as you come back aboard.
+- In **Kestrel**, press **E** at the side hatch to open the cover and lower the ladder. The cargo rack is on your left as you come back aboard.
 - In **Sounder**, open the engineering doors with **E**, walk aft through the machinery and use either wall pad to open the cargo bulkhead. Close it behind you to keep engineering pressurized. Use **E** on the starboard wall control, on your left facing aft. Once the ramp levels, you can step onto it as it extends. Wait for the toe to reach the ground before stepping off. An outside control sits beside the opening.
-- In **Dray** and **Turnstone**, walk toward the ladder to climb. Walk out over the sill to climb down. A case, fuel cell or building crate straps to your back automatically. Heavier loads slow you down. Once you stand, the load returns to your hands.
+- In **Kestrel**, **Dray** and **Turnstone**, walk toward the ladder to climb. Walk out over the sill to climb down. A case, fuel cell or building crate straps to your back automatically. Heavier loads slow you down. Once you stand, the load returns to your hands.
 
 Aim at a case and press **E** to pick it up. Carry it aboard, aim at a clear patch of deck and press **E** to set it down. A loose case in hand blocks liftoff.
 
@@ -202,8 +202,8 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 ### Step outside in orbit
 
 1. Leave the helm anywhere in space, in orbit or between two worlds. Outside the ship you live on ten minutes of suit oxygen, so let the suit refill first. With less than three and a half minutes the prompt warns you and opens all the same.
-2. Aim at the side hatch and press **E**. A valve lets the cabin air out for about eight seconds while the steps unfold, then the hatch opens. Step back to cancel. Press **E** again to open at once. The rest of the air then drags you out with it, so hold **Ctrl** to brace. Sounder's stern ramp works the same way from the button beside it. The hold door shuts first, and only the hold loses its air. A passenger can open either door as well, but only the captain can choose not to wait for the air.
-3. A 30 m safety line clips itself to the rail beside the opening before you step out. Boots hold on the steps and on the ramp. Walk off the end, or press **Space** to push off where you look.
+2. Aim at the side hatch and press **E**. A valve lets the cabin air out for about eight seconds before the hatch opens. Step back to cancel. Press **E** again to open at once. The rest of the air then drags you out with it, so hold **Ctrl** to brace. Sounder's stern ramp works the same way from the button beside it. The hold door shuts first, and only the hold loses its air. A passenger can open either door as well, but only the captain can choose not to wait for the air.
+3. A 30 m safety line clips itself to the rail beside the opening before you step out. Kestrel’s ladder stays stowed in orbit. Walk off the sill or the end of the ramp, or press **Space** to push off where you look.
 4. Nothing slows you down outside except the line, your air jets and your hands. The line stops you gently at its end and lets you swing.
 5. Hold **F** to haul yourself in. The line leads you round the hull, through the doorway boots first and onto the deck. Look wherever you like on the way. The last one in has the door shut behind them, and the room refills.
 
@@ -216,7 +216,7 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 | Hold click near the hull | Hold on. W A S D climbs hand over hand. Look at the hull to see your gloves. |
 | Q, E, R | Roll left, roll right, level with the ship |
 
-The drives, boost, cruise, warp and 30× time stay locked while anyone is outside, and the helm says so when you try them. The mouse then looks around freely. Cruise and **H** end by themselves when somebody steps out. The map opens outside as well, and you let go of everything while you read it. A warning appears at three minutes of suit air. At two minutes the reel brings you in by itself, from the steps and the ramp as well, and the door shuts. If the ship sinks into the air while you are out, the line goes on holding. Saving outside keeps the last landing, as in any flight.
+The drives, boost, cruise, warp and 30× time stay locked while anyone is outside, and the helm says so when you try them. The mouse then looks around freely. Cruise and **H** end by themselves when somebody steps out. The map opens outside as well, and you let go of everything while you read it. A warning appears at three minutes of suit air. At two minutes the reel brings you in by itself, from the sill and the ramp as well, and the door shuts. If the ship sinks into the air while you are out, the line goes on holding. Saving outside keeps the last landing, as in any flight.
 
 Alone out there, you may send the ship on without you. **Z** names the lock, and a second **Z** lets go of the line and sets cruise. Hold **E** and she comes back to pick you up.
 
@@ -229,7 +229,7 @@ The hatch and the stern open everywhere: in orbit, in warp, in flight and afloat
 - **Stepping out in thin air**, on Vesper from 12 km up, is like stepping out in orbit. The line clips itself on, pays out, holds with a jolt and hauls you in with **F**, also while the ship climbs into orbit or sinks out of it. It takes 22 kN and shows its load once it is under strain. A fast ship in thicker air can break it. Then you fall.
 - **Stepping out lower down** there is no line. You fall. From a few metres you land on your feet and can walk. After a harder landing, or out of sight, the ship picks you up. Hold **E** to call her at any time.
 - **Nobody at the helm.** When the only pilot leaves the ship, cruise ends. She holds her height and slows down until somebody takes the helm. A friend at the helm flies on as they like, and a hard burn can break your line.
-- **Afloat** the sea stays outside the sill. Step off the stairs or the ramp and you are in it. Swim as at any beach. The steps, the ramp and the shut hatch all take you back with **E**. A ship drifts faster than you swim. Hold her with **X** before you go, and if she gets away, hold **E** and she picks you up.
+- **Afloat** the sea stays outside the sill. Step off the sill or the ramp and you are in it. Swim as at any beach. At Kestrel’s side hatch, press **E** to lower the ladder and swim toward it to climb. A ship drifts faster than you swim. Hold her with **X** before you go, and if she gets away, hold **E** and she picks you up.
 
 Cinder, the moon of Vesper, has a belt 60 km up. You arrive 15 km below it. A marker shows the way, and **Space** climbs there. Close to the rocks the drive takes up their speed and **H** holds you beside them. `REL` on the flight display is your speed against the rocks and `ROCK` the distance to the nearest one. Some are over 200 m across. To land on one, lower the gear with **L**, point the belly at it and hold **C** at low throttle. The ship lines up with the ground by itself. If it reports rough ground, back off and move aside. **Space** lifts off again.
 
@@ -239,7 +239,7 @@ Cinder, the moon of Vesper, has a belt 60 km up. You arrive 15 km below it. A ma
 2. **W keeps pushing near the ground, up to your speed limit.** In tests a steep dive from 145 km took 46 to 53 seconds to reach 80 m above sea level, with more than 800 m/s of downward speed remaining. For a steep approach over low ground, start braking with **H** around 3 km above the surface. Brake sooner if the stopping distance or terrain calls for it. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
 3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Use **H** to brake or **Space** to climb. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
 4. Hold **C** to lower the ship. It slows by itself to about 1.4 m/s at touchdown, with or without boost. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. The jets hand the weight to the four struts as the shoes press down. Release **C** early and the ship sets itself down as soon as anything touches: one shoe, the stump of a leg, a fallen trunk or the bare belly. With the gear in, or legs missing, she tilts until something carries her and lies there. The helm then reads **ON HER BELLY**. At a walking pace that costs scratches, at 3 m/s a dent, and more above. **Space** lifts off from there as from the gear. Steer to lean on one leg first, or press **H** to keep hovering with the shoes on the ground. Loaded shoes lock out the drives and end cruise, so press **Space** to move. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
-5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship.
+5. On Kestrel, press **E** at the side hatch. The outer cover slides aside, the grips extend and the ladder drops to meet the ground. Walk straight over the sill to climb down. To board from outside, aim at the closed cover and press **E**, then walk toward the rungs.
 
 ### Water entry
 
@@ -247,7 +247,7 @@ Seal the ship before splashdown. A fast descent carries the hull underwater. Ent
 
 A floating ship also moves on its thrusters, without lift. **W** and **S** go ahead and astern, **A** and **D** sideways, and the mouse or arrows swing the hull slowly. Expect about 12 knots ahead, 16 with **Shift**, 7 astern and 5 sideways. Let go and it glides to a stop in the water, then drifts with wind and current. Tap **X** to hold it in place until you move again. The waves keep rocking it throughout. In the shallows the ship runs **AGROUND** and stops pushing. Hold **S** to back off or **Space** to lift off.
 
-The doors stay shut on the water unless you landed with one open. Whoever steps out of it swims, and the hatch closes behind them. Swim to the starboard side near the hatch and press **E** to climb aboard. Tap **X** first, or the wind carries the ship away from you.
+The doors stay shut on the water unless you landed with one open. Whoever steps out of it swims. The hatch stays as you left it. Swim to the starboard side near the hatch and press **E** to climb aboard. Tap **X** first, or the wind carries the ship away from you.
 
 ## Read the helm
 
@@ -313,7 +313,7 @@ Leave a step of clearance. Aim at the recessed pull and press **E** when you see
 
 Aim at a chair, door or drawer until its prompt appears. Click or press **E**. The bedside reading lamp has a local switch. Use Habitat for the other cabin lights.
 
-Step clear of the side hatch and aim through the opening to close it. Crossing the steps and moving clear closes it automatically. With the steps stowed, **E** deploys them first. Outside, aim at the closed cover from clear of the stair path. In a crosswind, rain can blow through a partly open door and wet the deck.
+Step clear of the side hatch and aim through the opening to close it. It stays open until you do. Press **F** at the hatch to make it close behind you. Kestrel’s ladder retracts before the cover shuts. In a crosswind, rain can blow through a partly open door and wet the deck.
 
 **SEAL + LOCK** closes the exterior doors and keeps guests from reopening them. An occupied doorway or ramp can block closure. Check **SECURE** on Habitat. **UNLOCK** releases the lock and leaves the doors shut. On dry ground the captain can also press **E** at a door control to unlock and open it.
 
@@ -359,7 +359,7 @@ Fly low along the edge of the snow and open **SCAN** at the helm in **Wildlife**
 
 Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Headwinds slow your stride. Crouch to brace against a gust. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away. The ship is heavy too. Its landing shoes and the toe of Sounder’s ramp press into sand, mud and snow, less into soil and turf, and only scratch bare rock. The marks stay behind when you leave and fade like your own.
 
-If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
+If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The ladder stays stowed. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
 
 Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, sit at the helm, press **M** and choose **Ship**. Review the price, click **Repair ship** and confirm. This also seals every breach.
 
@@ -402,7 +402,7 @@ Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one pe
 - Turbines take the wind from each other. Give each one 15 m.
 - A **battery** holds 12 kWh, about 19 hours for a small home with one person. Its five lights read like those of a fuel cell.
 - A **cell dock** holds two of the trike's fuel cells. A shelter door has a socket for one. They charge when the batteries are full and carry the home when the batteries are empty. Take them out with **E** before you take the dock down.
-- A **power post** connects your ship. Press **E** at its holster to take the plug, walk to the small cover on the starboard hull beside the boarding steps, and press **E** there. The cable is 30 m long and carries 90 kW. The lever on the post has three positions: the ship charges the home, off, and the home charges the ship. Aim at it to read what happens now and what **E** does next. That way a home revives a ship with an empty pack, but it always keeps a quarter for itself. If you take off with the cable in, the plug lets go and nothing breaks.
+- A **power post** connects your ship. Press **E** at its holster to take the plug, walk to the small cover on the starboard hull beside the boarding hatch, and press **E** there. The cable is 30 m long and carries 90 kW. The lever on the post has three positions: the ship charges the home, off, and the home charges the ship. Aim at it to read what happens now and what **E** does next. That way a home revives a ship with an empty pack, but it always keeps a quarter for itself. If you take off with the cable in, the plug lets go and nothing breaks.
 
 A **soil press** turns the ground it stands on into building stock, up to 300 kg an hour. It runs only on sun and wind that the home has to spare, never on the battery or on your ship, and it goes on while you are away. The blocks pile up beside it. Use them to build, or connect your ship and press **F** on the third page of the home panel to mend it: hull, landing gear, leaks and lights, for stock instead of credits and away from **SITE**.
 
@@ -546,7 +546,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | W A S D | Walk, either Shift to move faster | Go, brake and reverse, or strafe, in the air and afloat |
 | Space | Jump, hold for higher, catch an edge, steer lightly with W A S D, climb aboard or up an edge of the hull, or swim up and float | Lift off or climb |
 | Either Ctrl | Hold to crouch | Left Ctrl descends |
-| B | Toggle steps from inside | Toggle steps on land |
+| B | Toggle folding steps from inside | Toggle folding steps on land |
 | C | | Descend |
 | E | Use, sit, lie down or get up. Release, fit, swap or set down a fuel cell. With the builder, hold to close frames | Roll right. Q rolls left |
 | Option + E (Mac), Alt + E (Windows) | With the builder, send or recall a robot on a frame | |

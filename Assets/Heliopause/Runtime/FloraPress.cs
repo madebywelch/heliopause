@@ -23,39 +23,6 @@ namespace Heliopause
         // Center and half size of a landing foot, empty once it is lost.
         internal (Vector4 center,Vector4 extent) Foot(int leg) => (supports[2*leg],supports[2*leg+1]);
 
-        void Stairs(BoardingSteps steps)
-        {
-            var run=BoardingSteps.StairRun;
-            var normal=Vector3.Cross(Vector3.forward,run);
-            var upper=steps.UpperFlight;
-            var lower=steps.LowerFlight;
-            var start=BoardingSteps.StairOrigin;
-            var axis=upper.TransformDirection(run);
-            var hinge=upper.TransformPoint(start);
-            // Both rails rotate inwards on the same cam. At full extension
-            // the volume between them also protects a crew member on the steps.
-            float rise=Mathf.Clamp01(Vector3.Dot(upper.TransformDirection(normal),steps.Handrail.TransformDirection(normal)));
-            // The passenger stands vertically even on a steep incline.
-            // Project the head toward the landing as well as above the tread.
-            float clearance=1.86f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.4f,1,rise));
-            float height=Mathf.Max(.12f+.72f*rise,clearance*axis.x);
-
-            // Measured along the inclined stringers, including the hinge
-            // cheeks, tread ends, grip returns and the broad nitrile toe.
-            void Flight(int index,Transform frame,Vector3 origin,float first,float last)
-            {
-                var center=frame.TransformPoint(origin+run*((first+last)*.5f)+normal*((height-.46f)*.5f));
-                var direction=frame.TransformDirection(run);
-                flights[index]=new Vector4(center.x,center.y,center.z,.99f);
-                flights[index+1]=new Vector4(direction.x,direction.y,(last-first)*.5f,(height+.46f)*.5f);
-            }
-            Flight(0,upper,start,Mathf.Min(-.11f,clearance*axis.y),2.18f);
-            Flight(2,lower,start-lower.localPosition,2.07f,4.03f);
-            Shader.SetGlobalVectorArray("_FloraFlights",flights);
-            Shader.SetGlobalVector("_FloraHinge",new Vector4(hinge.x,hinge.y,hinge.z,height));
-            Shader.SetGlobalVector("_FloraRampAxis",new Vector4(axis.x,axis.y,Vector3.Dot(axis,steps.RampTip-hinge),.99f));
-        }
-
         // One short straight flight, with room for whoever climbs it.
         void Hoist(BoardingSteps steps)
         {
@@ -107,8 +74,7 @@ namespace Heliopause
             }
             var tip=steps.RampTip;
             Shader.SetGlobalVector("_FloraRamp",new Vector4(tip.x,tip.y,tip.z,1));
-            if(steps.Hoisted) Hoist(steps);
-            else if(steps.Kestrel) Stairs(steps);
+            if(steps.Hoisted || steps.Laddered) Hoist(steps);
             else Ramp(steps);
             // Feet compress independently. Do not clear an empty footprint
             // when a strut has sheared off or retracted.

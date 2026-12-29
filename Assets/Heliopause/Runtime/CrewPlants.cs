@@ -14,7 +14,33 @@ namespace Heliopause
         internal struct Change
         {
             // Kind one is already a Wickwood fracture on the wire.
-            internal const int Cushion=4;
+            internal const int Cushion=4, Sedge=5;
+            // x,z,site identify the donor forever. The bed stays reserved
+            // while carried so a departing guest can put the plug back.
+            internal int bedX,bedZ,bedSite,carrier,line;
+            internal bool suitable;
+            internal float size;
+            internal double bitten;
+            internal (int,int,int) Donor => (x,z,site);
+            internal (int,int,int) Bed => (bedX,bedZ,bedSite);
+            internal bool Rooted(double now) => carrier==-2 && suitable && now>=time+RootSeconds;
+            internal float Wilt(double now) => carrier==-2 && !suitable ? Mathf.SmoothStep(0,1,(float)(now-time)/RootSeconds) : 0;
+            internal float Blades(double now)
+            {
+                if(clipped>=1 || !Rooted(now)) return clipped;
+                // Only daylight since the last bite or establishment counts.
+                // One complete day always exceeds the wild sedge recovery time.
+                double elapsed=now-Math.Max(bitten,time+RootSeconds);
+                if(elapsed>=SolarSystem.DayOf(0)) return 1;
+                SedgePoint(Bed,out double e,out double n);
+                double radius=RadiusOf(0);
+                var day=WorldClimate.DayAt(0,e/radius,n/radius,0,now);
+                double sinceSunset=day.Length-day.Sunset;
+                double light=day.Sunlit
+                    ? Math.Min(elapsed,day.Length-day.Sunrise)+Math.Max(0,elapsed-sinceSunset)
+                    : Math.Min(day.Length*.5,Math.Max(0,elapsed-sinceSunset));
+                return Regrow(3,clipped,renewal,light);
+            }
             internal int planet,x,z,kind,site;
             internal byte mask;
             internal uint seed;
@@ -29,9 +55,13 @@ namespace Heliopause
 
             internal bool Valid()
             {
-                if(!(time is >=0 and <=1e10) || (uint)kind>Cushion || kind==Cushion && planet!=2) return false;
+                if(!(time is >=0 and <=1e10) || (uint)kind>Sedge || kind==Cushion && planet!=2) return false;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
+                if(kind==Sedge) return planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
+                    Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=-2 &&
+                    line>=3*LinesPerSpecies && line<4*LinesPerSpecies && size is >0 and <=6 &&
+                    clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f && bitten is >=0 and <=1e10;
                 if(kind==1) return planet==2 && mask!=0;
                 if(planet==2 && kind==3 && clipped<FanBase) return false;
                 if(kind!=0) return (uint)site<(kind==Cushion?ShrubRows*ShrubRows:kind==2?BedRows*BedRows:GrassRows*GrassRows) &&
@@ -41,6 +71,17 @@ namespace Heliopause
                     log.limit is >=.32f and <=2.38f && log.displacement.sqrMagnitude<128*128 &&
                     log.slideTime is >0 and <=60 && log.spin is >=.54f and <=3.4f &&
                     log.gravity is >0 and <=200 && log.Scale is >0 and <=6;
+            }
+
+            internal bool WithinReach(in CrewFrame vessel,in CrewFrame pilot)
+            {
+                if(vessel.World!=0 || vessel.Orbit || vessel.InTransfer || pilot.Lost || !pilot.Outside) return false;
+                var feet=vessel.Rotation*pilot.Feet;
+                double radius=RadiusOf(0);
+                SedgePoint(Bed,out double east,out double north);
+                double dx=east-vessel.Latitude*radius-feet.x;
+                double dz=Math.IEEERemainder(north-vessel.Longitude*radius-feet.z,2*Math.PI*radius);
+                return dx*dx+dz*dz<36;
             }
 
             internal bool Near(in CrewFrame vessel,in CrewFrame pilot)
@@ -69,6 +110,12 @@ namespace Heliopause
                     writer.Write((ushort)site);
                     writer.Write(clipped);
                     writer.Write(renewal);
+                    if(kind==Sedge)
+                    {
+                        writer.Write(bedX); writer.Write(bedZ); writer.Write((ushort)bedSite);
+                        writer.Write(carrier); writer.Write((byte)line); writer.Write(size);
+                        writer.Write(bitten); writer.Write(suitable);
+                    }
                     return;
                 }
                 writer.Write(log.axis.x); writer.Write(log.axis.y); writer.Write(log.axis.z);
@@ -94,6 +141,12 @@ namespace Heliopause
                     c.site=r.ReadUInt16();
                     c.clipped=r.ReadSingle();
                     c.renewal=r.ReadSingle();
+                    if(c.kind==Sedge)
+                    {
+                        c.bedX=r.ReadInt32(); c.bedZ=r.ReadInt32(); c.bedSite=r.ReadUInt16();
+                        c.carrier=r.ReadInt32(); c.line=r.ReadByte(); c.size=r.ReadSingle();
+                        c.bitten=r.ReadDouble(); c.suitable=r.ReadBoolean();
+                    }
                 }
                 return c;
             }
@@ -134,6 +187,20 @@ namespace Heliopause
             outgoing.Add(cut);
         }
 
+        internal void MoveSedge(Change move)
+        {
+            if(!crew.IsHost || field.AcceptSedge(ref move,crew.LocalPeer)) outgoing.Add(move);
+        }
+
+        internal override void Left(int peer)
+        {
+            if(!crew.IsHost || !field.CarriedSedge(peer,out var plug)) return;
+            plug.carrier=-1;
+            plug.time=game.EcologyTime;
+            field.PutSedge(plug);
+            outgoing.Add(plug);
+        }
+
         void Remember(in Change cut)
         {
             if(field.Timber.Count==MaxLogs) confirmed.Remove(field.Timber.Peek().Key);
@@ -154,6 +221,7 @@ namespace Heliopause
                 {
                     if(!confirmed.ContainsKey(change.Key)) Remember(change);
                 }
+                else if(change.kind==Change.Sedge) field.PutSedge(change);
                 else
                 {
                     var mask=change;
@@ -180,6 +248,7 @@ namespace Heliopause
         {
             var snapshot=new List<Change>(field.Timber);
             field.CollectPlumes(snapshot);
+            snapshot.AddRange(field.sedges.Values);
             // Zero cannot be a batch. Follow it with the little-endian count
             // of durable entries. Browse and live events queue behind them.
             Send(new byte[]{0,(byte)snapshot.Count,(byte)(snapshot.Count>>8)},peer);
@@ -227,7 +296,7 @@ namespace Heliopause
             {
                 if(reader.ReadByte()!=0) return Verdict.Malformed;
                 int total=reader.ReadUInt16();
-                if(total>2*MaxLogs) return Verdict.Malformed;
+                if(total>2*MaxLogs+MaxSedges) return Verdict.Malformed;
                 received=0;
                 replay=new Change[total];
                 if(total==0) ReplaceHistory();
@@ -244,12 +313,19 @@ namespace Heliopause
                 var change=incoming[i];
                 if(replay!=null)
                 {
-                    if(change.kind>1) return Verdict.Malformed;
+                    if(change.kind>1 && change.kind!=Change.Sedge) return Verdict.Malformed;
                     replay[received++]=change;
                     if(received==replay.Length) ReplaceHistory();
                     continue;
                 }
                 if(change.seed!=Seed(change.planet)) continue;
+                if(change.kind==Change.Sedge)
+                {
+                    if(!crew.IsHost) field.PutSedge(change);
+                    else if(change.time<=now+3 && change.time>=now-15 && change.WithinReach(vessel.Frame,pilot.Frame) &&
+                        field.AcceptSedge(ref change,source)) outgoing.Add(change);
+                    continue;
+                }
                 if(crew.IsHost)
                 {
                     if(!change.Near(vessel.Frame,pilot.Frame) || change.time>now+3 || change.time<now-15) continue;
@@ -359,6 +435,7 @@ namespace Heliopause
                 break;
             }
             if(slot==plots.Length) return false;
+            if(c.planet==0 && kind==3 && sedges.Count>0 && !BiteSedge(c.x,c.z,c.site,c.clipped,c.renewal,c.time)) return false;
             if(slot==occupied) occupied++;
             var layer=layers[kind];
             RootOffset(c.planet,kind,c.x,c.z,c.site,layer.rows,layer.side/(float)layer.rows,

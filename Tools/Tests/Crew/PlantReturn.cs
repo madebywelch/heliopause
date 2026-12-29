@@ -44,7 +44,13 @@ namespace Heliopause
             if(writer)
             {
                 CheckPlantPackets();
-                CheckPlantHistory(game.weather.GetComponent<FloraField>());
+                var meadow=game.weather.GetComponent<FloraField>();
+                CheckPlantHistory(meadow);
+                yield return Wait("sedge cropped and lifted",()=>meadow.LiftForCrew());
+                Verify(meadow.InHand(out var carried) && carried.clipped==FloraField.Stubble,"one cropped plug in hand");
+                var rival=carried;
+                rival.carrier=1;
+                Verify(!meadow.AcceptSedge(ref rival,1),"a second pilot cannot lift the same plug");
                 plants.Fell(0,vesper,x+6,z,tree);
                 plants.Fell(2,lumen,BankX,BankZ,wick);
                 plants.Strip(lumen,IceX,IceZ,1);
@@ -63,7 +69,12 @@ namespace Heliopause
                 }
                 yield return Wait("late guest admitted",()=>crew.Pilots.Length==2,60);
                 yield return Observe("late join",1);
+                var pasture=game.weather.GetComponent<FloraField>();
+                yield return Wait("a single carried root on both machines after reload",()=>
+                    pasture.sedges.Count==1 && pasture.CarriedSedge(0,out var plug) && plug.clipped==FloraField.Stubble);
                 yield return Sync("initial-forest");
+                if(IsHost) Verify(pasture.SetForCrew(),"set and press the carried sedge");
+                yield return Wait("one pressed root on both machines",()=>pasture.PressedForCrew());
                 if(IsHost) plants.Strip(lumen,IceX,IceZ,2);
                 else
                 {
@@ -94,6 +105,7 @@ namespace Heliopause
                 if(!IsHost) yield return Connect();
                 yield return Wait("guest readmitted",()=>crew.Pilots.Length==2,60);
                 yield return Observe("rejoin",7,true);
+                yield return Wait("rejoined with exactly one moved root",()=>game.weather.GetComponent<FloraField>().PressedForCrew());
                 int guest=IsHost ? crew.Pilots[1].Peer : crew.LocalPeer;
                 yield return Sync("interrupt");
                 if(IsHost)
@@ -129,6 +141,53 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
+        internal bool LiftForCrew()
+        {
+            foreach(var patch in layers[3].patches)
+            for(int i=0;i<patch.count;i++)
+            {
+                var plant=patch.plants[i];
+                SedgePoint((patch.x,patch.z,plant.site),out var e,out var n);
+                if(!AimSedge(e,n,out var move,out _)) continue;
+                var root=new Forage.Root {kind=3,x=patch.x,z=patch.z,index=i,site=plant.site,east=e,north=n};
+                if(!Claim(root,uint.MaxValue)) continue;
+                Crop(root,uint.MaxValue,10);
+                MoveSedge(move);
+                return InHand(out _);
+            }
+            return false;
+        }
+
+        internal bool SetForCrew()
+        {
+            if(!InHand(out var plug)) return false;
+            foreach(var patch in layers[3].patches)
+            {
+                if(patch.count==0) continue;
+                for(int a=0;a<GrassRows*GrassRows;a++)
+                {
+                    SedgePoint((patch.x,patch.z,a),out var e,out var n);
+                    if(!AimSedge(e,n,out var move,out _) || move.Bed==plug.Donor || !move.suitable) continue;
+                    MoveSedge(move);
+                    move.carrier=-2;
+                    MoveSedge(move);
+                    return PressedForCrew();
+                }
+            }
+            return false;
+        }
+
+        internal bool PressedForCrew()
+        {
+            if(sedges.Count!=1) return false;
+            var plug=sedges.Values.Single();
+            if(plug.carrier!=-2 || plug.Donor==plug.Bed || plug.clipped!=Stubble || plug.Rooted(plug.time)) return false;
+            double tomorrow=plug.time+SolarSystem.DayOf(0);
+            if(!plug.Rooted(tomorrow) || plug.Wilt(tomorrow)!=0 || plug.Blades(tomorrow)!=1) return false;
+            plug.suitable=false;
+            return !plug.Rooted(tomorrow) && plug.Wilt(tomorrow)==1 && plug.Blades(tomorrow)==Stubble;
+        }
+
         internal byte PlumesForCrew(int x,int z) => stripped.GetValueOrDefault((OceanWorld.Seed(2),x,z));
 
         internal bool SettledForCrew(int planet,int x,int z,TreeFall expected)

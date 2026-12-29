@@ -410,12 +410,17 @@ namespace Heliopause
 
         float Range(Vector3 point) => 1/Mathf.Max(1,Vector3.Distance(point,game.eyes.transform.position)*.11f);
 
-        void Pan(AudioSource voice,Vector3 point)
+        void SetBearing(AudioSource voice,Vector3 point)
         {
             sites[voice]=point;
             var eye=game.eyes.transform;
             var delta=point-eye.position;
             voice.panStereo=.66f*Vector3.Dot(eye.right,delta.normalized);
+        }
+
+        void Pan(AudioSource voice,Vector3 point)
+        {
+            SetBearing(voice,point);
             voice.volume*=Range(point);
         }
 
@@ -526,6 +531,9 @@ namespace Heliopause
 
         // What the score leaves of everything that is neither an answer nor a warning.
         internal float Others => director?.Others ?? 1;
+        // An answer to the pilot's hand keeps half its level under music. Only the first
+        // note of orbit has true silence before it.
+        internal float Feedback => director is {Handoff:true} ? Others : Mathf.Max(.5f,Others);
         // The ship may burn on under a piece, twelve decibels down.
         internal float Tone => director==null ? 1 : director.Drawn ? Others : Mathf.Max(.25f,Others);
         // What a terrain call leaves of the drives, the weather, the hull and the ground
@@ -638,7 +646,6 @@ namespace Heliopause
             var home=game.Passage;
             walls.enabled=home.Gain<.999f;
             walls.cutoffFrequency=home.Cutoff;
-            if(ventWalls) (ventWalls.enabled,ventWalls.cutoffFrequency)=(walls.enabled,home.Cutoff);
             float air=outside?Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)))*home.Gain:0;
             float cabin=outside?0:Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/101.3f));
             float drive=settings.engine*driveGain*Yield;
@@ -689,9 +696,10 @@ namespace Heliopause
             if(vent)
             {
                 float gain=game.damage.LeakGain*settings.cabin*Yield;
-                if(gain>0 && !outside)
-                    gain*=ThroughDoors(game,game.ObservedHull.Air.At(vent.transform.position));
-                vent.volume=outside?gain*air:gain;
+                float path=gain>0 && !outside ? ThroughDoors(game,game.ObservedHull.Air.At(vent.transform.position)) : 1;
+                ventWalls.cutoffFrequency=path<1 ? ShipAcoustics.Cutoff(path) : home.Cutoff;
+                ventWalls.enabled=outside ? walls.enabled : path<1;
+                vent.volume=gain*(outside?air:path);
             }
             if(valve.clip) valve.volume=outside?0:Answer*settings.cabin;
             fabric.volume=Answer*settings.steps*cabin;
@@ -703,11 +711,12 @@ namespace Heliopause
                 refusal.volume=relay.volume;
                 if(again>0 && Time.time>=again) { again=0; Cue(refusal,panelOff,.80f); }
             }
-            door.volume=Answer*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin)*RoomGain(game.ObservedHull.Air.Entry,entry);
+            var seal=game.seal.transform.position;
+            SetBearing(door,seal);
+            door.volume=Answer*settings.cabin*(outside?air*Range(seal):cabin)*RoomGain(game.ObservedHull.Air.Entry,entry);
             StarterGain(settings.engine);
             sites[starter]=sites[crank]=sites[takeoff]=bay;
             if(game.engines) sites[game.engines]=bay;
-            sites[door]=game.seal.transform.position;
             sites[water]=game.systems.ShowerHead;
             foreach(var bike in game.Vehicles)
             {

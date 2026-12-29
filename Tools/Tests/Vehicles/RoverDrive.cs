@@ -276,7 +276,8 @@ namespace Heliopause
             {
                 float rise=Mathf.Tan(degrees*Mathf.Deg2Rad);
                 float Hill(float x,float z) => rise*Mathf.Max(0,z);
-                Field(Hill,24,-10,50,.25f);
+                // Leave room for the run-up and the wide turn in Rime gravity.
+                Field(Hill,48,-10,50,.25f);
                 Begin(Hill,0,12);
                 var stood=rover.Root.position;
                 Go(6,None);
@@ -304,7 +305,7 @@ namespace Heliopause
                 Note(!rover.Loose && Mathf.Abs(Spot.z-down)<.3f,$"{degrees} deg across: slips {Spot.z-down:F2} m in 1 s, leans {lean:F1} deg");
                 float peak=0;
                 Go(2,WA,()=> { peak=Mathf.Max(peak,Tilt); return rover.Loose; });
-                Note(degrees>20 || !rover.Loose,$"{degrees} deg hard turn up: tilt {peak:F1}, over {rover.Loose}");
+                Note(degrees>20 || !rover.Loose,$"{OceanWorld.Name(OceanWorld.World)} {Load} {degrees} deg hard turn up: peak tilt {peak:F1}, loose {rover.Loose}, spot {Spot:F2}");
             }
         }
 
@@ -353,10 +354,11 @@ namespace Heliopause
             }
             // Sideways into a knee high bank.
             int rolled=0;
+            float Bank(float x,float z) => .42f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(4,4.35f,x));
+            // A tumble on Rime can carry the Drover past 55 m.
+            Field(Bank,144,-10,40,.125f);
             foreach(float pace in new[]{2f,4,5,6,7,8})
             {
-                float Bank(float x,float z) => .42f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(4,4.35f,x));
-                Field(Bank,90,-10,40,.125f);
                 Begin(Bank,0,10);
                 Set(rover,"skid",field.transform.right*(pace+.5f));
                 float peak=0;
@@ -364,7 +366,7 @@ namespace Heliopause
                 bool over=rover.Loose;
                 float rest=Go(20,Halt,()=>!rover.Loose || rover.Resting);
                 rolled+=over?1:0;
-                Note((pace>(haul.fore>0?2:4) || !over) && (!rover.Loose || rover.Resting),$"sideways at {pace:F0} m/s into a bank: tilt {peak:F0} deg, over {over} after {t:F1} s, at rest {rest:F1} s later {Vector3.Angle(rover.Root.up,Up):F0} deg from upright, loose {rover.Loose}, resting {rover.Resting}, spot {Spot:F2}");
+                Note((pace>(haul.fore>0?2:4) || !over) && (!rover.Loose || rover.Resting),$"{OceanWorld.Name(OceanWorld.World)} {Load} sideways at {pace:F0} m/s into a bank: tilt {peak:F0} deg, loose {over} after {t:F1} s, {rest:F1} s later {Vector3.Angle(rover.Root.up,Up):F0} deg from upright, loose {rover.Loose}, resting {rover.Resting}, spot {Spot:F2}");
             }
             Rolled|=rolled>1;
             Field(Flat,60,-10,60,.5f);

@@ -296,7 +296,7 @@ namespace Heliopause
                 var damage=game.Crew.Get<CrewDamage>()?.For(Peer);
                 if(model) ship.Simplify(display.crowd,Peer,position,rotation,model.Type,motion.Gear);
                 ship.Show(position,rotation,motion.Gear,motion.Door,motion.Drive,dt,motion.Lights,
-                    motion.Ramp,motion.RampPitch,motion.RampExtension,damage?.LostGear??0,motion.RampBlocked);
+                    motion.Ramp,motion.RampPitch,motion.RampExtension,damage?.LostGear??0);
                 ship.Aft(Peer,motion,Peer==game.Crew.LocalPeer?game.Manifest:Pilot.Mirror,dt,damage);
                 game.Crew.Get<CrewTracks>()?.Ship(Peer,position,rotation,model,motion,ship);
             }
@@ -406,7 +406,7 @@ namespace Heliopause
                 ref var ship=ref deck.Pilot.Frame;
                 suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
                     Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
-                    Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Steps=ship.Ramp, Deck=deck.position, Turn=deck.rotation,
+                    Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Deck=deck.position, Turn=deck.rotation,
                     SwiftLift=seated && deck.external ? deck.ship?.SwiftLift : null,
                     Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing,touch);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);

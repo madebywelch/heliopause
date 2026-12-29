@@ -68,7 +68,7 @@ namespace Heliopause
             roarTone.cutoffFrequency=Mathf.Max(60,Mathf.Min(home.Cutoff,18000*Mathf.Sqrt(density)));
             if(roar.volume>0 && !roar.isPlaying) roar.Play();
             else if(roar.volume==0 && roar.isPlaying) roar.Stop();
-            Valves(game.Settings.engine*home.Gain*Mathf.Max(.5f,owner.Others),density,pressure,outside,dt);
+            Valves(game.Settings.engine*home.Gain*owner.Feedback,density,pressure,outside,dt);
         }
 
         // Cold gas valves are sudden. Each fresh command knocks once at the

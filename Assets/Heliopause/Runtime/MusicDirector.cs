@@ -66,6 +66,8 @@ namespace Heliopause
         internal Mood Asked => asked;
         // The share that is left to all other sounds, from 0 to 1.
         internal float Others { get; private set; }=1;
+        // From the edge of the air until the first note of orbit stands at its full level.
+        internal bool Handoff => asked==Mood.Orbit || Playing==Mood.Orbit && !leaving && envelope<1;
 
         public MusicDirector(Expedition game,AudioSource voice)
         {

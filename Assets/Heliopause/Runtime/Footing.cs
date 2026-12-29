@@ -425,8 +425,8 @@ namespace Heliopause
 
         bool ClimbRamp(Vector3 travel)
         {
-            // A planned hull uses rungs or the steep folding treads.
-            if (game.steps.Hoisted) return false;
+            // The inverted cutter still has a ledge above its recessed door.
+            if (game.steps.Hoisted || game.steps.Laddered && !game.steps.Overturned) return false;
             if (game.steps.Overturned)
             {
                 float approach=travel.sqrMagnitude>0 ? travel.x : body.forward.x;

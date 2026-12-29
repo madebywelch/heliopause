@@ -52,7 +52,7 @@ namespace Heliopause
         readonly List<Solid> solids=new();
         int fixedParts;
         ShipType fitted;
-        float gate=-1, stair=-1;
+        float gate=-1;
 
         void Add(Bounds b)
         {
@@ -64,13 +64,13 @@ namespace Heliopause
 
         // Doors move while someone watches from outside. Their parts follow at
         // the end of the list and the hull before them is only built once.
-        internal void Fit(ShipType ship,float gateProgress,float steps)
+        internal void Fit(ShipType ship,float gateProgress)
         {
             if(fitted!=ship)
             {
                 solids.Clear();
                 fitted=ship;
-                gate=stair=-1;
+                gate=-1;
                 if(ship.Plan!=null) foreach(var b in ship.Walls.Drift) Add(b);
                 else
                 {
@@ -93,9 +93,8 @@ namespace Heliopause
                 }
                 fixedParts=solids.Count;
             }
-            if(gate==gateProgress && stair==steps) return;
+            if(gate==gateProgress) return;
             gate=gateProgress;
-            stair=steps;
             solids.RemoveRange(fixedParts,solids.Count-fixedParts);
             if(ship.Plan!=null)
             {
@@ -116,7 +115,6 @@ namespace Heliopause
                 if(gate==0) Add(new(-1.93f,1.6f,-17.90f),new(1.93f,2.65f,-17.60f));
                 else Add(new(-1.93f,2.62f,-18.47f),new(1.93f,2.84f,-17.60f));
             }
-            if(stair==1) solids.Add(BoardingSteps.Flight);
         }
 
         // Push a ball out of everything it overlaps. False when it was clear.
@@ -235,12 +233,5 @@ namespace Heliopause
             edge=solid.Center+solid.Turn*local;
             return true;
         }
-    }
-
-    public sealed partial class BoardingSteps
-    {
-        // Unfolded in orbit the treads lie level with the deck, over nothing.
-        internal static HullShape.Solid Flight => new(Landing+Tilt(Grade)*new Vector3(1.8985f,-.11f,0),
-            new(1.9f,.11f,.93f),Tilt(Grade));
     }
 }

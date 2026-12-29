@@ -141,7 +141,8 @@ namespace Heliopause
             _ = SandTile.Ridges;
             hand = new Groundwork(this);
             for (int i = 0; i < crews.Length; i++) crews[i] = new Groundwork(this);
-            root.gameObject.AddComponent<Desert>().draw = DrawDesert;
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                root.gameObject.AddComponent<Desert>().draw = DrawDesert;
             dug = new DugGround(root, basalt);
             dug.Turned += (east, north) => OnImpact(World, east, north, Spacing * .5f);
             FloorProbe = Probe;

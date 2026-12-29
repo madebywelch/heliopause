@@ -34,6 +34,8 @@ namespace Heliopause
         static readonly Seat dray=new(2.80f,2.48f,-.225f,2.52f,0,2.57f), turnstone=new(2.955f,2.51f,-.022f,2.78f,0,2.51f);
         static readonly Seat heron=new(2.18f,1.82f,2.40f,1.95f,HeronWalls.Deck,1.95f);
 
+        // The cutter has a deep porch. The guides reach beyond the shutter track.
+        static readonly Seat cutter=new(4.77f,4.40f,-.025f,4.42f,0,4.42f);
         readonly ShipType ship;
         readonly Seat seat;
         readonly Transform frame, slide, swing;
@@ -60,7 +62,7 @@ namespace Heliopause
         internal BoardingLadder(Transform root,ShipType ship)
         {
             this.ship=ship;
-            seat=ship==ShipType.Heron ? heron : ship==ShipType.Turnstone ? turnstone : dray;
+            seat=ship.Plan==null ? cutter : ship==ShipType.Heron ? heron : ship==ShipType.Turnstone ? turnstone : dray;
             sections=new Transform[ship==ShipType.Heron ? 6 : 4];
             // The first rung under the hinge that keeps the even step down from the sill.
             first=seat.Height-Sill;
@@ -137,7 +139,7 @@ namespace Heliopause
                 float stem=depth+(i==0 ? 0 : Lap*1000);
                 c=new FreightCasting();
                 // Stems land outside the opening. Return to the narrower glove spacing.
-                float offset=(i==0 ? 1 : -1)*(ship==ShipType.Heron ? 30 : ship==ShipType.Turnstone ? 60 : 110);
+                float offset=(i==0 ? 1 : -1)*(ship.Plan==null ? 460 : ship==ShipType.Heron ? 30 : ship==ShipType.Turnstone ? 60 : 110);
                 foreach(float y in new[]{0,high*1000})
                 {
                     c.Body(Body,new(offset,y,-stem*.5f),30,30,stem+16,10,2);

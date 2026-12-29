@@ -33,7 +33,6 @@ namespace Heliopause
         internal BoardingLadder Ladder => kestrel?.Ladder;
         internal CargoRamp Stern => kestrel?.ramp as CargoRamp;
         internal BoxCollider Stair => kestrel?.stair;
-        internal BoxCollider Landing => kestrel?.landing;
         float folded, lastDrive=-1, lastDensity;
         bool close, lastLights, cabinVisible=true;
 
@@ -347,7 +346,7 @@ namespace Heliopause
 
         public void Show(Vector3 position,Quaternion rotation,bool gear,float door,float drive,float dt,
             bool lights=false,float ramp=0,float rampPitch=float.NaN,float rampExtension=.989f,
-            int lostGear=0,bool blocked=false)
+            int lostGear=0)
         {
             if(!root) return;
             float norm=Quaternion.Dot(rotation,rotation);
@@ -366,7 +365,7 @@ namespace Heliopause
             float fold=Mathf.SmoothStep(0,1,folded);
             if(kestrel!=null)
             {
-                kestrel.Pose(d,fold,Mathf.Clamp01(door),Mathf.Clamp01(ramp),rampPitch,rampExtension,lostGear,blocked);
+                kestrel.Pose(d,fold,Mathf.Clamp01(door),Mathf.Clamp01(ramp),rampPitch,rampExtension,lostGear);
                 Emit(lights,Mathf.Clamp01(drive));
                 if(first) root.gameObject.SetActive(true);
                 return;

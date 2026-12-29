@@ -527,7 +527,7 @@ namespace Heliopause
             // that came whole over the wire has nothing to show.
             if(change.Action==HomeAction.Place && change.Kind==HomeKind.None || !v.Awake && !Close(site)) return;
             Locate(site,out var at,out var facing);
-            if(change.Faces!=null) Raise(v,change.Faces);
+            if(change.Faces!=null) Raise(v,change.Faces,at,facing);
             var spot=change.Fitting!=0 && site.Fittings.TryGetValue(change.Fitting,out var f)?f.Position:HomeShape.Centre(change.Key);
             var where=at+facing*(spot+Vector3.up*.6f);
             switch(change.Action)
@@ -560,10 +560,11 @@ namespace Heliopause
         // the pace of the hand that closes them. Each is heard when it lands.
         const float Follows=.028f, Swing=.42f, Beat=.15f;
         readonly List<(HomeSite site,ushort key,float at,bool heavy)> landing=new();
-        void Raise(View v,(HomePart was,HomePart now)[] faces)
+        void Raise(View v,(HomePart was,HomePart now)[] faces,Vector3 origin,Quaternion facing)
         {
             float at=Time.time;
             int n=0;
+            bool released=false;
             foreach(var (was,now) in faces)
             {
                 ushort key=now.Key;
@@ -571,7 +572,9 @@ namespace Heliopause
                 {
                     v.Rising.Remove(key);
                     v.Closing.Remove(key);
-                    if(n++%6==0) Cue(latching.Next(),v.Root?v.Root.TransformPoint(HomeShape.Centre(key)):Vector3.zero,.36f);
+                    if(!released) Cue(latching.Next(),origin+facing*HomeShape.Centre(key),.36f);
+                    released=true;
+                    n++;
                     continue;
                 }
                 if(was.Kind==now.Kind && was.Framed==now.Framed) { if(n++==0) landing.Add((v.Site,key,at,false)); continue; }

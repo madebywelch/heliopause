@@ -49,7 +49,7 @@ namespace Heliopause
             typeof(Expedition).GetField("open",Instance).SetValue(game,hatch);
             typeof(Expedition).GetField("slide",Instance).SetValue(game,hatch?1f:0f);
             typeof(Expedition).GetField("spaceSteps",Instance).SetValue(game,hatch);
-            if(hatch) { Set(game.steps,"Deployment",1f); typeof(BoardingSteps).GetMethod("Pose",Instance,null,Type.EmptyTypes,null).Invoke(game.steps,null); }
+            if(hatch && !game.steps.Laddered) { Set(game.steps,"Deployment",1f); typeof(BoardingSteps).GetMethod("Pose",Instance,null,Type.EmptyTypes,null).Invoke(game.steps,null); }
             if(game.CargoRamp==null) return;
             Set(game,"RampRequested",stern);
             game.CargoRamp.Pose(stern?1:0,0);
@@ -243,6 +243,7 @@ namespace Heliopause
             var door=game.Hull.Entry;
             Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
             game.Feet.Reset();
+            game.SetHabit(ShipAir.Control.Hatch,true);
             yield return Frames(18);
             yield return Tap(Key.E);
             yield return Frames(76);
@@ -250,7 +251,7 @@ namespace Heliopause
             if(game.steps.Laddered)
             {
                 yield return Until("top rung",()=>game.Feet.OnDoorLadder,65,Key.W);
-                yield return Until("foot of the ladder",()=>!game.Feet.OnDoorLadder,170,hold ? Key.W : Key.S);
+                yield return Until("foot of the ladder",()=>!game.Feet.OnDoorLadder,240,hold ? Key.W : Key.S);
                 Expect(game.Outside && game.Feet.Grounded,"stood below the ladder");
                 if(hold)
                 {
@@ -263,20 +264,14 @@ namespace Heliopause
                 yield return Frames(1);
                 Expect(game.Feet.OnDoorLadder,"the first new W takes the ladder");
             }
-            else if(game.steps.Hoisted)
+            else
             {
                 yield return Until("foot of the folding stair",()=>game.transform.position.x*door.Out>Mathf.Abs(game.steps.RampTip.x)+.21f,100,Key.W);
                 Face(-90*door.Out,16);
                 Press(Key.W);
             }
-            else
-            {
-                yield return Until("bottom of the stair",()=>game.transform.position.x>6.6f,120,Key.W,Key.LeftShift);
-                Face(-90,16);
-                Press(Key.W,Key.LeftShift);
-            }
             float clear=1;
-            for(int i=0;i<130 && game.transform.position.x*door.Out>=door.Seal+.4f;i++)
+            for(int i=0;i<220 && game.transform.position.x*door.Out>=door.Seal+.4f;i++)
             {
                 yield return Frames(1);
                 clear=Mathf.Min(clear,game.HatchAperture);
@@ -285,7 +280,8 @@ namespace Heliopause
             Expect(game.transform.position.x*door.Out<door.Seal+.4f && game.HatchAperture>.98f,"crew hatch clear on return");
             yield return Until("inside the cabin",()=>game.transform.position.x*door.Out<door.Inside-.15f,60,Key.W);
             Press();
-            yield return Frames(60);
+            // The door waits until the pilot is clear, then takes its stroke.
+            yield return Frames(100);
             Expect(!game.Outside && !game.SideHatchOpen,"crew hatch closed behind the pilot");
             Save(hold?"doors-return-held":"doors-return");
         }
@@ -393,20 +389,30 @@ namespace Heliopause
         // the rungs and while he crosses the edge, and every frame is measured.
         static IEnumerator LadderStrip(bool loads=false)
         {
-            if(!game.steps.Laddered) throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Dray or Turnstone for doors-ladder");
+            if(!game.steps.Laddered) throw new InvalidOperationException("Choose a ship with a boarding ladder for doors-ladder");
             var door=game.Hull.Entry;
             Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
             game.Feet.Reset();
             yield return Frames(18);
+            bool porch=Wanted("doors-kestrel");
+            if(porch) game.SetHabit(ShipAir.Control.Hatch,false);
+            var target=game.steps.RampStart+Vector3.down*.04f;
+            var eye=target+new Vector3(5.2f,.42f,2.25f);
+            if(porch) yield return Film("doors-kestrel-shut",eye,target,52);
             yield return Tap(Key.E);
             yield return Frames(90);
             Expect(game.HatchAperture>.99f,"crew hatch opened");
+            if(porch)
+            {
+                yield return Until("ladder down",()=>game.steps.Ladder.Out==1,100);
+                yield return Film("doors-kestrel-open",eye,target,52);
+            }
             if(!loads) { yield return LadderTrip(); yield break; }
 
             var baseline=new int[2];
             var cargo=game.Freight.Snapshot();
             game.Pack.Store.Clear();
-            foreach(string load in new[]{"free","case","kit","cell"})
+            foreach(string load in porch ? new[]{"free","case"} : new[]{"free","case","kit","cell"})
             {
                 Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
                 game.Feet.Reset();
@@ -432,7 +438,7 @@ namespace Heliopause
                     int revision=cell.Revision;
                     Expect(ledger.Take(cell.Id,revision,peer) && !ledger.Take(cell.Id,revision,peer+1),"one pilot gets cell");
                 }
-                yield return LadderTrip(load,baseline);
+                yield return LadderTrip(load,baseline,!porch);
                 if(load=="case")
                 {
                     var job=game.Freight.CarriedBy(peer);
@@ -461,6 +467,37 @@ namespace Heliopause
                     Expect(!game.Feet.OnBack && game.Cells.Held==held,"same cell after landing");
                 }
             }
+            if(porch) yield return Porch(door);
+        }
+
+        // Between the pressure door and the cover nobody is shut in, by hand or by
+        // the setting. From the ground the open hatch can be shut.
+        static IEnumerator Porch(ShipType.Doorway door)
+        {
+            game.SetHabit(ShipAir.Control.Hatch,true);
+            foreach(float x in new[]{3.35f,3.7f,4.05f})
+            {
+                Stand(new Vector3(x,.04f,door.Z),90,19);
+                game.Feet.Reset();
+                yield return Frames(75);
+                Expect(game.HatchBlocked && game.HatchAperture>.99f,$"hatch waits for the pilot on the porch at {x}");
+            }
+            game.SetHabit(ShipAir.Control.Hatch,false);
+            yield return Until("the ladder from the porch",()=>game.Feet.OnDoorLadder,90,Key.W);
+            yield return Until("the ground",()=>!game.Feet.OnDoorLadder,200,Key.W);
+            Press();
+            yield return Frames(75);
+            Expect(game.HatchAperture>.99f,"hatch stays open unless set to close");
+            var ground=game.transform.position;
+            Stand(new Vector3(5.9f,ground.y+.05f,door.Z),-90,0);
+            game.Feet.Reset();
+            yield return Frames(20);
+            Log($"porch: on the ground at {game.transform.position:F2}, prompt {game.Prompt}");
+            Expect(game.Outside && game.Prompt.Contains("Close hatch"),"the open hatch is in reach from the ground");
+            yield return Tap(Key.E);
+            yield return Frames(120);
+            Expect(!game.SideHatchOpen && game.steps.Ladder.Rails==0,"hatch shut and ladder away from the ground");
+            Expect(game.Prompt.Contains("Open hatch"),"the same place opens it again");
         }
 
         // Work in the moving load's axes. Include the web outside the back corners.
@@ -527,7 +564,7 @@ namespace Heliopause
             Keep("hull",low);
         }
 
-        static IEnumerator LadderTrip(string load=null,int[] baseline=null)
+        static IEnumerator LadderTrip(string load=null,int[] baseline=null,bool pictures=true)
         {
             foreach(bool down in new[]{true,false})
             {
@@ -554,7 +591,7 @@ namespace Heliopause
                             after.Then=()=>LoadGaps(load,phase,at,least);
                             var swing=((LadderLoad)Get(game.Tools,"back")).Swing;
                             if(game.Feet.LadderGrip) Expect(swing==1,"load strapped before first grip");
-                            if(!down && load=="case" && phase=="Take" && swing is >.40f and <.62f && taken.Add("swing"))
+                            if(pictures && !down && load=="case" && phase=="Take" && swing is >.40f and <.62f && taken.Add("swing"))
                             {
                                 var hip=game.Feet.Spine.position+Vector3.up*.14f;
                                 yield return Film("doors-load-swing",hip+(game.Hull==ShipType.Turnstone ? Vector3.back : Vector3.forward)*2.8f+rungs.Out*1.4f+Vector3.up*.35f,hip,48);
@@ -562,7 +599,7 @@ namespace Heliopause
                         }
                         string shot=phase=="Over" && t>.55f ? "door" : phase=="On" ?
                             u>=rungs.Most*.5f ? "middle" : "bottom" : null;
-                        if(!down && shot!=null && taken.Add(shot))
+                        if(pictures && !down && shot!=null && taken.Add(shot))
                         {
                             var middle=game.transform.position+Vector3.up*1.03f;
                             var offset=(game.Hull==ShipType.Turnstone?Vector3.back:Vector3.forward)*2.8f+rungs.Out*1.4f+Vector3.up*.35f;
@@ -647,7 +684,7 @@ namespace Heliopause
                 if(game.steps.Laddered) yield return CrewReturn(true);
                 else if(game.steps.Hoisted) yield return StrandedStair();
             }
-            if(Wanted("doors-load")) yield return LadderStrip(true);
+            if(Wanted("doors-load") || Wanted("doors-kestrel")) yield return LadderStrip(true);
             if(Wanted("doors-ladder")) yield return LadderStrip();
             if(Wanted("doors-warp")) yield return WarpStrip();
             if(Wanted("doors-speed")) yield return SpeedStrip();

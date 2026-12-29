@@ -526,26 +526,6 @@ def entry(mats):
     tracks.link()
 
 
-def railings(mats, rig):
-    """A stanchion at each side of the fold and a knee rail between the posts.
-
-    The posts lean toward the landing when the flight folds, so the outer one
-    stands further from the fold and stays inside its own half of the rail.
-    """
-    for flight, reach, end in (('Inner', -.17, 4.332), ('Outer', .58, 6.779)):
-        steps = Fitted(flight+' flight', mats)
-        y, z = rig['at'](rig['split']+reach, 0)
-        for side, name in ((1, 'aft'), (-1, 'fore')):
-            rail, x = Fitted(f'{flight} {name} rail', mats), side*.856
-            steps.rod('Rail boots', 'graphite', (x, y, z-.072), (x, y, z+.021), .036, 28, .0035)
-            rail.rod('Rail collars', 'edge', (x, y, z+.0215), (x, y, z+.048), .028, 28, .003)
-            rail.rod('Grab rails', 'rail', (x, y, z+.046), (x, y, z+.918), .017, 24)
-            foot = source.DECK-(end-source.LANDING)*source.RISE/source.RUN
-            rail.rod('Knee rail', 'rail', (x, y, z+.47), (x, end, foot+.47), .013, 20)
-            rail.link()
-        steps.link()
-
-
 def nacelles(group):
     """Clamp bands on the cowl joints and heat tiles around the twin outlets.
 
@@ -588,7 +568,6 @@ def nacelles(group):
 
 
 def prepare():
-    rig = runpy.run_path(str(Path(__file__).with_name('boarding.py')))
     mats = {k: finish('Entry  /  '+v) for k, v in dict(liner='Titanium lining', edge='Nickel edge guard',
             rail='Brushed rail', graphite='Anodized frame', rubber='Weather seal').items()}
     mats.update(shell=finish('K / opaline titanium'), belly=finish('K / ablation shield'))
@@ -603,5 +582,4 @@ def prepare():
     helm['fair']([ob for c in (skin, glazing) for ob in c.objects if ob.name not in stock])
     seats(skin, keel)
     entry(mats)
-    railings(mats, rig)
     nacelles(cowls)

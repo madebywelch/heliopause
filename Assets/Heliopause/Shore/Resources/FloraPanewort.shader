@@ -1,5 +1,12 @@
 Shader "Heliopause/FloraPanewort"
 {
+    Properties
+    {
+        // Set by PanewortPlant.Edge for the part that is blended over the ground.
+        [HideInInspector] _Edge ("Edge",Float)=0
+        [HideInInspector] _Behind ("Behind",Float)=0
+        [HideInInspector] _Solid ("Solid",Float)=1
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
@@ -14,7 +21,7 @@ Shader "Heliopause/FloraPanewort"
             TEXTURE2D(_Quartz); SAMPLER(sampler_Quartz);
             TEXTURE2D(_Ice); SAMPLER(sampler_Ice);
             float2 _PupilFrost;
-            float _Opening;
+            float _Opening, _Edge;
 
             struct Input
             {
@@ -32,7 +39,6 @@ Shader "Heliopause/FloraPanewort"
                 float4 data:TEXCOORD2;
                 float3 east:TEXCOORD3;
                 float3 north:TEXCOORD4;
-                float height:TEXCOORD5;
                 half4 tint:COLOR;
             };
             Output Vert(Input v)
@@ -42,21 +48,34 @@ Shader "Heliopause/FloraPanewort"
                 if(v.data.w>1.5 && v.data.w<2.5) v.p.y=lerp(-.004,v.p.y,_Opening);
                 o.p=TransformObjectToWorld(v.p);
                 o.clipPos=TransformWorldToHClip(o.p);
+                if(_Edge>0)
+                {
+                    // Win over the last millimetres of uneven ground.
+                    float3 eye=GetCameraPositionWS()-o.p;
+                    float range=length(eye);
+                    float4 closer=TransformWorldToHClip(o.p+eye*min(.5,(.006+.002*range)/range));
+                    o.clipPos.z=closer.z/closer.w*o.clipPos.w;
+                }
                 o.n=TransformObjectToWorldNormal(v.n);
                 o.east=TransformObjectToWorldDir(float3(1,0,0));
                 o.north=TransformObjectToWorldDir(float3(0,0,1));
-                o.height=v.p.y;
                 o.data=v.data;
                 o.tint=v.tint;
                 return o;
             }
 
-            float Sand(Output i)
+            float Speck(float2 p)
             {
-                // The camera primes depth. Cut identical gaps in both passes.
-                float dust=InterleavedGradientNoise(floor(i.data.xy*1500),0);
-                clip(smoothstep(0,.003,i.height)-dust);
-                return dust;
+                float3 v=frac(float3(p.xyx)*float3(.1031,.1030,.0973));
+                v+=dot(v,v.yzx+33.33);
+                return frac((v.x+v.y)*v.z);
+            }
+            float Lumps(float2 p)
+            {
+                float2 a=floor(p),t=p-a;
+                t=t*t*(3-2*t);
+                return lerp(lerp(Speck(a),Speck(a+float2(1,0)),t.x),
+                            lerp(Speck(a+float2(0,1)),Speck(a+1),t.x),t.y);
             }
 
             // The ice that Tools/Frost grew for the visor, wound once around the
@@ -91,7 +110,6 @@ Shader "Heliopause/FloraPanewort"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
             half4 DepthNormal(Output i):SV_Target
             {
-                if(i.data.w<.5) Sand(i);
                 return half4(PackNormalWSToTexture(normalize(i.n)),0);
             }
             ENDHLSL
@@ -100,6 +118,8 @@ Shader "Heliopause/FloraPanewort"
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
+            Blend One [_Behind]
+            ZWrite [_Solid]
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex Vert
@@ -109,6 +129,8 @@ Shader "Heliopause/FloraPanewort"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             half4 Frag(Output i):SV_Target
             {
@@ -120,16 +142,29 @@ Shader "Heliopause/FloraPanewort"
                 float frost=_PupilFrost.y;
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p),i.p,half4(1,1,1,1),true,false);
                 float3 dye=i.tint.rgb;
-                float gloss=.38;
+                float gloss=.38, cover=1, shade=0;
                 if(i.data.w<.5)
                 {
-                    Sand(i);
+                    // From the rim 0, at the end of the skirt 1. The shade goes on to 1.4.
+                    float out01=1.4*i.tint.a;
                     float wax=smoothstep(radius+.006,radius+.008,length(p));
                     gloss=lerp(.73,.38,wax);
-                    dye=lerp(dye,float3(.51,.31,.15),.65*smoothstep(1.6,2.6,length(p)/radius));
-                    dye*=.94;
+                    float2 at=p+radius*900+7;
+                    float mottle=.6*Lumps(at*170)+.4*Lumps(at*430);
+                    dye*=lerp(1,.78+.44*mottle,wax);
+                    // Sand gathers in the channels first and covers the whole edge.
+                    float bed=out01+.22*saturate(4.7*(.37-i.tint.g))*wax+.34*(mottle-.5)*saturate(6*(out01-.08));
+                    dye=lerp(dye,float3(.35,.21,.11),.85*smoothstep(.22,.72,bed)*wax);
+                    if(_Edge>0)
+                    {
+                        // At .5 the solid part begins, so there it covers fully.
+                        float hold=saturate(5*(out01-.5));
+                        cover=(1-smoothstep(.5,.95,lerp(out01,bed,hold)))*(1-smoothstep(.8,1,out01));
+                        cover=lerp(1,cover,saturate(12*(out01-.5)));
+                        shade=.30*(1-smoothstep(.72,1.4,out01))*(1-.6*frost);
+                    }
                     // The same crust as on the ground, whiter on the keels.
-                    float crust=saturate(1.8*i.tint.g);
+                    float crust=saturate(2.6*i.tint.g);
                     dye=lerp(dye,SnowTint*lerp(float3(.80,.85,.91),1.06,crust),frost*lerp(.8,1,wax));
                     gloss=lerp(gloss,.18,frost);
                 }
@@ -150,7 +185,7 @@ Shader "Heliopause/FloraPanewort"
                     float3 core=lerp(float3(.004,.003,.001),float3(.006,.088,.033),_PupilFrost.x);
                     dye=lerp(core,iris,smoothstep(1-edge,1+edge,size));
                     dye*=1-.84*smoothstep(.79,1.02,length(q));
-                    dye=lerp(dye,float3(.33,.39,.12),.17*grain.a)*(.64+.36*grain.b);
+                    dye=lerp(dye,float3(.33,.39,.12),.17*grain.a*lerp(.4,1,smoothstep(.9,1.1,size)))*(.70+.30*grain.b);
                     dye+=float3(.19,.31,.33)*(.09+Pow4(1-saturate(dot(n,view))));
                     gloss=.9;
                     [branch] if(frost>0)
@@ -182,7 +217,8 @@ Shader "Heliopause/FloraPanewort"
                 DielectricSurface surface=Dielectric(n,view,gloss,.035);
                 // Snow around the plant takes the blue of the sky, so its frost does too.
                 float3 sky=GroundLight()*lerp(.55,float3(.36,.46,.62),frost);
-                float3 color=dye*sky+SurfaceLight(sun,surface,n,view,dye,0);
+                AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.clipPos),false);
+                float3 color=dye*sky*ao.indirectAmbientOcclusion+SurfaceLight(sun,surface,n,view,dye,0);
                 if(i.data.w>.5 && i.data.w<1.5)
                 {
                     // Broaden the reflected sun as individual quartz grains become subpixel.
@@ -201,8 +237,38 @@ Shader "Heliopause/FloraPanewort"
                         color+=SurfaceLight(lamp,surface,n,view,dye,0);
                     LIGHT_LOOP_END
                 #endif
-                return half4(color,1);
+                // Where the skirt ends only its shade is left on the ground.
+                return half4(color*cover,1-(1-cover)*(1-shade));
             }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            // Drawn with FloraGeometry.PanewortShade only.
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Cast
+            #pragma fragment Nothing
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection, _LightPosition;
+            float4 Cast(Input v):SV_POSITION
+            {
+                float3 p=Vert(v).p;
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                    float3 way=normalize(_LightPosition-p);
+                #else
+                    float3 way=_LightDirection;
+                #endif
+                // Toward the light only. A push along the normal would eat the stalk.
+                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,way,way)));
+            }
+            half4 Nothing():SV_Target { return 0; }
             ENDHLSL
         }
     }

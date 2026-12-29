@@ -63,7 +63,7 @@ namespace Heliopause
             // See FloraShy.cs. The moments are seconds of the shared clock.
             public bool shy,meltOnly,frozen,bank;
             // See FloraCover.cs. How much of it soil hides, and whether that lasts.
-            public bool buried,doomed;
+            public bool buried,doomed,transplanted;
             public float cover;
             public byte plumes;
             public double felt,until;
@@ -262,7 +262,7 @@ namespace Heliopause
             new(0,TreeSide,TreeRows,35,100),new(1,ShrubSide,ShrubRows,18,50),new(2,BedSide,BedRows,12,30),new(3,GrassSide,GrassRows,8,17),
             new(4,8,4,6,14)
         };
-        const int LinesPerSpecies=FloraLineage.Varieties*FloraLineage.Populations;
+        internal const int LinesPerSpecies=FloraLineage.Varieties*FloraLineage.Populations;
         const int LineCount=FloraLineage.SpeciesCount*LinesPerSpecies;
         readonly FloraLineage[] lines=new FloraLineage[LineCount];
         readonly Vector3[] basins=new Vector3[LineCount/FloraLineage.Populations];
@@ -838,6 +838,7 @@ namespace Heliopause
                 int row=a/n,col=a%n;
                 uint lineageSite=RootOffset(world,species,i,j,a,n,spacing,out uint state,out float u,out float v);
                 double e=x+u,b=z+v;
+                if(world==0 && species==3 && sedges.Count!=0 && SedgeSite(patch,a,u,v,e,b)) continue;
                 if(world==2 && species==3 && game?.Fauna?.Hearths?.Worn(e,b)==true) continue;
                 float growth=Habitat.Regrowth(e,b,species);
                 if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out var y,out var normal)) continue;
@@ -1582,6 +1583,7 @@ namespace Heliopause
                 Mouths(camera,inv,game.EcologyTime);
                 DrawSilver(camera,inv);
                 DrawHeath(camera,inv);
+                if(world==0 && sedges.Count>0 && !hidden) DrawPasture(camera,inv);
                 shreds.Draw(game,inv,east,north,height,farParams);
             }
             if(!game.Halted && (height>=LocalRange || height>60 && velocity.y<0)) WarmApproach();
@@ -1615,6 +1617,9 @@ namespace Heliopause
         {
             ClearDawnflush();
             if(feltMesh) Destroy(feltMesh);
+            if(socket) Destroy(socket);
+            if(sodEarth) Destroy(sodEarth);
+            if(roots) Destroy(roots);
             if(sulphur) Destroy(sulphur);
             foreach(var soil in soils) soil?.Dispose();
             if(hooves.IsCreated) hooves.Dispose();

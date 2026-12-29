@@ -180,6 +180,9 @@ namespace Heliopause
         {
             yield return All("late");
             yield return Join(1,3);
+            // The host restores 2 to 0's party after the crash.
+            if(Me==2) Ask(CrewAction.Leave,crew.LocalPeer);
+            yield return Wait("2 solo before the new invitation",()=>Named(2) is { } p && p.Leader==p.Peer);
             if(Me==1)
                 for(int i=0;i<7;i++)
                 {

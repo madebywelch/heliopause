@@ -63,7 +63,8 @@ namespace Heliopause
         readonly List<PaneBed> beds=new();
         readonly Mesh[] panes=new Mesh[Crack+1];
         readonly List<Matrix4x4>[] panePoses=new List<Matrix4x4>[Crack+1];
-        Material glass;
+        readonly Mesh[] paneShades=new Mesh[PaneForms];
+        Material glass,hem;
         Texture2D quartz;
 
         void ClearBeds()
@@ -71,8 +72,10 @@ namespace Heliopause
             bedTowns.Clear();
             beds.Clear();
             if(glass) Destroy(glass);
+            if(hem) Destroy(hem);
             if(quartz) Destroy(quartz);
             foreach(var mesh in panes) if(mesh) Destroy(mesh);
+            foreach(var mesh in paneShades) if(mesh) Destroy(mesh);
             glass=null;
         }
 
@@ -97,6 +100,8 @@ namespace Heliopause
             quartz=PanewortPlant.Grains();
             glass.SetTexture("_Quartz",quartz);
             glass.SetTexture("_Ice",Resources.Load<Texture2D>("VisorFrost"));
+            hem=PanewortPlant.Edge(glass);
+            for(int i=0;i<PaneForms;i++) paneShades[i]=FloraGeometry.PanewortShade(i);
             for(int i=0;i<Dot;i++)
                 panes[i]=FloraGeometry.Panewort(i%PaneForms,(i/PaneForms&1)!=0,i>=2*PaneForms);
             panes[Dot]=FloraGeometry.PaneDisc(false);
@@ -145,11 +150,22 @@ namespace Heliopause
                 props.SetFloat("_Opening",PanewortPlant.Opening((day.Length-day.Sunrise)/3600));
                 var draw=new RenderParams(glass) {layer=Sightlines.Landscape,receiveShadows=true,matProps=props,
                     shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off};
+                var fade=draw;
+                fade.material=hem;
+                var cast=draw;
+                cast.shadowCastingMode=ShadowCastingMode.ShadowsOnly;
                 for(int i=0;i<panes.Length;i++)
                 {
                     var poses=panePoses[i];
+                    // Whole panes only: the dome of a cracked one would darken the shards.
+                    bool whole=i<Dot && (i/PaneForms&1)!=0;
                     for(int k=0;k<poses.Count;k+=511)
-                        Graphics.RenderMeshInstanced(draw,panes[i],0,poses,Math.Min(511,poses.Count-k),k);
+                    {
+                        int count=Math.Min(511,poses.Count-k);
+                        Graphics.RenderMeshInstanced(draw,panes[i],0,poses,count,k);
+                        if(panes[i].subMeshCount>1) Graphics.RenderMeshInstanced(fade,panes[i],1,poses,count,k);
+                        if(whole) Graphics.RenderMeshInstanced(cast,paneShades[i%PaneForms],0,poses,count,k);
+                    }
                 }
             }
         }

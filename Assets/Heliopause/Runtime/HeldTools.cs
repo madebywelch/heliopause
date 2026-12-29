@@ -136,6 +136,8 @@ namespace Heliopause
         public void Dispose()
         {
             back.Dispose();
+            if(blades) Object.Destroy(blades);
+            if(clod) Object.Destroy(clod);
             Touch.Dispose();
             wipe.Dispose();
             mover.Dispose();
@@ -402,6 +404,8 @@ namespace Heliopause
             bool spare=free && !line && job==null && !game.CraneInHand && game.Cells.Held==null && !game.Cells.Grasp(out _);
             if(!spare) wipe.End();
             bool laden=cells.Tick(free && job==null,dt);
+            bool planting=CarrySedge(spare && Touch.Side<=0,dt);
+            if(planting) { wipe.End(); spare=false; laden=true; }
             laden|=line && !laden && job==null && cells.Line(game.Walk);
             // The control of the crane is no item, and it fills the right hand.
             bool control=game.CraneInHand && free && !laden && job==null;

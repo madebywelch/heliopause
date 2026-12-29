@@ -422,7 +422,7 @@ namespace Heliopause
             game.enabled=true;
         }
 
-        // A real sweep at the starter's first seep. The other two ships put
+        // A real sweep at the nearest shallow vein. The other two ships put
         // the worn and rebuilt pane streams through the same camera pass.
         IEnumerator RecordScan()
         {
@@ -468,15 +468,21 @@ namespace Heliopause
                 var look=Quaternion.identity;
                 if(swift)
                 {
-                    var oil=game.Drill.Finder.First;
-                    if(!oil.Valid || !oil.Seep || oil.Kind!=Pool.Oil || !game.DriveReady || game.Starting)
-                        throw new InvalidOperationException("Survey needs the starter seep and a ready drive");
-                    double east=oil.East-55, north=oil.North-360;
-                    float height=OceanWorld.Ground(east,north)+120;
+                    // Swift lists liquids on the scope but only paints solid ore on the glass.
+                    var veins=new List<Lode>();
+                    PulseVeins.Search(OceanWorld.World,game.Latitude*OceanWorld.Radius,
+                        game.SurfaceAngle*OceanWorld.Radius,game.Hull.OreRange,veins);
+                    if(veins.Count==0 || !game.DriveReady || game.Starting)
+                        throw new InvalidOperationException("Survey needs a shallow vein and a ready drive");
+                    var vein=veins[0];
+                    const float ahead=300;
+                    double east=vein.x, north=vein.z-ahead;
+                    float ground=OceanWorld.Height(vein.x,vein.z);
+                    float height=Mathf.Max(OceanWorld.Ground(east,north),ground)+120;
                     game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,height,Vector3.zero);
                     if(!game.Holding) game.HelmAction("Hover");
-                    float down=Mathf.Atan2(height-OceanWorld.Height(oil.East,oil.North),360)*Mathf.Rad2Deg;
-                    look=Quaternion.Euler(down+2,4,0);
+                    float down=Mathf.Atan2(height-ground,ahead)*Mathf.Rad2Deg;
+                    look=Quaternion.Euler(down+2,0,0);
                     yield return For(3,_=>game.StopTurn(look));
                 }
                 else if(game.Hull==ShipType.Kestrel)

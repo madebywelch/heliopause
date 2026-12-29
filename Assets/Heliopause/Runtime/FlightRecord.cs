@@ -405,7 +405,8 @@ namespace Heliopause
         {
             if(!pilot.Present) return;
             var seat=(Station)pilot.Seat;
-            var feet=pilot.Feet;
+            var feet=seat==Station.Walking && !pilot.Tether.Present && !pilot.Overboard.Present
+                ? steps.ResumePorch(pilot.Feet) : pilot.Feet;
             float facing=pilot.Heading;
             if(ObservedHull.UtilityRoom && seat is Station.Window or Station.Walking && !pilot.Tether.Present && !pilot.Overboard.Present)
             {
