@@ -21,6 +21,8 @@ Run `check.py` after every change of shape, size or motion. It also writes `pose
 | `motion.py` | The same as data: joints, channels, limits, speeds, orders and what has to wait for what |
 | `solids.py` | What one bumps into and walks on, and the boxes for flight |
 | `outside.py`, `within.py`, `screens.py` | The drawing |
+| `hullwork.py` | How the outside is put together: seams, straps, the crew door, spars, tank ties, legs, fan, hinges |
+| `cabinwork.py` | The joinery inside: panels, treads, doors, chairs, dash, bunk |
 | `shell.py`, `kit.py` | Skins with real openings, solids with real edges. `kit.SLACK` makes both coarser |
 | `finish.py` | Which paint of the drawing is which finish in the game |
 | `slim.py` | Strips instead of the black sheet behind the skin, fewer triangles where a skin is flat |
@@ -45,4 +47,7 @@ Blender (x, y, z) is (x, z - 1.22, y) in the game: X starboard, Y up from the lo
 - **A new moving part needs its holds.** `check.py ranges` sends every channel everywhere and plays with them at random. What it reports belongs into `HOLDS` in `motion.py`.
 - **The hull shader draws both sides.** Two faces in one plane fight even when they look away from each other. `check.py flicker` finds them.
 - **Pipes, drill head and the hose of the drive are not in place in the files.** One pipe and one head lie at the origin, and the game draws the rest.
+- **A panel ends where the wall did.** The game mounts the controls of `touchPlates` and `openings` on the planes in `table.py`. So the sheet goes back by `cabinwork.setback()` and the panel keeps the old face. A panel put on top of a wall buries the controls.
+- **A wall with a dark sheet needs `rim="liner"`.** Its rim takes the paint of the sheet and then fights with the wall it runs into.
+- **A new small part belongs in a `Bit` with a bevel of .003 or less.** Wider ones keep their bevel in `TurnstoneNear`, and a bolt costs three times as much.
 - **`guard` solids are not drawn.** They stand round the well, beside the hatch and in the gap of the port rail, where a suit could fall.
