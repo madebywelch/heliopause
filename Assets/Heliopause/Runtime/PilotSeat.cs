@@ -67,13 +67,14 @@ namespace Heliopause
             Pose(seat,false);
         }
 
-        public void Pose(Vector3 seat,bool externalDeck)
+        public void Pose(Vector3 seat,bool externalDeck,float? swiftLift=null)
         {
+            var deck=swiftLift.HasValue ? ShipType.Layout.Van : Fleet.Active.Deck;
             bool desk=AtDesk(seat);
-            bool lounge=desk || KestrelLounge.Contains(seat);
-            bool sill=!desk && lounge && KestrelLounge.Same(seat,KestrelLounge.Sill);
+            bool sill=!desk && KestrelLounge.Same(seat,deck?.Sill ?? KestrelLounge.Sill);
+            bool lounge=desk || sill || KestrelLounge.Contains(seat);
             // The rubber under the desk is 12 mm high.
-            float rise=desk ? .012f-Desk.y : Support(seat,lounge,sill,externalDeck);
+            float rise=desk ? .012f-Desk.y : Support(deck,seat,lounge,sill,externalDeck,swiftLift.GetValueOrDefault());
             if(reclined!=lounge || heel!=rise)
             {
                 (reclined,heel)=(lounge,rise);
@@ -133,14 +134,13 @@ namespace Heliopause
 
         // Height under the sole relative to the seat origin. The drill window
         // has its own foot rail, well above the cab floor.
-        float Support(Vector3 seat,bool lounge,bool sill,bool externalDeck)
+        float Support(ShipType.Layout deck,Vector3 seat,bool lounge,bool sill,bool externalDeck,float stepLift)
         {
-            var deck=Fleet.Active.Deck;
             if(deck==ShipType.Layout.Van)
             {
                 if(!sill) return -seat.y;
                 // The rubber strips stand 1 mm above the upper step.
-                float lift=externalDeck ? 0 : game.Model.Rig.Works["steps lift"];
+                float lift=externalDeck ? stepLift : game.Model.Rig.Works["steps lift"];
                 return -.329f+lift-seat.y;
             }
             if(deck==ShipType.Layout.Hauler) return deck.Helm.y-seat.y;

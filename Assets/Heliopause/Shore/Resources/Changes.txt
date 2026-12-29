@@ -1,3 +1,18 @@
+0174
+- One builder now takes several frame orders and closes them in turn
+- Sea animals stay visible when you swim beneath them
+- Windblown snow stays on the same sides of your ship after a reload
+- Closed home doors catch snow outside and keep lamplight inside
+- Rock shows through wind-scoured snow on Vesper's slopes
+- Lift the trike with the Dray's crane, from the ramp or in the hold
+- Low clouds on Vesper no longer break into square patches
+- Storm tops seen from high up have domes, shade and torn edges
+- A seated friend's boots now rise with Swift's steps
+- The Turnstone's drill chatters and hammers when it hits rock
+- Hold C to dive in Swift. Release C to float back up
+- The Soil Hose now collects soil from the rounded edges of cuts
+- A guest's Soil Hose no longer counts unsent strokes
+
 0173
 - Two raised frames over Swift's cabin now carry her engine arms
 - Swift now prepares scan window and foam shaders before you see them

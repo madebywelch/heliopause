@@ -157,7 +157,7 @@ namespace Heliopause
             {
                 var due=default(HomeCost);
                 foreach(var p in Parts.Values) due+=HomeCost.Due(p);
-                if(Queued is HomePart pending) due-=HomeCost.Due(pending);
+                foreach(var pending in Orders) due-=HomeCost.Due(pending);
                 foreach(var crew in Crews.Values)
                     foreach(var u in crew.Units) if(u.Task==RobotTask.Frame) due-=HomeCost.Due(u.Frame);
                 return due;

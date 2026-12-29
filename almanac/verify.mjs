@@ -4,6 +4,8 @@ import { join } from "node:path";
 const base = "https://almanac.invalid";
 const errors = new Set();
 for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsWith(".html"))) {
+  if (/^build\/[^/]+\/index\.html$/.test(file))
+    errors.add(`${file}: build pages belong under builds/ only`);
   const html = readFileSync(join("out", file), "utf8");
   for (const [, ref] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) {
     const url = new URL(ref, `${base}/${file}`);

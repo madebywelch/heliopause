@@ -1,6 +1,6 @@
 """Fly a ship from the menu to another world in an isolated, silent Editor.
 
-PILOT_SHIP names her and is the Dray without it. PILOT_PART is keys, pad, outing, slope, crash, foam, blow or crew. The crew part runs two Editors that meet on this machine.
+PILOT_SHIP names her and is the Dray without it. PILOT_PART is keys, pad, outing, lift, lower, slope, crash, foam, blow or crew. The crew part runs two Editors that meet on this machine.
 """
 import os
 from pathlib import Path

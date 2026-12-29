@@ -55,9 +55,15 @@ namespace Heliopause
             if(GroundLog.Network==this) GroundLog.Network=null;
         }
 
+        internal void Interrupted()
+        {
+            pending.Clear();
+            game.Cutter.Interrupted();
+        }
+
         bool Submit(int size,Action<BinaryWriter> body)
         {
-            if(Host || crew.Visiting || pending.Count>=16) return false;
+            if(Host || crew.Returning || crew.Visiting || pending.Count>=16) return false;
             using var bytes=new MemoryStream(size);
             using var w=new BinaryWriter(bytes);
             w.Write(++submitted);
@@ -134,7 +140,8 @@ namespace Heliopause
             cursors.Remove(peer,out var before);
             var cursor=Track(peer);
             cursor.request=before?.request??0;
-            cursor.gap=cursor.request!=0;
+            // Even the first request may have been lost on the old line.
+            cursor.gap=before!=null;
             cursor.hopper=before?.hopper??0;
             Flush(peer,cursor);
         }

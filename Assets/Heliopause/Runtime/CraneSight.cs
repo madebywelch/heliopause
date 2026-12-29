@@ -36,6 +36,8 @@ namespace Heliopause
         // The middle of the case that would be grabbed, or where the load would stand.
         internal Pose? Target;
         internal string Does;
+        // The sheet of the vehicle that hangs or would be grabbed, nothing for a case.
+        internal VehicleSpec Vehicle;
     }
 
     // The picture of the crane's own lens. It looks down on the hold with the bow
@@ -262,6 +264,9 @@ namespace Heliopause
         // --- What is drawn over it ---
 
         float level;
+        // Half the size of the load from above, and its underside from its middle.
+        Vector2 foot;
+        float sole;
         // A place in the ship as the lens sees it, in millimetres on the plane of the marks.
         Vector2 On(Vector3 p)
         {
@@ -271,7 +276,7 @@ namespace Heliopause
 
         void Box(Pose at,float grow,float height,Color tint,float thick,float share=1)
         {
-            var half=new Vector2(.5f*FreightCase.Size.x+grow,.5f*FreightCase.Size.z+grow);
+            var half=foot+Vector2.one*grow;
             Vector2 Corner(int i) => On(at.position+at.rotation*new Vector3(i is 0 or 3 ? -half.x : half.x,height,i<2 ? -half.y : half.y));
             for(int i=0;i<4;i++)
             {
@@ -285,18 +290,23 @@ namespace Heliopause
         // From one edge to the other, where there is no room.
         void Hatch(in Pose at,Color tint)
         {
-            var half=new Vector2(.5f*FreightCase.Size.x,.5f*FreightCase.Size.z);
-            for(int i=-3;i<=3;i++)
+            var half=foot;
+            int rows=CeilToInt((half.x+half.y)/.11f)-1;
+            for(int i=-rows;i<=rows;i++)
             {
                 float x=i*.11f, a=Clamp(x-half.y,-half.x,half.x), b=Clamp(x+half.y,-half.x,half.x);
                 if(b-a<.02f) continue;
-                marks.Line(On(at.position+at.rotation*new Vector3(a,-.18f,a-x)),On(at.position+at.rotation*new Vector3(b,-.18f,b-x)),13,tint);
+                marks.Line(On(at.position+at.rotation*new Vector3(a,sole,a-x)),On(at.position+at.rotation*new Vector3(b,sole,b-x)),13,tint);
             }
         }
 
         void Draw(ICrane crane,in CraneMarks now)
         {
             level=crane.Cut-.003f;
+            var sheet=now.Vehicle;
+            foot=sheet!=null ? new(sheet.Shape.Half.x,sheet.Shape.Half.z) : new(.5f*FreightCase.Size.x,.5f*FreightCase.Size.z);
+            sole=sheet!=null ? 0 : -.18f;
+            float lid=sheet!=null ? -.36f : .18f;
             var type=game.avionics.Typeface;
             type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .-",64);
             ink.mainTexture=type.material.mainTexture;
@@ -321,21 +331,21 @@ namespace Heliopause
 
             var tint=!now.Powered ? Faint : now.Loaded && !now.Fits ? Amber : Teal;
             var load=crane.Case();
-            var bottom=now.Loaded ? load.position+load.rotation*Vector3.down*.18f : hook+Vector3.down*.05f;
+            var bottom=now.Loaded ? load.position+load.rotation*Vector3.up*sole : hook+Vector3.down*.05f;
             float height=Max(0,bottom.y-now.Ground);
             var spot=On(new(bottom.x,now.Ground,bottom.z));
-            var ring=On(now.Loaded ? load.position+Vector3.up*.18f : hook);
+            var ring=On(now.Loaded ? sheet!=null ? hook : load.position+Vector3.up*.18f : hook);
             if(now.Target is Pose at)
             {
                 if(now.Loaded)
                 {
                     if(!now.Fits) Hatch(at,Amber);
-                    Box(at,0,-.18f,tint,18);
+                    Box(at,0,sole,tint,18);
                 }
                 else
                 {
-                    Box(at,.035f,.18f,new(tint.r,tint.g,tint.b,.45f),10);
-                    Box(at,.035f,.18f,tint,30,.30f);
+                    Box(at,.035f,lid,new(tint.r,tint.g,tint.b,.45f),10);
+                    Box(at,.035f,lid,tint,30,.30f);
                 }
             }
             // The spot on what lies below, the way down to it, and the hook.

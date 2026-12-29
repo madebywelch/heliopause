@@ -8,7 +8,7 @@ namespace Heliopause
     // place in ship axes, anywhere on a floor or on another case, and the manifest
     // keeps it. Here it is drawn, solid and heavy. Its feet hold the deck by
     // themselves. Once they let go, it is a body like any other until it lies still.
-    public sealed class ShipCargo : System.IDisposable
+    public sealed partial class ShipCargo : System.IDisposable
     {
         internal const float Feet=.18f; // Below the middle of a case.
         internal const float Arm=2.7f;  // From the eyes to where hands put something down.
@@ -142,16 +142,18 @@ namespace Heliopause
             // It hangs the way it stood.
             if(job!=null && job.Id!=hooked) crane.Take(job.Turn.eulerAngles.y);
             hooked=job?.Id;
-            crane.Load=job?.Kilograms??0;
+            crane.Load=Hanging!=null ? Hanging.Kilograms+Hanging.FreightKg : job?.Kilograms??0;
+            if(Hanging!=null) Look(dt);
             if(!(owner && game.Craning) && game.Crew?.Active==true && game.Crew.Get<CrewCrane>() is CrewCrane others && others.Seen(peer,out var there)) crane.Follow(there,dt);
             else crane.Tick(dt);
+            if(Hanging!=null) Swing(dt);
         }
 
         // For the hook and what hangs on it. Boots do not stop her, and she does not stop herself.
         bool Touches(Vector3 at,Vector3 half,Quaternion turn)
         {
             int n=Physics.OverlapBoxNonAlloc(at,half,touched,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<n;i++) if(touched[i].transform!=game.transform && Solid(touched[i],null)) return true;
+            for(int i=0;i<n;i++) if(touched[i].transform!=game.transform && (Hanging==null || touched[i].transform!=Hanging.Root) && Solid(touched[i],null)) return true;
             return false;
         }
 
@@ -568,7 +570,10 @@ namespace Heliopause
             (middle,turn)=(default,0);
             if(crane==null) return false;
             var found=Nearest(loaded ? crane.Case().position : crane.Hook,loaded,false,out var at,out int bed);
-            if(found==null && bed<0) return false;
+            if(found==null && bed<0)
+            {
+                if(loaded || Lift(crane.Hook,false,out at)==null) return false;
+            }
             (middle,turn)=(at.position,at.rotation.eulerAngles.y);
             return true;
         }
@@ -647,6 +652,8 @@ namespace Heliopause
 
         void Remove()
         {
+            // Her deck goes away under it.
+            if(Hanging is { } hung && !hung.ToBerth()) hung.Return();
             foreach(var item in items.Values) if(item.Root) item.Root.gameObject.SetActive(false);
             items.Clear();
             if(frame)
@@ -668,7 +675,9 @@ namespace Heliopause
 
         public void Dispose()
         {
+            Unhook(Hanging);
             Remove();
+            webbing?.Dispose();
             if(!owner) return;
             CargoInterior.Release();
             PillowShape.Dispose();

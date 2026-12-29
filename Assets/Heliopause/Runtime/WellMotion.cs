@@ -15,6 +15,8 @@ namespace Heliopause
         bool active;
 
         internal string Ground { get; private set; }
+        // The bit is in rock or in ore below the head of the rock.
+        internal bool Stone { get; private set; }
         Place bore;
         float surface,rockTop,top,placer,sand;
         // How hard the ground works the drill, and how much of that shows by now.
@@ -30,6 +32,7 @@ namespace Heliopause
         {
             if(lodes.IsCreated) lodes.Dispose();
             Ground=null;
+            Stone=false;
             last=Matter.Air;
         }
 
@@ -79,7 +82,8 @@ namespace Heliopause
             bool spoil=bore.World==OceanWorld.World && GroundLedger.TryField(x,z,out var field) &&
                 field.Evaluate(x,y,z,field.At(x,z)).spoil;
             var matter=Lode.At(x,y,z,surface,rockTop,spoil,placer,lodes,out _,sand);
-            hard=spoil || y>rockTop ? .2f : 1;
+            Stone=y<=rockTop && !spoil;
+            hard=Stone ? 1 : .2f;
             if(last!=matter)
             {
                 last=matter;

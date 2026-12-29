@@ -109,6 +109,46 @@ namespace Heliopause
             HomeRecord.Restore(Saved(HomeRecord.Capture(ledger,0)),restored,0,new BuilderYard());
             var yard=restored.Sites.Single();
             Check(yard.Crews[1].Solo && yard.WorkingOn(SoloFace)==yard.Crews[1].Units[0] && yard.Queued?.Key==PairFace && restored.Stock(0)==stock-60,"and Continue has both");
+
+            var door=site.Parts.Values.Single(p=>p.Kind==HomeKind.Door).Key;
+            site.Waiting(out int due);
+            Check(Send(ledger,site,door)==HomeRefusal.None && Send(ledger,site,door)==HomeRefusal.Busy &&
+                ledger.Stock(0)==stock-100,"a third face is paid once");
+            var world=new BuilderYard();
+            var resume=new HomeLedger();
+            HomeRecord.Restore(Saved(HomeRecord.Capture(ledger,0)),resume,0,world);
+            var back=resume.Sites.Single();
+            back.Waiting(out int left);
+            Check(back.Reserved(door) && left==due-40 && resume.Stock(0)==stock-100,"Continue counts both paid faces");
+
+            var guest=new HomeSite { Id=site.Id };
+            Check(HomeCode.Panels(guest,HomeCode.Panels(site)) && HomeCode.Fittings(guest,HomeCode.Fittings(site)) &&
+                RobotCode.Read(guest,RobotCode.Write(site)) && guest.Queued?.Key==PairFace && guest.Reserved(door),
+                "a joining crew sees both waiting frames");
+            HomeRefusal Cancel() => ledger.Commit(new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision,
+                Key=door, Found=site.Parts[door].Kind, FoundState=site.Parts[door].State, State=1 },world,out _);
+            Check(Cancel()==HomeRefusal.None && Cancel()==HomeRefusal.Changed && ledger.Stock(0)==stock-60 &&
+                site.Queued?.Key==PairFace && !site.Reserved(door),"only the recalled door comes back, once");
+            var pack=new ItemStore(ItemStore.Pack);
+            pack.Put(Inventory.Tool.Steel,10,-1,Inventory.BeltSize);
+            HomeRefusal Ours(byte recall) => ledger.Commit(new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision,
+                Key=door, Found=site.Parts[door].Kind, FoundState=site.Parts[door].State, State=recall },world,out _,pack);
+            Check(Ours(0)==HomeRefusal.None && site.OrderIndex(door)==1 && ledger.Stock(0)==stock-90 && pack.Empty,"a door behind another order takes 30 blocks and ten steel");
+            Check(Ours(1)==HomeRefusal.None && Ours(1)==HomeRefusal.Changed && ledger.Stock(0)==stock-60 && pack.Holds(Inventory.Tool.Steel)==10 &&
+                site.Queued?.Key==PairFace,"and gives back just those, once");
+
+            var robot=back.Crews[1].Units[0];
+            int standing=back.StandingKg;
+            foreach(var key in new[]{SoloFace,PairFace,door})
+            {
+                Quiet(back.WorkingOn(key)==robot,"the next paid face goes to the same builder");
+                var frame=robot.Frame;
+                robot.Begin(RobotTask.Parked);
+                resume.FinishFrame(back,frame);
+                HomeLedger.Claim(back,world);
+            }
+            Check(back.Orders.Count==0 && back.StandingKg==standing+100 && resume.Stock(0)==stock-100,
+                "three frames close in order without another payment");
         }
 
         static void SoloSpoiled()

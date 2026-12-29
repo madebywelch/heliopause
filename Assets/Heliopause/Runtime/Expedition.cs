@@ -1481,7 +1481,7 @@ namespace Heliopause
             RollCommand=roll;
             float axis=control?k.Go:0;
             float side=control?k.Side:0;
-            if(!control || water) lift=0;
+            if(!control || water && (lift>0 || Fleet.Active!=ShipType.Swift)) lift=0;
             // A held climb key at warp confirmation must not immediately cancel the turn.
             if(pilot && Route.Assisting && !k.Down(Act.Rise) && !k.Down(Act.Sink)) lift=0;
             // X overrides every other hand on the controls and leaves a hover.

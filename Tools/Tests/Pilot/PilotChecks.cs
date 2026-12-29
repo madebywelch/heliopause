@@ -17,7 +17,7 @@ namespace Heliopause
     // A first voyage in the Dray or in the ship that PILOT_SHIP names, from the menu to another world and back into
     // the saved flight, with keys and mouse or with the controller alone. Every
     // stage goes on after a fault, so one run tells everything. Copied beside
-    // the runtime by run.py. PILOT_PART is keys, pad, outing, slope, crash, foam, blow, host or guest.
+    // the runtime by run.py. PILOT_PART is keys, pad, outing, lift, lower, slope, crash, foam, blow, host or guest.
     public sealed class PilotChecks : MonoBehaviour
     {
         const BindingFlags Any=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
@@ -364,6 +364,17 @@ namespace Heliopause
             {
                 yield return Stage("hard landing",Crash(new Vector3(0,-22,6)));
                 yield return Stage("dive",Crash(new Vector3(0,-55,30)));
+            }
+            else if(Part=="lift")
+            {
+                yield return Stage("menu",Menu());
+                yield return Stage("trike on the hook",Lift());
+                yield return Stage("saved as it hangs",Hung());
+            }
+            else if(Part=="lower")
+            {
+                yield return Stage("menu",Menu());
+                yield return Stage("set down and driven",Lowered());
             }
             else if(Part=="foam") yield return Stage("foam",Foam());
             else if(Part=="blow") yield return Stage("blow",Blow());
@@ -821,14 +832,142 @@ namespace Heliopause
             yield return Walk(0,3.4f);
         }
 
+        // The trike from the ramp into the hold on the crane, saved on the way, and driven.
+        IEnumerator Lift()
+        {
+            yield return Within();
+            yield return Way(1.2f,1,1.2f,-6.6f);
+            yield return Use(new(2.17f,1.17f,-8.305f),"stern");
+            yield return Until(() => game.CargoRamp.Open,20,"the ramp comes down");
+            Must(game.Trike.Lands(new Vector3(.2f,.3f,-10.4f),Quaternion.identity,out var spot,out _) && game.Trike.Place(spot.position,spot.rotation),"the trike stands on the ramp");
+            yield return Way(1.2f,-4,.65f,3.8f);
+            yield return Use(game.Cargo.Crane.Control,"Take the crane control");
+            yield return Wait(.6f);
+            Must(game.CraneDriving,"the pilot drives the crane");
+            yield return Hooked();
+            yield return Shot("lens-hung");
+            Must(!game.Trike.Docked && game.VehicleOnRamp,"it hangs over the ramp, which waits");
+            var saved=TrikeRecord.Capture(game.Trike);
+            Note(saved.Parked && saved.Valid(game.Hull.Garage),$"a save over the ramp stands it in the hold at {saved.Position:F2}");
+            yield return Look("over-the-ramp");
+            yield return Haul(game.Cargo.Crane,1.2f,-9.4f);
+            yield return Haul(game.Cargo.Crane,1.2f,-1.2f);
+            yield return Look("in-the-hold");
+            // The front wall stops it by its own length, not by that of a case.
+            Press(Key.W,Btn.None,true);
+            yield return Wait(8);
+            Rest();
+            yield return Wait(1);
+            float nose=game.Trike.Root.position.z+1.1f;
+            Note(nose is >3 and <4.6f,$"its nose stops at {nose:F2}");
+            yield return Haul(game.Cargo.Crane,1.2f,-1.2f);
+        }
+
+        IEnumerator Within()
+        {
+            yield return Until(() => game.Local.Seated,10,"the ship stands");
+            yield return Walk(0,5.6f);
+            yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Until(() => game.Bay.CargoDoor.Aperture==1,4,"the hold door opens");
+            yield return Walk(.3f,3.6f);
+        }
+
+        IEnumerator Hooked()
+        {
+            var hoist=game.Cargo.Crane;
+            var ring=game.Trike.Root.TransformPoint(game.Trike.Spec.Ring);
+            yield return Haul(hoist,ring.x,ring.z);
+            yield return Shot("lens-over");
+            Say($"over the trike: '{game.Prompt}'");
+            Press(Key.F,Btn.Square,true);
+            yield return Until(() => game.Cargo.Hanging==game.Trike,12,"the trike hangs on the hook");
+            Press(Key.F,Btn.Square,false);
+            float low=game.Trike.Root.position.y;
+            yield return Wait(3);
+            Note(game.Trike.Root.position.y>low+.3f && game.Trike.Root.up.y>.99f,$"it comes up from {low:F2} to {game.Trike.Root.position.y:F2} and hangs level");
+        }
+
+        // With his own eyes, and back to the lens.
+        IEnumerator Look(string label)
+        {
+            yield return Tap(Key.V,Btn.R3);
+            yield return Wait(.7f);
+            yield return Aim(game.Trike.Root.position+Vector3.up*.6f);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=false;
+            yield return Shot(label);
+            hud.enabled=true;
+            yield return Tap(Key.V,Btn.R3);
+            yield return Wait(.7f);
+        }
+
+        IEnumerator Hung()
+        {
+            Must(game.Cargo.Hanging==game.Trike,"it still hangs");
+            var at=game.Trike.Root.position;
+            float weight=game.Mass.Kilograms;
+            yield return Wait(21);
+            Must(Journey.Available && Journey.SavedShip==Ship,"the flight is in the save");
+            UnityEngine.SceneManagement.SceneManager.LoadScene(game.gameObject.scene.buildIndex);
+            game=null;
+            yield return Frames(6);
+            yield return Real(() => { if(!game) game=Object.FindAnyObjectByType<Expedition>(); return game && game.Crew!=null; },60,"the menu is a scene away");
+            yield return Frames(20);
+            if(!game.AtTitle) game.OpenTitle();
+            yield return Frames(10);
+            yield return Real(() => !TitleView.Current || TitleView.Current.Shown>=1,60,"the menu is back");
+            yield return Tap(Key.Enter,Btn.None);
+            yield return Real(Aboard,400,"the saved flight opens");
+            yield return Frames(40);
+            var now=game.Trike.Root.position;
+            Must(game.Trike.Docked && new Vector2(now.x-at.x,now.z-at.z).magnitude<.2f && Mathf.Abs(now.y)<.1f,$"the trike hung at {at:F2} and stands at {now:F2}");
+            Note(Mathf.Abs(game.Mass.Kilograms-weight)<5,$"the ship weighed {weight:F0} kg with it on the hook and {game.Mass.Kilograms:F0} with it on the deck");
+        }
+
+        IEnumerator Lowered()
+        {
+            yield return Within();
+            var hoist=game.Cargo.Crane;
+            yield return Way(.65f,3.8f);
+            yield return Use(hoist.Control,"Take the crane control");
+            yield return Wait(.6f);
+            Must(game.CraneDriving,"the pilot drives the crane");
+            yield return Hooked();
+            yield return Haul(hoist,.9f,.4f);
+            yield return Shot("lens-down");
+            Press(Key.F,Btn.Square,true);
+            yield return Until(() => game.Cargo.Hanging==null,12,"the hook lets go");
+            Press(Key.F,Btn.Square,false);
+            yield return Wait(2);
+            Must(game.Trike.Docked,$"the trike stands in the hold at {game.Trike.Root.position:F2}");
+            yield return Look("set-down");
+            yield return Tap(Key.E,Btn.Circle);
+            yield return Wait(.6f);
+            var beside=game.Trike.Root.position;
+            yield return Way(-.5f,2.6f,beside.x-1.2f,beside.z);
+            yield return Aim(beside+Vector3.up*.6f);
+            Say($"beside it: '{game.Prompt}'");
+            yield return Tap(Key.F,Btn.Square);
+            yield return Wait(1);
+            Must(game.Trike.Riding,"the pilot sits on it");
+            yield return Tap(Key.I,Btn.None);
+            Press(Key.S,Btn.None,true);
+            yield return Wait(1.5f);
+            Rest();
+            yield return Wait(1);
+            Note((game.Trike.Root.position-beside).magnitude>.5f,$"and drives to {game.Trike.Root.position:F2}");
+            yield return Shot("driven");
+        }
+
         IEnumerator Haul(DrayCrane hoist,float x,float z,float near=.06f)
         {
-            for(float t=0;t<16;t+=Frame)
+            for(float t=0;t<24;t+=Frame)
             {
                 var e=new Vector3(x-hoist.Pose.At.x,0,z-hoist.Pose.At.y);
                 if(Mathf.Abs(e.x)<near && Mathf.Abs(e.z)<near) break;
                 // Brake early, she runs on.
-                var local=Quaternion.Inverse(Quaternion.Euler(0,game.transform.eulerAngles.y,0))*new Vector3(Mathf.Abs(e.x)<near?0:e.x,0,Mathf.Abs(e.z)<near?0:e.z);
+                // The keys are the axes of the ship, whichever way he looks.
+                var local=new Vector3(Mathf.Abs(e.x)<near?0:e.x,0,Mathf.Abs(e.z)<near?0:e.z);
                 if(ByPad) left=Vector2.ClampMagnitude(new Vector2(local.x,local.z)*1.6f,1);
                 else
                 {

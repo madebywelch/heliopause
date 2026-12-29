@@ -363,9 +363,9 @@ namespace Heliopause
                         }
                         var grain=new GroundField.Grain();
                         float firm=GroundField.Cut(p,op,px,py,pz,c,false,ref grain), loose=GroundField.Cut(p,op,px,py,pz,c,true,ref grain);
-                        if(math.min(firm,loose)>=0) continue;
+                        if(!GroundField.CanCut(math.min(firm,loose),op.fine)) continue;
                         var s=field.Evaluate(px,py,pz,c);
-                        if(s.distance>=0 || (s.spoil?loose:firm)>=0) continue;
+                        if(s.distance>=0 || GroundField.AfterCut(s.distance,s.spoil?loose:firm,op.fine)<0) continue;
                         var matter=Lode.At(px,py,pz,c.height,c.head,s.spoil,placer,lodes,out float grade,sand);
                         tally[(int)matter]+=unit;
                         tally[Kinds]+=unit*grade;

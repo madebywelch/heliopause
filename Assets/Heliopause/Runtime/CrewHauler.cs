@@ -224,6 +224,7 @@ namespace Heliopause
         // A hull with channels. Every level hangs on her bodies.
         sealed class ChannelPeer : PlanPeer
         {
+            internal float StepLift => rig.Works["steps lift"];
             readonly GroupDetail detail;
             readonly WellMotion wellMotion=new();
 

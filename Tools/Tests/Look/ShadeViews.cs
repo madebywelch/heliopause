@@ -14,7 +14,8 @@ namespace Heliopause
 {
     // The shadows of the clouds on a planet that is left behind. Shot 0016 of
     // the owner, build 0042: they moved in steps, about one a second.
-    // shade flies the whole list, shade-20-fast-day one flight of it.
+    // shade flies the whole list, shade-20-fast-day one flight of it, and
+    // shade-tops looks down on the ice of storms.
     public static partial class LookViews
     {
         const double ClimbLatitude=-.004839620024427717, ClimbAngle=.04198252781270236, ClimbEpoch=135.97944130003452;
@@ -68,6 +69,21 @@ namespace Heliopause
             return best;
         }
 
+        // The ice of storms from high above the first landing.
+        static IEnumerator Tops()
+        {
+            const double latitude=-.0004406, angle=-.0341966, epoch=644.047;
+            foreach(int height in new[]{26330,48000,94900})
+            {
+                Station(OceanWorld.World,OceanWorld.Point(latitude,angle)/(float)OceanWorld.Radius+Vector3.up,height);
+                for(int i=0;i<Lead;i++) { Clock(0,height,epoch,25275.05f); yield return Frames(1); }
+                while(ShaderUtil.anythingCompiling) yield return Frames(1);
+                game.eyes.transform.SetPositionAndRotation(Vector3.down*36,new Quaternion(.4560637f,.1387591f,-.0722334f,.8760903f));
+                for(int i=0;i<70;i++) { Clock(0,height,epoch,25275.05f); yield return Frames(1); }
+                Save($"shade-tops-{height}");
+            }
+        }
+
         static IEnumerator Shades()
         {
             deadline+=1800;
@@ -79,6 +95,7 @@ namespace Heliopause
             var atlas=clouds.GetType().GetField("atlas",Instance).GetValue(clouds);
             var step=atlas.GetType().GetField("step",Instance);
             var probe=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Heliopause/Editor/ShadeProbe.compute");
+            if(Wanted("shade-tops")) yield return Tops();
             const int Rings=32, Rays=16, Count=Rings*Rays, Shown=24;
             using var places=new ComputeBuffer(Count,16);
             using var found=new ComputeBuffer(Count,16);

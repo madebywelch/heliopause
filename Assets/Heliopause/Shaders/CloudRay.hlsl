@@ -54,7 +54,8 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
         // Ice, rain and whatever shines out of the depth of a cloud need no
         // fine shadow. Nor do far heads: a second tap in their long strides
         // reaches past the crease and darkens a crest that stands in the sun.
-        int taps = dense>anvil+rain && trans>.7 && p.see<22 && depth.r<14 ? 2 : 1;
+        // The domes on a plate of ice are wide enough for one at any distance.
+        int taps = trans>.7 && (dense>anvil+rain ? p.see<22 && depth.r<14 : anvil>rain && p.y>AnvilBase) ? 2 : 1;
         for (int j=0;j<taps;j++)
         {
             float at = along+step*.5, hn, h = p.y+slope*at;
@@ -168,8 +169,8 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         float fine = pace*max(max(lerp(31,26,aloft),t*pixel*lerp(2.6,1.9,aloft)),broad)*(1+max(0,i-budget*3/8)*.03);
         float spare = i>budget*2/3 ? (path.y-t)/(budget+1-i) : 0;
         bool late = i>budget-6; // no time left to look closely
-        bool over = t>=path.y || trans<.04 || i==budget;
-        if (t>=sheet || over && sheet<path.y && trans>.04)
+        bool over = t>=path.y || trans<CloudCutoff || i==budget;
+        if (t>=sheet || over && sheet<path.y && trans>CloudCutoff)
         {
             light += trans*(1-mist)*ice.rgb;
             veil += trans*(1-ice.a)*mist;
@@ -255,8 +256,11 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         if (extinction>1e-7)
         {
             // The plate of a storm is dark underneath and open to the sky on top.
-            o.sky = lerp(o.sky,lerp(.45,1,smoothstep(-900,900,p.y-AnvilBase)),anvil/extinction);
-            o.relief = lerp(1,o.relief,o.extinction/extinction);
+            // Light scattered on through the ice washes out the shade between its
+            // domes, so from above the hollows are drawn darker than the crests.
+            float icy = anvil/extinction, above = saturate(-5*rise);
+            o.sky = lerp(o.sky,lerp(.45,1,smoothstep(-900,900,p.y-AnvilBase)),icy);
+            o.relief = lerp(1,o.relief,o.extinction/extinction)*lerp(1,lerp(.50,1.06,smoothstep(-500,1100,p.y-AnvilBase)),icy*above);
             // Falling water is clear. It passes on far less light than droplets do.
             o.albedo = lerp(o.albedo,.42,rain/extinction);
             float fade = exp(-extinction*limb*min(step,path.y-t));
@@ -280,7 +284,7 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         t += step;
         if (dense) clear = t;
     }
-    trans = saturate(trans*1.04-.04);
+    trans = CloudTransmission(trans);
     distance = weight>0 ? far/weight : path.y;
     // Looking down, the haze lies before the ground and not before the sky.
     if (ground>0) light += veil*HazeRadiance(direction);

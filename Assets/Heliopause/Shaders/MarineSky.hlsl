@@ -20,6 +20,13 @@ float4 _Transit[WORLDS]; // companion vector in planet radii, solar angular sine
 float4 _LocalSun; // elevation sine, relative brightness, visible disc fraction, cloud cover
 float4 _GroundLight; // linear colour multiplier, diffuse fraction
 
+// The march stops when little light remains. Fade that last light to zero.
+static const float CloudCutoff = .04;
+float CloudTransmission(float trans)
+{
+    return saturate(trans*(1+CloudCutoff)-CloudCutoff);
+}
+
 // Biomes share pigments and adaptations. Orbital and climate lookups use the body ID.
 float Biome(float world) { return fmod(world,2); }
 

@@ -197,7 +197,10 @@ Shader "Heliopause/Highland"
                         // Match the horizon at the actual render resolution.
                         float2 uv = i.pos.xy/_ScaledScreenParams.xy;
                         float4 cloud = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,uv,0);
-                        float clear = pow(saturate(cloud.a),part);
+                        // Undo the march cutoff before shortening the path. A stored
+                        // zero would otherwise hide even the nearest slope in full.
+                        float trans = (cloud.a+CloudCutoff)/(1+CloudCutoff);
+                        float clear = CloudTransmission(pow(trans,part));
                         rock = rock*clear+cloud.rgb*((1-clear)/max(1e-3,1-cloud.a));
                     }
                 #endif

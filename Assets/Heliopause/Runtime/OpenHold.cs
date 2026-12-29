@@ -133,7 +133,7 @@ namespace Heliopause
                     Forfeit(job,lost,ref goods);
                 }
             foreach(var vehicle in Vehicles)
-                if(!vehicle.Gone && !vehicle.Docked && Among(rooms,vehicle.Root.position)) Cast(vehicle,lost,ref goods);
+                if(!vehicle.Gone && !vehicle.Docked && !vehicle.Hung && Among(rooms,vehicle.Root.position)) Cast(vehicle,lost,ref goods);
             Mourn("Out of the open door: ",lost,contracts-Manifest.Orders,goods);
         }
 
@@ -236,7 +236,7 @@ namespace Heliopause
             foreach(var vehicle in Vehicles)
             {
                 int key=-1-vehicle.Serial;
-                if(vehicle.Gone || vehicle.Docked && !(tipped && fall.magnitude>Brakes) && !sliding.ContainsKey(key) || vehicle.Riding || !tipped && !sliding.ContainsKey(key)) { sliding.Remove(key); continue; }
+                if(vehicle.Gone || vehicle.Hung || vehicle.Docked && !(tipped && fall.magnitude>Brakes) && !sliding.ContainsKey(key) || vehicle.Riding || !tipped && !sliding.ContainsKey(key)) { sliding.Remove(key); continue; }
                 var p=vehicle.Root.position;
                 bool gone=Move(key,ref p,out _);
                 vehicle.Root.position=p;

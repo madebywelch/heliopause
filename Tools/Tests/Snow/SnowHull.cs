@@ -16,11 +16,11 @@ namespace Heliopause
     public static partial class SnowChecks
     {
         static HullFrost Frost => (HullFrost)typeof(EntryHeat).GetField("frost",Hidden).GetValue(UnityEngine.Object.FindAnyObjectByType<EntryHeat>());
-        static Vector4 Sides => ((DriftLoad)typeof(HullFrost).GetField("hull",Hidden).GetValue(Frost)).Sides;
+        static Vector4 Sides => game.damage.Drift.Load.Sides;
 
         static void Bare()
         {
-            typeof(HullFrost).GetField("hull",Hidden).SetValue(Frost,default(DriftLoad));
+            game.damage.Drift=default;
             typeof(HullFrost).GetField("land",Hidden).SetValue(Frost,default(DriftLoad));
             typeof(Snowfall).GetField("hull",Hidden).SetValue(Snow,default(SnowLoad));
             typeof(Snowfall).GetField("drives",Hidden).SetValue(Snow,default(SnowLoad));
@@ -69,6 +69,55 @@ namespace Heliopause
                 yield return Run(6);
                 save($"sides-{Fleet.Active.Name}-{label}-{name}");
             }
+        }
+
+        // The ship as she wakes from a save: a new account of the frost, and what the record holds.
+        static void Reload(string json)
+        {
+            var heat=UnityEngine.Object.FindAnyObjectByType<EntryHeat>();
+            Frost.Dispose();
+            typeof(EntryHeat).GetField("frost",Hidden).SetValue(heat,new HullFrost());
+            game.damage.Drift=default;
+            game.damage.Restore(JsonUtility.FromJson<JourneyRecord>(json));
+            Frost.Tick(game,.01f,0);
+        }
+
+        static string Saved()
+        {
+            var state=new JourneyRecord();
+            game.damage.Capture(state);
+            return JsonUtility.ToJson(state);
+        }
+
+        // Snow from one flank, then the wind takes the other. HELIOPAUSE_LOOK_VIEWS=snow-sides-kept.
+        static IEnumerator Kept(LandingSite cold)
+        {
+            Front(WeatherPreset.Rain,14);
+            yield return Run(60);
+            Bare();
+            Weathered(6);
+            game.StopTurn(cold.Pose*Quaternion.Euler(0,150,0));
+            yield return Run(40);
+            Frost.Tick(game,.01f,0);
+            var (sides,json)=(Sides,Saved());
+            var past=Level*game.weather.Airflow.SurfaceWind;
+            var fresh=DriftLoad.After(past,Mathf.Min(1,Snow.Lying)).Sides;
+            Require(sides.magnitude>.05f && (sides-fresh).magnitude>.05f && Shader.GetGlobalVector("_DriftWay").w==1,
+                FormattableString.Invariant($"an older wind left {sides:F3}, that of now would leave {fresh:F3}"));
+            var way=Shader.GetGlobalVector("_DriftWay");
+            Shader.SetGlobalVector("_DriftWay",default);
+            Reload(json);
+            Require((Sides-sides).magnitude<.001f,FormattableString.Invariant($"reload keeps {Sides:F3}"));
+            Require((Shader.GetGlobalVector("_DriftWay")-way).magnitude<.001f,"and the older wind that shows it");
+            game.damage.Drift=new DriftRecord { Known=true };
+            Reload(Saved());
+            Require(Sides.magnitude<.001f,FormattableString.Invariant($"a bare hull stays bare, {Sides:F4}"));
+            game.damage.Drift=default;
+            string old=Saved();
+            old=old.Replace("\"Drift\":"+JsonUtility.ToJson(default(DriftRecord))+",","");
+            Require(!old.Contains("\"Drift\""),"a save as it was before");
+            Reload(old);
+            Require((Sides-fresh).magnitude<.02f && fresh.magnitude>.02f,FormattableString.Invariant($"an older save starts with the wind of now, {Sides:F3}"));
         }
 
         static IEnumerator Aboard(string label)
@@ -176,6 +225,7 @@ namespace Heliopause
             var cold=RimeSite(1,24);
             yield return Park(cold);
             yield return Sun(24);
+            if(Wanted("snow-sides-kept")) yield return Kept(cold);
             bool cabin=Wanted("snow-sides-cabin");
             if(cabin) CabinCoats();
             if(cabin || Wanted("snow-sides"))

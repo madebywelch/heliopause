@@ -321,6 +321,16 @@ float WindCrust(float2 xz, float footprint)
     return .5+clamp(tone,-.5,.5)*(1-smoothstep(1,4,footprint));
 }
 
+// Scour the darker troughs first. The slope faces the prevailing wind
+// when its outward normal points against it. Leave level drifts intact.
+float WindScour(float3 normal, float crust, float footprint)
+{
+    float slope = length(normal.xz);
+    float exposure = slope-.42*dot(normal.xz,_CloudTrade.xz);
+    float cut = smoothstep(.16,.38,exposure+.32*(.5-crust));
+    return cut*smoothstep(.08,.19,slope)*(1-smoothstep(1,4,footprint));
+}
+
 float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained, float grains = 0)
 {
     float3 q = Domain(p,_WorldVariant);
@@ -335,7 +345,14 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
     // layers use the broad band and the midpoint of the swept cover.
     if (stained && near>0) grains = BlackSand(q,u.height)*smoothstep(.86,.97,normal.y);
     rock = lerp(rock,float3(.045,.041,.055),.85*.94*(.62+.38*.5)*near*grains);
-    [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,u.height,normal,.7*kind.z,WindCrust(xz,footprint),footprint);
+    [branch] if (SnowAbout(xz))
+    {
+        float crust = WindCrust(xz,footprint);
+        SnowLayer snow = SnowOnLand(xz,q,u.height,normal,.7*kind.z,crust,footprint);
+        float scour = WindScour(normal,crust,footprint)*snow.cover;
+        rock = SnowOver(rock,snow,normal.y,crust);
+        [branch] if (scour>0) rock = lerp(rock,WetRock(q,s,crust,footprint),scour);
+    }
     return rock;
 }
 

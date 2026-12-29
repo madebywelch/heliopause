@@ -272,11 +272,6 @@ SnowLayer SnowOnLand(float2 xz, float3 q, float h, float3 n, float shade, float 
     return GroundSnow(SnowAt(xz,h,n),SnowWarmer(q,h,n,bare,shade,footprint,SnowSun(_WorldVariant)),n.y,tone);
 }
 
-float3 SnowOnLand(float3 rock, float2 xz, float3 q, float h, float3 n, float shade, float tone, float footprint)
-{
-    return SnowOver(rock,SnowOnLand(xz,q,h,n,shade,tone,footprint),n.y,tone);
-}
-
 // Dunes light themselves, so what lies on them comes with its own light.
 float3 SnowOnDune(float3 lit, float2 xz, float h, float3 n, float footprint, float beam)
 {

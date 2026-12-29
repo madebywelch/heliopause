@@ -918,6 +918,8 @@ namespace Heliopause
             return false;
         }
 
+        const float LeafMiddle=.09f; // Between the two skins in Tools/Blender/home.py leaf().
+
         // The far leaf is mirrored. Its glass only moves over, since a
         // mirrored pane would show its back.
         static Matrix4x4 Leaf(int i,float travel)
@@ -938,7 +940,7 @@ namespace Heliopause
                 v.Pieces[d.Pieces[i]]=p;
             }
             for(int i=0;i<2;i++)
-                if(d.Leaves[i]) d.Leaves[i].center=new Vector3((i==0?1:-1)*(.278f+travel),1.05f,.09f);
+                if(d.Leaves[i]) d.Leaves[i].center=new Vector3((i==0?1:-1)*(.278f+travel),1.05f,LeafMiddle);
         }
 
         void Pose(View v)
@@ -1104,6 +1106,7 @@ namespace Heliopause
                 door.Pose=Matrix4x4.TRS(at,turn,Vector3.one);
                 door.Inner=HomeShape.Beside(part.Key,flipped?1:0,out var a) && site.Cells.TryGetValue(a,out var ra)?ra.Id:HomeAir.Outdoors;
                 door.Outer=HomeShape.Beside(part.Key,flipped?0:1,out var b) && site.Cells.TryGetValue(b,out var rb)?rb.Id:HomeAir.Outdoors;
+                var leafRoom=Sides(ahead,back,LeafMiddle,part.Colour);
                 for(int i=0;i<2;i++)
                 {
                     if(!door.Leaves[i])
@@ -1115,7 +1118,7 @@ namespace Heliopause
                     }
                     door.Leaves[i].transform.SetLocalPositionAndRotation(at,turn);
                     door.Pieces[i]=v.Pieces.Count;
-                    Add(fabric?Part.FieldLeaf:Part.Leaf,at,turn,Vector3.one,room,part.Key,0,false,warm,cold);
+                    Add(fabric?Part.FieldLeaf:Part.Leaf,at,turn,Vector3.one,leafRoom,part.Key,0,false,warm,cold);
                     door.Pieces[i+2]=v.Pieces.Count;
                     Add(Part.LeafGlass,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
                 }

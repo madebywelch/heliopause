@@ -487,6 +487,13 @@ namespace Heliopause
                 saved.Cargo[0].LoadedOnce,"sparse rack, held value and pickup history survive");
             Require(saved.Integrity==81.5f && saved.LostGear==4 && saved.Strikes[0].Speed==13 &&
                 saved.Charge==data.Charge && saved.Cooling && saved.Heat==.67f,"ship wear and power survive");
+            Require(!saved.Drift.Known,"a save without driven snow says so");
+            data.Drift=new DriftRecord { Known=true,Load=new DriftLoad { Sides=new Vector4(.5f,0,.25f,0) },Way=Vector3.left,Turned=Vector3.back };
+            var snowy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(data));
+            Require(snowy.Valid() && snowy.Drift.Equals(data.Drift),"driven snow, its bare sides and both winds survive");
+            snowy.Drift.Load.Sides.x=float.NaN;
+            Require(snowy.Valid() && !snowy.Drift.Known,"unreadable snow never costs the journey");
+            data.Drift=default;
             var pack=new Inventory();
             pack.Restore(saved);
             Require(pack[0]==Inventory.Tool.Cartridge && pack.Reserve==101.75,"partial cartridge survives");

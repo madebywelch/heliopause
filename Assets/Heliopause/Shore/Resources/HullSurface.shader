@@ -47,6 +47,12 @@ Shader "Heliopause/Hull surface"
         half _Grain, _Pitch, _Relief, _Turn, _Veneer;
         half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded, _Oil, _Handled;
         CBUFFER_END
+
+        // Floors split along Y below the origin. Walls and sliding leaves split along Z.
+        float HomeSide(float3 local,float middle)
+        {
+            return (middle<0 ? local.y : local.z)-middle;
+        }
         ENDHLSL
 
         Pass
@@ -141,7 +147,7 @@ Shader "Heliopause/Hull surface"
             #if defined(UNITY_INSTANCING_ENABLED)
             // Shift gives each copy its own dirt in x and z, and in w and y the light that the lamps of the
             // room in front of and behind it leave on every wall. Room holds the shelter in front of and behind it, the
-            // height of a floor's middle, and which light a lamp gives plus ten for each colour of the cassettes.
+            // panel's middle, and which light a lamp gives plus ten for each colour of the cassettes.
             UNITY_INSTANCING_BUFFER_START(Home)
             UNITY_DEFINE_INSTANCED_PROP(float4,_HomeShift)
             UNITY_DEFINE_INSTANCED_PROP(float4,_HomeRoom)
@@ -154,7 +160,7 @@ Shader "Heliopause/Hull surface"
             {
                 #if defined(UNITY_INSTANCING_ENABLED)
                 float4 home=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
-                if(home.w>0) return lerp(home.y,home.x,smoothstep(-.02,.02,home.z<0 ? local.y-home.z : local.z));
+                if(home.w>0) return lerp(home.y,home.x,smoothstep(-.02,.02,HomeSide(local,home.z)));
                 #endif
                 if(_Shelter>=0) return _Shelter;
                 float3 inside=saturate((float3(2.3,1.5,4.2)-abs(world-float3(0,1.33,-13.4)))*5);
@@ -259,7 +265,7 @@ Shader "Heliopause/Hull surface"
                 // A panel is thinner than a soft shadow is wide. Light each skin
                 // from a little in front of it, so no lamp shows on the far side.
                 float4 sides=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
-                float ahead=sides.z<0 ? i.local.y-sides.z : i.local.z;
+                float ahead=HomeSide(i.local,sides.z);
                 if(sides.x!=sides.y) d.positionWS+=TransformObjectToWorldDir(sides.z<0 ? float3(0,1,0) : float3(0,0,1))*(ahead<0 ? -.10 : .03);
                 // Too dull for the screen-space reflections, which the depth
                 // pass below also keeps out of the rooms of a home.
@@ -443,7 +449,7 @@ Shader "Heliopause/Hull surface"
                 // lid in a room shows smears that slide along with the head.
                 #if defined(UNITY_INSTANCING_ENABLED)
                 float4 home=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
-                if(home.w>0 && ((home.z<0 ? i.local.y-home.z : i.local.z)>0 ? home.x : home.y)>.2) normal.a=0;
+                if(home.w>0 && (HomeSide(i.local,home.z)>0 ? home.x : home.y)>.2) normal.a=0;
                 #endif
                 #endif
                 #ifdef _WRITE_RENDERING_LAYERS

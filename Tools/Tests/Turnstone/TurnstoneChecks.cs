@@ -285,6 +285,20 @@ namespace Heliopause
             Require(well.Phase==Pump.Drawing && rig.Strike && rig.Feed==0,$"a missed update still seats the final section");
             rig.Tick(well,1,WellState.Step);
             Require(!rig.Strike,$"the last section seats only once");
+
+            // Soil gives way to rock in the middle of a stroke.
+            well=new WellState { Bed=bed, Phase=Pump.Sinking, Clock=WellState.Raise+WellState.Joint+1 };
+            rig=new RigSound();
+            rig.Tick(well,1,WellState.Step);
+            well.Advance(store,true,true);
+            rig.Tick(well,1,WellState.Step);
+            Require(rig.Feed>0 && rig.Stone==0,$"soil keeps the soft feed");
+            well.Advance(store,true,true);
+            rig.Tick(well,1,WellState.Step,true);
+            Require(rig.Feed==0 && rig.Stone>0,$"rock takes the place of the soft feed");
+            well.Phase=Pump.Stopped;
+            rig.Tick(well,1,WellState.Step,true);
+            Require(rig.Feed+rig.Stone==0,$"a halted bit is silent");
         }
 
         static void Table(TurnstoneModel ship)

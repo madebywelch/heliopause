@@ -89,7 +89,7 @@ namespace Heliopause
                     foreach(var vehicle in Vehicles)
                     {
                         riding|=vehicle.Riding;
-                        if(!vehicle.Inside) continue;
+                        if(!vehicle.Inside && !vehicle.Hung) continue;
                         within|=vehicle.Riding;
                         bike+=vehicle.Kilograms;
                         Weigh(vehicle.Kilograms,vehicle.Root.position);

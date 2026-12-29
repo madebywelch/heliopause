@@ -7,6 +7,28 @@ namespace Heliopause
     public sealed partial class HullDamage
     {
         internal IceLoad Ice;
+        internal DriftRecord Drift;
+    }
+
+    // Driven snow on the ship, in her own axes. Known tells a hull that is bare from
+    // one that nobody has looked at yet, as in every save from before this.
+    [Serializable]
+    internal struct DriftRecord
+    {
+        public bool Known;
+        public DriftLoad Load;
+        // Downwind while most of the snow came, and before the wind turned. Without
+        // them Snow.hlsl cannot show what an older wind has left.
+        public Vector3 Way, Turned;
+
+        internal readonly bool Valid
+        {
+            get
+            {
+                for(int i=0;i<4;i++) if(!(Load.Sides[i] is >=0 and <=1)) return false;
+                return Way.sqrMagnitude<1.01f && Turned.sqrMagnitude<1.01f;
+            }
+        }
     }
 
     // Coverage of the cold skin and the independently heated drive jackets.
@@ -49,10 +71,11 @@ namespace Heliopause
     // into the wind and stays there when the wind turns, until warmth, engines or a
     // gale take it. Four sides are enough: a wall between two of them has its share
     // of both.
+    [Serializable]
     internal struct DriftLoad
     {
         // To +x, -x, +z and -z, from bare to 1.
-        internal Vector4 Sides;
+        public Vector4 Sides;
 
         internal float Most => Mathf.Max(Mathf.Max(Sides.x,Sides.y),Mathf.Max(Sides.z,Sides.w));
         static Vector3 Side(int i) => i switch { 0=>Vector3.right, 1=>Vector3.left, 2=>Vector3.forward, _=>Vector3.back };
@@ -113,11 +136,11 @@ namespace Heliopause
     {
         static readonly int Hull=Shader.PropertyToID("_HullDrift"), Hoar=Shader.PropertyToID("_HullHoar"),
             Land=Shader.PropertyToID("_LandDrift"), Old=Shader.PropertyToID("_DriftWay");
-        DriftLoad hull, land;
+        DriftLoad land;
         Habitat climate;
         RainShelter before;
-        // Downwind in the scene while most of the snow came, and before the wind turned.
-        Vector3 way, turned;
+        // The older wind that the picture was taken for.
+        Vector3 pictured;
         int world=-1, taken=-1;
         float refresh, warm;
         bool met;
@@ -166,7 +189,7 @@ namespace Heliopause
             var ice=aboard?new IceLoad(crew.Get<CrewDamage>()?.For(crew.Me.Aboard)?.Ice??0):game.damage.Ice;
             Drive(game,dt,flux);
             if(game.damage.Surveying) Show(default,default,default,0);
-            else Show(ice,hull.Sides,land.Seen(Quaternion.Inverse(game.Rotation)),warm);
+            else Show(ice,game.damage.Drift.Load.Sides,land.Seen(Quaternion.Inverse(game.Rotation)),warm);
         }
 
         // The deck is the scene, and the world turns around it.
@@ -179,37 +202,45 @@ namespace Heliopause
             bool aloft=game.InOrbit || air.Density<=0, parked=game.FreightLanded;
             float fall=aloft ? 0 : snow.Air.Fall, celsius=aloft ? -40 : snow.Air.Celsius;
             var past=aloft ? Vector3.zero : level*((parked ? air.SurfaceWind : air.Wind)-game.Local.Velocity);
+            ref var drift=ref game.damage.Drift;
             // Whoever wakes up or arrives in the snow finds what it has done so far.
+            // A ship that came with her own snow keeps it.
             float depth=Mathf.Min(1,snow.Lying);
             if(!met && snow.Lying>0)
             {
                 met=true;
                 land=DriftLoad.After(air.SurfaceWind,depth);
-                if(parked) hull=DriftLoad.After(past,depth);
+                if(parked && !drift.Known) drift.Load=DriftLoad.After(past,depth);
+                drift.Known=true;
             }
             else if(!parked) land=DriftLoad.After(air.SurfaceWind,depth);
             warm=Mathf.MoveTowards(warm,Mathf.Clamp01(.25f*game.EngineSpool+.75f*game.Output),dt/20);
-            hull.Advance(dt,fall,past,celsius,aloft ? .02f : EntryHeat.Heating(past.magnitude,air.Density)*8+flux);
+            drift.Load.Advance(dt,fall,past,celsius,aloft ? .02f : EntryHeat.Heating(past.magnitude,air.Density)*8+flux);
             land.Advance(dt,snow.Air.Fall,air.SurfaceWind,snow.Air.Celsius,0);
-            Turn(game,past);
+            // Until the ground is known, a trace of new snow says nothing about the old.
+            drift.Known|=snow.Ready && drift.Load.Most>0;
+            Turn(game,ref drift,past);
         }
 
         // The pictures from upwind know the wind of now. What an older one has left
         // needs the shelter of its own time.
-        void Turn(Expedition game,Vector3 past)
+        void Turn(Expedition game,ref DriftRecord drift,Vector3 past)
         {
             past.y=0;
-            if(hull.Most<.01f) { way=turned=default; Shader.SetGlobalVector(Old,default); return; }
-            if(past.sqrMagnitude<1) return;
-            past.Normalize();
-            if(way==default) way=past;
-            if(Vector3.Dot(way,past)<.82f) { turned=way; way=past; taken=-1; }
-            else way=Vector3.Slerp(way,past,.002f).normalized;
+            if(drift.Load.Most<.01f) { drift.Way=drift.Turned=default; Shader.SetGlobalVector(Old,default); return; }
+            if(past.sqrMagnitude>=1)
+            {
+                past.Normalize();
+                if(drift.Way==default) drift.Way=past;
+                if(Vector3.Dot(drift.Way,past)<.82f) (drift.Turned,drift.Way)=(drift.Way,past);
+                else drift.Way=Vector3.Slerp(drift.Way,past,.002f).normalized;
+            }
+            var turned=drift.Turned;
             var contact=game.weather.Contact;
             if(turned==default || !contact || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
             before??=new RainShelter(contact.GetComponent<ParticleSystemRenderer>().sharedMaterial,"_DriftLee","_DriftToLee");
-            if(taken==contact.Version) return;
-            taken=contact.Version;
+            if(taken==contact.Version && pictured==turned) return;
+            (taken,pictured)=(contact.Version,turned);
             before.Draw((turned*.835f-(Quaternion.Inverse(game.Rotation)*Vector3.up)*.55f).normalized,contact.Catchment);
             Shader.SetGlobalVector(Old,new Vector4(turned.x,turned.y,turned.z,1));
         }

@@ -314,6 +314,7 @@ namespace Heliopause
 
         readonly WellMotion wellMotion=new();
         internal string Cuttings => wellMotion.Ground;
+        internal bool InStone => wellMotion.Stone;
 
         private protected override void Tend()
         {

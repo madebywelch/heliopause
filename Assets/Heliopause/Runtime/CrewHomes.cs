@@ -57,7 +57,7 @@ namespace Heliopause
             internal float Level, At;
             internal int Stock, Owner;
             internal bool Racked, Extended;
-            internal ushort? Queued;
+            internal int Queued;
             internal readonly Dictionary<ushort,int> Crews=new();
         }
 
@@ -253,9 +253,9 @@ namespace Heliopause
                 bool racks=known && last.Racked && last.Stock!=site.Stock && !edited && !shifted;
                 last.Racked=false;
                 // Claim moves a paid frame onto a rack without editing the building.
-                // The waiting frame and both racks must travel together.
+                // All waiting frames and both racks must travel together.
                 bool extended=RobotCode.Extended(site);
-                bool orders=last.Extended!=extended || last.Queued!=site.Queued?.Key;
+                bool orders=last.Extended!=extended || last.Queued!=site.Orders.Count;
                 if(!known || shifted || edited || racks || orders || last.Stock!=site.Stock && Time.unscaledTime-last.At>5)
                 {
                     if(racks) change=new HomeLedger.HomeChange { Action=HomeAction.Haul, Kind=HomeKind.Pad };
@@ -347,7 +347,7 @@ namespace Heliopause
         static void Learn(Told last,HomeSite site)
         {
             last.Extended=RobotCode.Extended(site);
-            last.Queued=site.Queued?.Key;
+            last.Queued=site.Orders.Count;
             last.Name=site.Name;
             last.Level=site.Anchor.Level;
             (last.Stock,last.Owner,last.At)=(site.Stock,site.Owner,Time.unscaledTime);
@@ -765,7 +765,7 @@ namespace Heliopause
                 Copy(whole?null:current.Fittings,site.Fittings);
                 Copy(whole?null:current.Pads,site.Pads);
                 site.Crews.Clear();
-                site.Queued=null;
+                site.Orders.Clear();
                 site.Delay=default;
             }
             var faces=new List<(HomePart was,HomePart now)>();
@@ -815,7 +815,12 @@ namespace Heliopause
                 Copy(site.Lockers,current.Lockers);
                 Copy(site.Pads,current.Pads);
                 // Paid orders travel whole. Adopt prunes any removed chargers.
-                if(whole) (current.Queued,current.Delay)=(site.Queued,site.Delay);
+                if(whole)
+                {
+                    current.Orders.Clear();
+                    current.Orders.AddRange(site.Orders);
+                    current.Delay=site.Delay;
+                }
                 foreach(var (key,crew) in site.Crews)
                 {
                     current.Crews.TryGetValue(key,out var had);

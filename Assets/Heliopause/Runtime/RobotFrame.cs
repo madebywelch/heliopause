@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -5,9 +6,17 @@ namespace Heliopause
 {
     internal sealed partial class HomeSite
     {
-        internal HomePart? Queued;
+        internal readonly List<HomePart> Orders=new();
+        internal HomePart? Queued => Orders.Count==0?null:Orders[0];
+
+        internal int OrderIndex(ushort key)
+        {
+            for(int i=0;i<Orders.Count;i++) if(Orders[i].Key==key) return i;
+            return -1;
+        }
+
         internal HomeRefusal Delay;
-        internal bool Reserved(ushort key) => Queued?.Key==key || WorkingOn(key)!=null;
+        internal bool Reserved(ushort key) => OrderIndex(key)>=0 || WorkingOn(key)!=null;
 
         internal RobotUnit WorkingOn(ushort key)
         {
@@ -30,17 +39,17 @@ namespace Heliopause
             var working=site.WorkingOn(frame.Key);
             var due=HomeCost.Due(frame);
             int kg=bars.HasValue?due.Blocks:due.Kg;
-            bool queued=site.Queued?.Key==frame.Key;
+            int queued=site.OrderIndex(frame.Key);
             if(edit.State==1)
             {
-                if(working==null && !queued) return HomeRefusal.Changed;
+                if(working==null && queued<0) return HomeRefusal.Changed;
                 if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
-                if(queued)
+                if(queued>=0)
                 {
                     var refund=Pay(site,edit.Peer,-kg,world,ref carried);
                     if(refund==HomeRefusal.None)
                     {
-                        site.Queued=null;
+                        site.Orders.RemoveAt(queued);
                         if(bars.HasValue) bars=bars.Value+due;
                     }
                     return refund;
@@ -48,12 +57,12 @@ namespace Heliopause
             }
             else
             {
-                if(working!=null || queued) return HomeRefusal.Busy;
+                if(working!=null || queued>=0) return HomeRefusal.Busy;
                 if(Within(edit.Peer,site,world)+carried<kg) return HomeRefusal.Stock;
                 if(bars is HomeCost have && due.Short(have) is var lacks && lacks!=HomeRefusal.None) return lacks;
             }
             var why=world.Worker(site,frame.Key,working,out var crew,out int i,out var route);
-            if(why==HomeRefusal.Busy && working==null && site.Queued==null &&
+            if(why==HomeRefusal.Busy && working==null && site.Orders.Count<byte.MaxValue &&
                 RobotCode.CanPair(site,out _,out _))
             {
                 foreach(var c in site.Crews.Values)
@@ -62,7 +71,8 @@ namespace Heliopause
                 var paid=Pay(site,edit.Peer,kg,world,ref carried);
                 if(paid==HomeRefusal.None)
                 {
-                    (site.Queued,site.Delay)=(frame,why);
+                    site.Orders.Add(frame);
+                    site.Delay=why;
                     if(bars.HasValue) bars=bars.Value-due;
                 }
                 return paid;
@@ -84,7 +94,7 @@ namespace Heliopause
                 site.WorkingOn(frame.Key)!=null) { site.Delay=HomeRefusal.Changed; return; }
             site.Delay=world.Worker(site,frame.Key,null,out var crew,out int i,out var route);
             if(site.Delay!=HomeRefusal.None) return;
-            site.Queued=null;
+            site.Orders.RemoveAt(0);
             Dispatch(site,frame,crew,i,route,false);
         }
 
@@ -181,6 +191,10 @@ namespace Heliopause
             int packet=room, save=room;
             foreach(var home in Ledger.Sites)
             {
+                // The snapshot includes paid faces. Each may still close a room.
+                int rooms=home.Orders.Count*HomeCode.RoomBytes;
+                save+=rooms;
+                if(home==site) packet+=rooms;
                 if(home==site && home.Crews.Count==1) continue;
                 foreach(var crew in home.Crews.Values)
                 {

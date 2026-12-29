@@ -337,7 +337,7 @@ float4 CrownAway(CloudStorms s)
 float2 AnvilSpan(CloudColumn c)
 {
     float4 force = StormForce(), near = CrownAway(c.storms);
-    return AnvilBase+float2(350-1900*c.anvil-1700*Most(force*smoothstep(18,4,near)),1550+1150*Most(force*smoothstep(11,2,near)));
+    return AnvilBase+float2(350-1900*c.anvil-1700*Most(force*smoothstep(18,4,near)),2000+700*Most(force*smoothstep(11,2,near)));
 }
 
 // The ice that spreads from the heads of a storm under the warm air above:
@@ -355,17 +355,22 @@ float CloudAnvil(CloudColumn c, CloudPlace p, bool fine)
     float4 pouch = CloudShape(p.air,13000,p.see);
     float fibre = comb.r;
     if (fine) fibre = .6*comb.r+.4*CloudFibre(flow+bow*.6,float2(5200,38000),.7,p.see).r;
-    float sheet = saturate(c.anvil*1.25-.12+(fibre-.52)*lerp(2.1,.5,c.anvil));
+    // Heads that still boil up under the ice lift it into domes a few kilometres
+    // wide. The way of the light asks for them too, or no dome would shade the next.
+    float4 heap = CloudShape(p.air,7100,p.see);
+    float dome = .55*pouch.r+.45*heap.r-.47;
+    // The rim is torn along the wind. Torn by the domes it fell apart into dots.
+    float sheet = saturate(c.anvil*1.25-.12+((fibre-.52)*3.6+dome*.6)*lerp(1,.2,c.anvil));
     float4 force = StormForce(), near = CrownAway(c.storms)+(pouch.b-.5)*7;
     // The plate sinks on its way out. Where two meet each has its share in the height.
     float4 owned = force*smoothstep(38,14,StormPlates(c.storms));
     float sunk = dot(owned*force,smoothstep(10,50,near))/(dot(owned,1)+.05);
-    float top = 700+900*(pouch.r-.45)*(.35+c.rain)+260*(fibre-.5)
+    float top = 620+(2300+500*c.rain)*dome*sheet+420*(fibre-.5)
               + (c.broad.r-.5)*2600*smoothstep(90,400,p.see)
               + 1150*Most(force*smoothstep(7.5,.5,near))-750*sunk;
     float foot = 350-(1300*c.anvil+500*(pouch.g-.5)*c.anvil)*sheet-1700*Most(force*smoothstep(15,4,near));
     if (fine) foot -= 520*c.anvil*(CloudShape(p.air,4100,p.see).g-.5);
-    float within = saturate((top-off)/300)*saturate((off-foot)/lerp(900,300,c.anvil));
+    float within = saturate((top-off)/220)*saturate((off-foot)/lerp(900,300,c.anvil));
     return lerp(.0042,.0016,smoothstep(150,420,p.see))*sheet*sheet*sheet*within;
 }
 

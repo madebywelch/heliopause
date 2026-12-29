@@ -589,10 +589,10 @@ namespace Heliopause
                 var worker=view.Site.WorkingOn(struck);
                 string order=FlightSettings.Windows?"Alt + E":"Option + E";
                 string panel=HomeShape.Name(target.Kind), due=Field.Price(HomeCost.Due(target)).Words;
-                if(view.Site.Queued?.Key==struck)
+                if(view.Site.OrderIndex(struck)>=0)
                 {
                     Card=$"{panel}    {due} reserved";
-                    Note=Guest?"Queued":"Queued    "+HomeLedger.Explain(view.Site.Delay);
+                    Note=Guest || view.Site.Queued?.Key!=struck?"Queued":"Queued    "+HomeLedger.Explain(view.Site.Delay);
                     Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
                 }
                 else if(worker==null) Note=$"{order} send robot    {panel}    {due}"+(Doorless(view.Site)?"    No door yet":"");

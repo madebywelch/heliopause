@@ -29,6 +29,7 @@ namespace Heliopause
         readonly Transform surveyorTray;
         readonly (Transform leaf,Vector3 slide)[] surveyorPanels;
         readonly Vector3 surveyorOrigin;
+        internal float? SwiftLift => kestrel is ChannelPeer ship && ship.model.Type==ShipType.Swift ? ship.StepLift : null;
         internal BoardingLadder Ladder => kestrel?.Ladder;
         internal CargoRamp Stern => kestrel?.ramp as CargoRamp;
         internal BoxCollider Stair => kestrel?.stair;

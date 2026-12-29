@@ -118,7 +118,7 @@ namespace Heliopause
             for(int i=0;i<game.Vehicles.Count;i++)
             {
                 var vehicle=game.Vehicles[i];
-                Row(p,half,half.y-158-24*i,vehicle.Spec.Callsign.ToUpperInvariant(),vehicle.Inside ? "ABOARD" : vehicle.Here ? "OUTSIDE" : "LEFT",vehicle.Inside ? Teal : Gold);
+                Row(p,half,half.y-158-24*i,vehicle.Spec.Callsign.ToUpperInvariant(),vehicle.Inside || vehicle.Hung ? "ABOARD" : vehicle.Here ? "OUTSIDE" : "LEFT",vehicle.Inside || vehicle.Hung ? Teal : Gold);
             }
         }
 

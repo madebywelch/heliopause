@@ -147,6 +147,7 @@ namespace Heliopause
 
         void Rest(Vector3 p,Quaternion r)
         {
+            game.Cargo.Unhook(this);
             Root.SetPositionAndRotation(p,r);
             Frame.Springs.Forget();
             Land();
@@ -218,6 +219,7 @@ namespace Heliopause
         {
             get
             {
+                if(Hung) return $"The {Name} hangs on the crane";
                 if(Loose) return Resting ? $"F   Heave the {Name} back over" : "Stand clear";
                 if(game.Cells.Held!=null) return $"Fit the fuel cell {(Spec.Straps?"in the side":"below the saddle")} or set it down to {Spec.Verb.ToLowerInvariant()}";
                 if(Servicing) return ServicePrompt;
@@ -231,7 +233,7 @@ namespace Heliopause
         internal bool Mount()
         {
             CrewBlocked=false;
-            if(!Available || Riding || Loose || Servicing || game.Seat!=Expedition.Station.Walking ||
+            if(!Available || Riding || Loose || Hung || Servicing || game.Seat!=Expedition.Station.Walking ||
                !Hit(new Ray(game.eyes.transform.position,game.eyes.transform.forward))) return false;
             ObserveCrew();
             if(CrewInLane(Root.position,Root.rotation))

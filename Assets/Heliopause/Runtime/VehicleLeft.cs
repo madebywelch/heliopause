@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -45,7 +46,7 @@ namespace Heliopause
         // and if there is no room, to the ground beside it.
         internal void Leave()
         {
-            if(Left!=null || Riding || Gone) return;
+            if(Left!=null || Riding || Gone || Hung) return;
             bool aboard=OnShip;
             if(aboard && ToBerth()) return;
             DisconnectService();
@@ -65,11 +66,16 @@ namespace Heliopause
         // Its own berth, or the free floor nearest to it.
         internal bool ToBerth()
         {
+            foreach(var berth in Berths()) if(RestorePark(berth.position,berth.rotation)) return true;
+            return false;
+        }
+
+        IEnumerable<Pose> Berths()
+        {
             var berth=Hold.Start(Spec);
             for(int i=0;i<=24;i++)
                 foreach(int side in new[]{-1,1})
-                    if(RestorePark(berth.position+Vector3.forward*(side*.25f*i),berth.rotation)) return true;
-            return false;
+                    yield return new Pose(berth.position+Vector3.forward*(side*.25f*i),berth.rotation);
         }
 
         void Moor(in Perch spot)

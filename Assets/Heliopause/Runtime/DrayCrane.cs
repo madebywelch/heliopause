@@ -71,6 +71,11 @@ namespace Heliopause
         readonly Stamp eye;
         // What hangs on the hook, in kilograms, or nothing.
         internal float Load;
+        // The vehicle that hangs there by its ring, or nothing for a case. How it leans
+        // with the slope that it touches, and how far down the hook is when it stands.
+        internal VehicleSpec Carried;
+        internal Quaternion Tilt=Quaternion.identity;
+        internal float? Floor;
         // The asked speed along each axis of the ship, up in the middle, for one frame.
         internal Vector3 Push;
         // The way the load should face, while something below it waits.
@@ -160,9 +165,12 @@ namespace Heliopause
             float heavy=Clamp01(Load/60), ease=Lerp(2.2f,1.1f,heavy);
             var want=new Vector3(push.x*Cross,push.y*Hoist*Lerp(1,.6f,heavy),push.z*Travel);
             // Nothing may hang in the way of a ramp that shuts.
-            bool recall=!Out && pose.At.y<Sill-.01f;
+            // A vehicle has its middle on the hook, and its length has to clear the ramp too.
+            float aft=Carried==null ? Sill : Sill+Carried.Shape.BayEnd+.15f;
+            bool recall=!Out && pose.At.y<aft-.01f;
             if(recall) want=new Vector3(0,Hoist,Travel);
             float low=pose.At.y>Sill ? Aboard : Lowest;
+            if(Floor is float floor) low=Min(low,Max(0,floor));
             if(pose.Drop>low+.01f) want.y=Hoist;
             // Slower towards an end stop, so that she comes to it without a knock.
             float Way(float v,float to,float p,float least,float most)
@@ -173,7 +181,7 @@ namespace Heliopause
             }
             speed.x=Way(speed.x,want.x,pose.At.x,Least.x,Most.x);
             speed.y=-Way(-speed.y,-want.y,pose.Drop,0,Max(low,pose.Drop));
-            speed.z=Way(speed.z,want.z,pose.At.y,Out ? Least.y : Min(Sill,pose.At.y),Most.y);
+            speed.z=Way(speed.z,want.z,pose.At.y,Out ? Least.y : Min(aft,pose.At.y),Most.y);
             if(Load>0 && Facing is float face)
             {
                 float turn=pose.Turn+DeltaAngle(pose.Turn,face);
@@ -233,7 +241,7 @@ namespace Heliopause
             next.At=Vector2.Max(Least,Vector2.Min(Most,next.At));
             return Try(next);
         }
-        float Length(in CranePose p) => Drum-Seat+p.Drop+(Load>0 ? Hang : 0);
+        float Length(in CranePose p) => Drum-Seat+p.Drop+(Carried!=null ? Carried.Ring.y-Carried.Body.Y : Load>0 ? Hang : 0);
 
         bool Try(in CranePose next)
         {
@@ -248,8 +256,14 @@ namespace Heliopause
         static Vector3 Below(in CranePose p,float metres) =>
             new Vector3(p.At.x,Drum,p.At.y)+Leaning(p)*(Vector3.down*(Drum-Seat+p.Drop+metres));
 
-        // The case that hangs on the hook.
-        internal static Pose Case(in CranePose p) => new(Below(p,Hang),Leaning(p)*Quaternion.Euler(0,p.Turn,0));
+        // The case that hangs on the hook, or the ground under the wheels of a vehicle.
+        Pose Case(in CranePose p)
+        {
+            var turn=Leaning(p)*Quaternion.Euler(0,p.Turn,0);
+            if(Carried==null) return new(Below(p,Hang),turn);
+            turn=Tilt*turn;
+            return new(Below(p,0)-turn*Carried.Ring,turn);
+        }
         public Pose Case() => Case(pose);
         public Vector3 Hook => Below(pose,0);
 
@@ -258,6 +272,12 @@ namespace Heliopause
         bool Blocked(in CranePose p)
         {
             if(Touches==null) return false;
+            if(Carried!=null)
+            {
+                // Its wheels find their own ground, as when it drives.
+                var on=Case(p);
+                return Touches(rig.Root.TransformPoint(on.position+on.rotation*Vector3.up*Carried.Shape.Lift),Carried.Shape.Half-Slack*.5f,rig.Root.rotation*on.rotation);
+            }
             var at=Load>0 ? Case(p) : new Pose(Below(p,-.07f),Leaning(p));
             return Touches(rig.Root.TransformPoint(at.position),(Load>0 ? Size-Slack : new Vector3(.10f,.18f,.10f))*.5f,rig.Root.rotation*at.rotation);
         }

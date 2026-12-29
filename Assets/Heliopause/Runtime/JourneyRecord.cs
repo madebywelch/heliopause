@@ -71,6 +71,7 @@ namespace Heliopause
         // Missing from journeys before the frame showed where it broke.
         public HullDamage.FrameRecord[] Frames;
         public float Erosion;
+        public DriftRecord Drift; // Not known in older saves
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
         public string PlantDamage;
@@ -320,6 +321,7 @@ namespace Heliopause
         {
             // A flight that cannot be read never costs the journey. It continues at its port.
             if(Now.Present && !Now.Valid) { Debug.LogWarning("The saved flight cannot be read. It continues at the last landing."); Now=default; }
+            if(!Drift.Valid) Drift=default; // Nor does snow
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder) || !Wells.Valid(hull)) return false;
             if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
@@ -370,6 +372,8 @@ namespace Heliopause
             var fittings=new byte[game.joinery.FittingCount];
             game.joinery.CaptureFittings(fittings);
             var hook=game.Cargo.Crane?.Pose??default;
+            // The save has the vehicle on its wheels, so the hook is up and out of its way.
+            if(game.Cargo.Hanging!=null) hook.Drop=0;
             return new VesselRecord
             {
                 // The ramp only stays down where the ship stands.
@@ -505,7 +509,12 @@ namespace Heliopause
             // Continue always returns to the last safe landing. A dismounted
             // vehicle inside the bay has a pose tied to that deck. One outside
             // stands on its planet, also when its driver is still on it.
-            if(trike.Root && trike.Docked)
+            if(trike.Root && trike.Hung)
+            {
+                // Off the hook and on its wheels. Without a free place it goes to its berth.
+                if(trike.Shelf is Pose shelf) (record.Position,record.Rotation,record.Parked)=(shelf.position,shelf.rotation,true);
+            }
+            else if(trike.Root && trike.Docked)
             {
                 record.Position=trike.Root.position;
                 record.Rotation=trike.Root.rotation;
@@ -1131,6 +1140,7 @@ namespace Heliopause
             state.Frames=frames.ToArray();
             state.Erosion=Erosion;
             state.Scour=Scour;
+            state.Drift=Drift.Known ? Drift : default;
             for(int i=0;i<broken.Length;i++) if(broken[i]) state.LostGear|=1<<i;
         }
 
@@ -1142,6 +1152,7 @@ namespace Heliopause
             foreach(var hit in strikes) Strike(hit,true);
             Erosion=state.Erosion;
             Scour=state.Scour;
+            Drift=state.Drift;
             skin.Weather(Erosion,Scour);
             for(int i=0;i<broken.Length;i++)
             {

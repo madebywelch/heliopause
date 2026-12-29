@@ -2,8 +2,85 @@ Shader "Heliopause/MarineSkin"
 {
     SubShader
     {
-        // After the opaque pass, which only shades what the prepass drew.
-        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-400" }
+        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        UNITY_INSTANCING_BUFFER_START(Pod)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_Swim)
+        UNITY_INSTANCING_BUFFER_END(Pod)
+        float4 _SeaEye, _SeaLight, _SeaUp;
+        float4x4 _ShoalVP;
+        float _Immersed;
+
+        struct Vertex
+        {
+            float3 p : POSITION;
+            float3 n : NORMAL;
+            float4 colour : COLOR;
+            float3 tissue : TEXCOORD0;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+        struct Pixel
+        {
+            float4 clip : SV_POSITION;
+            float3 p : TEXCOORD0;
+            float3 n : TEXCOORD1;
+            float3 rest : TEXCOORD2;
+            float3 tissue : TEXCOORD3;
+            float4 swim : TEXCOORD4;
+            float3 colour : COLOR;
+        };
+
+        // A travelling bend deforms the whole spine. Apply the inverse
+        // transpose of its local shear to keep reflected light attached.
+        Pixel Vert(Vertex v)
+        {
+            UNITY_SETUP_INSTANCE_ID(v);
+            Pixel o;
+            float4 s=UNITY_ACCESS_INSTANCED_PROP(Pod,_Swim);
+            float3 p=v.p,n=v.n;
+            if(s.z<.5)
+            {
+                float w=saturate((.2-p.z)/.85);
+                float phase=s.x+6.9*p.z;
+                float a=sin(phase)*.187*w*w;
+                p.x+=a;
+                n.z-=n.x*(1.29*cos(phase)*w*w-.44*w*sin(phase));
+                float flick=saturate((abs(v.p.x)-.111)*11);
+                p.y+=.036*flick*cos(phase*1.4);
+            }
+            else if(s.z<1.5)
+            {
+                float spread=saturate(abs(p.x)/1.78);
+                float phase=s.x-1.9*spread+1.48*p.z;
+                float stroke=.44*spread*spread;
+                p.y+=stroke*sin(phase);
+                n.x-=n.y*sign(p.x)*(.495*spread*sin(phase)-1.067*stroke*cos(phase));
+                n.z-=n.y*1.48*stroke*cos(phase);
+                float tail=saturate((-p.z-.59)*.62);
+                p.x+=.21*tail*tail*cos(s.x+p.z*2.3);
+            }
+            else
+            {
+                float w=saturate((.41-p.z)/4.47);
+                float phase=s.x+1.03*p.z;
+                p.y+=.83*w*w*sin(phase);
+                n.z-=n.y*(.855*w*w*cos(phase)-.371*w*sin(phase));
+                p.y+=smoothstep(.85,2.1,abs(p.x))*.19*cos(s.x*.78);
+            }
+            o.p=TransformObjectToWorld(p);
+            o.n=TransformObjectToWorldNormal(n);
+            o.clip=_Immersed>.5?TransformWorldToHClip(o.p):mul(_ShoalVP,float4(o.p,1));
+            o.tissue=v.tissue;
+            o.rest=v.p;
+            o.colour=v.colour;
+            o.swim=s;
+            return o;
+        }
+        ENDHLSL
+
+        // The above-water capture draws pass zero into its own colour and range layer.
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
@@ -13,80 +90,6 @@ Shader "Heliopause/MarineSkin"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-
-            UNITY_INSTANCING_BUFFER_START(Pod)
-                UNITY_DEFINE_INSTANCED_PROP(float4,_Swim)
-            UNITY_INSTANCING_BUFFER_END(Pod)
-            float4 _SeaEye, _SeaLight, _SeaUp;
-            float4x4 _ShoalVP;
-            float _Immersed;
-
-            struct Vertex
-            {
-                float3 p : POSITION;
-                float3 n : NORMAL;
-                float4 colour : COLOR;
-                float3 tissue : TEXCOORD0;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-            struct Pixel
-            {
-                float4 clip : SV_POSITION;
-                float3 p : TEXCOORD0;
-                float3 n : TEXCOORD1;
-                float3 rest : TEXCOORD2;
-                float3 tissue : TEXCOORD3;
-                float4 swim : TEXCOORD4;
-                float3 colour : COLOR;
-            };
-
-            // A travelling bend deforms the whole spine. Apply the inverse
-            // transpose of its local shear to keep reflected light attached.
-            Pixel Vert(Vertex v)
-            {
-                UNITY_SETUP_INSTANCE_ID(v);
-                Pixel o;
-                float4 s=UNITY_ACCESS_INSTANCED_PROP(Pod,_Swim);
-                float3 p=v.p,n=v.n;
-                if(s.z<.5)
-                {
-                    float w=saturate((.2-p.z)/.85);
-                    float phase=s.x+6.9*p.z;
-                    float a=sin(phase)*.187*w*w;
-                    p.x+=a;
-                    n.z-=n.x*(1.29*cos(phase)*w*w-.44*w*sin(phase));
-                    float flick=saturate((abs(v.p.x)-.111)*11);
-                    p.y+=.036*flick*cos(phase*1.4);
-                }
-                else if(s.z<1.5)
-                {
-                    float spread=saturate(abs(p.x)/1.78);
-                    float phase=s.x-1.9*spread+1.48*p.z;
-                    float stroke=.44*spread*spread;
-                    p.y+=stroke*sin(phase);
-                    n.x-=n.y*sign(p.x)*(.495*spread*sin(phase)-1.067*stroke*cos(phase));
-                    n.z-=n.y*1.48*stroke*cos(phase);
-                    float tail=saturate((-p.z-.59)*.62);
-                    p.x+=.21*tail*tail*cos(s.x+p.z*2.3);
-                }
-                else
-                {
-                    float w=saturate((.41-p.z)/4.47);
-                    float phase=s.x+1.03*p.z;
-                    p.y+=.83*w*w*sin(phase);
-                    n.z-=n.y*(.855*w*w*cos(phase)-.371*w*sin(phase));
-                    p.y+=smoothstep(.85,2.1,abs(p.x))*.19*cos(s.x*.78);
-                }
-                o.p=TransformObjectToWorld(p);
-                o.n=TransformObjectToWorldNormal(n);
-                o.clip=_Immersed>.5?TransformWorldToHClip(o.p):mul(_ShoalVP,float4(o.p,1));
-                o.tissue=v.tissue;
-                o.rest=v.p;
-                o.colour=v.colour;
-                o.swim=s;
-                return o;
-            }
 
             float Hash(float2 p)
             {
@@ -227,6 +230,37 @@ Shader "Heliopause/MarineSkin"
                 }
                 return half4(colour,_Immersed>.5?1:distanceToEye);
             }
+            ENDHLSL
+        }
+
+        // Submersion compares the animated silhouette with the water surface.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Vert
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling
+            half4 Depth(Pixel i) : SV_Target { return i.clip.z; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormalsOnly"
+            Tags { "LightMode"="DepthNormalsOnly" }
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Vert
+            #pragma fragment Normals
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
+            half4 Normals(Pixel i) : SV_Target { return half4(PackNormalWSToTexture(SafeNormalize(i.n)),0); }
             ENDHLSL
         }
     }

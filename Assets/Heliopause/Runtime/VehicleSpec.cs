@@ -119,6 +119,7 @@ namespace Heliopause
         internal Pose[] Cells;
         internal Grip Tread;
         internal Dock Hold;
+        internal Vector3 Ring; // Where straps from its frame meet over its balance, for a crane. A kind without it is not lifted.
         internal Voice Sound;
         internal Ford Water;
 
@@ -199,6 +200,7 @@ namespace Heliopause
             },
             Hold=new Dock{Start=new Pose(new(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),Quaternion.Euler(0,180,0)),
                 Outlet=new(-1.854f,2.067f,-15.62f),Socket=new(0,.856f,-.499f)},
+            Ring=new(0,1.27f,.03f),
             Sound=new Voice{Motor="Trike",Tyres="Tyre",Level=1},
             Water=new Ford{Tyres=145,Frame=62,Tread=.40f,Width=.62f,Motors=new(.29f,.45f,10),Bays=new(.47f,.45f,18)},
             // Port first. The drawers follow the fall of the lower frame rail.

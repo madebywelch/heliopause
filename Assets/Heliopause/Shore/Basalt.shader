@@ -618,15 +618,22 @@ Shader "Heliopause/Wet Basalt"
                         float3(_AirMass.x,0,_AirMass.y)/max(.1,length(_AirMass.xy)),pixel);
                     skin.cover *= (1-saturate(2.5*wake))*open
                         *(1-.7*tread.packing*(1-saturate(depth)))*smoothstep(.15,.7,local.y+_SurfDomain.x);
+                    float crust = saturate(.55*mineral.a+.45*gritBand.g);
+                    [branch] if (Highland(_WorldVariant) && skin.cover>0)
+                    {
+                        float width = dist/max(1,_ScaledScreenParams.y);
+                        float ribs = WindCrust(seaUV,width);
+                        float scour = WindScour(normalize(i.normal),ribs,width)*ground*(1-cutShare);
+                        albedo = lerp(albedo,basalt*shade*(.70+.57*cavities),scour*skin.cover);
+                        skin.cover *= 1-scour;
+                        crust = lerp(crust,ribs,smoothstep(2,30,dist));
+                    }
                     float3 bed = SnowRelief(dx,dy,normalize(i.normal),skin.height,pixel);
                     bed.xz -= tread.slope+.10*(float2(split.a,gritBand.r)-.5)*(1-smoothstep(4,30,dist))
                         +.34*(float2(mineral.r,gritBand.a)-.5)*(1-smoothstep(40,160,dist));
                     snow = skin.cover;
                     n = normalize(lerp(n,bed,snow));
                     // Old crust shows between the drifts as a duller, bluer white.
-                    float crust = saturate(.55*mineral.a+.45*gritBand.g);
-                    [branch] if (Highland(_WorldVariant) && snow>0)
-                        crust = lerp(crust,WindCrust(seaUV,dist/max(1,_ScaledScreenParams.y)),smoothstep(2,30,dist));
                     albedo = lerp(albedo,SnowTint*lerp(float3(.80,.85,.91),1.06,crust)*lerp(1,float3(.80,.87,.95),.7*tread.packing),snow);
                     gloss *= 1-snow;
                     pool *= 1-snow;

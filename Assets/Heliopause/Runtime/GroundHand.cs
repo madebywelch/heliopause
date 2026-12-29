@@ -200,6 +200,12 @@ namespace Heliopause
             }
         }
 
+        internal void Interrupted()
+        {
+            Forget();
+            if(world>=0) GroundLedger.Show(world,shown);
+        }
+
         void Forget()
         {
             dig.on=fill.on=false;
@@ -782,6 +788,13 @@ namespace Heliopause
             var change=t.Record(t.now,Clock(game));
             t.on=false;
             if(!change.On(World)) { moved=0; return; }
+            bool guest=GroundLog.Guest;
+            if(guest && !GroundLedger.Submit(change))
+            {
+                moved=0;
+                Send(); // Remove the unfinished preview but keep earlier requests.
+                return;
+            }
             if(t.Preview)
             {
                 asked.Add((change,Time.time));
@@ -790,7 +803,7 @@ namespace Heliopause
             owed.Enqueue((moved,change));
             moved=0;
             Send();
-            if(GroundLog.Guest) { GroundLedger.Submit(change); return; }
+            if(guest) return;
             var kind=change.Kind;
             GroundJudge.Ask(World,change,got=>
             {

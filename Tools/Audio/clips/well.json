@@ -8,7 +8,19 @@
     "peakDb": -5,
     "lowCut": 39,
     "variants": 1,
-    "use": "Downstroke only. Press through the rollers at .14 cabin gain."
+    "use": "Downstroke in soil. Press through the rollers at .14 cabin gain."
+  },
+  {
+    "file": "Resources/Ship/RigStone.wav",
+    "prompt": "Steel rotary drill bit grinding through hard rock at the bottom of a deep borehole, heard through a thick steel pipe. Rapid irregular hammering and coarse gravel chatter, knocking and rattling low and dense, with a restrained motor vibration. Continuous seamless close industrial recording. Dry isolated sound effect. No voices, ambience or music.",
+    "seconds": 9.1,
+    "take": 3,
+    "loop": true,
+    "channels": 1,
+    "peakDb": -5,
+    "lowCut": 39,
+    "variants": 1,
+    "use": "At .20 cabin gain, about 1 LU over the soft feed. Downstroke in rock or ore below the rock head, in place of RigFeed and never beside it. Chatter and harder hammering tell a driller of stone (Shuter and Teasdale, USGS TWRI 2-F1, 1989)."
   },
   {
     "file": "Resources/Ship/RigCouple.wav",

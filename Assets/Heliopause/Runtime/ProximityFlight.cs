@@ -392,7 +392,7 @@ namespace Heliopause
             return Mathf.Sign(u)*(float)(System.Math.Log(factor)/b);
         }
 
-        Vector3 WaterTravel(ref Vector3 v,float height,float dt,float previous,float rise,Quaternion heading,Vector3 push=default)
+        Vector3 WaterTravel(ref Vector3 v,float height,float dt,float previous,float rise,Quaternion heading,Vector3 push=default,float dive=0)
         {
             var slip=Quaternion.Inverse(heading)*(new Vector3(v.x,0,v.z)-DriftVelocity)+push*(.5f*dt);
             var move=DriftVelocity*dt+heading*new Vector3(DragDistance(ref slip.x,WaterDrag,BeamForm,dt),0,
@@ -408,7 +408,10 @@ namespace Heliopause
                 // Drag opposes velocity relative to that moving water.
                 float deep=Submerged(immersion);
                 float water=.68f*rise*(1-deep);
-                float kick=.5f*t*Buoyancy(immersion,gravity);
+                // At full down the drive counters positive buoyancy and
+                // pushes as hard as the ahead jets. Gravity still acts above trim.
+                float heave=Buoyancy(immersion,gravity);
+                float kick=.5f*t*(heave-dive*(Mathf.Max(0,heave)+WaterAhead));
                 float u=v.y-water+kick;
                 // A bow resting on a shelf can leave the whole keel clear
                 // as the ship rights. Let gravity bring it back to the sea.
@@ -428,7 +431,8 @@ namespace Heliopause
             float rise=WaterMotion(game,dt);
             var v=Velocity;
             var heading=Quaternion.Euler(0,game.Attitude.x,0);
-            var move=WaterTravel(ref v,Position.y,dt,previous,rise,heading,Harbour(game,input,heading,dt));
+            float dive=game.Powered ? Mathf.Clamp01(-input.y)*DriveResponse.Pressure(game.EngineSpool) : 0;
+            var move=WaterTravel(ref v,Position.y,dt,previous,rise,heading,Harbour(game,input,heading,dt),dive);
             for(float left=dt;left>0;left-=1f/120)
             {
                 float t=Mathf.Min(left,1f/120);
@@ -979,6 +983,7 @@ namespace Heliopause
                 if((!game.Powered || input.y<0) && Position.y<=WaveHeight)
                 {
                     Active=lifting=false;
+                    input.y=0;
                     Float(game,input,dt,prior);
                     return;
                 }

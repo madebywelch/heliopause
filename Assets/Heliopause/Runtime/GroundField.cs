@@ -434,6 +434,17 @@ namespace Heliopause
             return true;
         }
 
+        // The rounded lip can turn solid ground into air outside the brush.
+        internal static bool CanCut(float cut,bool fine) => cut<(fine?Melt:0);
+
+        internal static float AfterCut(float distance,float cut,bool fine)
+        {
+            float next=max(distance,-cut);
+            if(!fine || cut>=Melt) return next;
+            float near=max(0,Melt-abs(distance+cut))/Melt;
+            return next+near*near*Melt*.25f*saturate(1-cut/Melt);
+        }
+
         public Sample Evaluate(double east,float y,double north,in Column c)
         {
             var s=new Sample { distance=(y-c.height)*c.steep, touch=1e3f };
@@ -471,18 +482,8 @@ namespace Heliopause
                 }
                 float cut=bound>.6f?bound:Cut(p,op,east,y,north,c,s.spoil,ref grain);
                 s.touch=min(s.touch,cut);
-                if(op.fine && cut<Melt)
-                {
-                    float near=max(0,Melt-abs(s.distance+cut))/Melt;
-                    if(-cut>s.distance) s.spoil&=cut>=0;
-                    s.distance=max(s.distance,-cut)+near*near*Melt*.25f*saturate(1-cut/Melt);
-                    continue;
-                }
-                if(-cut>s.distance)
-                {
-                    s.distance=-cut;
-                    s.spoil&=cut>=0;
-                }
+                if(-cut>s.distance) s.spoil&=cut>=0;
+                s.distance=AfterCut(s.distance,cut,op.fine);
             }
             return s;
         }

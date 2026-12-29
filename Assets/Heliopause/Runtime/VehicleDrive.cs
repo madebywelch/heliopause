@@ -554,9 +554,12 @@ namespace Heliopause
             int count=Physics.OverlapBoxNonAlloc(center,shape.Half,
                 solids,attitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if(count==solids.Length) return true;
+            // One that is put somewhere may stand below the hook that brought it.
+            var crane=velocity==Vector3.zero ? game.Cargo.Crane : null;
             for(int i=0;i<count;i++)
             {
                 var c=solids[i];
+                if(crane?.Owns(c.transform)==true) continue;
                 if(c==chassis || c.transform==game.transform || Road(c) || Ramp?.SupportsWheels(c)==true || Fold(c) || game.steps.Gives(c) || FoamClump.Shells.Contains(c.GetEntityId())) continue;
                 // Match the query height to the chassis proxy, which sits
                 // lower for walking players and is disabled while riding.
@@ -565,8 +568,10 @@ namespace Heliopause
                 if(velocity!=Vector3.zero) game.Home?.Bump(c,center,attitude,shape.Half,velocity);
                 return true;
             }
-            return Physics.CheckSphere(feet+up*shape.Head,shape.Helmet,
+            count=Physics.OverlapSphereNonAlloc(feet+up*shape.Head,shape.Helmet,solids,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++) if(solids[i]!=chassis && crane?.Owns(solids[i].transform)!=true) return true;
+            return false;
         }
 
         bool TryExit(CharacterController motor,out Vector3 feet)

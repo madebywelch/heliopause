@@ -207,7 +207,7 @@ namespace Heliopause
         }
 
         static readonly Vector3 Chuck=new(0,1.6f,2.35f);
-        Emitter feed, oil, draw;
+        Emitter feed, stone, oil, draw;
         AudioClip couple, latch;
         RigSound rig;
 
@@ -374,6 +374,7 @@ namespace Heliopause
         {
             Emitter At(string name) => new(owner,ship,name,"Ship/"+name,Chuck,2,32);
             feed=At("RigFeed");
+            stone=At("RigStone");
             oil=At("RigOil");
             draw=At("RigDraw");
             couple=Resources.Load<AudioClip>("Ship/RigCouple");
@@ -385,6 +386,7 @@ namespace Heliopause
             if(!rig.Watching) return;
             rig=default;
             if(feed.Source) feed.Stop();
+            if(stone.Source) stone.Stop();
             if(oil.Source) oil.Stop();
             if(draw.Source) draw.Stop();
             foreach(var voice in frame)
@@ -398,12 +400,13 @@ namespace Heliopause
             if(!well.Attached || !rig.Same(well,peer)) StopRig();
             if(!well.Attached) return;
             if(feed==null) PrepareRig(); // First visit aboard another pilot's Turnstone.
-            rig.Tick(well,peer,dt);
+            var deck=game.Crew?.Visiting==true ? game.Crew.Deck : game.Model;
+            rig.Tick(well,peer,dt,deck.Works is TurnstoneModel { InStone:true });
             float gain=owner.Others;
             if(rig.Strike) Strike(rig.Lock?latch:couple,Chuck,.34f*gain,rig.Pitch);
             gain*=game.Settings.cabin;
             float tone=22000;
-            if(rig.Feed+rig.Oil+rig.Draw>0)
+            if(rig.Feed+rig.Stone+rig.Oil+rig.Draw>0)
                 gain*=Exposed(Chuck,out tone);
             int free=VesselAudio.Voices-owner.Playing-(rig.Strike?1:0);
             void Run(Emitter source,float level)
@@ -415,6 +418,7 @@ namespace Heliopause
                 source.Tick(ear,dt);
             }
             Run(feed,rig.Feed);
+            Run(stone,rig.Stone);
             Run(oil,rig.Oil);
             Run(draw,rig.Draw);
         }

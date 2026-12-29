@@ -183,16 +183,16 @@ namespace Heliopause
         static bool Paid(HomeSite site,RobotCrew crew)
         {
             if(crew.Source<RobotCrew.None || !crew.MatchesFrames(site)) return false;
-            if(site.Queued is HomePart waiting && (!waiting.Framed ||
-                !site.Parts.TryGetValue(waiting.Key,out var part) || part.Kind!=waiting.Kind || part.State!=waiting.State))
-                return false;
+            foreach(var waiting in site.Orders)
+                if(!waiting.Framed || !site.Parts.TryGetValue(waiting.Key,out var part) ||
+                    part.Kind!=waiting.Kind || part.State!=waiting.State) return false;
             for(int i=0;i<crew.Units.Length;i++)
             {
                 var u=crew.Units[i];
                 if(u.Way.Length>RobotWay.Most || u.Out && (u.Way.Length==0 || u.Charging)) return false;
                 if(u.Task==RobotTask.Frame)
                 {
-                    if(u.Cheer || !u.Frame.Framed || u.Frame.Key==site.Queued?.Key || !crew.CanFit(i,u.Frame.Key)) return false;
+                    if(u.Cheer || !u.Frame.Framed || site.OrderIndex(u.Frame.Key)>=0 || !crew.CanFit(i,u.Frame.Key)) return false;
                 }
                 else if(u.Laden || u.Task is not (RobotTask.Parked or RobotTask.Home)) return false;
             }
@@ -232,8 +232,9 @@ namespace Heliopause
             }
             w.Write((byte)2);
             w.Write(site.Id);
-            w.Write(site.Queued.HasValue);
-            if(site.Queued is HomePart part)
+            // Old records wrote a Boolean here, already a count of zero or one.
+            w.Write(checked((byte)site.Orders.Count));
+            foreach(var part in site.Orders)
             {
                 w.Write(part.Key);
                 w.Write((byte)part.Kind);
@@ -261,15 +262,15 @@ namespace Heliopause
             }
             if(r.ReadByte()!=site.Id) return false;
             int count=r.ReadByte();
-            if(count>1) return false;
-            HomePart? queued=null;
-            if(count==1)
+            var queued=new List<HomePart>(count);
+            var keys=new HashSet<ushort>();
+            for(int n=0;n<count;n++)
             {
                 var key=r.ReadUInt16();
-                if(!site.Parts.TryGetValue(key,out var part) || !part.Framed ||
+                if(!keys.Add(key) || !site.Parts.TryGetValue(key,out var part) || !part.Framed ||
                     (byte)part.Kind!=r.ReadByte() || part.State!=r.ReadByte() ||
                     HomeShape.Due(part)!=r.ReadUInt16()) return false;
-                queued=part;
+                queued.Add(part);
             }
             if(!RobotCrew.Read(r,out var c,combined) || c.Pad!=0 || r.BaseStream.Position!=r.BaseStream.Length ||
                 !Layout(site,c.Id,id,pad) || !site.Fittings.TryGetValue(c.Id,out var charger) || charger.Solo!=c.Solo ||
@@ -279,7 +280,7 @@ namespace Heliopause
                 var u=c.Units[i];
                 if(u.Task==RobotTask.Parked) { if(u.Laden) return false; continue; }
                 if(u.Task==RobotTask.Home) { if(u.Laden || u.Charging || u.Way.Length==0) return false; }
-                else if(u.Task!=RobotTask.Frame || u.Frame.Key==queued?.Key) return false;
+                else if(u.Task!=RobotTask.Frame || keys.Contains(u.Frame.Key)) return false;
                 RobotPlan.Compile(u,i,charger,default,null);
                 // Validate with the original decoded time at the edge of a leg.
                 float time=combined?u.Time:(int)(u.Time*100)*.01f;
@@ -302,7 +303,7 @@ namespace Heliopause
             }
             if(combined) site.Pads.Add(id,pad);
             site.Crews.Add(c.Id,c);
-            site.Queued=queued;
+            site.Orders.AddRange(queued);
             site.Delay=HomeRefusal.Busy;
             return true;
         }

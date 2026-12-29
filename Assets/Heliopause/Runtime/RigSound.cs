@@ -10,14 +10,14 @@ namespace Heliopause
         int owner;
         float age;
         internal bool Strike, Lock;
-        internal float Feed, Oil, Draw, Pitch;
+        internal float Feed, Stone, Oil, Draw, Pitch;
         internal bool Watching => last.Attached;
         internal bool Same(in WellState well,int peer) =>
             Watching && owner==peer && well.Bed.Key==last.Bed.Key;
 
         static int Seated(in WellState well) => well.Rod+(well.FeedTime>=WellState.Joint?1:0);
 
-        internal void Tick(in WellState well,int peer,float dt)
+        internal void Tick(in WellState well,int peer,float dt,bool stone=false)
         {
             var before=last;
             bool continuous=Same(well,peer) && dt>0 && dt<.6f && well.Clock>=before.Clock;
@@ -27,14 +27,14 @@ namespace Heliopause
             if(!continuous || well.Returning || well.Phase is not (Pump.Sinking or Pump.Drawing))
             {
                 age=0;
-                Feed=Oil=Draw=0;
+                Feed=Stone=Oil=Draw=0;
                 return;
             }
 
             // Work advances in quarter seconds. Bridge repeated render frames and
             // one late packet, without letting a stale snapshot play forever.
             age+=dt;
-            if(age>.55f) Feed=Oil=Draw=0;
+            if(age>.55f) Feed=Stone=Oil=Draw=0;
             // A short last stroke can seat and reach bottom in one update.
             if(well.Phase==Pump.Sinking || well.Clock>before.Clock && well.Front<1)
             {
@@ -47,11 +47,15 @@ namespace Heliopause
                 Lock=(key&1)!=0;
                 Pitch=.94f+.008f*(unchecked(key*11)&15);
                 bool pressing=well.StrokeShare>0 && well.Rod+well.StrokeShare>before.Rod+before.StrokeShare;
-                Feed=pressing && well.Phase==Pump.Sinking ? .14f : 0;
+                // Stone chatters and hammers harder than soil. It takes the place
+                // of the soft feed, so a stroke is still one voice.
+                bool cutting=pressing && well.Phase==Pump.Sinking;
+                Feed=cutting && !stone ? .14f : 0;
+                Stone=cutting && stone ? .20f : 0;
                 return;
             }
 
-            Feed=0;
+            Feed=Stone=0;
             int received=well.Grams-before.Grams;
             if(well.Bed.Kind!=Pool.Oil || well.Front<1 || received<0)
             {

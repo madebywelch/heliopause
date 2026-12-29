@@ -42,6 +42,7 @@ namespace Heliopause
             internal ShipType Ship;
             internal Lifeline.Rail Rail;
             internal float Line, Gate, Steps;
+            internal float? SwiftLift;
             internal Vector3 Deck;
             internal Quaternion Turn;
             // What they climb, or nothing.
@@ -242,7 +243,7 @@ namespace Heliopause
                     desk.Pose(seat,externalDeck);
                     return;
                 }
-                chair?.Pose(seat,externalDeck);
+                chair?.Pose(seat,externalDeck,tie.SwiftLift);
                 if(helmet)
                 {
                     helmet.localPosition=helmetOrigin;

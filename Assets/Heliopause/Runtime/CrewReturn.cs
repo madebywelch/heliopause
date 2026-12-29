@@ -76,6 +76,7 @@ namespace Heliopause
             if(!Returning)
             {
                 Get<CrewWells>()?.Interrupted();
+                Get<CrewTerrain>()?.Interrupted();
                 lostAt=now;
                 tries=0;
                 refusedAt=0;

@@ -25,7 +25,7 @@ namespace Heliopause
             {
                 if(!vehicle.Hit(ray)) continue;
                 Prompt=vehicle.Offer;
-                if(vehicle.Resting || !vehicle.Loose && Cells.Held==null) focus=Use.Vehicle;
+                if(vehicle.Resting || !vehicle.Loose && !vehicle.Hung && Cells.Held==null) focus=Use.Vehicle;
                 return true;
             }
             return false;
@@ -106,7 +106,7 @@ namespace Heliopause
                 if(vehicle.Docked) Manifest.Board(this,vehicle.Serial);
                 vehicle.ShowCells(dt);
                 vehicle.ShowFreight();
-                vehicle.Coat.Tick(this,vehicle.Inside,vehicle.Riding?.02f:0,dt);
+                vehicle.Coat.Tick(this,vehicle.Inside || vehicle.Hung,vehicle.Riding?.02f:0,dt);
             }
             // A rescue can take the driver out between two frames. They still
             // have to be stood up beside the vehicle they were in.
@@ -116,7 +116,7 @@ namespace Heliopause
             CollectVehicles();
             foreach(var vehicle in Vehicles)
             {
-                if(vehicle==ride || !vehicle.Here) continue;
+                if(vehicle==ride || !vehicle.Here || vehicle.Hung) continue;
                 if(service && (vehicle==reeled || (vehicle.Docked || vehicle.Servicing || vehicle.Dead) && vehicle.Hit(new Ray(eyes.transform.position,eyes.transform.forward))))
                     Notify(vehicle.Rescue()??vehicle.ToggleService(),1.6f);
                 vehicle.TickService(dt);
