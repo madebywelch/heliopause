@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
 
 
-def pack(name, bind, extras=None, *, scale=1):
+def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038)):
     """Scale baked vertices to game metres. Bind supplies joint pivots in metres."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(Path(sys.argv[-1]).resolve()), use_custom_normals=False)
@@ -48,7 +48,7 @@ def pack(name, bind, extras=None, *, scale=1):
     build.save(build.MODELS / f'Fauna/{name}Hide.png', np.dstack((build.srgb(maps['paint'][..., :3]), maps['code'][..., 0])))
     build.save(build.MODELS / f'Fauna/{name}Form.png', np.dstack((maps['normal'][..., :2], maps['sky'][..., 0], maps['flesh'][..., 0])))
     levels = []
-    for level, ratio in enumerate((1, .25, .085, .038)):
+    for level, ratio in enumerate(ratios):
         ob = build.level(low, ratio)
         build.settle_weights(ob)
         mesh = build.pack_level(ob, None, extras(level) if extras else [])

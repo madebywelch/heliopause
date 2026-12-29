@@ -242,7 +242,9 @@ namespace Heliopause
                 }
                 var call=Behaviour(animal,nearby);
                 if(call==Call.Alarm && herd.Listens(in animal)) call=Call.Quiet;
-                var head=animal.Position+(animal.Normal*(1-.55f*animal.Graze)+animal.Forward*.55f)*animal.Scale;
+                var head=animal.OnFan
+                    ? animal.Position+(animal.Normal*animal.Lip+animal.Forward*Forage.Reach(animal.Species))*animal.Scale
+                    : animal.Position+(animal.Normal*(1-.55f*animal.Graze)+animal.Forward*.55f)*animal.Scale;
                 Offer(animal.Id,animal.Species,head,call,call>=Call.Alarm || animal.Act==FaunaAct.Call?LandReach:call==Call.Graze?CloseReach:QuietReach);
                 // A young voice is high and an old one low.
                 if(candidate.id==animal.Id) pitch=Mathf.Lerp(1.3f,1,animal.Maturity)*(animal.Age==FaunaAge.Elder?.93f:1)*(animal.Male?.94f:1);

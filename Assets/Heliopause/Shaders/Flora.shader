@@ -531,9 +531,12 @@ Shader "Heliopause/Flora"
             drop=max(drop,min(lift,max(0,h-belly))*clearance*seam);
 
             // Only the plant at the lowered muzzle meets the feeding plane.
-            float mouth=length(float2(x,z-lerp(1.30,1.04,bed.w)));
+            float2 target=lerp(float2(1.30,.117),float2(1.04,.351),bed.w);
+            float2 fan=_PlantGrazers[k+7].xy;
+            if(bed.w>.5 && fan.x>0) target=fan;
+            float mouth=length(float2(x,z-target.x));
             float bite=heading.w*(1-smoothstep(.085,.27,mouth));
-            float height=lerp(.117,.351,bed.w);
+            float height=target.y;
             drop=max(drop,min(lift,max(0,h-height))*bite);
             float detail=1-smoothstep(42,54,distance(_WorldSpaceCameraPos,body.xyz));
             return p+body.w*detail*((side*shift.x+forward*shift.y)*tip*(1-bite)-up*drop);
@@ -732,7 +735,9 @@ Shader "Heliopause/Flora"
                     if (bank)
                     {
                         // Long wet-bank shoots stand through 20 cm of powder.
-                        v.pos.y += 3.6*max(0,v.pos.y-.032);
+                        // Only fertile stems and their capsules carry flex.
+                        float stretch = v.blade.z>0 ? 1.5 : 3.6;
+                        v.pos.y += stretch*max(0,v.pos.y-.032);
                         v.pos.xz += v.tissue.xz;
                         v.tissue.xz *= 2;
                         v.joint.w = 3.5;

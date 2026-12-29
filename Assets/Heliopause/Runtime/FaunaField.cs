@@ -24,6 +24,12 @@ namespace Heliopause
         internal bool Exposed; // Clear of the burrow mouth
         internal float BladeAhead, BladeTurn; // Distance to fallen sedge, in metres, and radians off the nose
         internal float Lip;          // Height above the stance that the lips reach for, in body scales
+        internal readonly bool OnFan => Act==FaunaAct.Graze && Lip>=FaunaGestures.FanLip;
+
+        // Scale the ordinary bow by the fraction of the way down to turf.
+        internal readonly float HeadGraze(FaunaBuild build) => OnFan
+            ? Mathf.InverseLerp(build.Head.y+build.Lip.y,build.Crop,Lip) : Graze;
+
         internal float Dry;          // Least height above the waterline that it will stand at now
         internal bool Wedged;        // Already against a rock, and allowed out
         internal double Fell;        // The moment it died
@@ -58,6 +64,7 @@ namespace Heliopause
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
             FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
+            FaunaKinds.Hemling=>"HEMLING",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.

@@ -30,7 +30,7 @@ float3 CloudSky(float dust) { return lerp(float3(.19,.31,.52),float3(.40,.32,.25
 
 // Light on one point of a cloud from the sun and the open sky.
 float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float anvil, float rain, float3 lobes,
-                 float3 sun, float world, float dust, float stride, float trans)
+                 float3 sun, float world, float dust, float stride, float trans, float aloft)
 {
     float extinction = dense+anvil+rain;
     // Coloured extinction: the sun is still up over a head that stands
@@ -74,6 +74,13 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
             step *= 3;
         }
         optical += trust*CloudLight(p.surface+(sun-p.up*slope)*along,p.y+slope*along+over).r;
+        // From orbit the raised light lookup can clear the entire bank, and
+        // the local step can clear its face. Estimate the missing sun path
+        // through the deck above the sample, leaving the crowns in full light.
+        float heightInBank = (p.y-c.base)/c.depth;
+        float roof = 1-smoothstep(.18,.78,heightInBank);
+        float bank = aloft*afar*c.cover*roof*dense/extinction;
+        optical = max(optical,3*bank/max(.25,slope));
         // Each octave stands for light scattered again. It travels deeper
         // and forgets its direction, so dense towers still glow within.
         beam = dot(lobes,exp(-optical*float3(1,.44,.19)))*(1-.7*rain/extinction);
@@ -272,7 +279,7 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             owed += share;
             [branch] if (owed>.02*pace)
             {
-                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,even,trans);
+                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,even,trans,aloft);
                 owed = 0;
             }
             light += share*(1-haze)*o.albedo*glow;

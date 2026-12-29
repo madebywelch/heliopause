@@ -1177,7 +1177,7 @@ namespace Heliopause
                 float warm=Bounce(site,cell,dim>0);
                 // A furnace moves and glows, and a closet opens and shows what hangs in it,
                 // so each is a thing of its own.
-                if(f.Kind is not (HomeKind.Furnace or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
+                if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
                 if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
                 if(Solids(f,out var block)) v.Blocks.Add(block);
@@ -1205,7 +1205,7 @@ namespace Heliopause
                 HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),
-                HomeKind.Closet=>new(.71f,1.02f,.35f), HomeKind.Furnace=>new(.5f,.66f,.44f), HomeKind.Charger=>new(.98f,.26f,.10f), _=>default
+                HomeKind.Closet=>new(.71f,1.02f,.35f), HomeKind.Furnace=>new(.5f,.66f,.44f), HomeKind.Printer=>new(.85f,.67f,.42f), HomeKind.Charger=>new(.98f,.26f,.10f), _=>default
             };
             if(bulk==default) return false;
             block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,f.Kind==HomeKind.Closet?0:-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };

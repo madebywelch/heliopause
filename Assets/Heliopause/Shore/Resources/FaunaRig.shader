@@ -6,6 +6,7 @@ Shader "Heliopause/Fauna rig"
     {
         [NoScaleOffset] _Hide ("Pigment, and hair to horn", 2D) = "white" {}
         [NoScaleOffset] _Form ("Normal, sky and thickness", 2D) = "bump" {}
+        [ToggleUI] _Nacre ("Pearl plates", Float) = 0
         _Cover ("Scales over hair", Range(0,1)) = 0
         _Lay ("Limb hair starts, ends (up)", Vector) = (.80,.66,0,0)
         _Ribs ("Ribs: ahead, spread, from, to (up)", Vector) = (.02,.34,.72,.86)
@@ -40,7 +41,7 @@ Shader "Heliopause/Fauna rig"
         StructuredBuffer<float4> _FaunaBones; // Three rows for each bone
         CBUFFER_START(UnityPerMaterial)
             float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark,_Dye;
-            float _Cover,_Fleece;
+            float _Cover,_Fleece,_Nacre;
         CBUFFER_END
 
         struct Skin
@@ -311,6 +312,12 @@ Shader "Heliopause/Fauna rig"
                 // Detail finer than a pixel becomes roughness.
                 float blur=saturate(max(length(rx),length(ry))*450-.3);
                 c.smoothness=smooth-.10*blur*(1-horn);
+                if(_Nacre>0)
+                {
+                    float facing=saturate(dot(normalize(i.n),GetWorldSpaceNormalizeViewDir(i.p)));
+                    c.albedo*=1+.13*horn*cos(12*facing+float3(0,2,4));
+                    c.smoothness=lerp(c.smoothness,.8,horn);
+                }
                 c.f0=lerp(.028,.040,horn);
                 c.fur=(1-bare)*(1-horn)*(1-.7*wet)*(1-_Cover);
                 c.smoothness+=.10*_Cover*(1-bare)*(1-horn);

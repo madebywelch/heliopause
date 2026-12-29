@@ -231,10 +231,11 @@ namespace Heliopause
                         var point=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
                         float air=WorldClimate.Celsius(2,east/OceanWorld.Radius,north/OceanWorld.Radius,
                             plant.ground,plant.ground,BinarySystem.Time);
-                        // Neighbouring runners share a pocket of cold air. Each
-                        // fan closes over half a degree before the first ice.
-                        float close=Mathf.Max(0,1.6f*OceanWorld.Noise(point*.19f)-.22f)+.12f*(plant.lineageSite&255)/255;
-                        plant.thaw=Mathf.InverseLerp(close,close+.5f,air);
+                        // A shared cold pocket moves the frost front along the
+                        // run. Individual fans close within a fifth of a degree.
+                        float pocket=Mathf.InverseLerp(.30f,.85f,OceanWorld.Noise(point*.19f));
+                        float close=1.45f*pocket+.06f*(plant.lineageSite&255)/255;
+                        plant.thaw=Mathf.InverseLerp(close,close+.2f,air);
                     }
                     else plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
                     if(species==3) plant.snow=SnowField.Powder*game.weather.Snow.On(x-.5*layer.side+plant.root.x,

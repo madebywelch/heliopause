@@ -10,6 +10,7 @@ namespace Heliopause
     internal static class FaunaGestures
     {
         const float Tau=2*PI;
+        internal const float FanLip=.2f; // A grazer's lips never want to be this high for anything but a fan
 
         // A swell from 0 to 1 and back over the span from a to b.
         static float Bell(float a,float b,float t) => t<=a || t>=b?0:Sin(PI*(t-a)/(b-a));

@@ -106,7 +106,7 @@ namespace Heliopause
             float sunk=.5f*(build.KneelBy+build.SitBy)*rest+FaunaBuild.Creep*stalk;
             float chest=build.Chest.y-sunk;
             float alert=p.Predator?0:Mathf.Max(p.Alarm,p.Vigilance);
-            float feed=p.Graze*(1-alert)*(1-rest);
+            float feed=p.HeadGraze(build)*(1-alert)*(1-rest);
             var head=build.Nape+Quaternion.Euler(build.Bow*feed-11*alert+7*stalk+6*rest,
                 28*alert*p.Attention,0)*(build.Head-build.Nape);
             head.y+=.285f*p.Pounce-sunk-build.Stoop*feed;

@@ -394,7 +394,7 @@ namespace Heliopause
             // A hunter's vigilance is a crouch, not a raised head.
             float stalk=animal.Predator?animal.Vigilance:0, jump=animal.Pounce;
             float watch=animal.Predator?0:Mathf.Max(animal.Alarm,animal.Vigilance);
-            float feed=animal.Graze*(1-Mathf.Max(watch,animal.Alarm))*(1-rest);
+            float feed=animal.HeadGraze(build)*(1-Mathf.Max(watch,animal.Alarm))*(1-rest);
             float steer=Mathf.Clamp(animal.TurnRate*.44f,-1,1);
             float scan=Time.time*(.75f+.43f*Herd.Vigilance(animal.Id))+
                 (animal.Id*2654435761u&65535)*17f/65535f;

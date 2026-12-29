@@ -417,13 +417,16 @@ float WindCrust(float2 xz, float footprint)
     return .5+clamp(tone,-.5,.5)*(1-smoothstep(1,4,footprint));
 }
 
-// Scour the darker troughs first. The slope faces the prevailing wind
-// when its outward normal points against it. Leave level drifts intact.
-float WindScour(float3 normal, float crust, float footprint)
+// Wind sets exposure, but local shelter breaks up the rock edge. Using
+// the long crust ribs as a cover mask cuts stripes through the whole face.
+float WindScour(float3 normal, float2 xz, float footprint)
 {
     float slope = length(normal.xz);
+    [branch] if (slope<=.08 || footprint>=4) return 0;
+    float2 at = (_UplandPhase[0].xy*4+xz)/128;
+    float4 shelter = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(at,.45),log2(max(1,footprint*.375)));
     float exposure = slope-.42*dot(normal.xz,_CloudTrade.xz);
-    float cut = smoothstep(.16,.38,exposure+.32*(.5-crust));
+    float cut = smoothstep(.16,.38,exposure+.32*(.5-shelter.r));
     return cut*smoothstep(.08,.19,slope)*(1-smoothstep(1,4,footprint));
 }
 
@@ -445,7 +448,7 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
     {
         float crust = WindCrust(xz,footprint);
         SnowLayer snow = SnowOnLand(xz,q,u.height,normal,.7*kind.z,crust,footprint);
-        float scour = WindScour(normal,crust,footprint)*snow.cover;
+        float scour = WindScour(normal,xz,footprint)*snow.cover;
         rock = SnowOver(rock,snow,normal.y,crust);
         [branch] if (scour>0) rock = lerp(rock,WetRock(q,s,crust,footprint),scour);
     }

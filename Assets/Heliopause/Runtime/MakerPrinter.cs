@@ -79,6 +79,30 @@ namespace Heliopause
 
         // ------------------------------------------------------------ castings
 
+        internal const float HomeScale=2;
+        internal static readonly Vector3 HomeOffset=new(0,0,-.205f*HomeScale);
+
+        internal static Mesh Likeness(Material[] home,out Material[] used)
+        {
+            var c=Case();
+            c.Add(Tablet(),default);
+            c.Add(Flap(),new(-.262f,.592f,.388f));
+            var mesh=c.Finish("Printer",new[]{home[2],home[0],home[4],home[0],home[3],home[7],home[1],home[5],home[6],home[11]},out used);
+            var points=mesh.vertices;
+            for(int i=0;i<points.Length;i++) points[i]=points[i]*HomeScale+HomeOffset;
+            mesh.vertices=points;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        float held=-1;
+        internal void Receive(float kg,float dt)
+        {
+            if(held>=0 && kg>held) gulp=0;
+            held=kg;
+            Show(new MakerState { Kind=MakerState.HomePrinter },dt);
+        }
+
         static MakerCasting Case()
         {
             var c=new MakerCasting();

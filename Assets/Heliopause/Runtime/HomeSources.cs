@@ -154,7 +154,7 @@ namespace Heliopause
                 // another idle load to recover from a 20 degree shortfall.
                 if(!g.Exposed) load.Air+=idle*(hold+Math.Min(1,Math.Abs(HomeAir.Comfort-g.Celsius)/20));
             }
-            foreach(var f in site.Fittings.Values) load.Lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind==HomeKind.Panel?PanelKW:0;
+            foreach(var f in site.Fittings.Values) load.Lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind is HomeKind.Panel or HomeKind.Printer?PanelKW:0;
             foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) load.Lights+=LampKW;
             return load;
         }
@@ -188,6 +188,8 @@ namespace Heliopause
             int count=(int)Math.Clamp(Math.Ceiling(gone/60),1,Steps);
             double from=site.Epoch, sky0=site.Weather, share=0;
             var load=new Load { Press=Idle(site).Press };
+            // The printer feed stays on the low-power circuit while the lamps sleep.
+            foreach(var f in site.Fittings.Values) if(f.Kind==HomeKind.Printer) load.Lights+=PanelKW;
             var at=Spot(site);
             for(int i=0;i<count;i++)
             {
@@ -203,7 +205,7 @@ namespace Heliopause
                 load.Heat=Furnaces.Load(site,gone/count);
                 Step(gone/count,sun,wind,load);
                 if(site.Air.Rooms.Count>0) site.Air.Condition(gone/count,Outside(site,from+gone*(i+1)/count),0);
-                Furnaces.Run(site,false);
+                Furnaces.Run(site,false,gone/count);
                 if(Stored>1e-6 || sun+wind>0) share+=1.0/count;
             }
             site.Clock(epoch,seconds);

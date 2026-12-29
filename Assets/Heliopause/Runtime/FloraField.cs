@@ -792,6 +792,15 @@ namespace Heliopause
                 y<Mathf.Min(left,right);
         }
 
+        // A steep bank can fail Channel at the root. Look half a terrain
+        // cell downhill for the same trough, along either possible cross slope.
+        static bool ChannelBank(double x,double z,float y,Vector3 normal)
+        {
+            double e=x+Mathf.Sign(normal.x)*2,n=z+Mathf.Sign(normal.z)*2;
+            return (TryGround(e,z,out float h) && h<y && Channel(e,z,h,out bool north) && north) ||
+                (TryGround(x,n,out h) && h<y && Channel(x,n,h,out north) && !north);
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer)
         {
             bool lichen=world==2 && species==2;
@@ -883,13 +892,17 @@ namespace Heliopause
                     // a fixed climate cycle even when streaming in at night.
                     int fen=species*LinesPerSpecies+2*FloraLineage.Populations;
                     if(line==fen+1) line=fen;
-                    if(habitat.Moisture>=.61f && Channel(e,b,y,out bool north))
+                    if(habitat.Moisture>=.61f)
                     {
-                        var cycle=WorldClimate.DayAt(world,e/Radius,b/Radius,y,0);
-                        if(ThawfoldBed(habitat.Moisture,cycle.High,cycle.Low))
+                        bool channel=Channel(e,b,y,out bool north);
+                        if(channel || ChannelBank(e,b,y,normal))
                         {
-                            if(ChannelBottom(e,b,y,north)) line=fen+1;
-                            else bank=true;
+                            var cycle=WorldClimate.DayAt(world,e/Radius,b/Radius,y,0);
+                            if(ThawfoldBed(habitat.Moisture,cycle.High,cycle.Low))
+                            {
+                                if(channel && ChannelBottom(e,b,y,north)) line=fen+1;
+                                else bank=true;
+                            }
                         }
                     }
                 }
@@ -1129,11 +1142,13 @@ namespace Heliopause
             int shape=p.BodyPlan;
             grazers[j]=new Vector4(p.Position.x,p.Position.y,p.Position.z,p.Scale);
             float rest=Blend(.067f,1,p.Rest);
-            float feeding=p.Graze*(1-Mathf.Max(p.Vigilance,p.Alarm))*(1-rest);
+            float feeding=(p.OnFan?1:p.Graze)*(1-Mathf.Max(p.Vigilance,p.Alarm))*(1-rest);
             grazers[j+1]=new Vector4(p.Forward.x,p.Forward.y,p.Forward.z,feeding);
             // Pack settling away from each shape endpoint. Saturation in
             // the shader recovers the body type without an extra uniform.
             grazers[j+2]=new Vector4(p.Normal.x,p.Normal.y,p.Normal.z,shape==0?-rest:1+rest);
+            // Four-legged grazers have two spare hoof slots. Clear the target between bites.
+            if(shape!=0) grazers[j+7]=p.OnFan?new Vector4(Forage.Reach(p.Species),p.Lip,0,0):Vector4.zero;
             for(int hoof=0;hoof<(shape==0?6:4);hoof++)
             {
                 var foot=FaunaModels.Foot(in p,hoof);

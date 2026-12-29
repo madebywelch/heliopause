@@ -23,7 +23,7 @@ namespace Heliopause
             // Light steel, made by HomeSteel when the parts are loaded.
             FrameDeck, FrameWall, FrameWindow, FrameDoor, FrameRoof, FrameRim,
             // Its likeness, for the wheel and the place it is to stand on.
-            Furnace,
+            Furnace, Printer,
             // For the wheel and the preview. SuitCloset draws the real one.
             Closet,
             // The posts that two robots back up to, the left one alone, and one plate of a pad.
@@ -67,7 +67,7 @@ namespace Heliopause
             HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel=>Part.Panel,
             HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
-            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Pad=>Part.Slab,
+            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Printer=>Part.Printer, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Pad=>Part.Slab,
             _=>throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
@@ -152,26 +152,25 @@ namespace Heliopause
                 if(gzip.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing home geometry");
             }
             finally { Resources.UnloadAsset(asset); }
-            for(int i=Sculpted;i<Count;i++) if(i!=(int)Part.Furnace) for(int level=0;level<Levels;level++) Forge((Part)i,level);
-            Found();
+            for(int i=Sculpted;i<Count;i++) if(i!=(int)Part.Furnace && i!=(int)Part.Printer) for(int level=0;level<Levels;level++) Forge((Part)i,level);
+            Found(Part.Furnace,MakerFurnace.Likeness(out var stove),stove);
+            Found(Part.Printer,MakerPrinter.Likeness(finishes,out var printer),printer);
             const float half=1.5f, lie=-.0006f;
             Plate=new Mesh { name="Home grating", vertices=new Vector3[]{new(-half,lie,-half),new(-half,lie,half),new(half,lie,half),new(half,lie,-half)}, triangles=new[]{0,1,2,0,2,3} };
             Plate.UploadMeshData(true);
         }
 
-        // The standing furnace is drawn by MakerFurnace. This is its likeness, once by
-        // finish for the wheel and once in one piece for the place it is to stand on.
-        static void Found()
+        // A machine by finish for the wheel and in one piece for placement.
+        static void Found(Part part,Mesh mesh,Material[] used)
         {
-            var mesh=MakerFurnace.Likeness(out var used);
-            drawings[(int)Part.Furnace]=(mesh,used);
+            drawings[(int)part]=(mesh,used);
             var all=new System.Collections.Generic.List<int>();
             for(int i=0;i<used.Length;i++) all.AddRange(mesh.GetTriangles(i));
-            var whole=new Mesh { name="Home Furnace", indexFormat=mesh.indexFormat, vertices=mesh.vertices, normals=mesh.normals };
+            var whole=new Mesh { name="Home "+part, indexFormat=mesh.indexFormat, vertices=mesh.vertices, normals=mesh.normals };
             whole.SetTriangles(all,0);
             whole.UploadMeshData(true);
-            for(int level=0;level<Levels;level++) models[(int)Part.Furnace*Levels+level]=whole;
-            casters[(int)Part.Furnace]=whole;
+            for(int level=0;level<Levels;level++) models[(int)part*Levels+level]=whole;
+            casters[(int)part]=whole;
         }
 
         static void Forge(Part part,int level)

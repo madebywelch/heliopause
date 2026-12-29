@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The furnaces that stand in a home, as one sees them.
+    // The furnaces and printers that stand in a home, as one sees them.
     internal sealed partial class HomeField
     {
         readonly List<ushort> cold=new();
@@ -12,16 +12,30 @@ namespace Heliopause
         {
             var site=v.Site;
             Hunger(v,dt);
+            // A removed fitting's number can already belong to another machine.
+            cold.Clear();
+            foreach(var (id,machine) in v.Stoves)
+                if(!site.Fittings.TryGetValue(id,out var fitting) ||
+                    fitting.Kind!=(machine.model is MakerPrinter?HomeKind.Printer:HomeKind.Furnace)) cold.Add(id);
+            foreach(ushort id in cold) { v.Stoves[id].model.Dispose(); UnityEngine.Object.Destroy(v.Stoves[id].root.gameObject); v.Stoves.Remove(id); }
             foreach(var f in site.Fittings.Values)
             {
-                if(f.Kind!=HomeKind.Furnace) continue;
+                if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer)) continue;
+                bool printer=f.Kind==HomeKind.Printer;
                 if(!v.Stoves.TryGetValue(f.Id,out var stove))
                 {
-                    var root=new GameObject("Furnace").transform;
+                    var root=new GameObject(HomeShape.Name(f.Kind)).transform;
                     root.SetParent(v.Root,false);
-                    v.Stoves[f.Id]=stove=(root,MakerModel.Build(MakerState.Furnace,root));
+                    v.Stoves[f.Id]=stove=(root,MakerModel.Build(printer?MakerState.HomePrinter:MakerState.Furnace,root));
+                    if(printer) root.localScale=Vector3.one*MakerPrinter.HomeScale;
                     // The shell of the home is solid here already and knows the fitting.
                     foreach(var part in root.GetComponentsInChildren<Collider>(true)) part.enabled=false;
+                }
+                if(printer)
+                {
+                    stove.root.SetLocalPositionAndRotation(f.Position+f.Rotation*MakerPrinter.HomeOffset,f.Rotation);
+                    ((MakerPrinter)stove.model).Receive(site.Lockers[f.Id].Kg,dt);
+                    continue;
                 }
                 stove.root.SetLocalPositionAndRotation(f.Position,f.Rotation);
                 var furnace=Furnaces.Of(site,f.Id);
@@ -30,10 +44,6 @@ namespace Heliopause
                     furnace.State.Done=Mathf.Min(.995f,furnace.State.Done+dt*Furnace.KW*furnace.State.Heat/(3600*Furnace.Row(furnace.State).KWh));
                 stove.model.Show(furnace.State,dt);
             }
-            if(v.Stoves.Count==0) return;
-            cold.Clear();
-            foreach(ushort id in v.Stoves.Keys) if(!site.Fittings.ContainsKey(id)) cold.Add(id);
-            foreach(ushort id in cold) { v.Stoves[id].model.Dispose(); UnityEngine.Object.Destroy(v.Stoves[id].root.gameObject); v.Stoves.Remove(id); }
         }
 
         // How long the fire still has to do, as one would say it.

@@ -593,7 +593,7 @@ namespace Heliopause
             }
             BinarySystem.Reset(noon);
             Land(open,0);
-            if(Wanted("rime-bell"))
+            if(Wanted("rime-bell") || Wanted("hemling"))
             {
                 var side=new Vector2(-open.Along.y,open.Along.x);
                 float low=open.Height-LifeLake.Hall;
@@ -633,7 +633,9 @@ namespace Heliopause
                 Debug.Log(FormattableString.Invariant($"LOOK rime-bell {open.East:F3},{open.North:F3} shelf {low+RimePit.Landing:F2} eye above rock {floor:F2} ebb {ebb:F2} flood {flood:F2} epoch {BinarySystem.Time:F0} depth {depth:F2} expected {expected:F2}"));
                 if(Mathf.Abs(floor-1.55f)>.15f || Mathf.Abs(depth-expected)>.05f || flood-ebb<.5f || game.weather.daylight.intensity>.01f)
                     throw new InvalidOperationException("Bell water or darkness disagrees with the room");
-                Save("rime-bell");
+                if(Wanted("rime-bell")) Save("rime-bell");
+                if(Wanted("hemling"))
+                    yield return HemlingWall(At(side*4,expected+.14f),(At(side,0)-At(Vector2.zero,0)).normalized,down);
                 game.enabled=true;
                 yield break;
             }

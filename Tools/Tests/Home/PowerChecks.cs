@@ -21,6 +21,7 @@ namespace Heliopause
             Climate();
             Absence();
             Cable();
+            Deliveries();
             Guests();
             Line();
         }
@@ -382,6 +383,57 @@ namespace Heliopause
             full.Give(1);
             full.Tick(60,5,false,0,0);
             Check(full.Draw is >64.9f and <65.1f,"what the cable draws shows on the ship's own bus");
+        }
+
+        static void Deliveries()
+        {
+            var hill=new Hill();
+            var ledger=Built(hill,out var site);
+            Check(Fit(ledger,hill,site,HomeKind.Furnace,Vector3.zero)==HomeRefusal.None &&
+                Fit(ledger,hill,site,HomeKind.Printer,new Vector3(3,0,0))==HomeRefusal.None,"a furnace and a printer stand on one grid");
+            var steel=Stuff.Item(Substance.Steel);
+            var glass=Stuff.Item(Substance.Glass);
+            var tray=site.Lockers[1];
+            var printer=site.Lockers[2];
+            void Step(double seconds,double sun)
+            {
+                site.Power.Step(seconds,sun,0,HomePower.Idle(site));
+                Furnaces.Run(site,true,seconds);
+            }
+            tray.Put(steel,6,Furnace.Half);
+            printer.Put(glass,printer.Fits(glass),0);
+            Step(8,1);
+            Check(tray.Holds(steel)==6 && printer.Holds(steel)==0,"a full printer leaves the bars in the furnace");
+            printer.Clear();
+            double kg=tray.Kg;
+            Step(1,1);
+            Check(printer.Empty,"no backlog bursts into an empty printer");
+            Step(1,1);
+            Check(printer.Holds(steel)==1 && tray.Kg+printer.Kg==kg,"one bar in two seconds, without changing the weight");
+            site.Power.Book(HomePower.PanelKW/3600);
+            Step(1,0);
+            site.Power.Unplug();
+            Step(30,0);
+            Check(printer.Holds(steel)==1 && tray.Holds(steel)==5,"a cut supply stops the next bar in the tray");
+            Check(Fit(ledger,hill,site,HomeKind.Printer,new Vector3(0,0,3))==HomeRefusal.None,"a second printer fits");
+            Step(3,1);
+            Check(site.Lockers[3].Holds(steel)==1,"the lighter printer takes the next bar");
+            var record=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,0)));
+            var copy=new HomeLedger();
+            HomeRecord.Restore(record,copy,0,hill);
+            site=copy.Sites[0];
+            tray=site.Lockers[1];
+            printer=site.Lockers[2];
+            var second=site.Lockers[3];
+            Check(tray.Holds(steel)==4 && tray.Kg+printer.Kg+second.Kg==kg,"Continue mid-delivery keeps every kilogram");
+            Step(10,1);
+            Check(tray.Empty && printer.Holds(steel)==3 && second.Holds(steel)==3 && printer.Kg+second.Kg==kg,"two printers share the bars once");
+            Check(Fit(copy,hill,site,HomeKind.Battery,new Vector3(3,0,3))==HomeRefusal.None,"a battery feeds the unattended home");
+            site.Power.Set(4,true,6);
+            tray.Add(Stuff.Item(Matter.Quartz));
+            site.Clock(0,0);
+            site.Power.Settle(site,60,60);
+            Check(tray.Empty && printer.Holds(glass)+second.Holds(glass)>0,"ore goes in and the finished glass reaches a printer unattended");
         }
 
         static void Guests()

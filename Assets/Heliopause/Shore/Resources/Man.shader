@@ -271,7 +271,7 @@ Shader "Heliopause/Man"
                 f.albedo*=lerp(1,.80+.42*loop_,show*.45);
                 f.slope+=show*.22*float3(cell.x*sign(r.z+.02),cell.y,0)*(1-loop_);
                 f.albedo*=.90+.20*Lumps(r*21).x*Lumps(r*4.1).x+.06*(fine.x-.5);
-                // Four loops make a raised column. Each row dips between columns.
+                // Keep a hint of vertical grain when the individual loops fade.
                 if(!wool)
                 {
                     float2 knit=q*.25+.32*float2(fine.x,broad.x);
@@ -280,9 +280,9 @@ Shader "Heliopause/Man"
                     // Filter in pattern space too, where the cloth wraps tightly.
                     float width=max(span*.25,max(abs(ddx(row)),abs(ddy(row)))/6.283185);
                     float weave=1-smoothstep(.22,.42,width);
-                    f.albedo*=1+weave*(.065*cos(column)+.055*cos(row));
+                    f.albedo*=1+weave*cos(column)*(.032+.012*cos(row));
                     float3 across=float3(restN.z,0,-restN.x);
-                    f.slope-=weave*(across*sin(column)*(.115-.09*sin(row))+float3(0,.08*sin(row),0));
+                    f.slope-=weave*across*sin(column)*(.050-.018*sin(row));
                 }
                 // The rib of every edge, and the row of stitches that holds it.
                 float hem=smoothstep(.02,.30,i.place.z);

@@ -344,6 +344,13 @@ Shader "Heliopause/Wet Basalt"
                 [branch] if (beach>0) shore = BeachAt(local.xz,footprint);
                 gravel = lerp(gravel,shore.gravel,beach);
                 bank *= (1-beach)*(1-turf);
+                [branch] if (bank>0)
+                {
+                    // Gravel runs about 2.7 m along the mineral bands and 0.9 m
+                    // across. The tallest faces emerge first at the muddy edges.
+                    float run = Crumb(axis.xy*float2(.075,.23)+.65*(block.ra-.5)).x;
+                    bank *= smoothstep(.32,.66,run+.45*proud);
+                }
                 float exposed = bank*smoothstep(.012,.19,proud+.12*(gravel-.5)+.20*(split.a-.5));
                 // Whatever trod here drove the loose pieces under.
                 if (ground>0 && (cutShare<=0 || n.y>.8))
@@ -627,7 +634,7 @@ Shader "Heliopause/Wet Basalt"
                     {
                         float width = dist/max(1,_ScaledScreenParams.y);
                         float ribs = WindCrust(seaUV,width);
-                        float scour = WindScour(normalize(i.normal),ribs,width)*ground*(1-cutShare);
+                        float scour = WindScour(normalize(i.normal),seaUV,width)*ground*(1-cutShare);
                         albedo = lerp(albedo,basalt*shade*(.70+.57*cavities),scour*skin.cover);
                         skin.cover *= 1-scour;
                         crust = lerp(crust,ribs,smoothstep(2,30,dist));

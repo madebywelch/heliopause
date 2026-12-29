@@ -182,6 +182,45 @@ namespace Heliopause
             return kWh;
         }
 
+        // Until delivery the whole bar stays in its saved slot. Only the wait
+        // starts over on Continue. All floor fittings share this home's circuit.
+        const double Interval=2;
+        double elapsed;
+        internal void Deliver(HomeSite site,ItemStore store,double seconds)
+        {
+            if(seconds<=0) { elapsed=0; return; }
+            elapsed+=seconds;
+            while(elapsed>=Interval)
+            {
+                if(!Pass(site,store)) { elapsed=0; break; }
+                elapsed-=Interval;
+            }
+        }
+
+        bool Pass(HomeSite site,ItemStore store)
+        {
+            for(int i=0;i<store.Slots.Length;i++)
+            {
+                var item=store.Slots[i].Item;
+                if(!Stuff.IsMaterial(item)) continue;
+                ItemStore to=null;
+                int target=-1;
+                foreach(var f in site.Fittings.Values)
+                {
+                    if(f.Kind!=HomeKind.Printer || !site.Lockers.TryGetValue(f.Id,out var printer)) continue;
+                    int slot=printer.Room(item);
+                    if(slot>=0 && (to==null || printer.Kg<to.Kg)) (to,target)=(printer,slot);
+                }
+                if(to==null) continue;
+                // A delivery is not somebody filling the hopper. Keep Calm's pause for hand edits only.
+                bool known=seen==store.Revision;
+                if(!Items.Move(store,i,store.Revision,to,target,to.Revision,1)) continue;
+                if(known) seen=store.Revision;
+                return true;
+            }
+            return false;
+        }
+
         internal MakerRecord Capture() => new() { Ore=State.Recipe==0?0:(int)Row(State).Main, Done=State.Done, Grade=grade, Bath=(float[])bath.Clone(), Left=(float[])left.Clone() };
         internal void Restore(in MakerRecord saved)
         {
@@ -218,12 +257,15 @@ namespace Heliopause
             return sum;
         }
 
-        internal static void Run(HomeSite site,bool live)
+        internal static void Run(HomeSite site,bool live,double seconds)
         {
             double kWh=site.Power.Heated(), flow=site.Power.Now.Heat;
             int busy=0;
+            bool feed=false;
             foreach(var f in site.Fittings.Values)
-                if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id).Busy(store,live)) busy++;
+                if(f.Kind==HomeKind.Printer) feed=true;
+                else if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id).Busy(store,live)) busy++;
+            if(!feed || site.Power.Dark || site.Power.Now.Lights<=0) seconds=0;
             float each=busy>0?(float)(flow/busy):0;
             foreach(var f in site.Fittings.Values)
             {
@@ -233,6 +275,7 @@ namespace Heliopause
                 double rest=furnace.Run(store,works?kWh/busy:0,each<Furnace.Least,live);
                 furnace.State.Heat=works && furnace.State.Running?Math.Clamp(each/Furnace.KW,0,1):0;
                 if(works) { kWh-=kWh/busy-rest; busy--; }
+                furnace.Deliver(site,store,seconds);
             }
         }
     }
