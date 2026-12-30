@@ -32,6 +32,12 @@ Shader "Hidden/Heliopause/Ground Keep"
 
             float4 Vert(uint id : SV_VertexID) : SV_POSITION { return GetFullScreenTriangleVertexPosition(id); }
 
+            bool CanBlend(float2 uv, uint age)
+            {
+                float4 taps = _PastFar.GatherRed(sampler_LinearClamp,uv);
+                return all(taps>0) && all((f32tof16(taps) & 3u)<=age);
+            }
+
             Kept Frag(float4 at : SV_POSITION, out float depth : SV_Depth)
             {
                 Kept o = (Kept)0;
@@ -48,42 +54,46 @@ Shader "Hidden/Heliopause/Ground Keep"
                 bool due = (tile.x+3*tile.y+(tile.x>>2)*5)%(uint)_KeepTurn.z==(uint)_KeepTurn.w;
                 if (_KeepEye.w==0 || due || clipped.w<=0 || any(pixel<0 || pixel>=_KeepPast)) return o;
                 float was = _PastFar.Load(int3(pixel,0)), far = distance(p,_KeepEye.xyz);
-                if (was==0 || abs(abs(was)-far)>.01+.02*far+.0006*far*far) return o;
+                uint age = f32tof16(was) & 3u;
+                if (age==3 || was==0 || abs(abs(was)-far)>.01+.02*far+.0006*far*far) return o;
                 // Nearer than any ground, so the ground is not worked out here again.
                 depth = UNITY_NEAR_CLIP_VALUE;
-                o.far = sign(was)*distance(p,_WorldSpaceCameraPos);
+                o.far = sign(was)*GroundDistance(distance(p,_WorldSpaceCameraPos),age+1);
                 if (was<0) return o;
                 // Beside a blade of grass nothing was kept. Blending with it draws a dark rim.
-                if (any(_PastFar.GatherRed(sampler_LinearClamp,uv)<=0)) uv = (floor(pixel)+.5)/_KeepPast;
-                else
+                // No contributor may be older than the age we carry forward.
+                if (!CanBlend(uv,age))
                 {
-                    // Keep negative lobes off empty or marked texels too.
-                    float2 stepUV = rcp(_KeepPast);
-                    float4 edge = min(
-                        min(_PastFar.GatherRed(sampler_LinearClamp,uv-float2(stepUV.x,0)),
-                            _PastFar.GatherRed(sampler_LinearClamp,uv+float2(stepUV.x,0))),
-                        min(_PastFar.GatherRed(sampler_LinearClamp,uv-float2(0,stepUV.y)),
-                            _PastFar.GatherRed(sampler_LinearClamp,uv+float2(0,stepUV.y))));
-                    if (all(edge>0))
-                    {
-                        const float slope = .75; // Compensate for repeated filtering between tile refreshes.
-                        float2 f = frac(pixel-.5), g = 1-f;
-                        float2 a = -slope*f*g*g, d = -slope*g*f*f;
-                        float2 c = f*(slope+f*((3-2*slope)+(slope-2)*f));
-                        float2 pair = 1-a-d;
-                        float2 origin = floor(pixel-.5)+.5;
-                        float2 mid = (origin+c/pair)*stepUV;
-                        float2 lo = (origin-1)*stepUV, hi = (origin+2)*stepUV;
-                        float scale = rcp(1-(a.x+d.x)*(a.y+d.y));
-                        float2 left = a*pair.yx*scale, right = d*pair.yx*scale;
-                        float centre = pair.x*pair.y*scale;
-                        o.colour = CUBIC(_PastColour);
-                        o.normal = CUBIC(_PastNormal);
-                        o.wear = CUBIC(_PastWear);
-                        o.light = CUBIC(_PastLight);
-                        o.snow = CUBIC(_PastSnow);
-                        return o;
-                    }
+                    int3 atPast = int3(pixel,0);
+                    o.colour = _PastColour.Load(atPast);
+                    o.normal = _PastNormal.Load(atPast);
+                    o.wear = _PastWear.Load(atPast);
+                    o.light = _PastLight.Load(atPast);
+                    o.snow = _PastSnow.Load(atPast);
+                    return o;
+                }
+                // Fall back to bilinear if only the outer cubic taps are unsafe.
+                float2 stepUV = rcp(_KeepPast);
+                if (CanBlend(uv-float2(stepUV.x,0),age) && CanBlend(uv+float2(stepUV.x,0),age) &&
+                    CanBlend(uv-float2(0,stepUV.y),age) && CanBlend(uv+float2(0,stepUV.y),age))
+                {
+                    const float slope = .75; // Compensate for repeated filtering between tile refreshes.
+                    float2 f = frac(pixel-.5), g = 1-f;
+                    float2 a = -slope*f*g*g, d = -slope*g*f*f;
+                    float2 c = f*(slope+f*((3-2*slope)+(slope-2)*f));
+                    float2 pair = 1-a-d;
+                    float2 origin = floor(pixel-.5)+.5;
+                    float2 mid = (origin+c/pair)*stepUV;
+                    float2 lo = (origin-1)*stepUV, hi = (origin+2)*stepUV;
+                    float scale = rcp(1-(a.x+d.x)*(a.y+d.y));
+                    float2 left = a*pair.yx*scale, right = d*pair.yx*scale;
+                    float centre = pair.x*pair.y*scale;
+                    o.colour = CUBIC(_PastColour);
+                    o.normal = CUBIC(_PastNormal);
+                    o.wear = CUBIC(_PastWear);
+                    o.light = CUBIC(_PastLight);
+                    o.snow = CUBIC(_PastSnow);
+                    return o;
                 }
                 o.colour = _PastColour.SampleLevel(sampler_LinearClamp,uv,0);
                 o.normal = _PastNormal.SampleLevel(sampler_LinearClamp,uv,0);

@@ -1,3 +1,6 @@
+0295
+- Ground refreshes within four frames as you walk or turn
+
 0294
 - Ctrl+E at the sand bed wakes both Cellarers or tucks them in
 - Cellarers knock under sealed sand and push up ore-coloured grit

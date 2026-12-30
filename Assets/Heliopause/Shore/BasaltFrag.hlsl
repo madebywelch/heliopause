@@ -92,7 +92,7 @@
             // across both draws so each lighting setup compiles it just once.
             float _GroundRest;
             #ifdef GROUND_PAINT
-            #define MARK { Kept mark = (Kept)0; mark.far = -distance(_WorldSpaceCameraPos,i.pos.xyz); return mark; }
+            #define MARK { Kept mark = (Kept)0; mark.far = -GroundDistance(distance(_WorldSpaceCameraPos,i.pos.xyz),0); return mark; }
             #define LEAVE(x) MARK
             Kept Frag(Vertex i)
             #else
@@ -779,7 +779,7 @@
                 kept.light = half4(tread.sun*litter.shade,litter.shade,tread.sky*shelter,meadow);
                 // Melt and prints refresh with the tile. Glints and wind use the current eye and weather.
                 kept.snow = half2(snow,saturate(lying));
-                kept.far = dist;
+                kept.far = GroundDistance(dist,0);
                 return kept;
                 #else
                 float oil = 0;
