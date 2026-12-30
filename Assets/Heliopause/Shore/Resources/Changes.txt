@@ -1,3 +1,6 @@
+0314
+- The first switch to Build from the tool ring is smoother
+
 0313
 - Builder robots can finish home frames on local crew servers
 - Dug-out rocks on Ochre no longer block home placement

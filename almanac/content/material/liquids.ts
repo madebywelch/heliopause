@@ -8,7 +8,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0272",
+  changed: "0310",
   related: ["turnstone", "wells", "tripod-drill", "sealing-foam", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action:
@@ -62,12 +62,22 @@ export default {
       },
     },
     {
-      // Runtime/GroundPump.cs (PumpTick, PumpStep).
-      heading: "Pump shallow oil on Vesper",
-      body: "Park within 30 m. Either pilot can run the pump and fill a canister from the same pillow tank. Drill straight down to oil with the tripod, then fold it to free the ship’s power port. Hold a canister and press E on flat ground beside the hole. Press E at the hole to lower the hose, then E at the hose to connect power. The pump draws 2 kW and knocks as it fills the pillow tank at 5 L/s. If it coughs, compare the oil depth with the suction limit. Press E at the tank to fill your canister. Empty it, then press E at the pump to unplug, again to lift the hose and once more to pack up.",
+      // Runtime/GroundPump.cs (PumpTick, Apply, Inspect), Soundscape.cs (pump strokes).
+      heading: "Tap shallow oil on Vesper",
+      body: "Drill straight down to shallow oil with the tripod. Fold it to free the ship’s power port. Hold an oil canister and press E on level ground beside the hole to set the pump and pillow tank. Press E at the hole to lower the hose, then E at the hose to plug in. Listen for steady knocks as the tank fills at up to 5 L/s. A cough means the oil lies beyond the suction limit.",
       picture: {
-        src: "/tripod-head.webp",
-        alt: "A drill rod enters the ground through the tripod’s white collar.",
+        src: "/oil-pillow.webp",
+        alt: "A black hose drops into the hole beside the pump. Orange straps cross the grey pillow tank.",
+      },
+    },
+    {
+      // Runtime/CrewWells.cs (Operate, Port, Supply, Left), GroundPump.cs (Cable, KW), HomeLedger.cs (HomeCable.Length).
+      heading: "Power the oil pump on a local crew server",
+      keywords: ["low power", "cable pulled loose", "free port"],
+      body: "The pilot who plugs in supplies 2 kW from their own ship. Park with a free power port within 30 m of the pump. The pump disconnects if that ship loses power or moves away, or if its pilot leaves the server. To change ships, press E at the pump to unplug. The next pilot holds a canister and presses E at the hose.",
+      picture: {
+        src: "/oil-pump.webp",
+        alt: "A silver frame surrounds the pump motor. The black hose lies coiled beside it.",
       },
     },
     {
@@ -81,7 +91,7 @@ export default {
     },
     {
       // Runtime/RigSound.cs and WellState.cs.
-      heading: "Drill and pump",
+      heading: "Drill with Turnstone",
       body: `Land on level ground with all four feet down and press DRILL. ${wells ? `In a bed ${wells.first} m down the first oil comes after about ${round(wells.time(wells.first) / 60, 1)} minutes. ` : ""}You can hear oil rise in the sight glass before it reaches the tanks. As the bed empties, the flow slows and the pitch drops. Turnstone can pump its load back into the bed. Press RECOVER and wait for the drill to come up before you take off.`,
       picture: {
         src: "/well-room.webp",
@@ -98,4 +108,11 @@ export default {
       },
     },
   ],
+  // Runtime/GroundPump.cs (PumpTick, Apply), Items.cs (OilCapacity).
+  drawing: {
+    src: "/oil-pump.svg",
+    alt: "The ship powers the pump. Oil flows from the hole through the pump to the shared pillow tank.",
+    caption:
+      "Either pilot can hold a canister and press E at the pillow tank to draw up to 20 L. Empty the pillow tank before packing up. At the pump, press E to unplug, again to lift the hose and once more to pack.",
+  },
 };

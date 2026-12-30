@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 184">
+  <rect width="320" height="184" rx="12" fill="#162832"/>
+  <g fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M20 50h66l-9-18-25-11H30l-4 13H14zM30 51v7m41-7v7M43 32h14" stroke="#e6f1f4"/>
+    <path d="M87 42h54q10 0 10 10v29m-7-8 7 8 7-8" stroke="#81ddd8"/>
+    <path d="M14 138h29m15 0h246" stroke="#718b96"/>
+    <path d="M50 162v-41q0-11 11-11h56l-8-7m8 7-8 7m73-7h36l-8-7m8 7-8 7" stroke="#ffca78"/>
+    <g stroke="#e6f1f4">
+      <rect x="122" y="88" width="58" height="43" rx="8"/>
+      <circle cx="151" cy="110" r="12"/>
+      <path d="M117 135h68M223 109Q231 83 264 83T305 109L300 131Q264 137 228 131Z"/>
+    </g>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="17" text-anchor="middle" fill="#fff">
+    <text x="49" y="78">Ship</text>
+    <text x="151" y="29" fill="#81ddd8">2 kW</text>
+    <text x="208" y="65" fill="#81ddd8">30 m max</text>
+    <text x="82" y="162" fill="#ffca78">Oil</text>
+    <text x="151" y="162">Pump</text>
+    <text x="264" y="162">Pillow tank</text>
+  </g>
+</svg>
