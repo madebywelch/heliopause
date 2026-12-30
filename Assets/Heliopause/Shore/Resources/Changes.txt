@@ -1,3 +1,6 @@
+0325
+- Repairs that you will not notice
+
 0324
 - Guests can pack and deploy solar arrays from their nearby Dray
 - Pick wild Keepnuts and watch Pocketbills crack and bury them

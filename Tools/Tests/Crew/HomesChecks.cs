@@ -7,30 +7,6 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    internal sealed partial class CrewHomes
-    {
-        internal IHomeWorld ServerYard => world;
-
-        // A paid job near completion. A fitted cell runs life support, but
-        // only a battery or a generating source can feed the printer.
-        internal void PrepareServerPrint()
-        {
-            var site=Ledger.Sites.Single();
-            void Place(HomeKind kind,short x,short z,byte yaw)
-            {
-                var edit=new HomeEdit { Peer=site.Owner, Site=site.Id, Revision=site.Revision, Action=HomeAction.Place, Kind=kind,
-                    Spot=new HomeFitting { Kind=kind, Mount=HomeMount.Floor, X=x, Z=z, Yaw=yaw } };
-                var result=Ledger.Commit(edit,new TwoPilots.Flat(),out _);
-                if(result!=HomeRefusal.None) throw new InvalidOperationException($"{kind} refused: {result}");
-            }
-            Place(HomeKind.Battery,20,-18,0);
-            Place(HomeKind.Printer,0,19,12);
-            site.Power.Set(site.Power.Batteries.Single().Id,true,9);
-            ushort id=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
-            Benches.Restore(site,id,(int)Tool.FieldSuit,.9f,false);
-        }
-    }
-
     public sealed partial class TwoPilots
     {
         HomeLedger Land => game.Home.Ledger;
@@ -86,96 +62,6 @@ namespace Heliopause
         {
             game.Home.Locate(new HomeSite { Anchor=anchor },out var at,out var turn);
             Place(at+turn*local);
-        }
-
-        IEnumerator ServerArrays()
-        {
-            var world=crew.Get<CrewHomes>().ServerYard;
-            HomeSite Yard(int peer)
-            {
-                var at=Heliopause.Place.Of(Find(peer).Frame);
-                return new HomeSite { Anchor=new HomeAnchor { World=at.World,East=at.East,North=at.North,Heading=37 } };
-            }
-            var site=Yard(1);
-            var array=new HomeFitting { Kind=HomeKind.SolarArray,Mount=HomeMount.Ground };
-            bool Transfer(bool pack) => world.TransferArray(1,site,array,pack);
-            Verify(!Transfer(true),"closed ramp refuses the pallet");
-            yield return Sync("open-ramp");
-            yield return Sync("blocked");
-            Verify(Find(1).Frame.RampProgress==1 && !Transfer(true),"blocked ramp refuses the pallet");
-            yield return Sync("refused");
-            yield return Wait("server packs one array",()=>Transfer(true));
-            Verify(!Transfer(true) && !Transfer(false),"one transfer per ramp report");
-            yield return Sync("packed");
-            yield return Sync("second");
-            yield return Wait("second captain on listener",()=>Find(2)?.Frame.RampProgress==1);
-            var crane=crew.Get<CrewCrane>();
-            Verify(!world.TransferArray(2,Yard(2),array,false) && crane.ArrayOn(2).Where==SolarPallet.Place.None &&
-                crane.ArrayOn(1).Where==SolarPallet.Place.Ramp && ShipCargo.ArrayLift.Dry==900,"one 900 kg pallet on the first Dray");
-            yield return Sync("second-checked");
-            yield return Wait("second captain left",()=>Find(2)==null);
-            crew.CutGuest();
-            yield return Wait("loaded captain absent",()=>crew.Absent(1));
-            Verify(!Transfer(false),"absent captain cannot deploy");
-            yield return Wait("loaded captain back",()=>!crew.Absent(1) && crane.ArrayOn(1).Where==SolarPallet.Place.Ramp);
-            array.Set(Vector3.right*(HomeLedger.Hose+5),0);
-            Verify(!Transfer(false),"array beyond ship reach stays aboard");
-            array.Set(Vector3.right*10,0);
-            yield return Wait("server takes the released array",()=>Transfer(false));
-            Verify(!Transfer(false) && crane.ArrayOn(1).Where==SolarPallet.Place.None,"empty ramp refuses a second deployment");
-        }
-
-        IEnumerator ServerShelter(CrewCells cells,int id,int revision)
-        {
-            cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision });
-            yield return Wait("guest carries spare to shelter",()=>cells.Ledger.Held(1)?.Id==id);
-            var plot=Plot(37);
-            StandBy(plot,new Vector3(0,0,4));
-            yield return new WaitForSecondsRealtime(.5f);
-            game.Home.Submit(new HomeEdit { Action=HomeAction.Bundle,Kind=HomeKind.FieldFloor,Key=HomeShape.Origin,Anchor=plot,Amount=2 });
-            yield return Wait("server accepted shelter",()=>Land.Sites.Count==1 && Land.Sites[0].Parts.Count==6);
-            var site=Land.Sites[0];
-            var door=site.Parts.Values.Single(p=>p.Kind==HomeKind.FieldDoor);
-            int slot=site.Slot(HomeShape.Socket(door.State));
-            Verify(game.Home.Seat(slot,out _,out _),"shelter door has a socket");
-            StandBy(plot,Vector3.zero);
-            yield return new WaitForSecondsRealtime(.5f);
-            cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Home,Ship=-1,Slot=slot });
-            yield return Wait("server fitted spare into shelter door",()=>cells.Ledger.At(CellPlace.Home,-1,slot)?.Id==id);
-            double fitted=cells.Ledger.Find(id).Charge;
-            yield return Wait("shelter draws power for air and lights",()=>site.Power.Now.Air>0 && site.Power.Now.Lights>0 && site.Power.Now.Draining>0);
-            yield return new WaitForSecondsRealtime(.6f);
-            cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision+2 });
-            yield return Wait("server returned spare from shelter door",()=>cells.Ledger.Held(1)?.Id==id && cells.Ledger.Find(id).Revision==revision+3);
-            Verify(cells.Ledger.Find(id).Charge<fitted,"returned cell has spent charge on the shelter");
-            cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+3,Place=CellPlace.Home,Ship=-1,Slot=slot });
-            yield return Wait("guest left spare in shelter",()=>cells.Ledger.At(CellPlace.Home,-1,slot)?.Id==id);
-            yield return Sync("shelter-powered");
-            yield return Wait("server printer draws from the bank",()=>site.Has(HomeKind.Printer) && site.Power.Now.Heat>0);
-            ushort printer=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
-            yield return Wait("one finished field suit in the guest's view of the tray",()=>
-                Benches.State(site,printer).Finished && site.Lockers[printer].Holds(Tool.FieldSuit)==1);
-
-            void SetDoor(byte flag) => game.Home.Submit(new HomeEdit { Action=HomeAction.SetState,Site=site.Id,
-                Revision=site.Revision,Key=door.Key,Amount=flag,State=flag });
-            bool Open() => site.Parts[door.Key].Is(HomePart.Open);
-            var threshold=HomeShape.Centre(door.Key);
-            var outside=threshold.normalized*4;
-            StandBy(plot,outside);
-            yield return new WaitForSecondsRealtime(.5f);
-            SetDoor(HomePart.Open);
-            yield return Wait("guest opened shelter door",Open);
-            yield return new WaitForSecondsRealtime(2.5f);
-            Verify(Open() && !site.Parts[door.Key].Is(HomePart.AutoClose),"unattended door stays open by default");
-            StandBy(plot,threshold);
-            yield return new WaitForSecondsRealtime(.5f);
-            SetDoor(HomePart.AutoClose);
-            yield return Wait("guest enabled close behind",()=>site.Parts[door.Key].Is(HomePart.AutoClose));
-            yield return new WaitForSecondsRealtime(2.5f);
-            Verify(Open(),"guest in the doorway holds it open");
-            StandBy(plot,outside);
-            yield return Wait("server closes behind guest",()=>!Open());
-            Verify(site.Parts[door.Key].Is(HomePart.AutoClose),"door keeps the guest's setting");
         }
 
         void DrawBuilder()

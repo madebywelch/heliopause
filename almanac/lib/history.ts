@@ -17,7 +17,7 @@ const subjects: Record<string, RegExp> = {
   furnace: /\b(?:machines now run on power|large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
-    /\b(?:Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Knotbloom|plant and harvest sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
+    /\b(?:Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
   vesper:

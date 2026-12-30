@@ -6,7 +6,7 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0320",
+  changed: "0322",
   related: ["vesper", "vesper-plants", "riftstalker"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
@@ -45,6 +45,15 @@ export default {
       picture: {
         src: "/thimbleback-case.webp",
         alt: "Two sleeping Thimblebacks face opposite ways under the clear lid of a case among the ferns.",
+      },
+    },
+    {
+      // Runtime/KeeperSleep.cs (CaseBusy, Left), CrewPlants.cs and FloraPasture.cs (AcceptSedge).
+      heading: "Who can carry Ribbon Sedge?",
+      body: "Plant the sedge before you put the pair to sleep. Once you become their keeper, neither you nor the host can carry a sedge case, even after the pair wakes. Another guest can still carry it.",
+      picture: {
+        src: "/sedge-case.webp",
+        alt: "A pilot holds a plant case with a dark window in a meadow on Vesper.",
       },
     },
     {

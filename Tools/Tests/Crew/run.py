@@ -117,7 +117,7 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
                             env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
 
-PARTS = ('homes', 'deck', 'hold', 'walks', 'freight', 'transit')
+PARTS = sorted(path.stem.removesuffix('Part').lower() for path in TEST.glob('*Part.cs'))
 
 
 def hulls(part):
@@ -795,8 +795,12 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', 'server', 'serverpair', 'wells', *PARTS, *pairs, 'heron', 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'cases', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'hose', 'seep', 'movement'}:
-        sys.exit('usage: run.py [server] [serverpair] [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [heron] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [cases] [openings] [touch] [ladder] [ladderkeep] [cave] [hose] [seep] [soak] [movement]')
+    modes = ('server', 'serverpair', 'pair', 'wells', *PARTS, *pairs,
+             'earlyboard', 'heron', 'freightkeep', 'crowd', 'ten', 'slings', 'parked',
+             'wick', 'cases', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave',
+             'hose', 'seep', 'soak', 'movement')
+    if set(wanted) - set(modes):
+        sys.exit('usage: run.py ' + ' '.join(f'[{mode}]' for mode in modes))
     if 'wick' in wanted and not os.environ.get('CREW_SEE'):
         sys.exit('Wickwing drawing needs two windows. Set CREW_SEE')
     # One slot covers the build and the players, so a busy machine cannot

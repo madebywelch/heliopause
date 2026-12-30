@@ -5,13 +5,14 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0309",
+  changed: "0322",
   related: [
     "vesper",
     "wickwing",
     "foldray",
     "stitchcase",
     "reedhart",
+    "thimbleback",
     "lumen-plants",
     "soil-hose",
     "compost-bin",
@@ -134,6 +135,15 @@ export default {
       picture: {
         src: "/sedge-case.webp",
         alt: "A gloved hand carries a white case with a dark window and two orange catches.",
+      },
+    },
+    {
+      // Runtime/KeeperSleep.cs (CaseBusy, Left), CrewPlants.cs and FloraPasture.cs (AcceptSedge).
+      heading: "Can’t lift Ribbon Sedge?",
+      body: "If your crew keeps a pair of Thimblebacks, the keeper and the host can’t lift a tuft or pick up a sedge case. This still applies after the pair wakes. Ask another guest with empty hands to lift the sedge.",
+      picture: {
+        src: "/thimbleback-case.webp",
+        alt: "Two sleeping Thimblebacks lie side by side in the keeper’s case under a fern.",
       },
     },
     {

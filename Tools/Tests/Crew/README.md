@@ -31,6 +31,8 @@ The default `pair` builds once and starts six pairs together. Each has its own l
 | `freight` | Dray, Dray | Loading, disconnect with a case, rejoin and ship mass |
 | `transit` | Dray, Dray | Open stern, warp, dropout and host loss with a passenger outside |
 
+To add a default pair, put its `TwoPilots` coroutine in `<Name>Part.cs` and add one arm to `PairChecks()` in [TwoPilots.cs](TwoPilots.cs). The runner uses the lowercase filename prefix as the part name. The coroutine starts after `Roster()` and normally ends with `yield return Sync("complete");`.
+
 Only ships with the same plan share a deck, so every part that boards flies two of one class. `hulls` in [run.py](run.py) picks them. [Decks.cs](Decks.cs) holds the places to stand and reach on each.
 
 `matched` gives both players a Dray instead of a Kestrel, `reverse` has the guest captain the freight run and `far` puts 200 ms between them. These variants still run the full sequence with one pair. One build serves every check named. See [the networking contract](../../../docs/networking.md) for what they protect.
