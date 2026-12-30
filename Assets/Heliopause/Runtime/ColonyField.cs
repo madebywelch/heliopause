@@ -669,15 +669,29 @@ namespace Heliopause
             render=new RenderParams(soil) {layer=FloraField.Scenery,receiveShadows=true,shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off};
         }
 
+        void PrepareMound()
+        {
+            if(mound) return;
+            mound=Mound();
+            plug=Burrows.Plug();
+            hide=Resources.Load<Material>("StonepipSkin"); // The one that the rig draws with
+            PrepareSoil();
+        }
+
+        internal void RehearseMound(Camera eyes)
+        {
+            PrepareMound();
+            var draw=render;
+            draw.camera=eyes;
+            var at=eyes.transform.position+eyes.transform.forward*.7f;
+            draw.worldBounds=new Bounds(at,Vector3.one);
+            shown[0]=Matrix4x4.TRS(at,eyes.transform.rotation*Quaternion.Euler(-90,0,0),Vector3.one*.1f);
+            Graphics.RenderMeshInstanced(draw,mound,0,shown,1);
+        }
+
         void Draw(FaunaModels models,float dt,double shipE,double shipN,float shipY,Quaternion inverse)
         {
-            if(!mound)
-            {
-                mound=Mound();
-                plug=Burrows.Plug();
-                PrepareSoil();
-                hide=Resources.Load<Material>("StonepipSkin"); // The one that the rig draws with
-            }
+            PrepareMound();
             soil.SetVector(SoilId,Earth(World));
             hide.SetVector(DyeId,Dye(World));
             var eye=game.eyes.transform.position;

@@ -10,13 +10,28 @@ namespace Heliopause
         internal double SpinStart;
         internal bool BrokenLeaf;
         SatelliteModel model;
+        // One radio tick of history lets a delayed crossing straddle a tick.
+        // A new impulse invalidates the old trajectory immediately.
+        SatelliteRecord previous;
 
         // Sweep the case in ship space. Inflate each surveyed section by the
         // half width of the case, keeping the gaps between the engines open.
         internal bool Sweep(Orbit ship,double3 start,double since,Quaternion rotation,float kg,
-            out Vector3 point,out Vector3 recoil)
+            out Vector3 point,out Vector3 recoil,ShipType hull=null)
         {
             point=recoil=default;
+            if(since<Path.Epoch && hull!=null && previous.Id==Id && since>=previous.Epoch &&
+                previous.World==ship.World && previous.World==Path.World)
+            {
+                var earlier=new Satellite(previous) { Open=Open, Normal=Normal };
+                if(!earlier.Sweep(ship,start,since,rotation,kg,out point,out recoil,hull)) return false;
+                Path.Moor(earlier.Path.RelativePosition,earlier.Path.RelativeVelocity);
+                Path.Arrive(earlier.Path.Epoch);
+                (Spin,SpinStart,BrokenLeaf)=(earlier.Spin,earlier.SpinStart,earlier.BrokenLeaf);
+                (Charge,silentSeconds,Packet,Lost)=(earlier.Charge,earlier.silentSeconds,earlier.Packet,false);
+                previous=default;
+                return true;
+            }
             if(Lost || Path.World!=ship.World || since<Path.Epoch || since-Path.Epoch>1 ||
                 ship.Epoch<=since || ship.Epoch-since>1 || !(kg>0)) return false;
             var inverse=Quaternion.Inverse(rotation);
@@ -39,8 +54,8 @@ namespace Heliopause
                 first=distance;
                 section=box;
             }
-            foreach(var box in HullSweep.Hull) Check(box);
-            foreach(var box in HullSweep.Fairings) Check(box);
+            foreach(var box in hull==null ? HullSweep.Hull : hull.Form.Hull) Check(box);
+            foreach(var box in hull==null ? HullSweep.Fairings : hull.Form.Fairings) Check(box);
             if(first>length) return false;
 
             var at=ray.GetPoint(first);
@@ -67,6 +82,7 @@ namespace Heliopause
             ship.Moor(ship.RelativePosition+reaction*(ship.Epoch-hit),ship.RelativeVelocity+reaction);
             recoil=-outward*(float)(impulse/kg);
             Spin=Mathf.Clamp((float)closing*32,30,360);
+            previous=default;
             SpinStart=hit;
             BrokenLeaf|=Open && closing>=8;
             return true;
@@ -74,7 +90,7 @@ namespace Heliopause
 
         internal void Hide()
         {
-            if(model!=null) UnityEngine.Object.Destroy(model.Case.gameObject);
+            if(model!=null && model.Case) UnityEngine.Object.Destroy(model.Case.gameObject);
             model=null;
         }
 

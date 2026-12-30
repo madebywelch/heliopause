@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using Unity.Mathematics;
 
 namespace Heliopause
 {
@@ -19,7 +20,60 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
+            flights.Remove(peer);
             foreach(var body in game.Satellites) Publish(body,peer);
+        }
+
+        readonly Dictionary<int,Orbit> flights=new();
+        internal override void Left(int peer) => flights.Remove(peer);
+
+        // Consume every accepted hull sample, including two in the same host
+        // frame. A body-only packet can advance the pilot stamp without flying.
+        internal void Flight(CrewPilot pilot)
+        {
+            ref var f=ref pilot.Frame;
+            if(game.Satellites.Count==0 || pilot.Aboard!=pilot.Peer || !f.Orbit || f.InTransfer ||
+                f.Lost || f.Warp!=1 || f.Kilograms<pilot.Hull.DryKg || System.Math.Abs(BinarySystem.Time-f.Epoch)>.5)
+            {
+                flights.Remove(pilot.Peer);
+                return;
+            }
+            if(!flights.TryGetValue(pilot.Peer,out var ship))
+            {
+                ship=new Orbit(f.World,default,default,f.Epoch);
+                ship.Follow(f);
+                flights.Add(pilot.Peer,ship);
+                return;
+            }
+            double since=ship.Epoch,dt=f.Epoch-since;
+            if(dt<=0) return;
+            int world=ship.World;
+            var start=ship.RelativePosition;
+            var velocity=ship.RelativeVelocity;
+            ship.Follow(f);
+            if(world!=ship.World || dt>.25) return;
+            // Flight integrates frame time. The shared clock slews during
+            // sync, so allow that difference only along the flight vector.
+            const double rate=BinarySystem.CrewClock.MaxCorrection;
+            var travel=ship.RelativePosition-start;
+            var mean=(velocity+ship.RelativeVelocity)*.5;
+            double elapsed=math.clamp(math.dot(travel,mean)/math.max(1,math.lengthsq(mean)),
+                dt/(1+rate),dt/(1-rate));
+            if(math.length(travel-mean*elapsed)>2+100*dt*dt) return;
+            var rotation=f.Rotation.normalized;
+            foreach(var body in game.Satellites)
+            {
+                var path=body.Path;
+                if(path.World!=world) continue;
+                double lag=ship.Epoch-path.Epoch;
+                double reach=pilot.Hull.Reach+50+dt*math.length(ship.RelativeVelocity-path.RelativeVelocity);
+                if(math.lengthsq(path.RelativePosition+lag*path.RelativeVelocity-ship.RelativePosition)>reach*reach) continue;
+                if(!body.Sweep(ship,start,since,rotation,f.Kilograms,out var point,out var recoil,pilot.Hull)) continue;
+                Changed(body);
+                crew.Get<CrewContacts>().SatelliteHit(pilot,point,recoil,ship.PlanetFrame(rotation*recoil));
+                // Only the pilot can change the measured flight.
+                ship.Follow(f);
+            }
         }
 
         // Ordinary propagation changes epoch, position, velocity and charge

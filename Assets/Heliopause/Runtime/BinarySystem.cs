@@ -76,6 +76,7 @@ namespace Heliopause
         // a planet in a single frame. Local orbital acceleration is independent.
         internal sealed class CrewClock
         {
+            internal const double MaxCorrection=.12;
             double stamp,received,last,epoch;
 
             internal void Start(double initial,double now)
@@ -102,7 +103,7 @@ namespace Heliopause
                 last=now;
                 double error=(stamp-epoch)+(now-received)-dt;
                 double correction=error*(1-Math.Exp(-2*dt));
-                epoch+=dt+Math.Clamp(correction,-.12*dt,.12*dt);
+                epoch+=dt+Math.Clamp(correction,-MaxCorrection*dt,MaxCorrection*dt);
                 return epoch;
             }
         }

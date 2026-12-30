@@ -128,6 +128,7 @@ namespace Heliopause
             while(!Lost && used<budget && Path.Epoch+1<=until)
             {
                 used++;
+                previous=Capture();
                 Path.Propagate(1,.5);
                 if(Contact(Path)) { Lost=true; break; }
                 Power(1);

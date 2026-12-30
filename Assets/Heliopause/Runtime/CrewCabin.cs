@@ -32,6 +32,7 @@ namespace Heliopause
                 World=OceanWorld.World, Latitude=Latitude, Longitude=SurfaceAngle,
                 Altitude=InOrbit?Path.Altitude:Local.Position.y, Epoch=BinarySystem.Time,
                 Rotation=Rotation, Velocity=InOrbit?Path.LocalVelocity:Local.Velocity,
+                Kilograms=InOrbit?Mathf.RoundToInt(Mass.Kilograms):0,
                 Orbit=InOrbit, Warp=Warp, Holding=Holding, Afloat=Afloat,
                 Landed=!InOrbit && !Hovering && !WaterSite, Gear=GearDown,
                 Lights=systems.IsOn("Landing"),

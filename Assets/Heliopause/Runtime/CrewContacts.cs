@@ -250,10 +250,44 @@ namespace Heliopause
             }
         }
 
+        const int SatellitePeer=-1;
+        internal void SatelliteHit(CrewPilot pilot,Vector3 point,Vector3 recoil,Vector3 inertial)
+        {
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write(SatellitePeer);
+            w.Write(pilot.Frame.World);
+            w.Write(pilot.Frame.Epoch);
+            w.Write(point.x); w.Write(point.y); w.Write(point.z);
+            w.Write(recoil.x); w.Write(recoil.y); w.Write(recoil.z);
+            w.Write(inertial.x); w.Write(inertial.y); w.Write(inertial.z);
+            Send(stream.ToArray(),pilot.Peer);
+        }
+
+        Verdict SatelliteHit(int world,BinaryReader r)
+        {
+            double epoch=r.ReadDouble();
+            var point=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+            var recoil=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+            var inertial=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+            if((uint)world>=OceanWorld.WorldCount || !(epoch is >=0 and <=1e10 &&
+                point.sqrMagnitude<=10000 && recoil.sqrMagnitude is >0 and <=1e8f &&
+                Mathf.Abs(recoil.magnitude-inertial.magnitude)<.01f) ||
+                r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+            if(crew.Visiting || game.Lost || game.Warp!=1 || game.Route.Active || !game.InOrbit ||
+                game.Path.World!=world || Math.Abs(BinarySystem.Time-epoch)>1) return Verdict.Ignored;
+            // The pilot may have turned and flown kilometres since contact.
+            // Keep the scrape in hull axes and add only the inertial velocity.
+            game.Path.Impulse(game.Path.Local(inertial),Vector3.zero);
+            game.damage.Scrape(point,recoil,recoil.magnitude);
+            return Verdict.Applied;
+        }
+
         internal override Verdict Receive(int source,BinaryReader r)
         {
             if(crew.IsHost || source!=0) return Verdict.Malformed;
             int peer=r.ReadInt32(),world=r.ReadInt32();
+            if(peer==SatellitePeer) return SatelliteHit(world,r);
             var point=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
             var normal=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
             float speed=r.ReadSingle();

@@ -29,8 +29,9 @@ export default {
   sections: [
     {
       // Runtime/FaunaFoldray.cs (Bank, Here, SurveyRays, Rations, Grow, Return).
+      // Runtime/FaunaBuildFoldray.cs (FoldrayMotion), FoldrayNest.cs.
       heading: "Find the nest",
-      body: "On Vesper’s original and new terrain, look among the Knotbloom in the meadow. The family comes into view within 32 m of the nest.",
+      body: "On Vesper’s original and new terrain, look among the Knotbloom in the meadow. The family comes into view within 32 m of the nest. Watch a Foldray land. It sweeps its wings back and tucks each tip underneath. The family sleeps pressed together in the straw.",
       picture: {
         src: "/foldray-wild-2.webp",
         alt: "A Foldray glides over the stone lip toward a straw nest sheltered by a flat rock.",

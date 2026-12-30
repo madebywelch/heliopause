@@ -13,7 +13,7 @@ const recipe = parts
 export default {
   name: "Satellite",
   since: "0337",
-  changed: "0342",
+  changed: "0343",
   keywords: ["satellites", "safety line", "spacewalk", "battery only", "misses home"],
   related: ["places", "ores", "home", "heron", "furnace"],
   summary: "A satellite is a solar-powered radio that reports on your home as it passes overhead.",
@@ -57,11 +57,12 @@ export default {
       },
     },
     {
+      // Runtime/PlaceMap.cs (DrawHomePacket), Satellite.cs (SilentSeconds, Transmitting).
       heading: "Check the first report",
-      body: "Press M and select the world to trace the dotted orbit. Point to your home in Places to read Last pass. If the forecast said “No home on this world”, the satellite went up without a link to a home.",
+      body: "Press M and select the world to trace the dotted orbit. Point to your home in Places. “Last pass” tells you how old the report is. “Satellite silent for” counts from the moment the last linked radio went quiet. You can still read the last report. “No home on this world” at launch means the satellite has no home link.",
       picture: {
-        src: "/0339-pass.webp",
-        alt: "The last pass over North Ridge shows the home’s stored energy and hall temperature.",
+        src: "/0343-silent.webp",
+        alt: "North Ridge has been silent for 7 minutes. Its last report came 18 minutes ago and shows 6.4 kWh left.",
       },
     },
   ],

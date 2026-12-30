@@ -597,6 +597,9 @@ namespace Heliopause
                 eyes.targetTexture=robotTarget;
             }
             else if(rehearsal!=null) EndRobotRehearsal();
+            // Metal needs the instanced burrow in the display camera's depth and colour passes.
+            if(turning && way.Frames==turn && TitleView.Covers && SystemInfo.supportsInstancing)
+                Fauna.Colonies.RehearseMound(eyes);
             // The first outside view can stall on Metal. Draw the glass once under cover.
             // From inside it only casts a shadow, so the colour pass stays cold.
             if(turning && way.Frames==turn && TitleView.Covers && BubbleHelmet.Worn.Count!=0)

@@ -339,6 +339,8 @@ namespace Heliopause
                 var before=pilot.Frame;
                 pilot.Frame=update.Frame;
                 pilot.Heard=true;
+                if(IsHost && joining==null && (update.Parts&(1<<(int)CrewFrame.Part.Hull))!=0)
+                    Get<CrewSatellites>()?.Flight(pilot);
                 if((update.Parts&(1<<(int)CrewFrame.Part.Body))==0) continue;
                 // A step taken before the pilot learned they had boarded or
                 // been sent home. Their next one names the new deck.

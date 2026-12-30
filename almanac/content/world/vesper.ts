@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world", "cave"],
   order: 2,
   since: "0008",
-  changed: "0334",
+  changed: "0343",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",

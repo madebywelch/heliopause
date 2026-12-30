@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0338",
+  changed: "0343",
   related: [
     "vesper",
     "wickwing",
@@ -153,13 +153,13 @@ export default {
       },
     },
     {
-      // Runtime/FloraPasture.cs (AimSedge, PlantCaseInput, ExposePlant), Hands.cs (PlantCase).
+      // Runtime/FloraPasture.cs (AimSedge, PlantCaseInput, ExposePlant), Hands.cs (PlantCase), FloraSpade.cs (SedgeModel).
       heading: "Lift a plant with its soil",
       keywords: ["transplant", "seal in cold sleep case", "frost", "vacuum"],
-      body: "With empty hands, aim at the base of Ribbon Sedge, Knotbloom or a Keepnut up to knee height. At the white ring, hold E until the bar fills. Look for “with soil”. Press N or D-pad left to seal the plant in cold sleep. Press again to take it out. At a frost or vacuum warning, seal it or get inside. After 15 seconds of exposure, the plant wilts.",
+      body: "With empty hands, aim at the base of Ribbon Sedge, Knotbloom or a Keepnut up to knee height. At the white ring, hold E until the bar fills. Your palm turns up under a clod of soil with roots hanging from it. Press N or D-pad left to seal the plant in cold sleep. Press again to take it out. At a frost or vacuum warning, seal it or get inside. After 15 seconds of exposure, the plant wilts.",
       picture: {
-        src: "/0338-glove.webp",
-        alt: "The prompt for Ribbon Sedge with soil offers N to seal it in a cold sleep case.",
+        src: "/0343-palm.webp",
+        alt: "Pale roots trail over the glove beneath a tuft of Ribbon Sedge. The prompt offers N to seal it in a cold sleep case.",
       },
     },
     {

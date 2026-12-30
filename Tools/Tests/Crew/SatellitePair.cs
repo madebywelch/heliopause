@@ -10,7 +10,7 @@ namespace Heliopause
     {
         static Satellite Relay(int id)
         {
-            double radius=OceanWorld.RadiusOf(0)+145000;
+            double radius=OceanWorld.RadiusOf(0)+145000+5000*(id-1);
             var path=new Orbit(0,new double3(0,radius,0),new double3(0,0,Math.Sqrt(BinarySystem.Mu(0)/radius)),0);
             var s=new Satellite(id,2,path,Vector3.up,false).Capture();
             if(id==1) s.Packet=new HomePacket {
@@ -64,18 +64,61 @@ namespace Heliopause
             }
             yield return Wait("leaves turned",()=>bodies[1].Open && bodies[1].Normal.Equals(Vector3.right));
             yield return Sync("turned");
-            if(IsHost)
+            for(int i=0;i<2;i++)
             {
-                bodies[1].Spin=288;
-                bodies[1].SpinStart=1.25;
-                bodies[1].BrokenLeaf=true;
-                channel.Changed(bodies[1]);
+                int direction=i==0?1:-1;
+                Orbit coast=null;
+                double started=Time.timeAsDouble;
+                double3 axis=default;
+                if(!IsHost)
+                {
+                    var ship=bodies[i].Path.Preview();
+                    ship.Advance(BinarySystem.Time-ship.Epoch);
+                    axis=direction*ship.Heading;
+                    double speed=ship.Speed*(i==0?.7:1.2);
+                    ship.Moor(ship.RelativePosition-axis*speed-math.normalize(ship.RelativePosition),
+                        ship.RelativeVelocity+axis*speed);
+                    typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,ship);
+                    typeof(Expedition).GetProperty(nameof(game.InOrbit)).SetValue(game,true);
+                    game.StopTurn(Quaternion.LookRotation(ship.Local(axis)));
+                    coast=ship.Preview();
+                }
+                yield return Wait($"guest strike {direction}",()=>bodies[i].Spin>0,10,
+                    ()=>string.Join(" ",Array.ConvertAll(crew.Pilots,p=>$"{p.Peer} orbit={p.Frame.Orbit} kg={p.Frame.Kilograms} v={p.Frame.Velocity}")));
+                if(!IsHost)
+                {
+                    coast.Propagate(Time.timeAsDouble-started,.5,game.Path.Epoch);
+                    double recoil=math.dot(coast.RelativeVelocity-game.Path.RelativeVelocity,axis);
+                    double behind=math.dot(coast.RelativePosition-game.Path.RelativePosition,axis);
+                    Verify(recoil>.1 && recoil<15 && Math.Abs(behind)<5,
+                        $"guest flies on, recoil {recoil:F3} m/s and drift {behind:F3} m");
+                }
+                yield return Sync("struck"+i);
             }
-            bool Struck()=>bodies[1].Spin==288 && bodies[1].SpinStart==1.25 && bodies[1].BrokenLeaf;
-            yield return Wait("impact replicated",Struck);
+            bool Struck()=>bodies[0].Spin>0 && bodies[1].Spin>0 && bodies[1].BrokenLeaf;
+            Verify(Struck(),"strikes and leaf damage");
+            string Forecast(int i)
+            {
+                var body=new Satellite(bodies[i].Capture());
+                double at=body.SpinStart;
+                body.Advance(at+30,30);
+                var path=body.Path;
+                string flight=$"{at:R} {path.RelativePosition.ToString("R",null)} {path.RelativeVelocity.ToString("R",null)}";
+                double reach=BinarySystem.Reach(0);
+                for(int n=0;n<20000 && !body.Lost && path.World==0 && math.length(path.RelativePosition)<reach;n++)
+                    body.Advance(path.Epoch+1,1);
+                bool escaped=path.World!=0 || math.length(path.RelativePosition)>=reach && double.IsInfinity(path.Apsides().high);
+                Verify(i==0?escaped:body.Lost,$"satellite {i+1} escaped {escaped} lost {body.Lost} at {path.Epoch:R}");
+                return $"{flight} {path.World} {path.Epoch:R} {path.RelativePosition.ToString("R",null)}";
+            }
+            string forecast=Forecast(0)+Forecast(1);
+            string record=Path.Combine(Run,"flight");
+            if(IsHost) File.WriteAllText(record,forecast);
+            yield return Sync("forecast");
+            Verify(File.ReadAllText(record)==forecast,"same paths and ends");
             double epoch=bodies[1].Path.Epoch;
             yield return Wait("orbit advances silently",()=>bodies[1].Path.Epoch>=epoch+2);
-            Verify(Bytes()==180+105+3*146,$"one record per change, {Bytes()} bytes");
+            Verify(Bytes()==2*180+105+3*146,$"one record per change, {Bytes()} bytes");
             var prior=crew.ParkedMeter;
             if(!IsHost) bodies.Clear();
             yield return Sync("cut");
@@ -83,6 +126,7 @@ namespace Heliopause
             yield return Wait("both satellites after reconnect",()=>crew.ParkedMeter!=prior && Bytes()==180+146 &&
                 bodies.Count==2 && bodies[0].Packet.Equals(first.Packet) && bodies[1].Packet.Received &&
                 bodies[0].Id==1 && bodies[1].Id==2 && bodies[1].Open && Struck(),60);
+            Verify(Forecast(0)+Forecast(1)==forecast,"same paths and ends after reconnect");
             yield return Sync("complete");
             finished=true;
             Debug.Log("CREW DONE "+Role);

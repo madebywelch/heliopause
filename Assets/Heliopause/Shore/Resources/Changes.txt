@@ -1,3 +1,7 @@
+0347
+- Knock a friend's satellite into deep space or down into the air
+- The first burrow past Swift on Vesper appears without a long pause
+
 0346
 - Foldrays fold their wings into smooth pleats when they land
 - Print stays selected and turns into Take unless you move away

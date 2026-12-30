@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0339",
+  changed: "0343",
   keywords: [
     "waypoint",
     "map marker",
@@ -14,7 +14,7 @@ export default {
     "job markers",
     "star map",
   ],
-  related: ["first-flight", "system", "dray", "freight", "home", "battery"],
+  related: ["first-flight", "system", "dray", "freight", "home", "battery", "satellite"],
   summary: "Places are landmarks you can follow on foot, at the helm or on a trike.",
   action: "Press K where you stand, then open the map with M to name the spot.",
   facts: [
@@ -28,20 +28,20 @@ export default {
   },
   sections: [
     {
-      // Runtime/CrewSatellites.cs (Joined), FreightPin.cs (nearby), StarMap.cs (DrawSatellite), Satellite.cs (Readout).
+      // Runtime/CrewSatellites.cs (Joined, Walk, Tick), FreightPin.cs (nearby), StarMap.cs (DrawSatelliteCard), Satellite.cs (Readout).
       heading: "Track a satellite with friends",
-      keywords: ["satellites", "orbit", "join late", "Silent for"],
-      body: "If a satellite is in orbit, everyone in the crew sees it, even friends who join late. Press M and select the world a satellite orbits. Follow the dotted line to its number, altitude and battery charge. “Silent for” tells you how long the radio has been out of power. Within 10 km, look for the satellite’s marker in your view.",
+      keywords: ["satellites", "orbit", "join late", "Silent for", "nearby relays"],
+      body: "Press M and select the world the satellites orbit. Follow the dotted paths to their numbered cards. Even when two satellites pass close together, you can read each one’s altitude and battery charge separately. “Silent for” replaces the charge when the radio runs out of power. Within 10 km, look for the satellite’s marker in your view.",
       picture: {
-        src: "/0338-satellite.webp",
-        alt: "A dotted gold orbit circles Vesper. Satellite 1 shows full charge at 145 km.",
+        src: "/0343-pair.webp",
+        alt: "Two cards at 145 km show Satellite 1 fully charged and Satellite 2 silent for 7 minutes and 14 seconds.",
       },
     },
     {
       // Runtime/PlaceMap.cs (DrawHomePacket), Satellite.cs (Advance, Receive), HomeNight.cs and HomePower.cs.
       heading: "Read your home’s overnight lows",
       keywords: ["last satellite pass", "battery low", "heating off", "partial night"],
-      body: "Press M and point to a home with a linked satellite in Places. Last pass shows the age of the reading, stored energy in kWh and the temperature in the largest room (Hall). A silent satellite keeps its last report. Low and Hall low give the overnight minimums. A full night takes priority over a newer Partial night. Heating off means the hall went without heat at some point. Ship fed means the ship supplied power.",
+      body: "Point to a linked home in Places. Everyone in the crew sees the same Last pass and overnight lows, even friends who join late. Last pass shows the newest report from any linked satellite, with its age, stored energy in kWh and the temperature in the largest room (Hall). Low and Hall low give the overnight minimums. A full night takes priority over a newer Partial night. Heating off means the hall went without heat at some point. Ship fed means the ship supplied power.",
       picture: {
         src: "/0339-pass.webp",
         alt: "North Ridge had 6.4 kWh left at the pass. Overnight, charge fell to 0.3 kWh and the hall reached 36 °F.",

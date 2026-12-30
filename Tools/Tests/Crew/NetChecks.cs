@@ -395,7 +395,8 @@ namespace Heliopause
             // Welcome 5 carries two bits for revisions 0 through 2.
             // Welcome 6 carries the sign of the weather offset.
             // Frame 6 carries five automatic door closers. Request 11 adds Habit before Party.
-            const string golden="6:066ee86d 11:f83fdbbe 6:1b9e9742 head:251fb4aa";
+            // Frame 7 adds mass only to orbital hull keys. These samples are parked.
+            const string golden="7:066ee86d 11:f83fdbbe 6:1b9e9742 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

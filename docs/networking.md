@@ -79,6 +79,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Party, boarding, names, landings, test weather front | Host | Roster, one record per pilot, when that record changes |
 | Changes to the ground, felled trees, deaths | Host. Guests ask. | Log |
 | Satellites | Host | Ordered full record per satellite at join, reconnect and on changes. Only the host samples homes. A new pass sends the latest report, retained through radio silence. Per listener, 94 bytes before a pass, 135 with readings, 169 with a night record, plus 11 framing. Each machine advances orbit and battery from the shared clock at zero bytes per second. |
+| Guest satellite strikes | Host | The pilot sends loaded kilograms in full orbital hull samples (+3 bytes, typically once a second, zero extra on deltas). The host sweeps the guest hull between consecutive samples and publishes the changed satellite. Only that pilot receives the contact log entry (52 bytes plus 11 framing). |
 | Ship collisions | Host | Log |
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
 | A pilot's body | That pilot | Snapshot, on a deck or at a `Place` |
@@ -94,6 +95,8 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | A hand on its way to a plate | That pilot | Stream, once, as the hand sets out. What the plate does travels as before. |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream. Whole animals every 1.5 s, in between only the steps of those that moved. |
 | A line of chat | Host. Guests ask. | Log, only to those who may read it, about 60 bytes each |
+
+The host keeps one orbital tick of satellite history for delayed crossings. It skips flight gaps over 250 ms, samples more than 500 ms from the shared clock, warp, transfers and discontinuities. The pilot applies the scrape in hull coordinates and adds the velocity change in inertial axes to the current flight. A reply over one second old expires. Rejoining restores the host's satellite state without replaying recoil. This follows [Riot's bounded lag compensation](https://www.riotgames.com/en/news/peeking-valorants-netcode). In a friends game the pilot still supplies flight and mass. The host checks continuity and dry weight but does not simulate the pilot's controls.
 
 A parked list costs 12 bytes per listener for framing, replica header and count, plus 71 per hull, 35 per strike and 13 per bent frame. At most eight ships fit. The host sends no cargo or pilot records for them. Meshes, ground contact and visibility are local. At rest the list costs zero bytes per second. Run `python3 -B Tools/Tests/Crew/run.py parked` on a Studio to check both ends of a broken link.
 

@@ -15,15 +15,16 @@ const subjects: Record<string, RegExp> = {
   freight:
     /\b(?:building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace: /\b(?:machines now run on power|large printer|order a suit)\b/i,
-  places: /\b(?:track satellites|same satellites|last satellite pass)\b/i,
+  places:
+    /\b(?:track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
   thimbleback: /\bcold sleep window\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
-    /\b(?:Carry plants with their soil|cold sleep window|Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Keepnuts?|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
+    /\b(?:Carry plants (?:palm up )?with their soil|cold sleep window|Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Keepnuts?|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
   vesper:
-    /\b(?:shower clouds|lava tubes?|Grazer dung|footsteps again once thunder fades|oil seep|clouds rush past)\b/i,
+    /\b(?:Foldrays fly|shower clouds|lava tubes?|Grazer dung|footsteps again once thunder fades|oil seep|clouds rush past)\b/i,
   "tripod-drill":
     /\b(?:saved tripod pour|Resume tripod drilling|Power the tripod|tripod power plug|tripod unfold)\b/i,
   "compost-bin":

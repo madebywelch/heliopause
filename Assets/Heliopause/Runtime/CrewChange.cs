@@ -71,7 +71,7 @@ namespace Heliopause
         }
 
         internal static bool Suits(in CrewFrame key,in CrewFrame f,CrewFrame.Part part) => part==CrewFrame.Part.Hull ?
-            f.World==key.World && f.Orbit==key.Orbit && f.Landed==key.Landed && f.Afloat==key.Afloat && f.Holding==key.Holding &&
+            f.Kilograms==key.Kilograms && f.World==key.World && f.Orbit==key.Orbit && f.Landed==key.Landed && f.Afloat==key.Afloat && f.Holding==key.Holding &&
                 f.Lost==key.Lost && f.Warp==key.Warp && !f.InTransfer && !key.InTransfer && Math.Abs(Math.Cos(key.Latitude))>.05 &&
                 (f.Altitude>=131072)==(key.Altitude>=131072) :
             f.Deck==key.Deck && f.Seated==key.Seated && f.Crouched==key.Crouched && f.Outside==key.Outside && f.Grounded==key.Grounded &&
@@ -103,6 +103,7 @@ namespace Heliopause
             Vector(w,ref f.Velocity,key.Velocity,1d/32);
             if(!w.Reading) return;
             f.World=key.World;
+            f.Kilograms=key.Kilograms;
             f.Orbit=key.Orbit; f.InTransfer=false; f.Landed=key.Landed; f.Afloat=key.Afloat; f.Holding=key.Holding; f.Lost=key.Lost; f.Warp=key.Warp;
             f.Latitude=key.Latitude+(east+e)/r;
             f.Longitude=Math.IEEERemainder(key.Longitude+(north+n)/r,2*Math.PI);

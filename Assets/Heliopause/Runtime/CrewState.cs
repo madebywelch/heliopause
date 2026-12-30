@@ -22,6 +22,7 @@ namespace Heliopause
         // The doors that close behind whoever goes through, one bit for each control.
         public byte Closers;
         public int Warp, TargetWorld;
+        internal int Kilograms;
         public float Spool, Output, Draw, RampPitch, RampExtension;
         public bool ReactorOn, ReactorBoost, ReactorCooling;
         public float ReactorKW, ReactorHeat;
@@ -50,7 +51,7 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=6;
+        internal const int Layout=7;
 
         internal static void Walk(Part part,CrewWire w,ref CrewFrame f)
         {
@@ -69,6 +70,8 @@ namespace Heliopause
         {
             w.Int(ref f.World,0,OceanWorld.WorldCount-1);
             w.Flag(ref f.Orbit); w.Flag(ref f.InTransfer); w.Flag(ref f.Landed); w.Flag(ref f.Afloat);
+            if(f.Orbit) w.Int(ref f.Kilograms,0,0xffffff);
+            else f.Kilograms=0;
             w.Flag(ref f.Holding); w.Flag(ref f.Lost);
             w.Require(f.Warp is 1 or 30);
             bool fast=f.Warp==30;
