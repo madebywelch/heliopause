@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0262",
+  changed: "0268",
   related: ["vesper", "reedhart", "lumen-plants", "soil-hose", "compost-bin"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
@@ -69,6 +69,15 @@ export default {
       picture: {
         src: "/plants-sedge.webp",
         alt: "Long blades of Ribbon Sedge seen from close to the ground.",
+      },
+    },
+    {
+      // Runtime/FloraPasture.cs (CanCut, CutSedge), Substance.cs (Hay).
+      heading: "Cut rich hay from Knotbloom",
+      body: "With empty hands, hold E at the base of a Knotbloom to lift it into a case. Plant it like Ribbon Sedge. Once it takes root, wait for Cut rich hay and press F. Each cut gives 5 g and leaves a third in flower for Wickwings. Let it grow back for a second cut. Then wait until next season.",
+      picture: {
+        src: "/knotbloom-carry.webp",
+        alt: "A Knotbloom lies behind the case window with its roots wrapped in soil.",
       },
     },
     {

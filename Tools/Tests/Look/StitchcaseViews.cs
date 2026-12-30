@@ -11,6 +11,120 @@ namespace Heliopause
     // Two films of 30 frames a second: ffmpeg -f mjpeg -framerate 30 -i stitchcase-near-film.txt
     public static partial class LookViews
     {
+        [LookView("stitchcase-bed")]
+        static IEnumerator StitchcaseOutlet(Vector3 spot,Vector3 light)
+        {
+            deadline+=900;
+            Helmet(false);
+            game.enabled=false;
+            OceanWorld.World=0;
+            const double x=FloraField.ReedEast,z=FloraField.ReedNorth;
+            const int slot=2,stem=5;
+            const float dt=1f/30,walk=6*StitchcaseMotion.Period,cycle=walk+StitchcaseMotion.Sewing+12;
+            uint id=FaunaField.CaseId(slot,stem);
+            double noon=Hour(new Strand{East=x,North=z,Out=Vector2.right},.6f,.85f,0);
+            double start=Math.Floor((noon+id%97)/cycle)*cycle-id%97+3*StitchcaseMotion.Period;
+            BinarySystem.Reset(start);
+            game.Local.ManualEntry((x+16)/OceanWorld.Radius,(z-8)/OceanWorld.Radius,4,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            for(int i=0;i<200 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+            {
+                game.weather.Simulate(game,dt);
+                yield return Frames(1);
+            }
+            var plants=game.weather.GetComponent<FloraField>();
+            var roots=plants.ReedRoots(out var cases,out _);
+            if(roots==null || cases.larvae!=600) throw new InvalidOperationException("No live Stitchcase cohort");
+            var c=roots[slot];
+            double e=x+c.At.x,n=z+c.At.z;
+            var upright=Quaternion.Inverse(game.Rotation);
+            var centre=Place(e,n,c.At.y);
+            if(!FaunaField.OnReed(c,stem,centre,upright,id,out var life)) throw new InvalidOperationException("Missing stem");
+            var bed=new StitchcaseBed(roots.Count,x,z);
+            double lo=ReliefOutlet.Year,hi=lo*1.1;
+            for(int i=0;i<50;i++)
+            {
+                double mid=(lo+hi)/2;
+                if(bed.Phase(mid)<.75) lo=mid; else hi=mid;
+            }
+            var offset=FaunaField.Crawl(slot,stem,c.Scale,c.Turn,start+4,out _);
+            if(!OceanWorld.TryFloor(e+offset.x,n+offset.y,out float floor)) throw new InvalidOperationException("No creek bed");
+            var mouth=Place(e+offset.x,n+offset.y,floor);
+            var side=upright*new Vector3(offset.x,0,offset.y).normalized;
+            var up=upright*Vector3.up;
+            HideShip(true);
+            Call(game,"SetStation",Expedition.Station.Walking);
+            game.eyes.nearClipPlane=.015f;
+            void WatchReed(Vector3 eye,Vector3 mark,float fov)
+            {
+                game.eyes.fieldOfView=fov;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(mark-eye,up));
+                Force(Sea,"Eye",Submerged(eye));
+            }
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using var film=File.Create(Path.Combine(Folder,"outlet-film.txt"));
+            using var audio=new BinaryWriter(File.Create(Path.Combine(Folder,"outlet-pcm.txt")));
+            using var notes=new StreamWriter(Path.Combine(Folder,"outlet.txt"));
+            notes.WriteLine($"stereo s16le {AudioSettings.outputSampleRate} Hz, 30 fps, root {c.At:F3}, phase {plants.ReedPhase}, id {id}");
+            float prior=Time.captureDeltaTime,volume=AudioListener.volume;
+            Time.captureDeltaTime=dt;
+            bool recording=AudioRenderer.Start();
+            AudioListener.volume=game.Settings.volume;
+            try
+            {
+                for(int i=-90;i<690;i++)
+                {
+                    float t=i*dt;
+                    if(i<450)
+                    {
+                        BinarySystem.Reset(start+t);
+                        game.transform.position=mouth+side*Mathf.Lerp(1.35f,.095f,Mathf.Clamp01((t-12.4f)/1.5f));
+                        if(i< -55) WatchReed(centre+side*1.6f+up*1.55f,centre+up*.52f,50);
+                        else
+                        {
+                            var aim=mouth+up*.01f-Vector3.Cross(up,side)*.015f;
+                            WatchReed(aim+side*.225f+up*.052f,aim,22);
+                        }
+                    }
+                    else
+                    {
+                        float age=i<570?9+(t-15)*9:life.Sits+4+(t-19)*14;
+                        BinarySystem.Reset(hi+age-StitchcaseBed.Age(0,FaunaField.CaseRank(slot,stem,600),600));
+                        double elapsed=StitchcaseBed.SinceDusk(bed.Phase(BinarySystem.Time));
+                        life.Pose(StitchcaseBed.Age(elapsed,FaunaField.CaseRank(slot,stem,600),600),out var shell,out var adult);
+                        var aim=i<570?Vector3.Lerp(shell.Position,adult.Position,.55f):adult.Position;
+                        var view=Quaternion.AngleAxis(40,up)*shell.Normal;
+                        WatchReed(aim+view*.24f+up*.04f,aim,30);
+                    }
+                    game.weather.Simulate(game,dt);
+                    game.Fauna.Tick(dt);
+                    yield return Frames(1);
+                    if(recording)
+                    {
+                        int count=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new Unity.Collections.NativeArray<float>(count*2,Unity.Collections.Allocator.Temp);
+                        if(count>0 && AudioRenderer.Render(buffer) && i>=0)
+                            foreach(float sample in buffer) audio.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                    }
+                    if(i==-56) Save("pipereed-outlet");
+                    if(i<0) continue;
+                    Grab(image);
+                    var frame=image.EncodeToJPG(92);
+                    film.Write(frame,0,frame.Length);
+                }
+            }
+            finally
+            {
+                if(recording) AudioRenderer.Stop();
+                Time.captureDeltaTime=prior;
+                AudioListener.volume=volume;
+                UnityEngine.Object.Destroy(image);
+                HideShip(false);
+                game.enabled=true;
+            }
+        }
+
         [LookView("stitchcase-wader")]
         static IEnumerator StitchcaseWader(Vector3 spot,Vector3 light) => StitchcaseCreek("wader");
 

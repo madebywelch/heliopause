@@ -5,7 +5,7 @@ export default {
   name: "Ledgehorn",
   keywords: ["mountain goat", "climber"],
   since: "0061",
-  changed: "0110",
+  changed: "0269",
   related: ["vesper", "vesper-plants", "riftstalker", "frostback"],
   summary:
     "The Ledgehorn is a climbing grazer with long, ringed horns that lives on the steep mountainsides of Vesper.",
@@ -25,12 +25,18 @@ export default {
       },
     },
     {
-      heading: "Always up",
-      body: "A frightened Ledgehorn makes for the cliff and climbs, leaping from hold to hold. At the top it turns round and looks down at you. When one of them sees danger, the rest hear of it.",
+      heading: "Back to the cliff edge",
+      body: "One Ledgehorn warns the herd. Watch from below as the startled animals leap from hold to hold. If the slope leads away from the cliff, they turn back to the edge and look down at you.",
       picture: {
         src: "/ledgehorn-hold.webp",
         alt: "A Ledgehorn steps down a dark slope high above green hills.",
       },
     },
   ],
+  drawing: {
+    src: "/ledgehorn-turn.svg",
+    alt: "A Ledgehorn climbs past the cliff edge, then doubles back on the rising slope.",
+    caption:
+      "The herd can turn back before the ground levels out. If you stay close behind, a Ledgehorn keeps trying to get away from you first.",
+  },
 };

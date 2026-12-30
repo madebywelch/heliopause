@@ -46,7 +46,8 @@ namespace Heliopause
         RainContact rain;
         ParticleSystem streaks;
         ParticleSystem[] drops;
-        Action<Expedition,Vector3,Quaternion,float,float> fall;
+        delegate void RainStep(Expedition game,Vector3 wind,Quaternion inverse,float amount,bool roofed,float dt);
+        RainStep fall;
         RenderTexture near, far;
         Material solid;
         Camera lens;
@@ -84,9 +85,8 @@ namespace Heliopause
             game.enabled=false;
             Clock();
             rain=game.weather.Contact;
-            fall=(Action<Expedition,Vector3,Quaternion,float,float>)typeof(Weather).GetMethod("Rain",Hidden)
-                .CreateDelegate(typeof(Action<Expedition,Vector3,Quaternion,float,float>),game.weather);
-            fall(game,Vector3.right,Quaternion.identity,1,.016f);
+            fall=(RainStep)typeof(Weather).GetMethod("Rain",Hidden).CreateDelegate(typeof(RainStep),game.weather);
+            fall(game,Vector3.right,Quaternion.identity,1,roofed:false,dt:.016f);
             rain=game.weather.Contact;
             streaks=rain.GetComponent<ParticleSystem>();
             drops=GameObject.Find("Rain catchment").GetComponentsInChildren<ParticleSystem>(true);
@@ -206,7 +206,7 @@ namespace Heliopause
                     Quaternion.Euler(0,20*t,0)*Quaternion.Euler(25*Mathf.Sin(.5f*t),0,65*Mathf.Sin(.37f*t)),.8f)
             };
             if(step==0) Debug.Log(FormattableString.Invariant($"LOOK cabin-rain {sky} {room}: wind {wind:F1} rain {amount:F2}"));
-            fall(game,wind,Quaternion.Inverse(pose),amount,dt);
+            fall(game,wind,Quaternion.Inverse(pose),amount,roofed:false,dt:dt);
         }
 
         void Side(int i,Vector3 eye)

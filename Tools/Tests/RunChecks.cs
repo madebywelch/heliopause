@@ -4,9 +4,11 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Object=UnityEngine.Object;
 
 namespace Heliopause
@@ -1861,7 +1863,10 @@ namespace Heliopause
             }
             energy.SetValue(e.Power,charge);
             Press();
-            yield return CheckWorlds(e,orbit=>{ Put("Path",orbit); Put("InOrbit",true); });
+            void Place(Orbit orbit) { Put("Path",orbit); Put("InOrbit",true); }
+            yield return CheckWorlds(e,Place);
+            energy.SetValue(e.Power,charge);
+            yield return CheckTransfer(e,Place);
             energy.SetValue(e.Power,charge);
             Put("InOrbit",false);
             e.StopTurn(pose);
@@ -2042,6 +2047,253 @@ namespace Heliopause
             InputSystem.RemoveDevice(mouse);
             place(home);
             yield return null;
+        }
+
+        static IEnumerator CheckTransfer(Expedition e,Action<Orbit> place)
+        {
+            IEnumerator Until(string what,Func<bool> done,float seconds)
+            {
+                float start=Time.time, limit=Time.maximumDeltaTime;
+                Time.maximumDeltaTime=.1f;
+                Time.timeScale=8;
+                while(!done() && !e.Lost && Time.time-start<seconds) yield return null;
+                Time.timeScale=1;
+                Time.maximumDeltaTime=limit;
+                Check(done() && !e.Lost,$"{what} in {Time.time-start:F1}s, height {e.Altitude:F0}, {e.Message}");
+                yield return null;
+            }
+
+            var audio=e.sounds;
+            var voices=audio.GetComponentsInChildren<AudioSource>();
+            bool Routed(AudioClip clip,bool loop=false) =>
+                clip && Array.Exists(voices,v=>v.clip==clip && v.loop==loop && v.volume>0);
+            var screen=e.avionics.transform.Find("MFD 0");
+            string Nav(float x,float y,bool click=false)
+            {
+                var eye=e.eyes.transform.position;
+                return e.avionics.PointAt(eye,(screen.TransformPoint(x,y,0)-eye).normalized,click,false);
+            }
+
+            // Start on the near side, independent of the longitude of the launch pad.
+            var radial=Unity.Mathematics.math.normalize(BinarySystem.Separation(0,1,BinarySystem.Time));
+            place(new Orbit(Math.Atan2(radial.z,radial.y),Math.Asin(radial.x),0));
+            yield return null;
+            // The helm screen is about the world below. It offers no other
+            // world, and only shows and drops one picked on the map.
+            string Offers()
+            {
+                string found="";
+                for(float y=-.140f;y<.141f;y+=.010f)
+                for(float x=-.230f;x<.231f;x+=.010f)
+                {
+                    string hint=Nav(x,y);
+                    for(int world=0;world<OceanWorld.WorldCount;world++)
+                        if(hint?.Contains(OceanWorld.Name(world))==true && !found.Contains(hint)) found+=hint+";";
+                }
+                return found;
+            }
+            Check(!e.Route.DestinationSet && e.Route.TargetWorld==OceanWorld.World && Offers()=="",
+                "orbit after dropping a course offers no other world");
+            e.Map.SetCourse(e,1);
+            Check(e.Route.DestinationSet && e.Route.TargetWorld==1 && Offers()=="Drop the course to OCHRE;",
+                $"in orbit the navigation screen shows the world picked on the map and nothing else to select, {Offers()}");
+            Check(Nav(.199f,-.130f,true)=="Drop the course to OCHRE" && !e.Route.DestinationSet &&
+                e.Route.TargetWorld==OceanWorld.World,"DROP on the navigation screen returns to the world below");
+            yield return null;
+            Check(Offers()=="" && !e.Route.Clear && !e.Route.Aligned && e.pointer.DestinationTag.width==0,
+                "without a destination neither the screen nor the windscreen names another world");
+            yield return Tap(Key.J);
+            Check(!e.Route.Active && !e.Route.Assisting && e.Message.Contains("CLICK A WORLD") && e.Message.Length<=35,
+                "J asks for a destination, "+e.Message);
+            foreach(int destination in new[]{2,3,1})
+            {
+                e.Map.SetCourse(e,destination);
+                Check(e.Route.DestinationSet && e.Route.TargetWorld==destination && !e.Route.Active && !e.Route.Assisting &&
+                    Offers()==$"Drop the course to {OceanWorld.Name(destination)};",
+                    $"the map sets course for {OceanWorld.Name(destination)} without starting a transfer");
+                Check(!e.Message.Contains("CLICK A WORLD"),"a chosen world takes the request away");
+            }
+            yield return null;
+            Check(e.Route.Clear && OceanWorld.World==0,"Ochre is in sight for the transfer controls");
+            var chartPose=Quaternion.LookRotation(e.Route.Target)*Quaternion.Euler(0,55,0);
+            e.StopTurn(chartPose);
+            yield return Tap(Key.M);
+            Check(e.Map.Open && !e.Route.Aligned && e.Route.Clear &&
+                e.Map.SelectedWorld==e.Route.TargetWorld,"system map starts with a clear off-axis target");
+            var chartMouse=InputSystem.AddDevice<Mouse>();
+            var chartCommand=new MouseState {position=e.Map.JumpButton.center};
+            InputSystem.QueueStateEvent(chartMouse,chartCommand.WithButton(MouseButton.Left));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(chartMouse,chartCommand);
+            InputSystem.Update();
+            yield return null;
+            Check(e.Map.Open && e.Route.Assisting && !e.Route.Active,
+                "system map keeps alignment engaged while it owns the pointer");
+            yield return Tap(Key.Escape);
+            Check(!e.Map.Open && e.Route.Assisting,"closing chart keeps warp guidance");
+            yield return Tap(Key.J);
+            Check(!e.Route.Assisting && !e.Route.Active,"J cancels chart guidance");
+            InputSystem.RemoveDevice(chartMouse);
+
+            var exhaust=e.weather.exhaust;
+            float idleGlow=exhaust.ChamberDrive;
+            // Offset in the sightline's frame. World yaw leaves a target
+            // directly above the ship aligned with the nose.
+            e.StopTurn(Quaternion.LookRotation(e.Route.Target)*Quaternion.Euler(0,25,0));
+            yield return Tap(Key.J);
+            Check(e.Route.Assisting && !e.Route.Aligned && !e.Route.Active,"J acquires a target off the nose");
+            yield return Until("J aligns and begins warp",()=>e.Route.Active,12);
+            yield return Until("outbound crossing reaches deep space",()=>e.Route.Progress>.10f,16);
+            var tunnel=e.weather.GetComponent<WarpField>();
+            Check(tunnel && tunnel.Intensity>.25f && Mathf.Abs(tunnel.Axis.magnitude-1)<.01f,
+                "powered warp produces a directional field");
+            var dropPoint=e.Route.BarycentricPosition;
+            double dropEpoch=e.Path.Epoch, dropSpeed=e.Path.Speed;
+            var lane=e.Path.PlanetFrame(e.Route.Course);
+            yield return Tap(Key.J);
+            // Allow only ordinary coasting during the key press and release.
+            double coast=(e.Path.Epoch-dropEpoch)*(Unity.Mathematics.math.length(e.Path.BarycentricVelocity)+10);
+            double dropDrift=Unity.Mathematics.math.distance(dropPoint,e.Path.BarycentricPosition);
+            Check(!e.Route.Active && !e.Route.Assisting && e.Route.InTransitSpace && e.InOrbit && e.Warp==1 &&
+                e.EngineOn && Math.Abs(e.Path.Speed-dropSpeed)<1 && dropDrift<=coast+.1 &&
+                Vector3.Dot(lane,e.Path.PlanetFrame(e.Rotation*Vector3.forward))>.999f,
+                $"J drops into free flight on course at {e.Path.Speed:F1} m/s, drift {dropDrift:F2} m for {coast:F2} m of coasting");
+            Check(tunnel.Intensity==0 && tunnel.Axis==Vector3.zero &&
+                e.Route.CanSelect(0) && e.Route.CanSelect(1) && e.Route.DestinationSet && e.Route.TargetWorld==1,
+                "dropping warp clears the field, retaining Ochre and allowing either endpoint");
+            yield return new WaitForSeconds(.85f);
+            Check(Routed(audio.warpEnd) && !Routed(audio.warpLoop,true),
+                "manual disengagement plays the exit cue and fades the warp loop");
+
+            e.StopTurn(Quaternion.LookRotation(e.Route.Target)*Quaternion.Euler(0,18,0));
+            yield return null;
+            yield return Tap(Key.J);
+            Check(e.Route.Assisting && !e.Route.Active,"J starts a new alignment from interplanetary space");
+            yield return Until("J re-engages outbound warp",()=>e.Route.Active,12);
+            yield return new WaitForSeconds(1);
+            Check(e.Route.Active && e.Route.Progress>0 && tunnel.Intensity>.25f &&
+                Vector3.Dot(lane,e.Path.PlanetFrame(e.Route.Course))>.99f,
+                "re-engaged warp makes forward progress toward Ochre");
+            float dialled=e.Limiter;
+            yield return Tap(Key.I);
+            yield return Tap(Key.C);
+            yield return Tap(Key.T);
+            Check(e.Route.Active && e.EngineOn && e.Limiter==dialled && !e.Cruising && e.Warp==1,"warp locks cutoff, time acceleration and descent");
+            // The loop waits for the scheduled entry cue to start on the audio clock.
+            for(float until=Time.realtimeSinceStartup+2; !Routed(audio.warpLoop,true) && Time.realtimeSinceStartup<until;)
+                yield return null;
+            Check(Routed(audio.warpStart) && Routed(audio.warpLoop,true),"warp entry and sustained drive have independent voices");
+            yield return new WaitForSeconds(.55f);
+            Check(exhaust.ChamberDrive>idleGlow+.08f && Shader.GetGlobalVector("_Exhaust").w>idleGlow+.08f &&
+                !e.avionics.WorldSurvey && Nav(-.018f,.123f)==null && Nav(.064f,.123f)==null && !e.Fauna.Detector.Operating,
+                "warp brightens the engine chambers and locks both survey tabs");
+            yield return Tap(Key.F);
+            yield return Until("warp to Ochre",()=>!e.Route.Active,70);
+            Check(OceanWorld.World==1 && e.InOrbit && e.Path.World==1 && e.Path.OrbitSafe &&
+                Mathf.Abs(e.Altitude-ProximityFlight.OrbitHeight)<10 && e.Seat==Expedition.Station.Walking,
+                "warp reaches stable orbit around Ochre with the pilot away from the controls");
+            Check(!e.Route.DestinationSet && e.Route.TargetWorld==1 && e.Route.Origin=="OCHRE",
+                "arrival makes Ochre the world on the screen and chooses no way back");
+            Station(e,Expedition.Station.Helm);
+            yield return Tap(Key.I);
+            yield return new WaitForSeconds(2.25f);
+            Check(Routed(audio.warpEnd) && !Routed(audio.warpLoop,true),"warp arrival cuts the sustained loop and triggers arrival cue");
+            double Energy() => .5*e.Path.Speed*e.Path.Speed-BinarySystem.Mu(1)/(OceanWorld.RadiusOf(1)+e.Path.Altitude);
+            double energy=Energy();
+            double phase=e.SurfaceAngle;
+            double epoch=e.Path.Epoch;
+            var startPosition=e.Path.RelativePosition;
+            var startTide=BinarySystem.Tide(1,startPosition,epoch);
+            yield return Tap(Key.T);
+            Check(e.Warp==30,"safe coasting orbit accepts time acceleration");
+            yield return new WaitForSeconds(.85f);
+            yield return Tap(Key.T);
+            Check(e.Warp==1 && !e.EngineOn && e.Path.Epoch-epoch is >.5 and <6 && Math.Abs(e.SurfaceAngle-phase)>.01,
+                $"a fast coast carries the ship round {e.SurfaceAngle-phase:F4} rad in {e.Path.Epoch-epoch:F3} world seconds, warp {e.Warp}, engine on {e.EngineOn}");
+            // Over this short arc, integrate the other bodies' pull relative to Ochre along the ship's displacement.
+            var endTide=BinarySystem.Tide(1,e.Path.RelativePosition,e.Path.Epoch);
+            double tidalWork=Unity.Mathematics.math.dot((startTide+endTide)*.5,e.Path.RelativePosition-startPosition);
+            double deltaEnergy=Energy()-energy;
+            Check(Math.Abs(deltaEnergy-tidalWork)<.1,
+                $"fast coast energy change {deltaEnergy:F3} J/kg matches tidal work {tidalWork:F3} J/kg");
+            yield return Tap(Key.I);
+            yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);
+
+            // Isolate these two entries from the score history of earlier fixtures.
+            var director=typeof(VesselAudio).GetField("director",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            (director.GetValue(audio) as MusicDirector)?.Stop();
+            director.SetValue(audio,null);
+            var entry=Resources.Load<AudioClip>("Flight/Entry");
+            Check(entry && e.Settings.volume>0 && e.Settings.music>0,
+                $"entry cue loaded, master {e.Settings.volume:F2}, music {e.Settings.music:F2}");
+            yield return null;
+
+            IEnumerator Entry(bool first)
+            {
+                var heat=e.weather.GetComponent<EntryHeat>();
+                place(new Orbit(-400/OceanWorld.Radius));
+                e.StopTurn(Quaternion.Euler(90,0,0));
+                e.SetLimiter(1);
+                Press(Key.W);
+                float glow=0,flux=0;
+                bool scored=false;
+                bool Descended()
+                {
+                    // A one-shot can finish before braking ends on a busy Studio.
+                    if(!e.InOrbit) scored|=Routed(entry);
+                    glow=Mathf.Max(glow,heat.Glow);
+                    flux=Mathf.Max(flux,heat.Flux);
+                    return !e.InOrbit && e.Local.Clearance<12000;
+                }
+                yield return Until("powered descent into "+e.Route.Origin,Descended,100);
+                Press();
+                Check(flux>.1f && glow>.1f && heat.Wear>0,
+                    $"entry peak flux {flux:P0}, glow {glow:P0}, lasting heat shield wear {heat.Wear:P0}");
+                yield return Tap(Key.H);
+                yield return Until("arrest descent",()=>e.PilotSpeed<1,25);
+                Check(e.Holding && e.Local.Clearance>150 && heat.Flux==0 && heat.Glow<glow && heat.Wear>0,
+                    $"shield cools with {e.Local.Clearance:F1} m to spare and {heat.Wear:P0} wear");
+                Check(scored==first,
+                    first?"entry has its own cue":"the return respects the entry cue cooldown");
+                yield return Tap(Key.H);
+            }
+            Check(EntryHeat.Heating(4000,0)==0 && EntryHeat.Heating(500,1)==0 &&
+                EntryHeat.Heating(4000,.02f)>.5f,"entry heating requires speed and air");
+            yield return Entry(true);
+
+            // Start opposite Vesper so the route must clear Ochre's limb.
+            radial=-Unity.Mathematics.math.normalize(BinarySystem.Separation(1,0,BinarySystem.Time));
+            place(new Orbit(Math.Atan2(radial.z,radial.y),Math.Asin(radial.x),1));
+            e.StopTurn(Quaternion.identity);
+            e.Map.SetCourse(e,0);
+            yield return null;
+            Check(!e.Route.Clear && e.Route.CanWait && e.Route.WaitSeconds>0,
+                $"far side departure blocked for {e.Route.WaitSeconds:F0} s");
+            var mouse=InputSystem.AddDevice<Mouse>();
+            Press(Key.LeftAlt);
+            yield return null;
+            Check(e.pointer.Free && e.pointer.DiscRadius==0 && e.pointer.DestinationTag.width>0 &&
+                e.eyes.pixelRect.Contains(e.pointer.DestinationTag.center),"blocked world has an onscreen route cue");
+            yield return AimPointer(e,mouse,e.pointer.DestinationTag.center);
+            yield return PressMouse(mouse);
+            Check(e.pointer.Selected && !e.Route.Assisting && !e.Route.Active && e.pointer.WarpButton.width>0,
+                "selecting the blocked course offers a wait without starting it");
+            yield return AimPointer(e,mouse,e.pointer.WarpButton.center);
+            yield return PressMouse(mouse);
+            Press();
+            yield return null;
+            InputSystem.RemoveDevice(mouse);
+            Check(!e.pointer.Free && e.Route.Assisting && e.Route.Waiting && e.Warp==30 && !e.Route.Active,
+                "confirmed occluded route waits at accelerated orbital time");
+            yield return Tap(Key.J);
+            Check(!e.Route.Assisting && !e.Route.Active && e.Warp==1,"cancelling assisted departure restores real time");
+            yield return Tap(Key.J);
+            Check(e.Route.Waiting && e.Warp==30,"J resumes the orbital wait");
+            yield return Until("automatic return departure after clearing horizon",()=>e.Route.Active,350);
+            yield return Until("warp back to Vesper",()=>!e.Route.Active,70);
+            Check(OceanWorld.World==0 && e.InOrbit && e.Path.OrbitSafe,"returned to Vesper");
+            yield return Entry(false);
         }
 
         static IEnumerator CheckNoWorlds(Expedition e)
@@ -2543,6 +2795,31 @@ namespace Heliopause
             Check(core.Heat==0 && core.ToggleBoost(),"cooldown restores overdrive availability");
         }
 
+        static void CheckRainShelter(RainContact rain,Vector3 fall)
+        {
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+            var picture=(RenderTexture)Shader.GetGlobalTexture("_RainShelter");
+            var frame=Shader.GetGlobalMatrix("_RainToShelter");
+            var read=UnityEngine.Rendering.AsyncGPUReadback.Request(picture);
+            read.WaitForCompletion();
+            Check(!read.hasError,"rain shelter depth is readable");
+            var depths=read.GetData<float>();
+            int dry=0,wet=0,wrong=0;
+            for(float y=-1.5f;y<5;y+=.65f)
+            for(float x=-9;x<=9;x+=.37f)
+            for(float z=-12;z<=12;z+=.41f)
+            {
+                var p=new Vector3(x,y,z);
+                var q=frame.MultiplyPoint3x4(p);
+                bool sheltered=q.x is >0 and <1 && q.y is >0 and <1 &&
+                    q.z>depths[(int)(q.y*picture.height)*picture.width+(int)(q.x*picture.width)]+.0005f;
+                if(sheltered) dry++; else wet++;
+                if(sheltered!=rain.Trace(p-fall*30,p,out _)) wrong++;
+            }
+            Check(dry>400 && wet>400 && wrong<.04f*(dry+wet),
+                $"streaks end where the skin catches them, {wrong} of {dry+wet} places differ and {dry} are dry");
+        }
+
         static void CheckHatchRain(Expedition e)
         {
             var rain=e.weather.Contact;
@@ -2551,7 +2828,7 @@ namespace Heliopause
             void Pose(float opening)
             {
                 e.steps.Slide(opening);
-                rain.SetFlow(Vector3.down,new(-18,-15,0),0);
+                rain.SetFlow(Vector3.down,new(-18,-15,0));
                 Physics.SyncTransforms();
             }
             bool Hits(float z,out RaycastHit hit) =>
@@ -2567,6 +2844,17 @@ namespace Heliopause
                     "half-open hatch admits rain forward of its moving pressure pane only");
                 Pose(1);
                 Check(!Hits(-4.10f,out _),"sliding the whole hatch aft uncovers the threshold");
+                int entered=rain.IngressCount,deck=rain.DeckHits;
+                for(int i=0;i<60;i++) rain.SimulateDrops(1f/60);
+                Check(rain.IngressCount>entered && rain.DeckHits>deck,
+                    $"open hatch admits {rain.IngressCount-entered} drops with {rain.DeckHits-deck} deck hits");
+                Pose(0);
+                // Let the last drops already through the seal finish falling.
+                for(int i=0;i<78;i++) rain.SimulateDrops(1f/60);
+                var settled=(rain.IngressCount,rain.DeckHits,rain.SillDrips);
+                for(int i=0;i<45;i++) rain.SimulateDrops(1f/60);
+                Check(settled==(rain.IngressCount,rain.DeckHits,rain.SillDrips),
+                    "rain ingress, sill drips and deck impacts cease after resealing");
             }
             finally
             {
@@ -2593,14 +2881,20 @@ namespace Heliopause
                 {
                     rain.SetFlow(down,fall,1,12);
                     Physics.SyncTransforms();
-                    int drips=rain.DripCount,inside=0;
+                    int drips=rain.DripCount,inside=0,hits=rain.Impacts,streams=rain.RunoffCount;
+                    long spent=0;
                     for(int step=0;step<240;step++)
                     {
+                        long before=GC.GetAllocatedBytesForCurrentThread();
                         rain.SimulateDrops(1f/60);
+                        if(step>0) spent+=GC.GetAllocatedBytesForCurrentThread()-before;
                         int n=spray.GetParticles(drops);
                         for(int i=0;i<n;i++)
                             if(Array.Exists(rooms,b=>b.bounds.Contains(drops[i].position))) inside++;
                     }
+                    Check(spent==0,$"falling rain on the {label} hull leaves no garbage ({spent} bytes)");
+                    Check(rain.Impacts>hits && rain.RunoffCount>streams,$"rain strikes the {label} hull and drains over the skin");
+                    CheckRainShelter(rain,Shader.GetGlobalVector("_RainDown"));
                     Check(rooms.Length>=5 && rain.DripCount-drips>20 && inside==0,
                         $"{rain.DripCount-drips} drips of a {label} hull stay out of its {rooms.Length} rooms, {inside} seen inside");
                 }
@@ -2968,6 +3262,11 @@ namespace Heliopause
             yield return Tap(Key.Escape);
             Check(!front.Open && !e.Paused && front.Selected==WeatherPreset.Downburst,
                 "Escape returns control without canceling the storm");
+            var rain=e.weather.Contact;
+            int hits=rain.Impacts;
+            rain.gameObject.SetActive(false);
+            for(int i=0;i<60 && rain.Impacts==hits;i++) yield return null;
+            Check(rain.Impacts>hits && e.weather.shower.isPlaying,"returning to rain restores the catchment before emission");
             Check(front.Set(e,WeatherPreset.Live) && front.Selected==WeatherPreset.Live,
                 "weather override cleared");
             yield return null;
@@ -3200,6 +3499,377 @@ namespace Heliopause
         }
 
 
+        static void CheckCrew()
+        {
+            static bool Allowed(string address)=>CrewTransport.IsPrivate(System.Net.IPAddress.Parse(address));
+            Check(Allowed("127.0.0.1") && Allowed("10.23.45.67") && Allowed("192.168.1.1") &&
+                Allowed("172.16.0.1") && Allowed("172.31.0.1") && Allowed("100.64.0.1") && Allowed("100.127.0.1") &&
+                !Allowed("172.32.0.1") && !Allowed("100.63.0.1") && !Allowed("100.128.0.1") &&
+                !Allowed("0.0.0.0") && !Allowed("::1") && !Allowed("203.0.113.1"),
+                "crew address filter accepts local and shared IPv4 ranges and rejects wildcard, public and IPv6 addresses");
+
+            var front=new CrewWeather { Start=5000, Preset=WeatherPreset.Tornado,
+                East=912345.25, North=Math.PI*OceanWorld.RadiusOf(OchreStorms.World)+2, Direction=Vector2.up };
+            Check(!front.Valid(0,5400),"Vesper rejects an Ochre tornado");
+            front.World=OchreStorms.World;
+            var forged=front;
+            forged.Direction=Vector2.zero;
+            Check(!forged.Valid(0,5400),"network storm requires a unit heading");
+            forged=front;
+            forged.Start=5401;
+            Check(!forged.Valid(0,5400) && !front.Valid(5100,5400),"network storm cannot start in the future");
+            forged=front;
+            forged.North=double.NaN;
+            Check(!forged.Valid(0,5400) && !front.Valid(0,double.NaN),
+                "invalid weather coordinates and time rejected");
+            var received=JsonUtility.FromJson<CrewWeather>(JsonUtility.ToJson(front));
+            Check(received.Valid(0,5400) && received.Preset==front.Preset && received.Start==front.Start &&
+                Math.Abs(received.North-front.North)<.001 && received.East==front.East,
+                "storm origin and phase survive the crew wire format across the longitude seam");
+            var sky=new Squall();
+            var column=OceanWorld.Point(.23,-.47);
+            sky.Seek(100,0,column);
+            sky.Follow(100.09,0,column);
+            Check(Mathf.Abs(sky.Seconds-100.09f)<.001f && sky.Drift!=Vector3.zero,"weather takes the session's time as given");
+            sky.Follow(5400,0,column);
+            var referenceSky=new Squall();
+            referenceSky.Seek(5400,0,column);
+            Check(sky.Seconds==5400 && sky.Wind==referenceSky.Wind && sky.Rain==referenceSky.Rain &&
+                sky.Drift==Vector3.zero,"recover the host weather after suspension without integrating old gusts");
+
+            // Cross the longitude seam with the local pilot facing east.
+            var local=new CrewFrame { Longitude=Math.PI-20/OceanWorld.Radius, Rotation=Quaternion.Euler(0,90,0) };
+            var remote=new CrewFrame { Longitude=-local.Longitude, Rotation=Quaternion.identity, Altitude=2 };
+            Check(CrewCoordinates.Relative(local,remote,out var point,out var facing) &&
+                Vector3.Distance(point,new Vector3(-40,2,0))<.01f && (facing*Vector3.forward-Vector3.left).magnitude<.001f,
+                $"nearby vessel across the longitude seam appears 40 m to port and 2 m up at {point}");
+            remote.Latitude=double.NaN;
+            Check(!CrewCoordinates.Relative(local,remote,out _,out _) && float.IsPositiveInfinity(CrewCoordinates.Distance(local,remote)),
+                "invalid crew coordinates cannot place or board a vessel");
+
+            var pilots=new CrewPilot[LandingSite.FirstBerths];
+            try
+            {
+                for(int i=0;i<pilots.Length;i++)
+                {
+                    var site=CrewCoordinates.Landing(1,i);
+                    int id=i*7;
+                    pilots[i]=new CrewPilot { Peer=id,Leader=id,Aboard=id,Dock=i,Frame=new CrewFrame {
+                        World=site.World,Latitude=site.Latitude,Longitude=site.Longitude,Altitude=site.Deck,
+                        Rotation=site.Pose,Landed=true } };
+                    Check(site.Valid && OceanWorld.TryLand(site.East+7.2,site.North-4.1,out _,out var ramp) && ramp.y>.96f &&
+                        Array.TrueForAll(LandingGear.Feet,f=>OceanWorld.TryLand(site.East+f.x,site.North+f.z,out _,out _)),
+                        $"crew berth {i} has dry landing pads and a walkable ladder exit");
+                }
+                for(int i=0;i<pilots.Length;i++)
+                {
+                    var frame=pilots[i].Frame;
+                    Check(LandingSite.Clear(frame.Latitude*OceanWorld.Radius,frame.Longitude*OceanWorld.Radius,0),
+                        $"crew berth {i} remains reserved after the last pilot joins");
+                    for(int j=0;j<i;j++)
+                    {
+                        float distance=CrewCoordinates.Distance(frame,pilots[j].Frame);
+                        Check(distance>=40 && distance<=CrewParty.BoardingRange,$"crew berths {i} and {j} are {distance:F1} m apart");
+                    }
+                }
+            }
+            finally { LandingSite.Find(SessionSeed); }
+
+            var host=pilots[0];
+            var guest=pilots[1];
+            var member=pilots[2];
+            bool Act(int sender,CrewAction action,int target)=>CrewParty.Apply(pilots,sender,action,target);
+            Check(!Act(-1,CrewAction.Invite,7) && !Act(0,CrewAction.Invite,1) && !Act(0,(CrewAction)999,7) &&
+                !Act(7,CrewAction.Board,0) && Act(0,CrewAction.Invite,7) && !Act(7,CrewAction.Accept,14) &&
+                !Act(7,CrewAction.Board,0) && guest.Aboard==7 && guest.InvitedBy==0 &&
+                Act(7,CrewAction.Decline,0) && !Act(7,CrewAction.Accept,0),
+                "crew rejects unknown peers, spoofed or stale accepts and boarding before acceptance");
+            Check(Act(0,CrewAction.Invite,7) && Act(7,CrewAction.Accept,0) && !Act(7,CrewAction.Invite,14) &&
+                Act(0,CrewAction.Invite,14) && Act(14,CrewAction.Accept,0) && Act(0,CrewAction.Invite,21),
+                "only the party leader can invite more pilots");
+            var parked=guest.Frame;
+            guest.Frame.World=1;
+            Check(!Act(7,CrewAction.Board,0),"boarding cannot cross worlds");
+            guest.Frame=host.Frame;
+            guest.Frame.Altitude+=251;
+            Check(!Act(7,CrewAction.Board,0),"boarding rejects a ship beyond 250 m");
+            guest.Frame=parked;
+            guest.Frame.Landed=false;
+            Check(!Act(7,CrewAction.Board,0) && !Act(0,CrewAction.Board,7),"both vessels must land before boarding");
+            guest.Frame.Landed=true;
+            Check(Act(7,CrewAction.Board,0) && guest.Aboard==0 && !Act(0,CrewAction.Board,14) &&
+                !Act(14,CrewAction.Board,7) && !Act(14,CrewAction.Hatch,0) && Act(7,CrewAction.Hatch,0),
+                "boarding prevents nested visits and grants only the guest hatch access");
+            host.Frame.Landed=false;
+            Check(Act(7,CrewAction.Hatch,0) && !Act(7,CrewAction.Return,14) && Act(7,CrewAction.Return,7) &&
+                guest.Aboard==7 && guest.Leader==0,"in flight the guest can open the hatch and return home");
+            host.Frame.Landed=true;
+            Check(Act(7,CrewAction.Board,14) && !Act(7,CrewAction.Remove,14) && Act(0,CrewAction.Remove,14) &&
+                guest.Aboard==7 && member.Leader==14 && Act(7,CrewAction.Board,0) && Act(7,CrewAction.Leave,7) &&
+                guest.Leader==7 && guest.Aboard==7,"removal and voluntary departure return affected passengers");
+            Check(Act(0,CrewAction.Invite,7) && Act(7,CrewAction.Accept,0) && Act(7,CrewAction.Board,0),
+                "a former passenger can rejoin and board again");
+            CrewParty.Depart(pilots,0);
+            Check(Array.TrueForAll(pilots,p=>p.Leader==p.Peer && p.Aboard==p.Peer && p.InvitedBy==-1),
+                "captain disconnect returns guests, disbands the party and clears pending invitations");
+        }
+
+        static void CheckWeatherVolumes()
+        {
+            var air=Shader.GetGlobalTexture("_WeatherVolume") as Texture3D;
+            var clouds=Shader.GetGlobalTexture("_CloudTexture") as Texture3D;
+            bool Ready(Texture3D t)=>t && t.width==48 && t.height==48 && t.depth==48 && t.mipmapCount>1 &&
+                t.graphicsFormat==GraphicsFormat.R8G8B8A8_UNorm && t.wrapMode==TextureWrapMode.Repeat &&
+                t.filterMode==FilterMode.Trilinear;
+            Check(Ready(air) && Ready(clouds) && air!=clouds,
+                $"weather and cloud textures independently bound on startup, air {air}, clouds {clouds}");
+        }
+
+        static IEnumerator CheckFrameRate(Expedition e)
+        {
+            var dial=e.GetComponent<Instruments>();
+            Check(PlayerSettings.fullScreenMode==FullScreenMode.FullScreenWindow &&
+                PlayerSettings.resizableWindow && PlayerSettings.defaultIsNativeResolution && !PlayerSettings.allowFullscreenSwitch,
+                "native full screen with a resizable window and one owner of the shortcut");
+            Check(dial && dial.ShowFps && !dial.Overlay,"FPS is visible on startup without the debug layer");
+            Check(int.TryParse(PlayerSettings.macOS.buildNumber,out int build) && build>0 &&
+                build<=99999 && Instruments.BuildNumber==build.ToString("D4"),
+                $"visible build {Instruments.BuildNumber} matches macOS build {build}");
+            int reports=0;
+            void Heed(string message,string trace,LogType type) { if(message.StartsWith("LAYER ",StringComparison.Ordinal)) reports++; }
+            Application.logMessageReceived+=Heed;
+            for(int opening=1;opening<=2;opening++)
+            {
+                yield return Tap(Key.P);
+                yield return new WaitForSecondsRealtime(.3f);
+                Check(dial.ShowFps && dial.Overlay && reports==opening,$"P opens the debug layer and logs the place, FPS {dial.ShowFps}, layer {dial.Overlay}, reports {reports}, expected {opening}");
+                yield return Tap(Key.P);
+                Check(!dial.Overlay && !dial.ShowFps,"P closes the debug layer");
+                if(opening==2) break;
+                yield return Tap(Key.P);
+                Check(dial.ShowFps && !dial.Overlay,"P brings back the sound names without the layer");
+            }
+            Application.logMessageReceived-=Heed;
+            var prior=dial.SampleTime;
+            var limit=Time.realtimeSinceStartupAsDouble+3;
+            while(dial.SampleTime==prior && Time.realtimeSinceStartupAsDouble<limit) yield return null;
+            int frame=Time.frameCount;
+            double start=dial.SampleTime;
+            float scale=Time.timeScale;
+            Time.timeScale=.3f;
+            limit=Time.realtimeSinceStartupAsDouble+3;
+            while(dial.SampleTime==start && Time.realtimeSinceStartupAsDouble<limit) yield return null;
+            Time.timeScale=scale;
+            double rate=(Time.frameCount-frame)/(dial.SampleTime-start);
+            Check(!dial.ShowFps && start>prior && rate>0 && Math.Abs(rate-dial.FramesPerSecond)<rate*.05,
+                $"hidden counter tracks wall time at 0.3 speed, actual {rate:F1}, shown {dial.FramesPerSecond:F1} FPS");
+            yield return Tap(Key.P);
+            Check(dial.ShowFps && !dial.Overlay,"P restores frame rate display");
+        }
+
+        static IEnumerator CheckLighting(Expedition e)
+        {
+            var pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            Check(pipeline && e.eyes.GetUniversalAdditionalCameraData().renderPostProcessing,
+                "player camera renders through the active URP post-processing path");
+            int pc=Array.IndexOf(QualitySettings.names,"PC");
+            var desktop=pc<0 ? null : QualitySettings.GetRenderPipelineAssetAt(pc) as UniversalRenderPipelineAsset;
+            Check(desktop && desktop.useSRPBatcher && desktop.gpuResidentDrawerMode==GPUResidentDrawerMode.InstancedDrawing,
+                "PC quality enables SRP batching and GPU resident instanced drawing");
+            bool compatible=desktop.IsGPUResidentDrawerSupportedBySRP(out string reason,out _);
+            Check(compatible,"PC renderer supports GPU resident drawing "+reason);
+            var probes=ProbeReferenceVolume.instance;
+            if(!probes.isInitialized || !probes.DataHasBeenLoaded())
+            {
+                static bool Lit(Color c) => float.IsFinite(c.r+c.g+c.b) && c.maxColorComponent>0;
+                var local=Quaternion.Inverse(e.Rotation);
+                var light=new Color[3];
+                RenderSettings.ambientProbe.Evaluate(new[]{local*Vector3.up,local*Vector3.right,local*Vector3.down},light);
+                Check(RenderSettings.ambientMode==AmbientMode.Custom && Array.TrueForAll(light,Lit) &&
+                    light[0].grayscale>light[2].grayscale,"daylight lights sky, horizon and ground without baked probes");
+            }
+            if(!QualitySettings.realtimeReflectionProbes)
+            {
+                Check(Shader.GetGlobalVector("_CabinProbe").w==0,"disabled reflections leave no live cabin probe");
+                yield break;
+            }
+            var probe=e.weather.GetComponentInChildren<ReflectionProbe>();
+            Check(probe && probe.isActiveAndEnabled && probe.mode==ReflectionProbeMode.Realtime &&
+                probe.refreshMode==ReflectionProbeRefreshMode.ViaScripting &&
+                probe.timeSlicingMode==ReflectionProbeTimeSlicingMode.IndividualFaces && probe.hdr &&
+                probe.boxProjection && probe.bounds.Contains(e.eyes.transform.position),
+                "box-projected cabin reflection covers the player and updates in slices");
+            for(int i=0;i<90 && Shader.GetGlobalVector("_CabinProbe").w==0;i++) yield return null;
+            var cube=Shader.GetGlobalTexture("_CabinRadiance");
+            Check(cube && cube==probe.texture && cube.dimension==TextureDimension.Cube && cube.width==probe.resolution &&
+                Shader.GetGlobalVector("_CabinProbe").w==1,"completed cabin cubemap reaches the ship shaders");
+        }
+
+        static void CheckBootClips()
+        {
+            var bank=new System.Collections.Generic.HashSet<AudioClip>();
+            foreach(string surface in new[]{"Cabin","Ramp","Gravel","Grass","Soil","Mud","Rock","Snow","Shallow"})
+            for(int variation=1;variation<=4;variation++)
+            {
+                string name=surface+variation;
+                var clip=Resources.Load<AudioClip>("Footsteps/"+name);
+                if(!clip || !bank.Add(clip) || clip.channels!=1 || clip.samples==0 || clip.loadState==AudioDataLoadState.Failed)
+                    throw new InvalidOperationException($"Missing or unusable boot recording {name}");
+            }
+            Check(bank.Count==36,"four distinct boot samples loaded for each walking surface");
+            Check(Instruments.SoundName("Cabin2")=="Footstep deck 2" && Instruments.SoundName("ScuffHard1")=="Scuff hard 1" &&
+                Instruments.SoundName("Snow")=="Blowing snow" && Instruments.SoundName("Snow3")=="Footstep snow 3","sounds have readable names");
+        }
+
+        // A line that passes the viewer must keep the part that is in view.
+        static void CheckCut()
+        {
+            var cut=typeof(Instruments).GetMethod("Cut",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+            var lens=Matrix4x4.Perspective(66,1.6f,.1f,1000)*Matrix4x4.Scale(new Vector3(1,1,-1));
+            bool Cut(Vector3 a,Vector3 b,out Vector2 p,out Vector2 q)
+            {
+                Vector4 Clip(Vector3 v)=>lens*new Vector4(v.x,v.y,v.z,1);
+                var parts=new object[]{Clip(a),Clip(b),1280f,800f,null,null};
+                bool seen=(bool)cut.Invoke(null,parts);
+                p=(Vector2)parts[4];
+                q=(Vector2)parts[5];
+                return seen;
+            }
+            bool Inside(Vector2 v)=>v.x is >=-.5f and <=1280.5f && v.y is >=-.5f and <=800.5f;
+            Check(Cut(new(0,-1.65f,-2),new(0,-1.65f,6),out var near,out var far) && Inside(near) && Inside(far) &&
+                near.y>799 && far.y is >500 and <600,"a route that starts behind the viewer is drawn from the edge of the screen");
+            Check(!Cut(new(0,0,-1),new(0,0,-5),out _,out _) && !Cut(new(40,0,5),new(40,0,9),out _,out _) &&
+                !Cut(new(float.NaN,0,5),new(0,0,5),out _,out _),"lines out of view cost nothing");
+        }
+
+        static IEnumerator CheckWeatherMix(Expedition e)
+        {
+            var mix=e.weather.StormSound;
+            var loops=new[]{mix.Wind,mix.Rain};
+            static AudioClip Load(string name) => Resources.Load<AudioClip>("Storm/"+name);
+            var wind=Load("Air");
+            var rain=Load("Rain");
+            var gust=Load("Gust");
+            var thunder=Array.ConvertAll(new[]{"ThunderNear","ThunderNear2","ThunderNear3",
+                "ThunderRoll","ThunderRoll2","ThunderRoll3","ThunderFar","ThunderFar2","ThunderFar3"},Load);
+            static bool Loaded(AudioClip clip) => clip && clip.samples>0 && clip.loadState!=AudioDataLoadState.Failed;
+            var sources=e.weather.GetComponentsInChildren<AudioSource>();
+            AudioSource ShipLoop(string name)
+            {
+                var clip=Resources.Load<AudioClip>("Ship/"+name);
+                var voice=Array.Find(sources,v=>v.clip==clip && v.loop && v.spatialBlend==1);
+                Check(Loaded(clip) && voice && voice.isActiveAndEnabled,$"{name} has a spatial loop on the ship");
+                return voice;
+            }
+            var glass=ShipLoop("RainGlass");
+            var supply=ShipLoop("VentSupply");
+            var extract=ShipLoop("VentReturn");
+            Check(supply.clip!=extract.clip && supply.clip!=wind && extract.clip!=wind && e.weather.fans.volume==0,
+                "local ventilation replaces the cabin fan and stays separate from exterior wind");
+            var natural=new System.Collections.Generic.HashSet<AudioClip>();
+            foreach(var species in new[]{"Reedhart","Sailback","Tidecrown","Frostback","Glassfin","Veilray","Ridgewhale"})
+            {
+                foreach(var state in new[]{"Graze","Care","Alarm","Pain"})
+                {
+                    var clip=Resources.Load<AudioClip>("Fauna/"+species+state);
+                    Check(Loaded(clip) && natural.Add(clip),$"{species} {state} has a distinct spatial call");
+                }
+            }
+            Check(Loaded(Resources.Load<AudioClip>("Fauna/Hoof")),"moving herds have a footfall recording");
+            // Use slant distance in deck space, independent of the local terrain elevation.
+            float CallAt(float metres,float exposure) =>
+                FaunaVoices.Transmission(metres*metres,48,exposure);
+            Check(CallAt(59,0)==0 && CallAt(59,1)==0 && CallAt(48,1)==0 &&
+                CallAt(47,1)>0 && CallAt(47,1)<CallAt(36,1),
+                "land calls fade out before a 59 m flyover, including in exterior view");
+            Check(CallAt(3,0)>0 && CallAt(3,0)<CallAt(3,.6f) && CallAt(3,.6f)<CallAt(3,1) &&
+                CallAt(18,0)==0 && CallAt(18,1)>0,
+                "the sealed cabin muffles nearby animals and excludes distant calls");
+            Check(FaunaVoices.Transmission(59*59,180,1,true,false,2)==0 &&
+                FaunaVoices.Transmission(59*59,180,0,true,true,2)>0,
+                "a distant whale carries through the floating hull but not during a flyover");
+            foreach(var action in new[]{"GearUp","Crash","Scrape","DriveCrank","TrikeLoad","DroverLoad",
+                "TrikeStart","TrikeStop","OxygenLock","OxygenRelease"})
+            {
+                var clip=Resources.Load<AudioClip>("Flight/"+action);
+                Check(Loaded(clip) && clip!=e.sounds.hatchOpen && clip!=e.sounds.hatchClose && natural.Add(clip),
+                    $"{action} has a distinct mechanical sound");
+            }
+            Check(Loaded(wind) && Loaded(rain) && Loaded(gust) && Array.TrueForAll(thunder,Loaded) &&
+                new System.Collections.Generic.HashSet<AudioClip>(thunder).Count==thunder.Length,
+                "wind, rain, gust and nine distinct thunder recordings load");
+            Check(mix.Wind==e.weather.outside && mix.Rain==e.weather.rain &&
+                mix.Wind.clip==wind && mix.Rain.clip==rain && glass.clip!=rain &&
+                Array.TrueForAll(loops,s=>s.isActiveAndEnabled && s.loop) && !mix.Thunder.loop && !mix.Gust.loop && mix.Gust.clip==gust,
+                "weather routes continuous layers separately from gusts and thunder");
+            var filter=mix.Wind.GetComponent<AudioLowPassFilter>();
+            Check(mix.Exposure==0 && glass.volume>0 && mix.Rain.volume==0 && mix.Wind.volume==0 &&
+                filter && filter.enabled && filter.cutoffFrequency<5000,
+                $"sealed cabin hears rain on glass {glass.volume:F3} without direct wind or rain");
+            float weather=e.Settings.weather;
+            try
+            {
+                e.Settings.weather=0;
+                // The windscreen loop fades to rest, unlike direct wind and rain.
+                yield return new WaitForSeconds(1.1f);
+                Check(Array.TrueForAll(loops,s=>s.volume==0) && mix.Thunder.volume==0 && mix.Gust.volume==0 && glass.volume<.001f,
+                    "muting weather silences the storm and the rain on glass");
+            }
+            finally { e.Settings.weather=weather; }
+            yield return new WaitForSeconds(.2f);
+            Check(glass.volume>0,"restoring weather brings back rain on glass");
+            // Advance a single storm separately so a delayed roll is checked
+            // against its own discharge, independent of the scene clock.
+            var rig=new GameObject("Lightning test");
+            var probe=new StormAudio(rig.AddComponent<AudioSource>(),rig.AddComponent<AudioSource>());
+            try
+            {
+                const float dt=1f/60;
+                var air=new Squall();
+                void Tick(float altitude=0)
+                {
+                    air.Tick(dt,altitude,Vector3.zero);
+                    probe.Tick(air,air.Wind,Vector3.right,1,1,dt);
+                }
+                for(int i=0;i<30;i++) Tick();
+                // Hold the prevailing wind in the lee and vary only the listener's motion.
+                probe.Lee=0;
+                probe.Motion=4;
+                probe.Tick(air,Vector3.right*4,Vector3.right,1,1,dt);
+                float breeze=probe.Wind.volume, pan=probe.Wind.panStereo;
+                probe.Motion=20;
+                probe.Tick(air,Vector3.left*20,Vector3.right,1,1,dt);
+                Check(breeze==0 && probe.Wind.volume>0 && pan<0 && probe.Wind.panStereo>0,
+                    "a sheltered listener hears rushing air only at speed and its pan follows the flow");
+                probe.Lee=1;
+                probe.Motion=0;
+                for(int i=0;i<60*90 && probe.ThunderDelay<=0;i++) Tick();
+                float delay=probe.ThunderDelay;
+                int strike=air.Lightning;
+                Check(strike>0 && delay>dt && Mathf.Abs(delay-air.Discharge.magnitude/343)<2*dt && probe.ThunderCount==0,
+                    $"lightning {strike} precedes thunder by {delay:F2}s");
+                int frames=0;
+                while(probe.ThunderCount==0 && frames*dt<delay+.1f)
+                {
+                    Tick();
+                    frames++;
+                }
+                Check(probe.ThunderCount==1 && Array.IndexOf(thunder,probe.Thunder.clip)>=0 &&
+                    probe.Thunder.volume>0 && Mathf.Abs(frames*dt-delay)<.05f,
+                    $"one audible roll reaches the listener after {frames*dt:F2}s");
+                for(int i=0;i<30;i++) Tick();
+                Check(probe.ThunderCount==1,"the double flash does not retrigger thunder");
+                Tick(145000);
+                Check(probe.Wind.volume==0 && probe.Rain.volume==0 && probe.Gust.volume==0 && probe.Thunder.volume==0,
+                    "entering vacuum cuts wind, rainfall and thunder");
+            }
+            finally
+            {
+                probe.Stop();
+                Object.Destroy(rig);
+            }
+        }
+
         static IEnumerator Test(Expedition e)
         {
             if(e.Hull!=ShipType.Kestrel)
@@ -3229,14 +3899,37 @@ namespace Heliopause
             CheckGeneratedStart(e);
             CheckGroundChanges();
             CheckOres(e);
+            CheckCrew();
             // That took seconds in a single frame. Let the clocks of the particles
             // pass over it before any rain is falling.
             for(int i=0;i<3;i++) yield return null;
             yield return CheckTitle(e);
+            CheckWeatherVolumes();
+            CheckBootClips();
+            CheckCut();
+            var prefs=FlightSettings.Parse("{\"look\":5,\"inverted\":true,\"volume\":-12,\"music\":3}");
+            Check(prefs.look==.65f && prefs.inverted && prefs.volume==0 && prefs.music==1 &&
+                FlightSettings.Parse("{\"music\":-1}").music==0,"settings restore clamps look, master and music levels independently");
+            var defaults=new FlightSettings();
+            Check(defaults.look>.23f && defaults.steer,"trackpad sensitivity and mouse steering defaults");
+            Check(FlightSettings.Parse("{\"ctrlDescends\":true,\"look\":0.3}").look==.3f,
+                "settings saved with the old throttle layout still load");
+            yield return CheckLighting(e);
+            yield return CheckWeatherMix(e);
+            yield return CheckFrameRate(e);
             yield return CheckKestrel(e);
             CheckTiltedContact(e);
             yield return CheckBoulders(e);
             Station(e,Expedition.Station.Helm);
+            // Let the last boulder retire and draw the sky before the moon
+            // landing leaves its terrain and impact effects around the camera.
+            yield return null;
+            if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
+            {
+                CheckCloudLayers(e);
+                CheckCloudsPastEdges(e);
+            }
+            CheckStormExposure(e);
             CheckOrbitalRocks(e);
             CheckMoonFlight(e);
             InputSystem.RemoveDevice(keyboard);
@@ -3611,6 +4304,319 @@ namespace Heliopause
                 e.Debris.Draw(e);
             }
         }
+
+        // Offscreen readback catches blown-out cloud layers and the magenta
+        // error shader even when motion, physics and input all pass.
+        static void CheckCloudLayers(Expedition e)
+        {
+            const int width=256,height=144;
+            var c=e.eyes;
+            var prior=(c.targetTexture,c.transform.position,c.transform.rotation,RenderTexture.active,OceanWorld.World);
+            var target=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var frame=new Texture2D(width,height,TextureFormat.RGBA32,false);
+            try
+            {
+                c.targetTexture=target;
+                c.transform.SetPositionAndRotation(new(0,8,0),Quaternion.identity);
+                foreach(int world in new[]{0,1})
+                {
+                    OceanWorld.World=world;
+                    e.Local.ManualEntry(0,Math.PI,80,Vector3.zero);
+                    e.weather.Simulate(e,1f/60);
+                    var night=SolarSystem.Observe(e);
+                    float dark=e.weather.daylight.intensity;
+                    e.Local.ManualEntry(0,0,80,Vector3.zero);
+                    e.weather.Simulate(e,1f/60);
+                    var day=SolarSystem.Observe(e);
+                    Check(night.Flux==0 && day.Flux>0 && e.weather.daylight.intensity>dark &&
+                        Vector3.Dot(e.Rotation*e.weather.daylight.transform.forward,-day.Direction)>.999f,
+                        $"{e.Route.Origin} day and night track the physical sun, light {dark:F2} to {e.weather.daylight.intensity:F2}");
+                    foreach(int altitude in new[]{390,639,641,870,1150,1500,1850,2200,2600,4550})
+                    {
+                        e.Local.ManualEntry(altitude,.017,0);
+                        e.weather.Simulate(e,1f/60);
+                        c.Render();
+                        RenderTexture.active=target;
+                        frame.ReadPixels(new Rect(0,0,width,height),0,0);
+                        frame.Apply();
+                        int white=0,magenta=0;
+                        long light=0;
+                        foreach(var pixel in frame.GetRawTextureData<Color32>())
+                        {
+                            if(pixel.r>244 && pixel.g>244 && pixel.b>244) white++;
+                            if(pixel.r>240 && pixel.g<12 && pixel.b>240) magenta++;
+                            light+=pixel.g;
+                        }
+                        int mean=(int)(light/(width*height));
+                        Check(magenta==0 && white<width*height/10 && mean>4 && mean<225,
+                            $"{e.Route.Origin} cloud layer {altitude} m, mean green {mean}, clipped {white}, shader errors {magenta}");
+                    }
+                }
+            }
+            finally
+            {
+                OceanWorld.World=prior.World;
+                c.targetTexture=prior.targetTexture;
+                c.transform.SetPositionAndRotation(prior.position,prior.rotation);
+                RenderTexture.active=prior.active;
+                RenderTexture.ReleaseTemporary(target);
+                Object.Destroy(frame);
+            }
+        }
+
+        // Fly past clouds while a pillar crosses the view, at every size that
+        // RenderScale draws. What it uncovers has to be the sky as it is marched
+        // at full size without any memory. Once a smaller image cut the shape of
+        // the ship out of the clouds, a little to the side of the ship.
+        static void CheckCloudsPastEdges(Expedition e)
+        {
+            const int width=640,block=20,frames=24;
+            const double east=2679.93, north=40040.55; // Metres, as the clouds are laid out
+            var c=e.eyes;
+            var pipeline=UniversalRenderPipeline.asset;
+            var march=typeof(Weather).GetField("clouds",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(e.weather);
+            var drawn=march.GetType().GetField("rendered",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var air=e.weather.Airflow;
+            var prior=(c.targetTexture,c.transform.position,c.transform.rotation,RenderTexture.active,OceanWorld.World,e.Rotation,
+                e.Latitude,e.SurfaceAngle,e.Local.Position.y,e.Local.Velocity,air.Seconds,BinarySystem.Time,pipeline.renderScale);
+            var target=RenderTexture.GetTemporary(width,360,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var image=new Texture2D(width,360,TextureFormat.RGBA32,false);
+            var pillar=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+            pillar.localScale=new Vector3(.35f,9,.1f);
+            var forward=Quaternion.Euler(-16,0,0);
+            void Fly(int i,float height,float speed,float climb)
+            {
+                float t=(i-frames)/60f;
+                e.Local.ManualEntry(east/OceanWorld.Radius,(north+speed*t)/OceanWorld.Radius,height+climb*t,Vector3.zero);
+                e.weather.Simulate(e,1f/60);
+                pillar.SetPositionAndRotation(c.transform.position+forward*new Vector3(3*t+.4f,0,3),forward);
+                c.Render();
+            }
+            // Steps between neighbours, without the edges of the pillar.
+            float Detail(Color32[] picture)
+            {
+                float sum=0;
+                for(int i=2;i<picture.Length;i++) if(i%width>1 && Mathf.Abs(picture[i].r-picture[i-2].r) is var step and <30) sum+=step;
+                return sum;
+            }
+            Color32[] Read()
+            {
+                RenderTexture.active=target;
+                image.ReadPixels(new Rect(0,0,width,360),0,0);
+                return image.GetPixels32();
+            }
+            // The end of a flight as it is drawn, and again at full size without a past.
+            (Color32[] live,Color32[] still) Both(float scale,float height,float speed,float climb)
+            {
+                RenderScale.Apply(pipeline,scale);
+                air.Seek(66657,height,OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius));
+                for(int i=0;i<=frames;i++) Fly(i,height,speed,climb);
+                var live=Read();
+                RenderScale.Apply(pipeline,1);
+                drawn.SetValue(march,-10);
+                for(int i=0;i<frames;i++) c.Render();
+                return (live,Read());
+            }
+            try
+            {
+                OceanWorld.World=0;
+                BinarySystem.Reset(64.58);
+                e.StopTurn(Quaternion.identity);
+                c.targetTexture=target;
+                c.transform.SetPositionAndRotation(new(0,8,0),forward);
+                // A jump across the world draws the weather map anew in one go.
+                // Else it is renewed over many frames.
+                air.Seek(66657,620,OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius));
+                e.Local.ManualEntry(0,2,620,Vector3.zero);
+                e.weather.Simulate(e,1f/60);
+                foreach(float speed in new[]{0f,600,2000})
+                foreach(float scale in new[]{1f,.88f,.7f})
+                {
+                    var (live,still)=Both(scale,620,speed,speed/3);
+                    int off=0, clouds=0, count=0;
+                    for(int y=0;y<image.height;y+=block)
+                    for(int x=0;x<width;x+=block,count++)
+                    {
+                        int sum=0, low=255, high=0;
+                        for(int v=y;v<y+block;v++)
+                        for(int u=x;u<x+block;u++)
+                        {
+                            var (a,b)=(live[v*width+u],still[v*width+u]);
+                            sum+=a.r-b.r+a.g-b.g+a.b-b.b;
+                            low=Mathf.Min(low,b.r);
+                            high=Mathf.Max(high,b.r);
+                        }
+                        if(Mathf.Abs(sum)>12*3*block*block) off++;
+                        if(high-low>24) clouds++;
+                    }
+                    Check(clouds>count/5 && off<=count/50,
+                        $"clouds past a moving pillar at {speed:F0} m/s and {100*scale:F0}% size stray in {off} of {count} blocks, {clouds} hold detail");
+                    if(speed>0 || scale==1) continue;
+                    // The first frame after a change of size is as sharp as the ones
+                    // that follow. It used to forget the sky and blur it at a stroke.
+                    RenderScale.Apply(pipeline,scale);
+                    c.Render();
+                    float sharp=Detail(Read())/Detail(live);
+                    Check(sharp>.93f,$"the sky keeps {100*sharp:F0}% of its detail in the frame that first draws at {100*scale:F0}% size");
+                }
+                // On the way down from orbit nothing of the planet may hang in the
+                // black above it. How coarse a far cloud is drawn goes by the window,
+                // or fields of heaps would melt together when the size steps.
+                forward=Quaternion.Euler(12,0,0);
+                c.transform.rotation=forward;
+                float grain=0;
+                foreach(float scale in new[]{1f,.7f})
+                {
+                    RenderScale.Apply(pipeline,scale);
+                    c.Render();
+                    float seen=((Material)march.GetType().GetField("material",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(march)).GetVector("_CloudPattern").w;
+                    if(scale==1) grain=seen;
+                    var (live,still)=Both(scale,50000,1400,-3000);
+                    int ghosts=0, dark=0, count=0;
+                    // Only the top of the picture, above the trees round the ship.
+                    for(int y=13*block;y<image.height;y+=block)
+                    for(int x=0;x<width;x+=block,count++)
+                    {
+                        int was=0, now=0;
+                        for(int v=y;v<y+block;v++)
+                        for(int u=x;u<x+block;u++)
+                        {
+                            var (a,b)=(live[v*width+u],still[v*width+u]);
+                            now+=a.r+a.g+a.b;
+                            was+=b.r+b.g+b.b;
+                        }
+                        if(was<30*3*block*block) { dark++; if(now-was>2*3*block*block) ghosts++; }
+                    }
+                    Check(dark>count/2 && ghosts<=dark/50,$"in a fall from orbit at {100*scale:F0}% size {ghosts} of {dark} dark blocks of space hold a ghost");
+                    Check(grain>0 && Mathf.Approximately(seen,grain),$"clouds at {100*scale:F0}% size are drawn for a pixel {1000*seen:F2} mrad wide");
+                }
+            }
+            finally
+            {
+                RenderScale.Apply(pipeline,prior.renderScale);
+                OceanWorld.World=prior.World;
+                BinarySystem.Reset(prior.Time);
+                e.StopTurn(prior.Rotation);
+                e.Local.ManualEntry(prior.Latitude,prior.SurfaceAngle,prior.y,prior.Velocity);
+                air.Seek(prior.Seconds,prior.y,OceanWorld.Point(prior.Latitude,prior.SurfaceAngle));
+                c.targetTexture=prior.targetTexture;
+                c.transform.SetPositionAndRotation(prior.position,prior.rotation);
+                RenderTexture.active=prior.active;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(pillar.gameObject);
+                Object.Destroy(image);
+            }
+        }
+
+
+        static void CheckStormExposure(Expedition e)
+        {
+            var air=e.weather.Airflow;
+            var field=e.weather.GetComponent<FloraField>();
+            var exposure=e.Exposure;
+            int world=OceanWorld.World;
+            float clock=air.Seconds;
+            static Vector3 Point(double x,double z) =>
+                OceanWorld.Point(x/OceanWorld.Radius,z/OceanWorld.Radius);
+            try
+            {
+                OceanWorld.World=OchreStorms.World;
+                var storm=OchreStorms.Hurricane(0,0);
+                var eye=OchreStorms.At(storm.East,storm.North,0);
+                var wall=OchreStorms.At(storm.East+storm.EyeRadius,storm.North,0);
+                Check(eye.Eye>.95f && eye.Wind.magnitude<1 && wall.Wind.magnitude>45 &&
+                    wall.Acid>.5f && wall.Hurricane>.6f && eye.PressureDrop>wall.PressureDrop,
+                    $"Ochre storm eye stays calm, eyewall wind {wall.Wind.magnitude:F1} m/s, acid {wall.Acid:P0}");
+                var funnel=OchreStorms.Tornado(0,0);
+                double x=funnel.East+funnel.Radius,z=funnel.North;
+                var core=OchreStorms.At(funnel.East,z,0);
+                var edge=OchreStorms.At(x,z,0);
+                Check(core.Wind.y>20 && edge.Wind.magnitude>95 && edge.Tornado>.65f &&
+                    Math.Abs(OchreStorms.Tornado(0,30).North-z)>1,
+                    $"moving tornado lifts at {core.Wind.y:F1} m/s and rotates at {edge.Wind.magnitude:F1} m/s");
+                var deck=OceanWorld.Height(x,z)-LandingGear.Feet[0].y;
+                e.StopTurn(Quaternion.identity);
+                Station(e,Expedition.Station.Helm);
+                e.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,deck,Vector3.zero);
+                air.Seek(0,deck,Point(x,z));
+                for(int i=0;i<35;i++)
+                {
+                    e.weather.Simulate(e,1f/60);
+                    field.Refresh(false);
+                }
+                field.Refresh(true);
+                Physics.SyncTransforms();
+                float before=e.damage.Integrity;
+                for(int i=0;i<20;i++)
+                {
+                    e.weather.Simulate(e,.1f);
+                    exposure.Tick(e,.1f);
+                }
+                Check(exposure.HullAcid>.1f && exposure.Sheltered && exposure.SuitDose==0 &&
+                    exposure.SuitDrain==0 && e.damage.Integrity<before && e.damage.CanSeal,
+                    $"storm abrades {before-e.damage.Integrity:F2}% hull while the pilot stays sheltered");
+                Station(e,Expedition.Station.Walking);
+                e.GetComponent<CharacterController>().enabled=false;
+                var wind=Vector3.ProjectOnPlane(air.Wind,Vector3.up);
+                // The tiles have moved with the ship since the last physics step.
+                Physics.SyncTransforms();
+                var site=-wind.normalized*18;
+                var ground=Array.Find(Physics.RaycastAll(site+Vector3.up*12,Vector3.down,24),
+                    hit=>hit.collider.name=="Ocean island");
+                Check(ground.collider,"exposed walker has physical terrain upwind of the hull");
+                e.transform.position=ground.point+Vector3.up*.035f;
+                e.weather.Simulate(e,1f/60);
+                for(int i=0;i<5;i++) e.weather.Simulate(e,.1f);
+                var sound=e.weather.StormSound;
+                float patter=e.weather.Surroundings.Level(Soundscape.Layer.Helmet);
+                Check(sound.Exposure==1 && (sound.Helmet==1 ? patter : sound.Rain.volume)>0,
+                    $"listener outside is fully exposed to rainfall, open {sound.Rain.volume:F3}, on the helmet {patter:F3}, visor {sound.Helmet:F2}");
+                for(int i=0;i<50;i++) exposure.Tick(e,.1f);
+                float reserve=e.SuitSeconds;
+                e.LifeSupport(.5f);
+                float used=reserve-e.SuitSeconds;
+                Check(e.Outside && !exposure.Sheltered && exposure.Acid>0 && exposure.SuitDose>0 &&
+                    exposure.WindLoad.sqrMagnitude>0 && exposure.SuitDrain>0 && used>.5f &&
+                    Mathf.Abs(used-.5f*(1+exposure.SuitDrain))<.01f,
+                    $"unprotected suit takes {exposure.Acid:P0} acid and spends {used:F2} s of oxygen in half a second");
+                // Hold this same exposed storm sample while the controller
+                // settles on the actual ground. Neither the feet nor the
+                // collision capsule should travel without input.
+                e.Feet.Reset();
+                Physics.SyncTransforms();
+                for(int i=0;i<30;i++) e.Feet.Walk(e.Hands,1f/60,false);
+                var planted=e.transform.position;
+                int contacts=e.Feet.Contacts;
+                float worst=0;
+                for(int i=0;i<120;i++)
+                {
+                    e.Feet.Walk(e.Hands,1f/60,false);
+                    worst=Mathf.Max(worst,Vector3.ProjectOnPlane(e.transform.position-planted,e.transform.up).magnitude);
+                }
+                Check(e.Outside && e.Feet.Grounded && exposure.WindLoad.sqrMagnitude>0 &&
+                    e.Feet.Contacts==contacts && worst<.01f,
+                    $"exposed boots hold for two seconds in tornado wind, lateral travel {worst:F4} m");
+                float dose=exposure.SuitDose;
+                Station(e,Expedition.Station.Helm);
+                e.weather.Simulate(e,1f/60);
+                exposure.Tick(e,.1f);
+                Check(exposure.Sheltered && exposure.SuitDrain==0 && exposure.SuitDose<dose && exposure.WindLoad==Vector3.zero,
+                    "returning to the cabin stops extra oxygen consumption and clears the filter");
+            }
+            finally
+            {
+                OceanWorld.World=world;
+                Station(e,Expedition.Station.Helm);
+                e.damage.Service();
+                AtLandingSite(e,0);
+                air.Seek(clock,e.Altitude,Point(LandingSite.Current.East,LandingSite.Current.North));
+                e.weather.Simulate(e,1f/60);
+                exposure.Tick(e,.1f);
+            }
+            Check(exposure.HullAcid==0 && exposure.SuitDose==0 && exposure.Hurricane==0 && exposure.Tornado==0,
+                "no Ochre hazards carry over to Vesper");
+        }
+
 
         static void CheckOrbitalRocks(Expedition e)
         {

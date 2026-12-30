@@ -26,7 +26,22 @@ namespace Heliopause
             internal HomeShape.Room Room;
             internal ushort Heater;
             internal int Target;
-            internal bool Venting;
+            internal bool Venting, ThroughDoor;
+            internal Gas Forecast;
+            internal Gas Copy() => (Gas)MemberwiseClone();
+
+            // Until a bed supplies its own band, use the habitat's 5 C coping margin.
+            internal double Limit => Target-5;
+            internal string HeatFault(double outside,float share)
+            {
+                if(Target==0) return null;
+                if(Venting) return "Open to outside";
+                if(ThroughDoor) return "Leak via door";
+                if(share<.999f && Demand(outside,0)>0) return share<.01f?"No power":"Low power";
+                if(Loss*(Target-outside)>MaxKW) return "Heater too small";
+                return Celsius<=Limit?"Room cold":null;
+            }
+
             internal double Loss; // kW per degree
             // Match the unpowered shell's 60 second time constant.
             internal double Mass => .004*60*Cells; // kW seconds per degree
@@ -101,14 +116,62 @@ namespace Heliopause
 
         internal void ResetHeat()
         {
+            preview=null;
             Passages.Clear();
             foreach(var g in rooms)
             {
                 g.Heater=0;
                 g.Target=0;
-                g.Venting=false;
+                g.Venting=g.ThroughDoor=false;
+                g.Forecast=null;
                 g.Loss=.004*g.Cells;
             }
+        }
+
+        // Trace exterior openings only when the plan changes. A porch passes
+        // the warning on, but only its own shell gets the extra heat loss.
+        internal void TraceLeaks()
+        {
+            bool changed;
+            do
+            {
+                changed=false;
+                foreach(var (a,b) in Passages)
+                {
+                    bool left=a.Venting || a.ThroughDoor, right=b.Venting || b.ThroughDoor;
+                    if(left==right) continue;
+                    (left?b:a).ThroughDoor=true;
+                    changed=true;
+                }
+            } while(changed);
+        }
+
+        // Run the same thermostat and door mixing on a private copy, holding
+        // weather and supply fixed. Reuse the plan until a wall or door changes.
+        HomeAir preview;
+        internal const int Horizon=180;
+        internal double SecondsToLimit(Gas room,double outside,float air,float heat)
+        {
+            if(room.Celsius<=room.Limit) return 0;
+            if(room.Forecast==null)
+            {
+                preview=new HomeAir();
+                foreach(var g in rooms) preview.rooms.Add(g.Forecast=g.Copy());
+                foreach(var (a,b) in Passages) preview.Passages.Add((a.Forecast,b.Forecast));
+            }
+            foreach(var g in rooms)
+            {
+                g.Forecast.Celsius=g.Celsius;
+                g.Forecast.Units=g.Units;
+                g.Forecast.Exposed=g.Exposed;
+            }
+            const double step=.25;
+            for(double t=step;t<=Horizon;t+=step)
+            {
+                preview.Condition(step,outside,air,heat);
+                if(room.Forecast.Celsius<=room.Limit) return t;
+            }
+            return double.PositiveInfinity;
         }
 
         internal double Heating(double seconds,double outside)

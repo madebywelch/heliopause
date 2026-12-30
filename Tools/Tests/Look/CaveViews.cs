@@ -92,12 +92,12 @@ namespace Heliopause
             if(!GroundLedger.TryField(tube.x,tube.z,out _)) throw new InvalidOperationException("The mouth is not cut");
         }
 
-        static void CaveTick()
+        static void CaveTick(bool stream=true)
         {
             BinarySystem.Advance(1d/30);
             Set("Sun",SolarSystem.Observe(game));
             game.weather.Simulate(game,1f/30);
-            game.weather.GetComponent<FloraField>().Refresh(false);
+            if(stream) game.weather.GetComponent<FloraField>().Refresh(false);
             // The lamp comes on by itself in the dark, as for a pilot.
             Call(game.Cutter,"Lamp",false);
         }
@@ -111,16 +111,84 @@ namespace Heliopause
             }
         }
 
-        static IEnumerator CavePicture(string name,double3 from,double3 to,float fov,int settle)
+        static void CaveLook(double3 from,double3 to,float fov)
         {
             var eye=Place(from.x,from.z,(float)from.y);
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             game.transform.position=eye-up*1.6f;
             game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(Place(to.x,to.z,(float)to.y)-eye,up));
             game.eyes.fieldOfView=fov;
+        }
+
+        static IEnumerator CavePicture(string name,double3 from,double3 to,float fov,int settle)
+        {
+            CaveLook(from,to,fov);
             yield return CaveWait(settle);
             Save(name);
             Debug.Log(FormattableString.Invariant($"LOOK {name} cover {GroundLedger.Cover(from.x,(float)from.y,from.z):F1} m, sky {GroundLedger.Sky(from.x,(float)from.y,from.z):F2}, idle {DugGround.Idle}"));
+        }
+
+        [LookView("cave-cost")]
+        static IEnumerator CaveCost(Vector3 spot,Vector3 light)
+        {
+            deadline+=900;
+            CaveQuiet();
+            var tube=CaveOf(1,out _);
+            yield return CaveArrive(tube,false);
+            float middle=tube.length-10;
+            var hole=new double3(tube.x+tube.hole.x,tube.floor+tube.hole.y,tube.z+tube.hole.z);
+            var hall=CaveIn(tube,middle-6,-.8f,1.7f);
+            yield return CaveGpu("meadow",CaveTurf(tube,-12,0,1.7f),CaveTurf(tube,-28,0,1.4f));
+            yield return CaveGpu("mouth",CaveTurf(tube,-9,1,1.7f),CaveIn(tube,3,0,1.4f));
+            var bend=CaveIn(tube,10,.3f,1.65f);
+            yield return CaveGpu("bend",bend,CaveIn(tube,15,.2f,1.3f));
+            // The forward view can include the shaft. Check both walls at eye
+            // level too, so the control still submits trees near the horizon.
+            yield return CaveGpu("bend-left",bend,CaveIn(tube,10,-2,1.65f));
+            yield return CaveGpu("bend-right",bend,CaveIn(tube,10,2,1.65f));
+            yield return CaveGpu("hall",hall,hole-new double3(0,2.4,0));
+            yield return CaveGpu("wet-floor",hall,CaveIn(tube,middle-4,0,0));
+            game.enabled=true;
+        }
+
+        static IEnumerator CaveGpu(string name,double3 from,double3 to)
+        {
+            CaveLook(from,to,68);
+            yield return CaveWait(240);
+            var flora=game.weather.GetComponent<FloraField>();
+            var frame=new FrameTiming[1];
+            var gpu=new[]{new System.Collections.Generic.List<double>(),new System.Collections.Generic.List<double>()};
+            int skipped=0,trees=0;
+            // Alternate full frames with and without the portal test. Let LateUpdate
+            // own streaming and drawing, and drain delayed GPU samples at each switch.
+            try
+            {
+                for(int block=0;block<8;block++)
+                {
+                    // Reverse each pair to balance drift as the scene settles.
+                    int arm=block%4 is 1 or 2 ? 1 : 0;
+                    flora.CullInTubes=arm==1;
+                    for(int i=0;i<60;i++)
+                    {
+                        CaveTick(false);
+                        FrameTimingManager.CaptureFrameTimings();
+                        yield return Frames(1);
+                        if(i<12) continue;
+                        if(arm==1 && flora.BehindRock) skipped++;
+                        if(arm==0) trees=Math.Max(trees,flora.Count(0));
+                        if(FrameTimingManager.GetLatestTimings(1,frame)>0 && frame[0].gpuFrameTime>0)
+                            gpu[arm].Add(frame[0].gpuFrameTime);
+                    }
+                }
+            }
+            finally { flora.CullInTubes=true; }
+            foreach(var samples in gpu)
+            {
+                if(samples.Count==0) throw new InvalidOperationException($"Missing GPU timings at {name}");
+                samples.Sort();
+            }
+            double full=gpu[0][gpu[0].Count/2], normal=gpu[1][gpu[1].Count/2];
+            Debug.Log(FormattableString.Invariant($"LOOK cave-cost {name} {Screen.width}x{Screen.height} cover {GroundLedger.Cover(from.x,(float)from.y,from.z):F1} m, peak trees {trees}, culled {skipped}/192, GPU median forest {full:F3} ms game {normal:F3} ms saved {full-normal:F3} ms samples {gpu[0].Count}/{gpu[1].Count}"));
         }
 
         static IEnumerator CaveBuild(LavaTube tube,float metres,string where)

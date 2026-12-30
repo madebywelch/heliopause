@@ -69,7 +69,7 @@ def write(out, lamps, lights, faces, size, levels):
                   grip=pt((drawer["front"], sum(drawer["y"]) / 2, drawer["z"][1] - .025)))
     plan = dict(
         format="TurnstonePlan 1", frame="X starboard, Y up from the lower floor, Z ahead. Metres, kilograms, degrees. Every mesh lies as in the state work, and the matrix of its body moves it from there",
-        ship=dict(id=4, name="Turnstone", role="Driller", size=dict(x=11.68, y=7.42, z=22.39), groundY=-G, bow=11.32, stern=-11.07, dryKg=25000, liquidKg=12000, belly=[r4(.92 - G), r4(1.23 - G)]), measured=size,
+        ship=dict(id=4, name="Turnstone", role="Driller", size=dict(x=12.32, y=7.42, z=22.39), groundY=-G, bow=11.32, stern=-11.07, dryKg=25000, liquidKg=12000, belly=[r4(.92 - G), r4(1.23 - G)]), measured=size,
         mass=[dict(name=n, kg=k, position=pt((0, y, z))) for n, k, y, z in rows],
         balance=dict(centreEmpty=middle, centreFull=pt((0, f["y"], f["z"])), foreShareEmpty=round(e["fore"], 3), foreShareFull=round(f["fore"], 3), inertiaEmpty=inertia(rows), inertiaFull=inertia(full), liquid=pt((0, sum(T["y"]) / 2, T["z"]))),
         legs=legs,

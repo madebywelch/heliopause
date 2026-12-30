@@ -184,19 +184,36 @@ def rack(p, x, y, z0, z1, pitch=.055):
 
 
 # ------------------------------------------------------------------------------------------------ legs
-def leg_barrel(c, f, bolts, at, d, y, s, kb):
-    """Guide keys that keep the foot from turning, flanges where the barrel is bolted together, and the pressure pipe to the lower gland."""
-    r = .27
-    for e in (1, -1): c.beam(at(.11) + Y * e * (r + .004), at(kb - .02) + Y * e * (r + .004), .070, .034, "dark2", Y)
-    for q in (.10, kb - .24):
-        split = [(r + .026, -.004), (r + .020, 0), (r + .026, .004)] if kit.SLACK[0] < .001 else []
-        c.lathe(at(q), d, [(r - .004, -.030), (r + .026, -.030), *split, (r + .026, .030), (r - .004, .030)], "dark2", 48, True)
+def leg_barrel(c, f, bolts, at, d, s, kb, r):
+    """Guide keys that keep the foot from turning, the flange where the barrel is bolted together, the collar the knee braces hold, and the gland nut."""
+    for e in (1, -1): c.beam(at(.11) + Y * e * (r + .004), at(kb - .02) + Y * e * (r + .004), .080, .034, "dark2", Y)
+    split = [(r + .026, -.004), (r + .020, 0), (r + .026, .004)] if kit.SLACK[0] < .001 else []
+    c.lathe(at(.10), d, [(r - .004, -.030), (r + .026, -.030), *split, (r + .026, .030), (r - .004, .030)], "dark2", 48, True)
+    c.lathe(at(kb - F.BRACE["up"]), d, [(r - .004, -.075), (r + .016, -.075), (r + .030, -.055), (r + .030, .055), (r + .016, .075), (r - .004, .075)], "dark2", 48, True)
     out = X * s - d * d.dot(X * s); out.normalize(); u, w = out, d.cross(out)
-    for q in (.10, kb - .24) if close() else ():
-        bolts(f, [at(q) + d * .029 + (u * cos(a) + w * sin(a)) * (r + .012) for a in (i * tau / 8 + tau / 16 for i in range(8))], d, .013)
+    if close(): bolts(f, [at(.10) + d * .029 + (u * cos(a) + w * sin(a)) * (r + .012) for a in (i * tau / 10 + tau / 20 for i in range(10))], d, .013)
     # Gland nut with its spanner slots at the lower end
     for i in range(6):
-        a = i * tau / 6; e = u * cos(a) + w * sin(a); f.beam(at(kb + .012) + e * .286, at(kb + .076) + e * .286, .050, .022, "cast", e)
+        a = i * tau / 6; e = u * cos(a) + w * sin(a); f.beam(at(kb + .012) + e * (r + .016), at(kb + .076) + e * (r + .016), .060, .022, "cast", e)
+
+
+def leg_brace(b, g, f, bolts, skin, n, root, end, face):
+    """A knee brace from a frame of the hull to the collar of the barrel. A pin at each end, so it carries push and pull and never bends."""
+    r = F.BRACE["r"]
+    if kit.SLACK[0] > .03: b.beam(skin - n * .05, end, 1.8 * r, 1.8 * r, "dark2"); return
+    e = (end - root).normalized(); m = root.lerp(end, .58); out = F.BRACE["out"]
+    b.cyl(root + e * .10, m, r, "dark2", 28); b.cyl(m - e * .03, end - e * .10, r * .74, "chrome", 28)
+    b.lathe(m, e, [(r * .72, -.07), (r + .012, -.07), (r + .020, -.055), (r + .020, .045), (r + .004, .07), (r * .72, .07)], "orange2", 28, True)
+    # Two lugs stand square on what carries them, on the pad or on the collar, and hold the eye between them
+    for p, k, up in ((root, 1, n), (end, -1, face)):
+        w = up.cross(e).normalized(); t = w.cross(up)
+        b.cyl(p - w * .032, p + w * .032, .070, "cast", 24); b.beam(p, p + e * k * .125, .095, .060, "cast", w)
+        for q in (1, -1): b.slab([p + up * h + t * c for c, h in ((-.125, -out - .02), (.125, -out - .02), (.125, -out + .035), (.066, .012), (.044, .050), (0, .066), (-.044, .050), (-.066, .012), (-.125, -out + .035))], .024 * q, "dark2", .037 * q)
+        g.cyl(p - w * .072, p + w * .072, .030, "bright", 16)
+    # The pad that spreads the load over the plate, bolted through to the frame
+    u = (Y - n * Y.dot(n)).normalized(); v = n.cross(u); at = lambda a, c, h: skin + u * a + v * c + n * h
+    b.loft([[at(a * k, c * k, h) for a, c in ((-.17, -.09), (-.13, -.13), (.13, -.13), (.17, -.09), (.17, .09), (.13, .13), (-.13, .13), (-.17, .09))] for h, k in ((-.035, 1), (.018, 1), (.026, .95))], "dark2")
+    if close(): bolts(f, [at(a, c, .025) for a in (-.125, .125) for c in (-.085, .085)], n, .017)
 
 
 def spar_strap(c, f, bolts, section, stations, x):
@@ -219,11 +236,11 @@ def spar_cover(f, small, bolts, section, stations, a, b):
 
 def foot_toes(p, f, bolts, o):
     """Each rib of the shoe ends in a toe that spreads its load over the plate. It follows the fall of the plate."""
-    top = lambda r: .20 - .075 * (r - .34) / .40
+    R = F.LEG["pad"]; top = lambda r: .25 - .08 * (r - .46) / (R - .53)
     for i in range(8):
         a = i * tau / 8 + pi / 8; u, w = V((cos(a), sin(a), 0)), V((-sin(a), cos(a), 0)); at = lambda r, s, h: o + u * r + w * s + Z * (top(r) + h)
-        p.loft([[at(r, s * v, h) for r, s in ((.44, .030), (.50, .062), (.715, .062), (.715, -.062), (.50, -.062), (.44, -.030))] for h, v in (((-.006, 1), (.012, 1), (.016, .93)) if kit.SLACK[0] < .001 else ((-.006, 1), (.016, .96)))], "dark2")
-        if close(): bolts(f, [at(.665, s * .038, .015) for s in (1, -1)], (u * .184 + Z).normalized(), .015)
+        p.loft([[at(r, s * v, h) for r, s in ((.62, .040), (.70, .085), (R - .095, .085), (R - .095, -.085), (.70, -.085), (.62, -.040))] for h, v in (((-.006, 1), (.012, 1), (.016, .93)) if kit.SLACK[0] < .001 else ((-.006, 1), (.016, .96)))], "dark2")
+        if close(): bolts(f, [at(R - .165, s * .054, .015) for s in (1, -1)], (u * .136 + Z).normalized(), .018)
 
 
 # ------------------------------------------------------------------------------------------------ engines

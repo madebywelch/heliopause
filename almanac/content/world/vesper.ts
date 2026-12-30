@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0262",
+  changed: "0268",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -68,8 +68,9 @@ export default {
     },
     {
       // Shaders/CloudHeaps.hlsl, CloudRay.hlsl, Tools/Tests/Look/HeapViews.cs (approach), Runtime/ShipAcoustics.cs.
+      // Shaders/CloudField.hlsl.
       heading: "Above the ridges",
-      body: "Vesper has no rings. Near the first landing, cloud banks stretch about 45 km across. From 10 km away, look for pale curtains of rain hanging below the clouds. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
+      body: "Vesper has no rings. Near the first landing, cloud banks stretch about 45 km across. From 10 km away, look for pale curtains of rain hanging below the clouds. Above each shower the cloud leans to one side and spreads into uneven peaks. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
       picture: {
         src: "/rain-below.webp",
         alt: "Pale shafts of rain reach down from the cloud bank over the sea.",
@@ -95,7 +96,7 @@ export default {
     {
       // Runtime/Weather.cs (InTube, UnderTubeRoof), Snowfall.cs and StormExposure.cs.
       heading: "Shelter in a lava tube",
-      body: "Follow the tunnel to the chamber with daylight overhead. Rain and snow fall through the broken roof onto the rubble below. Step back under solid rock to stay dry.",
+      body: "Follow the tunnel until daylight spills past the jagged rim of a hole overhead. Rain and snow fall through the broken roof onto the rubble below. Step back under solid rock to stay dry.",
       picture: {
         src: "/cave-rain.webp",
         alt: "A round opening in the rock lights a pile of fallen blocks on the floor of a lava tube.",

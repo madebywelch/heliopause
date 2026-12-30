@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 192" fill="none">
+  <path d="M4 177L56 166 89 119 107 116 134 78 356 14V188H4Z" fill="#142a35"/>
+  <g stroke-linejoin="round" stroke-width="3">
+    <path d="M4 177L56 166 89 119 107 116 134 78 356 14" stroke="#88dbdc"/>
+    <path d="M36 159Q40 100 85 107Q88 65 130 66L259 29" stroke="#88dbdc" stroke-dasharray="6 4"/>
+    <path d="M247 24L260 29 252 40" stroke="#88dbdc"/>
+    <path d="M268 27C305 16 295 52 270 59L149 94M158 82L149 94 163 99" stroke="#ffc47d"/>
+  </g>
+  <circle cx="134" cy="78" r="5" fill="#f5f3eb"/>
+  <g font-family="sans-serif" font-size="20" fill="#f5f3eb">
+    <text x="22" y="79" fill="#88dbdc">Climb</text>
+    <text x="110" y="37">Cliff edge</text>
+    <path d="M134 44V70" stroke="#f5f3eb"/>
+    <text x="211" y="103" fill="#ffc47d">Turn back</text>
+  </g>
+</svg>

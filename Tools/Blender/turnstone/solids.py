@@ -159,16 +159,29 @@ def shoulder(s, y):
     return (*sorted((s * x, s * (x + .34))), y + sweep - w, y + sweep + w, 2.35 - h, 2.35 + h)
 
 
+def braces(L):
+    """Both knee braces of a leg: (skin, normal, pin at the hull, pin at the barrel, the way that one faces from the barrel)."""
+    G, B, s = F.LEG, F.BRACE, L["s"]; (hx, hz), (fx, fz) = L["hip"], G["foot"]; l = hypot(fx - hx, fz - hz); d = ((fx - hx) / l, (fz - hz) / l); q = (hz - G["barrel"]) / -d[1] - B["up"]; e = .004; out = []
+    for dy, z in B["roots"]["fore" if L["y"] > 0 else "aft"]:
+        y = L["y"] + dy; x = half(F.HULL, y, z); n = (1, -(half(F.HULL, y + e, z) - half(F.HULL, y - e, z)) / (2 * e), -(half(F.HULL, y, z + e) - half(F.HULL, y, z - e)) / (2 * e)); k = hypot(*n); n = tuple(c / k for c in n)
+        a, r = radians(B["turn"]) * (1 if dy > 0 else -1), G["r"] + B["out"]                     # round the barrel, counted from straight inboard
+        p, i = (x, y, z), tuple(c + B["out"] * w for c, w in zip((x, y, z), n)); o = (hx + d[0] * q + r * cos(a) * d[1], L["y"] + r * sin(a), hz + d[1] * q - r * cos(a) * d[0])
+        out.append(tuple((s * v[0], v[1], v[2]) for v in (p, n, i, o, (cos(a) * d[1], sin(a), -cos(a) * d[0]))))
+    return out
+
+
 def outside():
     G = F.LEG; fx, fz = G["foot"]
     for L in F.LEGS:
         n, s, y = L["name"], L["s"], L["y"]; hx, hz = L["hip"]; H, A = (s * hx, y, hz), (s * fx, y, fz); d = tuple(q - p for p, q in zip(H, A)); l = hypot(*d); d = tuple(c / l for c in d); at = lambda q: tuple(p + c * q for p, c in zip(H, d))
-        capsule("Leg barrel " + n, at(-.10), at((hz - G["barrel"]) / -d[2] + .12), .28); capsule("Leg piston " + n, at(l - G["rod"]), at(l), .165, body=n)
+        capsule("Leg barrel " + n, at(-.10), at((hz - G["barrel"]) / -d[2] + .12), G["r"] + .01); capsule("Leg piston " + n, at(l - G["rod"]), at(l), G["piston"], body=n)
+        for (_, _, i, o, _), e in zip(braces(L), ("fore", "aft")): capsule(f"Leg brace {n} {e}", i, o, F.BRACE["r"])
         r = G["pad"] * cos(radians(22.5)); q = G["pad"] * sin(radians(22.5))
         for turn in (0, 90): SOLIDS.append(dict(name=f"Foot {n}", shape="box", center=(A[0], y, .055), size=(2 * r, 2 * q, .11), turn=(turn, (0, 0, 1)), use="floor", body=n + " foot", room=""))
         for turn in (45, -45): SOLIDS.append(dict(name=f"Foot {n}", shape="box", center=(A[0], y, .055), size=(2 * r, 2 * q, .11), turn=(turn, (0, 0, 1)), use="floor", body=n + " foot", room=""))
-        capsule("Ankle " + n, (A[0], y, -.1), (A[0], y, .5), .22, body=n + " foot")
-        for i in range(4): w = i * pi / 2 + pi / 4; p = (A[0] + .64 * cos(w), y + .64 * sin(w)); capsule(f"Screw {i + 1} {n}", (*p, .0), (*p, .80), .095, body=n + " foot")
+        capsule("Ankle " + n, (A[0], y, -.1), (A[0], y, .5), .27, body=n + " foot")
+        for i in range(4): w = i * pi / 2; p = (A[0] + G["screws"] * cos(w), y + G["screws"] * sin(w)); capsule(f"Screw {i + 1} {n}", (*p, .0), (*p, .80), .13, body=n + " foot")
+        if L is F.LEGS[0]: p = (A[0] + F.THUMPER["at"][0], y + F.THUMPER["at"][1]); capsule("Thumper", (*p, .0), (*p, .85), .13, body=n + " foot")
         box("Leg beam socket " + n, *shoulder(s, y))
         a, b = (2.50, 4.47); box("Leg beam " + n, *sorted((s * a, s * b)), y - .39, y + .39, 2.10, 2.60)
     for e in F.LIFT:

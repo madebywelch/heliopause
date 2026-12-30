@@ -3,6 +3,7 @@ import facts as F
 from shell import *
 import screens
 import hullwork as W
+import solids as S
 
 LAMPS = []
 
@@ -282,7 +283,7 @@ def stern():
 
 
 # ------------------------------------------------------------------------------------------------ legs
-def outrigger(b, c, f, g, n, s, y, hip, axis):
+def outrigger(b, c, f, g, n, s, y, hip, axis, grow):
     """Closed tapered spar with split flanges. On the front pair, thrust
     goes through the lift fan casing, leaving the intake and bell open."""
     # Sweep the shoulder forward to clear the door on its slide.
@@ -308,49 +309,54 @@ def outrigger(b, c, f, g, n, s, y, hip, axis):
         # Bulkhead straps and the covers over what runs through the spar
         for q in ((4.03,) if front and x > 3 else () if front else (2.97, 3.89)): W.spar_strap(g, n, kit_bolts, section, stations_, q)
         if not front: W.spar_cover(g, n, kit_bolts, section, stations_, 3.05, 3.80)
-    # Opposed split clamp, with an accessible bolt pair on each joint.
-    c.lathe(hip, axis, [(.275, -.35), (.382, -.35), (.409, -.295), (.409, .295), (.382, .35), (.275, .35)], "teal2", 48, True)
-    for a in (-1, 1):
-        c.ring(hip, a * axis, .269, .354, .346, .385, "dark2", 48)
-        c.ring(hip, a * axis, .27, .313, .381, .401, "bright", 48)
-        c.ring(hip, a * axis, .404, .424, .205, .254, "orange2", 48)
-        joint = hip + a * Y * .41
+    # Opposed split clamp, with an accessible bolt pair on each joint. It is drawn for a barrel of .29 and grows with it.
+    c.lathe(hip, axis, [(r + grow, h) for r, h in ((.275, -.35), (.382, -.35), (.409, -.295), (.409, .295), (.382, .35), (.275, .35))], "teal2", 48, True)
+    for a in (-1, 1) if kit.SLACK[0] < .08 else ():                     # bands of 5 cm are less than a pixel from there
+        c.ring(hip, a * axis, .269 + grow, .354 + grow, .346, .385, "dark2", 48)
+        c.ring(hip, a * axis, .27 + grow, .313 + grow, .381, .401, "bright", 48)
+        c.ring(hip, a * axis, .404 + grow, .424 + grow, .205, .254, "orange2", 48)
+        joint = hip + a * Y * (.41 + grow)
         c.beam(joint - axis * .24, joint + axis * .24, .164, .080, "dark2", Y)
         for v in (-.166, .166):
             p = joint + v * axis + a * Y * .039
             f.cyl(p, p + a * Y * .012, .048, "cast", 24)
             kit_bolts(f, [p + a * Y * .010], a * Y, .030)
     # External rib at the centreline of each attachment.
-    c.ring(hip, axis, .402, .427, -.050, .050, "dark2", 48)
+    if kit.SLACK[0] < .08: c.ring(hip, axis, .402 + grow, .427 + grow, -.050, .050, "dark2", 48)
 
 
 def legs():
     beams, c, f, m = Bit("Leg beams", .085, 4), Bit("Leg collars", .010, 2), Bit("Leg fittings", .004, 1), Bit("Leg marks", 0)
     g_, n_ = Bit("Leg glands", .003, 1), Bit("Leg bolts", .001, 1)
-    fx, fz = F.LEG["foot"]
+    k_ = Bit("Leg braces", .006, 1); G = F.LEG; fx, fz = G["foot"]; r, pr, R = G["r"], G["piston"], G["pad"]
     for L in F.LEGS:
         hx, hz = L["hip"]; s, y, n = L["s"], L["y"], L["name"]; H, A = V((s * hx, y, hz)), V((s * fx, y, fz)); d = (A - H).normalized(); at = lambda q: H + d * q
         k, kb, e = (hz - 2.36) / -d.z, (hz - F.LEG["barrel"]) / -d.z, (A - H).length
-        outrigger(beams, c, f, g_, n_, s, y, at(k), d)
-        c.lathe(at(0), d, [(.02, 0), (.20, 0), (.27, .05), (.27, .08), (.02, .08)], "cream", 56); c.lathe(at(0), d, [(.185, .078), (.27, .078), (.27, kb), (.185, kb)], "cream", 56, True); c.lathe(at(kb), d, [(.1685, -.04), (.288, -.04), (.288, .09), (.1685, .09)], "dark2", 48, True)
-        W.leg_barrel(g_, n_, kit_bolts, at, d, y, s, kb)
-        p = Bit(n + " piston", .008, 2, n); q0 = e - F.LEG["rod"]; p.lathe(at(q0), d, [(.02, 0), (.165, 0), (.165, F.LEG["rod"] - .07), (.02, F.LEG["rod"] - .07)], "chrome", 48)
-        for i in range(5): p.lathe(at(kb + .20 + i * .09), d, [(.1655, 0), (.1667, 0), (.1667, .004), (.1655, .004)], "dark2", 48, True)
+        outrigger(beams, c, f, g_, n_, s, y, at(k), d, r - .29)
+        far = kit.SLACK[0] > .08                                        # the farthest level has few triangles left, so a barrel is one tube there
+        if far: c.cyl(at(-.06), at(kb + .09), r, "cream", 56)
+        else:
+            c.lathe(at(-.06), d, [(.02, 0), (r - .09, 0), (r, .06), (r, .14), (.02, .14)], "cream", 56); c.lathe(at(0), d, [(pr + .02, .078), (r, .078), (r, kb), (pr + .02, kb)], "cream", 56, True); c.lathe(at(kb), d, [(pr + .0035, -.04), (r + .018, -.04), (r + .018, .09), (pr + .0035, .09)], "dark2", 48, True)
+            W.leg_barrel(g_, n_, kit_bolts, at, d, s, kb, r)
+        for q in S.braces(L): W.leg_brace(k_, g_, n_, kit_bolts, *(V(v) for v in q))
+        p = Bit(n + " piston", .008, 2, n); q0 = e - G["rod"]; p.lathe(at(q0), d, [(.02, 0), (pr, 0), (pr, G["rod"] - .07), (.02, G["rod"] - .07)], "chrome", 48)
+        for i in range(5): p.lathe(at(kb + .20 + i * .09), d, [(pr + .0005, 0), (pr + .0017, 0), (pr + .0017, .004), (pr + .0005, .004)], "dark2", 48, True)
         # Ankle ball and shoe; the shoe tilts on its own
-        p.lathe(A, d, [(.02, -.24), (.20, -.24), (.20, -.16), (.13, -.09), (.13, .0), (.02, .0)], "dark2", 40)
-        g, fs = Bit(n + " foot", .010, 2, n + " foot"), Bit(n + " screws", .004, 1, n + " screws")
-        g.lathe((A.x, y, 0), Z, [(.02, .0), (.74, .0), (.80, .03), (.80, .085), (.74, .125), (.34, .20), (.24, .31), (.17, .33), (.02, .33)], "dark2", 72); g.lathe((A.x, y, 0), Z, [(.735, -.004), (.785, .0), (.785, .02), (.735, .02)], "rubber", 72, True)
+        if not far: p.lathe(A, d, [(.02, -.24), (.26, -.24), (.26, -.175), (.15, -.09), (.15, .0), (.02, .0)], "dark2", 40)
+        g, fs = Bit(n + " foot", .010, 2, n + " foot"), Bit(n + " screws", .004, 1, n + " screws"); o = V((A.x, y, 0))
+        g.lathe(o, Z, [(.02, .0), (R - .08, .0), (R, .045), (R, .12), (R - .07, .17), (.46, .25), (.32, .31), (.22, .33), (.02, .33)], "dark2", 72); g.lathe(o, Z, [(R - .075, -.004), (R - .018, .0), (R - .018, .02), (R - .075, .02)], "rubber", 72, True)
         g.lathe(A, Z, [(.02, -.09), (.15, -.09), (.185, 0), (.15, .10), (.02, .10)], "chrome", 40)
-        for i in range(8): w = i * tau / 8 + pi / 8; u = V((cos(w), sin(w), 0)); g.slab([V((A.x, y, 0)) + u * a_ + Z * z_ for a_, z_ in ((.22, .30), (.36, .195), (.70, .13), (.70, .165), (.36, .30), (.22, .34))], .022, "dark2")
-        W.foot_toes(Bit(n + " foot toes", .003, 1, n + " foot"), Bit(n + " foot bolts", .001, 1, n + " foot"), kit_bolts, V((A.x, y, 0)))
-        for i in range(4):
-            w = i * tau / 4 + pi / 4; u = V((cos(w), sin(w), 0)) * .640; o_ = V((A.x, y, 0)) + u
-            g.lathe(o_, Z, [(.05, .10), (.095, .10), (.095, .60), (.075, .64), (.05, .64)], "orange2", 32, True); g.lathe(o_, Z, [(.036, .60), (.07, .62), (.06, .70), (.036, .72)], "dark2", 24, True)
-            fs.cyl(o_ + Z * -.30, o_ + Z * .74, .032, "bright", 14); fs.cyl(o_ + Z * .74, o_ + Z * .79, .055, "bright", 6); fs.cyl(o_ + Z * -.42, o_ + Z * -.30, .003, "bright", 14, .032)
-            screw(fs, o_, -.33, -.09, .088, "bright")
+        for i in range(8): w = i * tau / 8 + pi / 8; u = V((cos(w), sin(w), 0)); g.slab([o + u * a_ + Z * z_ for a_, z_ in ((.24, .30), (.46, .24), (R - .12, .166), (R - .12, .205), (.46, .345), (.24, .365))], .030, "dark2", -.015)
+        W.foot_toes(Bit(n + " foot toes", .003, 1, n + " foot"), Bit(n + " foot bolts", .001, 1, n + " foot"), kit_bolts, o)
+        for i in range(4):                                              # between the ribs. The one inboard rises between the two braces
+            w = i * tau / 4; o_ = o + V((cos(w), sin(w), 0)) * G["screws"]
+            if kit.SLACK[0] > .03: g.cyl(o_ + Z * .14, o_ + Z * .42, .13, "orange2", 32); continue
+            g.lathe(o_, Z, [(.05, .10), (.13, .10), (.13, .37), (.095, .42), (.05, .42)], "orange2", 32, True); g.lathe(o_, Z, [(.036, .40), (.080, .41), (.068, .47), (.036, .48)], "dark2", 24, True)
+            fs.cyl(o_ + Z * -.30, o_ + Z * .52, .040, "bright", 14); fs.cyl(o_ + Z * .52, o_ + Z * .575, .066, "bright", 6); fs.cyl(o_ + Z * -.42, o_ + Z * -.30, .003, "bright", 14, .040)
+            screw(fs, o_, -.33, -.09, .105, "bright")
         if n == "Fore starboard":                                       # a weight that knocks on the ground: the echo draws the layers
-            o_ = V((A.x - s * F.THUMPER["r"], y, 0)); g.lathe(o_, Z, [(.02, .07), (.115, .07), (.115, .19), (.02, .19)], "bright", 32); [g.cyl(o_ + V((0, v * .085, .18)), o_ + V((0, v * .085, .80)), .014, "bright", 12) for v in (1, -1)]; g.box(o_ + Z * .81, (.06, .24, .035), "dark2")
-            w = Bit("Thumper", .006, 2, "Thumper"); [w.ring(o_ + V((0, v * .085, 0)), Z, .0155, .034, .20, .42, "orange2", 20) for v in (1, -1)]; w.box(o_ + Z * .31, (.13, .105, .20), "orange2")
+            o_ = o + V((*F.THUMPER["at"], 0)); g.lathe(o_, Z, [(.02, .07), (.115, .07), (.115, .245), (.02, .245)], "bright", 32); [g.cyl(o_ + V((0, v * .085, .22)), o_ + V((0, v * .085, .84)), .014, "bright", 12) for v in (1, -1)]; g.box(o_ + Z * .85, (.06, .24, .035), "dark2")
+            w = Bit("Thumper", .006, 2, "Thumper"); [w.ring(o_ + V((0, v * .085, 0)), Z, .0155, .034, .255, .46, "orange2", 20) for v in (1, -1)]; w.box(o_ + Z * .357, (.13, .105, .20), "orange2")
         lamp(f, (s * 4.31, y + .52, 2.02), (s * .55, .10, -1), .07, n + " leg", 60, 100)
         # The worklight hangs from the underside of the tapered spar.
         # Run its bracket back into the web, above the swept foot.

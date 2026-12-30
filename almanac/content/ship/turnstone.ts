@@ -1,7 +1,7 @@
 import { shipFacts } from "../../lib/ships";
 
 // Runtime/ShipType.cs, Expedition.cs, WellState.cs, Drilling.cs and WellPanel.cs.
-// Runtime/DriveVoices.cs, RigSound.cs, FreightBoard.cs, LandingStruts.cs, WellMotion.cs, Strata.cs.
+// Runtime/DriveVoices.cs, RigSound.cs, FreightBoard.cs, LandingStruts.cs, WellMotion.cs, WellSpoil.cs, GroundContour.cs, Strata.cs.
 export default {
   name: "Turnstone",
   keywords: ["oil tanker", "drill ship", "liquid cargo"],
@@ -12,7 +12,7 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0263",
+  changed: "0268",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: shipFacts("Turnstone"),
@@ -44,7 +44,7 @@ export default {
       // Runtime/WellMotion.cs and Tools/Blender/turnstone/outside.py (tanks).
       heading: "Raise the mast",
       // Runtime/ShipAcoustics.cs and RigSound.cs.
-      body: "Select DRILL to start. Listen for the strain of two rams lifting the mast above the tanks, then the click as it locks upright. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill rumbles steadily in soil. In rock you can hear it hammer from 8 m away. Outside, watch for dust and heaps of rock and mud. The rock stays solid when you return.",
+      body: "Select DRILL to start. Listen for the strain of two rams lifting the mast above the tanks, then the click as it locks upright. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill rumbles steadily in soil. In rock you can hear it hammer from 8 m away. Outside, the heap keeps the colour of the deepest layer you cut. The rock stays solid when you return.",
       picture: { src: "/drill-head.webp", alt: "The drive grips a length of drill pipe." },
     },
     {
@@ -58,7 +58,7 @@ export default {
     {
       // Runtime/WellState.cs, RigSound.cs (SeatedMast) and ShipAcoustics.cs.
       heading: "Stow the mast",
-      body: "Choose RECOVER. The pumping sound fades as the glass drains. Listen for the hum as the mast lowers and a clunk as it settles over the tanks. Wait for the rig to stow before lifting off.",
+      body: "Choose RECOVER. The pumping sound fades as the glass drains. Listen for the hum as the mast lowers and a clunk as it settles over the tanks. A hood folds over the well as the mast settles flat. Wait for the rig to stow before lifting off.",
       picture: {
         src: "/mast.webp",
         alt: "A shiny ram supports Turnstone’s orange mast halfway down over the white tanks.",

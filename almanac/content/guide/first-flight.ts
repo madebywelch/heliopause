@@ -21,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0265",
+  changed: "0267",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -47,8 +47,9 @@ export default {
   sections: [
     {
       // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.
+      // Runtime/DebrisField.cs (Touch).
       heading: "Coast, brake and land",
-      body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. Fast airflow can tear the legs off. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake.",
+      body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. Fast airflow can tear the legs off. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake. On a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
         src: "/swift-frame.webp",
         alt: "Swift rests on its landing legs beside a stand of trees.",
@@ -104,7 +105,7 @@ export default {
       // Runtime/CrewMenu.cs, CrewSession.cs (OpenMega) and CrewAccount.cs (CrewMacRefreshStore, CrewWindowsRefreshStore, CrewMemoryRefreshStore, Exchange, SignOut).
       heading: "Sign in to the mega server",
       keywords: ["log out", "logout", "switch account", "sign out"],
-      body: "Host or join a session without signing in. Only Join mega server at the bottom of Multiplayer opens sign-in. The first time, finish in your browser. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. Choose Sign in to open the browser again.",
+      body: "Hosting and joining friends need no sign-in. For Join mega server, sign in through your browser the first time. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
       picture: {
         src: "/join-mega-server.webp",
         alt: "Join mega server sits below Back and Start hosting in Multiplayer.",

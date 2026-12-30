@@ -141,7 +141,7 @@ namespace Heliopause
                         throw new Exception($"Stitchcase budget or late guest at {i}");
                     eaten=state.eatenMg;
                 }
-                if(host.At(hatch)!=(3000,0,0L) || host.At(dusk+30).empty is <1000 or >2000 ||
+                if(host.At(hatch)!=(3000,0,0L) || host.At(dusk+30).empty!=0 || host.At(dusk+48).empty is <800 or >2200 ||
                    host.At(dusk+90)!=(0,3000,300000L) || eaten!=300000 ||
                    host.At(next-1)!=(0,3000,0L) || host.At(next)!=(3000,0,0L))
                     throw new Exception("Stitchcase hatch, emergence or renewal");
@@ -152,6 +152,7 @@ namespace Heliopause
         [InitializeOnLoadMethod]
         static void Register()
         {
+            if(Part is "host" or "guest") ReliefMap.NewFlight=2;
             EditorApplication.playModeStateChanged+=state=>
             {
                 if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running,false)) return;
@@ -418,7 +419,8 @@ namespace Heliopause
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
             yield return Frames(20);
-            yield return Stage("menu",Begin());
+            if(Part is "host" or "guest") yield return Stage("reed bed",ReedPair());
+            else yield return Stage("menu",Begin());
             if(Part is "bare" or "both") yield return Stage("bare",Bare());
             if(Part=="town") yield return Stage("town",Town());
             if(Part=="walk") yield return Stage("walk",Plant());
@@ -431,6 +433,88 @@ namespace Heliopause
 
         void Put(string name,object value) => typeof(Expedition).GetProperty(name,Any).SetValue(game,value);
         void Sit(Expedition.Station seat) => typeof(Expedition).GetMethod("SetStation",Any).Invoke(game,new object[]{seat});
+
+        // PILOT_PART=crew. Connect before loading the survey, then sample the
+        // same epochs on both machines so a frame of transport lag cannot mask a mismatch.
+        IEnumerator ReedPair()
+        {
+            game.OpenTitle();
+            yield return Real(()=>game.Crew!=null && game.AtTitle,60,"crew menu");
+            var crew=game.Crew;
+            bool host=Part=="host";
+            string ready=Path.Combine(Meeting,"ready");
+            crew.Shelf=Part+".";
+            crew.OpenMenu();
+            crew.Name=Part;
+            crew.Address="127.0.0.1";
+            if(host) crew.Host();
+            else
+            {
+                yield return Real(()=>File.Exists(ready),180,"host ready");
+                crew.Join();
+            }
+            yield return Real(()=>crew.Active && !game.AtTitle && crew.Me!=null,120,"connected");
+            if(crew.MenuOpen) crew.CloseMenu();
+            if(host) File.WriteAllText(ready,"");
+            yield return Real(()=>crew.Pilots?.Length==2 && !game.Boarding,180,"two pilots");
+            string peer=host?"guest":"host";
+            File.WriteAllText(Path.Combine(Meeting,Part+".landed"),"");
+            yield return Real(()=>File.Exists(Path.Combine(Meeting,peer+".landed")),180,"both ready to pause");
+            game.enabled=false;
+            OceanWorld.World=0;
+            const double x=FloraField.ReedEast,z=FloraField.ReedNorth;
+            game.Local.ManualEntry(x/OceanWorld.Radius,(z-10)/OceanWorld.Radius,4,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            for(int i=0;i<200;i++) { game.weather.Simulate(game,Frame); yield return Step(); }
+            var plants=game.weather.GetComponent<FloraField>();
+            var bed=new StitchcaseBed(6,x,z);
+            double year=ReliefOutlet.Year,lo=year,hi=1.1*year;
+            for(int i=0;i<50;i++)
+            {
+                double mid=(lo+hi)/2;
+                if(bed.Phase(mid)<.75) lo=mid; else hi=mid;
+            }
+            var report=new System.Text.StringBuilder();
+            foreach(double offset in new[]{-100d,20,48,110,500,.25*year})
+            {
+                BinarySystem.Reset(hi+offset);
+                var roots=plants.ReedRoots(out var cases,out long litter);
+                if(roots?.Count!=6 || cases.eatenMg+litter!=60000)
+                    throw new Exception($"Reed survey revision {ReliefMap.Revision}, roots {roots?.Count}, litter {litter}");
+                double seconds=StitchcaseBed.SinceDusk(plants.ReedPhase);
+                int adults=0,empty=0;
+                for(int slot=0;slot<roots.Count;slot++)
+                {
+                    var root=roots[slot];
+                    report.Append($"{root.At:F6} {root.Turn:R} {root.Form} {root.Scale:R} ");
+                    if(slot<2) continue;
+                    for(int stem=0;stem<FaunaField.CasesPerRoot;stem++)
+                    {
+                        var id=FaunaField.CaseId(slot,stem);
+                        if(!FaunaField.OnReed(root,stem,root.At,Quaternion.identity,id,out var life))
+                            throw new Exception($"Missing floor {slot}/{stem}");
+                        int rank=FaunaField.CaseRank(slot,stem,600);
+                        float age=StitchcaseBed.Age(seconds,rank,600);
+                        bool visible=life.Pose(age,out var shell,out var adult);
+                        if(shell.Id!=id || visible && adult.Id!=id || (age>=life.Out)!=(rank<cases.empty))
+                            throw new Exception($"Stage mismatch {slot}/{stem} at {seconds}");
+                        if(visible) adults++;
+                        if(age>=life.Out) empty++;
+                        report.Append($"{id} {shell.Position:F5} {shell.Split:F5} {adult.Position:F5} ");
+                    }
+                }
+                string line=$"{offset:F1}s {cases} litter {litter} visible adults {adults} empty {empty} eggs {StitchcaseBed.Eggs(plants.ReedPhase)}";
+                Say(line);
+                report.AppendLine(line);
+                if(offset==48 && (empty is 0 or 28 || adults!=28) || offset==500 && (empty!=28 || adults!=0))
+                    throw new Exception("Unexpected emergence");
+            }
+            string own=Path.Combine(Meeting,Part+".txt"),other=Path.Combine(Meeting,peer+".txt");
+            File.WriteAllText(own+".tmp",report.ToString());
+            File.Move(own+".tmp",own);
+            yield return Real(()=>File.Exists(other),120,"peer survey");
+            Must(File.ReadAllText(other)==report.ToString(),"same roots, litter, cases and adults");
+        }
 
         IEnumerator Begin()
         {

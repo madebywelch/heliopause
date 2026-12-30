@@ -968,7 +968,16 @@ namespace Heliopause
             Require(game.PilotSpeed<1,"the brake stops it");
             yield return Tap(Key.L);
             yield return Until(()=>game.GearDown && game.damage.skin.GetComponent<LandingGear>().Extension==1,5,"legs out");
-            for(float t=0;t<90 && game.Hovering;t+=Frame) { Input(default,Key.C); yield return null; }
+            for(float t=0;t<90 && game.Hovering;t+=Frame)
+            {
+                // Coast between taps of C. Brake with X for the final approach.
+                float sink=-game.Local.Velocity.y;
+                bool approach=game.Local.Clearance<25;
+                if(approach && sink>2) Input(default,Key.X);
+                else if(sink<(approach ? 1 : 10)) Input(default,Key.C);
+                else Input();
+                yield return null;
+            }
             Input();
             yield return Until(()=>!game.Hovering && game.Local.Seated,20,"it lands and settles");
             Require(game.damage.LegsIntact==4 && game.damage.Integrity==100 && !game.Local.Tumbling,"softly, on four legs");

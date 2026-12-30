@@ -18,7 +18,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0262",
+  changed: "0267",
   related: ["soil-hose", "ores", "swift", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -66,10 +66,10 @@ export default {
     },
     {
       heading: "Top up the ship’s reserve",
-      body: "Look for the blue refill with an orange band. Stow the foam gun and press E at the ship’s foam socket to insert the refill. Each one adds a full can to the ship’s supply.",
+      body: "Look for a ribbed blue cartridge with an orange seal near the tip. Stow the foam gun and press E at the ship’s foam socket to insert the refill. Each one adds a full can to the ship’s supply.",
       picture: {
         src: "/foam-refill.webp",
-        alt: "A gloved hand holds a blue refill with an orange band in front of the printer.",
+        alt: "Metal clips hold the blue cartridge above an orange grip ring.",
       },
     },
     {

@@ -1,3 +1,4 @@
+import { wells } from "../../lib/ground";
 import { wellFact } from "../../lib/ships";
 // Runtime/Pools.cs, Drilling.cs, WellPanel.cs and WellState.cs.
 export default {
@@ -5,7 +6,7 @@ export default {
   keywords: ["oil field", "brine deposit"],
   order: 11,
   since: "0119",
-  changed: "0263",
+  changed: "0266",
   summary: "A well taps a buried bed of light oil on Vesper or lithium brine on Ochre.",
   action: "Use Turnstone’s WELL display to find a bed within reach and centre the drill over it.",
   related: ["turnstone", "drilling", "vesper"],
@@ -21,7 +22,7 @@ export default {
   sections: [
     {
       heading: "Search the low ground",
-      body: "Oil gathers in Vesper’s basins, brine under Ochre’s low salt flats. Fly there, hold Alt or Option at the helm and click WELL. If NO BED appears, keep flying low. TOO DEEP means the pipe cannot reach. Look for another bed.",
+      body: `Oil gathers in Vesper’s basins, brine under Ochre’s low salt flats. ${wells ? `On new flights, look near the first seep for a second oil bed ${wells.prospect} m down. ` : ""}Fly low, hold Alt or Option at the helm and click WELL. If NO BED appears, keep flying low. TOO DEEP means the pipe cannot reach. Look for another bed.`,
       picture: {
         src: "/well-screen.webp",
         alt: "WELL shows a light oil bed 18 m deep, with the pump running and the feet locked.",

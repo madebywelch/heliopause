@@ -64,6 +64,7 @@ namespace Heliopause
         readonly float around,climb;
         readonly uint id;
         // Seconds since dusk at which it is out of the case, sits, has full wings, warms up, lets go and is gone.
+        internal const float ClearTime=Stirs+Tears+Leaves;
         internal readonly float Out,Sits,Filled,Warm,Off,Gone;
         // Metres along the stem to where it sits.
         internal float Perch => Mouth+Clear+climb;
@@ -75,7 +76,7 @@ namespace Heliopause
             float most=.8f*stem.Length-Mouth-Clear,wanted=Max(.05f,water+Air-Mouth-Clear);
             // Whole steps, so that it stops with every foot on the stem.
             climb=Max(1,Floor(Min(most,wanted)/StitchcaseAdultMotion.Pull))*StitchcaseAdultMotion.Pull;
-            Out=Stirs+Tears+Leaves;
+            Out=ClearTime;
             Sits=Out+climb/Pace+Start;
             Filled=Sits+Settles+Fills;
             Warm=Filled+Dries;

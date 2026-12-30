@@ -316,6 +316,7 @@ namespace Heliopause
                 room.Loss+=open?.08:door?.001:.002;
                 room.Venting|=open;
             }
+            Air.TraceLeaks();
         }
 
         // Count air units and collect leaks in the same pass over the panels.

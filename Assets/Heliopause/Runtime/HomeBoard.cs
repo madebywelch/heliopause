@@ -69,7 +69,7 @@ namespace Heliopause
             panel.Mount.SetPositionAndRotation(view.Root.TransformPoint(plate.Position)+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
         }
 
-        string Heat(HomeAir.Gas room) => game.Settings.Heat((float)room.Celsius*1.8f+32);
+        string Heat(double c) => game.Settings.Heat((float)c*1.8f+32);
 
         void Read(int index,HomeField.View view,in HomeFitting plate)
         {
@@ -92,7 +92,7 @@ namespace Heliopause
                 meter.Readings=room?.Readings??0;
                 meter.Since=Time.time;
             }
-            string reading=room==null?"OPEN":Heat(room);
+            string reading=room==null?"OPEN":Heat(room.Celsius);
             string key=reading+meter.Trend;
             if(key==meter.Reading) return;
             meter.Reading=key;
@@ -136,6 +136,51 @@ namespace Heliopause
         }
         readonly List<Dial> heaters=new();
 
+        string Deadline(HomeSite home,HomeAir.Gas room,double outside)
+        {
+            double seconds=home.Air.SecondsToLimit(room,outside,home.Power.Share,home.Power.HeaterShare);
+            string limit=Heat(room.Limit);
+            if(seconds==0) return "At or below "+limit;
+            return double.IsInfinity(seconds)?$"Above {limit} for {HomeAir.Horizon/60} min":$"{limit} in {Math.Ceiling(seconds)} s";
+        }
+
+        // Remember a fault only while this pilot is here. A return, including
+        // to a home kept running by a cable or another pilot, warns afresh.
+        Dictionary<(HomeSite,ushort),string> faults=new(), current=new();
+        float nextWarning;
+        void HeatWarnings()
+        {
+            if(Time.unscaledTime<nextWarning || game.AtTitle || game.Paused) return;
+            nextWarning=Time.unscaledTime+.25f;
+            current.Clear();
+            bool sent=false;
+            foreach(var v in game.Home.Near)
+            {
+                if(!v.Awake) break;
+                // A parked ship can keep the view awake after its pilot has walked away.
+                if(game.Outside && (v.Root.position-game.transform.position).sqrMagnitude>HomeField.Solid*HomeField.Solid) continue;
+                var home=v.Site;
+                double? outside=null;
+                foreach(var f in home.Fittings.Values)
+                {
+                    if(f.Kind!=HomeKind.Heater || f.State==0) continue;
+                    var room=home.Facing(f);
+                    if(room!=null && room.Heater!=f.Id) continue;
+                    outside??=HomePower.Outside(home,BinarySystem.Time);
+                    string fault=room==null?"Room open":room.HeatFault(outside.Value,home.Power.HeaterShare);
+                    if(fault==null) continue;
+                    var key=(home,f.Id);
+                    current[key]=fault;
+                    if(sent || faults.TryGetValue(key,out var last) && last==fault) continue;
+                    string name=home.Name.Length>0?home.Name:"Wall heater";
+                    string time=room==null?"Close the room":Deadline(home,room,outside.Value);
+                    game.CrewNotice($"{name}    {fault}    {time}");
+                    sent=true;
+                }
+            }
+            (faults,current)=(current,faults);
+        }
+
         void Heaters()
         {
             int used=0;
@@ -170,29 +215,31 @@ namespace Heliopause
                     else if(!dial.Stale) continue;
                     type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 °.-/",64);
                     ink.mainTexture=type.material.mainTexture;
-                    string Temp(double c) => game.Settings.Heat((float)c*1.8f+32);
                     dial.Stale=false;
                     var power=v.Site.Power;
+                    bool active=room!=null && room.Heater==f.Id && room.Target>0;
+                    double outside=active?HomePower.Outside(v.Site,BinarySystem.Time):0;
+                    string fault=active?room.HeatFault(outside,power.HeaterShare):null;
                     string state=room==null?"Close the room":room.Heater!=f.Id?"Second heater idle":
-                        room.Target==0?"Off":power.HeaterShare<.01f?"No power":power.HeaterShare<.99f?"Low power":
-                        room.Venting?"Door or breach open":dial.Trend;
-                    bool warn=power.HeaterShare<.99f || room==null || room.Venting;
+                        room.Target==0?"Off":fault??dial.Trend;
+                    bool warn=fault!=null || room==null && f.State!=0;
                     panel.Text(-160,76,"WALL HEATER",17,Warn);
                     panel.Text(86,76,state,16,warn?Bad:Pale,true,148);
                     panel.Bar(-160,61,320,2,Warn);
                     if(room!=null)
                     {
-                        panel.Text(-160,-12,Temp(room.Celsius),68,Pale,false,186);
+                        panel.Text(-160,-12,Heat(room.Celsius),68,Pale,false,186);
                         panel.Text(98,24,"TARGET",14,Soft,true);
-                        panel.Text(98,-12,room.Target==0?"Off":Temp(room.Target),31,Warn,true,112);
+                        panel.Text(98,-12,room.Target==0?"Off":Heat(room.Target),31,Warn,true,112);
                         panel.Bar(-160,-35,320,1,Rule);
-                        if(room.Heater==f.Id && room.Target>0)
+                        if(active)
                         {
                             var spot=HomePower.Spot(v.Site);
                             var day=WorldClimate.DayAt(spot.World,spot.Latitude,spot.Longitude,spot.Height,BinarySystem.Time);
                             double kw=room.Demand(day.Now,0)*power.HeaterShare;
                             panel.Text(-160,-78,KW(kw)+" kW",23,Warn);
-                            panel.Text(64,-78,$"Night est. {room.Night(day):0.0} kWh",18,Pale,true,188);
+                            if(warn) panel.Text(64,-78,Deadline(v.Site,room,outside),18,Bad,true,188);
+                            else panel.Text(64,-78,$"Night est. {room.Night(day):0.0} kWh",18,Pale,true,188);
                         }
                         else panel.Text(-160,-78,dial.Trend,21,Soft);
                     }
@@ -206,6 +253,7 @@ namespace Heliopause
         // One panel stands in every home, so one face serves the nearest.
         internal void Draw()
         {
+            HeatWarnings();
             Heaters();
             HomeField.View near=null;
             HomeFitting plate=default;
@@ -256,7 +304,7 @@ namespace Heliopause
             var power=site.Power;
             bool cabled=site.Cable.Plugged;
             Line=power.Sentence(site.Cable.Lever,cabled);
-            string air=room==null?"AIR":"AIR   "+Heat(room);
+            string air=room==null?"AIR":"AIR   "+Heat(room.Celsius);
             string key=FormattableString.Invariant($"{air}{Page}{name}{state}{figures}{Line}{power.Percent}{power.Stored:0.0}{Sum(power.Now)}{(int)site.Cable.Lever}{cabled}");
             if(Page>0) key+=$"{near.Sky.Speed:0}{Time.time:0}";
             if(key==shown) return;

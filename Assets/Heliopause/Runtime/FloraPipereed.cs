@@ -11,7 +11,7 @@ namespace Heliopause
     // One release switch for the reed and Stitchcase (hp-dmeu1).
     internal static class PipereedPair
     {
-        internal static bool Arrived=false;
+        internal static bool Arrived=true;
     }
 
     // Pipereed, the reed of Vesper's stream mouths, approved in hp-pn6gl. One mesh is a
@@ -323,6 +323,7 @@ namespace Heliopause
         List<int2> reedChannel;
         float[] reedHeights;
         StitchcaseBed stitchcase;
+        internal double ReedPhase { get; private set; }
         double reedTime=double.NaN;
         (int larvae,int empty,long eatenMg) reedCases;
         long reedLitter;
@@ -342,17 +343,16 @@ namespace Heliopause
             }
         }
 
-        // hp-qklul, MouthChecks.Season: zero breakers in 512 samples on
-        // these six vertices of the revision 2 channel. The first two wet
-        // vertices above them disagree with the shore lattice. Never extend
-        // this survey to another reach or infer shelter from unloaded tiles.
+        // MouthChecks.Season measured eight wet contact vertices with no
+        // breakers. The coarser shore lattice misses the first two. Only
+        // these two are fresh enough for eggs, so use the contact bed here.
         void SurveyReeds()
         {
             reedChannel=ReliefOutlet.Trace();
             if(reedChannel==null) return;
-            int wet=reedChannel.FindIndex(p=>ReliefOutlet.Depth(p)>0);
-            int egg=wet+2, last=wet+7;
-            bool connected=reedChannel.Count==67 && wet>=1 && last<reedChannel.Count &&
+            int egg=reedChannel.FindIndex(p=>ReliefOutlet.Depth(p)>0);
+            int last=egg+7;
+            bool connected=reedChannel.Count==67 && egg>=1 && last<reedChannel.Count &&
                 reedChannel[egg].Equals(new int2(ReedEast,ReedNorth)) &&
                 reedChannel[egg+2].Equals(new int2(69612,-1045368)) &&
                 reedChannel[last].Equals(new int2(69604,-1045380));
@@ -380,7 +380,8 @@ namespace Heliopause
             }
 
             reeds=new PipereedBed(ReedEast,ReedNorth);
-            for(int i=egg;i<=last;i++)
+            // Six contiguous clumps. Keep the two deeper vertices as downstream controls.
+            for(int i=egg;i<egg+6;i++)
             {
                 var p=reedChannel[i];
                 uint state=SiteSeed(0,p.x,p.y)|1;
@@ -418,7 +419,8 @@ namespace Heliopause
             if(now!=reedTime)
             {
                 reedTime=now;
-                reedCases=stitchcase.At(now);
+                reedCases=stitchcase.At(now,out double phase);
+                ReedPhase=phase;
                 reedLitter=Pipereed.LitterMg(reeds.clumps.Count,reedCases.eatenMg);
             }
             cases=reedCases;

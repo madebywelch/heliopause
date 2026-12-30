@@ -7,7 +7,7 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction"],
   since: "0067",
-  changed: "0260",
+  changed: "0268",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
@@ -47,6 +47,15 @@ export default {
       picture: {
         src: "/power-heater.webp",
         alt: "The wall heater reads Steady with both temperatures at 79 °F and a night estimate of 6.3 kWh.",
+      },
+    },
+    {
+      // Runtime/HomeWheel.cs, HomeBoard.cs (Read).
+      heading: "Read a wall thermometer",
+      body: "Choose Thermometer under Yard 8 and mount it facing into the room. After MEASURING, look for RISING, STEADY or FALLING below the temperature. OPEN means the thermometer faces no enclosed room.",
+      picture: {
+        src: "/home-thermometer.webp",
+        alt: "A wall thermometer reads 65 °F and STEADY.",
       },
     },
     {

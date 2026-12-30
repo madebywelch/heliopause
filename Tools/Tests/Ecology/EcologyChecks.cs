@@ -3,6 +3,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine.InputSystem;
@@ -95,9 +97,13 @@ namespace Heliopause
                             {
                                 float niche=Niche.Abundance(k,r.Heath,r.Meadow,r.Woodland,r.Marsh,h.Zone.Frost,h.Zone.Heat);
                                 float stand=h.Stand(k),crowding=h.Crowding(k);
-                                // Glades and cold only thin a stand. Only Ochre has
-                                // barren ground, which takes a stand below its niche.
-                                valid&=rate<=crowding && crowding<=stand && stand<=1 && (world==1 || stand>=niche);
+                                // Glades thin trees. Vesper's lantern mats fill gaps.
+                                // Cold can only thin the resulting population.
+                                valid&=rate<=crowding && crowding<=1 && stand<=1;
+                                valid&=k==0 ? crowding<=stand :
+                                    world==0 && k==2 ? crowding>=stand : crowding==stand;
+                                // Only Ochre's barren ground reduces the niche.
+                                valid&=world==1 || stand>=niche;
                                 // Only Vesper enriches a stand beyond its niche.
                                 valid&=world==0 || stand<=niche;
                                 if(stand>niche+.01f)
@@ -299,6 +305,18 @@ namespace Heliopause
 
         static IEnumerator Exercise(Expedition game)
         {
+            var checks=typeof(RunChecks).GetMethods(BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public)
+                .Where(method=>Attribute.IsDefined(method,typeof(EcologyCheckAttribute))).ToArray();
+            string only=Environment.GetEnvironmentVariable("HELIOPAUSE_ECOLOGY");
+            if(!string.IsNullOrEmpty(only))
+            {
+                var names=only.Split(',');
+                var missing=names.Except(checks.Select(check=>check.Name)).ToArray();
+                if(missing.Length>0)
+                    throw new InvalidOperationException($"Unknown HELIOPAUSE_ECOLOGY checks: '{string.Join("', '",missing)}'");
+                checks=checks.Where(check=>names.Contains(check.Name)).ToArray();
+            }
+
             // A headless Unity player has no physical keyboard. Solo flight
             // only advances when a pilot has an input device.
             if(Keyboard.current==null) InputSystem.AddDevice<Keyboard>();
@@ -317,10 +335,8 @@ namespace Heliopause
             // Other checks can move the ship or change worlds before LandingPasture runs.
             landingAnimals=fauna.LandingAnimals();
             Debug.Log($"landing pasture has {fauna.Count} active animals, herds {fauna.Bands()}");
-            string only=Environment.GetEnvironmentVariable("HELIOPAUSE_ECOLOGY")??"";
-            foreach(var check in typeof(RunChecks).GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public))
+            foreach(var check in checks)
             {
-                if(!Attribute.IsDefined(check,typeof(EcologyCheckAttribute)) || only.Length>0 && Array.IndexOf(only.Split(','),check.Name)<0) continue;
                 Debug.Log("ECO "+check.Name);
                 IEnumerator run=null;
                 bool more=true;

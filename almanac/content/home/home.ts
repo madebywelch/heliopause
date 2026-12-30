@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0263",
+  changed: "0266",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
@@ -27,9 +27,9 @@ export default {
   ],
   sections: [
     {
-      // Runtime/ToolCasting.cs and HeldTools.cs (Builder).
+      // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs.
       heading: "Draw one square with the Builder",
-      body: "Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, bring the bars for your parts in your own pack. Z undoes the last placement.",
+      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, bring the bars for your parts in your own pack. Z undoes the last placement.",
       picture: {
         src: "/tool-builder.webp",
         alt: "A gloved hand holds the Builder. It has a short forked tip, a white case and four buttons on top.",

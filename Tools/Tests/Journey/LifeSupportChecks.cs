@@ -1,0 +1,145 @@
+#if UNITY_EDITOR
+using System;
+using UnityEngine;
+
+namespace Heliopause
+{
+    public static partial class JourneyPlayChecks
+    {
+        // Run after the last write. Exhausting both bottles must leave Continue's cargo and air alone.
+        static void CheckLifeSupport(Expedition game,JourneyRecord initial)
+        {
+            game.damage.Service();
+            game.RestoreJourney(initial,initial.Now);
+            Orbiting(game);
+            Doors(game,false,false);
+            Call(game,"EnterAisle",Vector3.zero,false);
+            var cabin=game.systems;
+            foreach(var (name,kw) in new[]{("Landing",.56f),("Porch",.04f),("Ventilation",.12f)})
+            {
+                bool on=cabin.IsOn(name);
+                if(on) cabin.Toggle(name);
+                float off=cabin.LoadKW;
+                cabin.Toggle(name);
+                float draw=cabin.LoadKW-off;
+                Expect(cabin.IsOn(name) && Mathf.Abs(draw-kw)<.0001f,$"{name} draws {draw:F3} kW when switched on");
+                if(!on) cabin.Toggle(name);
+            }
+
+            float lit=cabin.LoadKW;
+            cabin.Toggle("Reading");
+            Expect(!game.weather.readingLight.enabled && cabin.LoadKW<lit,"switching off the reading lamp cuts its draw");
+            cabin.Toggle("Reading");
+            Expect(game.weather.readingLight.enabled && cabin.LoadKW==lit,"the reading lamp comes back on");
+            cabin.Toggle("Tap");
+            cabin.Toggle("Aft hob");
+            Expect(cabin.stream.activeSelf && cabin.hotplates[0].enabled && cabin.LoadKW>lit+1,
+                "the galley tap and hob run under load");
+            cabin.Toggle("Aft hob");
+            var water=cabin.Water;
+            cabin.RestoreWater(new WaterState { Fresh=WaterState.FreshCapacity-WaterState.GreyCapacity-WaterState.FlushLitres,
+                Grey=WaterState.GreyCapacity,Black=WaterState.FlushLitres });
+            Expect(!cabin.IsOn("Tap") && !cabin.stream.activeSelf && cabin.Water.Black==WaterState.FlushLitres,
+                "a full grey tank closes the tap and preserves existing black water");
+            cabin.Toggle("Tap");
+            Expect(!cabin.IsOn("Tap") && cabin.Describe("Tap")=="Grey tank full","the blocked drain prevents reopening");
+            cabin.RestoreWater(water);
+
+            var hull=game.damage;
+            game.Atmosphere.Reset(101.3f,100);
+            Puncture(hull);
+            game.LifeSupport(.1f);
+            typeof(VesselAudio).GetMethod("LateUpdate",Hidden).Invoke(game.sounds,null);
+            Expect(hull.Pressure<101.3f && hull.LeakGain>.1f && hull.vent.spatialBlend==1 &&
+                Vector3.Distance(hull.vent.transform.position,hull.LeakPoint)<.01f &&
+                Mathf.Abs(hull.vent.volume-hull.LeakGain*game.Settings.cabin)<.05f,
+                $"the starboard leak sounds at the hole, {hull.Pressure:F2} kPa, gain {hull.LeakGain:F2}, volume {hull.vent.volume:F2}");
+            for(int i=0;i<600 && !game.OnSuit;i++) game.LifeSupport(.1f);
+            float bottle=game.SuitSeconds;
+            Expect(game.OnSuit && bottle>598 && !game.Lost,"the suit takes over as the cabin vents");
+            for(int i=0;i<600;i++) game.LifeSupport(.1f);
+            Expect(game.OnSuit && Mathf.Abs(bottle-game.SuitSeconds-60)<.01f && hull.LeakGain==0 && !hull.CanSeal,
+                $"a minute costs {bottle-game.SuitSeconds:F2} seconds of suit air, the open pane falls silent at {hull.Pressure:F2} kPa");
+            var pack=game.Pack;
+            double total=pack.Reserve+game.SuitSeconds;
+            int slot=Array.FindIndex(pack.Store.Slots,0,Inventory.BeltSize,s=>s.Item==Inventory.Tool.Cartridge);
+            Require(slot>=0,"the spare is within reach");
+            Expect(pack.CanDraw(game) && pack.Reserve==600,$"ready to use the spare, seat {game.Seat}, changing {game.ChangingSeat}, exterior {game.Exterior}, spare {pack.Reserve:F3}, hand free {pack.CanDraw(game)}");
+            pack.Use(game,slot);
+            Expect(game.SuitSeconds==600 && pack.Reserve is >0 and <600 && Math.Abs(pack.Reserve+600-total)<.001,
+                $"topping up takes only the missing air from the spare, {total:F3} s becomes {game.SuitSeconds:F3} + {pack.Reserve:F3} s");
+            game.LifeSupport(10);
+            hull.Service();
+            float low=game.SuitSeconds;
+            game.LifeSupport(.1f);
+            var voices=game.sounds.GetComponentsInChildren<AudioSource>();
+            bool Audible(string name,bool loop) => Array.Exists(voices,v=>v.clip && v.clip.name==name && v.loop==loop && v.volume>0);
+            Expect(game.OnSuit && game.SuitSeconds<low && Audible("Compressor",true),
+                "the compressor starts after repair while the pilot still spends suit air");
+            for(int i=0;i<600 && game.SuitSeconds<=low;i++) game.LifeSupport(.1f);
+            Expect(!game.OnSuit && game.CabinOxygen>=80 && game.SuitSeconds>low && game.SuitSeconds<600,
+                $"the suit starts refilling at {game.CabinOxygen:F1}% cabin oxygen");
+            for(int i=0;i<600;i++) game.LifeSupport(.1f);
+            Expect(game.CabinOxygen==100 && game.Air==100 && pack.Reserve==600 && !game.OnSuit &&
+                !Audible("Compressor",true) && Audible("Sealed",false),"the valve seats and both bottles refill to capacity");
+            CheckBlackout(game);
+            Require(wrong.Count==0,"life support "+string.Join(", ",wrong));
+        }
+
+        static void CheckBlackout(Expedition game)
+        {
+            var bay=game.Bay;
+            var door=bay.Door;
+            Set(game,"Seat",Expedition.Station.Helm);
+            game.HelmAction("Engine");
+            door.Toggle();
+            door.Tick(1);
+            Expect(door.Aperture==1 && game.EngineOn,"opening engineering leaves propulsion running");
+            bay.Toggle();
+            game.HelmAction("Engine");
+            Expect(bay.Isolated && !game.EngineOn && game.SpeedCap==0 && game.systems.IsOn("Instruments"),
+                "the isolator blocks ignition and leaves instruments live");
+            bay.Tick(1);
+            bay.Toggle();
+            Expect(!bay.Isolated && !game.EngineOn && door.Open,"reset leaves the drive off and the door open");
+            game.HelmAction("Engine");
+            var power=game.Power;
+            power.Reactor.TogglePower();
+            Call(game,"Flight",null,Tick);
+            Expect(game.EngineOn && power.Live && game.systems.IsOn("Ventilation"),"the battery alone runs the ship");
+            // Leave the last millisecond to the flight loop so it has to detect the transition.
+            power.Tick(power.HoursLeft*3600-.001,power.Draw,false,0,0);
+            Expect(power.Live,"the battery has one last fraction of a second");
+            Call(game,"Flight",null,Tick);
+            Expect(!power.Live && !game.EngineOn && game.SpeedCap==0 && power.Draw==0 &&
+                !game.systems.IsOn("Ventilation") && !game.weather.readingLight.enabled && game.VesselLights.LoadKW==0,"depletion cuts engines, lights and ventilation together");
+            game.HelmAction("Engine");
+            Expect(!game.EngineOn,"a flat battery blocks ignition");
+            door.Toggle();
+            door.Tick(1);
+            Expect(!door.Open && door.Aperture==0,"the engineering door shuts without power");
+            game.LifeSupport(1);
+            Expect(game.CabinOxygen<100 && !game.OnSuit && game.SuitSeconds==600,"the sealed cabin spends its air first");
+            int seconds=1;
+            while(!game.OnSuit && seconds<610) { game.LifeSupport(1); seconds++; }
+            Expect(game.OnSuit && seconds is >=600 and <=601 && game.SuitSeconds==599,
+                $"after {seconds} seconds the pilot switches to the suit with {game.SuitSeconds:F1} seconds left");
+            for(int i=0;i<598;i++) game.LifeSupport(1);
+            Expect(!game.Fainting && game.SuitSeconds==1 && game.Pack.Reserve==600,"the last second still belongs to the suit");
+            game.LifeSupport(1);
+            Expect(!game.Fainting && game.SuitSeconds==600 && game.Pack.Reserve==0,"the spare opens at the last breath");
+            for(int i=0;i<599;i++) game.LifeSupport(1);
+            Expect(!game.Fainting && game.SuitSeconds==1,"the spare keeps the pilot awake for its full charge");
+            game.LifeSupport(1);
+            Expect(game.Fainting && !game.Lost && game.SuitSeconds==0 && !game.damage.Debris,"the pilot faints with the ship intact");
+            for(int i=0;i<180 && game.Fainting;i++) Call(game,"Swoon",Tick);
+            Expect(!game.Fainting && !game.Lost && !game.Outside && game.Seat==Expedition.Station.Walking &&
+                game.Air>=50 && game.Pack.Reserve==0 && !game.damage.Debris,"the pilot wakes aboard with emergency air and no spare");
+            game.SetPaused(true);
+            Expect(game.Paused && !game.Lost,"the recovered pilot can pause");
+            game.SetPaused(false);
+            Expect(!game.Paused && !game.Lost,"the recovered pilot can resume");
+        }
+    }
+}
+#endif

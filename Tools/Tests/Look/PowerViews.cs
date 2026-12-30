@@ -129,6 +129,16 @@ namespace Heliopause
             site.Power.Step(5,0,0,load);
             site.Air.Condition(5,0,0,site.Power.HeaterShare);
             Require(site.Power.HeaterShare==0 && room.Celsius<26,"the unpowered room cools");
+            Require(room.HeatFault(0,0)=="No power" && next.HeatFault(0,0)==null,"only the heated room warns on a cut");
+            double until=site.Air.SecondsToLimit(room,0,0,0), elapsed=0;
+            while(room.Celsius>room.Limit && elapsed<60)
+            {
+                site.Air.Condition(.02,0,0,0);
+                elapsed+=.02;
+            }
+            Require(Math.Abs(until-elapsed)<.4,"the countdown matches cooling at 50 Hz");
+            Debug.Log($"LOOK heater warning {until:F2} s predicted, {elapsed:F2} s to {room.Limit} C");
+            Require(room.HeatFault(0,1)=="Room cold","a cold room warns even with power restored");
             HomeCode.Temperatures(site,saved);
             Require(room.Target==26 && Math.Abs(room.Celsius-26)<.01,"the room holds 26 C overnight and reads back");
             void Toggle()
@@ -142,7 +152,33 @@ namespace Heliopause
             Require(next.Celsius>10 && room.Celsius<26,"an open door shares warmth");
             Toggle();
             HomeCode.Temperatures(site,saved);
-            Fill(site,HomePower.Battery);
+            // Open the guest's porch to the outside, then remove and replace the partition.
+            void Open(ushort key)
+            {
+                var part=guest.Parts[key];
+                part.State|=HomePart.Open;
+                guest.Parts[key]=part;
+                guest.ThermalPlan();
+            }
+            Open(K(1,0,0,2));
+            Require(guest.Facing(heater).HeatFault(10,1)==null,"the closed inner door protects the room");
+            Open(door);
+            Require(guest.Facing(heater).HeatFault(10,1)=="Leak via door","the warning follows the open porch");
+            foreach(var gas in guest.Air.Rooms) gas.Celsius=26;
+            guest.Parts.Remove(door);
+            HomeLedger.Settle(guest);
+            Require(guest.Air.Rooms.Count==1 && guest.Facing(heater).HeatFault(10,1)=="Open to outside","merged room vents directly");
+            guest.Parts[door]=site.Parts[door];
+            HomeLedger.Settle(guest);
+            Require(guest.Air.Rooms.Count==2 && guest.Facing(heater).HeatFault(10,1)==null &&
+                guest.Air.Rooms.Single(g=>g!=guest.Facing(heater)).HeatFault(10,0)==null,"split restores a silent porch");
+            guest.Facing(heater).Loss=.2;
+            Require(guest.Facing(heater).HeatFault(10,1)=="Heater too small","holding load exceeds heater rating");
+            site.Clock(sunset,0);
+            double pressure=room.Pressure;
+            site.Power.Settle(site,sunset+day.Length/2,0);
+            Require(room.HeatFault(0,1)=="Room cold" && room.Pressure==pressure,"an unpowered night leaves a cold warning and sealed air");
+            HomeCode.Temperatures(site,saved);
             site.Clock(BinarySystem.Time,0);
             Stand(World(site,new Vector3(.6f,.05f,.6f)));
             yield return Settle(90);

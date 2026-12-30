@@ -399,7 +399,14 @@ namespace Heliopause
             Changed();
         }
 
-        internal Vector3 Displacement(Vector3 p) => wounds.Count==0 ? Vector3.zero : HullWound.Move(p,shown,walls,out _);
+        Vector3 Displacement(Vector3 p) => wounds.Count==0 ? Vector3.zero : HullWound.Move(p,shown,walls,out _);
+
+        // HullForge stops the folded plate at the lining after shaping the crater.
+        internal Vector3 WetSurface(Vector3 p)
+        {
+            var shift=Displacement(p);
+            return shift==Vector3.zero ? p : walls.Behind(p,p+shift);
+        }
 
         internal void Clear()
         {

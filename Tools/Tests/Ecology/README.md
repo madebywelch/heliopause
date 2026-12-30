@@ -12,6 +12,9 @@ The simulation starts on Vesper with landing seed `160`, chosen for a nearby wil
 
 Every `*Checks.cs` file here compiles beside `EcologyChecks.cs`. A static method marked `[EcologyCheck]` that takes an `Expedition` runs by itself, and may return an `IEnumerator`. Set `HELIOPAUSE_ECOLOGY=Placement,Walks` to run only those and skip the rest. `HELIOPAUSE_SOFT=1` notes a failure as `LIFE MISS` and goes on with the next check. The whole lane takes about ten minutes on a quiet machine, so raise `UNITY_TIMEOUT` to 2400.
 
+- `SurfaceStream` checks ground under a walker and the parked ship, then streams wet and dry approaches at 900 m/s.
+- `LandingFlora` checks roots, fungi, canopy removal and falling trunks. `TreePassage` uses a separate clearing to sweep Kestrel through a tree with and without a rock behind it.
+- `Wildlife` follows live families through alarm, escape and recovery and checks scanner returns across four worlds. `AnimalStrike` compares a high pass with a direct hit and checks the detector and herd after streaming back.
 - `LandingPasture` checks for at least three animals within 1.2 km at startup, including distant herds that still follow the script.
 - `Communities` holds plant densities, `Vegetation` the ages and ground-cover meshes of plants, `Geometry` the animal meshes.
 - `Placement` holds 100,000 sites and animals on each world to the rules of where a species may live. The rules are written a second time in the check, apart from the table in `LifeNiche.cs`. It takes a minute or two for each world.

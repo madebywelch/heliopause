@@ -680,7 +680,10 @@ namespace Heliopause
             yield return Supplies();
             if(!dray)
             {
+                yield return CheckCameraResponse();
+                yield return CheckSlots();
                 CheckGlass();
+                yield return CheckDetector();
                 yield return RaiseScanner();
             }
             yield return TakeHelm();

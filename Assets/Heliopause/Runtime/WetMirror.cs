@@ -356,6 +356,8 @@ namespace Heliopause
             {
                 if(!lens)
                 {
+                    // Batch mode can run several updates before URP draws its first frame.
+                    if(!VolumeManager.instance.isInitialized) return;
                     // Draw one picture while the ship is still loading. The
                     // first use of a shader variant takes far longer than a frame.
                     Prepare();

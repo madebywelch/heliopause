@@ -130,9 +130,9 @@ namespace Heliopause
         // --- The body, in metres, nose along z ---
 
         // What moves a vertex. Match LifeWickwing.shader.
-        enum Part { Body,Sail,Leg,Tongue,Comb }
+        internal enum Part { Body,Sail,Leg,Tongue,Comb }
 
-        sealed class Shape
+        internal sealed class Shape
         {
             readonly List<Vector3> points=new(),normals=new(),moves=new();
             readonly List<Color> colors=new(); // Alpha is gloss

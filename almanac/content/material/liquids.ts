@@ -8,7 +8,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0266",
+  changed: "0268",
   related: ["turnstone", "wells", "tripod-drill", "sealing-foam", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action:
@@ -44,9 +44,9 @@ export default {
       },
     },
     {
-      // Runtime/Substance.cs (Print.Table), Items.cs (OilCapacity), GroundHand.cs (Dip), HeldTools.cs, CanSound.cs, Soundscape.cs.
+      // Runtime/Substance.cs (Print.Table), Items.cs (OilCapacity), GroundHand.cs (Dip), HeldTools.cs, CarryCasting.cs, OilCan.cs, CrewHose.cs, CanSound.cs, Soundscape.cs.
       heading: "Fill an oil canister",
-      body: "As captain, print an Oil canister from 3 steel aboard ship. Guests can fill canisters here too. Hold yours at the seep. Aim at the wet centre within 2.5 m and hold the left mouse button. Oil climbs the clear hose. The bubbles go quiet and the canister gulps. Watch the amber gauge rise to 20 L in about 4 seconds. The oil comes from the same bed as the drill.",
+      body: "As captain, print an Oil canister from 3 steel aboard ship. Guests can fill canisters here too. Hold yours at the seep. Aim at the wet centre within 2.5 m and hold the left mouse button. Watch oil climb the clear hose on your canister or a crewmate’s. The bubbles go quiet and the canister gulps. Watch the amber gauge rise to 20 L in about 4 seconds. The oil comes from the same bed as the drill.",
       picture: {
         src: "/oil-canister.webp",
         alt: "A white canister held over black oil shows 8.5 L above a partly filled amber bar.",
@@ -64,7 +64,7 @@ export default {
     {
       // Runtime/GroundPump.cs (PumpTick, PumpStep).
       heading: "Pump shallow oil on Vesper",
-      body: "Park within 30 m. In a crew, the host runs the pump. Drill straight down to oil with the tripod, then fold it to free the ship’s power port. Hold a canister and press E on flat ground beside the hole. Press E at the hole to lower the hose, then E at the hose to connect power. The pump draws 2 kW and knocks as it fills the pillow tank at 5 L/s. If it coughs, compare the oil depth with the suction limit. Press E at the tank to fill your canister. Empty it, then press E at the pump to unplug, again to lift the hose and once more to pack up.",
+      body: "Park within 30 m. Either pilot can run the pump and fill a canister from the same pillow tank. Drill straight down to oil with the tripod, then fold it to free the ship’s power port. Hold a canister and press E on flat ground beside the hole. Press E at the hole to lower the hose, then E at the hose to connect power. The pump draws 2 kW and knocks as it fills the pillow tank at 5 L/s. If it coughs, compare the oil depth with the suction limit. Press E at the tank to fill your canister. Empty it, then press E at the pump to unplug, again to lift the hose and once more to pack up.",
       picture: {
         src: "/tripod-head.webp",
         alt: "A drill rod enters the ground through the tripod’s white collar.",

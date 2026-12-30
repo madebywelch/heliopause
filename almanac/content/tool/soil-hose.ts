@@ -10,11 +10,11 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0243",
+  changed: "0266",
   related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
-    "Press 7 outside. Hold the left button to take ground away and the right one to put it back.",
+    "Press 7 outside. If you were holding a button while switching tools, release it first. Hold the left button to take ground away and the right one to put it back.",
   facts: hose
     ? [
         oreRate ? ["Continuous digging in ore", `about ${oreRate}`, "kg/min"] : omitted,

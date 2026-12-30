@@ -898,6 +898,8 @@ namespace Heliopause
             Hearths=null;
             frost?.Dispose();
             frost=null;
+            UnityEngine.Object.Destroy(clutch);
+            UnityEngine.Object.Destroy(eggSkin);
             UnityEngine.Object.Destroy(entrance);
             UnityEngine.Object.Destroy(earth);
             models.Dispose();

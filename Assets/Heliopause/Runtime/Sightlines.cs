@@ -96,6 +96,44 @@ namespace Heliopause
             return !Aboard(game,at) ? view : Look(at,camera.transform.rotation,view,Doors(game));
         }
 
+        // The tube can meet daylight only in squares opened by GroundLedger.Vent.
+        // Keep the whole forest if even one of those surface bounds clips the view,
+        // including accidental openings on a steep bank. Edits invalidate the bounds.
+        internal static bool BelowRock(Camera camera,Quaternion rotation,double east,float height,double north,Plane[] planes)
+        {
+            var world=GroundLedger.Current;
+            if(world==null || !DugGround.Laid) return false;
+            const int side=OceanWorld.Spacing;
+            foreach(var cave in world.tubes)
+            {
+                ref var tube=ref cave.tube;
+                var p=tube.Local(east,height,north);
+                if(tube.Smooth(p)>=0) continue;
+                if(GroundLedger.Cover(east,height,north)<1) return false;
+                double left=tube.x+tube.low.x-side, right=tube.x+tube.high.x+side;
+                double back=tube.z+tube.low.z-side, front=tube.z+tube.high.z+side;
+                if(ImpactField.Intersects(left,back,right,front)) return false;
+                foreach(var op in world.ops)
+                    if(op.x+op.high.x>=left && op.x+op.low.x<=right &&
+                       op.z+op.high.z>=back && op.z+op.low.z<=front) return false;
+
+                // Work in metres from the eye with the local ground axes.
+                var local=Matrix4x4.TRS(camera.transform.position,Quaternion.Inverse(rotation),Vector3.one);
+                GeometryUtility.CalculateFrustumPlanes(camera.projectionMatrix*camera.worldToCameraMatrix*local,planes);
+                foreach(var square in cave.squares)
+                {
+                    if(!world.open.Contains((square.x,square.z))) continue;
+                    var centre=new Vector3((float)(square.x*(double)side-east)+side*.5f,
+                        (square.low+square.high)*.5f-height,(float)(square.z*(double)side-north)+side*.5f);
+                    var bounds=new Bounds(centre,new Vector3(side,square.high-square.low,side));
+                    bounds.Expand(2*LavaTube.Rough);
+                    if(GeometryUtility.TestPlanesAABB(planes,bounds)) return false;
+                }
+                return true;
+            }
+            return false;
+        }
+
         // A tree behind the viewer still shades the deck ahead. Only a room
         // that no window lights can do without what stands outside.
         public static bool Daylit(ShipAir.Room room,Openings doors) => room!=ShipAir.Room.Engineering || doors.Bay;

@@ -357,7 +357,8 @@ namespace Heliopause
             game.damage.Ice=new IceLoad(0x52e6);
             Journey.Save(game);
             game.damage.Ice=default;
-            game.RestoreJourney(new JourneyStore(DirectoryPath).Latest);
+            var initial=new JourneyStore(DirectoryPath).Latest;
+            game.RestoreJourney(initial);
             Require(game.damage.Ice.Packed==0x52e6,"hull and drive frost survive a reload independently");
             CheckBoardingSave(game);
             CheckSpacewalk(game);
@@ -479,6 +480,7 @@ namespace Heliopause
             var mixed=new JourneyStore(DirectoryPath).Latest;
             mixed.Cargo=new[]{old,mixed.Cargo[0]};
             Require(new JourneyStore(DirectoryPath).Write(mixed),"mixed cargo written for Continue");
+            CheckLifeSupport(game,initial);
         }
 
         static void Read(Expedition game)

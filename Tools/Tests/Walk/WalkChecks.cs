@@ -59,10 +59,15 @@ namespace Heliopause
             motor=game.GetComponent<CharacterController>();
             typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Walking});
             yield return new WaitForSeconds(1);
-            game.enabled=false;
-            var settled=game.Rotation;
             string only=Environment.GetEnvironmentVariable("HELIOPAUSE_WALK_PART");
             int ran=0;
+            if(string.IsNullOrEmpty(only) || only==nameof(OnFoot))
+            {
+                ran++;
+                yield return OnFoot();
+            }
+            game.enabled=false;
+            var settled=game.Rotation;
             foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,RobotContact,Walls,Slopes,Hops,Ledges,Soles,Land,Precise,Tour,Treads,Allocations})
             {
                 if(!string.IsNullOrEmpty(only) && part.Method.Name!=only) continue;

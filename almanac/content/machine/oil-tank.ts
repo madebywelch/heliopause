@@ -5,7 +5,7 @@ export default {
   name: "Oil tank",
   keywords: ["store oil", "refill canister", "pour oil", "draw oil"],
   since: "0256",
-  changed: "0265",
+  changed: "0267",
   summary: "An oil tank stores 50 L of light oil at home.",
   action: "Carry oil in from a seep or pump and refill your canister before heading out.",
   facts: [
@@ -34,7 +34,7 @@ export default {
       body: "Aim at the red inlet with room in your canister. When Draw appears, press F. Listen for a quiet gulp and check the amber gauge. The canister holds up to 20 L. Empty the tank before taking it apart.",
       picture: {
         src: "/oil-canister.webp",
-        alt: "The canister’s gauge shows 8.5 L above an amber bar.",
+        alt: "Above the white steel canister, the gauge shows 8.5 L above an amber bar.",
       },
     },
   ],

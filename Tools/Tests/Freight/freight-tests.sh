@@ -25,12 +25,15 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
             if [[ "${HELIOPAUSE_HEADLESS:-0}" == 1 ]]; then drive=trike-drive-headless.txt; fi
             export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/$drive"
         fi ;;
+    sea) method=Heliopause.HelmChecks.Start
+        [[ "${HELIOPAUSE_SHIP:-Kestrel}" == Kestrel && "${HELIOPAUSE_HEADLESS:-0}" != 1 ]] || { echo "sea requires Kestrel and graphics." >&2; exit 2; }
+        HELIOPAUSE_SHIP=Kestrel ;;
     helm) method=Heliopause.HelmChecks.Start ;;
     walk) method=Heliopause.WalkChecks.Start; : "${HELIOPAUSE_SHIP:=Kestrel}" ;;
     climb) method=Heliopause.ClimbChecks.Start ;;
     # Compares what is drawn with what stops a suit. Takes any hull the game knows.
     solid) : "${HELIOPAUSE_SHIP:=Dray}" ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, gear, doors, left, ramp, vehicles, helm, climb, walk, exits or solid." >&2; exit 2 ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, gear, doors, left, ramp, vehicles, helm, sea, climb, walk, exits or solid." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}/${HELIOPAUSE_SHIP:-}" in
     walk/Kestrel) ships=(Kestrel) ;;
@@ -80,11 +83,11 @@ elif [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
 elif [[ "$method" == Heliopause.VehicleChecks.Start ]]; then
     cp Tools/Tests/Vehicles/*.cs Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.HelmChecks.Start ]]; then
-    cp Tools/Tests/Helm/HelmChecks.cs "$project/Assets/Heliopause/Runtime/"
+    cp Tools/Tests/Helm/*.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.ClimbChecks.Start ]]; then
     cp Tools/Tests/Climb/ClimbChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.WalkChecks.Start ]]; then
-    cp Tools/Tests/Walk/WalkChecks.cs "$project/Assets/Heliopause/Runtime/"
+    cp Tools/Tests/Walk/*.cs "$project/Assets/Heliopause/Runtime/"
 else
     cp Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
     cp Tools/Tests/Freight/*.cs "$project/Assets/Heliopause/Editor/"

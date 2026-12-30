@@ -288,6 +288,7 @@ def run(lane, files, digest, before, timeout, private_product=None):
             method = {
                 "quick": "RunChecks.Smoke",
                 "kestrel": "RunChecks.Start",
+                "ecology": "RunChecks.Start",
                 "dray": "DrayChecks.Start",
                 "player": "PlaytestBuilder.Build",
             }[lane]

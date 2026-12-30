@@ -121,7 +121,7 @@ namespace Heliopause
         // drops onto the corresponding folds of the damaged skin.
         internal Vector3 WetSurface(Vector3 point)
         {
-            if(plating!=null) return point+plating.Displacement(point);
+            if(plating!=null) return plating.WetSurface(point);
             if (panel == null || !panel.Changed) return point;
             var pose = skin.transform;
             var offset = panel.Displacement(pose.InverseTransformPoint(point));

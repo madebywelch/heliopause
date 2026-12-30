@@ -360,6 +360,9 @@ namespace Heliopause
         PlantView view;
         // Nothing outside shows from a closed compartment, or lights it.
         bool shut;
+        readonly Plane[] cavePlanes=new Plane[6];
+        internal bool CullInTubes=true;
+        internal bool BehindRock { get; private set; }
 
         public static float Moisture(double east,double north) =>
             Habitat.Rainfall(Point(east/Radius,north/Radius));
@@ -1669,8 +1672,10 @@ namespace Heliopause
             Shader.SetGlobalVector("_FloraUp",new Vector4((inv*Vector3.up).x,(inv*Vector3.up).y,(inv*Vector3.up).z,height));
             var camera=game.Rotation*game.eyes.transform.position;
             var window=viewer?Sightlines.Of(game,viewer):default;
-            bool hidden=viewer && window.Empty;
-            shut=hidden && !Sightlines.Shaded(game,viewer);
+            BehindRock=viewer && world==0 && CullInTubes && Sightlines.BelowRock(viewer,game.Rotation,
+                east+camera.x,height+camera.y,north+camera.z,cavePlanes);
+            bool hidden=BehindRock || viewer && window.Empty;
+            shut=BehindRock || hidden && !Sightlines.Shaded(game,viewer);
             view=viewer?Sightlines.Narrow(game.Rotation*viewer.transform.rotation,window,
                 Sightlines.Full(viewer.fieldOfView,viewer.aspect)):default;
             nearParams.shadowCastingMode=hidden?ShadowCastingMode.ShadowsOnly:ShadowCastingMode.On;

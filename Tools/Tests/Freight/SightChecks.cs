@@ -274,13 +274,104 @@ namespace Heliopause
                 $"cracked glass costs some certainty, {before:P0} to {after:P0}, and still reads at {scan.Certainty:P0}");
         }
 
+        static void Hold(bool aim,float wheel=0)
+        {
+            InputSystem.QueueStateEvent(mouse,aim?new MouseState{scroll=Vector2.up*wheel}.WithButton(MouseButton.Right):new MouseState());
+            InputSystem.Update();
+        }
+
+        static void CheckTree()
+        {
+            var flora=game.weather.GetComponent<FloraField>();
+            flora.Refresh(true);
+            Physics.SyncTransforms();
+            foreach(var tree in UnityEngine.Object.FindObjectsByType<FloraTrunk>())
+            {
+                var bark=tree.GetComponent<MeshCollider>();
+                if(!bark.enabled) continue;
+                var stem=tree.transform.position+tree.transform.up*.82f;
+                var ray=new Ray(stem-tree.transform.forward*1.65f,tree.transform.forward);
+                if(!bark.Raycast(ray,out var hit,3)) continue;
+                var scan=Scan(ray);
+                // A frond or another plant can be in front of the stem.
+                if(scan.Distance<hit.distance-.35f) continue;
+                var family=flora.Lineage(tree);
+                Require(scan.Name==family.SpeciesName && scan.Detail==family.Name &&
+                    scan.Plant is FloraEcology plant && plant.Role==FloraRole.Canopy && plant.Age is >=0 and <1 &&
+                    scan.Remaining==1 && !scan.Animal.HasValue && !scan.MarineDepth.HasValue &&
+                    Mathf.Abs(scan.Distance-hit.distance)<.35f,
+                    $"trunk of {family.Name} reads {scan.Name}, {scan.Detail} at {scan.Distance:F2} m");
+                return;
+            }
+            Require(false,"a mature tree has a clear view of its trunk");
+        }
+
+        static IEnumerator CheckDetector()
+        {
+            CheckTree();
+            yield return Walk(0,5.88f);
+            yield return Aim(new Vector3(2.11f,1.43f,5.88f));
+            var pack=game.Pack;
+            var scanner=pack.Scanner;
+            bool Clear() => !scanner.Aiming && scanner.Name==null && scanner.Detail==null && scanner.Distance==0 &&
+                !scanner.Plant.HasValue && scanner.Remaining==0 && !scanner.Animal.HasValue &&
+                !scanner.MarineDepth.HasValue && !scanner.MarineJuvenile;
+            bool powered=game.systems.IsOn("Instruments");
+            if(powered) game.systems.Toggle("Instruments");
+            try
+            {
+                yield return Tap(Key.Digit3);
+                var eye=game.eyes.transform;
+                var forward=game.Rotation*eye.forward;
+                float heading=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+                Require(pack.ScannerEquipped && scanner.Operating && Clear() && !game.Fauna.Detector.Operating &&
+                    Mathf.Abs(Mathf.DeltaAngle(heading,scanner.Heading))<.1f,
+                    $"passive scanner on heading {scanner.Heading:F1} with ship instruments off");
+                // Sweep once before the herd moves. A real landing can have no visible animals.
+                using(var decoy=new Decoy())
+                {
+                    decoy.Stand(new Ray(eye.position,eye.forward),1.2f);
+                    typeof(HandheldScanner).GetMethod("Tick",Hidden).Invoke(scanner,new object[]{game,LifeDetector.SweepSeconds});
+                    Require(scanner.Focus>=0 && scanner.Focus<scanner.Count,"the portable sweep focuses a return");
+                    float nearest=Mathf.Abs(Mathf.DeltaAngle(scanner[scanner.Focus].Bearing,0));
+                    bool found=false;
+                    for(int i=0;i<scanner.Count;i++)
+                    {
+                        var hit=scanner[i];
+                        var offset=game.Rotation*(hit.Position-eye.position);
+                        float bearing=Mathf.Atan2(offset.x,offset.z)*Mathf.Rad2Deg-heading;
+                        float range=new Vector2(offset.x,offset.z).magnitude;
+                        Require(offset.magnitude<=HandheldScanner.Range+.01f && Mathf.Abs(range-hit.Range)<.03f &&
+                            Mathf.Abs(Mathf.DeltaAngle(hit.Bearing,bearing))<.2f &&
+                            Mathf.Abs(Mathf.DeltaAngle(0,bearing))+.2f>=nearest && !string.IsNullOrEmpty(hit.Activity),
+                            $"portable fix for {hit.Name} at {hit.Range:F2} m and {hit.Bearing:F1} degrees");
+                        if(!hit.Marine && hit.Id==game.Fauna[0].Id)
+                            found=hit.Name==game.Fauna[0].Name && hit.Animal?.Predator==game.Fauna[0].Predator;
+                    }
+                    Require(found,"the sweep identifies the visible animal and its diet");
+                }
+                Hold(true);
+                yield return new WaitForSeconds(.6f);
+                var screen=game.Tools.Screen;
+                var view=game.eyes.WorldToViewportPoint(screen.position);
+                Require(scanner.Aiming && scanner.Name=="Atrium fern" && scanner.Detail=="Cultivated" &&
+                    game.eyes.fieldOfView<29 && screen.gameObject.activeInHierarchy &&
+                    view.x is >0 and <1 && view.y is >0 and <1 && view.z>game.eyes.nearClipPlane &&
+                    screen.GetComponent<MeshFilter>().sharedMesh.vertexCount>50 && game.Tools.Reading==scanner.Name,
+                    $"held detector at {view:F3} shows {game.Tools.Reading} for {scanner.Name}, view {game.eyes.fieldOfView:F1}");
+                Hold(false);
+                yield return new WaitForSeconds(.6f);
+                Require(Clear() && game.eyes.fieldOfView>29,"releasing aim clears the specimen and zoom");
+                yield return Tap(Key.Tab);
+                yield return Tap(Key.Digit2);
+                Require(pack.Equipped && !scanner.Operating && scanner.Count==0,"switching to the monocular clears the detector");
+                yield return Tap(Key.Digit2);
+            }
+            finally { if(powered) game.systems.Toggle("Instruments"); }
+        }
+
         static IEnumerator RaiseScanner()
         {
-            void Hold(bool aim,float wheel=0)
-            {
-                InputSystem.QueueStateEvent(mouse,aim?new MouseState{scroll=Vector2.up*wheel}.WithButton(MouseButton.Right):new MouseState());
-                InputSystem.Update();
-            }
             var pack=game.Pack;
             var station=typeof(Expedition).GetMethod("SetStation",Hidden);
             yield return Tap(Key.Digit3);

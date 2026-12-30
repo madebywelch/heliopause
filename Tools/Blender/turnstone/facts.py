@@ -71,8 +71,11 @@ BELLY = dict(z=1.205, slide=.80)
 LEGS = [dict(name=f"{'Fore' if y > 0 else 'Aft'} {'starboard' if s > 0 else 'port'}", s=s, y=y, hip=(4.55, 3.30) if y > 0 else (4.612, 2.92)) for y in (7.25, -2.75) for s in (1, -1)]
 # Inboard end of the spar: x, sweep, half span and half height.
 SHOULDER = {"fore": (2.46, .37, .78, .46), "aft": (2.53, -.18, .806, .419)}
-LEG = dict(foot=(5.04, .24), up=.80, reach=.35, pad=.80, tilt=14.0, screw=.45, rod=1.75, barrel=1.38)       # rod: length of the piston, barrel: height of its lower end
-THUMPER = dict(r=.51, lift=.34)                                            # weight on the fore starboard foot that knocks on the ground
+LEG = dict(foot=(5.04, .24), up=.80, reach=.35, pad=1.12, tilt=14.0, screw=.45, rod=1.75, barrel=1.38, r=.36, piston=.215, screws=.82)   # rod: length of the piston, barrel: height of its lower end, r: outside of the barrel, screws: their circle on the shoe
+# Two knee braces hold the lower end of each barrel against the hull. roots are (y, z) on the skin, y counted from the leg and ahead. The
+# fore pair passes the jet of the lift engine on both sides, and its aft one stays under the crew door when that stands open
+BRACE = dict(r=.085, out=.11, turn=35.0, up=.17, roots=dict(fore=((1.35, 1.35), (-.59, 1.10)), aft=((.72, 1.35), (-1.0, 1.35))))
+THUMPER = dict(at=(.44, .44), lift=.34)                                            # weight on the fore starboard foot that knocks on the ground
 
 POD = dict(x=4.45, z=3.60, y=(-9.6, -3.9), r=.92)
 BELL = dict(pivot=-9.42, swing=9.0, r=.75, mouth=-10.36)

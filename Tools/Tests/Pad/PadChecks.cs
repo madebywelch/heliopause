@@ -841,6 +841,13 @@ namespace Heliopause
             yield return Tap(Btn.Up);
             yield return Until(() => game.GearDown,10,"up lowers the gear");
             yield return Frames(90);
+            void BrakeState(string stage)
+            {
+                var local=game.Local;
+                Debug.Log($"PAD Circle {stage} clear {local.Clearance:F2} velocity {local.Velocity:F2} holding {game.Holding}");
+            }
+            // Cruise leaves the surveyed clearing. Start the descent over its clear ground.
+            game.Local.ManualEntry(clearing.Latitude,clearing.Longitude,clearing.Deck+24,Vector3.zero);
             // Coast between squeezes. A held trigger keeps driving down to impact.
             float felt=0;
             bool Descend(float clearance,float speed)
@@ -853,8 +860,13 @@ namespace Heliopause
             }
             yield return Until(() => Descend(12,10),200,"L2 brings the ship close to the ground");
             Rest();
+            BrakeState("press");
             yield return Tap(Btn.Circle);
+            BrakeState("release");
             yield return Until(() => game.Hovering && game.Holding && game.PilotSpeed<.5f,10,"Circle arrests the descent above the ground");
+            BrakeState("result");
+            foreach(var hit in game.Local.Contacts.Latest())
+                Debug.Log($"PAD contact {hit.What} at {hit.Speed:F2} m/s {hit.Ago:F2} s ago");
             yield return Until(() => Descend(0,1.2f),30,"short L2 taps set the ship down");
             Rest();
             // Solid contact can end hover in the same frame. LateUpdate sends that frame's knock.

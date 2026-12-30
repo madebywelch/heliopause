@@ -255,6 +255,297 @@ namespace Heliopause
             Check(Open() && widest>0,$"open water at {East:F0}, {North:F0} with a beach {beachRange:F0} m away on {beachCourse:F0}°, {widest:F0} m wide");
         }
 
+        static IEnumerator Tap(Key key)
+        {
+            Press(key);
+            yield return null;
+            Press();
+            yield return null;
+        }
+
+        static void SeatPilot() =>
+            typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Helm});
+
+        static void CheckInstruments(Expedition e)
+        {
+            var noseUp=Avionics.AttitudeDegrees(Quaternion.Euler(-20,83,-35));
+            var noseDown=Avionics.AttitudeDegrees(Quaternion.Euler(14,-112,40));
+            var vertical=Avionics.AttitudeDegrees(Quaternion.Euler(-90,35,-27),-27);
+            Check(Vector2.Distance(noseUp,new Vector2(20,35))<.01f && Vector2.Distance(noseDown,new Vector2(-14,-40))<.01f,
+                "artificial horizon resolves nose-up pitch and right-wing-down bank independently of heading");
+            Check(Vector2.Distance(vertical,new Vector2(90,27))<.05f,"vertical climb retains axial bank");
+            Check(Avionics.VerticalBrakeDistance(120,120)==0 &&
+                Mathf.Abs(Avionics.VerticalBrakeDistance(120,-120)-ProximityFlight.BrakeDistance(120))<.01f,
+                "descent cue uses the actual brake distance and clears on climb");
+            var lens=e.eyes;
+            foreach(float aspect in new[]{4f/3,16f/10,16f/9,21f/9})
+            {
+                lens.aspect=aspect;
+                SeatPilot();
+                bool Visible(string face,float x,float y)
+                {
+                    var p=lens.WorldToViewportPoint(e.avionics.transform.Find(face).TransformPoint(x,y,0));
+                    return p.z>0 && p.x>0 && p.x<1 && p.y>0 && p.y<1;
+                }
+                Check(Visible("MFD 0",-.235f,.125f) && Visible("MFD 2",.235f,.125f)
+                    && Visible("Controls 0",-.192f,-.022f) && Visible("Controls 2",.192f,-.022f),
+                    $"outboard readouts and switches in view at aspect {aspect:F2}");
+                var center=e.avionics.transform.Find("MFD 1");
+                float top=lens.WorldToViewportPoint(center.TransformPoint(0,.155f,0)).y;
+                Check(top>0 && top<.4f,$"center display top at {top:P1} of viewport height from bottom at aspect {aspect:F2}");
+            }
+            lens.ResetAspect();
+            SeatPilot();
+        }
+
+        static IEnumerator CheckPulse(Expedition e)
+        {
+            var detector=e.Fauna.Detector;
+            yield return Tap(Key.Tab);
+            Check(e.avionics.LifeMap && !e.Pack.Open && !e.Paused && detector.Pulsing && detector.Operating && !detector.Enabled &&
+                Mathf.Abs(detector.LoadKW-.28f)<.001f,"Tab at the helm powers one sweep without opening inventory");
+            void Advance(int steps)
+            {
+                for(int i=0;i<steps;i++) detector.Tick(e,e.Fauna,1f/60f);
+            }
+            Advance(60);
+            float sweep=detector.Pulse01;
+            yield return Tap(Key.Tab);
+            Check(detector.Pulsing && sweep is >.4f and <.7f && detector.Pulse01>=sweep,
+                "repeated Tab cannot restart a pulse in progress");
+            Advance(90);
+            Check(!detector.Pulsing && detector.Holding && !detector.Operating && !detector.Enabled &&
+                detector.LoadKW==0 && detector.Count>0,$"sweep holds {detector.Count} real fixes after powering down");
+            if(detector.Count==0) yield break;
+            var nearest=detector[0];
+            Advance(420);
+            Check(detector.Holding && detector[0].Id==nearest.Id && detector[0].Age>nearest.Age+6.9f &&
+                Vector3.Distance(detector[0].Position,nearest.Position)<.01f,"pulse retains the measured fix for review");
+            Advance(72);
+            Check(!detector.Holding && detector.Count==0 && detector.Pulse01==0,"a stale pulse clears after eight seconds");
+            var eye=e.eyes.transform.position;
+            var tab=e.avionics.transform.Find("MFD 0").TransformPoint(.064f,.123f,0);
+            e.avionics.PointAt(eye,(tab-eye).normalized,true,false);
+            Check(!e.avionics.LifeMap && !detector.Enabled,"return from a pulse restores the chart without enabling continuous scans");
+            e.systems.Toggle("Instruments");
+            yield return Tap(Key.Tab);
+            Check(!detector.Pulsing && !detector.Operating && !e.Paused && !e.Pack.Open,
+                "unpowered instruments reject a helm pulse without opening inventory");
+            e.systems.Toggle("Instruments");
+            yield return null;
+        }
+
+        static void CheckPanel(Expedition e,string phase)
+        {
+            var panel=e.avionics.transform.Find("MFD 0").GetComponent<MeshFilter>().sharedMesh;
+            var vertices=panel.vertices;
+            Check(vertices.Length>100 && Array.TrueForAll(vertices,p=>Mathf.Abs(p.x)<.26f &&
+                Mathf.Abs(p.y)<.16f && Mathf.Abs(p.z)<.001f),
+                $"navigation stays lit and all {vertices.Length} vertices stay on the display during {phase}");
+        }
+
+        // Two turns without advancing the world. Compare fixes to the sources
+        // in ship space, independently of the chart's projection.
+        static void CheckSweep(Expedition e)
+        {
+            var field=e.Fauna;
+            var detector=field.Detector;
+            const float dt=LifeDetector.SweepSeconds/60;
+            float start=detector.Bearing;
+            for(int i=0;i<15;i++) detector.Tick(e,field,dt);
+            Check(detector.Operating && Mathf.Abs(Mathf.DeltaAngle(start,detector.Bearing)-90)<.1f,
+                "the beam turns 90 degrees in 0.6 seconds");
+            for(int i=0;i<110;i++) detector.Tick(e,field,dt);
+            var seen=new HashSet<(bool,uint)>();
+            for(int i=0;i<detector.Count;i++)
+            {
+                var hit=detector[i];
+                Vector3 source;
+                float speed;
+                string name;
+                if(hit.Marine)
+                {
+                    int j=0;
+                    while(j<e.Marine.Count && e.Marine[j].Id!=hit.Id) j++;
+                    if(j==e.Marine.Count) throw new InvalidOperationException($"Unknown marine fix {hit.Id}");
+                    var fish=e.Marine[j];
+                    (source,speed,name)=(fish.Position,fish.Speed,fish.Name);
+                }
+                else
+                {
+                    int j=0;
+                    while(j<field.Count && field[j].Id!=hit.Id) j++;
+                    if(j<field.Count)
+                    {
+                        var animal=field[j];
+                        (source,speed,name)=(animal.Position,animal.Speed,animal.Name);
+                        if(source.magnitude<=LifeDetector.IdentificationRange)
+                        {
+                            var forward=e.Rotation*animal.Forward;
+                            float heading=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+                            float course=speed<=.05f?heading:(Mathf.Atan2(animal.Direction.x,animal.Direction.y)+
+                                Mathf.Atan2(animal.Travel.x,animal.Travel.y))*Mathf.Rad2Deg;
+                            Check(hit.Animal is LifeDetector.Profile profile && profile.Predator==animal.Predator &&
+                                profile.Years==animal.AgeYears && profile.Stage==animal.Age.ToString().ToUpperInvariant() &&
+                                profile.Role==LifeDetector.Place(animal) && !string.IsNullOrEmpty(profile.Diet) &&
+                                hit.Activity==detector.Observe(animal) && Mathf.Abs(Mathf.DeltaAngle(hit.Heading,heading))<.1f &&
+                                Mathf.Abs(Mathf.DeltaAngle(hit.Course,course))<.1f,$"identified {name} {hit.Id} with heading and course");
+                        }
+                    }
+                    else
+                    {
+                        int k=0;
+                        while(k<(field.Hearths?.ScanCount??0) && field.Hearths[k].Id!=hit.Id) k++;
+                        if(k==(field.Hearths?.ScanCount??0)) throw new InvalidOperationException($"Unknown LIFE fix {hit.Id}");
+                        var worker=field.Hearths[k];
+                        (source,speed,name)=(worker.Position,worker.Speed,worker.Name);
+                    }
+                }
+                var delta=e.Rotation*source;
+                float range=new Vector2(delta.x,delta.z).magnitude;
+                float bearing=Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg-e.Attitude.x;
+                bool close=source.magnitude<=LifeDetector.IdentificationRange;
+                if(!seen.Add((hit.Marine,hit.Id)) || !hit.HasPrevious || hit.Age>LifeDetector.SweepSeconds+.01f ||
+                    source.magnitude>e.ObservedHull.WildlifeRange || Vector3.Distance(hit.Position,source)>.02f ||
+                    Mathf.Abs(hit.Range-range)>.02f || Mathf.Abs(Mathf.DeltaAngle(bearing,hit.Bearing))>.1f ||
+                    Mathf.Abs(hit.Speed-speed)>.01f || (close?hit.Name!=name:hit.Name!=null || hit.Activity!=null || hit.Animal.HasValue))
+                    throw new InvalidOperationException($"Invalid LIFE fix {hit.Id} at {hit.Range:F1} m, {hit.Bearing:F1}° vs {range:F1} m, {bearing:F1}°");
+            }
+            Check(seen.Count>0,$"{seen.Count} unique LIFE fixes match their sources after two turns");
+        }
+
+        static IEnumerator CheckPointer(Expedition e)
+        {
+            var response=e.eyes.GetComponent<CameraResponse>();
+            float fov=e.eyes.fieldOfView;
+            IEnumerator Aim(Vector2 target)
+            {
+                var lens=e.eyes;
+                float gain=HelmPointer.Gain(e.pointer.Look,fov,lens.pixelRect.height);
+                InputSystem.QueueStateEvent(mouse,new MouseState{delta=(target-e.pointer.Cursor)/gain});
+                InputSystem.Update();
+                yield return null;
+                Check(Vector2.Distance(e.pointer.Cursor,target)<2,$"pointer reaches {target} at {e.pointer.Cursor}");
+            }
+            IEnumerator Click()
+            {
+                InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
+                InputSystem.Update();
+                yield return null;
+                InputSystem.QueueStateEvent(mouse,new MouseState());
+                InputSystem.Update();
+                yield return null;
+            }
+            Press(Key.LeftAlt);
+            yield return null;
+            Check(e.pointer.Free && response.BlurIntensity==0,"Option engages the free pointer with motion blur off");
+            var aim=e.eyes.transform.rotation;
+            var screen=e.avionics.transform.Find("MFD 2");
+            var screenPoint=(Vector2)e.eyes.WorldToScreenPoint(screen.TransformPoint(-.115f,.010f,0));
+            var priorCabin=e.systems.IsOn("Cabin");
+            Check(Mathf.Abs(HelmPointer.Gain(.26f,64,2160)-2*HelmPointer.Gain(.26f,64,1080))<.001f &&
+                Mathf.Abs(HelmPointer.Gain(.52f,64,1080)-2*HelmPointer.Gain(.26f,64,1080))<.001f,
+                "the pointer follows the look setting and the size of the screen");
+            yield return Aim(screenPoint);
+            yield return Click();
+            Check(e.systems.IsOn("Cabin")!=priorCabin && Quaternion.Angle(aim,e.eyes.transform.rotation)<.01f,"free pointer operates habitat without rotating the camera");
+            if(e.systems.IsOn("Cabin")!=priorCabin) e.systems.Toggle("Cabin");
+            Press();
+            yield return null;
+            Check(!e.pointer.Free,"Option release restores look");
+
+            var detector=e.Fauna.Detector;
+            var mfd=e.avionics.transform.Find("MFD 0");
+            var rail=e.avionics.transform.Find("Controls 0");
+            Vector2 Project(Transform panel,float x,float y)=>
+                e.eyes.WorldToScreenPoint(panel.TransformPoint(x,y,0));
+            IEnumerator Open()
+            {
+                Press(Key.LeftAlt);
+                yield return null;
+                yield return Aim(Project(mfd,0,0));
+                yield return Click();
+                Check(!e.pointer.MapFocused,"a single chart click keeps the full helm in view");
+                yield return Click();
+                Press();
+                yield return new WaitForSeconds(.4f);
+                Check(e.pointer.MapFocused && e.pointer.Free && !e.Paused,
+                    "a double click focuses navigation and retains the pointer after Option release");
+            }
+            var eye=e.eyes.transform.position;
+            float Width()=>Vector2.Distance(Project(mfd,-.20f,0),Project(mfd,.20f,0));
+            float normal=Width();
+            yield return Open();
+            Check(Width()>normal*1.2f,"the actual chart occupies more of the focused camera view");
+            yield return Aim(Project(rail,.032f,0));
+            yield return Click();
+            yield return new WaitForSeconds(.3f);
+            CheckPanel(e,"weather");
+            Check(e.avionics.WeatherChart && e.avionics.ChartRange>5000 && e.pointer.MapFocused,"WX works in the focused chart");
+            yield return Aim(Project(mfd,.064f,.123f));
+            yield return Click();
+            yield return new WaitForSeconds(.3f);
+            Check(e.avionics.LifeMap && detector.Enabled,"LIFE controls work after moving the camera");
+            yield return Aim(Project(mfd,.064f,.123f));
+            yield return Click();
+            Check(!e.avionics.LifeMap && e.avionics.WeatherChart && detector.Operating,"LIFE restores the focused weather chart and keeps scanning");
+            yield return Aim(Project(rail,.032f,0));
+            yield return Click();
+            yield return Aim(Project(mfd,-.165f,.123f));
+            yield return Click();
+            yield return new WaitForSeconds(.4f);
+            Check(!e.pointer.MapFocused && !e.pointer.Free && !e.avionics.WeatherChart &&
+                Vector3.Distance(e.eyes.transform.position,eye)<.02f,"BACK returns to the helm and restores mouse look");
+            yield return Open();
+            yield return Tap(Key.Escape);
+            yield return new WaitForSeconds(.4f);
+            Check(!e.pointer.MapFocused && !e.pointer.Free && !e.Paused &&
+                Vector3.Distance(e.eyes.transform.position,eye)<.02f,"Escape closes a focused panel without pausing flight");
+
+            Check(e.avionics.ChartRange<5000,"WX returns to local terrain");
+            detector.Enabled=false;
+        }
+
+        static IEnumerator CheckLife(Expedition e)
+        {
+            var detector=e.Fauna.Detector;
+            string NavTab(float x,float y=.123f)
+            {
+                var tab=e.avionics.transform.Find("MFD 0").TransformPoint(x,y,0);
+                var eye=e.eyes.transform.position;
+                return e.avionics.PointAt(eye,(tab-eye).normalized,true,false);
+            }
+            string Life() => NavTab(.064f);
+            Check(Life()=="Life detector" && detector.Enabled,"LIFE opens from local navigation");
+            yield return new WaitForSeconds(.3f);
+            CheckPanel(e,"life scan");
+            Check(Mathf.Abs(detector.LoadKW-.28f)<.001f && Mathf.Abs(e.PowerDraw-e.systems.LoadKW-detector.LoadKW)<.001f,
+                "the powered scan draws its own 280 W on the ship's bus");
+            CheckSweep(e);
+            if(detector.Count==0) yield break;
+            var nearest=detector[0];
+            float azimuth=nearest.Bearing*Mathf.Deg2Rad;
+            float plot=.084f*Mathf.Clamp01(nearest.Range/e.avionics.LifeRange);
+            Check(NavTab(-.125f+Mathf.Sin(azimuth)*plot,-.005f+Mathf.Cos(azimuth)*plot)=="Select life contact",
+                "LIFE accepts a click on an animal at its measured bearing and range");
+            if(detector.Count>1) Check(NavTab(.186f,-.128f)=="Next life contact","LIFE cycles through real returns");
+            Check(Life()=="Show navigation" && !e.avionics.LifeMap && detector.Operating && detector.LoadKW>0,
+                "leaving LIFE restores the previous chart and keeps scanning");
+            e.systems.Toggle("Instruments");
+            yield return null;
+            Check(Life()==null && !detector.Operating && detector.Count==0 && detector.LoadKW==0,
+                "loss of instrument power clears returns, disables scanning and removes its load");
+            e.systems.Toggle("Instruments");
+            yield return null;
+            Check(Life()=="Life detector" && e.avionics.LifeMap && detector.Enabled,
+                "returning to the powered LIFE display enables scanning");
+            Check(NavTab(-.033f)=="Stop life scan" && !detector.Enabled && detector.LoadKW==0,
+                "scan control stops the detector independently of instrument power");
+            Check(NavTab(-.033f)=="Start life scan" && detector.Enabled,"scan control restarts the detector");
+            Check(Life()=="Show navigation" && !e.avionics.LifeMap,"LIFE returns to navigation");
+            detector.Enabled=false;
+        }
+
         static IEnumerator Run()
         {
             yield return null;
@@ -273,7 +564,19 @@ namespace Heliopause
             for(double limit=Time.realtimeSinceStartupAsDouble+60;(game.Boarding || game.AtTitle) && Time.realtimeSinceStartupAsDouble<limit;) yield return null;
             yield return new WaitForSeconds(.5f);
             Check(!game.AtTitle && !game.Paused,"a new session is open");
-            typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Helm});
+            SeatPilot();
+            if(game.Hull==ShipType.Kestrel)
+            {
+                // Boarding ends before the loading view releases pilot input.
+                for(int i=0;i<600 && game.Hands.Context==Ctx.Entry;i++) yield return null;
+                if(game.Hands.Context==Ctx.Entry) throw new TimeoutException("Loading view still blocks helm input");
+                CheckInstruments(game);
+                var detector=game.Fauna.Detector;
+                Check(!detector.Enabled && !detector.Operating && detector.LoadKW==0,"life detector starts off");
+                yield return CheckPulse(game);
+                yield return CheckPointer(game);
+                yield return CheckLife(game);
+            }
             flight=(Action<Hands,float>)typeof(Expedition).GetMethod("Flight",Hidden).CreateDelegate(typeof(Action<Hands,float>),game);
             charge=typeof(PowerSupply).GetField("energy",Hidden).GetValue(game.Power);
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_HELM_TRACE") is { Length:>0 } file)
@@ -294,6 +597,20 @@ namespace Heliopause
                 if(wind>high) { high=wind; gale=t; }
             }
             Debug.Log($"HELM wind {low:F1} to {high:F1} m/s over the test sea");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="sea")
+                yield return Sea(calm,gale);
+            else
+                yield return Manoeuvres(calm,gale);
+
+            trace?.Dispose();
+            Press();
+            SessionState.SetBool(Running,false);
+            if(!failed) Debug.Log("PASS completed");
+            EditorApplication.Exit(failed?1:0);
+        }
+
+        static IEnumerator Manoeuvres(double calm,double gale)
+        {
             var skies=new[]{("calm",calm),("gale",gale)};
             var turns=new[]{0f,90f,180f,270f};
 
@@ -395,12 +712,6 @@ namespace Heliopause
             yield return Steering(calm);
             Bounce(gale);
             yield return Water(calm,gale);
-
-            trace?.Dispose();
-            Press();
-            SessionState.SetBool(Running,false);
-            if(!failed) Debug.Log("PASS completed");
-            EditorApplication.Exit(failed?1:0);
         }
 
         // Fast flight with the nose off the course. Build 0040 dived at up to 205 m/s
@@ -421,9 +732,12 @@ namespace Heliopause
                 Sky(at);
                 Press(held);
                 flown++;
-                for(float t=0;t<10 && game.Altitude>300;t+=Dt)
+                // End the flight before a hillside impact can turn a dive into a bounce.
+                for(float t=0;t<10 && game.Altitude>300 && game.Local.Clearance>300;t+=Dt)
                 {
                     Step();
+                    // Hills can rise above the 300 m altitude cutoff. A rebound says nothing about thrust.
+                    if(game.Local.Clearance<=0 || game.Local.Impact>0) break;
                     if(t<2 || game.Local.Velocity.y*way>(up?3:-1)) continue;
                     if(wrong++==0) first=$"{string.Join("+",held)} at {speed:0} m/s with the nose {-pitch:0}° up and bank {bank:0}°, {game.Local.Velocity.y:F0} m/s up after {t:F1} s";
                     break;
@@ -648,7 +962,7 @@ namespace Heliopause
             typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Walking});
             Fly(1);
             Check(game.Afloat && game.Translation==Vector3.zero,"nobody at the helm, no push");
-            typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Helm});
+            SeatPilot();
             Settle(calm,0);
             Fly(4,Key.W);
             Fly(2.5f,Key.W,Key.Space);
@@ -660,11 +974,19 @@ namespace Heliopause
             game.HelmAction("Cruise");
             Check(aloft && !game.Cruising,"cruise stays an airborne control");
 
-            // Sail at the beach.
+            // The widest shallows can run along the shore. Aim up the bed
+            // slope measured over a hull length at the three metre line.
             scene="beach";
-            float reach=beachRange-45;
-            Reset(Quaternion.Euler(0,beachCourse,0),East+reach*Math.Sin(beachCourse*Mathf.Deg2Rad),
-                North+reach*Math.Cos(beachCourse*Mathf.Deg2Rad),.3f,Vector3.down*.3f);
+            double x=East+beachRange*Math.Sin(beachCourse*Mathf.Deg2Rad);
+            double z=North+beachRange*Math.Cos(beachCourse*Mathf.Deg2Rad);
+            var uphill=new Vector3(OceanWorld.ChartHeight(x+10,z)-OceanWorld.ChartHeight(x-10,z),0,
+                OceanWorld.ChartHeight(x,z+10)-OceanWorld.ChartHeight(x,z-10)).normalized;
+            if(uphill==Vector3.zero)
+            {
+                Check(false,$"no beach slope at {x:F0}, {z:F0}");
+                yield break;
+            }
+            Reset(Quaternion.LookRotation(uphill),x-45*uphill.x,z-45*uphill.z,.3f,Vector3.down*.3f);
             Sky(calm);
             for(int i=0;i<20;i++) yield return null;
             Fly(3);
@@ -675,12 +997,16 @@ namespace Heliopause
             Fly(.5f,Key.W);
             bool idle=game.Translation==Vector3.zero;
             Fly(3,Key.W);
-            float shifted=Flat(game.Local.Position-stop);
-            Check(seconds<60 && idle && game.Afloat && !game.Local.Tumbling && game.damage.Integrity>95 && shifted<3,
-                $"the ship runs aground after {seconds:F0} s and stops pushing, moved {shifted:F1} m by wind and surf, hull {game.damage.Integrity:F0}%");
+            // Float allows drift along the shore. Measure both orders on
+            // the approach axis, starting each at its own position.
+            var reverse=game.Local.Position;
+            float advance=Vector3.Dot(reverse-stop,uphill);
+            bool grounded=game.Local.Aground;
+            Check(seconds<60 && grounded && idle && game.Afloat && !game.Local.Tumbling && game.damage.Integrity>95 && Mathf.Abs(advance)<3,
+                $"the ship runs aground after {seconds:F0} s and stops pushing, {advance:F1} m ahead in {Flat(reverse-stop):F1} m of drift, hull {game.damage.Integrity:F0}%");
             Fly(6,Key.S);
-            float clear=Flat(game.Local.Position-stop);
-            Check(!game.Local.Aground && clear>4,$"S backs it off the sand, {clear:F1} m");
+            float clear=Vector3.Dot(reverse-game.Local.Position,uphill);
+            Check(grounded && !game.Local.Aground && clear>4,$"S backs it off the sand, {clear:F1} m");
         }
 
         static float Flat(Vector3 move) => new Vector2(move.x,move.z).magnitude;
