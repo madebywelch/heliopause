@@ -6,6 +6,7 @@
 float _Placer;
 float4 _TubeOpening;
 float _TubeThickness;
+float4 _TubeMouth; // Relative to the opening
 
 // Ray from the hall through both ends of the broken roof. Match LavaTube.Shaft.
 float ThroughRoof(float3 q, float3 ray)

@@ -17,7 +17,7 @@ namespace Heliopause
                 if(game.systems.IsOn("Reading")) throw new InvalidOperationException("Guest switch did not apply");
                 game.systems.Toggle("Reading");
             }
-            link.Disconnect(members[peer].Socket,"Dropped circuit message");
+            link.Disconnect(core.members[peer].Socket,"Dropped circuit message");
         }
 
         internal JourneyRecord ParkedForTest => own;

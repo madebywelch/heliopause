@@ -197,13 +197,7 @@ namespace Heliopause
             if(changed) weather.Airflow.Tick(0,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
         }
 
-        internal static Vector3 Aisle(Vector3 captain,ShipType ship)
-        {
-            if(ship.Deck is ShipType.Layout deck) return Mathf.Abs(captain.z-deck.Spawn.z)<.9f ? deck.Beside : deck.Spawn;
-            var feet=new Vector3(0,.035f,-2.72f);
-            if(Mathf.Abs(captain.z-feet.z)<.9f) feet.z=-.86f;
-            return feet;
-        }
+        internal static Vector3 Aisle(Vector3 captain,ShipType ship) => CrewParty.Aisle(captain,ship);
 
         void EnterAisle(Vector3 captain,bool visiting)
         {

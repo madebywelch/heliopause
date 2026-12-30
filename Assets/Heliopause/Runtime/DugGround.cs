@@ -27,7 +27,8 @@ namespace Heliopause
             internal int3 key;
             internal int level=-1;
             internal uint coarse;
-            internal Mesh mesh, spare;
+            internal Mesh mesh, spare, detail;
+            internal MeshFilter trim;
             internal MeshFilter shape;
             internal MeshRenderer skin;
             internal MeshCollider solid;
@@ -67,6 +68,8 @@ namespace Heliopause
             internal uint coarse;
             internal GroundLedger.Plot plot;
             internal GroundContour job;
+            internal LavaDetail detail;
+            internal Mesh trim;
             internal JobHandle handle;
             internal byte stage;    // 0 contouring, 1 baking, 2 ready, 3 solid
         }
@@ -235,6 +238,7 @@ namespace Heliopause
             if(nearest!=null && nearest!=litTube)
             {
                 ref var t=ref nearest.tube;
+                Shader.SetGlobalVector("_TubeMouth",new Vector4(-t.hole.x,-t.hole.y,-t.hole.z,0));
                 Shader.SetGlobalFloat(thickness,Mathf.Max(0,IntactHeight(t.x+t.hole.x,t.z+t.hole.z)-hole.y));
             }
             if(nearest!=null || litTube!=null) Shader.SetGlobalVector(opening,hole);
@@ -396,6 +400,16 @@ namespace Heliopause
             if(Wreck.Near(key.x*(double)Chunk,key.z*(double)Chunk,Chunk))
                 work.handle=new Hollow { vertices=work.job.vertices, indices=work.job.indices,
                     x=key.x*(double)Chunk, z=key.z*(double)Chunk }.Schedule(work.handle);
+            var tube=work.job.field.tube;
+            if(tube.active && level<=2 && work.job.y<=tube.floor+tube.high.y && work.job.y+Chunk>=tube.floor)
+            {
+                work.detail=new LavaDetail {
+                    tube=tube, origin=tube.Local(work.job.x,0,work.job.z),
+                    rock=work.job.vertices, faces=work.job.indices,
+                    vertices=new NativeList<GroundVertex>(Allocator.Persistent), indices=new NativeList<int>(Allocator.Persistent)
+                };
+                work.handle=work.detail.Schedule(work.handle);
+            }
             batch.Add(work);
         }
 
@@ -426,6 +440,18 @@ namespace Heliopause
                 return;
             }
             var mesh=piece.spare?piece.spare:piece.spare=new Mesh { name="Dug ground" };
+            Fill(mesh,piece.key,vertices,indices);
+            if(work.detail.indices.IsCreated && work.detail.indices.Length>0)
+            {
+                work.trim=new Mesh { name="Frozen lava" };
+                Fill(work.trim,piece.key,work.detail.vertices,work.detail.indices);
+            }
+            work.handle=new Bake { mesh=mesh.GetEntityId(), options=Cooking }.Schedule();
+            work.stage=1;
+        }
+
+        static void Fill(Mesh mesh,int3 key,NativeList<GroundVertex> vertices,NativeList<int> indices)
+        {
             const MeshUpdateFlags quiet=MeshUpdateFlags.DontValidateIndices|MeshUpdateFlags.DontRecalculateBounds|MeshUpdateFlags.DontNotifyMeshUsers;
             mesh.Clear();
             mesh.SetVertexBufferParams(vertices.Length,Layout);
@@ -433,11 +459,9 @@ namespace Heliopause
             mesh.SetIndexBufferParams(indices.Length,IndexFormat.UInt32);
             mesh.SetIndexBufferData(indices.AsArray(),0,0,indices.Length,quiet);
             mesh.subMeshCount=1;
-            var bounds=new Bounds(new Vector3(.5f,piece.key.y+.5f,.5f)*Chunk,Vector3.one*(Chunk+8));
+            var bounds=new Bounds(new Vector3(.5f,key.y+.5f,.5f)*Chunk,Vector3.one*(Chunk+8));
             mesh.SetSubMesh(0,new SubMeshDescriptor(0,indices.Length) { bounds=bounds, vertexCount=vertices.Length },quiet);
             mesh.bounds=bounds;
-            work.handle=new Bake { mesh=mesh.GetEntityId(), options=Cooking }.Schedule();
-            work.stage=1;
         }
 
         const MeshColliderCookingOptions Cooking=MeshColliderCookingOptions.CookForFasterSimulation|
@@ -468,13 +492,25 @@ namespace Heliopause
                     piece.skin.enabled=true;
                 }
                 if(piece.shape && piece.shape.gameObject.activeSelf!=visible) piece.shape.gameObject.SetActive(visible);
+                if(work.trim && !piece.trim)
+                {
+                    var trim=new GameObject("Frozen lava");
+                    trim.transform.SetParent(piece.shape.transform,false);
+                    piece.trim=trim.AddComponent<MeshFilter>();
+                    trim.AddComponent<MeshRenderer>().sharedMaterial=surface;
+                }
+                if(piece.trim) piece.trim.sharedMesh=work.trim;
+                if(piece.detail) Object.Destroy(piece.detail);
+                piece.detail=work.trim;
+                work.trim=null;
                 Triangles+=work.job.indices.Length/3;
+                if(work.detail.indices.IsCreated) Triangles+=work.detail.indices.Length/3;
                 const int squares=Chunk/Spacing;
                 for(int k=0;k<squares;k++)
                 for(int i=0;i<squares;i++)
                     if(work.job.open[(k+1)*4+i+1]!=0 && published.Add((piece.key.x*squares+i,piece.key.z*squares+k)))
                         edges.Add((piece.key.x*squares+i,piece.key.z*squares+k));
-                Free(work.job);
+                Free(work);
             }
             batch.Clear();
             Swaps++;
@@ -496,6 +532,15 @@ namespace Heliopause
             piece.solid.cookingOptions=Cooking;
         }
 
+        static void Free(Work work)
+        {
+            Free(work.job);
+            if(work.trim) Object.Destroy(work.trim);
+            if(!work.detail.indices.IsCreated) return;
+            work.detail.indices.Dispose();
+            work.detail.vertices.Dispose();
+        }
+
         internal static void Free(in GroundContour job)
         {
             job.open.Dispose();
@@ -507,6 +552,7 @@ namespace Heliopause
         {
             if(piece.shape) Object.Destroy(piece.shape.gameObject);
             if(piece.mesh) Object.Destroy(piece.mesh);
+            if(piece.detail) Object.Destroy(piece.detail);
             if(piece.spare) Object.Destroy(piece.spare);
             pieces.Remove(piece.key);
             const int squares=Chunk/Spacing;
@@ -526,7 +572,7 @@ namespace Heliopause
             {
                 work.handle.Complete();
                 if(work.plot!=null) work.plot.readers--;
-                Free(work.job);
+                Free(work);
             }
             batch.Clear();
             for(int i=readings.Count-1;i>=0;i--) Finish(readings[i]);

@@ -38,18 +38,6 @@ namespace Heliopause
             return changed;
         }
 
-        static bool ReadFreight(CrewPilot pilot,Shipment[] jobs,bool landed)
-        {
-            if(jobs==null || jobs.Length>CourierManifest.Limit) return false;
-            foreach(var job in jobs)
-                if(job is not { Own:true } || !ValidId(job.Id)) return false;
-            pilot.Mirror??=new CourierManifest();
-            if(!pilot.Mirror.Restore(jobs,0)) return false;
-            pilot.Freight=jobs;
-            pilot.FreightLanded=landed;
-            return true;
-        }
-
         static bool Guest(CrewPilot helper,CrewPilot captain) =>
             helper!=null && captain!=null && helper.Peer!=captain.Peer &&
             helper.Aboard==captain.Peer && helper.Frame.Deck==captain.Peer && captain.Aboard==captain.Peer &&
@@ -63,7 +51,7 @@ namespace Heliopause
                 if(job==null || job.Stage!=FreightStage.Carried) continue;
                 if(job.Carrier==LocalPeer?!Visiting:Guest(Find(job.Carrier),Me)) continue;
                 game.Manifest.Recall(job.Carrier);
-                urgent=true;
+                core.urgent=true;
             }
         }
 

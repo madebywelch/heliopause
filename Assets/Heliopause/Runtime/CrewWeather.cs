@@ -38,7 +38,6 @@ namespace Heliopause
         // host departed. A solo sky could already be hours old by then. A
         // pilot's orbital time warp only affects their own flight.
         double weatherLead;
-        CrewWeather front;
         internal double WeatherTime => BinarySystem.Time+weatherLead;
         internal CrewWeather SharedWeather => game.weather.DebugPanel.Capture();
     }

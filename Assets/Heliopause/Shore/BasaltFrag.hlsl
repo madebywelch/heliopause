@@ -780,19 +780,28 @@
                 if (_OilSeep.w>0 && island>.5 && !lump && (ground>0 || Dug(i.ground)))
                     oil = SeepFilm(seaUV,i.normal.y,tread.height,tread.packing,albedo,gloss,n);
                 meadow *= 1-oil;
+                float wetRock = 0, hall = 0;
                 #ifndef GROUND_KEPT
                 // Only cut ground knows the tube, and that is marked.
                 float3 vault = stroke-_TubeOpening.xyz;
-                float wetRock = 0;
-                [branch] if (_TubeOpening.w>0 && cutShare>0)
+                [branch] if (_TubeOpening.w>0 && cutShare>0 && i.ground.w<1)
                 {
-                    float hall = 1-smoothstep(9,16,length(vault.xz));
-                    wetRock = hall*cutShare*(1-snow)*smoothstep(0,1,-vault.y);
-                    float lip = sin(local.y*19+4*strata+2*cavities);
-                    albedo *= lerp(1,float3(.47,.51,.54)*(.95+.12*lip),wetRock);
+                    hall = 1-smoothstep(8,12,length(vault.xz));
+                    float2 way = _TubeMouth.xz;
+                    float along = saturate(dot(vault.xz,way)/max(1,dot(way,way)));
+                    float passage = 1-smoothstep(6,9,length(vault.xz-along*way));
+                    float aboveSill = vault.y-_TubeMouth.y;
+                    wetRock = max(hall,passage)*cutShare*(1-snow)*(1-i.ground.w)
+                            * smoothstep(-.6,0,aboveSill)*(1-smoothstep(-.4,.6,vault.y));
+                    // Successive flow levels leave a rolled lip on steep faces.
+                    float wall = wetRock*(1-smoothstep(.38,.85,abs(n.y)));
+                    float phase = 16*aboveSill+5*strata+3*block.r+.85*cavities;
+                    float lip = sin(phase)+.32*sin(2*phase+strata);
+                    n = normalize(n+float3(0,.095*wall*lip,0));
+                    albedo *= lerp(1,float3(.47,.51,.54),wetRock)*(1+.105*wall*lip);
                     gloss = lerp(gloss,.58+.35*cavities,wetRock);
-                    float water = smoothstep(.85,.99,n.y)*smoothstep(3.8,5,-vault.y);
-                    n = normalize(lerp(n,float3(0,1,0),.88*water*wetRock));
+                    float water = smoothstep(.78,.96,normalize(i.normal).y)*smoothstep(3,4.4,-vault.y)*hall;
+                    n = normalize(lerp(n,float3(0,1,0),.985*water*wetRock));
                 }
                 #endif
                 float3 reflection = reflect(-v,n);
@@ -809,17 +818,17 @@
                 // Light scatters off suspended salt spray at grazing angles.
                 float sheen = smoothstep(.05,.20,reflection.y) * (1-smoothstep(.35,.80,reflection.y));
                 skyColor += daylight*float3(.18,.24,.31)*sheen*(.32+.76*cavities);
-                float3 color = (skyColor*fresnel*(.48+.44*gloss)*(1-.65*blanket*(1-max(pool,glaze))) + albedo*daylight*float3(.36,.46,.62))
+                float3 color = (skyColor*fresnel*(1-hall*wetRock)*(.48+.44*gloss)*(1-.65*blanket*(1-max(pool,glaze))) + albedo*daylight*float3(.36,.46,.62))
                              * (.38 + shade*.62) * (1-.88*covered)*shelter;
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 color *= open;
                 #ifndef GROUND_KEPT
-                [branch] if (wetRock>0)
+                [branch] if (hall*wetRock>0)
                 {
                     // Only the reflected ray can tell whether a patch mirrors the opening.
                     float aperture = ThroughRoof(vault,reflection);
                     float bounce = saturate(-vault.y/max(1,dot(vault,vault)))*_TubeOpening.w;
-                    color += wetRock*(skyColor*fresnel*aperture*(1-open)
+                    color += hall*wetRock*(skyColor*fresnel*aperture
                         + albedo*daylight*float3(.14,.19,.26)*bounce*(1-open));
                 }
                 #endif

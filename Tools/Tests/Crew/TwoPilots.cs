@@ -36,9 +36,9 @@ namespace Heliopause
 
     public sealed partial class CrewSession
     {
-        internal CrewMeter ParkedMeter => members.TryGetValue(IsHost?1:0,out var m)?m.Meter:null;
+        internal CrewMeter ParkedMeter => core.members.TryGetValue(IsHost?1:0,out var m)?m.Meter:null;
         internal int ParkedSlot => CrewMeter.Channels+Get<CrewParked>().Channel;
-        internal void CutGuest() => link.Disconnect(members[1].Socket);
+        internal void CutGuest() => link.Disconnect(core.members[1].Socket);
         internal bool SavePair(ShipRecord dray)
         {
             if(!Keep(true)) return false;
@@ -49,8 +49,8 @@ namespace Heliopause
         internal bool ParkedSwift => parked.Count==1 && parked[0].Type==ShipType.Swift && parked[0].View!=null;
         internal bool MissingFoot => parked.Count==1 && parked[0].View is CrewShip view && !view.Shoe(0) && view.Shoe(1);
 
-        internal string DepartureLink(int peer) => link!=null && members.TryGetValue(peer,out var member)
-            ? link.PendingDeparture(member.Socket,(byte)Kind.Bye)
+        internal string DepartureLink(int peer) => link!=null && core.members.TryGetValue(peer,out var member)
+            ? link.PendingDeparture(member.Socket,(byte)CrewHost.Kind.Bye)
             : $"active={Active} returning={Returning} absent={Absent(peer)} no member";
     }
 
@@ -114,7 +114,7 @@ namespace Heliopause
             if(installed || Role is not ("host" or "guest")) return;
             installed=true;
             if(LandedTest) SaveFlight(IsHost ? 2 : 1);
-            else if(IsHost && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart) SaveFlight();
+            else if(IsHost && Part!="wick" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -1601,6 +1601,7 @@ namespace Heliopause
             InputSystem.AddDevice<Mouse>();
             if(FreightRun) { yield return FreightReturn(); yield break; }
             if(BoardingRun) { yield return EarlyBoard(); yield break; }
+            if(Part=="wick") { yield return WickPair(); yield break; }
             if(PlantRun) { yield return PlantReturn(); yield break; }
             if(Touching) { yield return PairOfHands(); yield break; }
             if(Laddering) { yield return PairOnLadder(); yield break; }

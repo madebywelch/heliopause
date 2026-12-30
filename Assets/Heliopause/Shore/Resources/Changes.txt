@@ -1,3 +1,6 @@
+0270
+- Frozen lava drips and jagged rocks line Vesper's glossy lava tubes
+
 0269
 - Startled Ledgehorns turn back when a slope leads off the cliff
 

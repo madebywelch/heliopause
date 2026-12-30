@@ -386,6 +386,6 @@ namespace Heliopause
 
     public sealed partial class CrewSession
     {
-        internal bool Stuck(int peer) => members.TryGetValue(peer,out var member) && member.Frames.Stalled;
+        internal bool Stuck(int peer) => core.members.TryGetValue(peer,out var member) && member.Frames.Stalled;
     }
 }

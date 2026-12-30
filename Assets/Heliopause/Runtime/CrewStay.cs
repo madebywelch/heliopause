@@ -46,9 +46,6 @@ namespace Heliopause
         JourneyStore notes;
         bool continuing,heard;
         float noted;
-        // Host. In whose party and whose ship a pilot was who has left.
-        readonly Dictionary<int,(int leader,int aboard)> slept=new();
-
         JourneyStore Notes(bool host) => Journey.Shelf(Shelf+(host ? "Host" : "Guest"));
         JourneyRecord Saved(bool host) => (notes=Notes(host))?.Latest is { Stay: { Present:true }, Now: { Present:true } } data && (data.Hull==game.Hull || host && data.Parked?.Length>0 && data.Hull?.Model!=null) ? data : null;
 
@@ -86,16 +83,11 @@ namespace Heliopause
             game.SelectTerrain(coming?.Terrain??Journey.Terrain);
             if(coming==null) { notes=Notes(true); seed=FreshSeed(); Begin(0,0,0,0,null); return; }
             seed=coming.Seed;
-            foreach(string hash in coming.Stay.PilotHashes??Array.Empty<string>())
-                if(string.IsNullOrEmpty(hash) || !known.TryAdd(hash,++issued))
-                {
-                    Fail("The saved crew has invalid pilot numbers.");
-                    return;
-                }
-            // Only the captain can restore a visitor. Pilot numbers belong to
-            // the saved session and are reclaimed through the hashes above.
-            foreach(int peer in coming.Stay.Climbers??Array.Empty<int>())
-                if(peer>0 && peer<=issued) slept[peer]=(0,0);
+            if(!core.Restore(coming.Stay.PilotHashes,coming.Stay.Climbers))
+            {
+                Fail("The saved crew has invalid pilot numbers.");
+                return;
+            }
             if(coming.Stay.WorkProof!=null) workProof.AddRange(coming.Stay.WorkProof);
             if(coming.Stay.Unpaid!=null) unpaid.AddRange(coming.Stay.Unpaid);
             flight=coming.Now.At(FlightRecord.Now);
@@ -224,8 +216,7 @@ namespace Heliopause
                     own.Cells=mounts.Snapshot();
                 }
                 own.Stay.GuestCells=Get<CrewCells>().Readings();
-                own.Stay.PilotHashes=new string[issued];
-                foreach(var pair in known) own.Stay.PilotHashes[pair.Value-1]=pair.Key;
+                own.Stay.PilotHashes=core.PilotHashes();
                 own.Stay.WorkProof=workProof.ToArray();
             }
             if(now ? notes.Write(own) : notes.Queue(own)) return true;
@@ -240,28 +231,6 @@ namespace Heliopause
         {
             if(notes!=null && !notes.Poll()) game.CrewNotice(notes.Problem);
             if(Time.unscaledTime-noted>Keeping) Keep();
-        }
-
-        // Host. Somebody who slept aboard another ship wakes up there, wherever it is now.
-        void Rouse(CrewPilot pilot)
-        {
-            if(!slept.Remove(pilot.Peer,out var was)) return;
-            if(was.leader!=pilot.Peer && Find(was.leader) is { } leader && leader.Leader==leader.Peer) pilot.Leader=was.leader;
-            if(was.aboard==pilot.Peer || Find(was.aboard) is not { } deck || deck.Leader!=pilot.Leader || deck.Aboard!=deck.Peer || !Berths(pilot,deck)) return;
-            pilot.Aboard=was.aboard;
-            Settle(pilot,deck);
-        }
-
-        // Suppress the old ship-relative pose until the first sample
-        // in the destination cabin arrives.
-        static void Settle(CrewPilot pilot,CrewPilot deck)
-        {
-            ref var body=ref pilot.Frame;
-            body.Deck=deck.Peer;
-            body.Feet=Expedition.Aisle(deck.Frame.Feet,deck.Hull);
-            body.Facing=Quaternion.identity;
-            body.Seated=body.Outside=body.Crouched=body.Grounded=false;
-            body.Walking=Vector3.zero;
         }
 
         // Only saved claims and the host's saved work proofs can enter settlement.
@@ -300,7 +269,7 @@ namespace Heliopause
         void Post(int peer,CrewShare s)
         {
             var w=wire.Write();
-            w.Bits((byte)Kind.LegacySettlement,8);
+            w.Bits((byte)CrewHost.Kind.LegacySettlement,8);
             CrewShare.Walk(w,ref s);
             if(w.Ok) Transmit(peer,w.Written);
         }

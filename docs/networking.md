@@ -179,7 +179,7 @@ Each step waits until the one before it is measured and needed.
 1. **Reach.** Done. See Lists.
 2. **Better four-player play.** The host names who runs the animals. Damage, supplies and cargo survive a dropped link. The host counts impossible moves. Other ships are drawn slightly in the past so that a deck and the people on it share one instant.
 3. **A host without a camera or a pilot.** This is the real structural change. `CrewSession` still reaches into the cabin, the cargo bay and the weather. Write new host code as plain C# that takes the world as a parameter. In this order:
-   - `CrewHost`: door, seats, party, roster, budgets and lists. It needs a clock, a seed and the landings, and nothing else from `Expedition`. Today it asks for a pose of its own, a notice on the screen and the freight of its own ship.
+   - Done. `CrewHost` owns admission, seats, party decisions, roster updates, budgets and interest lists. `CrewSession` supplies elapsed and world time, seed, landings, weather and link capacity. It runs transport and replicas, samples the local ship and freight, and shows notices. The current host still flies as pilot 0.
    - Pilot 0 stops being a player. Number the first guest 1, as now, and let nobody be 0. Then no rule may treat 0 as somebody nearby.
    - The logs. Craters and contacts already work from numbers alone. Felled trees and trodden ground live in `FloraField`, a component in the scene. Deaths ask `FaunaField`. Give each a plain ledger that the scene reads.
    - `OceanWorld.World` is one static planet. Landing places, animals and tracks use it. Pass the planet instead, or run one process per planet.

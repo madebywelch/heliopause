@@ -69,7 +69,7 @@ namespace Heliopause
             current.Port=current.Now.Mark;
             var next=current.Board(index);
             if(!notes.Write(next)) return false;
-            Farewell(Kind.ChangeShip);
+            Farewell(CrewHost.Kind.ChangeShip);
             ReloadCrew(next.Hull,next.Seed,true);
             return true;
         }

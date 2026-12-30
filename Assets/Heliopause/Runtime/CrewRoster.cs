@@ -1,3 +1,5 @@
+using static Heliopause.CrewHost;
+using CrewSeat = Heliopause.CrewSession.CrewSeat;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -112,7 +114,10 @@ namespace Heliopause
             }
             static double Whole(CrewWire w,double v) => BitConverter.Int64BitsToDouble((long)w.Bits((ulong)BitConverter.DoubleToInt64Bits(v),64));
         }
+    }
 
+    internal sealed partial class CrewHost
+    {
         // The host's record of one pilot, encoded once for everybody.
         sealed class Entry
         {
@@ -120,7 +125,7 @@ namespace Heliopause
             internal uint SeatStamp,CargoStamp;
         }
         // What one link has been told.
-        sealed class RosterLink
+        internal sealed class RosterLink
         {
             internal readonly Dictionary<int,(uint seat,uint cargo)> Told=new();
             internal readonly List<int> Gone=new();
@@ -131,7 +136,7 @@ namespace Heliopause
         const int RosterBytes=32*1024;
         readonly Dictionary<int,Entry> entries=new();
         readonly CrewWire page=CrewWire.Writer(RosterBytes+MaxSeat);
-        const int MaxSeat=128+CrewSeat.MostCargo*(CrewSeat.CargoBytes+4);
+        internal const int MaxSeat=128+CrewSeat.MostCargo*(CrewSeat.CargoBytes+4);
         uint rosterStamp;
 
         static void Renew(CrewWire w,ref byte[] bytes,ref uint stamp,ref uint next)
@@ -142,11 +147,50 @@ namespace Heliopause
             stamp=++next;
         }
 
-        void PublishRoster()
+        static bool ValidId(string s) => s?.Length==32 && Guid.TryParseExact(s,"N",out var id) && id!=Guid.Empty;
+        internal static bool ReadFreight(CrewPilot pilot,Shipment[] jobs,bool landed)
+        {
+            if(jobs==null || jobs.Length>CourierManifest.Limit) return false;
+            foreach(var job in jobs)
+                if(job is not { Own:true } || !ValidId(job.Id)) return false;
+            pilot.Mirror??=new CourierManifest();
+            if(!pilot.Mirror.Restore(jobs,0)) return false;
+            pilot.Freight=jobs;
+            pilot.FreightLanded=landed;
+            return true;
+        }
+
+        internal bool ReadCargo(Member member,CrewPilot pilot,byte[] bytes)
+        {
+            // A returning hold can contain all 24 cases in the first packet.
+            if(bytes.Length>MaxSeat) return false;
+            waiting.TryGetValue(member.Socket,out var pending);
+            bool landed=false;
+            Shipment[] jobs=null;
+            CrewSeat.Cargo(reader.Read(bytes,1),ref landed,ref jobs);
+            if(!reader.Finished || !ReadFreight(pilot??pending.Pilot,jobs,landed)) return false;
+            if(pending!=null) pending.Laden=true;
+            else urgent=rosterDue=true;
+            return true;
+        }
+
+        CrewWeather front;
+
+        internal void ExchangeRoster(bool cargo,CrewWeather weather,Vector2Int[] sites)
+        {
+            if(!front.Same(weather))
+            {
+                rosterDue=true;
+                foreach(var member in members.Values) member.Roster.Front=false;
+            }
+            if(rosterDue || cargo) PublishRoster(weather,sites);
+        }
+
+        void PublishRoster(CrewWeather weather,Vector2Int[] sites)
         {
             rosterDue=false;
             announced.Clear();
-            front=SharedWeather;
+            front=weather;
             foreach(var pilot in Pilots)
             {
                 announced.Add(pilot.Peer);
@@ -157,10 +201,10 @@ namespace Heliopause
                 CrewSeat.Cargo(page.Write(),ref pilot.FreightLanded,ref pilot.Freight);
                 Renew(page,ref entry.Cargo,ref entry.CargoStamp,ref rosterStamp);
             }
-            foreach(var member in members.Values) if(Joined(member)) Tell(member);
+            foreach(var member in members.Values) if(Joined(member)) Tell(member,sites);
         }
 
-        void Tell(Member member)
+        void Tell(Member member,Vector2Int[] sites)
         {
             var told=member.Roster;
             var w=page.Write();
@@ -172,13 +216,13 @@ namespace Heliopause
                 // The first page of a link names everybody there is.
                 bool whole=told.Told.Count==0;
                 w.Flag(ref whole);
-                bool weather=!told.Front,ground=told.Berths<LandingSite.Berths.Length;
+                bool weather=!told.Front,ground=told.Berths<sites.Length;
                 w.Flag(ref weather);
                 if(weather) CrewSeat.Front(w,ref front);
                 told.Front=true;
                 w.Flag(ref ground);
-                if(ground) CrewSeat.Berths(w,told.Berths,LandingSite.Berths);
-                told.Berths=LandingSite.Berths.Length;
+                if(ground) CrewSeat.Berths(w,told.Berths,sites);
+                told.Berths=sites.Length;
                 int gone=told.Gone.Count;
                 w.Bits((ulong)gone,16);
                 foreach(int peer in told.Gone) w.Bits((ulong)peer,16);
@@ -193,7 +237,7 @@ namespace Heliopause
                 Transmit(member,w.Written);
                 begun=false;
             }
-            if(!told.Front || told.Gone.Count!=0 || told.Berths<LandingSite.Berths.Length) Begin();
+            if(!told.Front || told.Gone.Count!=0 || told.Berths<sites.Length) Begin();
             foreach(var pilot in Pilots)
             {
                 var entry=entries[pilot.Peer];
@@ -212,6 +256,11 @@ namespace Heliopause
             }
             if(begun) End(true);
         }
+    }
+
+    public sealed partial class CrewSession
+    {
+        readonly CrewWire page=CrewWire.Writer(MaxSeat);
 
         // Guest. False only for bytes that break the format or the rules.
         readonly Dictionary<int,CrewPilot> incoming=new();
@@ -307,7 +356,7 @@ namespace Heliopause
             if(list.Length<2 || list[0].Peer!=0 || !incoming.ContainsKey(LocalPeer)) return false;
             Pilots=list;
             foreach(var p in list) if(Find(p.Aboard)==null || Find(p.Leader)==null) return false;
-            Survey();
+            core.Survey();
             foreach(int peer in leaving) Departed(peer);
             if(invited)
             {

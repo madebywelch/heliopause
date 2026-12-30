@@ -1,3 +1,4 @@
+using static Heliopause.CrewHost;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -8,49 +9,49 @@ namespace Heliopause
     // world and knocks again with the same secret. The host keeps the seat, so
     // nobody sees the pilot leave, and the new line starts empty. Everything
     // the guest missed then comes by the same way as for someone new.
-    public sealed partial class CrewSession
+    internal sealed partial class CrewHost
     {
-        // The host waits longer than the guest tries, so a guest who still has
-        // the world never finds their seat given away.
-        const double SeatKept=60, Patience=30, Attempt=2.5;
-        // Most lines are back long before this. Then someone else has to run
-        // the animals that this pilot ran for everybody around.
-        const double Missed=3;
-        // This long with nobody at the address, and the host's game is gone.
-        const double Deserted=5;
-        static readonly double[] Pause={ .25,.5,1,2 };
-
         // Host. Pilots without a line, and until when their seat is kept.
         readonly Dictionary<int,double> absent=new();
         readonly List<int> given=new();
-        // Guest. When the line broke, the next try, and the first refusal.
-        double lostAt=-1, tryAt, refusedAt;
-        int tries,calls;
-        internal bool Returning => lostAt>=0;
+        // Host. In whose party and whose ship a pilot was who has left.
+        readonly Dictionary<int,(int leader,int aboard)> slept=new();
+
+        const double SeatKept=60, Missed=3;
+
         internal bool Absent(int peer) => absent.ContainsKey(peer);
+
+        internal bool Restore(string[] hashes,int[] climbers)
+        {
+            foreach(string hash in hashes??Array.Empty<string>())
+                if(string.IsNullOrEmpty(hash) || !known.TryAdd(hash,++issued)) return false;
+            foreach(int peer in climbers??Array.Empty<int>())
+                if(peer>0 && peer<=issued) slept[peer]=(0,0);
+            return true;
+        }
+
+        internal string[] PilotHashes()
+        {
+            var hashes=new string[issued];
+            foreach(var pair in known) hashes[pair.Value-1]=pair.Key;
+            return hashes;
+        }
 
         void Vacate(int peer,double now)
         {
             if(Find(peer) is not CrewPilot pilot) return;
             absent[peer]=now+SeatKept;
-            arriving.Remove(peer);
-            Orphan(peer);
-            Status=pilot.Name+" lost the connection.";
-            game.CrewNotice(Status);
+            output.Interrupted(pilot);
         }
 
         // Host. The game that kept the world is back on a new socket.
-        void Reseat(int socket,int number,double now)
+        void Reseat(int socket,int number)
         {
             absent.Remove(number);
             Find(number).Away=false;
-            ResumeSettlement(number);
             waiting.Remove(socket);
-            arriving.Remove(number);
-            arriving.Add(number);
             members[number].Near.Due=double.NegativeInfinity;
-            Status=Find(number).Name+" is back.";
-            game.CrewNotice(Status);
+            output.Arrived(Find(number),true);
             urgent=rosterDue=true;
         }
 
@@ -65,14 +66,28 @@ namespace Heliopause
             }
             foreach(int peer in given) Dropped(peer);
         }
+    }
+
+    public sealed partial class CrewSession
+    {
+        const double Patience=30, Attempt=2.5;
+        // This long with nobody at the address, and the host's game is gone.
+        const double Deserted=5;
+        static readonly double[] Pause={ .25,.5,1,2 };
+
+        // Guest. When the line broke, the next try, and the first refusal.
+        double lostAt=-1, tryAt, refusedAt;
+        int tries,calls;
+        internal bool Returning => lostAt>=0;
+        internal bool Absent(int peer) => core.Absent(peer);
 
         // Guest. The world stays. Other ships glide on and come to rest.
         void Interrupted(string reason,double now)
         {
             link.Dispose();
             link=new CrewTransport();
-            members.Clear();
-            pilots.Clear();
+            core.members.Clear();
+            core.pilots.Clear();
             if(!Returning)
             {
                 Get<CrewWells>()?.Interrupted();
@@ -124,7 +139,7 @@ namespace Heliopause
             CheckCircuit();
             ResumeSettlement(0);
             facts.All(LocalPeer,packet=>Transmit(0,packet));
-            urgent=rosterDue=true;
+            core.urgent=core.rosterDue=true;
             Status="Connected again.";
             game.CrewNotice(Status);
             return true;
@@ -134,12 +149,12 @@ namespace Heliopause
         void Farewell(Kind reason=Kind.Bye)
         {
             if(link==null || retired) return;
-            foreach(var member in members.Values)
+            foreach(var member in core.members.Values)
             {
                 link.Send(member.Socket,new[]{(byte)reason});
                 Epitaph(member,link.Traffic(member.Socket),"Session ended.");
             }
-            members.Clear();
+            core.members.Clear();
             link.Retire();
             retired=true;
         }

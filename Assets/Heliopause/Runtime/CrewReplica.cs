@@ -1,3 +1,4 @@
+using static Heliopause.CrewHost;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -164,7 +165,7 @@ namespace Heliopause
         void Departed(int peer)
         {
             arriving.Remove(peer);
-            frames.Forget(peer);
+            if(!IsHost) core.frames.Forget(peer);
             facts.Forget(peer);
             foreach(var channel in channels) channel.Left(peer);
         }
@@ -186,30 +187,19 @@ namespace Heliopause
             if(publish && !Returning) while(held.TryDequeue(out var packet)) Deliver(0,packet);
             foreach(var channel in channels) channel.Tick(dt,publish);
             if(!IsHost || !publish) return;
-            foreach(var member in members.Values)
-            {
-                if(!Joined(member)) continue;
-                serving=member;
-                facts.Send(member.Facts,member.Near,BinarySystem.Time,room,give);
-                while(member.Behind.Count!=0 && member.Budget.Room>0)
-                {
-                    var packet=member.Behind.Dequeue();
-                    if(--member.Waits[packet[1]]==0) member.Waits.Remove(packet[1]);
-                    Transmit(member,packet);
-                }
-            }
+            core.PublishFacts(facts,BinarySystem.Time);
         }
 
         // Two people share animals because of where they stand. Their ships may
         // be kilometres away, or kilometres apart.
         internal bool Nearby(int first,int second,float radius)
         {
-            return radius>0 && interest.Down(first) && interest.Down(second) && interest.Apart(first,second)<radius;
+            return radius>0 && core.interest.Down(first) && core.interest.Down(second) && core.interest.Apart(first,second)<radius;
         }
 
         internal int Authority(int peer,float radius)
         {
-            return radius>0 ? interest.Lowest(peer,radius) : -1;
+            return radius>0 ? core.interest.Lowest(peer,radius) : -1;
         }
 
         // Header: kind, channel, delivery (0 direct or 1 fan-out), source.
@@ -237,7 +227,7 @@ namespace Heliopause
                 // Someone who has not had the roster yet gets the whole history
                 // right after it, and this is part of that by then.
                 if(arriving.Contains(target) && catching!=target) return;
-                if(Find(target)!=null && members.TryGetValue(target,out var member)) Queue(member,packet,catching==target);
+                if(Find(target)!=null && core.members.TryGetValue(target,out var member)) Queue(member,packet,catching==target);
             }
             else Broadcast(packet,source);
         }
@@ -254,9 +244,9 @@ namespace Heliopause
             // Animals, fish and boot prints are only ever used by someone who
             // stands close to whoever sent them. Logs go to everybody.
             bool near=row.Flow==Flow.Stream;
-            foreach(var entry in members)
-                if(entry.Key!=source && Joined(entry.Value) && !arriving.Contains(entry.Key) &&
-                    (!near || interest.Apart(entry.Key,source)<row.Reach && channels[packet[1]].Wanted(entry.Key,source))) Deliver(entry.Key,packet);
+            foreach(var entry in core.members)
+                if(entry.Key!=source && core.Joined(entry.Value) && !arriving.Contains(entry.Key) &&
+                    (!near || core.interest.Apart(entry.Key,source)<row.Reach && channels[packet[1]].Wanted(entry.Key,source))) Deliver(entry.Key,packet);
         }
 
         // History goes last, one piece at a time. Whatever a channel says in
@@ -278,7 +268,7 @@ namespace Heliopause
                 if(Contract[packet[1]].Flow==Flow.Log && held.Count<MostHeld) held.Enqueue(packet);
                 return;
             }
-            if(!members.TryGetValue(peer,out var member)) return;
+            if(!core.members.TryGetValue(peer,out var member)) return;
             if(Contract[packet[1]].Flow==Flow.Stream && (member.Frames.Stalled || member.Budget.Room<=0)) { member.Meter.Withheld++; return; }
             Queue(member,packet,false);
         }
@@ -308,7 +298,7 @@ namespace Heliopause
                 if(verdict==Verdict.Malformed || stream.Position!=stream.Length) return false;
                 if(verdict==Verdict.Ignored)
                 {
-                    members[peer].Meter.Ignored++;
+                    core.members[peer].Meter.Ignored++;
                     // A kept fact is what a later arrival will be told. The
                     // host does not keep what it would not believe itself.
                     if(IsHost && Contract[packet[1]].Kept) return true;

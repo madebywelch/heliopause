@@ -1,3 +1,4 @@
+using static Heliopause.CrewHost;
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
@@ -117,6 +118,120 @@ namespace Heliopause
         }
     }
 
+    internal sealed partial class CrewHost
+    {
+        readonly CrewWire reader=new(),large=CrewWire.Writer(2048);
+
+        sealed class Admission
+        {
+            internal double Deadline;
+            // Null until the greeting has been accepted.
+            internal CrewPilot Pilot;
+            internal bool Laden;
+        }
+
+        // A pilot's place in the session outlives any socket. The host gives
+        // the number to one secret and never to another.
+        readonly Dictionary<string,int> known=new();
+        readonly Dictionary<int,Admission> waiting=new();
+        int issued;
+
+        internal interface Landings
+        {
+            Vector2Int[] Sites { get; }
+            bool Extend();
+            bool Blocks(int dock,in CrewFrame frame);
+            int Terrain { get; }
+            float[] Survey();
+        }
+
+        internal void Connected(int socket,double now) => waiting[socket]=new Admission { Deadline=now+JoinTimeout };
+        internal bool AwaitingHello(int socket) => waiting.TryGetValue(socket,out var pending) && pending.Pilot==null;
+
+        internal bool ReadyForFrames(int socket,out CrewPilot joining)
+        {
+            joining=null;
+            if(!waiting.TryGetValue(socket,out var pending)) return true;
+            joining=pending.Pilot;
+            return pending.Laden;
+        }
+
+        void Refuse(int socket,CrewRefusal reason)
+        {
+            waiting.Remove(socket);
+            output.Refuse(socket,reason);
+        }
+
+        // Host. Anything malformed before admission costs only that socket.
+        internal void Greet(int socket,byte[] packet,string build,uint protocol,double work,double upload,
+            uint seed,double epoch,double weatherLead,Landings land)
+        {
+            var pending=waiting[socket];
+            if(packet[0]!=(byte)Kind.Hello) { waiting.Remove(socket); output.Reject(socket,"Malformed greeting."); return; }
+            var hello=new CrewHello();
+            var w=reader.Read(packet,1);
+            CrewHello.Head(w,ref hello);
+            if(!w.Ok || pending.Pilot!=null) { waiting.Remove(socket); output.Reject(socket,"Malformed greeting."); return; }
+            if(hello.Build!=build) { Refuse(socket,CrewRefusal.Build); return; }
+            if(hello.Protocol!=protocol) { Refuse(socket,CrewRefusal.Protocol); return; }
+            CrewHello.Rest(w,ref hello);
+            if(!w.Finished || hello.Secret==Guid.Empty || ShipType.Find(hello.Ship)==null) { waiting.Remove(socket); output.Reject(socket,"Malformed greeting."); return; }
+            if(!ValidName(hello.Name)) { Refuse(socket,CrewRefusal.Name); return; }
+            using var hash=SHA256.Create();
+            string identity=Convert.ToBase64String(hash.ComputeHash(hello.Secret.ToByteArray()));
+            bool resumes=known.TryGetValue(identity,out int number) && hello.Call>0 && Find(number)!=null;
+            if(resumes && members.TryGetValue(number,out var seated) && seated.Call>=hello.Call) { waiting.Remove(socket); output.Reject(socket,"A later call is here."); return; }
+            if(number!=0) Evict(number,resumes);
+
+            // The machine and the ground decide how many fit, not a number here.
+            int dock=resumes ? Find(number).Dock : CrewLimits.Admits(members.Count+1,work,upload) ? FreeBerth(land) : -1;
+            if(dock<0) { Refuse(socket,CrewRefusal.Full); return; }
+
+            if(number==0) known.Add(identity,number=++issued);
+            output.Admit(socket);
+            pending.Pilot=resumes ? Find(number) : NewPilot(number,dock,hello.Name);
+            pending.Pilot.Ship=hello.Ship;
+            var member=new Member(socket) { Call=hello.Call };
+            members.Add(number,member);
+            pilots.Add(socket,number);
+            var sites=land.Sites;
+            member.Roster.Berths=sites.Length;
+            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Seed=seed,Epoch=epoch,Weather=weatherLead,
+                Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
+            w=large.Write();
+            w.Bits((byte)Kind.Welcome,8);
+            CrewWelcome.Walk(w,ref welcome);
+            Transmit(member,w.Written);
+            if(resumes) Reseat(socket,number);
+        }
+
+        // A landing nobody has and nobody's ship stands on by now.
+        int FreeBerth(Landings land)
+        {
+            var taken=new HashSet<int>();
+            foreach(var pilot in Pilots) taken.Add(pilot.Dock);
+            foreach(var other in waiting.Values) if(other.Pilot!=null) taken.Add(other.Pilot.Dock);
+            for(int dock=1;;dock++)
+            {
+                if(dock==land.Sites.Length && !land.Extend()) return -1;
+                if(!taken.Contains(dock) && !Array.Exists(Pilots,p=>land.Blocks(dock,p.Frame))) return dock;
+            }
+        }
+
+        // The same pilot is back on a new socket, perhaps before the old one
+        // has noticed it is dead. The new connection wins at once.
+        void Evict(int number,bool stays)
+        {
+            if(members.TryGetValue(number,out var old))
+            {
+                int socket=old.Socket;
+                Release(socket,number);
+                Refuse(socket,CrewRefusal.Replaced);
+            }
+            if(!stays && Find(number)!=null) Dropped(number);
+        }
+    }
+
     public sealed partial class CrewSession
     {
         static uint protocol;
@@ -164,20 +279,6 @@ namespace Heliopause
             return made;
         }
 
-        sealed class Admission
-        {
-            internal float Deadline;
-            // Null until the greeting has been accepted.
-            internal CrewPilot Pilot;
-            internal bool Laden;
-        }
-
-        // A pilot's place in the session outlives any socket. The host gives
-        // the number to one secret and never to another.
-        readonly Dictionary<string,int> known=new();
-        readonly Dictionary<int,Admission> waiting=new();
-        int issued;
-
         void Knock()
         {
             var hello=new CrewHello { Build=Instruments.BuildNumber,Protocol=Protocol,Name=Name,Secret=Secret(),
@@ -189,7 +290,7 @@ namespace Heliopause
             link.Send(0,w.Written);
         }
 
-        void Refuse(int socket,CrewRefusal reason)
+        void CrewHost.Output.Refuse(int socket,CrewRefusal reason)
         {
             var w=wire.Write();
             w.Bits((byte)Kind.Refusal,8);
@@ -199,7 +300,6 @@ namespace Heliopause
             w.Text(ref build,16);
             link.Send(socket,w.Written);
             link.Dismiss(socket);
-            waiting.Remove(socket);
             Debug.Log($"Crew join refused. {reason}.");
         }
 
@@ -222,72 +322,14 @@ namespace Heliopause
             });
         }
 
-        // Host. Anything malformed before admission costs only that socket.
-        void Greet(int socket,Admission pending,byte[] packet)
-        {
-            var hello=new CrewHello();
-            var w=reader.Read(packet,1);
-            CrewHello.Head(w,ref hello);
-            if(!w.Ok || pending.Pilot!=null) { waiting.Remove(socket); link.Disconnect(socket,"Malformed greeting."); return; }
-            if(hello.Build!=Instruments.BuildNumber) { Refuse(socket,CrewRefusal.Build); return; }
-            if(hello.Protocol!=Protocol) { Refuse(socket,CrewRefusal.Protocol); return; }
-            CrewHello.Rest(w,ref hello);
-            if(!w.Finished || hello.Secret==Guid.Empty || ShipType.Find(hello.Ship)==null) { waiting.Remove(socket); link.Disconnect(socket,"Malformed greeting."); return; }
-            if(!ValidName(hello.Name)) { Refuse(socket,CrewRefusal.Name); return; }
-            double now=Time.unscaledTimeAsDouble;
-            using var hash=SHA256.Create();
-            string identity=Convert.ToBase64String(hash.ComputeHash(hello.Secret.ToByteArray()));
-            bool resumes=known.TryGetValue(identity,out int number) && hello.Call>0 && Find(number)!=null;
-            if(resumes && members.TryGetValue(number,out var seated) && seated.Call>=hello.Call) { waiting.Remove(socket); link.Disconnect(socket,"A later call is here."); return; }
-            if(number!=0) Evict(number,resumes);
+        Vector2Int[] CrewHost.Landings.Sites => LandingSite.Berths;
+        bool CrewHost.Landings.Extend() => LandingSite.Extend();
+        bool CrewHost.Landings.Blocks(int dock,in CrewFrame frame) => LandingSite.Blocks(dock,frame);
+        int CrewHost.Landings.Terrain => ReliefMap.Revision;
+        float[] CrewHost.Landings.Survey() => CrewGround.Survey();
 
-            // The machine and the ground decide how many fit, not a number here.
-            int dock=resumes ? Find(number).Dock : CrewLimits.Admits(members.Count+1,work) ? FreeBerth() : -1;
-            if(dock<0) { Refuse(socket,CrewRefusal.Full); return; }
-
-            if(number==0) known.Add(identity,number=++issued);
-            link.Admit(socket);
-            pending.Pilot=resumes ? Find(number) : NewPilot(number,dock,hello.Name);
-            pending.Pilot.Ship=hello.Ship;
-            var member=new Member(socket) { Call=hello.Call };
-            members.Add(number,member);
-            pilots.Add(socket,number);
-            var sites=LandingSite.Berths;
-            member.Roster.Berths=sites.Length;
-            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Seed=seed,Epoch=BinarySystem.Time,Weather=weatherLead,
-                Terrain=ReliefMap.Revision,Berths=sites,Ground=CrewGround.Survey() };
-            w=large.Write();
-            w.Bits((byte)Kind.Welcome,8);
-            CrewWelcome.Walk(w,ref welcome);
-            Transmit(number,w.Written);
-            if(resumes) Reseat(socket,number,now);
-        }
-
-        // A landing nobody has and nobody's ship stands on by now.
-        int FreeBerth()
-        {
-            var taken=new HashSet<int>();
-            foreach(var pilot in Pilots) taken.Add(pilot.Dock);
-            foreach(var other in waiting.Values) if(other.Pilot!=null) taken.Add(other.Pilot.Dock);
-            for(int dock=1;;dock++)
-            {
-                if(dock==LandingSite.Berths.Length && !LandingSite.Extend()) return -1;
-                if(!taken.Contains(dock) && !Array.Exists(Pilots,p=>LandingSite.Blocks(dock,p.Frame))) return dock;
-            }
-        }
-
-        // The same pilot is back on a new socket, perhaps before the old one
-        // has noticed it is dead. The new connection wins at once.
-        void Evict(int number,bool stays)
-        {
-            if(members.TryGetValue(number,out var old))
-            {
-                int socket=old.Socket;
-                Release(socket,number);
-                Refuse(socket,CrewRefusal.Replaced);
-            }
-            if(!stays && Find(number)!=null) Dropped(number);
-        }
+        void CrewHost.Output.Admit(int socket) => link.Admit(socket);
+        void CrewHost.Output.Reject(int socket,string reason) => link.Disconnect(socket,reason);
 
         // Guest. Nothing starts until the ground is known to match.
         bool Welcomed(byte[] packet)

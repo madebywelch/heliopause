@@ -9,7 +9,7 @@ namespace Heliopause
         // As a client that skips its own refusal would ask.
         internal void DemandBoarding(int captain) =>
             Ask(new CrewRequest { What=CrewAsk.Party,Ship=LocalPeer,Action=CrewAction.Board,Target=captain });
-        internal bool SamePlan(int captain) => Berths(Me,Find(captain));
+        internal bool SamePlan(int captain) => CrewHost.Berths(Me,Find(captain));
     }
 
     // The ships of this pair, and where one stands and reaches on each. Kestrel

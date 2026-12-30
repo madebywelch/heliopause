@@ -103,6 +103,100 @@ namespace Heliopause
         }
     }
 
+    // Sample the actual contour, including later digs. A fixed grid in the
+    // tube keeps the same drops when the ground changes resolution.
+    [BurstCompile]
+    struct LavaDetail : IJob
+    {
+        internal LavaTube tube;
+        internal float3 origin;
+        [ReadOnly] internal NativeList<GroundVertex> rock;
+        [ReadOnly] internal NativeList<int> faces;
+        internal NativeList<GroundVertex> vertices;
+        internal NativeList<int> indices;
+
+        static float Area(float2 a,float2 b) => a.x*b.y-a.y*b.x;
+
+        public void Execute()
+        {
+            for(int f=0;f<faces.Length;f+=3)
+            {
+                var a=rock[faces[f]];
+                var b=rock[faces[f+1]];
+                var c=rock[faces[f+2]];
+                if(a.ground.x<.15f || a.ground.w>0) continue;
+                float3 p=a.position+origin, u=b.position-a.position, v=c.position-a.position;
+                float area=Area(u.xz,v.xz);
+                if(abs(area)<1e-6f || area*area<.20f*lengthsq(cross(u,v))) continue;
+                bool drip=area>0;
+                if(!drip && length(p.xz-tube.hole.xz)>tube.heap+2) continue;
+                float step=drip?.32f:.22f;
+                int2 low=(int2)floor((p.xz+min(0,min(u.xz,v.xz)))/step);
+                int2 high=(int2)floor((p.xz+max(0,max(u.xz,v.xz)))/step);
+                for(int x=low.x;x<=high.x;x++)
+                for(int z=low.y;z<=high.y;z++)
+                {
+                    var rand=new Unity.Mathematics.Random(hash(int2(x,z))|1u);
+                    float2 q=(float2(x,z)+rand.NextFloat2(.08f,.92f))*step-p.xz;
+                    float s=Area(q,v.xz)/area, t=Area(u.xz,q)/area;
+                    if(s<0 || t<0 || s+t>1) continue;
+                    float3 at=p+s*u+t*v;
+                    if(drip)
+                    {
+                        if(at.y<1.9f || abs(tube.Smooth(at))>LavaTube.Rough || rand.NextFloat()>.44f) continue;
+                    }
+                    else
+                    {
+                        float radius=length(at.xz-tube.hole.xz);
+                        if(radius>tube.heap+1 || abs(at.y-tube.slabs[0].at.y-.8f)>1.25f) continue;
+                        if(rand.NextFloat()>lerp(.66f,.08f,smoothstep(tube.heap-.6f,tube.heap+1,radius))) continue;
+                    }
+                    var sample=a;
+                    sample.ground=a.ground*(1-s-t)+b.ground*s+c.ground*t;
+                    Form(sample,at-origin,drip,rand);
+                }
+            }
+        }
+
+        // A broad welded root drawing down to a narrow tip, or an uneven
+        // fracture plane above a buried skirt. CutFacet shades each face.
+        void Form(GroundVertex sample,float3 at,bool drip,Unity.Mathematics.Random rand)
+        {
+            int start=vertices.Length;
+            float size=rand.NextFloat();
+            float radius=drip?.035f+.065f*size:.045f+.19f*size*size;
+            float height=drip?-.055f-.29f*size*size:radius*rand.NextFloat(.38f,.94f);
+            float angle=rand.NextFloat(0,2*PI);
+            float2 lean=rand.NextFloat2(-.42f,.42f)*radius;
+            float2 slope=rand.NextFloat2(-.38f,.38f);
+            for(int i=0;i<5;i++)
+            {
+                sincos(angle+(i+rand.NextFloat(-.22f,.22f))*2*PI/5,out float sn,out float cs);
+                float2 side=float2(cs,sn)*rand.NextFloat(.65f,1.25f);
+                sample.normal=normalize(float3(side.x,drip?-.4f:.6f,side.y));
+                sample.position=at+radius*float3(side.x,drip?.55f:-.65f,side.y);
+                vertices.Add(sample);
+                float2 rim=lean+side*radius*(drip?.27f:rand.NextFloat(.45f,.95f));
+                sample.position=at+float3(rim.x,height*(drip?.72f:.78f+dot(side,slope)),rim.y);
+                vertices.Add(sample);
+                int j=start+2*i, k=start+2*((i+1)%5);
+                Face(j,k,j+1,drip);
+                Face(j+1,k,k+1,drip);
+                Face(j+1,k+1,start+10,drip);
+            }
+            sample.normal=float3(0,sign(height),0);
+            sample.position=at+float3(lean.x,height,lean.y);
+            vertices.Add(sample);
+        }
+
+        void Face(int a,int b,int c,bool down)
+        {
+            indices.Add(a);
+            indices.Add(down?b:c);
+            indices.Add(down?c:b);
+        }
+    }
+
     // A square of the terrain that the tube comes near from below.
     struct LavaSquare { internal int x, z; internal float gap, low, high; }
 

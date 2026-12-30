@@ -778,8 +778,10 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'openings', 'touch', 'ladder', 'ladderkeep', 'hose', 'seep', 'movement'}:
-        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [parked] [openings] [touch] [ladder] [ladderkeep] [hose] [seep] [soak] [movement]')
+    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'openings', 'touch', 'ladder', 'ladderkeep', 'hose', 'seep', 'movement'}:
+        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [openings] [touch] [ladder] [ladderkeep] [hose] [seep] [soak] [movement]')
+    if 'wick' in wanted and not os.environ.get('CREW_SEE'):
+        sys.exit('Wickwing drawing needs two windows. Set CREW_SEE')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -831,12 +833,16 @@ if __name__ == '__main__':
                 elif kind == 'parked':
                     pair(player, port, run, logs / kind, kind)
                     print('PASS Parked Dray on late join and reconnect, Swift and Dray swap for both pilots through Continue')
-                elif kind == 'openings':
-                    pair(player, port, run, logs / kind, kind)
+                elif kind in ('openings', 'wick'):
+                    try:
+                        pair(player, port, run, logs / kind, kind)
+                    except Exception:
+                        failure_logs(logs / kind, kind)
+                        raise
                     for role in ('host', 'guest'):
                         text = (logs / kind / (role + '.log')).read_text(errors='replace')
                         print('\n'.join(line for line in text.splitlines() if line.startswith('CREW READ')))
-                    print('PASS Two players at a mat lid and a burrow')
+                    print('PASS Wickwing late join' if kind == 'wick' else 'PASS Two players at a mat lid and a burrow')
                 elif kind == 'touch':
                     aboard(player, port, run, logs / kind, 'CREW_TOUCH', 'Kestrel', seen=False)
                     print('PASS Each sees the hand of the other on the hatch plate, and the guest\'s on a drawer')

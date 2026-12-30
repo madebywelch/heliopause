@@ -28,6 +28,7 @@ namespace Heliopause
         }
 
         // Another guest fits if everybody still gets the least that is smooth.
-        internal static bool Admits(int guests,double work) => guests*CrewBudget.Floor<=Upload && work<Work;
+        internal static bool Admits(int guests,double work) => Admits(guests,work,Upload);
+        internal static bool Admits(int guests,double work,double upload) => guests*CrewBudget.Floor<=upload && work<Work;
     }
 }

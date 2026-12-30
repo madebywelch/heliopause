@@ -1,8 +1,18 @@
+using UnityEngine;
+
 namespace Heliopause
 {
     public static class CrewParty
     {
         public const float BoardingRange = 250;
+
+        internal static Vector3 Aisle(Vector3 captain,ShipType ship)
+        {
+            if(ship.Deck is ShipType.Layout deck) return Mathf.Abs(captain.z-deck.Spawn.z)<.9f ? deck.Beside : deck.Spawn;
+            var feet=new Vector3(0,.035f,-2.72f);
+            if(Mathf.Abs(captain.z-feet.z)<.9f) feet.z=-.86f;
+            return feet;
+        }
 
         // Pilot numbers come from the session, not the order of the roster.
         static CrewPilot Find(CrewPilot[] pilots, int peer)

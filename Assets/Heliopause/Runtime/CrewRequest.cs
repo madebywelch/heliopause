@@ -1,3 +1,4 @@
+using static Heliopause.CrewHost;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -264,7 +265,7 @@ namespace Heliopause
             r.Actor=actor.Peer;
             bool circuit=r.What==CrewAsk.Circuit && r.Ship==LocalPeer;
             if(circuit && PriorCircuit(r.Actor,r.Number,r.Slot,r.Open)) return;
-            var member=members[actor.Peer];
+            var member=core.members[actor.Peer];
             var answer=!member.Allowance.Take(Time.unscaledTimeAsDouble) ? CrewAnswer.Busy : Decide(actor,r);
             if(circuit)
             {
@@ -283,7 +284,7 @@ namespace Heliopause
             if(!Guest(actor,captain) || r.Body.Deck!=captain.Peer) return CrewAnswer.Aboard;
             if(!Credible(actor,captain,r.Body)) return CrewAnswer.Reach;
             if(captain==Me) return Perform(actor,r);
-            if(!members.ContainsKey(captain.Peer)) return CrewAnswer.Gone;
+            if(!core.members.ContainsKey(captain.Peer)) return CrewAnswer.Gone;
             if(!Post(captain.Peer,r)) return CrewAnswer.Unfit;
             relays[(actor.Peer,r.Number)]=captain.Peer;
             return CrewAnswer.Pending;
@@ -315,7 +316,7 @@ namespace Heliopause
                 actor.Frame.Wear(body);
             }
             var answer=r.What==CrewAsk.Freight ? Handle(actor,r) : Operate(actor,r);
-            urgent=true;
+            core.urgent=true;
             return answer;
         }
 
@@ -328,7 +329,7 @@ namespace Heliopause
                 if(asked.Remove(number)) Told(answer);
                 return;
             }
-            if(!members.TryGetValue(actor,out var member)) return;
+            if(!core.members.TryGetValue(actor,out var member)) return;
             if(answer!=CrewAnswer.Done) member.Meter.Refused++;
             Post(actor,new CrewReply { Actor=actor,Number=number,Answer=answer });
         }
@@ -397,7 +398,7 @@ namespace Heliopause
                 relays.Remove((v.Actor,v.Number));
                 Reply(v.Actor,v.Number,v.Answer);
             }
-            else members[sender].Meter.Ignored++;
+            else core.members[sender].Meter.Ignored++;
             return true;
         }
 
