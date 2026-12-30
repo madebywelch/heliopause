@@ -1,0 +1,191 @@
+using System;
+using System.Collections;
+using Stopwatch=System.Diagnostics.Stopwatch;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // The lava tubes of the third land as a pilot finds them: twenty mouths in
+    // two halves, so that two machines can share them, and one tube all the way.
+    public static partial class LookViews
+    {
+        [LookView("cave-mouths-a")]
+        static IEnumerator CaveMouthsFirst(Vector3 spot,Vector3 light) => CaveMouths(1,10);
+        [LookView("cave-mouths-b")]
+        static IEnumerator CaveMouthsSecond(Vector3 spot,Vector3 light) => CaveMouths(11,20);
+
+        static LavaTube CaveOf(uint seed,out double far)
+        {
+            var at=LandingSite.Find(seed);
+            return CaveChecks.Nearest(at.East,at.North,out far)?.tube ?? throw new InvalidOperationException($"No tube for seed {seed}");
+        }
+
+        static IEnumerator CaveMouths(uint from,uint to)
+        {
+            deadline+=1200;
+            CaveQuiet();
+            var seen=new System.Collections.Generic.Dictionary<(double,double),uint>();
+            for(uint seed=1;seed<=to;seed++)
+            {
+                var tube=CaveOf(seed,out double far);
+                bool known=seen.TryGetValue((tube.x,tube.z),out uint same);
+                if(!known) seen.Add((tube.x,tube.z),seed);
+                if(seed<from) continue;
+                if(known) { Debug.Log(FormattableString.Invariant($"LOOK cave seed {seed} at {far:F0} m, the tube of seed {same}")); continue; }
+                yield return CaveArrive(tube,true);
+                Debug.Log(FormattableString.Invariant($"LOOK cave seed {seed} at {far:F0} m, length {tube.length:F1}"));
+                yield return CavePicture($"cave-mouth-{seed:00}",CaveTurf(tube,-11,1.5f,1.7f),CaveIn(tube,3,0,1.4f),56,50);
+            }
+            game.enabled=true;
+        }
+
+        static void CaveQuiet()
+        {
+            Helmet(false);
+            game.enabled=false;
+            Time.timeScale=1;
+            Time.captureDeltaTime=1f/30;
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            Call(game,"SetStation",Expedition.Station.Walking);
+            game.GetComponent<CharacterController>().enabled=false;
+        }
+
+        static float2 CaveWay(in LavaTube tube) => math.normalize(tube.rings[1].at.xz-tube.rings[0].at.xz);
+
+        static double3 CaveIn(in LavaTube tube,float metres,float right,float up)
+        {
+            var p=CaveChecks.Along(tube,metres);
+            var q=CaveChecks.Along(tube,metres+.5f);
+            var way=math.normalizesafe((float2)(q.xz-p.xz),CaveWay(tube));
+            return p+new double3(way.y*right,up,-way.x*right);
+        }
+
+        static double3 CaveTurf(in LavaTube tube,float metres,float right,float up)
+        {
+            var way=CaveWay(tube);
+            double x=tube.x+way.x*metres+way.y*right, z=tube.z+way.y*metres-way.x*right;
+            return new double3(x,OceanWorld.IntactHeight(x,z)+up,z);
+        }
+
+        // Low sun into the mouth, or the highest there is for the hole.
+        static IEnumerator CaveArrive(LavaTube tube,bool low)
+        {
+            var berth=CaveTurf(tube,-45,40,0);
+            game.Local.ManualEntry(berth.x/OceanWorld.Radius,berth.z/OceanWorld.Radius,math.max(0,(float)berth.y)-LandingGear.Feet[0].y,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            double best=0;
+            float fit=-9;
+            for(int i=0;i<3000;i++)
+            {
+                double t=i*SolarSystem.Period/1500;
+                var sun=SolarSystem.Surface(0,tube.x/OceanWorld.Radius,tube.z/OceanWorld.Radius,0,t).Direction;
+                if(low && sun.y is <.3f or >.6f) continue;
+                float score=low?-math.dot(math.normalize(new float2(sun.x,sun.z)),CaveWay(tube)):sun.y;
+                if(score>fit) (fit,best)=(score,t);
+            }
+            BinarySystem.Reset(best);
+            // Clear holds only from the clock it was set at.
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            yield return CaveWait(60);
+            if(!GroundLedger.TryField(tube.x,tube.z,out _)) throw new InvalidOperationException("The mouth is not cut");
+        }
+
+        static void CaveTick()
+        {
+            BinarySystem.Advance(1d/30);
+            Set("Sun",SolarSystem.Observe(game));
+            game.weather.Simulate(game,1f/30);
+            game.weather.GetComponent<FloraField>().Refresh(false);
+            // The lamp comes on by itself in the dark, as for a pilot.
+            Call(game.Cutter,"Lamp",false);
+        }
+
+        static IEnumerator CaveWait(int frames)
+        {
+            for(int i=0;i<frames || UnityEditor.ShaderUtil.anythingCompiling || !DugGround.Idle && i<1500;i++)
+            {
+                CaveTick();
+                yield return Frames(1);
+            }
+        }
+
+        static IEnumerator CavePicture(string name,double3 from,double3 to,float fov,int settle)
+        {
+            var eye=Place(from.x,from.z,(float)from.y);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            game.transform.position=eye-up*1.6f;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(Place(to.x,to.z,(float)to.y)-eye,up));
+            game.eyes.fieldOfView=fov;
+            yield return CaveWait(settle);
+            Save(name);
+            Debug.Log(FormattableString.Invariant($"LOOK {name} cover {GroundLedger.Cover(from.x,(float)from.y,from.z):F1} m, sky {GroundLedger.Sky(from.x,(float)from.y,from.z):F2}, idle {DugGround.Idle}"));
+        }
+
+        static IEnumerator CaveBuild(LavaTube tube,float metres,string where)
+        {
+            var spot=CaveTurf(tube,metres,30,0);
+            game.Local.ManualEntry(spot.x/OceanWorld.Radius,spot.z/OceanWorld.Radius,math.max(0,(float)spot.y)-LandingGear.Feet[0].y,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            yield return CaveWait(240);
+            var watch=new Stopwatch();
+            var plain=new float[120];
+            for(int i=0;i<plain.Length;i++) { watch.Restart(); CaveTick(); yield return Frames(1); plain[i]=(float)watch.Elapsed.TotalMilliseconds; }
+            // A reset also sends every plant and tile looking again. The same call
+            // with the tube left standing shows what of the cost is not the tube's.
+            GroundLedger.Stand(0,0,0,float.PositiveInfinity);
+            var control=new float[90];
+            for(int i=0;i<control.Length;i++) { watch.Restart(); CaveTick(); yield return Frames(1); control[i]=(float)watch.Elapsed.TotalMilliseconds; }
+            GroundLog.Reset();
+            LavaTubes.Forget();
+            // Whoever comes on foot knows the square he walks in.
+            if(metres<-100) LavaTubes.Of(0,spot.x,spot.z);
+            DugGround.Peak=DugGround.Spent=0;
+            DugGround.Frames=0;
+            Array.Clear(DugGround.Phases,0,DugGround.Phases.Length);
+            var built=new float[90];
+            int stood=-1;
+            for(int i=0;i<built.Length;i++)
+            {
+                watch.Restart();
+                CaveTick();
+                yield return Frames(1);
+                built[i]=(float)watch.Elapsed.TotalMilliseconds;
+                if(stood<0 && DugGround.Idle && GroundLedger.Current?.tubes.Exists(c => c.tube.x==tube.x && c.tube.z==tube.z)==true) stood=i+1;
+            }
+            string Sum(float[] v)
+            {
+                Array.Sort(v);
+                return FormattableString.Invariant($"{v[^1]:F1} worst, {Array.FindAll(v,x => x>33).Length} over 33, {v[v.Length/2]:F1} median");
+            }
+            string text=FormattableString.Invariant($"LOOK cave-built {where}: stands after {stood} frames, {GroundLedger.Current.chunks.Count} chunks, main thread of the ground {DugGround.Peak:F2} ms worst, phases begin {DugGround.Phases[0]:F2} schedule {DugGround.Phases[1]:F2} upload {DugGround.Phases[2]:F2} contact {DugGround.Phases[3]:F2} swap {DugGround.Phases[4]:F2}. Whole frames: at rest {Sum(plain)}; reset without the tube {Sum(control)}; reset and the tube built {Sum(built)}");
+            Debug.Log(text);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(Folder,"cave-built.txt"),text+"\n");
+            if(stood<0) throw new InvalidOperationException("The tube never came back");
+        }
+
+        [LookView("cave-tube")]
+        static IEnumerator CaveTube(Vector3 spot,Vector3 light)
+        {
+            deadline+=600;
+            CaveQuiet();
+            var tube=CaveOf(1,out _);
+            yield return CaveArrive(tube,true);
+            yield return CavePicture("cave-front",CaveTurf(tube,-9,1,1.7f),CaveIn(tube,3,0,1.4f),58,120);
+            yield return CavePicture("cave-ten-in",CaveIn(tube,8,-.4f,1.65f),CaveIn(tube,15,.2f,1.3f),68,120);
+            yield return CavePicture("cave-ten-out",CaveIn(tube,10,.3f,1.65f),CaveIn(tube,1,0,1.5f),68,60);
+            yield return CaveArrive(tube,false);
+            float middle=tube.length-10;
+            var hole=new double3(tube.x+tube.hole.x,tube.floor+tube.hole.y,tube.z+tube.hole.z);
+            yield return CavePicture("cave-hall",CaveIn(tube,middle-6,-.8f,1.7f),hole-new double3(0,2.4,0),78,240);
+            yield return CavePicture("cave-hall-back",CaveIn(tube,tube.length-3.5f,.6f,1.7f),hole-new double3(0,3.4,0),74,90);
+
+            // Take the tube away and let it come again while everything else rests,
+            // once from afar, as on foot, and once beside it, as from a save.
+            yield return CaveBuild(tube,-380,"from 380 m");
+            yield return CaveBuild(tube,-45,"beside it");
+            game.enabled=true;
+        }
+    }
+}

@@ -384,6 +384,7 @@ namespace Heliopause
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
+                    HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt():
                         view.Site.Lockers[fitting].Empty?"E   Order a Dray":"Dray    E   Collect returns",
@@ -498,6 +499,42 @@ namespace Heliopause
             Home.Touch();
         }
 
+        bool AtTank(HomeField.View view,in HomeFitting tank) =>
+            Vector3.Distance(eyes.transform.position,view.Root.TransformPoint(tank.Inlet))<=HeldTools.TankReach;
+
+        string OilPrompt(HomeField.View view,in HomeFitting tank)
+        {
+            string label=$"Oil tank    {tank.OilGrams} / {HomeFitting.OilLimit} g";
+            if(Pack.Held!=Inventory.Tool.Canister || Pack.CanisterSlot<0) return label+"    Hold an oil canister";
+            if(!AtTank(view,tank)) return label+"    Move closer to the inlet";
+            int grams=(int)Pack.Store.Slots[Pack.CanisterSlot].Charge;
+            int give=Mathf.Min(grams,HomeFitting.OilLimit-tank.OilGrams);
+            int take=Mathf.Min(ItemStack.OilCapacity-grams,tank.OilGrams);
+            if(give>0) label+=$"    E   Pour {give} g";
+            if(take>0) label+=$"    F   Draw {take} g";
+            return label;
+        }
+
+        void TransferOil(in HomeFitting tank,bool draw)
+        {
+            int slot=Pack.CanisterSlot;
+            if(slot<0 || Pack.Held!=Inventory.Tool.Canister || Tools.Current!=Inventory.Tool.Canister || Tools.OilTime>0 || !AtTank(homeView,tank)) return;
+            int grams=(int)Pack.Store.Slots[slot].Charge;
+            int amount=draw?grams-ItemStack.OilCapacity:grams;
+            if(amount==0 || (draw?tank.OilGrams==0:tank.OilGrams==HomeFitting.OilLimit)) return;
+            var edit=new HomeEdit { Action=HomeAction.Oil, Site=homeView.Site.Id, Fitting=tank.Id, State=(byte)slot, Amount=amount };
+            var no=Home.Submit(edit);
+            if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+            else if(!draw && (Crew?.Active!=true || Crew.IsHost)) ShowOil(edit);
+        }
+
+        internal void ShowOil(in HomeEdit edit)
+        {
+            if(Pack.CanisterSlot==edit.State && Home.Of(Home.Ledger.Find(edit.Site)) is HomeField.View view &&
+                view.Site.Fittings.TryGetValue(edit.Fitting,out var tank) && tank.Kind==HomeKind.OilTank)
+                Tools.TipOil(view.Root,tank.Inlet);
+        }
+
         void DrayOrder(HomeSite site,HomeShipOrder.Request request)
         {
             var no=Home.Submit(new HomeEdit { Action=HomeAction.ShipOrder, Site=site.Id, Revision=site.Revision,
@@ -507,6 +544,11 @@ namespace Heliopause
 
         internal void NameHome()
         {
+            if(homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var tank) && tank.Kind==HomeKind.OilTank)
+            {
+                TransferOil(tank,true);
+                return;
+            }
             if(homeView!=null && homeView.Site.Ships.TryGetValue(homeFitting,out var order))
             {
                 DrayOrder(homeView.Site,order.Returning?HomeShipOrder.Request.Collect:
@@ -561,6 +603,7 @@ namespace Heliopause
             if(homeFitting!=0)
             {
                 if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
+                if(thing.Kind==HomeKind.OilTank) { TransferOil(thing,false); return; }
                 if(thing.Kind==HomeKind.DrayOutline)
                 {
                     if(!site.Ships.ContainsKey(homeFitting) && site.Lockers[homeFitting].Empty)

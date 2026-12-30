@@ -132,7 +132,7 @@ namespace Heliopause
                     if (holes > 0) pierced = squares;
                 }
                 // A stone may stand over the edge by half a metre.
-                if (GroundLedger.Count > 0) undermined = GroundLedger.Opened(tile.world, east + Side * .5, north + Side * .5, Side * .5f + Spacing);
+                if (GroundLedger.Pierced) undermined = GroundLedger.Opened(tile.world, east + Side * .5, north + Side * .5, Side * .5f + Spacing);
             }
 
             // Squares that the volume draws are left out of the terrain mesh. Such

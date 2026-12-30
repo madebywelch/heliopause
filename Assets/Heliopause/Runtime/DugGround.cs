@@ -178,7 +178,7 @@ namespace Heliopause
             clock.Restart();
             Grains(east+observer.x,north+observer.z);
             GroundLedger.Tend();
-            var current=OceanWorld.World==LifeLake.Home?GroundLedger.RimeWorld:GroundLedger.Current;
+            var current=GroundLedger.Drawn;
             if(world!=current || planet!=OceanWorld.World)
             {
                 Clear();
@@ -194,6 +194,7 @@ namespace Heliopause
                 if(!waiting)
                 {
                     double before=clock.Elapsed.TotalMilliseconds;
+                    GroundLedger.Tubes(world,east+observer.x,height+observer.y,north+observer.z);
                     Begin(east+observer.x,north+observer.z);
                     Note(0,before);
                 }

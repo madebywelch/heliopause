@@ -214,6 +214,8 @@ Shader "Heliopause/FloraPanewort"
                         float hold=saturate(5*(out01-.5));
                         cover=(1-smoothstep(.5,.95,lerp(out01,bed,hold)))*(1-smoothstep(.8,1,out01));
                         cover=lerp(1,cover,saturate(12*(out01-.5)));
+                        // Only the destination darkens here. Skip plant lighting and DuneSurface.
+                        [branch] if(cover==0) return half4(0,0,0,shade);
                     }
                     // The same crust as on the ground, whiter on the keels.
                     float crust=saturate(2.6*i.tint.g);

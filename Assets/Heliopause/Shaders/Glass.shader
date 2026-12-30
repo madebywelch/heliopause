@@ -108,8 +108,13 @@ Shader "Heliopause/Pressure glass"
                 float2 spot = lens-float2(-.22,.58)+.15*float2(lerp(ray.x,ray.z,side),ray.y);
                 float rim = smoothstep(.42,.92,dot(lens,lens));
                 float light = saturate(.12+dot(max(sky,specular),half3(.6,1.7,.25)));
-                half3 shine = half3(.72,.87,1)*light*(.64*exp2(-31*dot(spot,spot))+.085*rim);
-                half3 glass = lerp(half3(.09,.15,.22),sky*(.89-.24*rim)+shine,saturate(n.z));
+                // In cloud the refracted view is nearly uniform. Spread the
+                // sky reflection across the crown and shade the opposite lip.
+                float cloud = _KestrelWeather>.5 ? 0 : saturate(_CloudLayer.w);
+                float glint = exp2(-lerp(31,5,cloud)*dot(spot,spot));
+                half3 shine = half3(.72,.87,1)*light*(lerp(.64,1.45,cloud)*glint+.085*rim);
+                float shade = .24*rim + cloud*.38*saturate(.5-lens.y);
+                half3 glass = lerp(half3(.09,.15,.22),sky*(.89-shade)+shine,saturate(n.z));
                 half3 mist = lerp(half3(.32,.43,.56),half3(.65,.74,.82),saturate(ray.y+.43));
                 // Irregular laminated crazing follows the actual perforations.
                 // The mesh tags each triangle with its own projection and mark

@@ -304,7 +304,8 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         shut = 0;
         float anvil = heaped ? 0 : CloudAnvil(c,p,true);
         // Around the eye the rain is drawn as drops and as fog.
-        float rain = heaped ? 0 : CloudRain(c,p)*lerp(.15,1,smoothstep(700,6500,t));
+        float distant = smoothstep(700,6500,t);
+        float rain = heaped ? 0 : CloudRain(c,p)*lerp(.15,world==0 ? 2.4 : 1,distant);
         float extinction = o.extinction+anvil+rain, step;
         if (dense)
         {
@@ -327,6 +328,10 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             float glide = (250+.012*t)*min(3,.45/(abs(rise)+.08));
             bool stormy = c.rain>.02 || c.place.z>0 && dot(c.place.xy,c.place.xy)<600;
             float thin = extinction>1e-7 ? (anvil>rain ? glide : 450+.02*t) : stormy ? 1300+.03*t : 5000+.05*t;
+            // Below Vesper's low heads a dry sample can be just outside a
+            // kilometre-wide shower. Only CloudGap can rule out the whole stretch.
+            if (world==0 && p.y<HeapFoot)
+                thin = min(thin,(rain>0 ? 110 : 450)+.009*t);
             float2 plate = AnvilSpan(c);
             if (extinction<1e-7 && c.anvil>.01)
                 thin = min(thin,max(1.4*glide,max((plate.x-p.y)/(max(0,rise)+.06),(p.y-plate.y)/(max(0,-rise)+.06))));
@@ -349,8 +354,9 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             float icy = anvil/extinction, above = saturate(-5*rise);
             o.sky = lerp(o.sky,lerp(.45,1,smoothstep(-900,900,p.y-AnvilBase)),icy);
             o.relief = lerp(1,o.relief,o.extinction/extinction)*lerp(1,lerp(.50,1.06,smoothstep(-500,1100,p.y-AnvilBase)),icy*above);
-            // Falling water is clear. It passes on far less light than droplets do.
-            o.albedo = lerp(o.albedo,.42,rain/extinction);
+            // Sky scattered through a distant shower stands out over dark water.
+            float rainAlbedo = world==0 ? lerp(.42,.85,distant) : .42;
+            o.albedo = lerp(o.albedo,rainAlbedo,rain/extinction);
             float fade = exp(-extinction*limb*min(step,path.y-t));
             // Distant banks sink into the haze that already colours the sky
             // behind them, so the horizon never cuts them off.

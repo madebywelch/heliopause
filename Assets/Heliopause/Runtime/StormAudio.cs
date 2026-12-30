@@ -103,7 +103,8 @@ namespace Heliopause
         readonly AudioLowPassFilter gustFilter, windFilter, rainFilter;
         int lightning;
         bool running;
-        float level, mean, cooldown, gustGain;
+        internal static float Immersion(Squall air) => Mathf.InverseLerp(.09f,.85f,air.CloudDepth);
+        float level, mean, cooldown, gustGain, cloud;
 
         public StormAudio(AudioSource wind, AudioSource rain, AudioSource fans=null)
         {
@@ -197,7 +198,7 @@ namespace Heliopause
         {
             if(!running) return;
             running = false;
-            level = cooldown = 0;
+            level = cooldown = cloud = 0;
             Wind.volume = Rain.volume = Gust.volume = 0;
             Wind.Stop();
             Rain.Stop();
@@ -259,7 +260,10 @@ namespace Heliopause
             Gust.panStereo = pan*.65f;
             Gust.volume = bed*WeatherGain*(1-downpour)*gustGain*Mathf.Sqrt(weather)*.34f*(Home.Indoors ? Home.Gain : Exposure);
             float cutoff = Mathf.Min(Home.Cutoff,Hearing.Aperture(Cutoff,Exposure));
-            windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency = cutoff;
+            // Dull the distant weather, leaving nearby impacts and warnings clear.
+            cloud=Mathf.Lerp(cloud,Immersion(air),1-Mathf.Exp(-7*dt));
+            windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency =
+                Mathf.Lerp(cutoff,Mathf.Min(650,cutoff*.6f),cloud);
             Thunderstorm(air,listenerRight,gain*WeatherGain,dt);
         }
 

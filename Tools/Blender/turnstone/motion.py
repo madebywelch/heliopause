@@ -46,7 +46,7 @@ for n, s in SIDES:
     body("Drum " + n, turn("drum " + n, Z, (s * F.DRUM["x"], F.DRUM["y"], 0), -360, 360, -360, 360))
     channel("hose lid " + n, 0, 1, 0, 1.6); body("Hose flap " + n, turn("hose lid " + n, Y, (s * 2.668, F.LOCKER["y"], F.LOCKER["z"] + F.LOCKER["hz"] - .018), 0, -s * 86))
     body("Ladder " + n, slide("ladders", Z, 0, F.LADDER["up"]))
-    for q, (x, z) in {"Rail ": (2.14, 3.53), "Rail aft ": (2.14, 2.97)}.items(): body(q + n, turn("rails", Y, (s * x, 0, z), 0, -s * 90))
+    body("Rail " + n, turn("rails", Y, (s * 2.14, 0, 3.53), 0, -s * 90))
 body("Slats", squeeze("slats", Y, (0, F.SLATS["y"][0], 0), .10, 1))
 G = F.LEG
 for i, L in enumerate(F.LEGS):
@@ -72,8 +72,8 @@ for n, v, q in (("Pool door", X, F.POOLDOOR["slide"]), ("Shop door", Y, F.SHOPDO
 channel("toilet door", 0, 1, 0, 1.1); body("Toilet door", turn("toilet door", Z, (F.WCDOOR["x"][1] + .017, F.WC["y"][1] + .038, 0), 0, -88))
 S = F.STORE
 channel(S["name"].lower(), 0, 1, 0, .64); body(S["name"], slide(S["name"].lower(), (-1, 0, 0), 0, S["travel"]))
-T = F.TANKS; h0, h1 = T["z"][0] + .14, T["z"][1] - .14
-for i in (1, 2): channel(f"tank {i}", 0, 1, 0, 120); body(f"Tank {i} level", squeeze(f"tank {i}", Z, (0, 0, h0), .001, 1)); body(f"Tank {i} mark", slide(f"tank {i}", Z, 0, h1 - h0))
+h0, h1 = F.TANKS["glass"]
+for i in (1, 2): channel(f"tank {i}", 0, 1, 0, 120); body(f"Tank {i} level", squeeze(f"tank {i}", Y, (0, h0, 0), .001, 1)); body(f"Tank {i} mark", slide(f"tank {i}", Y, 0, h1 - h0))
 
 # The order of things. Every row is one step: its channels run together, and the next row waits for all of them. The chute stays
 # up while the seal passes it: with the chute down the skirt of the seal runs into its end, which check.py found on the way

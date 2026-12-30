@@ -14,6 +14,9 @@ a = ask.parse_args()
 out = pathlib.Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)
 text = pathlib.Path(a.formula).read_text()
 revision = 2 if pathlib.Path(a.map).name == 'Vesper2.bytes' else 1
+if revision == 2:
+    text = '#define RELIEF_SPURS\n' + text
+# Older formulas took the revision as a uniform.
 text = text.replace('int ReliefRevision;', f'int ReliefRevision = {revision};')
 text = re.sub(r'\b(?:inout|out) (\w+) (\w+)', r'\1& \2', text)
 text = re.sub(r'StructuredBuffer<(\w+)> (\w+);', r'static \1* \2;', text)

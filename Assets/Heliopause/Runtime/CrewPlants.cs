@@ -20,6 +20,9 @@ namespace Heliopause
             internal int bedX,bedZ,bedSite,carrier,line;
             internal bool suitable,composted;
             internal float size;
+            // Six spare bits in the soil byte keep saves and crew records at 60 bytes.
+            // Round up so spreading never shortens shoots. Old records have zero extra growth.
+            internal byte shoots;
             internal double bitten;
             internal (int,int,int) Donor => (x,z,site);
             internal (int,int,int) Bed => (bedX,bedZ,bedSite);
@@ -33,7 +36,8 @@ namespace Heliopause
                 // Only daylight since the last bite or establishment counts.
                 // Half a Vesper day of sun fills even a bare crown.
                 double elapsed=now-Math.Max(bitten,time+RootSeconds);
-                if(elapsed<=0) return clipped;
+                float start=visible && composted?Mathf.Lerp(clipped,1,shoots/63f):clipped;
+                if(elapsed<=0) return start;
                 if(elapsed>=SolarSystem.DayOf(0)) return 1;
                 SedgePoint(Bed,out double e,out double n);
                 double radius=RadiusOf(0);
@@ -45,7 +49,7 @@ namespace Heliopause
                 if(!visible) return SedgeStock(clipped,light);
                 // Moved roots feed fewer shoots than a wild stand. A bite stays to
                 // be seen for a quarter of an hour of daylight.
-                return Regrow(3,clipped,renewal,light/(composted?12:20));
+                return Regrow(3,start,renewal,light/(composted?12:20));
             }
             internal int planet,x,z,kind,site;
             internal byte mask;
@@ -122,7 +126,7 @@ namespace Heliopause
                         writer.Write(carrier); writer.Write((byte)line); writer.Write(size);
                         // The original suitability byte was always zero or one.
                         writer.Write(bitten);
-                        writer.Write((byte)(composted?3:suitable?1:0));
+                        writer.Write((byte)(composted?3 | (shoots<<2):suitable?1:0));
                     }
                     return;
                 }
@@ -155,7 +159,8 @@ namespace Heliopause
                         c.carrier=r.ReadInt32(); c.line=r.ReadByte(); c.size=r.ReadSingle();
                         c.bitten=r.ReadDouble();
                         byte soil=r.ReadByte();
-                        c.suitable=soil is 1 or 3;
+                        c.suitable=soil==1 || (soil&3)==3;
+                        c.shoots=(byte)(soil>>2);
                         c.composted=soil>1;
                     }
                 }

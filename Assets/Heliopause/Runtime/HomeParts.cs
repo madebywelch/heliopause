@@ -32,7 +32,7 @@ namespace Heliopause
             // The posts that two robots back up to, the left one alone, and one plate of a pad.
             Charger, OneBay, Slab,
             // Its outline alone, for the preview.
-            Robot, Bin, Litter, Humus, Rip
+            Robot, Bin, Litter, Humus, OilTank, Rip
         }
         internal const int Count=(int)Part.Rip+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
@@ -67,7 +67,7 @@ namespace Heliopause
             HomeKind.Deck=>Part.Deck, HomeKind.Wall=>Part.Wall, HomeKind.Window=>Part.Window, HomeKind.Door=>Part.Door,
             HomeKind.Roof=>Part.Roof, HomeKind.Steps=>Part.Step, HomeKind.FieldFloor=>Part.FieldFloor, HomeKind.FieldWall=>Part.FieldWall,
             HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
-            HomeKind.Compost=>Part.Bin, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel=>Part.Panel,
+            HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel=>Part.Panel,
             HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
             HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Printer=>Part.Printer, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Pad=>Part.Slab,

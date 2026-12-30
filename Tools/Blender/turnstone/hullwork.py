@@ -115,15 +115,16 @@ def gussets(p, f, corners, levels, faces, reach, out, thick, mat):
 
 
 # ------------------------------------------------------------------------------------------------ tanks
-def tank_ties(b, f, bolts, y, R, z0, z1):
-    """Eight flat ties run from the skirt to the crown band and take the lift of a full tank. Each seats in a saddle on the bands. A clamp ring holds the crown."""
-    for k in range(8):
-        a = k * tau / 8 + tau / 16; u = V((cos(a), sin(a), 0)); t = V((-u.y, u.x, 0)); at = lambda r, z, s=0.0: V((0, y, z)) + u * r + t * s
-        b.loft([[at(r, z, s) for r, s in ((R - .004, -.048), (R + .014, -.048), (R + .014, .048), (R - .004, .048))] for z in (z0 + .02, z1 - .06)], "dark2")
-        for z in (z0 + .02, 4.07, z1 - .04):
-            b.loft([[at(r, z + v, s) for r, v in ((R + .008, -.075), (R + .058, -.058), (R + .058, .058), (R + .008, .075))] for s in (-.070, .070)], "dark2")
-            if close(): bolts(f, [at(R + .057, z, s) for s in (-.040, .040)], u, .015)
-    f.lathe((0, y, 0), Z, [(R - .09, z1 + .02), (R - .010, z1 + .012), (R + .012, z1 + .022), (R + .012, z1 + .044), (R - .012, z1 + .058), (R - .09, z1 + .10)], "dark2", 96, True)
+def tank_saddle(b, f, bolts, x, y, z, r):
+    """One cradle for both tanks: a web cut to their round, a flange along its foot, a pad under each end and the two lugs that draw the strap tight."""
+    a0 = np.radians(-32); outer, inner = np.linspace(a0, -np.pi / 2, 9), np.linspace(-np.pi / 2, -np.pi - a0, 9); k = r + .012; c = [(x + k * cos(a), z + k * sin(a)) for a in (*outer, *inner[1:])]
+    b.prism([(-1.98, 2.80), (1.98, 2.80), (1.98, 3.26), *c, *[(-u, v) for u, v in c[::-1]], (-1.98, 3.26)], "y", y - .055, y + .055, "dark2")
+    for s in (1, -1):
+        b.box((s * 1.84, y, 2.89), (.36, .34, .05), "dark2"); b.box((s * 1.965, y, 3.06), (.05, .22, .42), "dark2")
+        for e in (1, -1):
+            b.slab([(s * 1.50, y + e * .050, 2.90), (s * 1.93, y + e * .050, 2.90), (s * 1.93, y + e * .050, 3.20)], .06 * e, "dark2") if close() else None
+            if close(): bolts(f, [(s * v, y + e * .125, 2.914) for v in (1.73, 1.95)], Z, .020)
+        u = V((s * cos(a0), 0, sin(a0))); at = V((s * x, y, z)) + u * (r + .055); w = V((-u.z, 0, u.x)); f.beam(at - w * .11, at + w * .11, .11, .055, "dark2", u); f.cyl(at - w * .15 + u * .012, at + w * .15 + u * .012, .016, "bright", 10)
 
 
 def lid_ribs(p, c, r, z):

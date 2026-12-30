@@ -36,7 +36,7 @@ def solve(st):
         M["Drum " + n] = about((k * F.DRUM["x"], F.DRUM["y"], 0), (s["spin"][i], "Z"))
         M["Hose flap " + n] = about((k * 2.668, F.LOCKER["y"], F.LOCKER["z"] + F.LOCKER["hz"] - .018), (-k * 86 * s["flap"][i], "Y"))
         M["Ladder " + n] = T((0, 0, F.LADDER["up"] * s["ladder"]))
-        for q, (x, z) in {"Rail ": (2.14, 3.53), "Rail aft ": (2.14, 2.97)}.items(): M[q + n] = about((k * x, 0, z), (-k * 90 * s["rail"], "Y"))
+        M["Rail " + n] = about((k * 2.14, 0, 3.53), (-k * 90 * s["rail"], "Y"))
     M["Slats"] = squeeze((0, F.SLATS["y"][0], 0), (0, 1, 0), mix(.10, 1, s["slats"]))
     (fx, fz) = F.LEG["foot"]
     for i, L in enumerate(F.LEGS):

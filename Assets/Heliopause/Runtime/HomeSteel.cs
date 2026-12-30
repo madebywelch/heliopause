@@ -32,11 +32,35 @@ namespace Heliopause
                 case Part.OneBay: Charger(-1); break;
                 case Part.Slab: Slab(); break;
                 case Part.Robot: Robot(); break;
+                case Part.OilTank: OilTank(); break;
                 case Part.Bin: Bin(); break;
                 case Part.Litter: Heap(false); break;
                 case Part.Humus: Heap(true); break;
                 case Part.Rip: Rip(); break;
                 default: Rim(); break;
+            }
+        }
+
+        void OilTank()
+        {
+            Body(Vector3.zero,620,85,620,90,5);
+            Body(new(0,65,0),560,775,560,180,2);
+            foreach(int y in new[]{110,690})
+            {
+                Body(new(0,y,0),584,58,584,192,Zinc);
+                Body(new(0,y+14,0),590,24,590,195,5);
+            }
+            Body(new(0,800,0),548,65,548,174,Zinc);
+            Body(new(0,855,160),142,85,142,70,5);
+            Body(new(0,918,160),188,42,188,93,3);
+            Body(new(0,952,160),116,10,116,57,12);
+            if(level==2) return;
+            Body(new(0,856,-125),90,46,90,44,5);
+            Body(new(0,890,-125),106,28,106,52,Bolt);
+            foreach(int side in new[]{-1,1})
+            {
+                Body(new(0,580,side*280),190,62,12,5,3);
+                Body(new(side*280,580,0),12,62,190,5,3);
             }
         }
 

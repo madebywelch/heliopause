@@ -35,10 +35,30 @@ namespace Heliopause
         LineRenderer oilStream;
         Material crude;
 
+        internal const float TankReach=1.6f;
+        Transform oilRoot;
+        Vector3 oilLip;
+        float oilEnd;
+        internal float OilTime => Mathf.Max(0,oilEnd-Time.time);
+
+        internal void TipOil(Transform root,Vector3 inlet)
+        {
+            oilRoot=root;
+            oilLip=inlet;
+            oilEnd=Time.time+1;
+        }
+
         bool PosePour(float level)
         {
-            float remaining=game.Cutter.Tripod?.PourTime??0;
-            if(PourOil(remaining) && !game.Paused)
+            var drill=game.Cutter.Tripod;
+            bool home=oilRoot && OilTime>0;
+            if(home && Vector3.Distance(game.eyes.transform.position,oilRoot.TransformPoint(oilLip))>TankReach)
+            {
+                oilEnd=0;
+                home=false;
+            }
+            float remaining=home?OilTime:drill?.PourTime??0;
+            if(PourOil(remaining,home) && !game.Paused)
             {
                 if(!glug.clip) glug.clip=Resources.Load<AudioClip>("Ship/RigOil");
                 glug.volume=.42f*game.Settings.nature*(game.sounds?game.sounds.Others:1);
@@ -49,19 +69,18 @@ namespace Heliopause
             return remaining>0;
         }
 
-        bool PourOil(float remaining)
+        bool PourOil(float remaining,bool home)
         {
-            var drill=game.Cutter.Tripod;
             bool flowing=remaining>=.25f && remaining<=.75f;
             if(oilStream) oilStream.enabled=flowing;
             if(remaining<=0) return false;
 
             var eye=game.eyes.transform;
-            var lip=drill.Lip;
+            var lip=home?oilRoot.TransformPoint(oilLip):game.Cutter.Tripod.Lip;
             var up=game.Feet.Stance*Vector3.up;
             var across=Vector3.ProjectOnPlane(lip-eye.position,up).normalized;
             if(across==Vector3.zero) across=game.Feet.Stance*Vector3.forward;
-            // Tip the rear filler neck over the drill. The tank swings out to the right.
+            // Tip the rear filler neck over the inlet. The tank swings out to the right.
             var turn=Quaternion.LookRotation(across,up)*Quaternion.Euler(0,32,112);
             var mouth=lip+up*.175f-Vector3.ProjectOnPlane(turn*Vector3.up,up)*.11f;
             float reach=SmoothStep(0,1,Min(remaining,1-remaining)*4);

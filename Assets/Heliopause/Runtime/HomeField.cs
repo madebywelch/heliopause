@@ -516,7 +516,7 @@ namespace Heliopause
                 }
             }
             // A plate more of a pad, or a robot on its tracks again. The house has nothing to do with it.
-            if(change.Action is HomeAction.Lay or HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print or HomeAction.ShipOrder) { if(change.Action==HomeAction.Lay) Mow(site,change.Fitting,change.Key); return; }
+            if(change.Action is HomeAction.Lay or HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print or HomeAction.ShipOrder or HomeAction.Oil) { if(change.Action==HomeAction.Lay) Mow(site,change.Fitting,change.Key); return; }
             if(change.Action==HomeAction.Cable) Plugged(site,change);
             if(change.Action is HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind)) Clear(site,change.Key);
             // Nothing is mown for a frame, so what is drawn and taken back leaves no bald patch.
@@ -1228,7 +1228,7 @@ namespace Heliopause
             block=default;
             Vector3 bulk=f.Kind switch
             {
-                HomeKind.Compost=>new(.41f,.38f,.35f), HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
+                HomeKind.Compost=>new(.41f,.38f,.35f), HomeKind.OilTank=>new(.31f,.47f,.31f), HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
                 HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),

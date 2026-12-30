@@ -108,6 +108,10 @@ namespace Heliopause
             Job(width, points, ground).Schedule(points.Length, 32).Complete();
         }
 
+        // For points that count east and north from the baked map already.
+        internal static JobHandle Schedule(NativeArray<double2> points, NativeArray<Relief.Terrain> ground, JobHandle after) =>
+            Job(0, points, ground).Schedule(points.Length, 64, after);
+
         static void Load(int revision)
         {
             string name = revision == 1 ? "Vesper" : "Vesper2";
@@ -145,6 +149,7 @@ namespace Heliopause
 
         internal static void Release()
         {
+            LavaTubes.Forget();
             if (!nodes.IsCreated) return;
 #if UNITY_EDITOR
             Drain(0);

@@ -76,9 +76,12 @@ LIFT = [dict(name=f"{'Fore' if y > 0 else 'Aft'} {'starboard' if s > 0 else 'por
 RATED = dict(main=170, fore=85, aft=165)                                   # kN each
 POWER = dict(reactor=650, pack=2400, drill=2400, pump=500)                 # kW, kWh, kW, kW: the liquids team's figures
 
-TANKS = dict(y=(-2.62, -5.22), r=1.16, z=(3.32, 4.82), m3=7.0, tonnes=12.0)
+# Two vessels lie side by side, starboard and port. y is where their heads end, r the outside. Lagging and shell take `wall`, inside
+# it each holds 7 cubic metres and a little gas. The glass runs along the outer side and fills with the share of the litres: the
+# height of the liquid in a lying drum is no measure for it. valves: where the bridge feeds both. saddles: from the fore head aft
+TANKS = dict(x=1.06, y=(-1.44, -6.40), r=.84, z=3.86, wall=.11, saddles=(.55, 1.84, 3.12, 4.41), glass=(-5.70, -2.14), valves=(-2.62, -5.22), m3=7.0, tonnes=12.0)
 SEP = dict(y=(-6.72, -9.52), r=.78, z=3.93)
-BRIDGE = 5.56
+BRIDGE = 4.72
 BOOM = dict(root=(0, -9.76, 3.05), axis=(0, -.95, .31), out=1.7)
 PIPES = 2 * sum(k for _, k in DRUM["rings"]) - 2                           # one place in each drum belongs to a drill head
 STRING = (PIPES + 1) * PIPE["l"]                                           # all pipes and one head
@@ -100,7 +103,7 @@ def balance(state="empty"):
         rows = [(n, m, y, z - (1.35 if n.startswith("Tower") else -1.0 if n.startswith("Clamp") else 0)) for n, m, y, z in rows]
     if state in ("full", "full flight"):
         if state == "full flight": rows = [(n, m, y, z - (1.35 if n.startswith("Tower") else -1.0 if n.startswith("Clamp") else 0)) for n, m, y, z in rows]
-        rows += [("Liquid", TANKS["tonnes"] * 1000, sum(TANKS["y"]) / 2, 4.02)]
+        rows += [("Liquid", TANKS["tonnes"] * 1000, sum(TANKS["y"]) / 2, TANKS["z"])]
     if state == "string down":                  # the pipe leaves the drums and hangs on the drive, at the well
         rows = [r for r in rows if not r[0].startswith("Pipe,")] + [("Pipe on the drive", 1505, YW, 5.6)]
     b = middle(rows)
@@ -114,6 +117,18 @@ def balance(state="empty"):
     w = b["kg"] * 9.81 / 1000                   # at a full Earth g, far above any world here
     b["spare"] = min(2 * RATED["fore"] / (w * b["lift fore"]), 2 * RATED["aft"] / (w * (1 - b["lift fore"])))
     return b
+
+
+def head(r):
+    """Outline of a tank from its fore head to its aft one: (radius, metres aft) for a vessel of this radius inside the drawn one."""
+    y1, y0 = TANKS["y"]; d = TANKS["r"] - r; l = y1 - y0 - 2 * d; k = r / TANKS["r"]
+    cap = [(max(.02, r * sin(a)), .50 * k * (1 - cos(a))) for a in (pi / 2 * i / 10 for i in range(11))]
+    return [(q, d + h) for q, h in cap] + [(q, d + l - h) for q, h in cap[::-1]]
+
+
+def holds():
+    """Cubic metres inside one tank."""
+    P = head(TANKS["r"] - TANKS["wall"]); return sum(pi * (b[1] - a[1]) * (a[0] ** 2 + a[0] * b[0] + b[0] ** 2) / 3 for a, b in zip(P, P[1:]))
 
 
 def gate(s):
@@ -156,5 +171,5 @@ if __name__ == "__main__":
     print("string seen from the drill seat down to z", round(spot(SLOPE[0]), 2))
     for g, w in ((1.8, "Vesper"), (1.45, "Ochre"), (1.92, "Lumen"), (.8, "Rime")): print(w, "weight empty", round(balance()["kg"] * g / 1000), "kN, full", round(balance("full")["kg"] * g / 1000), "kN")
     print("arm at the gate", [round(q, 3) for q in turn(*slot(1))], "inner ring", [round(q, 3) for q in turn(*slot(1, 1))], "at the well", [round(q, 3) for q in turn(0, YW)])
-    print("tank volume", round(2 * (pi * TANKS["r"] ** 2 * (TANKS["z"][1] - TANKS["z"][0]) + .9), 1))
+    print("one tank holds", round(holds(), 2), "m3 inside its lagging, asked", TANKS["m3"])
     for d in (300, 350, 400, 500, 900): print("extra lengths for", d, "m:", ceil((d + SIT - STRING) / PIPE["l"]), round((d + SIT - STRING) * PIPE["kg"]), "kg")

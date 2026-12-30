@@ -126,6 +126,7 @@ namespace Heliopause
         internal bool Busy => Building!=0 || Time.unscaledTime<waiting;
         internal int Building { get; private set; }
         byte[] pending;
+        HomeEdit requested;
         float retry;
         readonly Dictionary<int,(int number,byte[] reply,int returned)> receipts=new();
         internal (int order,int kg) Overflow { get; private set; }
@@ -141,7 +142,7 @@ namespace Heliopause
         }
 
         internal bool Settled(int peer,int number) => receipts.TryGetValue(peer,out var last) && last.number==number;
-        static bool UsesBars(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or HomeAction.Frame or HomeAction.Print;
+        static bool UsesBars(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or HomeAction.Frame or HomeAction.Print or HomeAction.Oil;
 
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
@@ -150,9 +151,10 @@ namespace Heliopause
             if(Busy) return HomeRefusal.None;
             if(UsesBars(edit.Action))
             {
-                if(order.open || crew.Returning) return HomeRefusal.Busy;
+                if(order.open || crew.Returning || edit.Action==HomeAction.Oil && crew.Get<CrewMakers>()?.Asking==true) return HomeRefusal.Busy;
                 Building=++orders;
                 if(Building==0) Building=++orders;
+                requested=edit;
                 var request=Encode(edit);
                 pending=Pack(w=> { w.Write((byte)Kind.Build); w.Write(Building); w.Write(game.Pack.Store.Open); w.Write(request); });
                 // Publish this pack ahead of the edit, even if it changed in the same tick.
@@ -193,6 +195,7 @@ namespace Heliopause
                 w.Write((byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None));
                 w.Write(delta.Steel); w.Write(delta.Glass); w.Write(delta.Aluminium); w.Write(delta.Wire); w.Write(delta.Cells); w.Write(delta.Carbon); w.Write(delta.Alloy);
                 w.Write(Ledger.Spilled);
+                if(edit.Action==HomeAction.Oil && no==HomeRefusal.None) w.Write((int)pack.Slots[edit.State].Charge);
             });
             receipts[source]=(number,reply,delta.Beyond(default).Kg);
             Send(reply,source);
@@ -207,6 +210,7 @@ namespace Heliopause
             var left=(HomeRefusal)r.ReadByte();
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
+            int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
             if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.ShipSupply || left>HomeRefusal.ShipSupply) return false;
             if(number!=Building) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
@@ -214,9 +218,19 @@ namespace Heliopause
                 delta.Wire is <-limit or >limit || delta.Cells is <-limit or >limit ||
                 delta.Carbon is <-limit or >limit || delta.Alloy is <-limit or >limit || spilled is <0 or >limit ||
                 (default(HomeCost)-delta).Short(HomeLedger.Bars(game.Pack.Store,null))!=HomeRefusal.None) return false;
+            if(action!=requested.Action || oil<0 || oil>ItemStack.OilCapacity) return false;
             Building=0;
             pending=null;
             if(no!=HomeRefusal.None) { game.Build.Heard(no); return true; }
+            if(action==HomeAction.Oil)
+            {
+                ref var can=ref game.Pack.Store.Slots[requested.State];
+                if(can.Item!=Inventory.Tool.Canister) return false;
+                can.Charge=oil;
+                game.Pack.Store.Revision++;
+                if(requested.Amount>0) game.ShowOil(requested);
+                return true;
+            }
             Overflow=(number,HomeLedger.Shift(game.Pack.Store,null,delta));
             spilled+=Overflow.kg;
             game.Pack.Recount();
@@ -263,7 +277,8 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.ShipOrder || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Oil || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(e.Action==HomeAction.Oil && (e.Site==0 || e.Fitting==0 || e.State>=Inventory.BeltSize || e.Amount==0 || Math.Abs(e.Amount)>ItemStack.OilCapacity)) return false;
             if(e.Action==HomeAction.ShipOrder && (e.Site==0 || e.Fitting==0 || e.State>(byte)HomeShipOrder.Request.Collect || !End(r))) return false;
             if(e.Action==HomeAction.Expand && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.Charger ||
                 e.Amount!=0 || e.State!=0 || e.Key!=0 || e.From!=0 || e.Found!=HomeKind.None || e.FoundState!=0 || !End(r))) return false;
@@ -320,7 +335,7 @@ namespace Heliopause
                 if(whole || !fittings.TryGetValue(f.Id,out var had) || !had.Equals(f)) stood.Add(f);
             w.Write((ushort)stood.Count);
             var bytes=new byte[HomeCode.FittingBytes];
-            foreach(var f in stood) { HomeCode.Write(bytes,f); w.Write(bytes); }
+            foreach(var f in stood) { HomeCode.Write(bytes,f); w.Write(bytes); if(f.Kind==HomeKind.OilTank) w.Write(f.OilGrams); }
             lost.Clear();
             if(!whole) foreach(var id in fittings.Keys) if(!site.Fittings.ContainsKey(id)) lost.Add(id);
             w.Write((ushort)lost.Count);
@@ -961,6 +976,11 @@ namespace Heliopause
             {
                 racks=false;
                 if(!HomeCode.Read(r.ReadBytes(HomeCode.FittingBytes),out var f) || f.Id==0) return false;
+                if(f.Kind==HomeKind.OilTank)
+                {
+                    f.OilGrams=r.ReadInt32();
+                    if(f.OilGrams<0 || f.OilGrams>HomeFitting.OilLimit) return false;
+                }
                 site.Fittings[f.Id]=f;
                 if(HomeShape.Store(f.Kind) is ItemStore store &&
                     (!site.Lockers.TryGetValue(f.Id,out var previous) || previous.Bin!=store.Bin)) site.Lockers[f.Id]=store;

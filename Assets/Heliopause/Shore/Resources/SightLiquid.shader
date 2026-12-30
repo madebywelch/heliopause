@@ -76,7 +76,7 @@ Shader "Heliopause/Sight liquid"
                 Reach(i.rest);
                 float3 n=normalize(i.normal);
                 float s=Along(i.rest);
-                float2 across=i.rest.z>0 ? i.rest.xz-float2(1.045,2.03) : i.rest.xy-float2(.09,4.54);
+                float2 across=i.rest.z>0 ? i.rest.xz-float2(1.045,2.03) : i.rest.xy-float2(.09,3.70);
                 float turn=(atan2(across.y,across.x)/6.2831853+.5);
                 // Streaks run faster in the middle of the flow than at the wall, so two layers slide apart.
                 float at=s-_Run, slow=s-.55*_Run;

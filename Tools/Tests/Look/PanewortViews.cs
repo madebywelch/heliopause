@@ -177,7 +177,16 @@ namespace Heliopause
                     UnityEngine.Object.Destroy(lamp.gameObject);
                     break;
                 }
-                if(measure) { yield return MeasurePanewort(field.SubmitBed); break; }
+                if(measure)
+                {
+                    Debug.Log($"LOOK bed noon 30m triangles {field.BedTriangles()}");
+                    yield return MeasurePanewort(field.SubmitBed);
+                    Aim(1.25f,1.55f);
+                    yield return Run(120);
+                    Debug.Log($"LOOK bed noon 2m triangles {field.BedTriangles()}");
+                    yield return MeasurePanewort(field.SubmitBed);
+                    break;
+                }
                 if(room)
                 {
                     var saved=GroundLog.Capture();

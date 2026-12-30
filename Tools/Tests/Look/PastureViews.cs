@@ -85,12 +85,22 @@ namespace Heliopause
                     game.weather.Simulate(game,1f/60);
                     yield return Frames(20);
                     field.RegrowAtOnce();
-                    float plain=field.sedges[left.Donor].Blades(game.EcologyTime);
-                    float fed=field.sedges[right.Donor].Blades(game.EcologyTime);
+                    float plain=field.sedges[left.Donor].Blades(game.EcologyTime,visible:true);
+                    float fed=field.sedges[right.Donor].Blades(game.EcologyTime,visible:true);
+                    Require(Mathf.Abs(field.sedges[left.Donor].Blades(game.EcologyTime)-
+                        field.sedges[right.Donor].Blades(game.EcologyTime))<.001f,"same dry stock");
                     Debug.Log($"LOOK compost {seconds}s plain {plain:F3} fed {fed:F3}");
                     Require(seconds==0?Mathf.Abs(plain-fed)<.001f:fed>plain+.10f && fed<=1,"daylight recovery");
                     yield return Still("pasture-compost-"+seconds,eye,middle+up*.14f,up,44);
                 }
+                var recovering=field.sedges[left.Donor];
+                double now=game.EcologyTime;
+                float crown=recovering.Blades(now,visible:true),stock=recovering.Blades(now);
+                Require(crown>stock && crown<1 && field.Spread(left,true,out var treated) &&
+                    treated.clipped==stock && treated.Blades(now,visible:true)>=crown,"mid-growth dose keeps shoots and banks dry stock");
+                RunChecks.CheckCompostGuest(field.sedges[left.Donor],now);
+                field.RestoreDamage(field.CaptureDamage());
+                Require(field.sedges[left.Donor].Blades(now,visible:true)>=crown,"saved crown");
                 BinarySystem.Advance(SolarSystem.DayOf(0));
                 Require(field.Cut(right,out _) && !field.sedges[right.Donor].composted,"next cut spends the dose");
                 game.enabled=true;

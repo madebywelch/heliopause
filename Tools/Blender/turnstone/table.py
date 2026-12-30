@@ -42,7 +42,7 @@ def inertia(rows):
 
 
 def write(out, lamps, lights, faces, size, levels):
-    e, f = F.balance("empty"), F.balance("full"); rows = F.MASS; full = [*rows, ("Liquid", 12000, sum(F.TANKS["y"]) / 2, 4.02)]
+    e, f = F.balance("empty"), F.balance("full"); rows = F.MASS; full = [*rows, ("Liquid", 12000, sum(F.TANKS["y"]) / 2, F.TANKS["z"])]
     legs = []
     for L in sorted(F.LEGS, key=lambda q: (-q["y"], q["s"])):                               # port, starboard, fore then aft, as every ship has them
         fx, fz = F.LEG["foot"]; share = (e["fore"] if L["y"] > 0 else 1 - e["fore"]) / 2
@@ -63,7 +63,7 @@ def write(out, lamps, lights, faces, size, levels):
               tp("Workshop lamps", "Workshop", (.27, 4.28, hand), (-1, 0, 0), (0, 0, 1), "lamps galley"), tp("Lock lamps", "Lock", (2.497, 6.02, F.F1 + 1.2), (-1, 0, 0), (0, 0, 1), "lamps lock"), tp("Drill room lamps", "Drill room", (2.32, 4.10, F.FP + 1.12), (0, -1, 0), (0, 0, 1), "lamps lock"),
               tp("Bunk lamp", "Cab and loft", (1.30, 6.72, F.F3 + .68), (0, -1, 0), (0, 0, 1), "reading"),
               tp("Helm port", "Cab and loft", desk(-1), (0, -lean[1], lean[2]), (0, lean[2], lean[1]), "reactor", "engines", "gear"), tp("Helm starboard", "Cab and loft", desk(1), (0, -lean[1], lean[2]), (0, lean[2], lean[1]), "head lamps", "porch", "heat")]
-    T, h0 = F.TANKS, F.TANKS["z"][0] + .14
+    T = F.TANKS
     drawer = F.STORE
     stores = dict(name=drawer["name"], label="Open ship stores", room="Toilet", kind="touch", body=drawer["name"],
                   grip=pt((drawer["front"], sum(drawer["y"]) / 2, drawer["z"][1] - .025)))
@@ -71,7 +71,7 @@ def write(out, lamps, lights, faces, size, levels):
         format="TurnstonePlan 1", frame="X starboard, Y up from the lower floor, Z ahead. Metres, kilograms, degrees. Every mesh lies as in the state work, and the matrix of its body moves it from there",
         ship=dict(id=4, name="Turnstone", role="Driller", size=dict(x=11.68, y=7.42, z=22.39), groundY=-G, bow=11.32, stern=-11.07, dryKg=25000, liquidKg=12000, belly=[r4(.92 - G), r4(1.23 - G)]), measured=size,
         mass=[dict(name=n, kg=k, position=pt((0, y, z))) for n, k, y, z in rows],
-        balance=dict(centreEmpty=middle, centreFull=pt((0, f["y"], f["z"])), foreShareEmpty=round(e["fore"], 3), foreShareFull=round(f["fore"], 3), inertiaEmpty=inertia(rows), inertiaFull=inertia(full), liquid=pt((0, sum(T["y"]) / 2, 4.02))),
+        balance=dict(centreEmpty=middle, centreFull=pt((0, f["y"], f["z"])), foreShareEmpty=round(e["fore"], 3), foreShareFull=round(f["fore"], 3), inertiaEmpty=inertia(rows), inertiaFull=inertia(full), liquid=pt((0, sum(T["y"]) / 2, T["z"]))),
         legs=legs,
         main=[outlet("Main " + n, "Bell " + n, (s * F.POD["x"], F.BELL["mouth"], F.POD["z"]), (0, -1, 0), F.BELL["r"], F.RATED["main"]) for n, s in M.SIDES],
         lift=[outlet("Lift " + L["name"], "Lift " + L["name"], (L["x"], L["y"], L["exit"]), (0, 0, -1), L["r"], F.RATED["fore" if L["y"] > 0 else "aft"]) for L in sorted(F.LIFT, key=lambda q: (-q["y"], q["s"]))],
@@ -90,14 +90,14 @@ def write(out, lamps, lights, faces, size, levels):
         stair=dict(top=pt((F.AIRSTAIR["x"], o["y"], F.F1)), foot=pt((F.AIRSTAIR["x"] + F.AIRSTAIR["run"], o["y"], 0)), stowed=0, reachDown=0, body="Stair"),
         ladders=[dict(name="Ladder " + n, body="Ladder " + n, foot=pt((s * 3.10, F.LADDER["y"], 0)), top=pt((s * 1.76, F.LADDER["y"], 3.472)), rungs=[r4(z - G) for z in sorted(F.LADDER["drop"] + F.LADDER["rungs"])]) for n, s in M.SIDES],
         touch=[dict(name=f"Hose {t} {n}", label=l, room="", body="", grip=pt((s * 2.30, y, F.LOCKER["couple"]))) for n, s in M.SIDES for t, l, y in (("out", "Hose out", -.66), ("in", "Hose in", -.34))] + [dict(name=f"Hose lid {n}", label="Hose locker", room="", body="Hose flap " + n, grip=pt((s * 2.66, F.LOCKER["y"], 1.25))) for n, s in M.SIDES] + [stores],
-        walk=[dict(name=n, minX=a, maxX=b, aft=c, fore=d_, aftY=r4(z0 - G), foreY=r4(z1 - G), body="", walkable=True) for n, a, b, c, d_, z0, z1 in (("Drill room", -2.2, 2.2, .20, 4.10, F.FP, F.FP), ("Landing", *F.LANDING["x"], F.LANDING["y"][0], 4.18, F.LANDING["z"], F.LANDING["z"]), ("Lock and workshop", -2.4, 2.45, 4.18, 6.66, F.F1, F.F1), ("Cab steps", *F.STAIRS["x"], 5.70, 6.95, F.F1, F.F2), ("Cab", -1.9, 1.9, 6.72, 10.0, F.F2, F.F2), ("Loft", -.98, 1.9, 4.75, 6.70, F.F3, F.F3), ("Deck port", -2.4, -1.45, .1, 4.6, 3.472, 3.472), ("Deck starboard", 1.45, 2.4, .1, 4.6, 3.472, 3.472), ("Aft deck port", -2.4, -1.45, -6.6, -1.1, 2.925, 2.925), ("Aft deck starboard", 1.45, 2.4, -6.6, -1.1, 2.925, 2.925))],
+        walk=[dict(name=n, minX=a, maxX=b, aft=c, fore=d_, aftY=r4(z0 - G), foreY=r4(z1 - G), body="", walkable=True) for n, a, b, c, d_, z0, z1 in (("Drill room", -2.2, 2.2, .20, 4.10, F.FP, F.FP), ("Landing", *F.LANDING["x"], F.LANDING["y"][0], 4.18, F.LANDING["z"], F.LANDING["z"]), ("Lock and workshop", -2.4, 2.45, 4.18, 6.66, F.F1, F.F1), ("Cab steps", *F.STAIRS["x"], 5.70, 6.95, F.F1, F.F2), ("Cab", -1.9, 1.9, 6.72, 10.0, F.F2, F.F2), ("Loft", -.98, 1.9, 4.75, 6.70, F.F3, F.F3), ("Deck port", -2.4, -1.45, .1, 4.6, 3.472, 3.472), ("Deck starboard", 1.45, 2.4, .1, 4.6, 3.472, 3.472))],
         lamps=[dict(kind="outside", label=l["name"], body="" if l["body"] == "Hull" else l["body"], room="", circuit=c, position=pt(l["at"]), direction=unit(l["d"]), cone=l["size"], radius=l["r"], kilolumen=round(l["power"] * .035, 2), width=0, height=0, color=dict(zip("rgb", l["col"]))) for l, c in lamps]
               + [dict(kind="room", label=n, body="", room=n, circuit=c, position=pt(p), direction=unit(v), cone=0, radius=0, kilolumen=round(k * .06, 2), width=a, height=b, color=dict(zip("rgb", col))) for (n, p, v, a, b, k, col), c in lights],
         screens=[dict(name=f"{q_['page']} {i + 1}", page=q_["page"], body="" if q_["body"] == "Hull" else q_["body"], room="", center=pt(q_["center"]), right=unit(q_["right"]), up=unit(q_["up"]), normal=unit(q_["right"].cross(q_["up"])), width=q_["width"], height=q_["height"]) for i, q_ in enumerate(faces)],
         # One pipe and one drill head are in the model, each with its foot at the origin. These are the places to draw them, in the order the drums fill
         drums=[dict(body="Drum " + n, places=[pt((*F.slot(s, ring, k), F.SIT)) for ring, k, hd in F.contents(F.PIPES)[s] if not hd], head=pt((*F.slot(s, 0, 0), F.SIT)), hand="Arm hand " + n, grip=pt((s * F.ARM["x"], F.ARM["y"] + F.ARM["hold"], F.SIT)), mast=pt((s * F.ARM["x"], F.ARM["y"], 0)), side=s) for n, s in M.SIDES],
         pipe=dict(length=F.PIPE["l"], radius=F.PIPE["r"], count=F.PIPES, kg=F.PIPE["l"] * F.PIPE["kg"], headKg=F.HEAD["kg"], well=pt((0, F.YW, 0)), tip=r4(F.DRIVE["low"] - G)),
-        tanks=dict(low=r4(h0 - G), high=r4(T["z"][1] - .14 - G), m3=T["m3"], kg=T["tonnes"] * 1000),
+        tanks=dict(m3=T["m3"], kg=T["tonnes"] * 1000),
         bodies=[plain(b) for b in M.BODIES.values()], motion=[dict(name=b["name"], parent=b["parent"], joints=[joint(j) for j in b["joints"]]) for b in M.BODIES.values()], channels=list(M.CHANNELS.values()),
         states=[dict(name=n, values=[round(s[c], 5) for c in M.CHANNELS]) for n, s in M.STATES.items()], orders=[dict(name=n, steps=[dict(set=[dict(channel=c, to=v) for c, v in row.items()]) for row in rows_]) for n, rows_ in M.ORDERS.items()],
         holds=[{"channel": c, "from": round(a, 4), "to": round(b, 4), "needs": o_, "min": round(x, 4), "max": round(y, 4)} for (c, a, b), (o_, x, y) in M.HOLDS],

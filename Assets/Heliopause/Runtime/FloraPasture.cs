@@ -205,6 +205,7 @@ namespace Heliopause
             if(!plug.Rooted(when) || when<plug.bitten || when==plug.bitten && remaining>=plug.clipped) return false;
             // One dose lasts for one recovery. A grazer takes several pulls.
             if(plug.composted && plug.Blades(when)>=.9f) plug.composted=false;
+            plug.shoots=0;
             plug.clipped=remaining;
             plug.renewal=renewal;
             plug.bitten=when;
@@ -340,9 +341,11 @@ namespace Heliopause
         internal bool Spread(in Change move,bool local,out Change plug)
         {
             if(!CanSpread(move,out plug) || local && !game.Pack.Store.Take(Inventory.Tool.Compost)) return false;
-            // Bank growth to date before speeding up the remainder.
-            plug.clipped=plug.Blades(game.EcologyTime);
-            plug.bitten=game.EcologyTime;
+            double now=game.EcologyTime;
+            float crown=plug.Blades(now,visible:true);
+            plug.clipped=plug.Blades(now);
+            plug.shoots=(byte)Mathf.CeilToInt(63*Mathf.InverseLerp(plug.clipped,1,crown));
+            plug.bitten=now;
             plug.composted=true;
             sedges[plug.Donor]=plug;
             if(local) game.CrewNotice("Spread 6 g of compost around Ribbon Sedge");

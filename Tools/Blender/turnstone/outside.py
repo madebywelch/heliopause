@@ -217,7 +217,7 @@ def deck():
     D = F.DRUM; R = F.RAMS; keep = lambda X, Y, Z: lo(rect(X, Y, 0, 1.72, 1.29, 1.51, .08), -lo(1.0 - np.abs(X) - .09, Y - .98), -circ(np.abs(X), Y, D["x"], D["y"], .565), -circ(np.abs(X), Y, R["x"], R["y"], .10), -rect(X, Y, 0, F.YW, .885, 1.0, .05))
     wall("z", 3.435, 3.465, (-1.32, 1.32), (.15, 3.30), [keep], ("dark2", "deckgrip"), name="Drum deck", step=.035)
     for s in (1, -1):
-        b.box((s * 1.72, 2.55, 3.447), (.60, 2.7, .05), "deckgrip"); b.box((s * 1.74, -4.0, 2.900), (.50, 4.2, .05), "deckgrip")
+        b.box((s * 1.72, 2.55, 3.447), (.60, 2.7, .05), "deckgrip")
         for y, z in ((-.50, 3.275), (-.92, 3.085)): b.box((s * 1.79, y, z), (.52, .32, .035), "deckgrip"); b.box((s * 1.79, y, z - .10), (.40, .22, .18), "dark2"); f.box((s * 1.79, y - .155, z + .004), (.50, .02, .04), "orange2")
     # Slats that roof the front bay for flight and rain. They roll up against the tower
     S = F.SLATS; (y0, y1), x = S["y"], S["x"]; q = Bit("Roof slats", .003, 1, "Slats"); n = 11 if kit.SLACK[0] < .01 else 1
@@ -415,20 +415,27 @@ def sqrt_(x): return max(0, x) ** .5
 
 # ------------------------------------------------------------------------------------------------ tanks, separator, pumps
 def tanks():
-    b, f, r = Bit("Tanks", .012, 3), Bit("Tank fittings", .005, 2), Bit("Tank marks", 0); t, n = Bit("Tank ties", .003, 1), Bit("Tank bolts", .001, 1); T = F.TANKS; R, (z0, z1) = T["r"], T["z"]
-    for i, y in enumerate(T["y"]):
-        b.lathe((0, y, 0), Z, [(.02, 3.04), (.55, 3.07), (.92, 3.16), (R - .04, 3.29), (R, z0 + .06), (R, z1 - .06), (R - .04, z1), (.02, z1)], "cream", 96)
-        b.lathe((0, y, 0), Z, [(R - .10, z1 - .01), (R - .02, z1), (R - .02, z1 + .05), (R - .16, z1 + .18), (.72, z1 + .33), (.40, z1 + .39), (.02, z1 + .40)], "teal2", 96)
-        for z in (z0 + .02, 4.07, z1 - .04): f.lathe((0, y, z), Z, [(R - .02, -.05), (R + .045, -.05), (R + .045, .05), (R - .02, .05)], "dark2", 96, True)
-        f.lathe((0, y, z1 + .38), Z, [(.02, 0), (.30, 0), (.30, .07), (.26, .09), (.02, .09)], "dark2", 40)
-        kit_bolts(f, [(.24 * cos(a * tau / 10), y + .24 * sin(a * tau / 10), z1 + .47) for a in range(10)], Z, .017)
-        for k in range(6):
-            a = k * tau / 6 + tau / 12; u = V((cos(a), sin(a), 0)); f.beam(V((0, y, 2.84)) + u * .92, V((0, y, 3.34)) + u * .99, .13, .10, "dark2", u); f.box(V((0, y, 2.90)) + u * .92, (.24, .24, .05), "dark2", Matrix.Rotation(a, 3, "Z"))
-        W.tank_ties(t, n, kit_bolts, y, R, z0, z1)
-        for s in (1, -1):                       # the glass: 1 to 7 cubic metres, to be read from the ground
-            x = s * (R + .035); f.box((x, y, (z0 + z1) / 2), (.07, .30, z1 - z0 - .16), "dark2"); h0, h1 = z0 + .14, z1 - .14; u = Y * s; q = x + s * .036
-            v = -.055 * s; r.box((q + s * .002, y + v, (h0 + h1) / 2), (.004, .13, h1 - h0), "empty")
-            Bit(f"Tank level {i}", 0, 1, f"Tank {i + 1} level").box((q + s * .009, y + v, (h0 + h1) / 2), (.006, .12, h1 - h0), "brine"); Bit(f"Tank mark {i}", .003, 1, f"Tank {i + 1} mark").box((q + s * .016, y + v, h0), (.016, .15, .022), "orange2")      # drawn full, its mark at the bottom
+    """Two lagged vessels side by side in four saddles. The bridge between them feeds both from above, the pump draws from their fore heads."""
+    b, f, r, n = Bit("Tanks", .012, 3), Bit("Tank fittings", .005, 2), Bit("Tank marks", 0), Bit("Tank bolts", .001, 1); T = F.TANKS; R, z, (y1, y0), (g0, g1) = T["r"], T["z"], T["y"], T["glass"]
+    for i, s in enumerate((1, -1)):
+        x = s * T["x"]; c = V((x, y1, z)); b.lathe(c, -Y, F.head(R), "cream", 96)
+        for q in T["saddles"]:
+            f.lathe(c, -Y, [(R - .02, q - .07), (R + .030, q - .07), (R + .030, q + .07), (R - .02, q + .07)], "dark2", 96, True)
+        # Manhole amidships, and on each head the lid that a mechanic takes off
+        o = V((x, -3.92, z + R - .03)); f.lathe(o, Z, [(.02, 0), (.24, 0), (.24, .075), (.27, .075), (.27, .10), (.02, .10)], "dark2", 40); kit_bolts(n, [o + V((.245 * cos(a * tau / 12), .245 * sin(a * tau / 12), .099)) for a in range(12)], Z, .015)
+        for y, e in ((y1, 1), (y0, -1)): o = V((x, y - e * .02, z)); f.lathe(o, Y * e, [(.02, 0), (.19, 0), (.19, .035), (.02, .035)], "dark2", 36); kit_bolts(n, [o + Y * e * .034 + X * .155 * cos(a * tau / 8) + Z * .155 * sin(a * tau / 8) for a in range(8)], Y * e, .014)
+        # The glass: seven cubic metres from aft to fore, with a pointer above and below at each of them
+        w = x + s * (R + .015); m = (g0 + g1) / 2; L = g1 - g0; u = z + .10; f.box((w, m, u), (.09, L + .12, .24), "dark2"); q = w + s * .045
+        for q_ in T["saddles"]: f.box((x + s * (R - .01), y1 - q_, u), (.12, .20, .32), "dark2")
+        r.box((q, m, u), (.008, L + .02, .13), "empty")
+        Bit(f"Tank level {i}", 0, 1, f"Tank {i + 1} level").box((q + s * .009, m, u), (.006, L, .12), "brine"); Bit(f"Tank mark {i}", .003, 1, f"Tank {i + 1} mark").box((q + s * .016, g0, u), (.016, .022, .15), "orange2")      # drawn full, its mark at the aft end
+        for k in range(8):
+            for e in (1, -1): f.box((q + s * .004, g0 + L * k / 7, u + e * .098), (.012, .016, .036), "bright")
+        # Out of the foot of the fore head into the pump
+        p = V((s * .90, 0, 3.42)); f.cyl((p.x, y1 - .12, p.z), (p.x, -.98, p.z), .065, "bright", 24)
+        for v in (y1 + .06, -1.045): f.lathe((p.x, v, p.z), Y, [(.05, -.022), (.115, -.022), (.115, .022), (.05, .022)], "dark2", 28, True)
+        kit_bolts(n, [p + V((.092 * cos(a * tau / 6), y1 + .081, .092 * sin(a * tau / 6))) for a in range(6)], Y, .012)
+    for q in T["saddles"]: W.tank_saddle(b, n, kit_bolts, T["x"], y1 - q, z, R)
 
 
 def kit_bolts(p, pts, n, r=.016):
@@ -462,17 +469,23 @@ def pumps():
             f.beam(c + u * .137 + n * .245, c + u * .335 + n * .238, .024, .041, "dark2", n)
             kit_bolts(f, [c + n * .262 + u * .376], n, .026)
         for i in range(5): f.box((s * (.24 + i * .16), -.075, 3.72), (.07, .05, .86), "dark2")
-    # The bridge: one line up from the pump, over both tanks, back to the separator. Between the valves it is glass
+    # The bridge: one line up from the pump, over both tanks, back to the separator. Between the valves it is glass, low enough for the mast to lie over it
     z, zl = F.BRIDGE, F.BRIDGE + .20; b.box((0, -3.92, z), (.34, 6.1, .13), "dark2")
     f.tube([(-.13, -.62, 4.24), (-.13, -.62, z + .14), (-.13, -1.0, z + .14), (-.13, -7.0, z + .14), (-.13, -7.35, z + .02), (-.13, -7.35, 4.60)], .045, "orange2", 16, 0)
     f.tube([(.09, -.62, 4.24), (.09, -.62, zl), (.09, -1.16, zl)], .055, "bright", 16, 0); f.tube([(.09, -6.34, zl), (.09, -7.35, zl), (.09, -7.35, 4.60)], .055, "bright", 16, 0)
     for y0, y1 in ((-1.16, -2.36), (-2.88, -4.96), (-5.48, -6.34)): sight(f, r, (.09, y0, zl), (.09, y1, zl))
-    for y in F.TANKS["y"]:
-        f.cyl((.09, y + .28, zl), (.09, y - .28, zl), .062, "bright", 20)
-        for q in (-.42, .42): f.beam((0, y + q, 5.16), (0, y + q, z), .10, .10, "dark2", Y)
-        f.cyl((.09, y, 5.26), (.09, y, zl), .05, "bright", 16); f.lathe((.09, y, zl + .05), Z, [(.02, 0), (.05, 0), (.05, .08), (.09, .09), (.09, .12), (.02, .12)], "orange2", 24)
+    T = F.TANKS; top = T["z"] + T["r"]
+    for y in T["valves"]:
+        f.cyl((.09, y + .28, zl), (.09, y - .28, zl), .062, "bright", 20); h = zl + .065; f.lathe((.09, y, zl), Z, [(.02, 0), (.078, 0), (.078, .12), (.02, .12)], "bright", 24)
+        # From the tee one branch goes over each tank, through a valve and down into its nozzle
+        for s in (1, -1):
+            x = s * T["x"]; f.tube([(.09, y, h), (x - s * .13, y, h), (x - s * .04, y, h - .04), (x, y, h - .13), (x, y, top - .04)], .042, "bright", 18, 0)
+            f.lathe((x, y, top - .03), Z, [(.03, 0), (.16, 0), (.16, .03), (.105, .045), (.105, .10), (.03, .10)], "dark2", 32)
+            v = V((s * .56, y, h)); f.lathe(v, X, [(.03, -.13), (.085, -.13), (.085, -.10), (.058, -.09), (.072, 0), (.058, .09), (.085, .10), (.085, .13), (.03, .13)], "dark2", 28)
+            f.cyl(v, v + Y * .15, .022, "bright", 14); f.ring(v + Y * .15, Y, .075, .098, -.012, .012, "orange2", 28); [f.beam(v + Y * .15 - V((cos(a), 0, sin(a))) * .08, v + Y * .15 + V((cos(a), 0, sin(a))) * .08, .018, .014, "orange2", Y) for a in (.4, .4 + pi / 2)]
+    for q in T["saddles"]: b.box((0, T["y"][0] - q, (3.30 + z - .05) / 2), (.13, .10, z - .05 - 3.30), "dark2")              # the bridge stands on the saddles
     b.beam((0, -1.05, z - .02), (0, -.62, 4.28), .30, .12, "dark2", Y); b.beam((0, -6.90, z - .02), (0, -7.35, 4.68), .30, .12, "dark2", Y)
-    for s in (1, -1): lamp(f, (s * .15, -6.4, z - .16), (s * .85, .55, -1), .07, "Tank", 70, 110); f.box((s * .13, -6.4, z - .08), (.06, .08, .10), "dark2")
+    for s in (1, -1): lamp(f, (s * .38, -6.1, z + .16), (s * .85, .75, -.42), .07, "Tank", 70, 110); f.box((s * .26, -6.1, z + .02), (.26, .06, .05), "dark2"); f.box((s * .36, -6.1, z + .06), (.05, .06, .10), "dark2")
 
 
 def sight(f, r, a, b, R=.108):
@@ -772,10 +785,9 @@ def ladder():
             for z in (1.66, 1.90): x = s * hull.half(y, z); f.box(((x - s * .02 + xl - s * .0185) / 2, y + e * .235, z), (abs(xl - x) + .0015, .018, .05), "dark2")
             f.tube([(s * 2.36, y + e * .32, 3.33), (s * 2.36, y + e * .32, 4.10), (s * 2.32, y + e * .32, 4.18), (s * 2.18, y + e * .32, 4.18), (s * 2.12, y + e * .32, 4.10), (s * 2.12, y + e * .32, 3.38)], .018, "bright", 12, 4)
         for z in K["drop"]: b.cyl((xl, y - .235, z), (xl, y + .235, z), .013, "bright", 14)
-        for q, (x, z, a, c, zf) in {"Rail ": (2.14, 3.53, 1.45, 3.45, 3.38), "Rail aft ": (2.14, 2.97, -4.75, -1.95, 2.80)}.items():
-            g = Bit(q + nm, .003, 1, q + nm); k = 4
-            for i in range(k): yy = a + (c - a) * i / (k - 1); g.cyl((s * x, yy, z), (s * x, yy, z + .75), .016, "bright", 14); f.box((s * (x + .035), yy, (zf + z + .02) / 2), (.035, .07, z + .02 - zf), "dark2"); f.cyl((s * (x + .055), yy, z), (s * (x - .010), yy, z), .010, "bright", 12)
-            for h in (.40, .75): g.tube([(s * x, a, z + h), (s * x, c, z + h)], .016 if h > .5 else .010, "bright", 14, 0)
+        x, z, a, c, zf = 2.14, 3.53, 1.45, 3.45, 3.38; g = Bit("Rail " + nm, .003, 1, "Rail " + nm); k = 4
+        for i in range(k): yy = a + (c - a) * i / (k - 1); g.cyl((s * x, yy, z), (s * x, yy, z + .75), .016, "bright", 14); f.box((s * (x + .035), yy, (zf + z + .02) / 2), (.035, .07, z + .02 - zf), "dark2"); f.cyl((s * (x + .055), yy, z), (s * (x - .010), yy, z), .010, "bright", 12)
+        for h in (.40, .75): g.tube([(s * x, a, z + h), (s * x, c, z + h)], .016 if h > .5 else .010, "bright", 14, 0)
 
 
 def stair():

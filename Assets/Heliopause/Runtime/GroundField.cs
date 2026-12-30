@@ -83,6 +83,7 @@ namespace Heliopause
         public int3 origin, size;                   // Of the blocks
         public int x, z, side, scarX, scarZ, scarSide;
         internal RimePit pit;
+        internal LavaTube tube;
         public bool rest;                           // Ask for the shape after every bank has come to rest
         public bool bare;                           // Leave out what a hand is still working on
 
@@ -181,14 +182,14 @@ namespace Heliopause
         // Rock parts along its bedding and two steep joint sets. Three facets
         // that cross give the broken blocks of a real face without a texture.
         // The spacings divide the 4 km that the shader wraps at.
-        static float Facets(double east,float y,double north,float size)
+        internal static float Facets(double east,float y,double north,float size)
         {
             double bed=.125*east+.98*y-.075*north, across=.71*east-.09*y+.69*north, along=-.66*east+.16*y+.73*north;
             return size*(Joint(bed/.625,1)+1.1f*Joint(across/.8,2)+1.1f*Joint(along,3)
                 +.45f*Joint(across/.27+.6*bed,4)+.45f*Joint(along/.31-.4*bed,5));
         }
 
-        static float Clods(double east,float y,double north,float size)
+        internal static float Clods(double east,float y,double north,float size)
         {
             // Turned, or the lumps of a long heap line up in rows.
             (east,north)=(.79*east-.61*north+.23*y,.61*east+.79*north);
@@ -440,6 +441,7 @@ namespace Heliopause
         internal bool Bare(double east,float y,double north,float reach)
         {
             if(pit.active && y+reach>=pit.low+RimePit.Bed && pit.Cut(east,pit.low+RimePit.Landing,north,pit.low+LifeLake.Hall)<=reach*1.6f) return false;
+            if(tube.active && tube.Smooth(tube.Local(east,y,north))<=reach*1.1f+LavaTube.Rough) return false;
             if(blocks.Length==0) return true;
             var low=int3((int)Math.Floor((east-reach)/Block),(int)floor((y-reach)/Block),(int)Math.Floor((north-reach)/Block))-origin;
             var high=int3((int)Math.Floor((east+reach)/Block),(int)floor((y+reach)/Block),(int)Math.Floor((north+reach)/Block))-origin;
@@ -468,6 +470,12 @@ namespace Heliopause
             {
                 s.touch=pit.Cut(east,y,north,c.height);
                 s.distance=max(s.distance,-s.touch);
+            }
+            if(tube.active)
+            {
+                float cut=tube.Cut(east,y,north);
+                s.touch=min(s.touch,cut);
+                s.distance=max(s.distance,-cut);
             }
             if(!Find(east,y,north,out int at,out int end,out bool open)) return s;
             if(open) { s.distance=Clear; s.touch=0; }
@@ -518,15 +526,18 @@ namespace Heliopause
             var b=int3((int)Math.Floor(east/Block),size.y-1,(int)Math.Floor(north/Block))-int3(origin.x,0,origin.z);
             bool mouth=pit.active && pit.Cut(east,c.height,north,c.height)<0;
             float intact=mouth?pit.Bottom(east,north):c.height;
-            if(blocks.Length==0) return intact;
+            // Down through the fallen roof or into the mouth, sample by sample.
+            bool shaft=tube.active && tube.Cut(east,c.height,north)<.004f;
+            if(blocks.Length==0 && !shaft) return intact;
             while(b.y>=0 && !Changed(b)) b.y--;
-            if(b.y<0) return intact;
-            float y=max(c.height,(origin.y+b.y+1)*Block)+.2f, low=origin.y*Block;
+            if(b.y<0 && !shaft) return intact;
+            float y=(b.y<0?c.height:max(c.height,(origin.y+b.y+1)*Block))+.2f, low=b.y<0?c.height:origin.y*Block;
             if(mouth) low=min(low,pit.low+RimePit.Bed-.1f);
+            if(shaft) low=min(low,tube.floor+tube.low.y);
             for(int i=0;i<2000 && y>low;i++)
             {
                 b.y=(int)floor(y/Block)-origin.y;
-                if(!mouth && !Changed(b))
+                if(!mouth && !shaft && !Changed(b))
                 {
                     // Plain air or plain rock. Cross it in one step.
                     float bed=(b.y+origin.y)*Block;

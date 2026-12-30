@@ -221,7 +221,7 @@ namespace Heliopause
         readonly bool kestrel;
         readonly Plant plant;
         readonly Emitter[] machines;
-        readonly Emitter grille, extract, tap, basin, crane, glass, plate;
+        readonly Emitter grille, extract, tap, basin, crane, glass, plate, rush;
         readonly float[] shares=new float[Spaces];
         readonly AudioReverbFilter reverb;
         readonly AudioSource[] frame=new AudioSource[3];
@@ -229,6 +229,9 @@ namespace Heliopause
         readonly float[] struck=new float[3];
         readonly Takes ticks=new("Ship/HullTick",6), creaks=new("Ship/HullCreak",5), settles=new("Ship/GearSettle",3);
         readonly System.Random random=new(40961);
+        readonly Takes drops=new("Ship/Drop",3);
+        ShipType weatherHull;
+        float crossing, shower, nextDrop;
         float enclosed, tick, gap, creak=-1, spared;
         int next, left;
         bool aloft, blowing;
@@ -261,10 +264,13 @@ namespace Heliopause
             if(kestrel)
             {
                 if(plant!=null) basin=Add(Loop("Basin tap","TapWater",plant.Basin,.6f));
-                plate=Add(Loop("Rain on hold","RainPlate",At(new(0,2.62f,-13.4f),p=>p.Plate),2));
                 if(plant?.Crane is Vector3 hoist) crane=Add(Loop("Hold crane","CoolantPump",hoist,.7f));
             }
-            glass=Add(Loop("Rain on windscreen","RainGlass",kestrel?At(new(0,1.85f,11.2f),p=>p.Bow):new(0,1.7f,3.5f),1.6f));
+            // The listener can board another hull after these sources are built.
+            plate=Add(Loop("Rain on hold","RainPlate",default,2));
+            glass=Add(Loop("Rain on windscreen","RainGlass",default,1.6f));
+            rush=Add(Loop("Cloud over hull","VentSupply",default,3));
+            rush.Source.loop=false;
             machines=list.ToArray();
             if(game.Hull==ShipType.Turnstone) PrepareRig();
             for(int i=0;i<frame.Length;i++)
@@ -316,14 +322,60 @@ namespace Heliopause
             emitter.Wanted=gain>0 ? gain*Route(emitter.Source.transform.position,out emitter.Tone) : 0;
         }
 
-        // A drop strikes outside and is heard through the skin of one room.
-        void Wet(Emitter emitter,float gain,float tone)
+        void Skin(Emitter emitter,float gain,float tone,float speed)
         {
             if(emitter==null) return;
-            bool aboard=!game.Exterior && !game.Outside;
-            emitter.Wanted=gain>0 && aboard ? gain*Route(emitter.Source.transform.position,out emitter.Tone) : 0;
+            emitter.Speed=speed;
+            emitter.Wanted=gain>0 ? gain*Exposed(emitter.Source.transform.localPosition,out emitter.Tone) : 0;
             emitter.Tone=Mathf.Min(emitter.Tone,tone);
             emitter.Yield=owner.Yield;
+        }
+
+        void Cloud(Squall sky,float dt)
+        {
+            float mix=game.InOrbit || game.Below ? 0 : game.Settings.weather*owner.Others;
+            float deep=StormAudio.Immersion(sky);
+            float speed=Mathf.InverseLerp(12,145,(game.Local.Velocity-sky.Wind).magnitude);
+            float through=deep*speed;
+            if(weatherHull!=game.ObservedHull)
+            {
+                weatherHull=game.ObservedHull;
+                glass.Place(weatherHull.Machines?.Bow ?? (weatherHull==ShipType.Surveyor ?
+                    new Vector3(0,1.7f,3.5f) : new Vector3(0,1.85f,11.2f)));
+                plate.Place(weatherHull.Machines?.Plate ?? new Vector3(0,2.62f,-13.4f));
+            }
+            bool aft=weatherHull!=ShipType.Surveyor && (game.Exterior || shares[(int)Space.Hold]>.5f);
+            var skin=aft ? plate : glass;
+            var at=skin.Source.transform.localPosition;
+            rush.Place(at);
+            // One pass of soft air over metal. Settle before the recording ends.
+            crossing=through>0 ? crossing+dt : 0;
+            float swell=through*(1-Mathf.InverseLerp(6,14,crossing));
+            Skin(rush,.48f*mix*swell*Mathf.Sqrt(sky.Density),1250-550*deep,.72f+.26f*speed);
+
+            float water=sky.Rain;
+            float ice=sky.Conditions.Rain*sky.Frozen*through;
+            shower=water>0 && mix>0 ? shower+dt : 0;
+            float dense=Mathf.InverseLerp(.025f,.27f,water*(1+speed))*Mathf.InverseLerp(.12f,.65f,shower);
+            float rain=StormAudio.Bed*.62f*mix*Mathf.Sqrt(water)*dense*(1+.45f*speed);
+            float rate=1+.22f*speed*dense;
+            Skin(glass,aft?0:rain,9000,rate);
+            Skin(plate,aft?rain:0,6500,rate);
+
+            // Sparse hits give way to the continuous patter. Frozen grains stay distinct.
+            float sparse=water*(1-dense);
+            float flux=(sparse+ice)*(1+speed);
+            if(!(flux>0 && mix>0)) { nextDrop=0; return; }
+            nextDrop-=dt;
+            if(nextDrop>0) return;
+            nextDrop=(.65f+.7f*(float)random.NextDouble())/Mathf.Lerp(.55f,7,Mathf.Clamp01(5*flux));
+            if(frame[next].isPlaying || owner.Playing>=VesselAudio.Voices) return;
+            var clip=drops.Next();
+            if(!clip) return;
+            at.x+=(float)random.NextDouble()*1.6f-.8f;
+            float gain=mix*Exposed(at,out float cutoff)*Mathf.Lerp(.4f,1,Mathf.Clamp01(6*flux));
+            float pitch=(ice>sparse?1.65f:aft?.74f:1)+.18f*(float)random.NextDouble();
+            PlayStrike(clip,at,gain,pitch,Mathf.Min(cutoff,aft?4500:12000));
         }
 
         internal void Tick(float dt)
@@ -355,11 +407,7 @@ namespace Heliopause
                 Set(crane,live && hoist.Moving?.20f*ambience:0,1.22f);
             }
             var sky=game.weather.Airflow;
-            float rain=game.InOrbit?0:StormAudio.Bed*Mathf.Sqrt(Mathf.Clamp01(sky.Rain))*game.Settings.weather;
-            // One rain: on the glass before him, or on the plate over the hold.
-            bool aft=plate!=null && shares[(int)Space.Hold]>.5f;
-            Wet(glass,aft?0:.62f*rain*owner.Others,9000);
-            Wet(plate,aft?.62f*rain*owner.Others:0,6500);
+            Cloud(sky,dt);
             foreach(var machine in machines) machine.Tick(ear,dt);
             Drill(ear,dt);
             Structure(sky,dt);
@@ -514,10 +562,15 @@ namespace Heliopause
             // Struck metal is the frame, so conduction keeps more of it.
             if(!game.Exterior && !game.Outside && Contact) path=Mathf.Max(path,.34f);
             gain*=path*game.Settings.cabin;
+            PlayStrike(clip,at,gain,pitch,Mathf.Max(game.Passage.Indoors?60:420,cutoff));
+        }
+
+        void PlayStrike(AudioClip clip,Vector3 at,float gain,float pitch,float cutoff)
+        {
             if(gain<.002f) return;
             var voice=frame[next];
             struck[next]=gain;
-            frameTone[next].cutoffFrequency=Mathf.Max(game.Passage.Indoors?60:420,cutoff);
+            frameTone[next].cutoffFrequency=cutoff;
             next=(next+1)%frame.Length;
             voice.transform.localPosition=at;
             voice.clip=clip;
@@ -532,7 +585,7 @@ namespace Heliopause
             foreach(var machine in machines) if(machine.Source) machine.Stop();
             foreach(var voice in frame) if(voice) voice.Stop();
             Array.Clear(shares,0,Spaces);
-            enclosed=0;
+            crossing=shower=nextDrop=enclosed=0;
             if(reverb) reverb.enabled=false;
         }
     }

@@ -82,6 +82,9 @@ namespace Heliopause
             internal readonly HashSet<(int x,int z)> open=new();
             internal readonly HashSet<int3> chunks=new();
             internal readonly HashSet<(double,double)> mouths=new();
+            internal readonly List<LavaTubes.Cave> tubes=new();
+            internal LavaTubes.Cave next;           // The one whose lattice is being looked at, and how much of it
+            internal int seen;
             internal readonly HashSet<int3> dirty=new();
             // Fresh banks and the chunks they are still sliding through.
             internal readonly List<(int id,HashSet<int3> chunks)> sliding=new();
@@ -226,6 +229,8 @@ namespace Heliopause
             }
             foreach(var key in new List<(int x,int z)>(world.plots.Keys))
                 if(Beside((key.x+.5)*Chunk,(key.z+.5)*Chunk,Chunk+Sight)) Refresh(world,key.x,key.z);
+            foreach(var cave in world.tubes)
+                if(fresh && !step && Beside(cave.tube.x,cave.tube.z,LavaSeek.Reach)) Vent(planet,world,cave);
             bool any=false;
             foreach(var key in world.chunks)
             {
@@ -661,6 +666,7 @@ namespace Heliopause
             for(int b=0;b<side;b++)
             for(int a=0;a<side;a++) plot.field.nodes[b*side+a]=Node(planet,world,plot.field.x+a,plot.field.z+b);
             plot.field.pit=Pit(planet,i,j);
+            plot.field.tube=LavaTubes.Around(planet,(i+.5)*Chunk,(j+.5)*Chunk,Chunk/2+Sight+2);
             Gather(world,ref plot.field);
             Scars(planet,world,plot.field.x*Spacing,plot.field.z*Spacing,(side-1)*Spacing+1,Allocator.Persistent,ref plot.field);
             world.plots.Add((i,j),plot);
@@ -843,6 +849,7 @@ namespace Heliopause
                 open=new NativeArray<bool>(GroundField.Cells,Allocator.Persistent),
                 dropped=new NativeArray<bool>(1,Allocator.Persistent) };
             job.field.pit=Pit(planet,Cell(job.x,Chunk),Cell(job.z,Chunk));
+            job.field.tube=LavaTubes.Around(planet,(key.x+.5)*GroundField.Block,(key.z+.5)*GroundField.Block,GroundField.Block);
             Scars(planet,world,(key.x-1)*GroundField.Block,(key.z-1)*GroundField.Block,(side-1)*GroundField.Block+1,Allocator.Persistent,ref job.field);
             for(int i=0;i<ids.Length;i++) job.field.ops[i]=world.ops[ids[i]];
             for(int j=0;j<side;j++)

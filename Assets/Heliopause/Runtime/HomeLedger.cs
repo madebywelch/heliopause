@@ -11,7 +11,7 @@ namespace Heliopause
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
         BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -570,7 +570,7 @@ namespace Heliopause
                 site=Create(edit.Anchor,edit.Peer);
             }
             else if(site==null) return HomeRefusal.Changed;
-            if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift or HomeAction.Print or HomeAction.ShipOrder) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
+            if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift or HomeAction.Print or HomeAction.ShipOrder or HomeAction.Oil) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
             var change=new HomeChange { Action=edit.Action, Key=edit.Key, Fitting=edit.Fitting, Kind=edit.Kind,
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
             // A run can roll back if the last affordable face leaves a roof unsupported.
@@ -599,6 +599,7 @@ namespace Heliopause
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
                 HomeAction.Expand=>Expand(site,edit,world,ref left,ref bars),
+                HomeAction.Oil=>Oil(site,edit,world,pack),
                 HomeAction.ShipOrder=>ShipOrder(site,edit,world),
                 HomeAction.Print=>Print(site,edit,world,ref bars),
                 HomeAction.Frame=>Order(site,edit,world,ref left,ref bars),
@@ -1023,6 +1024,7 @@ namespace Heliopause
                 if(fitting.Kind==HomeKind.Pad || site.Crews.TryGetValue(edit.Fitting,out var crew) && !crew.Idle) return HomeRefusal.Busy;
                 var spot=edit.Spot;
                 (spot.Id,spot.Kind,spot.State)=(fitting.Id,fitting.Kind,fitting.State);
+                spot.OilGrams=fitting.OilGrams;
                 var bad=TestFit(site,spot,edit.Peer,world);
                 if(bad!=HomeRefusal.None) return bad;
                 site.Fittings[edit.Fitting]=spot;
@@ -1202,6 +1204,7 @@ namespace Heliopause
             if(work && !site.YardFits(edit.Kind,1)) return HomeRefusal.YardFull;
             var spot=edit.Spot;
             spot.Kind=edit.Kind;
+            spot.OilGrams=0;
             spot.State=edit.Kind switch { HomeKind.Lamp=>HomeFitting.On, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
             ushort id=1;
             while(site.Fittings.ContainsKey(id)) id++;
@@ -1279,6 +1282,25 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
+        // Positive grams go into the tank. A second pilot may have changed the space left.
+        static HomeRefusal Oil(HomeSite site,in HomeEdit edit,IHomeWorld world,ItemStore pack)
+        {
+            if(pack==null || edit.State>=Inventory.BeltSize || !site.Fittings.TryGetValue(edit.Fitting,out var tank) ||
+                tank.Kind!=HomeKind.OilTank) return HomeRefusal.Changed;
+            if(!world.Reaches(edit.Peer,site,tank.Inlet)) return HomeRefusal.Reach;
+            ref var can=ref pack.Slots[edit.State];
+            if(can.Item!=Inventory.Tool.Canister || !can.Valid) return HomeRefusal.Changed;
+            int grams=(int)can.Charge;
+            if(edit.Amount!=(edit.Amount<0?grams-ItemStack.OilCapacity:grams)) return HomeRefusal.Changed;
+            int moved=Math.Clamp(edit.Amount,-tank.OilGrams,HomeFitting.OilLimit-tank.OilGrams);
+            if(moved==0) return HomeRefusal.Changed;
+            can.Charge-=moved;
+            pack.Revision++;
+            tank.OilGrams+=moved;
+            site.Fittings[tank.Id]=tank;
+            return HomeRefusal.None;
+        }
+
         HomeRefusal Unfit(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change,ref HomeCost? bars)
         {
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=edit.Found) return HomeRefusal.Changed;
@@ -1286,7 +1308,7 @@ namespace Heliopause
             if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
             if(site.Crews.TryGetValue(edit.Fitting,out var working) && (working.Fitting || site.Queued.HasValue)) return HomeRefusal.Busy;
             if(site.Ships.ContainsKey(edit.Fitting)) return HomeRefusal.ShipOrdered;
-            if(site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
+            if(fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
             // A grade still in progress reserved both beds without buying

@@ -942,6 +942,13 @@ namespace Heliopause
             // Only printers with an order, work in progress or a thing ready. Older saves have none.
             public PrintRecord[] Prints;
             public HomeShipOrder.Record[] Ships;
+            public OilRecord[] Tanks;
+        }
+
+        [Serializable]
+        internal struct OilRecord
+        {
+            public int Id, Grams;
         }
 
         // What a large printer is at, as a number of Tool, and how far.
@@ -1018,6 +1025,9 @@ namespace Heliopause
             var sites=new List<SiteRecord>();
             foreach(var site in ledger.Sites)
             {
+                List<OilRecord> tanks=null;
+                foreach(var f in site.Fittings.Values)
+                    if(f.OilGrams>0) (tanks??=new()).Add(new OilRecord { Id=f.Id, Grams=f.OilGrams });
                 var lockers=new List<LockerRecord>();
                 foreach(var pair in site.Lockers)
                 {
@@ -1031,7 +1041,7 @@ namespace Heliopause
                     Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
                     Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)),
                     BuilderTime=field?.BuilderTime(site)??0, Chargers=ChargerRecord.Capture(site),
-                    Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray(), Prints=PrintRecord.Capture(site), Ships=HomeShipOrder.Capture(site) });
+                    Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray(), Prints=PrintRecord.Capture(site), Ships=HomeShipOrder.Capture(site), Tanks=tanks?.ToArray() });
             }
             sites.AddRange(ledger.Unread);
             record.Sites=sites.ToArray();
@@ -1128,6 +1138,13 @@ namespace Heliopause
                     else if(site.Fittings[(ushort)locker.Id].Kind==HomeKind.Furnace) Furnaces.Of(site,(ushort)locker.Id).Restore(locker.Fire);
                     else site.Stock+=HomeLedger.Unpack(store);
                 }
+            if(saved.Tanks!=null) foreach(var oil in saved.Tanks)
+            {
+                if(oil.Id is <1 or >ushort.MaxValue || !site.Fittings.TryGetValue((ushort)oil.Id,out var tank) ||
+                    tank.Kind!=HomeKind.OilTank || tank.OilGrams!=0 || oil.Grams<=0 || oil.Grams>HomeFitting.OilLimit) return false;
+                tank.OilGrams=oil.Grams;
+                site.Fittings[tank.Id]=tank;
+            }
             if(saved.Ships!=null) foreach(var ship in saved.Ships) if(!HomeShipOrder.Restore(site,ship)) return false;
             if(saved.Prints!=null) foreach(var print in saved.Prints) print.Restore(site);
             return site.Kept || site.Stock>0;

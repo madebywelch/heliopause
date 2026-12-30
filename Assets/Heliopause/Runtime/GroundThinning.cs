@@ -50,6 +50,7 @@ namespace Heliopause
                 int n=At(i,j,k);
                 float turf=(Y(j)-columns[k*Side+i].height)*columns[k*Side+i].steep;
                 if(field.pit.active) turf=max(turf,-field.pit.Cut(X(i),Y(j),Z(k),columns[k*Side+i].height));
+                if(field.tube.active) turf=max(turf,-field.tube.Cut(X(i),Y(j),Z(k)));
                 state[n]=turf>Slack?Open:turf<-Slack?Whole:Mixed;
                 int cell=Cell(int3(i,j,k)), start=cell<0?0:born[cell];
                 if(start==0) continue;
@@ -260,7 +261,8 @@ namespace Heliopause
                 var column=field.At(east,north);
                 var grain=new GroundField.Grain();
                 bool air=from[n]>0 || height>column.height ||
-                    field.pit.active && field.pit.Cut(east,height,north,column.height)<0, spoil=false;
+                    field.pit.active && field.pit.Cut(east,height,north,column.height)<0 ||
+                    field.tube.active && field.tube.Cut(east,height,north)<0, spoil=false;
                 int widest=-1, m=0;
                 for(int w=0;w<words;w++)
                     for(ulong left=need[n*words+w];left!=0;left&=left-1)

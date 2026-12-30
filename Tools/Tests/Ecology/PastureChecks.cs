@@ -31,6 +31,11 @@ namespace Heliopause
             var saved=field.CaptureDamage();
             field.RestoreDamage(saved);
             Check(field.sedges[bed.Donor].composted && !field.sedges[plain.Donor].composted,"save keeps both soil states");
+            CheckCompostGuest(fed,game.EcologyTime);
+        }
+
+        internal static void CheckCompostGuest(CrewPlants.Change fed,double now)
+        {
             using var stream=new MemoryStream();
             using var writer=new BinaryWriter(stream);
             writer.Write((byte)1);
@@ -38,8 +43,9 @@ namespace Heliopause
             stream.Position=0;
             using var reader=new BinaryReader(stream);
             var packet=new CrewPlants.Change[1];
-            Check(CrewPlants.Decode(reader,packet)==1 && packet[0].composted && packet[0].Bed==bed.Bed &&
-                packet[0].Blades(game.EcologyTime+300)==fed.Blades(game.EcologyTime+300),"guest sees the treated bed and recovery");
+            Check(CrewPlants.Decode(reader,packet)==1 && packet[0].composted && packet[0].Bed==fed.Bed &&
+                packet[0].Blades(now,visible:true)==fed.Blades(now,visible:true) &&
+                packet[0].Blades(now+300)==fed.Blades(now+300),"guest sees the treated bed and recovery");
         }
 
         internal sealed class Planting

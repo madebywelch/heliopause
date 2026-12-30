@@ -104,6 +104,7 @@ namespace Heliopause
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
+            if(only=="home-oil") { yield return OilTank(); yield break; }
             if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
             if(only.StartsWith("home-habitat")) { yield return Habitats(); yield break; }
             if(only.StartsWith("home-array")) { yield return LargeArray(); yield break; }
@@ -566,6 +567,62 @@ namespace Heliopause
                 }
             }
             yield return shot(label,from,World(site,target),fov);
+        }
+
+        static IEnumerator OilTank()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0,50000);
+            place(new Vector3(18,0,4),0);
+            HomeSite site=null;
+            Room(ref site,Find(3,3,2.2f),0,2,0,1,new Dictionary<ushort,HomeKind> { [K(0,0,0,2)]=HomeKind.Door, [K(0,1,0,1)]=HomeKind.Window });
+            Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Lamp,new Vector3(4.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.OilTank,new Vector3(3,0,3.9f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
+            Fill(site,9);
+            yield return Settle(120);
+            var tank=site.Fittings.Values.Single(f=>f.Kind==HomeKind.OilTank);
+            var guest=new ItemStore(ItemStore.Pack);
+            var full=ItemStack.Of(Tool.Canister);
+            full.Charge=ItemStack.OilCapacity;
+            var edit=new HomeEdit { Action=HomeAction.Oil, Site=site.Id, Fitting=tank.Id, Amount=(int)full.Charge };
+            for(int i=0;i<2;i++)
+            {
+                guest.Slots[i]=full;
+                edit.State=(byte)i;
+                using var input=new System.IO.BinaryReader(new System.IO.MemoryStream(CrewHomes.Encode(edit)));
+                Require(input.ReadByte()==(byte)CrewHomes.Kind.Request && CrewHomes.Decode(input,out edit),"guest oil request");
+                edit.Peer=2;
+                Require(Ledger.Commit(edit,Free,out _,guest)==HomeRefusal.None && guest.Slots[i].Charge==0,"guest pours a full canister");
+            }
+            Stand(World(site,new Vector3(2.8f,.05f,2.58f)));
+            game.Pack.Store.Slots[0]=full;
+            game.Pack.Store.Revision++;
+            yield return Settle(20);
+            yield return Tap(Key.Digit1);
+            yield return Settle(40);
+            yield return Aim(World(site,tank.Inlet-Vector3.up*.08f));
+            Require(game.Prompt.Contains("Pour"),"canister at inlet "+game.Prompt+" held "+game.Pack.Held);
+            yield return Tap(Key.E);
+            for(int i=0;i<120 && game.Tools.OilTime>.53f;i++) yield return frames(1);
+            Require(game.Tools.OilTime>=.25f,"canister tipped");
+            keepsake("home-oil");
+            var snapshot=new JourneyRecord { Homes=HomeRecord.Capture(Ledger,0) };
+            game.Pack.Capture(snapshot);
+            var copy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(snapshot));
+            var restored=new HomeLedger();
+            HomeRecord.Restore(copy.Homes,restored,0,Free);
+            Require(Inventory.ValidPack(copy) && restored.Find(site.Id)!=null,"saved pack and home both load");
+            int stored=restored.Find(site.Id).Fittings[tank.Id].OilGrams;
+            Require(stored==HomeFitting.OilLimit && copy.Pack[0].Charge+stored==3*full.Charge,"reload during pour, tank "+stored+" g, pack "+copy.Pack[0].Charge+" g");
+            guest.Slots[1]=full;
+            Require(restored.Commit(edit,Free,out _,guest)==HomeRefusal.Changed && guest.Slots[1].Charge==full.Charge,"full tank leaves guest oil alone");
+            edit.State=0;
+            edit.Amount=-ItemStack.OilCapacity;
+            Require(restored.Commit(edit,Free,out _,guest)==HomeRefusal.None && guest.Slots[0].Charge==full.Charge &&
+                restored.Find(site.Id).Fittings[tank.Id].OilGrams==stored-full.Charge,"guest draws one canister");
         }
 
         static IEnumerator Compost()

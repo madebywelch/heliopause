@@ -18,7 +18,12 @@ StructuredBuffer<float2> _ReliefColumns;
 #define RELIEF_N 512
 #define RELIEF_G 6
 #define RELIEF_M 524
-int ReliefRevision;
+// A runtime revision branch produces non-finite valley heights on Metal.
+#if defined(RELIEF_SPURS)
+static const int ReliefRevision = 2;
+#else
+static const int ReliefRevision = 1;
+#endif
 float ReliefRadius, ReliefCell; // of the baked planet, in metres
 // Sea level stands this far above the datum of the bake. It floods the valleys.
 static const float Drowned = 100;

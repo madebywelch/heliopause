@@ -828,7 +828,7 @@ namespace Heliopause
         void Sink(Cell cell)
         {
             cell.undercut = false;
-            if (GroundLedger.Count == 0) return;
+            if (!GroundLedger.Pierced) return;
             if (cell.strewn && cell.strewn.enabled) hand.Sink(cell);
             if (cell.rubble == null || !cell.rubble.Sink((x, z) =>
                 GroundLedger.Disturbed(cell.x * (double)Side + x, cell.z * (double)Side + z)) || !cell.rock) return;

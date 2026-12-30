@@ -10,7 +10,7 @@ namespace Heliopause
         // Where the pipes of one drum stand, in the order it fills, and where its arm holds one.
         [Serializable] internal sealed class Drum { public string body,hand; public Vector3[] places; public Vector3 head,grip,mast; public int side; }
         [Serializable] internal sealed class Pipe { public float length,radius,kg,headKg,tip; public int count; public Vector3 well; }
-        [Serializable] internal sealed class Tanks { public float low,high,m3,kg; }
+        [Serializable] internal sealed class Tanks { public float m3,kg; }
 
         public Drum[] drums;
         public Pipe pipe;

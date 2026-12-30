@@ -1,3 +1,12 @@
+0256
+- Vesper's river valleys no longer split into grey strips
+- Build a 50 L oil tank. E pours in, F refills your canister
+- Turnstone's tanks lie flat, and long glasses show how full they are
+- Ribbon Sedge keeps its new shoots when you spread compost
+- See rain beneath Vesper's clouds from ten kilometres away
+- Raindrops catch more light on Swift's windshield in dense cloud
+- Hear clouds rush past and rain tap the windscreen and hull
+
 0255
 - See Ribbon Sedge and its roots through the lit case window
 - Guests can fill oil canisters at the shared seep

@@ -85,7 +85,7 @@ def floors():
     # The same for the steps to the loft, which one climbs bent low. It starts a hand further out, because 45 degrees is the most a suit can walk
     y0, y1 = s["y"][1] + .33, s["y"][0]; a = -atan2(F3 - F2, y0 - y1); y, z = (y0 + y1) / 2, (F2 + F3) / 2
     SOLIDS.append(dict(name="Loft steps", shape="box", center=(sum(s["x"]) / 2, y + .06 * sin(a), z - .06 * cos(a)), size=(s["x"][1] - s["x"][0], hypot(F3 - F2, y0 - y1), .12), turn=(degrees(a), (1, 0, 0)), use="floor", body="", room="Cab"))
-    # Decks: beside the hatch, two steps down, and beside the tanks
+    # Decks: beside the hatch and two steps down to the pumps
     both("Deck", 1.30, 2.50, .08, 4.66, CE + .02, 3.472, use="floor"); both("Deck step", 1.45, 2.40, -.66, .13, 3.0, 3.29, use="floor"); both("Deck step", 1.45, 2.40, -1.08, -.66, 2.86, 3.10, use="floor"); both("Aft deck", .9, 2.42, -7.0, -1.08, 2.80, 2.925, use="floor")
     A = F.AIRSTAIR; x0, z0 = A["x"] + .02, A["top"] - .04; a = atan2(z0 - .02, A["run"]); l = hypot(A["run"], z0 - .02) + .10; c = (x0 + A["run"] / 2 + .02 - .05 * sin(a), F.OUTER["y"], (z0 + .02) / 2 + .035 - .05 * cos(a))
     SOLIDS.append(dict(name="Stair slope", shape="box", center=c, size=(l, 2 * A["half"], .10), turn=(degrees(a), (0, 1, 0)), use="floor", body="Stair", room="")); box("Stair head", 2.52, 2.983, F.OUTER["y"] - .42, F.OUTER["y"] + .42, 1.09, F1 + .008, "floor")
@@ -132,10 +132,12 @@ def well():
 
 def deck():
     both("Hatch guard", 1.26, 1.31, -.02, 4.70, 3.472, 4.7, use="guard"); box("Pumps", -1.24, 1.24, -1.08, -.06, 2.9, 4.28); both("Pump wheel", 1.15, 1.46, -1.05, -.05, 3.30, 4.30)
-    for i, y in enumerate(F.TANKS["y"]): capsule(f"Tank {i + 1}", (0, y, 1.9), (0, y, 6.3), F.TANKS["r"] + .04); both(f"Tank {i + 1} glass", 1.1, 1.27, y - .17, y + .17, 3.36, 4.78)
+    T = F.TANKS; (y1, y0), z = T["y"], T["z"]
+    for i, s in enumerate((1, -1)): capsule(f"Tank {i + 1}", (s * T["x"], y1, z), (s * T["x"], y0, z), T["r"] + .035); box(f"Tank {i + 1} glass", *sorted((s * 1.88, s * 2.0)), T["glass"][0] - .06, T["glass"][1] + .06, z - .02, z + .22)
+    for q in T["saddles"]: box("Tank saddle", -1.98, 1.98, y1 - q - .08, y1 - q + .08, 2.82, 3.42)
+    box("Pipe bridge", -.18, .18, -6.97, -.87, F.BRIDGE - .07, F.BRIDGE + .35)
     a, b = F.SEP["y"]; r = F.SEP["r"]; box("Separator", -r, r, b + .1, a - .1, 3.2, F.SEP["z"] + r * .8)
-    for q, y0, y1, z in (("Rail", 1.43, 3.47, 3.53), ("Rail aft", -4.77, -1.93, 2.97)):
-        for s, t in ((1, "starboard"), (-1, "port")): box(f"{q} {t}", *sorted((s * 2.12, s * 2.16)), y0, y1, z, z + .77, body=f"{q} {t}")
+    for s, t in ((1, "starboard"), (-1, "port")): box(f"Rail {t}", *sorted((s * 2.12, s * 2.16)), 1.43, 3.47, 3.53, 4.30, body=f"Rail {t}")
     y, x = F.LADDER["y"], 2.64 + .175
     for s, t in ((1, "starboard"), (-1, "port")):
         box("Ladder " + t, *sorted((s * (x - .02), s * (x + .02))), y - .25, y + .25, .22, 1.98, body="Ladder " + t)
@@ -182,7 +184,7 @@ for a, b in ((-9.95, -9.4), (-9.4, -7.5), (-7.5, -4.5), (-4.5, -1.2), (-1.2, .15
     m = (a + b) / 2; w = half(F.HULL, m, row(F.HULL, m)[0]); z0, z1 = foot(F.HULL, m), top(F.HULL, m); swept("Hull", -w, w, a, b, z0 + .02, z1)
     UNDER.append(dict(name="Hull underside", shape="box", center=(0, m, z0 + .025), size=(1.7 * w, b - a - .06, .05), turn=(0, (1, 0, 0)), use="underside", body="", room=""))
 for a, b in ((4.65, 6.6), (6.6, 9.0), (9.0, 10.0), (10.0, 10.6), (10.6, 11.2)): m = (a + b) / 2; w = half(F.HOUSE, m, 3.2) * .98; swept("House", -w, w, a, b, foot(F.HOUSE, m), top(F.HOUSE, b if b > 10 else m))
-P, T = F.POD, F.TANKS
+P = F.POD
 for s in (1, -1):
     x = s * P["x"]; r = P["r"]
     for a, b, k in ((-9.6, -8.9, .86), (-8.9, -5.4, 1), (-5.4, -3.9, .88)): swept("Engine", x - r * k, x + r * k, a, b, P["z"] - r * k * .95, P["z"] + r * k)
@@ -192,4 +194,4 @@ for s in (1, -1):
         swept("Leg beam", *sorted((s * 2.5, s * 4.85)), y - .39, y + .39, 2.0, 3.35 if y > 0 else 2.98)
     swept("Fore lift engine", *sorted((s * 2.83, s * 3.87)), 6.88, 7.92, 1.58, 2.80); swept("Aft lift engine", *sorted((s * 4.0, s * 4.9)), -5.5, -4.6, 2.16, 2.84)
     UNDER.append(dict(name="Lift engine underside", shape="box", center=(s * 3.35, 7.4, 1.605), size=(.7, .7, .05), turn=(0, (1, 0, 0)), use="underside", body="", room=""))
-swept("Tanks", -1.2, 1.2, -6.4, -1.44, 2.9, 5.7); swept("Separator", -.82, .82, -9.5, -6.7, 2.9, 4.9); swept("Pumps", -1.45, 1.45, -1.1, 0, 2.9, 4.4); swept("Drums", -1.26, 1.26, .2, 1.36, 3.4, 5.5); swept("Tower", -1.0, 1.0, 1.36, 3.3, 3.4, 4.95); swept("Scanner", -.68, .68, -11.1, -9.4, 2.85, 3.6)
+swept("Tanks", -2.0, 2.0, -6.4, -1.44, 2.82, 4.75); swept("Pipe bridge", -.25, .25, -7.4, -.6, 4.4, 5.09); swept("Separator", -.82, .82, -9.5, -6.7, 2.9, 4.9); swept("Pumps", -1.45, 1.45, -1.1, 0, 2.9, 4.4); swept("Drums", -1.26, 1.26, .2, 1.36, 3.4, 5.5); swept("Tower", -1.0, 1.0, 1.36, 3.3, 3.4, 4.95); swept("Scanner", -.68, .68, -11.1, -9.4, 2.85, 3.6)
