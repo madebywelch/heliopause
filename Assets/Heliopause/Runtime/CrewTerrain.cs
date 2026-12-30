@@ -43,7 +43,7 @@ namespace Heliopause
         // A guest's order holds what the host has told him and nothing else. After
         // a broken line the host may tell it again from the start.
         int Known => GroundLog.Order.Count+arrived.Count;
-        uint submitted;
+        internal uint Submitted { get; private set; }
         // Guest. The host's count of refused pours, as last heard and as it was
         // when he last let go of the hose. A pour that does not know of the last
         // refusal may stand on earth that never came, so the host refuses it too.
@@ -72,7 +72,7 @@ namespace Heliopause
             if(Host || crew.Returning || crew.Visiting || pending.Count>=16) return false;
             using var bytes=new MemoryStream(size);
             using var w=new BinaryWriter(bytes);
-            w.Write(++submitted);
+            w.Write(++Submitted);
             body(w);
             pending.Enqueue(bytes.ToArray());
             return true;
@@ -102,12 +102,18 @@ namespace Heliopause
             w.Write(known);
         });
 
-        internal bool Propose(int world,GroundChange change) => Submit(WishBytes,w=>
+        internal bool Propose(int world,GroundChange change)
         {
-            w.Write((byte)world);
-            change.Write(w);
-            w.Write(known);
-        });
+            // Terrain normally publishes before Gear. Announce a newly drawn tool
+            // before numbering its first stroke so that stroke belongs to it.
+            crew.Get<CrewGear>()?.Tick(0,true);
+            return Submit(WishBytes,w=>
+            {
+                w.Write((byte)world);
+                change.Write(w);
+                w.Write(known);
+            });
+        }
 
         // What he pours from here on starts on the ground that he sees now.
         internal void LetGo() => known=refusals;
@@ -286,6 +292,7 @@ namespace Heliopause
                 return Verdict.Ignored;
             }
 
+            if(!crew.Get<CrewGear>().For(source).CanDig(cursor.request)) return Reject();
             if(Vessel(source) is not CrewPilot deck || cursor.credit<1) return Reject();
             cursor.credit--;
             var f=deck.Frame;

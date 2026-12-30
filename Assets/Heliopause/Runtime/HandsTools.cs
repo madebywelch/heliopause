@@ -15,7 +15,11 @@ namespace Heliopause
             for(int i=0;i<Inventory.BeltSize;i++)
             {
                 if(Pack[i]!=tool) continue;
-                if(tool!=Tool.Foam || Pack.Store.Slots[i].Charge<Items.Can) return i;
+                if(tool==Tool.Grip)
+                {
+                    if(Pack.Holding(i)) return i;
+                }
+                else if(tool!=Tool.Foam || Pack.Store.Slots[i].Charge<Items.Can) return i;
                 if(first<0) first=i;
             }
             return first;
@@ -24,6 +28,24 @@ namespace Heliopause
         void DrawChoice(Tool tool)
         {
             if(tool==Tool.None || Pack.Held==tool) return;
+            int mode=Hands.ModeIndex(tool);
+            int grip=mode<0 ? -1 : BeltTool(Tool.Grip);
+            if(grip>=0)
+            {
+                // Use toggles a held item off. Turn the nose in place instead.
+                bool drawn=Pack.Holding(grip);
+                if(!drawn) Pack.Use(this,grip);
+                if(!Pack.Holding(grip)) return;
+                ref var stack=ref Pack.Store.Slots[grip];
+                if(stack.Mode!=(GripMode)mode)
+                {
+                    stack.Mode=(GripMode)mode;
+                    Pack.Store.Revision++;
+                }
+                else if(drawn) return;
+                sounds?.ToolLatch((ToolMode)mode);
+                return;
+            }
             int slot=BeltTool(tool);
             if(slot<0)
             {

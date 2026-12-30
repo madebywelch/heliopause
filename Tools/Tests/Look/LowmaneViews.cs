@@ -8,6 +8,134 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("lowmane-dung")]
+        static IEnumerator LowmaneDroppings(Vector3 spot,Vector3 light)
+        {
+            OceanWorld.World=2;
+            Helmet(false);
+            game.Pack.Stow();
+            game.Local.Park(LandingSite.Find(1));
+            game.StopTurn(LandingSite.Current.Pose);
+            BinarySystem.Reset(953179);
+            yield return Frames(240);
+            game.enabled=false;
+            var plants=game.weather.GetComponent<FloraField>();
+            double e=game.Latitude*OceanWorld.Radius+14,n=game.SurfaceAngle*OceanWorld.Radius+16;
+            float best=-1,y=0;
+            for(int i=0;i<250;i++)
+            {
+                double x=game.Latitude*OceanWorld.Radius+14+.4*(i%16),z=game.SurfaceAngle*OceanWorld.Radius+16+.4*(i/16);
+                if(!OceanWorld.TryFloor(x,z,out float h) || OceanWorld.OverlapsRock(x,z,1) || Grade(x,z)>10) continue;
+                float depth=game.weather.Snow.On(x,z,h,Vector3.up).depth;
+                if(depth>best) (e,n,y,best)=(x,z,h,depth);
+            }
+            var heap=new LowmaneDung{frozen=true};
+            heap.Eat(180,0);
+            heap.Drop(new Place(2,e,n,0));
+            var pat=heap.Pat(845);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var target=Place(e,n,y)+up*.035f;
+            var eye=target+up*.43f+Quaternion.Inverse(game.Rotation)*new Vector3(.38f,0,.44f);
+            for(int i=0;i<65 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+            {
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
+                game.eyes.fieldOfView=34;
+                game.weather.Simulate(game,1f/60);
+                plants.Refresh(false);
+                game.Fauna.Tick(0);
+                game.Fauna.DrawPat(pat,n,1);
+                yield return Frames(1);
+            }
+            Save("lowmane-dung");
+            string report=$"Staged {pat.units*5} g on snow {best}\n";
+            const uint key=RunChecks.RimFamily;
+            LifeAtlas.Forget();
+            LifeAtlas.Survey(LifeAtlas.DemeOf(key));
+            var home=LifeAtlas.Home(key);
+            var bed=home.summer.At(HerdHome.Bed);
+            double start=0;
+            for(;start<2*SolarSystem.DayOf(2);start+=600)
+            {
+                var sky=WorldClimate.DayAt(2,bed.East/OceanWorld.Radius,bed.North/OceanWorld.Radius,bed.Height,start);
+                if(sky.Sunlit && sky.Sunset is > 36*3600 and < 37*3600) break;
+            }
+            double lead=1800*LifeHash.Unit(key,910);
+            start=1800*Math.Floor((start+lead)/1800)+900-lead;
+            var sample=new CrewWildlife.Sample{pose=new FaunaContact{Species=FaunaKinds.Lowmane,Herd=key},dung=heap,
+                slope=Vector3.up,guardian=255,partner=255,quarry=255};
+            if(!FaunaPopulation.Profile(ref sample.pose,start)) throw new InvalidOperationException("Missing seat");
+            sample.dung.seeds=3;
+            sample.dung.swallowed=6;
+            sample.dung.fade=.42f;
+            var frame=new CrewWildlife.Frame{Herds=new[]{key},Count=1};
+            using(var memory=new System.IO.MemoryStream())
+            {
+                using var writer=new System.IO.BinaryWriter(memory);
+                CrewWildlife.Head(writer,2,OceanWorld.Seed(2),start,true,in frame,1);
+                sample.Write(writer,2,in frame);
+                memory.Position=0;
+                using var reader=new System.IO.BinaryReader(memory);
+                var incoming=new CrewWildlife.Sample[1];
+                if(CrewWildlife.Decode(reader,incoming,out _,out _,out _,out _,out _)!=Verdict.Applied ||
+                    !incoming[0].dung.Equals(sample.dung)) throw new InvalidOperationException("Guest lost heap");
+                report+="Crew round trip passed\n";
+            }
+            game.StopTurn(Quaternion.identity);
+            var guts=new LowmaneDung[home.seats];
+            int rounds=0,pits=0,ripe=0;
+            var meals=new int[4];
+            double chewing=0;
+            int previous=-1;
+            for(int i=0;i<48;i++)
+            {
+                double t=start+1800*i;
+                BinarySystem.Reset(t);
+                if(!LifeScript.Where(home,t,out var plan) || plan.Act!=FaunaAct.Graze) continue;
+                rounds++;
+                var w=new Watch{home=home,time=t,toEast=plan.East,toNorth=LifeLand.Nearest(plan.North,0)};
+                (w.east,w.north)=(w.toEast+7,w.toNorth+7);
+                (w.ground,w.aim)=(OceanWorld.IntactHeight(w.east,w.north),OceanWorld.IntactHeight(w.toEast,w.toNorth));
+                if(plan.Site!=previous)
+                {
+                    game.Local.ManualEntry((w.east+37)/OceanWorld.Radius,w.north/OceanWorld.Radius,w.ground+4,Vector3.zero);
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                }
+                Set("Sun",SolarSystem.Observe(game));
+                for(int f=0;f<(plan.Site!=previous?45:2);f++)
+                {
+                    Aim(w,60);
+                    game.weather.Simulate(game,1f/30);
+                    plants.Refresh(false);
+                    yield return Frames(1);
+                }
+                previous=plan.Site;
+                plants.AdvanceForage(.1f);
+                var day=new Stovecushion.Day(plan.East,plan.North,w.aim,0,t,0);
+                if(day.Colour>.9f) ripe++;
+                // Let each seat take every reachable root, without charging for walking.
+                for(byte j=0;j<home.seats;j++)
+                {
+                    var p=new FaunaContact{Species=FaunaKinds.Lowmane,Herd=key,Seat=j,Scale=1};
+                    if(!FaunaPopulation.Profile(ref p,t)) continue;
+                    LifeScript.Stand(home,j,t,out p.East,out p.North,out float a,out _);
+                    p.Direction=new Vector2(Mathf.Sin(a),Mathf.Cos(a));
+                    if(!OceanWorld.TryFloor(p.East,p.North,out float floor)) continue;
+                    while(plants.FindFood(in p,floor,Vector3.up,double.PositiveInfinity,0,out var root) && plants.Claim(in root,p.Id))
+                    {
+                        float ate=plants.Crop(in root,p.Id,5,out int seeds);
+                        if(ate<=0) break;
+                        guts[j].Eat(ate,seeds);
+                        chewing+=ate;
+                        meals[root.kind]++;
+                        pits+=seeds;
+                    }
+                }
+            }
+            report+=$"Herd {key} seats {home.seats} start {start} 48 half hours grazed {rounds} ripe {ripe} meals {string.Join(",",meals)} seconds {chewing} dry intake {guts.Sum(g=>g.grams)} pits {pits}\n";
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,"lowmane-day.txt"),report);
+            game.enabled=true;
+        }
+
         [LookView("lowmane-thawfold")]
         static IEnumerator LowmaneThawfold(Vector3 spot,Vector3 light)
         {

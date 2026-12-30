@@ -12,9 +12,9 @@ export default {
       "M0 8Q0 4 12 4H16L17 1H22L23 4H62L63 1H70L71 4H75Q82 4 87 8H92Q100 9 100 17L97 21H76L73 10H70V14H68V28L71 29V30H62V29L65 28V14H63V10H54V13H28V10H23V14H21V28L24 29V30H15V29L18 28V14H16V10H5Z M90 10H94Q98 11 98 17H90Z M63 1V0H70V1Z M17 1V0H22V1Z",
   },
   since: "0199",
-  changed: "0262",
+  changed: "0274",
   summary: "Heron is a base builder with a lifting frame under the long spine behind the cabin.",
-  action: "Fly from the nose or take the crane remote to move the empty lifting frame.",
+  action: "Use the crane remote to lift an ore box, fly it to another site and set it down.",
   facts: shipFacts("Heron"),
   related: ["first-flight", "dray", "freight", "sealing-foam"],
   hero: {
@@ -78,12 +78,34 @@ export default {
     },
     {
       // Runtime/HeronModel.cs (Jog), Hands.cs (Haul), CraneFreight.cs and Expedition.cs (HelmAction).
-      heading: "Move the empty frame",
-      body: "Press V to switch between walking and the overhead view. Move with WASD and lower with Ctrl. Once LINE passes 1 m, turn with the left and right arrows. On a controller, use R3 to switch views, the left stick to move, L2 to lower and D-pad left or right to turn. Hold Space or R2 until FRAME reads STOWED. Only then can you start the engines or raise the legs. Press E or Circle in the overhead view to return the remote.",
+      heading: "Line up the frame",
+      body: "Press V to switch between walking and the overhead view. Move with WASD and lower with Ctrl. Once LINE passes 1 m, turn with the left and right arrows. On a controller, use R3 to switch views, the left stick to move, L2 to lower and D-pad left or right to turn. Centre the frame over your ore box on level ground.",
       picture: {
         src: "/heron-jog.webp",
         alt: "The empty lifting frame seen from above with the lamp at its centre.",
       },
     },
+    {
+      // Runtime/CraneFreight.cs (DriveFrame, FrameFloor, FrameRated), Hands.cs, HeronModel.cs (Parked), DrayScreens.cs (Frame).
+      heading: "Fly with an ore box",
+      body: "At GRAB, hold F or Square. The frame aligns and lifts the box. At OVER LIMIT, check both the crane rating and the ship’s remaining payload. Hold Space or R2 to bring the frame home. Look for PINNED with LINE at 0.00 m and no offset or rotation. An empty frame reads STOWED. Press E or Circle in the overhead view to return the remote before takeoff.",
+      picture: {
+        src: "/heron-grab.webp",
+        alt: "Blue corners bracket an ore box beside the F GRAB prompt in Heron’s overhead view.",
+      },
+    },
+    {
+      heading: "Set the box down",
+      body: "Land, stop the engines and take the remote again. Lower the box over dry, level ground. At NO ROOM, move clear of obstacles and other boxes. Hold F or Square at SET DOWN, then raise the empty frame all the way before starting the engines.",
+      picture: {
+        src: "/tool-box-ground.webp",
+        alt: "Two ore boxes stand clear of each other on level ground.",
+      },
+    },
   ],
+  drawing: {
+    src: "/heron-lift.svg",
+    alt: "The four sling lines meet the box under the frame. Raise it to the hull for flight and lower it to clear ground after landing.",
+    caption: "Keep holding Grab through alignment and lift. Release it before the next Set down.",
+  },
 };

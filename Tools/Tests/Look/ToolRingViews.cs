@@ -205,6 +205,59 @@ namespace Heliopause
                 Check(game.Hands.Held(Act.Inspect),"fresh trigger works");
                 Push(default);
                 yield return Frames(2);
+                var pack=game.Pack;
+                pack.Stow();
+                Array.Clear(pack.Store.Slots,0,Inventory.BeltSize);
+                pack.Store.Slots[6]=ItemStack.Of(Tool.Grip);
+                pack.Store.Slots[6].Level=true;
+                pack.Store.Revision++;
+                yield return Frames(2);
+                var directions=new[]{ Vector2.up,Vector2.right,Vector2.down,Vector2.left };
+                void Mode(int i,string device)
+                {
+                    var stack=pack.Store.Slots[6];
+                    bool ready=(GripMode)i switch
+                    {
+                        GripMode.Dig=>game.Cutter.Ready && game.Cutter.Levels,
+                        GripMode.Scan=>pack.ScannerEquipped,
+                        GripMode.Build=>game.Build.Active,
+                        GripMode.Look=>pack.Equipped,
+                        _=>false
+                    };
+                    Check(pack.Holding(6) && stack.Mode==(GripMode)i && stack.Level && ready &&
+                        !game.Hands.Held(Act.Place) && !game.Hands.Held(Act.Dig) && !pack.Scoped,
+                        $"{device} grip {(GripMode)i} actual={stack.Mode} level={stack.Level}");
+                }
+                for(int i=0;i<directions.Length;i++)
+                {
+                    Move(directions[i]*90,true,Key.Backquote);
+                    yield return Frames(1);
+                    Move(default,true);
+                    yield return Frames(4);
+                    Mode(i,"mouse");
+                    Move(default,false);
+                    yield return Frames(2);
+                }
+                for(int i=0;i<directions.Length;i++)
+                {
+                    var down=new GamepadState().WithButton(GamepadButton.DpadDown);
+                    deadline=Time.realtimeSinceStartupAsDouble+3;
+                    do
+                    {
+                        Push(down);
+                        yield return Frames(1);
+                    } while(!game.Hands.ToolRing && Time.realtimeSinceStartupAsDouble<deadline);
+                    down.rightStick=directions[i];
+                    down.leftTrigger=1;
+                    Push(down);
+                    yield return Frames(1);
+                    Push(new GamepadState { rightStick=directions[i],leftTrigger=1 });
+                    yield return Frames(4);
+                    Mode(i,"pad");
+                    Check(!game.Hands.Held(Act.Pour) && !game.Hands.Held(Act.Inspect),"held L2 stays idle");
+                    Push(default);
+                    yield return Frames(2);
+                }
                 Push(new GamepadState().WithButton(GamepadButton.DpadDown));
                 yield return Frames(1);
                 Push(default);

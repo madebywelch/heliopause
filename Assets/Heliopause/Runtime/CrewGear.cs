@@ -15,12 +15,14 @@ namespace Heliopause
             public ItemStack[] Pack;
             // The orders that the host has still to settle in this pack, or zero.
             internal int Building, Dipping;
+            // Last terrain request made before this selection, even if he switched back to Dig.
+            internal uint BeforeSelection;
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
             public bool Scoped,OnSuit,Refilling,OnBack;
             public Outfit Outfit;
-            public Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
+            public readonly Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
             internal readonly GripMode Mode
             {
@@ -30,6 +32,9 @@ namespace Heliopause
                     return slot<0?default:Pack[slot].Mode;
                 }
             }
+
+            internal readonly bool CanDig(uint request) => request>BeforeSelection && !OnBack &&
+                (Held==Tool.Mover || Held==Tool.Grip && this[Selected]==Tool.Grip && Mode==GripMode.Dig);
 
             public readonly double Reserve
             {
@@ -186,6 +191,7 @@ namespace Heliopause
             writer.Write((byte)kind);
             if(kind==Kind.Update)
             {
+                writer.Write(state.BeforeSelection);
                 writer.Write(state.Building);
                 writer.Write(state.Dipping);
                 writer.Write((ushort)overflow.kg);
@@ -203,6 +209,9 @@ namespace Heliopause
             var homes=crew.Get<CrewHomes>();
             state.Building=homes.Building;
             state.Dipping=crew.Get<CrewWells>().Dipping;
+            bool changed=state.Held!=told.Held || state.Held==Tool.Grip &&
+                (state.Selected!=told.Selected || state.Mode!=told.Mode);
+            state.BeforeSelection=changed?crew.Get<CrewTerrain>().Submitted:told.BeforeSelection;
             active[crew.LocalPeer]=state;
             double now=UnityEngine.Time.unscaledTimeAsDouble;
             if(state.Building==told.Building && state.Dipping==told.Dipping && !state.News(told,now-toldAt)) return;
@@ -242,12 +251,14 @@ namespace Heliopause
                 return Verdict.Applied;
             }
             if(kind!=Kind.Update || source==crew.LocalPeer) return Verdict.Malformed;
+            uint before=reader.ReadUInt32();
             int number=reader.ReadInt32(), dip=reader.ReadInt32(), kg=reader.ReadUInt16();
             int order=kg>0?reader.ReadInt32():0;
             if(!State.Read(reader,out var state)) return Verdict.Malformed;
             // A reconnect can replay the pack from before the receipt reached its pilot.
             if(crew.IsHost && number!=0 && crew.Get<CrewHomes>().Settled(source,number)) return Verdict.Ignored;
             if(crew.IsHost && dip!=0 && crew.Get<CrewWells>().Settled(source,dip)) return Verdict.Ignored;
+            state.BeforeSelection=before;
             state.Building=number;
             state.Dipping=dip;
             var pilot=Pilot(source);

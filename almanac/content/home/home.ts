@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0272",
+  changed: "0274",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
@@ -21,6 +21,8 @@ export default {
     ["Free flight, carbon, cells, circuits and hard alloy", "50", "kg each"],
     ["New journey", "180", "kg blocks"],
     ["Ship supply range", "60", "m"],
+    // Runtime/HomeShape.cs (Kg and HomeCost.Of share the same cost for both beds).
+    weight("Sand or peat bed", ["PeatBed"]),
     weight("One cell with a door", shell),
     weight("With air, lamp, panel and battery", powered),
     weight("With a solar panel too", [...powered, "Solar"]),
@@ -47,6 +49,15 @@ export default {
       picture: photos.inside,
     },
     {
+      // Runtime/HomeWheel.cs, HomeBuild.cs and HomeLedger.cs (TestFit, BedPit).
+      heading: "Choose an animal bed",
+      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat.",
+      picture: {
+        src: "/home-habitat-beds.webp",
+        alt: "A sunlit sand bed fills the near square of the room. Dark peat fills the square by the windows.",
+      },
+    },
+    {
       heading: "Check the supply",
       body: "In daylight place Machines 3 outside in full sun. At night connect Swift through a power post (Machines 5). Press 4 to stow the Builder. At the home panel, read supply on the left and demand on the right. Press E to check each source. A rising battery reading means you have power to spare.",
       picture: photos.board,
@@ -55,7 +66,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeFrames.cs and HomeOutline.cs.
       // Runtime/HomeShipOrder.cs (DrayBerth) and HomePad.cs.
       heading: "Order a Dray",
-      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. At Supplied, construction stops before the first rib. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
+      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. Once you’ve supplied everything, a free, charged builder robot lays the keel and legs. Watch the beacon for Keel and legs in place. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",

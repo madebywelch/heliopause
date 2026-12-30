@@ -100,11 +100,12 @@ namespace Heliopause
         internal static bool Level(Vector2 offset,float rise,Vector3 slope) =>
             Mathf.Abs(offset.x*slope.x+offset.y*slope.z+rise*slope.y)<.14f;
 
-        internal float Bite(float dt)
+        internal float Bite(float dt,out int seeds)
         {
+            seeds=0;
             if(!field || !field.Standing(in target)) return 0;
             stalled=0;
-            return field.Crop(in target,animal,dt);
+            return field.Crop(in target,animal,dt,out seeds);
         }
 
         internal void Reject()
@@ -285,8 +286,11 @@ namespace Heliopause
             else plots[i].owner=0;
         }
 
-        internal float Crop(in Forage.Root root,uint id,float dt)
+        internal float Crop(in Forage.Root root,uint id,float dt) => Crop(in root,id,dt,out _);
+
+        internal float Crop(in Forage.Root root,uint id,float dt,out int seeds)
         {
+            seeds=0;
             if(!(dt>0) || !float.IsFinite(dt) || !CanBrowse(root.kind,root.x,root.z,root.site)) return 0;
             int i=Plot(root.east,root.north);
             if(i<0 || plots[i].owner!=id) return 0;
@@ -300,6 +304,10 @@ namespace Heliopause
             float duration=3+.68f*plant.ecology.Forage;
             float before=plant.remaining;
             plot.remaining=plant.remaining=Mathf.Max(limit,plant.remaining-dt*(1-Stubble)/duration);
+            // The scanner loses the ripe bunch at this same cut. One pit
+            // per berry in the oldest of StovecushionMesh's eight bunches.
+            if(world==2 && root.kind==1 && before>=.9f && plant.remaining<.9f &&
+                plant.fruit<8 && plant.fruit-Mathf.Floor(plant.fruit)>.9f*.75f) seeds=3;
             plot.renewal=plant.ecology.Regrowth;
             // The change per frame on Lumen is below float precision.
             // Count from the bite itself, including in single-player games.

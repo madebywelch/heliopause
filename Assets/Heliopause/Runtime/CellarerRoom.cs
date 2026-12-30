@@ -6,8 +6,10 @@ namespace Heliopause
         internal enum Condition { Fine, Copes, Suffers, Unsupported }
         internal enum Fault { None, Space, Seal, Pressure, Oxygen, Temperature }
 
+        internal const string Space="Join two sand beds in one closed room";
+
         // Air can flow around a partition even when the sand bed cannot span it.
-        static bool Joined(HomeSite site,ushort mouth,ushort tray)
+        internal static bool Joined(HomeSite site,ushort mouth,ushort tray)
         {
             for(int side=0;side<4;side++)
                 if(HomeShape.Next(mouth,side,out var next) && next==tray)
@@ -16,8 +18,12 @@ namespace Heliopause
         }
 
         // Resolve both bed cells again after a wall edit. A room id can survive a split.
-        internal static (Condition State,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray)
+        internal static (Condition State,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray) =>
+            Read(site,mouth,tray,out _);
+
+        internal static (Condition State,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray,out string issue)
         {
+            issue=Space;
             if(!site.Cells.TryGetValue(mouth,out var room) || !site.Cells.TryGetValue(tray,out var other) ||
                room!=other || !Joined(site,mouth,tray) || site.Air.At(room) is not HomeAir.Gas gas)
                 return (Condition.Unsupported,Fault.Space);
@@ -25,20 +31,28 @@ namespace Heliopause
             // A seal warning must never hide a dangerous reading.
             var state=Condition.Fine;
             var cause=Fault.None;
-            void Band(Fault fault,double value,double low,double high,double margin)
+            string problem=null;
+            void Band(Fault fault,string name,double value,string unit,double low,double high,double margin)
             {
                 if(value>=low && value<=high) return;
-                var severity=value>=low-margin && value<=high+margin?Condition.Copes:Condition.Suffers;
+                var severity=!double.IsFinite(value)?Condition.Unsupported:value>=low-margin && value<=high+margin?Condition.Copes:Condition.Suffers;
                 if(severity<=state) return;
                 state=severity;
                 cause=fault;
+                string actual=double.IsFinite(value)?$"{value:0.##} {unit}":"unknown";
+                problem=$"{name} {actual}, needs {low} to {high} {unit}";
             }
 
-            Band(Fault.Pressure,gas.Pressure,60,105,5);
+            Band(Fault.Pressure,"Pressure",gas.Pressure,"kPa",60,105,5);
             // Filtered reserve is a percentage of sea-level oxygen, independent of room pressure.
-            Band(Fault.Oxygen,gas.Oxygen*OutsideAir.SeaLevel/100,6,22,2);
-            Band(Fault.Temperature,gas.Celsius,22,28,5);
-            if(state==Condition.Fine && gas.Exposed) return (Condition.Copes,Fault.Seal);
+            Band(Fault.Oxygen,"Oxygen",gas.Oxygen*OutsideAir.SeaLevel/100,"kPa",6,22,2);
+            Band(Fault.Temperature,"Room",gas.Celsius,"°C",22,28,5);
+            issue=problem;
+            if(state==Condition.Fine && (gas.Exposed || gas.Venting || gas.ThroughDoor))
+            {
+                issue="Close the path to outside";
+                return (Condition.Copes,Fault.Seal);
+            }
             return (state,cause);
         }
     }

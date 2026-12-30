@@ -32,7 +32,7 @@ namespace Heliopause
         {
             FaunaKinds.Reedhart=>96, FaunaKinds.Frostback=>167,
             FaunaKinds.Ledgehorn=>50, FaunaKinds.Ferndiver=>16,
-            FaunaKinds.Stonepip=>2, _=>0
+            FaunaKinds.Stonepip=>2, FaunaKinds.Lowmane=>10, _=>0
         })*(1000f/(24*360));
 
         // A quarter passes undigested. Only half of that reaches a bed.
@@ -201,27 +201,90 @@ namespace Heliopause
                         if(gone) continue;
                     }
                 }
-                if(!draw || d>28*28 || !TryFloor(pat.east,z,out float y) || Depth(pat.east,z,y)>=0) continue;
-                var normal=Vector3.up;
-                if(TryFloor(pat.east+.1,z,out float right) && TryFloor(pat.east,z+.1,out float front))
-                    normal=new Vector3(y-right,.1f,y-front).normalized;
-                float size=Mathf.Pow(pat.units/(pat.pellets?2f:8f),1f/3);
-                // The sun takes a little of its height. Rain takes it down to a stain of fibre.
-                var pose=Matrix4x4.TRS(inverse*Relative(pat.east,z,y),inverse*Quaternion.FromToRotation(Vector3.up,normal)*
-                    Quaternion.Euler(0,pat.id%360,0),new Vector3(1-.1f*pat.rain,(1-.12f*pat.dry)*(1-.6f*pat.rain),1-.1f*pat.rain)*size);
-                var finish=game.Tools.Real(Inventory.Tool.Dung).finish;
-                patFinish.SetVector("_State",new Vector4(pat.dry,pat.rain,game.weather.LocalAir.Rain,pat.pellets?0:1));
-                bool near=d<DungForm.Near*DungForm.Near*size*size;
-                var body=new RenderParams(finish[0]){layer=Sightlines.Landscape,matProps=patFinish,receiveShadows=true,
-                    shadowCastingMode=near?ShadowCastingMode.On:ShadowCastingMode.Off};
-                var mesh=pat.pellets?Pellets():DungForm.Heap((int)((ulong)pat.id/360%DungForm.Shapes),near);
-                if(!mesh) continue;
-                Graphics.RenderMesh(body,mesh,0,pose);
-                if(pat.pellets || !near) continue;
-                body.material=finish[1];
-                Graphics.RenderMesh(body,mesh,1,pose);
+                if(draw && d<=28*28) DrawPat(pat,z,d);
             }
         }
+
+        internal void DrawPat(DungPat pat,double z,float d)
+        {
+            if(!TryFloor(pat.east,z,out float y) || Depth(pat.east,z,y)>=0) return;
+            var normal=Vector3.up;
+            if(TryFloor(pat.east+.1,z,out float right) && TryFloor(pat.east,z+.1,out float front))
+                normal=new Vector3(y-right,.1f,y-front).normalized;
+            float size=Mathf.Pow(pat.units/(pat.pellets?2f:8f),1f/3);
+            // The sun takes a little of its height. Rain takes it down to a stain of fibre.
+            var pose=Matrix4x4.TRS(inverse*Relative(pat.east,z,y),inverse*Quaternion.FromToRotation(Vector3.up,normal)*
+                Quaternion.Euler(0,pat.id%360,0),new Vector3(1-.1f*pat.rain,(1-.12f*pat.dry)*(1-.6f*pat.rain),1-.1f*pat.rain)*size);
+            var finish=game.Tools.Real(Inventory.Tool.Dung).finish;
+            patFinish.SetVector("_State",new Vector4(pat.dry,pat.rain,game.weather.LocalAir.Rain,pat.pellets?0:1));
+            bool near=d<DungForm.Near*DungForm.Near*size*size;
+            var body=new RenderParams(finish[0]){layer=Sightlines.Landscape,matProps=patFinish,receiveShadows=true,
+                shadowCastingMode=near?ShadowCastingMode.On:ShadowCastingMode.Off};
+            var mesh=pat.pellets?Pellets():DungForm.Heap((int)((ulong)pat.id/360%DungForm.Shapes),near);
+            if(!mesh) return;
+            Graphics.RenderMesh(body,mesh,0,pose);
+            if(pat.pellets || !near) return;
+            body.material=finish[1];
+            Graphics.RenderMesh(body,mesh,1,pose);
+        }
+
+        void LowmaneFloor(ref Animal a,float dt,bool draw)
+        {
+            ref var heap=ref a.dung;
+            ref readonly var p=ref a.pose;
+            if(heap.units==0 && heap.grams<4*DungPat.Grams) return;
+            if(dt>0)
+            {
+                heap.frozen=game.weather.Snow?.Air.Celsius<=0;
+                if(heap.units>0 && (heap.fade+=dt/(heap.frozen?1800:600))>=1)
+                {
+                    heap.units=heap.seeds=0;
+                    heap.fade=0;
+                }
+                if(heap.units==0 && heap.grams>=4*DungPat.Grams && !p.Running && p.Speed<.1f)
+                {
+                    var at=new Place(2,p.East-p.Direction.x*p.Scale*1.35,p.North-p.Direction.y*p.Scale*1.35,0);
+                    if(TryFloor(at.East,at.North,out float y) && Depth(at.East,at.North,y)<0)
+                        heap.Drop(at);
+                }
+            }
+            if(!draw || heap.units==0) return;
+            double z=LifeLand.Nearest(heap.north,eyeZ);
+            float d=DistanceSq(heap.east-eyeX,z-eyeZ);
+            if(d<=28*28) DrawPat(heap.Pat(p.Id),z,d);
+        }
+    }
+
+    // One recent heap per live Lowmane, like the bites held for this encounter.
+    // A quarter of actual dry intake passes through. Keep the rest for the next drop.
+    internal struct LowmaneDung
+    {
+        internal bool frozen;
+        internal float grams,fade;
+        internal int swallowed,seeds,units;
+        internal double east,north;
+
+        internal void Eat(float seconds,int pits)
+        {
+            grams+=DungPat.Eaten(FaunaKinds.Lowmane,seconds);
+            swallowed+=pits;
+        }
+
+        internal void Drop(Place at)
+        {
+            east=at.East;
+            north=at.North;
+            units=Math.Min(100,(int)(grams/(4*DungPat.Grams)));
+            float used=units*4*DungPat.Grams;
+            seeds=units<100?swallowed:(int)(swallowed*used/grams);
+            grams-=used;
+            swallowed-=seeds;
+        }
+
+        internal DungPat Pat(uint id) => new()
+        {
+            id=id,east=east,north=north,units=units,dry=frozen?1:0,rain=fade
+        };
     }
 
     // Stonepips dig for the roots that sedge has laid by. What a burrow has eaten

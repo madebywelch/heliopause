@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 174">
+  <defs>
+    <radialGradient id="sun">
+      <stop stop-color="#fff4bd"/>
+      <stop offset=".95" stop-color="#ff9951"/>
+      <stop offset="1" stop-color="#ffe6a2"/>
+    </radialGradient>
+  </defs>
+  <path fill="#ff9951" opacity=".09" d="M360 0H148Q120 87 148 174H360Z"/>
+  <path fill="none" stroke="#ffc47d" stroke-dasharray="5 5" d="M148 0Q120 87 148 174"/>
+  <circle cx="412" cy="87" r="134" fill="url(#sun)"/>
+  <g font-family="sans-serif" font-size="18" fill="#f5f3eb">
+    <text x="8" y="33">Heat limit</text>
+    <text x="163" y="33">Hull damage</text>
+    <text x="160" y="154">Breakup</text>
+  </g>
+  <g fill="#193a46" stroke="#87d8d6" stroke-width="2">
+    <path d="M21 78H51L69 88V95H21ZM23 78L16 68H27L39 78M13 83H27V93H13Z"/>
+    <path d="M80 87H224M215 80L224 87L215 94" fill="none"/>
+  </g>
+  <g fill="#193a46" stroke="#ffc47d" stroke-width="2">
+    <path d="M254 78L273 72L278 88L259 93ZM281 98L290 108L278 114L273 103ZM233 99L249 96L245 107L235 109ZM250 54L261 45L265 59ZM248 122L256 118L259 125L251 129Z"/>
+    <path d="M270 66L276 49M228 104L217 109M265 117L269 130"/>
+  </g>
+</svg>

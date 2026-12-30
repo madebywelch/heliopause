@@ -255,6 +255,7 @@ namespace Heliopause
                 Place(side+Quaternion.Inverse(game.Rotation)*new Vector3(0,turf+.05f,0));
                 yield return Wait("guest stands on the ground",()=>game.Outside && game.Feet.Grounded);
                 yield return new WaitForSeconds(1);
+                DrawDigTool();
                 Verify(game.Cutter.Hopper==0 && GroundLedger.Submit(new GroundChange(GroundKind.Dig,x+1.8,turf-.2,z,default,.8f)),"guest asks for a bite");
                 yield return Wait("the host's receipt",()=>game.Cutter.Hopper>.5f);
                 float held=game.Cutter.Hopper;
@@ -277,6 +278,20 @@ namespace Heliopause
             yield return new WaitForSeconds(1);
             yield return Sync("guest-back");
             yield return GuestFineFill();
+        }
+
+        void DrawDigTool()
+        {
+            int slot=game.Pack.GripIndex;
+            if(slot<0)
+            {
+                slot=game.BeltTool(Inventory.Tool.Mover);
+                Verify(slot>=0,"guest has a digging tool on the belt");
+                game.Pack.Store.Slots[slot]=ItemStack.Of(Inventory.Tool.Grip);
+            }
+            game.Pack.Store.Slots[slot].Mode=GripMode.Dig;
+            if(!game.Pack.Holding(slot)) game.Pack.Use(game,slot);
+            Verify(game.Cutter.Ready,"guest holds the digging tool");
         }
 
         // A stationary grading stroke spends the earth it adds. The guest
@@ -319,6 +334,7 @@ namespace Heliopause
                 double x=Math.Round(game.Latitude*OceanWorld.Radius+feet.x)-3,z=Math.Round(game.SurfaceAngle*OceanWorld.Radius+feet.z);
                 var cut=new GroundChange(GroundKind.Dig,GroundForm.Plane,
                     new Unity.Mathematics.double3(x,OceanWorld.Height(x,z)-.30,z),default,.7f,0,0);
+                DrawDigTool();
                 Verify(GroundLedger.Submit(cut),"guest asks for a stationary cut");
                 yield return Wait("receipt for real earth",()=>game.Cutter.Hopper>initial+.15f);
             }
@@ -353,6 +369,18 @@ namespace Heliopause
                 var small=Pour(.16f,.5f,.2f);
                 if(!IsHost)
                 {
+                    yield return new WaitForSeconds(3.2f);
+                    said=null;
+                    Verify(GroundLedger.Submit(small),"guest queues an affordable fill");
+                    // Publish Build while the pour is still waiting for the next terrain tick.
+                    int slot=game.Pack.GripIndex;
+                    game.Pack.Store.Slots[slot].Mode=GripMode.Build;
+                    crew.Get<CrewGear>().Tick(0,true);
+                    yield return Wait("late pour receipt",()=>said!=null || game.Cutter.Hopper!=held);
+                    Verify(said=="Pour stopped. Release the hose and try again" && game.Cutter.Hopper==held &&
+                        GroundLog.Order.Count==before+1,"switching to Build left the guest's soil and ground unchanged");
+                    game.Pack.Store.Slots[slot].Mode=GripMode.Dig;
+                    crew.Get<CrewTerrain>().LetGo();
                     Verify(GroundLedger.Submit(small),"guest asks for an affordable fill");
                     yield return Wait("second receipt debits the guest",()=>game.Cutter.Hopper<held-.01f);
                     Verify(game.Cutter.Hopper>0,$"guest keeps the rest, {held:F2} to {game.Cutter.Hopper:F2} m3");

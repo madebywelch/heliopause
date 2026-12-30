@@ -651,6 +651,7 @@ namespace Heliopause
             float kw;
             switch(f.Kind)
             {
+                case HomeKind.SandBed: return KeeperNursery.Preview(view.Site,f);
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";

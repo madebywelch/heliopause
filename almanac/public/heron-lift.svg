@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 158" fill="none" stroke="#88dbdc" stroke-width="2">
+  <defs>
+    <g id="rail"><path d="M-47 0H47V9H-47Z" fill="#142a35"/><path d="M-32 9L-45 88H-51M32 9L45 88H51"/></g>
+    <g id="frame"><path d="M-28 0H28V6H-28Z" fill="#142a35"/></g>
+    <g id="box"><path d="M-15 0H15V20H-15ZM-9 0V20M9 0V20" fill="#142a35"/></g>
+    <g id="lines" stroke="#ffc47d"><path d="M-25 6L-14 33M-20 6L-9 33M25 6L14 33M20 6L9 33"/></g>
+  </defs>
+  <g font-family="sans-serif" font-size="18" fill="#f5f3eb" text-anchor="middle" stroke="none">
+    <text x="58" y="23">Grab</text><text x="180" y="23">Pinned</text><text x="302" y="23">Set down</text>
+  </g>
+  <use href="#rail" x="58" y="46"/><use href="#rail" x="180" y="34"/><use href="#rail" x="302" y="46"/>
+  <path d="M38 55V81M78 55V81M282 55V73M322 55V73M3 135H113M247 135H357"/>
+  <use href="#frame" x="58" y="81"/><use href="#lines" x="58" y="81"/><use href="#box" x="58" y="114"/>
+  <use href="#frame" x="180" y="43"/><use href="#lines" x="180" y="43"/><use href="#box" x="180" y="76"/>
+  <use href="#frame" x="302" y="73"/><use href="#box" x="302" y="114"/>
+  <path stroke="#ffc47d" d="M111 99L129 74M117 76L129 74L130 86M230 74L248 99M236 97L248 99L249 87"/>
+</svg>

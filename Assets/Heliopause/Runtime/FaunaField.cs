@@ -126,6 +126,7 @@ namespace Heliopause
             public Hunter hunt;
             public Forage forage;
             public float forageGrams;
+            public LowmaneDung dung;
             public Trail trail;
             public Feet feet;
             public Vector2 breath;
@@ -583,12 +584,15 @@ namespace Heliopause
                 Vector2.Dot(p.Direction,plant.normalized)>.95f;
             // One that lifts its head over a planted tuft takes nothing until it is down again.
             float chewed=0;
+            int seeds=0;
             if(p.Graze>=.80f && !p.Running && p.Speed<.10f)
             {
-                if(feeding) chewed=a.forage.Bite(a.forage.Drawn && p.Gaze.Bow<.7f?0:dt);
+                if(feeding) chewed=a.forage.Bite(a.forage.Drawn && p.Gaze.Bow<.7f?0:dt,out seeds);
                 else if(a.crop && a.mind.act==FaunaAct.Graze) chewed=dt;
             }
             if(world==0) Digest(ref a,chewed);
+            else if(p.Species==FaunaKinds.Lowmane && feeding && chewed>0)
+                a.dung.Eat(chewed,seeds);
             if(!feeding && (p.Feeding || !a.food && a.mind.act!=FaunaAct.Graze)) a.forage.Reject();
             p.Feeding=feeding;
             p.FeedingOn=feeding?a.forage.PlantName:null;
@@ -832,6 +836,8 @@ namespace Heliopause
                 if(dt>0) Call(ref animal);
                 if(dt>0) PlantFeet(ref animal,up,forward,dt);
                 p.Lip=Lips(ref animal);
+                if(p.Species==FaunaKinds.Lowmane)
+                    LowmaneFloor(ref animal,followed?0:dt,draw);
                 if(!draw) continue;
                 float distance=(p.Position-camera).sqrMagnitude;
                 if(distance>Range*Range ||

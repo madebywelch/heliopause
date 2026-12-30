@@ -2,6 +2,10 @@ function photo(name: string, alt: string) {
   return { src: `/${name}.webp`, alt };
 }
 export const photos = {
+  keel: photo(
+    "home-dray-keel",
+    "Dray’s orange frame stands on its landing legs above a long steel pad, with the keel visible below.",
+  ),
   charger: photo(
     "home-robots-charging",
     "A tracked robot backed up to a white charging post. A green ring lights the base of its arm.",

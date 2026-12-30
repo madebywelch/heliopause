@@ -10,8 +10,8 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0272",
-  related: ["home", "ochre", "ores", "sealing-foam", "vesper-plants"],
+  changed: "0275",
+  related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
     "Press 7 outside. If you were holding a button while switching tools, release it first. Hold the left button to take ground away and the right one to put it back.",
@@ -38,6 +38,17 @@ export default {
   },
   sections: [
     {
+      // Runtime/Hands.cs, HandsTools.cs (Candidate), Inventory.cs and VesselAudio.cs.
+      // Peak in each 5 ms of Audio/Resources/Suit/Claw{Dig,Scan,Build,Look}.wav, scaled per clip.
+      heading: "Choose a claw mode",
+      keywords: ["multi-tool", "tool wheel", "click"],
+      body: "On foot, hold the backquote key (`) and move the mouse up for Dig, right for Scan, down for Build or left for Look. Release the key to switch. Each mode has its own click. Build makes the shortest sound. Look lasts the longest.",
+      picture: {
+        src: "/claw-clicks.webp",
+        alt: "Four sound traces on the same time scale. Build ends first, then Scan, Dig and Look.",
+      },
+    },
+    {
       heading: "Print another",
       body: "Lost yours, or want one for a friend? The printer aboard ship makes a Soil hose from 6 steel and 2 circuits in about 24 seconds.",
       picture: {
@@ -56,7 +67,7 @@ export default {
     {
       // Runtime/CrewHose.cs and MoverRig.cs (load and running light).
       heading: "Digging sounds",
-      body: "Up close, listen for the rush of earth over the hum of the motor. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.",
+      body: "Listen for soil rattling in the hose above the motor’s hum. The pitch drops when you pour it back. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.",
       picture: {
         src: "/dig-kinds.webp",
         alt: "Three holes side by side: a fine thread of sand, round brown lumps of clay and flat grey chips of rock fly towards the hose.",

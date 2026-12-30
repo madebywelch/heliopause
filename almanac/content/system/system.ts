@@ -15,10 +15,10 @@ const range = (label: string, i: number) =>
   paths ? [label, `${near(paths.near[i])} to ${near(paths.far[i])}`, "km"] : omitted;
 export default {
   name: "Solar system",
-  keywords: ["orbits", "planets", "moons", "gravity"],
+  keywords: ["orbits", "planets", "moons", "gravity", "sun", "ship overheating", "wreckage"],
   order: 0,
   since: "0071",
-  changed: "0196",
+  changed: "0275",
   related: ["ochre", "vesper", "lumen", "rime"],
   summary:
     "One star, three planets and two moons move by gravity alone, and each pulls on all the others.",
@@ -37,6 +37,13 @@ export default {
   hero: {
     src: "/cinder-day.webp",
     alt: "Vesper, blue and white, hangs in the black sky over the grey craters of Cinder.",
+  },
+  // Runtime/SolarSystem.cs (Flux, Fatal), HullDamage.cs (SolarLimit, SolarExposure), Wreckage.cs.
+  drawing: {
+    src: "/stellar-heat.svg",
+    alt: "A ship approaching the star crosses the heat limit before it reaches the surface. Pieces drift apart at the surface.",
+    caption:
+      "Turn away before sunlight exceeds five times its strength at Vesper. Above that limit, heat eats through the hull. When hull integrity reaches zero, the ship breaks into drifting wreckage. Touching the star destroys even an intact ship instantly.",
   },
   sections: [
     {

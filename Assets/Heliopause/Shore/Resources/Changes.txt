@@ -1,3 +1,9 @@
+0277
+- Use the ring to switch one claw between Dig, Scan, Build and Look
+- Switching modes stops a guest's late pour from spending soil
+- Point at a sand bed to see what a Cellarer pair still needs
+- Lowmane dung freezes and lasts longer in the cold on Lumen
+
 0276
 - Gather half the Keepnuts in Thinning. Pocketbills get the rest
 - Build a Foldray shutter and a pearl path marker at home

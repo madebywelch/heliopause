@@ -42,6 +42,7 @@ namespace Heliopause
             internal byte guardian,quarry,partner; // Places in the packet
             internal float restPhase,lane,escape,recovery,returnDelay,age,cooldown,left;
             internal bool hungry;
+            internal LowmaneDung dung;
 
             static byte Unit(float v) => (byte)RoundToInt(255*Clamp01(v));
             static sbyte Signed(float v) => (sbyte)RoundToInt(127*Clamp(v,-1,1));
@@ -102,6 +103,18 @@ namespace Heliopause
                 else if(p.FeedingOn!=null)
                     for(byte i=1;i<3+FaunaKinds.Count;i++) if(Meal(world,i)==p.FeedingOn) { food=i; break; }
                 w.Write(food);
+                if(p.Species==FaunaKinds.Lowmane)
+                {
+                    w.Write(dung.grams);
+                    w.Write((ushort)dung.swallowed);
+                    w.Write((byte)dung.units);
+                    if(dung.units==0) return;
+                    w.Write(dung.east);
+                    w.Write(dung.north);
+                    w.Write((ushort)dung.seeds);
+                    w.Write(dung.fade);
+                    w.Write(dung.frozen);
+                }
             }
 
             // Strange: well formed, but this machine works out a different
@@ -160,6 +173,22 @@ namespace Heliopause
                     !other && p.Sentinel && (p.Predator || p.Age is FaunaAge.Juvenile or FaunaAge.Adolescent)) return false;
                 if(p.Feeding) (p.Plant,p.Focus)=(p.Focus,Vector2.zero);
                 p.FeedingOn=Meal(world,food);
+                if(p.Species==FaunaKinds.Lowmane)
+                {
+                    dung.grams=r.ReadSingle();
+                    dung.swallowed=r.ReadUInt16();
+                    dung.units=r.ReadByte();
+                    if(!(dung.grams is >=0 and <=100000) || dung.units>100) return false;
+                    if(dung.units>0)
+                    {
+                        dung.east=r.ReadDouble();
+                        dung.north=r.ReadDouble();
+                        dung.seeds=r.ReadUInt16();
+                        dung.fade=r.ReadSingle();
+                        dung.frozen=r.ReadBoolean();
+                        if(!Place.Valid(2,dung.east,dung.north) || !(dung.fade is >=0 and <1)) return false;
+                    }
+                }
                 p.Role=FaunaPopulation.Role(in p);
                 return p.Speed<=40;
             }
@@ -493,7 +522,7 @@ namespace Heliopause
                 ref var a=ref animals[i];
                 ref var p=ref a.pose;
                 new CrewWildlife.Sample {
-                    pose=p,ground=a.ground,slope=a.slope,course=p.Predator?a.hunt.escape:a.member.Course,
+                    pose=p,dung=a.dung,ground=a.ground,slope=a.slope,course=p.Predator?a.hunt.escape:a.member.Course,
                     guardian=Place(a.member.Guardian),quarry=Place(p.Quarry),partner=Place(p.Partner),
                     restPhase=a.member.restPhase,lane=a.member.lane,
                     escape=p.Predator?a.hunt.fear:a.member.escape,recovery=a.member.recovery,
@@ -564,6 +593,7 @@ namespace Heliopause
                 a.ground=Lerp(a.ground,sample.ground,blend);
                 a.slope=Vector3.Lerp(a.slope,sample.slope,blend).normalized;
                 a.pose=p;
+                a.dung=sample.dung;
 
                 // Preserve course, appetite, family bonds and velocity on
                 // takeover. The new owner replans terrain paths locally.

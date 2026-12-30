@@ -6,7 +6,7 @@ export default {
   name: "Builder robot",
   keywords: ["construction bot", "builder drone", "red light"],
   since: "0111",
-  changed: "0267",
+  changed: "0274",
   hero: photos.builder,
   summary: "A builder robot hauls steel, closes frames and lays landing pads.",
   action: "Draw the room, then place Robot from slot 2 on the Robots page near an outside wall.",
@@ -27,11 +27,17 @@ export default {
       picture: photos.yard,
     },
     {
+      // Runtime/HomeShipOrder.cs (Work), RobotCrew.cs (RobotTask.Keel).
+      heading: "Lay Dray’s keel",
+      body: "Once the Dray order is fully supplied, one free, charged robot takes the job. If the beacon says Clear the builder’s path, move obstacles out of its way. Look for Laying the keel, then Keel and legs in place.",
+      picture: photos.keel,
+    },
+    {
       heading: "Working in pairs",
       body: "After paving ends, press E at the charger to add a second robot and dock. Two robots can close two frames at once, even from separate chargers. With at most one finished pad, order a third frame and look for Queued. The next free robot takes it if the route is clear.",
       picture: photos.press,
     },
   ],
   drawing: work,
-  related: ["charger", "pad", "room", "home"],
+  related: ["charger", "pad", "room", "home", "dray"],
 };

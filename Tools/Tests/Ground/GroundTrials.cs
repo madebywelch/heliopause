@@ -811,6 +811,19 @@ namespace Heliopause
             using var link=new CrewTransport();
             typeof(CrewSession).GetField("link",Any).SetValue(crew,link);
             var ground=new CrewTerrain(crew,game);
+            using var gear=new CrewGear(crew,game);
+            var channels=typeof(CrewSession).GetField("channels",Any);
+            var previous=channels.GetValue(crew);
+            channels.SetValue(crew,new CrewReplica[]{ground,gear});
+            var active=(IDictionary)typeof(CrewGear).GetField("active",Any).GetValue(gear);
+            void Select(GripMode mode,uint before)
+            {
+                var pack=new ItemStack[ItemStore.Pack];
+                pack[0]=ItemStack.Of(Inventory.Tool.Grip);
+                pack[0].Mode=mode;
+                active[1]=new CrewGear.State { Pack=pack, Equipped=Inventory.Tool.Grip, Held=Inventory.Tool.Grip, BeforeSelection=before };
+            }
+            Select(GripMode.Dig,0);
             ground.Joined(1);
             var peers=(IDictionary)typeof(CrewTerrain).GetField("cursors",Any).GetValue(ground);
             uint asked=0;
@@ -854,7 +867,13 @@ namespace Heliopause
             Send("a stroke that ends out of reach",Dig(gx+4,At(gx+4)-.3f,gz,.8f,new float3(0,-9,0)),false);
             Send("a heap of 6 m on the ship",new GroundChange(GroundKind.Fill,East+3,turf+4.4f,North,new float3(0,0,8),6,0,added:Matter.Spoil),false);
             float held=Held();
-            Send("an honest pour",GroundJudge.Heap(gx+2.6,Top(gx+2.6,gz-2.4),gz-2.4,.6f,0,0,0),true);
+            var pour=GroundJudge.Heap(gx+2.6,Top(gx+2.6,gz-2.4),gz-2.4,.6f,0,0,0);
+            Select(GripMode.Build,asked);
+            Send("a pour while building",pour,false);
+            Select(GripMode.Dig,asked+1);
+            Send("a delayed pour from the previous Dig selection",pour,false);
+            Require(Held()==held,"neither refused pour spends soil");
+            Send("an honest pour",pour,true);
             Require(Held()<held-.3f,"the pour is taken from his hopper");
             Send("a pour on his own feet",GroundJudge.Heap(gx,At(gx),gz,.6f,0,0,0),false);
             GroundChange Mound(float crest,float rise) => new(GroundKind.Fill,GroundForm.Pad,
@@ -901,6 +920,7 @@ namespace Heliopause
             }
             Say($"{poured-1} pours under the hull, then no more. {Clearance():F2} m of air left between the earth and the ship");
             Require(poured is >1 and <60 && Clearance()>.03f,"a heap under the ship stops growing before it touches her");
+            channels.SetValue(crew,previous);
             ground.Dispose();
             typeof(CrewSession).GetField("link",Any).SetValue(crew,null);
             Set("IsHost",false);

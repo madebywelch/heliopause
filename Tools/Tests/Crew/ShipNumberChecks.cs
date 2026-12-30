@@ -9,10 +9,12 @@ namespace Heliopause
         internal bool RefusedGreeting(byte[] greeting)
         {
             const int socket=7077;
+            int membersBefore=core.members.Count;
             Process(new CrewEvent(CrewEventKind.Connected,socket));
             if(!core.AwaitingHello(socket)) return false;
             Process(new CrewEvent(CrewEventKind.Data,socket,greeting));
-            return core.ReadyForFrames(socket,out var joining) && joining==null && !core.pilots.ContainsKey(socket);
+            return core.ReadyForFrames(socket,out var joining) && joining==null &&
+                !core.pilots.ContainsKey(socket) && core.members.Count==membersBefore;
         }
     }
 
