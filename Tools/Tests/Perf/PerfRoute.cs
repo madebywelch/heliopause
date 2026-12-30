@@ -21,6 +21,11 @@ using Debug=UnityEngine.Debug;
 
 namespace Heliopause
 {
+    sealed partial class GroundTool
+    {
+        internal bool PerfAimed => aimed;
+    }
+
     // Walks and flies a fixed route in a built player and records every frame.
     // run.py copies it beside the runtime for a measured build only.
     // HELIOPAUSE_PERF names the output folder, HELIOPAUSE_PERF_LEGS limits it.
@@ -1008,15 +1013,47 @@ namespace Heliopause
                 {
                     mouse.MakeCurrent();
                     yield return null;
-                    Leg(ore?"ore":"dig");
-                    yield return Hold(Inventory.Tool.Mover,Vector2.up);
-                    float before=game.Cutter.Hopper;
                     digging=mouse;
+                    yield return Hold(Inventory.Tool.Mover,Vector2.up);
+                    // The ring consumes its release frame. Give the open tool a tick
+                    // to check both the sight line and the path from the nozzle.
+                    float pitch=ore?78:55, yaw=0;
+                    float start=Time.realtimeSinceStartup;
+                    while(true)
+                    {
+                        if(game.Paused) game.SetPaused(false);
+                        Face(yaw,pitch);
+                        yield return null;
+                        if(game.Cutter.Free && game.Tools.MouthOpen && game.Cutter.PerfAimed) break;
+                        float elapsed=Time.realtimeSinceStartup-start;
+                        if(elapsed>5)
+                            throw new InvalidOperationException($"Dig setup timed out: free {game.Cutter.Free}, open {game.Tools.MouthOpen}, aimed {game.Cutter.PerfAimed}, feet {game.transform.position}, yaw {yaw}");
+                        // Soil can be reached on another side of the same spot.
+                        // Keep the original bearing for a specific ore vein.
+                        if(!ore && yaw<270 && elapsed>1+yaw/90)
+                        {
+                            yaw+=90;
+                            Face(yaw,pitch);
+                            yield return null;
+                        }
+                    }
+                    Debug.Log($"PERF dig yaw {yaw}, pitch {pitch}");
+                    float before=game.Cutter.Hopper;
+                    int held=0, frames=0;
+                    Leg(ore?"ore":"dig");
                     InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
-                    yield return For(ore?8:4,_=>Face(0,ore?78:55));
+                    for(float t=0;t<(ore?8:4);t+=Time.unscaledDeltaTime)
+                    {
+                        Face(yaw,pitch);
+                        yield return null;
+                        if(game.Paused) game.SetPaused(false);
+                        if(game.Hands.Held(Act.Dig)) held++;
+                        frames++;
+                    }
                     InputSystem.QueueStateEvent(mouse,new MouseState());
+                    Face(0,pitch);
                     yield return For(1);
-                    Debug.Log($"PERF collected {collected}, hopper {before} to {game.Cutter.Hopper}");
+                    Debug.Log($"PERF collected {collected}, hopper {before} to {game.Cutter.Hopper}, dig held {held}/{frames} frames");
                     if(ore && collected==Matter.Air) throw new InvalidOperationException("No ore collected");
                     if(game.Cutter.Hopper<=before) throw new InvalidOperationException("No soil collected");
                 }

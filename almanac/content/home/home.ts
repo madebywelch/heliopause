@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0320",
+  changed: "0323",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -41,9 +41,17 @@ export default {
       },
     },
     {
-      // Runtime/CrewHomes.cs (ServerWorld), HomeLedger.cs (TestFit), Groundwork.cs (GeneratedOverlap).
+      // Runtime/CrewHomes.cs (Blocked, Standing), OceanWorld.cs (OverlapsRock), Groundwork.cs (GeneratedOverlap).
       heading: "Rock in the way",
-      body: "On Vesper and Ochre, rocks can block a ground-floor deck or a fitting placed on the ground. Local crew servers check for rocks on Vesper. Move the outline or crush the rock. You can also mine it away with the soil hose. Try placing the part again once the rock is gone. A deck one storey up clears the rock.",
+      body: "On crew servers, rocks can block ground-floor decks and ground fittings on every planet. If you see “Rock in the way”, move the outline to clear ground or build the deck one storey higher.",
+      picture: {
+        src: "/ochre-fog.webp",
+        alt: "A lamp lights a gap between snow-covered red rocks on Ochre.",
+      },
+    },
+    {
+      heading: "Clear the site",
+      body: "To keep the same spot, crush the rock or mine it away with the soil hose. Once the rock disappears, place the part again.",
       picture: {
         src: "/hose-iron.webp",
         alt: "The soil hose draws red and grey chips from a striped boulder on Vesper.",
