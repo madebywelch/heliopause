@@ -797,7 +797,10 @@ namespace Heliopause
                 break;
             }
             string where=edge>1?"Off chart":hidden?"Far side":"Altitude";
-            string detail=$"{where}    {Range(satellite.Path.Altitude)}";
+            // At planet scale a suit impact can move the orbit by less than a pixel.
+            var (low,high)=satellite.Path.Apsides();
+            string orbit=double.IsFinite(high)?$"Low {low*.001:N1}   High {high*.001:N1} km":$"Low {low*.001:N1} km   Escape";
+            string detail=$"{where} {Range(satellite.Path.Altitude)}    {orbit}";
             var card=new Rect(Mathf.Clamp(marker.x-155,area.x+4,area.xMax-314),0,310,52);
             for(int step=0;;step++)
             {

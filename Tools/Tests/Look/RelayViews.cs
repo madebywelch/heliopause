@@ -59,10 +59,12 @@ namespace Heliopause
             yield return FilmRelay(recover:recover,checkPointing:true);
         }
 
-        static IEnumerator FilmRelay(Gamepad pad=null,bool recover=false,bool checkPointing=false,bool folded=false)
+        static IEnumerator FilmRelay(Gamepad pad=null,bool recover=false,bool checkPointing=false,bool folded=false,bool flight=false)
         {
             bool bump=checkPointing && !recover;
             Orbit coast=null;
+            float departure=Suit.magnitude;
+            int hit=-1;
             Time.captureDeltaTime=1f/24;
             int before=game.Satellites.Count;
             if(recover)
@@ -97,7 +99,7 @@ namespace Heliopause
             }
             try
             {
-                for(int i=0;i<300;i++)
+                for(int i=0;i<(flight?480:300);i++)
                 {
                     bool leaf=!folded && i is >=10 and <34 or >=40 and <64;
                     bool release=i==90;
@@ -117,6 +119,14 @@ namespace Heliopause
                     }
                     else if(leaf) Press(Key.L);
                     else if(release) Press(Key.G);
+                    else if(flight)
+                    {
+                        if(i is >=114 and <158) Press(Key.S);
+                        else if(i is >=158 and <190) Press(Key.LeftShift);
+                        else if(i is 265 or 301 or 424) Press(Key.M);
+                        else if(i is >=312 and <338 && hit<0) Press(Key.W);
+                        else Press();
+                    }
                     else if(bump && i is >=109 and <143) Press(Key.S);
                     else if(bump && i is >=143 and <166) Press(Key.LeftShift);
                     else if(bump && i is >=175 and <227) Press(Key.W);
@@ -124,7 +134,28 @@ namespace Heliopause
                     else Press();
                     yield return Frames(1);
                     if(i==92) Expect(game.RelayHands==null && game.Satellites.Count==before+1,"one press lets go");
-                    if(i is 92 or 107 or 165 or 205 or 226 or 250 or 291)
+                    if(flight && i>=92)
+                    {
+                        var body=game.Satellites[before];
+                        var at=Quaternion.Inverse(game.Rotation)*game.Path.Local(body.PositionNow-game.Path.RelativePosition);
+                        var gap=Vector3.Distance(game.eyes.transform.position,at);
+                        var sun=SolarSystem.At(body.Path.BarycentricPosition,body.Path.Epoch).PlanetDirection;
+                        float angle=Vector3.Angle(body.Normal,sun);
+                        if(i==92) coast=body.Path.Preview();
+                        coast.Propagate(body.Path.Epoch-coast.Epoch,.5,body.Path.Epoch);
+                        double kick=math.distance(coast.RelativeVelocity,body.Path.RelativeVelocity);
+                        if(hit<0 && kick>.1) hit=i;
+                        if(i is 107 or 260 or 423 || i==hit)
+                            Log($"flight {i} range {Suit.magnitude:F2} gap {gap:F3} speed {Pace.magnitude:F3} angle {angle:F2} spin {body.Spin:F2} kick {kick:F4} gas {body.Capture().GasUsed:F3} apsides {body.Path.Apsides()} {game.CatchPrompt}");
+                        if(i==107) Expect(body.Open && gap<.85f && Pace.magnitude<.05f && angle>10,"open without recoil");
+                        if(i==260) Expect(gap>1 && Suit.magnitude<departure && kick<.001 && angle<2 && body.Spin==0 && body.NeedsGas,"sun tracking during return");
+                        if(i==280)
+                        {
+                            Expect(game.Map.Open && game.Map.FocusedWorld==game.Path.World,"map before impact");
+                            Save("orbit-before");
+                        }
+                    }
+                    if(!flight && i is 92 or 107 or 165 or 205 or 226 or 250 or 291)
                     {
                         var body=game.Satellites[before];
                         var at=Quaternion.Inverse(game.Rotation)*game.Path.Local(body.PositionNow-game.Path.RelativePosition);
@@ -210,6 +241,40 @@ namespace Heliopause
                 broken.Advance(record.Epoch+1,1);
                 Expect(broken.BrokenLeaf && broken.BrokenRight && Math.Abs(broken.Charge-record.Charge+12)<.001,"broken circuit draws radio load only");
                 yield break;
+            }
+            if(flight)
+            {
+                Expect(hit>=312 && !record.BrokenLeaf && !record.BrokenRight,"suit hit after clean retreat");
+                Expect(game.Map.Open && game.Map.FocusedWorld==game.Path.World,"map after impact");
+                Save("orbit-after");
+                yield return Tap(Key.M);
+                yield return Frames(2);
+                // Match drift with the suit jets, aiming the pilot at the case.
+                Vector3 Offset() => Quaternion.Inverse(game.Rotation)*game.Path.Local(satellite.PositionNow-game.Path.RelativePosition)
+                    -game.eyes.transform.position;
+                for(int i=0;i<120 && game.CatchPrompt?.Contains("Catch satellite")!=true;i++)
+                {
+                    var offset=Offset();
+                    var change=Vector3.ClampMagnitude(offset.normalized*(offset.magnitude-.85f)*.55f,1);
+                    yield return Turn(()=>game.eyes.transform.position+Offset(),1);
+                    var local=Quaternion.Inverse(game.Walk.View)*(change+(Offset()-offset)*24);
+                    var keys=new System.Collections.Generic.List<Key>();
+                    if(Mathf.Abs(local.x)>.03f) keys.Add(local.x>0?Key.D:Key.A);
+                    if(Mathf.Abs(local.y)>.03f) keys.Add(local.y>0?Key.Space:Key.LeftCtrl);
+                    if(Mathf.Abs(local.z)>.03f) keys.Add(local.z>0?Key.W:Key.S);
+                    Press(keys.ToArray());
+                    yield return Frames(2);
+                    if(i%30==0) Log($"flight pursuit {i} {offset} {local} {game.CatchPrompt}");
+                }
+                Log($"flight recovery {game.CatchPrompt}");
+                yield return Tap(Key.G);
+                Expect(game.RelayHands?.Caught==satellite && satellite.NeedsGas,"catch same case");
+                yield return Tap(Key.L);
+                Expect(!satellite.NeedsGas,"refilled in hand");
+                yield return Tap(Key.G);
+                Expect(game.RelayHands==null && game.Satellites.Count==before+1 && game.Satellites[before]==satellite &&
+                    satellite.Open && !satellite.NeedsGas,"same satellite released full");
+                Log($"flight after second release {satellite.Readout}");
             }
             if(!checkPointing) yield break;
             var struck=record;

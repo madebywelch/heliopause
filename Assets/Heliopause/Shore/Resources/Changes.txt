@@ -1,3 +1,6 @@
+0367
+- The star map shows each satellite's low and high points
+
 0366
 - Use a controller, choose cold sleep and claim a Reedhart
 - Vesper's smaller mountain spurs stand out from orbit

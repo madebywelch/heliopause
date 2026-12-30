@@ -13,13 +13,16 @@ namespace Heliopause
         [LookView("relay-printer")]
         static IEnumerator RelayPrinter(Vector3 spot,Vector3 light) => PrintRelay(launch:false);
 
+        [LookView("relay-flight")]
+        static IEnumerator RelayFlight(Vector3 spot,Vector3 light) => PrintRelay(launch:false,flight:true);
+
         [LookView("relay-launch")]
         static IEnumerator RelayLaunch(Vector3 spot,Vector3 light) => PrintRelay(launch:true);
 
         [LookView("relay-sling")]
         static IEnumerator RelaySling(Vector3 spot,Vector3 light) => PrintRelay(launch:true,sling:true);
 
-        static IEnumerator PrintRelay(bool launch,bool sling=false)
+        static IEnumerator PrintRelay(bool launch,bool sling=false,bool flight=false)
         {
             void Require(bool ok,string step)
             {
@@ -30,7 +33,13 @@ namespace Heliopause
             hud.enabled=true;
             typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
             Helmet(false);
-            if(!launch) Lit(48,121);
+            if(flight)
+            {
+                // Sun behind the pilot looking out from Swift's starboard hatch.
+                Lit(20,145);
+                game.StopTurn(Quaternion.Euler(0,180,0));
+            }
+            else if(!launch) Lit(48,121);
             int row=Print.Row(Inventory.Tool.Satellite)-1;
             foreach(var (what,count) in Print.Table[row].Cost)
                 game.Pack.Store.Add(ItemStack.Of(Stuff.Item(what),count),Inventory.BeltSize);
@@ -257,6 +266,17 @@ namespace Heliopause
             if(launch)
             {
                 InputSystem.RemoveDevice(pad);
+                yield break;
+            }
+            if(flight)
+            {
+                InputSystem.RemoveDevice(pad);
+                var sun=SolarSystem.At(game.Path.BarycentricPosition,game.Path.Epoch).PlanetDirection;
+                var away=Quaternion.Inverse(game.Rotation)*game.Path.Local(-sun);
+                var aim=Vector3.RotateTowards(away,Vector3.down,16*Mathf.Deg2Rad,0);
+                yield return Turn(()=>game.eyes.transform.position+aim,160,Key.LeftShift);
+                Note($"release aim {aim} away {away}");
+                yield return FilmRelay(flight:true);
                 yield break;
             }
             yield return Turn(()=>new Vector3(1,-3,3),45,Key.LeftShift);
