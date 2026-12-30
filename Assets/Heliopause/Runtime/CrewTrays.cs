@@ -164,7 +164,12 @@ namespace Heliopause
                     FounderCargo.Tag(cargo.first)!=cargo.first || FounderCargo.Tag(cargo.second)!=cargo.second)
                     return Verdict.Malformed;
                 if(cargo.exposure>=FounderCargo.Limit) game.FounderCases.Remove(cargo.bed.id);
-                else game.FounderCases[cargo.bed.id]=cargo;
+                else
+                {
+                    if(cargo.Awake && game.FounderCases.TryGetValue(cargo.bed.id,out var prior))
+                        cargo.released=prior.Awake?prior.released:BinarySystem.Time;
+                    game.FounderCases[cargo.bed.id]=cargo;
+                }
                 return Verdict.Applied;
             }
             if(op==Op.State && size==17+FounderBed.Bytes)

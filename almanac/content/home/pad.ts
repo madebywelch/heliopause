@@ -5,7 +5,7 @@ export default {
   name: "Landing pad",
   keywords: ["landing platform", "parking"],
   since: "0111",
-  changed: "0294",
+  changed: "0299",
   hero: photos.pad,
   summary: "A landing pad gives ships and vehicles a smooth steel surface.",
   action: "Place a robot first, then choose Robots 1 and drag a square near its charger.",
@@ -54,7 +54,7 @@ export default {
       // Runtime/HomeShipOrder.cs (DrayBerth), HomePad.cs, HomeBoard.cs and HomeLedger.cs.
       heading: "Make a berth for Dray",
       keywords: ["continuous deck", "one slope", "missing plate"],
-      body: "Lay three standard pads across and six end to end for a deck 18 m wide and 36 m long. Centre the Dray outline on it. The ship follows the slope. If the beacon asks for a continuous deck, check the outer corners for missing plates and make sure every section follows the same slope.",
+      body: "Lay three standard pads across and six end to end for a deck 18 m wide and 36 m long. Centre the Dray outline on it. At the empty beacon, E orders a Dray and F opens a Turnstone plan for storing materials only. If the beacon asks for a continuous deck, check the outer corners for missing plates and make sure every section follows the same slope.",
       picture: {
         src: "/home-dray-yard.webp",
         alt: "Two green Dray outlines stand on raised steel decks on a hillside.",
@@ -62,5 +62,5 @@ export default {
     },
   ],
   drawing: work,
-  related: ["charger", "robot", "swift", "heron", "home", "dray"],
+  related: ["charger", "robot", "swift", "heron", "home", "dray", "turnstone"],
 };

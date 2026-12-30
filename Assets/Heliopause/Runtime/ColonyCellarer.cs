@@ -116,6 +116,9 @@ namespace Heliopause
             nextDistant=sunCheck=0;
             if(trayMesh) Object.Destroy(trayMesh);
             ClearTwins();
+            if(homeRim) Object.Destroy(homeRim);
+            if(openCase) Object.Destroy(openCase);
+            if(warmSand) Object.Destroy(warmSand);
             if(skin) Object.Destroy(skin);
             skin=null;
             nextLook=0;
@@ -123,16 +126,18 @@ namespace Heliopause
             rim=disc=sand=vent=ruin=grain=null;
         }
 
+        // The open throat ends just above the terrain triangle.
+        static Mesh MouthRim() => Burrows.Lathe("Cellarer mouth",
+                new[]{0,.045f,.050f,.056f,.08f,.125f,.20f,.26f},
+                new[]{.005f,.007f,.044f,.052f,.054f,.042f,.016f,-.012f},
+                (r,_)=>new Color(r<2?1:r==2?.52f:0,r==7?1:r==6?.32f:0,0,1),28,.045f);
+
         void Shape()
         {
             PrepareSoil();
             soil.SetVector(SoilId,Earth(Ochre));
             soil.SetFloat("_BurrowHeight",.004f);
-            // The open throat ends just above the terrain triangle.
-            rim=Burrows.Lathe("Cellarer mouth",
-                new[]{0,.045f,.050f,.056f,.08f,.125f,.20f,.26f},
-                new[]{.005f,.007f,.044f,.052f,.054f,.042f,.016f,-.012f},
-                (r,_)=>new Color(r<2?1:r==2?.52f:0,r==7?1:r==6?.32f:0,0,1),28,.045f);
+            rim=MouthRim();
             disc=Burrows.Lathe("Grit lid",new[]{0,.027f,.033f,.035f},new[]{0,.002f,.006f,0},
                 (r,_)=>new Color(r==3?.65f:.18f,0,0,1),24,.02f);
             sand=Burrows.Lathe("Sand seal",new[]{0,.045f,.075f,.125f,.15f},

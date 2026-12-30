@@ -32,13 +32,13 @@ const subjects: Record<string, RegExp> = {
   cellarer:
     /\b(?:Sand beds (?:show supplies|collect rainwater)|Check sand and tray moisture|Duskflakes?)\b/i,
   trike: /\bhost's fuel cells\b/i,
-  drover: /\bhost's fuel cells\b/i,
+  drover: /\b(?:host's fuel cells|Cellarers asleep through their case window)\b/i,
   // Match the title here too so “tripod drilling” cannot lead to Turnstone.
   drilling: /Turnstone's tanks lie flat|(?<!tripod )\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
-  home: /\b(?:Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
-  pad: /\b(?:tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
+  home: /\b(?:Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  pad: /\b(?:Dray berth|tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
   room: /\b(?:Wall heaters glow|home doors stay open|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
   "oil-tank": /\b(?:draw oil from a home tank|oil canister and the foam refill)\b/i,

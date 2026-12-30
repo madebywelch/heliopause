@@ -302,3 +302,17 @@ it("links 0295 through 0298 without promising a wild Foldray transfer", () => {
     ["first-flight"],
   ]);
 });
+
+it("links the case and both uses of the berth in 0299", () => {
+  const [build] = history(
+    `0299
+- See both Cellarers asleep through their case window, also at home
+- Plan a Turnstone at the Dray berth and save your contributions`,
+    "",
+    entries,
+  );
+  expect(build.changes.map((line) => line.ids.sort())).toEqual([
+    ["cellarer", "drover", "home"],
+    ["dray", "home", "pad", "turnstone"],
+  ]);
+});

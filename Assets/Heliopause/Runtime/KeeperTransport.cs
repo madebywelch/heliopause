@@ -50,6 +50,8 @@ namespace Heliopause
         [NonSerialized] internal Condition state;
         [NonSerialized] internal double grace,sample;
         [NonSerialized] internal bool attended;
+        // A restored colony is already settled.
+        [NonSerialized] internal double? released;
 
         internal void Attend(bool present,double dt,Condition reading)
         {
@@ -91,6 +93,7 @@ namespace Heliopause
                     if(!(cargo.spentWh is >=0 and <=FounderCargo.CapacityWh)) restored.spentWh=FounderCargo.CapacityWh;
                     if(!(cargo.feedSeconds is >=0 and <=FounderCargo.RationSeconds)) restored.feedSeconds=0;
                     restored.attended=false;
+                    restored.released=null;
                     FounderCases.TryAdd(restored.bed.id,restored);
                 }
         }
@@ -274,6 +277,7 @@ namespace Heliopause
             }
             else cargo.tray=0;
             cargo.bed.sealedBed=!cargo.Awake;
+            cargo.released=cargo.Awake?BinarySystem.Time:null;
             cargo.attended=false;
             cargo.state=Condition.Fine;
             FounderCases[cargo.bed.id]=cargo;
@@ -419,23 +423,36 @@ namespace Heliopause
 
     public sealed partial class FaunaField
     {
-        internal void DrawFounders(Matrix4x4 frame,FounderCargo cargo)
+        internal void DrawFounders(Matrix4x4 frame,FounderCargo cargo,float age)
         {
             if(!SystemInfo.supportsInstancing) return;
             models.Look(game.eyes);
-            bool shelter=cargo.state!=Condition.Fine;
             for(int seat=0;seat<2;seat++)
             {
                 float side=seat==0?-1:1;
+                float t=age-.45f-seat*.85f;
+                // Face out along the two opposing channels. Climb the lip before
+                // walking down to the sand, with one cycle per 20 cm of travel.
+                float x=Mathf.Clamp(t*.24f,0,.68f),z=side*.119f;
+                float ground=HomeSteel.BedRise(side*x,z,true);
+                float y=Mathf.Lerp(.246f,.32f,Mathf.SmoothStep(0,1,x/.18f));
+                y=Mathf.Lerp(y,ground,Mathf.SmoothStep(0,1,(x-.21f)/.31f));
+                float slope=x<.18f?.45f*Mathf.Sin(Mathf.PI*x/.18f):
+                    -1.1f*Mathf.Sin(Mathf.PI*Mathf.InverseLerp(.21f,.52f,x));
+                float dig=t-.68f/.24f;
+                bool shelter=cargo.state!=Condition.Fine;
                 var pose=new FaunaContact {
                     Species=FaunaKinds.Cellarer,Herd=cargo.town,Id=cargo.bed.Animal(cargo.town,seat),
-                    Position=frame.MultiplyPoint3x4(new Vector3(side*.19f,shelter?-.015f:.01f,-.40f+side*.06f)),
-                    Normal=frame.MultiplyVector(Vector3.up),Up=frame.MultiplyVector(Vector3.up),
-                    Forward=frame.MultiplyVector(new Vector3(-side*.68f,0,-.73f)),
-                    Scale=1,FullScale=1,Maturity=1,Vitality=1,
-                    Act=shelter?FaunaAct.Lie:seat==0?FaunaAct.Stand:FaunaAct.Guard,ActAge=1
+                    Position=frame.MultiplyPoint3x4(new Vector3(side*x,y,z)),
+                    Normal=frame.MultiplyVector(new Vector3(-side*slope,1,0).normalized),Up=frame.MultiplyVector(Vector3.up),
+                    Forward=frame.MultiplyVector(Vector3.right*side),
+                    Scale=1,FullScale=1,Maturity=1,Vitality=1,Phase=x*(2*Mathf.PI/.20f),
+                    Act=shelter?FaunaAct.Lie:t<=0?FaunaAct.Guard:dig<0?FaunaAct.Walk:
+                        dig<2.88f?FaunaAct.Dig:seat==0?FaunaAct.Stand:FaunaAct.Guard,
+                    ActAge=shelter?1:Mathf.Max(0,dig)
                 };
                 models.Draw(in pose,true);
+                if(dig>0) Colonies.DugSand(frame,side,Mathf.Min(1,dig/2.88f));
             }
             models.Flush();
         }
@@ -443,6 +460,49 @@ namespace Heliopause
 
     internal sealed partial class ColonyField
     {
+        Mesh openCase,homeRim;
+        Material[] casePaint;
+        Material warmSand;
+
+        internal void DugSand(Matrix4x4 frame,float side,float progress)
+        {
+            if(!homeRim) homeRim=MouthRim();
+            if(!warmSand)
+            {
+                warmSand=new Material(Resources.Load<Shader>("Burrow")){hideFlags=HideFlags.HideAndDontSave};
+                warmSand.SetFloat("_BurrowHeight",.004f);
+                warmSand.SetVector(SoilId,new Vector4(.55f,.25f,.085f,1));
+            }
+            float x=.84f*side,z=.119f*side;
+            var centre=new Vector3(x,HomeSteel.BedRise(x,z,true)+.004f,z);
+            Graphics.RenderMesh(new RenderParams(warmSand){layer=Sightlines.Landscape},homeRim,0,
+                frame*Matrix4x4.TRS(centre,Quaternion.identity,Vector3.one*(.72f*Mathf.Sqrt(progress))));
+        }
+
+        void DrawOpenCase(Matrix4x4 frame)
+        {
+            if(!openCase)
+            {
+                var c=new FreightCasting();
+                var top=Quaternion.Euler(-90,0,0);
+                c.Body(FreightCase.Shell,new(0,120,0),452,528,232,28,10,top);
+                c.Body(FreightCase.Boot,new(0,12,0),456,532,24,28,6,top);
+                c.Body(FreightCase.Alloy,new(0,241,0),430,506,10,16,3,top);
+                c.Body(FreightCase.Shell,new(0,274,0),414,12,56,6,3,top);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    c.Body(FreightCase.Shell,new(s*211,274,0),30,528,80,14,5,top);
+                    c.Body(FreightCase.Shell,new(0,274,s*249),440,30,80,14,5,top);
+                    c.Body(FreightCase.Lock,new(s*150,300,-266),34,48,10,6,3);
+                    c.Body(FreightCase.Shell,new(s*207,575,246),36,530,38,16,5);
+                    c.Body(FreightCase.Shell,new(0,575+s*240,246),440,50,38,16,5);
+                }
+                openCase=c.Finish("Open Cellarer case",FreightCase.Palette,out casePaint);
+            }
+            for(int i=0;i<casePaint.Length;i++)
+                Graphics.RenderMesh(new RenderParams(casePaint[i]){layer=Sightlines.Landscape},openCase,i,frame);
+        }
+
         internal bool ClearOfMouths(Vector3 position)
         {
             if(lookedSeed!=Seed(Ochre)) return false;
@@ -462,7 +522,12 @@ namespace Heliopause
                     game.Home.Of(site) is not {Awake:true,Distance:<80} view || !view.Root ||
                     !site.Fittings.TryGetValue(cargo.fitting,out var f) || f.Kind!=HomeKind.SandBed) continue;
                 var frame=view.Root.localToWorldMatrix*Matrix4x4.TRS(f.Position+Vector3.up*.92f,f.Rotation,Vector3.one);
-                if(cargo.Awake) field.DrawFounders(frame,cargo);
+                if(cargo.Awake)
+                {
+                    float age=cargo.released is double start?(float)(BinarySystem.Time-start):8f;
+                    DrawOpenCase(frame);
+                    field.DrawFounders(frame,cargo,age);
+                }
                 else DrawBed(frame,in cargo);
             }
         }

@@ -203,6 +203,16 @@ namespace Heliopause
             }
         }
 
+        // Shared by the bed mesh and the feet on its ripples. Coordinates in metres.
+        internal static float BedRise(float a,float b,bool sand)
+        {
+            float Noise(float x,float z,float size) => Mathf.PerlinNoise(x/size+31.7f,z/size+17.3f)-.5f;
+            float ripple=sand?.012f*Mathf.Sin(23*(a+.5f*b)+5*Noise(a,b,.7f)):.03f*Noise(a,b,.05f);
+            float rise=.13f*Noise(a,b,1.1f)+.035f*Noise(a,b,.23f)+ripple;
+            float edge=Mathf.Clamp01(6*(1-Mathf.Max(Mathf.Abs(a),Mathf.Abs(b))/1.39f));
+            return edge*Mathf.Clamp(.01f+rise,-.09f,.08f);
+        }
+
         void Bed(bool sand)
         {
             // The sump replaces the middle of the deck. Below the lowest ripple
@@ -231,14 +241,10 @@ namespace Heliopause
 
             // Shared grid at three resolutions. Fade the ripples into the retaining lip.
             int n=level==0?80:level==1?32:8, first=Points.Count;
-            float Noise(float x,float z,float size) => Mathf.PerlinNoise(x/size+31.7f,z/size+17.3f)-.5f;
             for(int z=0;z<=n;z++) for(int x=0;x<=n;x++)
             {
                 float u=2f*x/n-1,v=2f*z/n-1,a=u*1.39f,b=v*1.39f;
-                float ripple=sand?.012f*Mathf.Sin(23*(a+.5f*b)+5*Noise(a,b,.7f)):.03f*Noise(a,b,.05f);
-                float rise=.13f*Noise(a,b,1.1f)+.035f*Noise(a,b,.23f)+ripple;
-                float edge=Mathf.Clamp01(6*(1-Mathf.Max(Mathf.Abs(u),Mathf.Abs(v))));
-                Points.Add(new(a,.92f+edge*Mathf.Clamp(.01f+rise,-.09f,.08f),b));
+                Points.Add(new(a,.92f+BedRise(a,b,sand),b));
                 Numbers.Add(new(0,sand?14:15));
                 if(x==0 || z==0) continue;
                 int i=Points.Count-1;

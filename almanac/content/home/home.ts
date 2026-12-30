@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0296",
+  changed: "0299",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -54,7 +54,7 @@ export default {
     {
       // Runtime/HomeWheel.cs, HomeBuild.cs and HomeLedger.cs (TestFit, BedPit).
       heading: "Choose an animal bed",
-      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat. For a Cellarer pair, place two sand beds side by side. Stow the Builder and point at either bed. Read moisture on the first line and supplies and any nursery warning on the second. At the bed holding the case, the host can press Shift+F to name the pair. Once the nursery is ready, Ctrl+E wakes both Cellarers or returns them to cold sleep.",
+      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat. For a Cellarer pair, place two sand beds side by side. Stow the Builder and point at either bed. Read moisture on the first line and supplies and any nursery warning on the second. Look through the case window to see both sleepers. At that bed, the host can press Shift+F to name the pair. Once the nursery is ready, Ctrl+E wakes both Cellarers or returns them to cold sleep.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A sunlit sand bed fills the near square of the room. Dark peat fills the square by the windows.",
@@ -97,8 +97,8 @@ export default {
     {
       // Runtime/HomeWheel.cs, HomeFrames.cs and HomeOutline.cs.
       // Runtime/HomeShipOrder.cs (DrayBerth) and HomePad.cs.
-      heading: "Order a Dray",
-      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. Once you’ve supplied everything, a charged builder robot assembles the hull. When the beacon reads “Hull complete”, press E by the port hatch to take the cable and E at the aft socket to connect it. Fit the port engines, then the starboard engines and finally the helm. While the beacon offers Cancel, press Shift+F for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
+      heading: "Order a Dray or plan a Turnstone",
+      body: "Hold Q with the Builder and choose Robots, then Dray outline. Release Q and click to place the free outline. Centre it on a finished 18 × 36 m deck with one continuous slope. At the beacon, E orders a Dray and F plans a Turnstone. Both save contributions. Only Dray can be built. Press E to open the tray. Load supplies, then press F to give them and earth from stock. Check “Missing” for what’s left. While the beacon offers Cancel, press Shift+F for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",
@@ -109,7 +109,7 @@ export default {
       // HomeLedger.cs (Hose) and Expedition.cs (Use.Parked).
       heading: "Board your finished Dray",
       keywords: ["Parking full", "Dray complete", "home platform"],
-      body: "Step off the ship and have everyone clear the steps. If eight ships are already parked, the order waits. When “Dray ready” appears, keep both ships within 60 m of home. Stop your current ship’s engines, unplug it from home and put down any cargo. In a crew, guests must leave the current ship so the host can switch. Face Dray’s port door on the left as you look toward the nose. Press E at “Board Dray”, then connect the ship cable for power.",
+      body: "Once a builder robot finishes the hull, wire it from the port hatch to the aft socket. Fit the port engines, starboard engines and helm in order. Step off the ship and have everyone clear the steps. If eight ships are already parked, the order waits. When “Dray ready” appears, keep both ships within 60 m of home. Stop your current ship’s engines, unplug it from home and put down any cargo. In a crew, guests must leave the current ship so the host can switch. Face Dray’s port door on the left as you look toward the nose. Press E at “Board Dray”, then connect the ship cable for power.",
       picture: {
         src: "/dray-ladder.webp",
         alt: "A pilot stands in Dray’s open port doorway above the ladder beside a landing leg.",
@@ -124,6 +124,7 @@ export default {
     "heron",
     "foldray",
     "dray",
+    "turnstone",
     "soil-hose",
     "room",
     "shelter",
