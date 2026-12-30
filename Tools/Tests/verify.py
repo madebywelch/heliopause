@@ -22,14 +22,16 @@ INPUTS = ("Assets", "Packages", "ProjectSettings")
 HARNESS = Path("Tools/Tests/RunChecks.cs")
 BUILDER = Path("Tools/Tests/PlaytestBuilder.cs")
 INJECT = Path("Assets/Heliopause/Editor/RunChecks.cs")
-# The ore checks read the ground's internals, so they compile beside them. The harness calls those of the moon.
+DRAY = Path("Tools/Tests/Dray/DrayChecks.cs")
+DRAY_INJECT = Path("Assets/Heliopause/Runtime/DrayChecks.cs")
+# These checks read game internals and compile in the runtime assembly.
 BESIDE = {Path("Tools/Tests")/folder/name: Path("Assets/Heliopause/Runtime")/name
           for folder, name in (("Ores", "OreSurvey.cs"), ("Ores", "ReefChecks.cs"), ("Moon", "MoonChecks.cs"))}
 AUDIO = Path("ProjectSettings/AudioManager.asset")
 SETTINGS = Path("ProjectSettings/ProjectSettings.asset")
 VERSION = Path("ProjectSettings/ProjectVersion.txt")
 SEARCH = Path("UserSettings/Search.settings")
-LANES = ("quick", "kestrel", "surveyor")
+LANES = ("quick", "kestrel", "dray")
 STOP = threading.Event()
 
 
@@ -53,7 +55,7 @@ def stamp(path):
 
 
 def revision(root, player=False):
-    scripts = (BUILDER,) if player else (HARNESS, *BESIDE)
+    scripts = (BUILDER,) if player else (HARNESS, DRAY, *BESIDE)
     return {**inventory(root), **{script: stamp(root / script) for script in scripts}}
 
 
@@ -80,6 +82,7 @@ def snapshot(root, before):
         files[builder] = files.pop(BUILDER)
         return files, digest.hexdigest()
     files[INJECT] = files.pop(HARNESS)
+    files[DRAY_INJECT] = files.pop(DRAY)
     for script, target in BESIDE.items():
         files[target] = files.pop(script)
     files[AUDIO], count = re.subn(rb"(?m)^  m_Volume: .*?$", b"  m_Volume: 0", files[AUDIO])
@@ -113,8 +116,14 @@ def sync(project, files):
 
 
 def mirror(project, files):
-    script = BUILDER if project.name == "player" else HARNESS
-    metas = {INJECT.with_name(script.name + ".meta"), *(path.with_name(path.name + ".meta") for path in BESIDE.values())}
+    # All lanes share one snapshot. Compile only the harness this lane runs.
+    if project.name != "player":
+        files = files.copy()
+        del files[INJECT if project.name == "dray" else DRAY_INJECT]
+    harness = DRAY_INJECT if project.name == "dray" else INJECT
+    if project.name == "player":
+        harness = INJECT.with_name(BUILDER.name)
+    metas = {path.with_suffix(".cs.meta") for path in (harness, *BESIDE.values())}
     for name in inventory(project).keys() - files.keys() - metas:
         (project / name).unlink()
     for name, data in files.items():
@@ -276,18 +285,20 @@ def run(lane, files, digest, before, timeout, private_product=None):
             sync(project, files)
             version = files[VERSION].decode().splitlines()[0].split()[1]
             binary = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
-            method = "RunChecks.Smoke" if lane == "quick" else "RunChecks.Start"
-            if lane == "player":
-                method = "PlaytestBuilder.Build"
+            method = {
+                "quick": "RunChecks.Smoke",
+                "kestrel": "RunChecks.Start",
+                "dray": "DrayChecks.Start",
+                "player": "PlaytestBuilder.Build",
+            }[lane]
             cmd = [binary, "-batchmode", "-job-worker-count", "4", "-projectPath", str(project),
                    "-logFile", str(log), "-executeMethod", "Heliopause." + method]
-            if lane in ("player", "quick", "kestrel", "ecology"):
-                # Only the full Surveyor replay tests rendered light and sound.
+            if lane != "dray":
                 cmd.extend(["-nographics", "-disable-audio"])
             if lane in ("quick", "player"):
                 cmd.append("-quit")
             result["syncSeconds"] = round(time.monotonic() - start, 2)
-            env = dict(os.environ, HELIOPAUSE_SHIP="Kestrel" if lane == "kestrel" else "Surveyor")
+            env = dict(os.environ, HELIOPAUSE_SHIP="Dray" if lane == "dray" else "Kestrel")
             env.pop("HELIOPAUSE_SITE_SEED", None)
             if lane == "player":
                 folder = ROOT / "Build/Playtests" / f"{digest[:12]}-{time.time_ns()}"

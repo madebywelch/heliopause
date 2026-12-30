@@ -10,7 +10,7 @@ namespace Heliopause
     // The tools of the belt as a player meets them: at rest and at work in the hand,
     // close up from both sides, in the pack and lying on the ground.
     // HELIOPAUSE_LOOK_VIEWS=tool-builder, tool-hose, tool-monocular, tool-scanner, tool-foam,
-    // tool-lamp, tool-air, tool-kit or tool-box.
+    // tool-lamp, tool-air, tool-kit, tool-box, tool-canister or tool-refill.
     public static partial class LookViews
     {
         [LookView("oil-canister")]
@@ -244,6 +244,77 @@ namespace Heliopause
             load.Dispose();
             hud.enabled=true;
             mount.SetActive(true);
+        }
+
+        // In the hand, on the ground and on the back of a climber.
+        [LookView("tool-canister")]
+        static IEnumerator ToolCanister(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            game.Pack.Reset();
+            Helmet(false);
+            var can=ItemStack.Of(Tool.Canister);
+            can.Charge=ItemStack.OilCapacity*.6;
+            game.Pack.Store.Slots[0]=can;
+            game.Pack.Store.Revision++;
+            var flat=Daylight();
+            float yaw=flat.eulerAngles.y;
+            Place(spot-flat*Vector3.forward*5,yaw);
+            yield return Frames(60);
+            yield return Grip(Tool.Canister);
+            Face(yaw,24);
+            yield return Frames(60);
+            Save("tool-canister-rest");
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=false;
+            var mount=game.eyes.transform.Find("Hand instruments").gameObject;
+            mount.SetActive(false);
+
+            var (mesh,finish)=game.Tools.Real(Tool.Canister);
+            var thing=new GameObject("Canister on the ground");
+            thing.AddComponent<MeshFilter>().sharedMesh=mesh;
+            thing.AddComponent<MeshRenderer>().sharedMaterials=finish;
+            thing.transform.SetPositionAndRotation(Ground(spot+flat*new Vector3(4.5f,0,0))+Vector3.up*.476f,flat*Quaternion.Euler(0,205,0));
+            var seen=thing.transform.TransformPoint(0,-.2f,0);
+            foreach(var (name,way) in new[]{("front",new Vector3(-.75f,.4f,-1)),("back",new Vector3(.9f,.5f,-.8f))})
+                yield return Still("tool-canister-"+name,seen+flat*way.normalized*1.05f,seen,Vector3.up,42);
+            UnityEngine.Object.Destroy(thing);
+
+            var load=new LadderLoad();
+            load.Show(game,game.Feet.LoadRig,null,null,Tool.Canister,true,1,true);
+            var spine=game.Feet.Spine;
+            foreach(var (name,way) in new[]{("behind",new Vector3(.45f,.25f,-1)),("beside",new Vector3(1,.15f,-.25f))})
+                yield return Still("tool-canister-back-"+name,spine.TransformPoint(new Vector3(0,.2f,-.3f)+way.normalized*1.1f),spine.TransformPoint(new Vector3(0,.2f,-.3f)),Vector3.up,42);
+            load.Dispose();
+            hud.enabled=true;
+            mount.SetActive(true);
+        }
+
+        // In the hand like any tool, then half way into the glass of the socket on board.
+        [LookView("tool-refill")]
+        static IEnumerator ToolRefill(Vector3 spot,Vector3 light)
+        {
+            yield return ToolSheet("tool-refill",Tool.FoamCharge,spot);
+            var filler=game.Foam.Filler;
+            var plate=Array.Find(game.Model.GetComponentsInChildren<Transform>(true),t=>t.name=="Foam socket");
+            if(!plate) throw new InvalidOperationException("no foam socket on board");
+            var motor=game.GetComponent<CharacterController>();
+            motor.enabled=false;
+            game.transform.position=plate.position-plate.forward*.8f-Vector3.up*1.2f;
+            motor.enabled=true;
+            game.Pack.Stow();
+            filler.Reserve=6;
+            game.GetComponent<Instruments>().enabled=false;
+            yield return Frames(60);
+            var way=typeof(FoamFiller).GetField("push",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            foreach(var (name,at) in new[]{("above",.12f),("half",.5f)})
+            {
+                way.SetValue(filler,at);
+                yield return Frames(1);
+                var head=plate.TransformPoint(.1f,.17f,-.05f);
+                yield return Still("tool-refill-"+name,head+plate.rotation*new Vector3(-.16f,.16f,-.42f),head,Vector3.up,42);
+            }
+            game.GetComponent<Instruments>().enabled=true;
         }
 
         static IEnumerator ToolSheet(string label,Tool tool,Vector3 spot)

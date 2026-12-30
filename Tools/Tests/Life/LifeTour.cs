@@ -91,6 +91,24 @@ namespace Heliopause
                     throw new Exception("Unsupported Stitchcase bed");
                 if(!Reach() || !Reach(.01,.25) || Bed(1).Count!=100 || Bed(31).Count!=3000)
                     throw new Exception("Outlet control or litter capacity");
+                var ranks=new HashSet<int>();
+                for(int slot=2;slot<=5;slot++)
+                for(int stem=0;stem<FaunaField.CasesPerRoot;stem++)
+                {
+                    int rank=FaunaField.CaseRank(slot,stem,600);
+                    if(rank<0 || rank>=600 || !ranks.Add(rank)) throw new Exception("Duplicate or missing case");
+                    var at=FaunaField.Crawl(slot,stem,1,0,1e9,out var a);
+                    var guest=FaunaField.Crawl(slot,stem,1,0,1e9,out var b);
+                    if(at!=guest || a.Id!=b.Id || a.Act!=b.Act || a.Phase!=b.Phase ||
+                        Mathf.Abs(at.magnitude-.43f)>.00001f) throw new Exception("Late guest at a reed root");
+                    double start=-(double)(a.Id%97);
+                    var first=FaunaField.Crawl(slot,stem,1,0,start,out var moving);
+                    var second=FaunaField.Crawl(slot,stem,1,0,start+StitchcaseMotion.Period,out _);
+                    FaunaField.Crawl(slot,stem,1,0,start+7,out var sewing);
+                    FaunaField.Crawl(slot,stem,1,0,start+16,out var feeding);
+                    if(Mathf.Abs((second-first).magnitude-moving.Speed*StitchcaseMotion.Period)>.00001f ||
+                        sewing.Act!=FaunaAct.Sew || feeding.Graze!=1) throw new Exception("Pull, sew or feed");
+                }
                 var host=Bed(30);
                 double year=ReliefOutlet.Year;
                 double Crossing(double from,double target)

@@ -379,7 +379,7 @@ namespace Heliopause
             Vector3 feet=default;
             for(int i=0;i<4;i++) feet+=LandingGear.Feet[i]*.25f;
             var rest=ground.middle-level*feet;
-            Refusal=Quaternion.Angle(pose,level)>22 ? "TOO STEEP   /   LINING UP" :
+            Refusal=Quaternion.Angle(pose,level)>22 ? "TOO STEEP   /   ADJUST PITCH AND BANK" :
                 !Stand(rock,rest,level,out var final) || final.uneven>.3f || !Clear(rock,rest,level) ? Rough :
                 drift.magnitude>=2 ? "TOO FAST   /   TOUCH DOWN BELOW 2" : null;
             if(Refusal!=null)

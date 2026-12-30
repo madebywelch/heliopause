@@ -200,7 +200,7 @@ namespace Heliopause
             Hear();
             var eye=game.eyes.transform.position;
             ship?.Show(eye,Stock/Full,used==ship && used!=null?rise:0,Stock<.01f,dt);
-            ship?.Puck(push);
+            ship?.Puck(push,game.Tools);
             home?.Show(eye,1-dip,used==home && used!=null?rise:0,false,dt);
         }
 
@@ -357,13 +357,15 @@ namespace Heliopause
 
             // Down from above into the open head of the glass.
             Transform puck;
-            internal void Puck(float push)
+            internal void Puck(float push,HeldTools tools)
             {
                 if(push>=1) { if(puck && puck.gameObject.activeSelf) puck.gameObject.SetActive(false); return; }
+                // The very thing that was in the hand, so it wears the finishes of the tools.
+                if(!charge.Mesh) charge=new Stamp("Foam refill",HeldTools.DrawCharge(),tools.Finishes);
                 if(!puck) puck=charge.Instance(Root);
                 if(!puck.gameObject.activeSelf) puck.gameObject.SetActive(true);
                 float t=SmoothStep(0,1,push);
-                puck.localPosition=new Vector3(Tube.x*.001f,Lerp(.252f,.120f,t),Tube.z*.001f);
+                puck.SetLocalPositionAndRotation(new Vector3(Tube.x*.001f,Lerp(.252f,.120f,t),Tube.z*.001f),Quaternion.Euler(90,0,0));
             }
 
             internal void Seat(bool there) => wet=there?1:wet;
@@ -482,7 +484,7 @@ namespace Heliopause
             static void Cast()
             {
                 var up=Quaternion.Euler(-90,0,0);
-                var c=new FreightCasting();
+                var c=HeldTools.DrawFoamHead(new(Tube.x,0,Tube.z));
                 // A frame that sits flush, and dark glass in it.
                 c.Body(Alloy,new(18,0,-4),320,444,28,24,5);
                 c.Body(Ink,new(18,0,-18),300,424,4,17,1.5f);
@@ -496,12 +498,11 @@ namespace Heliopause
                 for(int s=-1;s<=1;s+=2) c.Body(Boot,new(p.x+s*29,-22,-96),17,34,40,6,4,Quaternion.Euler(0,s*24,0));
                 // Fittings of the glass and the pipe.
                 var g=Tube;
-                foreach(var (y,h) in new[]{ (160f,20f),(-160f,20f) })
-                {
-                    c.Body(Alloy,new(g.x,y,g.z),52,52,h,26,3,up);
-                    c.Body(Steel,new(g.x,y-Sign(y)*11,g.z),47,47,4,23.5f,1,up);
-                    c.Body(Alloy,new(g.x,y,-30),30,h,30,5,2);
-                }
+                c.Body(Alloy,new(g.x,-160,g.z),52,52,20,26,3,up);
+                c.Body(Steel,new(g.x,-149,g.z),47,47,4,23.5f,1,up);
+                c.Body(Alloy,new(g.x,-160,-30),30,20,30,5,2);
+                // Behind the open head, clear of its bore.
+                c.Body(Alloy,new(g.x,160,-23),30,20,12,5,2);
                 c.Body(Steel,new(-28,p.y,-50),20,20,16,10,1.6f,Quaternion.Euler(0,90,0));
                 c.Body(Alloy,new(-40,p.y,-42),22,24,30,5,2);
                 c.Body(Alloy,new(28,-60,-34),26,12,34,4,1.6f);
@@ -520,10 +521,6 @@ namespace Heliopause
                 c=new FreightCasting();
                 for(int s=-1;s<=1;s+=2) c.Body(IndicatorReady,new(g.x+s*32,4,-20.5f),2.6f,290,2,1.2f,.5f);
                 bar=new Stamp("Foam level light",c);
-                c=new FreightCasting();
-                c.Body(Shell,Vector3.zero,37,37,74,18.5f,3,up);
-                c.Body(Lock,new(0,-24,0),38,38,5,19,1,up);
-                charge=new Stamp("Foam refill",c);
                 busy=Lens("Foam flow",0xffcd76,.4f,1.42f);
                 clear=new Material(Resources.Load<Shader>("MoverGlass")) { name="Foam glass" };
                 glass=Tubing("Sight glass",new[]{ new Vector3(g.x,-152,g.z)*.001f,new Vector3(g.x,152,g.z)*.001f },Wide,24);

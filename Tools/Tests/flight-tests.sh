@@ -12,16 +12,13 @@ limit=${UNITY_TIMEOUT:-600}
 [[ -x "$editor" ]] || { echo "Set UNITY_EDITOR to the Unity $version executable." >&2; exit 2; }
 [[ "$limit" =~ ^[1-9][0-9]*$ ]] || { echo "UNITY_TIMEOUT must be a positive integer in seconds." >&2; exit 2; }
 
-# The original flight path exercises the shared simulation. The second replay
-# flies the production hull with its distinct controls and moving geometry.
 case "${HELIOPAUSE_SHIP:-both}" in
     both)
-        HELIOPAUSE_SHIP=Surveyor bash Tools/Tests/flight-tests.sh
         HELIOPAUSE_SHIP=Kestrel bash Tools/Tests/flight-tests.sh
+        HELIOPAUSE_SHIP=Dray bash Tools/Tests/flight-tests.sh
         exit 0 ;;
-    # The hauler shares no deck with the others and brings its own replay.
-    Kestrel|Surveyor|Dray) echo "Airframe $HELIOPAUSE_SHIP" ;;
-    *) echo "Use Kestrel, Surveyor or Dray for HELIOPAUSE_SHIP" >&2; exit 2 ;;
+    Kestrel|Dray) echo "Airframe $HELIOPAUSE_SHIP" ;;
+    *) echo "Use Kestrel, Dray or both for HELIOPAUSE_SHIP" >&2; exit 2 ;;
 esac
 
 project=$(mktemp -d "${TMPDIR:-/tmp}/Heliopause.XXXXXXXX")

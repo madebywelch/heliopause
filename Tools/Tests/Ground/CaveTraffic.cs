@@ -160,38 +160,50 @@ namespace Heliopause
     {
         internal void Wall(Transform root,LavaTube t,Vector3 way)
         {
-            var site=new HomeSite { Anchor=new HomeAnchor { East=t.x,North=t.z,Level=t.floor } };
+            root.rotation=Quaternion.LookRotation(way);
+            var site=new HomeSite { Anchor=new HomeAnchor { East=t.x,North=t.z,Level=t.floor,Heading=root.eulerAngles.y } };
             var view=new View { Site=site,Root=root,Awake=true };
             var crew=new RobotCrew(1,true);
-            var ahead=new Vector2(way.x,way.z);
-            var side=new Vector2(way.z,-way.x);
-            // Walk the exposed floor towards the flanks. Compare successive
-            // track heights, since the sill itself rises into the passage.
-            float worst=0;
+            // Walk the exposed floor towards the flanks. No step over the
+            // sill limit should be reachable before the builder holds.
             for(int n=0;n<=8;n++)
             {
-                var start=ahead*(n*.5f);
-                var leg=new RobotLeg { Kind=RobotLeg.Sort.Move,From=start,To=start+side*8 };
+                var start=Vector2.up*(n*.5f);
+                var leg=new RobotLeg { Kind=RobotLeg.Sort.Move,From=start,To=start+Vector2.right*8 };
                 float last=Floor(site,start,float.NaN);
                 for(int i=0;i<=70;i++)
                 {
-                    var at=crew.At[0]=start+side*(i*.1f);
+                    var at=crew.At[0]=start+Vector2.right*(i*.1f);
                     float y=Floor(site,at,float.NaN);
                     if(!float.IsFinite(y)) throw new InvalidOperationException("No ground for tracks");
-                    if(Mathf.Abs(y-last)>worst && Mathf.Abs(y-last)>.35f)
-                    {
-                        Debug.Log($"RELIEF robot unblocked {n*.5f} in, {i*.1f:F1} across, rise {y-last:F2} in 10 cm");
-                        worst=Mathf.Abs(y-last);
-                    }
+                    if(Mathf.Abs(y-last)>.35f)
+                        throw new InvalidOperationException($"Robot crossed {y-last:F2} m at {at} before holding");
                     Look(view,crew,default,0,leg,y,default,null);
-                    if(crew.Units[0].Held)
-                    {
-                        Debug.Log($"RELIEF robot held {n*.5f} in, {i*.1f:F1} across");
-                        break;
-                    }
+                    if(crew.Units[0].Held) break;
                     last=y;
                 }
             }
+
+            // Put the bay exit four metres inside. Run the frame schedule
+            // from the charger through pickup and the loaded right turn.
+            float rise=Floor(site,new(2.1f,4),float.NaN)-Floor(site,new(2,4),float.NaN);
+            if(!(rise>2)) throw new InvalidOperationException($"Missing tube wall, rise {rise}");
+            crew=new RobotCrew(1,true);
+            var charger=new HomeFitting { Kind=HomeKind.Charger,State=HomeFitting.OneBay,Id=1,X=13,Z=41 };
+            var u=crew.Units[0];
+            u.Begin(RobotTask.Frame);
+            u.Frame=new HomePart(HomeShape.Key(HomeShape.First+3,HomeShape.First+1,HomeShape.Ground,HomeShape.Floor),HomeKind.Deck,HomePart.Frame);
+            u.From=RobotPlan.Bay(charger,0);
+            u.Way=new[]{new Vector2(8,4)};
+            for(int tick=0;tick<900;tick++)
+            {
+                Work(view,crew,charger,0,1f/60,false);
+                if(crew.At[0].x>=2) throw new InvalidOperationException($"Builder reached wall at {crew.At[0]}");
+                if(u.Held && u.Waits>=1) break;
+            }
+            if(!u.Laden || !u.Held || u.Waits<1 || u.Pace!=0 || crew.At[0].x<.3f)
+                throw new InvalidOperationException($"Builder {u.FrameWork} at {crew.At[0]}, waited {u.Waits}");
+            Debug.Log($"PASS loaded builder stopped at {crew.At[0]} before {rise:F2} m rise");
         }
     }
 

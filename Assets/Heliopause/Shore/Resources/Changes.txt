@@ -1,3 +1,8 @@
+0267
+- The oil canister and the foam refill look like real gear
+- Home builders stop before steep lava tube walls
+- Steep moon rock landings now prompt you to adjust pitch and bank
+
 0266
 - Walking over open land runs much smoother, with the same picture
 - On new flights, the Turnstone can tap oil 90 m below ground

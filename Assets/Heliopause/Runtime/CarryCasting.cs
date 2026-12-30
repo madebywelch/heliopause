@@ -12,6 +12,11 @@ namespace Heliopause
         // first five are in the same order as those of the tools.
         internal static FreightCasting DrawCrate() { var c=new Casting(); c.OreCrate(); return c; }
 
+        // The refill as the socket swallows it, outlet first along Z, and the open head
+        // of the glass it goes through, which is painted like the ship.
+        internal static FreightCasting DrawCharge() { var c=new Casting(); c.Charge(default,Quaternion.identity); return c; }
+        internal static FreightCasting DrawFoamHead(Vector3 at) { var c=new Casting(); c.FoamHead(at); return c; }
+
         sealed partial class Casting
         {
             // Lights the way. After cordless work lights and the hand lamps of railway men:
@@ -176,6 +181,142 @@ namespace Heliopause
                     Loft(Alloy,buckle+new Vector3(0,-1,-3),Back*Quaternion.Euler(-8,0,0),Rect(19,20,3),true,new(-1,-1),new(0,-1,.6f),new(0,1.8f,.8f),new(-1,1.8f));
                     Body(AmberSeal,buckle+new Vector3(0,-26,.6f),18,34,1.6f,.8f,.5f,Quaternion.Euler(-3,0,0));
                 }
+            }
+
+            // Twenty litres of oil. After the pressed steel jerry can: two half shells welded
+            // in a sunk seam, a cross in each flank so that it does not bulge, thin enough to
+            // hang beside the leg. On top sits the head of a drum pump. Here X is the front,
+            // and the origin is the middle of the bar. OilCan.cs knows where the readout, the
+            // port, the filler and the strainer are.
+            void Canister()
+            {
+                var along=Quaternion.Euler(0,90,0);
+                var tank=new Vector3(0,-272,0);
+                Loft(Alloy,tank,Ahead,Rect(330,400,46),false,new(-7,-5),new(-1.6f,-2,1.4f),new(-1.6f,2,1.4f),new(-7,5));
+                for(int s=-1;s<=1;s+=2)
+                {
+                    var out_=s>0?Ahead:Back;
+                    Loft(Pale,tank,out_,Rect(330,400,46),true,new(-7,.5f),new(-7,4,1.5f),new(0,7,3),new(0,80,20),new(-27,80,4),new(-32,75,4),new(-36,75));
+                    foreach(int lean in new[]{-52,52}) Loft(Pale,tank,out_*Quaternion.Euler(0,0,lean),Rect(350,30,14),true,new(3,74),new(-1,80,3),new(-6,80));
+                    // It lies on this, and it keeps the steel off the leg.
+                    Turned(Pale,tank,out_,new(52,74),new(47,80.6f,4),new(38,80.6f));
+                    Turned(AmberSeal,tank,out_,new(40,79),new(40,83,1.4f),new(33,83));
+                    Turned(Rubber,tank,out_,new(34,80),new(34,86.5f,2.4f),new(23,86.5f,1.4f),new(21,83.4f,1),new(0,83.4f));
+                    // Shoes round the lower corners.
+                    var shoe=new Vector3[]{new(70,-476.4f,2.4f),new(169.4f,-476.4f,50),new(169.4f,-404,2.4f),new(163.6f,-404,2.4f),new(163.6f,-470.6f,44),new(70,-470.6f,2.4f)};
+                    if(s<0) { for(int i=0;i<shoe.Length;i++) shoe[i].x=-shoe[i].x; System.Array.Reverse(shoe); }
+                    Loft(Rubber,default,Ahead,Round(outline,true,shoe),true,new(-1.6f,-58),new(0,-58,1.6f),new(0,58,1.6f),new(-1.6f,58));
+                }
+
+                // One carrier for grip and pump, bolted down between the seams.
+                Loft(Alloy,new(12,0,0),Vertical,Rect(212,66,10),true,new(0,-80),new(0,-66,2.4f),new(-3,-66));
+                for(int s=-1;s<=1;s+=2) foreach(int x in new[]{-44,50}) Screw(new(x,-66,s*24),Vertical,9);
+                void Post(float half,params Vector3[] plan) => Loft(Alloy,default,Ahead,Round(outline,true,plan),true,new(-1.8f,-half),new(0,-half,1.8f),new(0,half,1.8f),new(-1.8f,half));
+                Post(19,new(-92,-72,2),new(-57,-72,2),new(-57,-68,2),new(-66,-56,10),new(-66,18,8),new(-90,18,12));
+                Post(19,new(58,-72,2),new(98,-72,2),new(98,6,6),new(88,18,8),new(66,18,8),new(66,-56,10),new(58,-68,2));
+                Ring(Steel,default,along,9,-90,90,1);
+                Turned(Steel,default,Quaternion.Euler(0,-90,0),new(13,88),new(13,91.4f,1),new(9,91.4f));
+                Screw(new(-91.4f,0,0),Quaternion.Euler(0,-90,0),12);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    var side=s>0?Ahead:Back;
+                    foreach(int x in new[]{-78,78}) Screw(new(x,0,s*19),side,8);
+                    Body(AmberSeal,new(s*61.4f,0,0),38,37,5,17,1.4f,along);
+                }
+                Body(Rubber,default,36,34,120,15,4,along);
+
+                // Where it is poured from: a boss drawn out of the tank, a neck, a collar and
+                // a sprung flap in the mouth. It opens inward, so nothing slops out on the way.
+                var neck=new Vector3(-127,0,0);
+                Turned(Pale,neck,Vertical,new(32,-100),new(29,-78,6),new(24,-73.4f,2),new(18,-73.4f));
+                Turned(Steel,neck,Vertical,new(19.6f,-76),new(19.6f,-66));
+                Knurl(AmberSeal,neck,Vertical,18,27,1.6f,new(-3,-69),new(0,-68,.8f),new(0,-57,1),new(-3.4f,-55.6f));
+                Turned(Steel,neck,Vertical,new(22,-57),new(22,-47.4f,1.6f),new(20,-46,1),new(17.4f,-46,1),new(16.6f,-54));
+                Turned(Rubber,neck,Vertical,new(17,-52.4f),new(15,-52.4f,1),new(13.6f,-53.6f,.6f),new(0,-53.6f));
+                Ring(Steel,neck+new Vector3(-13.4f,-51.6f,0),default,1.8f,-7,7,.4f);
+
+                // The pump: a turned housing, cooled by its ribs, the cover held by six screws.
+                var pump=new Vector3(0,-38,0);
+                Loft(Alloy,new(123,0,0),Vertical,Rect(50,66,6),true,new(0,-80),new(0,-60,2),new(-3,-60));
+                var ribs=new List<Vector3>{new(20,92),new(33,92.6f,3)};
+                for(int i=0;i<5;i++) { float x=98+i*7.2f; ribs.AddRange(new Vector3[]{new(33,x,.7f),new(37,x+.6f,.8f),new(37,x+3.2f,.8f),new(33,x+3.8f,.7f)}); }
+                ribs.AddRange(new Vector3[]{new(33,136,1),new(37.4f,137,1),new(37.4f,143,1)});
+                ribs.Add(new(30,143));
+                Turned(Alloy,pump,along,ribs.ToArray());
+                Turned(Rubber,pump,along,new(30,142),new(36.4f,142.6f,.4f),new(36.4f,144.2f,.4f),new(30,145));
+                Turned(Alloy,pump,along,new(30,144),new(37.4f,144,1),new(37.4f,149,1.4f),new(24,151,1),new(0,151));
+                for(int i=0;i<6;i++) Screw(pump+Quaternion.Euler(60*i,0,0)*new Vector3(149.6f,0,31.4f),along,6.4f);
+
+                // The port. A nut holds the end of the hose.
+                var port=new Vector3(0,-30,0);
+                Loft(Steel,port,along,Circle(6),false,new(16,149),new(19.4f,150,.6f),new(19.4f,157,1),new(14,158.4f));
+                Turned(Steel,port,along,new(15.6f,156),new(15.6f,164));
+                Knurl(AmberSeal,port,along,14,19.6f,1.5f,new(-2.4f,160.6f),new(0,161.6f,.7f),new(0,172,.7f),new(-2.4f,173));
+                Turned(Steel,port,along,new(16.4f,172),new(16.4f,183,1),new(14.2f,183,.4f),new(14.2f,176));
+                Ring(Rubber,port,along,14.6f,174,177,.4f);
+
+                // The readout in a yoke on the pump, tilted up to whoever carries it.
+                var look=Quaternion.Euler(0,0,-38)*along;
+                var face=new Vector3(128,30,0); var into=look*Vector3.forward;
+                var off=look*Back;
+                Loft(Pale,face,look,Rect(135,86,16),true,new(-2,-2),new(0,-1,1),new(0,22,9),new(-7,27,4),new(-10,27));
+                Loft(Rubber,face,off,Rect(139,90,18),true,new(-3,-3),new(0,-2,2),new(0,16,3.4f),new(-5.4f,18.6f,1),new(-7,18.6f,.6f),new(-8,16.6f));
+                Loft(Glass,face,off,Rect(123,74,10),true,new(-.2f,15),new(-.2f,18.8f,.5f),new(-1,18.8f));
+                for(int s=-1;s<=1;s+=2)
+                {
+                    foreach(int h in new[]{-1,1}) Sunk(face+into*27+look*new Vector3(s*44,h*23,0),look);
+                    var cheek=new Vector3[]{new(108,-52,8),new(140,-52,8),new(153,2,8),new(146,20,8),new(128,22,8)};
+                    Loft(Alloy,default,Ahead,Round(outline,true,cheek),true,s>0?new Vector3[]{new(-1.2f,35),new(0,35),new(0,41,1.2f),new(-1.2f,41)}:new Vector3[]{new(-1.2f,-41),new(0,-41,1.2f),new(0,-35),new(-1.2f,-35)});
+                    Screw(new(124,-38,s*41),s>0?Ahead:Back,10);
+                }
+
+                // Where the strainer rides: its weight on a ledge, a spring clip round it.
+                Loft(Alloy,default,along,Round(outline,true,new Vector3[]{new(-37,-276,6),new(37,-276,6),new(37,-206,6),new(-37,-206,6)}),true,new(0,160),new(0,166,1),new(-1,166));
+                for(int s=-1;s<=1;s+=2) foreach(int y in new[]{-216,-266}) Screw(new(166,y,s*30),along,6);
+                var clip=new List<Vector3>();
+                for(int i=0;i<=16;i++) { float a=(52+i*16f)*Deg2Rad; clip.Add(new(196+34.4f*Cos(a),34.4f*Sin(a),i%16==0?1:30)); }
+                for(int i=16;i>=0;i--) { float a=(52+i*16f)*Deg2Rad; clip.Add(new(196+31*Cos(a),31*Sin(a),i%16==0?1:30)); }
+                Loft(Steel,default,Vertical,Round(outline,true,clip.ToArray()),true,new(-.4f,-240),new(0,-240,.4f),new(0,-226,.4f),new(-.4f,-226));
+                Loft(Rubber,new(188,0,0),Vertical,Rect(48,46,8),true,new(-1,-270),new(0,-270,1),new(0,-263,1.6f),new(-2,-263));
+            }
+
+            // Foam for one can, pressed solid. After the cartridges that soda makers and
+            // anchor guns take: a drawn sleeve with rolled beads, crimped shut at the foot,
+            // and a valve at the other end that the socket pushes open. As blue as the foam, 38 mm wide,
+            // the glass of the socket is 40.
+            internal void Charge(Vector3 at,Quaternion q)
+            {
+                Turned(Steel,at,q,new(0,-34.6f),new(14.4f,-34.6f,1),new(15.6f,-37,1),new(18.9f,-37,1.2f),new(18.9f,-32.4f,1),new(17.6f,-31.4f));
+                var sleeve=new List<Vector3>{new(18.3f,-33)};
+                foreach(float z in new[]{-25f,-18.5f,3.5f,10}) sleeve.AddRange(new Vector3[]{new(18.3f,z,.7f),new(17.1f,z+1,.7f),new(17.1f,z+2,.7f),new(18.3f,z+3,.7f)});
+                sleeve.AddRange(new Vector3[]{new(18.3f,28,4),new(14.6f,32,2),new(13,32)});
+                Turned(FoamBlue,at,q,sleeve.ToArray());
+                // The seal that wipes the glass.
+                Turned(AmberSeal,at,q,new(18,18),new(19,18.6f,.7f),new(19,23.4f,.7f),new(18,24));
+                Turned(Alloy,at,q,new(14,31),new(14,33.4f,.7f),new(9.4f,33.8f,.8f),new(9.4f,37.4f,.7f),new(6.6f,37.4f,.5f),new(6.2f,35));
+                Turned(Rubber,at,q,new(9,34.6f),new(10.4f,34.8f,.5f),new(10.4f,36.2f,.5f),new(9,36.4f));
+                Turned(Steel,at,q,new(6.4f,35),new(3,35,.4f),new(2.4f,36.6f,.4f),new(0,36.6f));
+            }
+
+            // The refill in a cup on the handle, held by three springs until the socket has it.
+            void Refill()
+            {
+                Turned(Alloy,default,Vertical,new(18,61.6f),new(25,62.8f,2),new(27,68,3),new(27,87,1.6f),new(20,87,.8f),new(19.4f,82));
+                Knurl(AmberSeal,default,Vertical,14,28.4f,1.6f,new(-2.4f,69),new(0,70,.7f),new(0,79,.7f),new(-2.4f,80));
+                for(int i=0;i<3;i++)
+                {
+                    var turn=Quaternion.Euler(0,120*i,0);
+                    Loft(Steel,default,turn*Side,Round(outline,true,new Vector3[]{new(19.6f,80,.3f),new(21.4f,80,.3f),new(21.4f,99,1),new(23.4f,106,.6f),new(21.8f,106.4f,.4f),new(19.6f,99.4f,1)}),true,
+                        new(-.3f,-4.5f),new(0,-4.5f,.3f),new(0,4.5f,.3f),new(-.3f,4.5f));
+                }
+                Charge(new(0,120,0),Vertical);
+            }
+
+            // The upper end of the glass on the wall, open for a refill.
+            internal void FoamHead(Vector3 at)
+            {
+                Turned(Alloy,at,Vertical,new(20.2f,150),new(26,150,2),new(26,170,2.4f),new(23.4f,170,1),new(20.2f,166,.6f),new(20.2f,150));
+                Turned(Steel,at,Vertical,new(20.4f,147),new(23.5f,147,.8f),new(23.5f,151,.8f),new(20.4f,151));
             }
 
             // A corner that wraps two walls, one of four. Drawn for the right and the far one.

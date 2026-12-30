@@ -25,7 +25,7 @@ class VerificationTests(unittest.TestCase):
         self.addCleanup(paths.stop)
         self.lane = cache / "quick"
         self.asset = Path("Assets/flight.cs")
-        for name, content in [(verify.AUDIO, "  m_Volume: 1\n"), (verify.HARNESS, "check"),
+        for name, content in [(verify.AUDIO, "  m_Volume: 1\n"), (verify.HARNESS, "check"), (verify.DRAY, "dray"),
                               (verify.VERSION, "m_EditorVersion: test"), (self.asset, "ship"),
                               (verify.SETTINGS, "  productName: Heliopause\n"), *((path, "ores") for path in verify.BESIDE)]:
             path = self.root / name
@@ -250,7 +250,7 @@ class VerificationTests(unittest.TestCase):
         with patch.object(verify, "unity", check), patch.object(verify.STOP, "wait", side_effect=[False]*5 + [True]):
             self.assertEqual(verify.watch(verify.LANES, 5), 130)
         self.assertEqual(seen, [("quick", "ship"), ("kestrel", "ship"),
-                                ("quick", "deck"), ("kestrel", "deck"), ("surveyor", "deck")])
+                                ("quick", "deck"), ("kestrel", "deck"), ("dray", "deck")])
 
     def test_watch_does_not_repeat_a_blocked_run(self):
         with patch.object(verify, "run", return_value=False) as run, \
@@ -332,7 +332,16 @@ class VerificationTests(unittest.TestCase):
             self.assertEqual(verify.main(), 0)
             commands = [call.args[0] for call in editor.call_args_list]
             self.assertEqual([Path(cmd[cmd.index("-projectPath") + 1]).name for cmd in commands],
-                             list(verify.LANES))
+                             ["quick", "kestrel", "dray"])
+            self.assertEqual([cmd[cmd.index("-executeMethod") + 1] for cmd in commands],
+                             ["Heliopause.RunChecks.Smoke", "Heliopause.RunChecks.Start", "Heliopause.DrayChecks.Start"])
+            self.assertEqual([call.args[1]["HELIOPAUSE_SHIP"] for call in editor.call_args_list],
+                             ["Kestrel", "Kestrel", "Dray"])
+            self.assertEqual(["-quit" in cmd for cmd in commands], [True, False, False])
+            for lane in verify.LANES:
+                project = verify.CACHE / lane
+                self.assertEqual((project / "Assets/Heliopause/Runtime/DrayChecks.cs").exists(), lane == "dray")
+                self.assertEqual((project / verify.INJECT).exists(), lane != "dray")
             editor.reset_mock()
             ps.side_effect = ["/sbin/launchd", "/Games/Heliopause.app/Contents/MacOS/Heliopause"]
             self.assertEqual(verify.main(), 1)

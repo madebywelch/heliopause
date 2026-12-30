@@ -890,6 +890,25 @@ namespace Heliopause
             crew.Revision++;
         }
 
+        // The tube wall is terrain, so Solidly ignores it. The floor can
+        // jump from the sill to the roof within the length of a track.
+        bool TubeStep(HomeSite site,Vector2 at,Vector2 way,float left)
+        {
+            if(!LavaTubes.Grow(site.Anchor.World)) return false;
+            site.Plan(new(at.x,0,at.y),out double east,out double north);
+            // Half a crawler plus room to brake between looks.
+            float reach=Min(left,1.2f);
+            if(!LavaTubes.Around(site.Anchor.World,east,north,reach).active) return false;
+            float last=Floor(site,at,float.NaN);
+            for(int i=1;i<=4;i++)
+            {
+                float y=Floor(site,at+way*(reach*i/4),float.NaN);
+                if(!(Abs(y-last)<=.35f)) return true;
+                last=y;
+            }
+            return false;
+        }
+
         // Host. Ten times a second: is anybody or anything in the way of the next metre?
         void Look(View v,RobotCrew crew,in HomeFitting charger,int i,in RobotLeg leg,float ground,in HomeFitting spot,PadWork pad)
         {
@@ -926,6 +945,7 @@ namespace Heliopause
                     var halfSize=new Vector3(RobotModel.Size.x*.5f,.31f,.5f*Min(.7f,left));
                     thing=Solidly(v,new Vector3(probe.x,ground,probe.y),RobotPlan.Bearing(way),halfSize,true,out _,floor,(crew.Id,i));
                 }
+                if(!thing) thing=TubeStep(v.Site,at,way,left);
                 foreach(var (wheel,yaw,half,_) in wheels)
                     for(float d=.6f;d<Min(2.6f,left+1.3f) && wheel.y-ground is >-1.5f and <2;d+=.5f)
                         thing|=RobotWay.Off(at+way*d,new Vector2(wheel.x,wheel.z),yaw,half)<.55f && Vector2.Dot(new Vector2(wheel.x,wheel.z)-at,way)>0;

@@ -195,8 +195,8 @@ namespace Heliopause
                 Check(e.PilotSpeed<.2f,$"H beside a rock comes to {e.PilotSpeed:F3} m/s relative to it");
                 Hold(false);
 
-                // Settle on great rocks with the controls alone, C from above
-                // and D wherever the ground is refused.
+                // Aim the belly at the rock, descend with C and move with D
+                // wherever the ground is refused.
                 Check(e.GearDown,"gear is down over the great rocks");
                 float hull=e.damage.Integrity,worst=0;
                 int stood=0,refused=0;
@@ -208,10 +208,18 @@ namespace Heliopause
                     e.StopTurn(Quaternion.identity);
                     path=At(rock.position+math.normalize(rock.position)*(rock.radius+12));
                     path.Thrust(path.Local(rock.velocity)-path.LocalVelocity);
+                    field.Draw(e);
                     int aside=0,steep=0;
                     string last="no contact";
                     for(int i=0;i<30*400 && !field.Anchored;i++)
                     {
+                        // Gear no longer turns the hull. Follow the curve while
+                        // sliding so the next descent still points at the rock.
+                        if(field.Great is Vector3 centre)
+                        {
+                            var turn=Quaternion.FromToRotation(e.Rotation*Vector3.down,centre);
+                            e.StopTurn(Quaternion.RotateTowards(e.Rotation,turn*e.Rotation,14f/30));
+                        }
                         // Told to move, a pilot backs off and slides along with the
                         // speed limit wound down.
                         if(aside>0) { aside--; Tick(aside>210?Vector3.up:Vector3.right,Expedition.LimitAt(0)); field.Refusal=null; continue; }

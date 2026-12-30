@@ -11,46 +11,6 @@ namespace Heliopause
         {
             static readonly Quaternion Ahead=Quaternion.identity;
 
-            // A fuel can after the twenty litre jerry can: thin, so that it hangs beside the
-            // leg, with a pressed cross on each flank and the grip above the middle. Here X is
-            // the front, and the origin is the middle of the bar. The pump head looks back at
-            // whoever carries it.
-            void Canister()
-            {
-                var along=Quaternion.Euler(0,90,0);
-                Body(Pale,new(0,-272,0),330,400,160,46,20);
-                Body(Alloy,new(0,-272,0),336,406,7,49,2);
-                for(int s=-1;s<=1;s+=2)
-                {
-                    foreach(int lean in new[]{-50,50}) Body(Pale,new(0,-272,s*80),330,24,14,11,6,Quaternion.Euler(0,0,lean));
-                    Body(AmberSeal,new(0,-272,s*83),66,66,12,32,4);
-                    Body(Rubber,new(s*112,-468,0),84,16,136,7,5);
-                    Body(AmberSeal,new(s*61,0,0),39,38,5,18,1.4f,along);
-                }
-                // The bar, and what it stands on.
-                Body(Alloy,new(-6,-71,0),220,14,62,6,4);
-                Body(Rubber,default,36,34,128,15,4,along);
-                Body(Alloy,new(-77,-34,0),26,88,44,11,6);
-                Body(Alloy,new(80,-34,0),30,88,50,11,6);
-                for(int s=-1;s<=1;s+=2) foreach(int x in new[]{-77,80}) Screw(new(x,0,s*(x<0?22:25)),Quaternion.Euler(0,s<0?180:0,0),9);
-                // Filler neck at the back, for pouring.
-                Turned(Steel,new(-127,-76,0),Vertical,new(24,0),new(24,12,1),new(18,12));
-                Knurl(AmberSeal,new(-127,-76,0),Vertical,18,28,1.6f,new(-2,10),new(0,11,1),new(0,27,2),new(-5,30));
-
-                // Pump head. Behind it the drum the hose runs off.
-                Body(Alloy,new(126,-38,0),64,76,84,14,7);
-                var look=Quaternion.Euler(0,0,-38)*along;
-                var face=new Vector3(128,30,0); var into=look*Vector3.forward;
-                Body(Pale,face+into*12,134,84,30,18,9,look);
-                Body(Rubber,face-into*7,139,90,20,16,6,look);
-                Body(Glass,face-into*18,123,73,3,12,1,look);
-                Turned(Steel,new(150,-30,0),along,new(24,0),new(24,9,1.5f),new(17,11,1),new(17,19),new(0,19));
-                Knurl(AmberSeal,new(150,-30,0),along,14,20,1.4f,new(-2,14),new(0,15,.8f),new(0,27,1),new(-6,28));
-                // The clip the strainer rests in.
-                Body(Alloy,new(170,-228,0),14,34,58,5,3);
-                for(int s=-1;s<=1;s+=2) Body(Rubber,new(187,-228,s*26),34,22,7,3,2);
-            }
-
             // A weighted foot with slots, stood on its end. Origin where it meets the ground.
             internal Mesh Strainer(Material[] finishes,out Material[] used)
             {

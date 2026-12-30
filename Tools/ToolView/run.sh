@@ -1,5 +1,5 @@
 #!/bin/bash
-# run.sh OUT [builder|hose|monocular|scanner|foam|canister|lamp|air|kit|box|claw+Dig|claw+Scan|claw+Build|claw+Look ...|ground]: draws the tools without Unity, in seconds.
+# run.sh OUT [builder|hose|monocular|scanner|foam|canister|lamp|air|kit|box|refill|claw+Dig|claw+Scan|claw+Build|claw+Look ...|ground]: draws the tools without Unity, in seconds.
 set -e
 cd "$(dirname "$0")"
 S=${DOTNET_ROOT:-}

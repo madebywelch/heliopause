@@ -124,6 +124,7 @@ namespace Heliopause
         public Tool Current {get;private set;}
         public bool Visible => Current!=Tool.None;
         internal bool Burdened => cells.Carrying;
+        internal Material[] Finishes => finishes;
         public Transform Screen => display.Mount;
         public string Reading {get;private set;}
         // Where the oil runs into the canister, while it is in the hand.
@@ -999,17 +1000,6 @@ namespace Heliopause
                 var renderer=root.gameObject.AddComponent<MeshRenderer>();
                 renderer.sharedMaterials=palette;
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
-            }
-
-            // A dense puck as blue as the foam it gives, as wide as the glass of the socket.
-            void Refill()
-            {
-                void Ring(int mat,float y,float d,float length,float bevel) => Body(mat,new(0,y,0),d,d,length,d*.5f,bevel,Vertical);
-                Ring(Alloy,66,50,10,3);
-                Ring(FoamBlue,108,42,76,4);
-                Ring(AmberSeal,80,44,6,1.6f);
-                Ring(Alloy,149,45,8,2.4f);
-                Ring(Rubber,155,30,6,2);
             }
 
             // A suit rolled into a bag of its own cloth, strapped twice.
