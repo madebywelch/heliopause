@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0313",
+  changed: "0346",
   hero: photos.furnace,
   summary: "A furnace melts ore into bars for printing.",
   action: "Choose Living 7 and stand it on a finished floor clear of the door.",
@@ -34,8 +34,18 @@ export default {
     {
       heading: "Print a suit",
       keywords: ["field suit", "deep cold suit"],
-      body: "Press E at the large printer and choose a field suit or a deep cold suit. Choose Print to use bars from the printer, your pack and a nearby ship. Short of bars? Choose Order from furnace. The printer lists the bars it needs and starts once they’re all inside. Leave room for the suit. Press E with two free pack slots to take the finished suit.",
+      body: "Press E at the large printer and choose a field suit or a deep cold suit. Choose Print to use bars from the printer, your pack and a nearby ship. Short of bars? Choose Order from furnace. The printer lists the bars it needs and starts once they’re all inside. Leave two pack slots free and press E at the printer to collect the finished suit.",
       picture: photos.suit,
+    },
+    {
+      // Runtime/MakerDisplay.cs (DrawPrinter, DrawPrint), HandsMenu.cs (On, Offer).
+      heading: "From Print to Take",
+      keywords: ["controller", "ship printer"],
+      body: "At the ship printer or the large printer, select Print on your controller. Leave the selection on the progress bar. When the job ends, Take is already selected. Press again to collect the item. If you moved the selection elsewhere, return to Take first.",
+      picture: {
+        src: "/0346-print.webp",
+        alt: "The highlighted Print button below the cargo strap recipe on the ship printer.",
+      },
     },
     {
       // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (Keep, Heat).

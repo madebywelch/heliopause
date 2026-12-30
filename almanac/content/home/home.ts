@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0323",
+  changed: "0356",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -74,8 +74,9 @@ export default {
     },
     {
       // Runtime/HomeWheel.cs, HomeBuild.cs and HomeLedger.cs (TestFit, BedPit).
+      // Runtime/HomeBoard.cs (NameHome), KeeperSupply.cs (Stock), KeeperTransport.cs (MoveFounders).
       heading: "Choose an animal bed",
-      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat. For a Cellarer pair, place two sand beds side by side. Stow the Builder and point at either bed. Read moisture on the first line and supplies and any nursery warning on the second. Look through the case window to see both sleepers. At that bed, the host can press Shift+F to name the pair. Once the nursery is ready, Ctrl+E wakes both Cellarers or returns them to cold sleep.",
+      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat. For a Cellarer pair, place two sand beds side by side. Stow the Builder and point at either bed. Check moisture and supplies. Put 30 g of Panewort skins per bed in home lockers. Press F at each empty bed to reserve its share. Look through the case window to see both sleepers. At that bed, the host can press Shift+F to name the pair. Once the nursery is ready, Ctrl+E wakes both Cellarers or returns them to cold sleep. When the awake family offers Cellarbread, the host can take it with Shift+E.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A sunlit sand bed fills the near square of the room. Dark peat fills the square by the windows.",

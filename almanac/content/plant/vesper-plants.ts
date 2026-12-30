@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0343",
+  changed: "0356",
   related: [
     "vesper",
     "wickwing",
@@ -85,10 +85,10 @@ export default {
     {
       // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow).
       heading: "Tidewillow",
-      body: "Vesper’s only tree has long, hanging fronds. Compare neighbouring trees. One may have a long branch low on one side while the next spreads like an umbrella high above a bare trunk.",
+      body: "Vesper’s only tree has long, hanging fronds. Compare neighbouring branches. Some spread a fan of leaves or trail to one side. Others hang in long curtains or tight tufts with bare wood between them.",
       picture: {
-        src: "/0329-tidewillows.webp",
-        alt: "A narrow Tidewillow stands beside two trees with long, arching branches that overlap.",
+        src: "/0356-willow.webp",
+        alt: "Long fronds hang across the foreground. Behind them, bare branches separate tufts of leaves.",
       },
     },
     {
@@ -141,6 +141,15 @@ export default {
       picture: {
         src: "/0309-meadow.webp",
         alt: "Tall green blades and clusters of brown buds fill a meadow between ferns and drooping trees.",
+      },
+    },
+    {
+      // Runtime/FloraField.cs (WildSite, GrassPocket).
+      heading: "Short sedge on gravel",
+      body: "Follow the meadow edge onto damp gravel. Wild Ribbon Sedge grows in short clumps between the stones. For a transplant, choose established turf farther back in the meadow.",
+      picture: {
+        src: "/0356-sedge.webp",
+        alt: "A band of green sedge breaks into shorter tufts across dark gravel.",
       },
     },
     {

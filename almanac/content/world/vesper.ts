@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world", "cave"],
   order: 2,
   since: "0008",
-  changed: "0343",
+  changed: "0357",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -95,7 +95,7 @@ export default {
     {
       // Shaders/FarLand.hlsl (FarGround), Shore/Highland.hlsl (HighlandGround).
       heading: "Snow from orbit",
-      body: "Look through a gap in the clouds over Vesper’s ridges. Snow fills the gullies, forking around steep faces of bare rock.",
+      body: "Look through a gap in the clouds over Vesper’s ridges. Snow fills the gullies, forking around steep faces of bare rock. Follow the smaller ridges below the snowline by the strips of light and shade on either side.",
       picture: {
         src: "/0331-ridges.webp",
         alt: "Dark fingers of rock divide the white slopes below Vesper’s curved blue horizon.",
@@ -144,6 +144,15 @@ export default {
       picture: {
         src: "/lava-drips.webp",
         alt: "Pointed drips hang above the tunnel mouth. Daylight catches the ridges on the right wall.",
+      },
+    },
+    {
+      // Runtime/FloraDrift.cs (WillowDrift), Shore/Resources/FaunaRig.shader.
+      heading: "Wet leaves under a cave opening",
+      body: "Look for a Tidewillow within 20 m of a gap in the roof. Below it, sweep your light across the shaded ground beside the fallen slabs. Wet leaves collect here. Animals darken in the shade too.",
+      picture: {
+        src: "/0354-drift.webp",
+        alt: "The work light picks out yellow fronds scattered among the rocks on the dark cave floor.",
       },
     },
     {

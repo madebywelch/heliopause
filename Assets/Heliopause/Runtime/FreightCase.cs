@@ -80,9 +80,8 @@ namespace Heliopause
 
         // Twin mouldings, an exposed gasket, two over-centre clasps
         // on the front and split hinges on the opposite edge.
-        static void Make()
+        internal static void CastBody(FreightCasting c)
         {
-            var c=new FreightCasting();
             c.Body(Shell,new(0,-87,0),440,166,232,32,12);
             c.Body(Alloy,new(0,-8,0),444,12,236,32,3);
             c.Body(Boot,new(0,0,0),443,5,235,32,1.5f);
@@ -130,6 +129,12 @@ namespace Heliopause
             c.Body(Ink,new(0,-71,-122),133,51,4,8,1.6f);
             for(int i=0;i<=10;i++)
                 c.Body(Steel,new(-54+i*10.8f,-82,-124),1.4f,i%5==0?10:5,1,.6f,.32f);
+        }
+
+        static void Make()
+        {
+            var c=new FreightCasting();
+            CastBody(c);
             body=new Stamp("Transit case",c,readable:true);
             c.Body(IndicatorReady,new(54,0,0),108,10,2,3,.85f);
             meter=new Stamp("Shock witness",c);

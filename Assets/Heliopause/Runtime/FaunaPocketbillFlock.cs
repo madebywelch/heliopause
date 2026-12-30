@@ -60,14 +60,15 @@ namespace Heliopause
             foreach(var flock in pocketbills.Values) flock.Draw(this,now);
         }
 
-        bool BillSpots(in FaunaContact p,float ground)
+        bool BillSpots(in FaunaContact p,float ground,out Vector2 to)
         {
+            to=default;
             float reach=FaunaTemper.Of(p.Species).Look;
             for(int i=0;i<cueCount;i++)
             {
                 ref readonly var cue=ref cues[i];
                 if(cue.Kind!=FaunaCueKind.Person) continue;
-                var to=To(in p,cue.East,cue.North);
+                to=To(in p,cue.East,cue.North);
                 ref readonly var step=ref bearers[i];
                 float d=to.magnitude;
                 if(d>=reach*step.reach*FaunaSight.See(in p,to,step.stir)) continue;
@@ -78,7 +79,7 @@ namespace Heliopause
             {
                 ref readonly var hunter=ref animals[i];
                 if(!hunter.pose.Predator || hunter.pose.Dead) continue;
-                var to=Offset(in p,in hunter.pose);
+                to=Offset(in p,in hunter.pose);
                 float d=to.magnitude;
                 if(d<reach*FaunaSight.See(in p,to,Mathf.Clamp01(hunter.pose.Speed)) &&
                     Sight(in hunter,in p,ground,d)) return true;
@@ -266,7 +267,7 @@ namespace Heliopause
                 foreach(var b in birds)
                 {
                     ref readonly var a=ref b.pose;
-                    if(now<b.resume || a.Scale==0 || !field.BillSpots(in a,b.ground)) continue;
+                    if(now<b.resume || a.Scale==0 || !field.BillSpots(in a,b.ground,out _)) continue;
                     if(now>previous && now-previous<.25) sounds.Alarm(field.game,a.Position);
                     foreach(var flock in field.pocketbills.Values) flock.Warn(in a,now);
                 }

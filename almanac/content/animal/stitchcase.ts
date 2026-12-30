@@ -3,7 +3,7 @@
 export default {
   name: "Stitchcase",
   since: "0271",
-  changed: "0271",
+  changed: "0357",
   related: ["vesper", "vesper-plants"],
   keywords: ["Pipereed", "split cases", "stream mouth", "larva"],
   summary:
@@ -23,11 +23,12 @@ export default {
   },
   sections: [
     {
+      // Runtime/FaunaModel.cs (contact shadow), FaunaBuildStitchcase.cs.
       heading: "A case that grows",
-      body: "Look among the submerged roots at the mouth of the stream. Larvae feed on broken Pipereed and stitch strips of reed to the wide end of the case. If one pulls inside, step back to see it crawl again.",
+      body: "Look among the submerged roots at the mouth of the stream. Up close, a soft shadow follows the larva across the streambed. Larvae feed on broken Pipereed and stitch strips of reed to the wide end of the case. If one pulls inside, step back to see it crawl again.",
       picture: {
-        src: "/stitchcase-larva.webp",
-        alt: "A larva reaches out of the wide end of a tapered case stitched together with pale threads.",
+        src: "/0357-stitchcase.webp",
+        alt: "A blue-striped larva crawls out of the wide end of a tapered reed case. A soft shadow falls beneath its body.",
       },
     },
     {

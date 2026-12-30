@@ -45,7 +45,7 @@ namespace Heliopause
             return most>cover && least<cover*.5f;
         }
 
-        static IEnumerator Satellite()
+        static IEnumerator Satellite(bool distance=false)
         {
             deadline+=1800;
             var hud=game.GetComponent<Instruments>();
@@ -68,6 +68,7 @@ namespace Heliopause
                 ("h","h",false,.6f,1,1),
             };
             string chosen=Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_SHOTS")??"";
+            if(distance) chosen="e";
             foreach(var s in shots)
             {
                 if(chosen.Length>0 && Array.IndexOf(chosen.Split(','),s.name)<0) continue;
@@ -127,10 +128,46 @@ namespace Heliopause
                 yield return Frames(60);
                 while(ShaderUtil.anythingCompiling) yield return Frames(1);
                 yield return Frames(3);
-                Save("satellite-"+s.name);
+                if(distance) yield return SatelliteDistance(relay,toSun);
+                else Save("satellite-"+s.name);
                 Time.timeScale=1;
                 game.enabled=true;
                 yield return Frames(2);
+            }
+        }
+
+        // tether-satellite-distance. Bracket each change with the cell reflection in view.
+        static IEnumerator SatelliteDistance(SatelliteModel relay,Vector3 sun)
+        {
+            var eye=game.eyes;
+            var group=relay.Case.GetComponent<LODGroup>();
+            var levels=group.GetLODs();
+            foreach(var level in levels)
+            {
+                long triangles=0;
+                int parts=0;
+                foreach(var renderer in level.renderers)
+                {
+                    if(!renderer.gameObject.activeInHierarchy) continue;
+                    var mesh=renderer.GetComponent<MeshFilter>().sharedMesh;
+                    for(int j=0;j<mesh.subMeshCount;j++) triangles+=mesh.GetIndexCount(j)/3;
+                    parts+=mesh.subMeshCount;
+                }
+                Log($"satellite level {level.screenRelativeTransitionHeight} triangles {triangles} submeshes {parts}");
+            }
+            var forward=Quaternion.AngleAxis(18,Vector3.up)*-sun;
+            eye.transform.rotation=Quaternion.LookRotation(forward)*Quaternion.Euler(0,0,-12);
+            relay.Tilt=0;
+            relay.Case.rotation=Quaternion.LookRotation(forward-sun);
+            float span=group.size*QualitySettings.lodBias/(2*Mathf.Tan(eye.fieldOfView*Mathf.Deg2Rad*.5f));
+            float first=span/levels[0].screenRelativeTransitionHeight;
+            float second=span/levels[1].screenRelativeTransitionHeight;
+            int frame=0;
+            foreach(float range in new[]{2f,first*.99f,first*1.01f,second*.99f,second*1.01f})
+            {
+                relay.Case.position=eye.transform.position+forward*range;
+                yield return Frames(12);
+                Save($"satellite-pass-{++frame}");
             }
         }
     }

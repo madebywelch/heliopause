@@ -13,7 +13,7 @@ const recipe = parts
 export default {
   name: "Satellite",
   since: "0337",
-  changed: "0345",
+  changed: "0357",
   keywords: [
     "satellites",
     "safety line",
@@ -21,6 +21,8 @@ export default {
     "battery only",
     "misses home",
     "collision",
+    "out of gas",
+    "battery flat",
     "broken solar leaf",
   ],
   related: ["places", "ores", "home", "heron", "furnace"],
@@ -42,7 +44,7 @@ export default {
   sections: [
     {
       heading: "Take the case outside",
-      body: `At the ship printer, choose Satellite.${recipe ? ` Bring ${recipe}.` : ""} Only the captain can print, collect and launch it. Empty your hands to take the case. In orbit, step through the hatch. The line clips on automatically. Drift clear of the hull and stop gripping or hauling.`,
+      body: `At the ship printer, choose Satellite.${recipe ? ` Bring ${recipe}.` : ""} In a friend’s game, use your own ship to print, collect and launch the satellite. Empty your hands to take the case. In orbit, step through the hatch. The line clips on automatically. Drift clear of the hull and stop gripping or hauling.`,
       picture: {
         src: "/heron-bench.webp",
         alt: "Heron’s printer sits at the right end of the wooden bench beside the helm.",
@@ -50,18 +52,18 @@ export default {
     },
     {
       heading: "Open both panels",
-      body: "Hold L (L3) until the left panel opens. Release and hold again for the right. After release, short bursts of gas turn the case toward the sun. In shadow the jets rest. One working panel supplies half power. Lose both and the battery cannot recharge. The radio and jets can still run on battery. A flat battery stops the jets and radio until the panels supply more than 12 W. Compare Longest darkness with the hour a full battery lasts.",
+      body: "Hold L (L3) until the left panel opens. Release and hold again for the right. Look for “Turns to the sun after release”. In sunlight, nitrogen jets turn the case once you let go. In shadow they rest. Compare Longest darkness with the hour a full battery lasts.",
       picture: {
-        src: "/0342-forecast.webp",
-        alt: "The panels supply 35 W against a 12 W draw. The longest stretch in shadow is 44.3 minutes.",
+        src: "/0357-turn.webp",
+        alt: "With both panels open, the prompt reads “Turns to the sun after release”.",
       },
     },
     {
       heading: "Launch over your world",
-      body: "Look where you want the case to go. Check the next two orbits for a pass over home. If you see “Misses home”, change your aim and check again. Hold G (R3) to build speed and release to launch. Look for the satellite number, charge and gas remaining. After a hit the jets can slow a tumble but cannot restore the orbit. A hard hit can empty the tank. Match speed with a tumbling case and press G (R3) within reach to steady it by hand.",
+      body: "Aim along the orbit you want. The forecast checks up to two orbits for a pass over the first standing home you own on this world. Look for “Over” and its name. If you see “Misses”, “Enters air”, “Hits ground” or “Leaves this world”, adjust your aim. Hold G (R3) to build speed and release to launch. Look for the satellite number, charge and gas remaining.",
       picture: {
-        src: "/0338-satellite.webp",
-        alt: "Satellite 1 circles Vesper at 145 km with a full battery.",
+        src: "/0352-pass.webp",
+        alt: "The forecast shows a 14.4-minute pass over Ridge Camp and 44.3 minutes of darkness. The panels supply 35 W against a 12 W draw.",
       },
     },
     {
@@ -74,12 +76,31 @@ export default {
       },
     },
     {
+      // Runtime/Satellite.cs (Power, PanelFraction, Point).
+      heading: "When the jets stop",
+      body: "“Out of gas” means the case can no longer turn itself. If you see “Battery flat”, the jets and radio stay off until the panels supply more than 12 W. One intact panel gives half power. Lose both and the radio and jets run only until the battery empties.",
+      picture: {
+        src: "/0357-release.webp",
+        alt: "One metre from the pilot, Satellite 1 shows 100% charge and 99% gas.",
+      },
+    },
+    {
       // Runtime/ShipSatellite.cs (Sweep, closing speed normal to the hull), Satellite.cs (Power, Output).
       heading: "Why a satellite tumbles",
-      body: "If your ship hits the case, the satellite tumbles into a new orbit. Press M and select the world to check whether the dotted path still crosses home. While tumbling, two open panels produce 10% of the power they would facing the sun. At 8 m/s or more straight into the hull, one open panel breaks off, leaving just 5%.",
+      body: "Your ship can knock even a friend’s satellite into deep space or down into the atmosphere. It’s lost on entering air or hitting the ground. An off-centre blow can start a tumble. Above 3° per second, the panels give just 10% of their sun-facing power. The jets can slow the spin and use up the tank doing it. They cannot restore the orbit. Clip a panel and it breaks off. A hit square on the open case at 50 m/s or more can also break the left panel.",
       picture: {
         src: "/0345-impact.webp",
         alt: "Before and after a ship strike above Vesper. Two blue solar panels flank the case before impact. Only one remains afterward.",
+      },
+    },
+    {
+      // Runtime/FreightSatellite.cs (WorkSatellite, CatchTarget, Follow, ReleaseSatellite).
+      heading: "Catch a tumbling satellite",
+      keywords: ["Match satellite speed", "broken leaf"],
+      body: "In a crew, only the host can catch it. Drift on the safety line with empty hands, clear of the hull. Let go of the grip and stop hauling. Face the case within 1.2 m and match its speed to within 0.5 m/s. At “Catch satellite”, press G (R3) once to stop the spin. Check the forecast, then hold and release G (R3) to launch again. The home link stays the same.",
+      picture: {
+        src: "/0350-catch.webp",
+        alt: "A satellite tumbles a metre away beside the open hatch. The prompt offers G to catch it.",
       },
     },
   ],

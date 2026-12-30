@@ -293,6 +293,9 @@ namespace Heliopause
                 foreach(var bird in game.Fauna.PocketbillEyes)
                     View(bird,-1,bird.Alarm,false,w,h);
             if(!sea && game.Fauna!=null)
+                foreach(var small in game.Fauna.TuftlingEyes)
+                    if(small.Rest<.5f) View(small,-1,small.Alarm,false,w,h);
+            if(!sea && game.Fauna!=null)
                 foreach(var wing in game.Fauna.WickEyes)
                 {
                     Vector3 Edge(float angle) => wing.at+wing.turn*Quaternion.Euler(0,angle,0)*Vector3.forward*WickFlight.Sight;
@@ -396,7 +399,7 @@ namespace Heliopause
             var tint=Tint(mood);
             bool low=false;
             float clear=Mathf.Max(.01f,FaunaSight.Clear(in p)), flight=0;
-            float reach=p.Species==FaunaKinds.Pocketbill?FaunaTemper.Of(p.Species).Look:ThimbleNest.Reach;
+            float reach=p.Species is FaunaKinds.Pocketbill or FaunaKinds.Tuftling?FaunaTemper.Of(p.Species).Look:ThimbleNest.Reach;
             float range=index<0?reach*clear:4.5f;
             float strong=(whole ? .17f : .5f)*Mathf.Lerp(.4f,1,Daylight);
             int rings=whole ? Rings : 1, skip=whole ? 1 : 2, width=rings+1;

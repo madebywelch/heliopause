@@ -70,7 +70,7 @@ namespace Heliopause
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
             FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
-            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase or FaunaKinds.StitchcaseAdult=>"STITCHCASE",FaunaKinds.Leafturner=>"LEAFTURNER",FaunaKinds.Foldray=>"FOLDRAY",
+            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase or FaunaKinds.StitchcaseAdult=>"STITCHCASE",FaunaKinds.Leafturner=>"LEAFTURNER",FaunaKinds.Foldray=>"FOLDRAY",FaunaKinds.Tuftling=>"TUFTLING",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.
@@ -711,6 +711,7 @@ namespace Heliopause
             leafturners?.Clear();
             LeaveRays();
             LeavePocketbills();
+            LeaveTuftlings();
             wings?.Dispose(); tubes?.Dispose();
             wings=tubes=null;
             WickEyes.Clear();
@@ -866,6 +867,7 @@ namespace Heliopause
             TickKites(dt,draw);
             Foldrays(dt,draw);
             Pocketbills(x,z,draw);
+            Tuftlings(dt,draw);
             Wickwings(draw);
             if(dt>0) Rove(dt,followed);
             ShowFar(draw,camera);

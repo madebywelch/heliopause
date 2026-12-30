@@ -863,6 +863,7 @@ namespace Heliopause
             if(Wanted("tether")) yield return Outing();
             if(Wanted("tether-hands") || Wanted("tether-hands-sun") || Wanted("tether-hands-shade") || Wanted("tether-hands-near") || Wanted("tether-hands-beside")) yield return Handed();
             if(Wanted("tether-satellite")) yield return Satellite();
+            else if(Wanted("tether-satellite-distance")) yield return Satellite(true);
             if(Wanted("tether-climb")) yield return Climbed();
             if(Wanted("tether-dent")) yield return Dented();
             if(Wanted("tether-mate")) yield return Mated();

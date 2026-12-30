@@ -9,7 +9,7 @@ perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipel
 perf.py first APP OUT SOURCE     renew only PipelinesFirst, the part that the first minute needs
 perf.py compare SOURCE           count both lists and name what only the first one has
 
-The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,scan,trike,ships,dig,dunes,climb,sky,crash,skid,cost,snow,space,afloat,yard,woods and, only when named, flight or present), _CAP (60, or 0 for
+The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,scan,trike,ships,satellites,dig,dunes,climb,sky,crash,skid,cost,snow,space,afloat,yard,woods and, only when named, flight or present), _CAP (60, or 0 for
 no limit), _SYNC (0 leaves the display out of it), _SIZE, _WEATHER, _CLIMB, _TRACE, _SHOTS (1 saves live
 frames of space), _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the

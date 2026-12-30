@@ -138,6 +138,8 @@ namespace Heliopause
             plasma=null;
         }
 
+        internal static bool InDrawRange(Vector3 offset) => offset.sqrMagnitude<=500*500;
+
         internal void Draw(Expedition game)
         {
             if(this==game.RelayHands?.Caught || Lost || game.AtTitle || !game.InOrbit || game.Path.World!=Path.World || BinarySystem.Time-Path.Epoch>1)
@@ -148,7 +150,7 @@ namespace Heliopause
             var delta=PositionNow-game.Path.RelativePosition;
             var inverse=Quaternion.Inverse(game.Rotation);
             var at=inverse*game.Path.Local(delta);
-            if((at-game.eyes.transform.position).sqrMagnitude>500*500) { Hide(); return; }
+            if(!InDrawRange(at-game.eyes.transform.position)) { Hide(); return; }
             model??=new SatelliteModel(null);
             var pose=CasePose(BinarySystem.Time);
             model.Case.SetPositionAndRotation(at,

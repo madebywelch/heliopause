@@ -21,21 +21,21 @@ namespace Heliopause
         internal void Tamp(Expedition game,Vector3 soil) => tamp.Play(game,soil);
         internal void Alarm(Expedition game,Vector3 bill) => alarm.Play(game,bill);
 
-        sealed class Cue
+        internal sealed class Cue
         {
             readonly Takes takes;
             readonly AudioSource voice;
             readonly AudioLowPassFilter tone;
             readonly float reach;
 
-            internal Cue(Transform parent,string name,float metres)
+            internal Cue(Transform parent,string name,float metres,float near=.7f)
             {
                 takes=new("Fauna/"+name,3);
                 reach=metres;
                 var child=new GameObject(name);
                 child.transform.SetParent(parent,false);
                 voice=child.AddComponent<AudioSource>();
-                (voice.playOnAwake,voice.spatialBlend,voice.dopplerLevel,voice.minDistance,voice.maxDistance)=(false,1,0,.7f,reach);
+                (voice.playOnAwake,voice.spatialBlend,voice.dopplerLevel,voice.minDistance,voice.maxDistance)=(false,1,0,near,reach);
                 tone=child.AddComponent<AudioLowPassFilter>();
             }
 

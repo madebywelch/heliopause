@@ -93,7 +93,7 @@ namespace Heliopause
             yield return Wait("lit hall replicated",()=>Land.Sites.Any(s=>s.Parts.Count==parts && s.Fittings.Count==fittings && s.Rooms.Count==1),120);
             var site=Land.Sites.Single(s=>s.Parts.Count==parts);
             StandBy(site.Anchor,new Vector3(IsHost?0:3,.08f,-10));
-            yield return Sync("inside",120);
+            yield return Sync("inside");
             if(IsHost)
             {
                 Verify(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Metal,"Metal host");
@@ -132,7 +132,7 @@ namespace Heliopause
                     if(near) game.Home.MeasureHome(site);
                 }
             }
-            yield return Sync("walked",300);
+            yield return Sync("walked");
             finished=true;
             Debug.Log("CREW DONE "+Role);
             Application.Quit(0);

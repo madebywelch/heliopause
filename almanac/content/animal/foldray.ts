@@ -2,10 +2,10 @@
 export default {
   name: "Foldray",
   since: "0288",
-  changed: "0343",
+  changed: "0355",
   related: ["vesper", "vesper-plants", "wickwing"],
   keywords: ["pearls", "Knotbloom", "nectar"],
-  summary: "The Foldray is a low-flying pollinator with long copper-brown wings.",
+  summary: "The Foldray is a low-flying pollinator with long, pale-edged wings.",
   action: "On Vesper, follow one back from the Knotbloom to a nest under a flat stone.",
   facts: [
     ["Air temperature for flight", "10 to 28", "°C"],
@@ -13,29 +13,30 @@ export default {
     ["Pearls per store", "10", "pearls"],
   ],
   hero: {
-    src: "/foldray-wild-0.webp",
-    alt: "A Foldray raises its wings among the grass stems, showing the pale ribs underneath.",
+    src: "/0346-flight.webp",
+    alt: "A Foldray glides past a flat stone with its long wings spread wide.",
   },
   sections: [
     {
       // Runtime/FaunaFoldray.cs (Bank, Here, SurveyRays, Rations, Grow, Return).
       // Runtime/FaunaBuildFoldray.cs (FoldrayMotion), FoldrayNest.cs.
       heading: "Find the nest",
-      body: "On Vesper’s original and new terrain, look among the Knotbloom in the meadow. The family comes into view within 32 m of the nest. Watch a Foldray land. It sweeps its wings back and tucks each tip underneath. The family sleeps pressed together in the straw.",
+      body: "On Vesper’s original and new terrain, look among the Knotbloom in the meadow. The family comes into view within 32 m of the nest. As a Foldray lands, each wing doubles back halfway along its length. Look for smooth pleats tucked against its sides. The family sleeps pressed together in the straw.",
       picture: {
-        src: "/foldray-wild-2.webp",
-        alt: "A Foldray glides over the stone lip toward a straw nest sheltered by a flat rock.",
+        src: "/0346-rest.webp",
+        alt: "A Foldray rests beside the straw nest with a folded wing fanned into narrow pleats along its side.",
       },
     },
     {
+      // Runtime/JourneyRecord.cs (legacy home fittings 63 and 64).
       // Runtime/FaunaFoldray.cs (Gathering) needs a mate. No flight calls JoinMate.
-      heading: "A store for the night",
-      keywords: ["Hand case", "cold sleep"],
+      heading: "Pearls at the wild nest",
+      keywords: ["Hand case", "cold sleep", "shutter", "pearl marker"],
       picture: {
-        src: "/0291-nest.webp",
-        alt: "A Foldray stands on the stone with its wings folded beside the straw rim of the nest.",
+        src: "/0346-store.webp",
+        alt: "Three Foldrays stand behind a row of white pearls in the straw.",
       },
-      body: "In calm daylight, watch for one Foldray at a time to leave the stone for an open Knotbloom. It brings nectar back to the family. Listen for a pearl rolling into a hollow as they store the surplus. When fresh sugar runs out, they open a pearl for food. The family stays at the wild nest. You can’t take Foldrays or their pearls home in a Hand case.",
+      body: "In calm daylight, Foldrays take turns fetching nectar. Listen for a pearl rolling into a hollow. The family opens it when fresh sugar runs out. Both family and pearls stay at the wild nest. Loading an old flight returns 3 blocks and 1 steel bar per retired shutter, 1 steel and 1 glass bar per pearl marker. Bars go to ship storage. Overflow becomes building stock.",
     },
   ],
 };

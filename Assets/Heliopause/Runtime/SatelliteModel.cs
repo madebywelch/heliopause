@@ -20,6 +20,8 @@ namespace Heliopause
         static Material[] paints;
         static FreightCase.Stamp fittings=default,carrier=default,cells=default,blade=default;
 
+        static FreightCase.Stamp midCase,midFittings,midCarrier,midCells,midBlade,farCase,farCells;
+
         internal const float MostTilt=90;
         internal readonly Transform Case;
         readonly Transform leftHinge,rightHinge,leftLeaf,rightLeaf;
@@ -114,6 +116,24 @@ namespace Heliopause
                 blades[i].localPosition=(Barrel+new Vector3(0,0,-27+18*i))*.001f;
             }
             Pose();
+            Detail();
+        }
+
+        void Detail()
+        {
+            // Share the actual pivots so folding and sun tracking agree at every level.
+            var near=Case.GetComponentsInChildren<Renderer>(true);
+            Renderer Add(FreightCase.Stamp part,Transform pivot) => part.Instance(pivot).GetComponent<Renderer>();
+            var middle=new[]{ Add(midCase,Case),Add(midFittings,Case),
+                Add(midCarrier,leftHinge),Add(midCarrier,rightHinge),Add(midCells,leftLeaf),Add(midCells,rightLeaf),
+                Add(midBlade,blades[0]),Add(midBlade,blades[1]),Add(midBlade,blades[2]),Add(midBlade,blades[3]) };
+            var far=new[]{ Add(farCase,Case),Add(farCells,leftLeaf),Add(farCells,rightLeaf) };
+            var group=Case.gameObject.AddComponent<LODGroup>();
+            // Fixed open span even when folded. At desktop bias 2 and 1466 lines the
+            // shoulders simplify at 176 pixels across, the fittings vanish at 18.
+            group.SetLODs(new[]{new LOD(.24f,near),new LOD(.024f,middle),new LOD(.00036f,far)});
+            group.localReferencePoint=Vector3.zero;
+            group.size=1.44f;
         }
 
         (Transform,Transform) Leaf(Vector3 pin)
@@ -161,8 +181,26 @@ namespace Heliopause
                 Coat("Leaf silver",Kind.Metal,0xd8dad6,.3f), Coat("Leaf wire",Kind.Rubber,0x9c2a1c,.6f),
                 Coat("Spring brass",Kind.Metal,0xc9a45a,.36f), Coat("Cloth tape",Kind.Cloth,0xc9c2ae,.9f) };
             var c=new FreightCasting();
+            (fittings,carrier,cells,blade)=Parts(c);
+            c.Coarse=true;
+            FreightCase.CastBody(c);
+            midCase=new FreightCase.Stamp("Satellite case",c);
+            (midFittings,midCarrier,midCells,midBlade)=Parts(c);
+
+            c.Body(FreightCase.Shell,new(0,-41,0),440,254,232,32,10);
+            c.Body(FreightCase.Alloy,new(0,133,0),154,86,42,14,5);
+            for(int s=-1;s<=1;s+=2) c.Body(FreightCase.Alloy,new(188*s,130,0),40,100,222,8,4);
+            farCase=new FreightCase.Stamp("Distant satellite",c);
+            const float middle=Root+Wide/2;
+            c.Body(Back,new(middle,0,1),Wide,Tall,8,5,1);
+            c.Body(Cell,new(middle,0,-4),Wide-22,Tall-22,3,5,.7f);
+            farCells=new FreightCase.Stamp("Distant leaf",c,paints);
+        }
+
+        static (FreightCase.Stamp,FreightCase.Stamp,FreightCase.Stamp,FreightCase.Stamp) Parts(FreightCasting c)
+        {
             Fittings(c);
-            fittings=new FreightCase.Stamp("Satellite fittings",c,paints);
+            var fixedParts=new FreightCase.Stamp("Satellite fittings",c,paints);
 
             // Two knuckles and a wound spring on the pin, and the bearing the leaf swivels in.
             for(int s=-1;s<=1;s+=2) c.Body(Frame,new(0,50*s,0),15,15,36,7.5f,1.5f,Up);
@@ -170,15 +208,15 @@ namespace Heliopause
             c.Body(Frame,new(15,0,0),13,140,9,3,1.5f);
             c.Body(Back,new(24,0,0),26,26,8,13,1.5f,Across);
             c.Body(Silver,new(31,0,0),14,14,14,7,1,Across);
-            carrier=new FreightCase.Stamp("Satellite hinge",c,paints);
+            var hinge=new FreightCase.Stamp("Satellite hinge",c,paints);
 
             LeafParts(c);
-            cells=new FreightCase.Stamp("Satellite leaf",c,paints);
+            var panel=new FreightCase.Stamp("Satellite leaf",c,paints);
 
             // Cut from a steel rule, with cloth tape round the sharp end.
             c.Body(Brass,new(0,0,151),13,1.2f,294,.6f,.2f);
             c.Body(Tape,new(0,0,298),15,2.4f,16,1.1f,.4f);
-            blade=new FreightCase.Stamp("Satellite aerial",c,paints);
+            return (fixedParts,hinge,panel,new FreightCase.Stamp("Satellite aerial",c,paints));
         }
 
         // One leaf runs from the swivel at zero along +X, cells towards -Z.
@@ -257,6 +295,14 @@ namespace Heliopause
         // Goes with the freight case it is built on.
         internal static void Dispose()
         {
+            midCase.Dispose();
+            midFittings.Dispose();
+            midCarrier.Dispose();
+            midCells.Dispose();
+            midBlade.Dispose();
+            farCase.Dispose();
+            farCells.Dispose();
+            midCase=midFittings=midCarrier=midCells=midBlade=farCase=farCells=default;
             if(nitrogen) Object.Destroy(nitrogen);
             fittings.Dispose();
             carrier.Dispose();

@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0308",
+  changed: "0356",
   related: ["drover", "dray", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -46,7 +46,7 @@ export default {
       // Runtime/HomeBoard.cs (Status), Instruments.cs (StripRow), CellarerRoom.cs (Read), KeeperNursery.cs (Preview, Measure), KeeperSupply.cs (Catch, Stock), FloraStarterTray.cs (Advance, Prompt).
       heading: "Check a pair’s sand beds at home",
       keywords: ["Habitat", "Starter moisture", "Join two sand beds", "wick", "tray moisture"],
-      body: "Stow the Builder and aim at the entrance bed. The first line shows sand and covered tray readings. The second shows rainwater, skins and the full nursery warning. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Put Panewort skins in home lockers. Press F at the entrance bed to reserve 30 g or return unused skins.",
+      body: "Stow the Builder and aim at the entrance bed. The bed and wake prompt use your chosen temperature units. The first line shows sand and covered tray readings. The second shows rainwater, skins and the full nursery warning. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Put Panewort skins in home lockers. Press F at the entrance bed to reserve 30 g or return unused skins.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "The pale bed in front holds sand. The dark peat bed by the windows cannot serve as the second sand bed.",
@@ -63,7 +63,7 @@ export default {
     {
       // Runtime/ColonyTray.cs (TrayTarget), CrewTrays.cs, KeeperTray.cs (Change, Exchange, AimTray), CellarerAudio.cs (TapTray).
       heading: "Leave a tray of Panewort skins",
-      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather three. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. On a local crew server, everyone shares it. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before sealing a pair, you can recover the metal and remaining skins. Press Shift+E or hold Run and press Use on a controller.",
+      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather three. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. On a local crew server, everyone shares it. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before claiming a pair, you can recover the metal and remaining skins. Press Shift+E or hold Run and press Use on a controller.",
       picture: {
         src: "/cellarer-tray.webp",
         alt: "Three yellow skins lie in a shallow metal tray to the left of a Cellarer and its burrow.",
@@ -72,18 +72,18 @@ export default {
     {
       // Runtime/KeeperTray.cs (Full), KeeperFounders.cs (Founders), FloraPanewortField.cs (PaneRain).
       heading: "Feed two visitors",
-      keywords: ["Host tends founders", "Leave a skin", "Stay still nearby before rain"],
-      body: "Before rain, fill the tray with three skins. Stand still within 2 m and wait for the lid to open. Two young Cellarers visit one at a time. Each feeds for 6 seconds and takes one skin. Watch the count reach 2/2 and leave the last skin for their departure. In a crew, only the host can tend the pair.",
+      keywords: ["Leave a skin", "Stay still nearby before rain"],
+      body: "Before rain, fill the tray with three skins. Stand still within 2 m and wait for the lid to open. Two young Cellarers visit one at a time. Each feeds for 6 seconds and takes one skin. Watch the count reach 2/2 and leave the last skin for their departure. A guest can also stand watch and claim the pair.",
       picture: {
         src: "/cellarer-founders.webp",
-        alt: "Two Cellarers return together to the last yellow skin. A third faces away beside the open burrow.",
+        alt: "A third Cellarer faces the open burrow as the pair returns for the last skin.",
       },
     },
     {
-      // Runtime/KeeperFounders.cs (ReachFounders, SealFounders), KeeperSleep.cs (HoldPair), ColonyTray.cs.
-      heading: "Seal a departing pair in cold sleep",
+      // Runtime/KeeperFounders.cs (ReachFounders, KeepFounders), KeeperSleep.cs (HoldPair), ColonyTray.cs.
+      heading: "Claim a departing pair",
       keywords: ["Wait close and still at dusk after rain", "covered starter"],
-      body: "Return at a later dusk after rain. Watch both young Cellarers walk out to the last skin. Let both reach the tray. Stand within 1 m of each with both in sight. If disturbed, wait for both to come out again. Aim at the tray. When “Hold E” appears, keep still and hold E for 2 seconds. A white case replaces the tray. It holds both Cellarers, their covered starter and nuts. Miss their departure and you’ll need to feed a new pair.",
+      body: "Return at a later dusk after rain. Let both reach the last skin. Stand still within 1 m of each with both in sight and aim at the tray. At “Claim both Cellarers”, hold E for 2 seconds. Both stay awake at the tray. Miss their departure without claiming them and you’ll need to feed a new pair. To move the pair, release E and aim at the tray again. In a crew, the host takes this step. Hold E again at the cold sleep prompt. A white case replaces the tray. It holds both Cellarers, their covered starter and nuts.",
       picture: {
         src: "/cellarer-bed.webp",
         alt: "A sealed white case with a metal rim stands beside the burrow where the tray was.",
@@ -153,12 +153,21 @@ export default {
     },
     {
       // Runtime/KeeperSupply.cs (Stock, FeedYoung), KeeperTransport.cs (Tend, FounderPrompt).
-      heading: "Raise one young Cellarer",
+      heading: "Raise a third adult",
       keywords: ["Stock skins on second bed", "Room for 1 young", "Brood", "Sealed family"],
-      body: "Before waking the pair, put 60 g of Panewort skins in the lockers. Press F at each empty sand bed to reserve 30 g there. The pair uses 30 g from the entrance bed for the starter and 15 g from the second bed for the young. Stay home and watch “Brood” rise while both rations last. After 49.7 hours of growth the bed reads “1 young below  Full”. The young stays underground.",
+      body: "Before waking the pair, put 60 g of Panewort skins in the lockers. Press F at each empty sand bed to reserve 30 g there. The pair uses 30 g from the entrance bed for the starter and 15 g from the second bed for the young. Stay home and watch “Brood” rise while both rations last. After 49.7 hours of growth, “Young below” appears. Keep both beds supplied for another 10 Ochre days of growth. Look for “3 adults” and the third Cellarer on the sand.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A pale sand bed in front of a darker peat bed. Only sand beds can hold the two rations.",
+      },
+    },
+    {
+      // Runtime/KeeperTransport.cs (FounderCargo.PortionTime, Tend, MoveFounders).
+      heading: "Take Cellarbread at home",
+      body: "Every quarter of an Ochre day of growth, the awake family sets out one portion. At “Cellarbread ready”, empty your hands and press Shift+E at the entrance bed inside the home. In a crew, the host collects it. Check your pack for one Cellarbread. The next portion starts growing once you take this one.",
+      picture: {
+        src: "/0356-bread.webp",
+        alt: "Three adult Cellarers surround the open case. A pale portion of Cellarbread lies beside the nearest one.",
       },
     },
     {

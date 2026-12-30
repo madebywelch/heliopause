@@ -663,6 +663,11 @@ namespace Heliopause
             if(Wants("survey") && (game.Hull==ShipType.Dray || game.Hull==ShipType.Kestrel))
                 yield return RecordScan();
             Sit(Expedition.Station.Walking);
+            if(Wants("satellites"))
+            {
+                yield return Satellites();
+                yield break;
+            }
             if(Wants("present"))
             {
                 yield return Present();
@@ -1524,6 +1529,68 @@ namespace Heliopause
             Stand(new Vector3(1.051f,.05f,0),90);
             Face(90,60);
             yield return Compare("hatch",2060);
+        }
+
+        // Same sky and open leaves for both passes. Level zero is the original model.
+        IEnumerator Satellites()
+        {
+            game.enabled=false;
+            var eye=game.eyes;
+            eye.transform.SetPositionAndRotation(Vector3.up*100,Quaternion.Euler(-60,0,0));
+            eye.fieldOfView=60;
+            eye.farClipPlane=Mathf.Max(eye.farClipPlane,6000);
+            var groups=new LODGroup[5];
+            for(int i=0;i<groups.Length;i++)
+            {
+                var satellite=new SatelliteModel(null){Left=1,Right=1,Aerial=1,Tilt=12};
+                groups[i]=satellite.Case.GetComponent<LODGroup>();
+            }
+            foreach(int number in new[]{1,5})
+            foreach(int distance in new[]{5,200,5000})
+            foreach(bool full in new[]{true,false})
+            {
+                Leg("settle");
+                for(int i=0;i<groups.Length;i++)
+                {
+                    var group=groups[i];
+                    var offset=new Vector3((i-(number-1)*.5f)*1.65f,0,distance);
+                    // The visor marker outlives the body in both versions.
+                    group.gameObject.SetActive(i<number && Satellite.InDrawRange(offset));
+                    if(!group.gameObject.activeSelf) continue;
+                    group.transform.SetPositionAndRotation(eye.transform.TransformPoint(offset),eye.transform.rotation);
+                    group.ForceLOD(full?0:-1);
+                }
+                yield return For(2);
+                string name=$"sat {number}x {distance}m {(full?"full":"auto")}";
+                long triangles=0;
+                int batches=0;
+                for(int i=0;i<number;i++)
+                {
+                    var group=groups[i];
+                    if(!group.gameObject.activeSelf) continue;
+                    // isVisible can include all levels. Estimate the eye's level from the
+                    // projected span of this unscaled, centred group in the fixed pose.
+                    float range=Vector3.Distance(group.transform.position,eye.transform.position);
+                    float span=group.size*QualitySettings.lodBias/(2*range*Mathf.Tan(eye.fieldOfView*Mathf.Deg2Rad*.5f));
+                    var levels=group.GetLODs();
+                    int level=full?0:Array.FindIndex(levels,l=>span>=l.screenRelativeTransitionHeight);
+                    if(level<0) continue;
+                    foreach(var renderer in levels[level].renderers)
+                    {
+                        if(!renderer.gameObject.activeInHierarchy || !renderer.enabled) continue;
+                        var mesh=renderer.GetComponent<MeshFilter>().sharedMesh;
+                        for(int j=0;j<mesh.subMeshCount;j++) triangles+=mesh.GetIndexCount(j)/3;
+                        batches+=mesh.subMeshCount;
+                    }
+                }
+                Debug.Log($"PERF {name} expected triangles {triangles} submeshes {batches} bias {QualitySettings.lodBias}");
+                Leg(name);
+                yield return For(5);
+            }
+            Leg("drain");
+            yield return For(.5f);
+            foreach(var group in groups) Destroy(group.gameObject);
+            game.enabled=true;
         }
 
         // The places from which a big hull costs most, each with a picture that

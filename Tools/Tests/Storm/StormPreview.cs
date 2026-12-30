@@ -40,7 +40,6 @@ namespace Heliopause
                 recording = true;
                 var game = Object.FindAnyObjectByType<Expedition>();
                 game.eyes.enabled = false;
-                game.sounds.score = Array.Empty<AudioClip>();
                 game.StartCoroutine(Record(game));
             };
         }

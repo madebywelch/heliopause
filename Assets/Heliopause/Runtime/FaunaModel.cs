@@ -98,8 +98,7 @@ namespace Heliopause
             // A body trapped under a hull is pressed to the room that remains.
             if(animal.Dead && animal.Clearance>0)
                 scale.y=Mathf.Min(scale.y,animal.Clearance/Build(animal.Species).Height);
-            var pose=Matrix4x4.TRS(animal.Position,Quaternion.LookRotation(
-                Vector3.ProjectOnPlane(animal.Forward,animal.Normal),animal.Normal),scale);
+            var pose=Matrix4x4.TRS(animal.Position,Facing(in animal),scale);
             var build=Build(animal.Species);
             float metres=viewer is {} eye?(eye-animal.Position).magnitude*zoom/(animal.Scale*build.Bulk):0;
             int level=Mathf.Max(FaunaRig.LevelAt(metres),detailed?0:2);
@@ -115,6 +114,17 @@ namespace Heliopause
             var centre=new Vector3(0,0,(back+front)*.5f);
             var extent=new Vector3(3.6f*build.Girth.x,build.Girth.y,1.55f*(front-back));
             shadows[shadowCount++]=pose*Matrix4x4.TRS(centre,Quaternion.identity,extent);
+        }
+
+        static Quaternion Facing(in FaunaContact a) =>
+            Quaternion.LookRotation(Vector3.ProjectOnPlane(a.Forward,a.Normal),a.Normal);
+
+        // Where a point of the sculpt is on an animal that this frame has drawn.
+        internal bool Carried(in FaunaContact a,int bone,ref Vector3 point)
+        {
+            if(!rigs[a.Species].Carried(a.Id,bone,ref point)) return false;
+            point=a.Position+Facing(in a)*(point*a.Scale);
+            return true;
         }
 
         // A figure in a distant herd. It wears one of a few poses that its whole

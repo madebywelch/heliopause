@@ -15,6 +15,8 @@ namespace Heliopause
         // One batch number per body, read by the hull surface shader.
         protected readonly List<Vector2> batch=new();
         int count;
+        // At a distance keep the flat faces and both shoulders, with one facet per bevel.
+        internal bool Coarse;
 
         public void Body(int mat,Vector3 origin,float width,float height,float length,float r,float bevel,Quaternion q=default)
         {
@@ -23,17 +25,19 @@ namespace Heliopause
             while(faces.Count<=mat) faces.Add(new List<int>());
             var index=faces[mat];
             bool round=x==0 && y==0;
-            int steps=round?(r<8?6:16):r>8?9:4;
+            int steps=Coarse ? (round || r>8?2:1) : round?(r<8?6:16):r>8?9:4;
             int stride=4*(steps+(round?0:1));
             int first=vertices.Count;
             var number=new Vector2((count++*.618034f)%1*.98f+.01f,0);
             void Triangle(int a,int b,int c) {index.Add(a);index.Add(b);index.Add(c);}
-            for(int ring=0;ring<8;ring++)
+            int rings=Coarse?4:8;
+            for(int ring=0;ring<rings;ring++)
             {
                 int start=vertices.Count;
-                float angle=(ring<4?ring-3:ring-4)*PI/6;
+                int profile=Coarse ? ring switch { 0=>0,1=>3,2=>4,_=>7 } : ring;
+                float angle=(profile<4?profile-3:profile-4)*PI/6;
                 float extent=r-bevel*(1-Cos(angle));
-                float depth=(ring<4?-1:1)*(z-bevel)+bevel*Sin(angle);
+                float depth=(profile<4?-1:1)*(z-bevel)+bevel*Sin(angle);
                 for(int i=0;i<stride;i++)
                 {
                     int corner=i/(stride/4);
@@ -49,7 +53,7 @@ namespace Heliopause
                     Triangle(a,b-stride,b);
                 }
             }
-            int last=first+stride*7;
+            int last=first+stride*(rings-1);
             for(int i=1;i<stride-1;i++)
             {
                 Triangle(first,first+i+1,first+i);

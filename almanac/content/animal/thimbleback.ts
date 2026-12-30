@@ -6,7 +6,7 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0338",
+  changed: "0356",
   related: ["vesper", "vesper-plants", "riftstalker"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
@@ -38,10 +38,10 @@ export default {
       },
     },
     {
-      // Runtime/KeeperSleep.cs (AtLip, HoldPair, Seal, Left, Tick), Expedition.cs and FloraTreading.cs.
-      heading: "Cold sleep",
+      // Runtime/KeeperSleep.cs (AtLip, HoldPair, Claim, Left, Tick), Expedition.cs and FloraTreading.cs.
+      heading: "Claim a pair at the nest",
       keywords: ["young in the nest", "wait behind both", "carry a pair"],
-      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. When Hold E appears, keep still and hold E for 2 seconds. Look through the case window in daylight to check that both are inside. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
+      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. At “Claim both Thimblebacks”, hold E for 2 seconds. Both stay awake at the nest. To carry them, release E, aim at the nest and hold E again at “Rewrap both”. Check the case window for both sleepers. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
       picture: {
         src: "/0338-sleepers.webp",
         alt: "Two sleeping Thimblebacks face opposite ways behind the case window in sunlight.",
@@ -50,7 +50,7 @@ export default {
     {
       // Runtime/KeeperSleep.cs (CaseBusy, Left), CrewPlants.cs and FloraPasture.cs (AcceptSedge).
       heading: "Who can carry Ribbon Sedge?",
-      body: "Plant the sedge before you put the pair to sleep. Once you become their keeper, neither you nor the host can lift sedge or pick up a plant case, even after the pair wakes. Another guest can still carry it.",
+      body: "Plant the sedge before you claim the pair. Once you become their keeper, neither you nor the host can lift sedge or pick up a plant case, even after the pair wakes. Another guest can still carry it.",
       picture: {
         src: "/sedge-case.webp",
         alt: "Ribbon Sedge and its root ball show through the case window.",

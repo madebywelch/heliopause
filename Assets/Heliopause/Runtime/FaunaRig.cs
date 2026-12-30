@@ -121,6 +121,7 @@ namespace Heliopause
         Level[] levels;
         GraphicsBuffer buffer;
         Vector4[] rows;
+        readonly uint[] riders=new uint[Slots]; // Whose rows lie in each slot
         int used;
         float swept;
 
@@ -322,10 +323,22 @@ namespace Heliopause
             batch.poses[i]=pose;
             batch.sky[i]=SkyAt(pose);
             batch.row[i]=used*bones.Length*3;
+            riders[used]=animal.Id;
             batch.coat[i]=Colour(animal.Id,mind.Lungs,mind.Crest);
             batch.life[i]=new Vector4(mind.Young,mind.Old,mind.Flush,mind.Dead);
             used++;
             swept=Mathf.Max(swept,seconds);
+        }
+
+        // Moves a point of the sculpt with a bone of an animal already drawn in this frame.
+        internal bool Carried(uint id,int bone,ref Vector3 point)
+        {
+            int i=Array.IndexOf(riders,id,0,used);
+            if(i<0) return false;
+            int row=(i*bones.Length+bone)*3;
+            var p=new Vector4(point.x,point.y,point.z,1);
+            point=new(Vector4.Dot(rows[row],p),Vector4.Dot(rows[row+1],p),Vector4.Dot(rows[row+2],p));
+            return true;
         }
 
         internal void Flush(Camera mirror)

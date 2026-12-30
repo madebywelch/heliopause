@@ -55,9 +55,12 @@ namespace Heliopause
         };
         static readonly FaunaTemper Thimbleback=new() {Sight=(124,52)};
         static readonly FaunaTemper Pocketbill=new() {Sight=(135,50),Look=12};
+        // It sits higher than any head and has to notice first. Blind behind, so one can come from there.
+        static readonly FaunaTemper Tuftling=new() {Sight=(105,48),Look=60};
         internal static FaunaTemper Of(int species) => species switch {
             FaunaKinds.Thimbleback=>Thimbleback,
             FaunaKinds.Pocketbill=>Pocketbill,
+            FaunaKinds.Tuftling=>Tuftling,
             _=>All[species]
         };
     }
