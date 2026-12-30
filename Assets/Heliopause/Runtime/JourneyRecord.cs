@@ -975,6 +975,7 @@ namespace Heliopause
             public string Temperatures;
             // Clocks of the planets and the weather, and the charge of every store.
             public double Epoch, Weather;
+            public HomeNights Nights;
             // Last unattended builder settlement in UTC. Zero before this was recorded.
             public double BuilderTime;
             public ChargerRecord[] Chargers;
@@ -1081,7 +1082,7 @@ namespace Heliopause
                 sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.RadiusOf(site.Anchor.World), Name=site.Name,
                     Panels=Convert.ToBase64String(HomeCode.Panels(site,out var conditions)), Conditions=conditions, Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Temperatures=Convert.ToBase64String(HomeCode.Temperatures(site)),
-                    Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
+                    Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather, Nights=site.Nights,
                     Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)),
                     BuilderTime=field?.BuilderTime(site)??0, Chargers=ChargerRecord.Capture(site),
                     Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray(), Prints=PrintRecord.Capture(site), Ships=HomeShipOrder.Capture(site), Tanks=tanks?.ToArray() });
@@ -1109,6 +1110,7 @@ namespace Heliopause
                     Debug.LogWarning($"Home {saved.Id} could not be read. It stays in the save.");
                     continue;
                 }
+                site.Nights=saved.Nights;
                 if(world is HomeField yard) yard.RecoverDelivery(site);
                 ledger.Adopt(site,world);
                 HomeCode.Air(site,Convert.FromBase64String(saved.Air??""));

@@ -230,6 +230,7 @@ namespace Heliopause
             load.Heating=site.Air.Heating(gap,load.Outside);
             site.Power.Step(gap,sun,wind,load,site.Cable.Plugged?site.Cable.Lever:HomeLever.Off,room);
             site.Air.Condition(gap,load.Outside,site.Power.Share,site.Power.HeaterShare);
+            site.Nights.Record(site,site.Epoch,site.Epoch+gap,sky.Star.Direction.y<=0,site.Power.Share);
             ledger.CollectRain(site,sky.Rain,load.Outside,dt,ref runoff);
             Furnaces.Run(site,true,gap);
             return HomeLedger.Yield(site);

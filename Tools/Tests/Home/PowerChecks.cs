@@ -20,6 +20,7 @@ namespace Heliopause
             Law();
             Climate();
             Absence();
+            Nights();
             Cable();
             Deliveries();
             PrintOrders();
@@ -318,6 +319,81 @@ namespace Heliopause
             var there=new HomeSky(spot,500,7000);
             OceanWorld.World=was;
             Check(here.Wind==there.Wind && here.Cover==there.Cover && here.Density==there.Density,"a home on another world has its own weather");
+        }
+
+        static void Nights()
+        {
+            var ledger=new HomeLedger();
+            var at=HomePower.Spot(new HomeSite { Anchor=Anchor() });
+            double dusk=0;
+            while(dusk<2*SolarSystem.Period && HomeNights.Dark(at,dusk)) dusk+=600;
+            while(dusk<2*SolarSystem.Period && !HomeNights.Dark(at,dusk)) dusk+=600;
+            double dawn=dusk;
+            while(dawn<3*SolarSystem.Period && HomeNights.Dark(at,dawn)) dawn+=600;
+            Check(dawn>dusk && dawn<3*SolarSystem.Period,"a local Vesper night");
+            double start=dusk-3600, end=dawn+3600;
+            HomeSite Site(bool air)
+            {
+                var site=new HomeSite { Id=1, Anchor=Anchor() };
+                foreach(var p in Box(1,1).Values) site.Parts[p.Key]=p;
+                site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Printer };
+                site.Fittings[2]=new HomeFitting { Id=2, Kind=HomeKind.Battery };
+                if(air) site.Fittings[3]=new HomeFitting { Id=3, Kind=HomeKind.AirUnit };
+                HomeLedger.Settle(site);
+                site.Power.Set(2,true,12);
+                site.Air.Rooms[0].Celsius=20;
+                site.Clock(start,start);
+                return site;
+            }
+            foreach(bool air in new[]{false,true})
+            {
+                var live=Site(air);
+                var away=Site(air);
+                float runoff=0;
+                double previous=BinarySystem.Time;
+                try
+                {
+                    for(double t=start+60;t<=end;t+=60)
+                    {
+                        BinarySystem.Reset(t);
+                        var sky=new HomeSky(at,t,(float)t);
+                        HomeField.Produce(ledger,live,sky,HomePower.Idle(live),60,0,60,ref runoff);
+                        live.Clock(t,t);
+                    }
+                }
+                finally { BinarySystem.Reset(previous); }
+                away.Power.Settle(away,end,end);
+                var a=live.Nights.Finished;
+                var b=away.Nights.Finished;
+                Debug.Log($"HOME night air={air} attended {a.LowKWh:F4} kWh {a.LowCelsius:F3} C off={a.HeatingOff}, settled {b.LowKWh:F4} kWh {b.LowCelsius:F3} C off={b.HeatingOff}");
+                Check(a.Recorded && b.Recorded && !a.Partial && !b.Partial && a.HasHall && b.HasHall &&
+                    !a.ShipFed && !b.ShipFed && b.HeatingOff && !away.Nights.Running.Recorded,"one finished night with no ship");
+                if(!air) Check(Close(a.LowKWh,b.LowKWh,.03) && Close(a.LowCelsius,b.LowCelsius,1) && a.HeatingOff,
+                    "same printer load within 0.03 kWh and 1 C");
+                else Check(!a.HeatingOff && a.LowKWh<b.LowKWh,"the attended air unit draws power, the sleeping unit stays off");
+            }
+            var hill=new Hill();
+            var book=Started(hill,out var home);
+            home.Nights.Record(home,start,start+60,false,0);
+            home.Nights.Record(home,start+60,dusk,true,0);
+            home.Nights.Record(home,dusk+30,dusk+60,true,0);
+            Check(home.Nights.Running.Partial,"a missing step marks a known sunset partial");
+            home.Nights=default;
+            home.Clock(dusk,dusk);
+            home.Power.Book(.01);
+            home.Power.Step(60,0,0,Quietly);
+            home.Nights.Record(home,dusk,dusk+60,true,0);
+            home.Clock(dusk+60,dusk+60);
+            var saved=Saved(HomeRecord.Capture(book,0));
+            HomeRecord.Restore(saved,book,0,hill);
+            var back=book.Sites[0];
+            Check(back.Nights.Running.Partial && back.Nights.Running.ShipFed && !back.Nights.Running.HasHall,
+                "starting at night keeps a partial record and real ship feed across Continue");
+            back.Nights.Record(back,dawn,dawn+60,false,0);
+            Check(!back.Nights.Running.Recorded && back.Nights.Finished.Partial,"a missing night cannot become a complete one");
+            saved.Sites[0].Nights=default;
+            HomeRecord.Restore(saved,book,0,hill);
+            Check(!book.Sites[0].Nights.Observed,"old homes start without readings");
         }
 
         static void Absence()

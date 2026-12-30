@@ -244,6 +244,8 @@ namespace Heliopause
                 }
                 Step(gone/count,sun,wind,load);
                 if(site.Air.Rooms.Count>0) site.Air.Condition(gone/count,load.Outside,0,HeaterShare);
+                double until=from+gone*(i+1)/count;
+                site.Nights.Record(site,from+gone*i/count,until,HomeNights.Dark(at,until),0);
                 Furnaces.Run(site,false,gone/count);
                 if(Stored>1e-6 || sun+wind>0) share+=1.0/count;
             }
