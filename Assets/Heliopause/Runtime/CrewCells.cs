@@ -19,7 +19,8 @@ namespace Heliopause
         readonly Dictionary<int,(int revision,double charge)> sent=new();
         readonly Dictionary<int,int> decks=new();
         readonly List<FuelCell> batch=new();
-        // What each pilot brought and left, by the number they keep if they return.
+        // A reserved seat still owns its live cells. Only Left sets a departure
+        // list, which can be empty when the pilot lent every cell.
         readonly Dictionary<int,(IReadOnlyList<int> brought,IReadOnlyList<FuelCell> left)> guests=new();
         readonly Dictionary<int,double> pending=new();
         bool receivedLedger;
@@ -184,7 +185,7 @@ namespace Heliopause
         {
             var charges=new Dictionary<int,double>(pending);
             foreach(var guest in guests.Values)
-                foreach(var cell in guest.left) RememberCharge(cell);
+                foreach(var cell in guest.left??Array.Empty<FuelCell>()) RememberCharge(cell);
             foreach(var cell in Ledger.All) RememberCharge(cell);
             if(charges.Count==0) return null;
             var readings=new GuestReading[charges.Count];
@@ -203,7 +204,10 @@ namespace Heliopause
             // A returning pilot gets their own cells back instead of four more.
             if(Pilot(peer) is { Trike:true } pilot)
             {
-                if(guests.TryGetValue(pilot.Peer,out var known)) Ledger.Return(peer,known.brought,known.left);
+                if(guests.TryGetValue(peer,out var known))
+                {
+                    if(known.left!=null) Ledger.Return(peer,known.brought,known.left);
+                }
                 else
                 {
                     Ledger.Issue(peer);
@@ -211,7 +215,7 @@ namespace Heliopause
                     foreach(var cell in Ledger.All)
                         if(cell.Home==peer && pending.Remove(cell.Id,out double charge)) cell.Charge=charge;
                 }
-                Remember(pilot,Array.Empty<FuelCell>());
+                Remember(pilot);
             }
             Send(Encode(Kind.All,Ledger.All),peer);
         }
@@ -226,13 +230,13 @@ namespace Heliopause
             if(guests.TryGetValue(peer,out var known)) guests[peer]=(known.brought,left);
         }
 
-        void Remember(CrewPilot pilot,IReadOnlyList<FuelCell> left)
+        void Remember(CrewPilot pilot)
         {
             var own=new List<int>(CellLedger.Issued);
             if(guests.TryGetValue(pilot.Peer,out var known))
                 foreach(int id in known.brought) if(Ledger.Find(id)!=null) own.Add(id);
             foreach(var cell in Ledger.All) if(cell.Home==pilot.Peer && !own.Contains(cell.Id)) own.Add(cell.Id);
-            guests[pilot.Peer]=(own,left);
+            guests[pilot.Peer]=(own,null);
         }
 
         internal override Verdict Receive(int source,BinaryReader r)

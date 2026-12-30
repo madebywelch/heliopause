@@ -85,6 +85,7 @@ namespace Heliopause
         static readonly string Run=Environment.GetEnvironmentVariable("CREW_RUN");
         static readonly string Part=Environment.GetEnvironmentVariable("CREW_PART") ?? "";
         static bool installed;
+        static bool ServerRun=>Part is "server" or "serverpair";
         static bool IsHost=>Role=="host";
         static bool LandedTest=>Environment.GetEnvironmentVariable("CREW_LANDED")=="1";
         static bool Matched=>Environment.GetEnvironmentVariable("CREW_MATCHED")=="1";
@@ -117,12 +118,12 @@ namespace Heliopause
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
-            if(installed || Role is not ("host" or "guest")) return;
+            if(installed || Role is not ("host" or "guest" or "first")) return;
             installed=true;
             // A fresh crew inherits its terrain from the captain's solo shelf.
             if(IsHost && CavePhase=="save") SaveFlight(2);
             else if(LandedTest) SaveFlight(IsHost ? 2 : 1);
-            else if(IsHost && Part!="server" && Part!="wick" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && HeronRun==null) SaveFlight();
+            else if(IsHost && !ServerRun && Part!="wick" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && HeronRun==null) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -182,7 +183,8 @@ namespace Heliopause
             if(previous>0) key+="."+(previous+1);
             stage="both observed "+key;
             File.WriteAllText(Path.Combine(Run,Role+"."+key),"");
-            string flag=Path.Combine(Run,(IsHost?"guest":"host")+"."+key);
+            string partner=Role=="guest" ? (Part=="serverpair"?"first":"host") : "guest";
+            string flag=Path.Combine(Run,partner+"."+key);
             // One player can keep ticking through the other's synchronous reload.
             // Only run.py sees both processes and owns the deadline for their rendezvous.
             if(!File.Exists(flag))
@@ -218,7 +220,7 @@ namespace Heliopause
             crew.Shelf=Part+Role+".";
             crew.OpenMenu();
             Verify(crew.MenuOpen && game.AtTitle,"multiplayer menu opens at title");
-            crew.Name=IsHost?Captain:Visitor;
+            crew.Name=Role=="guest"?Visitor:Captain;
             crew.Address="127.0.0.1";
             if(continuing)
             {
@@ -1627,6 +1629,56 @@ namespace Heliopause
             yield return Sync("closed");
         }
 
+        IEnumerator ServerPair()
+        {
+            bool first=Role=="first";
+            if(first) File.WriteAllText(Path.Combine(Run,"first.joined"),"");
+            int seat=first?1:2;
+            bool Together()=>crew.Active && !crew.IsHost && !crew.Returning && crew.LocalPeer==seat &&
+                crew.Me?.Aboard==seat && crew.Pilots.Length==2 && Find(1)?.Name==Captain && Find(2)?.Name==Visitor &&
+                GameObject.Find(RemoteName);
+            yield return Wait("two guests see each other's Dray",()=>!game.Boarding && crew.Trip(0)>0 && Together(),60);
+            double start=BinarySystem.Time;
+            yield return Wait("clock advances",()=>BinarySystem.Time>start+3);
+            Verify(!FindAnyObjectByType<CrewServer>() && game.Model && game.eyes,$"guest {seat} flies with camera and ship");
+            var cells=crew.Get<CrewCells>();
+            var ledger=cells.Ledger;
+            yield return Wait("both docked spares",()=>ledger.At(CellPlace.Dock,1,0)!=null && ledger.At(CellPlace.Dock,2,0)!=null);
+            var spare=ledger.At(CellPlace.Dock,seat,0);
+            int id=spare.Id, revision=spare.Revision, count=ledger.All.Count;
+            var other=ledger.At(CellPlace.Dock,3-seat,0);
+            int otherId=other.Id, otherRevision=other.Revision;
+            if(game.Seat!=Expedition.Station.Walking) yield return Tap(Key.E);
+            yield return Wait("guest standing",()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat);
+            Place(game.Hull.Garage.Cells+new Vector3(1.1f,-1.2f,0));
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Sync("ready");
+            void Take()=>cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision });
+            if(!first) Take();
+            yield return Wait("both see guest 2 holding the spare",()=>ledger.Held(2)?.Id==(first?otherId:id));
+            yield return Sync("interrupt");
+            if(first)
+            {
+                yield return Wait("server keeping seat 2",()=>File.Exists(Path.Combine(Run,"absent")));
+                Take();
+            }
+            else
+            {
+                yield return Wait("guest 2 interrupted",()=>crew.Returning);
+            }
+            yield return Wait("both guests back with both cells",()=>Together() &&
+                ledger.Held(seat)?.Id==id && ledger.Held(3-seat)?.Id==otherId,45);
+            yield return Sync("resumed");
+            Verify(ledger.All.Count==count && ledger.Find(id).Revision==revision+1 &&
+                ledger.Find(otherId).Revision==otherRevision+1,$"seat {seat} kept, each spare taken once");
+            yield return Sync("checked");
+            cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Dock,Ship=seat,Slot=0 });
+            yield return Wait("both spares docked exactly once",()=>ledger.At(CellPlace.Dock,seat,0)?.Id==id &&
+                ledger.At(CellPlace.Dock,3-seat,0)?.Id==otherId && ledger.Find(id).Revision==revision+2 &&
+                ledger.Find(otherId).Revision==otherRevision+2 && ledger.Held(1)==null && ledger.Held(2)==null);
+            yield return Sync("docked");
+        }
+
         IEnumerator Start()
         {
             Application.logMessageReceived+=Fault;
@@ -1635,7 +1687,7 @@ namespace Heliopause
             Time.maximumDeltaTime=.08f;
             yield return null;
             yield return null;
-            if(IsHost && Part=="server")
+            if(IsHost && ServerRun)
             {
                 var server=FindAnyObjectByType<CrewServer>();
                 Verify(server && !FindAnyObjectByType<Camera>(FindObjectsInactive.Include) &&
@@ -1645,27 +1697,41 @@ namespace Heliopause
                 yield return Wait("empty listener",()=>crew.IsHost && crew.Me==null && crew.Pilots.Length==0);
                 File.WriteAllText(Path.Combine(Run,"listening"),"");
                 yield return Wait("guest 1 gear received",()=>Find(1)!=null && crew.Get<CrewGear>().For(1).Pack!=null,60);
-                var crane=crew.Get<CrewCrane>();
-                Verify(!crane.TransferArray(1,true),"closed ramp refuses the pallet");
-                yield return Sync("open-ramp");
-                yield return Wait("server packs one array",()=>crane.TransferArray(1,true));
-                Verify(!crane.TransferArray(1,true) && !crane.TransferArray(1,false),"one transfer per ramp report");
-                yield return Sync("packed");
-                yield return Wait("server takes the released array",()=>crane.TransferArray(1,false));
-                Verify(!crane.TransferArray(1,false),"empty ramp refuses a second deployment");
-                yield return Sync("shelter-powered");
-                var sockets=crew.Get<CrewHomes>();
-                sockets.PrepareServerPrint();
-                yield return Sync("foam");
-                int foamSlot=CrewMeter.Channels+crew.Get<CrewFoam>().Channel;
-                yield return Wait("reserve and ground spray received",()=>crew.ParkedMeter.CountIn[foamSlot]>=2);
-                crew.CutGuest();
-                yield return Wait("guest departed",()=>crew.Pilots.Length==0,60);
-                Verify(crew.Get<CrewCells>().Ledger.Count(CellPlace.Home,-1)==1,"empty server kept the shelter cell");
-                foreach(var cell in crew.Get<CrewCells>().Ledger.All)
-                    if(cell.Place==CellPlace.Home)
-                        Verify(sockets.Socket(1,cell.Slot,3)==CellRefusal.Reach && sockets.Socket(1,cell.Slot^1,3)==CellRefusal.Moved,
-                            "server distinguishes an absent pilot from a missing socket");
+                if(Part=="serverpair")
+                {
+                    yield return Wait("only two guests with gear",()=>crew.Pilots.Length==2 && Find(2)!=null &&
+                        crew.Get<CrewGear>().For(2).Pack!=null && crew.Me==null,60);
+                    yield return Wait("second seat reserved during interruption",()=>crew.Absent(2),60);
+                    File.WriteAllText(Path.Combine(Run,"absent"),"");
+                    yield return Wait("first guest took a cell during interruption",()=>crew.Get<CrewCells>().Ledger.Held(1)!=null);
+                    Verify(crew.Absent(2) && !crew.Absent(1) && crew.Pilots.Length==2,"only the second link broke");
+                    yield return Wait("second guest resumed",()=>!crew.Absent(2) && Find(2)!=null,45);
+                    yield return Wait("both guests departed",()=>crew.Pilots.Length==0,60);
+                }
+                else
+                {
+                    var crane=crew.Get<CrewCrane>();
+                    Verify(!crane.TransferArray(1,true),"closed ramp refuses the pallet");
+                    yield return Sync("open-ramp");
+                    yield return Wait("server packs one array",()=>crane.TransferArray(1,true));
+                    Verify(!crane.TransferArray(1,true) && !crane.TransferArray(1,false),"one transfer per ramp report");
+                    yield return Sync("packed");
+                    yield return Wait("server takes the released array",()=>crane.TransferArray(1,false));
+                    Verify(!crane.TransferArray(1,false),"empty ramp refuses a second deployment");
+                    yield return Sync("shelter-powered");
+                    var sockets=crew.Get<CrewHomes>();
+                    sockets.PrepareServerPrint();
+                    yield return Sync("foam");
+                    int foamSlot=CrewMeter.Channels+crew.Get<CrewFoam>().Channel;
+                    yield return Wait("reserve and ground spray received",()=>crew.ParkedMeter.CountIn[foamSlot]>=2);
+                    crew.CutGuest();
+                    yield return Wait("guest departed",()=>crew.Pilots.Length==0,60);
+                    Verify(crew.Get<CrewCells>().Ledger.Count(CellPlace.Home,-1)==1,"empty server kept the shelter cell");
+                    foreach(var cell in crew.Get<CrewCells>().Ledger.All)
+                        if(cell.Place==CellPlace.Home)
+                            Verify(sockets.Socket(1,cell.Slot,3)==CellRefusal.Reach && sockets.Socket(1,cell.Slot^1,3)==CellRefusal.Moved,
+                                "server distinguishes an absent pilot from a missing socket");
+                }
                 double left=BinarySystem.Time;
                 yield return Wait("server still ticking empty",()=>BinarySystem.Time>left+1);
                 Verify(crew.IsHost && crew.Me==null && crew.Pilots.Length==0,"empty listener survived departure");
@@ -1702,44 +1768,51 @@ namespace Heliopause
             if(Part=="wells") { yield return SharedPump(); yield break; }
             if(Part is "" or "homes") PacketChecks();
             yield return Connect();
-            if(Part=="server")
+            if(ServerRun)
             {
-                yield return Wait("guest 1 in flight",()=>!game.Boarding && crew.Trip(0)>0 && crew.Pilots.Length==1,60);
-                double first=BinarySystem.Time;
-                yield return Wait("clock advances",()=>BinarySystem.Time>first+3);
-                Verify(crew.Active && !crew.Returning && crew.LocalPeer==1 && !FindAnyObjectByType<CrewServer>() &&
-                    game.Model && game.eyes,$"guest 1 flies with camera and ship, clock {first:F2} to {BinarySystem.Time:F2}");
-                var cells=crew.Get<CrewCells>();
-                var spare=cells.Ledger.At(CellPlace.Dock,1,0);
-                Verify(spare!=null,"server issued a docked spare");
-                if(game.Seat!=Expedition.Station.Walking) yield return Tap(Key.E);
-                yield return Wait("guest standing",()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat);
-                Place(game.Hull.Garage.Cells+new Vector3(1.1f,-1.2f,0));
-                yield return new WaitForSecondsRealtime(.5f);
-                int id=spare.Id, revision=spare.Revision;
-                cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision });
-                yield return Wait("server handed spare to guest",()=>cells.Ledger.Held(1)?.Id==id);
-                cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Dock,Ship=1,Slot=0 });
-                yield return Wait("server docked the same spare",()=>cells.Ledger.At(CellPlace.Dock,1,0)?.Id==id &&
-                    cells.Ledger.Find(id).Revision==revision+2 && cells.Ledger.Held(1)==null);
-                yield return Sync("open-ramp");
-                Verify(game.ToggleCargoRamp(true),"lower the guest Dray ramp");
-                yield return Wait("captain sees packed pallet",()=>game.Cargo.Solar.Where==SolarPallet.Place.Ramp);
-                yield return Sync("packed");
-                yield return Wait("captain sees empty ramp",()=>game.Cargo.Solar.Where==SolarPallet.Place.None);
-                yield return ServerShelter(cells,id,revision+2);
-                // Only send the impact. The sole way it can appear here is replay.
-                var foam=crew.Get<CrewFoam>();
-                yield return Sync("foam");
-                foam.Tell(FoamClump.Planet,new FoamYard.Drop { At=Vector3.right*20, Normal=Vector3.up,
-                    Outer=true, Seconds=.06f, Tint=FoamTint.Coral });
-                foam.Flush();
-                yield return Wait("foam line interrupted",()=>crew.Returning);
-                yield return Wait("one coral lump replayed on return",()=>!crew.Returning && game.Foam.All.Count==1 &&
-                    game.Foam.All[0] is { Ship:FoamClump.Planet, Tint:FoamTint.Coral, Outer:true } && game.Foam.All[0].Blobs.Count==1);
+                if(Part=="serverpair")
+                {
+                    yield return ServerPair();
+                }
+                else
+                {
+                    yield return Wait("guest 1 in flight",()=>!game.Boarding && crew.Trip(0)>0 && crew.Pilots.Length==1,60);
+                    double first=BinarySystem.Time;
+                    yield return Wait("clock advances",()=>BinarySystem.Time>first+3);
+                    Verify(crew.Active && !crew.Returning && crew.LocalPeer==1 && !FindAnyObjectByType<CrewServer>() &&
+                        game.Model && game.eyes,$"guest 1 flies with camera and ship, clock {first:F2} to {BinarySystem.Time:F2}");
+                    var cells=crew.Get<CrewCells>();
+                    var spare=cells.Ledger.At(CellPlace.Dock,1,0);
+                    Verify(spare!=null,"server issued a docked spare");
+                    if(game.Seat!=Expedition.Station.Walking) yield return Tap(Key.E);
+                    yield return Wait("guest standing",()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat);
+                    Place(game.Hull.Garage.Cells+new Vector3(1.1f,-1.2f,0));
+                    yield return new WaitForSecondsRealtime(.5f);
+                    int id=spare.Id, revision=spare.Revision;
+                    cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision });
+                    yield return Wait("server handed spare to guest",()=>cells.Ledger.Held(1)?.Id==id);
+                    cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Dock,Ship=1,Slot=0 });
+                    yield return Wait("server docked the same spare",()=>cells.Ledger.At(CellPlace.Dock,1,0)?.Id==id &&
+                        cells.Ledger.Find(id).Revision==revision+2 && cells.Ledger.Held(1)==null);
+                    yield return Sync("open-ramp");
+                    Verify(game.ToggleCargoRamp(true),"lower the guest Dray ramp");
+                    yield return Wait("captain sees packed pallet",()=>game.Cargo.Solar.Where==SolarPallet.Place.Ramp);
+                    yield return Sync("packed");
+                    yield return Wait("captain sees empty ramp",()=>game.Cargo.Solar.Where==SolarPallet.Place.None);
+                    yield return ServerShelter(cells,id,revision+2);
+                    // Only send the impact. The sole way it can appear here is replay.
+                    var foam=crew.Get<CrewFoam>();
+                    yield return Sync("foam");
+                    foam.Tell(FoamClump.Planet,new FoamYard.Drop { At=Vector3.right*20, Normal=Vector3.up,
+                        Outer=true, Seconds=.06f, Tint=FoamTint.Coral });
+                    foam.Flush();
+                    yield return Wait("foam line interrupted",()=>crew.Returning);
+                    yield return Wait("one coral lump replayed on return",()=>!crew.Returning && game.Foam.All.Count==1 &&
+                        game.Foam.All[0] is { Ship:FoamClump.Planet, Tint:FoamTint.Coral, Outer:true } && game.Foam.All[0].Blobs.Count==1);
+                }
                 crew.Disconnect();
                 finished=true;
-                Debug.Log("CREW DONE guest");
+                Debug.Log("CREW DONE "+Role);
                 Application.Quit(0);
                 yield break;
             }

@@ -26,6 +26,8 @@ Crane v4 adds a four-byte revision and one clearance flag per report. A clear ra
 
 Run `python3 -B Tools/Tests/Crew/run.py server` on a Studio. It builds once, picks an isolated loopback port, starts the empty server, joins with an ordinary muted player, checks gear, clock exchange and solar pallet transfers and leaves the server running empty for another second.
 
+Run `python3 -B Tools/Tests/Crew/run.py serverpair` on a Studio. It starts an empty server on an isolated loopback port and joins two muted players. Both must see the other ship and the same fuel cell in pilot 2's hands. The runner cuts pilot 2's link for five seconds. Pilot 1 takes another cell while the server holds seat 2. Both players must agree on the seats, cell IDs and revisions after reconnecting and after docking both cells. The server keeps ticking for another second after both leave.
+
 ## Before adding a shared feature
 
 Answer these in the change that adds it.
