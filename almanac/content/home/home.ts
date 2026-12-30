@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0301",
+  changed: "0302",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -80,10 +80,10 @@ export default {
       },
     },
     {
-      // Runtime/HomeBoard.cs, HomePearls.cs (HomeRaySurvey.Read, Drains, Pocket), FaunaFoldray.cs (RaySurvey, Spare).
+      // Runtime/HomeBoard.cs, HomePearls.cs (HomeRaySurvey.Read, Air, Drains, Pocket, Inspect, RouteFault, SplitFood), FaunaFoldray.cs (RaySurvey, Spare).
       heading: "Check a Foldray meadow",
       keywords: ["Checking Knotbloom routes", "spare Knotbloom roots", "Meadow unavailable"],
-      body: "On Vesper, keep looking at the open shutter. Air pressure must be 80 to 105 kPa and oxygen pressure 15 to 22 kPa. For a bedding warning, shape the ground so it slopes steadily downhill from the shutter for 1 m without reaching water. The shaded nest must stay within 6 to 24 °C by day and 4 to 18 °C at night. Look for at least 40 sheltered routes and 40 spare Knotbloom roots after allowing for Wickwings and seed. Inspect both shutters separately for drainage and temperature. Each family needs 40 full roots, with 80 distinct roots between them.",
+      body: "On Vesper, keep looking at the open shutter. Air pressure must be 80 to 105 kPa and oxygen pressure 15 to 22 kPa. For a bedding warning, shape 1 m of dry ground to slope steadily downhill from the shutter. The shaded nest must stay within 6 to 24 °C by day and 4 to 18 °C at night. “Nearest shutter” flags a problem at the closest empty shutter here. Each site needs 40 sheltered routes, 40 spare Knotbloom roots after allowing for Wickwings and seed, and 40 full roots. “Split food here” means this shutter lacks full roots. Aim for 80 distinct full roots under “Both shutters”.",
       picture: {
         src: "/wickwing.webp",
         alt: "A gold-winged Wickwing feeds among the pink Knotbloom flowers that Foldrays also use.",

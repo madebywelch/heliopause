@@ -332,3 +332,16 @@ it("links 0301 warnings to both cases and the deposit to the shared berth", () =
     ["dray", "home", "pad", "turnstone"],
   ]);
 });
+
+it("links the second shutter check and local crew cell swaps", () => {
+  const [cells, shutters] = history(
+    `0304
+- You can move fuel cells on the local crew server
+0302
+- See why a second Foldray shutter is unsuitable`,
+    "",
+    entries,
+  );
+  expect(cells.changes[0].ids).toEqual(["first-flight"]);
+  expect(shutters.changes[0].ids.sort()).toEqual(["foldray", "home"]);
+});

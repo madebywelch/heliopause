@@ -2,7 +2,7 @@
 export default {
   name: "Foldray",
   since: "0288",
-  changed: "0300",
+  changed: "0302",
   related: ["vesper", "vesper-plants", "wickwing", "home"],
   keywords: ["pearls", "Knotbloom", "nectar"],
   summary: "The Foldray is a low-flying pollinator with dark wings edged in pale spots.",
@@ -20,11 +20,11 @@ export default {
     alt: "A Foldray skims between grass stems with its wide wings spread and a narrow tail trailing behind.",
   },
   drawing: {
-    // Runtime/HomePearls.cs (Drains).
+    // Runtime/HomePearls.cs (Drains, SplitFood).
     src: "/foldray-drainage.svg",
-    alt: "A straight metre of ground falls away from the nest. A dip that rises again within that metre fails the check.",
+    alt: "A straight metre of ground falls away from the nest. A dip that rises again within that metre fails the check. Two shutters each reach 40 roots, but 10 overlap, leaving 70 distinct roots.",
     caption:
-      "The shutter checks 16 directions. In at least one, the ground must slope downhill for 1 m and stay above sea level. A flat stretch or a rise breaks the slope.",
+      "The shutter checks 16 directions. In at least one, the ground must slope downhill for 1 m and stay above sea level. For food, each shutter needs 40 full Knotbloom roots within reach. Shared roots count only once toward the 80 needed for two families.",
   },
   sections: [
     {
@@ -47,10 +47,17 @@ export default {
       body: "In calm daylight, watch for one Foldray at a time to leave the stone for an open Knotbloom. It brings nectar back to the family. Listen for a pearl rolling into a hollow as they store the surplus. When fresh sugar runs out, they open a pearl for food. The family stays at the wild nest. You can’t take Foldrays or their pearls home in a Hand case.",
     },
     {
-      // Runtime/HomeBoard.cs (FoldrayShutter), HomePearls.cs (Read, Pocket, Inspect, SplitFood).
+      // Runtime/HomeBoard.cs (FoldrayShutter), HomePearls.cs (Read, Air, Pocket, Inspect, RouteFault, SplitFood).
       heading: "Check a shutter at home",
-      keywords: ["Bedding", "drainage", "Day pocket", "Night pocket"],
-      body: "On Vesper, stow the Builder and press E at an empty shutter. A bedding warning means the ground won’t drain. “Day pocket” or “Night pocket” shows the first temperature outside the nest’s range under the stone. When the shutter starts counting Knotbloom routes, the nest has passed both checks. It compares food with the nearest empty shutter at the same home. Inspect that shutter separately to check its nest.",
+      keywords: [
+        "Bedding",
+        "drainage",
+        "Day pocket",
+        "Night pocket",
+        "second shutter",
+        "Nearest shutter",
+      ],
+      body: "On Vesper, stow the Builder and press E at an empty shutter. A bedding warning means the ground won’t drain. “Day pocket” or “Night pocket” shows the first temperature outside the nest’s range under the stone. Keep looking. Once this site passes, “Nearest shutter” flags the first problem at the closest empty shutter at this home. “Both shutters” shows how many distinct full roots the pair can reach.",
       picture: {
         src: "/foldray-shutter-open.webp",
         alt: "An orange handle holds the shutter open over an empty stone shelter.",

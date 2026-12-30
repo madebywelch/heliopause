@@ -887,11 +887,20 @@ namespace Heliopause
             // across patch seams and survive every camera or origin shift.
             float pocket=.54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f)
                 +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
-            if(meadow && OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f,.61f,pocket)) return false;
+            // In wet, fertile meadow the outer tillers fill more of the gaps
+            // and reach full height sooner. Keep the closed stand at .61.
+            float spread=0;
+            if(meadow && ReliefMap.Revision==2 && habitat.Moisture>.80f && habitat.Soil>.4f &&
+                habitat.BiomeName=="Meadow" && habitat.Abundance(0)<.30f)
+            {
+                float wet=Mathf.InverseLerp(.80f,.87f,habitat.Moisture);
+                spread=.24f*wet;
+            }
+            if(meadow && OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f-spread,.61f,pocket)) return false;
             bloom=flowers && Knotbloom.Site(world,habitat.BiomeName,
                 habitat.Zone.Celsius,habitat.Soil,habitat.Abundance(0),pocket,lineageSite);
             if(bloom) scale=.84f+.32f*Hash01(state);
-            else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
+            else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket+spread));
             return true;
         }
 

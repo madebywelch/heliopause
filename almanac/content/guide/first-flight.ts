@@ -21,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0295",
+  changed: "0304",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -140,6 +140,16 @@ export default {
       picture: {
         src: "/join-mega-server.webp",
         alt: "Join mega server sits below Back and Start hosting in Multiplayer.",
+      },
+    },
+    {
+      // Runtime/CrewServer.cs (Awake, Listen), CrewMenu.cs, CrewCells.cs (Allowed), FuelCells.cs.
+      heading: "Swap fuel cells on a local crew server",
+      keywords: ["Join a session", "vehicle bay", "ship dock"],
+      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. In Dray’s hold, press E to release a charged cell from the wall dock. Aim at a parked vehicle’s cell and check its charge on the “Swap for fuel cell” prompt. Press E to take that cell in exchange. For home sockets, use Start hosting instead.",
+      picture: {
+        src: "/dray-vehicles.webp",
+        alt: "The fuel cell dock hangs on the wall between a strapped-down Drover and a cargo trike in Dray’s hold.",
       },
     },
     {

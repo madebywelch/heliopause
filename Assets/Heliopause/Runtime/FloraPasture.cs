@@ -181,14 +181,40 @@ namespace Heliopause
             return true;
         }
 
-        static bool NearbyBloom(Site bed,double now,FloraHistory history)
+        const double BloomReach=.8;
+
+        static bool NearbyBloom(Site bed,uint seed,double now,FloraHistory history)
         {
+            if(!MeadowPair.Arrived) return false;
             SedgePoint(bed,out double e,out double n);
             foreach(var flower in history.sedges.Values)
             {
                 if(!flower.bloom || !flower.Rooted(now)) continue;
                 SedgePoint(flower.Bed,out double x,out double z);
-                if((x-e)*(x-e)+(z-n)*(z-n)<=.8*.8) return true;
+                if((x-e)*(x-e)+(z-n)*(z-n)<=BloomReach*BloomReach) return true;
+            }
+
+            // RootOffset keeps each root inside its cell. Clip the search to
+            // overlapping cells before sampling terrain, even across a patch seam.
+            const double cells=GrassRows/(double)GrassSide;
+            for(int x=(int)Math.Floor((e-BloomReach)/GrassSide);x<=Math.Floor((e+BloomReach)/GrassSide);x++)
+            for(int z=(int)Math.Floor((n-BloomReach)/GrassSide);z<=Math.Floor((n+BloomReach)/GrassSide);z++)
+            {
+                double u=e-x*(double)GrassSide,v=n-z*(double)GrassSide;
+                int left=Math.Max(0,(int)Math.Floor((u-BloomReach)*cells));
+                int bottom=Math.Max(0,(int)Math.Floor((v-BloomReach)*cells));
+                int right=Math.Min(GrassRows-1,(int)Math.Floor((u+BloomReach)*cells));
+                int top=Math.Min(GrassRows-1,(int)Math.Floor((v+BloomReach)*cells));
+                for(int row=bottom;row<=top;row++)
+                for(int col=left;col<=right;col++)
+                {
+                    var wild=new Change { seed=seed,x=x,z=z,site=row*GrassRows+col };
+                    uint family=SedgePoint(wild.Donor,out double east,out double north);
+                    double dx=east-e,dz=north-n;
+                    if(dx*dx+dz*dz>BloomReach*BloomReach || !Knotbloom.Family(family) ||
+                        history.sedges.ContainsKey(wild.Donor)) continue;
+                    if(WildGrass(ref wild) && wild.bloom) return true;
+                }
             }
             return false;
         }
@@ -420,7 +446,7 @@ namespace Heliopause
         {
             if(!MeadowPair.Arrived || world!=0) return false;
             SedgePoint(bed,out double e,out double n);
-            const double reach=.8;
+            const double reach=BloomReach;
             for(int x=(int)Math.Floor((e-reach)/GrassSide);x<=Math.Floor((e+reach)/GrassSide);x++)
             for(int z=(int)Math.Floor((n-reach)/GrassSide);z<=Math.Floor((n+reach)/GrassSide);z++)
             {
@@ -456,7 +482,7 @@ namespace Heliopause
                 plug.composted=false;
                 if(remaining<.9f)
                 {
-                    bool flowers=field?field.KnotRoots(plug.Bed):NearbyBloom(plug.Bed,when,history);
+                    bool flowers=field?field.KnotRoots(plug.Bed):NearbyBloom(plug.Bed,plug.seed,when,history);
                     plug.deficit=Math.Min(PaleAt,plug.deficit+(flowers?1:5));
                 }
             }

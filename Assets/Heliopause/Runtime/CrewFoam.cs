@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -19,7 +20,8 @@ namespace Heliopause
         // Everybody names a ship by its pilot.
         int Name(int ship) => ship==FoamClump.Mine ? crew.LocalPeer : ship;
         int Known(int ship) => ship==crew.LocalPeer ? FoamClump.Mine : ship;
-        bool Alone => !crew.Active || crew.Pilots.Length<2;
+        // A lone guest still has a server listening for the next arrival.
+        bool Alone => !crew.Active || crew.IsHost && crew.Pilots.Length<2;
 
         static byte[] Pack(Action<BinaryWriter> write)
         {
@@ -103,6 +105,9 @@ namespace Heliopause
             if(!Alone && talk<=0)
             {
                 talk=.5f;
+                if(told<0 && !crew.IsHost)
+                    foreach(var c in game.Foam.All)
+                        if(c.Ship==FoamClump.Mine) Send(Lump(c));
                 var filler=game.Foam.Filler;
                 if(Mathf.Abs(filler.Reserve-told)>.02f) Amount(Word.Store,crew.LocalPeer,told=filler.Reserve);
                 float took=filler.Drawn();
@@ -112,17 +117,106 @@ namespace Heliopause
             if(since>.12f) Flush();
         }
 
-        // The host has seen all of it and shows it to whoever comes later. A
-        // guest brings the foam on his own hull along.
+        // A pilotless server keeps the result, never a second application of
+        // spray to a leak. Owner channels have no server tick, so age on access.
+        readonly List<FoamClump> history=new();
+        readonly Dictionary<int,float> stores=new();
+        double last;
+        void Age()
+        {
+            double now=Time.unscaledTimeAsDouble;
+            float elapsed=(float)(now-last);
+            last=now;
+            for(int i=history.Count-1;i>=0;i--)
+            {
+                var c=history[i];
+                c.Age=Mathf.Min(FoamClump.Dry,c.Age+elapsed);
+                if(c.Age<FoamClump.Dry) continue;
+                if(!c.Seal.Any) history.RemoveAt(i);
+                else if(c.Foamy) c.Shed();
+            }
+        }
+
+        void Keep(FoamClump c)
+        {
+            // Match FoamYard's working set, preferring permanent welds.
+            if(history.Count>=90)
+            {
+                int old=history.FindIndex(x=>!x.Seal.Any);
+                if(old<0 && !c.Seal.Any) return;
+                history.RemoveAt(Math.Max(0,old));
+            }
+            history.Add(c);
+        }
+
+        // Deck metres or local east/up/north. Moving faces and running
+        // drips need a scene. A later seal from the pilot supersedes this.
+        void Land(int on,Place origin,in FoamYard.Drop d)
+        {
+            bool ground=on==FoamClump.Planet;
+            var spot=ground ? origin.Tread(d.At) : default;
+            FoamClump into=null;
+            var offset=Vector3.zero;
+            var normal=d.Normal;
+            float near=FoamClump.Span;
+            foreach(var c in history)
+            {
+                if(c.Ship!=on || c.Outer!=d.Outer || c.Tint!=d.Tint || c.Age>60 ||
+                    c.Blobs.Count>=FoamClump.Most) continue;
+                var delta=d.At-c.At;
+                var basis=Quaternion.identity;
+                if(ground && !CrewCoordinates.Translate(c.Spot,spot,out delta,out basis)) continue;
+                var back=Quaternion.Inverse(c.Lean);
+                var up=back*(basis*d.Normal);
+                if(Vector3.Dot(c.Up,up)<.55f) continue;
+                float far=delta.magnitude;
+                if(far>=near) continue;
+                near=far;
+                into=c;
+                offset=back*delta;
+                normal=up;
+            }
+            if(into==null)
+            {
+                into=new FoamClump { Ship=on, At=d.At, Spot=spot, Up=d.Normal, Tint=d.Tint, Outer=d.Outer, Cold=d.Cold };
+                Keep(into);
+            }
+            float radius=Mathf.Pow(d.Seconds*3900*.2387f,1/3f)*.01f*(.72f+.62f*FoamClump.Hash(d.At));
+            float stand=(d.Outer && !d.Cold?.55f:.28f)*radius;
+            if(!into.Thicken(offset,radius)) into.Add(offset+normal*stand,radius,0,stand);
+        }
+
         internal override void Joined(int peer)
         {
-            if(game==null) return;
-            Amount(Word.Store,crew.LocalPeer,game.Foam.Filler.Reserve,peer);
-            foreach(var c in game.Foam.All)
-                if(crew.IsHost) Send(Lump(c),peer);
-                else if(c.Ship==FoamClump.Mine) Send(Lump(c));
+            if(game!=null)
+            {
+                Amount(Word.Store,crew.LocalPeer,game.Foam.Filler.Reserve,peer);
+                foreach(var c in game.Foam.All) Send(Lump(c),peer);
+                return;
+            }
+            Age();
+            foreach(var pair in stores)
+            {
+                if(pair.Key==peer) continue;
+                // A returning observer may have missed a scrub or a torn seal.
+                Replay(pair.Key,Pack(w=> { w.Write((byte)Word.Scrubbed); w.Write(pair.Key); }),peer);
+                Replay(pair.Key,Pack(w=> { w.Write((byte)Word.Store); w.Write(pair.Key); w.Write(pair.Value); }),peer);
+            }
+            foreach(var c in history)
+                if(c.Ship!=peer)
+                    // Ground outlives its painter. The listener is always on the roster.
+                    Replay(c.Ship==FoamClump.Planet ? peer : c.Ship,Lump(c),peer);
         }
-        internal override void Left(int peer) => game?.Foam.Scrub(peer);
+
+        internal override void Left(int peer)
+        {
+            if(game!=null) game.Foam.Scrub(peer);
+            else
+            {
+                stores.Remove(peer);
+                history.RemoveAll(c=>c.Ship==peer);
+            }
+        }
 
         internal override Verdict Receive(int source,BinaryReader r)
         {
@@ -134,13 +228,20 @@ namespace Heliopause
                     var tint=(FoamTint)r.ReadByte();
                     if(tint>FoamTint.Green) return Verdict.Malformed;
                     var c=FoamClump.Read(r);
-                    if(c==null || c.Ship==FoamClump.Mine) return Verdict.Malformed;
-                    if(source==crew.LocalPeer) return Verdict.Ignored;
+                    if(c==null || c.Ship==FoamClump.Mine || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+                    if(source==crew.LocalPeer && c.Ship!=FoamClump.Planet) return Verdict.Ignored;
                     c.Ship=Known(c.Ship);
                     c.Tint=tint;
                     // Nobody else knows better what sits on this hull.
                     if(c.Ship==FoamClump.Mine || c.Ship>=0 && c.Ship!=source && source!=0) return Verdict.Ignored;
-                    game?.Foam.Replace(c);
+                    if(game!=null) game.Foam.Replace(c);
+                    else
+                    {
+                        Age();
+                        history.RemoveAll(old=>old.Ship==c.Ship && old.Outer==c.Outer && old.Tint==c.Tint &&
+                            (c.Ship==FoamClump.Planet ? Place.Distance(old.Spot,c.Spot)<.05 : (old.At-c.At).sqrMagnitude<.0225f));
+                        Keep(c);
+                    }
                     return Verdict.Applied;
                 }
                 int on=r.ReadInt32();
@@ -148,20 +249,24 @@ namespace Heliopause
                 if(word is Word.Gone or Word.Scrubbed)
                 {
                     var at=word==Word.Gone ? new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) : default;
+                    if(r.BaseStream.Position!=r.BaseStream.Length || !float.IsFinite(at.sqrMagnitude)) return Verdict.Malformed;
                     if(source!=on || on==crew.LocalPeer) return Verdict.Ignored;
-                    if(word==Word.Gone) game?.Foam.Clear(on,at);
-                    else game?.Foam.Scrub(on);
+                    if(game==null) history.RemoveAll(c=>c.Ship==on && (word==Word.Scrubbed ||
+                        c.Seal.Any && (c.Seal.Hole.Point-at).sqrMagnitude<.0225f));
+                    else if(word==Word.Gone) game.Foam.Clear(on,at);
+                    else game.Foam.Scrub(on);
                     return Verdict.Applied;
                 }
                 if(word is Word.Store or Word.Drawn)
                 {
                     float cans=r.ReadSingle();
-                    if(!(cans is >=0 and <=FoamFiller.Full)) return Verdict.Malformed;
+                    if(!(cans is >=0 and <=FoamFiller.Full) || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
                     if(source==crew.LocalPeer) return Verdict.Ignored;
                     if(word==Word.Store)
                     {
                         if(source!=on) return Verdict.Ignored;
                         if(game!=null) game.Foam.Filler.Others[on]=cans;
+                        else stores[on]=cans;
                     }
                     else if(game!=null && on==crew.LocalPeer) game.Foam.Filler.Reserve=Mathf.Max(0,game.Foam.Filler.Reserve-cans);
                     return Verdict.Applied;
@@ -176,7 +281,7 @@ namespace Heliopause
                     spot=new Place(world,east,north,level);
                 }
                 int n=r.ReadByte();
-                if(n is <1 or >Batch) return Verdict.Malformed;
+                if(n is <1 or >Batch || r.BaseStream.Length-r.BaseStream.Position!=17*n) return Verdict.Malformed;
                 var origin=Vector3.zero;
                 var turn=Quaternion.identity;
                 bool here=game!=null && source!=crew.LocalPeer && Pilot(source)!=null && (on!=FoamClump.Planet ||
@@ -189,8 +294,16 @@ namespace Heliopause
                     float seconds=r.ReadByte()/500f;
                     byte flags=r.ReadByte();
                     if(!(p.sqrMagnitude<10000) || up.sqrMagnitude<100 || flags>>2>(int)FoamTint.Green) return Verdict.Malformed;
+                    if(game==null && on==FoamClump.Planet && !(spot.Level+p.y is >=Place.Floor and <=100000)) return Verdict.Malformed;
                     drops[i]=new FoamYard.Drop { Tint=(FoamTint)(flags>>2), At=origin+turn*p, Normal=(turn*up).normalized, Seconds=seconds,
                         Cold=(flags&1)!=0, Outer=(flags&2)!=0 };
+                }
+                if(game==null)
+                {
+                    if(on!=FoamClump.Planet && Pilot(on)==null) return Verdict.Ignored;
+                    Age();
+                    foreach(var drop in drops) Land(on,spot,drop);
+                    return Verdict.Applied;
                 }
                 if(here) foreach(var drop in drops) game.Foam.Take(Known(on),drop);
                 return here ? Verdict.Applied : Verdict.Ignored;

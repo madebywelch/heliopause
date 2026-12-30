@@ -1,3 +1,8 @@
+0309
+- See earlier foam when you join or rejoin a local crew server
+- Wet Vesper meadows grow thicker Knotbloom beds and taller sedge
+- Wild Knotbloom keeps sedge green longer on local crew servers
+
 0308
 - Pick up dung and use Cellarer trays on the local crew server
 - Friends can rejoin after you reload a saved tripod pour

@@ -1645,6 +1645,10 @@ namespace Heliopause
                 yield return Wait("empty listener",()=>crew.IsHost && crew.Me==null && crew.Pilots.Length==0);
                 File.WriteAllText(Path.Combine(Run,"listening"),"");
                 yield return Wait("guest 1 gear received",()=>Find(1)!=null && crew.Get<CrewGear>().For(1).Pack!=null,60);
+                yield return Sync("foam");
+                int foamSlot=CrewMeter.Channels+crew.Get<CrewFoam>().Channel;
+                yield return Wait("reserve and ground spray received",()=>crew.ParkedMeter.CountIn[foamSlot]>=2);
+                crew.CutGuest();
                 yield return Wait("guest departed",()=>crew.Pilots.Length==0,60);
                 var sockets=crew.Get<CrewHomes>();
                 Verify(crew.Get<CrewCells>().Ledger.Count(CellPlace.Home,-1)==1,"empty server kept the shelter cell");
@@ -1709,6 +1713,15 @@ namespace Heliopause
                 yield return Wait("server docked the same spare",()=>cells.Ledger.At(CellPlace.Dock,1,0)?.Id==id &&
                     cells.Ledger.Find(id).Revision==revision+2 && cells.Ledger.Held(1)==null);
                 yield return ServerShelter(cells,id,revision+2);
+                // Only send the impact. The sole way it can appear here is replay.
+                var foam=crew.Get<CrewFoam>();
+                yield return Sync("foam");
+                foam.Tell(FoamClump.Planet,new FoamYard.Drop { At=Vector3.right*20, Normal=Vector3.up,
+                    Outer=true, Seconds=.06f, Tint=FoamTint.Coral });
+                foam.Flush();
+                yield return Wait("foam line interrupted",()=>crew.Returning);
+                yield return Wait("one coral lump replayed on return",()=>!crew.Returning && game.Foam.All.Count==1 &&
+                    game.Foam.All[0] is { Ship:FoamClump.Planet, Tint:FoamTint.Coral, Outer:true } && game.Foam.All[0].Blobs.Count==1);
                 crew.Disconnect();
                 finished=true;
                 Debug.Log("CREW DONE guest");
