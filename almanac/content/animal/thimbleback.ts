@@ -6,7 +6,7 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0286",
+  changed: "0320",
   related: ["vesper", "vesper-plants", "riftstalker"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
@@ -38,10 +38,10 @@ export default {
       },
     },
     {
-      // Runtime/KeeperSleep.cs (AtLip, HoldPair, Seal, Left), Expedition.cs and FloraTreading.cs.
+      // Runtime/KeeperSleep.cs (AtLip, HoldPair, Seal, Left, Tick), Expedition.cs and FloraTreading.cs.
       heading: "Cold sleep",
       keywords: ["young in the nest", "wait behind both", "carry a pair"],
-      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. When Hold E appears, keep still and hold E for 2 seconds. Both appear in one case. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it.",
+      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. When Hold E appears, keep still and hold E for 2 seconds. Both appear in one case. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
       picture: {
         src: "/thimbleback-case.webp",
         alt: "Two sleeping Thimblebacks face opposite ways under the clear lid of a case among the ferns.",

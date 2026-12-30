@@ -6,12 +6,10 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // hp-gbvs9 enables both the wild shrub and Pocketbill recruitment.
     internal static class KeepnutPair
     {
-        internal static bool Arrived;
-        // Set to PocketbillFood.Plan at joint release, before streaming starts.
-        internal static System.Func<int,IEnumerable<RootSite>,IEnumerable<RootSite>,KeepnutCrop> Plan;
+        internal static System.Func<int,IEnumerable<RootSite>,IEnumerable<RootSite>,KeepnutCrop> Plan=PocketbillFood.Plan;
+        internal static bool Arrived=true;
     }
 
     public sealed partial class FloraField

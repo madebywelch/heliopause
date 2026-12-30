@@ -9,6 +9,8 @@ namespace Heliopause
 {
     internal sealed partial class CrewHomes
     {
+        internal IHomeWorld ServerYard => world;
+
         // A paid job near completion. A fitted cell runs life support, but
         // only a battery or a generating source can feed the printer.
         internal void PrepareServerPrint()
@@ -84,6 +86,43 @@ namespace Heliopause
         {
             game.Home.Locate(new HomeSite { Anchor=anchor },out var at,out var turn);
             Place(at+turn*local);
+        }
+
+        IEnumerator ServerArrays()
+        {
+            var world=crew.Get<CrewHomes>().ServerYard;
+            HomeSite Yard(int peer)
+            {
+                var at=Heliopause.Place.Of(Find(peer).Frame);
+                return new HomeSite { Anchor=new HomeAnchor { World=at.World,East=at.East,North=at.North,Heading=37 } };
+            }
+            var site=Yard(1);
+            var array=new HomeFitting { Kind=HomeKind.SolarArray,Mount=HomeMount.Ground };
+            bool Transfer(bool pack) => world.TransferArray(1,site,array,pack);
+            Verify(!Transfer(true),"closed ramp refuses the pallet");
+            yield return Sync("open-ramp");
+            yield return Sync("blocked");
+            Verify(Find(1).Frame.RampProgress==1 && !Transfer(true),"blocked ramp refuses the pallet");
+            yield return Sync("refused");
+            yield return Wait("server packs one array",()=>Transfer(true));
+            Verify(!Transfer(true) && !Transfer(false),"one transfer per ramp report");
+            yield return Sync("packed");
+            yield return Sync("second");
+            yield return Wait("second captain on listener",()=>Find(2)?.Frame.RampProgress==1);
+            var crane=crew.Get<CrewCrane>();
+            Verify(!world.TransferArray(2,Yard(2),array,false) && crane.ArrayOn(2).Where==SolarPallet.Place.None &&
+                crane.ArrayOn(1).Where==SolarPallet.Place.Ramp && ShipCargo.ArrayLift.Dry==900,"one 900 kg pallet on the first Dray");
+            yield return Sync("second-checked");
+            yield return Wait("second captain left",()=>Find(2)==null);
+            crew.CutGuest();
+            yield return Wait("loaded captain absent",()=>crew.Absent(1));
+            Verify(!Transfer(false),"absent captain cannot deploy");
+            yield return Wait("loaded captain back",()=>!crew.Absent(1) && crane.ArrayOn(1).Where==SolarPallet.Place.Ramp);
+            array.Set(Vector3.right*(HomeLedger.Hose+5),0);
+            Verify(!Transfer(false),"array beyond ship reach stays aboard");
+            array.Set(Vector3.right*10,0);
+            yield return Wait("server takes the released array",()=>Transfer(false));
+            Verify(!Transfer(false) && crane.ArrayOn(1).Where==SolarPallet.Place.None,"empty ramp refuses a second deployment");
         }
 
         IEnumerator ServerShelter(CrewCells cells,int id,int revision)

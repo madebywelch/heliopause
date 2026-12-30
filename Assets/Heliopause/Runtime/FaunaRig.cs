@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -23,6 +24,46 @@ namespace Heliopause
         // Metres at a 60 degree field of view where each level hands over.
         static readonly float[] Reach={7.5f,20,52,160};
 
+        // build.py writes one little-endian FAN1 payload in a single gzip member.
+        // Reading bone indices directly from gzip allocates per byte on Mono.
+        internal struct Reader
+        {
+            readonly byte[] data;
+            int at;
+
+            public Reader(byte[] packed)
+            {
+                if(packed.Length<18) throw new InvalidDataException("Missing creature gzip header or trailer");
+                int size=BitConverter.ToInt32(packed,packed.Length-4);
+                if(size<12 || size>64*1024*1024) throw new InvalidDataException($"Invalid creature size {size}");
+                data=new byte[size];
+                at=0;
+                using var gzip=new GZipStream(new MemoryStream(packed,false),CompressionMode.Decompress);
+                for(int n=0;n<size;)
+                {
+                    int read=gzip.Read(data,n,size-n);
+                    if(read==0) throw new EndOfStreamException("Truncated creature");
+                    n+=read;
+                }
+                if(gzip.Read(data,0,1)!=0) throw new InvalidDataException("Unexpected trailing creature data");
+            }
+
+            public int Remaining => data.Length-at;
+            public byte Byte() => data[at++];
+            public short Short() { at+=2; return BitConverter.ToInt16(data,at-2); }
+            public int Int() { at+=4; return BitConverter.ToInt32(data,at-4); }
+            public float Float() { at+=4; return BitConverter.ToSingle(data,at-4); }
+            public Vector3 Three() => new(Float(),Float(),Float());
+            public Vector4 Four() => new(Float(),Float(),Float(),Float());
+            public string Name()
+            {
+                int length=Byte();
+                string name=Encoding.UTF8.GetString(data,at,length);
+                at+=length;
+                return name;
+            }
+        }
+
         internal readonly struct Bone
         {
             public readonly string Name;
@@ -30,13 +71,13 @@ namespace Heliopause
             public readonly Vector3 Pivot,Axis;
             // Turn about the axis that returns the sculpted pose to neutral.
             public readonly float Neutral;
-            public Bone(BinaryReader r)
+            public Bone(ref Reader r)
             {
-                Name=new string(r.ReadChars(r.ReadByte()));
-                Parent=r.ReadInt16();
-                Pivot=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-                Axis=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-                Neutral=r.ReadSingle();
+                Name=r.Name();
+                Parent=r.Short();
+                Pivot=r.Three();
+                Axis=r.Three();
+                Neutral=r.Float();
             }
         }
 
@@ -103,32 +144,37 @@ namespace Heliopause
         // Written by Tools/Blender/fauna/build.py.
         static (Bone[],Skin[]) Unpack(byte[] packed)
         {
-            using var gzip=new GZipStream(new MemoryStream(packed,false),CompressionMode.Decompress);
-            using var r=new BinaryReader(gzip);
-            if(r.ReadUInt32()!=Magic) throw new InvalidDataException("Expected a FAN1 creature");
-            var bones=new Bone[r.ReadInt32()];
-            var skins=new Skin[r.ReadInt32()];
-            for(int i=0;i<bones.Length;i++) bones[i]=new Bone(r);
+            var r=new Reader(packed);
+            if(r.Int()!=Magic) throw new InvalidDataException("Expected a FAN1 creature");
+            int joints=r.Int(),levels=r.Int();
+            if(joints is <1 or >256 || levels<1 || levels>Reach.Length+1)
+                throw new InvalidDataException("Invalid creature skeleton or level count");
+            var bones=new Bone[joints];
+            var skins=new Skin[levels];
+            for(int i=0;i<bones.Length;i++) bones[i]=new Bone(ref r);
             for(int k=0;k<skins.Length;k++)
             {
-                int n=r.ReadInt32(),indices=r.ReadInt32();
+                int n=r.Int(),indices=r.Int();
+                // Twenty floats and four bone indices per vertex, then 32-bit faces.
+                if(n<0 || indices<0 || 84L*n+4L*indices>r.Remaining)
+                    throw new InvalidDataException("Invalid creature geometry size");
                 var s=skins[k]=new Skin {
                     points=new Vector3[n],normals=new Vector3[n],tangents=new Vector4[n],uv=new Vector2[n],
                     weights=new Vector4[n],bones=new Vector4[n],extra=new Vector4[n],faces=new int[indices]
                 };
-                Vector4 Four() => new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
                 for(int i=0;i<n;i++)
                 {
-                    s.points[i]=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-                    s.normals[i]=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-                    s.tangents[i]=Four();
-                    s.uv[i]=new(r.ReadSingle(),r.ReadSingle());
-                    s.weights[i]=Four();
-                    s.extra[i]=Four();
+                    s.points[i]=r.Three();
+                    s.normals[i]=r.Three();
+                    s.tangents[i]=r.Four();
+                    s.uv[i]=new(r.Float(),r.Float());
+                    s.weights[i]=r.Four();
+                    s.extra[i]=r.Four();
                 }
-                for(int i=0;i<n;i++) s.bones[i]=new(r.ReadByte(),r.ReadByte(),r.ReadByte(),r.ReadByte());
-                for(int i=0;i<indices;i++) s.faces[i]=r.ReadInt32();
+                for(int i=0;i<n;i++) s.bones[i]=new(r.Byte(),r.Byte(),r.Byte(),r.Byte());
+                for(int i=0;i<indices;i++) s.faces[i]=r.Int();
             }
+            if(r.Remaining!=0) throw new InvalidDataException("Unexpected trailing FAN1 data");
             return (bones,skins);
         }
 

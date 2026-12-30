@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0313",
+  changed: "0320",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -48,6 +48,12 @@ export default {
         src: "/hose-iron.webp",
         alt: "The soil hose draws red and grey chips from a striped boulder on Vesper.",
       },
+    },
+    {
+      // Runtime/CrewHomes.cs (Clearance), HomeClearance.cs (Solid), HomeLedger.cs (refusals).
+      heading: "Build between trees and homes",
+      body: "On a local crew server, “Tree in the way” means the outline crosses a trunk. Move it clear of the trunk. If a fitting on the ground says “No room here”, check for overlap with a nearby home. Leave its steps and landing pad clear too.",
+      picture: photos.yard,
     },
     {
       // Runtime/GroundLedger.cs (Retain).

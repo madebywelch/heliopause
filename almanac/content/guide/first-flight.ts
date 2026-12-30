@@ -22,7 +22,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0318",
+  changed: "0320",
   related: [
     "swift",
     "vesper",
@@ -33,6 +33,9 @@ export default {
     "liquids",
     "vesper-plants",
     "cellarer",
+    "thimbleback",
+    "home",
+    "room",
   ],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -157,7 +160,7 @@ export default {
       // Runtime/CrewHomes.cs (ServerWorld, Socket), CrewServer.cs (Awake, Listen), CrewMenu.cs.
       heading: "Start a local crew server",
       keywords: ["Join a session"],
-      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
+      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. Keep building outlines clear of tree trunks and nearby homes. Press F at a finished home door to set Close behind me. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
       picture: photos.weld,
     },
     {
@@ -174,10 +177,19 @@ export default {
       // Runtime/CrewHomes.cs, CrewWells.cs, CrewFoam.cs, CrewPlants.cs, CrewDung.cs and CrewTrays.cs.
       heading: "Share supplies on a local crew server",
       keywords: ["starter seep", "earlier foam", "sedge", "dung", "Cellarer trays"],
-      body: "Fit a charged cell in the shelter door for air and light. To print a suit, give the home a charged battery or a power source. Drill a well or fill a canister at the first seep. Even if you join late, you see how much oil remains. Join or rejoin and you can see foam the crew left on ships and the ground. On Vesper you can plant and harvest Ribbon Sedge and collect dung. On Ochre you can set out Cellarer trays and add skins. To tend a pair, use Start hosting.",
+      body: "Fit a charged cell in the shelter door for air and light. To print a suit, give the home a charged battery or a power source. Drill a well or fill a canister at the first seep. Even if you join late, you see how much oil remains. Join or rejoin and you can see foam the crew left on ships and the ground. On Vesper you can plant and harvest Ribbon Sedge and collect dung. On Ochre you can set out Cellarer trays and add skins. To tend a Cellarer pair, use Start hosting.",
       picture: {
         src: "/oil-seep.webp",
         alt: "Oil reaches the surface at a seep on Vesper.",
+      },
+    },
+    {
+      // Runtime/KeeperSleep.cs (AtLip, HoldPair, ReadyServer), KeeperWake.cs (AimKept).
+      heading: "Move Thimblebacks on a local crew server",
+      body: "On Vesper, crouch behind both adults with empty hands. Aim between them. When both settle and Hold E appears, hold E to put them to sleep in one case. Find a wet fern near Ribbon Sedge on a marsh bank. Aim at the ground and hold E at “Good bank” to wake both.",
+      picture: {
+        src: "/thimbleback-case.webp",
+        alt: "Two sleeping Thimblebacks face opposite ways under the clear lid of a case among the ferns.",
       },
     },
     {

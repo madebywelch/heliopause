@@ -25,6 +25,7 @@ namespace Heliopause
         static string Meeting => Environment.GetEnvironmentVariable("PILOT_MEETING");
         static string Part => Environment.GetEnvironmentVariable("PILOT_PART");
         static ShipType Ship => ShipType.Kestrel;
+        static bool Nuts => Environment.GetEnvironmentVariable("PILOT_NUTS")=="1";
         static bool ByPad => Part=="pad";
 
         Expedition game;
@@ -309,7 +310,7 @@ namespace Heliopause
         [InitializeOnLoadMethod]
         static void Register()
         {
-            if(Part is "host" or "guest") ReliefMap.NewFlight=2;
+            if(!Nuts && Part is ("host" or "guest")) ReliefMap.NewFlight=2;
             EditorApplication.playModeStateChanged+=state=>
             {
                 if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running,false)) return;
@@ -576,7 +577,7 @@ namespace Heliopause
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
             yield return Frames(20);
-            if(Part is "host" or "guest") yield return Stage("reed bed",ReedPair());
+            if(Part is "host" or "guest") yield return Stage(Nuts?"Pocketbill harvest":"reed bed",CrewPair());
             else yield return Stage("menu",Begin());
             if(Part is "bare" or "both") yield return Stage("bare",Bare());
             if(Part=="nut-cost") yield return Stage("Pocketbill census",NutCost());
@@ -594,7 +595,7 @@ namespace Heliopause
 
         // PILOT_PART=crew. Connect before loading the survey, then sample the
         // same epochs on both machines so a frame of transport lag cannot mask a mismatch.
-        IEnumerator ReedPair()
+        IEnumerator CrewPair()
         {
             game.OpenTitle();
             yield return Real(()=>game.Crew!=null && game.AtTitle,60,"crew menu");
@@ -613,6 +614,11 @@ namespace Heliopause
             }
             yield return Real(()=>crew.Active && !game.AtTitle && crew.Me!=null,120,"connected");
             if(crew.MenuOpen) crew.CloseMenu();
+            if(host && Nuts)
+            {
+                yield return Real(()=>!game.Boarding,180,"host landed");
+                NutReport(true);
+            }
             if(host) File.WriteAllText(ready,"");
             yield return Real(()=>crew.Pilots?.Length==2 && !game.Boarding,180,"two pilots");
             string peer=host?"guest":"host";
@@ -620,6 +626,16 @@ namespace Heliopause
             yield return Real(()=>File.Exists(Path.Combine(Meeting,peer+".landed")),180,"both ready to pause");
             game.enabled=false;
             OceanWorld.World=0;
+            if(Nuts)
+            {
+                string nuts=NutReport(false);
+                var saved=game.weather.GetComponent<FloraField>();
+                saved.RestoreDamage(saved.CaptureDamage());
+                Must(NutReport(false)==nuts,"same harvest and flock after restoring plants");
+                Say(nuts.Split('\n')[0]);
+                yield return CompareCrew(peer,nuts,"same harvest, meals, carriers and caches");
+                yield break;
+            }
             const double x=FloraField.ReedEast,z=FloraField.ReedNorth;
             game.Local.ManualEntry(x/OceanWorld.Radius,(z-10)/OceanWorld.Radius,4,Vector3.zero);
             game.StopTurn(Quaternion.identity);
@@ -667,11 +683,46 @@ namespace Heliopause
                 if(offset==48 && (empty is 0 or 28 || adults!=28) || offset==500 && (empty!=28 || adults!=0))
                     throw new Exception("Unexpected emergence");
             }
+            yield return CompareCrew(peer,report.ToString(),"same roots, litter, cases and adults");
+        }
+
+        string NutReport(bool pick)
+        {
+            var plants=game.weather.GetComponent<FloraField>();
+            int year=(int)LifeClock.Year(0,0)+1;
+            var crop=plants.NutCrop(-545,116,year);
+            CheckTrips(crop);
+            int birds=PocketbillFood.Birds(crop);
+            Must(birds==2 && crop.buried.Count>0,"funded Tidewillow flock");
+            var trip=crop.buried[0].trip;
+            var (x,z,site)=trip.source;
+            uint seed=OceanWorld.Seed(0);
+            var take=new CrewPlants.Change{kind=CrewPlants.Change.Nuts,seed=seed,x=x,z=z,site=site,time=year};
+            BinarySystem.Reset(trip.when);
+            int half=Keepnut.Half(seed,year);
+            if(pick) Must(plants.Pick(take,out int count) && count==half,"host harvest before join");
+            Must(plants.takes.ContainsKey(trip.source) && !plants.Pick(take,out _),"no repeat harvest");
+            int left=half-crop.TakenBy(trip.source,trip.when);
+            Must(Math.Abs(200*plants.CropLeft(x,z,site,year)-left)<.001,"one shared crop");
+            var report=new System.Text.StringBuilder();
+            report.AppendLine($"{birds} birds, {crop.eaten.Count} meals, {crop.buried.Count} stores, picked {half}, left {left}");
+            for(int i=0;i<crop.eaten.Count;i++)
+            {
+                var meal=crop.eaten[i];
+                report.AppendLine($"{PocketbillFood.Carrier(i,false,birds)} {meal.source} {meal.ordinal} {meal.when:R}");
+            }
+            foreach(var cache in crop.buried)
+                report.AppendLine($"{cache.trip.source} {cache.trip.ordinal} {cache.trip.when:R} {cache.final} {cache.recovered:R}");
+            return report.ToString();
+        }
+
+        IEnumerator CompareCrew(string peer,string report,string label)
+        {
             string own=Path.Combine(Meeting,Part+".txt"),other=Path.Combine(Meeting,peer+".txt");
-            File.WriteAllText(own+".tmp",report.ToString());
+            File.WriteAllText(own+".tmp",report);
             File.Move(own+".tmp",own);
             yield return Real(()=>File.Exists(other),120,"peer survey");
-            Must(File.ReadAllText(other)==report.ToString(),"same roots, litter, cases and adults");
+            Must(File.ReadAllText(other)==report,label);
         }
 
         IEnumerator Begin()

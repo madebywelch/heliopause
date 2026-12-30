@@ -7,7 +7,7 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction", "room cooling", "heater warning"],
   since: "0067",
-  changed: "0288",
+  changed: "0320",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
@@ -34,8 +34,9 @@ export default {
       picture: photos.builder,
     },
     {
+      // Runtime/CrewHomes.cs (InDoor, Doors), HomeField.cs (DoorMotion, Linger).
       heading: "Close behind me",
-      body: "Stow the Builder and face a finished door. E opens or shuts it. F switches between Stay open and Close behind me. With Close behind me on, step clear of the doorway and watch it shut.",
+      body: "Stow the Builder and face a finished door. E opens or shuts it. F switches between Stay open and Close behind me. On a local crew server, the door waits for everyone. Move at least 1.5 m from the centre of the doorway. Once the last person steps clear, the door starts to shut after 1.6 seconds.",
       picture: photos.yard,
     },
     {

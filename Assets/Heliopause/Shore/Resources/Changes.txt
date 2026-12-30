@@ -1,3 +1,8 @@
+0324
+- Guests can pack and deploy solar arrays from their nearby Dray
+- Pick wild Keepnuts and watch Pocketbills crack and bury them
+- Animals load faster at startup
+
 0323
 - On crew servers, rocks now block building on every planet
 

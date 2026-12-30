@@ -213,7 +213,7 @@ def pair(player, port, work, logs, part=''):
                       CREW_PART=part, CREW_HULLS=','.join(ships), HELIOPAUSE_SHIP=ships[role == 'guest'])
 
     host = start('host')
-    first = guest = None
+    first = guest = second = None
     dropped = False
     interrupt = server_pair or os.getenv('CREW_PLANTS') == 'resume'
     try:
@@ -222,6 +222,12 @@ def pair(player, port, work, logs, part=''):
                 first = start('first')
             if guest is None and (work / ('first.joined' if server_pair else 'listening')).exists():
                 guest = start('guest')
+            if part == 'server' and second is None and (work / 'host.second').exists():
+                second = launch(player, work, logs, 'guest', port, name='second', CREW_PART='server2',
+                                CREW_HULLS='Dray,Dray', HELIOPAUSE_SHIP='Dray')
+            if second and second.poll() is not None and (second.returncode or 'CREW DONE guest' not in
+                    (logs / 'second.log').read_text(errors='replace')):
+                raise RuntimeError(f'Second Dray failed. {stage("second")}')
             for role, child in (('host', host), ('first', first), ('guest', guest)):
                 if child is None or child.poll() is None or (role == 'host' and dropped):
                     continue
@@ -230,7 +236,7 @@ def pair(player, port, work, logs, part=''):
                 if child.returncode or f'CREW DONE {role}' not in (logs / (role+'.log')).read_text(errors='replace'):
                     other = "guest" if role == "host" else "host"
                     raise RuntimeError(f'{role} exited with status {child.returncode}. {stage(role)} / {stage(other)}')
-            if guest and host.returncode is not None and guest.returncode is not None and (not server_pair or first.returncode is not None):
+            if guest and all(child is None or child.returncode is not None for child in (host, first, guest, second)):
                 return
             if interrupt and (work / 'guest.interrupt').exists() and (work / ('first.interrupt' if server_pair else 'host.interrupt')).exists():
                 link.away(5 if server_pair else 1.5)
@@ -244,7 +250,7 @@ def pair(player, port, work, logs, part=''):
             time.sleep(.1)
         raise TimeoutError(f'Crew test took too long. {stage("host")} / {stage("guest")}')
     finally:
-        for child in (host, first, guest):
+        for child in (host, first, guest, second):
             if child is not None and child.poll() is None:
                 child.kill()
                 child.wait()

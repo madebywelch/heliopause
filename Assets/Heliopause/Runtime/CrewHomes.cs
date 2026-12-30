@@ -121,6 +121,12 @@ namespace Heliopause
                 crew.Pilot(peer) is CrewPilot ship && Here(ship.Frame,world) && ship.FreightLanded &&
                 FreightRoute.Offset(world,ship.Frame.Latitude,ship.Frame.Longitude,east,north).magnitude<=HomeLedger.Hose;
 
+            public bool TransferArray(int peer,HomeSite site,in HomeFitting array,bool pack)
+            {
+                site.Plan(array.Position,out double east,out double north);
+                return ShipNear(peer,site.Anchor.World,east,north) && crew.Get<CrewCrane>().TransferArray(peer,pack);
+            }
+
             bool NearShip(HomeSite site,Vector3 point)
             {
                 site.Plan(point,out double east,out double north);
