@@ -1,3 +1,9 @@
+0313
+- Builder robots can finish home frames on local crew servers
+- Dug-out rocks on Ochre no longer block home placement
+- Walking along a beach and into the surf runs more smoothly
+- Shelters and machines now run on power on local crew servers
+
 0312
 - Repairs that you will not notice
 

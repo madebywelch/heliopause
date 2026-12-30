@@ -839,8 +839,8 @@ namespace Heliopause
             cell.undercut = false;
             if (!GroundLedger.Pierced) return;
             if (cell.strewn && cell.strewn.enabled) hand.Sink(cell);
-            if (cell.rubble == null || !cell.rubble.Sink((x, z) =>
-                GroundLedger.Disturbed(cell.x * (double)Side + x, cell.z * (double)Side + z)) || !cell.rock) return;
+            if (cell.rubble == null || !cell.rubble.Sink(cell.footprint, (x, z) =>
+                GroundLedger.Disturbed(cell.world, cell.x * (double)Side + x, cell.z * (double)Side + z)) || !cell.rock) return;
             if (cell.rubble.Colliding == 0) { cell.rock.gameObject.SetActive(false); return; }
             hand.Clear(cell);
         }

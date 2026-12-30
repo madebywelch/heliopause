@@ -144,6 +144,40 @@ namespace Heliopause
             float t=way.sqrMagnitude<1e-6f?0:Clamp01(Vector2.Dot(p-a,way)/way.sqrMagnitude);
             return (a+way*t-p).magnitude;
         }
+        internal static bool ClearYard(HomeSite site,Vector2 at,ushort charger,float y)
+        {
+            foreach(var crew in site.Crews.Values)
+            {
+                if(crew.Id!=charger)
+                    foreach(var there in crew.At) if((at-there).sqrMagnitude<2*2) return false;
+                if(!site.Pads.TryGetValue(crew.Pad,out var pad) || pad.Full || !site.Fittings.TryGetValue(crew.Pad,out var f)) continue;
+                if(pad.Grading && crew.Id==charger) continue;
+                if(pad.Partner!=0 && site.Fittings.TryGetValue(pad.Partner,out var far) &&
+                    RobotWay.Off(at,new Vector2(far.Position.x,far.Position.z),far.Yaw*HomeFitting.Turn,Vector2.one*PadWork.Half)<.8f) return false;
+                var p=pad.In(f,at);
+                // An unstaffed outline has no stacks to avoid. Keep away from
+                // active lanes, but leave the crew a route to its own stands.
+                var halfSize=PadWork.Span(f.State);
+                if(Abs(p.x)<halfSize.x+.8f && Abs(p.y)<halfSize.y+.8f) return false;
+                if(crew.Id!=charger && RobotPlan.InLane(p)) return false;
+                for(int half=0;half<2;half++)
+                    if(pad.Pile[half]>0 && RobotWay.Off(p,RobotPlan.Stack(half),0,Vector2.one*.75f)<RobotWay.Wide) return false;
+            }
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Mount!=HomeMount.Ground || f.Kind==HomeKind.Pad) continue;
+                var bulk=f.Kind==HomeKind.Charger?new Vector2(1.2f,1):f.Kind==HomeKind.Solar?new Vector2(.4f,.4f):new Vector2(HomeShape.Bulk(f.Kind).x,HomeShape.Bulk(f.Kind).z);
+                if(RobotWay.Off(at,new Vector2(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,bulk)<RobotWay.Wide) return false;
+            }
+            foreach(var part in site.Parts.Values)
+            {
+                if(HomeShape.Slot(part.Key)!=HomeShape.Floor) continue;
+                var c=HomeShape.Centre(part.Key);
+                if(c.y-y<1.6f && RobotWay.Off(at,new Vector2(c.x,c.z),0,Vector2.one*1.5f)<RobotWay.Wide) return false;
+            }
+            return true;
+        }
+
         // From a point to the edge of a turned square, less than zero inside.
         internal static float Off(Vector2 p,Vector2 middle,float yaw,Vector2 half)
         {
@@ -190,35 +224,7 @@ namespace Heliopause
         {
             var site=v.Site;
             if(!Under(site,new Vector3(at.x,0,at.y),out y) || y+site.Anchor.Level<.2f) return false;
-            foreach(var crew in site.Crews.Values)
-            {
-                if(crew.Id!=charger)
-                    foreach(var there in crew.At) if((at-there).sqrMagnitude<2*2) return false;
-                if(!site.Pads.TryGetValue(crew.Pad,out var pad) || pad.Full || !site.Fittings.TryGetValue(crew.Pad,out var f)) continue;
-                if(pad.Grading && crew.Id==charger) continue;
-                if(pad.Partner!=0 && site.Fittings.TryGetValue(pad.Partner,out var far) &&
-                    RobotWay.Off(at,new Vector2(far.Position.x,far.Position.z),far.Yaw*HomeFitting.Turn,Vector2.one*PadWork.Half)<.8f) return false;
-                var p=pad.In(f,at);
-                // An unstaffed outline has no stacks to avoid. Keep away from
-                // active lanes, but leave the crew a route to its own stands.
-                var halfSize=PadWork.Span(f.State);
-                if(Abs(p.x)<halfSize.x+.8f && Abs(p.y)<halfSize.y+.8f) return false;
-                if(crew.Id!=charger && RobotPlan.InLane(p)) return false;
-                for(int half=0;half<2;half++)
-                    if(pad.Pile[half]>0 && RobotWay.Off(p,RobotPlan.Stack(half),0,Vector2.one*.75f)<RobotWay.Wide) return false;
-            }
-            foreach(var f in site.Fittings.Values)
-            {
-                if(f.Mount!=HomeMount.Ground || f.Kind==HomeKind.Pad) continue;
-                var bulk=f.Kind==HomeKind.Charger?new Vector2(1.2f,1):f.Kind==HomeKind.Solar?new Vector2(.4f,.4f):new Vector2(HomeShape.Bulk(f.Kind).x,HomeShape.Bulk(f.Kind).z);
-                if(RobotWay.Off(at,new Vector2(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,bulk)<RobotWay.Wide) return false;
-            }
-            foreach(var part in site.Parts.Values)
-            {
-                if(HomeShape.Slot(part.Key)!=HomeShape.Floor) continue;
-                var c=HomeShape.Centre(part.Key);
-                if(c.y-y<1.6f && RobotWay.Off(at,new Vector2(c.x,c.z),0,Vector2.one*1.5f)<RobotWay.Wide) return false;
-            }
+            if(!RobotWay.ClearYard(site,at,charger,y)) return false;
             if(!v.Awake) return true;
             site.Plan(new Vector3(at.x,0,at.y),out double e,out double n);
             return !OceanWorld.OverlapsRock(e,n,.5f) && !Solidly(v,new Vector3(at.x,y,at.y),0,new Vector3(RobotWay.Wide,.45f,RobotWay.Wide),false,out _);

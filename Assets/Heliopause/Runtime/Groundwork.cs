@@ -11,7 +11,7 @@ namespace Heliopause
         // Reuse the buffers, never the result. A dig or a new reservation can
         // change the answer between two placements on the same tile.
         static Groundwork placement;
-        internal static bool GeneratedOverlap(double east, double north, float radius)
+        internal static bool GeneratedOverlap(int world, double east, double north, float radius)
         {
             placement ??= new Groundwork(null);
             double margin = radius + Overhang;
@@ -20,7 +20,7 @@ namespace Heliopause
             for (int z = checked((int)Math.Ceiling((north - margin) / Side) - 1); z <= top; z++)
             for (int x = checked((int)Math.Ceiling((east - margin) / Side) - 1); x <= right; x++)
             {
-                var rocks = placement.Generate(x, z);
+                var rocks = placement.Generate(world, x, z);
                 if (Touches(rocks, east - x * (double)Side, north - z * (double)Side, radius)) return true;
             }
             return false;
@@ -59,6 +59,7 @@ namespace Heliopause
             Cell cell;
             Task task;
             Step step;
+            internal int Planet => cell.world;
             internal int x0, z0;
             // Only the ground of a tile that stands, and whether any of it moved.
             bool ground, moved;
@@ -86,10 +87,10 @@ namespace Heliopause
                 press = () => Cook(bed, cooking);
             }
 
-            internal List<Vector3> Generate(int x, int z)
+            internal List<Vector3> Generate(int world, int x, int z)
             {
                 cell ??= new Cell { reserve = true };
-                (cell.world, cell.x, cell.z) = (World, x, z);
+                (cell.world, cell.x, cell.z) = (world, x, z);
                 Open(cell);
                 fresh = true;
                 SurveyHeights();
@@ -142,9 +143,9 @@ namespace Heliopause
                 (x0, z0) = (tile.x, tile.z);
                 (heights, cuts, land, sunk, desert) = (tile.heights, tile.cuts, tile.land, tile.sunk, tile.desert);
                 double east = x0 * (double)Side, north = z0 * (double)Side;
-                claims = LandingSite.Near(east + Side * .5, north + Side * .5, Side * .75f);
-                HearthRange.Protect(east, north, hearths);
-                ImpactField.Gather(east, north, strokes);
+                claims = LandingSite.Near(Planet, east + Side * .5, north + Side * .5, Side * .75f);
+                HearthRange.Protect(Planet, east, north, hearths);
+                ImpactField.Gather(Planet, east, north, strokes);
                 Survey(tile, east, north);
             }
 
@@ -162,7 +163,7 @@ namespace Heliopause
                     if (holes > 0) pierced = squares;
                 }
                 // A stone may stand over the edge by half a metre.
-                if (GroundLedger.Pierced) undermined = GroundLedger.Opened(tile.world, east + Side * .5, north + Side * .5, Side * .5f + Spacing);
+                undermined = GroundLedger.Opened(tile.world, east + Side * .5, north + Side * .5, Side * .5f + Spacing);
             }
 
             // Squares that the volume draws are left out of the terrain mesh. Such
@@ -262,7 +263,7 @@ namespace Heliopause
                         Pierce();
                         Slope(true);
                     }
-                    desert = World == Ochre && Province((x0 + .5) * Side, (z0 + .5) * Side) == Landform.Dunes;
+                    desert = Planet == Ochre && Province(Planet, (x0 + .5) * Side, (z0 + .5) * Side) == Landform.Dunes;
                 }
                 ore = reefs.Find(desert);
                 if (fresh && stream != null) Turn();
@@ -287,7 +288,7 @@ namespace Heliopause
                 double east = x0 * (double)Side, north = z0 * (double)Side;
                 if (desert)
                 {
-                    cell.rubble.Sink((x, z) => GroundLedger.Disturbed(east + x, north + z));
+                    cell.rubble.Sink(footprint, (x, z) => GroundLedger.Disturbed(Planet, east + x, north + z));
                     return;
                 }
                 for (int k = 0; k < seats.Count; k++)
@@ -298,7 +299,7 @@ namespace Heliopause
                     for (int i = 0; i < 5; i++)
                     {
                         double e = east + x + (i == 1 ? wide : i == 2 ? -wide : 0), n = north + z + (i == 3 ? wide : i == 4 ? -wide : 0);
-                        if (GroundLedger.Disturbed(e, n)) fall = Mathf.Min(fall, GroundLedger.Top(e, n, seat) - seat);
+                        if (GroundLedger.Disturbed(Planet, e, n)) fall = Mathf.Min(fall, GroundLedger.Top(Planet, e, n, seat) - seat);
                     }
                     if (fall > -.05f) continue;
                     Move(k, fall, k >= vein.from && k < vein.to && fall < -Mined);
@@ -311,7 +312,7 @@ namespace Heliopause
             void SurveyHeights()
             {
                 if (Highland(cell.world))
-                    OceanWorld.Survey(heights, Padded, x0 * (double)Side - Spacing, z0 * (double)Side - Spacing);
+                    OceanWorld.Survey(Planet, heights, Padded, x0 * (double)Side - Spacing, z0 * (double)Side - Spacing);
             }
 
             void Level()
@@ -320,7 +321,7 @@ namespace Heliopause
                 for (int j = 0; j < Padded; j++)
                 for (int i = 0; i < Padded; i++)
                 {
-                    float y = Highland(cell.world) ? heights[j * Padded + i] : IntactHeight(x0 * (double)Side + (i - 1) * Spacing, z0 * (double)Side + (j - 1) * Spacing);
+                    float y = Highland(cell.world) ? heights[j * Padded + i] : IntactHeight(Planet, x0 * (double)Side + (i - 1) * Spacing, z0 * (double)Side + (j - 1) * Spacing, 0);
                     heights[j * Padded + i] = y;
                     highest = Mathf.Max(highest, y);
                     lowest = Mathf.Min(lowest, y);
@@ -775,10 +776,10 @@ namespace Heliopause
 
             void Outcrops()
             {
-                var random = new System.Random(unchecked((int)SiteSeed(World, x0, z0)));
+                var random = new System.Random(unchecked((int)SiteSeed(Planet, x0, z0)));
                 float Unit() => (float)random.NextDouble();
-                var geology = Geology(World);
-                var province = Province((x0 + .5) * Side, (z0 + .5) * Side);
+                var geology = Geology(Planet);
+                var province = Province(Planet, (x0 + .5) * Side, (z0 + .5) * Side);
                 // Wind and brine bury all but the most exposed fragments. The
                 // walls of volcanic valleys reveal resistant vertical joints.
                 bool sediment = province is Landform.SaltFlats or Landform.Dunes;
@@ -789,12 +790,12 @@ namespace Heliopause
                 // along the regional bedding. Leave smooth terraces clear to land.
                 if (desert)
                 {
-                    cell.rubble ??= new DuneRocks.Rubble();
+                    cell.rubble ??= new DuneRocks.Rubble(footprintsOnly: stream == null);
                     cell.rubble.Clear();
                     Blocks(random);
                     return;
                 }
-                if (!HasAir(World)) { Boulders(random); return; }
+                if (!HasAir(Planet)) { Boulders(random); return; }
                 // A piece in somebody's way is cut and taken out again. The others are
                 // then the same for everybody, whoever has landed here.
                 int spent = 0;
@@ -808,7 +809,7 @@ namespace Heliopause
                     float grade = .5f * Mathf.Sqrt(dx * dx + dz * dz);
                     float shore = 1 - Mathf.Clamp01(Mathf.Abs(h) / 6);
                     if (grade > .3f || (grade < .06f && shore < .1f)) continue;
-                    var p = Point((x0 * Side + x) / Radius, (z0 * Side + z) / Radius);
+                    var p = PointOn(Planet, (x0 * Side + x) / RadiusOf(Planet), (z0 * Side + z) / RadiusOf(Planet));
                     float joint = Noise(RotateBand(p) * .023f);
                     if (joint + .32f * shore + .45f * grade < (sediment ? .98f : .64f)) continue;
                     float yaw = Mathf.Atan2(-dx, dz) + (ejecta ? 3.1f : .35f) * (Unit() - .5f);
@@ -863,7 +864,7 @@ namespace Heliopause
                 double east = x0 * (double)Side, north = z0 * (double)Side;
                 var rubble = cell.rubble;
                 bool wall = Ledges(random);
-                var wind = Trade(World);
+                var wind = Trade(Planet);
                 float lee = Mathf.Atan2(wind.y, wind.x);
                 for (int i = 0; i < 520; i++)
                 {
@@ -871,7 +872,7 @@ namespace Heliopause
                     float dx = (Ground(x + 2, z) - Ground(x - 2, z)) / 4, dz = (Ground(x, z + 2) - Ground(x, z - 2)) / 4;
                     float grade = Mathf.Sqrt(dx * dx + dz * dz);
                     if (grade > .75f || grade < .10f && chance > .40f) continue;
-                    var (share, loose) = SandAt(World, east + x, north + z);
+                    var (share, loose) = SandAt(Planet, east + x, north + z);
                     if (share < .5f || loose > .95f && chance > (wall ? .11f : .010f)) continue;
                     float size = .20f + 2.5f * Mathf.Pow(Unit(), 4.5f);
                     size = Mathf.Min(size, .66f * (Spacing + Mathf.Min(Mathf.Min(x, Side - x), Mathf.Min(z, Side - z))));
@@ -894,7 +895,7 @@ namespace Heliopause
                     float x = Side * Unit(), z = Side * Unit();
                     float grade = Mathf.Max(Mathf.Abs(Ground(x + 2, z) - Ground(x - 2, z)), Mathf.Abs(Ground(x, z + 2) - Ground(x, z - 2))) / 4;
                     if (grade > .30f) continue;
-                    var (share, loose) = SandAt(World, east + x, north + z);
+                    var (share, loose) = SandAt(Planet, east + x, north + z);
                     if (share < .5f || loose > .95f && Unit() > .42f) continue;
                     int stones = 5 + (int)(26 * Unit() * Unit());
                     float spread = 1.2f + 5 * Unit();
@@ -936,7 +937,7 @@ namespace Heliopause
                     if (float.IsNaN(a + b + c + d) || most <= least) continue;
                     for (int bed = Mathf.FloorToInt(least); bed <= Mathf.FloorToInt(most); bed++)
                     {
-                        float end = ShelfEnd(Seed(World), bed);
+                        float end = ShelfEnd(Seed(Planet), bed);
                         if (end == 0) continue;
                         for (int course = 0; course < 3; course++)
                         {
@@ -960,7 +961,7 @@ namespace Heliopause
                             var fall = -new Vector2(b + d - a - c, c + d - a - b).normalized;
                             float proud = 1.2f + 1.0f * Unit();
                             var middle = new Vector2(i, j) * Spacing + (from + to) * (.5f * Spacing);
-                            if (SandAt(World, east + middle.x, north + middle.y).loose > .35f) continue;
+                            if (SandAt(Planet, east + middle.x, north + middle.y).loose > .35f) continue;
                             float thick = 3.1f + 1.5f * Unit(), top = Floor(middle.x, middle.y) + .2f + .5f * Unit();
                             // Reach the ground where that falls away in front.
                             thick = Mathf.Clamp(top - Floor(middle.x + fall.x * (proud + 1), middle.y + fall.y * (proud + 1)) + .5f, thick, 8);

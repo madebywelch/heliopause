@@ -124,7 +124,7 @@ namespace Heliopause
             Dispatch(site,frame,crew,i,route,false);
         }
 
-        static void Dispatch(HomeSite site,HomePart frame,RobotCrew crew,int i,Vector2[] route,bool recall)
+        internal static void Dispatch(HomeSite site,HomePart frame,RobotCrew crew,int i,Vector2[] route,bool recall)
         {
             var charger=site.Fittings[crew.Id];
             var u=crew.Units[i];
@@ -245,6 +245,15 @@ namespace Heliopause
             (crew,i,way)=(null,0,null);
             var v=Of(site);
             if(v==null || !v.Awake) return HomeRefusal.Reach;
+            return ChooseWorker(site,key,recall,ways,turns,(at,id)=>Passes(v,at,id),
+                (id,from,to)=>Route(v,id,from,null,to),out crew,out i,out way);
+        }
+
+        internal static HomeRefusal ChooseWorker(HomeSite site,ushort key,RobotUnit recall,RobotWay ways,List<Vector2> turns,
+            System.Func<Vector2,ushort,bool> passes,System.Func<ushort,Vector2,Vector2,Vector2[]> home,
+            out RobotCrew crew,out int i,out Vector2[] way,bool preview=false)
+        {
+            (crew,i,way)=(null,0,null);
             if(recall!=null)
             {
                 foreach(var c in site.Crews.Values)
@@ -253,7 +262,8 @@ namespace Heliopause
                     if(r<0) continue;
                     var bay=site.Fittings[c.Id];
                     c.Stand(r,bay);
-                    var back=Route(v,c.Id,c.At[r]-recall.Slip,null,RobotPlan.Bay(bay,r,RobotPlan.Front));
+                    var back=home(c.Id,c.At[r]-recall.Slip,RobotPlan.Bay(bay,r,RobotPlan.Front));
+                    if(back==null) return HomeRefusal.Lane;
                     (crew,i,way)=(c,r,back);
                     return HomeRefusal.None;
                 }
@@ -270,29 +280,38 @@ namespace Heliopause
                 for(int r=0;r<c.Units.Length;r++)
                 {
                     var u=c.Units[r];
-                    if(u.Out || !u.Stands || u.Displaced || !c.CanFit(r,key)) continue;
+                    if(u.Out && !preview || !u.Stands || u.Displaced || !c.CanFit(r,key)) continue;
                     if(!c.Idle && !RobotCode.CanPair(site,out _,out _)) continue;
                     if(u.Charging) { if(no==HomeRefusal.Busy) no=HomeRefusal.Power; continue; }
                     if(u.Charge<RobotUnit.Ready) { if(no==HomeRefusal.Busy) no=HomeRefusal.Power; continue; }
                     no=HomeRefusal.Lane;
                     var lead=RobotPlan.Bay(bay,r,RobotPlan.Front);
                     if((lead-centre).sqrMagnitude>HomeLedger.Hose*HomeLedger.Hose ||
-                        !Passes(v,lead,c.Id) || !Passes(v,RobotPlan.SupplyPoint(bay,r),c.Id)) continue;
+                        !passes(lead,c.Id) || !passes(RobotPlan.SupplyPoint(bay,r),c.Id)) continue;
                     for(int edge=0;edge<4;edge++)
                     {
                         if(slot!=HomeShape.Floor && (edge%2==0)!=(slot==HomeShape.South)) continue;
                         var axis=RobotPlan.Course(edge*90);
                         var stock=centre+axis*(.97f+(slot==HomeShape.Floor?HomeShape.Cell/2:0));
                         var stand=stock+axis*RobotModel.Ahead;
-                        if((lead-stand).sqrMagnitude>=best || !Passes(v,stock,c.Id) || !Passes(v,stand,c.Id)) continue;
-                        if(slot!=HomeShape.Floor && (!Passes(v,stand+axis*RobotPlan.Withdraw,c.Id) ||
-                            !Passes(v,stand+axis*(RobotPlan.Withdraw/2),c.Id))) continue;
-                        if(!ways.Find(lead,stand,at=>Passes(v,at,c.Id),turns)) continue;
+                        if((lead-stand).sqrMagnitude>=best || !passes(stock,c.Id) || !passes(stand,c.Id)) continue;
+                        if(slot!=HomeShape.Floor && (!passes(stand+axis*RobotPlan.Withdraw,c.Id) ||
+                            !passes(stand+axis*(RobotPlan.Withdraw/2),c.Id))) continue;
+                        if(!ways.Find(lead,stand,at=>passes(at,c.Id),turns)) continue;
                         (crew,i,way,best)=(c,r,turns.ToArray(),(lead-stand).sqrMagnitude);
                     }
                 }
             }
             return crew!=null?HomeRefusal.None:no;
+        }
+
+        internal static bool InSwing(in Block block,in HomePart part,Vector3 feet)
+        {
+            var p=Quaternion.Inverse(block.Turn)*(feet-block.Centre);
+            if(p.y>=block.Half.y+.04f || p.y+1.85f<=-block.Half.y || Abs(p.x)>=block.Half.x+.35f) return false;
+            if(Abs(p.z)<block.Half.z+.35f) return true;
+            float outwards=part.Is(HomePart.Flipped)?p.z:-p.z;
+            return HomeShape.Upright(part.Kind) && outwards>0 && outwards<HomeShape.Clear+.35f;
         }
 
         // No closing through a pilot, even one whose boots only the host
@@ -301,14 +320,7 @@ namespace Heliopause
         {
             if(!site.Parts.TryGetValue(part.Key,out var now) || !part.Alike(now)) return false;
             var block=Bounds(part.Key,part.Kind);
-            foreach(var feet in people)
-            {
-                var p=Quaternion.Inverse(block.Turn)*(feet-block.Centre);
-                if(p.y>=block.Half.y+.04f || p.y+1.85f<=-block.Half.y || Abs(p.x)>=block.Half.x+.35f) continue;
-                if(Abs(p.z)<block.Half.z+.35f) return false;
-                float outwards=part.Is(HomePart.Flipped)?p.z:-p.z;
-                if(HomeShape.Upright(part.Kind) && outwards>0 && outwards<HomeShape.Clear+.35f) return false;
-            }
+            foreach(var feet in people) if(InSwing(block,part,feet)) return false;
             return Blocked(site,part.Key,part.Kind)==HomeRefusal.None;
         }
     }

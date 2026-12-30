@@ -1,9 +1,9 @@
 // The ground of Basalt.shader in three forms. The plain one draws everything. With
 // GROUND_PAINT it stops before any light and hands over the look for GroundKeep.cs.
-// With GROUND_KEPT it lights that look again. The short form knows ordinary
-// land only. MARK leaves a pixel to the plain one, which _GroundRest draws there and
-// nowhere else. Whatever is new in the light of this file and missing under
-// GROUND_KEPT needs a MARK.
+// With GROUND_KEPT it lights that look again. A beach is kept dry, and the short
+// form lays the water of this moment over it. MARK leaves a pixel to the plain one,
+// which _GroundRest draws there and nowhere else. Whatever is new in the light of
+// this file and missing under GROUND_KEPT needs a MARK.
             #define FOG_EXP2 1 // Weather.cs never switches the fog off, so no variant without it
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -61,6 +61,67 @@
                 nointerpolation float4 ore : TEXCOORD5;   // Grade, ore and the folded normal of its bands
                 nointerpolation uint near : TEXCOORD6;    // Bodies of ore that can reach this ground
             };
+
+            // The water on a beach. The plain form and the kept one share it.
+            // Drops land in spots, which run together where more follow.
+            float Spots(Strand tide, float2 xz, float footprint)
+            {
+                [branch] if (tide.wet<=.01) return 0;
+                return smoothstep(-.10,.14,1.15*tide.wet-.06-.55*Grain(xz,2689,.21,footprint).g-.45*Grain(xz.yx,7331,.6,footprint).g);
+            }
+
+            float Glaze(Strand tide, float puddle, float soil, float spots, float up)
+            {
+                return max(max(tide.sheen,puddle),max(.34*tide.damp*soil,.55*spots*tide.wet))*smoothstep(.55,.90,up);
+            }
+
+            float Soaked(Strand tide, float mottle, float puddle, float spots)
+            {
+                return max(max(tide.damp*(.72+.28*mottle),max(tide.sheen,puddle)),max(.9*spots,smoothstep(0,.01,tide.thickness)));
+            }
+
+            float WetGloss(float gloss, Strand tide, float blanket, float glaze)
+            {
+                gloss = lerp(gloss,.30,.7*tide.damp*(1-blanket*.4));
+                return max(gloss,.80*glaze+.15*tide.film)*(1-tide.sunk);
+            }
+
+            float2 Ripple(float2 wave, float3 local, float3 p, float dist, float wake, float across)
+            {
+                float2 splash = 0;
+                [branch] if (_RainAmount>0 && dist<13)
+                    splash = Rings(local.xz*4,_Gust.xz) + Rings(local.zx*5 + 12.3,_Gust.xz);
+                return wave*lerp(.065,.18,WindStrength()) + splash * .95 * _RainAmount * (1 - smoothstep(3,13,dist))
+                    + wake*(wave*.66 + float2(across*.13,sin(8*p.z + _Time.y*29)*.12));
+            }
+
+            float3 Sheet(float3 n, float2 water, Strand tide, float2 xz, float sheet, float footprint)
+            {
+                float2 ruffle = (Grain(xz+.05*_AirMass.z*float2(.7,.4),7331,.23,footprint).ra-.5)+(Grain(xz.yx,1607,.62,footprint).ra-.5);
+                return normalize(lerp(n,float3(.6*water.x-tide.slope.x+.16*ruffle.x,1,.6*water.y-tide.slope.y+.16*ruffle.y),sheet));
+            }
+
+            #ifdef GROUND_KEPT
+            // block.r of the full shader, for the kept beach.
+            float Mottle(float3 local, float footprint)
+            {
+                float lod = log2(max(1e-6,footprint*48*5/4000));
+                float3 uv = float3(3*local.x-4*local.z,4*local.x+3*local.z,local.y*16)/4000;
+                float4 mineral = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,uv,max(0,lod));
+                float4 band = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,uv.zxy*5+.052*mineral.arg,max(0,lod+2.32));
+                return SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+                    float3(uv.xy*4000,local.y*8)*.0065+.124*band.arr,max(0,lod+4.70)).r;
+            }
+            #endif
+
+            // Every grain is a small mirror, laid down at its own angle.
+            void SandMirrors(inout OreSkin crystal, float lamina, float pool, float4 speck, float near, float3 n)
+            {
+                crystal.shine = max(crystal.shine,.42*lamina*(1-pool)*lerp(.30,step(.80,speck.y),near));
+                crystal.metal = lerp(crystal.metal,float3(.62,.56,.78),lamina);
+                crystal.resolved = near;
+                crystal.facet = normalize(n+1.3*near*(speck.wzx-.5));
+            }
 
             Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR,
                         float4 ore : TEXCOORD0, float4 cover : TEXCOORD1, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3)
@@ -155,12 +216,67 @@
                 // Shallow water bends the sight of its own bed.
                 float footprint = dist*1.25/max(1,_ScreenParams.y);
                 float3 sunward = TransformWorldToObjectDir(_MainLightPosition.xyz);
-                #ifdef GROUND_KEPT
+                // Grass already encodes the slope and wind exposure at its
+                // roots. Preserve that cover as the surface turns over a lip.
                 float ground = saturate(32*dot(i.cover.xyz,float3(1,1,1)));
-                bool strand = false;
-                float above = -1, shelter = 1, sunk = 0, glaze = 0, meadow = kept.light.a, distantSand = 0, regionalSand = 0;
-                float snow = kept.snow.r, lying = kept.snow.g;
                 Strand tide = (Strand)0;
+                tide.thickness = tide.rise = -1;
+                // The floor of a hole dug inland is dry, however low, and no wave
+                // reaches the wall that a tool has cut or a hull has torn open.
+                bool strand = local.y<1.8 && dist<340 && cutShare<=0 && (broken.y<1.15 || broken.y>1.5) &&
+                    !(broken.y>.5 && local.y<-_SurfDomain.x);
+                bool rock = i.weather.a<.9;
+                #ifdef GROUND_PAINT
+                // Cut ground, clods and blocks of ore.
+                if (lump || cutShare>0 || i.ore.y>3.5) MARK
+                [branch] if (strand)
+                {
+                    // Foam and silt gather on rocks.
+                    if (rock || ground<1) MARK
+                    float2 coast;
+                    float swash;
+                    tide = StrandBed(seaUV,local.y,smoothstep(.72,.92,n.y),footprint,coast,swash);
+                    // The plain shader is brief where the sea paints its own bed.
+                    if (dist<105 && tide.rise<-.6-tide.reach) MARK
+                    // Kept as if it had never been wet.
+                    tide.thickness = -1;
+                }
+                #else
+                // Does this sight line come down through the surface? The waves
+                // decide that for someone standing in them.
+                float above = TransformWorldToObject(_WorldSpaceCameraPos).y+_SurfDomain.x;
+                [branch] if (strand && _DiveOptics.w>0)
+                {
+                    float3 lens = LensPoint(-view), place = TransformWorldToObjectDir(lens,false);
+                    above = LensClearance(float3(place.x,TransformWorldToObject(lens).y+_SurfDomain.x,place.z));
+                }
+                [branch] if (strand)
+                {
+                    Stir stir = FindStir(seaUV);
+                    float4 wash = SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,seaUV*_SeaGrid.x+.5,0);
+                    stir.foam = max(stir.foam,wash.z*(1-.77*saturate(-2.3*wash.w)));
+                    tide = FindStrand(seaUV,local.y,smoothstep(.72,.92,n.y),footprint,stir);
+                    // The sea paints its own bed where it is deeper than a hand.
+                    // Leave this one for eyes under water, and keep its tone for the
+                    // reflection probe and for the gaps between two crests.
+                    float2 entry = seaUV+v.xz*(tide.thickness/max(.05,v.y));
+                    if (island>.5 && ground>0 && above>0 && tide.thickness>.4 && dist<110 &&
+                        tide.thickness+local.y-SeaBed(entry).x>.4)
+                    {
+                        float3 day = GroundLight()*float3(.36,.46,.60)+_MainLightColor.rgb*(CloudBeam(p)*saturate(sunward.y));
+                        LEAVE(half4(BeachSand[(int)_WorldVariant]*.42*day*exp(-SeaExtinction(0)*tide.thickness*(1+BentPath(v.y))),1));
+                    }
+                    float2 bent = tide.slope*(-.25*clamp(tide.thickness,0,1));
+                    local.xz += bent;
+                    seaUV += bent;
+                    #ifdef GROUND_KEPT
+                    [branch] if (any(bent!=0)) kept = KeptBent(kept,p,TransformObjectToWorldDir(float3(bent.x,0,bent.y),false));
+                    #endif
+                }
+                #endif
+                #ifdef GROUND_KEPT
+                float shelter = 1, sunk = tide.sunk, glaze = 0, meadow = kept.light.a, distantSand = 0, regionalSand = 0;
+                float snow = kept.snow.r, lying = kept.snow.g;
                 Impression tread = (Impression)0;
                 Litter litter = (Litter)0;
                 Vein vein = (Vein)0;
@@ -185,6 +301,33 @@
                 }
                 float across, wake = WakePressure(p,across), open = OpenSky(i.ground);
                 float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
+                float2 rippleX = ddx(local.xz)*.43, rippleY = ddy(local.xz)*.43;
+                [branch] if (strand)
+                {
+                    pool *= 1-sunk;
+                    float spots = Spots(tide,local.xz,footprint);
+                    glaze = Glaze(tide,0,blanket,spots,n.y);
+                    float sheet = max(tide.film,.88*glaze);
+                    [branch] if (sheet>0)
+                    {
+                        float2 wave = SAMPLE_TEXTURE2D_GRAD(_Micro,sampler_Micro,local.xz*.43-_WindDrift.xz*.012,rippleX,rippleY).rg-.5;
+                        n = Sheet(n,Ripple(wave,local,p,dist,wake,across),tide,local.xz,sheet,footprint);
+                    }
+                    float mottle = 0;
+                    [branch] if (tide.damp>0) mottle = Mottle(local,footprint);
+                    albedo *= 1-lerp(.36,.56,blanket)*Soaked(tide,mottle,0,spots);
+                    gloss = WetGloss(gloss,tide,blanket,glaze);
+                    foam = Foam(tide.foam,local.xz,sunward,footprint);
+                    pool = max(pool,glaze);
+                }
+                // Black sand keeps its colour. Its mirrors turn with the eye and the sun.
+                [branch] if (kept.snow.b>0)
+                {
+                    float distant = Highland(_WorldVariant) ? blend : 0;
+                    distantSand = kept.snow.a*distant;
+                    vein.marked = kept.snow.b*(1-distant);
+                    SandMirrors(crystal,kept.snow.b,pool,Scatter(floor(local.xz*420)),1-smoothstep(3,9,dist),n);
+                }
                 float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p,false),p,half4(1,1,1,1),true,false);
@@ -199,48 +342,6 @@
                 [branch] if (Highland(_WorldVariant) && blend>0)
                     upland = ReadUpland(seaUV,float3(0,1,0),dist/max(1,_ScaledScreenParams.y));
                 #else
-                Strand tide = (Strand)0;
-                tide.thickness = tide.rise = -1;
-                // The floor of a hole dug inland is dry, however low, and no wave
-                // reaches the wall that a tool has cut or a hull has torn open.
-                bool strand = local.y<1.8 && dist<340 && cutShare<=0 && (broken.y<1.15 || broken.y>1.5) &&
-                    !(broken.y>.5 && local.y<-_SurfDomain.x);
-                bool rock = i.weather.a<.9;
-                #ifdef GROUND_PAINT
-                // Water, cut ground, clods and blocks of ore.
-                if (strand || lump || cutShare>0 || i.ore.y>3.5) MARK
-                #endif
-                // Does this sight line come down through the surface? The waves
-                // decide that for someone standing in them.
-                float above = TransformWorldToObject(_WorldSpaceCameraPos).y+_SurfDomain.x;
-                [branch] if (strand && _DiveOptics.w>0)
-                {
-                    float3 lens = LensPoint(-view), place = TransformWorldToObjectDir(lens,false);
-                    above = LensClearance(float3(place.x,TransformWorldToObject(lens).y+_SurfDomain.x,place.z));
-                }
-                // Grass already encodes the slope and wind exposure at its
-                // roots. Preserve that cover as the surface turns over a lip.
-                float ground = saturate(32*dot(i.cover.xyz,float3(1,1,1)));
-                [branch] if (strand)
-                {
-                    Stir stir = FindStir(seaUV);
-                    float4 wash = SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,seaUV*_SeaGrid.x+.5,0);
-                    stir.foam = max(stir.foam,wash.z*(1-.77*saturate(-2.3*wash.w)));
-                    tide = FindStrand(seaUV,local.y,smoothstep(.72,.92,n.y),footprint,stir);
-                    // The sea paints its own bed where it is deeper than a hand.
-                    // Leave this one for eyes under water, and keep its tone for the
-                    // reflection probe and for the gaps between two crests.
-                    float2 entry = seaUV+v.xz*(tide.thickness/max(.05,v.y));
-                    if (island>.5 && ground>0 && above>0 && tide.thickness>.4 && dist<110 &&
-                        tide.thickness+local.y-SeaBed(entry).x>.4)
-                    {
-                        float3 day = GroundLight()*float3(.36,.46,.60)+_MainLightColor.rgb*(CloudBeam(p)*saturate(sunward.y));
-                        LEAVE(half4(BeachSand[(int)_WorldVariant]*.42*day*exp(-SeaExtinction(0)*tide.thickness*(1+BentPath(v.y))),1));
-                    }
-                    float2 bent = tide.slope*(-.25*clamp(tide.thickness,0,1));
-                    local.xz += bent;
-                    seaUV += bent;
-                }
                 Impression tread = (Impression)0;
                 tread.sky = tread.sun = 1;
                 if (dot(i.cover.xyz,1)>.03 && n.y>.6)
@@ -250,6 +351,8 @@
                     seaUV += tread.slide;
                 }
                 #ifdef GROUND_PAINT
+                // Water fills the prints in a beach.
+                if (strand && (tread.height!=0 || tread.packing!=0 || any(tread.slide!=0))) MARK
                 // Oil runs into prints by their depth, which is not kept.
                 if (_OilSeep.w>0 && (tread.height!=0 || tread.packing!=0 || any(tread.slide!=0)) &&
                     dot(seaUV-_OilSeep.xy,seaUV-_OilSeep.xy)<=81) MARK
@@ -265,10 +368,7 @@
                     tide.film = smoothstep(0,.006,tide.thickness-tread.height)*(1-tide.sunk);
                     tide.thickness -= tide.film*min(0,tread.height);
                 }
-                // Drops land in spots, which run together where more follow.
-                float spots = 0;
-                [branch] if (tide.wet>.01)
-                    spots = smoothstep(-.10,.14,1.15*tide.wet-.06-.55*Grain(local.xz,2689,.21,footprint).g-.45*Grain(local.zx,7331,.6,footprint).g);
+                float spots = Spots(tide,local.xz,footprint);
                 float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p,false),p,half4(1,1,1,1),true,false);
@@ -460,17 +560,13 @@
                 pool = max(pool,smoothstep(.013,.026,-tread.height)*smoothstep(.2,.8,_RainAmount)*.85);
                 pool = max(pool,puddle);
                 float2 wave = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*.43 - _WindDrift.xz*.012).rg - .5;
-                float2 splash = 0;
-                [branch] if (_RainAmount>0 && dist<13)
-                    splash = Rings(local.xz*4,_Gust.xz) + Rings(local.zx*5 + 12.3,_Gust.xz);
-                float2 water = wave*lerp(.065,.18,WindStrength()) + splash * .95 * _RainAmount * (1 - smoothstep(3,13,dist));
                 float across;
                 float wake = WakePressure(p,across);
                 #ifdef GROUND_PAINT
                 // Rings of rain and the wash of a jet are new in every frame.
-                if (pool>.02 && (wake>0 || _RainAmount>0 && dist<13)) MARK
+                if (pool>.02 && (strand || wake>0 || _RainAmount>0 && dist<13)) MARK
                 #endif
-                water += wake*(wave*.66 + float2(across*.13,sin(8*p.z + _Time.y*29)*.12));
+                float2 water = Ripple(wave,local,p,dist,wake,across);
                 float2 grit = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*2.7+local.y*float2(.61,-1.37)).rg-.5;
                 perturb.xz += grit*.35*w.y;
                 perturb.xz += (split.ar-.5)*(.16+.32*joint);
@@ -487,13 +583,9 @@
                 n = normalize(lerp(n + perturb*(.80-.48*distant),float3(water.x,1,water.y),pool));
                 // A sheet of water fills the grain it runs over. It creeps over
                 // the ribs of the sand, which break the sun in it to pieces.
-                float glaze = max(max(tide.sheen,puddle),max(.34*tide.damp*soil,.55*spots*tide.wet))*smoothstep(.55,.90,n.y);
+                float glaze = Glaze(tide,puddle,soil,spots,n.y);
                 float sheet = max(tide.film,.88*glaze);
-                [branch] if (sheet>0)
-                {
-                    float2 ruffle = (Grain(local.xz+.05*_AirMass.z*float2(.7,.4),7331,.23,footprint).ra-.5)+(Grain(local.zx,1607,.62,footprint).ra-.5);
-                    n = normalize(lerp(n,float3(.6*water.x-tide.slope.x+.16*ruffle.x,1,.6*water.y-tide.slope.y+.16*ruffle.y),sheet));
-                }
+                [branch] if (sheet>0) n = Sheet(n,water,tide,local.xz,sheet,footprint);
 
                 float shade = i.weather.r * lerp(.5,1.2,strata);
                 albedo = dot(albedo,float3(.30,.59,.11)) * float3(.51,.58,.66)
@@ -683,12 +775,16 @@
                 grains *= smoothstep(1.2+2*grains,.8+2*grains,-raised)*(1-.6*smoothstep(.05,.30,raised));
                 #ifdef GROUND_PAINT
                 // Ore glints, and its colour stays in the far blend.
-                if (grains>0 || regionalSand>0 || vein.bare>0 || vein.marked>0) MARK
+                if (regionalSand>0 || vein.bare>0 || vein.marked>0) MARK
+                float darkSand = 0;
                 #endif
                 [branch] if (grains>0)
                 {
                     // Boots turn the dark layer up from under the pale one.
                     float lamina = grains*saturate(SandLaminae(float3(local.x,0,local.z),local.y,footprint)+.6*turned);
+                    #ifdef GROUND_PAINT
+                    darkSand = lamina;
+                    #endif
                     float4 speck = Scatter(floor(local.xz*420));
                     float near = 1-smoothstep(3,9,dist);
                     float3 black = lerp(float3(.026,.024,.032),float3(.075,.062,.105),step(.86,speck.x)*near);
@@ -700,20 +796,15 @@
                     vein.marked = max(vein.marked,lamina*(1-max(sandBlend,distant)));
                     vein.bare = max(vein.bare,lamina);
                     gloss = lerp(gloss,.08,lamina*(1-pool));
-                    // Every grain is a small mirror, laid down at its own angle.
-                    crystal.shine = max(crystal.shine,.42*lamina*(1-pool)*lerp(.30,step(.80,speck.y),near));
-                    crystal.metal = lerp(crystal.metal,float3(.62,.56,.78),lamina);
-                    crystal.resolved = near;
-                    crystal.facet = normalize(n+1.3*near*(speck.wzx-.5));
+                    SandMirrors(crystal,lamina,pool,speck,near,n);
                 }
 
                 // Water in the pores darkens sand by half and rock by less.
-                float soaked = max(max(tide.damp*(.72+.28*block.r),max(tide.sheen,puddle)),max(.9*spots,smoothstep(0,.01,tide.thickness)));
+                float soaked = Soaked(tide,block.r,puddle,spots);
                 float porous = lerp(.36,.56,soil)*(1-.8*silt);
                 albedo *= 1-porous*soaked;
                 albedo = lerp(albedo,albedo*float3(.70,.86,.62),(1-ground)*soaked*smoothstep(.42,.70,mineral.g)*.8*_WorldLiving[(int)_WorldVariant]);
-                gloss = lerp(gloss,.30,.7*tide.damp*(1-blanket*.4));
-                gloss = max(gloss,.80*glaze+.15*tide.film)*(1-sunk);
+                gloss = WetGloss(gloss,tide,blanket,glaze);
                 // Bubbles ride on the water and not down in the print below it.
                 Lather foam = Foam(tide.foam,local.xz-tread.slide*tide.film,sunward,footprint);
                 float3 lamps = 0;
@@ -759,6 +850,10 @@
                     bed.xz -= tread.slope+.10*(float2(split.a,gritBand.r)-.5)*(1-smoothstep(4,30,dist))
                         +.34*(float2(mineral.r,gritBand.a)-.5)*(1-smoothstep(40,160,dist));
                     snow = skin.cover;
+                    #ifdef GROUND_PAINT
+                    // Waves eat into it.
+                    if (strand && snow>0) MARK
+                    #endif
                     n = normalize(lerp(n,bed,snow));
                     // Old crust shows between the drifts as a duller, bluer white.
                     albedo = lerp(albedo,SnowTint*lerp(float3(.80,.85,.91),1.06,crust)*lerp(1,float3(.80,.87,.95),.7*tread.packing),snow);
@@ -778,7 +873,7 @@
                 kept.wear = half4(.5*shade,blanket,max(pool,glaze),cavities);
                 kept.light = half4(tread.sun*litter.shade,litter.shade,tread.sky*shelter,meadow);
                 // Melt and prints refresh with the tile. Glints and wind use the current eye and weather.
-                kept.snow = half2(snow,saturate(lying));
+                kept.snow = half4(snow,saturate(lying),darkSand,grains);
                 kept.far = GroundDistance(dist,0);
                 return kept;
                 #else

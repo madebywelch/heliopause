@@ -1645,12 +1645,14 @@ namespace Heliopause
                 yield return Wait("empty listener",()=>crew.IsHost && crew.Me==null && crew.Pilots.Length==0);
                 File.WriteAllText(Path.Combine(Run,"listening"),"");
                 yield return Wait("guest 1 gear received",()=>Find(1)!=null && crew.Get<CrewGear>().For(1).Pack!=null,60);
+                yield return Sync("shelter-powered");
+                var sockets=crew.Get<CrewHomes>();
+                sockets.PrepareServerPrint();
                 yield return Sync("foam");
                 int foamSlot=CrewMeter.Channels+crew.Get<CrewFoam>().Channel;
                 yield return Wait("reserve and ground spray received",()=>crew.ParkedMeter.CountIn[foamSlot]>=2);
                 crew.CutGuest();
                 yield return Wait("guest departed",()=>crew.Pilots.Length==0,60);
-                var sockets=crew.Get<CrewHomes>();
                 Verify(crew.Get<CrewCells>().Ledger.Count(CellPlace.Home,-1)==1,"empty server kept the shelter cell");
                 foreach(var cell in crew.Get<CrewCells>().Ledger.All)
                     if(cell.Place==CellPlace.Home)

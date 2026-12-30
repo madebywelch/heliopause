@@ -61,12 +61,12 @@ namespace Heliopause
         }
 
         // A square of bare ground on the contact lattice, from its lowest corner.
-        internal static void Survey(float[] heights, int side, double east, double north)
+        internal static void Survey(int world, float[] heights, int side, double east, double north)
         {
-            if (!Highland(World))
+            if (!Highland(world))
             {
                 for (int j = 0; j < side; j++)
-                for (int i = 0; i < side; i++) heights[j * side + i] = IntactHeight(east + i * Spacing, north + j * Spacing);
+                for (int i = 0; i < side; i++) heights[j * side + i] = IntactHeight(world, east + i * Spacing, north + j * Spacing, 0);
                 return;
             }
             using var points = new NativeArray<double2>(side * side, Allocator.TempJob);

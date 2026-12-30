@@ -16,7 +16,7 @@ Shader "Hidden/Heliopause/Ground Keep"
             Texture2D<half4> _PastColour, _PastWear, _PastLight;
             Texture2D<float2> _PastNormal;
             Texture2D<float> _PastFar;
-            Texture2D<half2> _PastSnow;
+            Texture2D<half4> _PastSnow;
             float4x4 _KeepBefore;
             float4 _KeepEye;  // Last eye, 1 while the last picture can be used
             float4 _KeepTurn; // Width, height, phases, phase

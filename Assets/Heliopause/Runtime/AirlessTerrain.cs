@@ -111,9 +111,11 @@ namespace Heliopause
         }
 
         // Share of loose blocks at p, one on the rim of a young crater.
-        internal static float Rubble(Vector3 p, uint seed)
+        internal static float Rubble(Vector3 p, uint seed) => Rubble(p, seed, (float)Radius);
+
+        internal static float Rubble(Vector3 p, uint seed, float radius)
         {
-            float most = 0, radius = (float)Radius;
+            float most = 0;
             for (int band = CraterCell.Length - YoungBands + 1; band < CraterCell.Length; band++)
             {
                 float cell = CraterCell[band];

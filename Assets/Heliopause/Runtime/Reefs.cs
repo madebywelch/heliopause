@@ -79,9 +79,9 @@ namespace Heliopause
                 lodes.Clear();
                 bodies.Clear();
                 if(buried) return false;
-                Strata.Near(World,(owner.x0+.5)*Side,(owner.z0+.5)*Side,Side*.75f,bodies);
+                Strata.Near(owner.Planet,(owner.x0+.5)*Side,(owner.z0+.5)*Side,Side*.75f,bodies);
                 foreach(var body in bodies) if(body.show>0 && body.form!=Form.Blanket) lodes.Add(body);
-                dunes=World==Ochre && lodes.Count>0 && Sandy();
+                dunes=owner.Planet==Ochre && lodes.Count>0 && Sandy();
                 return lodes.Count>0;
             }
 
@@ -93,7 +93,7 @@ namespace Heliopause
             {
                 float most=0;
                 for(int i=0;i<sand.Length;i++)
-                    most=Mathf.Max(most,sand[i]=SandAt(World,(owner.x0+i%Sands/(Sands-1.0))*Side,(owner.z0+i/Sands/(Sands-1.0))*Side).share);
+                    most=Mathf.Max(most,sand[i]=SandAt(owner.Planet,(owner.x0+i%Sands/(Sands-1.0))*Side,(owner.z0+i/Sands/(Sands-1.0))*Side).share);
                 return most>0;
             }
 
@@ -131,7 +131,7 @@ namespace Heliopause
                 {
                     float girth=body.Girth;
                     if(Math.Abs(east-body.x)>girth || Math.Abs(north-body.z)>girth) continue;
-                    var p=new float3((float)(east-body.x),IntactHeight(east,north)-deep-body.y,(float)(north-body.z));
+                    var p=new float3((float)(east-body.x),IntactHeight(owner.Planet,east,north,0)-deep-body.y,(float)(north-body.z));
                     if(!body.Holds(p,deep)) continue;
                     var bands=ShoreBuilder.Geometry.Fold(((Vector3)body.Bands).normalized);
                     return new Vector4(body.Grade(p,deep),(int)body.ore,bands.x,bands.y);

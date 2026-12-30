@@ -7,6 +7,28 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    internal sealed partial class CrewHomes
+    {
+        // A paid job near completion. A fitted cell runs life support, but
+        // only a battery or a generating source can feed the printer.
+        internal void PrepareServerPrint()
+        {
+            var site=Ledger.Sites.Single();
+            void Place(HomeKind kind,short x,short z,byte yaw)
+            {
+                var edit=new HomeEdit { Peer=site.Owner, Site=site.Id, Revision=site.Revision, Action=HomeAction.Place, Kind=kind,
+                    Spot=new HomeFitting { Kind=kind, Mount=HomeMount.Floor, X=x, Z=z, Yaw=yaw } };
+                var result=Ledger.Commit(edit,new TwoPilots.Flat(),out _);
+                if(result!=HomeRefusal.None) throw new InvalidOperationException($"{kind} refused: {result}");
+            }
+            Place(HomeKind.Battery,20,-18,0);
+            Place(HomeKind.Printer,0,19,12);
+            site.Power.Set(site.Power.Batteries.Single().Id,true,9);
+            ushort id=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
+            Benches.Restore(site,id,(int)Tool.FieldSuit,.9f,false);
+        }
+    }
+
     public sealed partial class TwoPilots
     {
         HomeLedger Land => game.Home.Ledger;
@@ -80,10 +102,19 @@ namespace Heliopause
             yield return new WaitForSecondsRealtime(.5f);
             cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Home,Ship=-1,Slot=slot });
             yield return Wait("server fitted spare into shelter door",()=>cells.Ledger.At(CellPlace.Home,-1,slot)?.Id==id);
+            double fitted=cells.Ledger.Find(id).Charge;
+            yield return Wait("shelter draws power for air and lights",()=>site.Power.Now.Air>0 && site.Power.Now.Lights>0 && site.Power.Now.Draining>0);
+            yield return new WaitForSecondsRealtime(.6f);
             cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision+2 });
             yield return Wait("server returned spare from shelter door",()=>cells.Ledger.Held(1)?.Id==id && cells.Ledger.Find(id).Revision==revision+3);
+            Verify(cells.Ledger.Find(id).Charge<fitted,"returned cell has spent charge on the shelter");
             cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+3,Place=CellPlace.Home,Ship=-1,Slot=slot });
             yield return Wait("guest left spare in shelter",()=>cells.Ledger.At(CellPlace.Home,-1,slot)?.Id==id);
+            yield return Sync("shelter-powered");
+            yield return Wait("server printer draws from the bank",()=>site.Has(HomeKind.Printer) && site.Power.Now.Heat>0);
+            ushort printer=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
+            yield return Wait("one finished field suit in the guest's view of the tray",()=>
+                Benches.State(site,printer).Finished && site.Lockers[printer].Holds(Tool.FieldSuit)==1);
         }
 
         void DrawBuilder()

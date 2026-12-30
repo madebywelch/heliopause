@@ -205,22 +205,27 @@ namespace Heliopause
             }
             if(v.Sky.Star.Distance==0) return;
             if(site.Cable.Free==false) Watch(v);
-            site.Power.Gather(site,v.Sky,out double sun,out double wind);
-            var cable=site.Cable;
             var load=Loads(v);
-            load.Heating=site.Air.Heating(gap,load.Outside);
             // Only the current attended frame, even if the home clock skipped ahead.
             if(!grass) grass=game.weather.GetComponent<FloraField>();
             var cases=grass && grass.HasCases?grass.FloorCases(site,dt):null;
             if(cases!=null) load.Cases=cases.DemandKWh*3600/gap;
-            site.Power.Step(gap,sun,wind,load,cable.Plugged?cable.Lever:HomeLever.Off,cable.Plugged?ShipRoom(site):0);
+            int produced=Produce(Ledger,site,v.Sky,load,gap,site.Cable.Plugged?ShipRoom(site):0,dt,ref v.Runoff);
+            if(produced>0) v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
             cases?.Deliver(grass,site.Power.CaseKWh);
-            site.Air.Condition(gap,load.Outside,site.Power.Share,site.Power.HeaterShare);
-            Ledger.CollectRain(site,v.Sky.Rain,load.Outside,dt,ref v.Runoff);
-            Furnaces.Run(site,true,gap);
-            if(HomeLedger.Yield(site)>0) v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
             site.Told=site.Stock;
             site.Clock(now,Weather);
+        }
+
+        internal static int Produce(HomeLedger ledger,HomeSite site,in HomeSky sky,HomePower.Load load,double gap,double room,float dt,ref float runoff)
+        {
+            site.Power.Gather(site,sky,out double sun,out double wind);
+            load.Heating=site.Air.Heating(gap,load.Outside);
+            site.Power.Step(gap,sun,wind,load,site.Cable.Plugged?site.Cable.Lever:HomeLever.Off,room);
+            site.Air.Condition(gap,load.Outside,site.Power.Share,site.Power.HeaterShare);
+            ledger.CollectRain(site,sky.Rain,load.Outside,dt,ref runoff);
+            Furnaces.Run(site,true,gap);
+            return HomeLedger.Yield(site);
         }
 
         // Every reader sees the store as it is now, near or far.
@@ -252,12 +257,14 @@ namespace Heliopause
             }
         }
 
-        void Wire(HomeSite site)
+        void Wire(HomeSite site) => Wire(site,game.Cells?.Ledger);
+
+        internal static void Wire(HomeSite site,CellLedger ledger)
         {
             var cells=site.Power.Cells;
             cells.Clear();
-            if(game.Cells==null) return;
-            foreach(var cell in game.Cells.Ledger.All)
+            if(ledger==null) return;
+            foreach(var cell in ledger.All)
                 if(cell.Place==CellPlace.Home && HomeSite.SiteOf(cell.Slot)==site.Id) cells.Add(cell);
         }
 
@@ -274,27 +281,34 @@ namespace Heliopause
             deck.Frame.World==site.Anchor.World && FreightRoute.Offset(site.Anchor.World,deck.Frame.Latitude,deck.Frame.Longitude,site.Anchor.East,site.Anchor.North).magnitude<range;
 
         // Air units work harder while a room fills. People breathe, suits drink.
+        internal static HomePower.Load Loads(HomeSite site,bool awake)
+        {
+            var load=HomePower.Idle(site);
+            foreach(var g in site.Air.Rooms)
+                if(awake && g.Units>0 && !g.Exposed && g.Oxygen<98.5) load.Air+=g.Units*(HomePower.FillKW-HomePower.UnitKW)-HomePower.CellKW*g.Cells;
+            return load;
+        }
+
+        internal static void Person(ref HomePower.Load load,HomeAir.Gas gas,bool suit,bool filling)
+        {
+            if(gas==null || gas.Units==0) return;
+            if(!suit) load.Air+=HomePower.BreathKW;
+            if(filling) load.Air+=HomePower.SuitKW;
+        }
+
         HomePower.Load Loads(View v)
         {
             var site=v.Site;
-            var load=HomePower.Idle(site);
-            foreach(var g in site.Air.Rooms)
-                if(v.Awake && g.Units>0 && !g.Exposed && g.Oxygen<98.5) load.Air+=g.Units*(HomePower.FillKW-HomePower.UnitKW)-HomePower.CellKW*g.Cells;
-            void Person(HomeAir.Gas gas,bool suit,bool filling)
-            {
-                if(gas==null || gas.Units==0) return;
-                if(!suit) load.Air+=HomePower.BreathKW;
-                if(filling) load.Air+=HomePower.SuitKW;
-            }
+            var load=Loads(site,v.Awake);
             foreach(var crew in site.Crews.Values) if(crew.Source==RobotCrew.Home) load.Lights+=crew.Drawing*RobotUnit.FillKW;
-            if(Here==site) Person(Gas,game.OnSuit,game.DrinkingAir);
+            if(Here==site) Person(ref load,Gas,game.OnSuit,game.DrinkingAir);
             if(game.Crew?.Active!=true) return load;
             var gear=game.Crew.Get<CrewGear>();
             foreach(var pilot in game.Crew.Pilots)
             {
                 if(pilot.Peer==game.FreightPeer || !pilot.Frame.Outside || !Feet(pilot.Peer,site,out var feet)) continue;
                 var state=gear.For(pilot.Peer);
-                Person(site.Air.At(site.RoomAt(feet+Vector3.up*.35f)),state.OnSuit,state.Refilling);
+                Person(ref load,site.Air.At(site.RoomAt(feet+Vector3.up*.35f)),state.OnSuit,state.Refilling);
             }
             return load;
         }

@@ -301,14 +301,17 @@ namespace Heliopause
 
         // The strokes that reach a tile or the metre around it, in their order. A
         // thread that builds the tile reads this copy while new ones arrive.
-        internal static void Gather(double east, double north, List<GroundStroke> into)
+        internal static void Gather(double east, double north, List<GroundStroke> into) =>
+            Gather(World, east, north, into);
+
+        internal static void Gather(int world, double east, double north, List<GroundStroke> into)
         {
             into.Clear();
-            var surface = Current;
+            var surface = ForWorld(world);
             if (surface == null) return;
             // Across the meridian the longitude period is not a multiple of the
             // tile width.
-            double half = PeriodOf(World) * .5;
+            double half = PeriodOf(world) * .5;
             if (north - 1 < -half || north + Tile + 1 > half)
             {
                 foreach (var mark in surface.marks)

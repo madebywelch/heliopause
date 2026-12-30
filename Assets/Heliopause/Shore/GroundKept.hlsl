@@ -8,7 +8,7 @@ struct Kept
     half4 wear : SV_Target2;    // Half the shade, blanket, standing water, cavities
     half4 light : SV_Target3;   // Sun, loose stones, sky, sheen of the meadow
     float far : SV_Target4;     // Metres from the eye, 0 for no ground, below 0 where the plain shader draws
-    half2 snow : SV_Target5;    // Cover and the share available to blow away
+    half4 snow : SV_Target5;    // Cover, the share available to blow away, black sand that shows and all of it
 };
 // The two low mantissa bits of the R16 float count up to three reuses.
 // Distance error stays below 0.4%, inside the 2% reprojection tolerance.
@@ -19,7 +19,7 @@ float GroundDistance(float metres, uint age)
 Texture2D<half4> _KeptColour, _KeptWear, _KeptLight;
 Texture2D<float2> _KeptNormal;
 Texture2D<float> _KeptFar;
-Texture2D<half2> _KeptSnow;
+Texture2D<half4> _KeptSnow;
 Kept KeptAt(float2 pixel)
 {
     int3 at = int3(pixel,0);
@@ -30,6 +30,27 @@ Kept KeptAt(float2 pixel)
     o.light = _KeptLight.Load(at);
     o.far = _KeptFar.Load(at);
     o.snow = _KeptSnow.Load(at);
+    return o;
+}
+
+// Water bends the sight of its bed, by some centimetres that change all the time.
+// Take the look from where the bed is seen instead. Beside a blade of grass, a rock
+// or ground that was not kept, the spot straight ahead stands in.
+Kept KeptBent(Kept here, float3 p, float3 bent)
+{
+    float4 clip = TransformWorldToHClip(p+bent);
+    float2 uv = clip.xy/clip.w*float2(.5,-.5)+.5;
+    if (clip.w<=0 || any(uv<=0 || uv>=1)) return here;
+    float4 far = _KeptFar.GatherRed(sampler_LinearClamp,uv);
+    float there = distance(p+bent,_WorldSpaceCameraPos);
+    if (any(far<=0 || abs(far-there)>.05+.05*there)) return here;
+    Kept o;
+    o.colour = _KeptColour.SampleLevel(sampler_LinearClamp,uv,0);
+    o.normal = _KeptNormal.SampleLevel(sampler_LinearClamp,uv,0);
+    o.wear = _KeptWear.SampleLevel(sampler_LinearClamp,uv,0);
+    o.light = _KeptLight.SampleLevel(sampler_LinearClamp,uv,0);
+    o.snow = _KeptSnow.SampleLevel(sampler_LinearClamp,uv,0);
+    o.far = here.far;
     return o;
 }
 #endif

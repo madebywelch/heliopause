@@ -231,14 +231,14 @@ struct Strand
     float wet;       // water that boots, wheels and hooves threw here
 };
 
-// The still level, the waves and the sheets that lately ran up the beach, for
-// ground at height y over the sea datum. Stir is what bodies do to them.
-Strand FindStrand(float2 p, float y, float relief, float footprint, Stir stir)
+// What no single wave changes, for ground at height y over the sea datum.
+// GROUND_PAINT keeps the beach by it, dry, and the water comes on top later.
+Strand StrandBed(float2 p, float y, float relief, float footprint, out float2 coast, out float swash)
 {
     Strand o = (Strand)0;
     float standing;
     float3 bed = SeaBed(p,standing);
-    float2 coast = Coast(p);
+    coast = Coast(p);
     float still = standing-_SurfDomain.x, depth = still-bed.x;
     float seen = relief*(1-smoothstep(.10,.6,footprint));
     if (seen>0) o.fine = FineBed(p+_WaveOffset.zw,footprint)*seen;
@@ -246,11 +246,21 @@ Strand FindStrand(float2 p, float y, float relief, float footprint, Stir stir)
     float gain = saturate(3*coast.y);
     o.reach = _Surf.w*gain;
     // Sea spray keeps a rock dark well above the beach's own line.
-    float swash = o.reach+.42*_Surf.z*gain*smoothstep(.2,2,depth);
+    swash = o.reach+.42*_Surf.z*gain*smoothstep(.2,2,depth);
     o.thickness = -o.rise;
-    o.wet = stir.wet;
     // Brine dries white on Lumen and freezes on Rime, just past the wash.
     o.crust = _WorldVariant<1.5 ? 0 : smoothstep(.7*swash,1.1*swash+.02,o.rise)*(1-smoothstep(1.3*swash+.06,1.8*swash+.24,o.rise));
+    return o;
+}
+
+// The waves and the sheets that lately ran up the beach on top of that. Stir is
+// what bodies do to them.
+Strand FindStrand(float2 p, float y, float relief, float footprint, Stir stir)
+{
+    float2 coast;
+    float swash;
+    Strand o = StrandBed(p,y,relief,footprint,coast,swash);
+    o.wet = stir.wet;
     // Nothing gets up here.
     if (o.rise>1.45*swash+.10) return o;
     float column;

@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0301",
+  changed: "0309",
   related: [
     "vesper",
     "wickwing",
@@ -108,12 +108,13 @@ export default {
     },
     {
       // Runtime/FloraFlowers.cs (Spend), FaunaBuildFoldray.cs (SipsPerRoot).
+      // Runtime/FloraField.cs (meadow spread), CrewPlants.cs.
       heading: "Ribbon Sedge",
       // Runtime/FloraFlowers.cs (Spend), FaunaWickFlight.cs (Trip).
-      body: "Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Look for Wickwings carrying pollen between flowers and Foldrays taking nectar back to a stone nest in the meadow. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
+      body: "Look in wet, fertile meadows for taller Ribbon Sedge and thicker patches of Knotbloom. Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Look for Wickwings carrying pollen between flowers and Foldrays taking nectar back to a stone nest in the meadow. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
       picture: {
-        src: "/plants-sedge.webp",
-        alt: "Long blades of Ribbon Sedge seen from close to the ground.",
+        src: "/0309-meadow.webp",
+        alt: "Tall green blades and clusters of brown buds fill a meadow between ferns and drooping trees.",
       },
     },
     {
@@ -146,9 +147,9 @@ export default {
       },
     },
     {
-      // Runtime/FloraPasture.cs (KnotRoots, BiteSedge, Spread, CanCut), FloraLife.cs.
+      // Runtime/FloraPasture.cs (KnotRoots, NearbyBloom, BiteSedge, Spread, CanCut), FloraLife.cs.
       heading: "Keep grazed sedge green",
-      body: "Repeated grazing turns replanted Ribbon Sedge yellow. Plant within 0.8 m of Knotbloom to slow the loss of colour. After grazing, carry compost in your pack and press F with empty hands at Spread 6 g of compost. One dose helps the blades grow back once. To collect dry cuttings for the compost bin, press F at Cut dry sedge. Each cut gives 5 g and leaves the roots in place.",
+      body: "Repeated grazing turns replanted Ribbon Sedge yellow. Plant within 0.8 m of wild or rooted Knotbloom to slow the loss of colour. This works on local crew servers too, where you can plant and harvest sedge. After grazing, carry compost in your pack and press F with empty hands at Spread 6 g of compost. One dose helps the blades grow back once. To collect dry cuttings for the compost bin, press F at Cut dry sedge. Each cut gives 5 g and leaves the roots in place.",
       picture: {
         src: "/sedge-pasture.webp",
         alt: "Grazed blades are yellow on the left and green beside Knotbloom on the right.",

@@ -63,7 +63,8 @@ namespace Heliopause
         {
             // What stood beside a home when it was built still stands on return.
             if (Homes.Occupied(world, east, north, Mathf.Min(radius, .25f))) return true;
-            if (!Current.ValidFor(world)) return false;
+            // A listener reserves the crew berths without choosing a local pilot.
+            if (!Host.ValidFor(world)) return false;
             if (crew == null) return Current.Occupied(east, north, radius);
             foreach (var site in crew)
                 if (site.Occupied(east, north, radius)) return true;
@@ -88,27 +89,26 @@ namespace Heliopause
             }
         }
 
-        internal static Claims Near(double east, double north, float range)
+        internal static Claims Near(int world, double east, double north, float range)
         {
             // A home reaches a good way from its anchor, and its rock lies close to it.
             List<HomeSite> homes = null;
             if (Homes.Ledger != null)
                 foreach (var site in Homes.Ledger.Sites)
-                    if (Around(site, east, north, range)) (homes ??= new()).Add(site);
-            if (homes == null && !Clear(east, north, range)) return null;
-            var claims = new Claims { berths = !Current.Valid ? Array.Empty<LandingSite>() : crew ?? new[] { Current } };
+                    if (Around(world, site, east, north, range)) (homes ??= new()).Add(site);
+            if (homes == null && !Clear(world, east, north, range)) return null;
+            var claims = new Claims { berths = !Host.ValidFor(world) ? Array.Empty<LandingSite>() : crew ?? new[] { Current } };
             if (homes != null) claims.homes.AddRange(homes);
             return claims;
         }
 
-        static bool Around(HomeSite site, double east, double north, float range) => site.Anchor.World == OceanWorld.World &&
-            Math.Abs(site.Anchor.East - east) < 140 + range && Math.Abs(ImpactField.Wrap(site.Anchor.North - north)) < 140 + range;
+        static bool Around(int world, HomeSite site, double east, double north, float range) => site.Anchor.World == world &&
+            Math.Abs(site.Anchor.East - east) < 140 + range && Math.Abs(ImpactField.Wrap(world, site.Anchor.North - north)) < 140 + range;
 
         bool Occupied(double east, double north, float radius)
         {
             double dx=east-East, dz=north-North;
-            if(Math.Abs(dz)>Math.PI*OceanWorld.RadiusOf(World))
-                dz=Math.IEEERemainder(dz,2*Math.PI*OceanWorld.RadiusOf(World));
+            dz=ImpactField.Wrap(World,dz);
             // A resumed mooring can point in any direction. Reserve both
             // ramps in deck space, including the runout beyond the toe.
             double x=dx*forward.y-dz*forward.x, z=dx*forward.x+dz*forward.y;

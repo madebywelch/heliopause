@@ -41,16 +41,17 @@ namespace Heliopause
             void Boulders(System.Random random)
             {
                 float Unit() => (float)random.NextDouble();
-                uint seed = Seed(World);
+                uint seed = Seed(Planet);
+                double radius = RadiusOf(Planet);
                 float rubble = 0;
                 for (int i = 0; i < 9; i++)
-                    rubble = Mathf.Max(rubble, Rubble(Point((x0 + .17 + .33 * (i % 3)) * Side / Radius,
-                        (z0 + .17 + .33 * (i / 3)) * Side / Radius), seed));
+                    rubble = Mathf.Max(rubble, Rubble(PointOn(Planet, (x0 + .17 + .33 * (i % 3)) * Side / radius,
+                        (z0 + .17 + .33 * (i / 3)) * Side / radius), seed, (float)radius));
                 int count = 4 + (int)(5 * Unit() * Unit()) + (int)(74 * rubble), spent = 0;
                 for (int i = 0; i < count && spent < 4500; i++)
                 {
                     float x = Side * Unit(), z = Side * Unit();
-                    float near = Rubble(Point((x0 * (double)Side + x) / Radius, (z0 * (double)Side + z) / Radius), seed);
+                    float near = Rubble(PointOn(Planet, (x0 * (double)Side + x) / radius, (z0 * (double)Side + z) / radius), seed, (float)radius);
                     if (i > 8 && Unit() > near) continue;
                     // Few large ones among many small, as fragments break.
                     float size = Mathf.Min(.22f / Mathf.Pow(Mathf.Max(.02f, Unit()), .62f), .5f + 3.6f * near);

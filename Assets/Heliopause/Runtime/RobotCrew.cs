@@ -590,12 +590,17 @@ namespace Heliopause
             game.Power.Give(crew.Drawing*RobotUnit.FillKW*dt/3600);
         }
 
-        int Supply(HomeSite site,in HomeFitting charger,bool away)
+        internal static bool WiredCharger(HomeSite site,in HomeFitting charger,bool away)
         {
             var power=site.Power;
-            if(site.Parts.Count>0 && !power.Dark && (away?power.BankReady:power.Stored>.3 || power.Now.Sun+power.Now.Wind>.5) &&
+            return site.Parts.Count>0 && !power.Dark && (away?power.BankReady:power.Stored>.3 || power.Now.Sun+power.Now.Wind>.5) &&
                 (site.Find(HomeKind.PowerPost,out var post) && (post.Position-charger.Position).magnitude<HomeLedger.Hose ||
-                 site.Lead(charger.Position,out _)<=HomeLedger.Hose)) return RobotCrew.Home;
+                 site.Lead(charger.Position,out _)<=HomeLedger.Hose);
+        }
+
+        int Supply(HomeSite site,in HomeFitting charger,bool away)
+        {
+            if(WiredCharger(site,charger,away)) return RobotCrew.Home;
             if(away) return RobotCrew.None;
             site.Plan(charger.Position,out double e,out double n);
             if(ShipNear(site.Owner,site.Anchor.World,e,n)) return site.Owner;
@@ -857,16 +862,7 @@ namespace Heliopause
             }
             if(gated) { u.Pace=0; return; }
             if((frame || keel) && u.Held) { u.Pace=0; return; }
-            float before=leg.Seconds>0?u.Time/leg.Seconds:0;
-            float kw=leg.Push?RobotUnit.ArmKW:leg.Kind switch
-            {
-                RobotLeg.Sort.Weld=>RobotUnit.TorchKW,
-                RobotLeg.Sort.Take or RobotLeg.Sort.Lay or RobotLeg.Sort.Blade=>RobotUnit.ArmKW,
-                _=>RobotUnit.DriveKW
-            };
-            u.Time+=dt*u.Pace;
-            u.Charge=Max(0,u.Charge-kw*u.Pace*dt/3600/RobotUnit.Room);
-            float share=leg.Seconds>0?Min(1,u.Time/leg.Seconds):1;
+            u.Advance(leg,dt,out float before,out float share);
             // Guests can run ahead of a receipt. Only the host transfers a
             // plate between the pile, the rack and the finished pad.
             if(Host && !keel && leg.Kind==RobotLeg.Sort.Take && before<RobotModel.Lifted && share>=RobotModel.Lifted && !u.Laden)
@@ -890,10 +886,7 @@ namespace Heliopause
             }
             if(u.Time<leg.Seconds) return;
             if(leg.Kind==RobotLeg.Sort.Weld && pad!=null) pad.Seams|=1u<<leg.Seam;
-            // What is left of this frame belongs to the next stretch, unless that has to wait.
-            u.Time-=leg.Seconds;
-            u.Leg++;
-            if(u.Leg<u.Legs.Count && (u.Legs[u.Leg].Gate || u.Legs[u.Leg].Kind==RobotLeg.Sort.Weld)) u.Time=0;
+            u.NextLeg(leg);
         }
 
         FloraField grass;

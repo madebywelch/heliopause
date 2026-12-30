@@ -46,8 +46,11 @@ namespace Heliopause
             GraphicsBuffer buffer;
             Piece[] all = Array.Empty<Piece>();
 
-            public Rubble()
+            readonly bool footprintsOnly;
+
+            public Rubble(bool footprintsOnly = false)
             {
+                this.footprintsOnly = footprintsOnly;
                 for (int k = 0; k < Kinds; k++) lists[k] = new List<Piece>();
             }
 
@@ -70,12 +73,15 @@ namespace Heliopause
             public void Add(Kind kind, Vector3 root, Vector3 size, float yaw, float lean, int shape, float shift, float reach, bool solid, bool gone = false)
             {
                 if (gone) return;
+                // Consume the same random draws even without a renderer. Each
+                // solid owns one footprint, ledges offset from their root.
+                if (solid) solids.Add((faces.Count, root));
+                if (footprintsOnly) return;
                 shape %= Shapes;
                 lists[(int)kind].Add(new Piece { p = root, size = size, yaw = yaw, lean = lean, shape = shape,
                     shift = shift, reach = reach, sand = kind == Kind.Drift ? 1 : 0 });
                 if (!solid) return;
                 int start = hull.Count;
-                solids.Add((faces.Count, root));
                 var turn = Matrix4x4.Rotate(Quaternion.Euler(0, -yaw * Mathf.Rad2Deg, 0) * Quaternion.Euler(lean * Mathf.Rad2Deg, 0, 0));
                 var (points, order) = kind == Kind.Ledge ? (slab, slabFaces) : (stones[shape], stoneFaces);
                 foreach (var p in points) hull.Add(root + turn.MultiplyPoint3x4(Vector3.Scale(p, size)));
@@ -84,13 +90,16 @@ namespace Heliopause
 
             // Takes away every piece whose ground is gone. True if one of them
             // was in the way of a boot.
-            public bool Sink(Func<float, float, bool> gone)
+            public bool Sink(List<Vector3> footprints, Func<float, float, bool> gone)
             {
                 int taken = 0;
                 for (int k = 0; k < Kinds; k++) taken += lists[k].RemoveAll(piece => gone(piece.p.x, piece.p.z));
-                if (taken == 0) return false;
-                Upload();
-                int kept = faces.Count;
+                if (!footprintsOnly)
+                {
+                    if (taken == 0) return false;
+                    Upload();
+                }
+                int kept = solids.Count;
                 for (int i = solids.Count - 1; i >= 0; i--)
                 {
                     var (first, root) = solids[i];
@@ -98,9 +107,10 @@ namespace Heliopause
                     int count = (i + 1 < solids.Count ? solids[i + 1].faces : faces.Count) - first;
                     faces.RemoveRange(first, count);
                     solids.RemoveAt(i);
+                    footprints.RemoveAt(i);
                     for (int n = i; n < solids.Count; n++) solids[n] = (solids[n].faces - count, solids[n].root);
                 }
-                return faces.Count != kept;
+                return solids.Count != kept;
             }
 
             public void Upload()

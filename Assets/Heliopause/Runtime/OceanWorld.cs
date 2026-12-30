@@ -193,10 +193,12 @@ namespace Heliopause
             Noise(r * .000014f + new Vector3(12, 10, 18)) - .5f,
             Noise(q * .000035f + new Vector3(17, 15, 10)) - .5f);
 
-        public static Landform Province(double east, double north)
+        public static Landform Province(double east, double north) => Province(World, east, north);
+
+        internal static Landform Province(int world, double east, double north)
         {
-            var domain = Domain(World);
-            var q = Point(east / Radius, north / Radius) * domain.w + (Vector3)domain;
+            var domain = Domain(world);
+            var q = PointOn(world, east / RadiusOf(world), north / RadiusOf(world)) * domain.w + (Vector3)domain;
             var r = RotateBand(q);
             var d = District(q, r, RotateBand(r));
             float x = Math.Abs(d.x), y = Math.Abs(d.y), z = Math.Abs(d.z);
@@ -435,11 +437,10 @@ namespace Heliopause
         // Claims, impacts and dug ground all refer to the active flight.
         public static bool OverlapsRock(int world, double east, double north, float radius)
         {
-            if (world != 0 || world != World)
-                throw new NotSupportedException("Rock placement requires Vesper as the active world.");
+            if ((uint)world >= WorldCount) throw new ArgumentOutOfRangeException(nameof(world));
             if (!double.IsFinite(east) || !double.IsFinite(north) || !float.IsFinite(radius) || radius < 0)
                 throw new ArgumentException("Rock placement needs finite coordinates and a non-negative radius.");
-            return IslandStream.GeneratedOverlap(east, north, radius);
+            return IslandStream.GeneratedOverlap(world, east, north, radius);
         }
 
         public static bool TryFloor(double east, double north, out float ground)

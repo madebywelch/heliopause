@@ -274,6 +274,28 @@ namespace Heliopause
             Leg<Legs.Count && Legs[Leg].Kind==RobotLeg.Sort.Weld?"Welding":
             Leg<Legs.Count && Legs[Leg].Kind==RobotLeg.Sort.Lay?"Fitting the skin":
             Laden?"Bringing steel":"Collecting steel";
+        internal void Advance(RobotLeg leg,float dt,out float before,out float share)
+        {
+            before=leg.Seconds>0?Time/leg.Seconds:0;
+            float kw=leg.Push?ArmKW:leg.Kind switch
+            {
+                RobotLeg.Sort.Weld=>TorchKW,
+                RobotLeg.Sort.Take or RobotLeg.Sort.Lay or RobotLeg.Sort.Blade=>ArmKW,
+                _=>DriveKW
+            };
+            Time+=dt*Pace;
+            Charge=Max(0,Charge-kw*Pace*dt/3600/Room);
+            share=leg.Seconds>0?Min(1,Time/leg.Seconds):1;
+        }
+
+        internal void NextLeg(RobotLeg leg)
+        {
+            // What is left of this frame belongs to the next stretch, unless that has to wait.
+            Time-=leg.Seconds;
+            Leg++;
+            if(Leg<Legs.Count && (Legs[Leg].Gate || Legs[Leg].Kind==RobotLeg.Sort.Weld)) Time=0;
+        }
+
         internal void Begin(RobotTask task)
         {
             (Task,Leg,Time,Compiled,Waits,Retry,Help,Cheer)=(task,0,0,false,0,0,false,false);

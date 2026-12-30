@@ -1273,7 +1273,7 @@ namespace Heliopause
                 int drawn=(int)typeof(GroundKeep).GetField("drawn",Hidden).GetValue(keep);
                 if(drawn!=Time.frameCount) throw new InvalidOperationException($"Ground skipped at {Time.frameCount}, last {drawn}, outside {game.Outside}, corners {game.Settings.corners}");
                 int frame=(int)typeof(GroundKeep).GetField("frame",Hidden).GetValue(keep);
-                return images[5*((frame-1)&1)+target].rt;
+                return images[images.Length/2*((frame-1)&1)+target].rt;
             }
             yield return end;
             var far=Current(4);

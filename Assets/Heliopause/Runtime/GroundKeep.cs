@@ -11,7 +11,8 @@ namespace Heliopause
     // Most of the picture's time on foot went into working out what the ground looks
     // like, which hardly changes. That look is kept on the screen and moved along with
     // the eye. Each frame works out one share of the tiles and what came into view, and
-    // a short shader lights the rest. Water, sand, ore and cut ground are only
+    // a short shader lights the rest. A beach is kept dry, and the shader
+    // lays the water of the moment over it. Prints in it, ore and cut ground are only
     // marked, and the plain shader draws them afterwards as it always did.
     // Nehab et al. 2007, Accelerating Real-Time Shading with Reverse Reprojection Caching.
     sealed class GroundKeep : ScriptableRenderPass, IDisposable
@@ -22,12 +23,12 @@ namespace Heliopause
         static readonly RenderQueueRange Ground=new(2002,2002);
         static readonly string[] Names={"Colour","Normal","Wear","Light","Far","Snow"};
         static readonly GraphicsFormat[] Formats={GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R16G16_SNorm,
-            GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R16_SFloat,GraphicsFormat.R8G8_UNorm};
+            GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R16_SFloat,GraphicsFormat.R8G8B8A8_UNorm};
         static readonly int[] Now=Array.ConvertAll(Names,n=>Shader.PropertyToID("_Kept"+n));
         static readonly int[] Past=Array.ConvertAll(Names,n=>Shader.PropertyToID("_Past"+n));
         static readonly GlobalKeyword Kept=GlobalKeyword.Create("GROUND_KEPT");
         static readonly int Marked=Shader.PropertyToID("_GroundRest");
-        // Two pictures of 20 bytes a pixel, 147 MB at 2419 x 1517.
+        // Two pictures of 22 bytes a pixel, 161 MB at 2419 x 1517.
         readonly RTHandle[] images=new RTHandle[2*Names.Length];
         readonly Vector2Int[] sizes=new Vector2Int[2];
         readonly Expedition game;

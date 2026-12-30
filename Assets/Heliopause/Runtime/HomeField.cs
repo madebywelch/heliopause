@@ -729,21 +729,28 @@ namespace Heliopause
 
         public bool Present(int peer,HomeSite site) => Feet(peer,site,out var p) && p.sqrMagnitude<120*120;
 
-        public HomeRefusal CheckBay(HomeSite site,in HomeFitting charger)
+        internal static HomeRefusal BayGround(IHomeWorld world,HomeSite site,in HomeFitting charger,out Vector3 centre,out Vector3 bulk)
         {
             // Cover the right track box and the extra length of the beam behind it.
-            var centre=charger.Position+charger.Rotation*new Vector3(.66f,0,-.12f);
-            var bulk=new Vector3(.50f,.65f,.94f);
-            if(Trodden(site,centre,charger.Yaw*HomeFitting.Turn,bulk)) return HomeRefusal.Occupied;
+            centre=charger.Position+charger.Rotation*new Vector3(.66f,0,-.12f);
+            bulk=new Vector3(.50f,.65f,.94f);
             bool uneven=false;
             for(int i=0;i<4;i++)
             {
                 var corner=centre+charger.Rotation*new Vector3(i<2?-bulk.x:bulk.x,0,i%2==0?-bulk.z:bulk.z);
-                if(!Under(site,corner,out float y)) return HomeRefusal.BayUnsupported;
-                if(y+site.Anchor.Level<.25f) return HomeRefusal.BayWater;
-                uneven|=Mathf.Abs(y-centre.y)>.3f;
+                site.Plan(corner,out double east,out double north);
+                if(!world.Ground(site.Anchor.World,east,north,out float height)) return HomeRefusal.BayUnsupported;
+                if(height<.25f) return HomeRefusal.BayWater;
+                uneven|=Mathf.Abs(height-site.Anchor.Level-centre.y)>.3f;
             }
-            if(uneven) return HomeRefusal.BayUneven;
+            return uneven?HomeRefusal.BayUneven:HomeRefusal.None;
+        }
+
+        public HomeRefusal CheckBay(HomeSite site,in HomeFitting charger)
+        {
+            var ground=BayGround(this,site,charger,out var centre,out var bulk);
+            if(Trodden(site,centre,charger.Yaw*HomeFitting.Turn,bulk)) return HomeRefusal.Occupied;
+            if(ground!=HomeRefusal.None) return ground;
             Locate(site,out var at,out var facing);
             int count=Physics.OverlapBoxNonAlloc(at+facing*(centre+Vector3.up*.35f),new Vector3(bulk.x,.31f,bulk.z),
                 hits,facing*charger.Rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);

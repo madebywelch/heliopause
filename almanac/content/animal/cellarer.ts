@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0301",
+  changed: "0308",
   related: ["drover", "dray", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -61,9 +61,9 @@ export default {
       body: "Look among the glassy Panewort plants. In the morning, workers move from plant to plant, licking the skirts. In the evening they carry shed skins back to the holes.",
     },
     {
-      // Runtime/ColonyTray.cs (TrayTarget), KeeperTray.cs (Change, Exchange, AimTray), CellarerAudio.cs (TapTray).
+      // Runtime/ColonyTray.cs (TrayTarget), CrewTrays.cs, KeeperTray.cs (Change, Exchange, AimTray), CellarerAudio.cs (TapTray).
       heading: "Leave a tray of Panewort skins",
-      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather three. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before sealing a pair, you can recover the metal and remaining skins. Press Shift+E or hold Run and press Use on a controller.",
+      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather three. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. On a local crew server, everyone shares it. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before sealing a pair, you can recover the metal and remaining skins. Press Shift+E or hold Run and press Use on a controller.",
       picture: {
         src: "/cellarer-tray.webp",
         alt: "Three yellow skins lie in a shallow metal tray to the left of a Cellarer and its burrow.",
@@ -121,13 +121,24 @@ export default {
       },
     },
     {
-      // Runtime/KeeperTransport.cs (InspectFounders, TendSand, ChangeSleep, FounderPrompt).
+      // Runtime/KeeperTransport.cs (InspectFounders, ChangeSleep, FounderPrompt, DrawFounders).
       heading: "Wake both Cellarers",
-      keywords: ["Sealed pair", "Suffering", "Sheltering", "Recovering", "Cold sleep"],
-      body: "Inside the home, aim at the sand bed holding the case. Clear any nursery warning. When “Wake both” appears, press Ctrl+E. Both Cellarers stand on the sand. In a crew, only the host can wake them or put them back to sleep. If the bed says “Suffering”, press Ctrl+E again for cold sleep. Exposure pauses in cold sleep, while you’re away or while the pair shelters. In good conditions, the awake pair recovers one minute per minute you stay home.",
+      keywords: ["Sealed pair", "Cold sleep"],
+      body: "Inside the home, aim at the sand bed holding the case. Clear any nursery warning. When “Wake both” appears, press Ctrl+E. The lid opens and the Cellarers walk down opposite ramps into the sand, one just behind the other. In a crew, only the host can wake them or put them back to sleep.",
       picture: {
-        src: "/cellarer-awake.webp",
-        alt: "Two pale Cellarers stand facing each other on the indoor sand bed where the white case stood.",
+        src: "/0306-ramp.webp",
+        alt: "Two Cellarers descend the striped ramps on opposite sides of the open case.",
+      },
+    },
+    {
+      // Runtime/KeeperTransport.cs (DrawFounders, DugSand, RestoreCases, AttendFounders),
+      // CellarerRoom.cs (Ceiling), KeeperTransport.cs (Shelter), CellarerAudio.cs (Call).
+      heading: "Watch for two burrows",
+      keywords: ["digging", "warm sand", "Suffering", "Sheltering", "Recovering"],
+      body: "Each Cellarer rakes the warm sand with its front legs. Look for two raised rims, one on each side of the open case. If you reload a save with the pair awake, the burrows are already there. Above 28 °C room temperature, both dive under the sand. Listen for five knocks from alternating lids. Cool the room to 22 to 28 °C. If the bed says “Suffering”, press Ctrl+E for cold sleep. Exposure pauses in cold sleep, while you’re away or while the pair shelters. In good conditions, the awake pair recovers one minute per minute you stay home.",
+      picture: {
+        src: "/0306-dig.webp",
+        alt: "A Cellarer digs a hole in the sand just beyond the foot of the ramp.",
       },
     },
     {
@@ -138,6 +149,16 @@ export default {
       picture: {
         src: "/home-habitat-warm.webp",
         alt: "A wall heater glows beside a thermometer in a sand bed room.",
+      },
+    },
+    {
+      // Runtime/KeeperSupply.cs (Stock, FeedYoung), KeeperTransport.cs (Tend, FounderPrompt).
+      heading: "Raise one young Cellarer",
+      keywords: ["Stock skins on second bed", "Room for 1 young", "Brood", "Sealed family"],
+      body: "Before waking the pair, put 60 g of Panewort skins in the lockers. Press F at each empty sand bed to reserve 30 g there. The pair uses 30 g from the entrance bed for the starter and 15 g from the second bed for the young. Stay home and watch “Brood” rise while both rations last. After 49.7 hours of growth the bed reads “1 young below  Full”. The young stays underground.",
+      picture: {
+        src: "/home-habitat-beds.webp",
+        alt: "A pale sand bed in front of a darker peat bed. Only sand beds can hold the two rations.",
       },
     },
     {

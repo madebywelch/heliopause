@@ -48,15 +48,15 @@ namespace Heliopause
         const float Patience=1.5f;
 
         // What the others were last told about one home.
-        sealed class Told
+        internal sealed class Told
         {
             internal readonly Dictionary<ushort,HomePart> Parts=new();
             internal readonly Dictionary<ushort,HomeFitting> Fittings=new();
             internal readonly Dictionary<ushort,int> Lockers=new();
             internal string Name;
-            internal float Level, At;
+            internal float Level, At, Runoff;
             internal int Stock, Owner;
-            internal bool Racked, Extended;
+            internal bool Racked, Extended, Fresh;
             internal readonly List<ushort> Orders=new();
             internal byte[] Waits; // Null while nothing waits.
             internal readonly Dictionary<ushort,int> Crews=new();
@@ -184,6 +184,144 @@ namespace Heliopause
                 return false;
             }
 
+            readonly RobotWay ways=new();
+            readonly List<Vector2> turns=new();
+
+            public HomeRefusal CheckBay(HomeSite site,in HomeFitting charger)
+            {
+                var ground=HomeField.BayGround(this,site,charger,out var centre,out var bulk);
+                if(Occupied(site,centre,charger.Rotation,bulk)) return HomeRefusal.Occupied;
+                if(ground!=HomeRefusal.None) return ground;
+                if(NearShip(site,centre)) return HomeRefusal.BayBlocked;
+                foreach(var f in site.Fittings.Values)
+                    if(f.Id!=charger.Id && HomeShape.Meets(charger,f)) return HomeRefusal.BayBlocked;
+                return HomeRefusal.None;
+            }
+
+            public bool CanReserve(HomeSite site)
+            {
+                // One new dock or order, including its route and a newly sealed room.
+                // Existing orders can still move onto a rack or take a longer way home.
+                int growth=128+site.Orders.Count*HomeCode.RoomBytes;
+                foreach(var c in site.Crews.Values)
+                    foreach(var u in c.Units)
+                        if(u.Out || site.Queued.HasValue)
+                            growth+=4*(RobotWay.Most-u.Way.Length)+HomeCode.RoomBytes;
+                return Encode(site,default,null,null,true).Length+growth<=CrewSession.HomeBytes;
+            }
+
+            bool Passes(HomeSite site,Vector2 at,ushort id)
+            {
+                var point=new Vector3(at.x,0,at.y);
+                site.Plan(point,out double east,out double north);
+                if(!Ground(site.Anchor.World,east,north,out float height) || height<.2f) return false;
+                point.y=height-site.Anchor.Level;
+                return RobotWay.ClearYard(site,at,id,point.y) && !NearShip(site,point);
+            }
+
+            public HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew chosen,out int index,out Vector2[] way)
+            {
+                bool Free(Vector2 at,ushort id) => Passes(site,at,id);
+                Vector2[] Back(ushort id,Vector2 from,Vector2 to) =>
+                    ways.Find(from,to,p=>Free(p,id),turns)?turns.ToArray():null;
+                var why=HomeField.ChooseWorker(site,key,recall,ways,turns,Free,Back,out chosen,out index,out way);
+                // Busy can mean a paid queue entry. Check a route from a busy bay
+                // before accepting it, but never dispatch that robot twice.
+                if(why!=HomeRefusal.Busy || site.OrderIndex(key)>=0) return why;
+                var later=HomeField.ChooseWorker(site,key,null,ways,turns,Free,Back,out _,out _,out _,preview:true);
+                return later==HomeRefusal.None?HomeRefusal.Busy:later;
+            }
+
+            internal void Builders(HomeLedger ledger,HomeSite site,float dt)
+            {
+                if(site.Queued.HasValue && (site.Rest-=dt)<=0) HomeLedger.Claim(site,this);
+                foreach(var c in site.Crews.Values)
+                {
+                    var bay=site.Fittings[c.Id];
+                    if((c.Asked-=dt)<=0)
+                    {
+                        c.Asked=.5f;
+                        int source=HomeField.WiredCharger(site,bay,true)?RobotCrew.Home:RobotCrew.None;
+                        if(c.Source!=source) { c.Source=source; c.Revision++; }
+                    }
+                    for(int i=0;i<c.Units.Length;i++)
+                    {
+                        var u=c.Units[i];
+                        if(u.Out) Step(ledger,site,c,bay,i,u,dt);
+                        else
+                        {
+                            bool charging=c.Source==RobotCrew.Home && u.Charge<(u.Charging?1:.985f);
+                            if(charging!=u.Charging) { u.Charging=charging; c.Revision++; }
+                        }
+                        c.Stand(i,bay);
+                    }
+                }
+                site.Power.ChargeBuilders(site,dt);
+            }
+
+            bool FrameClear(HomeSite site,in HomePart part)
+            {
+                if(!site.Parts.TryGetValue(part.Key,out var now) || !part.Alike(now)) return false;
+                var block=HomeField.Bounds(part.Key,part.Kind);
+                foreach(var pilot in crew.Pilots)
+                    if(pilot.Frame.Outside && Feet(pilot.Peer,site,out var feet) && HomeField.InSwing(block,part,feet)) return false;
+                return Blocked(site,part.Key,part.Kind)==HomeRefusal.None;
+            }
+
+            void Step(HomeLedger ledger,HomeSite site,RobotCrew c,in HomeFitting bay,int i,RobotUnit u,float dt)
+            {
+                if(!u.Compiled) RobotPlan.Compile(u,i,bay,default,null);
+                var leg=u.Legs[u.Leg];
+                bool frame=u.Task==RobotTask.Frame;
+                bool last=u.Leg+1==u.Legs.Count;
+                if(u.Held && (u.Retry-=dt)>0) return;
+                void Hold()
+                {
+                    u.Retry=.5f;
+                    u.Pace=0;
+                    if(!u.Held) { u.Held=true; c.Revision++; }
+                }
+                if(frame && (last || leg.Kind==RobotLeg.Sort.Weld) && !FrameClear(site,u.Frame))
+                {
+                    Hold();
+                    return;
+                }
+                if(u.Time<leg.Seconds)
+                {
+                    if(u.Held) { u.Held=false; c.Revision++; }
+                    u.Pace=Mathf.MoveTowards(u.Pace,1,dt*3);
+                    u.Advance(leg,dt,out float before,out float share);
+                    if(leg.Kind==RobotLeg.Sort.Take && before<RobotModel.Lifted && share>=RobotModel.Lifted)
+                    {
+                        u.Laden=true;
+                        c.Revision++;
+                    }
+                    if(leg.Kind==RobotLeg.Sort.Lay && before<RobotModel.Laid && share>=RobotModel.Laid)
+                    {
+                        u.Laden=false;
+                        c.Revision++;
+                    }
+                    if(u.Time<leg.Seconds) return;
+                }
+                if(!last) { u.NextLeg(leg); return; }
+                if(!frame)
+                {
+                    u.Begin(RobotTask.Parked);
+                    c.Revision++;
+                    return;
+                }
+                // Keep the last leg encodable until there is a way back.
+                u.Time=leg.Seconds;
+                var paid=u.Frame;
+                if(Worker(site,paid.Key,u,out _,out _,out var back)!=HomeRefusal.None)
+                {
+                    Hold();
+                    return;
+                }
+                HomeLedger.Dispatch(site,paid,c,i,back,true);
+                ledger.FinishFrame(site,paid);
+            }
+
             HomeRefusal Port(int ship,HomeSite site,out Vector3 port)
             {
                 port=default;
@@ -201,7 +339,57 @@ namespace Heliopause
                 return Beside(peer,site,port,PowerPort.Reach+1.2f)?HomeRefusal.None:HomeRefusal.Reach;
             }
 
-            internal void Watch(HomeLedger ledger,HomeSite site)
+            readonly List<HomeAir.Door> openings=new();
+
+            bool Attended(HomeSite site)
+            {
+                const float range=HomeField.Working;
+                foreach(var pilot in crew.Pilots)
+                    if(HomeField.Nearby(crew,pilot,site,range) ||
+                        pilot.Frame.Outside && Feet(pilot.Peer,site,out var feet) && feet.sqrMagnitude<range*range) return true;
+                return false;
+            }
+
+            internal void Run(CrewHomes homes,HomeSite site,Told last)
+            {
+                Watch(homes.Ledger,site);
+                double now=BinarySystem.Time, weather=crew.WeatherTime;
+                if(double.IsNaN(site.Epoch) || now<site.Epoch) site.Clock(now,weather);
+                double gap=now-site.Epoch;
+                // Sample the local sky four times a second, as in the yard.
+                if(gap<.25 || !site.Cable.Plugged && !Attended(site)) return;
+                HomeField.Wire(site,crew.Get<CrewCells>().Ledger);
+                openings.Clear();
+                foreach(var part in site.Parts.Values)
+                    if(HomeShape.Doorway(part.Kind) && !part.Framed && part.Is(HomePart.Open))
+                        openings.Add(new HomeAir.Door { A=site.Side(part.Key,0), B=site.Side(part.Key,1), Aperture=1 });
+                site.Machines(openings);
+                var at=HomePower.Spot(site);
+                var sky=new HomeSky(at,now,(float)weather);
+                var gas=WorldAtmosphere.Sample(at.World,at.Height,sky.PressureSeverity);
+                float ambient=gas.PressureKPa, oxygen=100*gas.OxygenKPa/OutsideAir.SeaLevel;
+                last.Fresh=!sky.Foul && OutsideAir.Breathable(oxygen,ambient,last.Fresh);
+                float fresh=last.Fresh?Mathf.Min(100,oxygen):0;
+                if(gap>5)
+                {
+                    float share=site.Power.Settle(site,now,weather);
+                    site.Air.CatchUp(gap,ambient,openings,share,fresh);
+                    HomeLedger.Yield(site);
+                    return;
+                }
+                var load=HomeField.Loads(site,true);
+                foreach(var pilot in crew.Pilots)
+                {
+                    if(!pilot.Frame.Outside || !Feet(pilot.Peer,site,out var feet)) continue;
+                    var state=crew.Get<CrewGear>().For(pilot.Peer);
+                    HomeField.Person(ref load,site.Air.At(site.RoomAt(feet+Vector3.up*.35f)),state.OnSuit,state.Refilling);
+                }
+                HomeField.Produce(homes.Ledger,site,sky,load,gap,site.Cable.Plugged?homes.RoomOf(site):0,(float)gap,ref last.Runoff);
+                site.Air.Step(gap,ambient,openings,site.Power.Share,fresh);
+                site.Clock(now,weather);
+            }
+
+            void Watch(HomeLedger ledger,HomeSite site)
             {
                 ref var cable=ref site.Cable;
                 if(cable.Plugged)
@@ -336,6 +524,16 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
+        HomeRefusal CommitRequest(in HomeEdit edit,ItemStore pack=null)
+        {
+            // The listener only runs frame trips. Both numbered purchases and
+            // ordinary requests must stop before the ledger takes their goods.
+            if(world is ServerWorld && (edit.Action is HomeAction.Strip or HomeAction.Section or HomeAction.ShipOrder ||
+                edit.Action==HomeAction.Place && edit.Kind is HomeKind.Pad or HomeKind.Greenhouse))
+                return HomeRefusal.BuilderUnavailable;
+            return Ledger.Commit(edit,world,out _,pack,carry:false);
+        }
+
         void SendBuild()
         {
             retry=Time.unscaledTime+Patience;
@@ -356,7 +554,7 @@ namespace Heliopause
             edit.Peer=source;
             var before=HomeLedger.Bars(pack,null);
             var no=ByHand(edit.Action) && !gear.CanBuild ? HomeRefusal.Changed :
-                Ledger.Commit(edit,world,out _,pack,carry:false);
+                CommitRequest(edit,pack);
             var delta=HomeLedger.Bars(pack,null)-before;
             pack.Slots.CopyTo(gear.Pack,0);
             var reply=Pack(w=>
@@ -381,7 +579,7 @@ namespace Heliopause
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
-            if(!End(r) || number==0 || no>HomeRefusal.SolarRamp || left>HomeRefusal.SolarRamp) return false;
+            if(!End(r) || number==0 || no>HomeRefusal.BuilderUnavailable || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
@@ -525,6 +723,9 @@ namespace Heliopause
 
         internal override void Tick(float dt,bool publish)
         {
+            if(world is ServerWorld listener && crew.IsHost && dt>0)
+                foreach(var site in Ledger.Sites)
+                    if(site.Crews.Count>0) listener.Builders(Ledger,site,Mathf.Min(dt,.1f));
             if(!publish) return;
             if(!crew.IsHost)
             {
@@ -535,9 +736,9 @@ namespace Heliopause
             }
             foreach(var site in Ledger.Sites)
             {
-                if(world is ServerWorld server) server.Watch(Ledger,site);
                 bool known=told.TryGetValue(site.Id,out var last);
                 if(!known) told[site.Id]=last=new Told();
+                if(world is ServerWorld server) server.Run(this,site,last);
                 // A press fills the yard kilogram by kilogram. Now and then is enough.
                 bool shifted=last.Name!=site.Name || last.Level!=site.Anchor.Level || last.Owner!=site.Owner;
                 bool edited=dirty.TryGetValue(site.Id,out var change);
@@ -1001,7 +1202,7 @@ namespace Heliopause
                 bool kit=edit.Action==HomeAction.Bundle && Holds(source,out spent);
                 // The charge of the kit that the host sees in that pack counts.
                 if(kit) edit.Amount=edit.Amount&15|Math.Max(edit.Amount>>4,(int)Math.Ceiling(spent*100))<<4;
-                var no=edit.Action==HomeAction.Bundle && !kit?HomeRefusal.Stock:Ledger.Commit(edit,world,out _);
+                var no=edit.Action==HomeAction.Bundle && !kit?HomeRefusal.Stock:CommitRequest(edit);
                 Send(no==HomeRefusal.None?new[]{(byte)Kind.Done,(byte)edit.Action,(byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None)}:new[]{(byte)Kind.Refused,(byte)no},source);
                 return true;
             }
