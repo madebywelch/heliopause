@@ -167,6 +167,28 @@ namespace Heliopause
             var eye=game.eyes.transform.position;
             int live=0;
             var reach=new Bounds();
+            void Include(Transform at,Bounds box)
+            {
+                var center=at.TransformPoint(box.center);
+                float distance=(center-eye).sqrMagnitude;
+                // Nearest visible loads first, independent of pad order.
+                int j=live;
+                while(j>0 && sizes[j-1].w>distance)
+                {
+                    if(j<Loads) { frames[j]=frames[j-1]; sizes[j]=sizes[j-1]; }
+                    j--;
+                }
+                if(j==Loads) return;
+                frames[j]=Matrix4x4.TRS(center,at.rotation,Vector3.one).inverse;
+                sizes[j]=Joint(Vector3.Scale(box.extents,at.lossyScale)+Vector3.one*.012f,distance);
+                if(live==0) reach=new Bounds(center,Vector3.zero);
+                else reach.Encapsulate(center);
+                if(live<Loads) live++;
+            }
+
+            // One pillow per expedition. Its local bounds cover both fill states.
+            var pillow=GroundGear.Pillow;
+            if(pillow && pillow.enabled && pillow.gameObject.activeInHierarchy) Include(pillow.transform,pillow.localBounds);
             for(int i=0;yards!=null && i<yards.Count;i++)
             {
                 var yard=yards[i];
@@ -176,22 +198,7 @@ namespace Heliopause
                 foreach(var robot in pair)
                 {
                     var (at,box)=robot.Spoil;
-                    if(!at) continue;
-                    var center=at.TransformPoint(box.center);
-                    float distance=(center-eye).sqrMagnitude;
-                    // Nearest visible loads first, independent of pad order.
-                    int j=live;
-                    while(j>0 && sizes[j-1].w>distance)
-                    {
-                        if(j<Loads) { frames[j]=frames[j-1]; sizes[j]=sizes[j-1]; }
-                        j--;
-                    }
-                    if(j==Loads) continue;
-                    frames[j]=Matrix4x4.TRS(center,at.rotation,Vector3.one).inverse;
-                    sizes[j]=Joint(Vector3.Scale(box.extents,at.lossyScale)+Vector3.one*.012f,distance);
-                    if(live==0) reach=new Bounds(center,Vector3.zero);
-                    else reach.Encapsulate(center);
-                    if(live<Loads) live++;
+                    if(at) Include(at,box);
                 }
             }
             Shader.SetGlobalVector("_FloraSpoil",Joint(reach.center,live));

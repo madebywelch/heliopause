@@ -104,9 +104,14 @@
     show(send)
   }
 
+  const pending = location.pathname === "/game" ? location.search.slice(1) : ""
   function session(data) {
     if (!data) return emailForm(false)
     const { user } = data
+    if (pending && user.name) {
+      return auth("oauth2/continue", { postLogin: true, oauth_query: pending },
+        ({ url }) => location.replace(url))
+    }
     return auth("list-accounts", undefined, methods => {
       const linked = methods.some(method => method.providerId === "discord" && method.userId === user.id)
       document.querySelector("#identity").textContent = user.emailVerified ? user.email : ""
@@ -140,7 +145,7 @@
   discord.onclick = () => openDiscord("sign-in/social")
   addDiscord.onclick = () => openDiscord("link-social")
   const openDiscord = path => auth(path,
-    { provider: "discord", callbackURL: "/", errorCallbackURL: "/" }, ({ url }) => location.assign(url))
+    { provider: "discord", callbackURL: pending ? "/game?" + pending : "/", errorCallbackURL: "/" }, ({ url }) => location.assign(url))
   verify.onsubmit = event => {
     event.preventDefault()
     if (connecting) auth("email-otp/change-email", { newEmail: email.value, otp: otp.value }, refresh)

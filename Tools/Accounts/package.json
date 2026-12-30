@@ -4,9 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "node local.js",
-    "test": "node check.js && node check-discord.js && node check-delete.js"
+    "test": "node check.js && node check-discord.js && node check-delete.js && node client.js"
   },
   "dependencies": {
+    "@better-auth/oauth-provider": "1.7.32",
     "better-auth": "1.7.32",
     "esbuild": "0.28.2",
     "miniflare": "4.20260730.0",

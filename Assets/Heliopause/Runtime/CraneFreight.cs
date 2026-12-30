@@ -40,7 +40,7 @@ namespace Heliopause
 
         bool AimCrane(Ray ray)
         {
-            if(Craning || Outside || Cargo.Crane is not DrayCrane crane || !InHold) return false;
+            if(Craning || Outside || Cargo.Crane is not { } crane || !InHold) return false;
             var to=crane.Control-ray.origin;
             float along=Vector3.Dot(to,ray.direction);
             if(along<.12f || to.sqrMagnitude>1.9f*1.9f || (to-ray.direction*along).sqrMagnitude>.13f*.13f ||
@@ -139,7 +139,7 @@ namespace Heliopause
             Walk.Depart(false);
             Fall.Depart();
             // How far the hook or the load is over what it would touch next.
-            float gap=loaded ? crane.Case().position.y-place.position.y : crane.Hook.y-(lift!=null ? 0 : DrayCrane.Hang)-place.position.y;
+            float gap=loaded ? crane.Case().position.y-place.position.y : crane.Hook.y-(lift!=null ? 0 : FreightCase.Hang)-place.position.y;
             var near=loaded ? null : Cargo.Below(crane.Hook);
             bool found=under!=null || lift!=null, reached=near!=null || lift!=null && Cargo.Lift(crane.Hook,true,out _)?.Serial==lift.Value.Serial;
             bool ready=listening && powered && craneAsked==0, press=ready && k.Down(Act.Grab), hold=ready && k.Held(Act.Grab);
@@ -223,7 +223,7 @@ namespace Heliopause
         internal void HoldCrane(Transform mount,ToolGrip hand,float dt)
         {
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
-            if(Cargo.Crane is not ICrane crane) return;
+            if(Cargo.Crane is not { } crane) return;
             craneFrame=Time.frameCount;
             craneSight??=new CraneSight(this);
             craneRemote??=new CraneRemote(this,mount,craneSight);

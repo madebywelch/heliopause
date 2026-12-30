@@ -20,7 +20,7 @@ namespace Heliopause
         LiftingStraps straps;
 
         // Where the hook is that a guest sees on the deck of that ship.
-        internal Vector3? HookOf(int ship) => crane!=null && game.CraneShip==ship ? crane.Hook : null;
+        internal Vector3? HookOf(int ship) => Crane!=null && game.CraneShip==ship ? Crane.Hook : null;
 
         internal struct LiftSearch
         {
@@ -43,7 +43,7 @@ namespace Heliopause
         internal LiftSearch? Lift(Vector3 hook,bool touching,out Pose ring)
         {
             ring=default;
-            if(crane==null || crane.Carried!=null || game==null) return null;
+            if(Crane is not DrayCrane crane || crane.Carried!=null || game==null) return null;
             var search=new LiftSearch { Hook=hook,Touching=touching,Near=Expedition.CraneReach*Expedition.CraneReach };
             if(game.Crew?.Visiting==true) game.Crew.Get<CrewTrikes>().Offer(game.CraneShip,ref search);
             else foreach(var v in game.Vehicles)
@@ -54,6 +54,7 @@ namespace Heliopause
 
         internal bool Hoist(int serial,bool lift)
         {
+            if(Crane is not DrayCrane crane) return false;
             if(game.Crew?.Visiting==true) return game.Crew.RequestHoist(serial,lift);
             if(!lift)
             {
@@ -72,6 +73,7 @@ namespace Heliopause
 
         void MirrorLoad(int peer)
         {
+            if(Crane is not DrayCrane crane) return;
             var crew=game.Crew;
             if(crew?.Visiting==true && crew.Get<CrewTrikes>().Hanging(peer,out var pose,out var root,out var ring,out float kg))
             {
@@ -93,7 +95,7 @@ namespace Heliopause
 
         internal bool Hook(Vehicle vehicle)
         {
-            if(vehicle?.Liftable!=true || crane==null || Hanging!=null || game.Freight?.Hoisted!=null) return false;
+            if(vehicle?.Liftable!=true || Crane is not DrayCrane crane || Hanging!=null || game.Freight?.Hoisted!=null) return false;
             vehicle.Hook();
             var ahead=vehicle.Root.forward;
             float turn=Mathf.Atan2(ahead.x,ahead.z)*Mathf.Rad2Deg;
@@ -118,7 +120,7 @@ namespace Heliopause
             Hanging=null;
             straps?.Dispose();
             straps=null;
-            if(crane==null) return;
+            if(Crane is not DrayCrane crane) return;
             crane.Carried=null;
             crane.Floor=null;
             crane.Tilt=Quaternion.identity;
@@ -128,6 +130,7 @@ namespace Heliopause
         // What lies below it. Over a slope the first wheel to touch turns it until all of them stand.
         void Look(float dt)
         {
+            var crane=(DrayCrane)Crane;
             Hanging.Watch();
             var at=crane.Case().position;
             var level=Quaternion.Euler(0,crane.Pose.Turn,0);
@@ -152,7 +155,7 @@ namespace Heliopause
 
         void Swing(float dt)
         {
-            var on=crane.Case();
+            var on=Crane.Case();
             slip*=Mathf.Exp(-9*dt);
             Hanging.Root.SetPositionAndRotation(on.position+slip,on.rotation);
             Hanging.Dangle(dt);

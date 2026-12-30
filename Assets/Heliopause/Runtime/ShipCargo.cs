@@ -44,13 +44,12 @@ namespace Heliopause
         Transform frame;
         public Transform Interior => frame;
         CellDock cells;
-        DrayCrane crane;
+        internal ICrane Crane { get; private set; }
         LoadSlings slings;
         internal LoadSlings Slings => slings;
         ShipRig rig;
         ShipType ship;
         bool owner;
-        internal DrayCrane Crane => crane;
         // A save may name a place before the first frame has built the crane.
         CranePose? left;
         internal void Restore(CranePose? at)
@@ -60,7 +59,7 @@ namespace Heliopause
         }
         void Park()
         {
-            if(left is CranePose at) crane?.Settle(at);
+            if(left is CranePose at) Crane?.Settle(at);
         }
         // The deck under a guest is the captain's. His own crane waits as he left her.
         bool own=true;
@@ -79,7 +78,7 @@ namespace Heliopause
             frame.SetParent(parent,false);
             if(ship.Craned)
             {
-                crane=new DrayCrane(rig,model);
+                Crane=new DrayCrane(rig,model);
                 if(owner) Park();
             }
             // A ship that is only looked at has hers from CrewShip, also from farther away.
@@ -102,12 +101,12 @@ namespace Heliopause
             if(frame.gameObject.activeSelf!=visible) frame.gameObject.SetActive(visible);
             if(!visible) return;
             bool home=game.Crew?.Visiting!=true;
-            if(own!=home && crane!=null)
+            if(own!=home && Crane!=null)
             {
-                if(own) left=crane.Pose; else Park();
+                if(own) left=Crane.Pose; else Park();
             }
             own=home;
-            if(crane!=null)
+            if(Crane is { } crane)
             {
                 crane.Touches??=Touches;
                 crane.Out=game.FreightLanded && game.ObservedRamp is { Open:true };
@@ -135,6 +134,7 @@ namespace Heliopause
         void Machine(CourierManifest ledger,int peer,float dt)
         {
             cells?.Tick(peer,dt);
+            var crane=Crane;
             if(crane==null) return;
             var job=ledger?.Hoisted;
             // It hangs the way it stood.
@@ -180,7 +180,7 @@ namespace Heliopause
                 item.Tied=job.Lashed && !hung && !item.Loose && item.Root.localPosition==job.Rest && item.Root.localRotation==job.Turn && CaseLash.Reaches(ship,job.Stand);
                 if(item.Shape && item.Shape.enabled==hung) item.Shape.enabled=!hung;
                 if(hung && item.Loose) Freeze(item);
-                if(hung && crane!=null)
+                if(hung && Crane is { } crane)
                 {
                     // On the hook at once, and swinging with it. The last hand's breadth takes a moment.
                     var on=crane.Case();
@@ -433,7 +433,7 @@ namespace Heliopause
 
         // --- Places ---
 
-        bool Solid(Collider c,Item but) => (but==null || c!=but.Shape) && crane?.Owns(c.transform)!=true;
+        bool Solid(Collider c,Item but) => (but==null || c!=but.Shape) && Crane?.Owns(c.transform)!=true;
 
         // Whether a case is free of everything at this pose, and how far below its
         // feet the next thing is that would carry it.
@@ -575,10 +575,10 @@ namespace Heliopause
         }
 
         // The case whose grip is within reach of the hook, on the deck or on a vehicle.
-        internal Shipment Below(Vector3 hook) => Nearest(hook+Vector3.down*DrayCrane.Hang,false,true,out _,out _);
+        internal Shipment Below(Vector3 hook) => Nearest(hook+Vector3.down*FreightCase.Hang,false,true,out _,out _);
 
         // The case that the hook would find if it came down here, however high it is.
-        internal Shipment Under(Vector3 hook,out Pose place) => Nearest(hook+Vector3.down*DrayCrane.Hang,false,false,out place,out _);
+        internal Shipment Under(Vector3 hook,out Pose place) => Nearest(hook+Vector3.down*FreightCase.Hang,false,false,out place,out _);
 
         // The height of what lies straight below a point, in ship axes.
         internal float Ground(Vector3 from)
@@ -615,6 +615,7 @@ namespace Heliopause
         internal bool Centre(bool loaded,out Vector3 middle,out float turn)
         {
             (middle,turn)=(default,0);
+            var crane=Crane;
             if(crane==null) return false;
             var found=Nearest(loaded ? crane.Case().position : crane.Hook,loaded,false,out var at,out int bed);
             if(found==null && bed<0)
@@ -649,7 +650,7 @@ namespace Heliopause
                         if(loaded ? job==null && b.Free(k) : job!=null && !job.Afield) Offer(job,b.Number(k),Aboard(b.Mount(k)),.38f);
                     }
             // The ring of a laden vehicle is not far from its cases. The nearer one counts.
-            if(found!=null && !loaded && Lift(at+Vector3.up*DrayCrane.Hang,false,out var ring)!=null &&
+            if(found!=null && !loaded && Lift(at+Vector3.up*FreightCase.Hang,false,out var ring)!=null &&
                 new Vector2(at.x-ring.position.x,at.z-ring.position.z).sqrMagnitude<near) (found,seat,best)=(null,-1,default);
             (place,bed)=(best,seat);
             return found;
@@ -717,9 +718,9 @@ namespace Heliopause
             }
             cells?.Dispose();
             cells=null;
-            if(crane!=null && owner && own) left=crane.Pose;
-            crane?.Dispose();
-            crane=null;
+            if(Crane!=null && owner && own) left=Crane.Pose;
+            Crane?.Dispose();
+            Crane=null;
             slings?.Dispose();
             slings=null;
             hooked=null;

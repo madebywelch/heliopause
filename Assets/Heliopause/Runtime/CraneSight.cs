@@ -8,11 +8,25 @@ namespace Heliopause
 {
     // A crane as whoever drives it needs to know it, whatever ship it is in. All
     // places are in the axes of that ship, starboard, up and ahead.
-    interface ICrane
+    interface ICrane : IDisposable
     {
         Transform Deck { get; }
         // Where the control rests while nobody has it.
         Pose Holder { get; }
+        Vector3 Control { get; }
+        bool Empty { set; }
+        bool Moving { get; }
+        CranePose Pose { get; }
+        void Settle(in CranePose at);
+        void Follow(in CranePose to,float dt);
+        void Tick(float dt);
+        void Take(float turn);
+        float Load { get; set; }
+        Func<Vector3,Vector3,Quaternion,bool> Touches { get; set; }
+        bool Owns(Transform part);
+        VehicleSpec Carried { get; }
+        Vector3 Push { set; }
+        float? Facing { set; }
         // The empty hook, and the middle of what hangs on it.
         Vector3 Hook { get; }
         Pose Case();
@@ -24,7 +38,7 @@ namespace Heliopause
         // Under this height there is nothing of the machine but her line.
         float Cut { get; }
         // The stern is open, and the country shows in it.
-        bool Out { get; }
+        bool Out { get; set; }
     }
 
     // What there is to say about the next press of the key, for the picture.

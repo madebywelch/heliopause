@@ -272,10 +272,14 @@ namespace Heliopause
             var map=Flood(area,up,seeds,jump);
             var state=map.State;
             var found=new List<Fault>();
+            // Reached counts cells. Keep every contact for diagnosis, but count
+            // a cell once even if several casts or both heights expose a plate.
+            bool peek=false;
             void Note(bool unseen,float depth,Vector3 feet,float height,string solid)
             {
                 if(depth<=0) return;
                 bool peers=!unseen && Peers(feet,up,height);
+                peek|=peers;
                 string drawn=Name(feet,up,height,unseen?Radius+depth:Radius-depth);
                 found.Add(new Fault{Unseen=unseen,Peers=peers,Depth=depth,Height=height,Count=1,Area=new Bounds(feet,Vector3.zero),Worst=feet,Drawn=drawn,Solid=solid});
             }
@@ -283,11 +287,12 @@ namespace Heliopause
             for(int i=0;i<8;i++) ways[i]=Quaternion.Euler(0,i*45,0)*Vector3.forward;
             ways[8]=-up;
             ways[9]=up;
-            Reached=0;
+            Reached=Peeks=0;
             for(int i=0;i<state.Length;i++)
             {
                 if(state[i]<2) continue;
                 Reached++;
+                peek=false;
                 var feet=map.At(map.Place(i));
                 foreach(float height in new[]{Crouched,Standing})
                 {
@@ -307,12 +312,12 @@ namespace Heliopause
                         Note(true,Gap(stop,up,hit.point,w<8),stop,height,hit.collider.name);
                     }
                 }
+                if(peek) Peeks++;
             }
             var log=Environment.GetEnvironmentVariable("HELIOPAUSE_CAPTURES");
             System.IO.File.WriteAllLines(System.IO.Path.Combine(log,name+".csv"),found.Where(f=>f.Depth>=.1f).Select(f=>
                 $"{(f.Unseen?"unseen":f.Peers?"peers":"enters")};{f.Depth:F2};{f.Worst.x:F2};{f.Worst.y:F2};{f.Worst.z:F2};{f.Height:F2};{f.Drawn};{f.Solid}"));
             Release();
-            Peeks=found.Count(f=>f.Peers);
             return Gather(found.Where(f=>f.Depth>=(f.Unseen?Widest:Deepest)).ToList());
         }
 

@@ -1,3 +1,9 @@
+0251
+- Hear Turnstone's drill bite into rock from eight metres away
+- Fewer gaps show when you crouch under the Kestrel
+- Grass folds under the oil pump's pillow tank
+- Heron's crane screen shows when the ladder is up, down or moving
+
 0250
 - Vesper's Low clouds use fewer samples at the same resolution
 - The Almanac shows how to climb up and down Heron's ladder

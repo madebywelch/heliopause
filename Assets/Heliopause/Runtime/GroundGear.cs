@@ -16,6 +16,7 @@ namespace Heliopause
         static readonly Dictionary<Part,Stamp> stamps=new();
         static Material[] finishes;
         static readonly int[] Metals={FreightCase.Alloy,FreightCase.Steel}, Own={FreightCase.Alloy,FreightCase.Steel,HeldTools.Cloth,HeldTools.Web};
+        internal static SkinnedMeshRenderer Pillow { get; private set; }
         static Mesh tank;
         static Material[] tankFinish;
 
@@ -71,6 +72,7 @@ namespace Heliopause
             body.sharedMaterials=tankFinish;
             body.localBounds=tank.bounds;
             Fill(body,0);
+            Pillow=body;
             return body;
         }
 
@@ -82,6 +84,7 @@ namespace Heliopause
             stamps.Clear();
             if(tank) Object.Destroy(tank);
             tank=null;
+            Pillow=null;
             tankFinish=null;
             // The others belong to the freight cases.
             if(finishes!=null) foreach(int i in Own) if(finishes[i]) Object.Destroy(finishes[i]);

@@ -66,10 +66,10 @@ namespace Heliopause
                 if(!crew.Visiting) next=new State { Ship=crew.LocalPeer,Driver=game.Craning ? crew.LocalPeer : Driver(crew.LocalPeer),Pose=crane.Pose };
                 else if(game.Craning) next=new State { Ship=crew.Me.Aboard,Driver=crew.LocalPeer,Pose=crane.Pose };
             }
-            if(next.Ship==crew.LocalPeer && game.Cargo.Hanging is Vehicle hung)
+            if(next.Ship==crew.LocalPeer && game.Cargo.Hanging is Vehicle hung && game.Cargo.Crane is DrayCrane bridge)
             {
                 next.Vehicle=hung.Serial+1;
-                next.Floor=game.Cargo.Crane.Floor;
+                next.Floor=bridge.Floor;
                 next.Ground=game.Cargo.Rest.position.y;
                 next.Fits=game.Cargo.Rests;
                 next.Crowded=game.Cargo.Crowded;

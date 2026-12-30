@@ -962,7 +962,7 @@ namespace Heliopause
             yield return Shot("driven");
         }
 
-        IEnumerator Haul(DrayCrane hoist,float x,float z,float near=.06f)
+        IEnumerator Haul(ICrane hoist,float x,float z,float near=.06f)
         {
             for(float t=0;t<24;t+=Frame)
             {
@@ -983,7 +983,7 @@ namespace Heliopause
             yield return Wait(.6f);
         }
 
-        IEnumerator Drop(DrayCrane hoist,float to)
+        IEnumerator Drop(ICrane hoist,float to)
         {
             bool down=to>hoist.Pose.Drop;
             Press(down?Key.LeftCtrl:Key.Space,down?Btn.L2:Btn.R2,true);

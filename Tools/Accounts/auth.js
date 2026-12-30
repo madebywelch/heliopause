@@ -1,7 +1,8 @@
+import { oauthProvider } from "@better-auth/oauth-provider"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 
-const host = "heliopause.madebywelch.com"
+const host = "account.playheliopause.com"
 const lifetimeMinutes = 5
 export const issuer = `https://${host}`
 
@@ -48,7 +49,13 @@ export function options(env, baseURL = issuer) {
       if (typeof address === "string" && address.trim().toLowerCase().endsWith("@discord.invalid"))
         throw new APIError("BAD_REQUEST", { message: "Use a real email address." })
     }) },
-    plugins: [emailOTP({
+    plugins: [oauthProvider({
+      loginPage: "/game",
+      consentPage: "/",
+      disableJwtPlugin: true,
+      scopes: ["offline_access"],
+      postLogin: { page: "/game", shouldRedirect: async ({ user }) => !user.name },
+    }), emailOTP({
       changeEmail: { enabled: true },
       storeOTP: "hashed",
       expiresIn: lifetimeMinutes * 60,

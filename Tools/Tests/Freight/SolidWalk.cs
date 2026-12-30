@@ -43,6 +43,11 @@ namespace Heliopause
             foreach(var start in starts)
             {
                 if(!Soil(start,out var ground) || Mathf.Abs(ground.y-start.y)>3) continue;
+                // The ground ray can hit the side of a boulder. A capsule
+                // starting inside it cannot sweep its way back out.
+                var feetAtStart=ground+Up*.03f;
+                if(Physics.OverlapCapsule(feetAtStart+Up*Body.radius,feetAtStart+Up*(SolidSweep.Standing-Body.radius),
+                    Body.radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore).Any(c=>c!=Body)) continue;
                 PutPilot(ground);
                 yield return null;
                 pushes++;
@@ -193,13 +198,15 @@ namespace Heliopause
             game.transform.position=KestrelWalk.HelmExit;
             yield return TakeHelm();
             yield return Lift();
-            // Hold still over the place, as the freight run does after its orbit.
+            // Let the landscape load and the legs extend before the short descent.
             OceanWorld.TryLand(x,z,out float deck,out var lean);
-            game.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,deck+7,Vector3.zero);
-            game.StopTurn(Quaternion.FromToRotation(Vector3.up,lean));
+            game.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,deck+30,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
             yield return null;
             if(!game.GearDown) yield return Tap(Key.L);
             yield return new WaitForSeconds(2.5f);
+            game.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,deck+.35f,Vector3.zero);
+            game.StopTurn(Quaternion.FromToRotation(Vector3.up,lean));
             Input(default,Key.C);
             for(int i=0;i<300 && game.Hovering;i++) yield return null;
             Input();
@@ -226,6 +233,9 @@ namespace Heliopause
             }
             Require(room<1.6f,$"room to crouch under the hull, {room+.3f:F2} m at {lowest:F1}");
             PutPilot(lowest);
+            // Reset stands the suit up. The first push out of the hull runs
+            // before the crouch key can lower it.
+            game.Feet.Kneel(true);
             for(int i=0;i<20;i++) { Input(default,Key.LeftCtrl); yield return null; }
             Afoot("under the hull");
             typeof(HullDamage).GetMethod("BreakLeg",BindingFlags.Instance|BindingFlags.NonPublic)

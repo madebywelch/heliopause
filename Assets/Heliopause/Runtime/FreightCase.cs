@@ -11,6 +11,7 @@ namespace Heliopause
     public static partial class FreightCase
     {
         public static readonly Vector3 Size=new(.46f,.36f,.26f);
+        internal const float Hang=.20f; // From the hook to the middle of a case.
         internal static readonly Vector3 Handle=new(0,.162f,0);
         internal static readonly Quaternion Glove=Quaternion.Euler(0,0,90);
         internal const int Boot=0,Alloy=1,Shell=2,Lock=3,Steel=4,Ink=5,IndicatorReady=6,SealFault=7;

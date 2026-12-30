@@ -24,7 +24,7 @@ namespace Heliopause
     // The bridge crane under the hauler's roof. She moves only while somebody has her
     // control. The girder reaches to port on a boom that slides out of it, and the
     // runways slide out over the ramp.
-    sealed class DrayCrane : ICrane, System.IDisposable
+    sealed class DrayCrane : ICrane
     {
         const float Travel=1.15f, Cross=.75f, Hoist=.85f, Link=.06f;
         // Where the model has the hook, starboard and ahead, and the height of its seat.
@@ -35,9 +35,8 @@ namespace Heliopause
         const float Sill=-8.25f, Aboard=1.80f, Lowest=2.65f;
         // Past here the trolley is off the girder that the model has.
         const float Girder=-.30f;
-        // The chain leaves the trolley here, and the grip of a case hangs so far over its middle.
+        // The chain leaves the trolley here.
         const float Drum=2.35f;
-        internal const float Hang=.20f;
         // The hook leans no further than this.
         const float Lean=.10f;
         readonly ShipRig rig;
@@ -50,12 +49,12 @@ namespace Heliopause
         Vector3 speed;
         Vector2 sway;
         float shown=-1;
-        internal bool Moving { get; private set; }
-        internal CranePose Pose => pose;
+        public bool Moving { get; private set; }
+        public CranePose Pose => pose;
         // Where the machine is, for its sound.
         internal Vector3 Trolley => rig.Root.TransformPoint(pose.At.x,Seat+.4f,pose.At.y);
         // The control on the forward wall, on the deck of the ship.
-        internal readonly Vector3 Control;
+        public Vector3 Control { get; }
         public Transform Deck => rig.Root;
         // Its grip stands in the cradle on the wall.
         public Pose Holder => new(new Vector3(1.52f,1.348f,4.452f),Quaternion.identity);
@@ -64,27 +63,26 @@ namespace Heliopause
         public Rect Reach => Rect.MinMaxRect(Least.x,Out ? Least.y : Sill,Most.x,Most.y);
         public Rect Room => Rect.MinMaxRect(-2.2f,-8.5f,2.2f,4.5f);
         public float Cut => 2.19f;
-        bool ICrane.Out => Out;
         // Whether somebody has taken the control off the wall.
-        internal bool Empty { set { if(control.gameObject.activeSelf==value) control.gameObject.SetActive(!value); } }
+        public bool Empty { set { if(control.gameObject.activeSelf==value) control.gameObject.SetActive(!value); } }
         readonly Transform control;
         readonly Stamp eye;
         // What hangs on the hook, in kilograms, or nothing.
-        internal float Load;
+        public float Load { get; set; }
         // The vehicle that hangs there by its ring, or nothing for a case. How it leans
         // with the slope that it touches, and how far down the hook is when it stands.
-        internal VehicleSpec Carried;
+        public VehicleSpec Carried { get; internal set; }
         internal Vector3 Ring;
         internal Quaternion Tilt=Quaternion.identity;
         internal float? Floor;
         // The asked speed along each axis of the ship, up in the middle, for one frame.
-        internal Vector3 Push;
+        public Vector3 Push { private get; set; }
         // The way the load should face, while something below it waits.
-        internal float? Facing;
+        public float? Facing { private get; set; }
         // Whether a shape at this place touches something solid.
-        internal System.Func<Vector3,Vector3,Quaternion,bool> Touches;
+        public System.Func<Vector3,Vector3,Quaternion,bool> Touches { get; set; }
         // The ramp lies open on the ground, and she may reach out over it.
-        internal bool Out;
+        public bool Out { get; set; }
 
         internal DrayCrane(ShipRig rig,KestrelModel model)
         {
@@ -125,7 +123,7 @@ namespace Heliopause
         }
 
         // Straight to where she was left.
-        internal void Settle(in CranePose at)
+        public void Settle(in CranePose at)
         {
             pose=at;
             pose.At=Vector2.Max(Least,Vector2.Min(Most,pose.At));
@@ -135,7 +133,7 @@ namespace Heliopause
             Draw();
         }
 
-        internal void Follow(in CranePose to,float dt)
+        public void Follow(in CranePose to,float dt)
         {
             speed=default;
             var was=pose;
@@ -148,7 +146,7 @@ namespace Heliopause
             if(!was.Same(pose)) Draw();
         }
 
-        internal void Tick(float dt)
+        public void Tick(float dt)
         {
             var push=Push;
             Push=default;
@@ -283,10 +281,10 @@ namespace Heliopause
             return Touches(rig.Root.TransformPoint(at.position),(Load>0 ? Size-Slack : new Vector3(.10f,.18f,.10f))*.5f,rig.Root.rotation*at.rotation);
         }
 
-        internal bool Owns(Transform part) => part.IsChildOf(bridge);
+        public bool Owns(Transform part) => part.IsChildOf(bridge);
 
         // The case that has just been hooked keeps the way it faces.
-        internal void Take(float turn) => pose.Turn=DeltaAngle(0,turn);
+        public void Take(float turn) => pose.Turn=DeltaAngle(0,turn);
 
         void Draw()
         {

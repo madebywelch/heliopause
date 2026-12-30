@@ -471,13 +471,15 @@ namespace Heliopause
         }
 
         // Leave the Kestrel heading aft and up, then cross the roof on suit jets.
-        // The line collects its bends on the way out, so start at the sill.
+        // Start clear of the hatch fairing at x=4.35 so the rising suit misses the lip.
         static void CheckRoofReturn(Expedition game)
         {
             var walk=game.Walk;
             double air=game.SuitSeconds;
             walk.Release();
-            Put(game,game.Hull.Side.Sill+game.Hull.Side.Out*.4f);
+            var start=game.Hull.Side.Sill;
+            start.x=4.9f;
+            Put(game,start);
             Field(game,"yaw",0f);
             Field(game,"pitch",0f);
             walk.Tick(Tick);

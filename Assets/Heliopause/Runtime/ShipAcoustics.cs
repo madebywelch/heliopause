@@ -421,8 +421,11 @@ namespace Heliopause
                 source.Speed=rig.Pitch;
                 source.Tick(ear,dt);
             }
-            Run(feed,rig.Feed);
-            Run(stone,rig.Stone);
+            // Outside, the exposed cutting stroke and its gravel chatter lead
+            // (+12 dB at the same distance). Keep the sight glass at cabin level.
+            float cutting=game.Exterior || game.Outside ? 4 : 1;
+            Run(feed,rig.Feed*cutting);
+            Run(stone,rig.Stone*cutting);
             Run(oil,rig.Oil);
             Run(draw,rig.Draw);
         }

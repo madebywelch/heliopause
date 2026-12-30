@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto"
+import { betterAuth } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
 import { build } from "esbuild"
 import { Miniflare } from "miniflare"
@@ -29,7 +30,16 @@ export async function start(capture) {
   try {
     const { origin } = await runtime.ready
     const DB = await runtime.getD1Database("DB")
-    await (await getMigrations(options({ DB, SECRET, ...discord.bindings }, origin))).runMigrations()
+    const config = options({ DB, SECRET, ...discord.bindings }, origin)
+    await (await getMigrations(config)).runMigrations()
+    const { adapter } = await betterAuth(config).$context
+    // RFC 8252 section 7.3 permits the native client to choose the loopback port.
+    await adapter.create({ model: "oauthClient", data: {
+      clientId: "heliopause", name: "Heliopause", applicationType: "native",
+      redirectUris: ["http://127.0.0.1/callback"], tokenEndpointAuthMethod: "none",
+      grantTypes: ["authorization_code", "refresh_token"], responseTypes: ["code"],
+      scopes: ["offline_access"], requirePKCE: true, skipConsent: true,
+    } })
     // Enforce one owner per identity and one method of each kind even across concurrent callbacks.
     await DB.batch([
       DB.prepare("CREATE UNIQUE INDEX identity_owner ON account(providerId, accountId)"),

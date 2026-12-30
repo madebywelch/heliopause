@@ -178,7 +178,7 @@ namespace Heliopause
                 string state=!intact ? "MISSING" : fraction<.01f ? "DOWN" : fraction>.99f ? "UP" : $"{100*(1-fraction):0}%";
                 Row(p,half,half.y-49-21*i,arms[i],state,!intact ? CabinLight.Flare : game.Jacking ? Gold : Teal);
             }
-            Row(p,half,half.y-140,"STAIR",game.steps.Stowed ? "UP" : game.steps.Ready ? "DOWN" : "MOVING",White);
+            Row(p,half,half.y-140,"LADDER",game.steps.Stowed ? "UP" : game.steps.Deployment==1 ? "DOWN" : "MOVING",White);
             Row(p,half,half.y-161,"LOCK",$"{game.Atmosphere.Pressure(ShipAir.Room.Engineering):0} KPA",White);
         }
 

@@ -4,6 +4,10 @@ import page from "./index.html"
 import privacy from "./privacy.html"
 
 const paths = new Set([
+  "/api/auth/oauth2/authorize",
+  "/api/auth/oauth2/continue",
+  "/api/auth/oauth2/token",
+  "/api/auth/oauth2/revoke",
   "/api/auth/email-otp/send-verification-otp",
   "/api/auth/sign-in/email-otp",
   "/api/auth/sign-in/social",
@@ -17,7 +21,7 @@ const paths = new Set([
   "/api/auth/update-user",
   "/api/auth/delete-user",
 ])
-const pages = { "/": page, "/privacy": privacy }
+const pages = { "/": page, "/game": page, "/privacy": privacy }
 
 export default {
   fetch(request, env) {
