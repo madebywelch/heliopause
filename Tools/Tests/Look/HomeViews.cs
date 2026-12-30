@@ -135,6 +135,7 @@ namespace Heliopause
             if(Wanted("home-steel") || only.Contains("home-steel-")) yield return SteelPictures();
             if(Wanted("home-slopes")) yield return Slopes();
             if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
+            if(only=="home-grip") { yield return GripPack(); yield break; }
             if(Wanted("home-pack")) yield return Pack();
             if(Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
@@ -1377,6 +1378,58 @@ namespace Heliopause
             Require(!Items.Move(from,0,1,to,0,1) && !Items.Move(to,0,0,from,0,1,1) &&
                 from.Revision==1 && to.Revision==1 && from.Slots[0].Charge==3 && to.Slots[0].Charge==10.25,
                 $"{item} rejects a full stack or stale transfer without changing either side");
+        }
+
+        static IEnumerator GripPack()
+        {
+            Clear();
+            var anchor=Find(1,1,1.4f,0,30);
+            HomeSite site=null;
+            Must(ref site,anchor,HomeKind.Deck,K(0,0));
+            var feet=World(site,new Vector3(0,.05f,-.6f));
+            Clear();
+            game.GetComponent<Instruments>().enabled=true;
+            Stand(feet);
+            yield return Settle(40);
+            var pack=game.Pack;
+            var store=pack.Store;
+            pack.Fit(Outfit.Cold);
+            pack.Reset();
+            bool level=game.Cutter.Levels;
+            store.Slots[7]=ItemStack.Of(Tool.Grip);
+            store.Slots[7].Mode=GripMode.Scan;
+            store.Slots[7].Level=!level;
+            store.Revision++;
+            pack.Use(game,7);
+            Require(pack.Holding(7) && game.Cutter.Levels!=level,"hold a scanner with a different leveling setting");
+            yield return Tap(Key.Tab);
+            Require(pack.Open && pack.Beside==null && pack.BeginDrag(6),"inspect the loose hose away from storage");
+            pack.CancelDrag();
+            yield return frames(10);
+            yield return hold("home-grip");
+
+            var stale=pack.GripOffer().Value;
+            Require(store.Take(Tool.Detector) && !pack.MakeGrip(stale) && pack.GripOffer()==null,
+                "missing detector leaves the other tools alone");
+            store.Add(Tool.Detector);
+            store.Add(Tool.Builder);
+            while(store.Add(Tool.Lamp)) {}
+            var before=(ItemStack[])store.Slots.Clone();
+            float kg=store.Kg;
+            var shown=pack.GripOffer().Value;
+            Require(!pack.MakeGrip(stale) && pack.BeginDrag(6) && !pack.MakeGrip(shown) && before.SequenceEqual(store.Slots),
+                "stale offer and interrupted exchange change nothing");
+            pack.CancelDrag();
+            game.Cutter.Receipt(default,13.5f,GroundKind.Dig);
+            Require(pack.MakeGrip(shown) && !pack.MakeGrip(shown) && pack[6]==Tool.Grip &&
+                store.Used==Inventory.SlotCount-3 && Mathf.Approximately(kg,store.Kg) && game.Cutter.Hopper==13.5f,
+                "full pack makes one multi-tool with the same mass and soil");
+            foreach(int i in new[]{1,2,3}) before[i]=default;
+            Require(pack.GripIndex==7 && pack.Holding(7) && pack.ScannerEquipped &&
+                store.Slots[6].Mode==GripMode.Dig && store.Slots[6].Level==level,
+                "the held scanner stays in hand and the new tool inherits the loose hose setting");
+            before[6]=store.Slots[6];
+            Require(before.SequenceEqual(store.Slots),"spare builder and every unmarked place stay intact");
         }
 
         static IEnumerator Pack()

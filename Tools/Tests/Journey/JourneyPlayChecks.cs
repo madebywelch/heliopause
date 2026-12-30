@@ -396,7 +396,7 @@ namespace Heliopause
             Require(game.damage.LeakCount==1 && game.damage.StrongestLeak.Hatch,"new hatch fault after patch");
             var pack=new JourneyRecord();
             game.Pack.Capture(pack);
-            (pack.Pack[1],pack.Pack[17])=(pack.Pack[17],pack.Pack[1]);
+            (pack.Pack[6],pack.Pack[17])=(pack.Pack[17],pack.Pack[6]);
             pack.Pack[0].Charge=84.5;
             game.Pack.Restore(pack);
             var pitch=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=new HomeAnchor { World=OceanWorld.World,
@@ -505,7 +505,7 @@ namespace Heliopause
                 game.Manifest.Credits==755+old.Value,"Continue settles old freight and keeps the sparse ore slot");
             Require(game.damage.LegsIntact==3 && !game.damage.LegIntact(0) && game.damage.Integrity is >77 and <79 &&
                 game.Power.Percent<100,"physical strut loss, hull and battery restored");
-            Require(game.Pack[17]==Inventory.Tool.Monocular && game.Pack.Reserve==84.5,"personal equipment restored");
+            Require(game.Pack[17]==Inventory.Tool.Grip && game.Pack.Reserve==84.5,"personal equipment restored");
             var kept=game.Home.Ledger;
             Require(kept.Sites.Count==1 && kept.Sites[0].Name=="Low Harbour" && kept.Sites[0].Parts.Count==6 && kept.Sites[0].Rooms.Count==1 &&
                 kept.Sites[0].Stock==200,"the shelter keeps its stock");

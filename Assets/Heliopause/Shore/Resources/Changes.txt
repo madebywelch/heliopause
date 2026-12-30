@@ -1,3 +1,7 @@
+0279
+- Combine four tools in your pack into one and free three slots
+- New flights start with one multi-tool and more free belt slots
+
 0278
 - Each Knotbloom feeds one Wickwing or five Foldray sips per day
 - Dry cuttings for compost come from Ribbon Sedge or dry Pipereed

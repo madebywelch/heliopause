@@ -171,6 +171,9 @@ namespace Heliopause
                 return kg;
             }
         }
+        // Fitted heads count for advice, but cannot be spent or moved as loose items.
+        internal bool Owns(Tool item) => Holds(item)>0 || Hands.ModeIndex(item)>=0 && Holds(Tool.Grip)>0;
+
         internal int Holds(Tool item)
         {
             int n=0;

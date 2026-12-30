@@ -948,8 +948,14 @@ namespace Heliopause
             {
                 for(int i=0;i<Inventory.BeltSize;i++)
                     if(game.Pack[i]==tool) return pad?$"Cycle with {Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.R1))}":$"Press {i+1}";
-                if(game.Pack.Store.Holds(tool)>0) return $"Press {pack} to set a quick slot";
-                if(game.Stores.Holds(tool)>0) return "Get it from ship stores";
+                int mode=Hands.ModeIndex(tool);
+                if(mode>=0 && game.Pack.GripIndex>=0)
+                {
+                    string key=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Down)).ToString():Hands.ToolsKey;
+                    return $"Hold {key} and choose {(GripMode)mode}";
+                }
+                if(game.Pack.Store.Owns(tool)) return $"Press {pack} to set a quick slot";
+                if(game.Stores.Owns(tool)) return "Get it from ship stores";
                 return null;
             }
 

@@ -294,6 +294,16 @@ namespace Heliopause
                 ledger.Commit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Locker, Site=site.Id, Revision=site.Revision,
                     Spot=new HomeFitting { Mount=HomeMount.Floor } },world,out _)==HomeRefusal.None,"place a locker for the grip");
             var pack=new Inventory();
+            Require(pack.Store.Used==4 && pack[0]==Tool.Cartridge && pack[4]==Tool.Kit && pack[5]==Tool.Foam &&
+                pack[6]==Tool.Grip,"free flight keeps four shortcuts");
+            pack.LoadBelt(true);
+            Require(pack.Store.Used==3 && pack[0]==Tool.Grip && pack[1]==Tool.Kit && pack[3]==Tool.Cartridge,
+                "a poor start leaves the third place free");
+            Require(pack.Store.Owns(Tool.Mover) && pack.Store.Owns(Tool.Builder) && pack.Store.Holds(Tool.Builder)==0 &&
+                !pack.Store.Owns(Tool.Foam),"fitted heads count as owned but stay on the grip");
+            pack.LoadBelt();
+            pack.Store.Slots[6]=ItemStack.Of(Tool.Mover);
+            pack.Store.Slots[3]=ItemStack.Of(Tool.Builder);
             var data=Sample();
             var disk=new JourneyStore(root);
             site.Lockers[1].Slots[10]=ItemStack.Of(Tool.Mover);
@@ -354,7 +364,7 @@ namespace Heliopause
             var saved=new JourneyStore(root).Latest;
             var again=new Inventory();
             again.Restore(saved);
-            Require(again.Reserve==101.75 && again.Store.Slots[9].Count==CrateShelf.Stack && again[3]==Inventory.Tool.Builder,"stacks and a part-used bottle survive");
+            Require(again.Reserve==101.75 && again.Store.Slots[9].Count==CrateShelf.Stack && again[6]==Inventory.Tool.Grip,"stacks and a part-used bottle survive");
             var back=new HomeLedger();
             HomeRecord.Restore(saved.Homes,back,0,world);
             Require(back.Sites.Count==1 && back.Sites[0].Parts.Count==6 && back.Sites[0].Name=="Low Harbour" && back.Sites[0].Anchor.Equals(site.Anchor) &&

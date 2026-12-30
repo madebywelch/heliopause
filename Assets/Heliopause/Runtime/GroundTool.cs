@@ -34,10 +34,10 @@ namespace Heliopause
         // The canister, as it looks right now.
         internal float Level => Mathf.Clamp01(seen/Full);
         internal double2 Place => new(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
-        bool looseLevel;
+        internal bool LooseLevel { get; private set; }
         internal bool Levels
         {
-            get => game.Pack.Held==Inventory.Tool.Grip ? game.Pack.At(game.Pack.GripIndex).Level : looseLevel;
+            get => game.Pack.Held==Inventory.Tool.Grip ? game.Pack.At(game.Pack.GripIndex).Level : LooseLevel;
             private set
             {
                 int i=game.Pack.Held==Inventory.Tool.Grip?game.Pack.GripIndex:-1;
@@ -46,7 +46,7 @@ namespace Heliopause
                     game.Pack.Store.Slots[i].Level=value;
                     game.Pack.Store.Revision++;
                 }
-                else looseLevel=value;
+                else LooseLevel=value;
             }
         }
         internal float Brush { get; private set; }=.8f;

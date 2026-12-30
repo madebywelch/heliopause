@@ -147,11 +147,15 @@ namespace Heliopause
 
         public Inventory() => LoadBelt();
 
-        void LoadBelt()
+        internal void LoadBelt(bool poor=false)
         {
             Store.Clear();
             Store.Open=Outfits.Pockets(outfit,0);
-            for(int i=1;i<Items.Count;i++) Store.Slots[i-1]=ItemStack.Of((Tool)i);
+            // Keep the old shortcuts for the hose (now the grip), crate, air and foam.
+            Store.Slots[poor?0:6]=ItemStack.Of(Tool.Grip);
+            Store.Slots[poor?1:4]=ItemStack.Of(Tool.Kit);
+            Store.Slots[poor?3:0]=ItemStack.Of(Tool.Cartridge);
+            if(!poor) Store.Slots[5]=ItemStack.Of(Tool.Foam);
             Selected=0;
             CountStored();
         }
@@ -329,6 +333,33 @@ namespace Heliopause
             if(!Items.Move(a,i,a.Revision,b,j,b.Revision,count)) return false;
             if(item==Tool.Cartridge) transferEnd=0;
             if(!Bound(equipped)) equipped=Tool.None;
+            CountStored();
+            return true;
+        }
+
+        // Only the four places shown in the pack can be exchanged. The hose
+        // keeps its place and GroundTool keeps the soil already on this pilot.
+        internal (int revision,int hose,int builder,int detector,int lens)? GripOffer()
+        {
+            if(!Open || Beside!=null || Printer!=null || Dragging>=0 ||
+                this[Selected] is not (Tool.Mover or Tool.Builder)) return null;
+            int Slot(Tool tool) => this[Selected]==tool?Selected:Array.FindIndex(Store.Slots,s=>s.Item==tool);
+            int hose=Slot(Tool.Mover), builder=Slot(Tool.Builder), detector=Slot(Tool.Detector), lens=Slot(Tool.Monocular);
+            bool Ready(int i) => i>=0 && i!=Store.Reserved && Store.Slots[i].Valid;
+            if(!Ready(hose) || !Ready(builder) || !Ready(detector) || !Ready(lens) || !Store.Takes(hose,Tool.Grip)) return null;
+            return (Store.Revision,hose,builder,detector,lens);
+        }
+
+        internal bool MakeGrip((int revision,int hose,int builder,int detector,int lens) shown)
+        {
+            if(GripOffer()!=shown || user.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
+            var grip=ItemStack.Of(Tool.Grip);
+            grip.Level=user.Cutter.LooseLevel;
+            Store.Slots[shown.hose]=grip;
+            Store.Slots[shown.builder]=Store.Slots[shown.detector]=Store.Slots[shown.lens]=default;
+            Store.Revision++;
+            Selected=shown.hose;
+            if(!Bound(equipped)) Stow();
             CountStored();
             return true;
         }
@@ -717,6 +748,8 @@ namespace Heliopause
             }
         }
 
+        (int revision,int hose,int builder,int detector,int lens)? shownGrip;
+
         void DrawInventory(float w,float h)
         {
             var kit=game.Pack;
@@ -755,9 +788,28 @@ namespace Heliopause
 
             var stack=kit.At(kit.Selected);
             var item=stack.Item;
+            var offer=kit.GripOffer();
             if(kit.Oven!=null) DrawOven(kit);
             if(two) DrawBeside(kit,item);
-            else DrawItem(kit,item);
+            else DrawItem(kit,item,offer.HasValue);
+
+            if(Event.current.type==EventType.Repaint) shownGrip=offer;
+            if(offer is { } parts)
+            {
+                void Mark(int slot,string label)
+                {
+                    var r=Inventory.SlotRect(slot,Inventory.Width,Inventory.Height,false);
+                    Plate(new Rect(r.x+3,r.yMax-25,r.width-6,22),Graphite);
+                    Text(r.x,r.yMax-26,label,14,Brass,r.width,true);
+                }
+                Mark(parts.hose,"Multi-tool");
+                Mark(parts.builder,"Free");
+                Mark(parts.detector,"Free");
+                Mark(parts.lens,"Free");
+                Text(824,491,"Replace all four marked tools",15,Ivory,300,true);
+                if(KitButton(new Rect(824,516,300,41),"Make multi-tool") && shownGrip is { } shown)
+                    kit.MakeGrip(shown);
+            }
 
             Fill(36,649,1088,1,Lip);
             string hint=kit.Moving?kit.Hover<0 || kit.Hover==kit.Dragging?"Release to cancel":
@@ -782,7 +834,7 @@ namespace Heliopause
         }
 
         // The chosen thing, large, with the one line that says what it is for.
-        void DrawItem(Inventory kit,Inventory.Tool item)
+        void DrawItem(Inventory kit,Inventory.Tool item,bool offerGrip)
         {
             if(item==Inventory.Tool.None) { Text(824,357,"Empty slot",19,SteelText,304); return; }
             ref readonly var about=ref Items.Of(item);
@@ -795,7 +847,7 @@ namespace Heliopause
             var kg=item==Inventory.Tool.Canister?kit.At(kit.Selected).Kg:about.Kg;
             Text(1044,362,kg<.05f?$"{kg*1000:0} g":$"{kg:0.0} kg",15,SteelText,80,true);
             Text(824,393,item==Inventory.Tool.Canister?$"{kit.At(kit.Selected).Charge:0} g oil   /   20 L capacity":oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
-            Paragraph(new Rect(824,430,300,92),kit.Delivery??about.Purpose,15,SteelText);
+            Paragraph(new Rect(824,430,300,offerGrip?60:92),kit.Delivery??about.Purpose,15,SteelText);
             string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(Stuff.Loose(item)) return;
             if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)

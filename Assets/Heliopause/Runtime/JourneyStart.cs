@@ -26,10 +26,7 @@ namespace Heliopause
                 foreach(var item in FreeGoods) Stores.Put(item,FreeBars(item)-Stores.Holds(item),-1);
                 return;
             }
-            var pack=Pack.Store;
-            pack.Clear();
-            // In the order in which they are needed. On a controller R1 goes from one to the next, but not past the builder.
-            foreach(var tool in new[]{Tool.Mover,Tool.Kit,Tool.Builder,Tool.Cartridge}) pack.Add(ItemStack.Of(tool));
+            Pack.LoadBelt(poor);
             Pack.Stow();
             Stores.Clear();
             Home.Ledger.Provision(FreightPeer,PoorStock);
