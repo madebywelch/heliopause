@@ -132,6 +132,7 @@ namespace Heliopause
             internal int Probe, Heap;
             internal bool Dark, Dormant=true;
             internal readonly List<Mover> Movers=new();
+            internal readonly HashSet<ushort> Deploy=new();
             internal readonly List<(int piece,ushort battery,int number)> Lights=new();
             // A socket in the wall of a shelter hangs on that wall.
             internal readonly List<(CellSocket socket,Transform mount,ushort wall)> Sockets=new();
@@ -543,6 +544,8 @@ namespace Heliopause
             switch(change.Action)
             {
                 case HomeAction.Place or HomeAction.Move or HomeAction.Expand:
+                    if(change.Kind==HomeKind.SolarArray && change.Action==HomeAction.Place)
+                        v.Deploy.Add(change.Fitting);
                     if(!HomeShape.Fitted(change.Kind)) v.Rising[change.Key]=(Time.time,Unfold);
                     Cue(setting.Next(),where,VesselAudio.Answer);
                     break;
@@ -1211,11 +1214,15 @@ namespace Heliopause
                 float warm=Bounce(site,cell,dim>0);
                 // A furnace and a printer move and glow, and a closet opens and shows what hangs in it,
                 // so each is a thing of its own.
-                if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
+                if(f.Kind==HomeKind.SolarArray) bounds.Encapsulate(new Bounds(at+Vector3.up*4,Vector3.one*16));
+                else if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
                 if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
+                if(f.Kind==HomeKind.SolarArray)
+                    v.Blocks.Add(new Block { Centre=at+Vector3.up*.16f, Half=new Vector3(1.25f,.16f,.9f), Turn=turn, Fitting=f.Id });
                 if(Solids(f,out var block)) v.Blocks.Add(block);
             }
+            v.Deploy.Clear();
             Yard(v);
             bounds.Expand(5);
             v.Middle=bounds.center;
@@ -1236,7 +1243,7 @@ namespace Heliopause
             Vector3 bulk=f.Kind switch
             {
                 HomeKind.Compost=>new(.41f,.38f,.35f), HomeKind.OilTank=>new(.31f,.47f,.31f), HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
-                HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
+                HomeKind.SolarArray=>new(.26f,1.25f,.26f), HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),
                 HomeKind.Closet=>new(.71f,1.02f,.35f), HomeKind.Furnace=>new(.5f,.66f,.44f), HomeKind.Printer=>new(.85f,.67f,.42f), HomeKind.Charger=>new(.98f,.26f,.10f), _=>default

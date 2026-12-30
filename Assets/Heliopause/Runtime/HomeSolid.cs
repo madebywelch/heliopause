@@ -61,7 +61,7 @@ namespace Heliopause
 
         void Firm(View v,Mover m)
         {
-            bool face=m.Part==Part.SolarFace;
+            bool array=m.Part==Part.ArrayBase, face=array || m.Part==Part.SolarFace;
             if(!m.Solid)
             {
                 var body=new GameObject(face?"Solar face":"Turbine rotor");
@@ -70,8 +70,8 @@ namespace Heliopause
                 {
                     // Glass, frame and the tube behind them.
                     var box=body.AddComponent<BoxCollider>();
-                    box.center=new Vector3(0,0,.045f);
-                    box.size=new Vector3(2.5f,1.8f,.16f);
+                    box.center=new Vector3(0,0,array?.72f:.045f);
+                    box.size=array?new Vector3(12.65f,7.38f,.16f):new Vector3(2.5f,1.8f,.16f);
                     m.Solid=box;
                     sails.Add(box);
                 }
@@ -83,6 +83,7 @@ namespace Heliopause
                     m.Solid=sweep;
                 }
             }
+            if(array) m.Solid.enabled=m.Open==1;
             var turn=face?Quaternion.Euler(0,m.Angle,0)*Quaternion.Euler(-m.Tilt,0,0):Quaternion.identity;
             var at=m.Solid.transform;
             if(at.localPosition!=m.At || Quaternion.Angle(at.localRotation,turn)>.05f) at.SetLocalPositionAndRotation(m.At,turn);

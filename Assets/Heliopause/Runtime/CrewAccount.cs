@@ -41,9 +41,9 @@ namespace Heliopause
 
         // security -i accepts one command on stdin (4096 byte line buffer).
         // Only fixed words and base64 enter the pipe. No shell, secrets in argv or files.
-        static string Run(string command)
+        static (int? status,string output) Run(string command)
         {
-            if(command.Length>4094) return null;
+            if(command.Length>4094) return default;
             try
             {
                 using var tool=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/security","-i -q")
@@ -55,18 +55,18 @@ namespace Heliopause
                 if(!tool.WaitForExit(1000))
                 {
                     tool.Kill();
-                    return null;
+                    return default;
                 }
-                return tool.ExitCode==0?tool.StandardOutput.ReadLine():null;
+                return (tool.ExitCode,tool.ExitCode==0?tool.StandardOutput.ReadLine():null);
             }
-            catch(Exception) { return null; } // A locked or unavailable Keychain leaves this session usable.
+            catch(Exception) { return default; } // A locked or unavailable Keychain leaves this session usable.
         }
 
         public string Load(string issuer)
         {
             string cached=memory.Load(issuer);
             if(cached!=null) return cached;
-            string encoded=Run("find-generic-password -w "+Item(issuer));
+            string encoded=Run("find-generic-password -w "+Item(issuer)).output;
             if(string.IsNullOrEmpty(encoded)) return null;
             try { return Encoding.UTF8.GetString(Convert.FromBase64String(encoded)); }
             catch(FormatException) { return null; }
@@ -81,7 +81,10 @@ namespace Heliopause
         public void Clear(string issuer)
         {
             memory.Clear(issuer);
-            Run("delete-generic-password "+Item(issuer));
+            // security returns the low byte of errSecItemNotFound (-25300).
+            const int NotFound=44;
+            int? status=Run("delete-generic-password "+Item(issuer)).status;
+            if(status!=0 && status!=NotFound) throw new IOException();
         }
     }
 #elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
@@ -194,7 +197,14 @@ namespace Heliopause
         void Forget()
         {
             try { store.Clear(issuer); }
-            catch(IOException) { Note="Could not clear saved sign-in. Check Windows Credential Manager."; }
+            catch(IOException)
+            {
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+                Note="Could not clear saved sign-in. Check Keychain.";
+#else
+                Note="Could not clear saved sign-in. Check Windows Credential Manager.";
+#endif
+            }
         }
 
         // RFC 7009. A late response must never change the next sign-in.

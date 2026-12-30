@@ -584,6 +584,7 @@ namespace Heliopause
         public bool Control;
         public Vector3 Hook;
         public float HookTurn;
+        public SolarPallet Solar;
         public string Fittings;
         // The window in the roof.
         public bool Roof;
@@ -602,6 +603,7 @@ namespace Heliopause
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
                 Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Crane!=null, Control=game.Craning,
+                Solar=game.Cargo.Solar,
                 Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings), Roof=game.Skylight?.Open==true
             };
         }
@@ -613,6 +615,7 @@ namespace Heliopause
             game.systems.Panel?.Restore(Wipers);
             game.Skylight?.Settle(Roof);
             var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };
+            game.Cargo.Solar=game.Hull==ShipType.Dray && Solar.Valid ? Solar : default;
             game.Cargo.Restore(Crane && hook.Valid ? hook : null);
             game.CraneKept=Crane && Control;
             if(HoldDoor && game.Bay.CargoDoor is { Open:false } hold) hold.Toggle();

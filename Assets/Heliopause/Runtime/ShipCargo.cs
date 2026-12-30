@@ -143,19 +143,22 @@ namespace Heliopause
             if(job!=null && job.Id!=hooked) crane.Take(job.Turn.eulerAngles.y);
             hooked=job?.Id;
             crane.Load=Hanging!=null ? Hanging.Kilograms+Hanging.FreightKg : job?.Kilograms??0;
+            ShowArray(Decides ? Solar : game.Crew?.Get<CrewCrane>()?.ArrayOn(peer)??default);
             if(Hanging!=null) Look(dt);
-            else if(owner) MirrorLoad(peer);
+            else if(owner && !LiftingArray) MirrorLoad(peer);
             if(!(owner && game.Craning) && game.Crew?.Active==true && game.Crew.Get<CrewCrane>() is CrewCrane others && others.Seen(peer,out var there)) crane.Follow(there,dt);
             else crane.Tick(dt);
             if(Hanging!=null) Swing(dt);
+            DrawArray();
         }
 
         // For the hook and what hangs on it. Boots do not stop her, and she does not stop herself.
         bool Touches(Vector3 at,Vector3 half,Quaternion turn)
         {
+            if(LiftingArray && People(at-turn*Vector3.up*ArrayLift.Shape.Lift,turn,true)) return true;
             if(Hanging?.Nears(at-turn*Vector3.up*Hanging.Spec.Shape.Lift,turn)==true) return true;
             int n=Physics.OverlapBoxNonAlloc(at,half,touched,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<n;i++) if(touched[i].transform!=game.transform && touched[i].transform!=guestLoad && (Hanging==null || touched[i].transform!=Hanging.Root) && Solid(touched[i],null)) return true;
+            for(int i=0;i<n;i++) if((!LiftingArray || touched[i]!=pallet) && touched[i].transform!=game.transform && touched[i].transform!=guestLoad && (Hanging==null || touched[i].transform!=Hanging.Root) && Solid(touched[i],null)) return true;
             return false;
         }
 
@@ -721,6 +724,10 @@ namespace Heliopause
             cells?.Dispose();
             cells=null;
             if(Crane!=null && owner && own) left=Crane.Pose;
+            eye?.Dispose();
+            eye=null;
+            pallet=null;
+            shown=default;
             Controller?.Dispose();
             Controller=null;
             slings?.Dispose();
@@ -731,6 +738,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            Solar=default;
             Unhook(Hanging);
             Remove();
             if(!owner) return;

@@ -24,6 +24,9 @@ namespace Heliopause
             internal float Angle, Rate, Tilt;
             internal bool Seen, Lee;
             internal Collider Solid;
+            internal List<(Part part,Matrix4x4 pose)> ArrayParts;
+            internal Vector4 Ground;
+            internal float Open=1;
         }
 
         bool Host => game.Crew?.Active!=true || game.Crew.IsHost;
@@ -108,7 +111,18 @@ namespace Heliopause
             if(NearShip(foot,site.Anchor.Heading)) return HomeRefusal.Ship;
             site.Plan(spot.Position,out double e,out double n);
             if(spot.Mount==HomeMount.Ground && OceanWorld.OverlapsRock(e,n,bulk.x*.6f)) return HomeRefusal.Rock;
-            var half=new Vector3(bulk.x*.8f,bulk.y*.5f-.25f,bulk.z*.8f);
+            bool array=spot.Kind==HomeKind.SolarArray;
+            if(array)
+            {
+                for(int i=0;i<4;i++)
+                {
+                    var leg=HomeArray.Foot(i);
+                    var point=spot.Position+spot.Rotation*new Vector3(leg.x,0,leg.y);
+                    if(!Under(site,point,out float y) || Abs(y-point.y)>.3f) return HomeRefusal.Steep;
+                }
+            }
+            float margin=array?1:.8f;
+            var half=new Vector3(bulk.x*margin,bulk.y*.5f-.25f,bulk.z*margin);
             int count=Physics.OverlapBoxNonAlloc(foot+facing*new Vector3(0,bulk.y*.5f+.25f,0),half,hits,facing*spot.Rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
             {
@@ -388,6 +402,17 @@ namespace Heliopause
             }
             switch(f.Kind)
             {
+                case HomeKind.SolarArray:
+                    var array=Move(Part.ArrayBase,f.Position+Vector3.up*HomeArray.Hub);
+                    array.ArrayParts??=new(64);
+                    if(v.Deploy.Contains(f.Id) || !array.Seen && f.Folded) array.Open=0;
+                    for(int i=0;i<4;i++)
+                    {
+                        var foot=HomeArray.Foot(i);
+                        var p=f.Position+f.Rotation*new Vector3(foot.x,0,foot.y);
+                        array.Ground[i]=Under(v.Site,p,out float y)?y-p.y:0;
+                    }
+                    break;
                 case HomeKind.Solar: Move(Part.SolarFace,f.Position+Vector3.up*Pivot); break;
                 case HomeKind.Turbine: Move(Part.Rotor,f.Position+Vector3.up*(HomeSources.Hub-1.25f)); break;
                 case HomeKind.Press:
@@ -512,13 +537,18 @@ namespace Heliopause
             foreach(var m in v.Movers)
             {
                 if(!site.Fittings.TryGetValue(m.Id,out var f)) continue;
-                if(m.Part==Part.SolarFace)
+                if(m.Part is Part.SolarFace or Part.ArrayBase)
                 {
                     bool flat=v.Sky.Speed>HomeSources.Stow;
                     float yaw=Atan2(sun.x,sun.z)*Rad2Deg, tilt=flat?90:Clamp(Asin(Clamp(sun.y,-1,1))*Rad2Deg,12,88);
                     if(!m.Seen) { m.Angle=yaw; m.Tilt=tilt; m.Seen=true; }
                     m.Angle=MoveTowardsAngle(m.Angle,yaw,dt*5);
                     m.Tilt=MoveTowards(m.Tilt,tilt,dt*7);
+                    if(m.Part==Part.ArrayBase)
+                    {
+                        m.Open=MoveTowards(m.Open,f.Folded?0:1,dt/6);
+                        HomeArray.Pose(m.Open,m.Angle-f.Yaw*HomeFitting.Turn,m.Tilt,m.Ground,m.ArrayParts);
+                    }
                     Firm(v,m);
                 }
                 else if(m.Part==Part.Rotor)
@@ -582,14 +612,14 @@ namespace Heliopause
             if(!v.Site.Fittings.TryGetValue(id,out var f)) return;
             var inverse=Quaternion.Inverse(game.Rotation);
 
-            if(f.Kind==HomeKind.Solar)
+            if(f.Kind is HomeKind.Solar or HomeKind.SolarArray)
             {
                 if(v.Sky.Star.Direction.y<.02f) return;
                 // Guests read individual panels locally. The host still owns the bus.
                 foreach(var m in v.Movers)
-                    if(m.Id==id && m.Solid is BoxCollider face)
+                    if(m.Id==id && m.Solid is BoxCollider face && face.enabled)
                     {
-                        f.SolarShade=Shadow(face,inverse*v.Sky.Star.Direction);
+                        f.SolarShade=Shadow(face,inverse*v.Sky.Star.Direction,f.Kind==HomeKind.SolarArray);
                         v.Site.Fittings[id]=f;
                         return;
                     }
@@ -612,7 +642,7 @@ namespace Heliopause
             return false;
         }
 
-        float Shadow(BoxCollider face,Vector3 way)
+        float Shadow(BoxCollider face,Vector3 way,bool array)
         {
             const float reach=60;
             var pose=face.transform.localToWorldMatrix;
@@ -620,6 +650,19 @@ namespace Heliopause
             var centre=pose.MultiplyPoint3x4(face.center+Vector3.forward*(size.z*.5f+.01f));
             var across=pose.MultiplyVector(Vector3.right*size.x);
             var up=pose.MultiplyVector(Vector3.up*size.y);
+            if(!array) return Shadow(centre,across,up,way,face,reach);
+            float shaded=0;
+            for(int row=0;row<4;row++)
+                for(int column=0;column<5;column++)
+                {
+                    var leaf=centre+across*((column-2)/5f)+up*((row-1.5f)/4);
+                    shaded+=Shadow(leaf,across/5,up/4,way,face,reach);
+                }
+            return shaded/HomeSources.Leaves(HomeKind.SolarArray);
+        }
+
+        float Shadow(Vector3 centre,Vector3 across,Vector3 up,Vector3 way,BoxCollider face,float reach)
+        {
             // One ray per cell, with distinct rows and columns so a shadow
             // crossing an edge covers the face in sixteenths instead of quarters.
             Span<Vector3> clear=stackalloc Vector3[16];
@@ -712,6 +755,12 @@ namespace Heliopause
                 var frame=Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one);
                 foreach(var m in v.Movers)
                 {
+                    if(m.Part==Part.ArrayBase)
+                    {
+                        var pallet=Matrix4x4.TRS(m.At-Vector3.up*HomeArray.Hub,m.Turn,Vector3.one);
+                        HomeArray.Draw(frame*pallet,eye,m.ArrayParts,m.Shift,m.Room);
+                        continue;
+                    }
                     var pose=m.Part==Part.SolarFace?Face(m.At,m.Angle,m.Tilt):m.Part==Part.Ram?Matrix4x4.TRS(m.At+Vector3.up*m.Angle,m.Turn,Vector3.one):
                         Matrix4x4.TRS(m.At,m.Turn*(m.Part==Part.Rotor?Quaternion.Euler(0,m.Angle,0):Quaternion.Euler(m.Angle,0,0)),Vector3.one);
                     float distance=(frame.MultiplyPoint3x4(m.At)-eye).magnitude;

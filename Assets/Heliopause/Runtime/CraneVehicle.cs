@@ -48,6 +48,8 @@ namespace Heliopause
             if(game.Crew?.Visiting==true) game.Crew.Get<CrewTrikes>().Offer(game.CraneShip,ref search);
             else foreach(var v in game.Vehicles)
                 if(v.Liftable) search.Offer(v.Serial,v.Spec,v.Root.position,v.Root.rotation,v.Ring);
+            if(shown.Where is SolarPallet.Place.Ramp or SolarPallet.Place.Deck)
+                search.Offer(ArraySerial,ArrayLift,shown.Foot,shown.Pose.rotation,ArrayLift.Ring);
             ring=search.Ring;
             return search.Spec==null ? null : search;
         }
@@ -56,6 +58,7 @@ namespace Heliopause
         {
             if(Crane is not DrayCrane crane) return false;
             if(game.Crew?.Visiting==true) return game.Crew.RequestHoist(serial,lift);
+            if(serial==ArraySerial) return ArrayHoist(crane,lift);
             if(!lift)
             {
                 if(Hanging?.Serial!=serial) return false;
@@ -68,7 +71,7 @@ namespace Heliopause
         }
 
         Transform guestLoad;
-        internal int HangingSerial => Hanging!=null ? Hanging.Serial : guestSerial;
+        internal int HangingSerial => LiftingArray ? ArraySerial : Hanging!=null ? Hanging.Serial : guestSerial;
         int guestSerial=-1;
 
         void MirrorLoad(int peer)
@@ -95,7 +98,7 @@ namespace Heliopause
 
         internal bool Hook(Vehicle vehicle)
         {
-            if(vehicle?.Liftable!=true || Crane is not DrayCrane crane || Hanging!=null || game.Freight?.Hoisted!=null) return false;
+            if(vehicle?.Liftable!=true || Crane is not DrayCrane crane || crane.Carried!=null || Hanging!=null || game.Freight?.Hoisted!=null) return false;
             vehicle.Hook();
             var ahead=vehicle.Root.forward;
             float turn=Mathf.Atan2(ahead.x,ahead.z)*Mathf.Rad2Deg;

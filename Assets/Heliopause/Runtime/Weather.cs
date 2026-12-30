@@ -47,6 +47,7 @@ namespace Heliopause
         SkyRadiance radiance;
         LightShafts shafts;
         CloudMarch clouds;
+        GroundKeep keep;
         bool lit;
 
         internal void BindLighting(VesselLighting owner) => lighting=owner;
@@ -305,8 +306,10 @@ namespace Heliopause
                 radiance=SkyRadiance.Create();
                 shafts=LightShafts.Create(game);
                 clouds=CloudMarch.Create(game);
+                keep=GroundKeep.Create(game);
             }
             clouds?.Simulate(air);
+            keep?.Stand(east,north,height,rotation);
             // Its first image waits for its shaders, like those of the rooms.
             if(!game.AtTitle || Pipelines.Ready) radiance?.Update(rotation,daylight,altitude,air,dt);
 
@@ -539,6 +542,7 @@ namespace Heliopause
             radiance?.Dispose();
             shafts?.Dispose();
             clouds?.Dispose();
+            keep?.Dispose();
             fronts.Dispose();
             Crash.Dispose();
             Minerals.Clear();

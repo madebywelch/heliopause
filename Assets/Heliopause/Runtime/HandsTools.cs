@@ -38,6 +38,7 @@ namespace Heliopause
     public sealed partial class Hands
     {
         static readonly Tool[] modes={ Tool.Mover,Tool.Detector,Tool.Builder,Tool.Monocular };
+        internal static int ModeIndex(Tool tool) => Array.IndexOf(modes,tool);
         internal bool ToolRing { get; private set; }
         internal bool ToolInput { get; private set; }
         internal Tool Selection { get; private set; }
@@ -46,19 +47,44 @@ namespace Heliopause
         bool centreStick;
         readonly bool[] waiting=new bool[Acts];
         static readonly Act[] strokes={ Act.Click,Act.Grab,Act.Place,Act.Dig,Act.Pour,Act.Inspect,
-            Act.TakeDown,Act.TakeBack,Act.Parts,Act.Use };
+            Act.TakeDown,Act.TakeBack,Act.Parts,Act.Use,Act.Even,Act.Free };
+
+        // Drop a drawing before the builder can interpret loss of Place as confirmation.
+        internal void StopWork()
+        {
+            if(game.Build?.Active==true) game.Build.Drop();
+            foreach(var act in strokes)
+            {
+                int i=(int)act;
+                waiting[i]=Pressed(act) || Down(act) || Up(act);
+                fired[i]=kept[i]=freed[i]=false;
+            }
+            // A short L2 press would otherwise become Take Back on release.
+            foreach(ref var finger in fingers.AsSpan())
+                if(WorkRow(finger.A) || WorkRow(finger.B)) finger.Spent=true;
+
+            static bool WorkRow(int row) => row>0 && Array.IndexOf(strokes,Rows[row-1].Act)>=0;
+        }
 
         void ChooseTool(bool awake)
         {
             ToolInput=false;
             Selection=Tool.None;
+            if(!awake)
+            {
+                ToolRing=false;
+                StopWork();
+                return;
+            }
             foreach(var act in strokes)
-                if(waiting[(int)act] && awake && !Pressed(act)) waiting[(int)act]=false;
+                if(waiting[(int)act] && !Pressed(act) && MouseButton(act)?.wasReleasedThisFrame!=true)
+                    waiting[(int)act]=false;
 
             if(!ToolRing && !Down(Act.Tools)) return;
-            if(!awake || (Context&Ctx.Feet)==0 || Covering || game.Writing || !game.Pack.CanDraw(game) ||
+            if((Context&Ctx.Feet)==0 || Covering || game.Writing || !game.Pack.CanDraw(game) ||
                 game.Build.Choosing || game.Stowing || game.Feet.OnRungs)
             {
+                if(ToolRing) StopWork();
                 ToolRing=false;
                 return;
             }
@@ -72,12 +98,11 @@ namespace Heliopause
             bool cancel=Down(Act.Menu) || pad!=null && Control(pad,game.Settings.Physical(Context,Btn.Circle)).wasPressedThisFrame;
             bool held=Held(Act.Tools);
             bool foam=Down(Act.Use);
+            StopWork();
             ToolInput=true;
-            // A short L2 press would otherwise become Take Back on release.
             var selector=game.Settings.Physical(Context,Btn.Down);
             for(var b=Btn.Cross;b<=Btn.Touch;b++)
                 if(b!=selector && fingers[(int)b].Down) fingers[(int)b].Spent=true;
-            foreach(var act in strokes) waiting[(int)act]=Pressed(act);
             Array.Clear(fired,0,Acts);
 
             var thumb=Borrow();
@@ -161,11 +186,35 @@ namespace Heliopause
             return Printed(pixels,n);
         }
 
+        Texture2D SignFor(int mode)
+        {
+            modeSigns??=new Texture2D[ModeNames.Length];
+            return modeSigns[mode]??=ModeSign(mode);
+        }
+
+        void DrawMode(int mode,float x,float y,bool level)
+        {
+            GUI.color=level?Brass:Ivory;
+            GUI.DrawTexture(new Rect(x,y,38,38),SignFor(mode));
+            GUI.color=Color.white;
+            if(level) Fill(x+3,y+38,32,3,Brass);
+        }
+
+        void AimMode(float w,float h)
+        {
+            int mode=Hands.ModeIndex(game.Pack.Held);
+            if(mode<0) return;
+            bool level=mode==(int)ToolMode.Dig && game.Cutter.Levels;
+            float x=w*.5f+40,y=h*.5f-76;
+            Plate(new Rect(x,y,50,level?69:50),Inset,8);
+            DrawMode(mode,x+6,y+5,level);
+            if(level) Text(x,y+46,"Level",13,Brass,50,true);
+        }
+
         void DrawToolRing(float w,float h)
         {
             if(!toolSector) toolSector=Sector(false,4);
             if(!toolEdge) toolEdge=Sector(true,4);
-            modeSigns??=new[]{ ModeSign(0),ModeSign(1),ModeSign(2),ModeSign(3) };
             var hands=game.Hands;
             int chosen=hands.Candidate;
             var middle=new Vector2(w*.5f,h*.5f-24);
@@ -188,7 +237,7 @@ namespace Heliopause
                 var way=WheelWay(i*2);
                 var at=middle+way*180;
                 GUI.color=i==chosen?Brass:Ivory;
-                GUI.DrawTexture(new Rect(at.x-34,at.y-50,68,68),modeSigns[i]);
+                GUI.DrawTexture(new Rect(at.x-34,at.y-50,68,68),SignFor(i));
                 GUI.color=Color.white;
                 Text(at.x-80,at.y+24,ModeNames[i],18,i==chosen?Color.white:Ivory,160,true);
                 if(i!=chosen) continue;

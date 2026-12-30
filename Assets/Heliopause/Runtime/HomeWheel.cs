@@ -19,7 +19,7 @@ namespace Heliopause
             ("Shell",new[]{ Room, HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof, HomeKind.Steps, HomeKind.Heater }),
             ("Machines",new[]{ HomeKind.AirUnit, HomeKind.Battery, HomeKind.Solar, HomeKind.Turbine, HomeKind.PowerPost, HomeKind.Dock, HomeKind.Press, HomeKind.Panel }),
             ("Living",new[]{ HomeKind.Lamp, HomeKind.Locker, HomeKind.Bunk, HomeKind.Table, HomeKind.Chair, HomeKind.Shelf, HomeKind.Furnace, HomeKind.Closet }),
-            ("Yard",new[]{ HomeKind.Pad, HomeKind.Charger, HomeKind.Printer, HomeKind.DrayOutline, HomeKind.Compost, HomeKind.OilTank, HomeKind.None, HomeKind.None })
+            ("Yard",new[]{ HomeKind.Pad, HomeKind.Charger, HomeKind.Printer, HomeKind.DrayOutline, HomeKind.Compost, HomeKind.OilTank, HomeKind.SolarArray, HomeKind.None })
         };
 
         const float Show=.09f, Far=90, Least=42, Settled=.28f;
@@ -183,7 +183,7 @@ namespace Heliopause
                 // The lower side sectors are too narrow for two items beside each other: three items take three rows.
                 string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.DrayOutline?"Free":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} blocks":price.Words;
                 bool narrow=i is 3 or 5 && cost.Split(" + ").Length==3;
-                float lift=price.Kg==price.Blocks?0:parts[i]==HomeKind.Battery?38:narrow?16:i switch { 0=>12, 1 or 2 or 6 or 7=>28, _=>0 };
+                float lift=price.Kg==price.Blocks?0:parts[i] is HomeKind.Battery or HomeKind.SolarArray?38:narrow?16:i switch { 0=>12, 1 or 2 or 6 or 7=>28, _=>0 };
                 if(game.Tools.Sketch(parts[i]) is Texture2D picture)
                 {
                     GUI.color=new Color(1,1,1,seen);
@@ -199,6 +199,8 @@ namespace Heliopause
                 string title=HomeWheel.Name(parts[i]);
                 at.y-=lift;
                 Text(at.x-75,at.y+12,title,17,chosen?Color.white:Ivory,150,true);
+                if(parts[i]==HomeKind.SolarArray)
+                    cost=$"{price.Blocks} blocks + {price.Glass} glass + {price.Aluminium} aluminium + {price.Steel} steel + {price.Wire} wire";
                 Materials(at.x,at.y+33,cost,chosen?Brass:SteelText,narrow);
             }
             // Two rows per part, three in a narrow sector, with room for a third row in the hub.
@@ -208,7 +210,7 @@ namespace Heliopause
                 for(int i=0;i<items.Length;i++)
                 {
                     string line=items[i];
-                    if(!single && i+1<items.Length && (i>0 || items.Length>=4)) line+="   "+items[++i];
+                    if(!single && i+1<items.Length && (i>0 || items.Length>=4) && !(items.Length==5 && i==2)) line+="   "+items[++i];
                     Text(x-75,y,line,13,tint,150,true);
                     y+=16;
                 }

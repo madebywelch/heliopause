@@ -64,7 +64,47 @@ namespace Heliopause
             Check(game.Pack.Held==Tool.Foam && !game.Hands.Held(Act.Click) && game.Foam.Level==1 && !game.Hands.Covering,"draw without spray");
             Move(default,false);
             yield return Frames(2);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit2);
+            void Zoom(params Key[] down)
+            {
+                InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Right));
+                Press(down);
+            }
+            Zoom();
+            yield return Frames(3);
+            Check(game.Pack.Scoped,"zoom before switching");
+            float hopper=game.Cutter.Hopper;
+            Zoom(Key.Digit7);
+            yield return Frames(1);
+            Zoom();
+            yield return Frames(3);
+            Check(game.Cutter.Ready && !game.Hands.Held(Act.Pour) && game.Cutter.Doing==GroundTool.Work.None &&
+                game.Cutter.Hopper==hopper,"zoom cannot pour");
+            Move(default,false);
+            yield return Frames(2);
+            yield return Tap(Key.R);
+            yield return Frames(30);
+            Check(game.Cutter.Levels,"level selected");
+            Save("tool-level");
+            var awake=Heliopause.Hands.Awake;
+            try
+            {
+                Heliopause.Hands.Awake=()=>false;
+                Move(default,true,Key.X);
+                yield return Frames(2);
+            }
+            finally { Heliopause.Hands.Awake=awake; }
+            yield return Frames(3);
+            Check(!game.Hands.Held(Act.Dig) && !game.Hands.Held(Act.TakeDown),"focus cannot restart work");
+            Move(default,false);
+            yield return Frames(2);
+            Move(Vector2.down*90,true,Key.Backquote,Key.X);
+            yield return Frames(1);
+            Move(default,true,Key.X);
+            yield return Frames(5);
+            Check(game.Pack.Held==Tool.Builder && !game.Hands.Held(Act.Place) && !game.Hands.Held(Act.TakeDown)
+                && homes.Count==before,"dig cannot place or dismantle");
+            Move(default,false);
             yield return Frames(100);
 
             const int fps=30;
@@ -146,6 +186,25 @@ namespace Heliopause
                 Check(game.Pack.Held==Tool.Detector && game.Message!="Nothing to take back","scan and no L2 undo");
                 Push(default);
                 yield return Frames(1);
+                InputSystem.RemoveDevice(pad);
+                InputSystem.Update();
+                yield return Frames(2);
+                game.SetPaused(false);
+                yield return Frames(2);
+                InputSystem.AddDevice(pad);
+                var zoom=new GamepadState { leftTrigger=1 };
+                Push(zoom);
+                yield return Frames(1);
+                Push(zoom);
+                yield return Frames(2);
+                Check(game.Hands.OnPad && !game.Hands.Held(Act.Inspect),"reconnected trigger stays idle");
+                Push(default);
+                yield return Frames(2);
+                Push(zoom);
+                yield return Frames(2);
+                Check(game.Hands.Held(Act.Inspect),"fresh trigger works");
+                Push(default);
+                yield return Frames(2);
                 Push(new GamepadState().WithButton(GamepadButton.DpadDown));
                 yield return Frames(1);
                 Push(default);

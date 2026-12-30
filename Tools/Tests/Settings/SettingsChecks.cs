@@ -385,6 +385,7 @@ namespace Heliopause
                 ["corners"]=()=>(Occlusion(asset).isActive,Seen<ScreenSpaceAmbientOcclusionVolumeOverride>().active,Samples()),
                 ["reflections"]=()=>Seen<ScreenSpaceReflectionVolumeSettings>().mode.value,
                 ["clouds"]=()=>Shader.GetGlobalFloat("_CloudPace"),
+                ["keepGround"]=()=>game.Settings.keepGround, // both ways draw the same picture
                 ["plants"]=()=>(FloraField.Shape,FloraField.Distance),
                 ["bloom"]=()=>Seen<Bloom>().intensity.value,
                 ["vignette"]=()=>Seen<Vignette>().intensity.value,

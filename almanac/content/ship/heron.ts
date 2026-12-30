@@ -69,11 +69,20 @@ export default {
     },
     {
       // Runtime/HeronModel.cs (Jog), HeronCrane.cs and CraneFreight.cs.
-      heading: "Move the empty frame",
-      body: "Flying solo, settle on level ground with all legs down. Press L if the legs are up before landing. Stop the engines but leave power on. Stand by the rear seat with free hands. Aim at the remote and press E at Take the crane control. V switches between walking and the overhead view. Hold Ctrl to lower the frame. Move with WASD. Once LINE reads at least 1 m, turn with the left and right arrows. Hold Space until FRAME reads STOWED. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Check LADDER for UP, DOWN or MOVING. Press E to put the remote back.",
+      heading: "Take the crane remote",
+      body: "Flying solo, settle on level ground with all legs down. Press L if the legs are up before landing. Stop the engines but leave power on. With free hands, face the aisle side of the rear seat and press E at Take the crane control. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Check LADDER for UP, DOWN or MOVING.",
       picture: {
         src: "/heron-crane.webp",
         alt: "Three screens around the rear window overlook the lifting frame.",
+      },
+    },
+    {
+      // Runtime/HeronModel.cs (Jog), Hands.cs (Haul), CraneFreight.cs and Expedition.cs (HelmAction).
+      heading: "Move the empty frame",
+      body: "Press V to switch between walking and the overhead view. Move with WASD and lower with Ctrl. Once LINE passes 1 m, turn with the left and right arrows. On a controller, use R3 to switch views, the left stick to move, L2 to lower and D-pad left or right to turn. Hold Space or R2 until FRAME reads STOWED. Only then can you start the engines or raise the legs. Press E or Circle in the overhead view to return the remote.",
+      picture: {
+        src: "/heron-jog.webp",
+        alt: "The empty lifting frame seen from above with the lamp at its centre.",
       },
     },
   ],

@@ -253,7 +253,7 @@ namespace Heliopause
             float gap=Mathf.Min(Gap(p,margin),Paved(p));
             foreach(var f in Fittings.Values)
                 if(f.Mount==HomeMount.Ground && HomeShape.Stands(f.Kind))
-                    gap=Mathf.Min(gap,new Vector2(p.x-f.Position.x,p.y-f.Position.z).magnitude-(f.Kind==HomeKind.Solar?1.25f:.5f));
+                    gap=Mathf.Min(gap,new Vector2(p.x-f.Position.x,p.y-f.Position.z).magnitude-(f.Kind==HomeKind.SolarArray?HomeArray.Reach:f.Kind==HomeKind.Solar?1.25f:.5f));
             return gap;
         }
 
@@ -1211,7 +1211,7 @@ namespace Heliopause
             else if(face.Kind is HomeKind.Roof or HomeKind.FieldRoof && spot.Kind!=HomeKind.Solar && HomeShape.Wired(spot.Kind)) return HomeRefusal.Loose;
             if(HomeShape.Stands(spot.Kind) && spot.Mount is HomeMount.Wall or HomeMount.Ceiling) return HomeRefusal.Loose;
             // The press lifts the ground that it stands on.
-            if(spot.Kind==HomeKind.Press && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
+            if(spot.Kind is HomeKind.Press or HomeKind.SolarArray && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
             if(HomeShape.Yard(spot.Kind))
             {
                 if(HomeShape.Skyward(spot.Kind) && Roofed(site,spot)) return HomeRefusal.Sky;
@@ -1249,7 +1249,7 @@ namespace Heliopause
             var spot=edit.Spot;
             spot.Kind=edit.Kind;
             spot.OilGrams=0;
-            spot.State=edit.Kind switch { HomeKind.Lamp=>HomeFitting.On, HomeKind.Heater=>26, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
+            spot.State=edit.Kind switch { HomeKind.Lamp or HomeKind.SolarArray=>HomeFitting.On, HomeKind.Heater=>26, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
             ushort id=1;
             while(site.Fittings.ContainsKey(id)) id++;
             spot.Id=id;
@@ -1401,9 +1401,9 @@ namespace Heliopause
             if(edit.Fitting!=0)
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) ||
-                    !(fitting.Kind==HomeKind.Lamp && edit.State<=HomeFitting.On || fitting.Kind==HomeKind.Heater && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
+                    !((fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray) && edit.State<=HomeFitting.On || fitting.Kind==HomeKind.Heater && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
-                fitting.State=change.State=edit.State;
+                fitting.State=change.State=fitting.Kind==HomeKind.SolarArray?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
                 site.Fittings[edit.Fitting]=fitting;
                 return HomeRefusal.None;
             }

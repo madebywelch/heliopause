@@ -1570,6 +1570,27 @@ namespace Heliopause
             var walls=site.Parts.Values.First(p => p.Kind==HomeKind.Wall);
             yield return Aim(at+turn*(HomeMiddle(walls.Key)+Vector3.up*1.2f));
             int parts=site.Parts.Count;
+            // Keep the same wall in sight through both choices.
+            foreach(var direction in new[]{Vector2.up,Vector2.down})
+            {
+                Set(Btn.Down,true);
+                yield return Until(()=>game.Hands.ToolRing,3,"choose a mode facing the wall");
+                right=direction;
+                if(direction==Vector2.down) l2=r2=1;
+                Send();
+                yield return Frames(2);
+                Set(Btn.Down,false);
+                yield return Frames(1);
+                right=default;
+                Send();
+                yield return Frames(2);
+                Require(game.Pack.Held==(direction==Vector2.up?Inventory.Tool.Mover:Inventory.Tool.Builder),"switch without turning");
+            }
+            yield return Keep(Btn.L2,1.6f);
+            Set(Btn.R2,false);
+            yield return Frames(4);
+            Require(site.Parts.Count==parts && site.Parts.ContainsKey(walls.Key) && game.Build.Undoing==0,
+                "held triggers neither build nor remove the wall on switch or release");
             yield return Keep(Btn.L2,1.6f);
             yield return Frames(4);
             Require(site.Parts.Count==parts-1,"holding L2 takes one part down");

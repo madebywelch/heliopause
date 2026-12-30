@@ -87,7 +87,7 @@ namespace Heliopause
         string WinchPrompt => Winched is Vehicle stray ? stray.Here ? $"     R   Winch {stray.Spec.Callsign} home" : $"     R   Have the {stray.Spec.Callsign} brought back" : "";
         // The one in reach lies on its side.
         internal bool Toppled => Seat==Station.Walking && focus==Use.Vehicle && Any(v=>v.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))?.Resting==true;
-        internal bool VehicleOnRamp => Any(v=>v.BlocksRamp)!=null;
+        internal bool VehicleOnRamp => Cargo.OnRamp || Any(v=>v.BlocksRamp)!=null;
         // The one that presses on the plants around the player.
         internal Vehicle Afield => Mounted is { Available:true, Docked:false } ride ? ride : Any(v=>v.Available && !v.Docked);
 

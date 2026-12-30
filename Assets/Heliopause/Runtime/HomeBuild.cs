@@ -734,7 +734,7 @@ namespace Heliopause
             float seconds=game.weather.Airflow.Seconds;
             var sky=new HomeSky(at,BinarySystem.Time,seconds);
             bool stopped=sky.Speed>HomeSources.Shy;
-            nowKW=Kind==HomeKind.Solar?HomeSources.Sun(sky,0,out _):HomeSources.Wind(sky,false,ref stopped,out _);
+            nowKW=Kind!=HomeKind.Turbine?HomeSources.Leaves(Kind)*HomeSources.Sun(sky,0,out _):HomeSources.Wind(sky,false,ref stopped,out _);
             meanKW=HomeSources.Forecast(Kind,at,BinarySystem.Time,seconds);
             // Others nearby take part of the wind.
             float room=Kind==HomeKind.Turbine?HomeSources.Room(site,spot.Position,moveFitting):1;
@@ -831,6 +831,7 @@ namespace Heliopause
         bool running;
 
         // The cable it would lay to the home by itself.
+        readonly List<(Part part,Matrix4x4 pose)> arrayPreview=new();
         HomeCord lead;
         readonly List<Vector3> path=new();
         Vector3 laid;
@@ -887,7 +888,18 @@ namespace Heliopause
             {
                 var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),Vector3.one*1.002f);
                 if(Kind==HomeKind.DrayOutline) { HomeOutline.Draw(frame*site.DrayPose(spot),no); return; }
-                Field.Preview(Kind==HomeKind.Charger?HomeParts.Of(spot):HomeParts.Of(Kind),pose,no);
+                if(Kind==HomeKind.SolarArray)
+                {
+                    HomeArray.Pose(1,0,35,default,arrayPreview);
+                    foreach(var piece in arrayPreview) Field.Preview(piece.part,pose*piece.pose,no);
+                    for(int i=0;i<4;i++)
+                    {
+                        var turn=Quaternion.Euler(0,i*90,0);
+                        var edge=turn*new Vector3(0,.18f,HomeArray.Clearance);
+                        Field.Preview(Part.FrameRim,pose*Matrix4x4.TRS(edge,turn,new Vector3(2*HomeArray.Clearance/HomeShape.Cell,.3f,1)),no);
+                    }
+                }
+                else Field.Preview(Kind==HomeKind.Charger?HomeParts.Of(spot):HomeParts.Of(Kind),pose,no);
                 if(Kind==HomeKind.Charger) DrawCharger(frame,no);
                 if(Kind==HomeKind.Solar) Field.Preview(Part.SolarFace,frame*HomeField.Face(spot.Position+Vector3.up*HomeField.Pivot,spot.Yaw*HomeFitting.Turn,35),no);
                 if(Kind==HomeKind.Press) Field.Preview(Part.Ram,frame*Matrix4x4.TRS(spot.Position+spot.Rotation*new Vector3(.17f,.84f,0),spot.Rotation,Vector3.one),no);

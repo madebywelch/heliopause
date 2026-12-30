@@ -62,7 +62,8 @@ public sealed class OpenOcean : MonoBehaviour
         internal Material aboard;
         internal readonly List<(Mesh mesh,Matrix4x4 pose,MaterialPropertyBlock block)> sheets=new();
 
-        internal Near() => renderPassEvent = RenderPassEvent.AfterRenderingOpaques;
+        // GroundKeep.cs still draws the bed and the wet sand at the event itself.
+        internal Near() => renderPassEvent = RenderPassEvent.AfterRenderingOpaques+1;
 
         sealed class Data
         {

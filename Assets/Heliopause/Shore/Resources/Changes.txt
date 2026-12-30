@@ -1,3 +1,12 @@
+0266
+- Walking over open land runs much smoother, with the same picture
+- On new flights, the Turnstone can tap oil 90 m below ground
+- A folding solar array gives twenty panels' power on one cable
+- The Dray can lift and secure a folded 900 kg solar array
+- Vesper's shower clouds lean and break into uneven peaks
+- After switching tools, press again to dig, build or dismantle
+- Mac sign-out warns you if your saved login could not be removed
+
 0265
 - Hear a quiet gulp as you draw oil from a home tank
 - Sign-in appears only when you choose Join mega server

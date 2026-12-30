@@ -397,7 +397,7 @@ namespace Heliopause
             else if(local)
             {
                 bool oven=home?.Has(HomeKind.Furnace)==true;
-                bool power=home!=null && (home.Power.Now.Heat>0 || home.Has(HomeKind.Solar) || home.Has(HomeKind.Turbine));
+                bool power=home!=null && (home.Power.Now.Heat>0 || home.Power.Makers.Count>0);
                 if(!oven || !power && !home.Has(HomeKind.PowerPost))
                 {
                     var part=oven?HomeKind.PowerPost:HomeKind.Furnace;

@@ -22,6 +22,8 @@ namespace Heliopause
         // nothing stays nothing until somebody asks for it.
         public float sharpness=40, blur, glow=100, grain;
         public bool reflections=true, haze=true, vignette=true;
+        // Light the look of the ground that the last pictures worked out. Off is the old way.
+        public bool keepGround=true;
         public float viewFoot=64, viewSeat, bob=100, ride=100;
         public int visor=2;
         // Vehicles from outside, and how far away as a share of what suits each.

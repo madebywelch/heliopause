@@ -113,3 +113,12 @@ it("keeps the two 0246 drills separate from each other and from home rooms", () 
   expect(build.changes[0].ids.sort()).toEqual(["drilling", "turnstone"]);
   expect(build.changes[1].ids.sort()).toEqual(["ores", "tripod-drill"]);
 });
+
+it("links resuming tripod drilling to the tripod and box handling", () => {
+  const [build] = history(
+    "0262\n- Resume tripod drilling and let a crewmate swap the ore box",
+    "",
+    entries,
+  );
+  expect(build.changes[0].ids.sort()).toEqual(["freight", "ores", "tripod-drill"]);
+});

@@ -3,6 +3,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using Unity.Collections;
 using UnityEngine;
 using Kind=Heliopause.HullFinish.Kind;
 using Part=Heliopause.HomeParts.Part;
@@ -33,6 +35,7 @@ namespace Heliopause
         static IEnumerator LargeArray()
         {
             Clear();
+            if(only=="home-array-yard") Ledger.Provision(0,50000);
             OceanWorld.World=3;
             LandingSite ship=default;
             double epoch=0;
@@ -118,6 +121,30 @@ namespace Heliopause
             var eye=middle+Quaternion.Euler(0,-20,0)*ahead*17.5f;
             Debug.Log(FormattableString.Invariant($"LOOK home-array relief {best:F2} feet {ground:F3} tilt {tilt:F0}"));
 
+            if(only=="home-array-yard")
+            {
+                stage.Shown=false;
+                Stand(Ground(site,eye)+Vector3.up*.05f);
+                yield return Aim(World(site,foot+Vector3.up*3.8f));
+                yield return Settle(35);
+                int before=Ledger.Stock(0)+site.Stock+site.StandingKg;
+                Require(Stand(site,HomeKind.SolarArray,foot,level.eulerAngles.y,out ushort id,7),"array on one cable");
+                var array=site.Fittings[id];
+                Require(site.Power.Makers.Contains(id) && before==Ledger.Stock(0)+site.Stock+site.StandingKg,"array mass and bus");
+                yield return ArrayFilm();
+                Pilot(person,person+ahead*3+right*4);
+                yield return Settle(30);
+                yield return shot(only,Ground(site,eye)+Vector3.up*1.55f,World(site,Vector3.Lerp(array.Position,panel,.35f)+Vector3.up*4),47);
+                ArrayDays(array);
+                Require(Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision, Fitting=id },Free,out _)==HomeRefusal.None,"fold");
+                var bytes=new byte[HomeCode.FittingBytes];
+                HomeCode.Write(bytes,site.Fittings[id]);
+                Require(HomeCode.Read(bytes,out var folded) && folded.Folded && folded.Position==array.Position &&
+                    HomeSources.Solar(game.Home.Of(site).Sky,folded,out _)==0,"folded save and crew record");
+                Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=array.Kind },Free,out _)==HomeRefusal.None &&
+                    before==Ledger.Stock(0)+site.Stock+site.StandingKg,"array returned by weight");
+                yield break;
+            }
             Sweeps(ground);
             if(only=="home-array-cost")
             {
@@ -138,6 +165,77 @@ namespace Heliopause
             }
             var back=foot-Quaternion.Euler(0,34,0)*ahead*5.6f;
             yield return shot("home-array-back",World(site,new Vector3(back.x,Rises(site,back.x,back.z)+1.55f,back.z)),World(site,foot+Vector3.up*3.1f),66);
+        }
+
+        // Same three middle sites and two-minute dawn crossings as hp-b9547.
+        static void ArrayDays(HomeFitting array)
+        {
+            foreach(var (world,i) in new[]{(0,3),(2,31),(3,6)})
+            {
+                double r=OceanWorld.RadiusOf(world);
+                double e=Math.Asin(i*.61803398875%1*1.9-.95)*r,n=i*.41421356237%1*6.283185307*r;
+                var at=new HomeSpot(world,e,n,Mathf.Max(0,OceanWorld.IntactHeight(world,e,n,0)));
+                double one=0,twenty=0;
+                int dawns=0;
+                bool day=false;
+                for(int t=0;t<3*SolarSystem.DayOf(world);t+=120)
+                {
+                    var sky=new HomeSky(at,t,t);
+                    bool up=sky.Star.Direction.y>0;
+                    if(t>0 && !day && up && ++dawns==2) break;
+                    day=up;
+                    if(dawns==0) continue;
+                    one+=HomeSources.Sun(sky,0,out _)/30d;
+                    twenty+=HomeSources.Solar(sky,array,out _)/30d;
+                }
+                Require(dawns==2 && one>0 && Math.Abs(twenty/one-20)<.4,$"array world {world} site {i} panel {one:F3} array {twenty:F3} kWh");
+            }
+        }
+
+        static IEnumerator ArrayFilm()
+        {
+            float step=Time.captureDeltaTime, volume=AudioListener.volume;
+            Time.captureDeltaTime=1f/24;
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using var movie=File.Create(Path.Combine(folder,"array.mjpeg"));
+            using var sound=new BinaryWriter(File.Create(Path.Combine(folder,"array.pcm")));
+            bool recording=AudioRenderer.Start();
+            AudioListener.volume=game.Settings.volume;
+            float peak=0;
+            try
+            {
+                for(int i=0;i<168;i++)
+                {
+                    yield return frames(1);
+                    if(recording)
+                    {
+                        int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                        if(n>0 && AudioRenderer.Render(buffer)) foreach(float sample in buffer)
+                        {
+                            peak=Mathf.Max(peak,Mathf.Abs(sample));
+                            sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                        }
+                    }
+                    var prior=RenderTexture.active;
+                    var copy=RenderTexture.GetTemporary(image.width,image.height,0,RenderTextureFormat.ARGB32);
+                    if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(screen(),copy,new Vector2(1,-1),Vector2.up);
+                    else Graphics.Blit(screen(),copy);
+                    RenderTexture.active=copy;
+                    image.ReadPixels(new Rect(0,0,image.width,image.height),0,0);
+                    RenderTexture.active=prior;
+                    RenderTexture.ReleaseTemporary(copy);
+                    movie.Write(image.EncodeToJPG(90));
+                }
+                Debug.Log($"LOOK array {AudioSettings.outputSampleRate} Hz peak {peak}");
+            }
+            finally
+            {
+                if(recording) AudioRenderer.Stop();
+                Time.captureDeltaTime=step;
+                AudioListener.volume=volume;
+                UnityEngine.Object.Destroy(image);
+            }
         }
 
         // The whole way in 160 steps, then on uneven ground towards every side of the sky.

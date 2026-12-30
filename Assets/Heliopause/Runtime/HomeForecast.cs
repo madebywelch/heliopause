@@ -11,7 +11,7 @@ namespace Heliopause
         readonly HomeSpot at;
         readonly double epoch, weather, lights, air, conditioned;
         readonly (float room,bool lee,bool stopped)[] rotors;
-        readonly float[] shades;
+        readonly HomeFitting[] collectors;
         readonly int panels, turbines;
         double elapsed;
         double spilled;
@@ -43,12 +43,12 @@ namespace Heliopause
                 if(!g.Exposed) conditioned+=idle;
             }
             if(Occupied) air+=BreathKW;
-            shades=new float[power.Makers.Count];
+            collectors=new HomeFitting[power.Makers.Count];
             rotors=new (float,bool,bool)[power.Makers.Count];
             foreach(ushort id in power.Makers)
             {
                 var f=site.Fittings[id];
-                if(f.Kind==HomeKind.Solar) shades[panels++]=f.SolarShade;
+                if(f.Kind!=HomeKind.Turbine) { if(!f.Folded) collectors[panels++]=f; }
                 else rotors[turbines++]=(power.Room(id),(f.State&HomeFitting.Shade)!=0,(f.State&HomeFitting.Stopped)!=0);
             }
         }
@@ -63,7 +63,7 @@ namespace Heliopause
                 var sky=new HomeSky(at,epoch+elapsed,(float)(weather+elapsed));
                 if(sky.Star.Direction.y<=0) Night+=dt;
                 double sun=0,wind=0;
-                for(int j=0;j<panels;j++) sun+=HomeSources.Sun(sky,shades[j],out _);
+                for(int j=0;j<panels;j++) sun+=HomeSources.Solar(sky,collectors[j],out _);
                 for(int j=0;j<turbines;j++)
                 {
                     ref var rotor=ref rotors[j];

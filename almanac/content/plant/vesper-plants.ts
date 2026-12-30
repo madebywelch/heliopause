@@ -72,10 +72,19 @@ export default {
       },
     },
     {
+      // Runtime/FloraSpade.cs and KeeperCase.cs (AimKeeperCase).
+      heading: "Carry a sealed Ribbon Sedge case",
+      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look for the tuft behind the case window. To keep it sealed, aim at a clear ship deck or home floor and press E. If you see Leave room for the case, move away from obstacles. With empty hands, press E at the case to pick it up.",
+      picture: {
+        src: "/sedge-case.webp",
+        alt: "A gloved hand carries a white case with a dark window and two orange catches.",
+      },
+    },
+    {
       // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, KeeperCase.cs (AimKeeperCase), CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
       // Runtime/FloraPasture.cs (CanCut, Bundle, Spread), Substance.cs (Cuttings).
       heading: "Replant Ribbon Sedge",
-      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look through the lit case window for the tuft and its roots. To store the sealed case, aim at a clear deck or home floor and press E. Press E again to pick it up. To plant, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to open the case and plant it. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds.",
+      body: "With the case in hand, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to open the case and plant it. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds.",
       picture: {
         src: "/sedge-ring.webp",
         alt: "A green ring marks a spot where the tuft in your hand will take root.",

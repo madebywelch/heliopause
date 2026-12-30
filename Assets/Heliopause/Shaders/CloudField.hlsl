@@ -629,21 +629,26 @@ CloudColumn HeapColumn(CloudPlace p, float share, float level, out Heap h)
     CloudColumn c = (CloudColumn)0;
     h = HeapAt(p.surface+_Weather[0].xyz,p.up,p.y,share,level);
     c.cover = .62; c.moist = .75; c.full = .82; c.broad = .5;
-    // Match FrontReading. The crown rises with the water in the column.
-    // Merge into the fair heaps wherever a shower grows through them.
-    float water = max(0,CloudMap(p.surface,p.see,0).a);
+    // Anchor rain at the foot, then lean the crown downwind. Match
+    // FrontReading's depth, but let weak fringes fall away before the core.
+    float rise = max(0,p.y-HeapFoot);
+    float3 drift = _CloudLee.xyz*(.24*rise*smoothstep(0,900,rise));
+    float water = max(0,CloudMap(p.surface-drift,p.see,0).a);
     float wet = sqrt(water), depth = 1100+1250*wet;
     float hn = (p.y-HeapFoot)/depth;
-    float head = .85*smoothstep(0,.20,wet)-.22-.68*hn*hn;
+    float head = .52*smoothstep(0,.22,wet)+.34*wet-.18-.72*hn*hn;
+    [branch] if ((h.mass>-.5 || (water>0 && head>-.5)) && rise>0)
+        c.shape = CloudShape(p.air-_CloudLee.xyz*(p.y*.12),3100,p.see);
+    // Break up the shoulders in three dimensions before merging with fair heaps.
+    head += (c.shape.b-.5)*.55*smoothstep(.12,.65,hn)*(1-smoothstep(.75,1,hn));
     if (water>0 && head>h.mass)
     {
         h.mass = head; h.depth = depth; h.hn = hn;
-        c.rain = water; c.deep = smoothstep(0,.45,wet);
+        c.rain = water; c.deep = smoothstep(.25,1,wet);
         c.cover += .35*c.deep;
     }
     c.base = HeapFoot; c.depth = h.depth;
     c.lid = HeapLid; c.trunk = 1e5;
-    [branch] if (h.mass>-.5 && h.hn>0) c.shape = CloudShape(p.air-_CloudLee.xyz*(p.y*.12),3100,p.see);
     return c;
 }
 

@@ -1986,7 +1986,7 @@ namespace Heliopause
         }
 
         // The one idea behind the helm: W goes, the limiter says how fast,
-        // letting go stops, Shift boosts and X brakes.
+        // letting go coasts, Shift boosts and X brakes.
         static IEnumerator CheckGo(Expedition e)
         {
             var wheel=InputSystem.AddDevice<Mouse>();
@@ -2040,11 +2040,13 @@ namespace Heliopause
             Check(e.LimitReached,"the helm says that the limit is what holds the ship back");
             Fly(10,Key.W);
             Check(!e.LimitReached,"a pilot who keeps the limit is told once");
+            float released=Ahead();
             Fly(.5f);
-            Check(Mathf.Abs(Ahead()-steady)<3 && !e.Holding,$"letting go coasts, {Ahead():F1} m/s after half a second");
+            Check(!e.Holding && Mathf.Abs(Ahead()-released)<3,
+                $"releasing W coasts from {released:F1} to {Ahead():F1} m/s in half a second");
             Fly(20);
             float idle=e.Output;
-            Check(Ahead()>60 && Ahead()<steady && Mathf.Abs(e.Altitude-3000)<40 && !e.Holding && idle<cruiseLoad,
+            Check(Ahead()>.8f*released && Ahead()<released && Mathf.Abs(e.Altitude-3000)<40 && !e.Holding && idle<cruiseLoad,
                 $"hands off, air drag slows the ship to {Ahead():F1} m/s, {e.Altitude:F0} m, load {idle:F2} below {cruiseLoad:F2}");
 
             Reset(100);

@@ -10,16 +10,17 @@ const subjects: Record<string, RegExp> = {
   system:
     /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
   "first-flight":
-    /\b(?:Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|Guest fuel cells|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
+    /\b(?:Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|Guest fuel cells|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
   freight:
-    /\b(?:oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
+    /\b(?:building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace: /\b(?:large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
     /\b(?:Knotbloom|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
-  vesper: /\b(?:Grazer dung|footsteps again once thunder fades|oil seep|clouds rush past)\b/i,
+  vesper:
+    /\b(?:lava tubes?|Grazer dung|footsteps again once thunder fades|oil seep|clouds rush past)\b/i,
   "tripod-drill": /\b(?:Resume tripod drilling|Power the tripod|tripod unfold)\b/i,
   "compost-bin": /\b(?:into compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
   battery: /\bbatteries\b/i,
@@ -27,6 +28,7 @@ const subjects: Record<string, RegExp> = {
   cellarer: /\bDuskflakes?\b/i,
   trike: /\bhost's fuel cells\b/i,
   drover: /\bhost's fuel cells\b/i,
+  // Match the title here too so “tripod drilling” cannot lead to Turnstone.
   drilling: /Turnstone's tanks lie flat|(?<!tripod )\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
@@ -44,7 +46,7 @@ const subjects: Record<string, RegExp> = {
   dray: ladderCargo,
   turnstone: ladderCargo,
   swift:
-    /^(?:Hear clouds rush past|All five ships have|Board on folding steps or climb out through the roof|Ridges between the landing legs)/i,
+    /^(?:Only R levels|Hear clouds rush past|All five ships have|Board on folding steps or climb out through the roof|Ridges between the landing legs)/i,
 };
 
 // The site is built just before the newest build is committed, so that one takes `today`.
@@ -83,7 +85,8 @@ export function history(
       const ids = names
         .filter(
           ({ id, since, pattern }) =>
-            since <= current.number && (pattern.test(text) || subjects[id]?.test(text)),
+            since <= current.number &&
+            ((id !== "drilling" && pattern.test(text)) || subjects[id]?.test(text)),
         )
         .map(({ id }) => id);
       current.changes.push({ text, ids });

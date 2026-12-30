@@ -224,7 +224,7 @@ namespace Heliopause
                     job.Carrier=-1;
                     break;
                 case FreightAction.Hook:
-                    if(Hoisted!=null || game.Cargo.Hanging!=null || !ShipCargo.Within(stand) || job.Stage!=FreightStage.Secured &&
+                    if(Hoisted!=null || game.Cargo.Crane?.Carried!=null || !ShipCargo.Within(stand) || job.Stage!=FreightStage.Secured &&
                         (job.Stage!=FreightStage.Strapped || job.Afield || !game.Receives(job.Bed))) return false;
                     (job.Rest,job.Turn)=(stand.position,stand.rotation.normalized);
                     job.Stage=FreightStage.Hoisted;

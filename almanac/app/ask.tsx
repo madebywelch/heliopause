@@ -7,7 +7,7 @@ type Page = { id: string; name: string; kind: string; words: string };
 type Result = { suggestions?: string[]; message: string; pages: Pick<Page, "id" | "name">[] };
 
 function localSearch(index: Page[]) {
-  // Reuse the text already on the page, with one searchable section per entry.
+  // Reuse the search index, with one searchable section per entry.
   return searchBook({
     format: 1,
     entries: index.map(({ id, name, kind, words }) => ({
@@ -39,8 +39,8 @@ export default function Ask({ index }: { index: Page[] }) {
     if (!question || active.current) return;
     const request = new AbortController();
     active.current = request;
-    search.current ??= localSearch(index);
-    const pages = search.current(question);
+    if (index.length) search.current ??= localSearch(index);
+    const pages = search.current?.(question) ?? [];
     setResult({ message: "Looking for an answer…", pages });
     // Allow for the service's 15 second limit plus network time.
     const timer = setTimeout(() => request.abort(), 17000);

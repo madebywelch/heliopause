@@ -100,6 +100,7 @@ namespace Heliopause
         {
             deadline=EditorApplication.timeSinceStartup+2400;
             using var reefs=Unity.Profiling.ProfilerRecorder.StartNew(new Unity.Profiling.ProfilerMarker("Heliopause.Groundwork"),4096);
+            if(Only=="ore-deep") { OreSurvey.ScannerChecks(); yield break; }
             if(Only=="ore-seep") { yield return OilSeep(); yield break; }
             if(Only=="ore-reservoir") throw new ArgumentException("Shot 148 retired. Use ore-swift-liquid for the Swift scanner.");
             if(Only=="ore-swift-liquid" || Only.Contains("ore-truth")) OreSurvey.ScannerChecks();

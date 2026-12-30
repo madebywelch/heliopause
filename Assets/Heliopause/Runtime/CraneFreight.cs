@@ -186,7 +186,16 @@ namespace Heliopause
             else if(found)
             {
                 does="F  GRAB";
-                if(work && reached && off<.09f) { if(near!=null) Grab(null,near); else Grabbed(Cargo.Hoist(lift.Value.Serial,true),true); }
+                if(work && reached && off<.09f)
+                {
+                    if(near!=null) Grab(null,near);
+                    else
+                    {
+                        int serial=lift.Value.Serial;
+                        // The folded array needs the last centimetres above the bridge plate.
+                        Grabbed(Cargo.Hoist(serial,true),true,serial==ShipCargo.ArraySerial ? 0 : CraneCarry);
+                    }
+                }
                 // The last of the way only when she hangs over the grip.
                 else if(work) push.y=off<.12f || gap>.55f ? -Mathf.Clamp(gap*2.2f+.12f,.16f,1) : 0;
             }
@@ -199,7 +208,7 @@ namespace Heliopause
             }
             craneMarks.Does=powered ? does : "NO POWER";
             crane.Push=push;
-            Prompt=(!powered ? "No power" : does==null ? "Move over a case or a vehicle" : loaded ? craneMarks.Fits ? "Hold F   Set down" : hung!=null && Cargo.Crowded ? "Somebody stands too close" : "No room here" : "Hold F   Grab "+(under!=null ? under.Contents : lift.Value.Spec.Name))+
+            Prompt=(!powered ? "No power" : does==null ? "Move over a load" : loaded ? craneMarks.Fits ? "Hold F   Set down" : hung!=null && Cargo.Crowded ? "Somebody stands too close" : "No room here" : "Hold F   Grab "+(under!=null ? under.Contents : lift.Value.Spec.Name))+
                 "     W A S D   Move     Space   Up     Ctrl   Down     V   Walk     E   Put back";
             if(listening && k.Down(Act.Use)) LeaveCrane();
             return true;

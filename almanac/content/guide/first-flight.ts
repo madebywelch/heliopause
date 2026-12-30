@@ -138,5 +138,23 @@ export default {
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",
       },
     },
+    {
+      // Runtime/Substance.cs (Lamp), HeldTools.cs (Beam).
+      heading: "Hand lamp",
+      body: "Look for the black handle with an orange ring. Equip the lamp to light the ground ahead. It shares the tool battery, so stow it when you’re back in daylight.",
+      picture: {
+        src: "/hand-lamp.webp",
+        alt: "A white lamp casts a pool of light on the grass beside Swift.",
+      },
+    },
+    {
+      // Runtime/Items.cs (Bottle), Inventory.cs (Reserve), Expedition.cs (Pack.Draw).
+      heading: "Spare air",
+      body: "Carry the blue-banded bottle in your pack. A full bottle holds 10 minutes of air. When your suit runs dry it draws from the bottle automatically. Return to the cabin and close the door to refill both.",
+      picture: {
+        src: "/spare-air.webp",
+        alt: "A bottle with a blue band and an oxygen gauge reading 600 seconds.",
+      },
+    },
   ],
 };

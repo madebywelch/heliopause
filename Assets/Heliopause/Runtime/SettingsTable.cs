@@ -162,6 +162,8 @@ namespace Heliopause
                 s=>s.clouds,(s,v)=>s.clouds=v).With(o=>o.Graded=true),
             Switch(Graphics,"haze","Sunlit haze","Sunbeams and glowing air. Off is clearer, and storms get darker.",Small,
                 s=>s.haze,(s,v)=>s.haze=v).With(o=>o.Graded=true),
+            Switch(Graphics,"keepGround","Remember the ground","Works out only a part of the ground anew in each picture. Off draws all of it every time.",Much,
+                s=>s.keepGround,(s,v)=>s.keepGround=v).With(o=>o.Idle=s=>s.corners==0?"Needs Shade in corners":null),
             Choice(Graphics,"plants","Plants","How far away plants keep their full shape. Low thins the grass a little sooner.",Some,Grades,
                 s=>s.plants,(s,v)=>s.plants=v).With(o=>o.Graded=true),
             Slider(Graphics,"motionBlur","Motion blur","Smears the picture during quick turns. Zero is best against headaches.",Free,0,100,5,s=>s.blur,(s,v)=>s.blur=v),

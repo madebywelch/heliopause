@@ -125,7 +125,8 @@ namespace Heliopause
         void Reclaim()
         {
             game.Cutter.RestoreTripod(default);
-            game.Drill.Open(LandingSite.Host,IsHost ? coming?.Wells??default : default);
+            if(IsHost && coming==null) game.Drill.Open(LandingSite.Host);
+            else game.Drill.Open(LandingSite.Host,IsHost ? coming.Wells : default);
             var flora=game.weather.GetComponent<FloraField>();
             if(IsHost && coming!=null && flora)
             {

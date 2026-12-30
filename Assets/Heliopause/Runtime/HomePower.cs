@@ -74,7 +74,7 @@ namespace Heliopause
             foreach(var f in site.Fittings.Values)
                 if(f.Kind==HomeKind.Battery) Add(Batteries,f.Id);
                 else if(f.Kind==HomeKind.Press) Presses++;
-                else if(f.Kind is HomeKind.Solar or HomeKind.Turbine) makers.Add(f.Id);
+                else if(HomeShape.Skyward(f.Kind)) makers.Add(f.Id);
             foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) Add(Reserves,p.Key);
             // The rest of the bank takes what a battery held, as far as it has
             // room. Doors do the same among themselves, so one that is moved

@@ -81,12 +81,29 @@ namespace Heliopause
             return stream.ToArray();
         }
 
+        // Preserve the original ordinary/seep byte in every well packet.
+        static void WriteBed(BinaryWriter w,in Pool bed)
+        {
+            w.Write((byte)bed.Kind); w.Write(bed.East); w.Write(bed.North);
+            w.Write((byte)(bed.Deep?2:bed.Seep?1:0));
+        }
+
+        static Pool ReadBed(BinaryReader r)
+        {
+            var bed=new Pool { Kind=r.ReadByte(), East=r.ReadInt32(), North=r.ReadInt32() };
+            byte type=r.ReadByte();
+            if(type>2) bed.Kind=-1;
+            bed.Seep=type==1;
+            bed.Deep=type==2;
+            return bed;
+        }
+
         static byte[] BedReport(in Pool bed,int used)
         {
             using var stream=new MemoryStream(15);
             using var w=new BinaryWriter(stream);
             w.Write((byte)Report.Bed);
-            w.Write((byte)bed.Kind); w.Write(bed.East); w.Write(bed.North); w.Write(bed.Seep);
+            WriteBed(w,bed);
             w.Write(used);
             return stream.ToArray();
         }
@@ -121,7 +138,7 @@ namespace Heliopause
                 w.Write(site.Pose.x); w.Write(site.Pose.y); w.Write(site.Pose.z); w.Write(site.Pose.w);
                 w.Write(kit.Intake.x); w.Write(kit.Intake.y); w.Write(kit.Intake.z);
                 w.Write(kit.Grams); w.Write(kit.Plugged);
-                w.Write((byte)kit.Bed.Kind); w.Write(kit.Bed.East); w.Write(kit.Bed.North); w.Write(kit.Bed.Seep);
+                WriteBed(w,kit.Bed);
                 w.Write(drill.Store.Used(kit.Bed));
                 w.Write(drill.Drop); w.Write(drill.Shake);
                 w.Write(drill.Lead.x); w.Write(drill.Lead.y); w.Write(drill.Lead.z);
@@ -138,7 +155,7 @@ namespace Heliopause
                 Pose=new Quaternion(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
             var kit=new GroundPump { Set=true,Site=site,Intake=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
                 Grams=r.ReadInt32(),Plugged=r.ReadBoolean(),
-                Bed=new Pool { Kind=r.ReadByte(),East=r.ReadInt32(),North=r.ReadInt32(),Seep=r.ReadBoolean() } };
+                Bed=ReadBed(r) };
             int used=r.ReadInt32();
             float drop=r.ReadSingle();
             bool shake=r.ReadBoolean();
@@ -370,8 +387,7 @@ namespace Heliopause
             using var w=new BinaryWriter(stream);
             w.Write((byte)Report.Rig);
             w.Write((ushort)peer);
-            w.Write((byte)ship.Bed.Kind);
-            w.Write(ship.Bed.East); w.Write(ship.Bed.North); w.Write(ship.Bed.Seep);
+            WriteBed(w,ship.Bed);
             w.Write((byte)ship.Kind); w.Write(ship.Grams); w.Write(ship.Used);
             w.Write(ship.Clock); w.Write(ship.Front);
             w.Write((byte)ship.Phase); w.Write(ship.Throttled); w.Write(ship.Returning);
@@ -416,11 +432,9 @@ namespace Heliopause
                     game.Drill.Store.Survey=PoolStore.Replay.Complete;
                     return Verdict.Applied;
                 case Report.Bed when r.BaseStream.Length==15:
-                    var bed=new Pool { Kind=r.ReadByte(), East=r.ReadInt32(), North=r.ReadInt32() };
-                    byte seep=r.ReadByte();
-                    bed.Seep=seep==1;
+                    var bed=ReadBed(r);
                     int used=r.ReadInt32();
-                    if(seep>1 || !bed.Valid || used<0 || used>bed.Stock) return Verdict.Malformed;
+                    if(!bed.Valid || used<0 || used>bed.Stock) return Verdict.Malformed;
                     if(game.Drill.Store.Survey==PoolStore.Replay.Receiving) game.Drill.Finder.Remember(bed);
                     game.Drill.Store.SetUsed(bed,used);
                     return Verdict.Applied;
@@ -442,7 +456,7 @@ namespace Heliopause
             int owner=r.ReadUInt16();
             var state=new WellState
             {
-                Bed=new Pool { Kind=r.ReadByte(), East=r.ReadInt32(), North=r.ReadInt32(), Seep=r.ReadBoolean() },
+                Bed=ReadBed(r),
                 Kind=r.ReadByte(), Grams=r.ReadInt32(), Used=r.ReadInt32(),
                 Clock=r.ReadSingle(), Front=r.ReadSingle(),
                 Phase=(Pump)r.ReadByte(), Throttled=r.ReadBoolean(), Returning=r.ReadBoolean()

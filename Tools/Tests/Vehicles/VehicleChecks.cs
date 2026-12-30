@@ -72,6 +72,14 @@ namespace Heliopause
             Require(game.Hull==ShipType.Dray && game.Trike!=null,"a Dray carries its trike");
             Require(LandingSite.Current.East==LandingSite.DriveEast && LandingSite.Current.North==LandingSite.DriveNorth,
                 $"the recorded trike clearing is available, landed at {LandingSite.Current.East}, {LandingSite.Current.North}");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_SOLAR")=="1")
+            {
+                yield return SolarTravel();
+                SessionState.SetBool(Running,false);
+                Debug.Log("PASS completed");
+                EditorApplication.Exit(0);
+                yield break;
+            }
             // The replay wants the ship exactly as it lands, so it goes first.
             Require(Outside(game,game.Drover),"the Drover makes way for the recorded drive");
             // Without its weight the ship stands a hair higher on its legs.

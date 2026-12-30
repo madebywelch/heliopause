@@ -254,12 +254,12 @@ namespace Heliopause
             foreach(ushort id in site.Power.Makers)
             {
                 if(!site.Fittings.TryGetValue(id,out var f)) continue;
-                bool sun=f.Kind==HomeKind.Solar, hidden=(f.State&HomeFitting.Shade)!=0, stopped=(f.State&HomeFitting.Stopped)!=0;
+                bool sun=f.Kind!=HomeKind.Turbine, hidden=(f.State&HomeFitting.Shade)!=0, stopped=(f.State&HomeFitting.Stopped)!=0;
                 int number=sun?++solar:++rotor;
                 if(y<-52) { more++; continue; }
                 HomeReason why;
-                float kw=sun?HomeSources.Sun(near.Sky,f.SolarShade,out why):HomeSources.Wind(near.Sky,hidden,ref stopped,out why,site.Power.Room(id));
-                Row($"{(sun?"Solar":"Turbine")} {number}",kw,HomeSources.Explain(why,near.Sky.Speed*(hidden && !sun?HomeSources.Lee:1)));
+                float kw=sun?HomeSources.Solar(near.Sky,f,out why):HomeSources.Wind(near.Sky,hidden,ref stopped,out why,site.Power.Room(id));
+                Row($"{(f.Kind==HomeKind.SolarArray?"Array":sun?"Solar":"Turbine")} {number}",kw,HomeSources.Explain(why,near.Sky.Speed*(hidden && !sun?HomeSources.Lee:1)));
             }
             if(solar+rotor==0) { face.Text(-160,y,"No sun panel and no turbine yet",13,Soft,false,320); y-=21; }
             if(site.Power.Presses>0 && y>=-52)
@@ -474,6 +474,7 @@ namespace Heliopause
                 {
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
+                    HomeKind.SolarArray=>thing.Folded?"E   Unfold solar array":"E   Fold solar array    "+Status(view,thing),
                     HomeKind.Heater when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Second heater idle. Use the first heater",
                     HomeKind.Heater=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
@@ -530,7 +531,8 @@ namespace Heliopause
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
                 case HomeKind.Battery: return $"{100*power.Of(f.Id)/HomePower.Battery:0}%    {power.Of(f.Id):0.0} kWh";
-                case HomeKind.Solar: kw=HomeSources.Sun(view.Sky,f.SolarShade,out why); break;
+                case HomeKind.SolarArray:
+                case HomeKind.Solar: kw=HomeSources.Solar(view.Sky,f,out why); break;
                 case HomeKind.Turbine: kw=HomeSources.Wind(view.Sky,hidden,ref stopped,out why,power.Room(f.Id)); break;
                 case HomeKind.Press:
                     return $"{(power.Now.Press>.005?$"{HomePower.Pressing*power.Now.Press:0} kg an hour":view.Site.Stock>=HomeLedger.Heap?"Yard is full":"Waits for spare sun or wind")}    {view.Site.Stock:N0} kg of stock here";
@@ -727,7 +729,7 @@ namespace Heliopause
                     if(edit.State==thing.State) return;
                 }
                 else if(thing.Solo) (edit.Action,edit.Kind)=(HomeAction.Expand,HomeKind.Charger);
-                else edit.State=(byte)(thing.State^HomeFitting.On);
+                else edit.State=(byte)(~thing.State&HomeFitting.On);
             }
             else if(site.Parts.TryGetValue(homeKey,out var part))
             {

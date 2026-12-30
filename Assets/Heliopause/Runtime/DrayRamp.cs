@@ -87,6 +87,12 @@ namespace Heliopause
                 a.y>=Low && Mathf.Abs(a.z-InnerTread)<.32f;
         }
 
+        internal float TreadHeight(float z)
+        {
+            var tread=rig.Root.InverseTransformPoint(inner.TransformPoint(0,0,InnerTread));
+            return tread.y+(z-tread.z)*Mathf.Tan(SlopeDegrees*Mathf.Deg2Rad);
+        }
+
         internal override bool IsRider(Vector3 feet) => Walkable && !disposed &&
             Tread(feet,inner.worldToLocalMatrix,outer.worldToLocalMatrix,out _);
 

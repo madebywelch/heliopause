@@ -21,6 +21,7 @@ namespace Heliopause
         readonly Finger[] fingers=new Finger[Count];
         readonly bool[] fired=new bool[Acts], kept=new bool[Acts], freed=new bool[Acts];
         Gamepad pad;
+        bool disconnected;
         Expedition game;
         int frame=-1;
         float step;             // Seconds since the last frame, also while the game is paused.
@@ -106,7 +107,7 @@ namespace Heliopause
             Vanished=false;
             Charge=0;
             Charging=-1;
-            Find();
+            bool reconnect=Find();
             var was=Context;
             Context=Where(game);
             // A pointer that was let go of by a menu, the map or another seat stays gone.
@@ -118,7 +119,7 @@ namespace Heliopause
             Sticks(game,live);
             if(live) Press(game,blurred);
             else Array.Clear(fingers,0,Count);
-            ChooseTool(awake && !blurred && !Vanished);
+            ChooseTool(awake && !blurred && !Vanished && !reconnect);
             ReadWalk(awake);
             blurred=!awake;
             Latch(game,live);
@@ -134,10 +135,11 @@ namespace Heliopause
 
         bool looked;
 
-        void Find()
+        bool Find()
         {
             if(pad!=null && !pad.added)
             {
+                disconnected=true;
                 pad=null;
                 Array.Clear(fingers,0,Count);
                 Vanished=Unplugged=OnPad;
@@ -157,6 +159,9 @@ namespace Heliopause
             if(pad!=null) Sony=pad is DualShockGamepad;
             // With a mouse the arrow shows. With a stick the game draws its own.
             if(taken!=OnPad) Changed=true;
+            if(!disconnected || pad==null) return false;
+            disconnected=false;
+            return true;
         }
         internal bool Changed { get; set; }
 

@@ -6,10 +6,20 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0241",
+  changed: "0262",
   summary: "Ship services show your load, repair bill and building supplies.",
   action: "At the helm, press M and choose Ship. Follow the bearing to SITE for more crates.",
-  related: ["swift", "kestrel", "heron", "dray", "turnstone", "ores", "lumen", "home"],
+  related: [
+    "swift",
+    "kestrel",
+    "heron",
+    "dray",
+    "turnstone",
+    "ores",
+    "lumen",
+    "home",
+    "tripod-drill",
+  ],
   hero: {
     src: "/dray-deck.webp",
     alt: "Two vehicles beneath the crane rail on Dray’s cargo deck.",
@@ -56,11 +66,21 @@ export default {
       },
     },
     {
-      heading: "Carry an ore box",
-      body: "Anyone in the crew can carry an ore box. Press E to pick it up and E again to set it down on clear deck or dry ground.",
+      // Runtime/Items.cs (KitKg), HeldTools.cs (Bundle), Inventory.cs (NeedsStrap).
+      heading: "Building crate",
+      body: "Look for orange straps around a stack of dark panels. Each crate weighs 30 kg and unfolds into a shelter. On a ladder it rides on your back.",
       picture: {
-        src: "/dray-strap.webp",
-        alt: "One case strapped down and one loose on Dray’s deck.",
+        src: "/building-crate.webp",
+        alt: "Two orange straps hold the folded panels against a pilot’s pack.",
+      },
+    },
+    {
+      // Runtime/FreightCase.cs and LeftBehind.cs.
+      heading: "Carry an ore box",
+      body: "The open box has a black grip across the top. Anyone in the crew can carry it. Press E to pick it up and E again to set it down on clear deck or dry ground. At a tripod drill, look for Set under chute.",
+      picture: {
+        src: "/tool-box-ground.webp",
+        alt: "Two open ore boxes in the grass. Green and brown lumps fill the one on the left.",
       },
     },
     // Runtime/FreightEconomy.cs (RestoreSaved), CourierManifest.cs (Value), OreBox.cs (Own).

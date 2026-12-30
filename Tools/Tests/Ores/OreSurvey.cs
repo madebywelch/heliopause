@@ -33,6 +33,34 @@ namespace Heliopause
 
         public static void ScannerChecks()
         {
+            var rig=new Drilling();
+            var site=LandingSite.Current;
+            var beds=new List<Pool>();
+            rig.Open(site,new WellRecord { First=Drilling.Starter(site) });
+            var origin=rig.Finder.First.Place;
+            rig.Finder.Scan(origin,ShipType.Swift.OreRange,rig.Store,beds);
+            if(beds.Exists(b=>b.Deep)) throw new InvalidOperationException("Old flight gained deep oil");
+            int oldCount=beds.Count;
+            rig.Open(site);
+            rig.Finder.Scan(origin,ShipType.Swift.OreRange,rig.Store,beds);
+            var target=beds.Find(b=>b.Deep);
+            if(!target.Valid || beds.Count!=oldCount+1 ||
+                !OceanWorld.TryLand(0,target.East,target.North,out float height,out var up))
+                throw new InvalidOperationException("Missing deep oil on land");
+            var field=new OreSweep.Echo { Pool=target, Ground=height };
+            var frame=new CrewFrame { Landed=true, Gear=true, Integrity=1, Power=100, Rotation=Quaternion.FromToRotation(Vector3.up,up),
+                Latitude=target.Place.Latitude, Longitude=target.Place.Longitude, Altitude=height };
+            if(!rig.Ask(ref rig.Own,frame,WellOrder.Start) || rig.Own.Bed.Key!=target.Key)
+                throw new InvalidOperationException("Turnstone cannot start at deep oil");
+            float pending=0;
+            for(int i=0;i<600 && rig.Own.Grams==0;i++) rig.Run(ref rig.Own,frame,1,ref pending,(uint)i);
+            var saved=JsonUtility.FromJson<WellRecord>(JsonUtility.ToJson(rig.Capture()));
+            rig.Open(site,saved);
+            if(!saved.Valid(ShipType.Turnstone) || saved.Prospect.Key!=target.Key || rig.Own.Grams<=0 ||
+                rig.Store.Used(target)!=rig.Own.Grams || Mathf.Abs(rig.Own.Depth-target.Depth)>.01f)
+                throw new InvalidOperationException("Deep well failed to draw or reload");
+            Say($"deep oil from {site.East},{site.North} at {target.East},{target.North}, suction {GroundPump.Limit(height,0)} m, bit {rig.Own.Depth} m, saved {rig.Own.Grams} g");
+
             var oil=new OreSweep.Echo { Pool=new Pool { Kind=Pool.Oil, Seep=true } };
             var brine=new OreSweep.Echo { Pool=new Pool { Kind=Pool.Brine } };
             var ore=new OreSweep.Echo();
@@ -41,9 +69,9 @@ namespace Heliopause
             foreach(var ship in new[]{ShipType.Swift,ShipType.Kestrel,ShipType.Dray,ShipType.Turnstone,ShipType.Heron})
             {
                 bool small=ship!=ShipType.Turnstone;
-                foreach(var bed in new[]{oil,brine})
+                foreach(var bed in new[]{oil,brine,field})
                 {
-                    bool quiet=small && bed==brine;
+                    bool quiet=small && bed!=oil;
                     if(bed.ScopeOnly(ship)!=quiet || bed.Warning(ship)!=(quiet?"NEEDS TURNSTONE":null) ||
                         deep.Warning(ship)!="TOO DEEP" || deep.ScopeOnly(ship)!=small || ore.ScopeOnly(ship) || ore.Warning(ship)!=null)
                         throw new InvalidOperationException($"{ship} scanner guidance for {Pool.Name(bed.Pool.Kind)}");

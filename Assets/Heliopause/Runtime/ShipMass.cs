@@ -100,6 +100,14 @@ namespace Heliopause
                 float cargo=ship==ShipType.Turnstone ? Well.Kg : 0;
                 if(cargo>0) Weigh(cargo,null);
                 float? yawAdjustmentKg=null;
+                if(ship==ShipType.Dray && Cargo.ArrayPosition is UnityEngine.Vector3 pallet)
+                {
+                    float kg=ShipCargo.ArrayLift.Dry;
+                    cargo+=kg;
+                    Weigh(kg,pallet);
+                    float z=pallet.z-LandingSupport.Midships-ship.Balance;
+                    yawAdjustmentKg=kg*((pallet.x*pallet.x+z*z)/ship.Inertia.y-ship.CargoInertia);
+                }
                 var manifest=Freight;
                 if(manifest!=null)
                     for(int i=0;i<manifest.Capacity;i++)

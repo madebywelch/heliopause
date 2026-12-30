@@ -362,6 +362,7 @@ namespace Heliopause
                 if(Open) Inspect(game,accepted);
                 return;
             }
+            if(OnFoot(game)) game.Hands.StopWork();
             equipped=Holding(slot)?Tool.None:item;
             if(item==Tool.Canister) canisterSlot=slot;
             resting=false;
@@ -633,6 +634,12 @@ namespace Heliopause
                 Plate(r,held?Brass:CabinLight.Alpha(SteelText,empty?.24f:.44f),5,held?2:1);
                 Text(x+1,y-3,BeltKeys[i],13,held?Brass:empty?SteelText:Ivory,17,true);
                 if(empty) continue;
+                int mode=Hands.ModeIndex(item);
+                if(held && mode>=0)
+                {
+                    DrawMode(mode,x+15,y+5,item==Inventory.Tool.Mover && game.Cutter.Levels);
+                    continue;
+                }
                 GUI.DrawTexture(new Rect(x+10,y+4,46,41),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
                 if(item==Inventory.Tool.Canister) Fill(x+8,y+45,44*kit.Store.Slots[i].OilLevel,2,Brass);
                 else if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Store.Slots[i].Charge/Items.Bottle),2,water);

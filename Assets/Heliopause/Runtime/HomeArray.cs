@@ -15,6 +15,8 @@ namespace Heliopause
         internal const float Folded=2.6f, Hub=4.55f, Lowest=10;
         // Half of what it covers when it turns, and from the mast to a foot.
         internal const float Sweep=6.45f, Reach=2.58f;
+        // The corners travel farther than the ends when the head lies flat.
+        internal const float Clearance=7.4f;
         const float Wide=2.53f, Edge=1.265f, Tall=1.8f, Low=.016f, Neck=.068f, Back=-.036f;
         static readonly Vector3 pin=new(1.1f,.19f,.77f);
         internal const float LegLength=1.24f;

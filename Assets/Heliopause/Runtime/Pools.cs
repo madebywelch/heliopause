@@ -12,13 +12,13 @@ namespace Heliopause
     {
         internal const int Brine=1, Oil=2;
         public int Kind, East, North;
-        public bool Seep;
+        public bool Seep, Deep;
         internal readonly int World => Kind==Brine ? OchreStorms.World : 0;
         internal readonly Place Place => new(World,East,North,0);
         internal readonly (int,int,int) Key => (Kind,East,North);
-        internal readonly bool Valid => Kind is Brine or Oil && (!Seep || Kind==Oil) && Place.Valid(World,East,North);
+        internal readonly bool Valid => Kind is Brine or Oil && (!Seep || Kind==Oil) && (!Deep || Kind==Oil && !Seep) && Place.Valid(World,East,North);
         readonly uint Seed => OceanWorld.SiteSeed(World,East,North);
-        internal readonly float Depth => Kind==Brine ? 15 : Seep ? 18 : Seed%5==0 ? 300 : 12+Seed%14;
+        internal readonly float Depth => Kind==Brine ? 15 : Seep ? 18 : Deep ? 90 : Seed%5==0 ? 300 : 12+Seed%14;
         internal readonly float Radius => Seep ? 6 : 10+(Seed%23);
         // The porous bed holds about 115 tonnes under a 10 m radius.
         // Only seven tenths can be recovered. All transfers are whole grams.
@@ -56,6 +56,26 @@ namespace Heliopause
         {
             get => seep;
             set { known.Clear(); seep=value; surveyed=(-1,0,0,0); window=(-1,0,0); }
+        }
+
+        // The seep proves this field within 750 m. Survey once on departure
+        // and keep the address even if a later flight loads different terrain.
+        internal Pool Prospect()
+        {
+            if(!seep.Seep) return default;
+            const int step=OceanWorld.Spacing;
+            for(int i=0;i<512;i++)
+            {
+                uint seed=OceanWorld.SiteSeed(0,seep.East^0x719a,seep.North+i);
+                int dx=((int)(seed&255)-128)*step, dz=((int)((seed>>8)&255)-128)*step;
+                if(dx*dx+dz*dz<120*120) continue;
+                int x=seep.East+dx, z=seep.North+dz;
+                float height=OceanWorld.Height(x,z);
+                if(height<3 || height>80 || !LandingSite.Survey(0,x,z,height,out _,out _)) continue;
+                var bed=new Pool { Kind=Pool.Oil, East=x, North=z, Deep=true };
+                if(bed.Valid && (!Near(bed.Place,out _,out var offset) || offset.sqrMagnitude>80*80)) return bed;
+            }
+            return default;
         }
 
         void Search(int world,int x,int z)

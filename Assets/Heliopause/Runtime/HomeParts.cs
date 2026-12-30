@@ -68,7 +68,7 @@ namespace Heliopause
             HomeKind.Roof=>Part.Roof, HomeKind.Steps=>Part.Step, HomeKind.FieldFloor=>Part.FieldFloor, HomeKind.FieldWall=>Part.FieldWall,
             HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
             HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel or HomeKind.Heater=>Part.Panel,
-            HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
+            HomeKind.SolarArray=>Part.ArrayBase, HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
             HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Printer=>Part.Printer, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Pad=>Part.Slab,
             _=>throw new ArgumentOutOfRangeException(nameof(kind))
@@ -227,7 +227,13 @@ namespace Heliopause
                     foreach(int corner in mesh.GetTriangles(i)) faces[slot].Add(first+corner);
                 }
             }
-            if(kind==HomeKind.Steps)
+            if(kind==HomeKind.SolarArray)
+            {
+                var parts=new System.Collections.Generic.List<(Part,Matrix4x4)>();
+                HomeArray.Pose(1,180,25,default,parts);
+                foreach(var (part,pose) in parts) Put(part,pose.MultiplyPoint3x4(Vector3.zero),pose.rotation);
+            }
+            else if(kind==HomeKind.Steps)
             {
                 var run=new Vector3(0,-HomeField.Riser,HomeField.Going)*5;
                 Put(Part.Stringer,Vector3.down*.03f,Quaternion.LookRotation(run),run.magnitude);

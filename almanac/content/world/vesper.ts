@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0256",
+  changed: "0262",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -90,6 +90,15 @@ export default {
       picture: {
         src: "/orbit.webp",
         alt: "Kestrel above the blue edge of Vesper, with white cloud far below.",
+      },
+    },
+    {
+      // Runtime/Weather.cs (InTube, UnderTubeRoof), Snowfall.cs and StormExposure.cs.
+      heading: "Shelter in a lava tube",
+      body: "Follow the tunnel to the chamber with daylight overhead. Rain and snow fall through the broken roof onto the rubble below. Step back under solid rock to stay dry.",
+      picture: {
+        src: "/cave-rain.webp",
+        alt: "A round opening in the rock lights a pile of fallen blocks on the floor of a lava tube.",
       },
     },
   ],
