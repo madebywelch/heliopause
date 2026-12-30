@@ -30,7 +30,7 @@ const subjects: Record<string, RegExp> = {
   "tripod-drill":
     /\b(?:saved tripod pour|Resume tripod drilling|Power the tripod|tripod power plug|tripod unfold)\b/i,
   "compost-bin":
-    /\b(?:Grazers can leave dung|Pick up dung|into compost|dry (?:cuttings|Pipereed) for compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
+    /\b(?:Grazers can leave dung|Pick up dung|into compost|dry (?:cuttings|Pipereed) for compost|(?:dung|bread) for compost|Spread compost|Grazer dung is a heap)\b/i,
   "solar-panel": /\bsolar arrays?\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,

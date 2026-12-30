@@ -59,7 +59,7 @@ namespace Heliopause
             yield return FilmRelay(recover:recover,checkPointing:true);
         }
 
-        static IEnumerator FilmRelay(Gamepad pad=null,bool recover=false,bool checkPointing=false)
+        static IEnumerator FilmRelay(Gamepad pad=null,bool recover=false,bool checkPointing=false,bool folded=false)
         {
             bool bump=checkPointing && !recover;
             Orbit coast=null;
@@ -99,7 +99,7 @@ namespace Heliopause
             {
                 for(int i=0;i<300;i++)
                 {
-                    bool leaf=i is >=10 and <34 or >=40 and <64;
+                    bool leaf=!folded && i is >=10 and <34 or >=40 and <64;
                     bool release=i==90;
                     if(recover && i<70)
                     {
@@ -196,7 +196,7 @@ namespace Heliopause
             var restored=new Heliopause.Satellite(record);
             double error=math.distance(restored.Path.RelativeVelocity,satellite.Path.RelativeVelocity);
             Log($"relay JSON valid {record.Valid} open {restored.Open} lost {restored.Lost} panels {restored.Panels==satellite.Panels} normal {restored.Normal==satellite.Normal} velocity error {error:R} m/s");
-            Expect(record.Valid && restored.Open && !restored.Lost && restored.Panels==satellite.Panels &&
+            Expect(record.Valid && restored.Open==!folded && !restored.Lost && restored.Panels==satellite.Panels &&
                 restored.Capture().GasUsed==record.GasUsed && restored.Spin==satellite.Spin &&
                 restored.Normal==satellite.Normal && error<1e-9,"satellite save round trip");
             if(recover)

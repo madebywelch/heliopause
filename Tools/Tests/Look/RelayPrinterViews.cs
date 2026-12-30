@@ -8,6 +8,8 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        // Swift in orbit. HELIOPAUSE_RELAY_PAD=1 uses the pad from release onward.
+        // HELIOPAUSE_RELAY_FOLDED=1 waits for silence instead of the next morning.
         [LookView("relay-printer")]
         static IEnumerator RelayPrinter(Vector3 spot,Vector3 light) => PrintRelay(launch:false);
 
@@ -259,12 +261,129 @@ namespace Heliopause
             }
             yield return Turn(()=>new Vector3(1,-3,3),45,Key.LeftShift);
             bool sticks=System.Environment.GetEnvironmentVariable("HELIOPAUSE_RELAY_PAD")=="1";
-            yield return FilmRelay(sticks?pad:null);
-            yield return Tap(Key.M);
-            yield return Frames(20);
-            InputSystem.RemoveDevice(pad);
-            Require(game.Map.Open && game.Map.FocusedWorld==game.Path.World,"map above Swift");
+            bool folded=System.Environment.GetEnvironmentVariable("HELIOPAUSE_RELAY_FOLDED")=="1";
+            var site=PassCabin(game.Path,1);
+            site.Clock(BinarySystem.Time,game.weather.Airflow.Seconds);
+            bool Over(string name)=>game.RelayHands.Prediction?.Contains("Over "+name)==true;
+            yield return Until("named pass",()=>Over(site.Name),90);
+            const string pin="Ridge Camp";
+            Require(game.Map.AddPlace(0,new Landmark { Latitude=site.Anchor.East/OceanWorld.Radius,
+                Longitude=site.Anchor.North/OceanWorld.Radius, Name=pin })>=0,"named pin");
+            yield return Until("renamed pass",()=>Over(pin),90);
+            Require(Over(pin),"forecast uses pin");
+            yield return FilmRelay(sticks?pad:null,folded:folded);
+            var satellite=game.Satellites[0];
+            Require(satellite.Home==site.Id && satellite.Packet.Matches(site),"first pass");
+            IEnumerator HoldUntil(string step,System.Func<bool> done,int frames,Key key,GamepadState state)
+            {
+                if(sticks)
+                {
+                    InputSystem.QueueStateEvent(pad,state);
+                    InputSystem.Update();
+                }
+                yield return Until(step,done,frames,sticks?System.Array.Empty<Key>():new[]{key});
+                if(sticks)
+                {
+                    InputSystem.QueueStateEvent(pad,new GamepadState());
+                    InputSystem.Update();
+                }
+                else Press();
+            }
+            yield return HoldUntil("back aboard Swift",()=>Phase is "Clipped" or "Aboard",900,Key.F,
+                new GamepadState { leftTrigger=1 });
+            Face(90,5);
+            yield return Frames(12);
+            Log($"relay back {Phase} {game.Prompt}");
+            if(game.SideHatchOpen) yield return sticks?Button(GamepadButton.West):Tap(Key.E);
+            yield return Until("hatch shut",()=>!game.SideHatchOpen,400);
+            Require(!game.Outside && !game.SideHatchOpen,"aboard");
+            Call(game,"SetStation",Expedition.Station.Helm);
+            yield return Frames(30);
+            if(!game.EngineOn) yield return sticks?Button(GamepadButton.DpadLeft):Tap(Key.I);
+            yield return Until("drive ready",()=>game.DriveReady && !game.Starting,200);
+            Log($"relay helm {game.Seat} drive {game.DriveReady}");
+            float Range()=>game.Path.Local(satellite.PositionNow-game.Path.RelativePosition).magnitude;
+            yield return HoldUntil("fly clear",()=>Range()>150,480,Key.W,new GamepadState { leftStick=Vector2.up });
+            yield return Frames(15);
+            Log($"relay {satellite.Readout} from Swift at {Range():F1} m");
+            Require(Range() is >150 and <10000,"in marker range");
+            Save("swift-satellite-mark");
+            IEnumerator Map()=>sticks?Button(GamepadButton.Select):Tap(Key.M);
+            IEnumerator Places()
+            {
+                yield return Map();
+                yield return Frames(20);
+                Require(game.Map.Open,"system map");
+                var point=game.Map.RowPixels(0).center;
+                if(sticks)
+                {
+                    game.Hands.Put(point);
+                    yield return Frames(3);
+                    yield return Button(GamepadButton.South);
+                }
+                else
+                {
+                    var mouse=new MouseState { position=point };
+                    InputSystem.QueueStateEvent(Mouse.current,mouse);
+                    InputSystem.Update();
+                    yield return Frames(3);
+                    InputSystem.QueueStateEvent(Mouse.current,mouse.WithButton(MouseButton.Left));
+                    InputSystem.Update();
+                    yield return Frames(1);
+                    InputSystem.QueueStateEvent(Mouse.current,mouse);
+                    InputSystem.Update();
+                }
+                yield return Frames(30);
+                Log($"relay Places focus {game.Map.FocusedWorld} row {point} cursor {game.Hands.Point}");
+                Require(game.Map.FocusedWorld==0 && game.Map.TrySurfacePin(0,out _,out _),"Vesper from the home row");
+            }
+            yield return Places();
             Save("swift-satellite-map");
+            yield return Map();
+            yield return Frames(10);
+
+            game.Home.Settle();
+            var journey=Journey.Portrait(game);
+            // Look starts in flight without a last landing.
+            var port=LandingSite.Current;
+            journey.Port=new Mooring { World=port.World, East=port.East, North=port.North, Deck=port.Deck, Pose=port.Pose };
+            var disk=new JourneyStore(Folder);
+            Log($"relay save port {journey.Port.Valid} flight {journey.Now.Valid} schema {journey.SchemaForOrders()}");
+            Require(disk.Write(journey),"save "+disk.Problem);
+            var load=new JourneyStore(Folder);
+            var read=load.Latest;
+            Require(read!=null && read.Now.Present && game.Manifest.RestoreSaved(read),"load "+load.Problem);
+            game.RestoreJourney(read,read.Now);
+            var home=game.Home.Ledger.Find(site.Id);
+            Require(home!=null && home.Standing && game.Map.HomeLabel(home)==pin,"restored named home");
+            Require(game.Satellites.Count==1 && game.Satellites[0]!=satellite,"one restored satellite");
+            var first=satellite.Packet.Epoch;
+            var charge=satellite.Charge;
+            satellite=game.Satellites[0];
+            Log($"relay restored at {Range():F1} m, pass time error {satellite.Packet.Epoch-first} s");
+            Require(satellite.Home==home.Id && satellite.Packet.Matches(home),"restored link");
+            Require(System.Math.Abs(satellite.Packet.Epoch-first)<.001,"restored pass time");
+            Require(satellite.Open==!folded && System.Math.Abs(satellite.Charge-charge)<.001 && Range()>150,
+                "restored leaves, charge and separation");
+
+            // Run the radio at its normal one-second cadence between rendered frames.
+            double span=folded?3900:SolarSystem.Period;
+            BinarySystem.Advance(span);
+            game.Path.Propagate(span,3);
+            satellite.Advance(BinarySystem.Time,(int)span+1,game.Home);
+            yield return Frames(15);
+            var packet=satellite.Packet;
+            var night=packet.Night;
+            Log($"relay {game.Map.HomeLabel(home)} {satellite.Readout} silent {satellite.SilentSeconds:F0}s pass +{packet.Epoch-first:F0}s night {night.First:F0} to {night.Last:F0} partial {night.Partial} hall {night.LowCelsius:F1}");
+            yield return Places();
+            Save(folded?"swift-satellite-silent":"swift-satellite-night");
+            Require(!satellite.Lost && packet.Matches(home),"home report");
+            if(folded) Require(!satellite.Transmitting && satellite.SilentSeconds>=300 &&
+                packet.Epoch>first && packet.Epoch<BinarySystem.Time-satellite.SilentSeconds,"last pass retained");
+            else Require(packet.Epoch>first && night.Recorded && !night.Partial && night.HasHall &&
+                night.First>first && night.Last>night.First,"full night received");
+            yield return Tap(Key.M);
+            InputSystem.RemoveDevice(pad);
         }
     }
 }

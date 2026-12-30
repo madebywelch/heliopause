@@ -13,7 +13,7 @@ const recipe = parts
 export default {
   name: "Satellite",
   since: "0337",
-  changed: "0359",
+  changed: "0361",
   keywords: [
     "satellites",
     "safety line",
@@ -35,7 +35,6 @@ export default {
     ["Nitrogen for pointing", "20", "g"],
     ["Radio draw", "12", "W"],
     ["Full battery in darkness", "60", "min"],
-    ["Push speed", "0.25 to 3", "m/s"],
   ],
   hero: {
     src: "/0342-satellite.webp",
@@ -54,16 +53,28 @@ export default {
       heading: "Open both panels",
       body: "Hold L (L3) until the left panel opens. Release and hold again for the right. Look for “Turns to the sun after release”. In sunlight, nitrogen jets turn the case once you let go. In shadow they rest. Compare Longest darkness with the hour a full battery lasts.",
       picture: {
-        src: "/0357-turn.webp",
-        alt: "With both panels open, the prompt reads “Turns to the sun after release”.",
+        src: "/0361-panels.webp",
+        alt: "Blue panels extend from both sides of the case above the clouds.",
       },
     },
     {
-      heading: "Launch over your world",
-      body: "Aim along the orbit you want. The forecast checks up to two orbits for a pass over the first standing home you own on this world. Look for “Over” and its name. If you see “Misses”, “Enters air”, “Hits ground” or “Leaves this world”, adjust your aim. Hold G (R3) to build speed and release to launch. Look for the satellite number, charge and gas remaining.",
+      // Runtime/FreightSatellite.cs (ReleaseHome, Tick), CrewSatellites.cs, SatelliteForecast.cs.
+      heading: "Check the home link",
+      keywords: ["guest", "standing home"],
+      body: "Even as a guest, you link to the lowest-numbered home you own that’s still standing on this world. Check its name beside “Over” or “Misses”. The forecast looks up to two orbits ahead. If you see “Misses”, “Enters air”, “Hits ground” or “Leaves this world”, change your drift and check again.",
       picture: {
         src: "/0352-pass.webp",
         alt: "The forecast shows a 14.4-minute pass over Ridge Camp and 44.3 minutes of darkness. The panels supply 35 W against a 12 W draw.",
+      },
+    },
+    {
+      // Runtime/FreightSatellite.cs (Tick), ShipSatelliteSuit.cs (Bump), CrewSatellites.cs (Suit).
+      heading: "Let go without recoil",
+      keywords: ["push", "bump", "release"],
+      body: "Press G (R3) once at “Let go”. The case keeps your velocity and you feel no kick. Back away to leave it on course. Bump it with your suit and you push each other apart, changing its orbit. A glancing blow can set it spinning. A suit strike leaves the panels intact.",
+      picture: {
+        src: "/0361-release.webp",
+        alt: "The prompt shows “Turns to the sun after release” and “G Let go”.",
       },
     },
     {
@@ -88,7 +99,7 @@ export default {
     {
       // Runtime/ShipSatellite.cs (Sweep, closing speed normal to the hull), Satellite.cs (Power, Output).
       heading: "Why a satellite tumbles",
-      body: "Your ship can knock even a friend’s satellite into deep space or down into the atmosphere. It’s lost on entering air or hitting the ground. An off-centre blow can start a tumble. Above 3° per second, the panels give just 10% of their sun-facing power. The jets can slow the spin and use up the tank doing it. They cannot restore the orbit. Clip a panel and it breaks off. A hit square on the open case at 50 m/s or more can also break the left panel.",
+      body: "Your ship can knock even a friend’s satellite into deep space or down into the atmosphere. It’s lost on entering air or hitting the ground. An off-centre blow can start a tumble. Above 3° per second, the panels give just 10% of their sun-facing power. The jets can slow the spin and use up the tank doing it. They cannot restore the orbit. Clip a panel with the hull and it breaks off. A hit square on the open case at 50 m/s or more can also break the left panel.",
       picture: {
         src: "/0345-impact.webp",
         alt: "Before and after a ship strike above Vesper. Two blue solar panels flank the case before impact. Only one remains afterward.",
@@ -98,7 +109,7 @@ export default {
       // Runtime/FreightSatellite.cs (WorkSatellite, CatchTarget, Follow, ReleaseSatellite).
       heading: "Catch a tumbling satellite",
       keywords: ["Match satellite speed", "broken leaf"],
-      body: "In a crew, only the host can catch it. Drift on the safety line with empty hands, clear of the hull. Let go of the grip and stop hauling. Face the case within 1.2 m and match its speed to within 0.5 m/s. At “Catch satellite”, press G (R3) once to stop the spin. Check the forecast, then hold and release G (R3) to launch again. The home link stays the same.",
+      body: "In a crew, only the host can catch it. Drift on the safety line with empty hands, clear of the hull. Let go of the grip and stop hauling. Face the case within 1.2 m and match its speed to within 0.5 m/s. At “Catch satellite”, press G (R3) once to stop the spin. Check the forecast, then press G (R3) again to let go. The home link stays the same.",
       picture: {
         src: "/0350-catch.webp",
         alt: "A satellite tumbles a metre away beside the open hatch. The prompt offers G to catch it.",
@@ -107,7 +118,7 @@ export default {
   ],
   drawing: {
     src: "/satellite.svg",
-    alt: "Open the left panel, then the right, then aim and release the case.",
+    alt: "Open the left panel, then the right, then check your drift and let go.",
     caption: "Release L or L3 between holds. Both panels must open fully before they supply power.",
   },
 };

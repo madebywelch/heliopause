@@ -6,8 +6,9 @@ export default {
   name: "Compost bin",
   keywords: ["grazer dung", "dry sedge", "dry cuttings", "damp mix", "steaming"],
   since: "0244",
-  changed: "0358",
-  summary: "A compost bin turns grazer dung and dry cuttings into dark crumbs on Vesper.",
+  changed: "0361",
+  summary:
+    "A compost bin turns grazer dung mixed with dry cuttings or Cellarbread into compost on Vesper.",
   action: "With the Builder, hold Q, choose Yard 5 and place the bin on a clear patch of deck.",
   facts: [
     weight("Building blocks", ["Compost"]),
@@ -40,8 +41,17 @@ export default {
       },
     },
     {
+      // Runtime/HomeCompost.cs (Portions, Litter, Status), KeeperTransport.cs (Tend).
+      heading: "Use Cellarbread when cuttings run short",
+      body: "Collect one portion per hour from fed Cellarers at home. Put the portions in the bin as you go. With fewer than five and no cuttings, the bin tells you how many more it needs.",
+      picture: {
+        src: "/0356-bread.webp",
+        alt: "A pale portion of Cellarbread rests on the sand beside a red-legged Cellarer.",
+      },
+    },
+    {
       heading: "From damp mix to dark crumbs",
-      body: "Press E at the bin. Put in equal weights of dung and dry cuttings. Leave room for the compost. Watch for steam and a rising percentage. If the mix stalls, check the outside temperature and make space in the bin. Take the cured compost with E. Extra ingredients wait for the next batch.",
+      body: "Press E at the bin. For every 5 g of dung, add 5 g of dry cuttings or five portions of Cellarbread. The bin uses cuttings first. Leave room for the compost. Watch for steam and a rising percentage. If the mix stalls, check the outside temperature and make space in the bin. Take the cured compost with E. Extra ingredients wait for the next batch.",
       picture: {
         src: "/compost-cured.webp",
         alt: "The steam has cleared and the dark compost sits low between the slats.",
@@ -50,9 +60,9 @@ export default {
   ],
   drawing: {
     src: "/compost.svg",
-    alt: "Five grams of dung and five grams of dry cuttings yield six grams of cured compost.",
+    alt: "Five grams of dung plus either five grams of dry cuttings or five portions of Cellarbread yield six grams of cured compost.",
     caption:
       "With compost in your pack and empty hands, aim at a rooted tuft after cutting. Press F at Spread 6 g of compost. Look for Composted. Any new shoots keep growing.",
   },
-  related: ["vesper", "vesper-plants", "home", "reedhart"],
+  related: ["cellarer", "vesper", "vesper-plants", "home", "reedhart"],
 };

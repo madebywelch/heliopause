@@ -3,8 +3,8 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0358",
-  related: ["drover", "dray", "home", "ochre", "ores", "soil-hose"],
+  changed: "0361",
+  related: ["compost-bin", "drover", "dray", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
   action: "Stop more than 25 m from the nearest hole to watch the workers cross the sand.",
@@ -22,8 +22,9 @@ export default {
     ["Covered starter temperature", "25 to 30", "°C"],
     ["Covered starter moisture", "50 to 65", "%"],
     ["Panewort skins per ration", "30", "g"],
-    // Runtime/KeeperTransport.cs (RationSeconds, AttendFounders).
-    ["Growth per ration", "49.7", "h"],
+    // Runtime/KeeperTransport.cs (PlayHour, Tend, AttendFounders).
+    ["Growth per starter ration", "60", "min"],
+    ["Cellarbread per hour with both beds fed", "1", "g"],
     ["Crop lost at tray temperature", "38", "°C"],
     // Runtime/KeeperTransport.cs (FounderCargo.Attend, AttendFounders, FounderPrompt).
     ["Repair time on returning home", "5", "min"],
@@ -61,9 +62,9 @@ export default {
       body: "Look among the glassy Panewort plants. In the morning, workers move from plant to plant, licking the skirts. In the evening they carry shed skins back to the holes.",
     },
     {
-      // Runtime/ColonyTray.cs (TrayTarget), CrewTrays.cs, KeeperTray.cs (Change, Exchange, AimTray), CellarerAudio.cs (TapTray).
+      // Runtime/ColonyTray.cs (TrayTarget), CrewTrays.cs, KeeperTray.cs (Windrow, Change, Exchange, AimTray), CellarerAudio.cs (TapTray).
       heading: "Leave a tray of Panewort skins",
-      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather three. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. On a local crew server, everyone shares it. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before claiming a pair, you can recover the metal and remaining skins. Press Shift+E or hold Run and press Use on a controller.",
+      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather 15 skins. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. On a local crew server, everyone shares it. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before claiming a pair, you can recover the metal and remaining skins. Press Shift+E or hold Run and press Use on a controller.",
       picture: {
         src: "/cellarer-tray.webp",
         alt: "Three yellow skins lie in a shallow metal tray to the left of a Cellarer and its burrow.",
@@ -155,7 +156,7 @@ export default {
       // Runtime/KeeperSupply.cs (FeedStarter), KeeperTransport.cs (AttendFounders, FounderPrompt).
       heading: "Feed the Cellarbread starter",
       keywords: ["Starter fed", "Starter paused", "Cellarbread overheated", "shed Panewort skins"],
-      body: "When the nursery is ready, the awake pair mixes 30 g of shed Panewort skins into the starter. Check “Starter fed” at the bed for time left. One ration lasts an Ochre day of growth. The clock stops while you’re away, the pair sleeps or the nursery needs attention. You can reserve the next ration while the first grows. At 38 °C the tray loses its crop. Cool it to 25 to 30 °C and supply fresh skins.",
+      body: "When the nursery is ready, the awake pair mixes 30 g of shed Panewort skins into the starter. Check “Starter fed” at the bed for time left. One ration lasts an hour of growth at home. The clock stops while you’re away, the pair sleeps or the nursery needs attention. You can reserve the next ration while the first grows. At 38 °C the tray loses its crop. Cool it to 25 to 30 °C and supply fresh skins.",
       picture: {
         src: "/home-habitat-warm.webp",
         alt: "A wall heater glows beside a thermometer in a sand bed room.",
@@ -165,16 +166,16 @@ export default {
       // Runtime/KeeperSupply.cs (Stock, FeedYoung), KeeperTransport.cs (Tend, FounderPrompt).
       heading: "Raise a third adult",
       keywords: ["Stock skins on second bed", "Room for 1 young", "Brood", "Sealed family"],
-      body: "Before waking the pair, put 60 g of Panewort skins in the lockers. Press F at each empty sand bed to reserve 30 g there. The pair uses 30 g from the entrance bed for the starter and 15 g from the second bed for the young. Stay home and watch “Brood” rise while both rations last. After 49.7 hours of growth, “Young below” appears. Keep both beds supplied for another 10 Ochre days of growth. Look for “3 adults” and the third Cellarer on the sand.",
+      body: "Before waking the pair, put 60 g of Panewort skins in the lockers. Press F at each empty sand bed to reserve 30 g there. The pair uses 30 g from the entrance bed for the starter and 15 g from the second bed for the young. Stay home and watch “Brood” rise while both rations last. After an hour of growth, “Young below” appears. Keep both beds supplied for another 10 hours of growth. Look for “3 adults” and the third Cellarer on the sand.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A pale sand bed in front of a darker peat bed. Only sand beds can hold the two rations.",
       },
     },
     {
-      // Runtime/KeeperTransport.cs (FounderCargo.PortionTime, Tend, MoveFounders).
+      // Runtime/KeeperTransport.cs (FounderCargo.Tend, BreadMinutes, FounderPrompt, MoveFounders), Substance.cs (Cellarbread).
       heading: "Take Cellarbread at home",
-      body: "Every quarter of an Ochre day of growth, the awake family sets out one portion. At “Cellarbread ready”, empty your hands and press Shift+E at the entrance bed inside the home. In a crew, the host collects it. Check your pack for one Cellarbread. The next portion starts growing once you take this one.",
+      body: "Stay home with the pair awake and both beds fed. Check the entrance bed for “Cellarbread in 60 min”. If the countdown pauses, check the second bed for skins and clear any nursery warning. At “Cellarbread ready”, empty your hands and press Shift+E at the entrance bed. In a crew, the host collects it. The next hour starts when you take the portion. Save five for the compost bin.",
       picture: {
         src: "/0356-bread.webp",
         alt: "Three adult Cellarers surround the open case. A pale portion of Cellarbread lies beside the nearest one.",

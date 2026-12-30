@@ -67,9 +67,8 @@ namespace Heliopause
             if(passed) Debug.Log("LOOK visor "+label);
         }
 
-        static Satellite HomePass(Orbit release,Vector3 sun,byte id=1)
+        static HomeSite PassCabin(Orbit release,byte id)
         {
-            double now=release.Epoch;
             var site=new HomeSite { Id=id, Name=id==1?"North Ridge":"Beacon Hill", Anchor=new HomeAnchor {
                 World=0, East=release.Latitude*OceanWorld.Radius, North=release.Angle*OceanWorld.Radius } };
             ushort cell=HomeShape.Origin;
@@ -82,6 +81,13 @@ namespace Heliopause
                 site.Parts.Add(edge,new HomePart(edge,HomeKind.Wall));
             }
             game.Home.Ledger.Adopt(site,game.Home);
+            return site;
+        }
+
+        static Satellite HomePass(Orbit release,Vector3 sun,byte id=1)
+        {
+            double now=release.Epoch;
+            var site=PassCabin(release,id);
             site.Power.Batteries.Add(new HomePower.Store { Id=1, Charge=6.4 });
             HomeNights.Hall(site).Celsius=8;
             site.Nights.Finished=new HomeNight { Recorded=true, HasHall=true, LowKWh=.3, LowCelsius=2, HeatingOff=true };

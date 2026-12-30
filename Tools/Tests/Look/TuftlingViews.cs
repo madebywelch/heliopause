@@ -183,6 +183,19 @@ namespace Heliopause
             }
             for(int i=0;i<40;i++) { Look(1); s.Tick(.02f); yield return Frames(1); }
             Save("tuftling-back");
+            // As a visitor sees it, with his own field of view, at the levels of detail of these distances.
+            foreach(int metres in new[]{1,4})
+            {
+                for(int i=0;i<20;i++)
+                {
+                    s.Tick(.02f);
+                    var from=target+side*metres+Vector3.up*(.13f*metres);
+                    eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from));
+                    game.eyes.fieldOfView=60;
+                    yield return Frames(1);
+                }
+                Save($"tuftling-{metres}m");
+            }
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
             using var film=File.Create(Path.Combine(Folder,"tuftling-film.txt"));
             using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"tuftling-audio.txt")));

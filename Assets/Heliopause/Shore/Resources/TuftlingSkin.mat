@@ -34,12 +34,13 @@ Material:
     m_Ints: []
     m_Floats:
     - _Cover: 0
+    - _Fleece: 1
     m_Colors:
-    - _Band: {r: 0.15, g: 0.12, b: 0.09, a: 1}
+    - _Band: {r: 0.24, g: 0.222, b: 0.2, a: 1}
     - _Bark: {r: 0.035, g: 0.013, b: 0.006, a: 1}
     - _Dye: {r: 1.34, g: 1.29, b: 1.22, a: 1}
     - _Fawn: {r: 1, g: 1.2, b: 0.8, a: 0}
-    - _Hair: {r: 0.5, g: 0.1, b: 0.6, a: 0.2}
+    - _Hair: {r: 0.5, g: 0.4, b: 1, a: 0}
     - _Horn: {r: 0.2, g: 0.075, b: 0.028, a: 1}
     - _IrisA: {r: 0.022, g: 0.012, b: 0.007, a: 1}
     - _IrisB: {r: 0.016, g: 0.011, b: 0.008, a: 1}
@@ -47,9 +48,9 @@ Material:
     - _Muzzle: {r: 5, g: 6, b: 0.11, a: 0}
     - _Pupil: {r: 0, g: 0, b: 0.62, a: 0}
     - _Ribs: {r: 0, g: 0.22, b: 8, a: 9}
-    - _Root: {r: 0.09, g: 0.072, b: 0.055, a: 1}
+    - _Root: {r: 0.085, g: 0.075, b: 0.066, a: 1}
     - _Silver: {r: 0.4, g: 0.9, b: 0.8, a: 1.1}
-    - _Tip: {r: 0.27, g: 0.22, b: 0.165, a: 1}
+    - _Tip: {r: 0.46, g: 0.435, b: 0.4, a: 1}
     - _Web: {r: 0.36, g: 0.19, b: 0.13, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
