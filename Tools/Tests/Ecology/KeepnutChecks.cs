@@ -8,6 +8,66 @@ namespace Heliopause
 {
     public sealed partial class FloraField
     {
+        // Start at the wild view's mature shrub and wait for its next seedling.
+        internal (double e,double n,float ground) CheckKeepnutMove(double e,double n)
+        {
+            if(AimSedge(e,n,out var lift,out string hint) || !lift.Shrub || hint==null || !hint.Contains("too large"))
+                throw new InvalidOperationException("Adult Keepnut offered for lifting");
+            lift.carrier=3;
+            if(AcceptSedge(ref lift,3)) throw new InvalidOperationException("Host accepted an adult");
+            int index=ShootAt(lift.Bed,out var patch);
+            var original=patch.plants[index];
+            BinarySystem.Advance((1.02-original.ecology.Age)*original.ecology.LifetimeSeconds);
+            Nourish(patch,1);
+            if(!AimSedge(e,n,out lift,out _) || !lift.Shrub) throw new InvalidOperationException("No seedling");
+            lift.carrier=3;
+            if(!AcceptSedge(ref lift,3)) throw new InvalidOperationException("Guest lift");
+            Grow(patch,patch.x,patch.z,1,layers[1]);
+            if(ShootAt(lift.Donor,out _)>=0) throw new InvalidOperationException("Donor grew back");
+            RestoreDamage(CaptureDamage());
+            var recovered=sedges[lift.Donor];
+            if(recovered.carrier!=Change.Parked) throw new InvalidOperationException("Guest case lost");
+            recovered.carrier=0;
+            if(!AcceptSedge(ref recovered,0)) throw new InvalidOperationException("Recover case");
+            BinarySystem.Advance(90);
+            RestoreDamage(CaptureDamage());
+            if(!InHand(out var held) || held.ShrubClock(game.EcologyTime)!=lift.bitten)
+                throw new InvalidOperationException("Cold sleep advanced age");
+            int gaps=0;
+            string last=null;
+            foreach(var stand in layers[1].patches.OrderBy(p=>Math.Abs(p.x*(double)ShrubSide-east)+Math.Abs(p.z*(double)ShrubSide-north)))
+            for(int i=0;i<ShrubRows*ShrubRows;i++)
+            {
+                if(stand.x==int.MinValue) continue;
+                var site=(stand.x,stand.z,i+Change.ShrubTag);
+                if(site==lift.Donor || ShootAt(site,out _)>=0) continue;
+                SedgePoint(site,out double u,out double v);
+                if(!AimSedge(u,v,out var set,out last) || set.Bed!=site) continue;
+                gaps++;
+                if(!set.suitable) continue;
+                if(!AcceptSedge(ref set,0)) throw new InvalidOperationException("Set Keepnut");
+                SedgePoint(set.Bed,out double x,out double z);
+                var bed=layers[1].At(set.bedX,set.bedZ);
+                Grow(bed,set.bedX,set.bedZ,1,layers[1]);
+                if(!AimSedge(x,z,out var press,out _) || press.carrier!=-2 || !AcceptSedge(ref press,0))
+                    throw new InvalidOperationException("Press Keepnut");
+                RestoreDamage(CaptureDamage());
+                Grow(bed,set.bedX,set.bedZ,1,layers[1]);
+                int at=ShootAt(set.Bed,out _);
+                var young=bed.plants[at];
+                BinarySystem.Advance(RootSeconds+original.ecology.LifetimeSeconds*.065);
+                Nourish(bed,1);
+                var grown=bed.plants[at];
+                if(young.lineageSite!=original.lineageSite || young.shrub!=original.shrub || grown.scale<=young.scale)
+                    throw new InvalidOperationException("Shrub lineage or growth lost");
+                if(AimSedge(x,z,out var again,out hint) || !again.Shrub || hint==null || !hint.Contains("too large") ||
+                    AcceptSedge(ref again,0)) throw new InvalidOperationException("Grown transplant offered for lifting");
+                UnityEngine.Debug.Log($"LOOK Keepnut guest lift, case recovery, save, set, press and growth {young.scale:F3} to {grown.scale:F3}");
+                return (x,z,grown.ground);
+            }
+            throw new InvalidOperationException($"No lit damp bed in {gaps} gaps. Last reading {last}");
+        }
+
         internal bool CanGather(Change take,double year) => Available(take,year);
     }
 

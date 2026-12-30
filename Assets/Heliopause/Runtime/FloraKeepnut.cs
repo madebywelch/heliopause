@@ -29,6 +29,22 @@ namespace Heliopause
             return lineage;
         }
 
+        // A fern starts at half height. A woody seedling starts below the knee.
+        // Early height depends only on age so the host can check a distant lift.
+        static float ShrubScale(in FloraEcology life) =>
+            SmoothStep(.13f+1.5f*life.Age,life.Scale,InverseLerp(.06f,.16f,life.Age));
+
+        static bool Liftable(Change plug,double clock)
+        {
+            uint family=SedgePoint(plug.Donor,out _,out _);
+            if((family&3)!=0) return false;
+            var line=FloraLineage.FromSeed(0,plug.seed,1,
+                plug.line%LinesPerSpecies/FloraLineage.Populations,plug.line%FloraLineage.Populations);
+            var life=FloraEcology.At(line,family,0,0,0,clock);
+            return life.Stage is FloraStage.Sprout or FloraStage.Juvenile &&
+                ShrubScale(life)*plug.size*Keepnut.Height(Keepnut.Grown)<=Keepnut.Height(0);
+        }
+
         internal float CropLeft(int x,int z,int site,int year)
         {
             int half=Keepnut.Half(seed,year);

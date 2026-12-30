@@ -13,14 +13,17 @@ namespace Heliopause
         [LookView("keepnut-wild")]
         static IEnumerator KeepnutWild(Vector3 spot,Vector3 light) => WildEdge(false);
 
+        [LookView("keepnut-home")]
+        static IEnumerator KeepnutHome(Vector3 spot,Vector3 light) => WildEdge(false,true);
+
         [LookView("keepnut-cost")]
         static IEnumerator KeepnutCost(Vector3 spot,Vector3 light) => WildEdge(true);
 
-        static IEnumerator WildEdge(bool timing)
+        static IEnumerator WildEdge(bool timing,bool home=false)
         {
             bool previous=KeepnutPair.Arrived;
             KeepnutPair.Arrived=true;
-            try { yield return KeepnutEdge(false,true,timing); }
+            try { yield return KeepnutEdge(false,true,timing,home); }
             finally { KeepnutPair.Arrived=previous; }
         }
 
@@ -32,7 +35,7 @@ namespace Heliopause
         [LookView("keepnut-walk")]
         static IEnumerator KeepnutWalk(Vector3 spot,Vector3 light) => KeepnutEdge(true);
 
-        static IEnumerator KeepnutEdge(bool walk,bool wild=false,bool timing=false)
+        static IEnumerator KeepnutEdge(bool walk,bool wild=false,bool timing=false,bool home=false)
         {
             deadline+=600;
             Helmet(false);
@@ -140,8 +143,20 @@ namespace Heliopause
                         Mathf.Min(5,Bar(p,o,trees))+Mathf.Min(2,Bar(p,o,ferns))-.05f*p.magnitude;
                     if(score>top) (top,hero,look)=(score,p,-o);
                 }
-                var eye=At(hero-look*4.5f,1.55f);
-                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(At(hero,1.18f)-eye,up));
+                Vector3 eye,target;
+                if(home)
+                {
+                    // Sample rejects rocky ground under the camera and returns zero there.
+                    var bed=field.CheckKeepnutMove(east+hero.x,north+hero.y);
+                    eye=Place(bed.e-look.x*1.6,bed.n-look.y*1.6,bed.ground+1.55f);
+                    target=Place(bed.e,bed.n,bed.ground+.42f);
+                }
+                else
+                {
+                    eye=At(hero-look*4.5f,1.55f);
+                    target=At(hero,1.18f);
+                }
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
                 game.eyes.fieldOfView=46;
                 for(int i=0;i<60 || ShaderUtil.anythingCompiling;i++)
                 {
@@ -149,7 +164,7 @@ namespace Heliopause
                     field.Refresh(true);
                     yield return Frames(1);
                 }
-                if(!timing) Save("keepnut-wild");
+                if(!timing) Save(home?"keepnut-home":"keepnut-wild");
                 else
                 {
                     var frame=new FrameTiming[1];

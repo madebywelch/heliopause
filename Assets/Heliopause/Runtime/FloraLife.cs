@@ -42,7 +42,8 @@ namespace Heliopause
             // surface and instance together, anchored at the original soil.
             // Lowmanes take the berries, never the solid cushion underfoot.
             float crown=plant.ecology.Role is FloraRole.Cushion or FloraRole.PeatFormer?1:.23f+.77f*plant.remaining;
-            plant.scale=plant.adultScale*(plant.bloom?1:plant.ecology.Scale)*crown*(1-plant.harm.lost);
+            float growth=plant.shrub!=0?ShrubScale(plant.ecology):plant.bloom?1:plant.ecology.Scale;
+            plant.scale=plant.adultScale*growth*crown*(1-plant.harm.lost);
             if(world==2 && species==0) plant.scale=Mathf.Max(Wickwood.Minimum,plant.scale);
             if(plant.ecology.Role==FloraRole.Cushion)
                 plant.scale=Mathf.Clamp(plant.scale,.15f,plant.adultScale);
@@ -273,7 +274,17 @@ namespace Heliopause
                     if(species==3) plant.snow=SnowField.Powder*game.weather.Snow.On(x-.5*layer.side+plant.root.x,
                         z-.5*layer.side+plant.root.z,plant.ground,plant.rotation*Vector3.up).depth;
                 }
-                plant.ecology=Live(in plant,now);
+                double clock=now;
+                if(plant.transplanted && plant.shrub!=0 &&
+                    shrubBeds.TryGetValue((patch.x,patch.z,plant.site+CrewPlants.Change.ShrubTag),out var source))
+                {
+                    var shrub=sedges[source];
+                    clock=shrub.ShrubClock(now);
+                    float wilt=shrub.Wilt(now);
+                    plant.adultScale=shrub.size*(1-.48f*wilt);
+                    if(wilt>0) plant.rotation=Quaternion.AngleAxis(68*wilt,Vector3.forward);
+                }
+                plant.ecology=Live(in plant,clock);
                 if(plant.bloom)
                 {
                     plant.warmth=foliage;
@@ -289,7 +300,7 @@ namespace Heliopause
                     plant.warmth=plant.ecology.Stage==FloraStage.Mature ?
                         CropLeft(patch.x,patch.z,plant.site,(int)Math.Floor(year)) : 0;
                 }
-                if(plant.transplanted && sedgeBeds.TryGetValue((patch.x,patch.z,plant.site),out var donor))
+                if(plant.transplanted && plant.shrub==0 && sedgeBeds.TryGetValue((patch.x,patch.z,plant.site),out var donor))
                 {
                     var plug=sedges[donor];
                     plant.remaining=plug.Blades(now,visible:true);

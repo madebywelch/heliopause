@@ -9,9 +9,10 @@
 #import <objc/runtime.h>
 #import <pthread.h>
 #import <stdatomic.h>
+#import <dlfcn.h>
 
 enum { Limit = 1 << 20 };
-typedef struct { char kind; uint64_t id, thread; double a, b, c, d; } Row;
+typedef struct { char kind; uint64_t id, thread; double a, b, c, d; void *caller; } Row;
 static Row *rows;
 static atomic_uint used;
 static atomic_ullong buffers;
@@ -97,17 +98,45 @@ static void hook(void) {
     });
 }
 
+// Filter signals before reading the clock. Collisions only admit extra rows.
+// Join S and G by full semaphore address and overlapping time, never row order.
+enum { Buckets = 4096 };
+static atomic_uint waiting[Buckets];
+
 static long waited(dispatch_semaphore_t signal, dispatch_time_t limit) {
     // Idle workers can fill the trace before the last view.
     if (!drawing) return dispatch_semaphore_wait(signal, limit);
+    uintptr_t key = (uintptr_t)(__bridge void *)signal;
+    atomic_uint *bucket = &waiting[(key >> 4) % Buckets];
+    atomic_fetch_add(bucket, 1);
     double began = CACurrentMediaTime();
     long result = dispatch_semaphore_wait(signal, limit);
     double ended = CACurrentMediaTime();
-    if (ended - began > .004 && ended - began < 2) add('S', 0, began, ended);
+    atomic_fetch_sub(bucket, 1);
+    if (ended - began > .004 && ended - began < 2) {
+        Row *row = add('S', key, began, ended);
+        if (row) row->c = result != 0; // Timed out
+    }
+    return result;
+}
+
+static long signalled(dispatch_semaphore_t signal) {
+    uintptr_t key = (uintptr_t)(__bridge void *)signal;
+    if (!atomic_load(&waiting[(key >> 4) % Buckets])) return dispatch_semaphore_signal(signal);
+    double began = CACurrentMediaTime();
+    long result = dispatch_semaphore_signal(signal);
+    Row *row = add('G', key, began, CACurrentMediaTime());
+    if (row) {
+        row->c = result != 0; // Woke a waiter, possibly another thread
+        row->caller = __builtin_return_address(0);
+    }
     return result;
 }
 __attribute__((used, section("__DATA,__interpose"))) static struct { const void *fresh, *old; }
-    interposed = {(const void *)waited, (const void *)dispatch_semaphore_wait};
+    interposed[] = {
+        {(const void *)waited, (const void *)dispatch_semaphore_wait},
+        {(const void *)signalled, (const void *)dispatch_semaphore_signal}
+    };
 
 static CVReturn tick(CVDisplayLinkRef link, const CVTimeStamp *now, const CVTimeStamp *next, CVOptionFlags in, CVOptionFlags *out, void *context) {
     add('V', 0, CACurrentMediaTime(), next->hostTime / CVGetHostClockFrequency());
@@ -127,10 +156,18 @@ static void *beat(void *unused) {
 static void save(void) {
     FILE *file = fopen(getenv("HELIOPAUSE_PERF_METAL_OUT"), "w");
     if (!file) return;
-    fprintf(file, "kind\tid\tthread\ta\tb\tc\td\n");
+    fprintf(file, "kind\tid\tthread\ta\tb\tc\td\tcaller\n");
     unsigned count = MIN(atomic_load(&used), Limit);
-    for (unsigned i = 0; i < count; i++)
-        fprintf(file, "%c\t%llu\t%llu\t%.6f\t%.6f\t%.6f\t%.6f\n", rows[i].kind, rows[i].id, rows[i].thread, rows[i].a, rows[i].b, rows[i].c, rows[i].d);
+    for (unsigned i = 0; i < count; i++) {
+        Row r = rows[i];
+        fprintf(file, "%c\t%llu\t%llu\t%.6f\t%.6f\t%.6f\t%.6f\t", r.kind, r.id, r.thread, r.a, r.b, r.c, r.d);
+        // Resolve after play so loader locks cannot delay the signalling thread.
+        Dl_info info;
+        if (r.caller && dladdr(r.caller, &info))
+            fprintf(file, "%s+0x%lx", info.dli_fname, (uintptr_t)r.caller - (uintptr_t)info.dli_fbase);
+        else fputc('-', file);
+        fputc('\n', file);
+    }
     fclose(file);
 }
 

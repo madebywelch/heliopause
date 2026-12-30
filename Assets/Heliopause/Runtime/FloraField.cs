@@ -899,7 +899,8 @@ namespace Heliopause
                 int row=a/n,col=a%n;
                 uint lineageSite=RootOffset(world,species,i,j,a,n,spacing,out uint state,out float u,out float v);
                 double e=x+u,b=z+v;
-                if(world==0 && species==3 && sedges.Count!=0 && SedgeSite(patch,a,u,v,e,b)) continue;
+                if(world==0 && species==1 && shrubBeds.Count!=0 && SedgeSite(patch,a,u,v,e,b,true)) continue;
+                if(world==0 && species==3 && sedgeBeds.Count!=0 && SedgeSite(patch,a,u,v,e,b)) continue;
                 if(world==2 && species==3 && game?.Fauna?.Hearths?.Worn(e,b)==true) continue;
                 float growth=Habitat.Regrowth(e,b,species);
                 if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out var y,out var normal)) continue;

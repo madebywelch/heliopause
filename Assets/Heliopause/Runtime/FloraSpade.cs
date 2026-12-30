@@ -30,7 +30,7 @@ namespace Heliopause
             foreach(var plug in sedges.Values)
             {
                 if(plug.seed!=seed) continue;
-                if(!sedgeBeds.TryGetValue(plug.Donor,out var other) || sedges[other].Sealed)
+                if(!Beds(plug.Donor).TryGetValue(plug.Donor,out var other) || sedges[other].Sealed)
                     SoilMark(plug.Donor,Sod.Mark.Gap);
                 if(!plug.Sealed) SoilMark(plug.Bed,plug.carrier==-1?Sod.Mark.Loose:plug.composted?Sod.Mark.Compost:Sod.Mark.Pressed);
             }
@@ -121,11 +121,12 @@ namespace Heliopause
             return mesh;
         }
 
-        internal static int PlugModel(CrewPlants.Change plug) => plug.bloom
+        internal static int PlugModel(CrewPlants.Change plug) => plug.Shrub
+            ? FirstKeepnut+(int)(SedgePoint(plug.Donor,out _,out _)%Keepnut.Forms) : plug.bloom
             ? KnotFirst+(int)(SedgePoint(plug.Donor,out _,out _)%Knotbloom.Forms) : plug.line;
-        internal Mesh SedgeMesh(int line) => Build(line,0);
+        internal Mesh SedgeMesh(int line) => line>=FirstKeepnut ? Keepnut.Build(line-FirstKeepnut,0,0) : Build(line,0);
         internal static float PlugSoil(int model) =>
-            model>=KnotFirst && model<FirstKeepnut ? Knotbloom.Soil : 0;
+            model>=FirstKeepnut ? Keepnut.Soil : model>=KnotFirst ? Knotbloom.Soil : 0;
     }
 
     public sealed partial class HeldTools

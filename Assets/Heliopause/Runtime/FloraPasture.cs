@@ -13,12 +13,16 @@ namespace Heliopause
         internal const int MaxSedges=1024, RootSeconds=30;
         internal readonly Dictionary<Site,Change> sedges=new();
         internal readonly Dictionary<Site,Site> sedgeBeds=new();
+        // Only grass beds participate in the herd's pasture search.
+        readonly Dictionary<Site,Site> shrubBeds=new();
+        Dictionary<Site,Site> Beds(Site site) => site.Item3>=Change.ShrubTag?shrubBeds:sedgeBeds;
         readonly Dictionary<int,Site> hands=new();
         int Gardener => game.Crew?.Active==true?game.Crew.LocalPeer:0;
 
         internal static uint SedgePoint(Site site,out double e,out double n)
         {
             var (x,z,a)=site;
+            if(a>=Change.ShrubTag) return NutPoint((x,z,a-Change.ShrubTag),out e,out n);
             uint family=RootOffset(0,3,x,z,a,GrassRows,GrassSide/(float)GrassRows,out _,out float u,out float v);
             e=x*(double)GrassSide+u;
             n=z*(double)GrassSide+v;
@@ -34,7 +38,9 @@ namespace Heliopause
         void DisturbSedge(Site site)
         {
             var (x,z,a)=site;
-            if(world==0 && layers[3].At(x,z) is Patch patch && patch.x==x && patch.z==z) patch.refill=true;
+            bool shrub=a>=Change.ShrubTag;
+            if(world==0 && layers[shrub?1:3].At(x,z) is Patch patch && patch.x==x && patch.z==z) patch.refill=true;
+            if(shrub) return;
             for(int i=occupied-1;i>=0;i--)
             {
                 ref var p=ref plots[i];
@@ -54,6 +60,7 @@ namespace Heliopause
             sedges.Clear();
             hands.Clear();
             sedgeBeds.Clear();
+            shrubBeds.Clear();
         }
 
         internal void PutSedge(Change plug,bool live=false)
@@ -68,7 +75,7 @@ namespace Heliopause
                 if(old.carrier==Change.Parked) RemoveCase(old.caseId);
                 if(old.carrier==Change.Parked || old.carrier==plug.carrier && old.Bed==plug.Bed) live=false;
                 if(old.carrier>=0) hands.Remove(old.carrier);
-                sedgeBeds.Remove(old.Bed);
+                Beds(old.Bed).Remove(old.Bed);
                 DisturbSedge(old.Bed);
             }
             else DisturbSedge(plug.Donor);
@@ -78,7 +85,7 @@ namespace Heliopause
                 live=false;
             }
             sedges[plug.Donor]=plug;
-            sedgeBeds[plug.Bed]=plug.Donor;
+            Beds(plug.Bed)[plug.Bed]=plug.Donor;
             if(plug.carrier>=0) hands[plug.carrier]=plug.Donor;
             DisturbSedge(plug.Bed);
 
@@ -94,7 +101,8 @@ namespace Heliopause
         int ShootAt(Site site,out Patch patch)
         {
             var (x,z,a)=site;
-            patch=layers[3].At(x,z);
+            patch=layers[a>=Change.ShrubTag?1:3].At(x,z);
+            if(a>=Change.ShrubTag) a-=Change.ShrubTag;
             if(world!=0 || patch.x!=x || patch.z!=z) { patch=null; return -1; }
             for(int i=0;i<patch.count;i++) if(patch.plants[i].site==a) return i;
             return -1;
@@ -111,7 +119,8 @@ namespace Heliopause
         // outside its streamed turf, but never override an existing move.
         internal bool AcceptSedge(ref Change move,int peer)
         {
-            if(!move.Valid() || move.seed!=Seed(0) || move.carrier==peer && HoldingRunner(peer,out _)) return false;
+            if(!move.Valid() || move.seed!=Seed(0) || move.Shrub && !KeepnutPair.Arrived ||
+                move.carrier==peer && HoldingRunner(peer,out _)) return false;
             double now=game.EcologyTime;
             bool known=sedges.TryGetValue(move.Donor,out var old);
             if(known && (old.caseId!=move.caseId || move.carrier!=-2 && old.revision!=move.revision)) return false;
@@ -139,12 +148,17 @@ namespace Heliopause
                 {
                     if(old.Bed!=move.Bed || old.carrier!=-2) return false;
                     move=old;
-                    move.clipped=old.Blades(now);
+                    if(old.Shrub)
+                    {
+                        move.bitten=old.ShrubClock(now);
+                        if(!Liftable(old,move.bitten)) return false;
+                    }
+                    else move.clipped=old.Blades(now);
                     move.carrier=peer;
                 }
                 else
                 {
-                    if(move.Bed!=move.Donor || sedgeBeds.ContainsKey(move.Bed) || sedges.Count>=MaxSedges) return false;
+                    if(move.Bed!=move.Donor || Beds(move.Bed).ContainsKey(move.Bed) || sedges.Count>=MaxSedges) return false;
                     move.deficit=0;
                     move.caseId=sedges.Count+1;
                     move.revision=0;
@@ -154,6 +168,7 @@ namespace Heliopause
                     {
                         if(index<0 || patch.plants[index].harm.Dead || patch.plants[index].buried) return false;
                         ref var plant=ref patch.plants[index];
+                        if(move.Shrub!=(plant.shrub!=0)) return false;
                         move.bloom=plant.bloom;
                         move.size=plant.adultScale;
                         move.line=plant.line;
@@ -162,8 +177,9 @@ namespace Heliopause
                     else if(move.bloom && (!MeadowPair.Arrived ||
                         !Knotbloom.Family(SedgePoint(move.Donor,out _,out _)))) return false;
                     move.cuts=0;
-                    move.bitten=0;
-                    for(int i=0;i<occupied;i++)
+                    if(move.Shrub && !Liftable(move,now)) return false;
+                    move.bitten=move.Shrub?now:0;
+                    for(int i=0;!move.Shrub && i<occupied;i++)
                     {
                         ref var p=ref plots[i];
                         if(p.Here(0,move.seed) && p.root.kind==3 && (p.root.x,p.root.z,p.root.site)==move.Bed)
@@ -175,7 +191,8 @@ namespace Heliopause
             }
             else if(move.carrier==-1)
             {
-                if(!known || old.carrier!=peer || old.reserveWh<=0 || sedgeBeds.TryGetValue(move.Bed,out var other) && other!=move.Donor ||
+                if(!known || old.carrier!=peer || old.reserveWh<=0 ||
+                    Beds(move.Bed).TryGetValue(move.Bed,out var other) && other!=move.Donor ||
                     ShootAt(move.Bed,out var bed)>=0 && move.Bed!=old.Bed) return false;
                 if(peer!=0 && bed!=null && BedReading(move.Bed,out bool suitable)!=null) move.suitable=suitable;
                 (old.bedX,old.bedZ,old.bedSite)=move.Bed;
@@ -193,24 +210,26 @@ namespace Heliopause
             move.suppliedW=0;
             move.revision++;
             move.composted=false;
-            if(!move.bloom) move.bitten=0;
+            if(!move.bloom && !move.Shrub) move.bitten=0;
             move.time=now;
             PutSedge(move,live:true);
             return true;
         }
 
-        bool SedgeSite(Patch patch,int a,float u,float v,double e,double n)
+        bool SedgeSite(Patch patch,int a,float u,float v,double e,double n,bool shrub=false)
         {
-            var site=(patch.x,patch.z,a);
-            if(!sedgeBeds.TryGetValue(site,out var key)) return sedges.ContainsKey(site);
+            var site=(patch.x,patch.z,shrub?a+Change.ShrubTag:a);
+            if(!Beds(site).TryGetValue(site,out var key)) return sedges.ContainsKey(site);
             var plug=sedges[key];
-            if(plug.Sealed || !CachedFloor(e,n,out float y,out var normal)) return true;
+            if(plug.Sealed || shrub && !KeepnutPair.Arrived || !CachedFloor(e,n,out float y,out var normal)) return true;
             var habitat=Habitat.Sample(e,n,y,normal);
             if(plug.bloom && !MeadowPair.Arrived) return true;
             patch.flowers|=plug.bloom;
-            approaching[PlugModel(plug)]=true;
+            int model=PlugModel(plug);
+            approaching[model]=true;
             patch.plants[patch.count++]=new Specimen {
-                rotation=Quaternion.FromToRotation(Vector3.up,normal),site=a,line=plug.line,bloom=plug.bloom,lineageSite=SedgePoint(key,out _,out _),thaw=1,
+                rotation=Quaternion.FromToRotation(Vector3.up,normal),site=a,line=plug.line,bloom=plug.bloom,
+                shrub=shrub?(byte)(model-FirstKeepnut+1):(byte)0,lineageSite=SedgePoint(key,out _,out _),thaw=1,
                 felt=double.NegativeInfinity,until=double.NegativeInfinity,
                 adultScale=plug.size,remaining=plug.clipped,water=habitat.Moisture,
                 humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
@@ -303,7 +322,9 @@ namespace Heliopause
             Span<float> sky=stackalloc float[1];
             CrownLight(e,n,0,point,sky);
             bool sun=sky[0]>=OpenSky,damp=habitat.Moisture>=DampSoil,level=normal.y>=.82f;
-            bool soil=y>0 && habitat.Soil>=.25f && habitat.Suitable(3) && !OverlapsRock(e,n,.16f);
+            bool shrub=site.Item3>=Change.ShrubTag;
+            bool soil=y>0 && (shrub?habitat.Soil>.45f && habitat.Zone.Celsius>4 && (habitat.Suitable(1) || habitat.Suitable(3)):
+                habitat.Soil>=.25f && habitat.Suitable(3)) && !OverlapsRock(e,n,.16f);
             float warmth=feeding?WorldClimate.Celsius(0,e/Radius,n/Radius,y,y,game.EcologyTime):float.PositiveInfinity;
             suitable=level && soil && SedgeClimate(sky[0],habitat.Moisture,y,warmth);
             if(suitable) return "will root here";
@@ -330,49 +351,22 @@ namespace Heliopause
                 if(setting) prompt=held.Name+" in cold sleep     Nothing grows on oil";
                 return false;
             }
-            double best=setting?.42*.42:.29*.29;
-            const double spacing=GrassSide/(double)GrassRows;
-            int col=(int)Math.Floor(east/spacing),row=(int)Math.Floor(north/spacing);
-            for(int j=row-2;j<=row+2;j++)
-            for(int i=col-2;i<=col+2;i++)
+            // A shrub at the reticle takes precedence over grass at its foot.
+            if(KeepnutPair.Arrived && (!setting || held.Shrub))
+                move=AimPlug(east,north,setting,held,true);
+            if(move.kind!=Change.Sedge && !held.Shrub)
+                move=AimPlug(east,north,setting,held,false);
+            if(move.kind!=Change.Sedge)
             {
-                int x=(int)Math.Floor(i/(double)GrassRows),z=(int)Math.Floor(j/(double)GrassRows);
-                int a=i-x*GrassRows+(j-z*GrassRows)*GrassRows;
-                var site=(x,z,a);
-                SedgePoint(site,out double e,out double n);
-                double d=(east-e)*(east-e)+(north-n)*(north-n);
-                if(d>=best) continue;
-                int index=ShootAt(site,out var patch);
-                if(patch==null || game.Drill.Barren(0,e,n)) continue;
-                if(setting)
-                {
-                    if(index>=0 || sedgeBeds.TryGetValue(site,out var key) && key!=held.Donor) continue;
-                    move=held;
-                    (move.bedX,move.bedZ,move.bedSite)=site;
-                    move.carrier=-1;
-                }
-                else
-                {
-                    if(index<0) continue;
-                    ref var plant=ref patch.plants[index];
-                    if(plant.harm.Dead || plant.buried) continue;
-                    if(sedgeBeds.TryGetValue(site,out var key))
-                    {
-                        move=sedges[key];
-                        move.composted=false;
-                        if(move.Sealed) continue;
-                        move.carrier=move.carrier==-1?-2:Gardener;
-                    }
-                    else
-                    {
-                        if(sedges.Count>=MaxSedges || sedges.ContainsKey(site)) continue;
-                        move=new Change {kind=Change.Sedge,seed=seed,x=x,z=z,site=a,bedX=x,bedZ=z,bedSite=a,
-                            line=plant.line,bloom=plant.bloom,size=plant.adultScale,clipped=plant.remaining,carrier=Gardener,suitable=true};
-                    }
-                }
-                best=d;
+                if(held.Shrub) prompt="Keepnut in cold sleep     Look for open ground nearby";
+                return false;
             }
-            if(move.kind!=Change.Sedge) return false;
+            if(move.Shrub && move.carrier>=0 &&
+                !Liftable(move,move.caseId==0?game.EcologyTime:sedges[move.Donor].ShrubClock(game.EcologyTime)))
+            {
+                prompt="Keepnut too large to lift     Choose one up to knee height";
+                return false;
+            }
             if(setting)
             {
                 string reading=BedReading(move.Bed,out move.suitable);
@@ -393,6 +387,56 @@ namespace Heliopause
             return true;
         }
 
+        Change AimPlug(double east,double north,bool setting,Change held,bool shrub)
+        {
+            Change move=default;
+            int rows=shrub?ShrubRows:GrassRows;
+            double reach=shrub?(setting?2.25:.55):(setting?.42:.29);
+            double best=reach*reach;
+            double spacing=(shrub?ShrubSide:GrassSide)/(double)rows;
+            int col=(int)Math.Floor(east/spacing),row=(int)Math.Floor(north/spacing);
+            for(int j=row-2;j<=row+2;j++)
+            for(int i=col-2;i<=col+2;i++)
+            {
+                int x=(int)Math.Floor(i/(double)rows),z=(int)Math.Floor(j/(double)rows);
+                int a=i-x*rows+(j-z*rows)*rows+(shrub?Change.ShrubTag:0);
+                var site=(x,z,a);
+                SedgePoint(site,out double e,out double n);
+                double d=(east-e)*(east-e)+(north-n)*(north-n);
+                if(d>=best) continue;
+                int index=ShootAt(site,out var patch);
+                if(patch==null || game.Drill.Barren(0,e,n)) continue;
+                if(setting)
+                {
+                    if(index>=0 || Beds(site).TryGetValue(site,out var key) && key!=held.Donor) continue;
+                    move=held;
+                    (move.bedX,move.bedZ,move.bedSite)=site;
+                    move.carrier=-1;
+                }
+                else
+                {
+                    if(index<0) continue;
+                    ref var plant=ref patch.plants[index];
+                    if(plant.harm.Dead || plant.buried || shrub!=(plant.shrub!=0)) continue;
+                    if(Beds(site).TryGetValue(site,out var key))
+                    {
+                        move=sedges[key];
+                        move.composted=false;
+                        if(move.Sealed) continue;
+                        move.carrier=move.carrier==-1?-2:Gardener;
+                    }
+                    else
+                    {
+                        if(sedges.Count>=MaxSedges || sedges.ContainsKey(site)) continue;
+                        move=new Change {kind=Change.Sedge,seed=seed,x=x,z=z,site=a,bedX=x,bedZ=z,bedSite=a,
+                            line=plant.line,bloom=plant.bloom,size=plant.adultScale,clipped=plant.remaining,carrier=Gardener,suitable=true};
+                    }
+                }
+                best=d;
+            }
+            return move;
+        }
+
         // One lattice cell per root. At 10 dry tonnes/ha/year and 24x farm
         // growth, even uninterrupted light earns only 8.7 g per cell per day.
         // The first ripe cut (.90 down to stubble) pays one 5 g bin unit.
@@ -404,7 +448,7 @@ namespace Heliopause
 
         internal bool CanCut(in Change move)
         {
-            if(move.carrier<0 || !sedges.TryGetValue(move.Donor,out var plug) || plug.Bed!=move.Bed ||
+            if(move.Shrub || move.carrier<0 || !sedges.TryGetValue(move.Donor,out var plug) || plug.Bed!=move.Bed ||
                 plug.bloom!=move.bloom || plug.seed!=seed || world!=0) return false;
             if(!plug.bloom) return Ripe(move.Bed,move.Donor,out _);
             double now=game.EcologyTime;
@@ -420,7 +464,7 @@ namespace Heliopause
         internal bool CanSpread(in Change move,out Change plug)
         {
             double now=game.EcologyTime;
-            if(!sedges.TryGetValue(move.Donor,out plug) || world!=0 || move.seed!=seed || plug.seed!=seed ||
+            if(!sedges.TryGetValue(move.Donor,out plug) || move.Shrub || world!=0 || move.seed!=seed || plug.seed!=seed ||
                 move.carrier<0 || plug.Bed!=move.Bed || plug.bloom || plug.composted || !plug.Rooted(now) ||
                 plug.Blades(now)>=.9f || OnOil(plug.Bed)) return false;
             int index=ShootAt(plug.Bed,out var patch);
@@ -609,7 +653,7 @@ namespace Heliopause
         void Uproot(bool held,float dt)
         {
             if(Uprooting<=0) return;
-            if(!held || focus!=Use.Sedge || liftingReed!=(sedgeMove.kind==Change.Reed) ||
+            if(!held || focus!=Use.Sedge || sedgeMove.kind!=(liftingReed?Change.Reed:Change.Sedge) ||
                 (liftingReed?!liftReed || sedgeMove.Donor!=uprooted:sedgeMove.carrier<0 || sedgeMove.Bed!=uprooted)) { Uprooting=0; return; }
             Uprooting+=dt/Digging;
             if(Uprooting<1) return;

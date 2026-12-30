@@ -42,7 +42,12 @@ namespace Heliopause
             internal int bedX,bedZ,bedSite,carrier,line;
             internal bool suitable,composted,bloom;
             internal byte cuts;
-            internal string Name => bloom?"Knotbloom":"Ribbon Sedge";
+            // Bit nine is above all 484 grass sites and fits in the ten bed bits.
+            // A shrub keeps its paused ecology clock in the otherwise unused bite time.
+            internal const int ShrubTag=512;
+            internal bool Shrub => kind==Sedge && site>=ShrubTag;
+            internal double ShrubClock(double now) => bitten+(Rooted(now)?now-time-RootSeconds:0);
+            internal string Name => Shrub?"Keepnut":bloom?"Knotbloom":"Ribbon Sedge";
             internal Inventory.Tool Harvest => bloom?Inventory.Tool.Hay:Inventory.Tool.Cuttings;
             internal int CutsThisSeason(double now) =>
                 Math.Floor(6*LifeClock.Year(0,now))==Math.Floor(6*LifeClock.Year(0,bitten))?cuts:0;
@@ -102,17 +107,21 @@ namespace Heliopause
                 if(kind==Reed) return planet==0 && (uint)site<ReedSlots && carrier>=-2 &&
                     x is >=-400 and <=400 && z is >=-400 and <=400 &&
                     revision is >=0 and <int.MaxValue && cutYear>=0 && runnerYear>=0;
-                double spacing=SpacingFor(kind);
+                double spacing=Shrub?ShrubSide:SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
                 if(kind==Bloom) return planet==0 && (uint)site<GrassRows*GrassRows &&
                     dawn>time && dawn<=time+2*SolarSystem.Period && spent is >=1 and <=Knotbloom.Patch.Whole;
                 if(kind==Nuts) return planet==0 && (uint)site<ShrubRows*ShrubRows && time==Math.Floor(time) && time<=int.MaxValue;
-                if(kind==Sedge) return (uint)deficit<=PaleAt && (!bloom || !composted && cuts<=2) && (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
+                if(kind==Sedge) return (uint)deficit<=PaleAt && (!bloom || !composted && cuts<=2) && (!composted || suitable && carrier==-2) && planet==0 &&
+                    (Shrub ? site<ShrubTag+ShrubRows*ShrubRows && (uint)(bedSite-ShrubTag)<ShrubRows*ShrubRows &&
+                        !bloom && !composted && clipped==1 && line>=LinesPerSpecies && line<2*LinesPerSpecies :
+                        (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
+                        line>=3*LinesPerSpecies && line<4*LinesPerSpecies) &&
                     Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=Parked &&
                     reserveWh is >=0 and <=KeeperCase.CapacityWh && suppliedW is >=0 and <=KeeperCase.LeadW &&
                     caseId>=0 && revision is >=0 and <int.MaxValue &&
                     (carrier!=Parked || caseId>0 && spot.Valid) &&
-                    line>=3*LinesPerSpecies && line<4*LinesPerSpecies && size is >0 and <=6 &&
+                    size is >0 and <=6 &&
                     clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f && bitten is >=0 and <=1e10;
                 if(kind==1) return planet==2 && mask!=0;
                 if(planet==2 && kind==3 && clipped<FanBase) return false;
