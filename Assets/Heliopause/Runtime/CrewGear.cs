@@ -234,9 +234,9 @@ namespace Heliopause
             if(departed.TryGetValue(peer,out var saved))
             {
                 active[peer]=saved;
-                Send(Encode(Kind.Resume,saved),peer);
+                crew.Publish(this,crew.Endpoint,Encode(Kind.Resume,saved),peer);
             }
-            else Send(new[]{(byte)Kind.Begin},peer);
+            else crew.Publish(this,crew.Endpoint,new[]{(byte)Kind.Begin},peer);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -255,14 +255,14 @@ namespace Heliopause
                 ready=true;
                 return Verdict.Applied;
             }
-            if(kind!=Kind.Update || source==crew.LocalPeer) return Verdict.Malformed;
+            if(kind!=Kind.Update || source==crew.LocalPeer || Pilot(source)==null) return Verdict.Malformed;
             uint before=reader.ReadUInt32();
             int number=reader.ReadInt32(), dip=reader.ReadInt32(), kg=reader.ReadUInt16();
             int order=kg>0?reader.ReadInt32():0;
             if(!State.Read(reader,out var state)) return Verdict.Malformed;
             // A reconnect can replay the pack from before the receipt reached its pilot.
-            if(crew.IsHost && number!=0 && crew.Get<CrewHomes>().Settled(source,number)) return Verdict.Ignored;
-            if(crew.IsHost && dip!=0 && crew.Get<CrewWells>().Settled(source,dip)) return Verdict.Ignored;
+            if(crew.IsHost && number!=0 && crew.Get<CrewHomes>()?.Settled(source,number)!=false) return Verdict.Ignored;
+            if(crew.IsHost && dip!=0 && crew.Get<CrewWells>()?.Settled(source,dip)!=false) return Verdict.Ignored;
             state.BeforeSelection=before;
             state.Building=number;
             state.Dipping=dip;
@@ -274,7 +274,7 @@ namespace Heliopause
                 if(state.OnSuit && previous.OnSuit && state.Bottles<=previous.Bottles && state.Reserve>previous.Reserve) return Verdict.Ignored;
                 if(number!=0 && previous.Building==number) state.BuildCancelled=!previous.CanBuild;
             }
-            if(crew.IsHost && kg>0) crew.Get<CrewHomes>().Overflowed(source,order,kg);
+            if(crew.IsHost && kg>0) crew.Get<CrewHomes>()?.Overflowed(source,order,kg);
             active[source]=state;
             return Verdict.Applied;
         }

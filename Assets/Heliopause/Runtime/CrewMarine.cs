@@ -97,7 +97,7 @@ namespace Heliopause
             int body=reader.ReadByte();
             uint seed=reader.ReadUInt32();
             if((uint)body>=WorldCount || !Read(reader,body,pending,out int size)) return Verdict.Malformed;
-            if(body!=World || seed!=Seed(body) || Authority(crew.LocalPeer,Range)!=source) return Verdict.Ignored;
+            if(crew.LocalPeer<0 || body!=World || seed!=Seed(body) || Authority(crew.LocalPeer,Range)!=source) return Verdict.Ignored;
             float now=Time.unscaledTime;
             remaining=owner==source && planet==body ? Mathf.Clamp(now-received,.05f,.2f) : 0;
             received=now;

@@ -14,6 +14,11 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
 {
+    internal sealed partial class CrewServer
+    {
+        internal CrewSession Session => session;
+    }
+
     public sealed partial class CrewTransport
     {
         // A closed socket can still have a goodbye waiting for the next game tick.
@@ -117,7 +122,7 @@ namespace Heliopause
             // A fresh crew inherits its terrain from the captain's solo shelf.
             if(IsHost && CavePhase=="save") SaveFlight(2);
             else if(LandedTest) SaveFlight(IsHost ? 2 : 1);
-            else if(IsHost && Part!="wick" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && HeronRun==null) SaveFlight();
+            else if(IsHost && Part!="server" && Part!="wick" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && HeronRun==null) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -1629,6 +1634,25 @@ namespace Heliopause
             Time.maximumDeltaTime=.08f;
             yield return null;
             yield return null;
+            if(IsHost && Part=="server")
+            {
+                var server=FindAnyObjectByType<CrewServer>();
+                Verify(server && !FindAnyObjectByType<Camera>(FindObjectsInactive.Include) &&
+                    !FindAnyObjectByType<Expedition>(FindObjectsInactive.Include) &&
+                    !FindAnyObjectByType<KestrelModel>(FindObjectsInactive.Include),"server has no camera, expedition or ship");
+                crew=server.Session;
+                yield return Wait("empty listener",()=>crew.IsHost && crew.Me==null && crew.Pilots.Length==0);
+                File.WriteAllText(Path.Combine(Run,"listening"),"");
+                yield return Wait("guest 1 gear received",()=>Find(1)!=null && crew.Get<CrewGear>().For(1).Pack!=null,60);
+                yield return Wait("guest departed",()=>crew.Pilots.Length==0,60);
+                double left=BinarySystem.Time;
+                yield return Wait("server still ticking empty",()=>BinarySystem.Time>left+1);
+                Verify(crew.IsHost && crew.Me==null && crew.Pilots.Length==0,"empty listener survived departure");
+                finished=true;
+                Debug.Log("CREW DONE host");
+                Application.Quit(0);
+                yield break;
+            }
             game=FindAnyObjectByType<Expedition>();
             crew=game.Crew;
             Verify(game && crew!=null && game.AtTitle && !crew.Active,"fresh session at title");
@@ -1657,6 +1681,32 @@ namespace Heliopause
             if(Part=="wells") { yield return SharedPump(); yield break; }
             if(Part is "" or "homes") PacketChecks();
             yield return Connect();
+            if(Part=="server")
+            {
+                yield return Wait("guest 1 in flight",()=>!game.Boarding && crew.Trip(0)>0 && crew.Pilots.Length==1,60);
+                double first=BinarySystem.Time;
+                yield return Wait("clock advances",()=>BinarySystem.Time>first+3);
+                Verify(crew.Active && !crew.Returning && crew.LocalPeer==1 && !FindAnyObjectByType<CrewServer>() &&
+                    game.Model && game.eyes,$"guest 1 flies with camera and ship, clock {first:F2} to {BinarySystem.Time:F2}");
+                var cells=crew.Get<CrewCells>();
+                var spare=cells.Ledger.At(CellPlace.Dock,1,0);
+                Verify(spare!=null,"server issued a docked spare");
+                if(game.Seat!=Expedition.Station.Walking) yield return Tap(Key.E);
+                yield return Wait("guest standing",()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat);
+                Place(game.Hull.Garage.Cells+new Vector3(1.1f,-1.2f,0));
+                yield return new WaitForSecondsRealtime(.5f);
+                int id=spare.Id, revision=spare.Revision;
+                cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision });
+                yield return Wait("server handed spare to guest",()=>cells.Ledger.Held(1)?.Id==id);
+                cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Dock,Ship=1,Slot=0 });
+                yield return Wait("server docked the same spare",()=>cells.Ledger.At(CellPlace.Dock,1,0)?.Id==id &&
+                    cells.Ledger.Find(id).Revision==revision+2 && cells.Ledger.Held(1)==null);
+                crew.Disconnect();
+                finished=true;
+                Debug.Log("CREW DONE guest");
+                Application.Quit(0);
+                yield break;
+            }
             if(Part=="cases") { yield return CasePair(); yield break; }
             if(Part=="openings") { yield return OpeningPair(); yield break; }
             yield return Roster();

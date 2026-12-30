@@ -26,12 +26,13 @@ namespace Heliopause
         readonly Func<FuelCell,bool> attended;
         float meterAt, waiting;
         bool reaching;
-        CellLedger Ledger => game.Cells.Ledger;
+        internal readonly CellLedger Ledger;
 
         internal CrewCells(CrewSession crew,Expedition game):base(crew,game)
         {
             attended=Attended;
-            game.Cells.Join(crew.Me.Trike);
+            Ledger=game?.Cells.Ledger??new CellLedger();
+            game?.Cells.Join(crew.Me.Trike);
         }
 
         internal static void Write(BinaryWriter w,FuelCell c)
@@ -113,7 +114,7 @@ namespace Heliopause
         CellRefusal Decide(CrewPilot actor,in CellRequest q)
         {
             var no=Allowed(actor,q);
-            return no==CellRefusal.None?game.Cells.Commit(actor.Peer,q):no;
+            return no==CellRefusal.None?Ledger.Commit(actor.Peer,q):no;
         }
 
         internal override void Tick(float dt,bool publish)
@@ -123,7 +124,7 @@ namespace Heliopause
             if(meter) meterAt=Time.unscaledTime+(crew.IsHost?GaugeEvery:MeterEvery);
             if(!crew.IsHost) { if(meter) Meter(); return; }
             foreach(var pilot in crew.Pilots) decks[pilot.Peer]=pilot.Aboard;
-            game.Cells.Abandon(attended);
+            Ledger.Abandon(attended);
             batch.Clear();
             foreach(var cell in Ledger.All)
                 // A cell in a home feeds it day and night. One percent is news enough.
@@ -292,7 +293,7 @@ namespace Heliopause
             if(q.Action==CellAction.Spill)
                 return cell.Place==CellPlace.Deck ? cell.Ship==actor.Peer ? CellRefusal.None : CellRefusal.Reach :
                     cell.Place==CellPlace.Hands && Pilot(cell.Ship)?.Aboard==actor.Peer ? CellRefusal.None : CellRefusal.Moved;
-            var bikes=game.Crew.Get<CrewTrikes>();
+            var bikes=crew.Get<CrewTrikes>();
             if(actor.Frame.Seated || bikes?.Riding(actor.Peer)==true) return CellRefusal.Seated;
             if(q.Action==CellAction.Take)
             {
@@ -301,27 +302,30 @@ namespace Heliopause
                         if(job.Stage==FreightStage.Carried && job.Carrier==actor.Peer) return CellRefusal.Hands;
                 if(cell.Place==CellPlace.Hands) return CellRefusal.Taken;
                 if(cell.Place==CellPlace.Lost) return CellRefusal.Moved;
-                if(cell.Place==CellPlace.Bay && game.Cells.Ridden(cell.Ship,cell.Slot)) return CellRefusal.Ridden;
+                if(cell.Place==CellPlace.Bay && Ridden(cell.Ship,cell.Slot)) return CellRefusal.Ridden;
                 return Near(actor,deck,cell)?CellRefusal.None:CellRefusal.Reach;
             }
             if(q.Action==CellAction.Fit && q.Place==CellPlace.Home)
-                return !game.Home.Seat(q.Slot,out var site,out var seat)?CellRefusal.Moved:
+                return game==null || !game.Home.Seat(q.Slot,out var site,out var seat)?CellRefusal.Moved:
                     game.Home.Beside(actor.Peer,site,seat.position,Reach)?CellRefusal.None:CellRefusal.Reach;
             if(q.Action==CellAction.Fit)
             {
                 if(Pilot(q.Ship) is not CrewPilot ship || !ship.Trike) return CellRefusal.Room;
-                if(q.Place==CellPlace.Bay && game.Cells.Ridden(q.Ship,q.Slot)) return CellRefusal.Ridden;
+                if(q.Place==CellPlace.Bay && Ridden(q.Ship,q.Slot)) return CellRefusal.Ridden;
                 return Near(actor,deck,new FuelCell { Place=q.Place, Ship=q.Ship, Slot=q.Slot })?CellRefusal.None:CellRefusal.Reach;
             }
             if(q.Spot==null || (q.Spot.Place==CellPlace.Ground ? !actor.Frame.Outside : q.Spot.Ship!=actor.Aboard)) return CellRefusal.Room;
             return Near(actor,deck,q.Spot)?CellRefusal.None:CellRefusal.Reach;
         }
 
+        bool Ridden(int ship,int slot) => game!=null ? game.Cells.Ridden(ship,slot) :
+            crew.Get<CrewTrikes>()?.TryPose(ship,slot/CellLedger.Bays,out var pose)==true && pose.Riding;
+
         // Resolve everything in the deck frame the actor's feet are sent in.
         bool Near(CrewPilot actor,CrewPilot deck,FuelCell at)
         {
             Vector3 p;
-            if(at.Place==CellPlace.Home) return game.Home.Seat(at.Slot,out var site,out var seat) && game.Home.Beside(actor.Peer,site,seat.position,Reach);
+            if(at.Place==CellPlace.Home) return game!=null && game.Home.Seat(at.Slot,out var site,out var seat) && game.Home.Beside(actor.Peer,site,seat.position,Reach);
             if(at.Place==CellPlace.Ground)
             {
                 ref var f=ref deck.Frame;
@@ -333,7 +337,7 @@ namespace Heliopause
             {
                 if(at.Place==CellPlace.Bay)
                 {
-                    if(at.Slot<0 || game.Crew.Get<CrewTrikes>()?.TryPose(at.Ship,at.Slot/CellLedger.Bays,out var bike)!=true) return false;
+                    if(at.Slot<0 || crew.Get<CrewTrikes>()?.TryPose(at.Ship,at.Slot/CellLedger.Bays,out var bike)!=true) return false;
                     if(bike.Left)
                         return bike.In(deck.Frame,out var stand) && Within(stand.position+stand.rotation*VehicleSpec.Of(bike.Kind).Cells[at.Slot%CellLedger.Bays].position);
                     p=bike.Position+bike.Rotation*VehicleSpec.Of(bike.Kind).Cells[at.Slot%CellLedger.Bays].position;

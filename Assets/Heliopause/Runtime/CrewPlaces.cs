@@ -22,7 +22,7 @@ namespace Heliopause
         int version=-1;
         float next;
 
-        internal CrewPlaces(CrewSession crew,Expedition game):base(crew,game) => game.Map.RestorePins(crew.Landmarks);
+        internal CrewPlaces(CrewSession crew,Expedition game):base(crew,game) => game?.Map.RestorePins(crew.Landmarks);
 
         internal static byte[] Encode(List<(int world,Landmark place)> places)
         {

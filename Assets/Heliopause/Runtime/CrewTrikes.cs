@@ -318,7 +318,7 @@ namespace Heliopause
             pose.Way=Still(pose) || Still(prior) || since is <=0 or >1.5 ? pose.Rotation*Vector3.forward*pose.Speed : (pose.Position-prior.Position)/(float)since;
             states[id]=pose;
             // The host issues what a new vehicle brings with it.
-            if(crew.IsHost && pose.Serial>0) game.Cells.Ledger.Equip(source,pose.Serial);
+            if(crew.IsHost && pose.Serial>0) crew.Get<CrewCells>().Ledger.Equip(source,pose.Serial);
             return Verdict.Applied;
         }
 
@@ -394,6 +394,7 @@ namespace Heliopause
             foreach(var view in views.Values) view.Dispose();
             views.Clear();
             states.Clear();
+            if(game==null) return;
             foreach(var local in game.Vehicles)
             {
                 local.DisconnectService();

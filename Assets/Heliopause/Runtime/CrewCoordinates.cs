@@ -145,6 +145,27 @@ namespace Heliopause
         static int range, cell;
         static uint survey;
 
+        // The server has no title view or home port to favour. Find the
+        // first dry clearing that fits the whole starting group.
+        internal static void ReserveServer(int world, uint seed)
+        {
+            var sites = new LandingSite[FirstBerths];
+            for (int i = 0; i < Draws; i++)
+            {
+                uint key = OceanWorld.SiteSeed(world, unchecked((int)seed), i);
+                int x = Axis(key), z = Axis(key >> 16);
+                if (NearEdge(x) || NearEdge(z)) continue;
+                float h = OceanWorld.IntactHeight(world, x, z, 0);
+                if (h < 3 || h > 27 || !Survey(world, x, z, h, out sites[0], out _)) continue;
+                if (!OceanWorld.TryLand(world, x + 7.2, z - 4.1, out _, out var ramp) || ramp.y < .965f) continue;
+                (range, cell, survey) = (NearRange, 0, key);
+                if (SurveyGroup(sites, 1) != sites.Length) continue;
+                Reserve(sites);
+                return;
+            }
+            throw new InvalidOperationException($"No safe crew landing on {OceanWorld.Name(world)} for session {seed}.");
+        }
+
         // A saved flight names the clearing of its host. The search by seed may choose
         // another one today, so it is only for a new flight.
         internal static LandingSite ForCrew(uint seed, int slot, Mooring? saved = null)
@@ -217,7 +238,8 @@ namespace Heliopause
             // Everybody can board everybody while there is room for that.
             float boarding = range == NearRange ? CrewParty.BoardingRange - 1 : float.PositiveInfinity;
             int world = sites[0].World, half = range / spacing, side = 2 * half + 1, cells = side * side;
-            float Ground(int east, int north) => world == OceanWorld.World ? OceanWorld.Height(east, north) : OceanWorld.IntactHeight(world, east, north, 0);
+            float Ground(int east, int north) => GroundLedger.Top(world, east, north,
+                OceanWorld.IntactHeight(world, east, north, 0) + ImpactField.Sample(world, east, north));
             int first = (int)(OceanWorld.SiteSeed(world, unchecked((int)survey), 29) % cells);
             for (; cell < cells; cell++)
             {

@@ -352,7 +352,7 @@ namespace Heliopause
         {
             if(!ready) return CellRefusal.None;
             ready=false;
-            var no=game.Crew?.Active==true?game.Crew.Get<CrewCells>().Request(aim):Commit(Peer,aim);
+            var no=game.Crew?.Active==true?game.Crew.Get<CrewCells>().Request(aim):Ledger.Commit(Peer,aim);
             if(no==CellRefusal.None)
             {
                 if(aim.Action==CellAction.Fit) placing=aim.Id;
@@ -368,28 +368,10 @@ namespace Heliopause
         {
             var request=new CellRequest { Id=cell.Id, Revision=cell.Revision, Action=CellAction.Spill, Spot=spot };
             if(game.Crew?.Active==true) game.Crew.Get<CrewCells>().Request(request);
-            else Commit(Peer,request);
+            else Ledger.Commit(Peer,request);
         }
 
         internal Transform Body(int id) => loose.TryGetValue(id,out var view) && view.Body.Visible ? view.Body.Root : null;
-
-        // The one place a cell changes hands, in solo and on the crew host.
-        internal CellRefusal Commit(int peer,in CellRequest r)
-        {
-            if(r.Action switch
-            {
-                CellAction.Take=>Ledger.Take(r.Id,r.Revision,peer),
-                CellAction.Fit=>Ledger.Fit(r.Id,r.Revision,peer,r.Place,r.Ship,r.Slot,r.Found,r.FoundRevision),
-                CellAction.SetDown=>r.Spot!=null && Ledger.SetDown(r.Id,r.Revision,peer,r.Spot),
-                CellAction.Recover=>Ledger.Recover(r.Id,r.Revision,peer),
-                CellAction.Spill=>r.Spot!=null && Ledger.Spill(r.Id,r.Revision,r.Spot),
-                _=>false
-            }) return CellRefusal.None;
-            var cell=Ledger.Find(r.Id);
-            return cell==null || cell.Revision!=r.Revision ?
-                    cell?.Place==CellPlace.Hands && cell.Ship!=peer ? CellRefusal.Taken : CellRefusal.Moved :
-                r.Action switch { CellAction.Fit=>CellRefusal.Changed, CellAction.Take=>CellRefusal.Hands, _=>CellRefusal.Room };
-        }
 
         internal static string Explain(CellRefusal why) => why switch
         {
@@ -419,13 +401,7 @@ namespace Heliopause
             charging.RemoveWhere(id=>Ledger.Find(id)?.Mounted!=true);
         }
 
-        // A cell on the ground waits as long as a ship is still on that world.
-        // The host asks the whole crew. A solo flight has only this one.
-        internal void Abandon(Func<FuelCell,bool> anyone=null)
-        {
-            foreach(var cell in Ledger.All)
-                if(cell.Place==CellPlace.Ground && !(anyone??attended)(cell)) Ledger.Abandon(cell.Id);
-        }
+        internal void Abandon() => Ledger.Abandon(attended);
 
         // Recover lost equipment at SITE.
         internal void Collect()
@@ -441,7 +417,7 @@ namespace Heliopause
             returning=lost.Id;
             var request=new CellRequest { Id=lost.Id, Revision=lost.Revision, Action=CellAction.Recover };
             if(game.Crew?.Active==true) game.Crew.Get<CrewCells>().Request(request);
-            else Commit(Peer,request);
+            else Ledger.Commit(Peer,request);
         }
 
         internal int LeftOutside()

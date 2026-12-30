@@ -268,7 +268,7 @@ namespace Heliopause
             // Only a hull or its crew can have made it.
             if(stroke.radius>60 || stroke.depth is <0 or >80 || stroke.length>80 || stroke.swell>20) return Verdict.Ignored;
             if(ImpactField.Lay(world,stroke)!=ImpactField.Laid.Done) return Verdict.Ignored;
-            game.weather.Crash.Echo(game,world,stroke);
+            game?.weather.Crash.Echo(game,world,stroke);
             return Verdict.Applied;
         }
 
@@ -303,7 +303,7 @@ namespace Heliopause
             // The load is spent on the way, so two quick pours cannot share it.
             float load=kind==GroundKind.Fill && !c.Fine?GroundJudge.Volume(c.Radius,0):0;
             cursor.hopper-=load;
-            GroundJudge.Ask(world,new GroundChange(c,GroundTool.Clock(game)),got=>
+            GroundJudge.Ask(world,new GroundChange(c,game==null ? (uint)BinarySystem.Time : GroundTool.Clock(game)),got=>
             {
                 cursor.hopper+=load;
                 GroundTool.Bank(ref cursor.hopper,got);

@@ -1,3 +1,6 @@
+0304
+- You can move fuel cells on the local crew server
+
 0303
 - Both Cellarers climb out of their case and dig in warm sand
 

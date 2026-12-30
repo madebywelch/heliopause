@@ -4,9 +4,23 @@
 
 Work out what you can. Send only decisions. Give every fact one named writer.
 
-Today one player hosts the others over TCP on a private network. How many fit follows from that machine and its line, not from a number in the code. The rules below stay the same if a dedicated server, or many, later runs the world.
+In normal play one player hosts the others over TCP on a private network. How many fit follows from that machine and its line, not from a number in the code.
 
 One rule carries the rest: what a player costs must follow from who is near them, never from how many are in the session.
+
+## Local crew server
+
+Run the existing player executable in a terminal on the same machine as the guest.
+
+```sh
+"$PLAYER" -batchmode -nographics -crew-server -logFile -
+```
+
+Set `PLAYER` to the executable inside the app. Wait for `Crew server listening on 127.0.0.1:47835, pilots=0`. Open another copy of the same build, choose Join and enter `127.0.0.1`. The first guest is pilot 1. Omitting `-crew-server` keeps the usual player, even in batch mode.
+
+One process hosts a fresh world in memory on loopback. It keeps time and accepts guests after everyone leaves. Stop the process to discard the world. No account or host save is involved. The server owns admissions, the seed, landing sites on Vesper, the shared clock and the ordered histories. Guests fly their own ships and draw the scene. This uses the existing protocol and adds zero bytes per update. With no guests there is no game traffic.
+
+Run `python3 -B Tools/Tests/Crew/run.py server` on a Studio. It builds once, picks an isolated loopback port, starts the empty server, joins with an ordinary muted player, checks gear and clock exchange and leaves the server running empty for another second.
 
 ## Before adding a shared feature
 
@@ -170,7 +184,7 @@ Nobody stood still or jumped in more than 0.2% of the pictures, and nobody was m
 - From the fifth pilot on, each group of four new landings clears trees and rocks there, and every machine lays its plants out again once.
 - Weather noise takes a 32-bit time. It would move in visible steps after about two weeks of one session. A session starts at zero and ends with its host, so nothing reaches that yet.
 - Undocked vehicles still travel in their ship's frame and will move with it if it rocks.
-- A host still flies a ship and draws a picture. `CrewInterest`, `CrewSnapshots`, `CrewFacts`, `CrewBudget` and `CrewPlayback` do not need either. `CrewSession` still does.
+- The local server skips host actions that still require a scene. These include homes, wells, dung, trays and keeper sleep. Use a player host for those activities and home cell sockets. The local server judges other fuel cell moves from the pilot and vehicle frames and owns the ledger. The ship meters mounted charge. A request costs 25 bytes plus 72 for a placement or spill. A reply costs 2 bytes plus 72 per changed cell, before framing.
 
 ## The route to many players
 
@@ -178,11 +192,9 @@ Each step waits until the one before it is measured and needed.
 
 1. **Reach.** Done. See Lists.
 2. **Better four-player play.** The host names who runs the animals. Damage, supplies and cargo survive a dropped link. The host counts impossible moves. Other ships are drawn slightly in the past so that a deck and the people on it share one instant.
-3. **A host without a camera or a pilot.** This is the real structural change. `CrewSession` still reaches into the cabin, the cargo bay and the weather. Write new host code as plain C# that takes the world as a parameter. In this order:
-   - Done. `CrewHost` owns admission, seats, party decisions, roster updates, budgets and interest lists. `CrewSession` supplies elapsed and world time, seed, landings, weather and link capacity. It runs transport and replicas, samples the local ship and freight, and shows notices. The current host still flies as pilot 0.
-   - Done in the session rules. Endpoint 0 sends host records. Only a player host has a seat at 0. Guests start at 1. A full roster must name the receiving guest, even when alone. Party, deck, chat and proximity use roster entries. The wire layout is unchanged. Launching without a pilot still needs the scene work below.
-   - The logs. Craters and contacts already work from numbers alone. The host keeps durable plant changes and trodden ground in `FloraHistory`. A late guest receives the same 82-byte falls and up to 192 KiB of compressed tread, newest first. Each record names its planet and seed. `FloraField` animates falls and refreshes local patches. Browsing and garden interactions still need loaded plants. Deaths still ask `FaunaField`.
-   - `OceanWorld.World` is one static planet. Landing places, animals and tracks use it. Pass the planet instead, or run one process per planet.
+3. **A host without a camera or a pilot.** The [local server](#local-crew-server) runs the same `CrewHost` and `CrewSession` as private play. Endpoint 0 sends host records and the initial gear reply. Only a player host has a seat at 0. A full roster must name the receiving guest, even when alone.
+   - Craters and contacts work from numbers alone. The host keeps durable plant changes and trodden ground in `FloraHistory`. A late guest receives the same 82-byte falls and up to 192 KiB of compressed tread, newest first. Each record names its planet and seed. Guests animate falls, stamp tracks and refresh patches.
+   - Move the remaining scene-dependent decisions into plain C# before opening the server to wider play. Browsing and garden interactions still need loaded plants.
 4. **A saved shared world**, with credits held by that world. To save, all at one moment: seed and clock, craters, felled trees, deaths, trodden ground, fuel cells, homes, landing places, and per pilot the secret as a hash, number, pack, ship pose, damage, cargo and credits. `JourneyStore` already writes a file that survives a crash half way. Save on a timer and on quit, and keep the last few. The clock must then run past two weeks, see the weather noise under known limits.
 5. **Datagrams**, from a maintained library with encryption. Snapshots already survive loss, repeats and reordering. Facts and requests need the library's ordered channel. The change stays inside `CrewTransport`.
 6. **One host process per planet.** One process can hold one active world today. A warp hides the handover.

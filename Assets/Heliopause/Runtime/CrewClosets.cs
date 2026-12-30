@@ -96,8 +96,8 @@ namespace Heliopause
                     var given=CrewGear.State.Stack(r);
                     if(place>=Hangers || !given.Valid || !given.Empty && !Outfits.Is(given.Item) || wanted!=Inventory.Tool.None && !Outfits.Is(wanted)) return Verdict.Malformed;
                     ItemStore store=null;
-                    if(ship==Homes) { if(crew.IsHost && game.Home.Ledger.Find(site) is HomeSite home) home.Lockers.TryGetValue(fitting,out store); else if(!crew.IsHost) return Verdict.Ignored; }
-                    else if(ship==crew.LocalPeer) store=game.Closet;
+                    if(ship==Homes) { if(crew.IsHost && game?.Home.Ledger.Find(site) is HomeSite home) home.Lockers.TryGetValue(fitting,out store); else if(!crew.IsHost) return Verdict.Ignored; }
+                    else if(game!=null && ship==crew.LocalPeer) store=game.Closet;
                     else return Verdict.Ignored;
                     bool ok=store!=null && store.Hangers>0 && store.Slots[place].Item==wanted && (ship==Homes || Pilot(source)?.Aboard==ship);
                     var out_=ok?store.Slots[place]:default;

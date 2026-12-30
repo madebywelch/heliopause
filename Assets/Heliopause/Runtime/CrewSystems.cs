@@ -92,7 +92,7 @@ namespace Heliopause
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
-            int count=game.joinery.FittingCount;
+            int count=game==null ? Joinery.CrewFittings : game.joinery.FittingCount;
             if(reader.BaseStream.Length-reader.BaseStream.Position!=Header+count) return Verdict.Malformed;
             uint switches=reader.ReadUInt32();
             var heat=new ShipAir.Temperatures

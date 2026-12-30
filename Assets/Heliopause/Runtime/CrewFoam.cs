@@ -14,7 +14,7 @@ namespace Heliopause
         int count, ship;
         float since;
 
-        internal CrewFoam(CrewSession crew,Expedition game):base(crew,game) => game.Foam.Wire=this;
+        internal CrewFoam(CrewSession crew,Expedition game):base(crew,game) { if(game!=null) game.Foam.Wire=this; }
 
         // Everybody names a ship by its pilot.
         int Name(int ship) => ship==FoamClump.Mine ? crew.LocalPeer : ship;
@@ -116,12 +116,13 @@ namespace Heliopause
         // guest brings the foam on his own hull along.
         internal override void Joined(int peer)
         {
+            if(game==null) return;
             Amount(Word.Store,crew.LocalPeer,game.Foam.Filler.Reserve,peer);
             foreach(var c in game.Foam.All)
                 if(crew.IsHost) Send(Lump(c),peer);
                 else if(c.Ship==FoamClump.Mine) Send(Lump(c));
         }
-        internal override void Left(int peer) => game.Foam.Scrub(peer);
+        internal override void Left(int peer) => game?.Foam.Scrub(peer);
 
         internal override Verdict Receive(int source,BinaryReader r)
         {
@@ -139,7 +140,7 @@ namespace Heliopause
                     c.Tint=tint;
                     // Nobody else knows better what sits on this hull.
                     if(c.Ship==FoamClump.Mine || c.Ship>=0 && c.Ship!=source && source!=0) return Verdict.Ignored;
-                    game.Foam.Replace(c);
+                    game?.Foam.Replace(c);
                     return Verdict.Applied;
                 }
                 int on=r.ReadInt32();
@@ -148,8 +149,8 @@ namespace Heliopause
                 {
                     var at=word==Word.Gone ? new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) : default;
                     if(source!=on || on==crew.LocalPeer) return Verdict.Ignored;
-                    if(word==Word.Gone) game.Foam.Clear(on,at);
-                    else game.Foam.Scrub(on);
+                    if(word==Word.Gone) game?.Foam.Clear(on,at);
+                    else game?.Foam.Scrub(on);
                     return Verdict.Applied;
                 }
                 if(word is Word.Store or Word.Drawn)
@@ -160,9 +161,9 @@ namespace Heliopause
                     if(word==Word.Store)
                     {
                         if(source!=on) return Verdict.Ignored;
-                        game.Foam.Filler.Others[on]=cans;
+                        if(game!=null) game.Foam.Filler.Others[on]=cans;
                     }
-                    else if(on==crew.LocalPeer) game.Foam.Filler.Reserve=Mathf.Max(0,game.Foam.Filler.Reserve-cans);
+                    else if(game!=null && on==crew.LocalPeer) game.Foam.Filler.Reserve=Mathf.Max(0,game.Foam.Filler.Reserve-cans);
                     return Verdict.Applied;
                 }
                 if(word!=Word.Drops) return Verdict.Malformed;
@@ -178,7 +179,7 @@ namespace Heliopause
                 if(n is <1 or >Batch) return Verdict.Malformed;
                 var origin=Vector3.zero;
                 var turn=Quaternion.identity;
-                bool here=source!=crew.LocalPeer && Pilot(source)!=null && (on!=FoamClump.Planet ||
+                bool here=game!=null && source!=crew.LocalPeer && Pilot(source)!=null && (on!=FoamClump.Planet ||
                     !game.InOrbit && CrewCoordinates.Relative(crew.Berth,spot,out origin,out turn));
                 Span<FoamYard.Drop> drops=stackalloc FoamYard.Drop[n];
                 for(int i=0;i<n;i++)
@@ -197,6 +198,6 @@ namespace Heliopause
             catch(EndOfStreamException) { return Verdict.Malformed; }
         }
 
-        public override void Dispose() { if(game.Foam?.Wire==this) game.Foam.Wire=null; }
+        public override void Dispose() { if(game?.Foam?.Wire==this) game.Foam.Wire=null; }
     }
 }

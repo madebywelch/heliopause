@@ -217,6 +217,24 @@ namespace Heliopause
             cell.Revision++;
         }
 
+        // The one place a cell changes hands, in solo and on the crew host.
+        internal CellRefusal Commit(int peer,in CellRequest r)
+        {
+            if(r.Action switch
+            {
+                CellAction.Take=>Take(r.Id,r.Revision,peer),
+                CellAction.Fit=>Fit(r.Id,r.Revision,peer,r.Place,r.Ship,r.Slot,r.Found,r.FoundRevision),
+                CellAction.SetDown=>r.Spot!=null && SetDown(r.Id,r.Revision,peer,r.Spot),
+                CellAction.Recover=>Recover(r.Id,r.Revision,peer),
+                CellAction.Spill=>r.Spot!=null && Spill(r.Id,r.Revision,r.Spot),
+                _=>false
+            }) return CellRefusal.None;
+            var cell=Find(r.Id);
+            return cell==null || cell.Revision!=r.Revision ?
+                    cell?.Place==CellPlace.Hands && cell.Ship!=peer ? CellRefusal.Taken : CellRefusal.Moved :
+                r.Action switch { CellAction.Fit=>CellRefusal.Changed, CellAction.Take=>CellRefusal.Hands, _=>CellRefusal.Room };
+        }
+
         // A stale revision means somebody else moved this cell first.
         FuelCell Current(int id,int revision)
         {
@@ -281,6 +299,14 @@ namespace Heliopause
             if(!next.Valid) return false;
             cells[cells.IndexOf(cell)]=next;
             return true;
+        }
+
+        // A cell on the ground waits as long as a ship is still on that world.
+        // The host asks the whole crew. A solo flight has only this one.
+        internal void Abandon(Func<FuelCell,bool> anyone)
+        {
+            foreach(var cell in All)
+                if(cell.Place==CellPlace.Ground && !anyone(cell)) Abandon(cell.Id);
         }
 
         internal bool Abandon(int id)

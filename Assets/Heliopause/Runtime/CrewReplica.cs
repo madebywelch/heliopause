@@ -84,9 +84,10 @@ namespace Heliopause
             // Metres to the pilot or their ship. A stream always has one. Give
             // one to a state only if every record says all there is to say.
             internal readonly float Reach;
+            internal readonly bool NeedsScene;
             internal bool Kept => Flow==Flow.State && Reach>0;
-            internal Channel(string name,Flow flow,Writer writer,int version,Func<CrewSession,Expedition,CrewReplica> create,float reach=0) =>
-                (Name,Flow,Writer,Version,Create,Reach)=(name,flow,writer,version,create,flow==Flow.Stream && reach==0 ? StreamReach : reach);
+            internal Channel(string name,Flow flow,Writer writer,int version,Func<CrewSession,Expedition,CrewReplica> create,float reach=0,bool needsScene=false) =>
+                (Name,Flow,Writer,Version,Create,Reach,NeedsScene)=(name,flow,writer,version,create,flow==Flow.Stream && reach==0 ? StreamReach : reach,needsScene);
         }
 
         internal static readonly Channel[] Contract=
@@ -105,19 +106,19 @@ namespace Heliopause
             new("Cells",Flow.State,Writer.Host,3,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
-            new("Homes",Flow.Log,Writer.Host,17,(c,g)=>new CrewHomes(c,g)),
+            new("Homes",Flow.Log,Writer.Host,17,(c,g)=>new CrewHomes(c,g),needsScene:true),
             new("Chat",Flow.Log,Writer.Host,1,(c,g)=>new CrewChat(c,g)),
             new("Crane",Flow.State,Writer.Owner,3,(c,g)=>new CrewCrane(c,g),250),
             new("Foam",Flow.Log,Writer.Owner,2,(c,g)=>new CrewFoam(c,g)),
             new("Makers",Flow.State,Writer.Owner,2,(c,g)=>new CrewMakers(c,g),250),
             new("Closets",Flow.Log,Writer.Owner,1,(c,g)=>new CrewClosets(c,g)),
-            new("Wells",Flow.Log,Writer.Host,7,(c,g)=>new CrewWells(c,g)),
+            new("Wells",Flow.Log,Writer.Host,7,(c,g)=>new CrewWells(c,g),needsScene:true),
             new("Touch",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewTouch(c,g),60),
-            new("Dung",Flow.Log,Writer.Host,2,(c,g)=>new CrewDung(c,g)),
+            new("Dung",Flow.Log,Writer.Host,2,(c,g)=>new CrewDung(c,g),needsScene:true),
             new("Hose",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewHose(c,g),80),
             new("Parked",Flow.State,Writer.Host,2,(c,g)=>new CrewParked(c,g)),
-            new("Trays",Flow.Log,Writer.Host,6,(c,g)=>new CrewTrays(c,g)),
-            new("Sleep",Flow.Log,Writer.Host,3,(c,g)=>new CrewSleep(c,g)),
+            new("Trays",Flow.Log,Writer.Host,6,(c,g)=>new CrewTrays(c,g),needsScene:true),
+            new("Sleep",Flow.Log,Writer.Host,3,(c,g)=>new CrewSleep(c,g),needsScene:true),
             new("Foldray",Flow.State,Writer.Host,3,(c,g)=>new CrewFoldray(c,g))
         };
 
@@ -155,14 +156,14 @@ namespace Heliopause
 
         void StartReplicas()
         {
-            channels=Array.ConvertAll(Contract,row=>row.Create(this,game));
-            for(byte i=0;i<channels.Length;i++) channels[i].Channel=i;
+            channels=Array.ConvertAll(Contract,row=>game==null && row.NeedsScene ? null : row.Create(this,game));
+            for(byte i=0;i<channels.Length;i++) if(channels[i]!=null) channels[i].Channel=i;
             facts=new CrewFacts(Array.ConvertAll(Contract,row=>row.Kept?row.Reach:0));
         }
 
         void EndReplicas()
         {
-            foreach(var channel in channels) channel.Dispose();
+            foreach(var channel in channels) channel?.Dispose();
             arriving.Clear();
             held.Clear();
             channels=Array.Empty<CrewReplica>();
@@ -173,7 +174,7 @@ namespace Heliopause
             arriving.Remove(peer);
             if(!IsHost) core.frames.Forget(peer);
             facts.Forget(peer);
-            foreach(var channel in channels) channel.Left(peer);
+            foreach(var channel in channels) channel?.Left(peer);
         }
 
         // Send the roster first. Guests need it to interpret replayed actors.
@@ -185,13 +186,16 @@ namespace Heliopause
                 foreach(int peer in arriving)
                 {
                     catching=peer;
-                    foreach(var channel in channels) channel.Joined(peer);
+                    foreach(var channel in channels) channel?.Joined(peer);
                 }
                 catching=-1;
                 arriving.Clear();
             }
             if(publish && !Returning) while(held.TryDequeue(out var packet)) Deliver(0,packet);
-            foreach(var channel in channels) channel.Tick(dt,publish);
+            // Owner ticks sample local equipment and drive presentation.
+            foreach(var channel in channels)
+                if(channel!=null && (Me!=null || Contract[channel.Channel].Writer==Writer.Host))
+                    channel.Tick(dt,publish);
             if(!IsHost || !publish) return;
             core.PublishFacts(facts,BinarySystem.Time);
         }
@@ -284,7 +288,7 @@ namespace Heliopause
             if(!Active || packet.Length<=Header ||
                 packet[1]>=channels.Length || packet[2]>1) return false;
             var domain=channels[packet[1]];
-            if(packet.Length>Header+MaxRecord(domain)) return false;
+            if(domain!=null && packet.Length>Header+MaxRecord(domain)) return false;
             int source=BinaryPrimitives.ReadInt32LittleEndian(packet.AsSpan(3));
             bool relay=packet[2]==1;
             // Only the host can attribute a message to another pilot.
@@ -298,10 +302,13 @@ namespace Heliopause
             {
                 if(peer!=0 || relay || source<0) return false;
                 // Endpoint 0 can write host records without owning a ship.
-                bool fromHost=source==0 && Contract[packet[1]].Writer==Writer.Host;
+                bool fromHost=source==0 && (Contract[packet[1]].Writer==Writer.Host || domain is CrewGear);
                 if(!fromHost && Find(source)==null) return false;
             }
 
+            // A scene-only host action has no judge in the local server.
+            // Never relay it or let it change shared state.
+            if(domain==null) { core.members[peer].Meter.Ignored++; return true; }
             try
             {
                 using var stream=new MemoryStream(packet,Header,packet.Length-Header,false);

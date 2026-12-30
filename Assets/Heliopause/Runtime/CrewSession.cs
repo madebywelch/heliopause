@@ -67,6 +67,7 @@ namespace Heliopause
             this.game=game;
             Flora=game?.Flora ?? new FloraHistory();
             core=new CrewHost(this);
+            if(game==null) return;
             // Earlier builds showed this to every crewmate. It proves nothing.
             PlayerPrefs.DeleteKey(Prefs+"Identity");
             Name=PlayerPrefs.GetString(Prefs+"Name","Pilot "+Guid.NewGuid().ToString("N").Substring(0,4).ToUpperInvariant());
@@ -481,7 +482,7 @@ namespace Heliopause
             {
                 case CrewEventKind.Listening:
                     IsHost=true;
-                    Open();
+                    if(game==null) OpenServer(); else Open();
                     break;
                 case CrewEventKind.Connected:
                     if(IsHost) core.Connected(e.Link,Time.unscaledTimeAsDouble);
@@ -645,7 +646,7 @@ namespace Heliopause
 
         internal void Present(float dt)
         {
-            PresentParked();
+            if(game!=null) PresentParked();
             if(!Active) return;
             if(Me!=null) Record(Me,game.CaptureShip());
             SettleWalkers();
@@ -689,7 +690,7 @@ namespace Heliopause
         void Fail(string reason)
         {
             bool connected=Me!=null;
-            Keep(true);
+            if(connected) Keep(true);
             Dispose();
             Status=reason;
             if(connected) game.EndCrew(reason);

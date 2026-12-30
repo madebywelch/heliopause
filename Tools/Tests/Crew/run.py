@@ -106,6 +106,8 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
                HELIOPAUSE_SAVE_ROOT=str(saves or temp / 'saves'), **extra)
     # Pictures need a window on this Mac's desktop. Nothing else does.
     unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
+    if extra.get('CREW_PART') == 'server' and role == 'host':
+        unseen = ['-batchmode', '-nographics', '-crew-server']
     if extra.get('CREW_EARLYBOARD') or extra.get('CREW_FREIGHT'):
         unseen.append('-noaudio')
     # A small window of the guest leaves most of the captain's in sight, so neither stalls.
@@ -124,7 +126,7 @@ def hulls(part):
         return 'Turnstone', 'Kestrel'
     if part == 'parked':
         return 'Swift', 'Swift'
-    if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit'):
+    if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit', 'server'):
         return 'Dray', 'Dray'
     if part == 'homes' or os.getenv('CREW_LANDED') == '1' or os.getenv('CREW_PLANTS'):
         return 'Dray', 'Kestrel'
@@ -784,8 +786,8 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'heron', 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'cases', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'hose', 'seep', 'movement'}:
-        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [heron] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [cases] [openings] [touch] [ladder] [ladderkeep] [cave] [hose] [seep] [soak] [movement]')
+    if set(wanted) - {'pair', 'server', 'wells', *PARTS, *pairs, 'heron', 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'cases', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'hose', 'seep', 'movement'}:
+        sys.exit('usage: run.py [server] [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [heron] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [cases] [openings] [touch] [ladder] [ladderkeep] [cave] [hose] [seep] [soak] [movement]')
     if 'wick' in wanted and not os.environ.get('CREW_SEE'):
         sys.exit('Wickwing drawing needs two windows. Set CREW_SEE')
     # One slot covers the build and the players, so a busy machine cannot
@@ -839,6 +841,11 @@ if __name__ == '__main__':
                 elif kind == 'slings':
                     aboard(player, port, run, logs / kind, 'CREW_SLINGS', 'Swift')
                     print('PASS Two players at the slings')
+                elif kind == 'server':
+                    try:
+                        pair(player, port, run, logs / kind, kind)
+                    finally:
+                        failure_logs(logs / kind, kind)
                 elif kind == 'cases':
                     pair(player, port, run, logs / kind, kind)
                     for role in ('host', 'guest'):

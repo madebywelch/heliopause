@@ -20,7 +20,8 @@ namespace Heliopause
         static Vector3 CutterDrawer => Vector3.right*.370f;
         // After the lockers comes one byte for each blind. No hull has more of them.
         const int Blinds=4;
-        internal int FittingCount => toilet!=null || fittings!=null ? CutterFittings+Blinds : 0;
+        internal const int CrewFittings=CutterFittings+Blinds;
+        internal int FittingCount => toilet!=null || fittings!=null ? CrewFittings : 0;
         Part obstruction;
         internal bool WetOpen => panels is { Length: >0 } && panels[0].open;
         internal float WetProgress => panels is { Length: >0 } ? panels[0].progress : 0;

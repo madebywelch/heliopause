@@ -82,11 +82,12 @@ namespace Heliopause
         {
             if(!StrikeData.Read(reader,out var step)) return Verdict.Malformed;
             var pilot=Pilot(source);
-            if(pilot==null || !pilot.Frame.Grounded ||
+            if(pilot==null || !pilot.Frame.Grounded || step.sole.World!=pilot.Frame.Spot.World ||
+                step.seed!=OceanWorld.Seed(step.sole.World) ||
                 Place.Distance(pilot.Frame.Spot,step.sole)>3) return Verdict.Ignored;
             // A burst of delayed messages must not replay dozens of complete
             // sole fits in one frame. Only the latest nearby strike survives.
-            pending[source]=step;
+            if(game!=null) pending[source]=step;
             return Verdict.Applied;
         }
 
@@ -94,12 +95,12 @@ namespace Heliopause
         {
             if(publish && outgoing.Live)
             {
-                if(outgoing.sole.World==OceanWorld.World && game.Outside) Send(outgoing.Encode());
+                if(outgoing.sole.World==crew.Berth.World && game.Outside) Send(outgoing.Encode());
                 outgoing=default;
             }
             foreach(var (peer,step) in pending)
             {
-                if(next.TryGetValue(peer,out float free) && Time.unscaledTime<free || game.InOrbit || step.sole.World!=OceanWorld.World ||
+                if(next.TryGetValue(peer,out float free) && Time.unscaledTime<free || game.InOrbit || step.sole.World!=crew.Berth.World ||
                     step.seed!=OceanWorld.Seed(step.sole.World) ||
                     !CrewCoordinates.Relative(crew.Berth,step.sole,out var point,out var rotation)) continue;
                 if((point-game.eyes.transform.position).sqrMagnitude>75*75) continue;
@@ -113,7 +114,7 @@ namespace Heliopause
         {
             pending.Remove(peer);
             next.Remove(peer);
-            game.Feet?.boots.Forget(peer);
+            game?.Feet?.boots.Forget(peer);
             frame=-1;
         }
 
@@ -252,6 +253,7 @@ namespace Heliopause
 
         public override void Dispose()
         {
+            if(game==null) return;
             Clear();
             Shader.SetGlobalTexture("_CrewShell",null);
             if(alternate) UnityEngine.Object.Destroy(alternate);
