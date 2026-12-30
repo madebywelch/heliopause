@@ -160,3 +160,21 @@ it("links the ring, guest pours and sand bed checks in 0277", () => {
     ["lowmane", "lumen"],
   ]);
 });
+
+it("links 0278 to the crops and cargo players can use", () => {
+  const [build] = history(
+    `0278
+- Each Knotbloom feeds one Wickwing or five Foldray sips per day
+- Dry cuttings for compost come from Ribbon Sedge or dry Pipereed
+- Pack a folded solar array onto the Dray and build from its pallet
+- Char 400 Keepnuts in a furnace for one printer Carbon bar`,
+    "",
+    entries,
+  );
+  expect(build.changes.map(({ ids }) => ids.sort())).toEqual([
+    ["vesper-plants", "wickwing"],
+    ["compost-bin", "vesper-plants"],
+    ["dray", "solar-panel"],
+  ]);
+  expect(build.changes.map(({ text }) => text).join(" ")).not.toMatch(/Foldray|Pipereed|Keepnut/);
+});

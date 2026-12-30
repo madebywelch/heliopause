@@ -13,13 +13,24 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0274",
+  changed: "0278",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
     "Use the crane to lift cases and vehicles, or haul banded iron to Lumen for building crates.",
   facts: shipFacts("Dray"),
-  related: ["freight", "lumen", "ores", "drover", "kestrel", "home", "robot", "pad", "turnstone"],
+  related: [
+    "freight",
+    "lumen",
+    "ores",
+    "drover",
+    "kestrel",
+    "home",
+    "robot",
+    "pad",
+    "turnstone",
+    "solar-panel",
+  ],
   hero: {
     src: "/dray.webp",
     alt: "Dray at low sun with an orange frame around the hold and a white cab out front.",
@@ -76,6 +87,15 @@ export default {
       picture: {
         src: "/dray-deck.webp",
         alt: "Two vehicles parked under the overhead crane rail on Dray’s cargo deck.",
+      },
+    },
+    {
+      // Runtime/CargoSolar.cs (ArrayLift, Transfer, ArrayHoist), HomeField.cs, HomeLedger.cs.
+      heading: "Carry a solar array",
+      body: "Land within 60 m of the array and open the ramp. Raise the empty hook. At the array, press E to fold it and F to pack it onto the ramp. Use the crane to move the 900 kg pallet into the hold. Dray takes one array at a time. To build from it, set it back on the open ramp and release the hook.",
+      picture: {
+        src: "/solar-haul.webp",
+        alt: "The crane lifts a folded solar array above Dray’s ramp with a Drover parked inside.",
       },
     },
     // Runtime/CaseLash.cs, VehicleLash.cs, Vehicle.cs, ShipCargo.cs, LashStraps.cs and Substance.cs (Print).

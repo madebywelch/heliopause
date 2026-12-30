@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.IO;
 using System.Collections.Generic;
 using UnityEngine;
 using Rail=Heliopause.Lifeline.Rail;
@@ -129,9 +130,15 @@ namespace Heliopause
         static JourneyRecord Kept(Expedition game)
         {
             var saved=Journey.Portrait(game);
-            if(!saved.Valid() && new JourneyStore(DirectoryPath).Latest is JourneyRecord last)
+            if(!saved.Port.Valid && new JourneyStore(DirectoryPath).Latest is JourneyRecord last)
                 (saved.Seed,saved.Port)=(last.Seed,last.Port);
-            return saved;
+            string root=Path.Combine(DirectoryPath,"Doors");
+            var store=new JourneyStore(root);
+            if(!store.Write(saved)) throw new InvalidOperationException("Door save failed: "+store.Problem);
+            var opened=new JourneyStore(root);
+            if(opened.Recovered || opened.Latest==null)
+                throw new InvalidOperationException("Door save did not reopen: "+opened.Problem);
+            return opened.Latest;
         }
 
         static Vector3 AtHatch => Fleet.Active.Side.Landing;

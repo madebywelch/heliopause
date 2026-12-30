@@ -94,7 +94,7 @@ namespace Heliopause
         Vector3 sunlight;
 
         // A player or a ship that a town can notice, in metres of the globe.
-        struct Visitor { internal double east,north,moved; internal bool walks,flies; internal float height; }
+        struct Visitor { internal int peer; internal double east,north,moved; internal bool walks,flies; internal float height; }
 
         void ClearCellars()
         {
@@ -111,6 +111,7 @@ namespace Heliopause
             sounding=null;
             nextDistant=sunCheck=0;
             if(trayMesh) Object.Destroy(trayMesh);
+            if(bedMesh) Object.Destroy(bedMesh);
             if(skin) Object.Destroy(skin);
             skin=null;
             nextLook=0;
@@ -164,7 +165,7 @@ namespace Heliopause
             if(!tracks.TryGetValue(peer,out var track) || track.moved>now ||
                 RangeSquared(east-track.east,north-track.north)>.5*.5) track=(east,north,now);
             tracks[peer]=track;
-            visitors.Add(new Visitor {east=east,north=north,moved=track.moved,walks=true});
+            visitors.Add(new Visitor {peer=peer,east=east,north=north,moved=track.moved,walks=true});
             // The work light comes on by itself in the dark. See GroundHand.
             if(night) Shine(east,north,height+1.5f,facing,30,.77f);
         }
@@ -362,6 +363,7 @@ namespace Heliopause
                 if(!any) models.Look(game.eyes);
                 any=true;
                 Folk(crowd,models,eye);
+                Founders(crowd,models,dt);
             }
             if(any) models.Flush();
             Gardens(eye);

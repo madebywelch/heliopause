@@ -582,6 +582,12 @@ namespace Heliopause
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
                 wait>0?Waiting(near,wait):"";
+            if(Kind==HomeKind.Greenhouse && !Kit && shut==0)
+            {
+                Card="Greenhouse    3 x 6 m    "+HomeCost.Of(Kind).Words;
+                if(!Aimed) Note="Aim at a finished pad";
+                else if(Why==HomeRefusal.None) Note=site.Crews.Count==0?"Set a builder at this home to finish the frame":"Order one builder to glaze the frame";
+            }
             if(Kind==HomeKind.DrayOutline && !Kit && shut==0)
             {
                 Card="Dray outline    34 m    Free";

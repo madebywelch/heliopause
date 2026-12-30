@@ -39,10 +39,16 @@ namespace Heliopause
         // Check each corner against the same plane, including the far rim.
         internal bool DrayBerth(in HomeFitting outline)
         {
+            foreach(var house in Fittings.Values)
+                if(house.Kind==HomeKind.Greenhouse && Greenhouse.InBerth(house,outline)) return false;
+            return Paved(outline,6,12);
+        }
+
+        internal bool Paved(in HomeFitting outline,int across,int along)
+        {
             if(!DrayDeck(outline,out var at,out var turn)) return false;
             var up=turn*Vector3.up;
             var centre=new Vector2(at.x,at.z);
-            const int across=6, along=12;
             Span<bool> covered=stackalloc bool[across*along];
             covered.Clear();
             int count=0;
@@ -55,11 +61,11 @@ namespace Heliopause
                 {
                     var middle=pad.Out(f,new(x,z));
                     var p=PadWork.Turned(middle-centre,-outline.Yaw*HomeFitting.Turn);
-                    int col=Mathf.FloorToInt(p.x/3)+across/2, row=Mathf.FloorToInt(p.y/3)+along/2;
+                    int col=Mathf.FloorToInt(p.x/3+across*.5f), row=Mathf.FloorToInt(p.y/3+along*.5f);
                     if((uint)col>=across || (uint)row>=along) continue;
                     int index=row*across+col;
                     // A diagonal run accumulates rounding on the 5 cm grid.
-                    if(covered[index] || Mathf.Abs(p.x-(col-2.5f)*3)>.09f || Mathf.Abs(p.y-(row-5.5f)*3)>.09f) continue;
+                    if(covered[index] || Mathf.Abs(p.x-(col-(across-1)*.5f)*3)>.09f || Mathf.Abs(p.y-(row-(along-1)*.5f)*3)>.09f) continue;
                     for(int i=0;i<4;i++)
                     {
                         var corner=pad.Out(f,new(x+(i<2?-1.5f:1.5f),z+(i%2==0?-1.5f:1.5f)));
@@ -118,7 +124,7 @@ namespace Heliopause
         {
             foreach(var crew in site.Crews.Values)
                 foreach(var u in crew.Units)
-                    if(u.Task==RobotTask.Keel && u.Ship==id) return u;
+                    if(u.Task is RobotTask.Keel or RobotTask.Greenhouse && u.Ship==id) return u;
             return null;
         }
 

@@ -104,8 +104,10 @@ namespace Heliopause
         void Begin(ScriptableRenderContext context,Camera camera)
         {
             // Only the pass for the shade in corners draws the ground before the picture.
-            if(!game || camera!=game.eyes || !game.Settings.keepGround || game.Settings.corners==0 || !game.Outside ||
+            if(!game || camera!=game.eyes || !game.Settings.keepGround || game.Settings.corners==0 ||
                 game.InOrbit || game.CraneSeen || game.Waters.Eye>0 || !OceanWorld.HasAir(OceanWorld.World)) return;
+            // The parked ship's exterior camera sees the ground while the pilot stays aboard.
+            if(!game.Outside && !(game.Exterior && !game.Hovering && !game.AtTitle)) return;
             var renderer=camera.GetUniversalAdditionalCameraData().scriptableRenderer;
             renderer.EnqueuePass(this);
             renderer.EnqueuePass(rest);

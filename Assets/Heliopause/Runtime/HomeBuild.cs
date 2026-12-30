@@ -173,7 +173,7 @@ namespace Heliopause
             // What the hand lets go of is the room that the last card has shown.
             bool letting=rectangle && !k.Held(Act.Place);
             if(Paving) AimPad(k,ray);
-            else if(Roboting || Kind==HomeKind.DrayOutline && !Kit) AimGroundFitting(hit,solid);
+            else if(Roboting || Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && !Kit) AimGroundFitting(hit,solid);
             else if(rectangle) { if(!letting) Stretch(ray,hit && GroundBed.Terrain(solid.collider)?solid.point:null); }
             else if(Drawing)
             {
@@ -316,7 +316,7 @@ namespace Heliopause
             if(!Kit && k.Down(Act.Mount))
             {
                 if(moveSite!=null) SetDown();
-                else if(some && !(fixture!=0 && fitting.Kind==HomeKind.Pad))
+                else if(some && !(fixture!=0 && fitting.Kind is HomeKind.Pad or HomeKind.Greenhouse))
                 {
                     before=Kind;
                     StopDrawing();
@@ -912,6 +912,13 @@ namespace Heliopause
             {
                 var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),Vector3.one*1.002f);
                 if(Kind==HomeKind.PearlMarker) pose=frame*PearlLight.Pose(spot.Position,spot.Rotation);
+                if(Kind==HomeKind.Greenhouse)
+                {
+                    var deck=frame*site.DrayPose(spot);
+                    foreach(var face in Greenhouse.Faces)
+                        Field.Preview(HomeParts.Of(face.kind),deck*Matrix4x4.TRS(face.at,face.turn,Vector3.one),no);
+                    return;
+                }
                 if(Kind==HomeKind.DrayOutline) { HomeOutline.Draw(frame*site.DrayPose(spot),no); return; }
                 if(Kind==HomeKind.SolarArray)
                 {

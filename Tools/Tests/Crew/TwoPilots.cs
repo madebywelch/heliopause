@@ -521,7 +521,7 @@ namespace Heliopause
 
         IEnumerator PersonalStorage(bool reconnect)
         {
-            const int belt=1;
+            const int belt=6;
             // A field suit has fewer places than the grid.
             int locker=Inventory.BeltSize+Outfits.Of(Outfit.Field).Pack-1;
             if(!reconnect && !IsHost)
@@ -529,21 +529,21 @@ namespace Heliopause
                 yield return Wait("guest can repack after returning",()=>Inventory.OnFoot(game));
                 yield return Tap(Key.Tab);
                 var pack=game.Pack;
-                Verify(pack.Open && pack[belt]==Inventory.Tool.Monocular && pack[locker]==Inventory.Tool.None &&
-                    pack.BeginDrag(belt) && !pack.Drop(Inventory.Total) && pack[belt]==Inventory.Tool.Monocular,
+                Verify(pack.Open && pack[belt]==Inventory.Tool.Grip && pack[locker]==Inventory.Tool.None &&
+                    pack.BeginDrag(belt) && !pack.Drop(Inventory.Total) && pack[belt]==Inventory.Tool.Grip,
                     "invalid drag leaves personal equipment in place");
-                Verify(pack.BeginDrag(belt) && pack.Drop(locker),"guest stores the monocular in the final pack slot");
+                Verify(pack.BeginDrag(belt) && pack.Drop(locker),"guest stores the multi-tool in the final pack slot");
                 yield return Tap(Key.Tab);
                 Verify(!pack.Open && !game.Paused,"repacking returns to the shared session");
             }
             var gear=crew.Get<CrewGear>();
-            yield return Wait(reconnect?"personal inventory restored on rejoin":"both pilots see the stored monocular",()=>
+            yield return Wait(reconnect?"personal inventory restored on rejoin":"both pilots see the stored multi-tool",()=>
             {
                 var visitor=gear.For(guest);
                 var captain=gear.For(host);
                 return visitor.Valid && captain.Valid &&
-                    visitor[belt]==Inventory.Tool.None && visitor[locker]==Inventory.Tool.Monocular &&
-                    captain[belt]==Inventory.Tool.Monocular && captain[locker]==Inventory.Tool.None &&
+                    visitor[belt]==Inventory.Tool.None && visitor[locker]==Inventory.Tool.Grip &&
+                    captain[belt]==Inventory.Tool.Grip && captain[locker]==Inventory.Tool.None &&
                     game.Pack[belt]==gear.For(crew.LocalPeer)[belt] &&
                     game.Pack[locker]==gear.For(crew.LocalPeer)[locker];
             });
@@ -1842,7 +1842,7 @@ namespace Heliopause
             {
                 if(!IsHost)
                 {
-                    yield return Tap(Key.Digit3);
+                    yield return Tap(Key.Digit7);
                     Verify(game.Pack.ScannerEquipped && game.Tools.Visible,"guest can hold the detector on the shared deck");
                     typeof(Expedition).GetMethod("SetStation",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,new object[]{Expedition.Station.Window});
                 }
@@ -1851,12 +1851,17 @@ namespace Heliopause
                     KestrelLounge.Same(Find(guest).Frame.Feet,KestrelLounge.Aft) &&
                     KestrelLounge.Same(Find(host).Frame.Feet,KestrelHelm.Seat));
                 yield return Wait("both pilots sit down with their hands free",()=>game.Pack.Held==Inventory.Tool.None && !game.Tools.Visible);
-                yield return Tap(Key.Digit3);
+                if(IsHost)
+                {
+                    game.Pack.Store.Slots[6].Mode=GripMode.Scan;
+                    game.Pack.Store.Revision++;
+                }
+                yield return Tap(Key.Digit7);
                 Verify(crew.SeatBusy(KestrelLounge.Aft)==IsHost &&
                     game.Seat==(IsHost?Expedition.Station.Helm:Expedition.Station.Window) &&
                     !game.Pack.Open && game.Pack.ScannerEquipped && game.Tools.Visible,
                     "the aft settee cushion is reserved for the guest and both pilots can raise the detector");
-                yield return Tap(Key.Digit3);
+                yield return Tap(Key.Digit7);
                 yield return Sync("observer");
             }
             double prior=Find(host).Frame.Altitude;

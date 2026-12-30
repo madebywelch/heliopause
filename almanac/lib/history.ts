@@ -23,7 +23,8 @@ const subjects: Record<string, RegExp> = {
     /\b(?:shower clouds|lava tubes?|Grazer dung|footsteps again once thunder fades|oil seep|clouds rush past)\b/i,
   "tripod-drill":
     /\b(?:Resume tripod drilling|Power the tripod|tripod power plug|tripod unfold)\b/i,
-  "compost-bin": /\b(?:into compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
+  "compost-bin":
+    /\b(?:into compost|dry cuttings for compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
   "solar-panel": /\bsolar array\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
@@ -91,6 +92,15 @@ export function history(
         if (text.startsWith("Gather half the Keepnuts")) continue;
         if (text === "Guest pilots can form a crew without a host ship")
           text = "Guest pilots can form a party without inviting the host";
+      }
+      if (current.number === "0278") {
+        // KeepnutPair is still off. No live flight calls Patch.Sip, and FloraPasture
+        // can cut sedge or hay despite the Pipereed hint in HomeCompost.
+        if (text.startsWith("Char 400 Keepnuts")) continue;
+        if (text.startsWith("Each Knotbloom feeds"))
+          text = "Each Knotbloom feeds one Wickwing per day and refills at dawn";
+        if (text.startsWith("Dry cuttings for compost"))
+          text = "Dry cuttings for compost come from rooted Ribbon Sedge";
       }
       const ids = names
         .filter(

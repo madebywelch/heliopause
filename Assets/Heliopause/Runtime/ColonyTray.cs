@@ -109,10 +109,24 @@ namespace Heliopause
                     else if(tray.door!=i+1) line="Cellarers   /   Tray at another mouth";
                     else
                     {
+                        if(tray.founders.sealedBed)
+                        {
+                            line="Cold sleep   /   Two Cellarers, covered starter and nuts";
+                            return true;
+                        }
+                        if((aim-pan).sqrMagnitude<=.21f*.21f && ReadyFounders(home,i))
+                        {
+                            action=Action.Sleep;
+                            line="Hold E   Put both Cellarers and their starter into cold sleep";
+                            return true;
+                        }
                         bool fill=tray.count<KeeperTray.Full && game.Pack.Store.Holds(Inventory.Tool.PaneSkin)>0;
                         action=fill?Action.Fill:Action.Recover;
                         string amount=tray.count==0?"Empty":tray.count==KeeperTray.Full?"Full":$"{tray.count}/3 skins";
                         line=amount+(fill?"   E   Add skin     Shift+E   Take tray":"   E   Take tray");
+                        if(game.Crew is {Active:true,IsHost:false}) line+="   /   Host tends founders";
+                        else if(tray.founders.visits==2) line+=tray.count==0?"   /   Leave a skin":"   /   Wait close and still at dusk after rain";
+                        else if(tray.count>0) line+=$"   /   Stay still nearby before rain   {tray.founders.visits}/2";
                     }
                     return true;
                 }
@@ -128,7 +142,10 @@ namespace Heliopause
                 var m=town.Mouths[i];
                 if(RangeSquared(m.East-x,m.North-z)>12*12 || !Dry(m.East,m.North,out _,out _)) continue;
                 if(tray.Shed(i,now)) DrawOffer(m,TrayOffset(town,i,true),true,KeeperTray.Full);
-                if(tray.door==i+1) DrawOffer(m,TrayOffset(town,i,false),false,tray.count);
+                if(tray.door!=i+1) continue;
+                var offset=TrayOffset(town,i,false);
+                if(tray.founders.sealedBed) DrawBed(m,offset);
+                else DrawOffer(m,offset,false,tray.count);
             }
         }
 

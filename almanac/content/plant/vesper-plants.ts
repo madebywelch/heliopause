@@ -5,8 +5,16 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0271",
-  related: ["vesper", "stitchcase", "reedhart", "lumen-plants", "soil-hose", "compost-bin"],
+  changed: "0278",
+  related: [
+    "vesper",
+    "wickwing",
+    "stitchcase",
+    "reedhart",
+    "lumen-plants",
+    "soil-hose",
+    "compost-bin",
+  ],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
     "Take the life detector with 3, hold right click on a plant and read its name, its age and what it needs.",
@@ -76,7 +84,8 @@ export default {
     },
     {
       heading: "Ribbon Sedge",
-      body: "Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Watch for Wickwings carrying pollen from another plant. Without that pollen, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
+      // Runtime/FloraFlowers.cs (Spend), FaunaWickFlight.cs (Trip).
+      body: "Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Watch for Wickwings carrying pollen from another plant. Each plant feeds one Wickwing before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
       picture: {
         src: "/plants-sedge.webp",
         alt: "Long blades of Ribbon Sedge seen from close to the ground.",
@@ -113,7 +122,7 @@ export default {
     {
       // Runtime/FloraPasture.cs (KnotRoots, BiteSedge, Spread, CanCut), FloraLife.cs.
       heading: "Keep grazed sedge green",
-      body: "Repeated grazing turns replanted Ribbon Sedge yellow. Plant within 0.8 m of Knotbloom to slow the loss of colour. After grazing, carry compost in your pack and press F with empty hands at Spread 6 g of compost. One dose helps the blades grow back once. To collect dry blades for the compost bin, press F at Cut dry sedge. Each cut gives 5 g and leaves the roots in place.",
+      body: "Repeated grazing turns replanted Ribbon Sedge yellow. Plant within 0.8 m of Knotbloom to slow the loss of colour. After grazing, carry compost in your pack and press F with empty hands at Spread 6 g of compost. One dose helps the blades grow back once. To collect dry cuttings for the compost bin, press F at Cut dry sedge. Each cut gives 5 g and leaves the roots in place.",
       picture: {
         src: "/sedge-pasture.webp",
         alt: "Grazed blades are yellow on the left and green beside Knotbloom on the right.",

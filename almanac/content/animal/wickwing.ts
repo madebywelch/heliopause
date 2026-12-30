@@ -1,9 +1,9 @@
-// Runtime/FaunaWickFlight.cs (Last, Calm, Trip, Load.Tube), FloraFlowers.cs (Patch),
+// Runtime/FaunaWickFlight.cs (Last, Calm, Fly, Trip, Load.Tube), FloraFlowers.cs (Patch),
 // FaunaWickwing.cs (Nest). MeadowPair.cs enables flights from 0254.
 export default {
   name: "Wickwing",
   since: "0254",
-  changed: "0259",
+  changed: "0278",
   related: ["vesper", "vesper-plants"],
   keywords: ["Knotbloom", "pollinator", "nest"],
   summary: "The Wickwing is a dusk pollinator with gold, fan-shaped wings and a striped tail.",
@@ -13,6 +13,7 @@ export default {
     ["Round trip", "12", "seconds"],
     ["Minimum air temperature", "7", "°C"],
     ["Maximum wind speed", "6", "m/s"],
+    ["Visits per Knotbloom", "1", "per day"],
     ["Nectar for a full haul", "100", "mg"],
     ["Pollen for a full haul", "20", "mg"],
   ],
@@ -23,7 +24,7 @@ export default {
   sections: [
     {
       heading: "Two flowers on one trip",
-      body: "Stand still beside two neighbouring plants. A Wickwing visits one flower head, then the other. It carries pollen between plants, which lets Knotbloom set seed.",
+      body: "Stand still beside two neighbouring plants. A Wickwing needs two untouched Knotblooms. Each visit takes all the nectar from one plant until dawn. Pollen from the first plant lets the second set seed.",
       picture: {
         src: "/wick-feeding.webp",
         alt: "A Wickwing leans into the petals of the second flower with its striped tail raised.",
@@ -31,11 +32,17 @@ export default {
     },
     {
       heading: "A sealed cell after sunset",
-      body: "Look for two short tubes on the side of a cut stem. If the last trip before sunset brings in a full haul, the Wickwing keeps half the nectar for the night and seals one egg in a cell with food. Look for the pale round plug.",
+      body: "Look for two short tubes on the side of a cut stem. With a full haul at sunset, the Wickwing keeps half the nectar for the night and seals one egg in a cell with food. Look for the pale round plug.",
       picture: {
         src: "/wick-nest.webp",
         alt: "A yellow plug closes the upper tube under a green leaf. The lower tube stays open.",
       },
     },
   ],
+  drawing: {
+    src: "/wick-haul.svg",
+    alt: "Two Knotblooms each give 50 mg of nectar and 10 mg of pollen for one full haul.",
+    caption:
+      "Watch for a three-second pause on each flower. The Wickwing brings both loads back to the same tube.",
+  },
 };

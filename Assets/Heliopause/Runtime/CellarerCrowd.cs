@@ -77,6 +77,7 @@ namespace Heliopause
         internal CellarerAudio.Signal? Call;
         internal int Caller { get; private set; }
         internal bool Alarmed => alarmed;
+        internal bool Open(int mouth) => !alarmed && warm && (blocked & (1<<mouth))==0 && lids[mouth]==0;
         internal float Lid(int mouth) => lids[mouth];
 
         internal bool Displaced => Mouths.Length==1;

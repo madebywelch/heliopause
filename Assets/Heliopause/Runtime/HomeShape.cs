@@ -12,7 +12,7 @@ namespace Heliopause
         Solar=40, Turbine, Battery, PowerPost, Dock, Press, SolarArray=46,
         Bunk=48, Table, Chair, Shelf, Closet, SandBed, PeatBed,
         Furnace=56, Printer=57, Compost=58, OilTank=59,
-        Charger=60, Pad, DrayOutline, FoldrayShutter, PearlMarker
+        Charger=60, Pad, DrayOutline, FoldrayShutter, PearlMarker, Greenhouse
     }
     internal enum HomeMount : byte { Floor, Wall, Ceiling, Ground }
 
@@ -133,7 +133,7 @@ namespace Heliopause
         internal static bool Painted(HomeKind kind) => kind is HomeKind.Wall or HomeKind.Window or HomeKind.Door or HomeKind.Roof;
         internal static bool Keeper(HomeKind kind) => kind is HomeKind.FoldrayShutter or HomeKind.PearlMarker;
         internal static bool Bed(HomeKind kind) => kind is HomeKind.SandBed or HomeKind.PeatBed;
-        internal static bool Fitted(HomeKind kind) => Keeper(kind) || kind is >=HomeKind.Lamp and <=HomeKind.Cooler or >=HomeKind.Solar and <=HomeKind.SolarArray or >=HomeKind.Bunk and <=HomeKind.PeatBed or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost or HomeKind.OilTank or HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline;
+        internal static bool Fitted(HomeKind kind) => Keeper(kind) || kind is >=HomeKind.Lamp and <=HomeKind.Cooler or >=HomeKind.Solar and <=HomeKind.SolarArray or >=HomeKind.Bunk and <=HomeKind.PeatBed or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost or HomeKind.OilTank or HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse;
         // What has slots behind its door.
         internal static bool Opens(HomeKind kind) => kind is HomeKind.Locker or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost;
         // What has places for things in it.
@@ -166,7 +166,7 @@ namespace Heliopause
             HomeKind.SolarArray=>900, HomeKind.Solar=>40, HomeKind.Turbine=>70, HomeKind.Battery=>95, HomeKind.PowerPost=>60, HomeKind.Dock=>20,
             HomeKind.Press=>120, HomeKind.Bunk=>14, HomeKind.Table=>9, HomeKind.Chair=>4, HomeKind.Shelf=>6, HomeKind.Closet=>24, HomeKind.Furnace=>110, HomeKind.Printer=>80, HomeKind.OilTank=>18,
             HomeKind.FoldrayShutter=>4, HomeKind.PearlMarker=>2,
-            HomeKind.SandBed or HomeKind.PeatBed=>60, HomeKind.Charger=>120, _=>0 // With one robot. A pad is paid plate by plate.
+            HomeKind.SandBed or HomeKind.PeatBed=>60, HomeKind.Greenhouse=>Greenhouse.Materials.Kg, HomeKind.Charger=>120, _=>0 // With one robot. A pad is paid plate by plate.
         };
 
         internal static string Name(HomeKind kind) => kind switch
@@ -180,7 +180,7 @@ namespace Heliopause
             HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace", HomeKind.Printer=>"Large printer", HomeKind.OilTank=>"Oil tank",
             HomeKind.SandBed=>"Sand bed", HomeKind.PeatBed=>"Peat bed",
             HomeKind.FoldrayShutter=>"Foldray shutter", HomeKind.PearlMarker=>"Pearl marker",
-            HomeKind.Charger=>"Robot", HomeKind.Pad=>"Pad", HomeKind.DrayOutline=>"Dray outline", _=>""
+            HomeKind.Greenhouse=>"Greenhouse", HomeKind.Charger=>"Robot", HomeKind.Pad=>"Pad", HomeKind.DrayOutline=>"Dray outline", _=>""
         };
         internal static string Colour(int paint) => paint switch { 1=>"Rust", 2=>"Slate", 3=>"Moss", _=>"Sand" };
 
@@ -445,7 +445,7 @@ namespace Heliopause
 
         internal static Vector3 Bulk(HomeKind kind) => kind switch
         {
-            HomeKind.SandBed=>new(1.44f,1.9f,1.44f), HomeKind.PeatBed=>new(1.44f,.98f,1.44f),
+            HomeKind.Greenhouse=>new(1.5f,3.25f,3), HomeKind.SandBed=>new(1.44f,1.9f,1.44f), HomeKind.PeatBed=>new(1.44f,.98f,1.44f),
             HomeKind.FoldrayShutter=>new(.19f,.14f,.22f), HomeKind.PearlMarker=>new(.07f,.06f,.05f),
             HomeKind.Compost=>new(.43f,.78f,.37f), HomeKind.Locker=>new(.45f,1.9f,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.29f),
             HomeKind.Thermometer=>new(.205f,.31f,.045f), HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler=>new(.2f,.3f,.06f), HomeKind.Lamp=>new(.17f,.12f,.08f),
@@ -482,7 +482,7 @@ namespace Heliopause
 
         internal static bool Meets(in HomeFitting a,in HomeFitting b)
         {
-            if(a.Kind==HomeKind.DrayOutline && b.Kind==HomeKind.Pad || b.Kind==HomeKind.DrayOutline && a.Kind==HomeKind.Pad) return false;
+            if(a.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && b.Kind==HomeKind.Pad || b.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && a.Kind==HomeKind.Pad) return false;
             var p=a.Position; var q=b.Position;
             var m=Bulk(a); var n=Bulk(b);
             float lowA=Low(a), lowB=Low(b);
@@ -517,6 +517,7 @@ namespace Heliopause
 
         internal static HomeCost Of(HomeKind kind)
         {
+            if(kind==HomeKind.Greenhouse) return Greenhouse.Materials;
             HomeCost bars=kind switch
             {
                 HomeKind.Door=>new(0,steel:Fittings),

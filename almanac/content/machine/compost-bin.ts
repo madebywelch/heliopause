@@ -4,10 +4,10 @@ import { weight } from "../../lib/stock";
 
 export default {
   name: "Compost bin",
-  keywords: ["grazer dung", "dry sedge", "cuttings", "damp mix", "steaming"],
+  keywords: ["grazer dung", "dry sedge", "dry cuttings", "damp mix", "steaming"],
   since: "0244",
-  changed: "0257",
-  summary: "A compost bin turns grazer dung and dry Ribbon Sedge into dark crumbs on Vesper.",
+  changed: "0278",
+  summary: "A compost bin turns grazer dung and dry cuttings into dark crumbs on Vesper.",
   action: "With the Builder, hold Q, choose Yard 5 and place the bin on a clear patch of deck.",
   facts: [
     weight("Building blocks", ["Compost"]),
@@ -23,8 +23,8 @@ export default {
   sections: [
     {
       // Runtime/FaunaDung.cs, VesselAudio.cs, FloraPasture.cs (CanCut, CanSpread, Bundle).
-      heading: "Gather a matching pair",
-      body: "Look for dark fresh dung or pale dry heaps where grazers rest. With empty hands, press E. Listen for a soft pulling sound as your glove lifts the dung. Replant a tuft of Ribbon Sedge and let it take root. Aim at it with empty hands. When Cut dry sedge appears, press F for 5 g. The roots stay in the ground.",
+      heading: "Gather dung and dry cuttings",
+      body: "Where grazers rest, look for dark fresh dung or pale dry heaps. Press E with empty hands and listen for a soft pull. Replant a tuft of Ribbon Sedge and let it take root. With empty hands, press F at Cut dry sedge for 5 g of dry cuttings. The roots stay in place.",
       picture: {
         src: "/pasture-rest-2.webp",
         alt: "Strands of chewed sedge stick out of a dark heap of fresh dung.",
@@ -32,7 +32,7 @@ export default {
     },
     {
       heading: "From damp mix to dark crumbs",
-      body: "Press E at the bin. Put in equal weights of dung and dry sedge. Leave room for the compost. Watch for steam and a rising percentage. If the mix stalls, check the outside temperature and make space in the bin. Take the cured compost with E. Extra ingredients wait for the next batch.",
+      body: "Press E at the bin. Put in equal weights of dung and dry cuttings. Leave room for the compost. Watch for steam and a rising percentage. If the mix stalls, check the outside temperature and make space in the bin. Take the cured compost with E. Extra ingredients wait for the next batch.",
       picture: {
         src: "/compost-cured.webp",
         alt: "The steam has cleared and the dark compost sits low between the slats.",
@@ -41,7 +41,7 @@ export default {
   ],
   drawing: {
     src: "/compost.svg",
-    alt: "Five grams of dung and five grams of dry sedge yield six grams of cured compost.",
+    alt: "Five grams of dung and five grams of dry cuttings yield six grams of cured compost.",
     caption:
       "With compost in your pack and empty hands, aim at a rooted tuft after cutting. Press F at Spread 6 g of compost. Look for Composted. Any new shoots keep growing.",
   },

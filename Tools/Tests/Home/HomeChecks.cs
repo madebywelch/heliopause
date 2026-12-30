@@ -573,15 +573,33 @@ namespace Heliopause
             Quiet(Preview().Contains("Sand unknown"),"room air cannot stand in for sand");
             var bed=new KeeperNursery.Readings { Drained=true, SandC=26, SandWater=.18, Day=false,
                 MouthLight=0, DrinkingWater=true, SkinGrams=30, Covered=true, StarterC=15, StarterWater=.58 };
-            var cold=KeeperNursery.Read(site,mouth,tray,bed);
+            var cold=KeeperNursery.Check(site,mouth,tray,bed);
             Quiet(cold.Pair==Condition.Fine && cold.Issue==cold.Starter && cold.Issue.Contains("25 to 30"),
                 "cold starter blocks founding without hurting the pair");
             bed.StarterC=25;
-            Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue==null,"dark mouth at night");
+            Quiet(KeeperNursery.Check(site,mouth,tray,bed).Issue==null,"dark mouth at night");
+            Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("day or night"),"never trust cached darkness without a clock");
+            double day=SolarSystem.DayOf(site.Anchor.World);
+            bool night=false,lit=false;
+            for(int i=0;i<24 && !(night && lit);i++)
+            {
+                site.Clock(i*day/24,0);
+                var sky=new HomeSky(HomePower.Spot(site),site.Epoch,0);
+                if(sky.Star.Direction.y>.1f && HomeSources.Daylight(sky)>0) lit=true;
+                if(night || sky.Star.Direction.y>=-.1f) continue;
+                night=true;
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("drinking water"),"unreserved supplies at night");
+                var lamp=new HomeFitting { Id=3, Kind=HomeKind.Lamp, Mount=HomeMount.Floor, State=HomeFitting.On };
+                lamp.Set(HomeShape.Centre(mouth),0);
+                site.Fittings.Add(3,lamp);
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("Mouth light"),"powered lamp disturbs the dark bed");
+                site.Fittings.Remove(3);
+            }
+            Check(night && lit,"read local night and sunlight across a day");
             bed.MouthLight=null;
-            Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("unknown"),"missing light is not darkness");
+            Quiet(KeeperNursery.Check(site,mouth,tray,bed).Issue.Contains("unknown"),"missing light is not darkness");
             bed.SandC=16;
-            Quiet(KeeperNursery.Read(site,mouth,tray,bed).Pair==Condition.Suffers,"cold sand despite warm air");
+            Quiet(KeeperNursery.Check(site,mouth,tray,bed).Pair==Condition.Suffers,"cold sand despite warm air");
             var wall=K(1,0,2,HomeShape.West);
             site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
             HomeLedger.Settle(site);
@@ -717,7 +735,9 @@ namespace Heliopause
             Check(!new ItemStack { Item=Tool.Kit, Count=limit+1 }.Valid && !new ItemStack { Item=(Tool)99, Count=1 }.Valid && !new ItemStack { Item=Tool.Cartridge, Count=1, Charge=601 }.Valid &&
                 !new ItemStack { Item=Tool.Monocular, Count=1, Charge=1 }.Valid && default(ItemStack).Valid,"impossible stacks are invalid");
             var own=new Inventory();
-            Check(own[0]==Tool.Cartridge && own[3]==Tool.Builder && own[4]==Tool.Kit && own.Reserve==600,"a new pack has every tool on its key and ten minutes of spare air");
+            Check(own[0]==Tool.Cartridge && own[4]==Tool.Kit && own[5]==Tool.Foam && own[6]==Tool.Grip &&
+                own.Store.Used==4 && own.Store.Owns(Tool.Builder) && own.Reserve==600,
+                "a new pack has a multi-tool for building, a crate, foam and ten minutes of spare air");
             Check(own.Draw(250)==250 && own.Reserve==350 && own.Draw(900)==350 && own.Reserve==0,"spare air gives what it holds and no more");
             own.Fill(90);
             Check(own.Reserve==90 && own.Room==510,"and fills again");

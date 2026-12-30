@@ -9,14 +9,15 @@ namespace Heliopause
     [Serializable]
     internal partial struct KeeperTray
     {
-        internal enum Action : byte { None, Gather, Set, Fill, Recover }
+        internal enum Action : byte { None, Gather, Set, Fill, Recover, Sleep }
         internal const int Full=3;
         public uint town;
         public int door,count,picked; // One-based door, zero when packed. One bit per windrow.
         public double sunrise;
+        public FounderBed founders;
 
         internal bool Valid => door is >=0 and <=10 && count is >=0 and <=Full && (door!=0 || count==0) &&
-            picked is >=0 and <1024 && double.IsFinite(sunrise);
+            picked is >=0 and <1024 && double.IsFinite(sunrise) && founders.Valid(door);
         internal bool Shed(int i,double now) => now>=sunrise || (picked & (1<<i))==0;
 
         // The rolled plate and any remaining skins come back together.
@@ -47,7 +48,7 @@ namespace Heliopause
 
         internal bool Change(LifeTown home,int i,Action action,double now)
         {
-            if(!home.Alive || (uint)i>=home.Mouths.Length) return false;
+            if(founders.sealedBed && action!=Action.Gather || !home.Alive || (uint)i>=home.Mouths.Length) return false;
             town=home.Seed;
             switch(action)
             {
@@ -107,12 +108,12 @@ namespace Heliopause
             Trays.TryGetValue(trayTown.Seed,out var tray);
             if(trayAction==KeeperTray.Action.Fill && Hands.RunButtonHeld)
                 trayAction=KeeperTray.Action.Recover;
-            if(trayAction!=KeeperTray.Action.None && !tray.Exchange(trayAction,Pack.Store,false))
+            if(trayAction is not (KeeperTray.Action.None or KeeperTray.Action.Sleep) && !tray.Exchange(trayAction,Pack.Store,false))
             {
                 line=trayAction==KeeperTray.Action.Set?"Tray needs 1 aluminium":"Pack full";
                 trayAction=KeeperTray.Action.None;
             }
-            Prompt=line+trayTown.Opening(BinarySystem.Time);
+            Prompt=tray.founders.sealedBed ? line : line+trayTown.Opening(BinarySystem.Time);
             return true;
         }
 

@@ -104,6 +104,7 @@ namespace Heliopause
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
+            if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only=="home-oil") { yield return OilTank(); yield break; }
             if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
             if(only.StartsWith("home-habitat")) { yield return Habitats(); yield break; }
@@ -885,6 +886,59 @@ namespace Heliopause
             for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/2000)
                 if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,t).Direction.y is <-.12f and >-.3f) return t;
             throw new InvalidOperationException("No night over this site.");
+        }
+
+        static IEnumerator Glasshouse()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0,3000);
+            game.Pack.Reset();
+            SupplyFrames(100);
+            game.Stores.Put(Tool.Glass,60,-1);
+            var anchor=Find(4,5,.65f,from:23,to:40);
+            anchor.East+=1.5;
+            anchor.North+=9;
+            Require(game.Home.Ground(anchor.World,anchor.East,anchor.North,out anchor.Level),"pad ground");
+            var pad=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Place, Kind=pad.Kind, Anchor=anchor, Spot=pad },Free,out var site);
+            Require(no==HomeRefusal.None,$"clear platform {no}");
+            ushort paving=site.Pads.Keys.Single();
+            for(int i=0;i<16;i++) Ledger.Lay(site,paving,i);
+            var bay=new Vector3(4,0,-7);
+            site.Plan(bay,out var e,out var n);
+            Require(game.Home.Ground(anchor.World,e,n,out float y),"charger ground");
+            bay.y=y-anchor.Level;
+            Fit(site,HomeKind.Charger,bay,0,HomeMount.Ground);
+            place(World(site,new Vector3(-1.5f,.3f,-5.8f)),0);
+            yield return Settle(40);
+            yield return Tap(Key.Digit4);
+            yield return Take(HomeKind.Greenhouse);
+            yield return Aim(World(site,new Vector3(-1.5f,.1f,-.35f)));
+            Require(game.Build.Ready,$"clear paving {game.Build.Why} {game.Build.Note}");
+            yield return Click();
+            var house=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Greenhouse);
+            var again=house;
+            again.Id=0;
+            Require(Ledger.TestFit(site,again,0,Free)==HomeRefusal.Room,"frame reserves both cells");
+            yield return Tap(Key.Digit4);
+            place(World(site,new Vector3(-5,0,-6)),0);
+            yield return Hurry(90,()=>site.Fittings[house.Id].State==Greenhouse.Closed);
+            Require(Greenhouse.Pickup(site,house.Id,out var pose),$"finished greenhouse {Tell(site)}");
+            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Fitting=paving, Found=HomeKind.Pad,
+                Site=site.Id, Revision=site.Revision },Free,out _)==HomeRefusal.Load,"paving stays");
+            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Fitting=house.Id, State=Greenhouse.Open,
+                Site=site.Id, Revision=site.Revision },Free,out _)==HomeRefusal.None,"open door");
+            yield return Hurry(20);
+            var saved=HomeRecord.Capture(Ledger,0);
+            Clear();
+            HomeRecord.Restore(saved,Ledger,0,game.Home);
+            site=Ledger.Sites.Single();
+            yield return Settle(40);
+            Require(Greenhouse.Pickup(site,house.Id,out var restored) && pose==restored &&
+                site.Fittings.Values.Count(f=>f.Kind==HomeKind.Greenhouse)==1 &&
+                game.Home.Of(site).Doors.Single().Aperture==1,"Continue keeps one greenhouse and its open door");
+            yield return shot("home-greenhouse",World(site,new Vector3(4.2f,2,-8.7f)),World(site,new Vector3(-1.5f,1.45f,0)),36);
         }
 
         static IEnumerator DrayYard(HomeSite site)

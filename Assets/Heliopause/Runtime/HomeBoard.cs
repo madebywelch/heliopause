@@ -576,6 +576,17 @@ namespace Heliopause
                 return true;
             }
             if(Home.AimPort(ray,out portShip)) { view=null; key=fitting=0; return AimShipPort(); }
+            // The glazed shell shares one fitting id. Only the door takes a press.
+            if(fitting!=0 && view!=null && view.Site.Fittings.TryGetValue(fitting,out var load) &&
+                load.Kind==HomeKind.Greenhouse && load.State!=Greenhouse.Frame)
+            {
+                var local=view.Site.DrayPose(load).inverse.MultiplyPoint3x4(view.Root.InverseTransformPoint(hit.point));
+                if(local.z> -2.75f || Mathf.Abs(local.x)>1.25f || local.y<.25f || local.y>2.6f)
+                {
+                    fitting=0;
+                    view=null;
+                }
+            }
             // An open doorway has nothing to touch. Meet its opening instead.
             if(fitting==0 && !(view!=null && view.Site.Parts.TryGetValue(key,out var struck) && HomeShape.Doorway(struck.Kind)))
                 foreach(var v in Home.Near)
@@ -586,7 +597,7 @@ namespace Heliopause
                         if(d.Aperture<=0) continue;
                         var back=d.Pose.inverse*Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one).inverse;
                         var local=new Ray(back.MultiplyPoint3x4(ray.origin),back.MultiplyVector(ray.direction));
-                        if(new Bounds(new Vector3(0,1.05f,0),new Vector3(1,2.1f,.12f)).IntersectRay(local,out float gap) && gap>0 && gap<reach) { view=v; key=d.Key; fitting=0; }
+                        if(new Bounds(new Vector3(0,1.05f,0),new Vector3(1,2.1f,.12f)).IntersectRay(local,out float gap) && gap>0 && gap<reach) { view=v; key=d.Key; fitting=d.Fitting; }
                     }
                 }
             if(view==null) return false;
@@ -594,6 +605,8 @@ namespace Heliopause
             if(fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var thing))
                 prompt=thing.Kind switch
                 {
+                    HomeKind.Greenhouse when thing.State==Greenhouse.Frame=>view.Site.Crews.Count==0?"Place a builder at this home":"Greenhouse frame    Keep clear for the builder",
+                    HomeKind.Greenhouse=>thing.State==Greenhouse.Open?"E   Close greenhouse door":"E   Open greenhouse door",
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
                     HomeKind.SolarArray=>thing.Folded?"E   Unfold solar array     F   Pack onto Dray ramp":"E   Fold solar array    "+Status(view,thing),
@@ -653,7 +666,7 @@ namespace Heliopause
             float kw;
             switch(f.Kind)
             {
-                case HomeKind.SandBed: return KeeperNursery.Preview(view.Site,f);
+                case HomeKind.SandBed: return KeeperNursery.Preview(view.Site,f,view.Sky);
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
@@ -865,6 +878,11 @@ namespace Heliopause
                     if(edit.State==thing.State) return;
                 }
                 else if(thing.Kind==HomeKind.FoldrayShutter) edit.State=thing.ShutterOpen?(byte)0:HomeFitting.On;
+                else if(thing.Kind==HomeKind.Greenhouse)
+                {
+                    if(thing.State==Greenhouse.Frame) return;
+                    edit.State=thing.State==Greenhouse.Open?Greenhouse.Closed:Greenhouse.Open;
+                }
                 else if(thing.Solo) (edit.Action,edit.Kind)=(HomeAction.Expand,HomeKind.Charger);
                 else edit.State=(byte)(~thing.State&HomeFitting.On);
             }

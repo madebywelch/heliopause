@@ -29,7 +29,12 @@ namespace Heliopause
         }
 
         [LookView("cellarer-tray")]
-        static IEnumerator CellarerTray(Vector3 spot,Vector3 light)
+        static IEnumerator CellarerTray(Vector3 spot,Vector3 light) => TrayVisit(false);
+
+        [LookView("cellarer-founders")]
+        static IEnumerator CellarerFounders(Vector3 spot,Vector3 light) => TrayVisit(true);
+
+        static IEnumerator TrayVisit(bool founders)
         {
             Helmet(false);
             game.enabled=false;
@@ -95,6 +100,48 @@ namespace Heliopause
             game.RestoreTrays(JsonUtility.FromJson<JourneyRecord>(saved).Trays);
             if(game.Trays[town.Seed].count!=KeeperTray.Full) throw new InvalidOperationException("Lost skins");
             yield return Settle();
+            if(founders)
+            {
+                var feet=At(pan+outwards*.87f,.01f);
+                game.transform.position=feet;
+                eye=At(pan+outwards*.86f+pan*.58f,.43f);
+                game.eyes.fieldOfView=40;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(At(pan+outwards*.09f,.045f)-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
+                game.Fauna.Cellars(.1f);
+                yield return Frames(1);
+                time+=250;
+                IEnumerator Watch(int frames,bool hold=false)
+                {
+                    for(int i=0;i<frames;i++)
+                    {
+                        BinarySystem.Reset(time+=.1);
+                        game.Fauna.Cellars(.1f);
+                        game.Fauna.HoldPair(hold,.1f);
+                        yield return Frames(1);
+                    }
+                }
+                yield return Watch(165);
+                var tray=game.Trays[town.Seed];
+                if(tray.count!=1 || tray.founders.visits!=2) throw new InvalidOperationException($"Visits {tray.founders.visits}, skins {tray.count}");
+                // Stage the wet evening's departure in morning light for the camera.
+                tray.founders.departing=true;
+                game.Trays[town.Seed]=tray;
+                yield return Watch(10);
+                Save("cellarer-founders");
+                yield return Watch(10,true);
+                yield return Watch(1);
+                if(game.Fauna.SleepProgress!=0 || game.Trays[town.Seed].founders.sealedBed) throw new InvalidOperationException("Early seal");
+                yield return Watch(24,true);
+                var record=JsonUtility.ToJson(new JourneyRecord {Trays=game.SaveTrays()});
+                game.RestoreTrays(JsonUtility.FromJson<JourneyRecord>(record).Trays);
+                var restored=game.Trays[town.Seed];
+                if(!restored.founders.sealedBed || restored.founders.id!=tray.founders.id || restored.count!=0)
+                    throw new InvalidOperationException("Founder bed did not survive capture and reload");
+                Use(KeeperTray.Action.Recover,false);
+                Save("cellarer-bed");
+                game.enabled=true;
+                yield break;
+            }
             Save("cellarer-tray");
             Use(KeeperTray.Action.Recover);
             Use(KeeperTray.Action.Recover,false);

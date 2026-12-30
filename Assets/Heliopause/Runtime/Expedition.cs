@@ -1091,7 +1091,8 @@ namespace Heliopause
                     focus=Use.Tripod;
                     Prompt=drill;
                 }
-                else if(hit && AimTray(surface)) focus=Use.Tray;
+                else if(hit && AimTray(surface))
+                    focus=trayAction==KeeperTray.Action.Sleep ? Use.Sleep : Use.Tray;
                 else if(Outside && OceanWorld.World==0 && !Pack.Open && Pack.Held==Inventory.Tool.None && !Build.Active &&
                     Home?.Carried==null && !CraneInHand && Fauna.AimPair(ray,out var sleepHint))
                 {

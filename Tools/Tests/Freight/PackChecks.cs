@@ -1,4 +1,5 @@
 using System.Collections;
+using Tool=Heliopause.Inventory.Tool;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.InputSystem;
@@ -96,6 +97,21 @@ namespace Heliopause
         static IEnumerator CheckSlots()
         {
             var bag=game.Pack;
+            Require(bag.Store.Used==4 && bag[0]==Tool.Cartridge && bag[4]==Tool.Kit && bag[5]==Tool.Foam &&
+                bag[6]==Tool.Grip && bag.Mode==GripMode.Dig,"free flight starts with air, crate, foam and the multi-tool on key 7");
+            yield return Tap(Key.Digit7);
+            yield return new WaitForSeconds(.25f);
+            Require(bag.Held==Tool.Grip && game.Tools.Current==Tool.Grip,"7 draws the multi-tool");
+            yield return Tap(Key.Digit7);
+
+            // Fly the rest of the scanner and monocular checks with a pre-0279 belt.
+            var old=new JourneyRecord();
+            bag.Capture(old);
+            old.Pack[1]=ItemStack.Of(Tool.Monocular);
+            old.Pack[2]=ItemStack.Of(Tool.Detector);
+            old.Pack[3]=ItemStack.Of(Tool.Builder);
+            old.Pack[6]=ItemStack.Of(Tool.Mover);
+            bag.Restore(old);
             bool Initial()
             {
                 for(int i=7;i<Inventory.SlotCount;i++) if(bag[i]!=Inventory.Tool.None) return false;
@@ -136,7 +152,7 @@ namespace Heliopause
             }
             yield return Tap(Key.Tab);
             Require(bag.Open && Initial() && bag.Held==Inventory.Tool.None,
-                "spare air, monocular, scanner, builder, crate, foam and soil hose occupy the first seven hotbar slots");
+                "an old flight keeps its four loose tools on their original keys");
             yield return Move(2,true);
             Require(bag.Dragging==2,"the pointer picks up the scanner before cancellation");
             InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Escape));

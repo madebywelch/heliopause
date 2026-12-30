@@ -298,20 +298,20 @@ namespace Heliopause
             yield return new WaitForSeconds(.5f);
             yield return Sync("frames-drawn");
             // The host sees the guest take the builder and then the kit.
-            foreach(var tool in new[]{Tool.Builder,Tool.Kit,Tool.None})
+            foreach(var tool in new[]{Tool.Grip,Tool.Kit,Tool.None})
             {
                 if(!IsHost)
                 {
                     game.Pack.Stow();
-                    if(tool==Tool.Builder) DrawBuilder();
-                    else if(tool!=Tool.None) game.Pack.Use(game,Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==tool));
+                    if(tool==Tool.Grip) DrawBuilder();
+                    else if(tool!=Tool.None) game.Pack.Use(game,game.BeltTool(tool));
                 }
-                yield return Wait($"the guest holds {tool} on both machines",()=>
-                {
-                    if(!IsHost) return game.Pack.Function==tool;
-                    var gear=crew.Get<CrewGear>().For(guest);
-                    return tool==Tool.Builder?gear.CanBuild:gear.Held==tool;
-                });
+                if(tool==Tool.Grip)
+                    yield return Wait("the guest holds the multi-tool in Build mode on both machines",()=>
+                        crew.Get<CrewGear>().For(guest) is { Held:Tool.Grip, CanBuild:true } &&
+                        (IsHost?GameObject.Find($"Crew {guest}/Tool grip/Multi-tool/Driver")!=null:
+                            game.Tools.Current==Tool.Grip && game.Tools.InHand?.Mode==HeldTools.ClawMode.Build));
+                else yield return Wait($"the guest holds {tool} on both machines",()=>IsHost?crew.Get<CrewGear>().For(guest).Held==tool:game.Pack.Function==tool);
                 // Long enough to be drawn in the glove of the other suit.
                 yield return new WaitForSeconds(.4f);
                 if(IsHost && tool!=Tool.None) Verify(GameObject.Find($"Crew {guest}/Tool grip") is { activeInHierarchy:true } grip && grip.GetComponentsInChildren<MeshRenderer>().Length>1,$"and the host sees {tool} in the glove");

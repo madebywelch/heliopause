@@ -302,17 +302,25 @@ namespace Heliopause
             Require(pack.Store.Owns(Tool.Mover) && pack.Store.Owns(Tool.Builder) && pack.Store.Holds(Tool.Builder)==0 &&
                 !pack.Store.Owns(Tool.Foam),"fitted heads count as owned but stay on the grip");
             pack.LoadBelt();
+            pack.Store.Slots[1]=ItemStack.Of(Tool.Monocular);
+            pack.Store.Slots[2]=ItemStack.Of(Tool.Detector);
             pack.Store.Slots[6]=ItemStack.Of(Tool.Mover);
             pack.Store.Slots[3]=ItemStack.Of(Tool.Builder);
             var data=Sample();
+            data.Slots=null;
+            data.Reserve=0;
+            pack.Capture(data);
             var disk=new JourneyStore(root);
             site.Lockers[1].Slots[10]=ItemStack.Of(Tool.Mover);
             data.Homes=HomeRecord.Capture(ledger,0);
             Require(disk.Write(data),"save a locker before the first multi-tool");
             var bytes=File.ReadAllBytes(Path.Combine(root,"Journey.sav"));
             string json=Encoding.UTF8.GetString(bytes,0,bytes.Length-32);
+            var old=new JourneyStore(root).Latest;
+            Require(old.Pack[1].Item==Tool.Monocular && old.Pack[2].Item==Tool.Detector &&
+                old.Pack[3].Item==Tool.Builder && old.Pack[6].Item==Tool.Mover,"four loose tools reopen in their original slots");
             Require(data.Version<JourneyRecord.Grips && !json.Contains("\"Mode\":") && !json.Contains("\"Level\":false") &&
-                new JourneyStore(root).Latest.Homes.Sites[0].Lockers[0].Slots[10].Item==Tool.Mover,
+                old.Homes.Sites[0].Lockers[0].Slots[10].Item==Tool.Mover,
                 "old locker slots keep their original fields and places");
 
             var ship=new ItemStore(ItemStore.Ship);

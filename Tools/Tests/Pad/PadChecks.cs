@@ -1049,15 +1049,20 @@ namespace Heliopause
             Require(slot>=0 && (box.center-game.Pack.Pointer).magnitude<1,"something in it is chosen, right in its middle");
             yield return Tap(Btn.Right);
             Require(game.Pack.Hover!=slot,"the directions choose the next slot");
-            for(int i=0;i<9 && (game.Pack.Hover<0 || game.Pack.At(game.Pack.Hover).Item!=Inventory.Tool.Monocular);i++) yield return Tap(game.Pack.Hover>1?Btn.Left:Btn.Right);
+            yield return FindGrip();
             int from=game.Pack.Hover;
-            Require(game.Pack.At(from).Item==Inventory.Tool.Monocular,"the monocular");
+            Require(game.Pack.At(from).Item==Inventory.Tool.Grip,"the multi-tool");
             yield return Tap(Btn.Square);
             Require(game.Pack.Dragging==from,"Square picks it up");
-            yield return Tap(Btn.Up);
+            // The field suit has only four open pockets in the row above the belt.
+            yield return Tap(Btn.Left);
             int to=game.Pack.Hover;
             yield return Tap(Btn.Square);
-            Require(game.Pack.At(to).Item==Inventory.Tool.Monocular && to!=from,"and puts it down");
+            Require(game.Pack.At(to).Item==Inventory.Tool.Grip && game.Pack.At(from).Item==Inventory.Tool.Foam,"Square swaps the multi-tool with foam");
+            yield return Tap(Btn.Square);
+            yield return Tap(Btn.Right);
+            yield return Tap(Btn.Square);
+            Require(game.Pack.At(from).Item==Inventory.Tool.Grip && game.Pack.At(to).Item==Inventory.Tool.Foam,"both back in their belt slots");
             yield return Tap(Btn.Triangle);
             yield return Tap(Btn.Square);
             if(game.Pack.Dragging>=0) yield return Tap(Btn.Circle);
@@ -1073,14 +1078,13 @@ namespace Heliopause
             yield return Frames(50);
             yield return Tap(Btn.Up);
             yield return Frames(4);
-            for(int i=0;i<16 && (game.Pack.Hover<0 || game.Pack.At(game.Pack.Hover).Item!=Inventory.Tool.Detector);i++)
-                yield return Tap(game.Pack.Hover>=Inventory.BeltSize?Btn.Down:game.Pack.Hover>2?Btn.Left:Btn.Right);
+            yield return FindGrip();
             yield return Tap(Btn.Cross);
-            Require(!game.Pack.Open && game.Pack.Held==Inventory.Tool.Detector,"Cross takes the detector in hand and closes the inventory");
+            Require(!game.Pack.Open && game.Pack.Held==Inventory.Tool.Grip,"Cross takes the multi-tool in hand and closes the inventory");
             var seen=new HashSet<Inventory.Tool>();
             for(int i=0;i<Inventory.BeltSize+1;i++) { yield return Tap(Btn.R1); seen.Add(game.Pack.Held); }
-            Require(seen.Contains(Inventory.Tool.None) && seen.Contains(Inventory.Tool.Detector) && !seen.Contains(Inventory.Tool.Cartridge),"R1 goes through the tools and empty hands: "+string.Join(", ",seen));
-            yield return Hold(Inventory.Tool.Detector,Btn.L1);
+            Require(seen.Contains(Inventory.Tool.None) && seen.Contains(Inventory.Tool.Grip) && !seen.Contains(Inventory.Tool.Cartridge),"R1 goes through the tools and empty hands: "+string.Join(", ",seen));
+            yield return SelectMode(GripMode.Scan,Vector2.right);
             Set(Btn.L2,true);
             yield return Frames(6);
             Require(game.Pack.Scanner.Aiming,"L2 aims the scanner");
@@ -1093,6 +1097,29 @@ namespace Heliopause
             yield return Hold(Inventory.Tool.None,Btn.R1);
             // Loose ends on foot that the walk did not need.
             yield return Tap(Btn.R2);
+        }
+
+        IEnumerator FindGrip()
+        {
+            int grip=game.BeltTool(Inventory.Tool.Grip);
+            for(int i=0;i<Inventory.SlotCount && game.Pack.Hover!=grip;i++)
+                yield return Tap(game.Pack.Hover>=Inventory.BeltSize?Btn.Down:game.Pack.Hover>grip?Btn.Left:Btn.Right);
+        }
+
+        IEnumerator SelectMode(GripMode mode,Vector2 direction,bool triggers=false)
+        {
+            Set(Btn.Down,true);
+            yield return Until(()=>game.Hands.ToolRing,3,"choose "+mode);
+            right=direction;
+            if(triggers) l2=r2=1;
+            Send();
+            yield return Frames(2);
+            Set(Btn.Down,false);
+            yield return Frames(1);
+            right=default;
+            Send();
+            yield return Frames(2);
+            Require(game.Pack.Held==Inventory.Tool.Grip && game.Pack.Mode==mode,"multi-tool in "+mode);
         }
 
         IEnumerator Hold(Inventory.Tool tool,Btn step)
@@ -1473,7 +1500,7 @@ namespace Heliopause
                 float a=i*2.399963f, r=20+i;
                 Stand(new Vector3(Mathf.Sin(a)*r,0,Mathf.Cos(a)*r));
                 yield return Frames(4);
-                yield return Hold(Inventory.Tool.Builder,Btn.R1);
+                if(i==0) yield return SelectMode(GripMode.Build,Vector2.down);
                 yield return Aim(game.eyes.transform.position+Quaternion.Euler(0,a*Mathf.Rad2Deg,0)*new Vector3(0,-1.5f,4.2f));
                 yield return Frames(8);
                 ready=game.Build.Active && game.Build.Aimed && game.Build.Why==HomeRefusal.None;
@@ -1482,7 +1509,7 @@ namespace Heliopause
             if(!ready) yield break;
             int sitesBefore=ledger.Sites.Count;
             yield return Keep(Btn.Down);
-            Require(reached.Contains(Act.Tools) && game.Pack.Held==Inventory.Tool.Builder &&
+            Require(reached.Contains(Act.Tools) && game.Pack.Function==Inventory.Tool.Builder &&
                 !game.Hands.Covering && ledger.Sites.Count==sitesBefore,"release at centre keeps the Builder and sets nothing");
             yield return Tap(Btn.Down);
             Require(game.Hands.Covering && !game.Hands.ToolRing,"tap Down opens More");
@@ -1501,7 +1528,8 @@ namespace Heliopause
                 !game.Hands.Held(Act.Click) && ledger.Sites.Count==sitesBefore,"Square draws foam without More, spray or a build");
             Set(Btn.R2,false);
             yield return Frames(2);
-            yield return Hold(Inventory.Tool.Builder,Btn.L1);
+            yield return Hold(Inventory.Tool.Grip,Btn.L1);
+            Require(game.Pack.Function==Inventory.Tool.Builder,"L1 returns to the multi-tool in Build");
             yield return Frames(8);
             yield return Shot("18-builder");
             Require(!game.Hands.Say(game.Build.Keys).Contains("Click") && Hands.Signed(game.Hands.Say(game.Build.Keys)),"its hints show buttons");
@@ -1578,26 +1606,13 @@ namespace Heliopause
             Require(game.Hands.Held(Act.Free),"holding Circle builds freely");
             // A tap is counted in real seconds, and frames are short here.
             yield return Keep(Btn.Circle);
-            Require(game.Pack.Held==Inventory.Tool.Builder,"and keeps the tool");
+            Require(game.Pack.Function==Inventory.Tool.Builder,"and keeps the tool");
             var walls=site.Parts.Values.First(p => p.Kind==HomeKind.Wall);
             yield return Aim(at+turn*(HomeMiddle(walls.Key)+Vector3.up*1.2f));
             int parts=site.Parts.Count;
             // Keep the same wall in sight through both choices.
-            foreach(var direction in new[]{Vector2.up,Vector2.down})
-            {
-                Set(Btn.Down,true);
-                yield return Until(()=>game.Hands.ToolRing,3,"choose a mode facing the wall");
-                right=direction;
-                if(direction==Vector2.down) l2=r2=1;
-                Send();
-                yield return Frames(2);
-                Set(Btn.Down,false);
-                yield return Frames(1);
-                right=default;
-                Send();
-                yield return Frames(2);
-                Require(game.Pack.Held==(direction==Vector2.up?Inventory.Tool.Mover:Inventory.Tool.Builder),"switch without turning");
-            }
+            yield return SelectMode(GripMode.Dig,Vector2.up);
+            yield return SelectMode(GripMode.Build,Vector2.down,triggers:true);
             yield return Keep(Btn.L2,1.6f);
             Set(Btn.R2,false);
             yield return Frames(4);
@@ -1644,9 +1659,9 @@ namespace Heliopause
         // The earth mover, on the open side of what the builder has set.
         IEnumerator Digging()
         {
-            yield return Hold(Inventory.Tool.Mover,Btn.L1);
+            yield return SelectMode(GripMode.Dig,Vector2.up);
             yield return Frames(30);
-            Require(game.Cutter.Free && game.Hands.Context==Ctx.Earth && game.Cutter.Hopper==0,"L1 takes the earth mover, still empty");
+            Require(game.Cutter.Free && game.Hands.Context==Ctx.Earth && game.Cutter.Hopper==0,"Dig opens the earth mover, still empty");
             var way=game.eyes.transform.forward;
             way.y=0;
             way=Quaternion.Euler(0,100,0)*way.normalized;

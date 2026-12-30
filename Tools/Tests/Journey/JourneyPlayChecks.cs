@@ -396,6 +396,8 @@ namespace Heliopause
             Require(game.damage.LeakCount==1 && game.damage.StrongestLeak.Hatch,"new hatch fault after patch");
             var pack=new JourneyRecord();
             game.Pack.Capture(pack);
+            Require(pack.Pack[6].Item==Inventory.Tool.Grip,"new flight starts with the multi-tool on key 7");
+            pack.Pack[6].Mode=GripMode.Build;
             (pack.Pack[6],pack.Pack[17])=(pack.Pack[17],pack.Pack[6]);
             pack.Pack[0].Charge=84.5;
             game.Pack.Restore(pack);
@@ -505,7 +507,8 @@ namespace Heliopause
                 game.Manifest.Credits==755+old.Value,"Continue settles old freight and keeps the sparse ore slot");
             Require(game.damage.LegsIntact==3 && !game.damage.LegIntact(0) && game.damage.Integrity is >77 and <79 &&
                 game.Power.Percent<100,"physical strut loss, hull and battery restored");
-            Require(game.Pack[17]==Inventory.Tool.Grip && game.Pack.Reserve==84.5,"personal equipment restored");
+            Require(game.Pack.Store.Slots[17] is { Item:Inventory.Tool.Grip, Mode:GripMode.Build } &&
+                game.Pack.Reserve==84.5,"Continue restores the multi-tool in slot 18 in Build mode and the remaining air");
             var kept=game.Home.Ledger;
             Require(kept.Sites.Count==1 && kept.Sites[0].Name=="Low Harbour" && kept.Sites[0].Parts.Count==6 && kept.Sites[0].Rooms.Count==1 &&
                 kept.Sites[0].Stock==200,"the shelter keeps its stock");
@@ -617,7 +620,7 @@ namespace Heliopause
             Require(bites>=5 && ground[20*41+20]<turf-2,$"{bites} bites and heaps lie beside the wreck, {turf-ground[20*41+20]:F1} m deep");
             Journey.Save(game);
             var saved=new JourneyStore(DirectoryPath).Latest;
-            Require(saved.Port.Buried && saved.Version==JourneyRecord.Schema && saved.Ground.Length>0 && saved.Strikes.Length>1,
+            Require(saved.Port.Buried && saved.Version==JourneyRecord.Grips && saved.Ground.Length>0 && saved.Strikes.Length>1,
                 "its save carries the ground and a version that older builds refuse");
             var (pose,deck,wear,integrity,legs)=(game.Rotation,flight.Position.y,game.damage.Scour,game.damage.Integrity,game.damage.LegsIntact);
             float share=flight.Buried;

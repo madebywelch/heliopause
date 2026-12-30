@@ -77,7 +77,7 @@ namespace Heliopause
 
         internal sealed class Doorway
         {
-            internal ushort Key, Inner, Outer; // Rooms, or HomeAir.Outdoors.
+            internal ushort Key, Fitting, Inner, Outer; // Rooms, or HomeAir.Outdoors.
             internal float Aperture;
             float clear;
 
@@ -512,7 +512,8 @@ namespace Heliopause
         internal void Edited(HomeSite site,HomeLedger.HomeChange change)
         {
             // Door edits need saving, but the leaves slide without rebuilding the home.
-            bool door=change.Action==HomeAction.SetState && change.Fitting==0 && change.Faces==null;
+            bool door=change.Action==HomeAction.SetState && change.Faces==null &&
+                (change.Fitting==0 || site.Fittings.TryGetValue(change.Fitting,out var changed) && changed.Kind==HomeKind.Greenhouse);
             Touch();
             if(change.Action is HomeAction.Place or HomeAction.Set or HomeAction.Bundle && Close(site) &&
                 (change.Kind!=HomeKind.None || change.Faces!=null))
@@ -931,7 +932,7 @@ namespace Heliopause
         void Openings(View v)
         {
             openings.Clear();
-            foreach(var d in v.Doors) openings.Add(new HomeAir.Door { A=d.Inner, B=d.Outer, Aperture=d.Aperture });
+            foreach(var d in v.Doors) if(d.Fitting==0) openings.Add(new HomeAir.Door { A=d.Inner, B=d.Outer, Aperture=d.Aperture });
             v.Site.Machines(openings);
         }
 
@@ -952,6 +953,7 @@ namespace Heliopause
             foreach(var d in v.Doors)
             {
                 bool open=v.Site.Parts.TryGetValue(d.Key,out var part) && part.Is(HomePart.Open);
+                if(d.Fitting!=0) open=v.Site.Fittings.TryGetValue(d.Fitting,out var house) && house.State==Greenhouse.Open;
                 if(open!=d.Open)
                 {
                     d.Open=open;
@@ -961,12 +963,12 @@ namespace Heliopause
                 if(next!=d.Aperture && !(next<d.Aperture && Standing(v,d,.62f)))
                 {
                     d.Aperture=next;
-                    v.Hearing.Swing(d.Key,next);
+                    if(d.Fitting==0) v.Hearing.Swing(d.Key,next);
                     Slides(v,d);
                     v.Lively=true;
                     edition++;
                 }
-                bool automatic=open && part.Is(HomePart.AutoClose) && Host;
+                bool automatic=d.Fitting==0 && open && part.Is(HomePart.AutoClose) && Host;
                 if(d.ShouldClose(automatic,automatic && Standing(v,d,1.5f),dt)) Ledger.CloseBehind(v.Site,d.Key);
             }
         }
@@ -1030,7 +1032,7 @@ namespace Heliopause
 
         // Light that a cell takes from the sky. A closed room keeps three
         // quarters of it out, less for every window.
-        static float Dim(HomeSite site,ushort cell,bool any=true)
+        internal static float Dim(HomeSite site,ushort cell,bool any=true)
         {
             if(!any) return 0;
             if(site.Cells.TryGetValue(cell,out var room)) return .75f*(1-.7f*Min(1,2.4f*room.Glass));
@@ -1050,8 +1052,17 @@ namespace Heliopause
         // Light that comes back from the walls of a room with its lamps on.
         // One lamp serves about four cells.
         float Bounce(HomeSite site,ushort cell,bool any=true) => any && site.Cells.TryGetValue(cell,out var room) && glowing.TryGetValue(room.Id,out float lamps) ?
-            .30f*Min(1,3*lamps/room.Cells.Count) : 0;
+            Bounce(room,lamps) : 0;
+        internal static float Bounce(HomeShape.Room room,float lamps) => .30f*Min(1,3*lamps/room.Cells.Count);
         readonly Dictionary<ushort,float> glowing=new();
+
+        internal static void RoomLights(HomeSite site,Action<ushort,float> Burn)
+        {
+            foreach(var f in site.Fittings.Values)
+                if(f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0 && HomeShape.CellAt(f.Position+Turn(f)*Vector3.forward*.3f,out var lit)) Burn(lit,1);
+            foreach(var p in site.Parts.Values)
+                if(p.Kind==HomeKind.FieldDoor && HomeShape.Beside(p.Key,p.Is(HomePart.Flipped)?1:0,out var lit)) Burn(lit,.8f);
+        }
 
         void Rebuild(View v)
         {
@@ -1074,8 +1085,8 @@ namespace Heliopause
             v.Blocks.Clear();
             v.Scars.Clear();
             v.Steps.Clear();
-            var before=new Dictionary<ushort,Doorway>();
-            foreach(var d in v.Doors) before[d.Key]=d;
+            var before=new Dictionary<(ushort,ushort),Doorway>();
+            foreach(var d in v.Doors) before[(d.Key,d.Fitting)]=d;
             v.Doors.Clear();
             glowing.Clear();
             HashSet<ushort> pits=null;
@@ -1086,10 +1097,7 @@ namespace Heliopause
                 if(site.Cells.TryGetValue(cell,out var room)) glowing[room.Id]=(glowing.TryGetValue(room.Id,out float now)?now:0)+power;
             }
             bool dark=v.Dark=site.Power.Dark;
-            if(!dark) foreach(var f in site.Fittings.Values)
-                if(f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0 && HomeShape.CellAt(f.Position+Turn(f)*Vector3.forward*.3f,out var lit)) Burn(lit,1);
-            if(!dark) foreach(var p in site.Parts.Values)
-                if(p.Kind==HomeKind.FieldDoor && HomeShape.Beside(p.Key,p.Is(HomePart.Flipped)?1:0,out var lit)) Burn(lit,.8f);
+            if(!dark) RoomLights(site,Burn);
             var bounds=new Bounds();
             bool first=true;
 
@@ -1178,7 +1186,13 @@ namespace Heliopause
                     }
                     continue;
                 }
-                var full=Bounds(part.Key,part.Kind);
+                Door(part,0,at,turn,room,ahead,back,warm,cold,flipped,fabric);
+                Porch();
+            }
+            void Door(HomePart part,ushort id,Vector3 at,Quaternion turn,Vector4 room,float ahead=0,float back=0,
+                float warm=0,float cold=0,bool flipped=false,bool fabric=false)
+            {
+                var full=new Block { Key=part.Key, Fitting=id, Half=new Vector3(1.56f,1.375f,fabric?.045f:.055f) };
                 foreach(var (x,y,w,h) in new[]{(-1.03f,1.375f,.53f,1.375f),(1.03f,1.375f,.53f,1.375f),(0f,2.42f,.5f,.33f)})
                 {
                     var jamb=full;
@@ -1187,7 +1201,7 @@ namespace Heliopause
                     jamb.Half=new Vector3(w,h,full.Half.z);
                     v.Blocks.Add(jamb);
                 }
-                if(!before.TryGetValue(part.Key,out var door)) door=new Doorway { Key=part.Key, Open=part.Is(HomePart.Open), Aperture=part.Is(HomePart.Open) ? 1 : 0 };
+                if(!before.TryGetValue((part.Key,id),out var door)) door=new Doorway { Key=part.Key, Fitting=id, Open=part.Is(HomePart.Open), Aperture=part.Is(HomePart.Open) ? 1 : 0 };
                 door.Pose=Matrix4x4.TRS(at,turn,Vector3.one);
                 door.Inner=HomeShape.Beside(part.Key,flipped?1:0,out var a) && site.Cells.TryGetValue(a,out var ra)?ra.Id:HomeAir.Outdoors;
                 door.Outer=HomeShape.Beside(part.Key,flipped?0:1,out var b) && site.Cells.TryGetValue(b,out var rb)?rb.Id:HomeAir.Outdoors;
@@ -1203,17 +1217,15 @@ namespace Heliopause
                     }
                     door.Leaves[i].transform.SetLocalPositionAndRotation(at,turn);
                     door.Pieces[i]=v.Pieces.Count;
-                    Add(fabric?Part.FieldLeaf:Part.Leaf,at,turn,Vector3.one,leafRoom,part.Key,0,false,warm,cold);
+                    Add(fabric?Part.FieldLeaf:Part.Leaf,at,turn,Vector3.one,leafRoom,part.Key,id,false,warm,cold);
                     door.Pieces[i+2]=v.Pieces.Count;
-                    Add(Part.LeafGlass,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
+                    Add(Part.LeafGlass,at,turn,Vector3.one,Sides(ahead,back,0),part.Key,id);
                 }
                 if(fabric) Add(Part.FieldGlow,at,turn,Vector3.one,room,part.Key,0,dark);
                 v.Doors.Add(door);
                 Slides(v,door);
-                before.Remove(part.Key);
-                Porch();
+                before.Remove((part.Key,id));
             }
-            foreach(var d in before.Values) foreach(var leaf in d.Leaves) if(leaf) Object.Destroy(leaf.gameObject);
             Joints(site,Add,Bare,v.Closing,corner=>Bounce(site,corner));
             v.Lights.Clear();
             v.Outlines.Clear();
@@ -1255,6 +1267,28 @@ namespace Heliopause
                     bounds.Encapsulate(new Bounds(f.Position,Vector3.one*38));
                     continue;
                 }
+                if(f.Kind==HomeKind.Greenhouse)
+                {
+                    site.DrayDeck(f,out var basePoint,out var rotation);
+                    bool frame=f.State==Greenhouse.Frame;
+                    bounds.Encapsulate(new Bounds(basePoint,Vector3.one*8));
+                    foreach(var face in Greenhouse.Faces)
+                    {
+                        var centre=basePoint+rotation*face.at;
+                        var facing=rotation*face.turn;
+                        var panel=new HomePart(0,face.kind,frame?HomePart.Frame:f.State==Greenhouse.Open?HomePart.Open:(byte)0);
+                        var light=Sides(0,0);
+                        Add(HomeParts.Of(panel),centre,facing,Vector3.one,light,0,f.Id);
+                        if(frame && face.kind!=HomeKind.Deck) continue;
+                        if(face.kind==HomeKind.Door) { Door(panel,f.Id,centre,facing,light); continue; }
+                        bool flat=HomeShape.Level(face.kind);
+                        if(!flat) Add(Part.Pane,centre,facing,Vector3.one,light,0,f.Id);
+                        v.Blocks.Add(new Block { Fitting=f.Id, Turn=facing,
+                            Centre=centre+facing*Vector3.up*(flat?-.125f:1.375f),
+                            Half=flat?new(1.5f,.125f,1.5f):new(1.56f,1.375f,.055f) });
+                    }
+                    continue;
+                }
                 if(f.Kind==HomeKind.Pad) continue;
                 var at=f.Position;
                 var turn=Turn(f);
@@ -1276,6 +1310,7 @@ namespace Heliopause
                     v.Blocks.Add(new Block { Centre=at+Vector3.up*.16f, Half=new Vector3(1.25f,.16f,.9f), Turn=turn, Fitting=f.Id });
                 if(Solids(f,out var block)) v.Blocks.Add(block);
             }
+            foreach(var d in before.Values) foreach(var leaf in d.Leaves) if(leaf) Object.Destroy(leaf.gameObject);
             v.Deploy.Clear();
             Yard(v);
             bounds.Expand(5);
@@ -1618,7 +1653,7 @@ namespace Heliopause
                 {
                     foreach(var m in v.Movers) if(hit.collider==m.Solid) fitting=m.Id;
                     if(v.Yard?.Of(hit.collider) is ushort plate) fitting=plate;
-                    foreach(var d in v.Doors) if(hit.collider==d.Leaves[0] || hit.collider==d.Leaves[1]) key=d.Key;
+                    foreach(var d in v.Doors) if(hit.collider==d.Leaves[0] || hit.collider==d.Leaves[1]) (key,fitting)=(d.Key,d.Fitting);
                     return true;
                 }
                 int i=hit.triangleIndex/12;
@@ -1641,7 +1676,7 @@ namespace Heliopause
                 {
                     v.Unheard=false;
                     v.Hearing.Follow(v.Site);
-                    foreach(var d in v.Doors) v.Hearing.Swing(d.Key,d.Aperture);
+                    foreach(var d in v.Doors) if(d.Fitting==0) v.Hearing.Swing(d.Key,d.Aperture);
                 }
                 v.Hearing.At(Gas.Room.Id,Into(v.Site,game.eyes.transform.position),out walls,out air);
             }

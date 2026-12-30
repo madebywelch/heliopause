@@ -1,0 +1,212 @@
+using System;
+using System.IO;
+using UnityEngine;
+using static Heliopause.OceanWorld;
+
+namespace Heliopause
+{
+    // A host issues one case number before either visit. Its two channels
+    // identify the adults for life, independently of the rotating worker seats.
+    [Serializable]
+    internal struct FounderBed
+    {
+        public string id;
+        public int evening;
+        public byte visits;
+        public bool departing,sealedBed;
+        // The sealed load always includes the covered starter and the nuts.
+        internal bool Valid(int door) => visits<=2 && (!departing || visits==2) &&
+            (!sealedBed || departing && door!=0) && (string.IsNullOrEmpty(id)
+                ? visits==0 && !departing : Guid.TryParseExact(id,"N",out var key) && key!=Guid.Empty);
+
+        // Only the presentation needs a 32-bit ID. Keep it outside the worker range.
+        internal uint Animal(uint town,int seat)
+        {
+            uint pair=unchecked((uint)Guid.ParseExact(id,"N").GetHashCode()) & 0x7ffffffc;
+            return unchecked(town+CellarerCrowd.Most+pair+(uint)seat);
+        }
+
+        internal const int Bytes=16+4+1+2;
+        internal void Write(BinaryWriter w)
+        {
+            w.Write((string.IsNullOrEmpty(id)?Guid.Empty:Guid.ParseExact(id,"N")).ToByteArray());
+            w.Write(evening);
+            w.Write(visits);
+            w.Write(departing);
+            w.Write(sealedBed);
+        }
+
+        internal static FounderBed Read(BinaryReader r)
+        {
+            var key=new Guid(r.ReadBytes(16));
+            return new FounderBed {id=key==Guid.Empty?null:key.ToString("N"),evening=r.ReadInt32(),
+                visits=r.ReadByte(),departing=r.ReadBoolean(),sealedBed=r.ReadBoolean()};
+        }
+    }
+
+    internal sealed partial class ColonyField
+    {
+        int readyFrame=-2,visitFrame=-2;
+        string visiting;
+        float feeding;
+        LifeTown readyTown;
+        int readyDoor;
+        LifeTown forecastTown;
+        WorldClimate.Day forecastDay;
+        internal bool ReadyFounders(LifeTown town,int door) => readyFrame>=Time.frameCount-1 &&
+            readyTown==town && readyDoor==door && game.Crew is not {Active:true,IsHost:false};
+
+        bool Store(KeeperTray tray)
+        {
+            if(game.Crew?.Get<CrewTrays>() is {} net) return net.UpdateFounders(tray);
+            game.Trays[tray.town]=tray;
+            return true;
+        }
+
+        void Founders(CellarerCrowd crowd,FaunaModels models,float dt)
+        {
+            var town=crowd.Town;
+            if(!game.Trays.TryGetValue(town.Seed,out var tray) || tray.founders.sealedBed ||
+                tray.door==0 || tray.door>town.Mouths.Length || crowd.Displaced) return;
+            int i=tray.door-1;
+            var mouth=town.Mouths[i];
+            var pan=TrayOffset(town,i,false);
+            double x=mouth.East+pan.x,z=mouth.North+pan.y,now=game.EcologyTime;
+            var feet=game.Rotation*game.transform.position;
+            double dx=game.Latitude*Radius+feet.x-x,dz=ImpactField.Wrap(Ochre,game.SurfaceAngle*Radius+feet.z-z);
+            bool host=game.Crew is not {Active:true,IsHost:false};
+            if(host && (game.Lost || game.Paused || !game.Outside || dx*dx+dz*dz>4 || dt<=0 || game.Feet.Momentum.sqrMagnitude>.0025f)) return;
+            if(!host)
+            {
+                bool nearby=false;
+                foreach(var visitor in visitors)
+                    if(visitor.walks && visitor.peer==0 && RangeSquared(visitor.east-x,visitor.north-z)<=4) nearby=true;
+                if(!nearby) return;
+            }
+            if(!crowd.Open(i) || Tend(town,now).Lost(now) || !Dry(x,z,out float y,out var up)) return;
+
+            ref var bed=ref tray.founders;
+            if(forecastTown!=town || now<forecastDay.Epoch || now-forecastDay.Epoch>=1)
+            {
+                forecastTown=town;
+                forecastDay=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,now);
+            }
+            var day=forecastDay;
+            int evening=town.PaneDay(day);
+            if(bed.visits<2 && (day.Length-day.Sunrise)/3600>=PanewortPlant.FirstHour) return;
+            if(host)
+            {
+                if(bed.departing && bed.evening!=evening)
+                {
+                    // A missed departure cannot be invited a second time.
+                    bed=default;
+                    Store(tray);
+                    return;
+                }
+                if(tray.count==0) return;
+                if(bed.visits<2)
+                {
+                    if(string.IsNullOrEmpty(bed.id))
+                    {
+                        bed.id=Guid.NewGuid().ToString("N");
+                        if(!Store(tray)) return;
+                    }
+                }
+                else if(!bed.departing)
+                {
+                    double weather=game.weather.Airflow.SeaTime;
+                    if(day.Sunlit || evening<=bed.evening || weather<=0 || !town.PaneRain(evening,day,weather)) return;
+                    bed.evening=evening;
+                    bed.departing=true;
+                    if(!Store(tray)) return;
+                }
+            }
+            if(string.IsNullOrEmpty(bed.id) || tray.count==0 || bed.visits==2 && !bed.departing) return;
+            bool both=bed.departing;
+            var frame=Surface(x,z,y,up,game);
+            var side=new Vector3(pan.x,0,pan.y).normalized;
+            var along=new Vector3(-side.z,0,side.x);
+            bool close=true;
+            for(int seat=0;seat<2;seat++)
+            {
+                if(!both && seat!=bed.visits) continue;
+                var offset=side*(seat==0?-.11f:.11f)+along*.19f;
+                var at=frame.MultiplyPoint3x4(offset);
+                var pose=new FaunaContact {
+                    Species=FaunaKinds.Cellarer,Herd=town.Seed,Id=bed.Animal(town.Seed,seat),
+                    Position=at,Normal=frame.MultiplyVector(Vector3.up),Forward=frame.MultiplyVector(-along),
+                    Up=Quaternion.Inverse(game.Rotation)*Vector3.up,Scale=1,FullScale=1,Maturity=1,Vitality=1,
+                    Act=FaunaAct.Lick,ActAge=(float)(now%10)
+                };
+                models.Draw(in pose,true);
+                if((at-game.transform.position).sqrMagnitude>1 ||
+                    Physics.Linecast(game.eyes.transform.position,at+pose.Normal*.06f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    close=false;
+            }
+            if(!host) return;
+            if(both)
+            {
+                if(close) (readyFrame,readyTown,readyDoor)=(Time.frameCount,town,i);
+                return;
+            }
+            // Each adult makes its own feeding stop. Only completed visits
+            // survive a scare, a walk away or a save.
+            if(visitFrame!=Time.frameCount-1 || visiting!=bed.id) feeding=0;
+            (visitFrame,visiting)=(Time.frameCount,bed.id);
+            feeding+=Mathf.Min(dt,.1f);
+            if(feeding<6) return;
+            bed.visits++;
+            bed.evening=evening;
+            tray.count--;
+            if(Store(tray)) feeding=0;
+        }
+
+        internal bool ReachFounders(string target,out KeeperTray tray)
+        {
+            tray=default;
+            if(readyFrame!=Time.frameCount || !ReadyFounders(readyTown,readyDoor) ||
+                !game.Trays.TryGetValue(readyTown.Seed,out tray) || tray.door!=readyDoor+1 ||
+                !tray.founders.departing || tray.founders.sealedBed || tray.count==0 ||
+                target!=null && tray.founders.id!=target) return false;
+            var eye=game.eyes.transform;
+            var m=readyTown.Mouths[readyDoor];
+            var offset=TrayOffset(readyTown,readyDoor,false);
+            double x=m.East+offset.x,z=m.North+offset.y;
+            if(!Dry(x,z,out float y,out var up)) return false;
+            var to=Surface(x,z,y,up,game).GetPosition()-eye.position;
+            return Vector3.Dot(to,eye.forward)>0 && Vector3.Cross(to,eye.forward).sqrMagnitude<.22f*.22f;
+        }
+
+        internal void SealFounders(KeeperTray tray)
+        {
+            tray.count--;
+            tray.founders.sealedBed=true;
+            if(!Store(tray)) game.CrewNotice("Tray busy, try again");
+        }
+
+        Mesh bedMesh;
+        Material[] bedPaint;
+        void DrawBed(LifeTown.Mouth mouth,Vector2 offset)
+        {
+            double x=mouth.East+offset.x,z=mouth.North+offset.y;
+            if(!Dry(x,z,out float y,out var up)) return;
+            if(!bedMesh)
+            {
+                var c=new FreightCasting();
+                var top=Quaternion.Euler(-90,0,0);
+                c.Body(FreightCase.Shell,new(0,180,0),456,556,338,30,10,top);
+                c.Body(FreightCase.Boot,new(0,14,0),460,560,28,30,6,top);
+                c.Body(FreightCase.Alloy,new(0,291,0),460,560,21,30,5,top);
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    c.Body(FreightCase.Boot,new(0,350,sign*122),410,207,20,18,5,top);
+                    c.Body(FreightCase.IndicatorReady,new(0,360,sign*122),96,8,2,4,1,top);
+                }
+                bedMesh=c.Finish("Cellarer bed",FreightCase.Palette,out bedPaint);
+            }
+            var frame=Surface(x,z,y,up,game)*Matrix4x4.Rotate(Quaternion.LookRotation(new(-offset.y,0,offset.x)));
+            for(int j=0;j<bedPaint.Length;j++)
+                Graphics.RenderMesh(new RenderParams(bedPaint[j]){layer=Sightlines.Landscape},bedMesh,j,frame);
+        }
+    }
+}

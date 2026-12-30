@@ -9,7 +9,7 @@ namespace Heliopause
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
-        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp
+        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -834,6 +834,11 @@ namespace Heliopause
             foreach(var f in site.Fittings.Values)
             {
                 if(f.Mount!=HomeMount.Ground && !HomeShape.Skyward(f.Kind) || f.Kind is HomeKind.Pad or HomeKind.Charger) continue;
+                if(f.Kind==HomeKind.Greenhouse)
+                {
+                    if(Greenhouse.AcrossCell(f,floor)) return true;
+                    continue;
+                }
                 var p=f.Position-floor;
                 var bulk=HomeShape.Bulk(f.Kind);
                 if(Mathf.Abs(p.x)<1.5f+bulk.x && Mathf.Abs(p.z)<1.5f+bulk.z && (p.y<-.1f || f.Mount==HomeMount.Ground)) return true;
@@ -1079,6 +1084,7 @@ namespace Heliopause
             if(edit.Fitting!=0)
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting)) return HomeRefusal.Changed;
+                if(fitting.Kind==HomeKind.Greenhouse) return HomeRefusal.Load;
                 if(fitting.Kind==HomeKind.DrayOutline && (site.Ships.GetValueOrDefault(fitting.Id)?.Stage==HomeShipOrder.Step.Keel ||
                     HomeShipOrder.Builder(site,fitting.Id)!=null)) return HomeRefusal.ShipOrdered;
                 // Plates that lie are taken up, not shifted, and robots move from their bays.
@@ -1217,19 +1223,27 @@ namespace Heliopause
                 if(spot.Kind==HomeKind.SandBed && (!Relief(site,cell,world,out _,out float high) ||
                     site.Anchor.Level+HomeShape.Low(spot)<high)) return HomeRefusal.BedPit;
             }
-            if((spot.Kind==HomeKind.DrayOutline || HomeShape.Keeper(spot.Kind)) && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
+            if((spot.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse || HomeShape.Keeper(spot.Kind)) && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
             {
                 site.Plan(spot.Position,out double e,out double n);
-                if(spot.Kind==HomeKind.DrayOutline)
+                if(spot.Kind==HomeKind.Greenhouse)
+                {
+                    if(!site.Paved(spot,1,2)) return HomeRefusal.Paving;
+                    foreach(var id in site.Ships.Keys)
+                        if(Greenhouse.InBerth(spot,site.Fittings[id])) return HomeRefusal.Room;
+                    foreach(var part in site.Parts.Values)
+                        if(HomeShape.Slot(part.Key)==HomeShape.Floor && Greenhouse.AcrossCell(spot,HomeShape.Centre(part.Key))) return HomeRefusal.Room;
+                }
+                else if(spot.Kind==HomeKind.DrayOutline)
                 {
                     if(site.Kept && site.Span(spot.Position)>Hose) return HomeRefusal.Far;
                 }
                 else if(site.Lead(spot.Position,out _)>HomeShape.Reach) return HomeRefusal.Far;
-                if(spot.Kind==HomeKind.DrayOutline && site.DrayDeck(spot,out var deck,out _))
+                if(spot.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && site.DrayDeck(spot,out var deck,out _))
                 {
                     if(Mathf.RoundToInt(deck.y/HomeFitting.Step)!=spot.Y) return HomeRefusal.Loose;
                 }
@@ -1246,7 +1260,7 @@ namespace Heliopause
             if(HomeShape.Stands(spot.Kind) && spot.Mount is HomeMount.Wall or HomeMount.Ceiling) return HomeRefusal.Loose;
             // The press lifts the ground that it stands on.
             if(spot.Kind is HomeKind.Press or HomeKind.SolarArray && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
-            if(HomeShape.Yard(spot.Kind))
+            if(HomeShape.Yard(spot.Kind) || spot.Kind==HomeKind.Greenhouse)
             {
                 if(HomeShape.Skyward(spot.Kind) && Roofed(site,spot)) return HomeRefusal.Sky;
                 var no=world.Standing(site,spot);
@@ -1394,8 +1408,12 @@ namespace Heliopause
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=edit.Found) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
             if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
+            if(fitting.Kind==HomeKind.Greenhouse) return HomeRefusal.Load;
+            if(fitting.Kind==HomeKind.Pad)
+                foreach(var house in site.Fittings.Values)
+                    if(house.Kind==HomeKind.Greenhouse && Greenhouse.Across(house,fitting)) return HomeRefusal.Load;
             if(site.Crews.TryGetValue(edit.Fitting,out var working) && (working.Fitting || site.Queued.HasValue ||
-                Array.Exists(working.Units,u=>u.Task==RobotTask.Keel && u.Ship!=0))) return HomeRefusal.Busy;
+                Array.Exists(working.Units,u=>u.Task is RobotTask.Keel or RobotTask.Greenhouse && u.Ship!=0))) return HomeRefusal.Busy;
             if(site.Ships.ContainsKey(edit.Fitting)) return HomeRefusal.ShipOrdered;
             if(fitting.KeeperFull || fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
@@ -1450,12 +1468,21 @@ namespace Heliopause
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.SetState, Key=key, State=part.State });
         }
 
+        internal void FinishGreenhouse(HomeSite site,HomeFitting house)
+        {
+            house.State=Greenhouse.Closed;
+            site.Fittings[house.Id]=house;
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.Place, Kind=house.Kind, Fitting=house.Id });
+        }
+
         HomeRefusal SetState(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
         {
             if(edit.Fitting!=0)
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) ||
-                    !((fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed) && edit.State<=HomeFitting.On || fitting.Kind is HomeKind.Heater or HomeKind.Cooler && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
+                    !(fitting.Kind==HomeKind.Greenhouse && fitting.State!=Greenhouse.Frame && edit.State is Greenhouse.Open or Greenhouse.Closed ||
+                    (fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed) && edit.State<=HomeFitting.On || fitting.Kind is HomeKind.Heater or HomeKind.Cooler && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
                 fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
                 site.Fittings[edit.Fitting]=fitting;
@@ -1629,6 +1656,8 @@ namespace Heliopause
             HomeRefusal.SolarRamp=>"Land the Dray within 60 m, open the ramp and clear the hook",
             HomeRefusal.ShipBerth=>"Centre the Dray on a continuous 36 x 18 m deck with one slope",
             HomeRefusal.BedRoom=>"Aim at a deck inside a closed room",
+            HomeRefusal.Paving=>"Needs 3 x 6 m of finished paving",
+            HomeRefusal.Load=>"The greenhouse and its platform must stay together until pickup",
             HomeRefusal.BedPit=>"Dig out 1 m below the deck for sand",
             HomeRefusal.ShipSupply=>"Put missing goods in the tray or bring building stock nearby",
             HomeRefusal.ShipOrdered=>"Cancel the Dray order and collect the returns first",

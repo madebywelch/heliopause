@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Tool=Heliopause.Inventory.Tool;
 using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
@@ -263,16 +264,34 @@ namespace Heliopause
             Port=new Mooring { World=1, East=40, North=-90, Deck=6, Pose=Quaternion.identity }, Cargo=Array.Empty<Shipment>(), Strikes=Array.Empty<HullDamage.StrikeRecord>(),
             Pack=(ItemStack[])new Inventory().Store.Slots.Clone(), Homes=homes };
 
+        static JourneyRecord Reopen(HomeRecord homes,string root,int legacyVersion)
+        {
+            var data=FlightWith(homes);
+            data.Pack[1]=ItemStack.Of(Tool.Monocular);
+            data.Pack[2]=ItemStack.Of(Tool.Detector);
+            data.Pack[3]=ItemStack.Of(Tool.Builder);
+            data.Pack[6]=ItemStack.Of(Tool.Mover);
+            Quiet(new JourneyStore(root).Write(data),"write a home with four loose tools");
+            var old=new JourneyStore(root).Latest;
+            Check(old?.Version==legacyVersion && old.Pack.SequenceEqual(data.Pack),
+                $"a home with loose tools reopens as schema {legacyVersion}");
+            var current=FlightWith(homes);
+            Quiet(new JourneyStore(root).Write(current),"write the same home with a multi-tool");
+            var loaded=new JourneyStore(root).Latest;
+            Check(loaded is { Version:JourneyRecord.Grips } && loaded.Pack[6].Item==Tool.Grip,
+                "the multi-tool raises the home save to schema 24 and reopens on key 7");
+            return loaded;
+        }
+
         static void SoloFile()
         {
             var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
             try
             {
                 var ledger=SoloYard(out _,true);
-                var data=FlightWith(HomeRecord.Capture(ledger,0));
-                Quiet(new JourneyStore(dir.FullName).Write(data),"the flight is written");
-                var loaded=new JourneyStore(dir.FullName).Latest;
-                Check(loaded is { Version:17 } && loaded.Homes.Sites[0].Works==data.Homes.Sites[0].Works,"a flight with a solo is written as schema 17 and opens again");
+                var homes=HomeRecord.Capture(ledger,0);
+                var loaded=Reopen(homes,dir.FullName,17);
+                Check(loaded.Homes.Sites[0].Works==homes.Sites[0].Works,"a flight with a solo keeps its work");
                 loaded.Homes.Sites[0].Chargers[1].Id=1;
                 string file=Path.Combine(dir.FullName,"Journey.sav");
                 var payload=Encoding.UTF8.GetBytes(JsonUtility.ToJson(loaded));
@@ -358,10 +377,7 @@ namespace Heliopause
             var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
             try
             {
-                Quiet(new JourneyStore(dir.FullName).Write(FlightWith(saved)),"write a large home to disk");
-                var loaded=new JourneyStore(dir.FullName).Latest;
-                Quiet(loaded is { Version:19 },"large homes require a newer build");
-                saved=loaded.Homes;
+                saved=Reopen(saved,dir.FullName,JourneyRecord.LargeHomes).Homes;
             }
             finally { dir.Delete(true); }
             var resume=new HomeLedger();

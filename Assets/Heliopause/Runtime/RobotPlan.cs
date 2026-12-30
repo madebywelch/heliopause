@@ -203,7 +203,7 @@ namespace Heliopause
         }
     }
 
-    internal enum RobotTask : byte { Parked, Out, Plate, Home, Blade, Frame, Keel }
+    internal enum RobotTask : byte { Parked, Out, Plate, Home, Blade, Frame, Keel, Greenhouse }
 
     // One stretch of a robot's work, in the axes of the home.
     internal struct RobotLeg
@@ -291,7 +291,7 @@ namespace Heliopause
             w.Write((sbyte)Clamp(RoundToInt(Fallen),-120,120)); w.Write((byte)Clamp(Down*10,0,255)); w.Write(Falls);
             w.Write(SlipTick(Slip.x)); w.Write(SlipTick(Slip.y));
             if(Task==RobotTask.Frame) { w.Write(Frame.Key); w.Write((byte)Frame.Kind); w.Write(Frame.State); }
-            if(Task==RobotTask.Keel) w.Write(Ship);
+            if(Task is RobotTask.Keel or RobotTask.Greenhouse) w.Write(Ship);
             w.Write((byte)Way.Length);
             foreach(var p in Way) { w.Write((short)RoundToInt(p.x*100)); w.Write((short)RoundToInt(p.y*100)); }
         }
@@ -306,7 +306,7 @@ namespace Heliopause
         internal bool Read(System.IO.BinaryReader r,bool strict=false)
         {
             byte task=r.ReadByte(), place=r.ReadByte();
-            if(task>(byte)RobotTask.Keel || place>15) return false;
+            if(task>(byte)RobotTask.Greenhouse || place>15) return false;
             (Task,Half,Order,Leg,Level)=((RobotTask)task,(byte)(place&1),(byte)(place>>1),r.ReadByte(),r.ReadByte());
             if(Task==RobotTask.Blade)
             {
@@ -332,13 +332,13 @@ namespace Heliopause
                 Frame=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte());
                 if(!Frame.Framed || !HomeShape.Fits(Frame.Kind,Frame.Key) || Charging || Cheer) return false;
             }
-            if(Task==RobotTask.Keel)
+            if(Task is RobotTask.Keel or RobotTask.Greenhouse)
             {
                 Ship=r.ReadUInt16();
                 if(Level>=24 || Laden || Charging || Cheer) return false;
             }
             int n=r.ReadByte();
-            if(Task is RobotTask.Frame or RobotTask.Keel && n==0) return false;
+            if(Task is RobotTask.Frame or RobotTask.Keel or RobotTask.Greenhouse && n==0) return false;
             if(n>RobotWay.Most || Task==RobotTask.Blade && (n<2 || Laden || Cheer)) return false;
             Way=new Vector2[n];
             for(int i=0;i<n;i++) Way[i]=new Vector2(r.ReadInt16(),r.ReadInt16())*.01f;
@@ -480,12 +480,12 @@ namespace Heliopause
                 t.Move(p);
             }
             if(u.Task==RobotTask.Out) { if(pad!=null) t.Turn(Repeat(Facing(u.Half)+pad.Yaw(spot),360)); return; }
-            if(u.Task==RobotTask.Keel)
+            if(u.Task is RobotTask.Keel or RobotTask.Greenhouse)
             {
                 // Work along the spine in 1.2 m runs. The saved route ends beside the first joint.
                 float yaw=u.Level*HomeFitting.Turn;
                 var along=Course(yaw);
-                for(int i=0;i<20;i++)
+                for(int i=0;i<(u.Task==RobotTask.Greenhouse?2:20);i++)
                 {
                     if(i>0) { t.Turn(yaw); t.Move(t.At+along*1.2f); }
                     t.Turn(yaw-90);
@@ -612,7 +612,7 @@ namespace Heliopause
         // Something of it stands, a house or only a pad in the open.
         internal bool Kept => Parts.Count>0 || Fittings.Count>0;
         // Something stands that needs a house. Robots and their pads do without.
-        internal bool Leaning { get { foreach(var f in Fittings.Values) if(f.Kind is not (HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline)) return true; return false; } }
+        internal bool Leaning { get { foreach(var f in Fittings.Values) if(f.Kind is not (HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse)) return true; return false; } }
 
         // The safety sweep extends beyond the working section. Keep both
         // strips bare until the last blade has cleared their common edge.
@@ -919,7 +919,7 @@ namespace Heliopause
                 if(p.sqrMagnitude>150*150) continue;
                 foreach(var f in other.Fittings.Values)
                 {
-                    if(f.Kind is not (HomeKind.Pad or HomeKind.Charger)) continue;
+                    if(f.Kind is not (HomeKind.Pad or HomeKind.Charger or HomeKind.Greenhouse)) continue;
                     var bulk=HomeShape.Bulk(f);
                     if(site.Anchor.Level+floor.y-other.Anchor.Level-f.Position.y<bulk.y+.35f &&
                         HomeShape.Crossed(new(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,new(bulk.x,bulk.z),p,site.Anchor.Heading-other.Anchor.Heading,Vector2.one*1.5f)) return true;

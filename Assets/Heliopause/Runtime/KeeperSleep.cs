@@ -39,6 +39,7 @@ namespace Heliopause
         internal void FillCase(KeeperCase carrier,SleepingPair pair) => carrier.Show(pair,models.Thimblebacks);
         internal float SleepProgress { get; private set; }
         uint holding;
+        string founderHold;
         Vector3 stopped;
         int lastHold=-1;
 
@@ -118,14 +119,35 @@ namespace Heliopause
             AttendPair(dt,net);
             if(!held) released=true;
             if(!released) return;
-            if(!held && holding==0) return;
+            if(!held && holding==0 && founderHold==null) return;
             bool guest=crew?.Active==true && !crew.IsHost;
             var eye=game.eyes.transform;
             var feet=game.transform.position;
             int frame=Time.frameCount;
-            if(holding!=0 && (lastHold!=frame-1 || (feet-stopped).sqrMagnitude>.0001f))
+            if((holding!=0 || founderHold!=null) && (lastHold!=frame-1 || (feet-stopped).sqrMagnitude>.0001f))
                 held=false;
             lastHold=frame;
+            if(held && dt>0 && World==Ochre && !guest && holding==0 && Colonies.ReachFounders(founderHold,out var tray))
+            {
+                if(founderHold==null)
+                {
+                    stopped=feet;
+                    founderHold=tray.founders.id;
+                }
+                SleepProgress+=Mathf.Min(.1f,dt)*.5f;
+                if(SleepProgress<1) return;
+                Colonies.SealFounders(tray);
+                released=false;
+                founderHold=null;
+                SleepProgress=0;
+                return;
+            }
+            if(founderHold!=null)
+            {
+                founderHold=null;
+                SleepProgress=0;
+                return;
+            }
             if(!held || dt<=0 || game.Feet.Momentum.sqrMagnitude>.0025f ||
                 !ReadyPair(holding,new Ray(eye.position,eye.forward),feet,guest?crew.LocalPeer:0,out int bank))
             {

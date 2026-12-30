@@ -4,6 +4,55 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
+    // One fitting owns the shell. Only its id and state survive, never ten editable panels.
+    internal static class Greenhouse
+    {
+        internal const byte Frame=0, Closed=1, Open=2;
+        internal const int LoadKg=5000;
+        internal static readonly Vector2 Footprint=new(3,6);
+        internal static readonly (HomeKind kind,Vector3 at,Quaternion turn)[] Faces=
+        {
+            (HomeKind.Deck,new(0,.25f,-1.5f),Quaternion.identity),
+            (HomeKind.Deck,new(0,.25f,1.5f),Quaternion.identity),
+            (HomeKind.Roof,new(0,3.25f,-1.5f),Quaternion.identity),
+            (HomeKind.Roof,new(0,3.25f,1.5f),Quaternion.identity),
+            (HomeKind.Window,new(-1.5f,.25f,-1.5f),Quaternion.Euler(0,90,0)),
+            (HomeKind.Window,new(-1.5f,.25f,1.5f),Quaternion.Euler(0,90,0)),
+            (HomeKind.Window,new(1.5f,.25f,-1.5f),Quaternion.Euler(0,-90,0)),
+            (HomeKind.Window,new(1.5f,.25f,1.5f),Quaternion.Euler(0,-90,0)),
+            (HomeKind.Window,new(0,.25f,3),Quaternion.Euler(0,180,0)),
+            (HomeKind.Door,new(0,.25f,-3),Quaternion.identity)
+        };
+        internal static readonly HomeCost Materials;
+        static Greenhouse()
+        {
+            foreach(var face in Faces) Materials+=HomeCost.Of(face.kind);
+        }
+
+        // Home-local pose at the centre of the pad surface. Door on -Z.
+        internal static bool Pickup(HomeSite site,ushort id,out Matrix4x4 pose)
+        {
+            pose=default;
+            if(!site.Fittings.TryGetValue(id,out var f) || f.Kind!=HomeKind.Greenhouse || f.State==Frame) return false;
+            pose=site.DrayPose(f);
+            return true;
+        }
+        internal static Vector3 RoofCorner(Matrix4x4 pose,int index) =>
+            pose.MultiplyPoint3x4(new Vector3((index&1)==0?-1.5f:1.5f,3.25f,(index&2)==0?-3:3));
+
+        internal static bool InBerth(in HomeFitting house,in HomeFitting berth) =>
+            HomeShape.Crossed(new(house.Position.x,house.Position.z),house.Yaw*HomeFitting.Turn,Footprint*.5f,
+                new(berth.Position.x,berth.Position.z),berth.Yaw*HomeFitting.Turn,new(9,18));
+
+        internal static bool AcrossCell(in HomeFitting house,Vector3 cell) =>
+            HomeShape.Crossed(new(house.Position.x,house.Position.z),house.Yaw*HomeFitting.Turn,Footprint*.5f,
+                new(cell.x,cell.z),0,Vector2.one*1.5f);
+
+        internal static bool Across(in HomeFitting house,in HomeFitting pad) =>
+            HomeShape.Crossed(new(house.Position.x,house.Position.z),house.Yaw*HomeFitting.Turn,Footprint*.5f-Vector2.one*.05f,
+                new(pad.Position.x,pad.Position.z),pad.Yaw*HomeFitting.Turn,PadWork.Span(pad.State));
+    }
+
     // A square of light on the ground, pulled from one corner, and the charger with
     // its robot. Both may stand where there is no house.
     internal sealed partial class HomeBuild
@@ -145,8 +194,8 @@ namespace Heliopause
             if(!hit || solid.distance>Reach+2) return;
             HomeSite home;
             HomeFitting section=default;
-            if(GroundBed.Terrain(solid.collider)) home=moveSite??Yard(solid.point);
-            else if(Kind==HomeKind.DrayOutline && RobotYard.Floors.Contains(solid.collider) &&
+            if(Kind!=HomeKind.Greenhouse && GroundBed.Terrain(solid.collider)) home=moveSite??Yard(solid.point);
+            else if(Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && RobotYard.Floors.Contains(solid.collider) &&
                 Field.Struck(solid,out var view,out _,out var id) && (moveSite==null || moveSite==view.Site) &&
                 view.Site.Pads.TryGetValue(id,out var pad) && pad.Full && !pad.Grading &&
                 view.Site.Fittings.TryGetValue(id,out section)) home=view.Site;
@@ -160,16 +209,23 @@ namespace Heliopause
             float yaw=Facing(home)+180;
             if(section.Kind==HomeKind.Pad)
             {
-                var local=Quaternion.Inverse(section.Rotation)*(p-section.Position);
-                var half=PadWork.Span(section.State);
-                local.x=Round((local.x+half.x)/3)*3-half.x;
-                local.z=Round((local.z+half.y)/3)*3-half.y;
-                p=section.Position+section.Rotation*local;
                 float axis=section.Yaw*HomeFitting.Turn;
-                yaw=axis+Round((yaw-axis)/90)*90;
+                int quarters=RoundToInt((yaw-axis)/90);
+                yaw=axis+quarters*90;
+                bool house=Kind==HomeKind.Greenhouse;
+                if(house) yaw-=180;
+                var axes=Quaternion.Euler(0,yaw,0);
+                var local=Quaternion.Inverse(axes)*(p-section.Position);
+                var half=PadWork.Span(section.State);
+                if(quarters%2!=0) half=new(half.y,half.x);
+                // A greenhouse spans one cell across and two along. Its centre is
+                // halfway between seams across the width, on a seam along its length.
+                local.x=house?(half.x<3?0:local.x<0?-1.5f:1.5f):Round((local.x+half.x)/3)*3-half.x;
+                local.z=Round((local.z+half.y)/3)*3-half.y;
+                p=section.Position+axes*local;
             }
             spot.Set(p,yaw);
-            if(Kind==HomeKind.DrayOutline && home.DrayDeck(spot,out var deck,out _)) spot.Set(deck,yaw);
+            if(Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && home.DrayDeck(spot,out var deck,out _)) spot.Set(deck,yaw);
             (site,key)=(home,0);
             set=true;
         }

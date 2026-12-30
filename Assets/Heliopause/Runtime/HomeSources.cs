@@ -52,14 +52,29 @@ namespace Heliopause
             float up=star.Direction.y;
             why=HomeReason.Night;
             if(!(up>0) || star.Flux<=0) { if(up>0) why=HomeReason.Eclipse; return 0; }
-            float mass=1/Mathf.Max(up,.05f);
-            float beam=star.Flux*Mathf.Pow(.76f,Mathf.Pow(mass*column,.678f))*(1-.86f*cover);
-            float diffuse=star.Flux*up*(.10f+.12f*cover);
             bool flat=speed>Stow;
-            if(flat) beam*=up;
             why=star.Visibility<.6f && up>.03f?HomeReason.Eclipse:shade>=1?HomeReason.Shade:shade>0?HomeReason.PartialShade:
                 flat?HomeReason.Flat:cover>.35f?HomeReason.Clouds:up<.2f?HomeReason.LowSun:HomeReason.None;
-            return Area*Yield*(beam*(1-shade)+diffuse)*.001f;
+            return Area*Yield*Incident(star.Flux,up,column,cover,flat,shade)*.001f;
+        }
+
+        static float Incident(float flux,float up,float column,float cover,bool flat,float shade)
+        {
+            float mass=1/Mathf.Max(up,.05f);
+            float beam=flux*Mathf.Pow(.76f,Mathf.Pow(mass*column,.678f))*(1-.86f*cover);
+            float diffuse=flux*up*(.10f+.12f*cover);
+            if(flat) beam*=up;
+            return beam*(1-shade)+diffuse;
+        }
+
+        // Horizontal irradiance divided by clear overhead sun at the same
+        // distance and air column. An eclipse dims only the numerator.
+        internal static float Daylight(in HomeSky sky)
+        {
+            float up=sky.Star.Direction.y;
+            if(up<=0) return 0;
+            float noon=SolarSystem.ReferenceFlux*sky.Star.Irradiance;
+            return Incident(sky.Star.Flux,up,sky.Column,sky.Cover,true,0)/Incident(noon,1,sky.Column,0,true,0);
         }
         internal static float Sun(in HomeSky sky,float shade,out HomeReason why) => Sun(sky.Star,sky.Column,sky.Cover,sky.Speed,shade,out why);
 

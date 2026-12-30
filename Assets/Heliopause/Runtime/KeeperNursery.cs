@@ -1,3 +1,4 @@
+using UnityEngine;
 using Condition=Heliopause.CellarerRoom.Condition;
 
 namespace Heliopause
@@ -19,8 +20,46 @@ namespace Heliopause
             return $"{name} {actual}, needs {low} to {high}{unit}";
         }
 
+        // Read again at release after the host has settled the home. Guests
+        // preview with their local sky because only the host runs the power clock.
+        internal static (Condition Pair,string Starter,string Issue) Read(HomeSite site,ushort mouth,ushort tray,Readings bed,HomeSky? preview=null)
+        {
+            // Loose stock and wick water do not belong to the founders.
+            bed.DrinkingWater=null;
+            bed.SkinGrams=null;
+            bed.Day=null;
+            bed.MouthLight=null;
+            if(site.Cells.TryGetValue(mouth,out var room) && room.Cells.Count>0 && site.Anchor.Valid)
+            {
+                if(!preview.HasValue && double.IsFinite(site.Epoch) && float.IsFinite((float)site.Weather))
+                {
+                    var at=HomeShape.Centre(mouth);
+                    site.Plan(at,out double east,out double north);
+                    var spot=new HomeSpot(site.Anchor.World,east,north,Mathf.Max(0,site.Anchor.Level+at.y+.92f));
+                    preview=new HomeSky(spot,site.Epoch,(float)site.Weather);
+                }
+                if(preview is HomeSky sky) Light(site,mouth,room,sky,ref bed);
+            }
+            return Check(site,mouth,tray,bed);
+        }
+
+        static void Light(HomeSite site,ushort mouth,HomeShape.Room room,in HomeSky sky,ref Readings bed)
+        {
+            var star=sky.Star;
+            if(!(star.Distance>0) || !float.IsFinite(star.Direction.y) || !(star.Irradiance>0) ||
+               !float.IsFinite(star.Flux) || !float.IsFinite(sky.Column) || !float.IsFinite(sky.Cover)) return;
+            bed.Day=star.Direction.y>0;
+            float lamps=0;
+            if(!site.Power.Dark) HomeField.RoomLights(site,(cell,power)=>
+            {
+                if(site.Cells.TryGetValue(cell,out var lit) && lit==room) lamps+=power;
+            });
+            double daylight=HomeSources.Daylight(sky)*(1-HomeField.Dim(site,mouth));
+            bed.MouthLight=daylight+HomeField.Bounce(room,lamps);
+        }
+
         // A bad tray stops founding. It never adds to the pair's exposure.
-        internal static (Condition Pair,string Starter,string Issue) Read(HomeSite site,ushort mouth,ushort tray,in Readings bed)
+        internal static (Condition Pair,string Starter,string Issue) Check(HomeSite site,ushort mouth,ushort tray,in Readings bed)
         {
             var room=CellarerRoom.Read(site,mouth,tray,out string issue);
             if(room.Cause==CellarerRoom.Fault.Space) return (Condition.Unsupported,null,issue);
@@ -52,7 +91,7 @@ namespace Heliopause
         }
 
         // Preview an unassigned bed. Never substitute a nearby room for a missing half.
-        internal static string Preview(HomeSite site,in HomeFitting bed)
+        internal static string Preview(HomeSite site,in HomeFitting bed,HomeSky? sky=null)
         {
             const string title="Cellarers    ";
             if(!HomeShape.Host(bed,out var mouth)) return title+"Needs a floor";
@@ -60,7 +99,7 @@ namespace Heliopause
             {
                 if(other.Kind!=HomeKind.SandBed || other.Id==bed.Id || !HomeShape.Host(other,out var tray)) continue;
                 if(!CellarerRoom.Joined(site,mouth,tray)) continue;
-                return title+Read(site,mouth,tray,default).Issue;
+                return title+Read(site,mouth,tray,default,sky).Issue;
             }
             return title+CellarerRoom.Space;
         }

@@ -35,6 +35,14 @@ namespace Heliopause
             return false;
         }
 
+        internal bool UpdateFounders(KeeperTray tray)
+        {
+            if(!crew.IsHost || Busy(tray.town)) return false;
+            game.Trays[tray.town]=tray;
+            Publish(tray);
+            return true;
+        }
+
         void Publish(KeeperTray tray,int peer=-1)
         {
             using var bytes=new MemoryStream();
@@ -45,6 +53,7 @@ namespace Heliopause
             w.Write((byte)tray.count);
             w.Write((ushort)tray.picked);
             w.Write(tray.sunrise);
+            tray.founders.Write(w);
             Send(bytes.ToArray(),peer);
         }
 
@@ -115,9 +124,9 @@ namespace Heliopause
                 }
                 return Verdict.Applied;
             }
-            if(op==Op.State && size==17)
+            if(op==Op.State && size==17+FounderBed.Bytes)
             {
-                var tray=new KeeperTray {town=r.ReadUInt32(),door=r.ReadByte(),count=r.ReadByte(),picked=r.ReadUInt16(),sunrise=r.ReadDouble()};
+                var tray=new KeeperTray {town=r.ReadUInt32(),door=r.ReadByte(),count=r.ReadByte(),picked=r.ReadUInt16(),sunrise=r.ReadDouble(),founders=FounderBed.Read(r)};
                 if(!tray.Valid) return Verdict.Malformed;
                 game.Trays[tray.town]=tray;
                 return Verdict.Applied;

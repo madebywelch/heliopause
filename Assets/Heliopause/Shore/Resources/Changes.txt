@@ -1,3 +1,8 @@
+0284
+- Hold E at the tray to seal a departing Cellarer pair in cold sleep
+- Order a 3 x 6 m greenhouse on a finished pad from Habitat
+- The exterior view runs smoother when parked on Vesper
+
 0283
 - Guest ships now power and recharge cold sleep cases
 

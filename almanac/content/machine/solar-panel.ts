@@ -5,7 +5,7 @@ export default {
   name: "Solar panel",
   keywords: ["solar power", "sunlight", "photovoltaic", "folding solar array"],
   since: "0047",
-  changed: "0266",
+  changed: "0278",
   hero: photos.solar,
   summary: "A solar panel tracks the sun and turns daylight into power.",
   action: "Select Machines 3 and compare the next 12 hours at several spots before clicking.",
@@ -35,6 +35,24 @@ export default {
       },
     },
     {
+      // Runtime/HomeBoard.cs, HomeField.cs (ShipNear), HomeLedger.cs (Hose), CargoSolar.cs.
+      heading: "Pack the array onto Dray",
+      body: "Land Dray within 60 m of the array. Open the stern ramp, clear it and raise the empty crane hook. Press E at the array to fold it, then F at Pack onto Dray ramp. The folded panels move onto the ramp.",
+      picture: {
+        src: "/solar-folded.webp",
+        alt: "The folded array stands on its low pallet beside a pilot on Rime.",
+      },
+    },
+    {
+      // Runtime/HomeBuild.cs (FromRamp), Hands.cs, HomeFrames.cs, HomeLedger.cs (DeployArray).
+      heading: "Build from the pallet",
+      body: "Set the pallet down on the open ramp within 60 m of the new spot. Choose Solar array under Yard 7, close the wheel and press T. Look for From Dray ramp. Click to place the array without spending parts. The array opens and the pallet leaves the ramp.",
+      picture: {
+        src: "/solar-haul.webp",
+        alt: "Dray’s crane holds a stack of folded panels above the open stern ramp.",
+      },
+    },
+    {
       heading: "Prepare for night",
       keywords: ["after sunset", "nighttime power"],
       body: "After sunset the panel produces nothing. Nights can last for days. Read the forecast before relying on a battery alone. Add wind or connect a ship for a longer stay.",
@@ -42,5 +60,5 @@ export default {
     },
   ],
   drawing: flow,
-  related: ["home", "wind-turbine", "battery", "power-post", "soil-press"],
+  related: ["dray", "home", "wind-turbine", "battery", "power-post", "soil-press"],
 };

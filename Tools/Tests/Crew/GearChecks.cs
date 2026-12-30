@@ -65,7 +65,19 @@ namespace Heliopause
         {
             var gear=crew.Get<CrewGear>();
             string model="Crew "+guest+"/Tool grip/Detector";
-            if(!IsHost) yield return Tap(Key.Digit3);
+            var current=new JourneyRecord();
+            if(!IsHost)
+            {
+                game.Pack.Capture(current);
+                var old=new JourneyRecord();
+                game.Pack.Capture(old);
+                old.Pack[1]=ItemStack.Of(Tool.Monocular);
+                old.Pack[2]=ItemStack.Of(Tool.Detector);
+                old.Pack[3]=ItemStack.Of(Tool.Builder);
+                old.Pack[6]=ItemStack.Of(Tool.Mover);
+                game.Pack.Restore(old);
+                yield return Tap(Key.Digit3);
+            }
             yield return Wait("guest detector visible on both decks",()=>
                 gear.For(guest).Held==Tool.Detector && gear.For(guest).Selected==2 &&
                 (IsHost?GameObject.Find(model)!=null:game.Tools.Current==Tool.Detector));
@@ -79,12 +91,12 @@ namespace Heliopause
             yield return Sync("guest-holster");
 
             var store=game.Pack.Store;
-            var original=store.Slots[2];
+
             if(!IsHost)
             {
-                store.Slots[2]=ItemStack.Of(Tool.Grip);
-                store.Revision++;
-                yield return Tap(Key.Digit3);
+                game.Pack.Restore(current);
+                Verify(game.Pack[6]==Tool.Grip,"the guest starts with a multi-tool on key 7");
+                yield return Tap(Key.Digit7);
             }
             string claw="Crew "+guest+"/Tool grip/Multi-tool";
             yield return Wait("guest holds the claw with its hose",()=>gear.For(guest).Held==Tool.Grip &&
@@ -92,20 +104,15 @@ namespace Heliopause
             yield return Sync("guest-claw");
             if(!IsHost)
             {
-                store.Slots[2].Mode=GripMode.Scan;
-                store.Slots[2].Level=true;
+                store.Slots[6].Mode=GripMode.Scan;
+                store.Slots[6].Level=true;
                 store.Revision++;
             }
             yield return Wait("guest opens the same claw for Scan",()=>gear.For(guest).Mode==GripMode.Scan &&
-                gear.For(guest).Pack[2].Level && (IsHost?GameObject.Find(claw+"/Eye/Halo")!=null:game.Tools.InHand.Mode==HeldTools.ClawMode.Scan));
+                gear.For(guest).Pack[6].Level && (IsHost?GameObject.Find(claw+"/Eye/Halo")!=null:game.Tools.InHand?.Mode==HeldTools.ClawMode.Scan));
             yield return Sync("guest-scan");
-            if(!IsHost)
-            {
-                yield return Tap(Key.Digit3);
-                store.Slots[2]=original;
-                store.Revision++;
-            }
-            yield return Wait("guest puts the claw away",()=>gear.For(guest).Held==Tool.None && gear.For(guest)[2]==Tool.Detector &&
+            if(!IsHost) yield return Tap(Key.Digit7);
+            yield return Wait("guest puts the claw away",()=>gear.For(guest).Held==Tool.None && gear.For(guest)[6]==Tool.Grip &&
                 (IsHost?GameObject.Find(claw)==null:!game.Tools.Visible));
             yield return Sync("guest-claw-stowed");
         }
