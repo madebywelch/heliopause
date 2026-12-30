@@ -137,7 +137,7 @@ namespace Heliopause
             if(Wanted("home-steel") || only.Contains("home-steel-")) yield return SteelPictures();
             if(Wanted("home-slopes")) yield return Slopes();
             if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
-            if(only=="home-grip") { yield return GripPack(); yield break; }
+            if(only is "home-grip" or "home-thread") { yield return GripPack(); yield break; }
             if(Wanted("home-pack")) yield return Pack();
             if(Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
@@ -1588,6 +1588,44 @@ namespace Heliopause
             var store=pack.Store;
             pack.Fit(Outfit.Cold);
             pack.Reset();
+            if(only=="home-thread")
+            {
+                store.Slots[8]=ItemStack.Of(Tool.Cuttings,2);
+                store.Slots[9]=ItemStack.Of(Tool.Steel,5);
+                store.Revision++;
+                yield return Tap(Key.Tab);
+                Require(pack.Open && pack.BeginDrag(8),"select dry cuttings");
+                pack.CancelDrag();
+                bool Work(bool coat=false) => pack.Sew(pack.Selected,store.Revision,coat);
+                Require(Work() && pack[pack.Selected]==Tool.Thread,"spin sedge thread");
+                int spool=pack.Selected;
+                int revision=store.Revision;
+                Require(!Work() && !Work(true) && store.Revision==revision,"no payment without carbon or shells");
+                store.Slots[11]=ItemStack.Of(Tool.Carbon,5);
+                store.Slots[12]=ItemStack.Of(Tool.LeafturnerShell,2);
+                store.Revision++;
+                Require(!pack.Sew(spool,revision) && Work() && pack.At(spool).Charge==1,"one strap frays half a spool");
+                yield return frames(10);
+                yield return hold("home-thread");
+                Require(Work(true) && !Work(true) && store.Holds(Tool.LeafturnerShell)==1 &&
+                    pack.At(spool).Charge==2,"one pinch doubles remaining life only once");
+                using(var bytes=new System.IO.MemoryStream())
+                {
+                    CrewGear.State.Write(new System.IO.BinaryWriter(bytes),pack.At(spool));
+                    bytes.Position=0;
+                    var copy=CrewGear.State.Stack(new System.IO.BinaryReader(bytes));
+                    Require(copy.Valid && copy.Item==Tool.CoatedThread && copy.Charge==2,"crew keeps coating and wear");
+                }
+                Require(Work() && Work() && pack.At(spool).Empty && store.Holds(Tool.Strap)==3 &&
+                    store.Holds(Tool.Steel)==2 && store.Holds(Tool.Carbon)==2,"last two straps exhaust coated thread");
+                Require(pack.BeginDrag(8),"select last cutting");
+                pack.CancelDrag();
+                Require(Work() && store.Take(Tool.Strap) && store.Take(Tool.Strap) && store.Take(Tool.Strap),"prepare full pack");
+                while(store.Add(Tool.Lamp)) {}
+                int full=store.Revision;
+                Require(!Work() && store.Revision==full,"no wear or payment without output space");
+                yield break;
+            }
             bool level=game.Cutter.Levels;
             store.Slots[7]=ItemStack.Of(Tool.Grip);
             store.Slots[7].Mode=GripMode.Scan;

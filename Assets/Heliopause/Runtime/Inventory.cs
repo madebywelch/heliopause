@@ -37,7 +37,7 @@ namespace Heliopause
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         // The numbers are saved and sent.
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, HullPlate=28, Tripod=29, Grip=30, Satellite=31, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Cuttings=41, Compost=42, PaneSkin=43, Hay=44, Keepnut=45, Cellarbread=46, LeafturnerShell=47, Ore=64 }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, HullPlate=28, Tripod=29, Grip=30, Satellite=31, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Cuttings=41, Compost=42, PaneSkin=43, Hay=44, Keepnut=45, Cellarbread=46, LeafturnerShell=47, Thread=48, CoatedThread=49, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -334,6 +334,43 @@ namespace Heliopause
             if(!Items.Move(a,i,a.Revision,b,j,b.Revision,count)) return false;
             if(item==Tool.Cartridge) transferEnd=0;
             if(!Bound(equipped)) equipped=Tool.None;
+            CountStored();
+            return true;
+        }
+
+        internal bool Sew(int slot,int revision,bool coat=false)
+        {
+            if(!Open || Beside!=null || Printer!=null || Dragging>=0 || Selected!=slot || Store.Revision!=revision ||
+                Store.Reserved>=0 || user.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
+            if(this[slot] is not (Tool.Cuttings or Tool.Thread or Tool.CoatedThread)) return false;
+
+            // Spend in a copy. The last cutting, bar or length may free the only pocket for the result.
+            var next=new ItemStore(SlotCount) { Open=Store.Open };
+            if(!next.Load(Store.Slots)) return false;
+            ref var spool=ref next.Slots[slot];
+            if(coat)
+            {
+                if(spool.Item!=Tool.Thread || !next.Takes(slot,Tool.CoatedThread) || !next.Take(Tool.LeafturnerShell)) return false;
+                spool.Item=Tool.CoatedThread;
+                spool.Charge*=2;
+            }
+            else if(spool.Item==Tool.Cuttings)
+            {
+                next.Draw(slot,1);
+                int at=next.Free(Tool.Thread,BeltSize);
+                if(at<0) return false;
+                next.Slots[at]=ItemStack.Of(Tool.Thread);
+                slot=at;
+            }
+            else
+            {
+                foreach(var (what,count) in Print.Table[Print.Row(Tool.Strap)-1].Cost)
+                    for(int i=0;i<count;i++) if(!next.Take(Stuff.Item(what))) return false;
+                if(++spool.Charge==Stuff.ThreadLife(spool.Item)) spool=default;
+                if(!next.Add(Tool.Strap,BeltSize)) return false;
+            }
+            if(!Store.Load(next.Slots)) return false;
+            Selected=slot;
             CountStored();
             return true;
         }
@@ -834,6 +871,28 @@ namespace Heliopause
             }
         }
 
+        (int slot,int revision,Inventory.Tool item) shownThread;
+
+        void DrawThread(Inventory kit,Inventory.Tool item)
+        {
+            if(kit.Dragging>=0) return;
+            var offer=(kit.Selected,kit.Store.Revision,item);
+            if(Event.current.type==EventType.Repaint) shownThread=offer;
+            bool spin=item==Inventory.Tool.Cuttings;
+            if(item==Inventory.Tool.Thread)
+            {
+                if(kit.Store.Holds(Inventory.Tool.LeafturnerShell)==0)
+                    Text(824,527,"Coating needs 1 pinch of shells",15,SteelText,300,true);
+                else if(KitButton(new Rect(824,516,300,41),"Coat with 1 pinch of shells") && shownThread==offer)
+                    kit.Sew(kit.Selected,kit.Store.Revision,true);
+            }
+            if(!spin && (kit.Store.Holds(Inventory.Tool.Steel)==0 || kit.Store.Holds(Inventory.Tool.Carbon)==0))
+                Text(824,574,"Pack 1 steel and 1 carbon",17,SteelText,300,true);
+            else if(KitButton(new Rect(824,565,300,50),spin?"Spin 1 cutting into thread":"Sew cargo strap",true) &&
+                shownThread==offer && !kit.Sew(kit.Selected,kit.Store.Revision))
+                game.CrewNotice("Check pack space and pending transfers");
+        }
+
         // The chosen thing, large, with the one line that says what it is for.
         void DrawItem(Inventory kit,Inventory.Tool item,bool offerGrip)
         {
@@ -847,9 +906,11 @@ namespace Heliopause
             Text(824,357,about.Name,23,Ivory,230);
             var kg=item==Inventory.Tool.Canister?kit.At(kit.Selected).Kg:about.Kg;
             Text(1044,362,item==Inventory.Tool.LeafturnerShell?$"{kg*1000000:0} mg":kg<.05f?$"{kg*1000:0} g":$"{kg:0.0} kg",15,SteelText,80,true);
-            Text(824,393,item==Inventory.Tool.Canister?$"{kit.At(kit.Selected).Charge:0} g oil   /   20 L capacity":oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
+            bool thread=item is Inventory.Tool.Thread or Inventory.Tool.CoatedThread;
+            Text(824,393,thread?$"Straps left   {Stuff.ThreadLife(item)-kit.At(kit.Selected).Charge} / {Stuff.ThreadLife(item)}":item==Inventory.Tool.Canister?$"{kit.At(kit.Selected).Charge:0} g oil   /   20 L capacity":oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
             Paragraph(new Rect(824,430,300,offerGrip?60:92),kit.Delivery??about.Purpose,15,SteelText);
             string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
+            if(thread || item==Inventory.Tool.Cuttings) DrawThread(kit,item);
             if(Stuff.Loose(item)) return;
             if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
                 Text(824,574,action,17,SteelText,300,true);

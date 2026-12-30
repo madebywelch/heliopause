@@ -44,7 +44,7 @@ namespace Heliopause
         // What a thing holds when it is full, in seconds of breathing.
         internal static double Tank(Tool item) => item==Tool.Cartridge?Bottle:Outfits.Is(item)?Outfits.Of(Outfits.Worn(item)).Tank:0;
         // The amount in it is saved and sent.
-        internal static bool Charged(Tool item) => item is Tool.Kit or Tool.Foam or Tool.Canister or Tool.Tripod or >=Tool.Ore || Tank(item)>0;
+        internal static bool Charged(Tool item) => item is Tool.Kit or Tool.Foam or Tool.Canister or Tool.Tripod or Tool.Thread or Tool.CoatedThread or >=Tool.Ore || Tank(item)>0;
         // Materials, ores, suits and what only a printer makes have a table of their own.
         internal static bool Known(Tool item) => item>Tool.None && ((int)item<table.Length || Stuff.Known(item));
         internal static ref readonly Info Of(Tool item) => ref (int)item<table.Length?ref table[(int)item]:ref Stuff.Of(item);
@@ -123,6 +123,7 @@ namespace Heliopause
             Items.Known(Item) && Count>0 && Count<=Items.Of(Item).Limit &&
             (Item switch
             {
+                Tool.Thread or Tool.CoatedThread=>Charge>=0 && Charge<Stuff.ThreadLife(Item) && Charge==Math.Truncate(Charge),
                 Tool.Tripod=>Charge is >=0 and <=DrillMl,
                 Tool.Canister=>Charge>=0 && Charge<=OilCapacity && Charge==Math.Truncate(Charge),
                 Tool.Cartridge or Tool.CabinSuit or Tool.FieldSuit or Tool.ColdSuit=>Charge>=0 && Charge<=Items.Tank(Item),

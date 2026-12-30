@@ -161,6 +161,14 @@ namespace Heliopause
                         c.Body(1,new(i*14,60+i*2,i*34-34),128,108,3,8,1);
                     }
                     break;
+                case Tool.Thread:
+                case Tool.CoatedThread:
+                    bool coated=item==Tool.CoatedThread;
+                    palette=new[]{finish(coated?0xb76524u:0xc2a362u,0,.25f),finish(0x513626,0,.2f),finish(coated?0xe29643u:0xdec68bu,0,.35f)};
+                    for(int i=0;i<2;i++) c.Body(1,new(0,2+i*44,0),34,34,4,17,1,Upright);
+                    for(int i=0;i<20;i++) c.Body(i%2*2,new(0,5+i*2,0),28,28,2.2f,14,1,Upright);
+                    c.Body(1,new(0,49,0),13,13,3,6.5f,1,Upright);
+                    break;
                 case Tool.Wire:
                     // Copper on a black reel.
                     palette=new[]{finish(0xd9803f,.85f,.6f),finish(0x2f3336,.1f,.3f),finish(0xf0a463,.85f,.7f)};
