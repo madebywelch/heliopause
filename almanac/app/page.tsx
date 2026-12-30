@@ -4,7 +4,7 @@ export const metadata = { alternates: { canonical: "/" } };
 
 export default function Home() {
   return (
-    <main className="wrap flex min-h-svh flex-col justify-center gap-6 py-8">
+    <main className="wrap flex grow flex-col justify-center gap-6 py-8">
       <h1>
         <img src="/almanac/brand/Name.svg" alt="Heliopause" className="w-full" />
       </h1>

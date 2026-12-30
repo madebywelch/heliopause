@@ -3,7 +3,7 @@ import { index } from "../../../lib/entries";
 
 export const dynamic = "force-static";
 
-// Keep the changing catalog and release number out of every page's layout payload.
+// Keep the changing catalog out of every page's layout payload.
 export function GET() {
   return Response.json({
     build: builds[0].number,

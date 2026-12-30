@@ -22,7 +22,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0373",
+  changed: "0374",
   related: [
     "swift",
     "soil-press",
@@ -114,10 +114,10 @@ export default {
       // Runtime/Inventory.cs (DrawCard), Items.cs (Detail), MakerDisplay.cs (CardAt).
       heading: "Read an item card",
       keywords: ["inventory", "weight", "stack", "ore grade", "gamepad"],
-      body: "Point at an item in your pack or a locker with the mouse, or select it with the D-pad. The card explains its use. The bottom line gives the count and total weight of the stack. Check ore here for its grade. At a printer, point at an ingredient to see how much one print takes.",
+      body: "Point at an item in your pack or a locker with the mouse, or select it with the D-pad. The card explains its use. Look above “More about this” for the stack count and total weight. Check ore here for its grade. At a printer, point at an ingredient to see how much one print takes.",
       picture: {
-        src: "/0371-steel.webp",
-        alt: "The locker card for steel shows 12 bars weighing 12 kg in total.",
+        src: "/0374-steel.webp",
+        alt: "The locker card for steel shows 12 bars weighing 12 kg in total above the F1 prompt.",
       },
     },
     {
@@ -177,9 +177,19 @@ export default {
       },
     },
     {
-      // Runtime/Expedition.cs (UnderSight), Almanac.cs (Follow, Input), Hands.cs.
+      // Runtime/SessionDisplay.cs, SettingsMenu.cs, Expedition.cs (OpenBook, UnderSight),
+      // Instruments.cs (Introduce), Almanac.cs (Item, Scan, Follow, Input), Hands.cs.
       heading: "Open the Almanac",
-      body: "Point at a ship or a machine in your home. Press F1 or hold the touchpad to read its entry. A current scan takes priority. With nothing in sight, you get your last matching scan. If the Almanac is from another build, its number appears under the title. On the search screen, type a name or press R1 for the on-screen keyboard.",
+      keywords: ["main menu", "pause", "More about this", "building crate", "item cards"],
+      body: "Choose Almanac on the title screen or in the pause menu. In your pack, point at a building crate. When “More about this” appears, press F1 or hold the touchpad to open Building stock. Press F1 again to return to your pack.",
+      picture: {
+        src: "/0374-crate.webp",
+        alt: "A building crate in slot 5 has a gold “F1 More about this” prompt below its weight.",
+      },
+    },
+    {
+      heading: "Look up what you see",
+      body: "Point at a ship, a folding shelter or a machine and press F1. With hints on, a brief Almanac prompt also appears when you first scan an animal with an entry. A live scan takes priority. Scan iron or copper to read about that ore. With nothing in sight, F1 opens your last matching scan.",
       picture: {
         src: "/ores-field.webp",
         alt: "A ship stands on rust-stained ground over a copper field on Vesper.",
@@ -189,7 +199,7 @@ export default {
       // Runtime/Almanac.cs (Input, Back) and AlmanacAsk.cs (Ask, PollAnswer).
       heading: "Ask the Almanac",
       keywords: ["question answer sources citations offline search"],
-      body: "On the search screen, ask in your own words how to take off, free a stuck ship or join friends. Click Ask or press Right then Enter. Only Ask sends your question online. Unanswered questions are kept without your name to help fill gaps in the guide. Ask a follow-up in the same search box. If two suggestions appear, click one or use Up and Down, then Enter. Choose a source on the left and press Enter to read it. Press Esc to return to the answer. Offline, search by name instead.",
+      body: "If the guide is from another build, its number appears under the title. On the search screen, type a name or press R1 for the on-screen keyboard. To ask a question, try “How do I take off?” Click Ask or press Right then Enter. Only Ask sends your question online. Unanswered questions are kept without your name to help fill gaps in the guide. Ask a follow-up in the same search box. If two suggestions appear, click one or use Up and Down, then Enter. Choose a source on the left and press Enter to read it. Press Esc to return to the answer. Offline, search by name instead.",
       picture: {
         src: "/almanac-answer.webp",
         alt: "The Almanac lists Dray beside an answer about what its crane can lift.",

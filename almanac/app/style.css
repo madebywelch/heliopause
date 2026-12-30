@@ -18,9 +18,6 @@ body {
   width: min(90%, 1160px);
   margin-inline: auto;
 }
-header {
-  height: 84px;
-}
 .label {
   font-size: 12px;
   text-transform: uppercase;
@@ -49,6 +46,7 @@ input::placeholder {
   color: var(--rain);
 }
 .results {
+  left: 0;
   width: min(90vw, 310px);
   background: #101c25;
   box-shadow: 0 12px 32px #0008;
@@ -284,15 +282,9 @@ footer,
 .details {
   font-size: 15px;
 }
-footer {
-  padding: 35px 0;
-}
 @media (max-width: 767px) {
   body {
     font-size: 16px;
-  }
-  header {
-    height: 70px;
   }
   .cover {
     min-height: 380px;
@@ -398,6 +390,40 @@ a:focus-visible,
   color: #0a131a;
   background: #88dbdc;
 }
+.site-links {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 8px clamp(16px, 3vw, 40px);
+  padding-block: 20px;
+  font-size: 16px;
+}
+.site-links > a {
+  justify-self: start;
+}
+.destinations {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 40px);
+}
+.site-links .button {
+  padding: 9px 18px;
+}
+@media (max-width: 800px) {
+  .site-links {
+    grid-template-columns: 1fr auto;
+    padding-block: 12px;
+    font-size: clamp(14px, 4vw, 16px);
+  }
+  .destinations {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .site-links .button {
+    padding: 10px 12px;
+  }
+}
 /* The colour is Discord's own, so that everybody knows at once what it is. */
 .join {
   display: inline-flex;
@@ -454,15 +480,8 @@ a:focus-visible,
     width: 100%;
     justify-content: center;
   }
-  header .join {
+  .guide-tools .join {
     padding: 9px;
-  }
-  /* The button took the place at the right edge, so the results have less room. */
-  .results {
-    width: 72vw;
-  }
-  header input {
-    width: clamp(74px, 18vw, 110px);
   }
 }
 @media (max-width: 350px) {

@@ -54,8 +54,7 @@ namespace Heliopause
             internal readonly List<Vector2> depths=new();
             internal readonly List<int> indices=new();
             internal float cover;       // The deepest that the opening lies in the ground, in metres
-            internal Shape bank;        // The loose earth on the sill, made once
-            internal Vector3 foot;
+            internal List<Vector3> sources;
         }
 
         // One opening. The earth keeps out of the hollow and is built within the region.
@@ -69,8 +68,10 @@ namespace Heliopause
             internal GameObject root, heap;
             internal MeshCollider solid;
             internal Mesh shown, next, pile;
-            internal float spilled, cover;
-            internal bool fallen, banked;
+            internal List<Vector3> sources;
+            internal float spilled, settle;
+            internal bool fallen;
+            internal Vector3 down, position;
 
             internal int stage;         // 0 idle, 1 sampling, 2 asking the volume, 3 shaping, 4 baking
             internal int3 size;
@@ -85,13 +86,17 @@ namespace Heliopause
             internal Task<Shape> work;
         }
 
-        struct Clod { internal Vector3 p, v, spin; internal Quaternion q; internal float size; internal bool lies; }
+        struct Clod { internal Mouth mouth; internal Vector3 p, v, spin; internal Quaternion q; internal float size; internal bool lies; }
 
         const int Most=48;
         readonly List<Mouth> mouths=new();
         readonly Clod[] clods=new Clod[Most];
         readonly Matrix4x4[] places=new Matrix4x4[Most];
         int count;
+        Transform structure;
+        RaycastHit[] hits=new RaycastHit[16];
+        ParticleSystem dust;
+        Material powder;
         ShipType ship;
         SternGate gate;
         Material wall, crumbs;
@@ -111,6 +116,8 @@ namespace Heliopause
             Drop();
             ship=game.ObservedHull;
             gate=game.ObservedRamp;
+            var model=game.Crew?.Visiting==true ? game.Crew.Deck : game.Model;
+            structure=model.transform.Find(KestrelWalk.StructureName) ?? model.transform.parent.Find(KestrelWalk.StructureName);
             var door=game.steps.HatchBounds;
             Add(door,Vector3.right*ship.Entry.Out,door.center.x*ship.Entry.Out+door.extents.x,ship.Side.Sill.x*ship.Entry.Out);
             if(gate!=null)
@@ -187,7 +194,7 @@ namespace Heliopause
             foreach(var mouth in mouths)
             {
                 if(mouth.solid && mouth.solid.enabled!=holds) mouth.solid.enabled=holds;
-                Spill(game,mouth,dt);
+                Spill(game,mouth,dt,holds);
             }
             Fall(game,dt);
             Peak=Math.Max(Peak,clock.Elapsed.TotalMilliseconds);
@@ -319,8 +326,7 @@ namespace Heliopause
 
         void Publish(Mouth m,Shape shape)
         {
-            m.cover=shape.cover;
-            if(shape.bank!=null) { m.banked=true; Heap(m,shape.bank); }
+            m.sources=shape.sources;
             if(shape.indices.Count==0) { if(m.root) m.root.SetActive(false); return; }
             if(!m.root)
             {
@@ -406,7 +412,20 @@ namespace Heliopause
                 any|=solid>0;
             }
             if(!any) return shape;
-            if(shape.cover>.12f && !m.banked) shape.bank=Bank(m);
+            // Only emit from covered parts of the opening, including after digging.
+            if(shape.cover>.12f)
+            {
+                shape.sources=new();
+                var side=Vector3.Cross(m.way,Vector3.up);
+                var half=m.frame.extents;
+                float width=Mathf.Abs(Vector3.Dot(half,side));
+                for(int i=-4;i<=4;i++) for(int j=-6;j<=6;j++)
+                {
+                    var p=m.frame.center+side*(i*.21f*width)+Vector3.up*(j*.145f*half.y);
+                    var cell=(int3)math.round((float3)((p+m.way*(Mathf.Abs(Vector3.Dot(half,m.way))+Clear)-low)/m.step));
+                    if(deep[(cell.z*ny+cell.y)*nx+cell.x]>.05f) shape.sources.Add(p);
+                }
+            }
             var corner=new int[count];
             float At(int i,int j,int k) => field[(k*ny+j)*nx+i];
             for(int k=0;k<nz-1;k++) for(int j=0;j<ny-1;j++) for(int i=0;i<nx-1;i++)
@@ -463,123 +482,190 @@ namespace Heliopause
 
         static bool Ajar(Expedition game,Mouth m) => m.way.z!=0 ? game.ObservedRamp?.Aperture>.12f : game.HatchAperture>.12f;
 
-        void Spill(Expedition game,Mouth m,float dt)
+        void Spill(Expedition game,Mouth m,float dt,bool holds)
         {
             if(m.way==Vector3.zero) return;
-            bool open=Ajar(game,m);
-            if(!open)
+            var down=Quaternion.Inverse(game.Rotation)*Vector3.down;
+            bool moved=Vector3.Dot(m.down,down)<.9994f || (game.Local.Position-m.position).sqrMagnitude>.09f;
+            if(moved)
             {
-                // The leaf pushes it out again as it shuts.
-                if(m.spilled>0) { m.spilled=0; if(m.heap) m.heap.SetActive(false); }
-                if(m.fallen) { m.fallen=false; Sweep(m); }
+                m.down=down;
+                m.position=game.Local.Position;
+                m.sources=null;
+                m.settle=Time.time+.25f;
+                until=Mathf.Max(until,Time.time+1);
+            }
+            if(!holds || !Ajar(game,m) || moved)
+            {
+                if(m.fallen)
+                {
+                    m.fallen=false;
+                    m.spilled=0;
+                    if(m.heap) m.heap.SetActive(false);
+                    for(int i=count-1;i>=0;i--)
+                        if(clods[i].mouth==m) clods[i]=clods[--count];
+                }
                 return;
             }
-            if(m.cover<=.12f || !m.root || !m.root.activeSelf) return;
             if(!m.fallen)
             {
+                if(Time.time<m.settle || m.sources==null || m.sources.Count==0 || !m.root || !m.root.activeSelf) return;
                 m.fallen=true;
+                m.down=down;
+                m.position=game.Local.Position;
+                float facing=-Vector3.Dot(m.way,down);
+                var side=Vector3.Cross(m.way,Vector3.up);
+                bool wide=Mathf.Abs(Vector3.Dot(m.frame.extents,side))>1;
+                var random=new Unity.Mathematics.Random(wide ? 493u : 257u);
+                Vector3 Source() => m.sources[random.NextInt(m.sources.Count)]-m.way*.18f;
+                Dust(Source,down,m.way);
+                if(facing<-.55f) return;
                 game.sounds.Scrape(.8f);
-                var side=new Vector3(Mathf.Abs(m.way.z),0,Mathf.Abs(m.way.x));
-                float half=Vector3.Dot(m.frame.extents,side), top=Mathf.Min(m.cover,m.frame.size.y*.9f);
-                int some=half>1 ? 26 : 13;
+                int some=Mathf.RoundToInt((wide ? 26 : 13)*(1+.65f*facing));
                 for(int i=0;i<some && count<Most;i++)
                 {
-                    float U() => UnityEngine.Random.value;
-                    var p=m.frame.center+side*((2*U()-1)*half*.86f)-m.way*.05f;
-                    p.y=m.frame.min.y+.15f+U()*Mathf.Max(.1f,top-.15f);
-                    float u=U();
-                    clods[count++]=new Clod { p=p, v=-m.way*(.25f+1.1f*U())+side*(.5f*(U()-.5f)), q=UnityEngine.Random.rotationUniform,
-                        spin=6*UnityEngine.Random.insideUnitSphere, size=.035f+.15f*u*u*u };
+                    float u=random.NextFloat();
+                    clods[count++]=new Clod { mouth=m, p=Source(), v=-m.way*random.NextFloat(.45f,1.35f)+side*random.NextFloat(-.25f,.25f),
+                        q=random.NextQuaternionRotation(), spin=(Vector3)random.NextFloat3Direction()*6, size=.035f+.15f*u*u*u };
                 }
+                float high=(wide ? .34f : .24f)*(1+.52f*facing);
+                if(!Bank(m,high)) return;
+                m.heap.SetActive(true);
             }
-            if(m.spilled>=1) return;
-            if(m.spilled==0) m.heap.SetActive(true);
+            if(!m.heap || !m.heap.activeSelf || m.spilled>=1) return;
             m.spilled=Mathf.MoveTowards(m.spilled,1,dt/.9f);
-            float s=1-(1-m.spilled)*(1-m.spilled);
-            m.heap.transform.localScale=new Vector3(m.way.x!=0 ? s : 1,s,m.way.z!=0 ? s : 1);
+            m.heap.transform.localScale=Vector3.one*(1-(1-m.spilled)*(1-m.spilled));
         }
 
-        // Clods inside this door go with the heap.
-        void Sweep(Mouth m)
+        // The pilot and a visitor have different bodies and may carry different
+        // things. Only the fixed pressure structure decides where their bank lies.
+        bool Support(Vector3 from,Vector3 down,out RaycastHit floor)
         {
-            for(int i=count-1;i>=0;i--)
-                if(new Vector3(clods[i].p.x-m.frame.center.x,0,clods[i].p.z-m.frame.center.z).sqrMagnitude<9) clods[i]=clods[--count];
+            float far=ship.Reach*2;
+            int n=DrawnFaces.Obstacles(new Ray(from,down),far,Physics.DefaultRaycastLayers,ref hits);
+            floor=default;
+            for(int i=0;i<n;i++)
+            {
+                var hit=hits[i];
+                if(hit.distance>=far || !hit.collider.transform.IsChildOf(structure)) continue;
+                floor=hit;
+                far=hit.distance;
+            }
+            return floor.collider;
         }
 
-        // A small bank of loose earth from the wall in over the sill.
-        static Shape Bank(Mouth m)
+        bool Bank(Mouth m,float high)
         {
-            const int along=26, across=17, back=5;
-            var side=new Vector3(Mathf.Abs(m.way.z),0,Mathf.Abs(m.way.x));
-            float half=Vector3.Dot(m.frame.extents,side), high=half>1 ? .34f : .22f, run=half>1 ? .95f : .58f;
-            float deep=Vector3.Dot(m.frame.extents,new Vector3(Mathf.Abs(m.way.x),0,Mathf.Abs(m.way.z)));
+            const float repose=.67f; // tan(34 degrees), loose dry soil
+            var down=m.down;
+            var from=m.frame.center-m.way*(Mathf.Abs(Vector3.Dot(m.frame.extents,m.way))+.46f);
+            if(!structure || !Support(from,down,out var floor)) return false;
+            // On a steep face follow the grain downhill to the next wall or
+            // ledge. Stop at an inside corner where both faces hold the soil.
+            for(int step=0;step<48;step++)
+            {
+                var slide=Vector3.ProjectOnPlane(down,floor.normal);
+                if(slide.magnitude<=-repose*Vector3.Dot(down,floor.normal)) break;
+                var next=floor.point+floor.normal*.04f;
+                if(Support(next,slide.normalized,out var wallHit) && wallHit.distance<.14f) break;
+                if(!Support(next+slide.normalized*.14f,down,out var lower)) return false;
+                if(Vector3.Dot(lower.point-floor.point,down)<.01f) break;
+                floor=lower;
+            }
+
+            // A cone measured in the horizontal plane. Continue its flanks
+            // through the lining so the low edge meets a sloping deck too.
+            const int rings=14, sides=36;
+            var up=-down;
+            var x=Vector3.Cross(up,Mathf.Abs(up.y)<.9f ? Vector3.up : Vector3.forward).normalized;
+            var z=Vector3.Cross(up,x);
             var bank=new Shape();
-            var (points,normals,depths,indices)=(bank.points,bank.normals,bank.depths,bank.indices);
-            float Top(float u,float v)
+            bank.points.Add(up*high);
+            bank.depths.Add(Vector2.right);
+            for(int j=1;j<=rings;j++) for(int i=0;i<sides;i++)
             {
-                var p=new float3(u*3.1f,v*2.7f,half);
-                float edge=1-.55f*v*v+.22f*noise.snoise(p);
-                // Steeper on the side of the door, where the wall may have been dug away.
-                float off=u<0 ? -2.6f*u : u/Mathf.Max(.2f,edge);
-                return high*Mathf.Pow(Mathf.Clamp01(1-off*off),1.6f)*(.85f+.22f*noise.snoise(p*1.9f+7)+.07f*noise.snoise(p*6))-.012f;
+                float angle=i*(2*Mathf.PI/sides);
+                var radial=x*Mathf.Cos(angle)+z*Mathf.Sin(angle);
+                float gradient=Vector3.Dot(radial,floor.normal)/Mathf.Max(.3f,Vector3.Dot(up,floor.normal));
+                // The roof lining can step down between adjacent panels.
+                float radius=(high+.21f)/Mathf.Max(.29f,repose-gradient)*j/rings;
+                var offset=radial*radius;
+                float grit=.022f*noise.snoise((float3)offset*7)+.009f*noise.snoise((float3)offset*22);
+                bank.points.Add(offset+up*(high-repose*radius+grit));
+                bank.depths.Add(Vector2.right);
+                int a=1+(j-1)*sides+i,b=1+(j-1)*sides+(i+1)%sides;
+                bank.indices.Add(j==1 ? 0 : a-sides); bank.indices.Add(a); bank.indices.Add(b);
+                if(j==1) continue;
+                bank.indices.Add(a-sides); bank.indices.Add(b); bank.indices.Add(b-sides);
             }
-            for(int j=0;j<=across;j++) for(int i=0;i<=along;i++)
+            if(!m.heap)
             {
-                float u=(j-back)/(float)(across-back), v=2*i/(float)along-1;
-                points.Add(side*(v*half*.99f)-m.way*(u*run)+Vector3.up*Top(u,v));
-                var slope=(-m.way*((Top(u+.02f,v)-Top(u-.02f,v))/(.04f*run))+side*((Top(u,v+.02f)-Top(u,v-.02f))/(.04f*half)));
-                normals.Add((Vector3.up-slope).normalized);
-                depths.Add(new Vector2(1,0));
-                if(i==along || j==across) continue;
-                int a=j*(along+1)+i, b=a+1, c=a+along+1, d=c+1;
-                if(Vector3.Cross(side,-m.way).y<0) (b,c)=(c,b);
-                indices.Add(a); indices.Add(b); indices.Add(c);
-                indices.Add(b); indices.Add(d); indices.Add(c);
+                m.pile=new Mesh { name="Loose earth" };
+                m.heap=new GameObject("Loose earth");
+                m.heap.AddComponent<MeshFilter>().sharedMesh=m.pile;
+                var draw=m.heap.AddComponent<MeshRenderer>();
+                draw.sharedMaterial=wall;
+                draw.shadowCastingMode=ShadowCastingMode.Off;
             }
-            // A ramp hinges below the deck that the earth comes to lie on.
-            var foot=m.frame.center-m.way*(deep+.35f);
-            float deck=m.rooms!=null && m.rooms.Floor(foot.x,foot.z,out float floor) ? Mathf.Max(floor,m.frame.min.y) : m.frame.min.y;
-            bank.foot=new Vector3(m.frame.center.x,deck+.01f,m.frame.center.z)+m.way*(deep+Clear+.02f);
-            return bank;
-        }
-
-        void Heap(Mouth m,Shape bank)
-        {
-            m.pile=new Mesh { name="Loose earth on the sill" };
+            m.heap.transform.localPosition=floor.point;
             m.pile.SetVertices(bank.points);
-            m.pile.SetNormals(bank.normals);
             m.pile.SetUVs(0,bank.depths);
             m.pile.SetTriangles(bank.indices,0);
-            m.heap=new GameObject("Loose earth on the sill");
-            m.heap.SetActive(false);
-            m.heap.transform.localPosition=bank.foot;
-            m.heap.AddComponent<MeshFilter>().sharedMesh=m.pile;
-            var draw=m.heap.AddComponent<MeshRenderer>();
-            draw.sharedMaterial=wall;
-            draw.shadowCastingMode=ShadowCastingMode.Off;
+            m.pile.RecalculateNormals();
+            return true;
+        }
+
+        void Dust(Func<Vector3> source,Vector3 down,Vector3 way)
+        {
+            if(!dust)
+            {
+                var go=new GameObject("Door dust") { layer=LayerMask.NameToLayer("TransparentFX") };
+                dust=go.AddComponent<ParticleSystem>();
+                dust.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                var emission=dust.emission;
+                emission.enabled=false;
+                var main=dust.main;
+                main.playOnAwake=false;
+                main.startSpeed=0;
+                var fade=dust.colorOverLifetime;
+                fade.enabled=true;
+                var gradient=new Gradient();
+                gradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                    new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(0,1)});
+                fade.color=gradient;
+                powder=new Material(Resources.Load<Shader>("JetDust"));
+                go.GetComponent<ParticleSystemRenderer>().sharedMaterial=powder;
+            }
+            var tint=wall.GetVector("_Tint")*2;
+            tint.w=.85f;
+            powder.SetVector("_Powder",tint);
+            dust.Play();
+            for(int i=0;i<12;i++)
+                dust.Emit(new ParticleSystem.EmitParams { position=source(), velocity=down*(.15f+i*.025f)-way*.32f,
+                    startSize=.32f+.025f*i,startLifetime=.55f+.035f*i,startColor=new Color(i/12f,.2f,0,.22f) },1);
         }
 
         // Pieces that broke off the wall fall to the deck and stay there.
         void Fall(Expedition game,float dt)
         {
             if(count==0) return;
-            var down=game.steps.Overturned ? Quaternion.Inverse(game.Rotation)*Vector3.down : Vector3.down;
+            var down=Quaternion.Inverse(game.Rotation)*Vector3.down;
             for(int i=0;i<count;i++)
             {
                 ref var c=ref clods[i];
                 if(!c.lies)
                 {
-                    c.v+=down*(9.81f*dt);
+                    c.v+=down*(Orbit.GravityAt(0)*dt);
                     float reach=.3f*c.size, pace=Vector3.Dot(c.v,down)*dt;
                     if(DrawnFaces.Contact(game,new Ray(c.p-down*.12f,down),.12f+reach+Mathf.Max(0,pace),out var hit) &&
                         hit.collider is not CharacterController)
                     {
                         c.p=hit.point-down*reach;
                         // One short roll, and it lies.
-                        var along=c.v-down*Vector3.Dot(c.v,down);
+                        var along=Vector3.ProjectOnPlane(c.v,hit.normal);
                         c.v=along*.72f;
                         c.spin*=.6f;
-                        c.lies=along.sqrMagnitude<.01f;
+                        c.lies=along.sqrMagnitude<.01f && Vector3.Dot(hit.normal,-down)>.83f;
                         c.p+=along*(.5f*dt);
                     }
                     else c.p+=c.v*dt;
@@ -606,6 +692,7 @@ namespace Heliopause
                 if(m.next) Object.Destroy(m.next);
                 if(m.pile) Object.Destroy(m.pile);
             }
+            if(dust) dust.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             mouths.Clear();
             count=0;
             ship=null;
@@ -620,6 +707,8 @@ namespace Heliopause
             Object.Destroy(wall);
             Object.Destroy(crumbs);
             Object.Destroy(lump);
+            if(dust) Object.Destroy(dust.gameObject);
+            if(powder) Object.Destroy(powder);
         }
     }
 }

@@ -9,8 +9,9 @@ import {
 import { dirname, join } from "node:path";
 
 const base = "https://playheliopause.com";
-// The download of the game and our Discord are the only addresses elsewhere.
 const elsewhere = [
+  "https://x.com/madebywelch",
+  "https://github.com/madebywelch/heliopause",
   "https://dl.playheliopause.com/HeliopauseSetup.exe",
   "https://discord.gg/VMpyR253W8",
 ];

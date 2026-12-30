@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0373",
+  changed: "0375",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -40,8 +40,10 @@ export default {
     },
     {
       // Runtime/CrewHomes.cs (Blocked, Standing), OceanWorld.cs (OverlapsRock), Groundwork.cs (GeneratedOverlap).
-      heading: "Rock in the way",
-      body: "On crew servers, rocks can block ground-floor decks and ground fittings on every planet. If you see “Rock in the way”, move the outline to clear ground or build the deck one storey higher.",
+      // Runtime/HomeBuild.cs (Blocked), HomeFrames.cs (Describe), HomeLedger.cs (Explain).
+      heading: "When the Builder blocks placement",
+      keywords: ["blocked placement", "building card", "warning"],
+      body: "If a part won’t go down, read the Builder card. A warning shown there appears only once. On any planet, “Rock in the way” can stop you placing a ground-floor deck or a ground fitting. Move the outline clear of the rock or build the deck one storey higher.",
       picture: {
         src: "/ochre-fog.webp",
         alt: "A lamp lights a gap between snow-covered red rocks on Ochre.",

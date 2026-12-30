@@ -7,3 +7,5 @@ next-env.d.ts
 /public/almanac/brand/
 lib/discovered.ts
 /ask/guide.json
+/public/favicon.ico
+/public/favicon.svg

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import type { ComponentType } from "react";
 import { builds, latest } from "../../../lib/builds";
 import type { Entry } from "../../../lib/catalog";
@@ -12,10 +13,22 @@ const drawings = new Map<
 
 type Props = { params: Promise<{ id: string }> };
 export const generateStaticParams = () => Object.keys(entries).map((id) => ({ id }));
-export async function generateMetadata({ params }: Props) {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const e = entries[id];
-  return { alternates: { canonical: `/almanac/${id}/` }, title: e.name, description: e.summary };
+  const canonical = `/almanac/${id}/`;
+  const card = {
+    title: e.name,
+    description: e.summary,
+    images: [{ url: `/almanac${e.hero.src}`, alt: e.hero.alt }],
+  };
+  return {
+    alternates: { canonical },
+    title: e.name,
+    description: e.summary,
+    openGraph: { ...card, type: "article", siteName: "Heliopause Almanac", url: canonical },
+    twitter: { ...card, card: "summary_large_image" },
+  };
 }
 export default async function Page({ params }: Props) {
   const { id } = await params;

@@ -59,7 +59,7 @@ export default function Search({
         />
       </form>
       {open && term && (
-        <div className="results absolute right-0 z-10">
+        <div className="results absolute z-10">
           {results.map((e) => (
             <a className="flex justify-between" key={e.id} href={`/almanac/${e.id}/`}>
               {e.name}
