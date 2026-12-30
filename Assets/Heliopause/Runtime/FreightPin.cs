@@ -58,6 +58,21 @@ namespace Heliopause
             // Until its own use prompt takes over.
             if(SlingPin(out var point) && !game.AimingAtFreight(game.Freight.CarriedBy(game.FreightPeer).Slot))
                 sling=DrawPin(w,h,scale,point,"SLINGS",water,default,navigation);
+            if(game.Satellites.Count>0 && CanShowPin())
+            {
+                const float nearby=10000;
+                foreach(var satellite in game.Satellites)
+                {
+                    var path=satellite.Path;
+                    if(satellite.Lost || path.World!=OceanWorld.World) continue;
+                    Vector3 offset=game.InOrbit
+                        ? game.Path.Local(satellite.PositionNow-game.Path.RelativePosition)
+                        : SurfaceOffset(game,path.Latitude*OceanWorld.Radius,path.Angle*OceanWorld.Radius,(float)path.Altitude);
+                    var at=Quaternion.Inverse(game.Rotation)*offset;
+                    if((at-game.eyes.transform.position).sqrMagnitude<=nearby*nearby)
+                        DrawPin(w,h,scale,at,satellite.Readout,satellite.Transmitting?water:amber,sling,navigation,top:90);
+                }
+            }
             Rock(w,h,scale,sling);
             DrawFollowed(w,h,scale,sling,navigation);
         }
@@ -73,7 +88,7 @@ namespace Heliopause
         }
 
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
-            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null)
+            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65)
         {
             var cam=game.eyes;
             var ray=cam.transform.InverseTransformPoint(point);
@@ -85,7 +100,7 @@ namespace Heliopause
             Vector2 pin=new(projected.x/scale,h-projected.y/scale);
             bool pilot=game.Seat==Expedition.Station.Helm;
             // Keep a below-screen cue above the physical controls.
-            float top=65,bottom=pilot?(game.Exterior?h-97:h*.58f):h-143;
+            float bottom=pilot?(game.Exterior?h-97:h*.58f):h-143;
             bool edge=ray.z<=0 || pin.x<108 || pin.x>w-108 || pin.y<top || pin.y>bottom;
             if(edge)
             {

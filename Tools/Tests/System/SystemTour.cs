@@ -359,6 +359,21 @@ namespace Heliopause
 
         static string C(FormattableString s) => FormattableString.Invariant(s);
 
+        SatelliteForecast Forecast(Orbit release,Unity.Mathematics.double3 home,string expected)
+        {
+            double radius=OceanWorld.RadiusOf(release.World);
+            var anchor=new HomeAnchor { World=release.World, East=radius*Math.Asin(home.x), North=radius*Math.Atan2(home.z,home.y) };
+            var forecast=new SatelliteForecast();
+            string lines="";
+            for(int frame=0;frame<700;frame++)
+            {
+                lines=forecast.Read(release,anchor);
+                if(lines!="Checking orbit") break;
+            }
+            Must(lines.Split('\n').Length==4 && lines.Contains(expected),lines.Replace('\n',' '));
+            return forecast;
+        }
+
         IEnumerator SatelliteOrbits()
         {
             var sun=math.normalize(SolarSystem.Centre(0)-BinarySystem.Centre(0,0));
@@ -370,6 +385,11 @@ namespace Heliopause
                 double speed=Math.Sqrt(BinarySystem.Mu(0)/radius);
                 int period=(int)Math.Round(2*Math.PI*radius/speed);
                 var release=new Orbit(0,sun*radius,tangent*speed,0);
+                var forecast=Forecast(release,tangent,height==145000?"Low":"Medium");
+                double pass=height==145000?14.4:54.3;
+                Must(Math.Abs(forecast.Round-period)<60 && Math.Abs(forecast.BestPass-pass*60)<30 &&
+                    Math.Abs(forecast.NextPass-(period*.25-pass*30))<30,"round and overhead pass match Vesper plan");
+                Forecast(release,math.normalize(math.cross(sun,tangent)),"Misses home");
                 var slow=new Satellite(1,2,release,face,true);
                 var fast=new Satellite(1,2,release,face,true);
                 var edge=new Satellite(2,2,release,(Vector3)(float3)math.cross(sun,tangent),true);
@@ -393,6 +413,7 @@ namespace Heliopause
                 double expected=period*Math.Asin(OceanWorld.RadiusOf(0)/radius)/Math.PI;
                 Must(shadows==1 && Math.Abs(dark-expected)<120 && low>0,
                     $"{height/1000} km: {shadows} shadow, {dark} s of {period}, minimum {low:F0} J");
+                Must(Math.Abs(forecast.LongestDark-dark)<30,"forecast matches moving shadow");
                 Must(fast.Advance(period,17)==17 && fast.Path.Epoch==17,"catch-up respects the frame budget");
                 var save=new JourneyRecord { Version=JourneyRecord.Schema, Epoch=period, Satellites=new[]{fast.Capture()} };
                 var read=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(save));
@@ -411,6 +432,8 @@ namespace Heliopause
                 yield return null;
             }
             var fall=new Orbit(0,sun*(OceanWorld.RadiusOf(0)+Squall.TopFor(0)+5),-10*sun,0);
+            Forecast(fall,sun,"Enters air in 1 s");
+            Forecast(new Orbit(4,sun*(OceanWorld.RadiusOf(4)-1000),-sun,0),sun,"Hits ground now");
             var lost=new Satellite(3,2,fall,face,false);
             lost.Advance(10,10);
             lost=new Satellite(lost.Capture());

@@ -78,6 +78,27 @@ namespace Heliopause
             yield return Frames(100);
             // The list of sounds stands where a world may be.
             typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
+            if(Wanted("visor-relay") || Wanted("visor-system") || Wanted("visor-track"))
+            {
+                var sun=SolarSystem.AtWorld(0,BinarySystem.Time).PlanetDirection;
+                double lon=Math.Atan2(sun.z,sun.y)+.65;
+                Fly(new Orbit(lon,.18,0));
+                game.StopTurn(Quaternion.Euler(5,0,0));
+                var release=game.Path.Preview();
+                release.Separate(new Vector3(460,110,2200));
+                var relay=new Satellite(1,0,release,sun,true);
+                game.Satellites.Add(relay);
+                Expect(relay.Transmitting,"satellite clear of atmosphere");
+                yield return Hold("visor-relay");
+                Fly(new Orbit(lon-1.6,.18,0));
+                yield return Tap(Key.M);
+                Expect(game.Map.Open,"satellite system chart");
+                yield return Hold("visor-system");
+                Call(game.Map,"Select",game,0);
+                ((StarPlot)Get(game.Map,"plot")).Focus(0,.85,lon-1.05);
+                yield return Hold("visor-track");
+                yield break;
+            }
             var ptr=game.pointer;
             var glass=typeof(HelmPointer).GetField("glass",Instance);
             bool InPane(Rect card)

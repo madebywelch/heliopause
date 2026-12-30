@@ -554,6 +554,13 @@ namespace Heliopause
             return tag;
         }
 
+        internal Vector2 ProjectOrbit(double3 position,out bool hidden)
+        {
+            var point=(Vector3)bodies[FocusedWorld]+Axis(V(position*(Radius/OceanWorld.RadiusOf(FocusedWorld))));
+            hidden=Entry(point.normalized,bodies[FocusedWorld])<point.magnitude;
+            return point.z>0?Project(point):new Vector2(float.NaN,float.NaN);
+        }
+
         // Inverse of Surface. Test against the camera, not the hemisphere
         // through the centre, so points at the far limb stay occluded.
         public bool ProjectSurface(double lat,double lon,out Vector2 point,bool clip=true)

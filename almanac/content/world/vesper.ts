@@ -8,10 +8,10 @@ import { facts } from "../../lib/source";
 // Shore/Regional.hlsl (WindCrust), Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
 export default {
   name: "Vesper",
-  keywords: ["starting planet", "first world"],
+  keywords: ["starting planet", "first world", "cave"],
   order: 2,
   since: "0008",
-  changed: "0331",
+  changed: "0334",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -23,9 +23,18 @@ export default {
   },
   sections: [
     {
-      // Runtime/Journey.cs (Terrain), ReliefMap.cs (Use).
+      // Runtime/Freight.cs (TerrainFor), Journey.cs (Terrain), ReliefMap.cs (DefaultTerrain),
+      // SessionDisplay.cs (RequestNew), LavaTube.cs (Grow, LavaSeek).
+      heading: "Which flights have lava tubes?",
+      body: "Flights started before build 0334 have no lava tubes. Choose Continue to keep your saved landscape. New journey and Free flight use Vesper’s new coast and snowy ridges. Confirming Replace & start ends your old flight. On the new slopes, look for a dark opening and follow the tunnel around the bend into daylight.",
+      picture: {
+        src: "/0334-mouth.webp",
+        alt: "A wide, dark opening cuts into a rocky slope between green ferns.",
+      },
+    },
+    {
       heading: "The iron trail",
-      body: "Existing flights keep their original terrain. On a new flight in the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "In the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
         src: "/reef.webp",
         alt: "Red rock breaks through the soil in a line between the trees.",

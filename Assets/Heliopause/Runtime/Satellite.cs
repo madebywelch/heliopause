@@ -10,14 +10,14 @@ namespace Heliopause
     {
         public int Id, World;
         public byte Home;
-        public double Epoch, Charge;
+        public double Epoch, Charge, SilentSeconds;
         public double3 Position, Velocity;
         public Vector3 Normal;
         public bool Open, Lost;
 
         internal bool Valid => Id>0 && (uint)World<OceanWorld.WorldCount &&
             Epoch is >=0 and <=1e10 && Charge is >=0 and <=Satellite.Capacity &&
-            math.lengthsq(Position) is >0 and <1e40 && math.lengthsq(Velocity)<1e20 &&
+            SilentSeconds is >=0 and <=1e10 && math.lengthsq(Position) is >0 and <1e40 && math.lengthsq(Velocity)<1e20 &&
             Normal.sqrMagnitude is >.999f and <1.001f;
     }
 
@@ -33,17 +33,34 @@ namespace Heliopause
         internal Vector3 Normal; // Front of both leaves, fixed in inertial axes.
         internal bool Open;
         internal double Charge { get; private set; }
+        double silentSeconds;
+        internal string Readout => Transmitting
+            ? $"Satellite {Id}    {Math.Ceiling(100*Charge/Capacity)}% charge"
+            : $"Satellite {Id}    Silent for {Avionics.TimeLeft((float)silentSeconds)}";
+
+        // The radio ticks in whole seconds. Between ticks the ship keeps moving.
+        internal double3 PositionNow
+        {
+            get
+            {
+                double t=Math.Clamp(BinarySystem.Time-Path.Epoch,0,1);
+                return Path.RelativePosition+t*(Path.RelativeVelocity+.5*t*
+                    BinarySystem.Acceleration(Path.World,Path.RelativePosition,Path.Epoch,out _));
+            }
+        }
+
         internal bool Lost { get; private set; }
         internal bool Transmitting => !Lost && Charge>0;
 
         internal Satellite(int id,byte home,Orbit release,Vector3 normal,bool open)
         {
             (Id,Home,Path,Normal,Open,Charge)=(id,home,release.Preview(),normal.normalized,open,Capacity);
-            Lost=Contact();
+            Lost=Contact(Path);
         }
 
         internal Satellite(SatelliteRecord s)
         {
+            silentSeconds=s.SilentSeconds;
             Path=new Orbit(s.World,s.Position,s.Velocity,s.Epoch);
             (Id,Home,Normal,Open,Charge,Lost)=(s.Id,s.Home,s.Normal,s.Open,s.Charge,s.Lost);
         }
@@ -51,16 +68,16 @@ namespace Heliopause
         internal SatelliteRecord Capture() => new() {
             Id=Id, Home=Home, World=Path.World, Epoch=Path.Epoch,
             Position=Path.RelativePosition, Velocity=Path.RelativeVelocity,
-            Normal=Normal, Open=Open, Charge=Charge, Lost=Lost
+            Normal=Normal, Open=Open, Charge=Charge, Lost=Lost, SilentSeconds=silentSeconds
         };
 
-        bool Contact()
+        internal static bool Contact(Orbit path)
         {
-            int world=Path.World;
-            if(OceanWorld.HasAir(world)) return Path.Altitude<=Squall.TopFor(world);
-            if(Path.Altitude>OceanWorld.Shape(world).Summit) return false;
+            int world=path.World;
+            if(OceanWorld.HasAir(world)) return path.Altitude<=Squall.TopFor(world);
+            if(path.Altitude>OceanWorld.Shape(world).Summit) return false;
             double radius=OceanWorld.RadiusOf(world);
-            return Path.Altitude<=OceanWorld.IntactHeight(world,Path.Latitude*radius,Path.Angle*radius,0);
+            return path.Altitude<=OceanWorld.IntactHeight(world,path.Latitude*radius,path.Angle*radius,0);
         }
 
         // Whole seconds from release keep integration independent of frame
@@ -72,10 +89,11 @@ namespace Heliopause
             {
                 used++;
                 Path.Propagate(1,.5);
-                if(Contact()) { Lost=true; break; }
+                if(Contact(Path)) { Lost=true; break; }
                 var sun=SolarSystem.At(Path.BarycentricPosition,Path.Epoch);
                 double incidence=Open?Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection)):0;
                 Charge=Math.Clamp(Charge+Leaves*incidence*sun.Irradiance*sun.Visibility-Radio,0,Capacity);
+                silentSeconds=Charge>0?0:silentSeconds+1;
             }
             return used;
         }

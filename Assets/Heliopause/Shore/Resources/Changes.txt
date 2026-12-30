@@ -1,3 +1,6 @@
+0337
+- Track satellites within 10 km and see their orbits on the star map
+
 0336
 - Repairs that you will not notice
 

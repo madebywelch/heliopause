@@ -733,6 +733,57 @@ namespace Heliopause
                     alert.Urgent?warning:gold,TextAnchor.MiddleCenter,true);
         }
 
+        void SatelliteMark(Vector2 p,Color ink)
+        {
+            Fill(new Rect(p.x-11,p.y-6,22,12),field);
+            Fill(new Rect(p.x-9,p.y-3,5,6),ink);
+            Fill(new Rect(p.x-2,p.y-4,4,8),ink);
+            Fill(new Rect(p.x+4,p.y-3,5,6),ink);
+        }
+
+        void DrawSatellite(Satellite satellite)
+        {
+            var path=satellite.Path;
+            var area=plot.Area;
+            var ink=satellite.Transmitting?gold:warning;
+            // Sample the instantaneous conic from the current radius and angular momentum.
+            var r=path.RelativePosition;
+            var v=path.RelativeVelocity;
+            var h=math.cross(r,v);
+            double mu=OceanWorld.Mu(path.World);
+            var radial=math.normalize(r);
+            var along=math.normalizesafe(math.cross(h,radial));
+            var eccentricity=math.cross(v,h)/mu-radial;
+            double parameter=math.lengthsq(h)/mu;
+            var previous=new Vector2(-100000,-100000);
+            for(int i=0;i<360;i++)
+            {
+                double angle=i*Math.PI/180;
+                var direction=radial*Math.Cos(angle)+along*Math.Sin(angle);
+                double radius=parameter/(1+math.dot(direction,eccentricity));
+                if(!(radius>=OceanWorld.RadiusOf(path.World)) || !double.IsFinite(radius)) continue;
+                var point=plot.ProjectOrbit(direction*radius,out bool behind);
+                if(!area.Contains(point) || (point-previous).sqrMagnitude<25) continue;
+                previous=point;
+                var dot=ink;
+                dot.a=behind?.35f:.95f;
+                Fill(new Rect(point.x-1,point.y-1,2,2),dot);
+            }
+            var marker=plot.ProjectOrbit(satellite.PositionNow,out bool hidden);
+            if(!float.IsFinite(marker.x) || !float.IsFinite(marker.y)) return;
+            var delta=marker-area.center;
+            float edge=Mathf.Max(Mathf.Abs(delta.x)/(area.width*.5f-14),Mathf.Abs(delta.y)/(area.height*.5f-10));
+            if(edge>1) marker=area.center+delta/edge;
+            SatelliteMark(marker,ink);
+            string where=edge>1?"Off chart":hidden?"Far side":"Altitude";
+            string detail=$"{where}    {Range(path.Altitude)}";
+            var card=new Rect(Mathf.Clamp(marker.x-116,area.x+4,area.xMax-236),
+                marker.y>area.yMax-78?marker.y-66:marker.y+12,232,52);
+            Fill(card,CabinLight.Overlay);
+            Text(new Rect(card.x,card.y+3,card.width,23),satellite.Readout,14,ink,TextAnchor.MiddleCenter,true);
+            Text(new Rect(card.x,card.y+25,card.width,23),detail,13,paper,TextAnchor.MiddleCenter);
+        }
+
         void DrawLabels(Expedition game)
         {
             for(int i=0;i<OceanWorld.WorldCount;i++)
@@ -754,6 +805,20 @@ namespace Heliopause
                 Fill(row,row.Contains(pointer) || !FreightOpen && i==plot.Hover?rule:selected?panel:field);
                 Fill(new Rect(row.x,row.y,row.width,selected?2:1),selected?ink:rule);
                 Text(new Rect(row.x+13,row.y+2,112,53),OceanWorld.Name(i),16,ink,bold:selected);
+                if(!FreightOpen)
+                {
+                    foreach(var satellite in game.Satellites)
+                    {
+                        if(satellite.Lost || satellite.Path.World!=i) continue;
+                        if(FocusedWorld==i) DrawSatellite(satellite);
+                        else
+                        {
+                            if(tag.width>0) SatelliteMark(new Vector2(tag.center.x,tag.yMax),gold);
+                            SatelliteMark(new Vector2(row.center.x,row.yMax-8),gold);
+                            break;
+                        }
+                    }
+                }
                 if(home || target)
                 {
                     string caption=home ?
