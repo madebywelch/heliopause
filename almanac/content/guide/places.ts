@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0196",
+  changed: "0338",
   keywords: [
     "waypoint",
     "map marker",
@@ -23,6 +23,16 @@ export default {
     alt: "A marker in the windscreen points to Home, by the big mast, 19 m ahead.",
   },
   sections: [
+    {
+      // Runtime/CrewSatellites.cs (Joined), FreightPin.cs (nearby), StarMap.cs (DrawSatellite), Satellite.cs (Readout).
+      heading: "Track a satellite with friends",
+      keywords: ["satellites", "orbit", "join late", "Silent for"],
+      body: "If a satellite is in orbit, everyone in the crew sees it, even friends who join late. Press M and select the world a satellite orbits. Follow the dotted line to its number, altitude and battery charge. “Silent for” tells you how long the radio has been out of power. Within 10 km, look for the satellite’s marker in your view.",
+      picture: {
+        src: "/0338-satellite.webp",
+        alt: "A dotted gold orbit circles Vesper. Satellite 1 shows full charge at 145 km.",
+      },
+    },
     {
       heading: "Find your way back",
       body: "Click a place on the globe or in the list. A name and distance appear in your view. The map also lists cases and vehicles you left behind. Cargo jobs no longer add markers or take over your course.",

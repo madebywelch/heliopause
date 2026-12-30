@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0329",
+  changed: "0338",
   related: [
     "vesper",
     "wickwing",
@@ -31,6 +31,12 @@ export default {
     // Runtime/FloraRunners.cs (Room, Ready), FloraPasture.cs (RootSeconds).
     ["Pipereed, minimum spacing", "80", "cm"],
     ["Pipereed, rooting time", "30", "seconds"],
+    // Runtime/KeeperCase.cs (WetClodKg, Kilograms), ShipMass.cs (WeighCase).
+    ["Plant with wet soil", "2.3", "kg"],
+    ["Plant sealed in its case", "8.3", "kg"],
+    // Runtime/FloraPasture.cs (ExposePlant).
+    ["Frost warning", "at or below 0", "°C"],
+    ["Vacuum warning", "below 6", "kPa"],
     // Runtime/KeeperCase.cs (CapacityWh, HoldW, LeadW, Status).
     ["Plant case on full reserve", "8", "hours"],
     ["Plant case, steady reserve", "20", "W"],
@@ -140,20 +146,30 @@ export default {
     {
       // Runtime/FloraPasture.cs (CanCut, CutSedge), Substance.cs (Hay).
       heading: "Cut rich hay from Knotbloom",
-      body: "With empty hands, hold E at the base of a Knotbloom to lift it into a case. Plant it like Ribbon Sedge. Once it takes root, wait for Cut rich hay and press F. Each cut gives 5 g and leaves a third in flower for Wickwings. Let it grow back for a second cut. Then wait until next season.",
+      body: "With empty hands, hold E at the base of a Knotbloom to lift it with its soil. Plant it like Ribbon Sedge. Once it takes root, wait for Cut rich hay and press F. Each cut gives 5 g and leaves a third in flower for Wickwings. Let it grow back for a second cut. Then wait until next season.",
       picture: {
         src: "/knotbloom-carry.webp",
         alt: "A Knotbloom lies behind the case window with its roots wrapped in soil.",
       },
     },
     {
-      // Runtime/FloraSpade.cs and KeeperCase.cs (AimKeeperCase).
-      heading: "Carry and recharge a sealed Ribbon Sedge case",
-      keywords: ["plant case", "cold sleep", "Leave room for the case", "Connect power to recover"],
-      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look for the tuft behind the case window. Press E to set it on a powered home floor or inside a host or guest ship. If you see Leave room for the case, find a clear spot. At the first two clicks, get the case onto a powered floor. Check Lead for power and the time beside it for reserve. Above 20 W the reserve refills, even from empty. Press E with empty hands to pick it up.",
+      // Runtime/FloraPasture.cs (AimSedge, PlantCaseInput, ExposePlant), Hands.cs (PlantCase).
+      heading: "Lift a plant with its soil",
+      keywords: ["transplant", "seal in cold sleep case", "frost", "vacuum"],
+      body: "With empty hands, aim at the base of Ribbon Sedge, Knotbloom or a Keepnut up to knee height. At the white ring, hold E until the bar fills. Look for “with soil”. Press N or D-pad left to seal the plant in cold sleep. Press again to take it out. At a frost or vacuum warning, seal it or get inside. After 15 seconds of exposure, the plant wilts.",
+      picture: {
+        src: "/0338-glove.webp",
+        alt: "The prompt for Ribbon Sedge with soil offers N to seal it in a cold sleep case.",
+      },
+    },
+    {
+      // Runtime/KeeperCase.cs (AimKeeperCase, Status), FloraPasture.cs (AcceptSedge).
+      heading: "Recharge a plant case",
+      keywords: ["Leave room for the case", "Connect power to recover"],
+      body: "Check the roots through the window in daylight. At the first two clicks, press E to set the sealed case on a clear, powered floor at home or aboard a host or guest ship. Read the power beside Lead and the time left next to it. Above 20 W the case recharges. If the reserve runs out, recharge before opening. Press E with empty hands to pick it up.",
       picture: {
         src: "/sedge-case.webp",
-        alt: "A gloved hand carries a white case with a dark window and two orange catches.",
+        alt: "Fine roots wrap around the soil beneath Ribbon Sedge inside a sunlit case.",
       },
     },
     {
@@ -169,7 +185,7 @@ export default {
       // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, KeeperCase.cs (AimKeeperCase), CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
       // Runtime/FloraPasture.cs (CanCut, Bundle, Spread), Substance.cs (Cuttings).
       heading: "Replant Ribbon Sedge",
-      body: "With the case in hand, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to open the case and plant it. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds.",
+      body: "With the plant loose or sealed, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to plant it. A charged case opens automatically. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds.",
       picture: {
         src: "/sedge-ring.webp",
         alt: "A green ring marks a spot where the tuft in your hand will take root.",
