@@ -57,7 +57,7 @@ namespace Heliopause
 
             var point=new Vector3(.3f,1,12);
             var impact=new HullDamage.StrikeRecord { Point=point, Normal=Vector3.back, Speed=37, Direct=true,
-                Slide=new Vector3(4.25f,-1.5f,0), Ground=3 };
+                Slide=new Vector3(4.25f,-1.5f,0), Ground=3, Torn=true };
             var broken=new HullDamage.FrameRecord { Point=point, Braced=true };
             var state=new CrewDamage.Snapshot
             {
@@ -66,6 +66,11 @@ namespace Heliopause
                 LostLights=new[]{point},
                 Scour=new HullDamage.ScourRecord { Up=new Vector3(0,.8f,-.6f),Height=1.75f,Ground=2 }
             };
+            // A tear reaches a friend with its length and its place, and leaks as fast there.
+            var tear=HullDamage.Hole(point,Vector3.back,HullDamage.Pane.None,false,0,point,HullGash.Of(impact));
+            var sent=Read(CrewDamage.Encode(new CrewDamage.Snapshot { Revision=10, Holes=new[]{tear} })).Holes[0];
+            Expect(tear.Gash.Any && sent.Gash.Along==tear.Gash.Along && sent.Gash.Wide==tear.Gash.Wide && sent.Rate==tear.Rate &&
+                sent.Point==tear.Point,"the length, width and flow of a tear");
             var snow=new DriftRecord { Load=new DriftLoad { Sides=new Vector4(.48f,0,0,.37f) }, Turned=Vector3.back };
             state.Drift=CrewDamage.Snapshot.PackDrift(snow);
             var wire=CrewDamage.Encode(state);

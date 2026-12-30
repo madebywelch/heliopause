@@ -230,7 +230,7 @@ namespace Heliopause
         }
 
         // What moves may stand elsewhere when a blow falls. A gasket parts with its door shut.
-        static bool Goes(HullPuncture h,Sheet s) => !s.lens && (h.Gasket || !s.leaf || s.part.Parent=="") && h.Near(s.rest);
+        static bool Goes(HullPuncture h,Sheet s) => !h.Shut && !s.lens && (h.Gasket || !s.leaf || s.part.Parent=="") && h.Near(s.rest);
         static bool Cuts(Sheet s,HullPuncture[] all) => Array.Exists(all,h=>Goes(h,s));
 
         void Launch()

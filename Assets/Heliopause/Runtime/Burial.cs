@@ -81,6 +81,7 @@ namespace Heliopause
         // digs in again. Between two touches the ship flies as it always does.
         bool crashing;
         float hardest;
+        bool opened; // this crash has torn a hole in the hull
         // The hull comes to rest on the ground out of a shallow dent.
         bool toppling;
         float blowDelay;
@@ -117,7 +118,7 @@ namespace Heliopause
                 toppling=false;
                 blows=0;
                 blowDelay=0;
-                if(!crashing) hardest=0;
+                if(!crashing) { hardest=0; opened=false; }
             }
             var body=new GroundPlough.Body { east=east,height=altitudeMetres,north=north,
                 pose=prior,velocity=v,spin=AngularVelocity };
@@ -214,11 +215,46 @@ namespace Heliopause
             var hit=soil.Worst;
             float severity=hit.speed*soil.Matter.blow;
             if(blowDelay>0 || blows>=14 || severity<=2.5f || blows>0 && (hit.point-struck).sqrMagnitude<6) return;
-            game.damage.Contact(hit.point,hit.inward,severity,0);
+            // A crash that is hard enough opens the hull once, where it touched. What follows
+            // in the same crash has to be hard enough by itself.
+            int holes=game.damage.LeakCount;
+            bool tears=!opened && hardest>25;
+            var inward=hit.inward;
+            var at=Touched(game,body,hit.point,ref inward,tears);
+            game.damage.Contact(at,inward,severity,0,tears ? true : null);
+            opened|=game.damage.LeakCount>holes;
             struck=hit.point;
             blowDelay=.05f;
             blows++;
             ImpactCount++;
+        }
+
+        // The hull that meets the ground is a grid of half metres, and its sides have one point
+        // each, half way up. The place of the crash decides where in that cell the skin was
+        // struck, nearer to the ground than to the sky. A tear looks further round for a place
+        // with a room behind it. An engine or a wheel has none, but it is driven into the flank
+        // beside it and opens that.
+        Vector3 Touched(Expedition game,in GroundPlough.Body body,Vector3 point,ref Vector3 inward,bool tears)
+        {
+            const int Tries=16, Straight=5;
+            int site=unchecked((int)Math.Floor(soil.Entry.east)*7+(int)Math.Floor(soil.Entry.north));
+            var down=Quaternion.Inverse(body.pose)*Vector3.down;
+            var struck=point;
+            for(int i=0;i<(tears ? Tries : 1);i++)
+            {
+                float Luck(int k) => Rubble.Chance(OceanWorld.World,site,2000+2*Tries*blows+2*i+k)-.5f;
+                var way=inward;
+                if(i>=Straight && Fleet.Active.Walls is HullWalls walls) way=(walls.Inside(point)-point).normalized;
+                if(way==Vector3.zero) break;
+                bool side=Mathf.Abs(way.y)<.5f;
+                var up=Vector3.ProjectOnPlane(side ? Vector3.up : Vector3.forward,way).normalized;
+                float wide=HullForm.Cell*(1+.3f*i);
+                var p=point+Vector3.Cross(up,way)*(wide*Luck(0))+up*((side ? Mathf.Max(1.3f,wide) : wide)*Luck(1));
+                if(side) p+=.4f*Vector3.ProjectOnPlane(down,way);
+                if(game.damage.Tears(p,way,out var skin)) { inward=way; return skin.Value; }
+                if(i==0) struck=skin ?? point;
+            }
+            return struck;
         }
 
         // Trees in the way snap or go over. Rocks and soil were counted as ground.
@@ -253,7 +289,7 @@ namespace Heliopause
                 var s=skin[(int)(Rubble.Chance(OceanWorld.World,site,24*folded+k)*skin.Length)%skin.Length];
                 var p=game.Rotation*s.point;
                 if((game.Rotation*s.normal).y<-.2f || altitudeMetres+p.y<soil.Top(east+p.x,north+p.z)+.3f) continue;
-                game.damage.Contact(s.point,-s.normal,speed,0);
+                game.damage.Contact(s.point,-s.normal,speed,0,false);
                 break;
             }
             folded++;
@@ -268,7 +304,6 @@ namespace Heliopause
             var rest=Measure(game.Rotation,OldSurface);
             float level=(game.Rotation*Vector3.up).y;
             bool upright=level>.82f;
-            if(hardest>25) game.damage.RackHatch();
             soil.Furrow(east,north,rest,true);
             // The ground bears the hull, see GroundPlough. It also grips it, unless
             // the ship only lies on level ground in a dent and can lift straight off.

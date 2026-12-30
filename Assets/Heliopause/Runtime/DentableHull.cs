@@ -19,6 +19,7 @@ namespace Heliopause
         internal HullPlating Plating => plating;
         KestrelModel bound;
         internal Vector3? ContactPoint { get; private set; }
+        internal bool ContactGlass { get; private set; }
 
         internal void Bind(KestrelModel model,MeshRenderer ports,Dictionary<KestrelModel.Part,MeshRenderer> copies=null,KestrelModel cabin=null)
         {
@@ -93,12 +94,14 @@ namespace Heliopause
             float severity=HullWound.Dent(hit.Speed);
             breachPoint=worldPoint;
             ContactPoint=null;
+            ContactGlass=false;
             if (!Application.isPlaying || !float.IsFinite(severity) || severity <= 0 ||
                 !float.IsFinite(worldPoint.sqrMagnitude) || !float.IsFinite(inwardNormal.sqrMagnitude) ||
                 inwardNormal.sqrMagnitude < .000001f) return false;
             if(plating!=null)
             {
-                if(plating.Strike(hit,rupture,out var struck,out bool opened)) ContactPoint=struck;
+                if(plating.Strike(hit,rupture,out var struck,out bool opened,out bool pane)) ContactPoint=struck;
+                ContactGlass=pane;
                 if(opened) breachPoint=struck;
                 return opened && !hit.Patched;
             }

@@ -16,6 +16,7 @@ namespace Heliopause
         static readonly int Vent = Shader.PropertyToID("_Vent");
         static readonly int Earth = Shader.PropertyToID("_VentEarth");
         static readonly int Frost = Shader.PropertyToID("_VentFrost");
+        static readonly int Long = Shader.PropertyToID("_VentLong");
 
         public PressureVent(HullDamage hull)
         {
@@ -91,12 +92,16 @@ namespace Heliopause
 
         void Mouth(Vector3 point,Vector3 axis,float length,float strength,float flow,in HullDamage.Opening hole,float rime,Color earth=default)
         {
-            var up = Mathf.Abs(axis.y) > .93f ? Vector3.forward : Vector3.up;
-            var pose = Matrix4x4.TRS(point,Quaternion.LookRotation(axis,up),new Vector3(.23f,.23f,length));
+            var up = Vector3.ProjectOnPlane(hole.Gash.Along,axis);
+            // A tear blows along the whole of its length.
+            float more = Mathf.Max(0,up.magnitude-hole.Gash.Wide);
+            if (up.sqrMagnitude < 1e-8f) up = Mathf.Abs(axis.y) > .93f ? Vector3.forward : Vector3.up;
+            var pose = Matrix4x4.TRS(point,Quaternion.LookRotation(axis,up),new Vector3(.23f,.23f+more,length));
             // The hole itself is cut in the metal, here it only holds back frost and soil.
-            float gap = hole.Pane != HullDamage.Pane.None ? 0 : HullPuncture.Radius(hole)/.23f;
+            float gap = hole.Pane != HullDamage.Pane.None ? 0 : hole.Gash.Wide/.23f;
             draw.matProps.SetVector(Vent,new Vector4(strength,flow,gap,choke));
             draw.matProps.SetFloat(Frost,rime);
+            draw.matProps.SetFloat(Long,more/(.23f+more));
             draw.matProps.SetVector(Earth,earth);
             Graphics.RenderMesh(draw,volume,0,pose);
         }

@@ -12,7 +12,7 @@ namespace Heliopause
     // strikes actually penetrated and which fixtures were knocked out.
     internal sealed class CrewDamage : CrewReplica
     {
-        const int OuterDoorFlag=1<<7;
+        const int OuterDoorFlag=1<<7, TornFlag=1<<6;
         const int FinishSize=sizeof(int)+sizeof(ushort)+sizeof(byte)+sizeof(uint);
         internal sealed class Snapshot
         {
@@ -88,7 +88,7 @@ namespace Heliopause
                     var b=previous.Strikes[i];
                     if(a.Speed!=b.Speed || !a.Point.Equals(b.Point) || !a.Normal.Equals(b.Normal) ||
                         a.Direct!=b.Direct || a.Patched!=b.Patched || a.Slap!=b.Slap || a.Ground!=b.Ground ||
-                        a.OuterDoor!=b.OuterDoor || !a.Slide.Equals(b.Slide)) return 0;
+                        a.OuterDoor!=b.OuterDoor || a.Torn!=b.Torn || !a.Slide.Equals(b.Slide)) return 0;
                 }
                 if(previous.Frames.Length>Frames.Length) return 0;
                 for(int i=0;i<previous.Frames.Length;i++) if(!previous.Frames[i].Equals(Frames[i])) return 0;
@@ -116,7 +116,7 @@ namespace Heliopause
                 Point(hit.Normal);
                 wire.Write(hit.Speed);
                 wire.Write((byte)((hit.Direct?1:0)|(hit.Patched?2:0)|(hit.Slap?4:0)|
-                    hit.Ground<<3|(hit.OuterDoor?OuterDoorFlag:0)));
+                    hit.Ground<<3|(hit.Torn?TornFlag:0)|(hit.OuterDoor?OuterDoorFlag:0)));
                 for(int i=0;i<3;i++) wire.Write((short)Mathf.RoundToInt(hit.Slide[i]*100));
             }
             wire.Write((byte)state.Holes.Length);
@@ -126,6 +126,8 @@ namespace Heliopause
                 Point(hole.Normal);
                 wire.Write((byte)(hole.Hatch?5:(int)hole.Pane));
                 wire.Write((byte)Mathf.RoundToInt(255*hole.Size));
+                Point(hole.Gash.Along);
+                wire.Write(hole.Gash.Wide);
             }
             wire.Write((byte)state.LostLights.Length);
             foreach(var point in state.LostLights) Point(point);
@@ -164,7 +166,8 @@ namespace Heliopause
                 hit.Patched=(flags&2)!=0;
                 hit.Slap=(flags&4)!=0;
                 hit.OuterDoor=(flags&OuterDoorFlag)!=0;
-                hit.Ground=(flags&~OuterDoorFlag)>>3;
+                hit.Torn=(flags&TornFlag)!=0;
+                hit.Ground=(flags&~(OuterDoorFlag|TornFlag))>>3;
                 hit.Slide=new Vector3(wire.ReadInt16(),wire.ReadInt16(),wire.ReadInt16())/100;
                 if(!hit.Valid || hit.Speed>1e7f) return null;
                 state.Strikes[i]=hit;
@@ -178,8 +181,10 @@ namespace Heliopause
                 var n=Point();
                 int kind=wire.ReadByte();
                 float size=wire.ReadByte()/255f;
+                var gash=new HullGash(Point(),wire.ReadSingle());
+                if(!(gash.Along.sqrMagnitude<1 && gash.Wide is >=0 and <1)) return null;
                 if(!(p.sqrMagnitude<10000 && n.sqrMagnitude is >.99f and <1.01f) || kind>5) return null;
-                state.Holes[i]=HullDamage.Hole(p,n,kind==5?Pane.None:(Pane)kind,kind==5,size);
+                state.Holes[i]=HullDamage.Hole(p,n,kind==5?Pane.None:(Pane)kind,kind==5,size,default,gash);
             }
             state.LostLights=new Vector3[wire.ReadByte()];
             for(int i=0;i<state.LostLights.Length;i++)
@@ -369,7 +374,7 @@ namespace Heliopause
                     if(Glass(left) || Glass(right)) continue;
                     if(walls!=null && walls.Seal(p,n,hit.Speed,true,out _)) continue;
                 }
-                bool rupture=hullHit && hit.Speed>=30 &&
+                bool rupture=hullHit && hit.Rends &&
                     (walls!=null?walls.Loads(p,n):LoadsLiner(p,n));
                 shell.Dent(hit,rupture,out _);
                 if(hit.Direct) Jar(hit,left,right);

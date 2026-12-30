@@ -1488,6 +1488,8 @@ namespace Heliopause
             public bool OuterDoor; // Point is in the sliding cover's rest pose
             public Vector3 Slide; // along the skin, in ship axes
             public int Ground;    // what it struck, see HullWound.Ground
+            public bool Torn;     // it opened the hull as HullGash says. Older holes only have the speed
+            internal bool Rends => Torn || Speed>=30;
             internal bool Valid => Point.sqrMagnitude<10000 && Normal.sqrMagnitude is >.99f and <1.01f &&
                 Speed>=.5f && float.IsFinite(Speed) && Slide.sqrMagnitude<100000 && Ground is >=0 and <=HullWound.Ground.Limit;
         }

@@ -112,13 +112,15 @@ namespace Heliopause
             if(n==0)
             {
                 Text(36,110,"Nothing to print yet",20,Ivory,520);
-                Text(36,142,"Use the soil hose to dig up ore. Recipes appear here.",16,SteelText,540);
+                var digger=kit.Store.Holds(Tool.Grip)>0?Tool.Grip:Tool.Mover;
+                string name=Items.Of(digger).Name;
+                Text(36,142,"Collect ore to discover recipes.",16,SteelText,540);
                 if(game.Poor)
                 {
-                    CardAt(new Rect(674,122,400,288),Tool.Mover);
-                    KitImage(Tool.Mover,new Rect(674,122,400,288));
-                    Text(624,434,Items.Of(Tool.Mover).Name,25,Ivory,500);
-                    Paragraph(new Rect(624,481,500,78),"Dig down at an unknown ore mark. Take a piece to identify it on the map, then check the printer again.",16,SteelText);
+                    CardAt(new Rect(674,122,400,288),digger);
+                    KitImage(digger,new Rect(674,122,400,288));
+                    Text(624,434,digger==Tool.Grip?name+"   /   Dig":name,25,Ivory,500);
+                    Paragraph(new Rect(624,481,500,78),"Take a piece of ore to identify it on the map, then check the printer again.",16,SteelText);
                     DrawOreLead(null);
                 }
             }

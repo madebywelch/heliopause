@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0375";
+        public const string BuildNumber="0376";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -394,6 +394,7 @@ namespace Heliopause
                 Strip(game.InOrbit?look:game.Hands.OnPad?look+"   /   D-pad down for Scanner mode and Scan pulse":
                     look+"   /   N for Wildlife or Ore   /   Tab to scan",30,w);
             }
+            bool hatchAnswer=false;
             if ((helm || game.Seat==Expedition.Station.Riding) && game.pointer.Free) game.pointer.Draw(scale);
             else if (game.Target!=null && !game.Pack.Scanner.Aiming)
             {
@@ -405,6 +406,7 @@ namespace Heliopause
             else if (onFoot && !game.Pack.Scanner.Aiming && game.Prompt.Length>0)
             {
                 if(chosen.dot>0) Fill(w*.5f-2,h*.5f-2,4,4,amber);
+                hatchAnswer=game.HatchAnswerInPrompt;
                 string prompt=game.Prompt;
                 if(chosen.hints && Introduce(game.PromptPage))
                     prompt+=(prompt.Contains('\n')?"      ":"\n")+"F1   Almanac";
@@ -423,11 +425,11 @@ namespace Heliopause
             if(onFoot && !game.Pack.Scanner.Aiming && game.FounderLabel() is string tags)
                 FounderStrip(tags,h-166,w);
             if(airless) return;
-            Dangers(w,helm,panels);
+            Dangers(w,helm,panels,hatchAnswer,allowSuggestion:true);
         }
 
         // Shown whatever else is switched off.
-        void Dangers(float w,bool helm,bool panels)
+        void Dangers(float w,bool helm,bool panels,bool hatchAnswer=false,bool allowSuggestion=false)
         {
             if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
                 Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);
@@ -436,9 +438,19 @@ namespace Heliopause
             else if (!panels && !game.damage.CanSeal && !game.damage.Debris && !game.Outside)
                 Strip($"{game.damage.StrongestLeak.Fault}    /    Hold O for repair options",30,w);
             else if (!game.Power.Live) Strip("Power depleted",30,w);
-            else if ((!helm || game.Greeted) && game.Settings.hud && game.Message.Length>0) Strip(game.Message,30,w);
+            else if ((!helm || game.Greeted) && game.Settings.hud && game.Message.Length>0)
+            {
+                // A blocked hatch can also have a repair action after the reason.
+                if(!hatchAnswer)
+                    Strip(game.Message,30,w);
+            }
             else if (!panels && !game.Outside && !game.OpenAir && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)
                 Strip("Cabin oxygen low    /    Turn on ventilation",30,w);
+            else if(allowSuggestion && !helm && game.Settings.hud && !TitleView.Covers)
+            {
+                game.ShowSuggestion();
+                if(game.Message.Length>0) Strip(game.Message,30,w);
+            }
         }
     }
 }

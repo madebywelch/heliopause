@@ -407,6 +407,7 @@ namespace Heliopause
         void Notify(string text, float duration=3)
         {
             until = Time.time + duration;
+            showing=0;
             notice = text;
         }
 
@@ -1315,6 +1316,9 @@ namespace Heliopause
             if(!Tools.Touch.Reaching && Physics.Raycast(eyes.transform.position,eyes.transform.forward,out var hit,2.95f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
                 hit.collider==seal) Tools.Touch.Begin(null,hit.point,hit.normal);
         }
+
+        internal bool HatchAnswerInPrompt => focus==Use.Hatch && Message==steps.HatchHint &&
+            Prompt.StartsWith(Message,System.StringComparison.Ordinal);
 
         void ToggleHatch(bool guest=false)
         {

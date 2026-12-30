@@ -81,7 +81,7 @@ namespace Heliopause
             if(!want) { ClearHunger(v); return; }
             starved=v;
             hungry+=dt;
-            if(hungry>2 && !v.WarnedFurnace && !game.Pack.Open && game.Message.Length==0)
+            if(game.Settings.hints && hungry>2 && !v.WarnedFurnace && !game.Pack.Open && game.Message.Length==0)
             {
                 v.WarnedFurnace=true;
                 bool post=site.Find(HomeKind.PowerPost,out var at);
@@ -175,6 +175,20 @@ namespace Heliopause
         internal int clues;
         float pondered, sunk;
 
+        int offered, offeredFrame, showing;
+        string suggestion;
+        static int Bit(Clue clue) => 1<<(int)clue;
+
+        // An offer lasts one update. Only a free message strip on repaint spends it.
+        internal void ShowSuggestion()
+        {
+            if(offered==0 || offeredFrame!=Time.frameCount || Message.Length>0 || !Settings.hints) return;
+            Notify(suggestion,8);
+            showing=offered;
+            clues|=offered;
+            offered=0;
+        }
+
         void Ponder(float dt)
         {
             if(!Poor || Crew?.Active==true || (pondered-=dt)>0) return;
@@ -185,7 +199,20 @@ namespace Heliopause
             bool pit=Outside && !Home.Indoors && Seat==Station.Walking && !Hovering && !InOrbit && Cutter.Doing==GroundTool.Work.None &&
                 OceanWorld.IntactHeight(east,north)-Local.Position.y-feet.y>2;
             sunk=pit?sunk+.5f:0;
-            if(AtTitle || Paused || Pack.Open || Message.Length>0 || Goods.Telling || Goods.Flight.Busy) return;
+            bool field=Outside && Settled && !Home.Indoors && Inventory.OnFoot(this) && !Walk.Floating;
+            bool digging=Pack.Function==Tool.Mover;
+            if(Time.time>=until) showing=0;
+            if(showing!=0 && (!Settings.hints ||
+                (showing&Bit(Clue.Buried))!=0 && (!field || !AtUnknown) ||
+                (showing&Bit(Clue.Dig))!=0 && (digging || !field || Pack.GripIndex<0 ||
+                    (showing&Bit(Clue.Buried))==0 && !FacingOre())))
+            {
+                until=0;
+                showing=0;
+            }
+            if(!Settings.hints || !Settings.hud || AtTitle || Paused || Pack.Open || Message.Length>0 || Goods.Telling || Goods.Flight.Busy) return;
+            offered=0;
+            offeredFrame=Time.frameCount;
             bool stands=false, idle=false, powered=false;
             foreach(var site in Home.Ledger.Sites)
             {
@@ -199,35 +226,35 @@ namespace Heliopause
             foreach(var item in Goods.Held) { bars|=Stuff.IsMaterial(item); ore|=Stuff.IsOre(item); }
             int stock=Home.BuildStock(null);
             // Later hints take priority. Only the one actually shown belongs in the save.
-            int pending=0;
-            string message=null;
             if(ore && !stands && Pack.Store.Holds(Tool.Kit)>0 && Outside) Offer(Clue.Crate,"Your building crate unfolds into a shelter. Your furnace goes inside.");
             else if(idle) Offer(Clue.Graphite,"Iron alone does not melt. It needs a little graphite.");
             else if(bars) Offer(Clue.Printer,"The printer in your ship makes tools of it. It hangs beside the entry.");
             else if(powered && stock<HomeShape.Kg(HomeKind.PowerPost)) Offer(Clue.Stock,StockHint);
-            bool unknown=Outside && AtUnknown;
-            if(unknown) Offer(Clue.Buried,"The ore lies under the ground here. Dig down.");
-            if(Outside && Pack.GripIndex>=0 && Hands.CanChooseTool && !Hands.ToolRing)
+            if(Outside && Hands.CanChooseTool && !Hands.ToolRing)
             {
-                if(!Told(Clue.Build) && Home.NearestOwn(9) is { Standing:true } shelter && !shelter.Has(HomeKind.Furnace))
+                bool grip=Pack.GripIndex>=0;
+                bool equip=grip && !digging && !ore && !Told(Clue.Dig);
+                const string select="Hold `, move the mouse up for Dig and release.";
+                if(grip && Pack.Function!=Tool.Builder && !Told(Clue.Build) && Home.NearestOwn(9) is { Standing:true } shelter && !shelter.Has(HomeKind.Furnace))
                     Offer(Clue.Build,"Hold `, move the mouse down for Build. Release, then hold Q for the furnace.");
-                else if(!Told(Clue.Dig) && !ore && (unknown || FacingOre()))
-                    Offer(Clue.Dig,"Hold `, move the mouse up for Dig and release.");
+                else if(field && AtUnknown)
+                {
+                    if(!Told(Clue.Buried))
+                    {
+                        Offer(Clue.Buried,equip?"Ore lies below. "+select:"The ore lies under the ground here. Dig down.");
+                        if(equip) offered|=Bit(Clue.Dig);
+                    }
+                }
+                else if(field && equip && FacingOre()) Offer(Clue.Dig,select);
             }
             if(sunk>5) Offer(Clue.Pit,"To dig a ramp, walk against the wall and look up while digging.");
             if(Mass is var mass && mass.LoadKg>=.95f*mass.RatedKg) Offer(Clue.Full,"Your ship is at least 95% full. Unload before adding cargo.");
 
-            if(pending!=0)
-            {
-                clues|=pending;
-                Notify(message,8);
-            }
-
-            bool Told(Clue what) => (clues & (1<<(int)what))!=0;
+            bool Told(Clue what) => (clues & Bit(what))!=0;
 
             void Offer(Clue what,string line)
             {
-                if(!Told(what)) (pending,message)=(1<<(int)what,line);
+                if(!Told(what)) (offered,suggestion)=(Bit(what),line);
             }
         }
 
@@ -249,7 +276,7 @@ namespace Heliopause
             {
                 if(!Standing(out int world,out double lat,out double lon)) return false;
                 for(int i=0;i<Map.SurfacePinCount(world);i++)
-                    if(Map.Place(world,i) is var place && place.Name==Unknown && Course(this,lat,lon,place.Latitude,place.Longitude).magnitude<9) return true;
+                    if(Map.Place(world,i) is var place && place.Kind==PlaceKind.Ore && place.Name==Unknown && Course(this,lat,lon,place.Latitude,place.Longitude).magnitude<9) return true;
                 return false;
             }
         }

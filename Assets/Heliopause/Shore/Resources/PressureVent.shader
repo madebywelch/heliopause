@@ -20,6 +20,9 @@ Shader "Heliopause/Pressure vent"
             TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
             float4 _Vent, _VentEarth;
             float _VentFrost;
+            // Share of the height of the box that the straight part of a long tear takes.
+            float _VentLong;
+            float2 FromTear(float2 p) { return float2(p.x,sign(p.y)*max(0,abs(p.y)-_VentLong)/(1-_VentLong)); }
 
             struct Vertex
             {
@@ -51,18 +54,19 @@ Shader "Heliopause/Pressure vent"
 
                 // Frost grows on the metal round the outlet while air freezes there.
                 float3 rim = eye+dir*surface;
+                float2 beside = FromTear(rim.xy);
                 float deposit = 0, plugged = 0;
                 float3 inside = .012;
-                if (_VentFrost > 0 && _Vent.z > 0 && abs(rim.z) < .14 && dot(rim.xy,rim.xy)<.62)
+                if (_VentFrost > 0 && _Vent.z > 0 && abs(rim.z) < .14 && dot(beside,beside)<.62)
                 {
                     float4 grit = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,rim*1.64,0);
-                    float away = length(rim.xy + .12*(grit.rg-.5))-_Vent.z;
+                    float away = length(beside + .12*(grit.rg-.5))-_Vent.z;
                     deposit = .32 * _VentFrost * saturate(4*_Vent.x) * smoothstep(-.03,.03,away) * saturate(1-away*5.5) * (.36+.56*grit.a);
                 }
                 // Buried, a hole in the metal is stopped with the soil outside.
                 float plug = (-.03-eye.z)*inv.z;
                 float2 across = eye.xy+dir.xy*plug;
-                if (_Vent.z > 0 && _VentEarth.a > 0 && plug > 0 && plug < surface && dot(across,across) < _Vent.z*_Vent.z)
+                if (_Vent.z > 0 && _VentEarth.a > 0 && plug > 0 && plug < surface && dot(FromTear(across),FromTear(across)) < _Vent.z*_Vent.z)
                 {
                     float4 grain = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(across,.3)*5.7,0);
                     inside = _VentEarth.rgb*(.35+.55*grain.r+.40*grain.b);
@@ -81,7 +85,7 @@ Shader "Heliopause/Pressure vent"
                         float3 p = eye+dir*(entry+(j+.5)*stepSize);
                         float3 uvw = p*float3(.16,.16,.43)-float3(0,0,_Time.y*_Vent.y*.74);
                         float4 eddy = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,uvw,0);
-                        float2 offset = p.xy+.55*(eddy.rg-.5)*saturate(p.z);
+                        float2 offset = FromTear(p.xy)+.55*(eddy.rg-.5)*saturate(p.z);
                         float radius = .115+.84*saturate(p.z);
                         float cloud = saturate(1-dot(offset,offset)/(radius*radius));
                         density += cloud*(.19+1.27*eddy.a)*smoothstep(0,.045,p.z)*(1-smoothstep(.23,1,p.z));

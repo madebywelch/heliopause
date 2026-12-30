@@ -93,6 +93,7 @@ namespace Heliopause
             internal Material[] finish;
             internal Shape shape;
             internal bool plate,shell,door;
+            internal bool pane;     // a window: it never bends, but it breaks
             internal bool girder;   // holds until a blow wrecks what it carries
             internal Bounds reach;  // wounds that touch this box bend the sheet
             internal Vector3? core; // middle of a drive, which is stiffer than skin
@@ -107,6 +108,8 @@ namespace Heliopause
             internal List<int>[] faces;
             internal Bounds bounds;
             internal Material[] paint; // cabin trim only
+            internal Vector4[] faults; // of a pane: its cracks, and where each corner lies from them
+            internal List<Vector3> crazed;
             internal List<Vector3> roots; // what each loose cable hangs from, on the whole ship
         }
 
@@ -131,7 +134,7 @@ namespace Heliopause
         Expedition game;
         float erosion;
         HullDamage.ScourRecord scoured;
-        Material primer,dark,brace,girder,cavity,strap,batting;
+        Material primer,dark,brace,girder,cavity,strap,batting,shards;
         Sheet loose,trim;
         internal readonly List<Vector3> hungOutside=new(),hungInside=new();
         readonly KestrelModel cabin;
@@ -169,6 +172,8 @@ namespace Heliopause
                 if(copies!=null && !copies.TryGetValue(part,out renderer)) continue;
                 if(skin.Weathers(part)) weathered.Add(renderer);
                 bool door=skin==HullSkin.Cutter && part.Parent=="Side door";
+                if(skin.Rends && skin.Glass(part))
+                    sheets.Add(new Sheet { filter=renderer.GetComponent<MeshFilter>(),renderer=renderer,rest=part.Mesh,pane=true });
                 if(!door && !skin.Fixed(part)) continue;
                 bool plate=!door && skin.Plate(part);
                 sheets.Add(new Sheet { filter=renderer.GetComponent<MeshFilter>(), renderer=renderer, rest=part.Mesh,
@@ -187,8 +192,8 @@ namespace Heliopause
                 foreach(var sheet in pod) (sheet.reach,sheet.core)=(box,box.center);
             }
             // The first contact has to find the skin at once.
-            var plates=sheets.FindAll(s=>s.plate);
-            root=plates[0].filter.transform.parent; // in ship axes, or on a body at rest
+            var plates=sheets.FindAll(s=>s.plate || s.pane);
+            root=plates.Find(s=>s.plate).filter.transform.parent; // in ship axes, or on a body at rest
             var data=Mesh.AcquireReadOnlyMeshData(plates.ConvertAll(s=>s.rest));
             source=data;
             sourced=true;
@@ -213,13 +218,13 @@ namespace Heliopause
         }
 
         // Nearest plate along a line. The swept proxy can stand off the skin.
-        bool Trace(Vector3 from,Vector3 way,float reach,bool shellOnly,out Vector3 contact)
+        bool Trace(Vector3 from,Vector3 way,float reach,bool shellOnly,out Vector3 contact,bool panes=false)
         {
             float best=reach;
             var ray=new Ray(from,way);
             foreach(var sheet in sheets)
             {
-                if(!sheet.plate || shellOnly && !sheet.shell) continue;
+                if(panes ? !sheet.pane : !sheet.plate || shellOnly && !sheet.shell) continue;
                 var shape=sheet.shape;
                 for(int k=0;k<shape.faces.Length;k++)
                 for(int i=0;i<shape.boxes[k].Length;i++)
@@ -277,30 +282,85 @@ namespace Heliopause
             return best<reach*reach;
         }
 
-        // Reports where the skin was hit, in its new shape, and whether the
-        // pressure shell is open there. False means that nothing was struck.
-        internal bool Strike(in HullDamage.StrikeRecord hit,bool rupture,out Vector3 contact,out bool opened)
+        // A door is a heavy leaf of its own that a tear in the skin does not run into. The
+        // tear still goes through the place that was struck, but ends before the frame.
+        Vector3 BesideDoors(Vector3 at,Vector3 inward,in HullGash gash)
+        {
+            const int Steps=12;
+            float overlap=0;
+            var shift=Vector3.zero;
+            foreach(var leaf in walls.Doors)
+            {
+                var door=leaf;
+                door.Expand(new Vector3(.5f,.06f,.12f));
+                if(door.Contains(at)) return at;
+                for(int sign=-1;sign<=1;sign+=2)
+                for(int i=1;i<=Steps;i++)
+                {
+                    if(!door.Contains(at+gash.Along*(sign*i/(float)Steps))) continue;
+                    float over=(Steps+1-i)/(float)Steps;
+                    if(over>overlap) (overlap,shift)=(over,gash.Along*(-sign*over));
+                    break;
+                }
+            }
+            return overlap>0 && Trace(at+shift-inward*.42f,inward,.84f,true,out var beside) &&
+                (beside-walls.Inside(beside)).sqrMagnitude>.14f*.14f ? beside : at;
+        }
+
+        // Whether a blow lands on a window and not on the metal before it.
+        internal bool Glazed(Vector3 point,Vector3 inward,out Vector3 contact)
         {
             Loaded();
-            opened=false;
+            var from=point-inward*.42f;
+            return Trace(from,inward,.84f,false,out contact,true) &&
+                !(Trace(from,inward,.84f,false,out var metal) && Vector3.Dot(metal-contact,inward)<0);
+        }
+
+        // Whether a blow that is hard enough lets the air out here: through a window, or
+        // through the shell where a room lies behind it.
+        internal bool Opens(Vector3 point,Vector3 inward,bool windows,out Vector3 contact,out bool pane)
+        {
+            if(pane=Glazed(point,inward,out contact) && windows) return true;
+            return Trace(point-inward*.42f,inward,.84f,true,out contact) && (contact-walls.Inside(contact)).sqrMagnitude>.14f*.14f;
+        }
+
+        // The skin or the window that the boxes of the sweep only stand for.
+        internal bool Touch(Vector3 point,Vector3 inward,float reach,out Vector3 contact)
+        {
+            Loaded();
+            var from=point-inward*reach;
+            bool metal=Trace(from,inward,2*reach,false,out contact);
+            if(!Trace(from,inward,2*reach,false,out var pane,true) || metal && Vector3.Dot(contact-pane,inward)<0) return metal;
+            contact=pane;
+            return true;
+        }
+
+        // Reports where the skin was hit, in its new shape, and whether the
+        // pressure shell is open there. False means that nothing was struck.
+        internal bool Strike(in HullDamage.StrikeRecord hit,bool rupture,out Vector3 contact,out bool opened,out bool pane)
+        {
+            Loaded();
+            opened=pane=false;
             var point=hit.Point;
             var inward=hit.Normal.normalized;
             float speed=hit.Speed;
             contact=point;
             if(!hit.OuterDoor)
             {
-                bool faced=Trace(point-inward*.42f,inward,.84f,false,out contact);
-                if(!faced && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact))
+                opened=rupture && Opens(point,inward,hit.Torn,out contact,out pane);
+                var hole=contact;
+                if(!pane && !Trace(point-inward*.42f,inward,.84f,false,out contact) && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact))
                 {
                     // The bare frame under the hold took it. The deck above still feels it.
                     if(!hit.Slap && blunt.Count<Limit) { blunt.Add(HullWound.Blow(point,inward,Vector3.zero,speed,0,false,hit.Patched)); Changed(); }
                     return false;
                 }
-                if(rupture && Trace(point-inward*.42f,inward,.84f,true,out var shell) &&
-                    (shell-walls.Inside(shell)).sqrMagnitude>.14f*.14f) { contact=shell; opened=true; }
+                if(opened) contact=hole;
             }
+            var gash=opened ? HullGash.Of(hit) : default;
+            if(opened && !pane) contact=BesideDoors(contact,inward,gash);
             var wound=hit.Slap ? HullWound.Slap(contact,inward,speed) :
-                HullWound.Blow(contact,inward,hit.Slide,speed,hit.Ground,opened,hit.Patched);
+                HullWound.Blow(contact,inward,hit.Slide,speed,hit.Ground,opened,hit.Patched,gash,pane);
             // Drop the same contact as the saved record does, so that a loaded
             // ship keeps its shape. Broken frames are saved beside the contacts.
             var target=hit.OuterDoor ? doorBlows : wounds;
@@ -431,6 +491,11 @@ namespace Heliopause
         int State(Sheet sheet)
         {
             int hash=0;
+            if(sheet.pane)
+            {
+                foreach(var hole in holes) if(hole.Pane && hole.Near(sheet.reach)) hash=HashCode.Combine(hash,hole.State);
+                return hash;
+            }
             foreach(var w in sheet.door ? doorBlows : wounds)
                 if(w.Near(sheet.reach) && Yields(sheet,w)) hash=HashCode.Combine(hash,w.point,w.inward,w.speed,w.way,w.torn,w.mended,w.kind);
             if(sheet.door) return hash;
@@ -538,7 +603,7 @@ namespace Heliopause
                 {
                     var own=new HullPuncture.Sleeve();
                     var sheet=jobs[i];
-                    cuts[i]=new Forge(sheet,sheet.door ? door : injuries,plan,walls)
+                    cuts[i]=sheet.pane ? Glaze(sheet,states[i],through) : new Forge(sheet,sheet.door ? door : injuries,plan,walls)
                         .Build(states[i],sheet.door ? Array.Empty<HullPuncture>() : through,own);
                     wool[i]=own;
                 });
@@ -579,6 +644,90 @@ namespace Heliopause
                 all.Add(v);
                 return all.Count-1;
             }
+        }
+
+        sealed class Quartz : HullPuncture.Stock
+        {
+            internal readonly List<Vector3> p,n;
+            internal Quartz(Shape shape) => (p,n)=(new(shape.p),new(shape.n));
+            internal override Vector3 Place(int i) => p[i];
+            internal override Vector3 Normal(int i) => n[i];
+            internal override int Add(int a,int b,int c,Vector3 share,Vector3 at,Vector3 normal,float torn)
+            {
+                p.Add(at);
+                n.Add(normal);
+                return p.Count-1;
+            }
+        }
+
+        // A window with its shards out. Each triangle knows the nearest hole, whose cracks
+        // Glass.shader draws on it. The last mark stays empty for glass that is whole.
+        const int Marks=12;
+        static Cut Glaze(Sheet sheet,int state,HullPuncture[] holes)
+        {
+            var through=Array.FindAll(holes,h=>h.Pane && h.Near(sheet.reach));
+            if(through.Length>=Marks) through=through[^(Marks-1)..];
+            var stock=new Quartz(sheet.shape);
+            var whole=new List<int>();
+            foreach(var part in sheet.shape.faces) whole.AddRange(part);
+            var shards=new List<int>();
+            foreach(var hole in through) hole.Cut(stock,whole,false,false,shards,null,true);
+            int clear=whole.Count;
+            whole.AddRange(shards);
+            var cut=new Cut { sheet=sheet,state=state,vertices=new(whole.Count),crazed=new(whole.Count),faults=new Vector4[Marks],
+                faces=new[]{ new List<int>(clear),shards },bounds=sheet.rest ? sheet.reach : default };
+            shards=cut.faces[1]=new List<int>(shards.Count);
+            for(int j=0;j<through.Length;j++) cut.faults[j]=through[j].Fault;
+            var known=new Dictionary<(int corner,int mark),int>();
+            for(int i=0;i<whole.Count;i+=3)
+            {
+                var middle=(stock.p[whole[i]]+stock.p[whole[i+1]]+stock.p[whole[i+2]])/3;
+                int mark=0;
+                for(int j=1;j<through.Length;j++) if(through[j].Away(middle)<through[mark].Away(middle)) mark=j;
+                var chart=through[mark];
+                if(!chart.Reaches(middle)) mark=Marks-1;
+                for(int k=0;k<3;k++)
+                {
+                    int corner=whole[i+k];
+                    if(!known.TryGetValue((corner,mark),out int now))
+                    {
+                        known.Add((corner,mark),now=cut.vertices.Count);
+                        cut.vertices.Add(new Vertex { p=stock.p[corner],n=stock.n[corner] });
+                        Vector3 place=chart.Chart(stock.p[corner]);
+                        place.z=mark;
+                        cut.crazed.Add(place);
+                    }
+                    (i<clear ? cut.faces[0] : shards).Add(now);
+                }
+            }
+            return cut;
+        }
+
+        void ShowPane(Cut cut)
+        {
+            var sheet=cut.sheet;
+            var prior=sheet.bent;
+            sheet.finish??=sheet.renderer.sharedMaterials;
+            var mesh=sheet.bent=new Mesh { name="Broken window",indexFormat=IndexFormat.UInt32 };
+            mesh.SetVertices(cut.vertices.ConvertAll(v=>v.p));
+            mesh.SetNormals(cut.vertices.ConvertAll(v=>v.n));
+            mesh.SetUVs(0,cut.crazed);
+            mesh.subMeshCount=2;
+            for(int k=0;k<2;k++) mesh.SetTriangles(cut.faces[k],k,false);
+            mesh.bounds=cut.bounds;
+            sheet.filter.sharedMesh=mesh;
+            sheet.renderer.sharedMaterials=new[]{ sheet.finish[0],Shards };
+            Craze(sheet,cut.faults,1);
+            if(prior) Object.Destroy(prior);
+        }
+
+        static void Craze(Sheet sheet,Vector4[] faults,int count)
+        {
+            var look=new MaterialPropertyBlock();
+            sheet.renderer.GetPropertyBlock(look);
+            if(faults!=null) look.SetVectorArray("_Faults",faults);
+            look.SetFloat("_FaultCount",count);
+            sheet.renderer.SetPropertyBlock(look);
         }
 
         // The holes through one mesh. The first few slots are sheet that bends at the
@@ -632,6 +781,7 @@ namespace Heliopause
                 return;
             }
             sheet.state=cut.state;
+            if(sheet.pane) { ShowPane(cut); return; }
             var prior=sheet.bent;
             var mesh=sheet.bent=new Mesh { name=(sheet.rest ? sheet.rest.name : "Wreckage")+" dent" };
             if(!prior)
@@ -689,6 +839,9 @@ namespace Heliopause
         // Behind the plates, with no gloss to mirror the sky.
         Material Hollow => dark ? dark : dark=Paint("Wreck cavity",new Color(.014f,.014f,.015f),.95f,HullFinish.Place.Cabin,HullFinish.Kind.Rubber);
         Material Brace => brace ? brace : brace=Paint("Field brace",new Color(.62f,.20f,.012f),.42f,HullFinish.Place.Gear);
+        // Glass is white where it is crushed.
+        Material Shards => shards ? shards : shards=HullFinish.Create("Broken glass",HullFinish.Kind.Rubber,HullFinish.Place.Cabin,
+            new Color(.42f,.52f,.52f),new Color(.42f,.52f,.52f),0,.35f,0);
         // The insulation that a puncture went through.
         Material Batting
         {
@@ -724,6 +877,7 @@ namespace Heliopause
             if(!sheet.bent) return;
             if(sheet.filter) sheet.filter.sharedMesh=sheet.rest;
             if(sheet.renderer) sheet.renderer.sharedMaterials=sheet.finish;
+            if(sheet.renderer && sheet.pane) Craze(sheet,null,0);
             Object.Destroy(sheet.bent);
             sheet.bent=null;
         }
@@ -757,7 +911,7 @@ namespace Heliopause
             Drop(ref trim);
             foreach(var paint in crumpled.Values) Object.Destroy(paint);
             crumpled.Clear();
-            foreach(var paint in new[]{ primer,dark,brace,girder,cavity,strap,batting }) if(paint) Object.Destroy(paint);
+            foreach(var paint in new[]{ primer,dark,brace,girder,cavity,strap,batting,shards }) if(paint) Object.Destroy(paint);
         }
     }
 }

@@ -90,6 +90,8 @@ namespace Heliopause
             var f=e.Local;
             var nose=e.Rotation*Vector3.forward;
             Debug.Log(FormattableString.Invariant($"LOOK {label}: buried {f.Buried*100:F0}% depth {f.BurialDepth:F1} m stop {f.Soil.Travel:F1} m in {f.Soil.Clock:F2} s peak {f.Soil.Peak/9.81f:F0} g entry {f.Soil.EntrySpeed:F0} held {f.Embedded} active {f.Active} nose {Mathf.Asin(nose.y)*Mathf.Rad2Deg:F0} up {(e.Rotation*Vector3.up).y:F2} rock {f.Soil.Rock:F2} hull {e.damage.Integrity:F0}% leaks {e.damage.LeakCount} legs {e.damage.LegsIntact} strokes {ImpactField.Count} cover {e.HatchCover:F1} lost {e.Lost} worst frame {worst:F0} ms, metal still after {bent} frames"));
+            foreach(var hole in e.damage.Leaks)
+                Debug.Log(FormattableString.Invariant($"LOOK {label} hole {(hole.Hatch ? "gasket" : hole.Pane!=HullDamage.Pane.None ? "glass" : "metal")} at {hole.Point:F2}, {200*hole.Gash.Along.magnitude:F0} x {200*hole.Gash.Wide:F0} cm, rate {hole.Rate:F0}"));
         }
 
         // Level flight into the first steep faces of Vesper that have open ground

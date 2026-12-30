@@ -162,7 +162,7 @@ namespace Heliopause
             Yard?.Show(StockOf(Yard),null);
         }
 
-        internal bool Shown(int slot) => slot<SlotCount || (slot>=StripStart?Yard!=null:
+        internal bool Shown(int slot) => slot<SlotCount ? Store.Takes(slot,Tool.Kit) || !Store.Slots[slot].Empty : (slot>=StripStart?Yard!=null:
             slot-SlotCount<Math.Max(Beside?.Slots.Length??0,Racks?.Count.Length??0));
 
         // All that one pilot has within reach, in one line.

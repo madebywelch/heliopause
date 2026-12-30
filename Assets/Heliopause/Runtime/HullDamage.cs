@@ -32,8 +32,10 @@ namespace Heliopause
             // From 0 to 1, and the contact that made it.
             internal readonly float Size;
             internal readonly Vector3 Source;
-            internal Opening(Vector3 point,Vector3 normal,string fault,float rate,Pane pane,bool hatch,float size=1,Vector3 source=default)
+            internal readonly HullGash Gash; // none in the panes of a Kestrel
+            internal Opening(Vector3 point,Vector3 normal,string fault,float rate,Pane pane,bool hatch,float size=1,Vector3 source=default,HullGash gash=default)
             {
+                Gash=gash;
                 Point=point; Normal=normal; Fault=fault; Rate=rate; Pane=pane; Hatch=hatch; Size=size; Source=source;
             }
         }
@@ -100,8 +102,7 @@ namespace Heliopause
             hit=forward;
             var zone=hit?.Trace(point,inward,reach,out contact)??Pane.None;
             if(zone!=Pane.None) return zone;
-            // The panes of a hull with a plan do not crack yet. A blow there
-            // meets the frame round them.
+            // The panes of a hull with a plan belong to its plating, see HullPlating.Glazed.
             hit=observation;
             return hit?.Trace(point,inward,reach,out contact)??Pane.None;
         }
@@ -266,7 +267,8 @@ namespace Heliopause
 
         internal const int OuterDoor=1;
 
-        public void Contact(Vector3 point,Vector3 normal,float speed,int section)
+        // A blow of 30 m/s opens the metal and one of 13 a window, unless the caller knows better.
+        public void Contact(Vector3 point,Vector3 normal,float speed,int section,bool? tears=null)
         {
             if(!float.IsFinite(speed) || speed<=2 || Debris || section<0 || section>5 ||
                 !float.IsFinite(point.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude<.0001f) return;
@@ -276,7 +278,8 @@ namespace Heliopause
                 if(!game || !game.steps || !game.steps.OuterPlate) return;
                 Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true,OuterDoor=true });
             }
-            else if(section==0) Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true });
+            else if(section==0) Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true,Torn=Fleet.Active.Skin.Rends &&
+                (tears ?? (speed>=30 || speed>=13 && skin.Plating?.Glazed(point,normal,out _)==true)) });
             // The strut shears before its shoe can load the pressure liner.
             // Remaining velocity drives a separate contact if the keel hits.
             else if(speed>ShearSpeed && LegIntact(section-2))
@@ -428,6 +431,16 @@ namespace Heliopause
             return Vector3.Dot(inward,(liner-point).normalized)>.4f;
         }
 
+        // The skin at a contact of the hull with the ground, and whether a room lies behind it.
+        // Under the wheel arches, the legs and the engines there is none.
+        internal bool Tears(Vector3 near,Vector3 inward,out Vector3? at)
+        {
+            at=null;
+            if(skin.Plating?.Touch(near,inward,1.2f,out var found)!=true) return false;
+            at=found;
+            return LoadsLiner(found,inward) && skin.Plating.Opens(found,inward,true,out _,out _);
+        }
+
         void Strike(StrikeRecord hit,bool restoring=false)
         {
             var point=hit.Point;
@@ -489,11 +502,12 @@ namespace Heliopause
             {
                 // A major strike can cut the pressure shell only when the
                 // deformable mesh actually loses material at the contact.
-                bool tear=direct && speed>=30 && LoadsLiner(point,normal);
+                bool tear=direct && hit.Rends && LoadsLiner(point,normal);
                 if(skin.Dent(hit,tear,out var hole))
                 {
                     bearing=hole;
-                    Breach(Hole(hole,normal,Pane.None,false,Mathf.InverseLerp(30,75,speed),point));
+                    var window=!skin.ContactGlass ? Pane.None : hole.z>2.9f ? Pane.Windscreen : Pane.Observation;
+                    Breach(Hole(hole,normal,window,false,0,point,HullGash.Of(hit)));
                 }
                 else if(skin.ContactPoint is Vector3 dent)
                 {
@@ -656,18 +670,22 @@ namespace Heliopause
             return nearest<=.36f*.36f;
         }
 
-        internal static Opening Hole(Vector3 p,Vector3 n,Pane zone,bool hatch,float size=1,Vector3 source=default)
+        internal static Opening Hole(Vector3 p,Vector3 n,Pane zone,bool hatch,float size=1,Vector3 source=default,HullGash gash=default)
         {
-            if(hatch) return new(p,n,n.z>.5f?"Cargo gate gasket ruptured":"Hatch gasket ruptured",10,Pane.None,true,1,source);
+            if(hatch) return new(p,n,n.z>.5f?"Cargo gate gasket ruptured":"Hatch gasket ruptured",10,Pane.None,true,1,source,HullGash.Rim(n));
+            // A small tear leaves time to find it. A large one empties the room in seconds.
+            float rate=zone==Pane.None ? 25 : 21;
+            if(gash.Any) rate=Mathf.Lerp(8,50,size=gash.Size);
+            else if(zone==Pane.None) gash=HullGash.Round(n,size,p);
             if(zone==Pane.None) return new(p,n,p.z>3?"Forward hull punctured":
-                p.z< -3?"Aft hull punctured":"Pressure hull punctured",25,zone,false,size,source);
+                p.z< -3?"Aft hull punctured":"Pressure hull punctured",rate,zone,false,size,source,gash);
             return new(p,n,zone switch
             {
                 Pane.Observation=>"Observation pane breached",
                 Pane.Port=>"Windscreen port breach",
                 Pane.Starboard=>"Windscreen starboard breach",
                 _=>"Windscreen centre breach"
-            },21,zone,false,size,source);
+            },rate,zone,false,size,source,gash);
         }
 
         void Breach(Opening breach)

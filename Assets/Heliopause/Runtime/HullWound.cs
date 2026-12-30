@@ -13,7 +13,8 @@ namespace Heliopause
         internal readonly Vector3 point,inward,way;
         internal readonly float speed,wreck,radius,depth,drag,heat,seed;
         internal readonly Color32 dust;
-        internal readonly bool torn,mended;
+        internal readonly bool torn,mended,pane; // pane: it went through a window
+        internal readonly HullGash gash;         // of a torn one
 
         internal const float Belt=1.55f;
         internal static float Station(Vector3 anchor,HullWalls walls) => Mathf.Clamp(anchor.z,walls.Aft,walls.Fore);
@@ -23,8 +24,9 @@ namespace Heliopause
         internal static float Dent(float speed) => Mathf.Clamp01((speed*speed-4)/96);
         internal static float Wreck(float speed) => Mathf.Sqrt(Mathf.Clamp01((speed*speed-100)/2400));
 
-        HullWound(Kind kind,Vector3 point,Vector3 inward,Vector3 slide,float speed,int ground,bool torn,bool mended)
+        HullWound(Kind kind,Vector3 point,Vector3 inward,Vector3 slide,float speed,int ground,bool torn,bool mended,in HullGash gash=default,bool pane=false)
         {
+            this.gash=gash; this.pane=pane;
             this.kind=kind; this.point=point; this.inward=inward; this.speed=speed; this.torn=torn; this.mended=mended;
             wreck=kind==Kind.Blow ? Wreck(speed) : 1;
             radius=kind switch { Kind.Blow=>.36f+1.02f*Dent(speed)+1.75f*wreck, Kind.Frame=>Belt, Kind.Slap=>3.4f, _=>2.3f };
@@ -39,8 +41,8 @@ namespace Heliopause
             dust=Ground.Tint(ground);
         }
 
-        internal static HullWound Blow(Vector3 point,Vector3 inward,Vector3 slide,float speed,int ground,bool torn,bool mended) =>
-            new(Kind.Blow,point,inward,slide,speed,ground,torn,mended);
+        internal static HullWound Blow(Vector3 point,Vector3 inward,Vector3 slide,float speed,int ground,bool torn,bool mended,in HullGash gash=default,bool pane=false) =>
+            new(Kind.Blow,point,inward,slide,speed,ground,torn,mended,gash,pane);
         // Water loads every plate at once. It dishes them between the frames.
         internal static HullWound Slap(Vector3 point,Vector3 inward,float speed) =>
             new(Kind.Slap,point,inward,Vector3.zero,speed,0,false,false);
@@ -170,7 +172,10 @@ namespace Heliopause
         // the one that was hit, so that none of them cuts into the next.
         float Crater(Vector3 p,HullWalls walls)
         {
-            float near=1-Smooth(.07f,.34f,(p-point).magnitude);
+            // All along the tear, or its ends would hang in the skin that still stands.
+            float half=gash.Along.magnitude, run=half>0 ? Vector3.Dot(p-point,gash.Along)/half : 0;
+            var foot=point+(half>0 ? gash.Along/half*Mathf.Clamp(run,-half,half) : Vector3.zero);
+            float near=1-Smooth(.07f,.34f,(p-foot).magnitude);
             if(near<=0) return 0;
             float limit=.88f*Mathf.Max(.001f,walls.Clearance(point)-.03f);
             float gap=(walls.Inside(point)-point).magnitude-limit*(float)Math.Tanh(depth/limit);

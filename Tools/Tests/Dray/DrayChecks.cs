@@ -1085,7 +1085,7 @@ namespace Heliopause
                 {
                     var at=lights.Center(i);
                     var inward=new Vector3(-at.x,Mathf.Min(2-at.y,-.5f),0).normalized;
-                    hull.skin.Plating.Strike(new HullDamage.StrikeRecord{ Point=at,Normal=inward,Speed=20 },false,out _,out _);
+                    hull.skin.Plating.Strike(new HullDamage.StrikeRecord{ Point=at,Normal=inward,Speed=20 },false,out _,out _,out _);
                 }
                 hull.skin.Pump(true);
             }

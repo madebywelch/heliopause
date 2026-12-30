@@ -39,7 +39,7 @@ namespace Heliopause
                 if(Probe==null || !Probe.Done) return;
                 var height=Probe.Take();
                 Probe=null;
-                int middle=Hole.Hatch ? Cells.Length/2 : 0;
+                int middle=Hole.Hatch || Hole.Gash.Any ? Cells.Length/2 : 0;
                 float rise=height[middle];
                 Front=rise>.14f;
                 Inner+=Into*rise;
@@ -102,6 +102,18 @@ namespace Heliopause
                 m.Along=up*.26f;
                 m.Cells=new Vector3[5];
                 for(int i=0;i<5;i++) m.Cells[i]=up*(.10f*(i-2));
+            }
+            else if(hole.Gash.Any)
+            {
+                // A tear is filled from one end to the other, so a longer one takes longer.
+                var along=Vector3.ProjectOnPlane(hole.Gash.Along,into);
+                float half=along.magnitude;
+                along=half>.001f ? along/half : up;
+                m.Need=.9f;
+                m.Wide=hole.Gash.Wide+.045f;
+                m.Along=along*(half+.045f);
+                m.Cells=new Vector3[Mathf.Clamp(Mathf.CeilToInt(2*half/.13f),1,9)];
+                for(int i=0;i<m.Cells.Length;i++) m.Cells[i]=along*(half*((2*i+1f)/m.Cells.Length-1));
             }
             else
             {
@@ -191,7 +203,7 @@ namespace Heliopause
 
         // A long scrape can evict a contact. Only offer a mend we can replay.
         static bool Tore(in StrikeRecord hit,in Opening hole) =>
-            hit.Direct && hit.Speed>=30 && hit.Point==hole.Source;
+            hit.Direct && hit.Rends && hit.Point==hole.Source;
 
         bool CanPlate(Mouth m) => !m.Hole.Hatch && m.Hole.Pane==Pane.None &&
             strikes.Exists(h=>!h.Patched && Tore(h,m.Hole));
@@ -259,6 +271,15 @@ namespace Heliopause
             UpdateVent();
         }
 
+        // Foam keeps the place of the hole that it closed, the blow keeps its size.
+        Opening Again(in Opening hole)
+        {
+            foreach(var hit in strikes)
+                if(!hole.Hatch && hit.Direct && hit.Rends && (hit.Torn || hole.Pane==Pane.None) && Caused(hit,hole))
+                    return Hole(hole.Point,hole.Normal,hole.Pane,false,hole.Size,hole.Source,HullGash.Of(hit));
+            return hole;
+        }
+
         // Foam holds the air and no blow. What it closed is open again.
         void Loosen(in StrikeRecord hit)
         {
@@ -266,7 +287,8 @@ namespace Heliopause
             bool torn=false;
             while(game.Foam.Rip(hit.Point,.45f+1.3f*HullWound.Wreck(hit.Speed),out var seal))
             {
-                torn|=!seal.Hole.Hatch && seal.Hole.Pane==Pane.None;
+                var hole=Again(seal.Hole);
+                torn|=!hole.Hatch && hole.Gash.Any;
                 for(int i=0;i<strikes.Count;i++)
                 {
                     var old=strikes[i];
@@ -274,7 +296,7 @@ namespace Heliopause
                     old.Patched=false;
                     strikes[i]=old;
                 }
-                Breach(seal.Hole);
+                Breach(hole);
             }
             // The metal under old foam was whole again. Now the hole shows as well.
             if(torn) Restitch();

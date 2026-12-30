@@ -5,8 +5,8 @@
 // which _GroundRest draws there and nowhere else. Whatever is new in the light of
 // this file and missing under GROUND_KEPT needs a MARK.
             // The plain pass carries ExteriorAir twice, for dunes and rock.
-            // Keep the sample loops compact in both forward variants on Metal.
-            #if defined(SHADER_API_METAL) && !defined(GROUND_PAINT)
+            // Keep the sample loops compact in both forward variants on Metal and Vulkan.
+            #if (defined(SHADER_API_METAL) || defined(SHADER_API_VULKAN)) && !defined(GROUND_PAINT)
             #define AIR_SAMPLE_LOOP [loop]
             #endif
             #define FOG_EXP2 1 // Weather.cs never switches the fog off, so no variant without it

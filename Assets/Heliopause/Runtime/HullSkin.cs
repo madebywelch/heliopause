@@ -52,6 +52,10 @@ namespace Heliopause
         internal virtual bool Lookout(KestrelModel.Part part) => false;
         internal virtual bool Bow(KestrelModel.Part part) => false;
 
+        // Whether a blow tears her as long as it dragged, in the metal and in the glass. The
+        // other ships keep the small burst of a hard blow for now.
+        internal virtual bool Rends => false;
+
         internal static bool Clear(KestrelModel.Part part) => part.Material=="K / silica laminate";
     }
 
@@ -143,6 +147,7 @@ namespace Heliopause
     {
         static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Swift/Shell" or "Swift/Sheet" or "Swift/Belly" or "Swift/Bell";
         internal override bool Sheltered(string path) => path.EndsWith(" inside",StringComparison.Ordinal);
+        internal override bool Rends => true;
 
         internal override bool Fixed(KestrelModel.Part part) => Outside(part) && !Clear(part) && !part.Material.StartsWith("Swift lamp",StringComparison.Ordinal);
         internal override bool Plate(KestrelModel.Part part) => part.Parent=="" && part.Path is "Swift/Shell" or "Swift/Sheet" && part.Material.EndsWith("Enamel",StringComparison.Ordinal);

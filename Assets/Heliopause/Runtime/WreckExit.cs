@@ -133,7 +133,7 @@ namespace Heliopause
                         return true;
                     }
                     if(Vector3.Dot(ray.direction,(HatchMiddle-ray.origin).normalized)<.7f) return false;
-                    Prompt=$"{cover:0.0} m of {Cover} over the hatch     {DigHint}";
+                    Prompt=$"{cover:0.0} m of {Cover} over the hatch{DigHint}";
                     return true;
                 }
                 focus=Use.ClimbIn;
@@ -149,7 +149,7 @@ namespace Heliopause
             if(steps.Ready && !steps.Fallback && cover<=Passable) return false;
             bool hollow=cover>Passable && open && FindHollow(out _);
             focus=cover<=Passable || hollow ? Use.ClimbOut : open ? Use.Hatch : Use.Earth;
-            Prompt=hollow ? "E   Climb out" : cover>Passable ? open ? $"E   Close hatch     {DigHint}" : $"E   Open hatch     {cover:0.0} m of {Cover} behind it" :
+            Prompt=hollow ? "E   Climb out" : cover>Passable ? open ? $"E   Close hatch{DigHint}" : $"E   Open hatch     {cover:0.0} m of {Cover} behind it" :
                 HatchCrowded ? "E   Squeeze out through the gap" : "E   Climb out";
             if(NeedsService) Prompt+="      F   "+damage.PatchAction;
             return true;
@@ -177,7 +177,9 @@ namespace Heliopause
             return true;
         }
 
-        string DigHint => Pack.Held==Inventory.Tool.Mover ? "Dig a way through" : $"The {Items.Of(Inventory.Tool.Mover).Name} digs a way through";
+        string DigHint => !Settings.hints ? "" : Pack.Function==Inventory.Tool.Mover ? "     Dig a way through" :
+            Pack.Store.Holds(Inventory.Tool.Grip)>0 ? $"     {Items.Of(Inventory.Tool.Grip).Name}   /   Dig a way through" :
+            $"     The {Items.Of(Inventory.Tool.Mover).Name} digs a way through";
 
         // Earth that a pilot can still get past.
         const float Passable=.25f;

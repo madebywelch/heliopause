@@ -1,3 +1,8 @@
+0376
+- See your whole pack and belt at once, with stack weights below
+- Digging tips match your tool. Hatch warnings no longer repeat
+- Hard crashes tear your Swift open where she hit, even the glass
+
 0375
 - Blocked placements show one warning on the building card
 

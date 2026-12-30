@@ -9,6 +9,57 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("fixed-pack")]
+        static IEnumerator FixedPack(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Lit(48,121);
+            Stand(new Vector3(-.31f,.05f,.72f),270,14);
+            yield return Frames(90);
+            var pack=game.Pack;
+            pack.Reset();
+            pack.LoadBelt(true);
+            var store=pack.Store;
+            for(int i=0;i<9;i++) store.Add(Stuff.Lump(Matter.Iron,.75f),8);
+            store.Add(ItemStack.Of(Tool.Steel,2),9);
+            store.Add(Tool.Glass,10);
+            pack.Fit(Outfit.Field);
+            Call(pack,"Show",game);
+            var before=(ItemStack[])store.Slots.Clone();
+            void Check(bool ok,string what)
+            {
+                if(!ok) throw new InvalidOperationException("Fixed pack "+what);
+            }
+            bool Move(int from,int to,int n) => Items.Move(store,from,store.Revision,store,to,store.Revision,n);
+            Check(Move(8,27,3) && store.Slots[27].Charge==2.25 && Move(27,8,3),"split and rejoin ore");
+            Check(pack.BeginDrag(9) && pack.Drop(17) && pack.BeginDrag(10) && pack.Drop(16),"leave gaps");
+            Check(pack.BeginDrag(16) && pack.Drop(17),"swap glass and steel");
+            Check(pack.BeginDrag(17) && !pack.Drop(28),"refuse a shut pocket");
+            var record=new JourneyRecord { Poor=true };
+            pack.Capture(record);
+            Check(Inventory.ValidPack(record),"valid save");
+            var restored=new Inventory();
+            restored.Restore(record);
+            for(int i=0;i<before.Length;i++)
+            {
+                Check(store.Slots[i].Equals(restored.Store.Slots[i]),"restore slot "+i);
+                var item=before[i].Item;
+                int total=0;
+                foreach(var stack in before) if(stack.Item==item) total+=stack.Count;
+                Check(restored.Store.Holds(item)==total,"count "+item);
+            }
+            Check(restored.Store.Used==6 && restored[16]==Tool.Steel && restored[17]==Tool.Glass,"keep arrangement");
+            Debug.Log("LOOK fixed pack preserved every item and slot");
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(Screen.width*.8f,Screen.height*.5f) });
+            InputSystem.Update();
+            yield return Frames(10);
+            Save("fixed-pack");
+            pack.Close(game);
+        }
+
         [LookView("item-cards")]
         static IEnumerator ItemCards(Vector3 spot,Vector3 light)
         {

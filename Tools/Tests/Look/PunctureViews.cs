@@ -37,7 +37,8 @@ namespace Heliopause
 
         static IEnumerator Hole(string label,HullDamage.Mouth m)
         {
-            var into=(m.Lining-m.Hole.Point).normalized;
+            // A pane is one sheet, and its two mouths are one place.
+            var into=m.Hole.Pane!=HullDamage.Pane.None ? m.Into : (m.Lining-m.Hole.Point).normalized;
             var aside=Vector3.Cross(Vector3.up,into).normalized;
             void Air() => game.Atmosphere.Reset(game.InOrbit ? 101.3f : game.AmbientPressure,100);
             string name=$"puncture-{game.Hull.Name.ToLowerInvariant()}-{label}";
@@ -71,6 +72,52 @@ namespace Heliopause
         {
             Aloft(300000,Vector3.zero,Quaternion.identity);
             return Pierced("orbit");
+        }
+
+        // Three tears and a broken window, as a crash leaves them: a straight blow, a flat
+        // slide and a hard one. The slide is given, for the ship stands still here. The
+        // three views need nothing of each other and can run on three machines.
+        [LookView("gash-metal")]
+        static IEnumerator GashMetal(Vector3 spot,Vector3 light) => Gashes(false,"small","medium","large");
+        [LookView("gash-glass")]
+        static IEnumerator GashGlass(Vector3 spot,Vector3 light) => Gashes(false,"window","sidewindow");
+        [LookView("gash-foam")]
+        static IEnumerator GashFoam(Vector3 spot,Vector3 light) => Gashes(true,"large","window");
+
+        static IEnumerator Gashes(bool foam,params string[] wanted)
+        {
+            deadline+=900;
+            yield return Frames(60);
+            Helmet(false);
+            var damage=game.damage;
+            float lit=-RenderSettings.sun.transform.forward.x>0 ? 1 : -1;
+            var strike=typeof(HullDamage).GetMethod("Strike",Instance);
+            HullDamage.Mouth bare=null;
+            yield return FindWall(lit,m=>bare=m);
+            var wall=bare.Hole.Source;
+            var side=Vector3.left*lit;
+            foreach(var (label,from,inward,speed,slide) in new[]{
+                ("small",wall,side,14f,Vector3.zero), ("medium",wall,side,12f,new Vector3(0,-9,34)), ("large",wall,side,44f,new Vector3(0,16,68)),
+                ("window",new Vector3(.45f,1.45f,3.75f),new Vector3(0,-.45f,-.9f).normalized,20f,new Vector3(24,0,0)),
+                ("sidewindow",new Vector3(1.75f*lit,1.45f,2.05f),side,16f,new Vector3(0,0,18)) })
+            {
+                if(Array.IndexOf(wanted,label)<0) continue;
+                damage.Service();
+                var at=from;
+                if(!damage.skin.Plating.Touch(from,inward,1.2f,out at)) throw new InvalidOperationException("Nothing to strike for "+label);
+                bool glass=damage.skin.Plating.Glazed(at,inward,out _);
+                strike.Invoke(damage,new object[]{ new HullDamage.StrikeRecord { Point=at,Normal=inward,Speed=speed,Slide=slide,Direct=true,Torn=true,Ground=2 },true });
+                while(!(bool)typeof(DentableHull).GetProperty("Settled",Instance).GetValue(damage.skin)) yield return Frames(1);
+                yield return Frames(30);
+                Expect(damage.LeakCount==1 && (damage.Leaks[0].Pane!=HullDamage.Pane.None)==glass,"one tear for "+label);
+                var m=damage.Mouths[0];
+                var hole=damage.Leaks[0];
+                Debug.Log(FormattableString.Invariant($"LOOK gash {label} glass {glass} at {hole.Point:F3} long {200*hole.Gash.Along.magnitude:F0} cm wide {200*hole.Gash.Wide:F0} cm rate {hole.Rate:F1} cells {m.Cells.Length}"));
+                Expect(!label.Contains("window") || glass,label+" is glass");
+                if(!foam) { yield return Hole("gash-"+label,m); continue; }
+                yield return Plug(m);
+                yield return Hole("gash-"+label+"-foam",m);
+            }
         }
 
         // The rim of the side door, with the leaf shut.

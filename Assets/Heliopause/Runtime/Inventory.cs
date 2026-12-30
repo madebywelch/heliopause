@@ -468,7 +468,9 @@ namespace Heliopause
             float x=(w-Width)*.5f, y=(h-Height)*.5f;
             if(slot>=StripStart) return new Rect(x+900+76*(slot-StripStart),y+591,72,52);
             if(slot>=SlotCount) return new Rect(x+824+76*((slot-SlotCount)%4),y+134+76*((slot-SlotCount)/4),72,72);
-            return new Rect(x+36+91*(slot%BeltSize),y+(slot<BeltSize?481:145+91*(slot/BeltSize-1)),84,84);
+            // The 800-unit canvas scales to 1080. Keep the belt aligned with all three rows.
+            const float pitch=96/1.35f, side=88/1.35f;
+            return new Rect(x+24+pitch*(slot%BeltSize),y+(slot<BeltSize?374:122+pitch*(slot/BeltSize-1)),side,side);
         }
 
         void ReadPointer(Expedition game,Hands k)
@@ -511,7 +513,7 @@ namespace Heliopause
                 if(Dragging>=0) Drop(Hover);
                 else Moving=BeginDrag(Hover);
             }
-            else if(k.Down(Act.Send)) SendAcross(Hover);
+            else if(k.Down(Act.Send) && Dragging<0) SendAcross(Hover);
             else if(k.Down(Act.Equip)) Use(game,Hover);
             return k.Down(Act.Lift) || k.Down(Act.Send) || k.Down(Act.Equip);
         }
@@ -743,12 +745,12 @@ namespace Heliopause
         void InventorySlot(Inventory kit,int i)
         {
             var r=Inventory.SlotRect(i,Inventory.Width,Inventory.Height,kit.Oven!=null);
-            game.Hands.Offer(r,i==kit.Selected);
             var stack=kit.At(i);
             var item=stack.Item;
             bool empty=stack.Empty;
             bool shut=i<Inventory.SlotCount && !kit.Store.Takes(i,Inventory.Tool.Kit);
             if(shut && empty) return;
+            game.Hands.Offer(r,i==kit.Selected);
             bool ghost=kit.Moving && kit.Dragging==i && kit.Amount>=kit.Crates(i);
             bool over=kit.Hover==i && !ghost && (kit.Moving || !empty);
             bool selected=kit.Selected==i && !ghost;
@@ -757,7 +759,7 @@ namespace Heliopause
             float x=r.x,y=r.y,size=r.width/84;
             Plate(r,over?Burnished:selected?CabinLight.Selected:empty||ghost?Inset:CabinLight.Raised);
             Plate(r,over?Ivory:selected?Brass:held?SteelText:Lip,5,over||selected?2:1);
-            if(belt) Text(x+3,y-2,BeltKeys[i],15,selected||held?Brass:SteelText,23,true);
+            if(belt) Text(x+1,y-4,BeltKeys[i],13,selected||held?Brass:SteelText,16,true);
             if(empty || ghost)
             {
                 if(over || ghost)
@@ -767,12 +769,13 @@ namespace Heliopause
                 }
                 return;
             }
+            int count=kit.Crates(i)-(kit.Moving && kit.Dragging==i?kit.Amount:0);
+            float top=belt?10:4;
             KitImage(stack,kit.Oven!=null && i>=Inventory.SlotCount && i<Inventory.StripStart?RowIcon(r):
-                belt?new Rect(x+8,y+12,70,64):i>=Inventory.StripStart?new Rect(x+6,y+3,60,46):new Rect(x+5*size,y+6*size,74*size,71*size));
+                new Rect(x+4,y+top,r.width-8,r.height-top-(count>1?16:6)));
             // No pocket any more. It can only be taken out.
             if(shut) Plate(r,CabinLight.Alpha(Inset,.55f));
-            if(held) Fill(x+31,y+2,22,3,Brass);
-            int count=kit.Crates(i)-(kit.Moving && kit.Dragging==i?kit.Amount:0);
+            if(held) Fill(r.center.x-11,y+2,22,3,Brass);
             bool crated=kit.Crated(i,out var shelf,out int crate);
             if(over && kit.Dragging<0)
             {
@@ -780,7 +783,13 @@ namespace Heliopause
                 card=(r,item,count,kg,Stuff.IsOre(item)?Stuff.Word(Stuff.Grade(stack))+" grade":null);
             }
             bool part=crated && shelf.Part(crate);
-            if(count>1) Text(r.xMax-51,r.yMax-(part?30:25),count.ToString(),16,Ivory,48,true);
+            if(count>1)
+            {
+                string number=count.ToString();
+                float width=Measured(number,14)+10, bottom=r.yMax-(part?7:2);
+                Plate(new Rect(r.xMax-width-2,bottom-18,width,18),Inset,4);
+                Text(r.xMax-width-2,bottom-23,number,14,Ivory,width,true);
+            }
             if(part)
             {
                 Fill(x+14*size,r.yMax-4,56*size,2,Lip);
@@ -848,8 +857,7 @@ namespace Heliopause
             foreach(var line in cardLines) Text(x+16,y+line.offset,line.text,line.size,line.color,inner);
             float top=y+cardHeight;
             Fill(x+16,top+6,inner,1,Lip);
-            float kg=card.kg;
-            string weight=kg>0 && kg<.001f?$"{kg*1000000:0} mg":kg>0 && kg<1?$"{kg*1000:0.#} g":$"{kg:0.##} kg";
+            string weight=StackWeight(card.kg);
             Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null?"":"     /     "+card.note),16,SteelText,inner);
 
             Text(x+16,top+36,"F1  More about this",16,Brass,inner);
@@ -883,41 +891,22 @@ namespace Heliopause
             game.Hands.Page(4);
             Fill(0,0,w,h,CabinLight.Alpha(Inset,.68f));
             GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
-            var pane=new Rect(0,0,Inventory.Width,Inventory.Height);
-            Plate(pane,Graphite,12);
-            Plate(pane,Lip,12,1);
-            if(!emblem) emblem=Insignia();
-            GUI.DrawTexture(new Rect(31,17,52,52),emblem);
-            Text(97,20,"Inventory",30,Ivory,265);
-            if(game.Outfit!=Outfit.None)
-            {
-                Text(824,15,"Suit oxygen",16,SteelText,175);
-                Text(1044,11,kit.Supply,21,game.Air<25?CabinLight.Flare:water,80,true);
-                Fill(824,55,300,4,Lip);
-                Fill(824,55,3*game.Air,4,game.Air<25?CabinLight.Flare:water);
-            }
-            Fill(36,86,1088,1,Lip);
-            Fill(790,109,1,524,Lip);
-            if(Outfits.Of(game.Outfit).Pack>0)
-            {
-                Text(36,99,"Pack",20,Ivory,120);
-                // In the colour of what it does to the legs.
-                float pace=game.Load.Pace;
-                Text(150,100,kit.Weight,18,pace>.97f?SteelText:pace>.6f?Color.Lerp(Brass,Ivory,(pace-.6f)/.37f):Color.Lerp(CabinLight.Flare,Brass,(pace-.15f)/.4f),110);
-                if(pace<.97f) Text(262,102,$"{100*pace:0}% pace",15,SteelText,130);
-                Text(664,102,kit.StoredCount,15,SteelText,93,true);
-            }
-            Text(36,434,"Quick access",20,Ivory,230);
-            Text(533,437,"Keys 1 to 8, on foot or seated",15,SteelText,224,true);
             bool two=kit.Beside!=null;
+            DrawPackPanel(kit);
+            if(two)
+            {
+                var pane=new Rect(790,0,370,Inventory.Height);
+                Plate(pane,Graphite,12);
+                Plate(pane,Lip,12,1);
+            }
             for(int i=0;i<(two?Inventory.Total:Inventory.SlotCount);i++) if(kit.Shown(i)) InventorySlot(kit,i);
 
             var stack=kit.At(kit.Selected);
             var item=stack.Item;
             var offer=kit.GripOffer();
             if(kit.Oven!=null) DrawOven(kit);
-            if(two) DrawBeside(kit,item);
-            else DrawItem(kit,item,offer.HasValue);
+            if(two) DrawBeside(kit);
+            DrawItem(kit,item,two);
 
             if(Event.current.type==EventType.Repaint) shownGrip=offer;
             if(offer is { } parts)
@@ -926,27 +915,16 @@ namespace Heliopause
                 {
                     var r=Inventory.SlotRect(slot,Inventory.Width,Inventory.Height,false);
                     Plate(new Rect(r.x+3,r.yMax-25,r.width-6,22),Graphite);
-                    Text(r.x,r.yMax-26,label,14,Brass,r.width,true);
+                    Text(r.x,r.yMax-26,label,11,Brass,r.width,true);
                 }
                 Mark(parts.hose,"Multi-tool");
                 Mark(parts.builder,"Free");
                 Mark(parts.detector,"Free");
                 Mark(parts.lens,"Free");
-                Text(824,491,"Replace all four marked tools",15,Ivory,300,true);
-                if(KitButton(new Rect(824,516,300,41),"Make multi-tool") && shownGrip is { } shown)
+                if(KitButton(new Rect(24,582,273,42),"Combine four tools") && shownGrip is { } shown)
                     kit.MakeGrip(shown);
             }
-
-            Fill(36,649,1088,1,Lip);
-            string hint=kit.Moving?kit.Hover<0 || kit.Hover==kit.Dragging?"Release to cancel":
-                kit.Crates(kit.Dragging)>1?$"Release to put down {kit.Amount}. {(game.Hands.OnPad?$"{Hands.Sign(Btn.L1)} and {Hands.Sign(Btn.R1)} take":"The wheel takes")} fewer or more":
-                kit.At(kit.Hover).Empty?"Release to move":"Release to swap":
-                two?"Click sends one across, Shift and click the whole stack. Or drag it over.":"Click to inspect. Drag between slots to move or swap.";
-            Text(36,661,hint,16,kit.Moving?Brass:Ivory,700);
-            Text(36,689,kit.Moving?"Right click or Esc to cancel":
-                "The world goes on     /     Tab or Esc to return",
-                14,SteelText,700);
-            if(KitButton(new Rect(950,671,174,46),"Close")) kit.Close(game);
+            DrawPackFooter(kit,two);
             GUI.EndGroup();
             DrawCard(w,h);
             if(kit.Moving)
@@ -960,6 +938,58 @@ namespace Heliopause
             }
         }
 
+        static string StackWeight(float kg) => kg>0 && kg<.001f?$"{kg*1000000:0} mg":
+            kg>0 && kg<1?$"{kg*1000:0.#} g":$"{kg:0.##} kg";
+
+        void DrawPackPanel(Inventory kit)
+        {
+            var panel=new Rect(0,0,612,Inventory.Height);
+            Plate(panel,Graphite,12);
+            Plate(panel,Lip,12,1);
+            if(!emblem) emblem=Insignia();
+            GUI.DrawTexture(new Rect(22,12,44,44),emblem);
+            Text(78,14,"Inventory",25,Ivory,220);
+            if(game.Outfit!=Outfit.None)
+            {
+                var air=game.Air<25?CabinLight.Flare:water;
+                Text(379,13,"Suit oxygen",15,SteelText,130);
+                Text(518,11,kit.Supply,17,air,70,true);
+                Fill(379,47,208,3,Lip);
+                Fill(379,47,2.08f*game.Air,3,air);
+            }
+            Fill(24,68,563,1,Lip);
+            Text(24,79,"Pack",19,Ivory,90);
+            Text(92,82,kit.StoredCount,15,SteelText,100);
+            float pace=game.Load.Pace;
+            Text(337,80,kit.Weight,17,Ivory,110,true);
+            Text(451,81,$"{100*pace:0}% pace",16,pace>.97f?SteelText:pace>.6f?Brass:CabinLight.Flare,136,true);
+            Text(24,334,"Belt",19,Ivory,100);
+            if(!game.Hands.OnPad) Text(348,337,"Number keys equip belt items",14,SteelText,240,true);
+            Fill(24,457,563,1,Lip);
+        }
+
+        void DrawPackFooter(Inventory kit,bool two)
+        {
+            char Sign(Btn button) => Hands.Sign(game.Settings.Physical(Ctx.Pack,button));
+            bool pad=game.Hands.OnPad;
+            string action=pad?$"{Sign(Btn.Square)} Lift    {Sign(Btn.Cross)} Use"+(two?$"    {Sign(Btn.Triangle)} Send stack":""):
+                two?"Click sends one. Shift-click sends a stack.":"Click to inspect. Drag to move or swap.";
+            string back=pad?$"{Sign(Btn.Circle)} Back":"Tab or Esc to return";
+            if(kit.Moving)
+            {
+                action=kit.Hover<0 || kit.Hover==kit.Dragging?"Choose a destination":
+                    (pad?$"{Sign(Btn.Square)} Place":"Release to place")+$" {kit.Amount}   /   "+
+                    (kit.Hover>=Inventory.SlotCount?kit.BesideName:kit.Hover<Inventory.BeltSize?"Belt":"Pack");
+                back=pad?$"{Sign(Btn.Circle)} Cancel":"Right click or Esc to cancel";
+                if(kit.Crates(kit.Dragging)>1)
+                    back=(pad?$"{Sign(Btn.L1)} {Sign(Btn.R1)} Adjust":"Wheel adjusts amount")+"    "+back;
+            }
+            Fill(24,644,563,1,Lip);
+            Text(24,656,action,15,kit.Moving?Brass:Ivory,433);
+            Text(24,688,back,14,SteelText,433);
+            if(KitButton(new Rect(466,666,121,44),"Close")) kit.Close(game);
+        }
+
         (int slot,int revision,Inventory.Tool item) shownThread;
 
         void DrawThread(Inventory kit,Inventory.Tool item)
@@ -971,52 +1001,47 @@ namespace Heliopause
             if(item==Inventory.Tool.Thread)
             {
                 if(kit.Store.Holds(Inventory.Tool.LeafturnerShell)==0)
-                    Text(824,527,"Coating needs 1 pinch of shells",15,SteelText,300,true);
-                else if(KitButton(new Rect(824,516,300,41),"Coat with 1 pinch of shells") && shownThread==offer)
+                    Text(24,589,"Coating needs 1 pinch of shells",15,SteelText,300,true);
+                else if(KitButton(new Rect(24,582,273,42),"Coat with 1 pinch of shells") && shownThread==offer)
                     kit.Sew(kit.Selected,kit.Store.Revision,true);
             }
             if(!spin && (kit.Store.Holds(Inventory.Tool.Steel)==0 || kit.Store.Holds(Inventory.Tool.Carbon)==0))
-                Text(824,574,"Pack 1 steel and 1 carbon",17,SteelText,300,true);
-            else if(KitButton(new Rect(824,565,300,50),spin?"Spin 1 cutting into thread":"Sew cargo strap",true) &&
+                Text(314,589,"Pack 1 steel and 1 carbon",17,SteelText,300,true);
+            else if(KitButton(new Rect(314,582,273,42),spin?"Spin 1 cutting into thread":"Sew cargo strap",true) &&
                 shownThread==offer && !kit.Sew(kit.Selected,kit.Store.Revision))
                 game.CrewNotice("Check pack space and pending transfers");
         }
 
-        // The chosen thing, large, with the one line that says what it is for.
-        void DrawItem(Inventory kit,Inventory.Tool item,bool offerGrip)
+        void DrawItem(Inventory kit,Inventory.Tool item,bool two)
         {
-            if(item==Inventory.Tool.None) { Text(824,357,"Empty slot",19,SteelText,304); return; }
+            if(item==Inventory.Tool.None) { Text(24,477,"Empty slot",18,SteelText,304); return; }
             ref readonly var about=ref Items.Of(item);
             bool oxygen=item==Inventory.Tool.Cartridge;
             bool held=kit.Holding(kit.Selected);
             bool stored=kit.Selected>=Inventory.BeltSize;
-            Plate(new Rect(824,110,300,232),CabinLight.Raised,7);
-            KitImage(kit.At(kit.Selected),new Rect(827,120,294,207));
-            Text(824,357,about.Name,23,Ivory,230);
-            var kg=item==Inventory.Tool.Canister?kit.At(kit.Selected).Kg:about.Kg;
-            Text(1044,362,item==Inventory.Tool.LeafturnerShell?$"{kg*1000000:0} mg":kg<.05f?$"{kg*1000:0} g":$"{kg:0.0} kg",15,SteelText,80,true);
+            var stack=kit.At(kit.Selected);
+            float kg=kit.Crated(kit.Selected,out var shelf,out int index)?shelf.Weight(index,kit.Crates(kit.Selected)):stack.Kg;
+            Text(24,467,about.Name,20,Ivory,405);
+            Text(451,470,StackWeight(kg),16,Brass,136,true);
             bool thread=item is Inventory.Tool.Thread or Inventory.Tool.CoatedThread;
-            Text(824,393,thread?$"Straps left   {Stuff.ThreadLife(item)-kit.At(kit.Selected).Charge} / {Stuff.ThreadLife(item)}":item==Inventory.Tool.Canister?$"{kit.At(kit.Selected).Charge:0} g oil   /   20 L capacity":oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
-            Paragraph(new Rect(824,430,300,offerGrip?60:92),kit.Delivery??about.Purpose,15,SteelText);
+            string detail=thread?$"Straps left   {Stuff.ThreadLife(item)-stack.Charge} / {Stuff.ThreadLife(item)}":
+                item==Inventory.Tool.Canister?$"{stack.Charge:0} g oil   /   20 L capacity":
+                oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(stack))} grade    {about.Spec}":about.Spec;
+            Text(24,500,two && item==Inventory.Tool.Kit?kit.Sum:detail,14,water,563);
+            Paragraph(new Rect(24,532,563,two?96:46),kit.Delivery??about.Purpose,15,SteelText);
+            if(two) return;
             string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(thread || item==Inventory.Tool.Cuttings) DrawThread(kit,item);
             if(Stuff.Loose(item)) return;
             if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
-                Text(824,574,action,17,SteelText,300,true);
-            else if(KitButton(new Rect(824,565,300,50),action,true)) kit.Use(game,kit.Selected);
+                Text(314,589,action,17,SteelText,300,true);
+            else if(KitButton(new Rect(314,582,273,42),action,true)) kit.Use(game,kit.Selected);
         }
 
-        void DrawBeside(Inventory kit,Inventory.Tool item)
+        void DrawBeside(Inventory kit)
         {
             Text(824,99,kit.BesideName,20,Ivory,200);
             if(kit.Beside.Slots.Length>0) Text(1031,102,$"{kit.Beside.Used+(kit.Racks?.Used??0)} / {kit.Beside.Slots.Length}",15,SteelText,93,true);
-            if(item!=Inventory.Tool.None)
-            {
-                ref readonly var about=ref Items.Of(item);
-                Text(36,577,about.Name,18,Ivory,260);
-                if(item==Inventory.Tool.Kit) Text(300,580,kit.Sum,15,Brass,458,true);
-                Text(36,603,about.Purpose,14,SteelText,752);
-            }
             if(kit.Racks is { Site:null } && kit.Beside.Slots.Length==0)
                 Text(824,301,"Personal gear goes in the aft utility drawer.",15,SteelText,300);
             if(kit.Yard!=null) Text(824,602,kit.YardName,16,SteelText,72);

@@ -4,61 +4,148 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // A puncture as it is seen: one straight hole through every sheet between the
-    // open air and the room. It follows from the wound alone, so the outside, the
+    // The size of a tear, from the blow alone. A straight blow bursts the sheet in a short
+    // star. The flatter and faster the hull slid, the longer it is ripped along its way.
+    internal readonly struct HullGash
+    {
+        internal readonly Vector3 Along; // half of its length, the way the hull slid
+        internal readonly float Wide;    // half of its width
+        internal HullGash(Vector3 along,float wide) { Along=along; Wide=wide; }
+        internal bool Any => Wide>0;
+        // From 0 for a finger to 1 for a tear that a man could reach through.
+        internal float Size => Mathf.Clamp01((Mathf.Sqrt(Along.magnitude*Wide)-.03f)/.16f);
+
+        internal static HullGash Of(in HullDamage.StrikeRecord hit)
+        {
+            var inward=hit.Normal.normalized;
+            // Blows from before build 0370 keep the hand-sized holes that they made.
+            if(!hit.Torn) return Round(inward,Mathf.InverseLerp(30,75,hit.Speed),hit.Point);
+            var slide=Vector3.ProjectOnPlane(hit.Slide,inward);
+            float run=slide.magnitude, flat=run/(run+1.2f*hit.Speed);
+            float wide=Mathf.Lerp(.010f,.095f,1-Mathf.Exp(-hit.Speed/38));
+            float half=1.35f*wide+.62f*flat*(1-Mathf.Exp(-run/32));
+            return new((run>.05f ? slide/run : Course(inward,hit.Point))*half,wide);
+        }
+        internal static HullGash Round(Vector3 inward,float size,Vector3 at)
+        {
+            float wide=.048f+.010f*size;
+            return new(Course(inward,at)*(1.2f*wide),wide);
+        }
+        // The rubber of a door parts along the jamb.
+        internal static HullGash Rim(Vector3 inward) => new(Vector3.ProjectOnPlane(Vector3.up,inward).normalized*.10f,.026f);
+
+        static Vector3 Course(Vector3 inward,Vector3 at)
+        {
+            var x=Vector3.ProjectOnPlane(Mathf.Abs(inward.y)>.9f ? Vector3.forward : Vector3.up,inward).normalized;
+            float turn=at.x*3.1f+at.y*7.7f+at.z*1.9f;
+            return x*Mathf.Cos(turn)+Vector3.Cross(inward,x)*Mathf.Sin(turn);
+        }
+    }
+
+    // A puncture as it is seen: one ragged tear straight through every sheet between
+    // the open air and the room. It follows from the wound alone, so the outside, the
     // inside, a saved game and a guest all cut the same place.
     internal sealed class HullPuncture
     {
-        internal const int Sides=20;
         const int Rows=4;
         readonly Vector3 at,axis,x,y;
-        readonly float radius,length,seed;
+        readonly float length,seed;
+        // Stations along the tear, its two edges there, which way is out and how long the torn tongue is.
+        readonly float[] u;
+        readonly float[][] edge={ null,null }, tongue={ null,null };
+        readonly Vector2[][] away={ null,null };
+        readonly float left,right,top,bottom;
+        readonly HullGash gash;
         // At the rim of a door, where the leaf is cut together with its frame.
         internal readonly bool Gasket;
-        internal int State => HashCode.Combine(at,axis,length);
+        // Through a window. Shut, foam holds the shards and only the cracks show.
+        internal readonly bool Pane,Shut;
+        internal int State => HashCode.Combine(at,axis,length,gash.Along,gash.Wide,Shut);
 
-        HullPuncture(Vector3 at,Vector3 inner,Vector3 inward,float size,float seed,bool gasket)
+        HullPuncture(Vector3 at,Vector3 inner,Vector3 inward,in HullGash gash,float seed,bool gasket,bool pane=false,bool shut=false)
         {
             this.at=at;
             this.seed=seed;
+            this.gash=gash;
             Gasket=gasket;
+            Pane=pane;
+            Shut=shut;
             axis=inner-at;
             length=axis.magnitude;
             if(length>.04f && Vector3.Dot(axis,inward)>0) axis/=length;
             else (axis,length)=(inward,.10f);
-            x=Vector3.ProjectOnPlane(Mathf.Abs(axis.y)>.9f ? Vector3.forward : Vector3.up,axis).normalized;
+            x=Vector3.ProjectOnPlane(gash.Along,axis);
+            if(x.sqrMagnitude<1e-8f) x=Vector3.ProjectOnPlane(Mathf.Abs(axis.y)>.9f ? Vector3.forward : Vector3.up,axis);
+            x.Normalize();
             y=Vector3.Cross(axis,x);
-            radius=Radius(size);
-        }
 
-        // Metres, for the size of an opening from 0 to 1. A hand covers it.
-        internal static float Radius(float size) => .048f+.010f*size;
-        internal static float Radius(in HullDamage.Opening hole) => Radius(hole.Hatch ? 0 : hole.Size);
+            float half=gash.Along.magnitude, wide=gash.Wide, lean=Mathf.Clamp01(half/wide/2.5f-.5f);
+            int n=Mathf.Clamp(Mathf.RoundToInt(2*half/(pane ? .030f : .036f)),8,26);
+            u=new float[n+1];
+            for(int side=0;side<2;side++) (edge[side],tongue[side],away[side])=(new float[n+1],new float[n+1],new Vector2[n+1]);
+            for(int k=0;k<=n;k++)
+            {
+                bool tip=k==0 || k==n;
+                float s=-1+(2*k+(tip ? 0 : (pane ? 1.4f : .9f)*(Hash(k*1.37f)-.5f)))/n;
+                u[k]=s*half;
+                // Widest where it began, and it runs out in a wandering crack.
+                float body=tip ? 0 : wide*Mathf.Pow(1-Mathf.Pow(Mathf.Abs(s),2.2f),.8f)*(1+.28f*lean*s);
+                float drift=tip ? 0 : wide*lean*(1-s*s*s*s)*(.55f*Mathf.Sin(2.6f*s+seed)+.30f*(Hash(k*2.11f+4)-.5f));
+                for(int side=0;side<2;side++)
+                {
+                    float luck=Hash(k*.731f+9*side);
+                    float tooth=pane ? .38f+.74f*luck : (k+side)%2==0 ? .88f+.24f*luck : .62f+.28f*luck;
+                    edge[side][k]=drift+(side==0 ? 1 : -1)*body*tooth;
+                    float share=((k+side)%3) switch { 0=>.25f+.20f*luck, 1=>.75f+.45f*luck, _=>.45f+.30f*luck };
+                    tongue[side][k]=tip ? .006f : .006f+share*Mathf.Min(1.2f*body,.075f);
+                }
+            }
+            for(int side=0;side<2;side++)
+            {
+                Vector2 Normal(int k) => (new Vector2(edge[side][k]-edge[side][k+1],u[k+1]-u[k])*(side==0 ? 1 : -1)).normalized;
+                for(int k=1;k<n;k++) away[side][k]=(Normal(k-1)+Normal(k)).normalized;
+                (away[side][0],away[side][n])=(Vector2.left,Vector2.right);
+            }
+            (left,right)=(-half,half);
+            (top,bottom)=(Mathf.Max(edge[0]),Mathf.Min(edge[1]));
+        }
 
         internal static HullPuncture[] Of(HullWound[] wounds,List<HullDamage.Opening> gaskets,HullWalls walls)
         {
-            if(walls==null || gaskets.Count==0 && !Array.Exists(wounds,Open)) return Array.Empty<HullPuncture>();
+            if(walls==null || gaskets.Count==0 && !Array.Exists(wounds,Shows)) return Array.Empty<HullPuncture>();
             var buckles=HullBuckle.Of(wounds,walls);
             var found=new List<HullPuncture>();
             for(int i=0;i<wounds.Length;i++)
             {
-                if(!Open(wounds[i])) continue;
+                var w=wounds[i];
+                if(!Shows(w)) continue;
                 // The leak was measured when the blow fell, before any later one.
-                var p=wounds[i].point;
-                var outer=p+HullWound.Move(p,wounds.AsSpan(0,i+1),walls,out _);
+                var outer=w.pane ? w.point : w.point+HullWound.Move(w.point,wounds.AsSpan(0,i+1),walls,out _);
                 var inner=walls.Inside(outer);
-                found.Add(new(outer,inner+HullBuckle.Move(inner,buckles,walls),wounds[i].inward,Mathf.InverseLerp(30,75,wounds[i].speed),wounds[i].seed,false));
+                found.Add(new(outer,inner+HullBuckle.Move(inner,buckles,walls),w.inward,w.gash,w.seed,false,w.pane,w.mended));
             }
             foreach(var hole in gaskets)
             {
                 var inner=walls.Inside(hole.Point,true);
-                found.Add(new(hole.Point,inner+HullBuckle.Move(inner,buckles,walls),hole.Normal.normalized,0,hole.Point.y+hole.Point.z,true));
+                found.Add(new(hole.Point,inner+HullBuckle.Move(inner,buckles,walls),hole.Normal.normalized,hole.Gash,hole.Point.y+hole.Point.z,true));
             }
             return found.ToArray();
         }
-        static bool Open(HullWound w) => w.kind==HullWound.Kind.Blow && w.torn && !w.mended;
+        static bool Shows(HullWound w) => w.kind==HullWound.Kind.Blow && w.torn && (!w.mended || w.pane);
 
-        internal bool Near(in Bounds b) => b.SqrDistance(at+axis*(.5f*length))<(.5f*length+.4f)*(.5f*length+.4f);
+        internal bool Near(in Bounds b)
+        {
+            float reach=.5f*length+right+.36f;
+            return b.SqrDistance(at+axis*(.5f*length))<reach*reach;
+        }
+
+        // For the cracks round it: metres from the tear with its length pressed together,
+        // so that they run out from the whole of it. The last two are the size and the harm.
+        internal Vector2 Chart(Vector3 p) => new(Vector3.Dot(p-at,x)*Mathf.Max(.6f,1.35f*gash.Wide/right),Vector3.Dot(p-at,y));
+        internal Vector4 Fault => new(0,0,Shut ? .02f : 1.6f*gash.Wide,Mathf.Lerp(.55f,1,gash.Size));
+        internal float Away(Vector3 p) => (p-at).sqrMagnitude;
+        // Not the window across the room.
+        internal bool Reaches(Vector3 p) => Mathf.Abs(Vector3.Dot(p-at,axis))<.9f;
 
         // What a worker cuts: corners by number, with whatever paint they carry.
         internal abstract class Stock
@@ -83,82 +170,88 @@ namespace Heliopause
             }
         }
 
-        static float Hash(float t) { t=Mathf.Sin(t*12.9898f)*43758.547f; return t-Mathf.Floor(t); }
+        float Hash(float t) { t=Mathf.Sin((seed+t)*12.9898f)*43758.547f; return t-Mathf.Floor(t); }
 
-        // How long the torn tongue is at a corner of the hole, as a share of the radius.
-        float Corner(int i,bool lining)
+        // Between two stations: the way out of the hole, and how long the tongue is.
+        Vector3 Out(int k,int side,float along,out float reach)
         {
-            i=(i%Sides+Sides)%Sides;
-            float luck=Hash(seed+i*.731f+(lining?5:0));
-            if(lining) return .10f+(i%3==0 ? .05f : .42f)*luck;
-            return (i%4) switch { 0=>.06f+.10f*luck, 2=>.62f+.28f*luck, _=>.28f+.28f*luck };
-        }
-        float Tongue(float turn,bool lining)
-        {
-            float u=turn/(2*Mathf.PI)*Sides;
-            int i=Mathf.FloorToInt(u);
-            return Mathf.Lerp(Corner(i,lining),Corner(i+1,lining),u-i);
+            float t=Mathf.InverseLerp(u[k],u[k+1],along);
+            reach=Mathf.Lerp(tongue[side][k],tongue[side][k+1],t);
+            var o=Vector2.Lerp(away[side][k],away[side][k+1],t).normalized;
+            return x*o.x+y*o.y;
         }
 
-        Vector3 Out(float turn) => x*Mathf.Cos(turn)+y*Mathf.Sin(turn);
-
-        // Batting that swells a little into the hole.
-        Vector3 Wool(float turn,float h)
+        // Metres outside one side of the slice between two stations: aft, fore and the two edges.
+        float Past(Vector3 q,int k,int side)
         {
-            float swell=.09f+.05f*Mathf.Sin(3*turn+seed+h*70)+.04f*Mathf.Sin(7*turn-h*110+2*seed);
-            return at+axis*h+Out(turn)*(radius*(1-swell));
+            if(side==0) return u[k]-q.x;
+            if(side==1) return q.x-u[k+1];
+            var line=edge[side-2];
+            float run=u[k+1]-u[k],rise=line[k+1]-line[k];
+            float over=((q.y-line[k])*run-(q.x-u[k])*rise)/Mathf.Sqrt(run*run+rise*rise);
+            return side==2 ? over : -over;
         }
 
-        // Cuts the hole out of one list of triangles. Skin and lining bend the way
-        // the blow went, and their insulation meets half way.
-        internal void Cut(Stock stock,List<int> face,bool lining,bool bends,List<int> under,Sleeve sleeve)
+        // Cuts the tear out of one list of triangles, slice by slice, for its outline is
+        // not convex. Skin and lining bend the way the blow went, and their insulation
+        // meets half way. Glass breaks off square.
+        internal void Cut(Stock stock,List<int> face,bool lining,bool bends,List<int> under,Sleeve sleeve,bool glass=false)
         {
-            float low=-.30f, high=length+(Gasket ? .30f : lining ? .10f : .35f), inside=radius*Mathf.Cos(Mathf.PI/Sides);
+            if(Shut) return;
+            if(Pane) sleeve=null;
+            // Nothing stands behind a window but the helm, which stays whole.
+            float low=-.30f, high=length+(Pane ? .06f : Gasket ? .30f : lining ? .10f : .35f);
             var fresh=new List<int>();
-            var hole=new List<Vector3>(12);
-            var next=new List<Vector3>(12);
             var kept=new List<List<Vector3>>();
+            var spare=new List<List<Vector3>>();
+            var offs=new List<List<Vector3>>();
+            var pieces=new List<(List<Vector3> shape,int k,bool lining)>();
             for(int f=face.Count-3;f>=0;f-=3)
             {
                 int a=face[f],b=face[f+1],c=face[f+2];
                 Vector3 pa=stock.Place(a)-at,pb=stock.Place(b)-at,pc=stock.Place(c)-at;
                 Vector3 A=Flat(pa),B=Flat(pb),C=Flat(pc);
-                if(Mathf.Min(A.x,Mathf.Min(B.x,C.x))>radius || Mathf.Max(A.x,Mathf.Max(B.x,C.x))<-radius ||
-                   Mathf.Min(A.y,Mathf.Min(B.y,C.y))>radius || Mathf.Max(A.y,Mathf.Max(B.y,C.y))<-radius ||
-                   Mathf.Min(A.z,Mathf.Min(B.z,C.z))>high || Mathf.Max(A.z,Mathf.Max(B.z,C.z))<low) continue;
-                // Take away what lies outside each side of the hole, in shares of a, b and c.
-                hole.Clear();
-                hole.Add(Vector3.right); hole.Add(Vector3.up); hole.Add(Vector3.forward);
-                kept.Clear();
+                Vector3 least=Vector3.Min(A,Vector3.Min(B,C)), most=Vector3.Max(A,Vector3.Max(B,C));
+                if(least.x>right || most.x<left || least.y>top || most.y<bottom || least.z>high || most.z<low) continue;
+                // Shares of a, b and c. What a slice leaves over goes on to the next one.
                 Vector3 At(Vector3 w) => A*w.x+B*w.y+C*w.z;
-                float Past(Vector3 w,int k)
+                kept.Clear();
+                pieces.Clear();
+                kept.Add(new() { Vector3.right,Vector3.up,Vector3.forward });
+                for(int k=0;k<u.Length-1;k++)
                 {
-                    float turn=(k+.5f)*2*Mathf.PI/Sides;
-                    var q=At(w);
-                    return q.x*Mathf.Cos(turn)+q.y*Mathf.Sin(turn)-inside;
-                }
-                for(int k=0;k<Sides && hole.Count>=3;k++)
-                {
-                    next.Clear();
-                    List<Vector3> off=null;
-                    for(int i=0;i<hole.Count;i++)
+                    if(least.x>u[k+1] || most.x<u[k]) continue;
+                    spare.Clear();
+                    foreach(var whole in kept)
                     {
-                        Vector3 p=hole[i],q=hole[(i+1)%hole.Count];
-                        float dp=Past(p,k),dq=Past(q,k);
-                        if(dp<=0) next.Add(p); else (off??=new()).Add(p);
-                        if(dp<=0==dq<=0) continue;
-                        var m=Vector3.Lerp(p,q,dp/(dp-dq));
-                        next.Add(m);
-                        (off??=new()).Add(m);
+                        var hole=whole;
+                        offs.Clear();
+                        for(int side=0;side<4 && hole.Count>=3;side++)
+                        {
+                            List<Vector3> next=new(hole.Count+1),off=null;
+                            for(int i=0;i<hole.Count;i++)
+                            {
+                                Vector3 p=hole[i],q=hole[(i+1)%hole.Count];
+                                float dp=Past(At(p),k,side),dq=Past(At(q),k,side);
+                                if(dp<=0) next.Add(p); else (off??=new()).Add(p);
+                                if(dp<=0==dq<=0) continue;
+                                var m=Vector3.Lerp(p,q,dp/(dp-dq));
+                                next.Add(m);
+                                (off??=new()).Add(m);
+                            }
+                            if(off?.Count>=3) offs.Add(off);
+                            hole=next;
+                        }
+                        float depth=0,area=0;
+                        for(int i=0;i<hole.Count;i++) depth+=At(hole[i]).z/hole.Count;
+                        for(int i=2;i<hole.Count;i++) area+=Vector3.Cross(At(hole[i-1])-At(hole[0]),At(hole[i])-At(hole[0])).magnitude;
+                        if(hole.Count<3 || area<1e-9f || depth<low || depth>high) { spare.Add(whole); continue; }
+                        spare.AddRange(offs);
+                        pieces.Add((hole,k,Gasket ? depth>.5f*length : lining));
                     }
-                    if(off!=null) kept.Add(off);
-                    (hole,next)=(next,hole);
+                    (kept,spare)=(spare,kept);
                 }
-                if(hole.Count<3) continue;
-                float depth=0;
-                foreach(var w in hole) depth+=At(w).z/hole.Count;
-                if(depth<low || depth>high) continue;
-                if(Gasket) lining=depth>.5f*length;
+                if(pieces.Count==0) continue;
 
                 int last=face.Count-3;
                 (face[f],face[f+1],face[f+2])=(face[last],face[last+1],face[last+2]);
@@ -166,45 +259,48 @@ namespace Heliopause
                 Vector3 na=stock.Normal(a),nb=stock.Normal(b),nc=stock.Normal(c);
                 foreach(var part in kept)
                 {
-                    if(part.Count<3) continue;
-                    int first=Corner3(part[0]),before=Corner3(part[1]);
+                    int first=Corner(part[0]),before=Corner(part[1]);
                     for(int i=2;i<part.Count;i++)
                     {
-                        int now=Corner3(part[i]);
+                        int now=Corner(part[i]);
                         fresh.Add(first); fresh.Add(before); fresh.Add(now);
                         before=now;
                     }
                 }
-                int Corner3(Vector3 w)
+                int Corner(Vector3 w)
                 {
                     if(w.x>=1) return a;
                     if(w.y>=1) return b;
                     if(w.z>=1) return c;
                     return stock.Add(a,b,c,w,at+pa*w.x+pb*w.y+pc*w.z,(na*w.x+nb*w.y+nc*w.z).normalized,0);
                 }
-                if(!bends && sleeve==null) continue;
+                if(!bends && !glass && sleeve==null) continue;
                 // A web that stands along the hole is only cut.
                 float facing=Vector3.Dot(Vector3.Cross(pb-pa,pc-pa).normalized,axis);
                 if(Mathf.Abs(facing)<.4f) continue;
-                for(int i=0;i<hole.Count;i++)
-                {
-                    Vector3 p=hole[i],q=hole[(i+1)%hole.Count];
-                    if((At(p)-At(q)).sqrMagnitude<1e-10f) continue;
-                    bool edge=false;
-                    for(int k=0;k<Sides && !edge;k++) edge=Mathf.Abs(Past(p,k))<2e-5f && Mathf.Abs(Past(q,k))<2e-5f;
-                    if(!edge) continue;
-                    if(bends) Tear(p,q);
-                    if(sleeve!=null) Line(sleeve,At(p),At(q),lining);
-                }
+                foreach(var (hole,k,deep) in pieces)
+                    for(int i=0;i<hole.Count;i++)
+                    {
+                        Vector3 p=hole[i],q=hole[(i+1)%hole.Count];
+                        if((At(p)-At(q)).sqrMagnitude<1e-10f) continue;
+                        for(int side=0;side<2;side++)
+                        {
+                            if(Mathf.Abs(Past(At(p),k,side+2))>4e-5f || Mathf.Abs(Past(At(q),k,side+2))>4e-5f) continue;
+                            if(glass) Snap(p,q,k,side);
+                            else if(bends) Tear(p,q,k,side,deep);
+                            if(sleeve!=null) Line(sleeve,At(p),At(q),k,side,deep);
+                            break;
+                        }
+                    }
 
                 // One piece of the torn edge, rolled over in the way of the blow.
-                void Tear(Vector3 p,Vector3 q)
+                void Tear(Vector3 p,Vector3 q,int k,int side,bool deep)
                 {
-                    float thick=lining ? .006f : .003f;
+                    float thick=deep ? .006f : .003f;
                     int[] before=null;
                     for(int row=0;row<=Rows;row++)
                     {
-                        var now=new[]{ Lip(p,row,0),Lip(q,row,0),Lip(p,row,thick),Lip(q,row,thick) };
+                        var now=new[]{ Lip(p,k,side,deep,row,0),Lip(q,k,side,deep,row,0),Lip(p,k,side,deep,row,thick),Lip(q,k,side,deep,row,thick) };
                         if(before!=null)
                         {
                             Quad(fresh,before[0],before[1],now[1],now[0]);
@@ -214,21 +310,40 @@ namespace Heliopause
                     }
                     Quad(fresh,before[0],before[1],before[3],before[2]);
                 }
-                int Lip(Vector3 w,int row,float thick)
+                int Lip(Vector3 w,int k,int side,bool deep,int row,float thick)
                 {
                     var from=At(w);
-                    float turn=Mathf.Atan2(from.y,from.x), t=row/(float)Rows;
-                    float reach=radius*Tongue(turn,lining);
-                    if(!lining) reach=Mathf.Min(reach,Mathf.Max(.45f*radius,.7f*length));
+                    float t=row/(float)Rows;
+                    var away=Out(k,side,from.x,out float reach);
+                    reach=deep ? .55f*reach : Mathf.Min(reach,Mathf.Max(.02f,.7f*length));
                     // It leaves the sheet at once and turns further along its length.
-                    float start=lining ? .30f : .55f, end=lining ? 1.1f : 1.55f, bend=Mathf.Lerp(start,end,t), more=end-start;
+                    float start=deep ? .30f : .55f, end=deep ? 1.1f : 1.55f, bend=Mathf.Lerp(start,end,t), more=end-start;
                     float across=reach*(Mathf.Sin(bend)-Mathf.Sin(start))/more, along=reach*(Mathf.Cos(start)-Mathf.Cos(bend))/more;
-                    var away=Out(turn);
                     var n=(na*w.x+nb*w.y+nc*w.z).normalized;
-                    float side=Vector3.Dot(n,axis)<0 ? -1 : 1;
-                    if(row>0) n=((axis*Mathf.Cos(bend)+away*Mathf.Sin(bend))*side+.35f*(n-axis*side)).normalized;
+                    float face=Vector3.Dot(n,axis)<0 ? -1 : 1;
+                    if(row>0) n=((axis*Mathf.Cos(bend)+away*Mathf.Sin(bend))*face+.35f*(n-axis*face)).normalized;
                     var place=at+pa*w.x+pb*w.y+pc*w.z-away*across+axis*along-n*thick;
-                    return stock.Add(a,b,c,w,place,thick>0 ? -n : n,lining ? 0 : t);
+                    return stock.Add(a,b,c,w,place,thick>0 ? -n : n,deep ? 0 : t);
+                }
+                // The broken thickness of a pane, and the crushed rim on both of its faces.
+                void Snap(Vector3 p,Vector3 q,int k,int side)
+                {
+                    const float Thick=.014f;
+                    int Edge(Vector3 w,float depth,float back,float facing)
+                    {
+                        var away=Out(k,side,At(w).x,out float reach);
+                        return stock.Add(a,b,c,w,at+pa*w.x+pb*w.y+pc*w.z+axis*depth+away*(back*(.0015f+Mathf.Min(.007f,.16f*reach))),
+                            facing==0 ? -away : axis*facing,1);
+                    }
+                    void Band(float near,float far,float from,float to,float facing)
+                    {
+                        int e=Edge(p,near,from,facing),f=Edge(q,near,from,facing),g=Edge(q,far,to,facing),h=Edge(p,far,to,facing);
+                        Quad(under,e,f,g,h);
+                        Quad(under,h,g,f,e);
+                    }
+                    Band(-.0015f,-.0015f,1,0,-1);
+                    Band(-.0015f,Thick,0,0,0);
+                    Band(Thick,Thick,0,1,1);
                 }
             }
             face.AddRange(fresh);
@@ -242,24 +357,24 @@ namespace Heliopause
             to.Add(a); to.Add(c); to.Add(d);
         }
 
-        void Line(Sleeve sleeve,Vector3 p,Vector3 q,bool lining)
+        // Batting that swells a little into the hole.
+        void Line(Sleeve sleeve,Vector3 p,Vector3 q,int k,int side,bool deep)
         {
             float middle=.5f*length;
             // Only skin before the middle and lining behind it hold batting between them.
-            if(lining ? Mathf.Min(p.z,q.z)<middle || Mathf.Max(p.z,q.z)>length+radius+.04f : Mathf.Max(p.z,q.z)>middle) return;
+            if(deep ? Mathf.Min(p.z,q.z)<middle || Mathf.Max(p.z,q.z)>length+.10f : Mathf.Max(p.z,q.z)>middle) return;
             int first=sleeve.p.Count;
             for(int row=0;row<=Rows;row++)
             {
                 float t=row/(float)Rows;
-                for(int k=0;k<2;k++)
+                for(int end=0;end<2;end++)
                 {
-                    var from=k==0 ? p : q;
-                    float turn=Mathf.Atan2(from.y,from.x), h=Mathf.Lerp(from.z,middle,t);
-                    var wool=Wool(turn,h);
-                    var place=row==0 ? at+x*from.x+y*from.y+axis*from.z : wool;
-                    var n=Vector3.Cross(Wool(turn+.02f,h)-wool,Wool(turn,h+.002f)-wool).normalized;
-                    sleeve.p.Add(place);
-                    sleeve.n.Add(Vector3.Dot(n,Out(turn))>0 ? -n : n);
+                    var from=end==0 ? p : q;
+                    float h=Mathf.Lerp(from.z,middle,t);
+                    var away=Out(k,side,from.x,out float reach);
+                    float swell=row==0 ? 0 : Mathf.Min(.008f,.3f*reach)*(1+.6f*Mathf.Sin(from.x*60+seed+h*70)+.4f*Mathf.Sin(from.x*140-h*110));
+                    sleeve.p.Add(at+x*from.x+y*from.y+axis*h-away*swell);
+                    sleeve.n.Add((axis*(.35f*Mathf.Sin(h*90+from.x*50))-away).normalized);
                 }
             }
             for(int row=0;row<Rows;row++)
