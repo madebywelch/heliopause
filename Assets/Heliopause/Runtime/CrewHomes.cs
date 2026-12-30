@@ -293,7 +293,7 @@ namespace Heliopause
             var spot=r.ReadBytes(HomeCode.FittingBytes);
             if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.DeployArray || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
             if(e.Action==HomeAction.Oil && (e.Site==0 || e.Fitting==0 || e.State>=Inventory.BeltSize || e.Amount==0 || Math.Abs(e.Amount)>ItemStack.OilCapacity)) return false;
-            if(e.Action==HomeAction.ShipOrder && (e.Site==0 || e.Fitting==0 || e.State>(byte)HomeShipOrder.Request.Connect || !End(r))) return false;
+            if(e.Action==HomeAction.ShipOrder && (e.Site==0 || e.Fitting==0 || e.State>(byte)HomeShipOrder.Request.Helm || !End(r))) return false;
             if(e.Action==HomeAction.Expand && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.Charger ||
                 e.Amount!=0 || e.State!=0 || e.Key!=0 || e.From!=0 || e.Found!=HomeKind.None || e.FoundState!=0 || !End(r))) return false;
             if(e.Action==HomeAction.Print && (e.Site==0 || e.Fitting==0 || !Print.AtHome(e.State==0?e.FoundState:e.State) || e.Amount!=0 || e.Kind!=HomeKind.None)) return false;

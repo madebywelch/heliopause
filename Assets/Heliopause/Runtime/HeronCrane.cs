@@ -149,6 +149,12 @@ namespace Heliopause
         internal Vector3 RoofCentre => Roof+Shift(Pose);
         internal Vector3 Pin(int index) => RoofCentre+Facing(Pose)*(Plan.load.pins[index]-Roof);
 
+        internal Vector3 CornerEye(int index)
+        {
+            var camera=Plan.cameras[4+index];
+            return rig.At(camera.body).TransformPoint(camera.position);
+        }
+
         void DrawHouse(byte state)
         {
             if(house)

@@ -23,6 +23,8 @@ from hullwork import *
 from kit import HEAD, Kit
 import kst
 from dray import Ship
+from cockpit import CabRoom
+from lock import LockRoom
 
 OUT = HERE.parents[2] / "Assets/Heliopause/Models/Resources"
 LEVELS = {0: "DraySlip", 1: "DraySlipNear", 2: "DraySlipFar", 3: "DraySlipVeryFar"}
@@ -38,6 +40,7 @@ class SlipKit(Kit):
     def raw(self, p, n, mat):
         if not self.seen() or not len(p): return
         p, n = np.asarray(p, "f4").reshape(-1, 3), np.asarray(n, "f4").reshape(-1, 3)
+        if self.body == "Crew door": p = p + np.array((-DOOR["out"], DOOR["slide"], 0), "f4")
         # One call draws a whole row of bolts, and each of them goes with its own plate
         for i in range(0, len(p), HEADS) if mat == "fastener" and len(p) % HEADS == 0 else (0,):
             q, m = (p[i:i + HEADS], n[i:i + HEADS]) if mat == "fastener" and len(p) % HEADS == 0 else (p, n)
@@ -64,13 +67,36 @@ class SlipKit(Kit):
 class Slip(Ship):
     def __init__(self, lod=0):
         super(Ship, self).__init__(lod); k = self.k; k.__class__ = SlipKit; k.when = self.when; k.fasteners = None; self.merge = {}
-        for self.step in ("spine", "portal", "arms", "keel", "hold", "door", "stern", "cab", "legs", "engines", "stations", "bottles", "reactor", "radiators", "walk", "floorframes", "blocks", "ribs", "cage", "floors"):
+        for self.step in ("spine", "portal", "arms", "keel", "hold", "door", "stair", "stern", "cab", "legs", "engines", "lifts", "jets", "stations", "bottles", "reactor", "radiators", "walk", "floorframes", "blocks", "ribs", "cage", "floors"):
             getattr(self, self.step)()
         self.park()
+        if lod <= 1:
+            # Keep the gangway clear through the unfinished lock into the cab.
+            self.step = "access"
+            with k.on(group="Slip", tier=1, r=.004):
+                k.span(-2.55, 2.2, 4.70, 7.91, DECK - .04, DECK, "deck")
+                for x in (-.27, .27):
+                    k.span(x - .042, x + .042, 13.56, 14.35, CAB, CAB + .035, "orange")
+                for x in (-NAC["x"], NAC["x"]):
+                    k.ring((x, -7.15, 3.36), Z, .73, .66, .05, "orange", 40)
+            lock = LockRoom(lod)
+            lock.k = k
+            lock.steps()
+            self.step = "helm"
+            cab = CabRoom(lod)
+            cab.cab_shell()  # Window planes for the binnacle stays. Leave the lining off the slip.
+            cab.k = k
+            with cab.inside("Cab inside", "Cab and cell", "Cab"):
+                cab.pilot_seat()
+                cab.consoles()
+                cab.binnacles()
 
     def when(self, g, m, lo, hi):
         """First and last state in which a solid stands, or nothing for what comes after the skin."""
         s, (x, y, z), size = self.step, (lo + hi) / 2, hi - lo; x = abs(x)
+        if s == "helm": return "8-8"
+        if s in ("lifts", "jets") or s == "engines" and (g != "Nacelles" or m == "graphite" and size[0] > 1.9 and -10.7 < y < -6.4):
+            return "6-8" if lo[0] + hi[0] < 0 else "7-8"
         if m in ("mark", "ink"): return "5-5"
         if s in OWN: return OWN[s] if isinstance(OWN[s], str) else OWN[s](z)
         if s == "spine": return "2-5" if z < 4.77 and x > 1.1 else "1-5"                       # the straps that carry the hold come with its ribs
@@ -96,7 +122,6 @@ class Slip(Ship):
             if x > 1.55 and 2.3 < z < 3.05 and y < 12.7: return "3-5"                            # tank fairings
             return "4-5" if y < 11.45 else "5-5"
         if s == "engines":
-            if g != "Nacelles" or m == "graphite" and size[0] > 1.9 and -10.7 < y < -6.4: return None       # the core of the engine
             return "1-5" if m in ("chassis", "chassis2") else "5-5" if y > -7.9 or size[1] > 3 else "4-5"
         if s == "reactor": return "4-5" if m == "armour2" or m == "fastener" else "3-5"
         if s == "radiators": return "4-5" if y < 0 else "5-5"
@@ -216,7 +241,7 @@ OWN = {"floorframes": lambda z: "1-2" if z < 2 else "1-5", "blocks": "1-3", "rib
 
 
 def pack(ship):
-    """One batch for each finish and span of states."""
+    """States 1-5 are the hull. On top of skin 5, add port (6), starboard (7), helm (8)."""
     out = []
     for states in sorted({k[0] for k in ship.k.out}):
         own = {}

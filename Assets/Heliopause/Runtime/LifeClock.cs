@@ -17,9 +17,16 @@ namespace Heliopause
 
         // Worlds stand at different seasons. Herds of one world share theirs
         // to within two minutes, so neighbours do not all set off together.
-        internal static double Lead(uint herd) => OceanWorld.World==2?64+.85*LifeHash.Unit(herd,71):Epoch+OceanWorld.World/6d+LifeHash.Unit(herd,71)*(120/YearSeconds);
-        public static double Year(uint herd,double now) => now/Duration+Lead(herd);
-        internal static double At(uint herd,double year) => (year-Lead(herd))*Duration;
+        internal static double Lead(uint herd) => Lead(OceanWorld.World,herd);
+        static double Lead(int world,uint herd)
+        {
+            float phase=LifeHash.UnitOn(world,herd,71);
+            return world==2?64+.85*phase:Epoch+world/6d+phase*(120/YearSeconds);
+        }
+        public static double Year(uint herd,double now) => Year(OceanWorld.World,herd,now);
+        internal static double Year(int world,uint herd,double now) => now/YearSpan(world)+Lead(world,herd);
+        internal static double At(uint herd,double year) => At(OceanWorld.World,herd,year);
+        internal static double At(int world,uint herd,double year) => (year-Lead(world,herd))*YearSpan(world);
 
         public static LifeSeason Season(uint herd,double now,out float through)
         {
@@ -57,6 +64,8 @@ namespace Heliopause
             Seeded(OceanWorld.Seed(OceanWorld.World),herd,a,b,c);
         internal static uint Seeded(uint seed,uint herd,uint a,uint b=0,uint c=0) =>
             Join(Join(Join(Join(seed,herd),a),b),c);
-        internal static float Unit(uint herd,uint a,uint b=0,uint c=0) => (Of(herd,a,b,c)>>8)*(1f/16777216);
+        internal static float Unit(uint herd,uint a,uint b=0,uint c=0) => UnitOn(OceanWorld.World,herd,a,b,c);
+        internal static float UnitOn(int world,uint herd,uint a,uint b=0,uint c=0) =>
+            (Seeded(OceanWorld.Seed(world),herd,a,b,c)>>8)*(1f/16777216);
     }
 }

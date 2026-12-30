@@ -44,18 +44,9 @@ namespace Heliopause
                 Debug.LogWarning("The crew's herd history could not be read. The herds start from the world seed.");
         }
 
-        // Crews can stand on two worlds. Read the calendar of the one in question.
-        internal readonly struct Elsewhere : IDisposable
-        {
-            readonly int here;
-            internal Elsewhere(int world) { here=OceanWorld.World; OceanWorld.World=world; }
-            public void Dispose() => OceanWorld.World=here;
-        }
-
         static bool Dead(Key key)
         {
-            using var _=new Elsewhere(key.Item1);
-            var list=LifeLedger.Of(key.Item3);
+            var list=LifeLedger.Of(key.Item1,key.Item2,key.Item3);
             if(list!=null) foreach(var r in list) if(r.seat==key.Item4 && r.Generation==key.Item5 && r.cause!=LifeCause.Age) return true;
             return false;
         }
@@ -68,6 +59,7 @@ namespace Heliopause
             if(pending.Count>=Retain) return;
             var record=new Record{world=world,seed=seed,body=body,stamp=LifeClock.Now,cause=body.hunter!=0?LifeCause.Hunter:LifeCause.People,site=LifeLedger.Nowhere};
             if(!Date(ref record)) return;
+            if(LifeScript.Where(body.pose.Herd,record.stamp,out var plan)) record.site=(byte)plan.Site;
             if(!crew.IsHost)
             {
                 if(proposed.Count>=Retain || Awaiting(record.Id)) return;
@@ -97,17 +89,12 @@ namespace Heliopause
         // The year in which this life began, and the calf that will follow it.
         static bool Date(ref Record r)
         {
-            // Do not ask a remote site's calendar to replace the local atlas.
-            bool local=r.world==OceanWorld.World;
-            using var _=new Elsewhere(r.world);
             var p=r.body.pose;
-            int year=(int)Math.Floor(LifeClock.Year(p.Herd,r.stamp));
+            int year=(int)Math.Floor(LifeClock.Year(r.world,p.Herd,r.stamp));
             r.born=year-(ushort)(year-p.Generation);
             if(r.born<0) return false;
-            var line=LifeLedger.Compose(p.Herd,p.Species,p.Seat,r.born,r.stamp,r.cause,local);
+            var line=LifeLedger.Compose(r.world,p.Herd,p.Species,p.Seat,r.born,r.stamp,r.cause);
             r.wait=(byte)Math.Clamp(line.next-r.born,1,255);
-            // Whoever saw it knows the place. The host may never have been there.
-            if(line.site!=LifeLedger.Nowhere) r.site=line.site;
             return true;
         }
 
@@ -149,24 +136,24 @@ namespace Heliopause
                    Math.Abs(p.East-prior.East)>8 || Math.Abs(LongitudeDelta(record.world,p.North-prior.North))>8) return false;
             }
             bodies[key]=record;
-            game.Fauna?.ConfirmDeath(in record);
+            game?.Fauna?.ConfirmDeath(in record);
             return true;
         }
 
         internal override void Tick(float dt,bool publish)
         {
             next-=dt;
-            if(!publish || game.Fauna==null) return;
+            if(!publish) return;
             while(proposed.Count!=0 && proposed.Peek().until<=LifeClock.Now) proposed.Dequeue();
             if(shared.Count!=0) { Lend(shared,crew.IsHost?-1:0); shared.Clear(); }
-            if(next<=0)
+            if(next<=0 && crew.LocalPeer>=0 && game?.Fauna is FaunaField field)
             {
                 next=.25f;
                 bool owner=Authority(crew.LocalPeer,CrewWildlife.AuthorityRadius)==crew.LocalPeer;
                 foreach(var key in recent)
                 {
                     var r=bodies[key];
-                    if(!game.Fauna.ObserveDeath(in r,out var local)) continue;
+                    if(!field.ObserveDeath(in r,out var local)) continue;
                     if(!owner && local.pose.Clearance>=r.body.pose.Clearance) continue;
                     if(local.pose.DeathTime<=2 && local.pose.DeathTime>=r.body.pose.DeathTime+.2f ||
                        local.pose.DeathTime>=2 && r.body.pose.DeathTime<2 ||
@@ -222,9 +209,9 @@ namespace Heliopause
                 double Far(LifeLedger.Record r)
                 {
                     if(r.world!=f.World) return double.MaxValue;
-                    using var _=new Elsewhere(r.world);
-                    var (e,n)=LifeAtlas.Heart(LifeAtlas.DemeOf(r.herd));
-                    return Math.Max(Near,Math.Max(Math.Abs(e-f.Latitude*OceanWorld.Radius),Math.Abs(LongitudeDelta(r.world,n-f.Longitude*OceanWorld.Radius))));
+                    double radius=OceanWorld.RadiusOf(r.world);
+                    var (e,n)=LifeAtlas.Heart(r.world,LifeAtlas.DemeOf(r.herd));
+                    return Math.Max(Near,Math.Max(Math.Abs(e-f.Latitude*radius),Math.Abs(LongitudeDelta(r.world,n-f.Longitude*radius))));
                 }
                 lines.Sort((a,b)=>Far(a).CompareTo(Far(b)));
             }
@@ -256,7 +243,7 @@ namespace Heliopause
                     lines.Add(line);
                 }
                 if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
-                foreach(var line in lines) { LifeLedger.Add(line); if(line.cause!=LifeCause.Age) game.Fauna?.MarkDeath((line.world,line.seed,line.herd,line.seat,line.Generation)); }
+                foreach(var line in lines) { LifeLedger.Add(line); if(line.cause!=LifeCause.Age) game?.Fauna?.MarkDeath((line.world,line.seed,line.herd,line.seat,line.Generation)); }
                 if(source!=0) Lend(lines,-1);
                 return Verdict.Applied;
             }
@@ -279,8 +266,8 @@ namespace Heliopause
                 var offset=pilot.Frame.Outside?f.Rotation*pilot.Frame.Feet:Vector3.zero;
                 incoming.RemoveAll(r=>
                     f.World!=r.world || f.InTransfer || f.Orbit ||
-                    Math.Abs(f.Latitude*OceanWorld.RadiusOf(r.world)+offset.x-r.body.pose.East)>600 ||
-                    Math.Abs(LongitudeDelta(r.world,f.Longitude*OceanWorld.RadiusOf(r.world)+offset.z-r.body.pose.North))>600 ||
+                    Math.Abs(f.Latitude*radius+offset.x-r.body.pose.East)>600 ||
+                    Math.Abs(LongitudeDelta(r.world,f.Longitude*radius+offset.z-r.body.pose.North))>600 ||
                     r.stamp>LifeClock.Now+5 || !r.update && !CurrentGeneration(in r));
                 Sift(incoming);
                 Flush(incoming,-1);
@@ -295,12 +282,16 @@ namespace Heliopause
         static bool CurrentGeneration(in Record r)
         {
             // A life may begin or end within the seconds that two clocks differ.
-            using var _=new Elsewhere(r.world);
             var p=r.body.pose;
-            uint id=p.Id;
-            return FaunaPopulation.Profile(ref p,r.stamp) && p.Id==id ||
-                FaunaPopulation.Profile(ref p,Math.Max(0,r.stamp-2)) && p.Id==id ||
-                FaunaPopulation.Profile(ref p,r.stamp+2) && p.Id==id;
+            int world=r.world;
+            if(p.Id!=FaunaPopulation.Identity(world,p.Herd,p.Seat,p.Generation)) return false;
+            bool Alive(double time)
+            {
+                if(time>1e10) return false;
+                var life=FaunaPopulation.Occupant(world,p.Herd,p.Species,p.Seat,LifeClock.Year(world,p.Herd,time));
+                return life.Lives && life.Generation==p.Generation;
+            }
+            return Alive(r.stamp) || Alive(Math.Max(0,r.stamp-2)) || Alive(r.stamp+2);
         }
 
         internal static void Write(BinaryWriter w,Record r)
@@ -368,7 +359,7 @@ namespace Heliopause
 
         public override void Dispose()
         {
-            if(game.Fauna!=null) foreach(var key in recent) game.Fauna.ForgetBody(key);
+            if(game?.Fauna is FaunaField field) foreach(var key in recent) field.ForgetBody(key);
             LifeLedger.Load(own);
         }
     }
@@ -403,6 +394,7 @@ namespace Heliopause
 
         internal void ConfirmDeath(in CrewMortality.Record record)
         {
+            if(world!=record.world || seed!=record.seed) return;
             MarkDeath(record.Id);
             if(!record.update) { DeathCount++; if(record.body.hunter!=0) PredationCount++; }
             if(!NearBody(in record)) return;

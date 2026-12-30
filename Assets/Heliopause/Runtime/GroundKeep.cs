@@ -11,7 +11,7 @@ namespace Heliopause
     // Most of the picture's time on foot went into working out what the ground looks
     // like, which hardly changes. That look is kept on the screen and moved along with
     // the eye. Each frame works out one share of the tiles and what came into view, and
-    // a short shader lights the rest. Water, sand, snow, ore and cut ground are only
+    // a short shader lights the rest. Water, sand, ore and cut ground are only
     // marked, and the plain shader draws them afterwards as it always did.
     // Nehab et al. 2007, Accelerating Real-Time Shading with Reverse Reprojection Caching.
     sealed class GroundKeep : ScriptableRenderPass, IDisposable
@@ -20,15 +20,15 @@ namespace Heliopause
         const int Phases=4;
         // Basalt.shader is alone in it.
         static readonly RenderQueueRange Ground=new(2002,2002);
-        static readonly string[] Names={"Colour","Normal","Wear","Light","Far"};
+        static readonly string[] Names={"Colour","Normal","Wear","Light","Far","Snow"};
         static readonly GraphicsFormat[] Formats={GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R16G16_SNorm,
-            GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R16_SFloat};
+            GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R16_SFloat,GraphicsFormat.R8G8_UNorm};
         static readonly int[] Now=Array.ConvertAll(Names,n=>Shader.PropertyToID("_Kept"+n));
         static readonly int[] Past=Array.ConvertAll(Names,n=>Shader.PropertyToID("_Past"+n));
         static readonly GlobalKeyword Kept=GlobalKeyword.Create("GROUND_KEPT");
         static readonly int Marked=Shader.PropertyToID("_GroundRest");
-        // Two pictures of 18 bytes a pixel, 132 MB at 2419 x 1517.
-        readonly RTHandle[] images=new RTHandle[10];
+        // Two pictures of 20 bytes a pixel, 147 MB at 2419 x 1517.
+        readonly RTHandle[] images=new RTHandle[2*Names.Length];
         readonly Vector2Int[] sizes=new Vector2Int[2];
         readonly Expedition game;
         readonly Material material;
@@ -117,16 +117,16 @@ namespace Heliopause
         {
             public Material material;
             public TextureHandle depth;
-            public TextureHandle[] past=new TextureHandle[5];
+            public TextureHandle[] past=new TextureHandle[Names.Length];
             public RendererListHandle ground;
         }
 
         void Fit(int set,Vector2Int size)
         {
-            for(int i=0;i<5;i++)
+            for(int i=0;i<Names.Length;i++)
             {
                 var kind=new RenderTextureDescriptor(size.x,size.y,Formats[i],0);
-                RenderingUtils.ReAllocateHandleIfNeeded(ref images[5*set+i],kind,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Ground kept "+Names[i]+set);
+                RenderingUtils.ReAllocateHandleIfNeeded(ref images[Names.Length*set+i],kind,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Ground kept "+Names[i]+set);
             }
             sizes[set]=size;
         }
@@ -140,7 +140,7 @@ namespace Heliopause
             int now=frame&1, past=1-now;
             // The picture before may have another size. It is read by its share of the screen.
             Fit(now,size);
-            if(images[5*past]==null) Fit(past,size);
+            if(images[Names.Length*past]==null) Fit(past,size);
 
             bool lost=Time.frameCount-drawn>1;
             if(lost) stood=stand;
@@ -170,11 +170,11 @@ namespace Heliopause
             data.material=material;
             data.depth=resources.cameraDepthTexture;
             builder.UseTexture(data.depth);
-            for(int i=0;i<5;i++)
+            for(int i=0;i<Names.Length;i++)
             {
-                data.past[i]=graph.ImportTexture(images[5*past+i]);
+                data.past[i]=graph.ImportTexture(images[Names.Length*past+i]);
                 builder.UseTexture(data.past[i]);
-                var image=graph.ImportTexture(images[5*now+i]);
+                var image=graph.ImportTexture(images[Names.Length*now+i]);
                 builder.SetRenderAttachment(image,i,AccessFlags.WriteAll);
                 builder.SetGlobalTextureAfterPass(image,Now[i]);
             }
@@ -188,7 +188,7 @@ namespace Heliopause
             builder.SetRenderFunc(static (Data data,RasterGraphContext context) =>
             {
                 data.material.SetTexture("_KeepDepth",data.depth);
-                for(int i=0;i<5;i++) data.material.SetTexture(Past[i],data.past[i]);
+                for(int i=0;i<Names.Length;i++) data.material.SetTexture(Past[i],data.past[i]);
                 context.cmd.DrawProcedural(Matrix4x4.identity,data.material,0,MeshTopology.Triangles,3);
                 context.cmd.DrawRendererList(data.ground);
                 context.cmd.EnableKeyword(Kept);

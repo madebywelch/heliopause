@@ -16,6 +16,7 @@ Shader "Hidden/Heliopause/Ground Keep"
             Texture2D<half4> _PastColour, _PastWear, _PastLight;
             Texture2D<float2> _PastNormal;
             Texture2D<float> _PastFar;
+            Texture2D<half2> _PastSnow;
             float4x4 _KeepBefore;
             float4 _KeepEye;  // Last eye, 1 while the last picture can be used
             float4 _KeepTurn; // Width, height, phases, phase
@@ -80,6 +81,7 @@ Shader "Hidden/Heliopause/Ground Keep"
                         o.normal = CUBIC(_PastNormal);
                         o.wear = CUBIC(_PastWear);
                         o.light = CUBIC(_PastLight);
+                        o.snow = CUBIC(_PastSnow);
                         return o;
                     }
                 }
@@ -87,6 +89,7 @@ Shader "Hidden/Heliopause/Ground Keep"
                 o.normal = _PastNormal.SampleLevel(sampler_LinearClamp,uv,0);
                 o.wear = _PastWear.SampleLevel(sampler_LinearClamp,uv,0);
                 o.light = _PastLight.SampleLevel(sampler_LinearClamp,uv,0);
+                o.snow = _PastSnow.SampleLevel(sampler_LinearClamp,uv,0);
                 return o;
             }
             ENDHLSL

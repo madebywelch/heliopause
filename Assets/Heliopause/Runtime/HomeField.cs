@@ -545,8 +545,16 @@ namespace Heliopause
             }
             if(change.Action==HomeAction.ShipOrder)
             {
-                if(Of(site) is View berth && (berth.Slips.TryGetValue(change.Fitting,out var slip)?slip.State:0)!=
-                    site.SlipState(change.Fitting)) berth.Stale=true;
+                if(Of(site) is not View berth) return;
+                berth.Slips.TryGetValue(change.Fitting,out var slip);
+                if((slip?slip.State:0)!=site.SlipState(change.Fitting)) berth.Stale=true;
+                else if(slip && site.Ships.TryGetValue(change.Fitting,out var ship))
+                {
+                    slip.Fit(ship.Stage,true);
+                    foreach(var station in HomeShipOrder.Stations)
+                        if((byte)station.request==change.State)
+                            Cue(setting.Next(),slip.transform.TransformPoint(station.mount.center-HomeWiring.Floor),VesselAudio.Answer);
+                }
                 return;
             }
             if(change.Action is HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print or HomeAction.Oil) return;
@@ -1270,6 +1278,7 @@ namespace Heliopause
                         if(!v.Slips.TryGetValue(f.Id,out var slip) || !slip)
                             v.Slips[f.Id]=slip=DraySlip.Raise(v.Root,game.eyes.transform);
                         slip.State=stage;
+                        slip.Fit(site.Ships[f.Id].Stage,false);
                         if(stage==DraySlip.States && !v.Wiring.ContainsKey(f.Id))
                             v.Wiring.Add(f.Id,new HomeWiring(slip.transform));
                         slip.transform.SetLocalPositionAndRotation(deck+heading*(Vector3.up*1.25f),heading);

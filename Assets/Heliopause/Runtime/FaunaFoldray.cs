@@ -204,11 +204,27 @@ namespace Heliopause
             today=200; // next clutch waits for another dawn
         }
 
+        internal const double PearlJoules=740, RestWatts=.022;
+        double Cost(double seconds,bool day,double flight) =>
+            seconds*((day?.034:RestWatts)+Extra*(day?.005:.003))+flight*(.032583-.005);
+
+        // A paid throat promises a delivery, but its sugar is unavailable until
+        // touchdown. Only the outstanding trip works during the resting gap.
+        internal double FeedGap(double forecast) => paid && Flying ? 2*distance-age : forecast;
+
+        internal double Remaining(double forecast,int take)
+        {
+            double gap=FeedGap(forecast);
+            double flight=Flying?2*distance-age:0;
+            if(!double.IsFinite(gap) || gap<flight) return double.NegativeInfinity;
+            return (pearls+stores-take)*PearlJoules+opened+sugar*.8-Cost(gap-flight,false,0)-Cost(flight,true,flight);
+        }
+
         // Gross J of sugar and usable J remaining in the last opened pearl.
         // Only attended time reaches this method. No catch-up on stream or load.
         internal void Work(double seconds,bool day,double flight)
         {
-            double need=seconds*((day?.034:.022)+Extra*(day?.005:.003))+flight*(.032583-.005);
+            double need=Cost(seconds,day,flight);
             double used=Math.Min(sugar,need/.8);
             sugar-=used;
             need-=used*.8;
@@ -216,19 +232,21 @@ namespace Heliopause
             {
                 if(pearls>Reserve || stores==0) pearls--;
                 else stores--;
-                opened+=740;
+                opened+=PearlJoules;
             }
             opened=Math.Max(0,opened-need);
         }
 
-        internal void Return(bool funded=false)
+        // A shutter supplies the gap from landing to the following feed.
+        // NaN pauses its brood. Wild banks use their own funded nursery.
+        internal void Return(bool funded=false,double? keeperGap=null)
         {
             if(!paid) return;
             paid=false;
             // There is room for ten solid pearls and one batch being made.
             sugar+=16*SugarMg;
             if(sugar>=1600 && pearls<FoldrayNest.Hollows) { sugar-=1600; pearls++; }
-            else if(sugar>=1600 && funded && !departed && stores<FoldrayNest.Hollows)
+            else if(sugar>=1600 && !keeperGap.HasValue && funded && !departed && stores<FoldrayNest.Hollows)
             {
                 sugar-=1600;
                 stores++;
@@ -236,6 +254,10 @@ namespace Heliopause
             sugar=Math.Min(1600,sugar);
             // Repair, skins and waste have first call on each day's pollen.
             if(upkeep>0) upkeep-=PollenMg;
+            else if(keeperGap.HasValue)
+            {
+                if(Remaining(keeperGap.Value,0)>=0) youngMg=Math.Min(800,youngMg+PollenMg);
+            }
             else if(funded && !departed && !Paused) Grow();
         }
 
@@ -289,7 +311,7 @@ namespace Heliopause
             return i;
         }
 
-        internal void Advance(FloraField field,Knotbloom.Patch patch,double now,double dt,bool day,bool funded=false)
+        internal void Advance(FloraField field,Knotbloom.Patch patch,double now,double dt,bool day,bool funded=false,double? keeperGap=null)
         {
             wait=Math.Max(0,wait-dt);
             double before=age;
@@ -300,7 +322,7 @@ namespace Heliopause
                 field.Flowers(x,z,now,patch);
                 paid=patch.Sip(Index(patch,site),now,ref dust[flier]);
             }
-            if(before<2*distance && age>=2*distance) Return(funded);
+            if(before<2*distance && age>=2*distance) Return(funded,keeperGap);
         }
 
         internal void Draw(Vector3 lip,Quaternion turn,FoldrayNest stone,FaunaModels models,FoldrayAudio rays,Camera eyes,float seconds)

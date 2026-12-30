@@ -53,6 +53,7 @@ namespace Heliopause
         // The height of what lies straight below.
         internal float Ground;
         internal bool Roof;
+        internal Matrix4x4? Join;
         // The middle of the case that would be grabbed, or where the load would stand.
         internal Pose? Target;
         internal string Does;
@@ -83,6 +84,9 @@ namespace Heliopause
         readonly Light lamp;
         RenderTexture large;
         ICraneView crane;
+        int corner=-1;
+        Vector3 socket;
+        float linger;
         Vector2 focus;
         Vector3 eye;
         float lean, away, scale;
@@ -161,6 +165,7 @@ namespace Heliopause
         // Nobody here has the control in his hand.
         internal void Close()
         {
+            corner=-1;
             Share=0;
             fresh=true;
             lens.enabled=sheet.enabled=false;
@@ -194,8 +199,13 @@ namespace Heliopause
                 }
             }
             glass.mainTexture=whole ? large : small;
-            if(due) Aim(crane,whole ? large : small,dt);
-            if(due) Draw(crane,now);
+            var into=whole ? large : small;
+            if(due && !(crane is HeronCrane frame && Corner(frame,now,into)))
+            {
+                corner=-1;
+                Aim(crane,into,dt);
+                Draw(crane,now);
+            }
             Spread(screen,size);
         }
 
@@ -249,10 +259,81 @@ namespace Heliopause
             lens.nearClipPlane=near;
             lens.farClipPlane=High+Under;
             lens.projectionMatrix=Matrix4x4.Frustum(-side*k,side*k,(up-half)*k,(up+half)*k,near,High+Under);
+            Show();
+        }
+
+        void Show()
+        {
             int seen=(mask!=0 ? mask : game.eyes.cullingMask) & ~(1<<Sheet | 1<<FloraField.Scenery | 1<<WetMirror.Silvered);
             lens.cullingMask=crane.Out ? seen | Sightlines.Outdoors : seen & ~Sightlines.Outdoors;
             data.renderShadows=Share>0;
             SideView.Show(lens);
+        }
+
+        // Stay with the end that missed, even when the other end becomes
+        // the worse of the two during a turn. Keep contact visible after release.
+        bool Corner(HeronCrane frame,in CraneMarks now,RenderTexture into)
+        {
+            if(now.Join is Matrix4x4 target)
+            {
+                float gap=frame.RoofCentre.y-now.Target.Value.position.y;
+                if(Abs(gap)>.501f) return false;
+                if(corner<0)
+                {
+                    float worst=-1;
+                    for(int i=0;i<4;i++)
+                    {
+                        var miss=Greenhouse.RoofCorner(target,i)-frame.Pin(i);
+                        float distance=miss.x*miss.x+miss.z*miss.z;
+                        if(distance>worst) (corner,worst)=(i,distance);
+                    }
+                }
+                socket=Greenhouse.RoofCorner(target,corner);
+                linger=Time.time+.65f;
+            }
+            else if(corner<0 || now.Loaded || frame.Moving || Time.time>linger) return false;
+
+            // The fixed corner eyes normally look outboard. Shift the downward
+            // view back over the pin, keeping the bow up like the overhead view.
+            var pin=frame.Pin(corner);
+            var deck=frame.Deck;
+            eye=deck.InverseTransformPoint(frame.CornerEye(corner));
+            var offset=pin-eye;
+            var missAtPin=socket-pin;
+            float half=Max(.19f,Abs(missAtPin.x)+.07f,Abs(missAtPin.z)+.07f);
+            float side=half*into.width/into.height;
+            const float near=.30f;
+            float k=near/-offset.y;
+            lens.transform.SetPositionAndRotation(deck.TransformPoint(eye),deck.rotation*Quaternion.LookRotation(Vector3.down,Vector3.forward));
+            lens.targetTexture=into;
+            lens.aspect=side/half;
+            lens.fieldOfView=2*Rad2Deg*Atan(half/-offset.y);
+            lens.nearClipPlane=near;
+            lens.farClipPlane=Under;
+            lens.projectionMatrix=Matrix4x4.Frustum((offset.x-side)*k,(offset.x+side)*k,
+                (offset.z-half)*k,(offset.z+half)*k,near,Under);
+            Show();
+
+            // Project the socket onto the pin plane. Height must never read
+            // as a lateral error through the off-centre lens.
+            var aim=new Vector2(missAtPin.x,missAtPin.z)*1000;
+            var tint=now.Join==null || now.Fits ? Teal : Amber;
+            marks.Circle(aim,43,6,Dark);
+            marks.Circle(aim,43,3,tint);
+            marks.Circle(Vector2.zero,13,7,Dark);
+            marks.Circle(Vector2.zero,13,4,Bright);
+            marks.Circle(Vector2.zero,2,4,Bright);
+            var type=game.avionics.Typeface;
+            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .-",64);
+            ink.mainTexture=type.material.mainTexture;
+            float x=-side*1000+16, y=-half*1000+26;
+            marks.Bar(x,y,180,32,Plate);
+            marks.Text(x+6,y,$"{Max(0,-missAtPin.y):0.00} m",16,Bright,false,60);
+            if(now.Join!=null && now.Does!=null) marks.Text(x+72,y,now.Does,14,tint,false,102);
+            marks.Present();
+            marks.Mount.SetPositionAndRotation(deck.TransformPoint(eye+offset*((near+.003f)/-offset.y)),lens.transform.rotation);
+            marks.Mount.localScale=Vector3.one*((near+.003f)/-offset.y);
+            return true;
         }
 
         // The sun belongs in the picture only through an open stern, and only with
@@ -324,6 +405,7 @@ namespace Heliopause
 
         void Draw(ICraneView crane,in CraneMarks now)
         {
+            marks.Mount.localScale=Vector3.one;
             level=crane.Cut-.003f;
             var sheet=now.Vehicle;
             foot=sheet!=null ? new(sheet.Shape.Half.x,sheet.Shape.Half.z) : new(.5f*FreightCase.Size.x,.5f*FreightCase.Size.z);

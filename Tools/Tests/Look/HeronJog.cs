@@ -135,7 +135,10 @@ namespace Heliopause
                 yield return Frames(3);
                 Debug.Log($"LOOK corrected {game.Prompt} turn {frame.Pose.Turn}");
                 if(!Good(game.Prompt.Contains("Set down"),"manual alignment")) yield break;
-                yield return FilmLift(true,true);
+                var skew=frame.Pose;
+                skew.Turn=0;
+                frame.Settle(skew);
+                yield return FilmLift(delivery:true);
                 var doors=game.Home.Of(home).Doors;
                 if(!Good(home.Revision==2 && home.Stock==75 && home.Parts.Count==18 && home.Rooms.Count==2 &&
                     doors.Count==1 && game.Mass.CargoKg==emptyMass && rig["pins"]==0,"touchdown")) yield break;
@@ -361,9 +364,11 @@ namespace Heliopause
             try
             {
                 Debug.Log($"LOOK lift audio {AudioSettings.outputSampleRate}");
-                for(int i=0;i<(delivery?165:roof?315:103);i++)
+                for(int i=0;i<(delivery?195:roof?315:103);i++)
                 {
-                    Press(Key.F);
+                    if(!delivery || i>=54) Press(Key.F);
+                    else if(i>=24 && i<35) Press(Key.RightArrow);
+                    else Press();
                     yield return Frames(1);
                     if(recording)
                     {
@@ -377,8 +382,8 @@ namespace Heliopause
                     {
                         var lens=game.eyes;
                         var prior=(lens.transform.position,lens.transform.rotation,lens.fieldOfView,lens.cullingMask,lens.nearClipPlane,RenderTexture.active);
-                        var eye=delivery?new Vector3(4.4f,1.4f,-11.2f):new Vector3(4.1f,1.18f,-9.4f);
-                        lens.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(new Vector3(delivery?-1.5f:0,2.44f,-2.1f)-eye));
+                        var eye=new Vector3(4.1f,1.18f,-9.4f);
+                        lens.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(new Vector3(0,2.44f,-2.1f)-eye));
                         lens.fieldOfView=43;
                         lens.nearClipPlane=1.25f;
                         lens.cullingMask=Physics.DefaultRaycastLayers & ~(1<<5);

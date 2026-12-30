@@ -8,10 +8,12 @@ struct Kept
     half4 wear : SV_Target2;    // Half the shade, blanket, standing water, cavities
     half4 light : SV_Target3;   // Sun, loose stones, sky, sheen of the meadow
     float far : SV_Target4;     // Metres from the eye, 0 for no ground, below 0 where the plain shader draws
+    half2 snow : SV_Target5;    // Cover and the share available to blow away
 };
 Texture2D<half4> _KeptColour, _KeptWear, _KeptLight;
 Texture2D<float2> _KeptNormal;
 Texture2D<float> _KeptFar;
+Texture2D<half2> _KeptSnow;
 Kept KeptAt(float2 pixel)
 {
     int3 at = int3(pixel,0);
@@ -21,6 +23,7 @@ Kept KeptAt(float2 pixel)
     o.wear = _KeptWear.Load(at);
     o.light = _KeptLight.Load(at);
     o.far = _KeptFar.Load(at);
+    o.snow = _KeptSnow.Load(at);
     return o;
 }
 #endif

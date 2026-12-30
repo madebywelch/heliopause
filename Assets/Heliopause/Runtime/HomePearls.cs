@@ -130,9 +130,9 @@ namespace Heliopause
     // including flying time. Sunrise alone does not promise food.
     internal sealed class HomePearls
     {
-        internal static void DrawShutter(FoldrayNest nest,Matrix4x4 pose,bool open)
+        internal static void DrawShutter(FoldrayNest nest,Matrix4x4 pose,bool open,int count=0)
         {
-            nest.Draw(pose,0);
+            nest.Draw(pose,count);
             // Pull clear of the overhanging stone before lifting the panel.
             if(open) pose*=Matrix4x4.Translate(new Vector3(0,.058f,.052f));
             var (mesh,finish)=HomeParts.Drawing(HomeParts.Part.Shutter);
@@ -140,28 +140,38 @@ namespace Heliopause
                 Graphics.RenderMesh(new RenderParams(finish[i]) { layer=Sightlines.Landscape },mesh,i,pose);
         }
 
-        const double Joules=740, RestWatts=.022;
-        internal int Count { get; private set; }
-        internal HomePearls(int count)
+        readonly FoldrayFamily family;
+        internal int Count => family.pearls;
+        internal HomePearls(FoldrayFamily family) => this.family=family;
+
+        internal HomePearls(int count):this(new FoldrayFamily { pearls=count })
         {
             if(count<0 || count>FoldrayNest.Hollows) throw new ArgumentOutOfRangeException(nameof(count));
-            Count=count;
         }
 
         internal static double Balance(int pearls,double gap) =>
-            gap>=0 ? pearls*Joules-gap*RestWatts : double.NegativeInfinity;
+            gap>=0 ? pearls*FoldrayFamily.PearlJoules-gap*FoldrayFamily.RestWatts : double.NegativeInfinity;
 
-        internal bool BroodPaused(double gap) => Balance(Count,gap)<0;
+        internal bool BroodPaused(double gap) => family.Remaining(gap,0)<0;
 
         internal string Preview(double gap)
+        {
+            double seconds=family.FeedGap(gap);
+            string feed=seconds>=0 && double.IsFinite(seconds)
+                ? seconds<60 ? "Feed in under a minute" : seconds<3600 ? $"Feed in {Math.Ceiling(seconds/60)} min" : $"Feed in {seconds/3600:0.#} h"
+                : "No reliable feed";
+            return $"{Count} {(Count==1?"pearl":"pearls")}    {feed}    {NextTake(gap)}";
+        }
+
+        string NextTake(double gap)
         {
             if(Count==0) return "No pearls left.";
             if(Count==1) return "Last pearl kept for retreat.";
             int left=Count-1;
-            double balance=Balance(left,gap);
-            if(double.IsNegativeInfinity(balance)) return $"{left} left. No reliable feed. Breeding will pause.";
+            double balance=family.Remaining(gap,1);
+            if(double.IsNegativeInfinity(balance)) return $"{left} left. Breeding will pause.";
             if(balance>=0) return $"{left} left. Enough until the next feed.";
-            double hours=-balance/(RestWatts*3600);
+            double hours=-balance/(FoldrayFamily.RestWatts*3600);
             string shortfall=hours<1 ? "Less than an hour" : hours<1.5 ? "About an hour" : $"About {hours:F0} hours";
             return $"{left} left. {shortfall} short. Breeding will pause.";
         }
@@ -169,7 +179,7 @@ namespace Heliopause
         internal bool Take(ref int carried)
         {
             if(Count<=1 || carried<0 || carried==int.MaxValue) return false;
-            Count--;
+            family.pearls--;
             carried++;
             return true;
         }
@@ -177,7 +187,7 @@ namespace Heliopause
         internal bool PutBack(ref int carried)
         {
             if(Count==FoldrayNest.Hollows || carried<=0) return false;
-            Count++;
+            family.pearls++;
             carried--;
             return true;
         }

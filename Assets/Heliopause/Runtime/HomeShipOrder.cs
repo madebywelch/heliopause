@@ -86,14 +86,30 @@ namespace Heliopause
 
     internal sealed class HomeShipOrder
     {
-        internal enum Step : byte { Plan, Keel, Ribs, Decks, HalfSkin, Wiring, Engines }
-        internal enum Request : byte { Start, Give, Cancel, Collect, Take, Stow, Connect }
+        internal enum Step : byte { Plan, Keel, Ribs, Decks, HalfSkin, Wiring, Engines, Starboard, Helm, Complete }
+        internal enum Request : byte { Start, Give, Cancel, Collect, Take, Stow, Connect, PortEngine, StarboardEngine, Helm }
 
         // The plug returns to its bracket on Continue. Only a seated cable is saved.
         internal int Carrier=-1;
         // Port rib feet 9 and 3, measured from the platform (dray/hull.py).
         internal static readonly PowerPort.Socket Feed=new(new(-2.66f,1.35f,2.079f),Quaternion.LookRotation(Vector3.left));
         internal static readonly PowerPort.Socket Aft=new(new(-2.66f,1.35f,-4.907f),Feed.Facing);
+
+        // Aft lift flanges and the pilot seat rails, in platform coordinates (dray/plan.py).
+        internal static readonly (Request request,Step stage,Bounds mount,string name)[] Stations={
+            (Request.PortEngine,Step.Engines,new(new(-4.72f,3.36f,-7.15f),new(1.46f,.18f,1.46f)),"port engines"),
+            (Request.StarboardEngine,Step.Starboard,new(new(4.72f,3.36f,-7.15f),new(1.46f,.18f,1.46f)),"starboard engines"),
+            (Request.Helm,Step.Helm,new(new(0,2.69f,14),new(.84f,.12f,.98f)),"helm")
+        };
+
+        internal string Next => Stage switch
+        {
+            Step.Engines=>"Fit the port engines under the aft orange ring",
+            Step.Starboard=>"Fit the starboard engines under the aft orange ring",
+            Step.Helm=>"Set the helm in the cab via the port steps",
+            Step.Complete=>"Dray complete",
+            _=>"Connect the Dray wiring first"
+        };
 
         // Append only. The indices of the gram totals are saved.
         static readonly (Tool item,string name,int grams)[] bill={
@@ -152,7 +168,7 @@ namespace Heliopause
         string Work(HomeSite site,in HomeFitting fitting)
         {
             if(Stage==Step.Wiring) return "Hull complete    Take the wiring by the port hatch";
-            if(Stage==Step.Engines) return "Wired    Ready for engines";
+            if(Stage>=Step.Engines) return Next;
             if(!Supported(site,fitting)) return HomeLedger.Explain(HomeRefusal.ShipBerth);
             var u=Builder(site,fitting.Id);
             if(u==null) return site.Crews.Count==0?"Place a builder at this home":"Waiting for a free, charged builder";
@@ -262,7 +278,7 @@ namespace Heliopause
 
         static bool Bind(HomeSite site,int id,HomeShipOrder order) =>
             id is >0 and <=ushort.MaxValue && site.Fittings.TryGetValue((ushort)id,out var f) &&
-            (order.Stage==Step.Plan || order.Stage<=Step.Engines && order.Supplied) &&
+            (order.Stage==Step.Plan || order.Stage<=Step.Complete && order.Supplied) &&
             f.Kind==HomeKind.DrayOutline && site.Ships.TryAdd((ushort)id,order);
 
         internal static bool Restore(HomeSite site,Record row)
@@ -357,6 +373,15 @@ namespace Heliopause
                 !site.Lockers.TryGetValue(id,out var tray)) return HomeRefusal.Changed;
             site.Ships.TryGetValue(id,out var order);
             var request=(HomeShipOrder.Request)edit.State;
+            foreach(var station in HomeShipOrder.Stations)
+            {
+                if(request!=station.request) continue;
+                if(order?.Stage!=station.stage) return HomeRefusal.Changed;
+                var mount=site.DrayPose(f).MultiplyPoint3x4(station.mount.center);
+                if(!world.Beside(edit.Peer,site,mount,station.stage==HomeShipOrder.Step.Helm?1.95f:3.2f)) return HomeRefusal.Reach;
+                order.Advance();
+                return HomeRefusal.None;
+            }
             if(request is HomeShipOrder.Request.Take or HomeShipOrder.Request.Stow or HomeShipOrder.Request.Connect)
             {
                 if(order?.Stage!=HomeShipOrder.Step.Wiring) return HomeRefusal.Changed;

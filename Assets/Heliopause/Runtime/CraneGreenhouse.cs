@@ -148,7 +148,7 @@ namespace Heliopause
                 !loaded && !FrameRated(Greenhouse.LoadKg,frame.RatedKg,Mass.LoadKg,Hull.LoadKg) ? "Load too heavy" :
                 !RoofClear(site,room,pose,loaded,frame) ? "Keep greenhouse clear" : null;
             craneMarks=new CraneMarks { Loaded=loaded,Powered=Power.Live,Fits=reason==null,
-                Roof=true,Target=fits || join?new Pose(roof,pose.rotation):null,
+                Roof=true,Join=join ? pose : null,Target=fits || join?new Pose(roof,pose.rotation):null,
                 Ground=fits || join?roof.y-(loaded?Greenhouse.Height:0):Cargo.Ground(frame.Hook) };
             if(!AtControl(dt)) return false;
             if(listening && k.Down(Act.Use)) { LeaveCrane(); return true; }

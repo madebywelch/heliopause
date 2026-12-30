@@ -37,7 +37,9 @@ namespace Heliopause
         static bool told;
 
         static (int,uint,uint) Here(uint herd) => (OceanWorld.World,OceanWorld.Seed(OceanWorld.World),herd);
-        internal static List<Record> Of(uint herd) => Count!=0 && deaths.TryGetValue(Here(herd),out var list)?list:null;
+        internal static List<Record> Of(uint herd) => Of(OceanWorld.World,OceanWorld.Seed(OceanWorld.World),herd);
+        internal static List<Record> Of(int world,uint seed,uint herd) =>
+            Count!=0 && deaths.TryGetValue((world,seed,herd),out var list)?list:null;
         internal static IEnumerable<Record> All { get { foreach(var list in deaths.Values) foreach(var r in list) yield return r; } }
 
         public static bool Dead(uint herd,int seat,int generation)
@@ -58,14 +60,17 @@ namespace Heliopause
         // The first birth season a full year after a killing, and no more than two
         // such calves for a herd in one year. An animal that died of age is followed
         // in the next birth season, as if it had died on its day.
-        internal static Record Compose(uint herd,int species,int seat,int born,double now,LifeCause cause,bool local=true)
+        internal static Record Compose(uint herd,int species,int seat,int born,double now,LifeCause cause,bool local=true) =>
+            Compose(OceanWorld.World,herd,species,seat,born,now,cause,local);
+
+        internal static Record Compose(int world,uint herd,int species,int seat,int born,double now,LifeCause cause,bool local=false)
         {
-            double year=LifeClock.Year(herd,now)-LifeClock.Opening(LifeSeason.Birth)+(cause is LifeCause.Age or LifeCause.None?0:1);
+            double year=LifeClock.Year(world,herd,now)-LifeClock.Opening(LifeSeason.Birth)+(cause is LifeCause.Age or LifeCause.None?0:1);
             int next=(int)Math.Ceiling(year);
             // The family has one calf each year. A killing leaves that
             // seat empty until its own turn, never an extra calf.
             if(species==FaunaKinds.Lowmane) next=Math.Max(next,born+FaunaPopulation.Of(species).Tenure);
-            var list=Of(herd);
+            var list=Of(world,OceanWorld.Seed(world),herd);
             for(bool full=true;full && cause is not (LifeCause.Age or LifeCause.None);)
             {
                 int same=0;
@@ -73,7 +78,7 @@ namespace Heliopause
                 full=same>=2;
                 if(full) next++;
             }
-            return new Record{world=OceanWorld.World,seed=OceanWorld.Seed(OceanWorld.World),herd=herd,seat=(byte)seat,species=(byte)species,born=born,next=next,time=now,cause=cause,site=local && LifeScript.Where(herd,now,out var plan)?(byte)plan.Site:Nowhere};
+            return new Record{world=world,seed=OceanWorld.Seed(world),herd=herd,seat=(byte)seat,species=(byte)species,born=born,next=next,time=now,cause=cause,site=local && LifeScript.Where(herd,now,out var plan)?(byte)plan.Site:Nowhere};
         }
 
         // Add a record, or move the end of one that is already there. False if it

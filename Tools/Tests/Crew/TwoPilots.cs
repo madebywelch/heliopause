@@ -1739,8 +1739,10 @@ namespace Heliopause
             stage="replication packet checks";
             // In a window the title stands at the captain's saved port on Ochre.
             // The packets below come from Vesper, whose size and calendar differ.
-            using(new CrewMortality.Elsewhere(0))
+            int world=OceanWorld.World;
+            try
             {
+                OceanWorld.World=0;
                 NetChecks.Run(Verify);
                 CheckPlantPackets();
                 WildlifeChecks();
@@ -1758,6 +1760,7 @@ namespace Heliopause
                 RoverPackets();
                 StrapRecords();
             }
+            finally { OceanWorld.World=world; }
             CheckCells();
             CheckCellAuthority(game);
         }

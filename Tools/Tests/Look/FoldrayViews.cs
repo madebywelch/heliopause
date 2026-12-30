@@ -186,7 +186,8 @@ namespace Heliopause
                         }
                         yield break;
                     }
-                    var row=new HomePearls(FoldrayNest.Hollows);
+                    family=new FoldrayFamily { pearls=FoldrayNest.Hollows };
+                    var row=new HomePearls(family);
                     int pocket=0;
                     const int gap=250620; // Sheltered example from the seed 722 survey.
                     if(marker.Ignite(ref pocket) || row.PutBack(ref pocket) || !row.BroodPaused(double.NaN))
@@ -198,7 +199,7 @@ namespace Heliopause
                             clock+=step;
                             game.weather.Simulate(game,step);
                             field.Refresh(false);
-                            Eye(In(-.07f,.088f,.46f),In(.028f,.028f,.028f),27);
+                            Eye(In(-.07f,.044f,.50f),In(.028f,.042f,.028f),29);
                             models.Look(eyes);
                             for(int j=0;j<6;j++)
                             {
@@ -206,7 +207,7 @@ namespace Heliopause
                                 models.Draw(in ray,true,clock);
                             }
                             models.Flush();
-                            nest.Draw(home,row.Count);
+                            HomePearls.DrawShutter(nest,home,true,row.Count);
                             marker.Draw(In(.119f,.004f,.108f),turn*Quaternion.Euler(0,22,0),lamp);
                             yield return Frames(1);
                         }
@@ -215,7 +216,7 @@ namespace Heliopause
                     yield return Sunlight();
                     yield return Look("foldray-keeper-day");
                     if(!row.Take(ref pocket) || !row.Take(ref pocket) || row.BroodPaused(gap) ||
-                        row.Preview(gap)!="7 left. About 4 hours short. Breeding will pause." ||
+                        row.Preview(gap)!=$"8 pearls    Feed in {gap/3600d:0.#} h    7 left. About 4 hours short. Breeding will pause." ||
                         !row.Take(ref pocket) || !row.BroodPaused(gap) || !row.PutBack(ref pocket) ||
                         row.BroodPaused(gap) || row.Count!=8 || pocket!=2)
                         throw new InvalidOperationException("Foldray third take or return failed");
@@ -229,6 +230,25 @@ namespace Heliopause
                     if(marker.Lit) throw new InvalidOperationException("Pearl still burning after 15 minutes");
                     while(row.Count>1) if(!row.Take(ref pocket)) throw new InvalidOperationException("Harvest stopped early");
                     if(row.Take(ref pocket) || pocket!=8) throw new InvalidOperationException("Lost retreat ration");
+                    family.Work(1,false,0);
+                    if(row.Count!=0 || row.Take(ref pocket) || row.BroodPaused(33000) || !row.BroodPaused(34000))
+                        throw new InvalidOperationException("Opened ration must feed but cannot be taken");
+                    family.opened=1;
+                    family.distance=20;
+                    family.age=20;
+                    if(!row.BroodPaused(20)) throw new InvalidOperationException("Ignored flight work");
+                    family.paid=true;
+                    family.opened=2;
+                    family.upkeep=0;
+                    if(row.BroodPaused(double.NaN) || family.sugar!=0)
+                        throw new InvalidOperationException("Loaded return forecast");
+                    family.Advance(field,null,0,20,true,keeperGap:double.NaN);
+                    family.Return(keeperGap:1);
+                    if(family.youngMg!=0 || family.sugar!=160 || row.BroodPaused(5500))
+                        throw new InvalidOperationException("Shortage or duplicate payment");
+                    family.paid=true;
+                    family.Return(keeperGap:5500);
+                    if(family.youngMg==0) throw new InvalidOperationException("Funded brood did not resume");
                     yield break;
                 }
 

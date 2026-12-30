@@ -1,6 +1,6 @@
 // The ground of Basalt.shader in three forms. The plain one draws everything. With
 // GROUND_PAINT it stops before any light and hands over the look for GroundKeep.cs.
-// With GROUND_KEPT it lights that look again. The short form knows ordinary dry
+// With GROUND_KEPT it lights that look again. The short form knows ordinary
 // land only. MARK leaves a pixel to the plain one, which _GroundRest draws there and
 // nowhere else. Whatever is new in the light of this file and missing under
 // GROUND_KEPT needs a MARK.
@@ -158,7 +158,8 @@
                 #ifdef GROUND_KEPT
                 float ground = saturate(32*dot(i.cover.xyz,float3(1,1,1)));
                 bool strand = false;
-                float above = -1, shelter = 1, sunk = 0, glaze = 0, meadow = kept.light.a, snow = 0, lying = 0, distantSand = 0, regionalSand = 0;
+                float above = -1, shelter = 1, sunk = 0, glaze = 0, meadow = kept.light.a, distantSand = 0, regionalSand = 0;
+                float snow = kept.snow.r, lying = kept.snow.g;
                 Strand tide = (Strand)0;
                 Impression tread = (Impression)0;
                 Litter litter = (Litter)0;
@@ -758,9 +759,6 @@
                     bed.xz -= tread.slope+.10*(float2(split.a,gritBand.r)-.5)*(1-smoothstep(4,30,dist))
                         +.34*(float2(mineral.r,gritBand.a)-.5)*(1-smoothstep(40,160,dist));
                     snow = skin.cover;
-                    #ifdef GROUND_PAINT
-                    if (snow>0 || lying>0) MARK
-                    #endif
                     n = normalize(lerp(n,bed,snow));
                     // Old crust shows between the drifts as a duller, bluer white.
                     albedo = lerp(albedo,SnowTint*lerp(float3(.80,.85,.91),1.06,crust)*lerp(1,float3(.80,.87,.95),.7*tread.packing),snow);
@@ -779,6 +777,8 @@
                 kept.normal = PackNormalOctQuadEncode(n);
                 kept.wear = half4(.5*shade,blanket,max(pool,glaze),cavities);
                 kept.light = half4(tread.sun*litter.shade,litter.shade,tread.sky*shelter,meadow);
+                // Melt and prints refresh with the tile. Glints and wind use the current eye and weather.
+                kept.snow = half2(snow,saturate(lying));
                 kept.far = dist;
                 return kept;
                 #else

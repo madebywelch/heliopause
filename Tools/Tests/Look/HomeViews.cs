@@ -980,7 +980,7 @@ namespace Heliopause
             Require(site.DrayBerth(site.Fittings[first.Id]) && pose==site.DrayPose(first),"Continue keeps the berth");
             CheckFeet(pose);
             yield return frames(60);
-            if(only is "home-dray-keel" or "home-dray-wire")
+            if(only is "home-dray-keel" or "home-dray-wire" or "home-dray-fit")
             {
                 var order=site.Ships[first.Id];
                 var tray=site.Lockers[first.Id];
@@ -1007,7 +1007,7 @@ namespace Heliopause
                 Require(site.Ships[second.Id].Prompt(site,second).Contains("Missing") && !site.Ships[second.Id].Supplied,
                     "the incomplete order still lists missing goods");
                 var paid=HomeShipOrder.Capture(site).Single(o=>o.Fitting==first.Id);
-                if(only=="home-dray-wire")
+                if(only is "home-dray-wire" or "home-dray-fit")
                 {
                     for(int i=0;i<DraySlip.States;i++) Ledger.FinishHullStage(site,first.Id);
                     yield return frames(12);
@@ -1038,6 +1038,58 @@ namespace Heliopause
                     Resume();
                     Require(order.Stage==HomeShipOrder.Step.Engines && HomeShipOrder.Capture(site).Single(o=>o.Fitting==first.Id).Grams.SequenceEqual(paid.Grams),
                         "Continue keeps the cable and the original payment");
+                    bool fit=only=="home-dray-fit";
+                    if(fit)
+                    {
+                        yield return frames(15);
+                        Require(Wire(HomeShipOrder.Request.Helm)==HomeRefusal.Changed,"helm waits for engines");
+                        Require(Wire(HomeShipOrder.Request.StarboardEngine)==HomeRefusal.Changed,"port engine first");
+                        var deck=game.Home.Of(site).Slips[first.Id];
+                        Physics.SyncTransforms();
+                        foreach(var floor in new Vector3[]{new(-3.3f,.6f,6.5f),new(-1,1.25f,6.5f),new(0,1.98f,8.5f),new(0,2.65f,13)})
+                            Require(Physics.Raycast(Point(floor+Vector3.up*.35f),-deck.transform.up,out var hit,.7f) &&
+                                hit.transform.IsChildOf(deck.transform),"walkable Dray at "+floor);
+                        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(folder,"fitting"));
+                        var reel=new Reel("fitting/dray",1/24f);
+                        Time.captureDeltaTime=1/24f;
+                        foreach(var station in HomeShipOrder.Stations)
+                        {
+                            bool helm=station.request==HomeShipOrder.Request.Helm;
+                            var at=station.mount.center;
+                            var feet=helm?new Vector3(0,2.65f,12.86f):new Vector3(at.x,0,at.z+.96f);
+                            Physics.SyncTransforms();
+                            Require(Physics.Raycast(Point(feet+Vector3.up*.5f),Point(feet)-Point(feet+Vector3.up),out var floorHit,1),
+                                "floor under "+station.name);
+                            Debug.Log($"LOOK floor {floorHit.collider.name} at {floorHit.distance}, feet {feet}");
+                            Stand(floorHit.point+Vector3.up*.08f);
+                            var eye=Point(feet+Vector3.up*1.6f);
+                            var ray=new Ray(eye,Point(at)-eye);
+                            Require(game.Home.AimMount(ray,2.45f,out var yard,out var key,out int index) &&
+                                yard.Site==site && key==first.Id && HomeShipOrder.Stations[index].request==station.request,
+                                "within reach of "+station.name);
+                            yield return HomeViews.Aim(Point(at));
+                            Require(game.Prompt.Contains(station.name),"aim at "+station.name+" saw "+game.Prompt);
+                            game.enabled=false;
+                            for(int n=0;n<12;n++) yield return reel.Next();
+                            game.enabled=true;
+                            int revision=site.Revision;
+                            yield return Tap(Key.E);
+                            Debug.Log($"LOOK fitted {station.name} stage {order.Stage}, revision {revision} to {site.Revision}, prompt {game.Prompt}, message {game.Message}, feet {pose.inverse.MultiplyPoint3x4(game.Home.Into(site,game.transform.position))}");
+                            game.enabled=false;
+                            for(int n=0;n<33;n++) yield return reel.Next();
+                            game.enabled=true;
+                            Require(order.Stage==station.stage+1 && site.Revision==revision+1,$"one installation of {station.name}, got {order.Stage}, revision {revision} to {site.Revision}, prompt {game.Prompt}, message {game.Message}");
+                            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.ShipOrder,Site=site.Id,Revision=revision,
+                                Fitting=first.Id,State=(byte)station.request,Peer=1 },Free,out _)!=HomeRefusal.None &&
+                                Wire(station.request)==HomeRefusal.Changed,"racing and repeated requests refused");
+                            Resume();
+                            yield return frames(12);
+                            Require(order.Stage==station.stage+1 && site.DrayPose(first)==pose &&
+                                HomeShipOrder.Capture(site).Single(o=>o.Fitting==first.Id).Grams.SequenceEqual(paid.Grams),
+                                "Continue keeps "+station.name+", pose and payment");
+                        }
+                        reel.End();
+                    }
                     var wired=CrewHomes.Encode(site,default,null,null,true);
                     Clear();
                     using var joining=new CrewSession(game);
@@ -1046,8 +1098,14 @@ namespace Heliopause
                     Require(visitor.Receive(0,data)==Verdict.Applied,"guest accepts the wired Dray");
                     site=Ledger.Sites.Single();
                     yield return frames(30);
-                    Require(site.Ships[first.Id].Stage==HomeShipOrder.Step.Engines && game.Home.Of(site).Wiring.ContainsKey(first.Id),
+                    Require(site.Ships[first.Id].Stage==(fit?HomeShipOrder.Step.Complete:HomeShipOrder.Step.Engines) && game.Home.Of(site).Wiring.ContainsKey(first.Id),
                         "guest sees wiring on the skin");
+                    if(fit)
+                    {
+                        Require(game.Home.Of(site).Slips[first.Id].Standing.Any(p=>p.Path.EndsWith("8-8")),"guest sees helm");
+                        yield return shot(only,Point(new Vector3(-.38f,4.18f,12.63f)),Point(new Vector3(.1f,3.49f,14.58f)),70);
+                        yield break;
+                    }
                     yield return shot(only,Point(new Vector3(-4.45f,1.61f,3.55f)),Point(new Vector3(-2.7f,1.45f,.1f)),58);
                     yield break;
                 }
@@ -1174,7 +1232,7 @@ namespace Heliopause
             Require(Time.time-began<10,"it stands within ten seconds");
             yield return frames(2);
             Require(Hung(),"and hangs on it once it stands");
-            if(only is "home-dray-yard" or "home-dray-keel" or "home-dray-wire")
+            if(only is "home-dray-yard" or "home-dray-keel" or "home-dray-wire" or "home-dray-fit")
             {
                 yield return DrayYard(site);
                 Clear();

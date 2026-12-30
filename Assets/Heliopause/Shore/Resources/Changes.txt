@@ -1,3 +1,9 @@
+0293
+- Fit both Dray engines, then climb aboard to set the helm
+- Walking across snowy ground runs more smoothly
+- Heron's crane shows the far pin as you land a greenhouse
+- Animal deaths are remembered even when the host is away
+
 0292
 - Press Shift+F at the sand bed to name both Cellarers
 - The wet lava tube floor reflects the outline of the roof opening

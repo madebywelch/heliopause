@@ -111,13 +111,13 @@ namespace Heliopause
 
         internal static double Birth(uint family,int year)
         {
-            ref var record=ref mornings[(LifeHash.Of(family,904)+(uint)year)&255];
+            ref var record=ref mornings[(LifeHash.Seeded(Seed(2),family,904)+(uint)year)&255];
             if(record.family==family && record.seed==Seed(2) && record.year==year) return record.birth;
-            var (e,n)=LifeAtlas.Heart(family);
-            double from=LifeClock.At(family,year+LifeClock.Opening(LifeSeason.Birth));
+            var (e,n)=LifeAtlas.Heart(2,family);
+            double from=LifeClock.At(2,family,year+LifeClock.Opening(LifeSeason.Birth));
             double radius=RadiusOf(2);
             double dawn=Ephemeris.NextMorning(2,Orbit.Radial(e/radius,n/radius),from);
-            double birth=LifeClock.Year(family,dawn+3600*(1+LifeHash.Unit(family,905,(uint)year)));
+            double birth=LifeClock.Year(2,family,dawn+3600*(1+LifeHash.UnitOn(2,family,905,(uint)year)));
             record=(family,Seed(2),year,birth);
             return birth;
         }

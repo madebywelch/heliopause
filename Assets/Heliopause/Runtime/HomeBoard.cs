@@ -622,13 +622,28 @@ namespace Heliopause
                 if(tipped) { homeView=crew; focus=Use.Home; }
                 return true;
             }
+            if(Home.AimMount(ray,reach,out homeView,out homeFitting,out int mount))
+            {
+                var station=HomeShipOrder.Stations[mount];
+                var order=homeView.Site.Ships[homeFitting];
+                atWire=true;
+                focus=Use.Home;
+                if(order.Stage!=station.stage) Prompt=order.Next;
+                else if(Full || Home.Ledger.CarryingCable(FreightPeer)) Prompt="Hands full";
+                else
+                {
+                    wireRequest=station.request;
+                    Prompt="E   Fit "+station.name;
+                }
+                return true;
+            }
             if(Home.AimWire(ray,reach,out var yard,out var id,out bool aft))
             {
                 var ship=yard.Site.Ships[id];
                 homeView=yard;
                 homeFitting=id;
                 focus=Use.Home;
-                if(ship.Stage>=HomeShipOrder.Step.Engines) Prompt="Dray wired    Ready for engines";
+                if(ship.Stage>=HomeShipOrder.Step.Engines) Prompt=ship.Next;
                 else if(ship.Carrier==FreightPeer)
                 {
                     wireRequest=aft?HomeShipOrder.Request.Connect:HomeShipOrder.Request.Stow;

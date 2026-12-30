@@ -61,7 +61,8 @@ namespace Heliopause
         static int clock,world=-1;
         static uint seed;
 
-        static int Columns => (int)Math.Min(8192,Math.Round(2*Math.PI*LifeLand.Radius(World)/Square));
+        static int Columns => ColumnsOn(World);
+        static int ColumnsOn(int planet) => (int)Math.Min(8192,Math.Round(2*Math.PI*LifeLand.Radius(planet)/Square));
         internal static double Breadth => 2*Math.PI*LifeLand.Radius(World)/Columns;
 
         internal static uint Key(uint deme,int herd) => deme|(uint)herd;
@@ -76,15 +77,16 @@ namespace Heliopause
         }
 
         // South west corner. The whole square lies on one side of the date line.
-        internal static (double east,double north) Corner(uint deme)
+        internal static (double east,double north) Corner(uint deme) => Point(World,deme,0);
+        internal static (double east,double north) Heart(uint deme) => Heart(World,deme);
+        internal static (double east,double north) Heart(int planet,uint deme) => Point(planet,deme,.5);
+
+        static (double east,double north) Point(int planet,uint deme,double offset)
         {
-            int columns=Columns,column=(int)(deme>>19);
-            return (((int)(deme>>7&4095)-2048)*Breadth,(column>=(columns+1)/2?column-columns:column)*Breadth);
-        }
-        internal static (double east,double north) Heart(uint deme)
-        {
-            var (e,n)=Corner(deme);
-            return (e+.5*Breadth,n+.5*Breadth);
+            int columns=ColumnsOn(planet),column=(int)(deme>>19);
+            double breadth=2*Math.PI*LifeLand.Radius(planet)/columns;
+            return (((int)(deme>>7&4095)-2048)*breadth+offset*breadth,
+                (column>=(columns+1)/2?column-columns:column)*breadth+offset*breadth);
         }
 
         static Deme Find(uint deme)

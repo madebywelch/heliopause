@@ -129,11 +129,11 @@ namespace Heliopause
                 byte seat=p.Seat=r.ReadByte(); byte rank=r.ReadByte();
                 ushort generation=r.ReadUInt16();
                 if(p.Species>=FaunaKinds.Count || !LifeNiche.Native(p.Species,world) || seat>=FaunaPopulation.Seats(p.Species) || rank>=FaunaPopulation.MaxFamily) return false;
-                bool other=!FaunaPopulation.Profile(ref p,age) || p.Generation!=generation;
+                bool other=!FaunaPopulation.Profile(world,ref p,age) || p.Generation!=generation;
                 strange|=other;
                 p.Rank=rank;
                 p.Generation=generation;
-                p.Id=FaunaPopulation.Identity(p.Herd,seat,generation);
+                p.Id=FaunaPopulation.Identity(world,p.Herd,seat,generation);
                 p.East=frame.East+r.ReadInt16()*.02; p.North=frame.North+r.ReadInt16()*.02; ground=frame.Ground+r.ReadInt16()*.01f;
                 float x=Signed(r),z=Signed(r);
                 if(x*x+z*z>.75f) return false;
@@ -214,7 +214,6 @@ namespace Heliopause
             count=0;
             if((uint)world>=OceanWorld.WorldCount || full>1 || !(age is >=0 and <=1e10) || frame.Count>samples.Length ||
                 !(Math.Abs(frame.East)<=1e9 && Math.Abs(frame.North)<=1e9 && frame.Ground is >=-100 and <=2000)) return Verdict.Malformed;
-            using var calendar=new CrewMortality.Elsewhere(world);
             frame.Herds=new uint[frame.Count];
             for(int i=0;i<frame.Count;i++) frame.Herds[i]=r.ReadUInt32();
             count=r.ReadByte();
@@ -248,18 +247,18 @@ namespace Heliopause
             byte tag=reader.ReadByte();
             if(tag==BankTag)
             {
-                bool local=OceanWorld.World==0 && source==Authority(crew.LocalPeer,AuthorityRadius);
+                bool local=crew.LocalPeer>=0 && OceanWorld.World==0 && source==Authority(crew.LocalPeer,AuthorityRadius);
                 return FaunaField.ReadBanks(reader,local?game.Fauna:null,LifeClock.Now);
             }
             if(tag==HearthField.AlarmTag)
             {
-                var local=OceanWorld.HasKeepers(OceanWorld.World) && source==Authority(crew.LocalPeer,AuthorityRadius);
-                return HearthField.ReadAlarms(reader,local?game.Fauna?.Hearths:null,game.EcologyTime);
+                var local=crew.LocalPeer>=0 && OceanWorld.HasKeepers(OceanWorld.World) && source==Authority(crew.LocalPeer,AuthorityRadius);
+                return HearthField.ReadAlarms(reader,local?game.Fauna?.Hearths:null,game?.EcologyTime??LifeClock.Now);
             }
             reader.BaseStream.Position--;
             var verdict=Decode(reader,incoming,out int body,out uint seed,out bool whole,out var frame,out int size);
             if(verdict!=Verdict.Applied) return verdict;
-            if(body!=OceanWorld.World || seed!=OceanWorld.Seed(body) ||
+            if(crew.LocalPeer<0 || body!=OceanWorld.World || seed!=OceanWorld.Seed(body) ||
                 source!=Authority(crew.LocalPeer,AuthorityRadius)) return Verdict.Ignored;
             float now=Time.unscaledTime;
             bool known=Following && owner==source && world==body;
@@ -305,7 +304,7 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             float now=Time.unscaledTime;
-            if(!publish || crew.Pilots.Length<2 || now<soon || game.Fauna==null ||
+            if(!publish || crew.LocalPeer<0 || crew.Pilots.Length<2 || now<soon || game.Fauna==null ||
                 game.InOrbit || game.Lost || game.Route.Active || game.OverGround>370) return;
             bool whole=now>=next;
             soon=now+Alarmed;
