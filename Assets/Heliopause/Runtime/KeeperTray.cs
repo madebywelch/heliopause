@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using static Heliopause.OceanWorld;
 using Tool=Heliopause.Inventory.Tool;
 
@@ -106,7 +105,7 @@ namespace Heliopause
                 out trayTown,out trayMouth,out trayAction,out string line)) return false;
             trayHit=hit;
             Trays.TryGetValue(trayTown.Seed,out var tray);
-            if(trayAction==KeeperTray.Action.Fill && Keyboard.current is {} keys && KeyMap.Shift(keys))
+            if(trayAction==KeeperTray.Action.Fill && Hands.RunButtonHeld)
                 trayAction=KeeperTray.Action.Recover;
             if(trayAction!=KeeperTray.Action.None && !tray.Exchange(trayAction,Pack.Store,false))
             {

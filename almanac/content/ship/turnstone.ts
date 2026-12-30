@@ -12,12 +12,15 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0252",
+  changed: "0258",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: shipFacts("Turnstone"),
   related: ["freight", "wells", "drilling", "vesper"],
-  hero: { src: "/turnstone.webp", alt: "Turnstone standing on four feet in low sunlight." },
+  hero: {
+    src: "/turnstone.webp",
+    alt: "Turnstone stands in a valley with its orange mast upright behind the cab.",
+  },
   sections: [
     // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
     {
@@ -38,9 +41,18 @@ export default {
       },
     },
     {
+      // Runtime/WellMotion.cs and Tools/Blender/turnstone/outside.py (tanks).
+      heading: "Raise the mast",
+      body: "Select DRILL to start. Two rams lift the mast from above the tanks. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill runs quietly in soil. In rock you can hear it hammer from 8 m away. Outside, watch for dust and heaps of rock and mud. The rock stays solid when you return.",
+      picture: { src: "/drill-head.webp", alt: "The drive grips a length of drill pipe." },
+    },
+    {
       heading: "Watch the load",
-      body: "Select DRILL to start. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill runs quietly in soil. In rock you can hear it hammer from 8 m away. Outside, watch for dust and heaps of rock and mud. The rock stays solid when you return. On Vesper, listen for oil rising in the sight glass before the tanks start to fill. As the tanks fill, the stern sinks lower. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full. Choose RECOVER. The sound fades as the glass drains. Wait for the drill to retract before lifting off.",
-      picture: { src: "/tanks.webp", alt: "The tank fittings behind Turnstone’s cab." },
+      body: "On Vesper, listen for oil rising in the sight glass before the tanks start to fill. Read the long glass along each horizontal tank. As the tanks fill, the stern sinks lower. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full. Choose RECOVER. The sound fades as the glass drains. Wait for the drill to retract before lifting off.",
+      picture: {
+        src: "/tanks.webp",
+        alt: "A bright strip runs the length of a white tank on Turnstone’s rear deck.",
+      },
     },
   ],
   drawing: {

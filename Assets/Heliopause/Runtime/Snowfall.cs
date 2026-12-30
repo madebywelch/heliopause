@@ -192,7 +192,7 @@ namespace Heliopause
         {
             // In orbit keep the surviving coat and its roof mask fixed to the deck as she turns.
             var up=game.InOrbit ? Vector3.up : inverse*Vector3.up;
-            var wind=air.Wind;
+            var wind=game.weather.InTube ? Vector3.zero : air.Wind;
             float speed=air.SurfaceWind.magnitude;
             var way=inverse*(speed>.01f ? air.SurfaceWind/speed : Vector3.forward);
             Shader.SetGlobalVector(Ground,new Vector4(Lying,warmed,Lying>0 ? Mathf.Clamp01(under/Lying) : 0,Lying));

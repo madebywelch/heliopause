@@ -519,13 +519,40 @@ namespace Heliopause
                     double charge=power.Charge;
                     if(first && (Math.Abs(initial-99)>.01 || pack.Store.Slots[can].Charge!=ItemStack.OilCapacity-82)) throw new Exception("oil balance "+initial);
                     pack.Stow();
-                    bool lifted=false;
+                    bool lifted=false, resumed=false;
                     if(!first) game.Cutter.Tick(null,.5f);
                     for(int step=0;step<4000;step++)
                     {
                         if(rig.Depth==rig.Rods && rig.Depth<40 && !rig.AddRod()) throw new Exception("missing rod");
                         int before=box.Filled;
                         Step();
+                        if(first && !resumed && tripod.Status==GroundBore.State.Sorting && box.Filled==0)
+                        {
+                            var save=new JourneyRecord { Tripod=game.Cutter.SaveTripod() };
+                            pack.Capture(save);
+                            string json=JsonUtility.ToJson(save);
+                            var read=JsonUtility.FromJson<JourneyRecord>(json);
+                            var restored=read.Tripod.Bore;
+                            if(!read.Tripod.Valid || restored.Discharge!=save.Tripod.Bore.Discharge || restored.Depth!=rig.Depth ||
+                                restored.Rods!=rig.Rods || restored.Contact!=rig.Contact || restored.Feed!=rig.Feed ||
+                                Math.Abs(site.East-read.Tripod.Site.East)>1e-8 || Math.Abs(site.North-read.Tripod.Site.North)>1e-8)
+                                throw new Exception("tripod save mismatch "+JsonUtility.ToJson(read.Tripod));
+                            for(int i=0;i<restored.Cuttings.Length;i++)
+                            {
+                                var a=save.Tripod.Bore.Cuttings[i];
+                                var b=restored.Cuttings[i];
+                                if(Math.Abs(a.volume-b.volume)>1e-12 || Math.Abs(a.assay-b.assay)>1e-12)
+                                    throw new Exception($"cuttings {i}: {a.volume:R}/{a.assay:R} became {b.volume:R}/{b.assay:R}");
+                            }
+                            game.Cutter.RestoreTripod(default);
+                            pack.Restore(read);
+                            game.Cutter.RestoreTripod(read.Tripod);
+                            tripod=game.Cutter.Tripod;
+                            rig=tripod.Bore;
+                            if(!tripod.Connected || tripod.Catch()!=box || tripod.OilMl!=save.Tripod.Oil) throw new Exception("reload");
+                            Say($"resumed sorting at {rig.Depth} m, {read.Tripod.Bore.Discharge} s, {tripod.OilMl} mL");
+                            resumed=true;
+                        }
                         if(box.Filled>before) Say($"depth {rig.Depth} m, {box.Filled*Stuff.LumpKg} kg at {initial-tripod.OilMl+1:F2} s");
                         if(first && !lifted && box.Filled>0)
                         {
@@ -556,7 +583,7 @@ namespace Heliopause
                         if(tripod.Status==GroundBore.State.Bottom && !rig.AddRod())
                         {
                             double used=initial-tripod.OilMl, kw=(charge-power.Charge)*3600/used;
-                            if(Math.Abs(kw-GroundBore.KW)>.001 || first && !lifted) throw new Exception("draw or lift "+kw);
+                            if(Math.Abs(kw-GroundBore.KW)>.001 || first && (!lifted || !resumed)) throw new Exception("draw or lift "+kw);
                             Say($"{rig.Depth} m, {box.Filled*Stuff.LumpKg} kg, {kw:F3} kW, {used+(first?1:0):F3} mL used");
                             return rig;
                         }

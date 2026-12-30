@@ -313,7 +313,7 @@ namespace Heliopause
             if(belt && !oil && !bundle)
             {
                 bundle=game.Tools.Remote(Inventory.Tool.Kit,mount);
-                Bind(bundle,new(.084f,.084f,.046f),.048f,.037f);
+                Bind(bundle,new(.085f,.084f,.036f),.070f,.016f,.088f);
             }
             if(parcel) parcel.gameObject.SetActive(freight);
             if(battery!=null) battery.Visible=!freight && cell!=null;

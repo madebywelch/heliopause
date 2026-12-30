@@ -80,7 +80,7 @@ Shader "Heliopause/Rain"
                 }
                 clip(min(HullDistance(p)-.02,HomeRain(p)));
                 clip(-Sheltered(p));
-                if (UnderPanel(p)) discard;
+                if (TubeShelter(p,_FlightRotation) || UnderPanel(p)) discard;
                 // Subpixel streaks alias to rows of dots. Reduce their contrast
                 // and let distance haze carry the far rain instead.
                 float2 width = fwidth(i.uv);

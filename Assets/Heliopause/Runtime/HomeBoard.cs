@@ -564,7 +564,7 @@ namespace Heliopause
         {
             var carried=Home.Carried;
             var fed=Home.Fed(portShip);
-            if(fed==null && carried==null && portShip==FreightPeer && Cutter.Tripod is GroundTripod tripod)
+            if(fed==null && carried==null && portShip==FreightPeer && Cutter.Tripod is { Remote:false } tripod)
             {
                 Prompt=tripod.Connected?"Tripod connected. Unplug at the tripod":"Plug in at the top of the tripod";
                 return true;

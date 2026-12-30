@@ -47,9 +47,9 @@ namespace Heliopause
         }
 
         // Version one wrote zero in the existing time slot for every log.
-        const byte Format=3;
-        // Format three adds a count and 60 bytes per moved sedge.
-        const int MaxBytes=7+MaxLogs*(82+23)+MaxSedges*60;
+        const byte Format=4;
+        // Format four extends each 60 byte plug with identity, revision and location.
+        const int MaxBytes=7+MaxLogs*(82+23)+MaxSedges*112;
 
         internal string CaptureDamage()
         {
@@ -71,7 +71,7 @@ namespace Heliopause
             {
                 // A guest number can belong to someone else next flight.
                 var saved=plug;
-                if(saved.carrier>0) saved.carrier=-1;
+                if(saved.carrier>0 || saved.carrier==Change.Parked && saved.spot.deck>0) saved.RecoverCase();
                 saved.Write(writer);
             }
             return Convert.ToBase64String(stream.GetBuffer(),0,(int)stream.Length);
@@ -107,13 +107,14 @@ namespace Heliopause
             using var stream=new MemoryStream(bytes,0,length,false);
             using var reader=new BinaryReader(stream);
             byte format=reader.ReadByte();
-            if(format is <1 or >Format || format==Format && length<7) return false;
+            if(format is <1 or >Format || format>=3 && length<7) return false;
             int trees=reader.ReadUInt16(),roots=reader.ReadUInt16();
-            int plugs=format==Format?reader.ReadUInt16():0;
-            if(trees>MaxLogs || roots>MaxLogs || plugs>MaxSedges || length!=stream.Position+trees*82+roots*23+plugs*60) return false;
+            int plugs=format>=3?reader.ReadUInt16():0;
+            if(trees>MaxLogs || roots>MaxLogs || plugs>MaxSedges || length!=stream.Position+trees*82+roots*23+plugs*(format>=4?112:60)) return false;
             var seen=new HashSet<(int,uint,int,int)>();
             var donors=new HashSet<(int,int,int)>();
             var beds=new HashSet<(int,int,int)>();
+            var cases=new HashSet<int>();
             bool carrying=false;
             var entries=new Change[trees+roots+plugs];
             for(int i=0;i<entries.Length;i++)
@@ -121,10 +122,13 @@ namespace Heliopause
                 if(i==trees) seen.Clear();
                 // Reject the wrong variant before reading its variable tail.
                 if(bytes[stream.Position]!=(i<trees?0:i<trees+roots?1:Change.Sedge)) return false;
-                var entry=Change.Read(reader);
+                var entry=Change.Read(reader,format>=4);
                 if(!entry.Valid()) return false;
                 if(entry.kind==Change.Sedge)
                 {
+                    if(format<4) entry.caseId=i-trees-roots+1;
+                    if(entry.caseId<=0 || entry.caseId>plugs || !cases.Add(entry.caseId) ||
+                        entry.carrier==Change.Parked && entry.spot.deck>0) return false;
                     if(!donors.Add(entry.Donor) || !beds.Add(entry.Bed) || entry.carrier>0 ||
                         entry.carrier==0 && carrying) return false;
                     carrying|=entry.carrier==0;

@@ -180,7 +180,15 @@ namespace Heliopause
             if(r.Handling is FreightAction.Secure or FreightAction.Unhook) return game.Cargo.Put(job,helper.Peer,r.Stand) ? CrewAnswer.Done : CrewAnswer.Blocked;
             if(r.Handling is FreightAction.Sling or FreightAction.Unsling or FreightAction.SlingAll or FreightAction.UnslingAll)
                 return game.Cargo.Slings?.Ask(job,helper.Peer,r.Handling,r.Bed)==true ? CrewAnswer.Done : CrewAnswer.Unfit;
-            return game.Manifest.Act(game,r.Slot,r.Handling,helper.Peer,r.Bed,r.Handling==FreightAction.SetDown?game.Spot(body.Feet,body.Facing):default,r.Stand) ? CrewAnswer.Done : CrewAnswer.Unfit;
+            Perch spot=default;
+            if(r.Handling==FreightAction.SetDown)
+            {
+                // The guest chooses the chute. Only its owner resolves the actual ground position.
+                if(r.Bed==0) spot=game.Spot(body.Feet,body.Facing);
+                else if(r.Bed!=1 || game.Cutter.Tripod is not { InPack:true } rig || !rig.UnderChute(body.Feet,out spot))
+                    return CrewAnswer.Unfit;
+            }
+            return game.Manifest.Act(game,r.Slot,r.Handling,helper.Peer,r.Bed,spot,r.Stand) ? CrewAnswer.Done : CrewAnswer.Unfit;
         }
     }
 }

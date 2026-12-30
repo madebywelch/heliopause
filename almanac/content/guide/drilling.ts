@@ -4,7 +4,7 @@ export default {
   name: "Drilling",
   order: 12,
   since: "0119",
-  changed: "0170",
+  changed: "0258",
   summary: "Turnstone’s rig drills and pumps through the same pipe.",
   action: "Anchor over a well, watch the tanks fill and recover the pipe before taking off.",
   related: ["turnstone", "wells", "freight"],
@@ -17,15 +17,22 @@ export default {
   ],
   sections: [
     {
+      // Runtime/WellMotion.cs and Tools/Blender/turnstone/outside.py.
       heading: "Start the pump",
-      body: "Settle on all four feet over a bed. Select DRILL on WELL. The screws anchor the ship and the pipe descends. WELL names the ground it is cutting. After PRIMING, watch the load rise. STOP and RESUME work at the helm and at the console across the drill room.",
-      picture: { src: "/drill-head.webp", alt: "The drive grips a length of drill pipe." },
+      body: "Settle on all four feet over a bed. Select DRILL on WELL. Two rams raise the orange mast. The screws anchor the ship and the pipe descends. WELL names the ground it is cutting. After PRIMING, watch the load rise. STOP and RESUME work at the helm and at the console across the drill room.",
+      picture: {
+        src: "/turnstone.webp",
+        alt: "A ram holds the orange mast upright above the drill room.",
+      },
     },
     {
       heading: "Make room in the tanks",
       keywords: ["pump back", "empty tanks", "return liquid"],
-      body: "Flow slows as pressure falls. To return liquid, stop with the pipe at the bottom and select PUMP BACK. You can only replace what the bed has lost. Empty the tanks before changing liquids. Select RECOVER and wait until the rig is stowed.",
-      picture: { src: "/tanks.webp", alt: "Turnstone’s liquid storage tanks." },
+      body: "Check the long sight glass on the side of each tank. Flow slows as pressure falls. To return liquid, stop with the pipe at the bottom and select PUMP BACK. You can only replace what the bed has lost. Empty the tanks before changing liquids. Select RECOVER and wait until the rig is stowed.",
+      picture: {
+        src: "/tanks.webp",
+        alt: "A long blue gauge runs along the side of a horizontal tank.",
+      },
     },
   ],
   drawing: {

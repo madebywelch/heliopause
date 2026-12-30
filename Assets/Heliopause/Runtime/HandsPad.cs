@@ -181,7 +181,6 @@ namespace Heliopause
             Expedition.Station.Helm=>(point || game.pointer.AirFocused) && !game.Exterior ? Ctx.Aim : Ctx.Flight,
             Expedition.Station.Riding=>point && !game.Behind ? Ctx.Dash : Ctx.Trike,
             Expedition.Station.Walking=>game.Walk?.Floating==true ? Ctx.Space : game.CraneDriving ? Ctx.Crane : game.Cutter?.Ready==true ? Ctx.Earth : !HomeBuild.InHand(game) ? Ctx.Foot : game.Pack.Held==Inventory.Tool.Kit ? Ctx.Kit : Ctx.Build,
-            Expedition.Station.Window when game.Hull==ShipType.Heron && !game.Exterior && !game.Crew.Visiting=>Ctx.Hoist,
             _=>Ctx.Seat
         };
 
@@ -243,7 +242,7 @@ namespace Heliopause
             if(b is Btn.L2 or Btn.R2)
             {
                 if(fingers[(int)b].Down) return c.ReadValue()>((Context & Ctx.Helm)!=0?TriggerDead:.12f);
-                return c.ReadValue()>((Context & (Ctx.Helm|Ctx.Bike|Ctx.Crane|Ctx.Hoist))!=0?.08f:.38f);
+                return c.ReadValue()>((Context & (Ctx.Helm|Ctx.Bike|Ctx.Crane))!=0?.08f:.38f);
             }
             // A tap can begin and end between two frames.
             return c.isPressed || c.wasPressedThisFrame;
@@ -309,6 +308,9 @@ namespace Heliopause
             else if(since<r.Hold) { Charge=since/r.Hold; Charging=claim-1; }
         }
 
+        // A modifier needs the actual press even when standing still cancels running.
+        internal bool RunButtonHeld { get; private set; }
+
         // What stays on after the button is up.
         void Latch(Expedition game,bool live)
         {
@@ -325,6 +327,7 @@ namespace Heliopause
             if(left.magnitude<.25f && left2<.25f && right2<.25f) boost=false;
             if(live && Context==Ctx.Seat && left.magnitude>.5f && leftWas.magnitude<=.5f) fired[(int)Act.Stir]=true;
             kept[(int)Act.Crouch]=crouch;
+            RunButtonHeld=Held(Act.Run);
             kept[(int)Act.Run]=run;
             kept[(int)Act.Boost]|=boost;
             kept[(int)Act.Pointer]=point;

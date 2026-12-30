@@ -10,7 +10,7 @@ namespace Heliopause
     internal sealed class CrewWells : CrewReplica
     {
         // Host records are distinct from every one-byte pilot order.
-        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled }
+        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled, Tripod }
         sealed class Rig
         {
             internal string Pilot;
@@ -51,6 +51,7 @@ namespace Heliopause
         // line broke partway through a replay.
         internal void Interrupted()
         {
+            game.Cutter.RestoreTripod(default);
             game.Drill.Store.Survey=PoolStore.Replay.Waiting;
         }
 
@@ -59,6 +60,7 @@ namespace Heliopause
             if(crew.IsHost) game.Drill.Store.Availability-=ChangedBed;
             else
             {
+                game.Cutter.RestoreTripod(default);
                 game.Drill.Store.Survey=PoolStore.Replay.Local;
                 game.Pack.Store.Reserved=-1;
             }
@@ -252,6 +254,7 @@ namespace Heliopause
             // Saved beds can predate the current survey, including idle
             // drills with zero drawdown. Replay those and newly dry beds.
             Send(Reset(game.Drill.Finder.First),peer);
+            TellTripod(peer);
             foreach(var bed in game.Drill.Finder.Known)
             {
                 int used=game.Drill.Store.Used(bed);
@@ -300,6 +303,26 @@ namespace Heliopause
             return f;
         }
 
+        (GroundTripod rig, int rods, bool cable, float oil, GroundBore.State state) sentTripod;
+
+        void TellTripod(int peer=-1)
+        {
+            var rig=game.Cutter.Tripod;
+            if(rig?.InPack!=true) rig=null;
+            // Each feed or sorting step spends oil. Idle rigs send nothing.
+            var next=(rig,rig?.Bore.Rods??0,rig?.Connected??false,rig?.OilMl??0,rig?.Status??default);
+            if(peer<0)
+            {
+                if(next==sentTripod) return;
+                sentTripod=next;
+            }
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)Report.Tripod);
+            if(rig!=null) w.Write(JsonUtility.ToJson(rig.Capture()));
+            Send(stream.ToArray(),peer);
+        }
+
         internal override void Tick(float dt,bool publish)
         {
             if(!crew.IsHost)
@@ -309,6 +332,7 @@ namespace Heliopause
                 return;
             }
             if(publish) Pillow();
+            if(publish && crew.Pilots.Length>1) TellTripod();
             if(crew.Visiting && game.Drill.Own.Running) game.Drill.Own.Phase=Pump.Stopped;
             foreach(var pair in ships)
             {
@@ -399,6 +423,16 @@ namespace Heliopause
                     if(seep>1 || !bed.Valid || used<0 || used>bed.Stock) return Verdict.Malformed;
                     if(game.Drill.Store.Survey==PoolStore.Replay.Receiving) game.Drill.Finder.Remember(bed);
                     game.Drill.Store.SetUsed(bed,used);
+                    return Verdict.Applied;
+                case Report.Tripod:
+                    GroundTripod.Record tripod=default;
+                    if(r.BaseStream.Length>1)
+                    {
+                        try { tripod=JsonUtility.FromJson<GroundTripod.Record>(r.ReadString()); }
+                        catch(System.ArgumentException) { return Verdict.Malformed; }
+                        if(!tripod.Present || !tripod.Valid || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+                    }
+                    game.Cutter.RestoreTripod(tripod,true);
                     return Verdict.Applied;
                 case Report.Filled when r.BaseStream.Length==10:
                     return Filled(r) ? Verdict.Applied : Verdict.Malformed;

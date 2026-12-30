@@ -157,6 +157,7 @@ namespace Heliopause
         public int Walked;
         internal const int Counted=1<<30;
         public WellRecord Wells;
+        public GroundTripod.Record Tripod;
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
         public string PlantDamage;
@@ -224,6 +225,7 @@ namespace Heliopause
             // on its gear again, with the marks of the crash.
             Port.Buried=false;
             Ground=null;
+            Tripod=default;
             if((Port.Pose*Vector3.up).y<=0) Port.Pose=Quaternion.identity;
             var homes=new HomeMove();
             // The offset from the ship on its own world.
@@ -545,7 +547,7 @@ namespace Heliopause
             if(Now.Present && !Now.Valid) { Debug.LogWarning("The saved flight cannot be read. It continues at the last landing."); Now=default; }
             if(!Drift.Valid) Drift=default; // Nor does snow
             var hull=Hull;
-            if(hull==null || Sounder || !Wells.Valid(hull)) return false;
+            if(hull==null || Sounder || !Wells.Valid(hull) || !Tripod.Valid) return false;
             if(Stay.GuestCells is { Length:>0 } readings)
             {
                 var ids=new HashSet<int>();

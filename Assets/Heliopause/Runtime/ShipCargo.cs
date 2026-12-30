@@ -44,7 +44,8 @@ namespace Heliopause
         Transform frame;
         public Transform Interior => frame;
         CellDock cells;
-        internal ICrane Crane { get; private set; }
+        internal ICraneView Controller { get; private set; }
+        internal ICrane Crane => Controller as ICrane;
         LoadSlings slings;
         internal LoadSlings Slings => slings;
         ShipRig rig;
@@ -76,9 +77,10 @@ namespace Heliopause
             rig=bodies;
             frame=new GameObject(ship.Name+" cargo").transform;
             frame.SetParent(parent,false);
-            if(ship.Craned)
+            if(ship==ShipType.Heron && model.Works is HeronModel heron) Controller=new HeronCrane(rig,heron);
+            else if(ship.Craned)
             {
-                Crane=new DrayCrane(rig,model);
+                Controller=new DrayCrane(rig,model);
                 if(owner) Park();
             }
             // A ship that is only looked at has hers from CrewShip, also from farther away.
@@ -719,8 +721,8 @@ namespace Heliopause
             cells?.Dispose();
             cells=null;
             if(Crane!=null && owner && own) left=Crane.Pose;
-            Crane?.Dispose();
-            Crane=null;
+            Controller?.Dispose();
+            Controller=null;
             slings?.Dispose();
             slings=null;
             hooked=null;

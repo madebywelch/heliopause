@@ -1582,6 +1582,7 @@ namespace Heliopause
         // Behind the title a finished site has nothing left to grow or draw.
         void LateUpdate()
         {
+            DrawCases();
             if(game.SiteStands) return;
             using var _=Cost.Auto();
             bool hurry=game.Boarding;
@@ -1746,6 +1747,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            ClearCases();
             ClearDawnflush();
             if(feltMesh) Destroy(feltMesh);
             foreach(var mark in sodMarks) if(mark) Destroy(mark);

@@ -142,6 +142,7 @@ namespace Heliopause
             game.Trays.Clear();
             game.weather.GetComponent<FloraField>()?.RestoreDamage(null);
             game.Drill.Open(LandingSite.Current);
+            game.Cutter.RestoreTripod(default);
             if(game.TestFlight || (store??=Open())==null) { game.Equip(poor); return; }
             if(!store.NewerVersion) Keep();
             owner=game;
@@ -295,7 +296,7 @@ namespace Heliopause
             {
                 Version=JourneyRecord.Schema, Terrain=ReliefMap.Revision, Seed=seed, Port=port,
                 Parked=game.Crew?.Active==true ? null : parked,
-                Ship=ship.Id, Ground=GroundLog.Capture(),
+                Ship=ship.Id, Ground=GroundLog.Capture(), Tripod=game.Cutter.SaveTripod(),
                 Credits=game.Manifest.Credits,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
                 Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds, Walked=game.Walked|JourneyRecord.Counted,
@@ -408,6 +409,7 @@ namespace Heliopause
             Poor=state.Poor;
             clues=state.Clues;
             Pack.Restore(state);
+            Cutter.RestoreTripod(state.Tripod);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             Goods.Restore(state);

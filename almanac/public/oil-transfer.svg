@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 154">
+  <rect width="320" height="154" rx="12" fill="#162832"/>
+  <g fill="none" stroke="#e6f1f4" stroke-width="4">
+    <path d="M35 62V48h30v14M71 62V51h13v11M248 29V18h25v11"/>
+    <rect x="24" y="62" width="68" height="49" rx="7"/>
+    <rect x="218" y="29" width="88" height="82" rx="10"/>
+  </g>
+  <g fill="none" stroke-width="3">
+    <path d="M106 51h98l-9-8m9 8-9 8" stroke="#ffca78"/>
+    <path d="M204 93h-98l9-8m-9 8 9 8" stroke="#81ddd8"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="17" text-anchor="middle" fill="#fff">
+    <text x="58" y="92">20 L</text>
+    <text x="58" y="137">Canister</text>
+    <text x="262" y="76">50 L</text>
+    <text x="262" y="137">Tank</text>
+    <text x="155" y="38" fill="#ffca78">E  Pour</text>
+    <text x="155" y="80" fill="#81ddd8">F  Draw</text>
+  </g>
+</svg>

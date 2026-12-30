@@ -153,37 +153,7 @@ namespace Heliopause
                 c.Body(Shell,new(s*129,-4,-122),46,84,14,8,3);
             }
             outline=new Stamp("Case preview",c);
-            Crate(c,Shell,Alloy,Boot,Steel,Lock);
-            crate=new Stamp("Ore box",c,readable:true);
-        }
-
-        // The same feet, corners and grip as a case, so that every bed, stack and crane
-        // takes it. In between four ribbed walls, and open above.
-        internal static void Crate(FreightCasting c,int shell,int alloy,int boot,int steel,int accent)
-        {
-            c.Body(alloy,new(0,-160,0),418,226,10,12,3,Up);
-            Posts(c,alloy);
-            for(int s=-1;s<=1;s+=2)
-            {
-                c.Body(shell,new(0,-40,114*s),418,234,8,8,2);
-                c.Body(shell,new(211*s,-40,0),222,234,8,8,2,Across);
-                c.Body(alloy,new(0,80,115*s),420,14,14,5,2);
-                c.Body(accent,new(0,66,119.5f*s),330,8,3,2,1);
-                c.Body(alloy,new(212*s,80,0),226,14,14,5,2,Across);
-                for(int i=-2;i<=2;i++) c.Body(alloy,new(i*64,-46,120*s),14,196,7,4,2);
-                for(int i=-1;i<=1;i++) c.Body(alloy,new(217*s,-46,i*50),12,196,7,4,2,Across);
-                for(int k=-1;k<=1;k+=2)
-                {
-                    c.Body(boot,new(215*s,-42,75*k),30,247,81,14,8);
-                    c.Body(alloy,new(190*s,-42,112*k),44,243,28,16,7);
-                    c.Body(boot,new(190*s,-44,122.5f*k),34,218,14,12,5);
-                }
-                c.Body(boot,new(s*158,-170,0),82,222,20,19,6,Up);
-                c.Body(accent,new(68*s,162,0),36,36,5,18,1,Across);
-            }
-            // The bail between the end rails, with the grip of a case in its middle.
-            c.Body(steel,new(0,162,0),20,20,372,10,2,Across);
-            c.Body(boot,new(0,162,0),36,34,128,15,4,Across);
+            crate=new Stamp("Ore box",HeldTools.DrawCrate(),readable:true);
         }
 
         // Lumps in every direction across the whole box. It rises between the walls as the box fills.

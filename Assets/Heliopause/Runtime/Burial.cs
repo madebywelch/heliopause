@@ -342,7 +342,7 @@ namespace Heliopause
         void Hold(Quaternion pose,in HullForm.Rest rest)
         {
             ClearContact();
-            ResetTrim();
+            HoldJets=Vector3.zero;
             Buried=rest.share;
             BurialDepth=rest.depth;
             Embedded=HullRest=true;
@@ -352,7 +352,7 @@ namespace Heliopause
             // What tools did here before counts too, and is measured once more when
             // the banks round the hull have come to rest. A loaded save does the same.
             dugSeen=0;
-            HoldNormal=groundNormal=Vector3.up;
+            groundNormal=Vector3.up;
             wayOut=Escape(pose);
             held=(east+rest.centre.x,ImpactField.Wrap(north+rest.centre.y),rest.half+8);
             SurfaceRise=OceanWorld.TryGround(east,north,out float top) ? Mathf.Max(0,top-(float)altitudeMetres) : 0;
@@ -598,7 +598,7 @@ namespace Heliopause
                 Active=lifting=false;
                 return;
             }
-            // Keep pulling until the hull can swing level over the hole.
+            // Keep pulling until the hull clears the hole.
             drawn=Buried>.002f ? 0 : drawn+Breakout*dt;
             if(drawn>=3 || pulled>6) ComeFree(game,true);
         }
@@ -648,14 +648,6 @@ namespace Heliopause
             float shiver=pulling ? (give<1 ? .035f+.10f*strain*strain : .05f)*Mathf.Clamp01(game.EngineSpool) : 0;
             tremble+=dt*11;
             var shake=shiver*new Vector3(Mathf.PerlinNoise(tremble,3)-.5f,Mathf.PerlinNoise(tremble,7)-.5f,1.6f*(Mathf.PerlinNoise(tremble,11)-.5f))*2;
-            // Out of the hole her bow comes up by itself.
-            if(give>=1)
-            {
-                var level=Quaternion.FromToRotation(seat*Vector3.up,Vector3.up);
-                level.ToAngleAxis(out float angle,out var axis);
-                rising=Mathf.MoveTowards(rising,1,dt*.35f);
-                if(angle>1) seat=Quaternion.AngleAxis(Mathf.Min(angle,rising*rising*9*dt),axis)*seat;
-            }
             game.StopTurn(seat*Quaternion.Euler(lean+shake));
         }
 
@@ -693,8 +685,7 @@ namespace Heliopause
             if(!rising) { Velocity=Vector3.ClampMagnitude(Velocity,.4f); Active=toppling=true; return; }
             // The last soil lets go on one side first. She swings, and the pilot has to catch her.
             float hard=Mathf.Lerp(.35f,1,Stubborn);
-            var over=Vector3.Cross(game.Rotation*Vector3.up,Vector3.up);
-            AngularVelocity=hard*(.36f*Vector3.ClampMagnitude(over,1)+game.Rotation*new Vector3(-.06f,.20f*Jolt(5),.34f*Mathf.Sign(Jolt(6))));
+            AngularVelocity=game.Rotation*new Vector3(-.06f,.20f*Jolt(5),.34f*Mathf.Sign(Jolt(6)))*hard;
             Tumbling=true;
             game.weather.Crash.Loose(game,hard);
         }
@@ -707,7 +698,7 @@ namespace Heliopause
         float give, pull, grip, slumped, whole, standing;
         // The fight with the ground: metres out along the hole and their rate, where
         // she rests between two heaves, the strain on the soil, and what the stick has done.
-        float slid, slide, rested, leap, strain, worked, pulled, way, sunken, tremble, rising;
+        float slid, slide, rested, leap, strain, worked, pulled, way, sunken, tremble;
         int heaves=1, heaved;
         Quaternion seat;
         Vector3 lean, leanRate, lastStick;
@@ -729,7 +720,7 @@ namespace Heliopause
             whole=0;
             seat=game.Rotation;
             lean=leanRate=lastStick=Vector3.zero;
-            slid=slide=rested=leap=strain=worked=pulled=rising=Breakout=0;
+            slid=slide=rested=leap=strain=worked=pulled=Breakout=0;
             heaves=Stubborn>.42f ? 3 : Stubborn>.12f ? 2 : 1;
             heaved=Mathf.Min(heaves-1,Mathf.FloorToInt(give*heaves));
             if(ImpactField.TryPress(OceanWorld.World,held.x,held.z,held.reach,out rift))
@@ -770,7 +761,7 @@ namespace Heliopause
 
         internal bool TakeRelease()
         {
-            // The autopilot levels her once the swing is over and nobody steers.
+            // Announce release once the swing is over.
             bool loose=BrokeLoose && !Tumbling;
             BrokeLoose&=!loose;
             return loose;

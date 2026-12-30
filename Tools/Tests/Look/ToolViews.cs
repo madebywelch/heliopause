@@ -9,7 +9,8 @@ namespace Heliopause
 {
     // The tools of the belt as a player meets them: at rest and at work in the hand,
     // close up from both sides, in the pack and lying on the ground.
-    // HELIOPAUSE_LOOK_VIEWS=tool-builder, tool-hose, tool-monocular, tool-scanner or tool-foam.
+    // HELIOPAUSE_LOOK_VIEWS=tool-builder, tool-hose, tool-monocular, tool-scanner, tool-foam,
+    // tool-lamp, tool-air, tool-kit or tool-box.
     public static partial class LookViews
     {
         [LookView("oil-canister")]
@@ -188,10 +189,68 @@ namespace Heliopause
         [LookView("tool-foam")]
         static IEnumerator ToolFoam(Vector3 spot,Vector3 light) => ToolSheet("tool-foam",Tool.Foam,spot);
 
+        [LookView("tool-lamp")]
+        static IEnumerator ToolLamp(Vector3 spot,Vector3 light) => ToolSheet("tool-lamp",Tool.Lamp,spot);
+
+        [LookView("tool-air")]
+        static IEnumerator ToolAir(Vector3 spot,Vector3 light) => ToolSheet("tool-air",Tool.Cartridge,spot);
+
+        [LookView("tool-kit")]
+        static IEnumerator ToolKit(Vector3 spot,Vector3 light) => ToolSheet("tool-kit",Tool.Kit,spot);
+
+        // In the hand, on the ground empty and full, and the building crate on the back of a climber.
+        [LookView("tool-box")]
+        static IEnumerator ToolBox(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            game.Pack.Reset();
+            game.Pack.Stow();
+            Helmet(false);
+            var sun=SolarSystem.Observe(game).Direction;
+            float yaw=Mathf.Atan2(-sun.x,-sun.z)*Mathf.Rad2Deg+40;
+            var flat=Quaternion.Euler(0,yaw,0);
+            Place(spot-flat*Vector3.forward*5,yaw);
+            yield return Frames(60);
+            if(!game.Manifest.Box(game.FreightPeer)) throw new InvalidOperationException("no box in the hand");
+            var job=game.Manifest.CarriedBy(game.FreightPeer);
+            Face(yaw,12);
+            yield return Frames(80);
+            Save("tool-box-rest");
+            while(job.Filled<50) if(job.Take(Stuff.Lump(Matter.Copper,.6f))==0) break;
+            Face(yaw,24);
+            yield return Frames(30);
+            Save("tool-box-work");
+            var hud=game.GetComponent<Instruments>();
+            var mount=game.eyes.transform.Find("Hand instruments").gameObject;
+            hud.enabled=false;
+            mount.SetActive(false);
+
+            var full=FreightCase.Build(null);
+            FreightCase.Condition(full,job);
+            var bare=FreightCase.Build(null);
+            FreightCase.Condition(bare,Shipment.EmptyBox());
+            foreach(var (box,x) in new[]{(full,4.2f),(bare,4.9f)})
+                box.SetPositionAndRotation(Ground(spot+flat*new Vector3(x,0,0))+Vector3.up*.18f,flat*Quaternion.Euler(0,24,0));
+            var seen=.5f*(full.position+bare.position);
+            yield return Still("tool-box-ground",seen+flat*new Vector3(-.35f,.85f,-1.35f),seen,Vector3.up,42);
+            UnityEngine.Object.Destroy(full.gameObject);
+            UnityEngine.Object.Destroy(bare.gameObject);
+
+            var load=new LadderLoad();
+            load.Show(game,game.Feet.LoadRig,null,null,Tool.Kit,true,1,true);
+            var spine=game.Feet.Spine;
+            foreach(var (name,way) in new[]{("behind",new Vector3(.45f,.25f,-1)),("beside",new Vector3(1,.15f,-.25f))})
+                yield return Still("tool-kit-back-"+name,spine.TransformPoint(new Vector3(0,.3f,-.3f)+way.normalized*.95f),spine.TransformPoint(new Vector3(0,.3f,-.3f)),Vector3.up,42);
+            load.Dispose();
+            hud.enabled=true;
+            mount.SetActive(true);
+        }
+
         static IEnumerator ToolSheet(string label,Tool tool,Vector3 spot)
         {
             yield return Home();
             game.Pack.Reset();
+            if(game.Pack.Store.Holds(tool)==0) { game.Pack.Store.Slots[0]=ItemStack.Of(tool); game.Pack.Store.Revision++; }
             Helmet(false);
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -201,7 +260,9 @@ namespace Heliopause
             var flat=Quaternion.Euler(0,yaw,0);
             Place(spot-flat*Vector3.forward*5,yaw);
             yield return Frames(60);
-            yield return Grip(tool);
+            // Spare air is in the hand only while it runs into the suit.
+            if(tool==Tool.Cartridge) typeof(Inventory).GetField("transferEnd",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(game.Pack,Time.time+600);
+            else yield return Grip(tool);
             Face(yaw,8);
             yield return Frames(60);
             Save(label+"-rest");

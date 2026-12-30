@@ -9,6 +9,19 @@ TEXTURE2D(_HomeCover);
 float4x4 _HomeFrame;
 float _HomeNear;
 
+// The shaft screens out the crosswind. Project onto the narrow end of
+// LavaTube.Shaft in east and north, the same ellipse that admits daylight.
+float4 _TubeOpening;
+float _HallFall;
+bool TubeShelter(float3 p,float4 rotation)
+{
+    if (_HallFall<.5) return false;
+    float3 q=rotation.xyz;
+    float3 local=p+2*cross(q,cross(q,p)+rotation.w*p);
+    float2 d=(local.xz-_TubeOpening.xz)*float2(1,.86);
+    return dot(d,d)>_TubeOpening.w*_TubeOpening.w;
+}
+
 float2 HomeColumn(float3 p,out float height)
 {
     float3 q=mul(_HomeFrame,float4(p,1)).xyz;

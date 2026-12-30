@@ -1,3 +1,13 @@
+0262
+- Resume tripod drilling and let a crewmate swap the ore box
+- Lamp, spare air, building crate and ore box look like real gear
+- Drive Heron's empty lifting frame from above with the remote
+- Hold Down or Backquote, then press Square or E to draw foam
+- Set down and pick up sealed sedge cases on deck or at home
+- Rain and snow fall through the broken roof of the lava tube
+- Only R levels your ship. H keeps your pitch and bank
+- Hold Run and press Use to pick up a Cellarer tray on controller
+
 0261
 - The Heron's printer pipes now end in a bolted box on the wall
 - Heron's bench wall ends under a neat strip where the lining curves

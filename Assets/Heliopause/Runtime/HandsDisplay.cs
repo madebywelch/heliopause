@@ -10,7 +10,7 @@ namespace Heliopause
         Ctx shownLayout;
         static readonly (Ctx on,string name)[] Layouts=
         {
-            (Ctx.Foot,"On foot"), (Ctx.Flight,"Flight"), (Ctx.Aim,"Screens"), (Ctx.Trike,"Vehicles"), (Ctx.Space,"In space"), (Ctx.Build,"Builder"), (Ctx.Earth,"Soil hose"), (Ctx.Crane,"Crane"), (Ctx.Hoist,"Lifting frame"), (Ctx.Map,"Map")
+            (Ctx.Foot,"On foot"), (Ctx.Flight,"Flight"), (Ctx.Aim,"Screens"), (Ctx.Trike,"Vehicles"), (Ctx.Space,"In space"), (Ctx.Build,"Builder"), (Ctx.Earth,"Soil hose"), (Ctx.Crane,"Crane"), (Ctx.Map,"Map")
         };
         static readonly Btn[] LeftHand={ Btn.L2, Btn.L1, Btn.Up, Btn.Left, Btn.Right, Btn.Down, Btn.LS, Btn.L3, Btn.Create },
             RightHand={ Btn.R2, Btn.R1, Btn.Triangle, Btn.Circle, Btn.Cross, Btn.Square, Btn.RS, Btn.R3, Btn.Touch };

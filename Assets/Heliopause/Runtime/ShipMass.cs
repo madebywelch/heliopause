@@ -125,6 +125,27 @@ namespace Heliopause
                         }
                         Weigh(job.Kilograms,job.Aboard ? job.Rest : job.Stage==FreightStage.Slung && ship.Slings is { } bay && job.Bed<bay.Count ? LoadSlings.Along(bay,job,job.Haul).position : job.Stage==FreightStage.Strapped ? Owned(job.Bed/VehicleBed.Receivers)?.Root.position : null);
                     }
+                if(weather && weather.TryGetComponent<FloraField>(out var field) && field.HasCases)
+                {
+                    foreach(var plug in field.ParkedCases)
+                        if(plug.spot.deck==owner)
+                        {
+                            cargo+=KeeperCase.Kilograms;
+                            Weigh(KeeperCase.Kilograms,plug.spot.Local.position);
+                        }
+                    foreach(int peer in field.CaseCarriers)
+                    {
+                        if(peer==FreightPeer)
+                        {
+                            if(Outside) continue;
+                            Weigh(KeeperCase.Kilograms,transform.position);
+                        }
+                        else if(Crew?.Pilot(peer) is CrewPilot pilot && pilot.Aboard==owner && !pilot.Frame.Outside)
+                            Weigh(KeeperCase.Kilograms,pilot.Frame.Feet);
+                        else continue;
+                        cargo+=KeeperCase.Kilograms;
+                    }
+                }
                 // Spares count in the dock, on the deck and in a pilot's hands.
                 float spares=0;
                 foreach(var cell in Cells.Ledger.All)

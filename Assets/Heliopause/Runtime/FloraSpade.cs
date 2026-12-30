@@ -30,9 +30,9 @@ namespace Heliopause
             foreach(var plug in sedges.Values)
             {
                 if(plug.seed!=seed) continue;
-                if(!sedgeBeds.TryGetValue(plug.Donor,out var other) || sedges[other].carrier>=0)
+                if(!sedgeBeds.TryGetValue(plug.Donor,out var other) || sedges[other].Sealed)
                     SoilMark(plug.Donor,Sod.Mark.Gap);
-                if(plug.carrier<0) SoilMark(plug.Bed,plug.carrier==-1?Sod.Mark.Loose:plug.composted?Sod.Mark.Compost:Sod.Mark.Pressed);
+                if(!plug.Sealed) SoilMark(plug.Bed,plug.carrier==-1?Sod.Mark.Loose:plug.composted?Sod.Mark.Compost:Sod.Mark.Pressed);
             }
 
             void SoilMark((int,int,int) site,Sod.Mark mark)
@@ -181,6 +181,8 @@ namespace Heliopause
                 // Keep the mesh soil line on the sod even after a cut shortens the stems.
                 tuft.transform.localPosition=Vector3.up*(.046f-FloraField.PlugSoil(sedgeLine)*fit.y);
             }
+
+            internal Transform Frame => carrier.Frame;
 
             internal void Hide()
             {

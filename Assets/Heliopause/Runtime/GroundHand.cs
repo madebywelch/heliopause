@@ -222,7 +222,7 @@ namespace Heliopause
             GroundJudge.Tick();
             if(Tripod!=null)
             {
-                if(!Tripod.InPack)
+                if(!Tripod.Remote && !Tripod.InPack)
                 {
                     Tripod.Dispose();
                     Tripod=null;

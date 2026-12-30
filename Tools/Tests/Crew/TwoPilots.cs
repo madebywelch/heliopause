@@ -613,6 +613,7 @@ namespace Heliopause
             }
             yield return Sync("carrier-seen");
             yield return CaseOnGround();
+            order=game.Freight[0];
             yield return Sync("collected");
             if(Helper)
             {

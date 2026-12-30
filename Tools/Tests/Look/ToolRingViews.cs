@@ -29,11 +29,9 @@ namespace Heliopause
             yield return Tap(Key.Digit4);
             yield return Frames(30);
 
-            var mode=ToolMode.Build;
-            int selections=0;
             void Check(bool ok,string stage)
             {
-                string state=$"LOOK tool-ring {stage} mode={mode} selections={selections} held={game.Pack.Held} open={game.Hands.ToolRing} choice={game.Hands.Candidate} message={game.Message}";
+                string state=$"LOOK tool-ring {stage} held={game.Pack.Held} open={game.Hands.ToolRing} choice={game.Hands.Candidate} message={game.Message}";
                 if(!ok) throw new InvalidOperationException(state);
                 Debug.Log(state);
             }
@@ -44,19 +42,6 @@ namespace Heliopause
                 Press(down);
             }
             Check(game.Build.Active,"builder");
-            Move(Vector2.up*90,false,Key.Backquote);
-            yield return Frames(1);
-            Check(!game.Hands.ToolRing && !game.Hands.ToolInput && game.Build.Active,"loose tools");
-            Press();
-            yield return Frames(2);
-            bool Select(ToolMode next)
-            {
-                selections++;
-                if(next==mode) return false;
-                mode=next;
-                return true;
-            }
-            game.ChangeToolMode=Select;
             var homes=game.Home.Ledger.Sites;
             int before=homes.Count;
             Move(Vector2.up*90,true,Key.Backquote,Key.Z);
@@ -71,15 +56,15 @@ namespace Heliopause
             yield return Frames(1);
             Press();
             yield return Frames(2);
-            Check(selections==0 && homes.Count==before && game.Pack.Held==Tool.Builder && game.Message!="Nothing to take back","centre and no edits");
-            Move(Vector2.right*90,false,Key.Backquote);
+            Check(homes.Count==before && game.Pack.Held==Tool.Builder && game.Message!="Nothing to take back","centre and no edits");
+            Move(default,true,Key.Backquote,Key.E);
             yield return Frames(1);
-            game.ChangeToolMode=null;
-            Press();
+            Move(default,true);
+            yield return Frames(15);
+            Check(game.Pack.Held==Tool.Foam && !game.Hands.Held(Act.Click) && game.Foam.Level==1 && !game.Hands.Covering,"draw without spray");
+            Move(default,false);
             yield return Frames(2);
-            Check(selections==0 && !game.Hands.ToolRing && game.Pack.Held==Tool.Builder,"tool removed");
             yield return Tap(Key.Digit4);
-            game.ChangeToolMode=Select;
             yield return Frames(100);
 
             const int fps=30;
@@ -100,8 +85,8 @@ namespace Heliopause
                     else Press();
                     yield return Frames(1);
                     if(f==36) Save("tool-ring");
-                    if(f==57) Check(mode==ToolMode.Dig && selections==1 && game.Pack.Held==Tool.None,"dig");
-                    if(f==122) Check(mode==ToolMode.Build && selections==2 && game.Pack.Held==Tool.None,"build");
+                    if(f==57) Check(game.Pack.Held==Tool.Mover,"dig");
+                    if(f==122) Check(game.Pack.Held==Tool.Builder,"build");
                     if(f==47 || f==112)
                         foreach(var shot in OneShots.Recent)
                             if(shot.clip && shot.until>Time.unscaledTime)
@@ -158,7 +143,7 @@ namespace Heliopause
                 yield return Frames(1);
                 Push(new GamepadState {rightStick=Vector2.right});
                 yield return Frames(1);
-                Check(mode==ToolMode.Scan && selections==3 && game.Message!="Nothing to take back","scan and no L2 undo");
+                Check(game.Pack.Held==Tool.Detector && game.Message!="Nothing to take back","scan and no L2 undo");
                 Push(default);
                 yield return Frames(1);
                 Push(new GamepadState().WithButton(GamepadButton.DpadDown));
@@ -167,7 +152,7 @@ namespace Heliopause
                 yield return Frames(1);
                 Check(game.Hands.Covering && !game.Hands.ToolRing,"tap for More");
             }
-            finally { game.ChangeToolMode=null; InputSystem.RemoveDevice(pad); }
+            finally { InputSystem.RemoveDevice(pad); }
         }
     }
 }

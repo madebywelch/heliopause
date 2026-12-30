@@ -99,6 +99,7 @@ namespace Heliopause
         readonly Transform root;
         readonly RegionalTerrain region;
         readonly DugGround dug;
+        internal bool InTube => dug.InTube;
         static readonly Unity.Profiling.ProfilerMarker Cost = new("Heliopause.Terrain");
         readonly DuneRelief dunes = new();
         readonly CrestDrift crests = new();

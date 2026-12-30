@@ -1469,12 +1469,28 @@ namespace Heliopause
             Require(ready && game.Build.Kind==HomeWheel.Room,"the builder in hand finds clear ground, with a room to draw");
             if(!ready) yield break;
             int sitesBefore=ledger.Sites.Count;
-            bool selected=false;
-            game.ChangeToolMode=mode=>selected=true;
             yield return Keep(Btn.Down);
-            game.ChangeToolMode=null;
-            Require(!selected && reached.Contains(Act.Tools) && game.Pack.Held==Inventory.Tool.Builder &&
+            Require(reached.Contains(Act.Tools) && game.Pack.Held==Inventory.Tool.Builder &&
                 !game.Hands.Covering && ledger.Sites.Count==sitesBefore,"release at centre keeps the Builder and sets nothing");
+            yield return Tap(Btn.Down);
+            Require(game.Hands.Covering && !game.Hands.ToolRing,"tap Down opens More");
+            yield return Tap(Btn.Circle);
+            Set(Btn.Down,true);
+            yield return Until(()=>game.Hands.ToolRing,3,"hold Down from Build");
+            right=Vector2.up;
+            Set(Btn.R2,true);
+            yield return Frames(3);
+            Require(game.Hands.Candidate==0,"right stick points at Dig");
+            right=default;
+            yield return Tap(Btn.Square);
+            Set(Btn.Down,false);
+            yield return Frames(15);
+            Require(game.Pack.Held==Inventory.Tool.Foam && !game.Hands.Covering && !game.Hands.ToolRing &&
+                !game.Hands.Held(Act.Click) && ledger.Sites.Count==sitesBefore,"Square draws foam without More, spray or a build");
+            Set(Btn.R2,false);
+            yield return Frames(2);
+            yield return Hold(Inventory.Tool.Builder,Btn.L1);
+            yield return Frames(8);
             yield return Shot("18-builder");
             Require(!game.Hands.Say(game.Build.Keys).Contains("Click") && Hands.Signed(game.Hands.Say(game.Build.Keys)),"its hints show buttons");
             yield return Tap(Btn.Right);

@@ -72,7 +72,7 @@ Shader "Heliopause/Snowfall"
                 return 0;
             }
 
-            bool Caught(float3 p) { return Open(p)<.5 || HomeSnow(p,_FlakeCourse.xyz)<.5; }
+            bool Caught(float3 p) { return TubeShelter(p,_FlightRotation) || Open(p)<.5 || HomeSnow(p,_FlakeCourse.xyz)<.5; }
 
             Flake Vert(uint corner : SV_VertexID, uint id : SV_InstanceID)
             {

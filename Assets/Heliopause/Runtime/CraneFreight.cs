@@ -35,12 +35,14 @@ namespace Heliopause
         internal int CraneShip => Crew?.Visiting==true ? Crew.Me.Aboard : FreightPeer;
         bool CranePowered => Crew?.Visiting==true ? Crew.Pilot(Crew.Me.Aboard)?.Frame.Power>0 : Power.Live;
         CrewPilot CraneMate => Crew?.Active==true && Crew.Get<CrewCrane>()?.Driver(CraneShip) is int mate and >=0 ? Crew.Pilot(mate) : null;
-        bool InHold => !Outside && ObservedHull.Air.At(transform.position)==ShipAir.Room.Cargo;
+        bool InHold => !Outside && (Cargo.Controller is HeronCrane
+            ? !Crew.Active && !Crew.Connecting && ObservedHull.Air.At(transform.position)==ShipAir.Room.Cabin
+            : ObservedHull.Air.At(transform.position)==ShipAir.Room.Cargo);
         bool CraneHands => Freight?.CarriedBy(FreightPeer)==null && Cells.Held==null && Home.Carried==null;
 
         bool AimCrane(Ray ray)
         {
-            if(Craning || Outside || Cargo.Crane is not { } crane || !InHold) return false;
+            if(Craning || Outside || Cargo.Controller is not { } crane || !InHold) return false;
             var to=crane.Control-ray.origin;
             float along=Vector3.Dot(to,ray.direction);
             if(along<.12f || to.sqrMagnitude>1.9f*1.9f || (to-ray.direction*along).sqrMagnitude>.13f*.13f ||
@@ -84,8 +86,8 @@ namespace Heliopause
         // One frame with the control in hand. True while the keys drive the crane.
         bool DriveCrane(Hands k,float dt,bool listening)
         {
-            var crane=Cargo.Crane;
-            if(CraneKept && crane!=null)
+            var control=Cargo.Controller;
+            if(CraneKept && control!=null)
             {
                 // As it was, and not taken once more.
                 CraneKept=false;
@@ -94,7 +96,7 @@ namespace Heliopause
             craneAway=Mathf.Max(0,craneAway-dt);
             if(!Craning) return false;
             craneTaken+=dt;
-            if(crane==null || Seat!=Station.Walking || Exterior || ChangingSeat || Walk.Floating || Fall.Loose || !InHold || !CraneHands ||
+            if(control==null || Seat!=Station.Walking || Exterior || ChangingSeat || Walk.Floating || Fall.Loose || !InHold || !CraneHands ||
                 CraneMate is CrewPilot mate && mate.Peer<FreightPeer)
             {
                 LeaveCrane();
@@ -107,6 +109,16 @@ namespace Heliopause
                 craneSpent=true;
                 SwitchSound(!Settings.craneEyes);
             }
+            if(control is HeronCrane frame)
+            {
+                craneMarks=new CraneMarks { Powered=CranePowered, Ground=Cargo.Ground(frame.Hook) };
+                if(!AtControl(dt)) return false;
+                craneGo=listening ? k.Haul : default;
+                Prompt=frame.Drive(k,listening ? dt : 0);
+                if(listening && k.Down(Act.Use)) LeaveCrane();
+                return true;
+            }
+            var crane=Cargo.Crane;
             var held=Freight?.Hoisted;
             bool powered=CranePowered;
             craneAsked=Mathf.Max(0,craneAsked-dt);
@@ -129,15 +141,7 @@ namespace Heliopause
             }
             else if((under=Cargo.Under(crane.Hook,out place))!=null) craneMarks.Target=place;
             else if((lift=Cargo.Lift(crane.Hook,false,out place))!=null) (craneMarks.Target,craneMarks.Vehicle)=(place,lift.Value.Spec);
-            if(!CraneDriving) { craneGo=default; craneTo=-1; craneSpent=true; return false; }
-
-            focus=Use.None;
-            Target=null;
-            Feet.Face(ref yaw,ref pitch);
-            Feet.Walk(Vector3.zero,false,false,Feet.Crouched,dt,false);
-            eyes.transform.localRotation=Feet.Gaze(pitch);
-            Walk.Depart(false);
-            Fall.Depart();
+            if(!AtControl(dt)) return false;
             // How far the hook or the load is over what it would touch next.
             float gap=loaded ? crane.Case().position.y-place.position.y : crane.Hook.y-(lift!=null ? 0 : FreightCase.Hang)-place.position.y;
             var near=loaded ? null : Cargo.Below(crane.Hook);
@@ -201,6 +205,20 @@ namespace Heliopause
             return true;
         }
 
+        bool AtControl(float dt)
+        {
+            if(!CraneDriving) { craneGo=default; craneTo=-1; craneSpent=true; return false; }
+
+            focus=Use.None;
+            Target=null;
+            Feet.Face(ref yaw,ref pitch);
+            Feet.Walk(Vector3.zero,false,false,Feet.Crouched,dt,false);
+            eyes.transform.localRotation=Feet.Gaze(pitch);
+            Walk.Depart(false);
+            Fall.Depart();
+            return true;
+        }
+
         void Grab(Shipment held,Shipment near)
         {
             Grabbed(held!=null ? Cargo.SetDown(held,Cargo.Crane.Case()) : Cargo.Take(near),near!=null);
@@ -223,7 +241,7 @@ namespace Heliopause
         internal void HoldCrane(Transform mount,ToolGrip hand,float dt)
         {
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
-            if(Cargo.Crane is not { } crane) return;
+            if(Cargo.Controller is not { } crane) return;
             craneFrame=Time.frameCount;
             craneSight??=new CraneSight(this);
             craneRemote??=new CraneRemote(this,mount,craneSight);
@@ -236,7 +254,7 @@ namespace Heliopause
         // Last of all, when the hand and the crane are where they belong.
         void SeeCrane(float dt)
         {
-            var crane=Cargo.Crane;
+            var crane=Cargo.Controller;
             bool mine=Craning && crane!=null, his=!mine && crane!=null && CraneMate!=null;
             if(crane!=null) crane.Empty=CraneInHand || his;
             if((mine || his) && craneSight==null && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null) craneSight=new CraneSight(this);

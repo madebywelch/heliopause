@@ -31,6 +31,38 @@ namespace Heliopause
             face=goods.Face;
         }
 
+        [Serializable]
+        internal struct Record
+        {
+            public int Rods, Depth;
+            public Matter Contact;
+            public float Feed, Discharge;
+            public GroundJudge.Sample[] Cuttings;
+
+            internal readonly bool Valid()
+            {
+                if(Depth<0 || Rods>Reach || Rods<Depth || Rods>Depth+1 || Contact>Matter.Diamond ||
+                    !(Feed>=0 && Feed<1) || Depth==Rods && Feed!=0 || !(Discharge>=0 && Discharge<Stuff.LumpKg) ||
+                    Cuttings?.Length!=(int)Matter.Diamond+1) return false;
+                foreach(var s in Cuttings)
+                    if(!(s.volume>=0 && s.volume<=Reach && s.assay>=0 && s.assay<=s.volume*Stuff.Richest+1e-5)) return false;
+                return true;
+            }
+        }
+
+        internal Record Capture() => new() { Rods=Rods, Depth=Depth, Contact=Contact, Feed=Feed, Discharge=discharge,
+            Cuttings=(GroundJudge.Sample[])cuttings.Clone() };
+
+        internal void Restore(in Record r)
+        {
+            Rods=r.Rods;
+            Depth=r.Depth;
+            Contact=r.Contact;
+            Feed=r.Feed;
+            discharge=r.Discharge;
+            r.Cuttings.CopyTo(cuttings,0);
+        }
+
         internal bool AddRod()
         {
             if(Rods>=Reach || Rods!=Depth) return false;

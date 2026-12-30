@@ -95,7 +95,7 @@ namespace Heliopause
             bool wet=outside && local.Rain>.005f && !Covered(chest,inverse*Rain(local,Vector3.zero),null,game.Home);
             bool exposed=outside && local.Severity>.02f && wind.sqrMagnitude>1 &&
                 !Covered(chest,inverse*wind.normalized,null,game.Home);
-            Sheltered=!outside || !wet && !exposed && (local.Rain>.005f || local.Severity>.02f);
+            Sheltered=!outside || game.weather.UnderTubeRoof || !wet && !exposed && (local.Rain>.005f || local.Severity>.02f);
             Acid=wet?person.Acid:0;
 
             // The filter has memory of acidic spray only. Exertion in a

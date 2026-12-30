@@ -118,7 +118,6 @@ namespace Heliopause
             rig.Pose();
         }
 
-        internal bool FrameWarned;
         internal bool Parked => !Rig.Working && Rig["lines"]==0 && Rig["jaws"]==0 && Rig["pins"]==0 &&
             Rig["trolley across"]==0 && Rig["trolley along"]==0 && Rig["slew"]==0;
 
@@ -127,6 +126,9 @@ namespace Heliopause
         Transform block;
         float neutralLength,neutralWidth;
         Vector3 envelope;
+
+        internal Rect Reach => Rect.MinMaxRect(Plan.load.roof.x+across.min,Plan.load.roof.z+along.min,
+            Plan.load.roof.x+across.max,Plan.load.roof.z+along.max);
 
         void Stops()
         {
@@ -161,10 +163,10 @@ namespace Heliopause
         // Every step is powered and checked anew. Letting go arrests it even mid-stow.
         internal string Jog(Hands k,float dt)
         {
-            const string stand="E   Stand";
-            if(!game || game.Seat!=Expedition.Station.Window || game.Exterior || game.Outside || game.ChangingSeat ||
+            const string stand="V   Walk     E   Put back";
+            if(!game || !game.CraneDriving || game.Exterior || game.Outside || game.ChangingSeat ||
                 game.Paused || game.Lost || game.Crew==null || game.Crew.Active || game.Crew.Connecting ||
-                k==null || k.Context!=Ctx.Hoist || dt<=0 || k.Down(Act.Use) || k.Down(Act.Mount)) return stand;
+                k==null || k.Context!=Ctx.Crane || dt<=0 || k.Down(Act.Use)) return stand;
             if(!game.Power.Live) return "Hoist unpowered     "+stand;
             if(game.EngineOn) return "Stop engines to use hoist     "+stand;
             if(!game.FreightLanded || !game.Local.Settled || !game.GearDown || game.Jacking || game.damage.LegsIntact!=Plan.legs.Length ||
@@ -197,10 +199,9 @@ namespace Heliopause
             }
             else
             {
-                // The operator faces aft. Right is port and forward is aft.
-                x=Next(across,-haul.x);
-                z=Next(along,-haul.z);
-                if(turn!=0 && drop<1) return "Lower 1 m to rotate     "+stand;
+                x=Next(across,haul.x);
+                z=Next(along,haul.z);
+                if(turn!=0 && drop<=1) return "Lower past 1 m to rotate     "+stand;
                 angle=Next(slew,-turn);
             }
             if(Obstructed(x,z,drop,angle)) return "Frame clearance     Space   Raise     "+stand;
@@ -208,7 +209,6 @@ namespace Heliopause
             if(z!=Rig[along.name]) Rig.Send(along.name,z,z);
             if(angle!=Rig[slew.name]) Rig.Send(slew.name,angle,angle);
             if(drop!=Rig[lines.name]) Rig.Send(lines.name,drop,drop);
-            if(Parked) FrameWarned=false;
             return help;
         }
 

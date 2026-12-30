@@ -535,7 +535,7 @@ namespace Heliopause
             bool control=game.CraneInHand && free && !laden && job==null;
             laden|=control;
             var desired=!strapped && Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
-            if(desired==Tool.Tripod && game.Cutter.Tripod!=null) desired=Tool.None;
+            if(desired==Tool.Tripod && game.Cutter.Tripod is { Remote:false }) desired=Tool.None;
             // The glove comes down from the visor before it takes a tool.
             if(wipe.Active && desired!=Current && desired!=Tool.None)
             {
@@ -969,7 +969,7 @@ namespace Heliopause
             {
                 // Nobody holds a box or a can up like a tool.
                 if(tool==Tool.Tripod) DrillHead();
-                else if(tool==Tool.Box) FreightCase.Crate(this,Pale,Alloy,Rubber,Steel,AmberSeal);
+                else if(tool==Tool.Box) OreCrate();
                 else if(tool!=Tool.Canister)
                 {
                     Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);
@@ -1011,26 +1011,6 @@ namespace Heliopause
                 Ring(Rubber,155,30,6,2);
             }
 
-            // Six panels, folded flat under two straps.
-            void Bundle()
-            {
-                // Carried by its lid, small enough to see past.
-                void Body(int mat,Vector3 at,float w,float h,float l,float r,float bevel,Quaternion q=default) =>
-                    base.Body(mat,at*.72f,w*.72f,h*.72f,l*.72f,r*.72f,bevel*.72f,q);
-                for(int i=0;i<6;i++) Body(Laminate,new((i%2)*3-1.5f,-52,-42+i*17),226,212,15.5f,16,6);
-                Body(Alloy,new(0,56,0),232,16,108,7,4);
-                Body(Alloy,new(0,-160,0),232,14,108,7,4);
-                for(int s=-1;s<=1;s+=2)
-                {
-                    Body(AmberSeal,new(s*66,-52,-54),24,226,4,2,1.2f);
-                    Body(AmberSeal,new(s*66,-52,54),24,226,4,2,1.2f);
-                    Body(AmberSeal,new(s*66,62,0),24,4,112,2,1.2f);
-                    Body(Steel,new(s*66,-20,-58),34,26,5,5,1.8f);
-                    Body(Rubber,new(s*66,-20,-61),18,12,3,3,1);
-                    for(int h=-1;h<=1;h+=2) Body(Steel,new(s*110,-52+h*104,0),16,16,112,6,3);
-                }
-            }
-
             // A suit rolled into a bag of its own cloth, strapped twice.
             void Garment(int cloth,float fat)
             {
@@ -1050,42 +1030,6 @@ namespace Heliopause
                 Body(Rubber,new(0,146,0),92,22,16,9,5);
                 for(int s=-1;s<=1;s+=2) Body(Rubber,new(s*42,130,0),14,44,18,6,4);
                 Body(AmberSeal,new(-52*fat,-46,-l*.5f-1),38,30,4,5,1.4f);
-            }
-
-            void Flask()
-            {
-                void Ring(int mat,float y,float d,float length,float bevel) =>
-                    Body(mat,new(0,y,0),d,d,length,d*.5f,bevel,Vertical);
-                Ring(Alloy,66,84,14,5);
-                Ring(Pale,137,82,146,25);
-                Ring(Blue,90,84,13,2);
-                Ring(Alloy,99,84,5,1.6f);
-                Ring(Blue,181,83,9,1);
-                // The split neck guard and ferrule expose the recessed
-                // oxygen fitting while protecting its face from impact.
-                Ring(Alloy,190,81,6,2);
-                Ring(Steel,194,78,3,1);
-                Ring(Steel,209,51,15,4);
-                Ring(Alloy,221,43,14,3);
-                Ring(AmberSeal,230,50,9,2);
-                Ring(Steel,238,28,11,2);
-                Ring(Rubber,244,25,4,1);
-                Ring(Steel,246,21,2,.9f);
-                Ring(Glass,247,14,1,.4f);
-                for(int s=-1;s<=1;s+=2)
-                {
-                    Body(Alloy,new(32*s,211,0),11,31,43,5,4,Vertical);
-                    Body(Steel,new(32*s,230,0),12,32,6,5,2,Vertical);
-                    Body(Alloy,new(39*s,139,0),9,13,86,4,3,Vertical);
-                    Body(Blue,new(43*s,139,0),2.5f,9,71,1,.8f,Vertical);
-                }
-                for(int i=0;i<18;i++)
-                {
-                    var q=Quaternion.Euler(0,360*i/18,0);
-                    Body(Alloy,new Vector3(0,220,0)+q*Vector3.forward*21.5f,3,8,2,1.4f,.8f,q);
-                }
-                Body(Alloy,new(0,139,-37),43,54,13,9,4);
-                Body(Glass,new(0,138,-43),37,43,4,6,1.7f);
             }
         }
     }

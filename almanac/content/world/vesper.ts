@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0255",
+  changed: "0256",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -67,12 +67,12 @@ export default {
       },
     },
     {
-      // Shaders/CloudHeaps.hlsl, CloudRay.hlsl.
+      // Shaders/CloudHeaps.hlsl, CloudRay.hlsl, Tools/Tests/Look/HeapViews.cs (approach), Runtime/ShipAcoustics.cs.
       heading: "Above the ridges",
-      body: "Vesper has no rings. Near the first landing, cloud banks stretch about 45 km across. Fly into a dark rain cloud and water beads on the windshield. Steer between the sunlit towers to keep the ridges in sight.",
+      body: "Vesper has no rings. Near the first landing, cloud banks stretch about 45 km across. From 10 km away, look for pale curtains of rain hanging below the clouds. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
       picture: {
-        src: "/vesper-clouds.webp",
-        alt: "From Swift’s cockpit, separate white clouds rise above the ridges with clear sky between them.",
+        src: "/rain-below.webp",
+        alt: "Pale shafts of rain reach down from the cloud bank over the sea.",
       },
     },
     {

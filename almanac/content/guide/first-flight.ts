@@ -21,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0255",
+  changed: "0257",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -98,6 +98,16 @@ export default {
       picture: {
         src: "/almanac-answer.webp",
         alt: "The Almanac lists Dray beside an answer about what its crane can lift.",
+      },
+    },
+    {
+      // Runtime/CrewMenu.cs and CrewAccount.cs (SignOut).
+      heading: "Sign out of the mega server",
+      keywords: ["log out", "logout", "switch account"],
+      body: "Open Multiplayer. At the bottom, look for Signed in beside Mega server. Choose Sign out to clear your sign-in on this computer, even offline. Choose Join mega server to sign in again through your browser.",
+      picture: {
+        src: "/sign-out.webp",
+        alt: "The Sign out button sits to the right of Signed in at the bottom of Multiplayer.",
       },
     },
     {

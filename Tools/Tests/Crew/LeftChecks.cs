@@ -63,8 +63,39 @@ namespace Heliopause
         // The helper sets the captain's case down outside and picks it up again.
         IEnumerator CaseOnGround()
         {
-            if(Helper) Verify(crew.RequestFreight(0,FreightAction.SetDown),"the helper asks to set the case down");
+            bool drilling=Part=="freight" && !Reverse;
+            if(drilling)
+            {
+                if(IsHost)
+                {
+                    var site=game.Ashore(new Pose(new Vector3(10,0,4),Quaternion.identity));
+                    site.Level-=LeftCases.Stoop;
+                    site.Pose=Quaternion.identity;
+                    var slots=game.Pack.Store.Slots;
+                    int slot=Array.FindIndex(slots,s=>s.Empty);
+                    slots[slot]=ItemStack.Of(Inventory.Tool.Tripod);
+                    slots[slot].Charge=10;
+                    game.Cutter.Deploy(site);
+                    var saved=game.Cutter.SaveTripod();
+                    saved.Bore.Depth=saved.Bore.Rods=31;
+                    saved.Bore.Discharge=Stuff.LumpKg-WellState.Step;
+                    saved.Bore.Cuttings[(int)Matter.Quartz]=new GroundJudge.Sample { volume=game.Goods.Face, assay=game.Goods.Face*.5 };
+                    saved.Connected=true;
+                    game.Cutter.RestoreTripod(JsonUtility.FromJson<GroundTripod.Record>(JsonUtility.ToJson(saved)));
+                }
+                yield return Wait("both see plugged tripod",()=>game.Cutter.Tripod is { Connected:true, OilMl:10 } rig && rig.Bore.Depth==31);
+                yield return Sync("tripod-ready");
+            }
+            if(Helper) Verify(crew.RequestFreight(0,FreightAction.SetDown,drilling?1:0),"the helper asks to set the case down");
             yield return Wait("captain and helper see it on the ground",()=>game.Freight[0]?.Stage==FreightStage.Ground && game.Freight[0].Carrier<0);
+            if(drilling)
+            {
+                yield return Wait("one lump under the chute",()=>game.Cutter.Tripod?.Catch() is { Filled:1 } box &&
+                    box.Lumps[0].Charge==.5 && game.Cutter.Tripod.OilMl==10-WellState.Step);
+                yield return Sync("tripod-paid");
+                if(IsHost) game.Cutter.RestoreTripod(default);
+                yield return Wait("both see folded tripod",()=>game.Cutter.Tripod==null);
+            }
             var spot=game.Freight[0].Spot;
             yield return Wait("in the place that the captain gave it",()=>spot.Locate(game,out var at) && Array.Exists(FindObjectsByType<MeshFilter>(),m=>
                 m.sharedMesh && m.sharedMesh.name=="Ore box" && Vector3.Distance(m.transform.position,at.position)<.01f));

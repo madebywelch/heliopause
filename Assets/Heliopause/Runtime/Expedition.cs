@@ -217,7 +217,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -570,7 +570,7 @@ namespace Heliopause
                 closer=default;
                 Pack.View(this,ViewAngle,false);
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,ViewAngle,1-Mathf.Exp(-16*Time.deltaTime));
-                if(hands.Selection is ToolMode mode && ChangeToolMode?.Invoke(mode)==true) sounds?.ToolLatch();
+                DrawChoice(hands.Selection);
                 StandStill();
                 Simulate(null,Time.deltaTime);
                 return;
@@ -851,8 +851,6 @@ namespace Heliopause
                 Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
             }
             OfferCrane();
-            if(Seat==Station.Window && !weatherInput && !Exterior && !ChangingSeat && !Crew.Visiting &&
-                Model && Model.Works is HeronModel heron) Target??=heron.Jog(k,dt);
             if(!weatherInput && !Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
                 focus==Use.None && Target==null && damage.PlateTarget(new Ray(eyes.transform.position,eyes.transform.forward)) is HullDamage.Mouth tear)
             {
@@ -1018,6 +1016,7 @@ namespace Heliopause
                 if(Feet.Water>.05f && AimLadder()) return;
                 if(AimCrane(ray)) return;
                 if(Foam.Filler.Aim(ray)) { focus=Use.Foam; Prompt=Foam.Filler.Prompt; return; }
+                if(AimKeeperCase(ray)) return;
                 if(AimCell(ray)) return;
                 if(AimBed(ray) || AimVehicle(ray) || AimReel(ray)) return;
                 if(AimPrinter(ray)) return;
@@ -1152,6 +1151,7 @@ namespace Heliopause
                 case Use.Tripod: Cutter.UseDrill(); break;
                 case Use.Tray: HandleTray(); break;
                 case Use.Dung: HandleDung(); break;
+                case Use.Keeper: weather.GetComponent<FloraField>().MoveSedge(caseMove); break;
                 case Use.Sedge: HandleSedge(); break;
                 case Use.Crane: TakeCrane(); break;
                 case Use.Home: HandleHome(); break;
@@ -1332,15 +1332,6 @@ namespace Heliopause
             EngineOn=false;
         }
 
-        void WarnFrameOut()
-        {
-            if(Model && Model.Works is HeronModel { Parked:false, FrameWarned:false } heron)
-            {
-                Notify("Lifting frame out. It may hit the ground.");
-                heron.FrameWarned=true;
-            }
-        }
-
         public void HelmAction(string action)
         {
             if (Seat!=Station.Helm || Lost) return;
@@ -1366,6 +1357,11 @@ namespace Heliopause
                     if(!RampRequested || CargoRamp.Footed) Notify(RampRequested?"Opening the stern ramp":"Closing the stern ramp",2);
                     SwitchSound(RampRequested);
                 }
+                return;
+            }
+            if((action=="Gear" || action=="Engine" && !EngineOn) && Model && Model.Works is HeronModel { Parked:false })
+            {
+                Deny("Stow the lifting frame with its remote");
                 return;
             }
             if(CrewOutside && action is ("Engine" or "Hover" or "Warp" or "Level" or "Jump" or "Cruise"))
@@ -1403,7 +1399,6 @@ namespace Heliopause
                 Leveling=Holding=false;
                 Warp=1;
                 // A restart during rundown retains the rotation already in the drive.
-                WarnFrameOut();
                 EngineOn=true;
                 hands.Ignition();
                 sounds.Ignition(true);
@@ -1418,7 +1413,6 @@ namespace Heliopause
                     Deny("NO LEG LEFT TO MOVE");
                     return;
                 }
-                WarnFrameOut();
                 if(notice is GearUp or GearStrain) until=0;
                 GearDown=!GearDown;
                 gearLoadWarned=false;
@@ -1626,15 +1620,17 @@ namespace Heliopause
                 mouseAim.y=0;
             }
             bool resting=!InOrbit && (!Hovering || Local.Settling);
-            bool trim=Holding && !InOrbit && !steering && mouseAim.sqrMagnitude<.001f;
-            if(Local.Tumbling) Leveling=Holding=false;
-            if(!Local.Tumbling && ((resting && !Local.HullRest && !Local.Bedded && !Local.Sprung) || Leveling || trim))
+            if(Local.Tumbling)
             {
-                var normal=resting ? Local.GroundNormal : Leveling ? Vector3.up : Local.HoldNormal;
+                Holding=false;
+                if(!Local.BrokeLoose) Leveling=false;
+            }
+            if(!Local.Tumbling && ((resting && !Local.HullRest && !Local.Bedded && !Local.Sprung) || Leveling))
+            {
+                var normal=resting ? Local.GroundNormal : Vector3.up;
                 var rest=(Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(0,Attitude.x,0)).eulerAngles;
                 float pitchError=Mathf.DeltaAngle(Attitude.y,rest.x);
-                // In a hover the heavy side hangs a little lower and its engines work harder.
-                float bankError=Mathf.DeltaAngle(Bank,rest.z-(resting || Leveling ? 0 : Mathf.Clamp(Mass.List*30,-2.5f,2.5f)));
+                float bankError=Mathf.DeltaAngle(Bank,rest.z);
                 demand.y=Mathf.Clamp(pitchError*3,-36,36);
                 bankDemand=Mathf.Clamp(bankError*3,-48,48);
                 if(Leveling && Mathf.Abs(pitchError)+Mathf.Abs(bankError)<.2f &&
@@ -1647,9 +1643,8 @@ namespace Heliopause
             RollTorque=Mathf.Clamp((bankDemand-rollRate)/31,-1,1);
             var mass=Mass;
             bool assisted=resting || Route.Assisting || Leveling;
-            float responseScale=assisted || trim ? 1 : mass.TurnScale;
+            float responseScale=assisted ? 1 : mass.TurnScale;
             float alpha=1-Mathf.Exp(-dt*4.8f*responseScale);
-            // Hover trim levels pitch and roll. Freight still resists stopping a manual yaw.
             float yawAlpha=!assisted && mass.FreightYawScale is float scale ? 1-Mathf.Exp(-dt*4.8f*scale) : alpha;
             turnRate=new(Mathf.Lerp(turnRate.x,demand.x,water?.35f*yawAlpha:yawAlpha),Mathf.Lerp(turnRate.y,demand.y,alpha));
             rollRate=Mathf.Lerp(rollRate,bankDemand,alpha);
@@ -1747,7 +1742,6 @@ namespace Heliopause
                 if(Hovering) FollowCourse(Local.CourseChange);
                 if(Local.TakeRelease())
                 {
-                    Leveling=true;
                     sounds.Freed();
                     Notify("CLEAR OF THE GROUND",2);
                 }

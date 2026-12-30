@@ -201,7 +201,7 @@ namespace Heliopause
                 Advance(east,north);
                 waiting=batch.Count>0 || queue.Count>0 || readings.Count>0;
             }
-            Skylight(east,north,observer);
+            Skylight(east,north,height,observer);
             Busy=waiting;
             Idle=!waiting && (world==null || world.dirty.Count==0 && world.sliding.Count==0) && GroundJudge.Idle;
             double spent=clock.Elapsed.TotalMilliseconds;
@@ -214,8 +214,9 @@ namespace Heliopause
         static readonly int opening=Shader.PropertyToID("_TubeOpening");
         static readonly int thickness=Shader.PropertyToID("_TubeThickness");
         LavaTubes.Cave litTube;
+        internal bool InTube { get; private set; }
 
-        void Skylight(double east,double north,Vector3 observer)
+        void Skylight(double east,double north,float height,Vector3 observer)
         {
             LavaTubes.Cave nearest=null;
             Vector4 hole=default;
@@ -237,6 +238,13 @@ namespace Heliopause
                 Shader.SetGlobalFloat(thickness,Mathf.Max(0,IntactHeight(t.x+t.hole.x,t.z+t.hole.z)-hole.y));
             }
             if(nearest!=null || litTube!=null) Shader.SetGlobalVector(opening,hole);
+            InTube=false;
+            if(nearest!=null && height+observer.y<=hole.y)
+            {
+                ref var t=ref nearest.tube;
+                var eye=t.hole+new float3(observer.x-hole.x,height+observer.y-hole.y,observer.z-hole.z);
+                InTube=t.Smooth(eye)<=LavaTube.Rough;
+            }
             litTube=nearest;
         }
 

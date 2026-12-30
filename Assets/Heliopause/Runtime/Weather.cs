@@ -20,6 +20,8 @@ namespace Heliopause
         Vector3 rained;
         float drain;
         bool onFoot;
+        internal bool InTube { get; private set; }
+        internal bool UnderTubeRoof { get; private set; }
         internal Snowfall Snow { get; private set; }
         public Squall LocalAir => onFoot ? walkingAir : Airflow;
         public EngineWash exhaust;
@@ -109,21 +111,25 @@ namespace Heliopause
             Contact.Initialize(game,vessel);
         }
 
-        void Rain(Expedition game, Vector3 relativeWind, Quaternion inverse, float amount, float dt)
+        void Rain(Expedition game, Vector3 relativeWind, Quaternion inverse, float amount, bool roofed, float dt)
         {
             if(game.Model && !pressureShell) UseVessel(game,game.Model);
             if(!game.Model && sea.Decks.Own==null) BoardOldRig(game);
             if(!Contact) Drench(game);
-            // Flakes that melt on the panes go through the same beads as rain.
-            float melt = Snow.Melt;
+            // The shaft admits drops even when the eye is dry. Only exposed
+            // rain and melting flakes feed the beads on the glass.
+            float shaft = InTube && roofed && amount>.005f ? amount : 0;
+            if (roofed) amount=0;
+            float melt = UnderTubeRoof ? 0 : Snow.Melt;
             bool wet = amount + melt > .005f;
             // Cut emission at the edge, but let the glass and plating drain.
             drain = wet && OceanWorld.World==0 ? 3 : Mathf.Max(0,drain-dt);
-            bool active = wet || drain>0;
+            bool active = wet || shaft>0 || drain>0;
             if (shower.gameObject.activeSelf != active) shower.gameObject.SetActive(active);
             if (!active) return;
             if (!wet) amount=melt=0;
             // Aim the emitter upwind.
+            if (InTube) relativeWind=Vector3.zero;
             var incoming=relativeWind+Vector3.down*Squall.RainSpeed;
             // The same overhead rain drives both the visible streaks and suit exposure.
             if(LocalAir.Hazard.Acid>0) incoming.y=Mathf.Min(-2,incoming.y);
@@ -146,7 +152,7 @@ namespace Heliopause
             var emission = shower.emission;
             // Drops per square metre and second, over a square around the eye.
             float flux = Mathf.Min(12.53f, .526f * rate);
-            emission.rateOverTime = flux * amount * Span * Span;
+            emission.rateOverTime = flux * (amount+shaft) * Span * Span;
             Contact.Flakes = wet ? melt/(amount+melt) : 0;
             Contact.SetFlow(inverse*Vector3.down,velocity,wet ? Airflow.Rain : 0,flux*(amount+melt),inverse*relativeWind,wet ? 1 : Mathf.Min(1,drain));
         }
@@ -244,7 +250,6 @@ namespace Heliopause
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
             bool roofed = game.Below || onFoot && GroundLedger.Cover(east + observer.x, height + observer.y, north + observer.z) > 0;
             fogBank.Upload(game,east,north,height,eyeAltitude,roofed,dt);
-            Rain(game, relativeWind, inverse, roofed ? 0 : air.Rain, dt);
 
             float flash = air.Flash*game.Settings.Flash;
             float bottom = air.CloudBase, top = air.CloudTop;
@@ -266,6 +271,10 @@ namespace Heliopause
             Shader.SetGlobalVector("_GroundObserver", observer);
             Shader.SetGlobalVector("_OilSeep",game.Drill.Seep(OceanWorld.World,east,north));
             islands.Update(east, north, height, inverse, game.Local.Velocity, observer, air.Wind, air.Rain, game.Fall?.Active==true ? eyeAltitude : float.PositiveInfinity);
+            InTube=onFoot && islands.InTube;
+            UnderTubeRoof=InTube && roofed;
+            Shader.SetGlobalFloat("_HallFall",InTube ? 1 : 0);
+            Rain(game,relativeWind,inverse,air.Rain,roofed,dt);
             Crash.Press(game);
             bool nearby = (game.Fall?.Active==true ? Mathf.Min(altitude, eyeAltitude) : altitude) < OceanWorld.LocalRange && OceanWorld.HasSea(OceanWorld.World);
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
@@ -569,6 +578,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_WaterPlane",Vector4.zero);
             Shader.SetGlobalVector("_WaveOffset",Vector4.zero);
             Shader.SetGlobalFloat("_RainAmount",0);
+            Shader.SetGlobalFloat("_HallFall",0);
             Shader.SetGlobalFloat("_Mist",0);
             Shader.SetGlobalFloat("_SheetFlash",0);
         }

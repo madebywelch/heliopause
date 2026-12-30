@@ -763,7 +763,7 @@ namespace Heliopause
             bool own=game.Model && !game.Lost && game.Crew?.Visiting!=true;
             if(own)
             {
-                bool drill=game.Cutter?.Tripod?.Connected==true;
+                bool drill=game.Cutter?.Tripod is { Connected:true, Remote:false };
                 if(drill)
                 {
                     var port=game.Hull.Port;
@@ -776,7 +776,16 @@ namespace Heliopause
             if(game.Crew?.Active!=true) return;
             foreach(var pilot in game.Crew.Pilots)
                 if((pilot.Peer!=game.FreightPeer || !own) && game.Crew.DeckPose(pilot.Peer,out var deck,out var turn) && (deck-game.eyes.transform.position).sqrMagnitude<120*120)
-                    PowerPort.Draw(pilot.Hull.Port,deck,turn,Fed(pilot.Peer)!=null || carried!=null && (deck+turn*pilot.Hull.Port.Seat-game.transform.position).sqrMagnitude<PowerPort.Approach*PowerPort.Approach?1:0);
+                {
+                    bool drill=pilot.Peer==0 && game.Cutter?.Tripod?.Connected==true;
+                    if(drill)
+                    {
+                        var port=pilot.Hull.Port;
+                        var at=deck+turn*port.Contact;
+                        One(Part.Plug,Matrix4x4.TRS(at,turn*port.Facing,Vector3.one),default,new Vector4(0,0,0,1),Vector3.Distance(at,game.eyes.transform.position));
+                    }
+                    PowerPort.Draw(pilot.Hull.Port,deck,turn,drill || Fed(pilot.Peer)!=null || carried!=null && (deck+turn*pilot.Hull.Port.Seat-game.transform.position).sqrMagnitude<PowerPort.Approach*PowerPort.Approach?1:0);
+                }
         }
 
         // The sight line on a port. Zero is this pilot's own ship.

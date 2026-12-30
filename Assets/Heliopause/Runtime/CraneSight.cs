@@ -8,7 +8,7 @@ namespace Heliopause
 {
     // A crane as whoever drives it needs to know it, whatever ship it is in. All
     // places are in the axes of that ship, starboard, up and ahead.
-    interface ICrane : IDisposable
+    interface ICraneView : IDisposable
     {
         Transform Deck { get; }
         // Where the control rests while nobody has it.
@@ -16,6 +16,23 @@ namespace Heliopause
         Vector3 Control { get; }
         bool Empty { set; }
         bool Moving { get; }
+        // The point directly below the trolley.
+        Vector3 Hook { get; }
+        // The lens and its lamp, up on what moves across.
+        Vector3 Lens { get; }
+        // Where the hook can go now, and the walls round it, seen from above.
+        Rect Reach { get; }
+        Rect Room { get; }
+        // Under this height there is nothing of the machine but her line.
+        float Cut { get; }
+        // The stern is open, and the country shows in it.
+        bool Out { get; }
+    }
+
+    interface ICrane : ICraneView
+    {
+        new bool Out { get; set; }
+        Pose Case();
         CranePose Pose { get; }
         void Settle(in CranePose at);
         void Follow(in CranePose to,float dt);
@@ -27,18 +44,6 @@ namespace Heliopause
         VehicleSpec Carried { get; }
         Vector3 Push { set; }
         float? Facing { set; }
-        // The empty hook, and the middle of what hangs on it.
-        Vector3 Hook { get; }
-        Pose Case();
-        // The lens and its lamp, up on what moves across.
-        Vector3 Lens { get; }
-        // Where the hook can go now, and the walls round it, seen from above.
-        Rect Reach { get; }
-        Rect Room { get; }
-        // Under this height there is nothing of the machine but her line.
-        float Cut { get; }
-        // The stern is open, and the country shows in it.
-        bool Out { get; set; }
     }
 
     // What there is to say about the next press of the key, for the picture.
@@ -76,7 +81,7 @@ namespace Heliopause
         readonly MeshRenderer sheet, drawing;
         readonly Light lamp;
         RenderTexture large;
-        ICrane crane;
+        ICraneView crane;
         Vector2 focus;
         Vector3 eye;
         float lean, away, scale;
@@ -141,7 +146,7 @@ namespace Heliopause
         }
 
         // Her lamp burns for whoever has the control, this player or a friend.
-        internal void Light(ICrane crane,bool on)
+        internal void Light(ICraneView crane,bool on)
         {
             if(lamp.enabled!=on) lamp.enabled=on;
             if(!on) return;
@@ -168,7 +173,7 @@ namespace Heliopause
 
         // Once a frame while the control is in his hand, after the hand has moved.
         // From the glass the picture grows over the view in a third of a second.
-        internal void Tick(ICrane crane,bool over,Transform screen,Vector2 size,in CraneMarks now,bool moving,float dt)
+        internal void Tick(ICraneView crane,bool over,Transform screen,Vector2 size,in CraneMarks now,bool moving,float dt)
         {
             this.crane=crane;
             Share=MoveTowards(Share,over ? 1 : 0,dt*3);
@@ -220,9 +225,9 @@ namespace Heliopause
         // The middle of the picture along one side. What fits as a whole stands still.
         static float Middle(float hook,float least,float most,float half) => most-least<=2*half ? .5f*(least+most) : Clamp(hook,least+half,most-half);
 
-        void Aim(ICrane crane,RenderTexture into,float dt)
+        void Aim(ICraneView crane,RenderTexture into,float dt)
         {
-            float half=.5f*Tall, side=half*into.width/into.height;
+            float half=.5f*(crane is HeronCrane ? 12 : Tall), side=half*into.width/into.height;
             Rect room=crane.Room, reach=crane.Reach;
             float aft=Min(room.yMin,reach.yMin-.7f), fore=room.yMax;
             var hook=crane.Hook;
@@ -230,7 +235,7 @@ namespace Heliopause
             focus=fresh ? want : Vector2.Lerp(focus,want,1-Exp(-7*dt));
             fresh=false;
             // In front of a shut stern she looks straight down, or its wall would hide the floor.
-            lean=Lean*(crane.Out ? 1 : InverseLerp(room.yMin+.1f,room.yMin+2.6f,hook.z));
+            lean=crane is HeronCrane ? 0 : Lean*(crane.Out ? 1 : InverseLerp(room.yMin+.1f,room.yMin+2.6f,hook.z));
             eye=new Vector3(focus.x,High,focus.y-lean*High);
             var deck=crane.Deck;
             lens.transform.SetPositionAndRotation(deck.TransformPoint(eye),deck.rotation*Quaternion.LookRotation(Vector3.down,Vector3.forward));
@@ -314,7 +319,7 @@ namespace Heliopause
             }
         }
 
-        void Draw(ICrane crane,in CraneMarks now)
+        void Draw(ICraneView crane,in CraneMarks now)
         {
             level=crane.Cut-.003f;
             var sheet=now.Vehicle;
@@ -344,7 +349,7 @@ namespace Heliopause
             Limit(sb,fb,hook.x>reach.xMax-stop);
 
             var tint=!now.Powered ? Faint : now.Loaded && !now.Fits ? Amber : Teal;
-            var load=crane.Case();
+            var load=now.Loaded ? ((ICrane)crane).Case() : default;
             var bottom=now.Loaded ? load.position+load.rotation*Vector3.up*sole : hook+Vector3.down*.05f;
             float height=Max(0,bottom.y-now.Ground);
             var spot=On(new(bottom.x,now.Ground,bottom.z));

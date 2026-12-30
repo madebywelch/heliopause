@@ -21,9 +21,9 @@ namespace Heliopause
                 return false;
             }
 
-            IEnumerator Sit(bool crane)
+            IEnumerator Approach(bool crane)
             {
-                Vector3 to=crane ? new(-.12f,2.45f,7.95f) : deck.HelmExit;
+                Vector3 to=crane ? new(-.12f,2.47f,8.35f) : deck.HelmExit;
                 for(int i=0;i<180;i++)
                 {
                     var d=Vector3.ProjectOnPlane(to-game.transform.position,Vector3.up);
@@ -36,11 +36,16 @@ namespace Heliopause
                 yield return Frames(9);
                 for(int i=0;i<4;i++)
                 {
-                    Look(crane ? deck.LoungeAft+Vector3.up*.55f : deck.Helm+Vector3.up*.95f);
+                    Look(crane ? game.Cargo.Controller.Control : deck.Helm+Vector3.up*.95f);
                     yield return Frames(1);
                 }
                 yield return Tap(Key.E);
                 yield return Frames(25);
+                if(crane && game.Craning && !game.CraneDriving)
+                {
+                    yield return Tap(Key.V);
+                    yield return Frames(18);
+                }
             }
 
             IEnumerator Drive(float seconds,params Key[] keys)
@@ -60,8 +65,8 @@ namespace Heliopause
             game.StopTurn(LandingSite.Current.Pose);
             yield return Frames(90);
             if(!Good(game.FreightLanded && heron.Parked && game.Power.Live && !game.EngineOn,"initial state")) yield break;
-            yield return Sit(true);
-            if(!Good(game.Seat==Expedition.Station.Window,"taking crane seat")) yield break;
+            yield return Approach(true);
+            if(!Good(game.CraneDriving && game.CraneSeen && game.Hands.Context==Ctx.Crane,"taking crane control")) yield break;
             yield return Drive(.25f,Key.LeftArrow);
             if(!Good(heron.Parked,"stowed slew interlock")) yield break;
             yield return Drive(.6f,Key.LeftCtrl);
@@ -85,9 +90,9 @@ namespace Heliopause
 
             yield return Drive(.7f,Key.A,Key.W,Key.RightArrow);
             float x=rig["trolley across"],z=rig["trolley along"],yaw=rig["slew"],down=rig["lines"];
-            if(!Good(x>.08f && z<-.08f && yaw< -4,"aft-relative movement")) yield break;
+            if(!Good(x<-.08f && z>.08f && yaw< -4,"bow-relative movement")) yield break;
             yield return Drive(.22f,Key.D,Key.S,Key.LeftArrow);
-            if(!Good(rig["trolley across"]<x && rig["trolley along"]>z && rig["slew"]>yaw,"reverse controls")) yield break;
+            if(!Good(rig["trolley across"]>x && rig["trolley along"]<z && rig["slew"]>yaw,"reverse controls")) yield break;
             // Drive the same channels through the real pad context, including both triggers.
             var pad=InputSystem.AddDevice<Gamepad>();
             void Push(GamepadState state)
@@ -104,7 +109,7 @@ namespace Heliopause
                     Push(new GamepadState { leftStick=Vector2.left }.WithButton(GamepadButton.DpadRight));
                     yield return Frames(1);
                 }
-                if(!Good(rig["trolley across"]>x && rig["slew"]<yaw,"pad trolley and slew")) yield break;
+                if(!Good(rig["trolley across"]<x && rig["slew"]<yaw,"pad trolley and slew")) yield break;
                 for(int i=0;i<5;i++) { Push(new GamepadState { leftTrigger=1 }); yield return Frames(1); }
                 float lowered=rig["lines"];
                 for(int i=0;i<5;i++) { Push(new GamepadState { rightTrigger=1 }); yield return Frames(1); }
@@ -119,24 +124,32 @@ namespace Heliopause
             yield return Settle("heron-jog");
             yield return Tap(Key.V);
             yield return Drive(.3f,Key.Space);
-            if(!Good(game.Exterior && rig["lines"]==down,"exterior took control")) yield break;
+            if(!Good(!game.CraneDriving && game.Craning && rig["lines"]==down,"walk mode moved frame")) yield break;
             yield return Tap(Key.V);
-            yield return Drive(7.5f,Key.Space);
-            if(!Good(heron.Parked && rig["pins"]==0,"stow")) yield break;
-            yield return Drive(3f,Key.LeftCtrl);
-            down=rig["lines"];
-            if(!Good(down>0,"redeploy")) yield break;
-            yield return Tap(Key.F);
-            yield return Frames(25);
-            if(!Good(game.Seat==Expedition.Station.Walking,"leaving crane seat")) yield break;
-            yield return Sit(false);
+            yield return Frames(14);
+            yield return Tap(Key.E);
+            yield return Frames(18);
+            if(!Good(!game.CraneInHand && !game.CraneSeen,"returning control")) yield break;
+            yield return Approach(false);
             if(!Good(game.Seat==Expedition.Station.Helm,"taking helm")) yield break;
             yield return Tap(Key.I);
-            if(!Good(game.EngineOn && game.Message.Contains("Lifting frame"),"start with warning")) yield break;
+            if(!Good(!game.EngineOn && game.Message.Contains("lifting frame"),"ignition interlock")) yield break;
             yield return Tap(Key.L);
             yield return Frames(12);
-            if(!Good(!game.GearDown && rig["lines"]==down,"gear with frame out")) yield break;
-            Debug.Log($"LOOK Heron jog OK, {down:F2} m payout, trolley {x:F2} / {z:F2} m, {yaw:F1} degrees, empty stow, warned and allowed ignition and gear");
+            if(!Good(game.GearDown && !game.Jacking && rig["lines"]==down,"gear interlock")) yield break;
+            yield return Tap(Key.F);
+            yield return Frames(25);
+            yield return Approach(true);
+            yield return Drive(8f,Key.Space);
+            if(!Good(heron.Parked && rig["pins"]==0,"stow")) yield break;
+            yield return Tap(Key.E);
+            yield return Frames(18);
+            yield return Approach(false);
+            yield return Tap(Key.I);
+            yield return Frames(90);
+            yield return Drive(5,Key.Space);
+            if(!Good(game.EngineOn && game.Local.Clearance>5,"liftoff")) yield break;
+            Debug.Log($"LOOK Heron jog OK, {down:F2} m payout, trolley {x:F2} / {z:F2} m, {yaw:F1} degrees, ignition and gear blocked, stowed flight {game.Local.Clearance:F1} m");
         }
     }
 }

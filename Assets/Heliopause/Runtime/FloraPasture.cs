@@ -49,6 +49,7 @@ namespace Heliopause
                 DisturbSedge(plant.Donor);
                 DisturbSedge(plant.Bed);
             }
+            ClearCases();
             sedges.Clear();
             hands.Clear();
             sedgeBeds.Clear();
@@ -58,12 +59,18 @@ namespace Heliopause
         {
             if(sedges.TryGetValue(plug.Donor,out var old))
             {
-                if(old.carrier==plug.carrier && old.Bed==plug.Bed) live=false;
+                if(old.carrier==Change.Parked) RemoveCase(old.caseId);
+                if(old.carrier==Change.Parked || old.carrier==plug.carrier && old.Bed==plug.Bed) live=false;
                 if(old.carrier>=0) hands.Remove(old.carrier);
                 sedgeBeds.Remove(old.Bed);
                 DisturbSedge(old.Bed);
             }
             else DisturbSedge(plug.Donor);
+            if(plug.carrier==Change.Parked)
+            {
+                parked.Add(plug.caseId,plug);
+                live=false;
+            }
             sedges[plug.Donor]=plug;
             sedgeBeds[plug.Bed]=plug.Donor;
             if(plug.carrier>=0) hands[plug.carrier]=plug.Donor;
@@ -98,10 +105,27 @@ namespace Heliopause
         // outside its streamed turf, but never override an existing move.
         internal bool AcceptSedge(ref Change move,int peer)
         {
-            if(!move.Valid() || move.seed!=Seed(0) || OnOil(move.Bed)) return false;
+            if(!move.Valid() || move.seed!=Seed(0)) return false;
             double now=game.EcologyTime;
             bool known=sedges.TryGetValue(move.Donor,out var old);
-            if(move.carrier>=0)
+            if(known && (old.caseId!=move.caseId || move.carrier!=-2 && old.revision!=move.revision)) return false;
+            if(move.carrier==Change.Parked)
+            {
+                if(!known || old.carrier!=peer ||
+                    move.spot.deck==KeeperCase.Spot.Bed || !CaseRoom(move.spot)) return false;
+                old.spot=move.spot;
+                old.carrier=Change.Parked;
+                move=old;
+            }
+            else if(known && old.carrier==Change.Parked)
+            {
+                if(move.carrier!=peer || hands.ContainsKey(peer)) return false;
+                move=old;
+                move.carrier=peer;
+                move.spot=default;
+            }
+            else if(OnOil(move.Bed)) return false;
+            else if(move.carrier>=0)
             {
                 if(peer!=move.carrier || hands.ContainsKey(peer)) return false;
                 if(known)
@@ -115,6 +139,9 @@ namespace Heliopause
                 {
                     if(move.Bed!=move.Donor || sedgeBeds.ContainsKey(move.Bed) || sedges.Count>=MaxSedges) return false;
                     move.deficit=0;
+                    move.caseId=sedges.Count+1;
+                    move.revision=0;
+                    move.spot=default;
                     int index=ShootAt(move.Bed,out var patch);
                     if(patch!=null)
                     {
@@ -148,6 +175,7 @@ namespace Heliopause
                 move=old;
                 move.carrier=-2;
             }
+            move.revision++;
             move.composted=false;
             move.bitten=0;
             move.time=now;
@@ -160,7 +188,7 @@ namespace Heliopause
             var site=(patch.x,patch.z,a);
             if(!sedgeBeds.TryGetValue(site,out var key)) return sedges.ContainsKey(site);
             var plug=sedges[key];
-            if(plug.carrier>=0 || !CachedFloor(e,n,out float y,out var normal)) return true;
+            if(plug.Sealed || !CachedFloor(e,n,out float y,out var normal)) return true;
             var habitat=Habitat.Sample(e,n,y,normal);
             approaching[plug.line]=true;
             patch.plants[patch.count++]=new Specimen {
@@ -312,7 +340,7 @@ namespace Heliopause
                     {
                         move=sedges[key];
                         move.composted=false;
-                        if(move.carrier>=0) continue;
+                        if(move.Sealed) continue;
                         move.carrier=move.carrier==-1?-2:Gardener;
                     }
                     else

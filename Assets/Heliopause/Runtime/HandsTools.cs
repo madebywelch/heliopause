@@ -1,6 +1,6 @@
 using System;
+using Tool=Heliopause.Inventory.Tool;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using static UnityEngine.Mathf;
 
 namespace Heliopause
@@ -9,15 +9,38 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
-        // Bound only while the multi-tool is available. Return true on a mode change.
-        internal Func<ToolMode,bool> ChangeToolMode { get; set; }
+        internal int BeltTool(Tool tool)
+        {
+            int first=-1;
+            for(int i=0;i<Inventory.BeltSize;i++)
+            {
+                if(Pack[i]!=tool) continue;
+                if(tool!=Tool.Foam || Pack.Store.Slots[i].Charge<Items.Can) return i;
+                if(first<0) first=i;
+            }
+            return first;
+        }
+
+        void DrawChoice(Tool tool)
+        {
+            if(tool==Tool.None || Pack.Held==tool) return;
+            int slot=BeltTool(tool);
+            if(slot<0)
+            {
+                Notify(tool==Tool.Foam ? Foam.Filler.CanHint() : $"Put {Items.Of(tool).Name} in Quick access");
+                return;
+            }
+            Pack.Use(this,slot);
+            if(Pack.Held==tool && tool!=Tool.Foam) sounds?.ToolLatch();
+        }
     }
 
     public sealed partial class Hands
     {
+        static readonly Tool[] modes={ Tool.Mover,Tool.Detector,Tool.Builder,Tool.Monocular };
         internal bool ToolRing { get; private set; }
         internal bool ToolInput { get; private set; }
-        internal ToolMode? Selection { get; private set; }
+        internal Tool Selection { get; private set; }
         internal int Candidate { get; private set; }
         Vector2 push;
         bool centreStick;
@@ -28,15 +51,10 @@ namespace Heliopause
         void ChooseTool(bool awake)
         {
             ToolInput=false;
-            Selection=null;
+            Selection=Tool.None;
             foreach(var act in strokes)
                 if(waiting[(int)act] && awake && !Pressed(act)) waiting[(int)act]=false;
 
-            if(game.ChangeToolMode==null)
-            {
-                ToolRing=false;
-                return;
-            }
             if(!ToolRing && !Down(Act.Tools)) return;
             if(!awake || (Context&Ctx.Feet)==0 || Covering || game.Writing || !game.Pack.CanDraw(game) ||
                 game.Build.Choosing || game.Stowing || game.Feet.OnRungs)
@@ -53,6 +71,7 @@ namespace Heliopause
             }
             bool cancel=Down(Act.Menu) || pad!=null && Control(pad,game.Settings.Physical(Context,Btn.Circle)).wasPressedThisFrame;
             bool held=Held(Act.Tools);
+            bool foam=Down(Act.Use);
             ToolInput=true;
             // A short L2 press would otherwise become Take Back on release.
             var selector=game.Settings.Physical(Context,Btn.Down);
@@ -68,9 +87,11 @@ namespace Heliopause
             float x=Abs(push.x), y=Abs(push.y);
             Candidate=push.magnitude<.5f || Abs(x-y)<.1f ? -1 :
                 y>x ? push.y>0?0:2 : push.x>0?1:3;
-            if(held && !cancel) return;
+            if(held && !cancel && !foam) return;
             ToolRing=false;
-            if(!cancel && Candidate>=0) Selection=(ToolMode)Candidate;
+            if(cancel) return;
+            if(foam) Selection=Tool.Foam;
+            else if(Candidate>=0) Selection=modes[Candidate];
         }
     }
 
@@ -175,9 +196,13 @@ namespace Heliopause
                 Plate(new Rect(tip.x-5,tip.y-5,10,10),Brass,5);
             }
             Text(middle.x-80,middle.y-18,chosen<0?"Cancel":ModeNames[chosen],20,Ivory,160,true);
+            int slot=game.BeltTool(Tool.Foam);
+            string use=hands.OnPad ? Hands.Sign(game.Settings.Physical(hands.Context,Btn.Square)).ToString() : KeyMap.Now(KeyMap.Place.Foot,"E");
+            string fill=slot<0 ? "" : $"   {1-game.Pack.Store.Slots[slot].Charge/Items.Can:0%}";
+            Text(middle.x-92,middle.y+12,$"{use}   Foam{fill}",15,Brass,184,true);
             string hint=hands.OnPad ?
                 $"{Hands.Sign(Btn.RS)}   Point       Release {Hands.Sign(game.Settings.Physical(hands.Context,Btn.Down))} to select       {Hands.Sign(game.Settings.Physical(hands.Context,Btn.Circle))}   Cancel" :
-                $"Move mouse       Release {KeyMap.Now(KeyMap.Place.Foot,Key.Backquote)} to select       Esc   Cancel";
+                $"Move mouse       Release {Hands.ToolsKey} to select       Esc   Cancel";
             Plate(new Rect(middle.x-250,middle.y+WheelRim+8,500,32),WheelPlate);
             Text(middle.x-250,middle.y+WheelRim+8,hint,15,Ivory,500,true);
         }

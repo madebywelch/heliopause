@@ -36,8 +36,8 @@ namespace Heliopause
     public enum Ctx
     {
         None=0, Foot=1, Build=2, Kit=4, Flight=8, Aim=16, Trike=32, Dash=64, Seat=128, Map=256, Card=512, Typing=1024,
-        Pack=2048, Menu=4096, Title=8192, Lost=16384, Entry=32768, Panel=65536, Space=131072, Crane=262144, Earth=524288, Hoist=1048576,
-        Feet=Foot|Build|Kit|Earth, Helm=Flight|Aim, Bike=Trike|Dash, World=Feet|Helm|Bike|Seat|Space|Crane|Hoist, Listed=Feet|Flight|Trike|Seat|Space,
+        Pack=2048, Menu=4096, Title=8192, Lost=16384, Entry=32768, Panel=65536, Space=131072, Crane=262144, Earth=524288,
+        Feet=Foot|Build|Kit|Earth, Helm=Flight|Aim, Bike=Trike|Dash, World=Feet|Helm|Bike|Seat|Space|Crane, Listed=Feet|Flight|Trike|Seat|Space,
         Focus=Menu|Title|Pack|Panel, Any=World|Map|Card|Typing|Focus|Lost|Entry
     }
 
@@ -71,9 +71,8 @@ namespace Heliopause
             new(Act.Almanac,Ctx.Any,Btn.Touch,"Almanac",Quick),
             new(Act.Picture,Ctx.Any&~(Ctx.Card|Ctx.Typing),Btn.Create,"Take a picture"),
             new(Act.More,Ctx.Listed&~Ctx.Feet,Btn.Down,"More"),
-            new(Act.More,Ctx.Feet,Btn.Down,"More",when:g=>g.ChangeToolMode==null),
-            new(Act.More,Ctx.Feet,Btn.Down,"More",Tap,g=>g.ChangeToolMode!=null),
-            new(Act.Tools,Ctx.Feet,Btn.Down,"Choose mode",Quick,g=>g.ChangeToolMode!=null),
+            new(Act.More,Ctx.Feet,Btn.Down,"More",Tap),
+            new(Act.Tools,Ctx.Feet,Btn.Down,"Choose mode",Quick),
             new(Act.Move,Ctx.World&~Ctx.Space,Btn.LS,"Move"),
             new(Act.Look,Ctx.World,Btn.RS,"Look"),
             // Menus and the map
@@ -101,9 +100,9 @@ namespace Heliopause
             new(Act.Jump,Ctx.Feet,Btn.Cross,"Jump, swim up"),
             new(Act.Jump,Ctx.Seat,Btn.Cross,"Jump"),
             new(Act.Crouch,Ctx.Foot|Ctx.Earth,Btn.Circle,"Crouch, sink"),
-            new(Act.Use,Ctx.Foot|Ctx.Kit|Ctx.Seat|Ctx.Earth|Ctx.Hoist,Btn.Square,"Use"),
+            new(Act.Use,Ctx.Foot|Ctx.Kit|Ctx.Seat|Ctx.Earth,Btn.Square,"Use"),
             new(Act.Use,Ctx.Build,Btn.Square,"Use. Hold to close the frames"),
-            new(Act.Use,Ctx.Seat|Ctx.Hoist,Btn.Circle,"Stand up"),
+            new(Act.Use,Ctx.Seat,Btn.Circle,"Stand up"),
             new(Act.Mount,Ctx.Foot|Ctx.Seat|Ctx.Earth,Btn.Triangle,"Ride, repair",0,g=>!g.Toppled),
             new(Act.Mount,Ctx.Build|Ctx.Kit,Btn.Triangle,"Move a part, ride, repair",0,g=>!g.Toppled),
             new(Act.Mount,Ctx.Feet,Btn.Triangle,"Right a vehicle",.5f,g=>g.Toppled),
@@ -119,7 +118,7 @@ namespace Heliopause
             new(Act.Lash,Ctx.Foot,Btn.Right,"Lash down, undo the strap",.4f,g=>g.Lashing),
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air",Tap,g=>g.Lashing),
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch",0,g=>!g.Stowing && !g.Lashing),
-            new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Trike|Ctx.Hoist,Btn.R3,"Outside camera"),
+            new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Trike,Btn.R3,"Outside camera"),
             // Earth mover
             new(Act.Dig,Ctx.Earth,Btn.R2,"Take earth"),
             new(Act.Pour,Ctx.Earth,Btn.L2,"Give earth"),
@@ -133,8 +132,8 @@ namespace Heliopause
             new(Act.TakeBack,Ctx.Build,Btn.L2,"Take back",Tap),
             new(Act.Parts,Ctx.Build,Btn.L1,"Hold for all parts"),
             new(Act.NextPlace,Ctx.Build,Btn.R1,"Next place"),
-            new(Act.TurnLeft,Ctx.Build|Ctx.Kit|Ctx.Hoist,Btn.Left,"Turn left"),
-            new(Act.TurnRight,Ctx.Build|Ctx.Kit|Ctx.Hoist,Btn.Right,"Turn right"),
+            new(Act.TurnLeft,Ctx.Build|Ctx.Kit,Btn.Left,"Turn left"),
+            new(Act.TurnRight,Ctx.Build|Ctx.Kit,Btn.Right,"Turn right"),
             new(Act.Colour,Ctx.Build,Btn.Up,"Colour"),
             new(Act.Copy,Ctx.Build,Btn.R3,"Copy a part"),
             new(Act.Away,Ctx.Build|Ctx.Kit,Btn.Circle,"Put the tool away",Tap),
@@ -179,13 +178,13 @@ namespace Heliopause
             new(Act.RollRight,Ctx.Space,Btn.R1,"Roll right"),
             new(Act.Inspect,Ctx.Space,Btn.Right,"Look closely"),
             // At the control of the crane
-            new(Act.Grab,Ctx.Crane,Btn.Square,"Hold to grab, to set down"),
+            new(Act.Grab,Ctx.Crane,Btn.Square,"Hold to grab, to set down",0,g=>g.ObservedHull!=ShipType.Heron),
             new(Act.Rise,Ctx.Crane,Btn.R2,"Hook up"),
             new(Act.Sink,Ctx.Crane,Btn.L2,"Hook down"),
             new(Act.Use,Ctx.Crane,Btn.Circle,"Put the control back"),
             new(Act.View,Ctx.Crane,Btn.R3,"Your own eyes, to walk"),
-            new(Act.Rise,Ctx.Hoist,Btn.R2,"Hoist and stow"),
-            new(Act.Sink,Ctx.Hoist,Btn.L2,"Lower the frame"),
+            new(Act.TurnLeft,Ctx.Crane,Btn.Left,"Rotate frame left",0,g=>g.ObservedHull==ShipType.Heron),
+            new(Act.TurnRight,Ctx.Crane,Btn.Right,"Rotate frame right",0,g=>g.ObservedHull==ShipType.Heron),
             // Trike and Drover
             new(Act.Drive,Ctx.Bike,Btn.R2,"Go"),
             new(Act.Reverse,Ctx.Bike,Btn.L2,"Back up"),
@@ -280,6 +279,7 @@ namespace Heliopause
         // Without any device nobody is at the controls.
         public bool Any => Board!=null || pad!=null;
         // Somebody can point at things. A keyboard alone cannot.
+        internal static string ToolsKey => KeyMap.Now(KeyMap.Place.Foot,Key.Backquote);
         public bool Pointing => Mouse.current!=null || OnPad;
 
         public bool Down(Act act)
@@ -355,7 +355,7 @@ namespace Heliopause
         {
             get
             {
-                bool stick=(Context & (Ctx.Crane|Ctx.Hoist))!=0;
+                bool stick=(Context & Ctx.Crane)!=0;
                 var go=stick ? Curve(left,.5f) : Vector2.zero;
                 float keys=(Board is Keyboard k && k[Key.Space].isPressed?1:0)-(Board is Keyboard b && (b[Key.LeftCtrl].isPressed || b[Key.C].isPressed)?1:0);
                 return new(Either(Pair(Key.D,Key.A),go.x),Either(keys,stick?right2-left2:0),Either(Pair(Key.W,Key.S),go.y));
@@ -426,7 +426,7 @@ namespace Heliopause
         const float LookAcross=205, LookUp=135;
         public Vector2 Gaze(FlightSettings settings,float dt)
         {
-            if(steering || borrowed || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space|Ctx.Crane|Ctx.Hoist))==0) return Vector2.zero;
+            if(steering || borrowed || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space|Ctx.Crane))==0) return Vector2.zero;
             var look=Curve(right,.62f)*(settings.padLook*dt);
             return new Vector2(look.x*LookAcross,look.y*LookUp*(settings.padInvertLook?-1:1));
         }

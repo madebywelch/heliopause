@@ -67,7 +67,7 @@ namespace Heliopause
                 if(Active && !Offshore) sag=below;
                 return false;
             }
-            ResetTrim();
+            HoldJets=Vector3.zero;
             Active=false;
             Velocity=Vector3.zero;
             return true;
@@ -276,7 +276,7 @@ namespace Heliopause
                 bool still=v.sqrMagnitude<.01f && sway.sqrMagnitude<.0004f && steady;
                 calm=still && descending && (StrutLoad>.85f || belly) ? calm+dt : 0;
                 if(calm<.2f) return true;
-                ResetTrim();
+                HoldJets=Vector3.zero;
                 Active=false;
                 return true;
             }

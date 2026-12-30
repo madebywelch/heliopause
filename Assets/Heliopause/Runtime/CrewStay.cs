@@ -115,6 +115,7 @@ namespace Heliopause
         // After the host's world is there and before anybody hears of it.
         void Reclaim()
         {
+            game.Cutter.RestoreTripod(default);
             game.Drill.Open(LandingSite.Host,IsHost ? coming?.Wells??default : default);
             var flora=game.weather.GetComponent<FloraField>();
             if(IsHost && coming!=null && flora)
@@ -170,6 +171,7 @@ namespace Heliopause
             {
                 // The ship is parked. Its pilot still owns the live world.
                 own.Ground=GroundLog.Capture();
+                own.Tripod=game.Cutter.SaveTripod();
                 own.Life=LifeLedger.Save();
                 own.Dung=game.Dung.ToArray();
                 own.Trays=game.SaveTrays();
@@ -414,6 +416,7 @@ namespace Heliopause
             Sun=SolarSystem.Observe(this);
             Power.Restore(state);
             Pack.Restore(state);
+            if(Crew.IsHost) Cutter.RestoreTripod(state.Tripod);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             if(Crew?.Get<CrewGear>()?.Kept is { Pack:not null } newer) Pack.RestoreGear(newer);

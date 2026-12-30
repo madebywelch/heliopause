@@ -8,7 +8,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0245",
+  changed: "0256",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
@@ -64,6 +64,15 @@ export default {
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",
+      },
+    },
+    {
+      // Shaders/Glass.shader and Runtime/ShipAcoustics.cs (Cloud).
+      heading: "Flying through rain",
+      body: "Listen for a rush of air as you fly into cloud. In dense cloud, the drops on Swift’s windscreen catch the light. At the helm, rain taps against the glass. Farther aft you hear it hit the hull.",
+      picture: {
+        src: "/cloud-pass.webp",
+        alt: "Bright streaks of rain cross the windscreen as grey cloud hides the horizon.",
       },
     },
     {

@@ -16,7 +16,18 @@ namespace Heliopause
             // Kind one is already a Wickwood fracture on the wire.
             internal const int Cushion=4, Sedge=5;
             // x,z,site identify the donor forever. The bed stays reserved
-            // while carried so a departing guest can put the plug back.
+            // in cold sleep as a recovery point if a guest leaves.
+            internal const int Parked=-3;
+            internal bool Sealed => carrier>=0 || carrier==Parked;
+            internal int caseId,revision;
+            internal KeeperCase.Spot spot;
+
+            internal void RecoverCase()
+            {
+                carrier=Parked;
+                spot=new KeeperCase.Spot {deck=KeeperCase.Spot.Bed};
+                revision++;
+            }
             internal int bedX,bedZ,bedSite,carrier,line;
             internal bool suitable,composted;
             // The 22 by 22 bed lattice fits below bit 10. Shipped beds
@@ -24,7 +35,7 @@ namespace Heliopause
             const int BedBits=10;
             internal int deficit;
             internal float size;
-            // Six spare bits in the soil byte keep saves and crew records at 60 bytes.
+            // Six spare bits in the soil byte store extra growth.
             // Round up so spreading never shortens shoots. Old records have zero extra growth.
             internal byte shoots;
             internal double bitten;
@@ -73,7 +84,9 @@ namespace Heliopause
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
                 if(kind==Sedge) return (uint)deficit<=PaleAt && (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
-                    Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=-2 &&
+                    Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=Parked &&
+                    caseId>=0 && revision is >=0 and <int.MaxValue &&
+                    (carrier!=Parked || caseId>0 && spot.Valid) &&
                     line>=3*LinesPerSpecies && line<4*LinesPerSpecies && size is >0 and <=6 &&
                     clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f && bitten is >=0 and <=1e10;
                 if(kind==1) return planet==2 && mask!=0;
@@ -131,6 +144,9 @@ namespace Heliopause
                         // The original suitability byte was always zero or one.
                         writer.Write(bitten);
                         writer.Write((byte)(composted?3 | (shoots<<2):suitable?1:0));
+                        writer.Write(caseId);
+                        writer.Write(revision);
+                        spot.Write(writer);
                     }
                     return;
                 }
@@ -142,7 +158,7 @@ namespace Heliopause
                 writer.Write(log.slideTime); writer.Write(log.spin); writer.Write(log.gravity); writer.Write(log.Scale);
             }
 
-            internal static Change Read(BinaryReader r)
+            internal static Change Read(BinaryReader r,bool cases=true)
             {
                 var c=new Change {kind=r.ReadByte(),planet=r.ReadByte(),seed=r.ReadUInt32(),
                     x=r.ReadInt32(),z=r.ReadInt32(),time=r.ReadDouble()};
@@ -169,6 +185,12 @@ namespace Heliopause
                         c.suitable=soil==1 || (soil&3)==3;
                         c.shoots=(byte)(soil>>2);
                         c.composted=soil>1;
+                        if(cases)
+                        {
+                            c.caseId=r.ReadInt32();
+                            c.revision=r.ReadInt32();
+                            c.spot=KeeperCase.Spot.Read(r);
+                        }
                     }
                 }
                 return c;
@@ -250,11 +272,17 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
-            if(!crew.IsHost || !field.CarriedSedge(peer,out var plug)) return;
-            plug.carrier=-1;
-            plug.time=game.EcologyTime;
-            field.PutSedge(plug);
-            outgoing.Add(plug);
+            if(!crew.IsHost) return;
+            var lost=new List<Change>();
+            foreach(var plug in field.sedges.Values)
+                if(plug.carrier==peer || plug.carrier==Change.Parked && plug.spot.deck==peer) lost.Add(plug);
+            foreach(var item in lost)
+            {
+                var plug=item;
+                plug.RecoverCase();
+                field.PutSedge(plug);
+                outgoing.Add(plug);
+            }
         }
 
         void Remember(in Change cut)
@@ -417,7 +445,7 @@ namespace Heliopause
                 if(change.kind==Change.Sedge)
                 {
                     if(!crew.IsHost) field.PutSedge(change,live:true);
-                    else if(change.time<=now+3 && change.time>=now-15 && change.WithinReach(vessel.Frame,pilot.Frame) &&
+                    else if(change.time<=now+3 && change.time>=now-15 && field.TransferReach(change,vessel.Frame,pilot.Frame,pilot.Aboard) &&
                         field.AcceptSedge(ref change,source)) outgoing.Add(change);
                     continue;
                 }

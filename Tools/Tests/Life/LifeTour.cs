@@ -44,6 +44,13 @@ namespace Heliopause
         public static void StartTests()
         {
             if(!Application.isBatchMode || string.IsNullOrEmpty(Output)) throw new InvalidOperationException("Run through Tools/Tests/Pilot/run.py.");
+            if(Part=="stitchcase")
+            {
+                StitchcaseProof();
+                Debug.Log("PASS completed Stitchcase orbit");
+                EditorApplication.Exit(0);
+                return;
+            }
             if(Part=="thatchcurl")
             {
                 ThatchcurlProof();
@@ -62,6 +69,66 @@ namespace Heliopause
             Application.runInBackground=true;
             SessionState.SetBool(Running,true);
             EditorApplication.EnterPlaymode();
+        }
+
+        static void StitchcaseProof()
+        {
+            static bool Reach(double egg=.000846,double salt=.124658,double flow=.47108,
+                double cold=4.66,bool connected=true,bool breakers=false) =>
+                StitchcaseBed.Supports(
+                    Pipereed.Site(0,2,true,.107f,10.03f,cold,flow,egg,breakers),
+                    Pipereed.Site(0,2,true,.749f,10.03f,cold,flow,salt,breakers),
+                    connected,egg,salt);
+            static StitchcaseBed Bed(int clumps) => new(clumps,69604,-1045380);
+            bool arrived=PipereedPair.Arrived;
+            try
+            {
+                PipereedPair.Arrived=false;
+                if(Reach() || Bed(30).Count!=0) throw new Exception("Pair disabled");
+                PipereedPair.Arrived=true;
+                if(Reach(.011) || Reach(salt:.251) || Reach(flow:0) || Reach(cold:0) ||
+                   Reach(connected:false) || Reach(breakers:true) || Bed(0).Count!=0)
+                    throw new Exception("Unsupported Stitchcase bed");
+                if(!Reach() || !Reach(.01,.25) || Bed(1).Count!=100 || Bed(31).Count!=3000)
+                    throw new Exception("Outlet control or litter capacity");
+                var host=Bed(30);
+                double year=ReliefOutlet.Year;
+                double Crossing(double from,double target)
+                {
+                    double lo=from,hi=from;
+                    for(int i=0;i<600;i++)
+                    {
+                        hi+=year/512;
+                        if(host.Phase(lo)<target && host.Phase(hi)>=target) break;
+                        lo=hi;
+                    }
+                    if(lo==hi) throw new Exception($"No crossing of phase {target}");
+                    for(int i=0;i<40;i++)
+                    {
+                        double mid=(lo+hi)/2;
+                        if(host.Phase(mid)<target) lo=mid;
+                        else hi=mid;
+                    }
+                    return hi;
+                }
+                double hatch=Crossing(0,.125),dusk=Crossing(hatch,.75),next=Crossing(dusk,.125);
+                Debug.Log($"PILOT Stitchcase hatch {hatch/year:F6}, dusk {dusk/year:F6}, next hatch {next/year:F6}");
+                long eaten=0;
+                for(int i=0;i<512;i++)
+                {
+                    double t=hatch+(dusk-hatch)*i/511;
+                    var state=host.At(t);
+                    if(state!=Bed(30).At(t) || state.eatenMg<eaten ||
+                       state.eatenMg+Pipereed.LitterMg(30,state.eatenMg)!=300000)
+                        throw new Exception($"Stitchcase budget or late guest at {i}");
+                    eaten=state.eatenMg;
+                }
+                if(host.At(hatch)!=(3000,0,0L) || host.At(dusk+30).empty is <1000 or >2000 ||
+                   host.At(dusk+90)!=(0,3000,300000L) || eaten!=300000 ||
+                   host.At(next-1)!=(0,3000,0L) || host.At(next)!=(3000,0,0L))
+                    throw new Exception("Stitchcase hatch, emergence or renewal");
+            }
+            finally { PipereedPair.Arrived=arrived; }
         }
 
         [InitializeOnLoadMethod]

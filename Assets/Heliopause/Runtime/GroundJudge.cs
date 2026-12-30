@@ -36,9 +36,10 @@ namespace Heliopause
         internal static bool Dusty(in Yield got) => got.best==Matter.Gold && got.grade<2*Dust;
 
         // A machine can keep the fractions of several ores between strokes.
+        [Serializable]
         internal struct Sample
         {
-            internal double volume, assay;
+            public double volume, assay;
         }
 
         sealed class Case

@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
+using Change=Heliopause.CrewPlants.Change;
 using UnityEngine.Rendering;
 using static Heliopause.FreightCase;
 
@@ -7,6 +10,37 @@ namespace Heliopause
     // The standard freight envelope on its side, with the window towards the keeper.
     internal sealed class KeeperCase
     {
+        internal const float Kilograms=6+2.3f; // Shell and a wet 1.5 litre plug.
+        internal static readonly Vector3 Half=new(.23f,.13f,.18f);
+        // Local socket for the supply lead, on the right end behind the latch.
+        internal static readonly Vector3 Socket=new(.227f,0,.08f);
+
+        // Deck coordinates travel with the ship. A home floor stays in planet axes.
+        internal struct Spot
+        {
+            internal const int Home=-1,Bed=-2;
+            internal int deck;
+            internal Perch point;
+            internal Pose Local => new(new Vector3((float)point.East,point.Level,(float)point.North),point.Pose);
+            internal bool Valid => deck==Bed || deck==Home && point.Valid && !point.Sunk ||
+                deck>=0 && Local.position.sqrMagnitude<2500 && point.Level is >.07f and <.26f &&
+                Quaternion.Dot(point.Pose,point.Pose) is >.99f and <1.01f;
+
+            internal void Write(BinaryWriter w)
+            {
+                w.Write(deck); w.Write(point.World);
+                w.Write(point.East); w.Write(point.North); w.Write(point.Level);
+                w.Write(point.Pose.x); w.Write(point.Pose.y); w.Write(point.Pose.z); w.Write(point.Pose.w);
+            }
+
+            internal static Spot Read(BinaryReader r) => new()
+            {
+                deck=r.ReadInt32(),
+                point=new Perch {World=r.ReadInt32(),East=r.ReadDouble(),North=r.ReadDouble(),Level=r.ReadSingle(),
+                    Pose=new Quaternion(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle())}
+            };
+        }
+
         readonly Stamp shell;
         readonly Material glass,liner;
         internal static readonly Vector3 HandleCentre=new(0,-.203f,-.115f);
@@ -76,6 +110,173 @@ namespace Heliopause
             shell.Dispose();
             Object.Destroy(glass);
             Object.Destroy(liner);
+        }
+    }
+
+    public sealed partial class FloraField
+    {
+        readonly Dictionary<int,Change> parked=new();
+        readonly Dictionary<int,HeldTools.SedgeModel> caseModels=new();
+
+        internal bool HasCases => parked.Count!=0 || hands.Count!=0;
+        internal Dictionary<int,Change>.ValueCollection ParkedCases => parked.Values;
+        internal Dictionary<int,(int,int,int)>.KeyCollection CaseCarriers => hands.Keys;
+
+        void ReleaseModel(int id)
+        {
+            if(!caseModels.Remove(id,out var model)) return;
+            if(model.Frame) Destroy(model.Frame.gameObject);
+            model.Dispose();
+        }
+
+        void RemoveCase(int id)
+        {
+            parked.Remove(id);
+            ReleaseModel(id);
+        }
+
+        void ClearCases()
+        {
+            foreach(int id in parked.Keys) ReleaseModel(id);
+            parked.Clear();
+        }
+
+        internal bool TransferReach(in Change move,in CrewFrame ship,in CrewFrame pilot,int aboard)
+        {
+            if(pilot.Lost) return false;
+            var spot=move.spot;
+            if(move.carrier!=Change.Parked)
+            {
+                if(!sedges.TryGetValue(move.Donor,out var old) || old.carrier!=Change.Parked)
+                    return move.WithinReach(ship,pilot);
+                spot=old.spot;
+                if(spot.deck==KeeperCase.Spot.Bed) return old.WithinReach(ship,pilot);
+            }
+            if(spot.deck>=0) return !pilot.Outside && aboard==spot.deck &&
+                (spot.Local.position-pilot.Feet).sqrMagnitude<25;
+            return pilot.Outside && !ship.InTransfer && spot.point.Locate(ship,out var pose) &&
+                (pose.position-pilot.Feet).sqrMagnitude<25;
+        }
+
+        internal bool CaseRoom(KeeperCase.Spot spot)
+        {
+            foreach(var other in parked.Values)
+            {
+                var at=other.spot;
+                if(at.deck!=spot.deck || at.point.World!=spot.point.World) continue;
+                double dx=at.point.East-spot.point.East,dz=at.point.North-spot.point.North;
+                if(at.deck<0) dz=System.Math.IEEERemainder(dz,2*System.Math.PI*OceanWorld.RadiusOf(at.point.World));
+                if(dx*dx+dz*dz<.59*.59 && Mathf.Abs(at.point.Level-spot.point.Level)<.28f) return false;
+            }
+            return true;
+        }
+
+        bool LocateCase(in Change plug,out Pose pose)
+        {
+            var spot=plug.spot;
+            pose=default;
+            if(spot.deck==KeeperCase.Spot.Home) return spot.point.Locate(game,out pose);
+            if(spot.deck==KeeperCase.Spot.Bed)
+            {
+                if(world!=0 || game.InOrbit || game.Route.Active) return false;
+                SedgePoint(plug.Bed,out double e,out double n);
+                var offset=FreightRoute.Offset(game,e,n);
+                if(offset.sqrMagnitude>100*100 || !CachedFloor(e,n,out float y,out var normal)) return false;
+                var inv=Quaternion.Inverse(game.Rotation);
+                pose=new Pose(inv*(new Vector3(offset.x,y-game.Local.Position.y,offset.y)+normal*KeeperCase.Half.y),
+                    inv*Quaternion.FromToRotation(Vector3.up,normal));
+                return true;
+            }
+            pose=spot.Local;
+            if(spot.deck!=(game.Crew?.Visiting==true?game.Crew.Me.Aboard:Gardener))
+            {
+                if(game.Crew?.DeckPose(spot.deck,out var deck,out var turn)!=true) return false;
+                pose=new Pose(deck+turn*pose.position,turn*pose.rotation);
+            }
+            return true;
+        }
+
+        void DrawCases()
+        {
+            foreach(var plug in parked.Values)
+            {
+                if(!LocateCase(plug,out var pose) || (pose.position-game.eyes.transform.position).sqrMagnitude>100*100)
+                {
+                    ReleaseModel(plug.caseId);
+                    continue;
+                }
+                if(!caseModels.TryGetValue(plug.caseId,out var model))
+                {
+                    caseModels.Add(plug.caseId,model=new HeldTools.SedgeModel(null,this));
+                    model.Show(this,plug);
+                }
+                model.Frame.SetPositionAndRotation(pose.position,pose.rotation);
+            }
+        }
+
+        internal bool AimCase(Ray ray,float reach,out Change move)
+        {
+            move=default;
+            foreach(var plug in parked.Values)
+            {
+                if(!LocateCase(plug,out var pose)) continue;
+                var inv=Quaternion.Inverse(pose.rotation);
+                var local=new Ray(inv*(ray.origin-pose.position),inv*ray.direction);
+                if(!new Bounds(Vector3.zero,KeeperCase.Half*2).IntersectRay(local,out float d) || d>=reach) continue;
+                reach=d;
+                move=plug;
+                move.carrier=Gardener;
+                move.time=game.EcologyTime;
+            }
+            return move.kind==Change.Sedge;
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        Change caseMove;
+
+        bool AimKeeperCase(Ray ray)
+        {
+            if(Pack.Open || Pack.Held!=Inventory.Tool.None || Full || Home?.Carried!=null ||
+                !weather.TryGetComponent<FloraField>(out var field) || !field.HasCases) return false;
+            const float reach=2.6f;
+            bool hit=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(!field.InHand(out var plug))
+            {
+                if(!field.AimCase(ray,hit?surface.distance:reach,out caseMove)) return false;
+                focus=Use.Keeper;
+                Prompt="E   Pick up sealed Ribbon Sedge case";
+                return true;
+            }
+            if(!hit || Vector3.Dot(surface.normal,transform.up)<.9f) return false;
+            var p=surface.point;
+            if(Outside)
+            {
+                if(surface.collider.name!="Home shell") return false;
+            }
+            else if(p.y is <=-.05f or >=.12f || ObservedHull.Walls.Outside(p) ||
+                ObservedHull.Ramped && p.z<=ObservedHull.Aft.Sill.z+.55f) return false;
+            var forward=Vector3.ProjectOnPlane(ray.direction,surface.normal);
+            if(forward.sqrMagnitude<.0001f) forward=Vector3.ProjectOnPlane(eyes.transform.up,surface.normal);
+            var turn=Quaternion.LookRotation(forward,surface.normal);
+            var center=p+surface.normal*KeeperCase.Half.y;
+            var spot=Outside ? new KeeperCase.Spot {deck=KeeperCase.Spot.Home,point=Perch.Capture(this,center,turn)} :
+                new KeeperCase.Spot {deck=Crew?.Visiting==true?Crew.Me.Aboard:FreightPeer,
+                    point=new Perch {East=center.x,North=center.z,Level=center.y,Pose=turn}};
+            if(!spot.Valid || !field.CaseRoom(spot) ||
+                Physics.CheckBox(center+surface.normal*.012f,KeeperCase.Half,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+            {
+                Prompt="Leave room for the case";
+                return true;
+            }
+            caseMove=plug;
+            caseMove.carrier=Change.Parked;
+            caseMove.spot=spot;
+            caseMove.time=EcologyTime;
+            focus=Use.Keeper;
+            Prompt="E   Set down sealed Ribbon Sedge case";
+            return true;
         }
     }
 }

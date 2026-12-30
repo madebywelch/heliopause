@@ -16,9 +16,11 @@ namespace Heliopause
         internal readonly GroundBore Bore;
         internal State Status { get; private set; }
         readonly int slot;
+        internal bool Remote => slot<0;
+        float remoteOil;
         internal bool InPack => slot>=0 && game.Pack.Store.Slots[slot].Item==Tool.Tripod;
         ref ItemStack Kit => ref game.Pack.Store.Slots[slot];
-        internal float OilMl => (float)Kit.Charge;
+        internal float OilMl => Remote?remoteOil:(float)Kit.Charge;
         internal bool Connected { get; private set; }
         HomeCord cord;
         readonly List<Vector3> path=new();
@@ -32,15 +34,51 @@ namespace Heliopause
 
         bool unfolding, seating;
 
-        internal GroundTripod(Expedition game,Perch site,bool unfolding=false)
+        internal GroundTripod(Expedition game,Perch site,bool unfolding=false,int? savedSlot=null)
         {
             this.game=game;
-            slot=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Tripod);
+            slot=savedSlot??Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Tripod);
             this.unfolding=unfolding;
             Site=site;
             Bore=new GroundBore(site.World,new double3(site.East,site.Level,site.North),game.Goods);
             GroundLedger.Published+=Changed;
             ImpactField.Changed+=Changed;
+        }
+
+        [Serializable]
+        internal struct Record
+        {
+            public bool Present, Connected;
+            public int Slot;
+            public Perch Site;
+            public GroundBore.Record Bore;
+            public State Status;
+            public float Pending, Open, Fall, Oil;
+            public Vector3 Landing;
+            public Matter Falling;
+
+            internal readonly bool Valid => !Present || Site.Valid && !Site.Sunk && Site.Radius>1 &&
+                Slot is >=0 and <Inventory.SlotCount && Bore.Valid() && Status<=State.Blocked &&
+                Pending is >=0 and <WellState.Step && Open is >=0 and <=1 && Fall is >=0 and <=.52f &&
+                Landing.sqrMagnitude<16 && Falling<=Matter.Diamond && Oil is >=0 and <=ItemStack.DrillMl;
+        }
+
+        // The pack owns the oil. Only the remote display uses the gauge copy.
+        internal Record Capture() => new() { Present=true, Slot=slot, Site=Site, Bore=Bore.Capture(),
+            Connected=Connected, Status=Status, Pending=pending, Open=open, Fall=fall, Landing=landing,
+            Falling=falling, Oil=OilMl };
+
+        internal void Restore(in Record r)
+        {
+            Bore.Restore(r.Bore);
+            Connected=r.Connected;
+            Status=r.Status;
+            pending=r.Pending;
+            open=r.Open;
+            fall=r.Fall;
+            landing=r.Landing;
+            falling=r.Falling;
+            remoteOil=r.Oil;
         }
 
         internal bool FitRod()
@@ -100,9 +138,11 @@ namespace Heliopause
 
         internal Shipment Catch()
         {
-            for(int i=0;i<game.Manifest.Capacity;i++)
+            var manifest=Remote?game.Crew?.Pilot(0)?.Mirror:game.Manifest;
+            if(manifest==null) return null;
+            for(int i=0;i<manifest.Capacity;i++)
             {
-                if(game.Manifest[i] is not { Own:true, Stage:FreightStage.Ground } box || box.Spot.World!=Site.World || box.Spot.Sunk) continue;
+                if(manifest[i] is not { Own:true, Stage:FreightStage.Ground } box || box.Spot.World!=Site.World || box.Spot.Sunk) continue;
                 var offset=Local(box.Spot)-GroundKit.BoxSpot;
                 var delta=Quaternion.Inverse(box.Spot.Pose)*Site.Pose*offset;
                 if(Mathf.Abs(delta.x)<.20f && Mathf.Abs(delta.z)<.11f && Mathf.Abs(delta.y)<.17f) return box;
@@ -110,17 +150,32 @@ namespace Heliopause
             return null;
         }
 
-        internal bool Align(ref Perch spot)
+        Perch Chute()
         {
-            if(spot.World!=Site.World || spot.Floored || (Local(spot)-GroundKit.BoxSpot).sqrMagnitude>.35f*.35f || Catch()!=null) return false;
             var p=Site.Pose*GroundKit.BoxSpot;
             var target=Site;
             target.East+=p.x;
             target.North=Math.IEEERemainder(target.North+p.z,2*Math.PI*Site.Radius);
             target.Level+=Height(GroundKit.BoxSpot)+LeftCases.Stoop;
+            return target;
+        }
+
+        internal bool Align(ref Perch spot)
+        {
+            if(spot.World!=Site.World || spot.Floored || (Local(spot)-GroundKit.BoxSpot).sqrMagnitude>.35f*.35f || Catch()!=null) return false;
+            var target=Chute();
             if(!target.Valid || Mathf.Abs(target.Level-spot.Level)>.15f) return false;
             spot=target;
             return true;
+        }
+
+        internal bool UnderChute(Vector3 feet,out Perch spot)
+        {
+            spot=default;
+            if(Site.World!=OceanWorld.World || Catch()!=null) return false;
+            spot=Chute();
+            return spot.Valid && spot.Locate(game,out var pose) && (pose.position-feet).magnitude<=LeftCases.Reach+.6f &&
+                Mathf.Abs(spot.Level-Site.Level-GroundKit.BoxSpot.y)<.17f;
         }
 
         string CableFault()
@@ -177,19 +232,24 @@ namespace Heliopause
 
         internal void Tick(float dt)
         {
-            if(Connected && CableFault()!=null)
+            if(!Remote && Connected && CableFault()!=null)
             {
                 Connected=false;
                 Status=State.Off;
                 game.CrewNotice("Tripod cable pulled loose");
             }
-            if(GroundLog.Guest || Site.World!=OceanWorld.World || !(dt>0 && float.IsFinite(dt))) return;
+            if(Site.World!=OceanWorld.World || !(dt>0 && float.IsFinite(dt))) return;
             if(PourTime>0)
                 PourTime=game.Pack.Held==Tool.Canister && game.Tools.Current==Tool.Canister && WithinReach
                     ?Mathf.Max(0,PourTime-dt):0;
             open=Mathf.MoveTowards(open,1,dt*2);
             fall=Mathf.Max(0,fall-dt);
             if(dirty) Feet();
+            if(Remote || GroundLog.Guest)
+            {
+                if(Status==State.Feeding) turn=(turn+dt*720)%360;
+                return;
+            }
             if(open<1) return;
             pending+=Mathf.Min(1,dt);
             while(pending>=WellState.Step)
@@ -243,9 +303,12 @@ namespace Heliopause
             model.Drop(game.Tools,falling,landing,1-fall/.52f);
             if(cord!=null) cord.Visible=Connected;
             if(!Connected) return;
-            var port=game.Hull.Port;
-            var way=Quaternion.Inverse(pose.rotation)*port.Facing*Vector3.forward;
-            var to=model.Root.InverseTransformPoint(port.Contact)+way*.205f;
+            var deck=Vector3.zero;
+            var rotation=Quaternion.identity;
+            if(Remote && !game.Crew.DeckPose(0,out deck,out rotation)) { if(cord!=null) cord.Visible=false; return; }
+            var port=(Remote?game.Crew.Pilot(0).Hull:game.Hull).Port;
+            var way=Quaternion.Inverse(pose.rotation)*rotation*port.Facing*Vector3.forward;
+            var to=model.Root.InverseTransformPoint(deck+rotation*port.Contact)+way*.205f;
             if(path.Count>0 && (end-to).sqrMagnitude<.0001f) return;
             end=to;
             cord??=new HomeCord("Tripod cable",model.Root);
@@ -275,6 +338,7 @@ namespace Heliopause
 
         internal string Prompt(Action aim)
         {
+            if(Remote) return $"Host tripod     {Bore.Depth+Bore.Feed:0.00} m   {OilMl:0.0} mL oil   {Bore.Contact}     {Status}";
             int grams=aim==Action.Pour?PourGrams():0;
             string action=aim switch
             {
@@ -303,18 +367,32 @@ namespace Heliopause
 
         internal string AimDrill(Ray ray)
         {
-            if(!game.Outside || game.InOrbit || GroundLog.Guest || game.Pack.Open || game.Home.Carried!=null) return null;
+            if(!game.Outside || game.InOrbit || game.Pack.Open || game.Home.Carried!=null) return null;
             if(Tripod!=null)
             {
                 if(Tripod.Aim(ray,out drillAction)) return Tripod.Prompt(drillAction);
                 return null;
             }
-            if(game.Pack.Held!=Tool.Tripod || !Physics.Raycast(ray,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+            if(GroundLog.Guest || game.Pack.Held!=Tool.Tripod || !Physics.Raycast(ray,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 !GroundBed.Terrain(hit.collider)) return null;
             placement=Perch.Capture(game,hit.point,Quaternion.identity);
             var forward=Vector3.ProjectOnPlane(game.Rotation*ray.direction,Vector3.up);
             placement.Pose=forward.sqrMagnitude<.001f?Quaternion.identity:Quaternion.LookRotation(-forward);
             return placement.Valid?"E   Unfold tripod":null;
+        }
+
+        internal GroundTripod.Record SaveTripod() => Tripod?.InPack==true?Tripod.Capture():default;
+
+        internal void RestoreTripod(in GroundTripod.Record r,bool remote=false)
+        {
+            if(!remote || !r.Present || Tripod?.Remote!=true || !Tripod.Site.Same(r.Site))
+            {
+                Tripod?.Dispose();
+                Tripod=null;
+            }
+            if(!r.Present || !remote && game.Pack.Store.Slots[r.Slot].Item!=Tool.Tripod) return;
+            Tripod??=new GroundTripod(game,r.Site,savedSlot:remote?-1:r.Slot);
+            Tripod.Restore(r);
         }
 
         internal void Deploy(Perch site,bool unfolding=false)

@@ -165,7 +165,18 @@ it("holds the daily count across locations even when burst limits let everything
 it("reserves the last affordable call before competing calls start", async () => {
   await ask(0);
   env.sql.exec(`UPDATE ask_day SET nanos=${limits.day - 1600000}`);
-  await burst();
+  const started = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<unknown>();
+  run.mockImplementationOnce(() => {
+    started.resolve();
+    return answer.promise;
+  });
+  const pending = ask(1);
+  await started.promise;
+  await blocked(await ask(2, "192.0.2.2"), 43200);
+  answer.resolve(result);
+  expect((await pending).status).toBe(200);
+  await blocked(await ask(3, "192.0.2.3"), 43200);
   expect(run).toHaveBeenCalledTimes(2);
   expect(day()?.nanos).toBeLessThanOrEqual(limits.day);
 });

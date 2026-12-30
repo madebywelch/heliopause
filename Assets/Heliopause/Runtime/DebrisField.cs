@@ -439,19 +439,6 @@ namespace Heliopause
             return Over(rock,at,pose,HullSweep.Hull) && Over(rock,at,pose,HullSweep.Fairings);
         }
 
-        // Turn the hull square to the ground below while the gear is down, as
-        // the ship does over a planet. A rock has no up for the pilot to find.
-        void LineUp(Expedition game,Belt belt,float dt)
-        {
-            if(!game.GearDown || Clearance>45 || !Under(game,belt,60,out _,out var rock,out var at,out var pose)) return;
-            // A shoe out past the edge finds nothing. Then square up to the
-            // rock as a whole.
-            var up=Stand(rock,at,pose,out var ground) ? ground.normal : at.normalized;
-            var turn=Quaternion.FromToRotation(game.Rotation*Vector3.up,Frame(game.Path)*rock.spin*up);
-            float angle=Quaternion.Angle(Quaternion.identity,turn);
-            if(angle>.05f) game.StopTurn(Quaternion.Slerp(Quaternion.identity,turn,Mathf.Min(1-Mathf.Exp(-dt*1.5f),14*dt/angle))*game.Rotation);
-        }
-
         // The struts dig in and from here the rock carries the ship.
         void Ride(Expedition game)
         {
@@ -504,7 +491,6 @@ namespace Heliopause
             path.Propagate(dt,.5,shared);
             path.Thrust(thrust*(dt*.5f));
             turn=path.CourseChange(from);
-            if(drift.sqrMagnitude<20*20 && game.Torque.sqrMagnitude<.0001f && Here(game) is { Giants: >0 } belt) LineUp(game,belt,dt);
             return true;
         }
 

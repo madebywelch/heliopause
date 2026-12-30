@@ -248,6 +248,35 @@ namespace Heliopause
             if(!Part<Transform>(Part<HeldTools.SedgeModel>(game.Tools,"sedge"),"sod").gameObject.activeInHierarchy)
                 throw new InvalidOperationException("The plug is missing from the glove");
             Save("pasture-carry");
+            float cargo=game.Mass.CargoKg;
+            var park=loaded;
+            park.carrier=CrewPlants.Change.Parked;
+            park.spot=new KeeperCase.Spot {deck=0,point=new Perch {East=.5,Level=.13f,Pose=Quaternion.identity}};
+            if(!field.AcceptSedge(ref park,0) || field.InHand(out _)) throw new InvalidOperationException("Case still in hand");
+            field.RestoreDamage(field.CaptureDamage());
+            var take=field.sedges[park.Donor];
+            if(take.caseId!=packed.caseId || take.spot.Local.position!=park.spot.Local.position ||
+                Mathf.Abs(game.Mass.CargoKg-cargo-KeeperCase.Kilograms)>.01f)
+                throw new InvalidOperationException("Deck load changed on restore");
+            take.carrier=3;
+            var rival=take;
+            rival.carrier=0;
+            if(!field.AcceptSedge(ref take,3) || field.AcceptSedge(ref rival,0))
+                throw new InvalidOperationException("Case must have one keeper");
+            var snapshot=field.CaptureDamage();
+            if(!field.CarriedSedge(3,out _)) throw new InvalidOperationException("Saving stole the guest's case");
+            field.RestoreDamage(snapshot);
+            var recovered=field.sedges[packed.Donor];
+            if(recovered.carrier!=CrewPlants.Change.Parked || recovered.spot.deck!=KeeperCase.Spot.Bed ||
+                recovered.caseId!=packed.caseId || recovered.clipped!=packed.clipped || field.CarriedSedge(3,out _))
+                throw new InvalidOperationException("Missing sealed guest case");
+            game.Tools.Tick(1f/30);
+            yield return Frames(5);
+            var center=source+up*.13f;
+            yield return Still("pasture-recovery",center+up*.51f-inv*Vector3.forward*.85f+inv*Vector3.right*.24f,center,up,43);
+            recovered.carrier=0;
+            if(!field.AcceptSedge(ref recovered,0) || !field.InHand(out _) || game.Mass.CargoKg!=cargo)
+                throw new InvalidOperationException("Case recovery failed");
             FloraField.SedgePoint(lift.Bed,out double x,out double z);
             CrewPlants.Change set=default;
             for(int i=0;i<400;i++)
@@ -268,8 +297,9 @@ namespace Heliopause
             if(!field.AimSedge(u,v,out var press,out _) || press.carrier!=-2)
                 throw new InvalidOperationException("No soil to press");
             field.MoveSedge(press);
+            field.RestoreDamage(field.CaptureDamage());
             if(field.InHand(out _) || !field.sedges.TryGetValue(packed.Donor,out var rooted) ||
-                rooted.Bed!=set.Bed || rooted.Bed==packed.Bed || !rooted.Rooted(rooted.time+FloraField.RootSeconds))
+                rooted.clipped!=packed.clipped || rooted.Bed!=set.Bed || rooted.Bed==packed.Bed || !rooted.Rooted(rooted.time+FloraField.RootSeconds))
                 throw new InvalidOperationException("Plug failed to root at the second bank");
             var bed=At(set.Bed);
             yield return Still("pasture-set",bed+up*.49f-ahead*.87f+side*.16f,bed+up*.19f,up,43);

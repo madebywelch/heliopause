@@ -7243,14 +7243,11 @@ namespace Heliopause
             var footprint=Physics.OverlapBox(new Vector3(4.25f,-.45f,-3.32f),new Vector3(.16f,.8f,.8f));
             Check(!Array.Exists(footprint,c=>c.name is "Steps" or "Toe board" or "Rail"),
                 "retracted ramp leaves no invisible tread or handrail outside the hatch");
+            float heldPitch=e.Attitude.y, heldBank=e.Bank;
             yield return new WaitForSeconds(3.2f);
-            var wind=e.weather.Airflow.Wind;
-            var trim=e.Local.HoldNormal;
-            float lean=Vector3.Angle(Vector3.up,trim);
-            Check(e.Holding && e.PilotSpeed<.08f && lean>0 && lean<12.5f &&
-                Vector3.Dot(trim,wind)<0 && Vector3.Dot(e.Rotation*Vector3.up,wind)<0 &&
-                e.Local.HoldJets.sqrMagnitude>0,
-                $"hover trims {lean:F2} degrees into {wind.magnitude:F1} m/s wind with drift {e.PilotSpeed:F3} m/s");
+            Check(e.Holding && e.PilotSpeed<.08f && e.Local.HoldJets.sqrMagnitude>0 &&
+                Mathf.Abs(e.Attitude.y-heldPitch)<.2f && Mathf.Abs(Mathf.DeltaAngle(heldBank,e.Bank))<.2f,
+                $"hover holds pitch {heldPitch:F2} to {e.Attitude.y:F2} and bank {heldBank:F2} to {e.Bank:F2} with drift {e.PilotSpeed:F3} m/s");
             Check(e.Warning.Text=="" && e.Warning.Seconds==0,"stable low hover does not trigger a terrain warning");
             yield return Tap(Key.H);
             yield return new WaitForSeconds(.75f);
@@ -7750,7 +7747,7 @@ namespace Heliopause
                 // flare. Fast-forward can turn one slow frame into a full turn.
                 yield return Cruise("brake and level before landing",()=>e.PilotSpeed<1 && !e.Leveling,12,1);
                 Check(e.Holding && e.Local.Clearance>150 && e.Local.Clearance<brakeAt &&
-                    Vector3.Dot(e.Rotation*Vector3.up,e.Local.HoldNormal)>.95f &&
+                    Vector3.Dot(e.Rotation*Vector3.up,Vector3.up)>.95f &&
                     heat.Flux==0 && heat.Glow<glow && heat.Wear>0,
                     $"H and R stopped descent with {e.Local.Clearance:F1} m remaining, shield cooling");
                 Press(Key.C);
@@ -9451,8 +9448,7 @@ namespace Heliopause
             while(e.Local.Lifting && Time.time<launchTimeout) yield return null;
             Check(!e.Local.Lifting,"vertical launch clears the ground");
             yield return new WaitForSeconds(1.5f);
-            // A held hover banks into the wind. Release trim and aim along
-            // the same level line that the collision check will raycast.
+            // Aim along the same level line that the collision check will raycast.
             e.SetLimiter(1);
             yield return Tap(Key.Z);
             Check(e.Cruising && !e.Holding,"Z cruises forward with no key held");

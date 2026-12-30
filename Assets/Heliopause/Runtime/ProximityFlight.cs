@@ -45,7 +45,6 @@ namespace Heliopause
         float elevation;
         int dugSeen, floorRevision;
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
-        public Vector3 HoldNormal { get; private set; }=Vector3.up;
         public Vector3 HoldJets { get; private set; }
         bool lifting,liftToHold,settling;
         internal bool Diving { get; private set; }
@@ -67,7 +66,6 @@ namespace Heliopause
             if(settling || Active) return;
             Seated=Bedded=Prone=false;
             liftStroke=0;
-            HoldNormal=GroundNormal;
             heldHeight=null;
             Diving=false;
             liftToHold=toHold;
@@ -104,7 +102,7 @@ namespace Heliopause
                 if(count!=4) continue;
                 awaitingDeck=true;
                 altitudeMetres=port.Deck;
-                groundNormal=HoldNormal=port.Pose*Vector3.up;
+                groundNormal=port.Pose*Vector3.up;
                 return true;
             }
             return false;
@@ -118,7 +116,7 @@ namespace Heliopause
             Active=false;
             Clearance=CourseChange=liftStroke=0;
             elevation=site.Deck;
-            HoldNormal=groundNormal=site.Normal;
+            groundNormal=site.Normal;
         }
 
         public void ManualEntry(Orbit path)
@@ -138,7 +136,7 @@ namespace Heliopause
             ClearContact();
             ImpactCount=0;
             WaterImpact=Impact=ContactSpeed=0;
-            ResetTrim();
+            HoldJets=Vector3.zero;
             awaitingDeck=false;
             altitudeMetres=altitude;
             east=latitude*OceanWorld.Radius;
@@ -163,7 +161,7 @@ namespace Heliopause
             var path=coast ?? new Orbit(this);
             coast=null;
             ClearContact();
-            ResetTrim();
+            HoldJets=Vector3.zero;
             Active=lifting=settling=Offshore=false;
             WaterImpact=0;
             Velocity=DriftVelocity=Vector3.zero;
@@ -549,21 +547,10 @@ namespace Heliopause
             return relative*Mathf.Min(2.5f,rate*density*dragScale);
         }
 
-        void ResetTrim()
+        // Show the jets balancing gravity and wind in the pilot's chosen attitude.
+        void HoldThrust(Quaternion rotation,Vector3 correction,float gravity)
         {
-            HoldNormal=Vector3.up;
-            HoldJets=Vector3.zero;
-        }
-
-        // Keep the feet parallel to a sloped pad until they lift clear.
-        // The jets supply the remainder based on the hull's current orientation.
-        void Trim(Quaternion rotation,Vector3 correction,float gravity)
-        {
-            const float liftShare=.22f, maxSlope=.21256f; // tan(12°)
-            const float jetAcceleration=5; // m/s² at full trim demand
-            float blend=Mathf.InverseLerp(.8f,2.5f,Clearance);
-            var lean=Vector3.ClampMagnitude(correction*(liftShare/gravity),maxSlope);
-            HoldNormal=Vector3.Lerp(lifting?GroundNormal:Vector3.up,Vector3.up+lean,blend).normalized;
+            const float jetAcceleration=5; // m/s² at full demand
             var lift=Vector3.up*gravity;
             var residual=Quaternion.Inverse(rotation)*(lift+correction)-lift;
             HoldJets=Vector3.ClampMagnitude(residual/jetAcceleration,1);
@@ -955,7 +942,7 @@ namespace Heliopause
                 if(!Active) return;
             }
             WaterImpact=Mathf.MoveTowards(WaterImpact,0,dt*.25f);
-            ResetTrim();
+            HoldJets=Vector3.zero;
             hull.Timber.Clear(game,prior,dt);
             if(folds>0) Fold(game,dt);
             Jacked=game.Jacking && (Embedded ? Bearing(game)>1 : hull.Borne(game));
@@ -1084,7 +1071,7 @@ namespace Heliopause
             if(game.Holding && powered)
             {
                 correction=-Drag(wind,air,game.Rotation,dragScale);
-                Trim(game.Rotation,correction,Orbit.GravityAt(height));
+                HoldThrust(game.Rotation,correction,Orbit.GravityAt(height));
             }
             // Anticipate nearby cliffs for collision. Flight controls follow the
             // broader terrain, so one peak cannot pump the throttle.
@@ -1216,7 +1203,7 @@ namespace Heliopause
             if(entrySpeed>=0 && altitudeMetres<=floor+.001f)
             {
                 ClearContact();
-                ResetTrim();
+                HoldJets=Vector3.zero;
                 ContactSpeed=entrySpeed;
                 WaterImpact=Mathf.InverseLerp(2,80,ContactSpeed);
                 HardLanding|=ContactSpeed>HullDamage.WaterLimit;
@@ -1557,7 +1544,7 @@ namespace Heliopause
         void Lie(ref Vector3 v,bool locked)
         {
             ClearContact();
-            ResetTrim();
+            HoldJets=Vector3.zero;
             HullRest=Prone=locked;
             bedTime=bedCalm=0;
             bedFirm=false;

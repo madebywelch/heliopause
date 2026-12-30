@@ -294,7 +294,7 @@ namespace Heliopause
         internal bool PrinterSocket {get;private set;}
         internal Pose? Foam {get;private set;}
         // Has a crane under its roof that people drive.
-        internal bool Craned => Machines?.Crane!=null;
+        internal bool Craned => this==Dray;
         // The rooms, the doors between them and where one ends and the next begins.
         public ShipAir.Layout Air {get;private set;}
         public Rooms Volumes => Air.Volumes;

@@ -8,7 +8,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0255",
+  changed: "0258",
   related: ["turnstone", "wells", "tripod-drill", "sealing-foam", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action:
@@ -19,12 +19,16 @@ export default {
         ["Brine, depth", String(wells.brine.depth), "m"],
         ["Oil, first flow", round(wells.oil.flow), "L/s"],
         ["Brine, first flow", round(wells.brine.flow), "L/s"],
-        ["A full tank of oil", `${round(wells.oil.litres)} L,`, `${round(wells.oil.kg)} kg`],
-        ["A full tank of brine", `${round(wells.brine.litres)} L,`, `${round(wells.brine.kg)} kg`],
+        ["Turnstone, full oil load", `${round(wells.oil.litres)} L,`, `${round(wells.oil.kg)} kg`],
+        [
+          "Turnstone, full brine load",
+          `${round(wells.brine.litres)} L,`,
+          `${round(wells.brine.kg)} kg`,
+        ],
       ]
     : [omitted],
   hero: {
-    src: "/well-turnstone.webp",
+    src: "/turnstone.webp",
     alt: "Turnstone stands on four legs in a meadow, with an orange drill tower amidships.",
   },
   sections: [
@@ -77,18 +81,19 @@ export default {
     {
       // Runtime/RigSound.cs and WellState.cs.
       heading: "Drill and pump",
-      body: `Land on level ground with all four feet down and press DRILL. ${wells ? `In a bed ${wells.first} m down the first oil comes after about ${round(wells.time(wells.first) / 60, 1)} minutes. ` : ""}You can hear oil rise in the sight glass before it reaches the tanks. As the bed empties, the flow slows and the pitch drops. Press RECOVER and wait for the drill to come up before you take off.`,
+      body: `Land on level ground with all four feet down and press DRILL. ${wells ? `In a bed ${wells.first} m down the first oil comes after about ${round(wells.time(wells.first) / 60, 1)} minutes. ` : ""}You can hear oil rise in the sight glass before it reaches the tanks. As the bed empties, the flow slows and the pitch drops. Turnstone can pump its load back into the bed. Press RECOVER and wait for the drill to come up before you take off.`,
       picture: {
         src: "/well-room.webp",
         alt: "Racks of drill pipe in orange frames stand around the drill, seen from its console.",
       },
     },
     {
-      heading: "What it is for",
-      body: "Turnstone can pump its load back into the bed. Use oil from canisters to run the tripod drill, print foam refills or supply a Dray order.",
+      // Runtime/HomeBoard.cs (OilPrompt), HomeShape.cs (OilLimit).
+      heading: "Store oil at home",
+      body: "Build a 50 L oil tank with the Builder under Yard 6. Hold a canister at the tank. Press E to pour oil in or F to draw it out. Use the oil to run the tripod drill, print foam refills or supply a Dray order.",
       picture: {
-        src: "/well-pumping.webp",
-        alt: "Turnstone stands lit in a dark meadow under heavy clouds.",
+        src: "/oil-tank.webp",
+        alt: "A pilot tips a white canister over the red inlet of a floor tank.",
       },
     },
   ],

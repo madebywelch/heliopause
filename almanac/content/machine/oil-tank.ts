@@ -1,0 +1,48 @@
+import { fitting } from "../../lib/stock";
+
+// Runtime/HomeShape.cs (OilLimit, HomeCost.Of), Pools.cs (Density), HeldTools.cs (TankReach).
+export default {
+  name: "Oil tank",
+  keywords: ["store oil", "refill canister", "pour oil", "draw oil"],
+  since: "0256",
+  changed: "0256",
+  summary: "An oil tank stores 50 L of light oil at home.",
+  action: "Carry oil in from a seep or pump and refill your canister before heading out.",
+  facts: [
+    fitting("OilTank", "Building materials"),
+    ["Oil when full", "41,500", "g"],
+    ["Oil per litre", "830", "g"],
+    ["Reach from inlet", "1.6", "m"],
+  ],
+  hero: {
+    src: "/oil-tank.webp",
+    alt: "Oil pours into the red inlet on top of a tank. The canister still holds 10 L.",
+  },
+  sections: [
+    {
+      // Runtime/HomeWheel.cs, HomeBoard.cs (OilPrompt), HomeLedger.cs (Oil).
+      heading: "Fill the tank",
+      body: "With the Builder, hold Q and choose Yard 6. Release Q and click a clear patch of floor. Hold an oil canister and aim at the red inlet. Press E to pour. The tank shows grams and the canister shows litres.",
+      picture: {
+        src: "/tool-builder.webp",
+        alt: "The Builder has a short forked tip and four buttons on top.",
+      },
+    },
+    {
+      // Runtime/HomeBoard.cs (TransferOil), HomeLedger.cs, Items.cs (OilCapacity).
+      heading: "Refill the canister",
+      body: "Aim at the tank with room in your canister. At Draw, press F. Check the amber gauge on the canister. It takes up to 20 L. Empty the tank before taking it apart.",
+      picture: {
+        src: "/oil-canister.webp",
+        alt: "The canister’s gauge shows 8.5 L above an amber bar.",
+      },
+    },
+  ],
+  drawing: {
+    src: "/oil-transfer.svg",
+    alt: "E pours from the 20 L canister into the 50 L tank. F draws oil back into the canister.",
+    caption:
+      "Two full canisters put 40 L in an empty tank. Pour a third and 10 L stay in the canister.",
+  },
+  related: ["home", "liquids", "tripod-drill", "sealing-foam"],
+};
