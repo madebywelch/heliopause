@@ -15,14 +15,21 @@ namespace Heliopause
         IEnumerator<int> search;
         string result;
 
+        static string Air(Expedition game,double e,double n,out float y)
+        {
+            if(!game.Home.Ground(0,e,n,out y)) return "Check ground under shutter";
+            var air=WorldAtmosphere.Sample(0,y,game.weather.Airflow.PressureSeverity);
+            if(air.PressureKPa is <80 or >105) return $"Air {air.PressureKPa:0.#} kPa, needs 80 to 105";
+            if(air.OxygenKPa is <15 or >22) return $"Oxygen {air.OxygenKPa:0.#} kPa, needs 15 to 22";
+            return null;
+        }
+
         internal string Read(Expedition game,HomeSite site,HomeFitting shutter)
         {
             if(site.Anchor.World!=0) return "Needs a Vesper meadow";
             site.Plan(shutter.Position,out double e,out double n);
-            if(!game.Home.Ground(0,e,n,out float y)) return "Check ground under shutter";
-            var air=WorldAtmosphere.Sample(0,y,game.weather.Airflow.PressureSeverity);
-            if(air.PressureKPa is <80 or >105) return $"Air {air.PressureKPa:0.#} kPa, needs 80 to 105";
-            if(air.OxygenKPa is <15 or >22) return $"Oxygen {air.OxygenKPa:0.#} kPa, needs 15 to 22";
+            string fault=Air(game,e,n,out float y);
+            if(fault!=null) return fault;
             if(!MeadowPair.Arrived || !game.weather.TryGetComponent<FloraField>(out var flora) || !flora.Foraging)
                 return "Meadow unavailable";
 
@@ -38,7 +45,7 @@ namespace Heliopause
             lastFrame=Time.frameCount;
             if(search==null && (result==null || Time.time>=refresh))
             {
-                search=Inspect(flora,shutter,y);
+                search=Inspect(game,flora,shutter,y);
             }
             if(search!=null && !search.MoveNext())
             {
@@ -88,7 +95,14 @@ namespace Heliopause
             return null;
         }
 
-        IEnumerator<int> Inspect(FloraField flora,HomeFitting shutter,float height)
+        static string RouteFault(FloraField.RaySurvey survey)
+        {
+            if(survey.Funded) return null;
+            return survey.routes.Count<40?$"{survey.routes.Count}/40 sheltered routes to Knotbloom":
+                $"{FloraField.Spare(survey.clear,survey.wick)}/40 spare Knotbloom roots";
+        }
+
+        IEnumerator<int> Inspect(Expedition game,FloraField flora,HomeFitting shutter,float height)
         {
             string fault=Pocket(east,north,height,BinarySystem.Time);
             if(fault!=null)
@@ -99,13 +113,9 @@ namespace Heliopause
             var first=new FloraField.RaySurvey();
             using(var scan=flora.SurveyRays(east,north,BinarySystem.Time,first))
                 while(scan.MoveNext()) yield return scan.Current;
+            result=RouteFault(first);
+            if(result!=null) yield break;
             int routes=first.routes.Count;
-            if(!first.Funded)
-            {
-                result=routes<40?$"{routes}/40 sheltered routes to Knotbloom":
-                    $"{FloraField.Spare(first.clear,first.wick)}/40 spare Knotbloom roots";
-                yield break;
-            }
 
             HomeFitting nearest=default;
             float distance=float.PositiveInfinity;
@@ -124,6 +134,12 @@ namespace Heliopause
             }
             result=$"{routes} sheltered routes    Checking nearest shutter";
             home.Plan(nearest.Position,out double e,out double n);
+            fault=Air(game,e,n,out float y)??Pocket(e,n,y,BinarySystem.Time);
+            if(fault!=null)
+            {
+                result="Nearest shutter    "+fault;
+                yield break;
+            }
             var second=new FloraField.RaySurvey();
             using(var scan=flora.SurveyRays(e,n,BinarySystem.Time,second))
                 while(scan.MoveNext()) yield return scan.Current;
@@ -134,7 +150,8 @@ namespace Heliopause
         // Read both balances at the same instant without spending a landing.
         static string SplitFood(FloraField flora,FloraField.RaySurvey first,FloraField.RaySurvey second,double now)
         {
-            if(!second.Funded) return "Nearest shutter needs 40 spare sheltered roots";
+            string fault=RouteFault(second);
+            if(fault!=null) return "Nearest shutter    "+fault;
             var roots=new Dictionary<(int x,int z,int site),int>();
             var patches=new HashSet<(int x,int z)>();
             void Include(FloraField.RaySurvey survey,int side)

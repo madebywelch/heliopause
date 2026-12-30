@@ -57,49 +57,103 @@ namespace Heliopause
         // Insulated under cover. Stop before a hot exposed crossing.
         internal static bool Cool(float sun,float air) => sun>0 && air>=0 && air+14*sun<32;
 
+        // A feeding stone beside each working shrub. One loaded hop out,
+        // one beat to open the shell, one empty hop back. Longer crossings
+        // use whole fast hops, ending in stance even on the last short hop.
+        internal const double StoneDistance=.36;
+        internal static readonly double Meal=2*Crossing(StoneDistance)+PocketbillMotion.Period;
+        internal const double Handling=4; // dig and tamp, as in PocketbillViews
+        internal static double Distance(RootSite a,RootSite b)
+        {
+            if(a==b) return 0;
+            FloraField.NutPoint(a,out double x,out double z);
+            FloraField.NutPoint(b,out double e,out double n);
+            return Math.Sqrt((x-e)*(x-e)+(z-n)*(z-n));
+        }
+
+        internal static double Crossing(double metres) =>
+            Math.Ceiling(metres/(.8*PocketbillMotion.Period))*PocketbillMotion.Period;
+
+        // Rotate meals and fourth trips separately so every bird eats 240.
+        // A cache follows a complete trio even when earlier gaps were absent.
+        internal static int Carrier(int mealsBefore,bool store,int birds) =>
+            (store?mealsBefore/3:mealsBefore)%birds;
+
         internal static KeepnutCrop Reserve(int year,IEnumerable<RootSite> mature,IEnumerable<RootSite> gaps,
             Func<Trip,bool> safe)
         {
             var roots=new SortedSet<RootSite>(mature);
-            var slots=new HashSet<(RootSite,int)>();
-            // Ask the crop for its schedule without charging a single nut.
-            // A partial annual ration cannot start another bird.
+            var slots=new List<Trip>();
             bool Count(Trip t)
             {
-                if(safe(t)) slots.Add((t.source,t.ordinal));
+                if(safe(t)) slots.Add(t);
                 return false;
             }
             bool enough=roots.Count*Keepnut.Half(OceanWorld.Seed(0),year)>=Trips;
             var empty=new KeepnutCrop(year,roots,t=>enough && Count(t),t=>null,s=>false);
-            int left=slots.Count/Trips*Trips;
-            if(left==0) return empty;
+            if(slots.Count<Trips) return empty;
 
-            var free=new SortedSet<RootSite>(gaps);
-            free.ExceptWith(roots);
-            bool Present(Trip t)
+            var sites=new SortedSet<RootSite>(gaps);
+            sites.ExceptWith(roots);
+            double end=LifeClock.At(0,year+LifeClock.Opening(LifeSeason.Hard));
+            for(int birds=slots.Count/Trips;birds>0;birds--)
             {
-                if(left==0 || !slots.Contains((t.source,t.ordinal))) return false;
-                left--;
-                return true;
-            }
-            RootSite? Choose(Trip t)
-            {
-                FloraField.NutPoint(t.source,out double x,out double z);
-                RootSite? best=null;
-                uint score=0;
-                foreach(var site in free)
+                // Prefer meals over stores. If distant caches cost a bird
+                // its ration, retry with fewer before reducing the flock.
+                for(int limit=sites.Count;;limit/=2)
                 {
-                    uint line=FloraField.NutPoint(site,out double e,out double n);
-                    double dx=e-x,dz=n-z;
-                    if(dx*dx+dz*dz>12*12) continue;
-                    uint rank=LifeHash.Seeded(t.seed,t.lineage,(uint)t.year,(uint)t.ordinal,line);
-                    if(best.HasValue && rank<=score) continue;
-                    best=site;
-                    score=rank;
+                    var free=new SortedSet<RootSite>(sites);
+                    var ready=new double[birds];
+                    var home=new RootSite[birds];
+                    var departures=new HashSet<(RootSite,int)>();
+                    var caches=new Dictionary<(RootSite,int),RootSite>();
+                    int count=0;
+                    foreach(var trip in slots)
+                    {
+                        bool store=count%4==3;
+                        int bird=Carrier(count-count/4,store,birds);
+                        var root=trip.source;
+                        if(ready[bird]!=0 && ready[bird]+Crossing(Distance(home[bird],root))>trip.when) continue;
+                        double duration=store?0:Meal;
+                        if(trip.when+duration>end) break;
+                        if(store && caches.Count<limit && Choose(trip,free) is RootSite gap)
+                        {
+                            double round=2*Crossing(Distance(root,gap))+Handling;
+                            if(trip.when+round<=end)
+                            {
+                                free.Remove(gap);
+                                caches.Add((root,trip.ordinal),gap);
+                                duration=round;
+                            }
+                        }
+                        departures.Add((root,trip.ordinal));
+                        ready[bird]=trip.when+duration;
+                        home[bird]=root;
+                        if(++count==birds*Trips)
+                            return new KeepnutCrop(year,roots,
+                                t=>departures.Contains((t.source,t.ordinal)),
+                                t=>caches.TryGetValue((t.source,t.ordinal),out var site)?site:null,s=>true);
+                    }
+                    if(caches.Count==0) break;
                 }
-                return best;
             }
-            return new KeepnutCrop(year,roots,Present,Choose,free.Remove);
+            return empty;
+        }
+
+        static RootSite? Choose(Trip t,SortedSet<RootSite> free)
+        {
+            RootSite? best=null;
+            uint score=0;
+            foreach(var site in free)
+            {
+                if(Distance(t.source,site)>12) continue;
+                uint line=FloraField.NutPoint(site,out _,out _);
+                uint rank=LifeHash.Seeded(t.seed,t.lineage,(uint)t.year,(uint)t.ordinal,line);
+                if(best.HasValue && rank<=score) continue;
+                best=site;
+                score=rank;
+            }
+            return best;
         }
     }
 }

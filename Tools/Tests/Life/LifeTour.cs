@@ -44,6 +44,7 @@ namespace Heliopause
         public static void StartTests()
         {
             if(!Application.isBatchMode || string.IsNullOrEmpty(Output)) throw new InvalidOperationException("Run through Tools/Tests/Pilot/run.py.");
+            if(Part=="nut-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED","160");
             if(Part=="lowmane")
             {
                 LowmaneCensus();
@@ -85,6 +86,92 @@ namespace Heliopause
             EditorApplication.EnterPlaymode();
         }
 
+        // The same Tidewillow edge as Ecology's DistantHarvest. Run synchronously
+        // so streaming cannot warm a second patch or advance a survey mid-sample.
+        IEnumerator NutCost()
+        {
+            var field=game.weather.GetComponent<FloraField>();
+            var plan=KeepnutPair.Plan;
+            bool arrived=KeepnutPair.Arrived;
+            int first=(int)Math.Floor(LifeClock.Year(0,0));
+            uint seed=OceanWorld.Seed(0);
+            try
+            {
+                KeepnutPair.Plan=PocketbillFood.Plan;
+                KeepnutPair.Arrived=true;
+                var watch=new System.Diagnostics.Stopwatch();
+                foreach(int year in new[]{first,Enumerable.Range(first+1,128).First(y=>
+                    Keepnut.Half(seed,y)!=Keepnut.Half(seed,first)),first+40})
+                {
+                    LifeAtlas.Forget();
+                    int mature=0,full=0,lean=0,birds=0,buried=0;
+                    double total=0,peak=0;
+                    string worst="";
+                    for(int z=102;z<=122;z++)
+                    for(int x=-565;x<=-545;x++)
+                    {
+                        watch.Restart();
+                        var crop=field.NutCrop(x,z,year);
+                        double ms=watch.Elapsed.TotalMilliseconds;
+                        total+=ms;
+                        if(ms>peak) { peak=ms; worst=$"{x},{z}"; }
+                        int roots=0;
+                        for(int site=0;site<64;site++)
+                            if(field.NutAge((x,z,site),year)>=2) roots++;
+                        mature+=roots;
+                        if(roots>=4) full++;
+                        if(roots>=7) lean++;
+                        int count=PocketbillFood.Birds(crop);
+                        birds+=count;
+                        buried+=crop.buried.Count;
+                        if(count==0) continue;
+                        double spacing=LifeClock.SeasonSeconds/(roots*Keepnut.Half(seed,year));
+                        CheckTrips(crop);
+                        Debug.Log($"PILOT Pocketbill {year} {x},{z} birds {count} roots {roots} meals {crop.eaten.Count} caches {crop.buried.Count} slot {spacing:F3}s");
+                    }
+                    Debug.Log($"PILOT Pocketbill seed {seed} year {year} half {Keepnut.Half(seed,year)} 441 patches mature {mature} 4+ {full} 7+ {lean} birds {birds} buried {buried} NutCrop total {total:F2}ms peak {peak:F2}ms at {worst}");
+                    if(mature==0) throw new Exception("Missing Tidewillow census");
+                }
+                uint deme=LifeAtlas.DemeAt(-17748,3576);
+                LifeAtlas.Forget();
+                watch.Restart();
+                LifeAtlas.Survey(deme);
+                double cold=watch.Elapsed.TotalMilliseconds;
+                watch.Restart();
+                LifeAtlas.Survey(deme);
+                Debug.Log($"PILOT Pocketbill Survey {deme} cold {cold:F3}ms ready {watch.Elapsed.TotalMilliseconds:F3}ms");
+            }
+            finally
+            {
+                KeepnutPair.Arrived=arrived;
+                KeepnutPair.Plan=plan;
+            }
+            yield break;
+        }
+
+        // Reconstruct each carrier solely from the crop a late guest receives.
+        static void CheckTrips(KeepnutCrop crop)
+        {
+            int birds=PocketbillFood.Birds(crop),meal=0,cache=0;
+            var last=new KeepnutCrop.Trip[birds];
+            var ready=new double[birds];
+            while(meal<crop.eaten.Count || cache<crop.buried.Count)
+            {
+                bool store=cache<crop.buried.Count && (meal==crop.eaten.Count ||
+                    crop.buried[cache].trip.when<crop.eaten[meal].when);
+                int bird=PocketbillFood.Carrier(meal,store,birds);
+                var trip=store?crop.buried[cache].trip:crop.eaten[meal++];
+                if(ready[bird]!=0 && ready[bird]+PocketbillFood.Crossing(
+                    PocketbillFood.Distance(last[bird].source,trip.source))>trip.when)
+                    throw new Exception($"Pocketbill {bird} cannot reach {trip.source} at {trip.when}");
+                last[bird]=trip;
+                ready[bird]=trip.when+(store?PocketbillFood.Handling+2*PocketbillFood.Crossing(
+                    PocketbillFood.Distance(trip.source,crop.buried[cache++].final)):PocketbillFood.Meal);
+                if(ready[bird]>LifeClock.At(0,trip.year+LifeClock.Opening(LifeSeason.Hard)))
+                    throw new Exception("Pocketbill still carrying at Hard");
+            }
+        }
+
         static void PocketbillProof()
         {
             OceanWorld.World=0;
@@ -107,19 +194,30 @@ namespace Heliopause
             var crop=Crop(full,8);
             var poor=Crop(lean,8);
             if(PocketbillFood.Birds(crop)!=2 || crop.eaten.Count!=480 || PocketbillFood.Birds(poor)!=1 ||
-                poor.eaten.Count!=240 || Crop(full,8,320).eaten.Count!=240)
+                poor.eaten.Count!=240 || Crop(full,8,320).eaten.Count!=0)
                 throw new Exception("Pocketbill annual ration");
+            CheckTrips(crop);
+            CheckTrips(poor);
             var guest=PocketbillFood.Reserve(full,roots.Reverse(),sites.Reverse(),t=>true);
             if(!crop.eaten.SequenceEqual(guest.eaten) || !crop.buried.SequenceEqual(guest.buried) ||
                 roots.Sum(crop.Taken)!=480+crop.buried.Count || roots.Any(r=>crop.Taken(r)>100) ||
                 crop.buried.Select(c=>c.final).Distinct().Count()!=crop.buried.Count)
                 throw new Exception("Pocketbill replay or duplicate debit");
-            var forgotten=crop.buried.Where(c=>double.IsPositiveInfinity(c.recovered)).Select(c=>c.final).ToArray();
-            if(forgotten.Length==0 || 2*forgotten.Length>=crop.buried.Count ||
-                crop.buried.Any(c=>!double.IsInfinity(c.recovered) && LifeClock.Season(0,c.recovered,out _)!=LifeSeason.Hard) ||
-                !crop.Sprouts(full+1.05,s=>true).SequenceEqual(forgotten) || crop.Sprouts(full+1.05,s=>false).Any())
-                throw new Exception("Pocketbill recovery or recruitment");
-            Debug.Log($"PILOT Pocketbill full {crop.eaten.Count} lean {poor.eaten.Count} buried {crop.buried.Count} forgotten {forgotten.Length}");
+            // A reachable crop can now have only a handful of caches.
+            // Check both outcomes over several years of the same patch.
+            int buried=0,missed=0;
+            foreach(int year in Enumerable.Range(full,16))
+            {
+                var harvest=Crop(year,8);
+                var forgotten=harvest.buried.Where(c=>double.IsPositiveInfinity(c.recovered)).Select(c=>c.final).ToArray();
+                buried+=harvest.buried.Count;
+                missed+=forgotten.Length;
+                if(harvest.buried.Any(c=>!double.IsInfinity(c.recovered) && LifeClock.Season(0,c.recovered,out _)!=LifeSeason.Hard) ||
+                    !harvest.Sprouts(year+1.05,s=>true).SequenceEqual(forgotten) || harvest.Sprouts(year+1.05,s=>false).Any())
+                    throw new Exception("Pocketbill recovery or recruitment");
+            }
+            if(missed==0 || 2*missed>=buried) throw new Exception("Pocketbill cache balance");
+            Debug.Log($"PILOT Pocketbill full {crop.eaten.Count} lean {poor.eaten.Count} buried over 16 years {buried} forgotten {missed}");
         }
 
         static void StitchcaseProof()
@@ -473,6 +571,7 @@ namespace Heliopause
             if(Part is "host" or "guest") yield return Stage("reed bed",ReedPair());
             else yield return Stage("menu",Begin());
             if(Part is "bare" or "both") yield return Stage("bare",Bare());
+            if(Part=="nut-cost") yield return Stage("Pocketbill census",NutCost());
             if(Part=="town") yield return Stage("town",Town());
             if(Part=="walk") yield return Stage("walk",Plant());
             if(Part=="cold") yield return Stage("cold",Cold());
