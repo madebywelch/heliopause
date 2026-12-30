@@ -51,6 +51,7 @@ namespace Heliopause
         internal sealed class Told
         {
             internal readonly Dictionary<ushort,HomePart> Parts=new();
+            internal readonly Dictionary<ushort,HomeField.DoorMotion> Doors=new();
             internal readonly Dictionary<ushort,HomeFitting> Fittings=new();
             internal readonly Dictionary<ushort,int> Lockers=new();
             internal string Name;
@@ -82,7 +83,9 @@ namespace Heliopause
         internal sealed class ServerWorld : IHomeWorld
         {
             readonly CrewSession crew;
-            internal ServerWorld(CrewSession crew) => this.crew=crew;
+            readonly HomeLedger ledger;
+            readonly List<FloraField.StandingTrunk> trunks=new();
+            internal ServerWorld(CrewSession crew,HomeLedger ledger) => (this.crew,this.ledger)=(crew,ledger);
 
             public bool Ground(int world,double east,double north,out float height) =>
                 HomeField.TerrainHeight(world,east,north,out height);
@@ -132,12 +135,35 @@ namespace Heliopause
                 return false;
             }
 
+            static bool Rock(int world,double east,double north,float radius) =>
+                world==0 && OceanWorld.World==world && OceanWorld.OverlapsRock(world,east,north,radius);
+
             static bool Rock(HomeSite site,Vector3 point,float radius)
             {
-                int world=site.Anchor.World;
-                if(world!=0 || OceanWorld.World!=world) return false;
                 site.Plan(point,out double east,out double north);
-                return OceanWorld.OverlapsRock(world,east,north,radius);
+                return Rock(site.Anchor.World,east,north,radius);
+            }
+
+            HomeRefusal Clearance(HomeSite site,HomeField.Block volume,bool solids)
+            {
+                int world=site.Anchor.World;
+                site.Plan(volume.Centre,out double east,out double north);
+                FloraField.SolidTrunks(world,east,north,volume.Half.magnitude,crew.Flora,Rock,trunks);
+                foreach(var tree in trunks)
+                    if(HomeClearance.Trunk(volume,site.Local(tree.East,tree.North),tree.Bottom-site.Anchor.Level,
+                        tree.Top-site.Anchor.Level,tree.Radius)) return HomeRefusal.Tree;
+
+                if(!solids) return HomeRefusal.None;
+                foreach(var other in ledger.Sites)
+                {
+                    if(other.Id==site.Id || other.Anchor.World!=world) continue;
+                    var at=other.Local(east,north);
+                    var box=volume;
+                    box.Centre=new Vector3(at.x,site.Anchor.Level-other.Anchor.Level+volume.Centre.y,at.y);
+                    box.Turn=Quaternion.Euler(0,site.Anchor.Heading-other.Anchor.Heading,0)*volume.Turn;
+                    if(HomeClearance.Solid(this,other,box)) return HomeRefusal.Room;
+                }
+                return HomeRefusal.None;
             }
 
             public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind)
@@ -148,14 +174,15 @@ namespace Heliopause
                 if(floor && HomeShape.Storey(key)<=HomeShape.Ground && Rock(site,HomeShape.Centre(key),1.5f)) return HomeRefusal.Rock;
                 if((!floor || block.Centre.y>.3f) && Occupied(site,block.Centre-Vector3.up*block.Half.y,
                     block.Turn,new Vector3(block.Half.x,block.Half.y*2,block.Half.z))) return HomeRefusal.Occupied;
-                return HomeRefusal.None;
+                // The preview ignores all home colliders under its shared root for parts.
+                return Clearance(site,HomeField.PartClearance(block,kind),false);
             }
 
             public HomeRefusal Standing(HomeSite site,in HomeFitting spot)
             {
                 if(NearShip(site,spot.Position)) return HomeRefusal.Ship;
                 if(spot.Mount==HomeMount.Ground && Rock(site,spot.Position,HomeShape.Bulk(spot.Kind).x*.6f)) return HomeRefusal.Rock;
-                return HomeRefusal.None;
+                return Clearance(site,HomeField.YardClearance(spot),spot.Mount==HomeMount.Ground);
             }
 
             public HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad)
@@ -166,7 +193,7 @@ namespace Heliopause
                     if(NearShip(site,point)) return HomeRefusal.Ship;
                     if(Rock(site,point,1.3f)) return HomeRefusal.Rock;
                 }
-                return HomeRefusal.None;
+                return Clearance(site,HomeField.PadClearance(spot,pad),true);
             }
 
             public bool Trodden(HomeSite site,in HomeFitting spot) =>
@@ -341,6 +368,42 @@ namespace Heliopause
 
             readonly List<HomeAir.Door> openings=new();
 
+            readonly List<ushort> finished=new();
+
+            bool InDoor(HomeSite site,ushort key,float radius)
+            {
+                var at=HomeShape.Centre(key);
+                foreach(var pilot in crew.Pilots)
+                    if(pilot.Frame.Outside && Feet(pilot.Peer,site,out var feet) && HomeField.DoorMotion.Near(feet-at,radius)) return true;
+                return false;
+            }
+
+            void Doors(HomeLedger ledger,HomeSite site,Told last,float dt)
+            {
+                openings.Clear();
+                foreach(var part in site.Parts.Values)
+                    if(HomeShape.Doorway(part.Kind) && !part.Framed && part.Is(HomePart.Open) && !last.Doors.ContainsKey(part.Key))
+                        last.Doors.Add(part.Key,new HomeField.DoorMotion());
+
+                // Closing changes the ledger. Walk the moving doors separately from the panels.
+                finished.Clear();
+                foreach(var (key,door) in last.Doors)
+                {
+                    if(!site.Parts.TryGetValue(key,out var part) || part.Framed || !HomeShape.Doorway(part.Kind))
+                    {
+                        finished.Add(key);
+                        continue;
+                    }
+                    bool open=part.Is(HomePart.Open), automatic=part.Is(HomePart.AutoClose);
+                    float radius=door.Radius(open,automatic);
+                    if(door.Step(open,automatic,radius>0 && InDoor(site,key,radius),dt)) ledger.CloseBehind(site,key);
+                    if(door.Aperture>0)
+                        openings.Add(new HomeAir.Door { A=site.Side(key,0), B=site.Side(key,1), Aperture=door.Aperture });
+                    else finished.Add(key);
+                }
+                foreach(var key in finished) last.Doors.Remove(key);
+            }
+
             bool Attended(HomeSite site)
             {
                 const float range=HomeField.Working;
@@ -359,10 +422,8 @@ namespace Heliopause
                 // Sample the local sky four times a second, as in the yard.
                 if(gap<.25 || !site.Cable.Plugged && !Attended(site)) return;
                 HomeField.Wire(site,crew.Get<CrewCells>().Ledger);
-                openings.Clear();
-                foreach(var part in site.Parts.Values)
-                    if(HomeShape.Doorway(part.Kind) && !part.Framed && part.Is(HomePart.Open))
-                        openings.Add(new HomeAir.Door { A=site.Side(part.Key,0), B=site.Side(part.Key,1), Aperture=1 });
+                // Time away from a sleeping home is not observed clearance.
+                Doors(homes.Ledger,site,last,Mathf.Min((float)gap,.5f));
                 site.Machines(openings);
                 var at=HomePower.Spot(site);
                 var sky=new HomeSky(at,now,(float)weather);
@@ -416,9 +477,10 @@ namespace Heliopause
         internal CrewHomes(CrewSession crew,Expedition game):base(crew,game)
         {
             Ledger=game?.Home.Ledger??new HomeLedger();
-            world=game==null?new ServerWorld(crew):game.Home;
+            world=game==null?new ServerWorld(crew,Ledger):game.Home;
             if(game==null)
             {
+                Homes.Ledger=Ledger;
                 Ledger.Changed+=Note;
                 return;
             }
@@ -447,6 +509,7 @@ namespace Heliopause
 
         public override void Dispose()
         {
+            if(game==null && Homes.Ledger==Ledger) Homes.Ledger=null;
             if(!crew.IsHost) return;
             Ledger.Changed-=Note;
             foreach(int peer in guests.Keys) Remember(peer);

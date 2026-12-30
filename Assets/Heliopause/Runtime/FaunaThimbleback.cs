@@ -67,6 +67,9 @@ namespace Heliopause
         internal Vector2 path;
         internal bool brood;
         internal int interval;
+        // The listener can replay the schedule without streaming the fern and sedge.
+        internal float ground,rain;
+        internal int tips;
         double dawn,length;
         // Seconds after dawn. Out from first to hot and again from cool to last.
         // Without a hot noon the second outing is empty.
@@ -81,6 +84,7 @@ namespace Heliopause
             float cold=WorldClimate.Felt(d.Low,d.Mean,1,1,false);
             float warm=WorldClimate.Felt(d.High,d.Mean,1,1);
             if(cold<5 || warm>32 || rain<.28f) return false;
+            (nest.ground,nest.rain,nest.tips)=(y,rain,tips);
             nest.dawn=d.Epoch+d.Sunrise;
             nest.length=d.Length;
             const int parts=96;
@@ -192,7 +196,7 @@ namespace Heliopause
         }
 
         // The one who was out last comes home last, and is the plug.
-        internal bool Pose(double now,int seat,out FaunaContact a,Alarm alarm=default)
+        internal bool Pose(double now,int seat,out FaunaContact a,Alarm alarm=default,bool analytical=false)
         {
             a=default;
             bool outside=Outing(now,out double open,out double shut);
@@ -265,7 +269,8 @@ namespace Heliopause
             var forward=way*Cos(yaw)+side*Sin(yaw);
             double x=east+at.x,z=north+at.y;
             const float span=.06f;
-            if(!TryFloor(x,z,out float y) || !TryFloor(x+span,z,out float right) || !TryFloor(x,z+span,out float front)) return false;
+            bool Floor(double e,double n,out float h) => analytical?TryGround(e,n,out h):TryFloor(e,n,out h);
+            if(!Floor(x,z,out float y) || !Floor(x+span,z,out float right) || !Floor(x,z+span,out float front)) return false;
             var normal=new Vector3(y-right,span,y-front).normalized;
             y+=Lerp(Mouth*ColonyField.Heap(at.magnitude/Mouth),-.046f,dip);
             if(!plug) y-=.14f*SmoothStep(0,1,(under-Dive+.2f)/.9f);

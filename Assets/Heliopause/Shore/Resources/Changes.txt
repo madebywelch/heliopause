@@ -1,3 +1,8 @@
+0320
+- Home doors respect Close behind me on local crew servers
+- Put Thimblebacks to sleep and wake them on a local crew server
+- Trees and nearby homes block building on local crew servers
+
 0319
 - Repairs that you will not notice
 

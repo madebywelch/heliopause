@@ -242,19 +242,25 @@ namespace Heliopause
             return way.ToArray();
         }
 
+        internal static Block PadClearance(in HomeFitting spot,PadWork pad)
+        {
+            var half=PadWork.Span(spot.State);
+            return new Block { Centre=spot.Position+Vector3.up*(pad.Lift*.001f+.62f), Turn=pad.Pose(spot),
+                Half=new Vector3(half.x-.05f,.45f,half.y-.05f) };
+        }
+
         // Room for a pad: nothing solid over it, no rock in it and no hull or leg of a ship.
         public HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad)
         {
             if(site.Anchor.World!=OceanWorld.World) return HomeRefusal.None;
             Locate(site,out var at,out var facing);
-            var half=PadWork.Span(spot.State);
             for(int i=0;i<9;i++)
             {
                 site.Plan(PadWork.Probe(spot,i),out double e,out double n);
                 if(OceanWorld.OverlapsRock(e,n,1.3f)) return HomeRefusal.Rock;
             }
-            var middle=at+facing*(spot.Position+Vector3.up*(pad.Lift*.001f+.62f));
-            int count=Physics.OverlapBoxNonAlloc(middle,new Vector3(half.x-.05f,.45f,half.y-.05f),hits,facing*pad.Pose(spot),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            var volume=PadClearance(spot,pad);
+            int count=Physics.OverlapBoxNonAlloc(at+facing*volume.Centre,volume.Half,hits,facing*volume.Turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
             {
                 var other=hits[i];

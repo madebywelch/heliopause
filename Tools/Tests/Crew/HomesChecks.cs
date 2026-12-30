@@ -96,7 +96,8 @@ namespace Heliopause
             game.Home.Submit(new HomeEdit { Action=HomeAction.Bundle,Kind=HomeKind.FieldFloor,Key=HomeShape.Origin,Anchor=plot,Amount=2 });
             yield return Wait("server accepted shelter",()=>Land.Sites.Count==1 && Land.Sites[0].Parts.Count==6);
             var site=Land.Sites[0];
-            int slot=site.Slot(HomeShape.Socket(site.Parts.Values.Single(p=>p.Kind==HomeKind.FieldDoor).State));
+            var door=site.Parts.Values.Single(p=>p.Kind==HomeKind.FieldDoor);
+            int slot=site.Slot(HomeShape.Socket(door.State));
             Verify(game.Home.Seat(slot,out _,out _),"shelter door has a socket");
             StandBy(plot,Vector3.zero);
             yield return new WaitForSecondsRealtime(.5f);
@@ -115,6 +116,27 @@ namespace Heliopause
             ushort printer=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
             yield return Wait("one finished field suit in the guest's view of the tray",()=>
                 Benches.State(site,printer).Finished && site.Lockers[printer].Holds(Tool.FieldSuit)==1);
+
+            void SetDoor(byte flag) => game.Home.Submit(new HomeEdit { Action=HomeAction.SetState,Site=site.Id,
+                Revision=site.Revision,Key=door.Key,Amount=flag,State=flag });
+            bool Open() => site.Parts[door.Key].Is(HomePart.Open);
+            var threshold=HomeShape.Centre(door.Key);
+            var outside=threshold.normalized*4;
+            StandBy(plot,outside);
+            yield return new WaitForSecondsRealtime(.5f);
+            SetDoor(HomePart.Open);
+            yield return Wait("guest opened shelter door",Open);
+            yield return new WaitForSecondsRealtime(2.5f);
+            Verify(Open() && !site.Parts[door.Key].Is(HomePart.AutoClose),"unattended door stays open by default");
+            StandBy(plot,threshold);
+            yield return new WaitForSecondsRealtime(.5f);
+            SetDoor(HomePart.AutoClose);
+            yield return Wait("guest enabled close behind",()=>site.Parts[door.Key].Is(HomePart.AutoClose));
+            yield return new WaitForSecondsRealtime(2.5f);
+            Verify(Open(),"guest in the doorway holds it open");
+            StandBy(plot,outside);
+            yield return Wait("server closes behind guest",()=>!Open());
+            Verify(site.Parts[door.Key].Is(HomePart.AutoClose),"door keeps the guest's setting");
         }
 
         void DrawBuilder()

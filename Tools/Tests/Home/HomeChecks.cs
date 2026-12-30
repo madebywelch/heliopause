@@ -92,7 +92,8 @@ namespace Heliopause
         static void ListenerRocks()
         {
             using var crew=new CrewSession(null);
-            var world=new CrewHomes.ServerWorld(crew);
+            var ledger=new HomeLedger();
+            var world=new CrewHomes.ServerWorld(crew,ledger);
             var press=new HomeFitting { Kind=HomeKind.Press, Mount=HomeMount.Ground };
             var pad=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
             var site=new HomeSite();
@@ -100,7 +101,7 @@ namespace Heliopause
             {
                 Check(world.Blocked(site,K(0,0),HomeKind.Deck)==expected,$"listener ground deck: {expected}");
                 Check(world.Standing(site,press)==expected,$"listener press: {expected}");
-                Check(world.Paves(site,pad,default)==expected,$"listener pad: {expected}");
+                Check(world.Paves(site,pad,new PadWork())==expected,$"listener pad: {expected}");
             }
 
             try
@@ -114,6 +115,37 @@ namespace Heliopause
                 Check(world.Blocked(site,K(0,0,HomeShape.Ground+1),HomeKind.Deck)==HomeRefusal.None,"listener allows the deck above a rock");
                 site.Anchor=new HomeAnchor { East=berth.East, North=berth.North };
                 Expect(HomeRefusal.None);
+
+                var other=ledger.Create(site.Anchor,1);
+                other.Anchor.Heading=37;
+                ledger.Adopt(other,new Hill());
+                var wall=K(0,0,HomeShape.Ground,HomeShape.West);
+                other.Parts[wall]=new HomePart(wall,HomeKind.Wall,0);
+                pad.Yaw=3;
+                Check(world.Paves(site,pad,new PadWork())==HomeRefusal.Room,"a neighbouring wall crosses the turned pad");
+                other.Parts[wall]=new HomePart(wall,HomeKind.Wall,HomePart.Frame);
+                Check(world.Paves(site,pad,new PadWork())==HomeRefusal.None,"an empty wall frame lets the pad through");
+                other.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Locker };
+                Check(world.Standing(site,press)==HomeRefusal.Room,"the neighbour's locker blocks the press");
+                other.Anchor.Level+=4;
+                Check(world.Standing(site,press)==HomeRefusal.None,"a locker upstairs leaves room for the press");
+                ledger.Drop(other);
+
+                var slope=HomeField.PadClearance(new HomeFitting { Kind=HomeKind.Pad, State=PadWork.Edge, Yaw=6 },
+                    new PadWork { LeanZ=1000 });
+                Check(HomeClearance.Trunk(slope,new(-2,0),-1,.15f,.1f) &&
+                    !HomeClearance.Trunk(slope,new(2,0),-1,.15f,.1f) &&
+                    !HomeClearance.Trunk(slope,new(0,2),0,5,.1f),"only the low end of a turned half pad catches a stump");
+
+                berth=LandingSite.Find(160);
+                var trees=new List<FloraField.StandingTrunk>();
+                FloraField.SolidTrunks(0,berth.East,berth.North,100,crew.Flora,OceanWorld.OverlapsRock,trees);
+                Check(trees.Count>0,"standing trees near the Vesper landing");
+                var tree=trees[0];
+                site.Anchor=new HomeAnchor { East=tree.East, North=tree.North, Level=tree.Root+.2f, Heading=37 };
+                Check(world.Standing(site,press)==HomeRefusal.Tree,"a standing trunk blocks the press");
+                site.Anchor.Level=tree.Top+1;
+                Check(world.Standing(site,press)==HomeRefusal.None,"the same press clears the treetop");
             }
             finally { GroundLedger.Release(); ReliefMap.Use(0); }
         }

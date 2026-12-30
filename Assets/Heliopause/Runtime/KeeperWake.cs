@@ -154,7 +154,9 @@ namespace Heliopause
 
         void AttendPair(float dt,CrewSleep net)
         {
-            if(!flora || game.Crew?.Active==true && !game.Crew.IsHost) return;
+            if(!flora) return;
+            bool guest=game.Crew is {Active:true,IsHost:false};
+            if(guest && (net==null || flora.Keeper!=game.Crew.LocalPeer || game.Crew.Pilot(0)!=null)) return;
             var pair=flora.Sleepers;
             if(!pair.awake || pair.exposure>=SleepingPair.Limit || World!=0 || world!=0 || pair.seed!=seed || game.Lost || game.InOrbit ||
                 !TryFloor(pair.bedEast,pair.bedNorth,out float y))
@@ -163,13 +165,18 @@ namespace Heliopause
                 return;
             }
             var bed=inverse*Relative(pair.bedEast,pair.bedNorth,y);
-            if(!(flora.Keeper==0 ? game.Outside && (game.transform.position-bed).sqrMagnitude<=16*16 :
+            if(!(guest || flora.Keeper==0 ? game.Outside && (game.transform.position-bed).sqrMagnitude<=16*16 :
                 net?.Present(flora.Keeper,bed)==true))
             {
                 attended=false;
                 return;
             }
             if(dt<=0 || !ReadBank(pair.bedEast,pair.bedNorth,out var reading,out _)) return;
+            if(guest)
+            {
+                net.Climate(pair.key,reading.suffers,reading.reason==null);
+                return;
+            }
             if(!attended)
             {
                 grace=300;

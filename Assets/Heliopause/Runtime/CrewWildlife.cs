@@ -248,7 +248,7 @@ namespace Heliopause
             if(tag==BankTag)
             {
                 bool local=crew.LocalPeer>=0 && OceanWorld.World==0 && source==Authority(crew.LocalPeer,AuthorityRadius);
-                return FaunaField.ReadBanks(reader,local?game.Fauna:null,LifeClock.Now);
+                return FaunaField.ReadBanks(reader,local?game.Fauna:null,LifeClock.Now,game==null?crew.Get<CrewSleep>():null,source);
             }
             if(tag==HearthField.AlarmTag)
             {
@@ -387,7 +387,7 @@ namespace Heliopause
             return wrote;
         }
 
-        internal static Verdict ReadBanks(BinaryReader r,FaunaField field,double now)
+        internal static Verdict ReadBanks(BinaryReader r,FaunaField field,double now,CrewSleep sleep=null,int source=-1)
         {
             uint origin=r.ReadUInt32();
             double sent=r.ReadDouble();
@@ -416,8 +416,11 @@ namespace Heliopause
                 alarm.called=called==1;
             }
             if(count==0) return Verdict.Malformed;
-            if(field==null || field.world!=0 || field.seed!=origin || sent<=field.lastBankReport ||
-                Math.Abs(now-sent)>=CrewWildlife.Fresh) return Verdict.Ignored;
+            if(Math.Abs(now-sent)>=CrewWildlife.Fresh) return Verdict.Ignored;
+            if(sleep!=null && origin==OceanWorld.Seed(0))
+                for(int i=0;i<count;i++)
+                    if(caught[i]!=NoSeat || alarms[i].caller!=0) sleep.Alarm(source,keys[i]);
+            if(field==null || field.world!=0 || field.seed!=origin || sent<=field.lastBankReport) return Verdict.Ignored;
             field.lastBankReport=sent;
             for(int k=0;k<field.banks;k++)
             {

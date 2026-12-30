@@ -103,6 +103,14 @@ namespace Heliopause
         public bool Beside(int peer,HomeSite site,Vector3 local,float reach) =>
             Feet(peer,site,out var feet) && (feet+Vector3.up*.9f-local).sqrMagnitude<=reach*reach;
 
+        internal static Block YardClearance(in HomeFitting spot)
+        {
+            var bulk=HomeShape.Bulk(spot.Kind);
+            float margin=spot.Kind==HomeKind.SolarArray?1:.8f;
+            return new Block { Centre=spot.Position+Vector3.up*(bulk.y*.5f+.25f), Turn=spot.Rotation,
+                Half=new Vector3(bulk.x*margin,bulk.y*.5f-.25f,bulk.z*margin) };
+        }
+
         // Trees, rocks and ships in the way of what stands in the yard.
         public HomeRefusal Standing(HomeSite site,in HomeFitting spot)
         {
@@ -123,9 +131,8 @@ namespace Heliopause
                     if(!Under(site,point,out float y) || Abs(y-point.y)>.3f) return HomeRefusal.Steep;
                 }
             }
-            float margin=array?1:.8f;
-            var half=new Vector3(bulk.x*margin,bulk.y*.5f-.25f,bulk.z*margin);
-            int count=Physics.OverlapBoxNonAlloc(foot+facing*new Vector3(0,bulk.y*.5f+.25f,0),half,hits,facing*spot.Rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            var volume=YardClearance(spot);
+            int count=Physics.OverlapBoxNonAlloc(at+facing*volume.Centre,volume.Half,hits,facing*volume.Turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
             {
                 var other=hits[i];

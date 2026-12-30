@@ -75,9 +75,8 @@ namespace Heliopause
             internal bool Still, Bare;
         }
 
-        internal sealed class Doorway
+        internal class DoorMotion
         {
-            internal ushort Key, Fitting, Inner, Outer; // Rooms, or HomeAir.Outdoors.
             internal float Aperture;
             float clear;
 
@@ -89,6 +88,21 @@ namespace Heliopause
                 return true;
             }
 
+            internal static bool Near(Vector3 gap,float radius) =>
+                Abs(gap.y)<1.5f && gap.x*gap.x+gap.z*gap.z<radius*radius;
+
+            internal float Radius(bool open,bool automatic) => open?(automatic?1.5f:0):Aperture>0?.62f:0;
+
+            internal bool Step(bool open,bool automatic,bool occupied,float dt)
+            {
+                if(open || !occupied) Aperture=MoveTowards(Aperture,open?1:0,dt/Slide);
+                return ShouldClose(open && automatic,occupied,dt);
+            }
+        }
+
+        internal sealed class Doorway : DoorMotion
+        {
+            internal ushort Key, Fitting, Inner, Outer; // Rooms, or HomeAir.Outdoors.
             internal bool Open;
             internal readonly BoxCollider[] Leaves=new BoxCollider[2];
             internal readonly int[] Pieces={-1,-1,-1,-1};
@@ -381,6 +395,14 @@ namespace Heliopause
                 Half=new(1.56f,1.375f,kind is HomeKind.FieldWall or HomeKind.FieldDoor?.045f:.055f) };
         }
 
+        internal static Block PartClearance(Block block,HomeKind kind)
+        {
+            bool floor=HomeShape.Slot(block.Key)==HomeShape.Floor;
+            block.Half+=new Vector3(floor?.25f:-.1f,-.04f,floor?.25f:0);
+            if(floor && HomeShape.Legged(kind)) { block.Half.y+=.45f; block.Centre.y+=.45f; }
+            return block;
+        }
+
         public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind)
         {
             if(site.Anchor.World!=OceanWorld.World) return HomeRefusal.None;
@@ -393,11 +415,8 @@ namespace Heliopause
                 if(HomeShape.Storey(key)<=HomeShape.Ground+1 && NearShip(at+facing*block.Centre,site.Anchor.Heading)) return HomeRefusal.Ship;
                 if(HomeShape.Storey(key)<=HomeShape.Ground && OceanWorld.OverlapsRock(e,n,1.5f)) return HomeRefusal.Rock;
             }
-            // Look down to the ground under a deck, and a hand's width to the side for stems.
-            var half=block.Half+new Vector3(floor?.25f:-.1f,-.04f,floor?.25f:0);
-            var centre=block.Centre;
-            if(floor && HomeShape.Legged(kind)) { half.y+=.45f; centre.y+=.45f; }
-            int count=Physics.OverlapBoxNonAlloc(at+facing*centre,half,hits,facing*block.Turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            var volume=PartClearance(block,kind);
+            int count=Physics.OverlapBoxNonAlloc(at+facing*volume.Centre,volume.Half,hits,facing*volume.Turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
             {
                 var other=hits[i];
@@ -991,17 +1010,17 @@ namespace Heliopause
                     d.Open=open;
                     Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),VesselAudio.Answer);
                 }
-                float next=MoveTowards(d.Aperture,open?1:0,dt/Slide);
-                if(next!=d.Aperture && !(next<d.Aperture && Standing(v,d,.62f)))
+                bool automatic=d.Fitting==0 && Host && part.Is(HomePart.AutoClose);
+                float radius=d.Radius(open,automatic), before=d.Aperture;
+                bool close=d.Step(open,automatic,radius>0 && Standing(v,d,radius),dt);
+                if(d.Aperture!=before)
                 {
-                    d.Aperture=next;
-                    if(d.Fitting==0) v.Hearing.Swing(d.Key,next);
+                    if(d.Fitting==0) v.Hearing.Swing(d.Key,d.Aperture);
                     Slides(v,d);
                     v.Lively=true;
                     edition++;
                 }
-                bool automatic=d.Fitting==0 && open && part.Is(HomePart.AutoClose) && Host;
-                if(d.ShouldClose(automatic,automatic && Standing(v,d,1.5f),dt)) Ledger.CloseBehind(v.Site,d.Key);
+                if(close) Ledger.CloseBehind(v.Site,d.Key);
             }
         }
 
@@ -1012,7 +1031,7 @@ namespace Heliopause
             bool Near(Vector3 feet)
             {
                 var gap=Quaternion.Inverse(v.Root.rotation)*(feet-at);
-                return Abs(gap.y)<1.5f && gap.x*gap.x+gap.z*gap.z<radius*radius;
+                return DoorMotion.Near(gap,radius);
             }
             if(game.Outside && Near(game.transform.position)) return true;
             if(v.Yard!=null && v.Yard.Solid.Count!=0)
@@ -1225,7 +1244,7 @@ namespace Heliopause
                 float warm=0,float cold=0,bool flipped=false,bool fabric=false)
             {
                 var full=new Block { Key=part.Key, Fitting=id, Half=new Vector3(1.56f,1.375f,fabric?.045f:.055f) };
-                foreach(var (x,y,w,h) in new[]{(-1.03f,1.375f,.53f,1.375f),(1.03f,1.375f,.53f,1.375f),(0f,2.42f,.5f,.33f)})
+                foreach(var (x,y,w,h) in Jambs)
                 {
                     var jamb=full;
                     jamb.Centre=at+turn*new Vector3(x,y,0);
@@ -1321,9 +1340,7 @@ namespace Heliopause
                         if(face.kind==HomeKind.Door) { Door(panel,f.Id,centre,facing,light); continue; }
                         bool flat=HomeShape.Level(face.kind);
                         if(!flat) Add(Part.Pane,centre,facing,Vector3.one,light,0,f.Id);
-                        v.Blocks.Add(new Block { Fitting=f.Id, Turn=facing,
-                            Centre=centre+facing*Vector3.up*(flat?-.125f:1.375f),
-                            Half=flat?new(1.5f,.125f,1.5f):new(1.56f,1.375f,.055f) });
+                        v.Blocks.Add(GreenhouseBlock(f.Id,face.kind,centre,facing));
                     }
                     continue;
                 }
@@ -1351,7 +1368,7 @@ namespace Heliopause
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
                 if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
                 if(f.Kind==HomeKind.SolarArray)
-                    v.Blocks.Add(new Block { Centre=at+Vector3.up*.16f, Half=new Vector3(1.25f,.16f,.9f), Turn=turn, Fitting=f.Id });
+                    v.Blocks.Add(ArrayBase(f));
                 if(Solids(f,out var block)) v.Blocks.Add(block);
             }
             foreach(var d in before.Values) foreach(var leaf in d.Leaves) if(leaf) Object.Destroy(leaf.gameObject);
@@ -1369,6 +1386,20 @@ namespace Heliopause
             HomeMount.Floor or HomeMount.Ground when f.Kind==HomeKind.Lamp=>f.Rotation*Quaternion.Euler(-90,0,0),
             _=>f.Rotation
         };
+
+        internal static readonly (float x,float y,float w,float h)[] Jambs=
+            { (-1.03f,1.375f,.53f,1.375f),(1.03f,1.375f,.53f,1.375f),(0f,2.42f,.5f,.33f) };
+
+        internal static Block GreenhouseBlock(ushort id,HomeKind kind,Vector3 centre,Quaternion facing)
+        {
+            bool flat=HomeShape.Level(kind);
+            return new Block { Fitting=id, Turn=facing,
+                Centre=centre+facing*Vector3.up*(flat?-.125f:1.375f),
+                Half=flat?new(1.5f,.125f,1.5f):new(1.56f,1.375f,.055f) };
+        }
+
+        internal static Block ArrayBase(in HomeFitting f) =>
+            new() { Centre=f.Position+Vector3.up*.16f, Half=new Vector3(1.25f,.16f,.9f), Turn=Turn(f), Fitting=f.Id };
 
         internal static bool Solids(in HomeFitting f,out Block block)
         {
@@ -1454,7 +1485,10 @@ namespace Heliopause
 
         // A flight down from an edge to whatever lies there. Every riser is the
         // same and none is taller than a boot can take without a jump.
-        internal bool Flight(HomeSite site,Vector3 top,Vector3 way,out int treads,out float rise,out float going)
+        internal bool Flight(HomeSite site,Vector3 top,Vector3 way,out int treads,out float rise,out float going) =>
+            Flight(this,site,top,way,out treads,out rise,out going);
+
+        internal static bool Flight(IHomeWorld world,HomeSite site,Vector3 top,Vector3 way,out int treads,out float rise,out float going)
         {
             treads=0;
             rise=0;
@@ -1475,14 +1509,22 @@ namespace Heliopause
             }
             for(int n=0;n<=Treads;n++)
             {
-                if(!Under(site,top+way*(.14f+(n+.35f)*Going),out float y)) return false;
-                float drop=top.y-y;
+                site.Plan(top+way*(.14f+(n+.35f)*Going),out double e,out double north);
+                if(!world.Ground(site.Anchor.World,e,north,out float y)) return false;
+                float drop=top.y-(y-site.Anchor.Level);
                 if(drop>Riser*(n+1)) continue;
                 treads=n;
                 rise=Max(0,drop)/(n+1);
                 return true;
             }
             return false;
+        }
+
+        internal static Block StairBlock(ushort key,Vector3 top,Vector3 way,int treads,float rise,float going)
+        {
+            var flight=way*(.09f+(treads+1)*going)-Vector3.up*((treads+1)*rise);
+            var face=Quaternion.LookRotation(flight,Vector3.up);
+            return new Block { Centre=top+flight*.5f-face*Vector3.up*.06f, Half=new Vector3(.66f,.06f,flight.magnitude*.5f), Turn=face, Key=key };
         }
 
         void Flight(View v,ushort key,Vector3 top,Quaternion outward,Adder add,bool placed)
@@ -1501,9 +1543,7 @@ namespace Heliopause
             }
             // Join the tread noses with one walkable face. Separate risers catch
             // the capsule on the next edge before it clears the one below.
-            var flight=way*(lip+(treads+1)*going)-Vector3.up*((treads+1)*rise);
-            var face=Quaternion.LookRotation(flight,Vector3.up);
-            v.Blocks.Add(new Block { Centre=top+flight*.5f-face*Vector3.up*.06f, Half=new Vector3(.66f,.06f,flight.magnitude*.5f), Turn=face, Key=key });
+            v.Blocks.Add(StairBlock(key,top,way,treads,rise,going));
             var run=way*(treads*going)-Vector3.up*(treads*rise);
             var slope=Quaternion.LookRotation(run,Vector3.up);
             var origin=top+way*lip-Vector3.up*.03f;
