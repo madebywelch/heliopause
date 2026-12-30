@@ -9,7 +9,7 @@ const recipe = parts
 
 // Tracking shipped in 0337. Runtime/Substance.cs (Items, Print), Crafting.cs (TakeBox),
 // Spacewalk.cs (Line.Clip), FreightSatellite.cs (SatelliteHands, WorkSatellite, ReleaseSatellite),
-// SatelliteModel.cs (MostTilt), SatelliteForecast.cs (Finish), Satellite.cs (Capacity, Radio, Readout).
+// SatelliteForecast.cs (Finish), Satellite.cs (Capacity, Radio, Tank, Readout).
 export default {
   name: "Satellite",
   since: "0337",
@@ -30,7 +30,7 @@ export default {
     ["Mass", "20", "kg"],
     ["Print time at full power", "60", "s"],
     ["Print energy", "0.75", "kWh"],
-    ["Panel tilt either way", "90", "°"],
+    ["Nitrogen for pointing", "20", "g"],
     ["Radio draw", "12", "W"],
     ["Full battery in darkness", "60", "min"],
     ["Push speed", "0.25 to 3", "m/s"],
@@ -49,8 +49,8 @@ export default {
       },
     },
     {
-      heading: "Turn the panels to the sun",
-      body: "Hold L (L3) until the left panel opens. Release and hold again for the right. Hold again to tilt both toward the sun. Each new hold reverses the tilt. Aim for more than 12 W so the battery charges. Compare Longest darkness with the hour a full battery lasts.",
+      heading: "Open both panels",
+      body: "Hold L (L3) until the left panel opens. Release and hold again for the right. After release, short bursts of gas turn the case toward the sun. In shadow the jets rest. One working panel supplies half power. Lose both and the battery cannot recharge. The radio and jets can still run on battery. A flat battery stops the jets and radio until the panels supply more than 12 W. Compare Longest darkness with the hour a full battery lasts.",
       picture: {
         src: "/0342-forecast.webp",
         alt: "The panels supply 35 W against a 12 W draw. The longest stretch in shadow is 44.3 minutes.",
@@ -58,7 +58,7 @@ export default {
     },
     {
       heading: "Launch over your world",
-      body: "Look where you want the case to go. Check the next two orbits for a pass over home. If you see “Misses home”, change your aim and check again. Hold G (R3) to build speed and release to launch. Look for the satellite number and charge.",
+      body: "Look where you want the case to go. Check the next two orbits for a pass over home. If you see “Misses home”, change your aim and check again. Hold G (R3) to build speed and release to launch. Look for the satellite number, charge and gas remaining. After a hit the jets can slow a tumble but cannot restore the orbit. A hard hit can empty the tank. Match speed with a tumbling case and press G (R3) within reach to steady it by hand.",
       picture: {
         src: "/0338-satellite.webp",
         alt: "Satellite 1 circles Vesper at 145 km with a full battery.",
@@ -85,7 +85,7 @@ export default {
   ],
   drawing: {
     src: "/satellite.svg",
-    alt: "Open the left panel, then the right, then tilt both before pushing the case away.",
+    alt: "Open the left panel, then the right, then aim and release the case.",
     caption: "Release L or L3 between holds. Both panels must open fully before they supply power.",
   },
 };

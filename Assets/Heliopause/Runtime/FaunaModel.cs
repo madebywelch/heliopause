@@ -23,6 +23,10 @@ namespace Heliopause
         Vector3? viewer;
         float zoom=1;
         RenderTexture relief;
+        Mesh cube;
+        Material shade;
+        Matrix4x4[] shadows;
+        int shadowCount;
 
         internal static FaunaBuild Build(int species) => FaunaBuild.All[species];
 
@@ -96,8 +100,21 @@ namespace Heliopause
                 scale.y=Mathf.Min(scale.y,animal.Clearance/Build(animal.Species).Height);
             var pose=Matrix4x4.TRS(animal.Position,Quaternion.LookRotation(
                 Vector3.ProjectOnPlane(animal.Forward,animal.Normal),animal.Normal),scale);
-            float metres=viewer is {} eye?(eye-animal.Position).magnitude*zoom/(animal.Scale*Build(animal.Species).Bulk):0;
-            rigs[animal.Species].Draw(in animal,pose,Mathf.Max(FaunaRig.LevelAt(metres),detailed?0:2),seconds);
+            var build=Build(animal.Species);
+            float metres=viewer is {} eye?(eye-animal.Position).magnitude*zoom/(animal.Scale*build.Bulk):0;
+            int level=Mathf.Max(FaunaRig.LevelAt(metres),detailed?0:2);
+            rigs[animal.Species].Draw(in animal,pose,level,seconds);
+
+            // At a few millimetres high the belly can disappear into the sun's
+            // shadow bias. Fit a soft footprint to the chest and head at rest.
+            if(build.Size>.05f || animal.Leap>0 || animal.Grip>0 || level>=3) return;
+            shadows??=new Matrix4x4[FaunaRig.Slots];
+            if(shadowCount==shadows.Length) return;
+            float back=build.Chest.z-build.Girth.z;
+            float front=Mathf.Max(build.Chest.z+build.Girth.z,build.Head.z+build.Cranium.z);
+            var centre=new Vector3(0,0,(back+front)*.5f);
+            var extent=new Vector3(3.6f*build.Girth.x,build.Girth.y,1.55f*(front-back));
+            shadows[shadowCount++]=pose*Matrix4x4.TRS(centre,Quaternion.identity,extent);
         }
 
         // A figure in a distant herd. It wears one of a few poses that its whole
@@ -110,12 +127,24 @@ namespace Heliopause
         {
             if(!relief || !relief.IsCreated()) BakeRelief();
             foreach(var rig in rigs) rig?.Flush(mirror);
+            if(shadowCount>0 && !mirror)
+            {
+                if(!shade)
+                {
+                    cube=Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                    shade=new Material(Resources.Load<Shader>("FaunaShade")) {hideFlags=HideFlags.HideAndDontSave,enableInstancing=true};
+                }
+                var draw=new RenderParams(shade) {layer=FloraField.Scenery,lightProbeUsage=LightProbeUsage.Off};
+                Graphics.RenderMeshInstanced(draw,cube,0,shadows,shadowCount);
+            }
+            shadowCount=0;
             if(!mirror) foreach(var rig in rigs) if(rig!=null && rig.Prepare()) break;
         }
 
         public void Dispose()
         {
             foreach(var rig in rigs) rig?.Dispose();
+            if(shade) Object.Destroy(shade);
             if(relief) Object.Destroy(relief);
         }
 

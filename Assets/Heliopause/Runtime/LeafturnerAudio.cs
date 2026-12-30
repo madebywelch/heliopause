@@ -7,6 +7,7 @@ namespace Heliopause
     internal sealed class LeafturnerAudio
     {
         readonly Expedition game;
+        readonly Takes walk=new("Fauna/LeafturnerWalk",3);
         readonly Takes lift=new("Fauna/LeafturnerLift",3);
         readonly Takes fall=new("Fauna/LeafturnerFall",3);
         readonly Takes shred=new("Fauna/LeafturnerShred",3);
@@ -33,13 +34,42 @@ namespace Heliopause
             }
         }
 
+        // Keep one cursor per animal. Each flurry covers two strides. A stopped
+        // animal has no pending sounds, even if its last pose is never sent.
+        internal struct Motion
+        {
+            float? lastPhase;
+            int feeding;
+
+            internal void Tick(LeafturnerAudio audio,in FaunaContact animal)
+            {
+                if(animal.Speed>0 && animal.Alarm==0)
+                {
+                    float phase=animal.Phase/(2*Mathf.PI);
+                    if(!lastPhase.HasValue || Mathf.Abs(phase-lastPhase.Value)>=2)
+                    {
+                        audio.Play(audio.walk,animal.Position,.5f);
+                        lastPhase=phase;
+                    }
+                }
+                else lastPhase=null;
+
+                float age=animal.Act==FaunaAct.Shove?animal.ActAge:0;
+                int cue=age<1.5f || age>=5.3f?0:age<2.7f?1:2+Mathf.FloorToInt((age-2.7f)/.52f);
+                if(cue==feeding) return;
+                feeding=cue;
+                if(cue==1) audio.Lift(animal.Position);
+                if(cue>=2) audio.Shred(animal.Position);
+            }
+        }
+
         internal void Lift(Vector3 at) => Play(lift,at);
         internal void Fall(Vector3 at) => Play(fall,at);
         internal void Shred(Vector3 at) => Play(shred,at);
         internal void Scurry(Vector3 at) => Play(scurry,at);
         internal void Shells(Vector3 at) => Play(shells,at);
 
-        void Play(Takes takes,Vector3 at)
+        void Play(Takes takes,Vector3 at,float level=1)
         {
             if(game.Halted || AudioListener.pause || !game.Outside) return;
             float distance=Vector3.Distance(game.eyes.transform.position,at);
@@ -53,7 +83,7 @@ namespace Heliopause
                 if(source.isPlaying) continue;
                 source.transform.position=at;
                 filter.cutoffFrequency=sky.Cutoff(distance);
-                source.volume=gain;
+                source.volume=gain*level;
                 source.clip=takes.Next();
                 if(source.clip) source.Play();
                 return;

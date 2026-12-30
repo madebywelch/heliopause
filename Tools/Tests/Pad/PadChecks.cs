@@ -372,10 +372,15 @@ namespace Heliopause
                 yield break;
             }
             yield return OnFoot();
+            HullState("parked");
             yield return Flight();
+            HullState("cruise");
             yield return Screens();
+            HullState("screens");
             yield return Feeling();
+            HullState("feeling");
             yield return Lists();
+            HullState("lists");
             yield return Land();
             yield return Map();
             yield return Warp();
@@ -579,6 +584,14 @@ namespace Heliopause
             yield return Tap(Btn.Circle);
         }
 
+        void HullState(string stage)
+        {
+            var hull=game.damage;
+            var hits=game.Local.Contacts.Latest();
+            string last=hits.Length==0 ? "none" : $"{hits[0].What} at {hits[0].Speed:F2} m/s {hits[0].Ago:F2} s ago";
+            Debug.Log($"PAD hull {stage} integrity {hull.Integrity:R} legs {hull.LegsIntact} lost {game.Lost} erosion {hull.Erosion:R} last contact {last}");
+        }
+
         IEnumerator Flight()
         {
             Require(!game.EngineOn,"the engines are off");
@@ -669,6 +682,7 @@ namespace Heliopause
             Require(half>2 && whole>half*1.4f,$"half a stick flies {half:F0}, all of it {whole:F0} m/s");
             yield return Tap(Btn.L3);
             Require(game.Boosting,"a press of the stick boosts");
+            HullState("boost");
             yield return Frames(20);
             Require(game.Boosting,"and goes on while the stick is pushed");
             yield return Shot("6-boost");
@@ -864,8 +878,11 @@ namespace Heliopause
                 var local=game.Local;
                 Debug.Log($"PAD Circle {stage} clear {local.Clearance:F2} velocity {local.Velocity:F2} holding {game.Holding}");
             }
-            // Cruise leaves the surveyed clearing. Start the descent over its clear ground.
+            // The clearing reserves a lane along the parked heading. A heading left
+            // over from cruise can swing the hull into basalt beside the lane.
+            game.StopTurn(clearing.Pose);
             game.Local.ManualEntry(clearing.Latitude,clearing.Longitude,clearing.Deck+24,Vector3.zero);
+            HullState("descent");
             // Coast between squeezes. A held trigger keeps driving down to impact.
             float felt=0;
             bool Descend(float clearance,float speed)
@@ -876,20 +893,22 @@ namespace Heliopause
                 else if(l2>0 && game.VerticalSpeed<=-speed) Set(Btn.L2,false);
                 return false;
             }
-            yield return Until(() => Descend(12,10),200,"L2 brings the ship close to the ground");
+            // Stop about five metres above the deck so wind has less time to
+            // carry the ship out of the lane during the slow final approach.
+            yield return Until(() => Descend(8,10),200,"L2 brings the ship close to the ground");
             Rest();
             BrakeState("press");
             yield return Tap(Btn.Circle);
             BrakeState("release");
             yield return Until(() => game.Hovering && game.Holding && game.PilotSpeed<.5f,10,"Circle arrests the descent above the ground");
             BrakeState("result");
-            foreach(var hit in game.Local.Contacts.Latest())
-                Debug.Log($"PAD contact {hit.What} at {hit.Speed:F2} m/s {hit.Ago:F2} s ago");
+            HullState("braked");
             yield return Until(() => Descend(0,1.2f),30,"short L2 taps set the ship down");
             Rest();
             // Solid contact can end hover in the same frame. LateUpdate sends that frame's knock.
             yield return null;
             felt=Mathf.Max(felt,game.Hands.Motors.x);
+            HullState("touchdown");
             Require(felt<=.15f,$"a good landing is at most a light tap in the hands at {felt:F2}");
             Require(!game.Lost && game.damage.LegsIntact==4 && game.damage.Integrity==100,"without a scratch");
             yield return Tap(Btn.Left);

@@ -798,7 +798,7 @@ namespace Heliopause
             }
             string where=edge>1?"Off chart":hidden?"Far side":"Altitude";
             string detail=$"{where}    {Range(satellite.Path.Altitude)}";
-            var card=new Rect(Mathf.Clamp(marker.x-116,area.x+4,area.xMax-236),0,232,52);
+            var card=new Rect(Mathf.Clamp(marker.x-155,area.x+4,area.xMax-314),0,310,52);
             for(int step=0;;step++)
             {
                 float offset=12+56*(step/2);

@@ -57,9 +57,11 @@ namespace Heliopause
                 throw new Exception($"Bad satellite impulse {kick} or recoil {recoil}");
             var state=JsonUtility.FromJson<SatelliteRecord>(JsonUtility.ToJson(target.Capture()));
             var saved=new Satellite(state);
-            saved.Advance(saved.Path.Epoch+2,2);
+            double impact=target.Path.Epoch;
+            saved.Advance(impact+2,2);
+            target.Advance(impact+2,2);
             if(!state.Valid || !saved.BrokenLeaf || saved.Spin!=target.Spin || saved.SpinStart!=target.SpinStart ||
-                saved.Path.Epoch<=target.Path.Epoch) throw new Exception("Lost satellite damage, spin or orbit on reload");
+                saved.Path.Epoch<=impact || !saved.Capture().Equals(target.Capture())) throw new Exception("Lost satellite damage, spin or orbit on reload");
             Log($"satellite crossing {speed} m/s, kick {kick.z:F3}, recoil {recoil.z:F3}, saved {saved.Spin} deg/s");
         }
 

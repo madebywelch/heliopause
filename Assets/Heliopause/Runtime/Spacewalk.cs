@@ -940,7 +940,21 @@ namespace Heliopause
         // One glove goes to the rail as the hook closes.
         internal float Fasten => State==Phase.Clipped && since<1.1f ? Sin(PI*Clamp01(since/1.1f)) : 0;
 
-        internal float Hiss => jets;
+        double caseHissUntil;
+        internal float Hiss => BinarySystem.Time<caseHissUntil?Max(jets,.55f):jets;
+
+        // Only solid contact carries a valve pulse through the suit.
+        internal void CaseJet(Transform shell)
+        {
+            if(!Floating) return;
+            var bounds=new Bounds(Vector3.zero,FreightCase.Size);
+            for(int part=0;part<3;part++)
+                if(bounds.SqrDistance(shell.InverseTransformPoint(Ball(part)))<=girth*girth)
+                {
+                    caseHissUntil=BinarySystem.Time+.12;
+                    return;
+                }
+        }
         internal float Effort => Hauling ? .5f : Gripping && wish!=Vector3.zero ? .35f : Tension>1 ? .4f : 0;
 
         public void Dispose()

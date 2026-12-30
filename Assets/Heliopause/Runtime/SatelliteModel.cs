@@ -33,6 +33,57 @@ namespace Heliopause
         // Degrees, both leaves alike, positive lifts the cells towards the lid.
         internal float Tilt { get=>tilt; set { tilt=Clamp(value,-MostTilt,MostTilt); Pose(); } }
 
+        static Material nitrogen;
+        ParticleSystem gas;
+
+        // Opposite corners vent in opposite directions. Mix the two diagonals
+        // to turn about either leaf axis without a net push.
+        internal void Puff(Vector3 impulse)
+        {
+            if(!gas)
+            {
+                if(!nitrogen) nitrogen=new Material(Resources.Load<Shader>("JetDust")) { name="Cold nitrogen" };
+                var jets=new GameObject("Case jets");
+                jets.transform.SetParent(Case,false);
+                gas=jets.AddComponent<ParticleSystem>();
+                gas.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main=gas.main;
+                main.playOnAwake=false;
+                main.maxParticles=64;
+                var shape=gas.shape;
+                shape.enabled=false;
+                var emission=gas.emission;
+                emission.enabled=false;
+                var size=gas.sizeOverLifetime;
+                size.enabled=true;
+                size.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.Linear(0,.15f,1,1));
+                var fade=gas.colorOverLifetime;
+                fade.enabled=true;
+                fade.color=new Gradient { alphaKeys=new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(0,1)} };
+                jets.GetComponent<ParticleSystemRenderer>().sharedMaterial=nitrogen;
+                gas.Play();
+            }
+            for(int diagonal=-1;diagonal<=1;diagonal+=2)
+            {
+                float torque=impulse.y-diagonal*impulse.x*(175f/133);
+                if(Abs(torque)<.001f) continue;
+                for(int side=-1;side<=1;side+=2)
+                {
+                    float z=side*Sign(torque);
+                    for(int i=0;i<14;i++)
+                    {
+                        float t=i/13f;
+                        gas.Emit(new ParticleSystem.EmitParams {
+                            position=new Vector3(.175f*side,.133f*side*diagonal,.15f*z),
+                            velocity=new Vector3(.2f*Sin(4*i),.2f*Cos(4*i),z*(.25f+1.7f*t)),
+                            startSize=.12f+.14f*t, startLifetime=.24f+.12f*t,
+                            startColor=new Color(t,0,1,.3f+.55f*Clamp01(Abs(torque)/3))
+                        },1);
+                    }
+                }
+            }
+        }
+
         internal void SetDamage(bool left,bool right)
         {
             leftLeaf.gameObject.SetActive(!left);
@@ -169,6 +220,8 @@ namespace Heliopause
                 Part(Silver,Pin,8,8,212,4,1,Up);
                 for(int s=-1;s<=1;s+=2)
                 {
+                    Part(Silver,new(175,133*s,131),27,27,24,13,2,Quaternion.identity);
+                    Part(Wire,new(175,133*s,144),18,18,4,9,1,Quaternion.identity);
                     float y=Pin.y+88*s;
                     Part(Frame,new(Pin.x,Pin.y+106*s,Pin.z),14,14,6,7,1.5f,Up);
                     Part(Frame,new(Pin.x,y,Pin.z),15,15,26,7.5f,1.5f,Up);
@@ -204,6 +257,7 @@ namespace Heliopause
         // Goes with the freight case it is built on.
         internal static void Dispose()
         {
+            if(nitrogen) Object.Destroy(nitrogen);
             fittings.Dispose();
             carrier.Dispose();
             cells.Dispose();

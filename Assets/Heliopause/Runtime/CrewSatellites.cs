@@ -8,9 +8,9 @@ namespace Heliopause
 {
     internal sealed class CrewSatellites : CrewReplica
     {
-        internal const int RecordBytes=201;
+        internal const int RecordBytes=221;
         readonly SatelliteRecord[] solo;
-        readonly Dictionary<int,(Satellite body,Vector3 normal,bool open,bool lost,double? pass)> sent=new();
+        readonly Dictionary<int,(Satellite body,bool held,bool open,bool lost,double? pass)> sent=new();
 
         internal CrewSatellites(CrewSession crew,Expedition game):base(crew,game)
         {
@@ -78,15 +78,15 @@ namespace Heliopause
             }
         }
 
-        // Ordinary propagation changes epoch, position, velocity and charge
-        // every second. Only a new body, a leaf adjustment, a pass or loss needs news.
+        // Free flight and sun tracking run locally. Send the transitions
+        // into and out of the hand even when a pilot simply loses the grip.
         internal override void Tick(float dt,bool publish)
         {
             if(!publish || !crew.IsHost) return;
             foreach(var body in game.Satellites)
             {
                 if(sent.TryGetValue(body.Id,out var last) && last.body==body &&
-                    last.normal.Equals(body.Normal) && last.open==body.Open && last.lost==body.Lost &&
+                    last.held==(game.RelayHands?.Caught==body) && last.open==body.Open && last.lost==body.Lost &&
                     last.pass==Pass(body)) continue;
                 Changed(body);
             }
@@ -98,7 +98,7 @@ namespace Heliopause
         internal void Changed(Satellite body)
         {
             if(!crew.IsHost) return;
-            sent[body.Id]=(body,body.Normal,body.Open,body.Lost,Pass(body));
+            sent[body.Id]=(body,game.RelayHands?.Caught==body,body.Open,body.Lost,Pass(body));
             Publish(body,-1);
         }
 
@@ -110,6 +110,8 @@ namespace Heliopause
             w.Raw(ref s.Charge); w.Raw(ref s.SilentSeconds);
             w.Flag(ref s.Lost);
             Throw(w,ref s);
+            w.Raw(ref s.SpinAxis.x); w.Raw(ref s.SpinAxis.y); w.Raw(ref s.SpinAxis.z);
+            w.Raw(ref s.GasUsed);
             w.Raw(ref s.Spin); w.Raw(ref s.SpinStart); w.Flag(ref s.BrokenLeaf); w.Flag(ref s.BrokenRight);
 
             ref var p=ref s.Packet;

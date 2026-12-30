@@ -167,7 +167,11 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
         // Two coarse height texels can span both sides of a crest. Give the
         // surviving gradient more weight in the light alone, easing off on
         // steep faces and before whole ranges shrink into a pixel.
-        upland.slope *= 1+3.5*relief/(1+16*dot(upland.slope,upland.slope));
+        // At orbital distance the smaller spurs have shallow gradients.
+        // Limit the extra tilt on steep rock and keep the limb soft.
+        float grade2 = dot(upland.slope,upland.slope);
+        float gain = lerp(3.5/(1+16*grade2),10*rsqrt(1+484*grade2),smoothstep(.18,.35,facing));
+        upland.slope *= 1+relief*gain;
         float slope = dot(HighlandNormal(n,upland),axis);
         float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),up,slope,dust);
         incident = lerp(incident,slopes,land);

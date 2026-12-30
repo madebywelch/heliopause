@@ -508,7 +508,7 @@ namespace Heliopause
                 mount.localScale=Vector3.one*SatelliteHands.Scale;
                 hand.Pose(1,raised,SatelliteHands.Scale,placed:true);
                 relay.SetDamage(work.Caught?.BrokenLeaf==true,work.Caught?.BrokenRight==true);
-                relay.SetLeaves(work.Left,work.Right,work.Tilt);
+                relay.SetLeaves(work.Left,work.Right,0);
                 FreightCase.Grip(cargo,work.Lit?1:2);
                 if(work.Reach>0)
                 {

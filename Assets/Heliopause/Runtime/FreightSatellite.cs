@@ -5,7 +5,7 @@ namespace Heliopause
 {
     internal sealed partial class Satellite
     {
-        internal Vector3 LeafPose => Across.sqrMagnitude>.9f?Panels:Open?new Vector3(1,1,0):Vector3.zero;
+        internal Vector3 LeafPose => Open && Panels==Vector3.zero?new Vector3(1,1,0):Panels;
 
         internal void Follow(Orbit grip,Vector3 normal,Vector3 across,Vector3 panels)
         {
@@ -17,7 +17,9 @@ namespace Heliopause
             if(Spin>0)
             {
                 Spin=0;
-                SpinStart=0;
+                SpinStart=grip.Epoch;
+                spinAxis=default;
+                fired=-1;
                 Hide();
             }
             (Normal,Across,Panels,Open)=(normal,across,panels,panels.y==1);
@@ -35,18 +37,18 @@ namespace Heliopause
     }
 
     // The bail stays in the right hand. Each new grasp of the left works
-    // one hinge only. Once both are out, regripping reverses the swivel.
+    // one hinge only.
     internal sealed class SatelliteHands
     {
         internal readonly Shipment Job;
         internal readonly Satellite Caught;
         readonly SatelliteForecast forecast=new();
-        internal float Left, Right, Tilt, Push, Reach;
+        internal float Left, Right, Push, Reach;
         internal bool LeftHand { get; private set; }
         internal Vector3 Recoil;
         internal bool Lit;
         internal string Prediction, Action, Power;
-        int hinge, direction=-1;
+        int hinge;
         bool pushing;
         internal float Speed => Lerp(.25f,3,Push);
         internal bool Open => Right==1;
@@ -61,7 +63,7 @@ namespace Heliopause
             Job=new Shipment { Kind=FreightKind.Satellite };
             Caught=body;
             var panels=body.LeafPose;
-            (Left,Right,Tilt)=(panels.x,panels.y,panels.z);
+            (Left,Right)=(panels.x,panels.y);
         }
 
         internal void Tick(Expedition game,Hands keys,float dt)
@@ -73,14 +75,12 @@ namespace Heliopause
             if(!active || !keys.Held(Act.Lamp)) hinge=0;
             if(active && keys.Down(Act.Lamp))
             {
-                hinge=Left<1?1:Right<1?2:3;
-                LeftHand=hinge!=2 && Caught?.BrokenLeaf!=true;
-                if(hinge==3) direction=-direction;
+                hinge=Left<1?1:Right<1?2:0;
+                LeftHand=hinge==1 && Caught?.BrokenLeaf!=true;
             }
             bool wasLeft=Left==1, wasOpen=Open;
             if(hinge==1) Left=MoveTowards(Left,1,dt/.8f);
             if(hinge==2) Right=MoveTowards(Right,1,dt/.8f);
-            if(hinge==3) Tilt=Clamp(Tilt+direction*50*dt,-SatelliteModel.MostTilt,SatelliteModel.MostTilt);
             if((Left==1)!=wasLeft || Open!=wasOpen) game.sounds?.Cargo(true);
             Reach=MoveTowards(Reach,hinge==0?0:1,dt/.22f);
             if(!active) pushing=false;
@@ -98,7 +98,7 @@ namespace Heliopause
             var coast=path.RelativeVelocity+path.Inertial(motion);
             var release=new Orbit(path.World,path.RelativePosition+path.Inertial(displacement),
                 coast+path.Inertial(game.Rotation*eye.forward*speed),path.Epoch);
-            var normal=path.PlanetFrame(game.Rotation*(eye.rotation*Quaternion.Euler(Tilt,0,0)*Vector3.back));
+            var normal=path.PlanetFrame(game.Rotation*(eye.rotation*Vector3.back));
             var sun=SolarSystem.At(release.BarycentricPosition,release.Epoch);
             float incidence=Max(0,Vector3.Dot(normal,sun.PlanetDirection));
             double fraction=Caught?.PanelFraction??1;
@@ -116,16 +116,17 @@ namespace Heliopause
                 home==null?null:game.Map.HomeLabel(home));
             var work=game.Hands.OnPad?"L3":"L";
             var send=game.Hands.OnPad?"R3":"G";
-            string next=Left<1?"open left":Right<1?"open right":$"tilt {Tilt:0}°  (regrip to reverse)";
+            string next=!Open?$"Hold {work} to open {(Left<1?"left":"right")}":
+                Caught is { HasGas:false }?"Out of gas":Caught is { Charge:0 }?"Battery flat":"Turns to the sun after release";
             Action=!clear?"Drift clear of the hull and let go of the line grip":
-                $"Hold {work} to {next}     Hold {send}, release to push   {speed:0.00} m/s";
+                $"{next}     Hold {send}, release to push   {speed:0.00} m/s";
             bool sending=pushing && !keys.Held(Act.Ramp);
             if(Caught!=null)
             {
                 // While in hand a save (or losing the grip) leaves it coasting,
                 // without applying the push being prepared.
                 if(!sending) release.Moor(release.RelativePosition,coast);
-                Caught.Follow(release,normal,path.PlanetFrame(game.Rotation*eye.right),new(Left,Right,Tilt));
+                Caught.Follow(release,normal,path.PlanetFrame(game.Rotation*eye.right),new(Left,Right,0));
             }
             if(sending)
             {
@@ -211,9 +212,9 @@ namespace Heliopause
             if(RelayHands?.Caught is Satellite caught)
             {
                 Walk.Shove(Walk.Velocity-eyes.transform.forward*(job.Kilograms/Spacewalk.Mass*RelayHands.Speed));
-                Crew?.Get<CrewSatellites>()?.Changed(caught);
                 sounds?.Cargo(false);
                 RelayHands=null;
+                Crew?.Get<CrewSatellites>()?.Changed(caught);
                 Notify(caught.Readout,2);
                 return;
             }
@@ -222,7 +223,7 @@ namespace Heliopause
             if(RelayHands is SatelliteHands hands)
             {
                 across=Path.PlanetFrame(Rotation*eyes.transform.right);
-                panels=new(hands.Left,hands.Right,hands.Tilt);
+                panels=new(hands.Left,hands.Right,0);
                 // The reply can arrive after the pilot has turned or let go.
                 hands.Recoil=eyes.transform.forward*(job.Kilograms/Spacewalk.Mass*hands.Speed);
             }

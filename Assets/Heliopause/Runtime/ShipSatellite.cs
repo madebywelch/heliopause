@@ -12,13 +12,9 @@ namespace Heliopause
         LineRenderer wake;
         Material plasma;
 
-        Quaternion CasePose(double time)
-        {
-            var up=Across.sqrMagnitude>.9f?Vector3.Cross(-Normal,Across):
-                Mathf.Abs(Normal.y)>.95f?Vector3.right:Vector3.up;
-            return Quaternion.LookRotation(-Normal,up)*
-                Quaternion.AngleAxis((float)(((time-SpinStart)*Spin)%360)-LeafPose.z,Vector3.right);
-        }
+        Quaternion CasePose(double time) =>
+            Drift(time)*Quaternion.LookRotation(-Normal,Vector3.Cross(-Normal,LongAxis))*
+            Quaternion.Euler(-LeafPose.z,0,0);
 
         SatelliteModel model;
         // One radio tick of history lets a delayed crossing straddle a tick.
@@ -34,11 +30,13 @@ namespace Heliopause
             if(since<Path.Epoch && hull!=null && previous.Id==Id && since>=previous.Epoch &&
                 previous.World==ship.World && previous.World==Path.World)
             {
-                var earlier=new Satellite(previous) { Open=Open, Normal=Normal };
+                var earlier=new Satellite(previous);
                 if(!earlier.Sweep(ship,start,since,rotation,kg,out point,out recoil,hull)) return false;
                 Path.Moor(earlier.Path.RelativePosition,earlier.Path.RelativeVelocity);
                 Path.Arrive(earlier.Path.Epoch);
                 (Spin,SpinStart,BrokenLeaf,BrokenRight)=(earlier.Spin,earlier.SpinStart,earlier.BrokenLeaf,earlier.BrokenRight);
+                (Normal,Across,spinAxis,gasUsed)=(earlier.Normal,earlier.Across,earlier.spinAxis,earlier.gasUsed);
+                fired=-1;
                 (Charge,silentSeconds,Packet,Lost)=(earlier.Charge,earlier.silentSeconds,earlier.Packet,false);
                 previous=default;
                 return true;
@@ -113,14 +111,19 @@ namespace Heliopause
             Power(partial);
             ship.Moor(ship.RelativePosition+reaction*(ship.Epoch-hit),ship.RelativeVelocity+reaction);
             recoil=-outward*(float)(impulse/kg);
+            Settle(hit);
+            fired=-1;
             // The centre of the overlapping face is the centre of pressure.
             // Flush contact gives no torque. A clipped edge has a short arm.
             var half=Vector3.one*(leaf==0?.26f:.1f);
             var centre=(Vector3.Max(at-half,section.min)+Vector3.Min(at+half,section.max))*.5f;
             float arm=Vector3.Cross(centre-(at-offset),outward).magnitude;
-            if(arm>.001f) Spin=Mathf.Min(90,Spin+(float)(impulse/mass)*arm*12);
+            if(arm>.001f && Spin<90)
+            {
+                spinAxis=Across;
+                Spin=Mathf.Min(90,Spin+(float)(impulse/mass)*arm*12);
+            }
             previous=default;
-            SpinStart=hit;
             if(leaf>0) BrokenRight=true;
             else if(leaf<0 || Open && closing>=50) BrokenLeaf=true;
             return true;
@@ -154,6 +157,13 @@ namespace Heliopause
             model.SetLeaves(stops.x,stops.y,stops.z);
             model.SetDamage(BrokenLeaf,BrokenRight);
             FreightCase.Grip(model.Case,Transmitting?1:0);
+
+            if(fired>=0 && BinarySystem.Time-fired<.2)
+            {
+                model.Puff(Quaternion.Inverse(pose)*puff);
+                game.Walk?.CaseJet(model.Case);
+                fired=-1;
+            }
 
             // Loss happens at the first whole second in air. Show the last
             // two seconds of a fast descent as a tapered incandescent streak.

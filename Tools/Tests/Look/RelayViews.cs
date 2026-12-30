@@ -21,15 +21,18 @@ namespace Heliopause
             Helmet(false);
             Lit(48,121);
             yield return Out(new Vector3(14,3,-10));
-            yield return Turn(()=>new Vector3(1,-3,3),45);
+            var sun=SolarSystem.At(game.Path.BarycentricPosition,game.Path.Epoch).PlanetDirection;
+            var away=Quaternion.Inverse(game.Rotation)*game.Path.Local(-sun);
+            var aim=Vector3.RotateTowards(away,Vector3.down,19*Mathf.Deg2Rad,0);
+            yield return Turn(()=>game.eyes.transform.position+aim,110);
             bool recover=Environment.GetEnvironmentVariable("HELIOPAUSE_RELAY_CATCH")=="1";
             if(!recover) Expect(game.Manifest.Box(game.FreightPeer,true),"satellite in hand");
             yield return Frames(35);
             Note(recover?"satellite recovery":"satellite in hand");
-            yield return FilmRelay(recover:recover);
+            yield return FilmRelay(recover:recover,checkPointing:true);
         }
 
-        static IEnumerator FilmRelay(Gamepad pad=null,bool recover=false)
+        static IEnumerator FilmRelay(Gamepad pad=null,bool recover=false,bool checkPointing=false)
         {
             Time.captureDeltaTime=1f/24;
             int before=game.Satellites.Count;
@@ -42,7 +45,7 @@ namespace Heliopause
                 var body=new Heliopause.Satellite(new SatelliteRecord {
                     Id=37, Home=9, World=path.World, Epoch=path.Epoch, Position=point,
                     Velocity=motion+path.Inertial(game.Rotation*eye.right*2), Charge=18000,
-                    Open=true, Spin=120, SpinStart=path.Epoch, Normal=path.PlanetFrame(game.Rotation*(-eye.forward))
+                    Open=true, GasUsed=Heliopause.Satellite.Tank, Spin=120, SpinStart=path.Epoch, Normal=path.PlanetFrame(game.Rotation*(-eye.forward))
                 });
                 game.Satellites.Add(body);
                 Press(Key.G);
@@ -65,10 +68,10 @@ namespace Heliopause
             }
             try
             {
-                for(int i=0;i<168;i++)
+                for(int i=0;i<300;i++)
                 {
-                    bool leaf=i is >=10 and <34 or >=40 and <64 or >=70 and <81;
-                    bool push=i is >=90 and <106;
+                    bool leaf=i is >=10 and <34 or >=40 and <64;
+                    bool push=i is >=90 and <92;
                     if(recover && i<70)
                     {
                         if(i==40) Press(Key.G);
@@ -92,7 +95,7 @@ namespace Heliopause
                     if(i is 34 or 65 or 85 or 105)
                     {
                         var hands=game.RelayHands;
-                        Log($"satellite {i} left {hands?.Left} right {hands?.Right} tilt {hands?.Tilt} {hands?.Power} {hands?.Action} {hands?.Prediction}");
+                        Log($"satellite {i} left {hands?.Left} right {hands?.Right} {hands?.Power} {hands?.Action} {hands?.Prediction}");
                     }
                     if(!movie)
                     {
@@ -128,19 +131,36 @@ namespace Heliopause
             var record=JsonUtility.FromJson<SatelliteRecord>(JsonUtility.ToJson(satellite.Capture()));
             var restored=new Heliopause.Satellite(record);
             Expect(record.Valid && restored.Open && !restored.Lost && restored.Panels==satellite.Panels &&
+                restored.Capture().GasUsed==record.GasUsed && restored.Spin==satellite.Spin &&
                 restored.Normal==satellite.Normal && restored.Path.RelativeVelocity.Equals(satellite.Path.RelativeVelocity),"satellite save round trip");
             if(recover)
             {
                 Expect(game.RelayHands==null && record.Id==37 && record.Home==9 && record.Spin==0 &&
-                    record.Charge is >17000 and <19000 && record.Panels.z>0,"recovered and re-aimed without replacing battery");
+                    record.Charge is >17000 and <19000 && record.Panels.z==0 && record.GasUsed==Heliopause.Satellite.Tank,"catch preserves battery and empty tank");
                 record.BrokenLeaf=true;
                 Expect(new Heliopause.Satellite(record).PanelFraction==.5,"one surviving leaf gives half power");
                 record.BrokenRight=true;
                 var broken=new Heliopause.Satellite(record);
                 broken.Advance(record.Epoch+1,1);
                 Expect(broken.BrokenLeaf && broken.BrokenRight && Math.Abs(broken.Charge-record.Charge+12)<.001,"broken circuit draws radio load only");
+                yield break;
             }
-            Log($"satellite {record.Id} released, restored {record.Charge} J at {restored.Path.Altitude:F1} m");
+            if(!checkPointing) yield break;
+            var struck=record;
+            struck.Spin=360;
+            struck.SpinStart=struck.Epoch;
+            struck.SpinAxis=struck.Across;
+            struck.GasUsed=0;
+            var tumble=new Heliopause.Satellite(struck);
+            tumble.Advance(record.Epoch+60,60);
+            Expect(tumble.Capture().GasUsed==Heliopause.Satellite.Tank && tumble.Spin is >140 and <142,
+                "hard impact exhausts the tank");
+            restored.Advance(record.Epoch+60,60);
+            Expect(restored.Spin==0 && restored.Capture().GasUsed>0 &&
+                Vector3.Angle(restored.Normal,SolarSystem.At(restored.Path.BarycentricPosition,restored.Path.Epoch).PlanetDirection)<2 &&
+                restored.Path.RelativeVelocity.Equals(tumble.Path.RelativeVelocity) &&
+                restored.Path.RelativePosition.Equals(tumble.Path.RelativePosition),"pointing without changing orbit");
+            Log($"satellite {record.Id} released, spent {record.GasUsed} g, spin {record.Spin}, restored {record.Charge} J at {restored.Path.Altitude:F1} m");
         }
     }
 }
