@@ -218,3 +218,17 @@ it("links plant power, room cooling and habitat controls to their instructions",
     ["compost-bin", "vesper-plants"],
   ]);
 });
+
+it("corrects the skin ration and keeps unavailable Keepnuts out of planting advice", () => {
+  const [shrubs, beds] = history(
+    `0287
+- Lift a knee-high Keepnut and plant it at home in sunny, damp soil
+0286
+- Sand beds collect rainwater. Press F to reserve 30 Panewort skins`,
+    "",
+    entries,
+  );
+  expect(shrubs.changes[0].text).toContain("unavailable");
+  expect(beds.changes[0].text).toContain("30 g");
+  expect(beds.changes[0].ids.sort()).toEqual(["cellarer", "home", "ochre"]);
+});

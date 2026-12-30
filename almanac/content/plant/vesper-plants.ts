@@ -3,12 +3,13 @@
 // Runtime/FaunaThimbleback.cs, FloraBacksilver.cs, FloraTreading.cs.
 export default {
   name: "Plants of Vesper",
-  keywords: ["flora", "identify trees", "Knotbloom", "Wickwing"],
+  keywords: ["flora", "identify trees", "Pipereed", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0283",
+  changed: "0288",
   related: [
     "vesper",
     "wickwing",
+    "foldray",
     "stitchcase",
     "reedhart",
     "lumen-plants",
@@ -25,6 +26,9 @@ export default {
     ["Ribbon Sedge, height", "about 0.3 to 0.5", "m"],
     // Runtime/FloraPipereed.cs (Site).
     ["Pipereed, maximum water depth", "80", "cm"],
+    // Runtime/FloraRunners.cs (Room, Ready), FloraPasture.cs (RootSeconds).
+    ["Pipereed, minimum spacing", "80", "cm"],
+    ["Pipereed, rooting time", "30", "seconds"],
     // Runtime/KeeperCase.cs (CapacityWh, HoldW, LeadW, Status).
     ["Plant case on full reserve", "8", "hours"],
     ["Plant case, steady reserve", "20", "W"],
@@ -46,12 +50,21 @@ export default {
       },
     },
     {
-      // Runtime/FloraPipereed.cs (SurveyReeds), FaunaStitchcase.cs (DrawEggs, DrawStitchcases).
+      // Runtime/FloraPipereed.cs (SurveyReeds), FaunaStitchcase.cs (DrawEggs, DrawStitchcases), FloraRunners.cs (Ready, GatherReed).
       heading: "Pipereed",
-      body: "Look for olive stems with copper joints in the shallows where a stream meets Vesper’s sea. At night, check the upstream clump for Stitchcase eggs. Farther downstream, look low on the stems for the split cases left after sunset.",
+      body: "Look for olive stems with copper joints in the shallows where a stream meets Vesper’s sea. At night, check the upstream clump for Stitchcase eggs. Farther downstream, look low on the stems for the split cases left after sunset. In the Hard season, press F at Cut dry stalks for compost. Each clump gives 5 g once a year.",
       picture: {
         src: "/pipereed.webp",
         alt: "Jointed green Pipereed stems rise from clear water, with tiny straw cases scattered around the roots.",
+      },
+    },
+    {
+      // Runtime/FloraRunners.cs (AimReed, Room, WetBed, Ready), FloraPasture.cs (AimSedge).
+      heading: "Plant a Pipereed runner",
+      body: "With empty hands, aim at the base of a clump and hold E at Lift runner. Find clear water up to 80 cm deep, less than 4 m from a wild clump. Leave at least 80 cm between plants. Press E at Plant Pipereed runner. Wait 30 seconds for “Pipereed rooting” to clear before cutting in the Hard season.",
+      picture: {
+        src: "/pipereed-water.webp",
+        alt: "Open shallows beside the green stalks at the edge of a Pipereed bed.",
       },
     },
     {
@@ -87,9 +100,10 @@ export default {
       },
     },
     {
+      // Runtime/FloraFlowers.cs (Spend), FaunaBuildFoldray.cs (SipsPerRoot).
       heading: "Ribbon Sedge",
       // Runtime/FloraFlowers.cs (Spend), FaunaWickFlight.cs (Trip).
-      body: "Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Watch for Wickwings carrying pollen from another plant. Each plant feeds one Wickwing before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
+      body: "Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Watch for Wickwings carrying pollen from another plant. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
       picture: {
         src: "/plants-sedge.webp",
         alt: "Long blades of Ribbon Sedge seen from close to the ground.",

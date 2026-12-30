@@ -9,10 +9,10 @@ namespace Heliopause
     internal sealed class HomeRaySurvey
     {
         double east,north;
-        int lastFrame;
+        HomeSite home;
+        int lastFrame,revision;
         float refresh;
         IEnumerator<int> search;
-        FloraField.RaySurvey meadow;
         string result;
 
         internal string Read(Expedition game,HomeSite site,HomeFitting shutter)
@@ -28,31 +28,101 @@ namespace Heliopause
 
             // Discard a partial survey after looking away. Its patches can
             // stream out while the keeper is elsewhere.
-            if(east!=e || north!=n || Time.frameCount-lastFrame>1)
+            if(home!=site || revision!=site.Revision || east!=e || north!=n || Time.frameCount-lastFrame>1)
             {
                 search?.Dispose();
                 search=null;
                 result=null;
-                (east,north)=(e,n);
+                (home,revision,east,north)=(site,site.Revision,e,n);
             }
             lastFrame=Time.frameCount;
             if(search==null && (result==null || Time.time>=refresh))
             {
-                meadow=new FloraField.RaySurvey();
-                search=flora.SurveyRays(e,n,BinarySystem.Time,meadow);
+                search=Inspect(flora,shutter);
             }
             if(search!=null && !search.MoveNext())
             {
                 search.Dispose();
                 search=null;
                 refresh=Time.time+30;
-                int routes=meadow.routes.Count;
-                result=meadow.Funded?$"{routes} sheltered Knotbloom routes":
-                    routes<40?$"{routes}/40 sheltered routes to Knotbloom":
-                    $"{FloraField.Spare(meadow.clear,meadow.wick)}/40 spare Knotbloom roots";
-                meadow=null;
             }
             return result??"Checking Knotbloom routes";
+        }
+
+        IEnumerator<int> Inspect(FloraField flora,HomeFitting shutter)
+        {
+            var first=new FloraField.RaySurvey();
+            using(var scan=flora.SurveyRays(east,north,BinarySystem.Time,first))
+                while(scan.MoveNext()) yield return scan.Current;
+            int routes=first.routes.Count;
+            if(!first.Funded)
+            {
+                result=routes<40?$"{routes}/40 sheltered routes to Knotbloom":
+                    $"{FloraField.Spare(first.clear,first.wick)}/40 spare Knotbloom roots";
+                yield break;
+            }
+
+            HomeFitting nearest=default;
+            float distance=float.PositiveInfinity;
+            foreach(var other in home.Fittings.Values)
+            {
+                if(other.Kind!=HomeKind.FoldrayShutter || other.Id==shutter.Id || other.KeeperFull) continue;
+                var offset=other.Position-shutter.Position;
+                float d=offset.x*offset.x+offset.z*offset.z;
+                if(d<=0 || d>distance || (d==distance && other.Id>=nearest.Id)) continue;
+                (nearest,distance)=(other,d);
+            }
+            if(float.IsPositiveInfinity(distance))
+            {
+                result=$"{routes} sheltered routes    Split needs a second shutter here";
+                yield break;
+            }
+            result=$"{routes} sheltered routes    Checking nearest shutter";
+            home.Plan(nearest.Position,out double e,out double n);
+            var second=new FloraField.RaySurvey();
+            using(var scan=flora.SurveyRays(e,n,BinarySystem.Time,second))
+                while(scan.MoveNext()) yield return scan.Current;
+            result=$"{routes} routes    "+SplitFood(flora,first,second,BinarySystem.Time);
+        }
+
+        // Count a shared root once, even when the two approaches differ.
+        // Read both balances at the same instant without spending a landing.
+        static string SplitFood(FloraField flora,FloraField.RaySurvey first,FloraField.RaySurvey second,double now)
+        {
+            if(!second.Funded) return "Nearest shutter needs 40 spare sheltered roots";
+            var roots=new Dictionary<(int x,int z,int site),int>();
+            var patches=new HashSet<(int x,int z)>();
+            void Include(FloraField.RaySurvey survey,int side)
+            {
+                foreach(var route in survey.routes)
+                {
+                    patches.Add((route.x,route.z));
+                    var key=(route.x,route.z,route.site);
+                    roots.TryGetValue(key,out int sides);
+                    roots[key]=sides|side;
+                }
+            }
+            Include(first,1);
+            Include(second,2);
+            int here=0,there=0,total=0;
+            var patch=new Knotbloom.Patch();
+            foreach(var (x,z) in patches)
+            {
+                flora.Flowers(x,z,now,patch);
+                if(!patch.Blooming(now)) continue;
+                for(int i=0;i<patch.Flowers.Count;i++)
+                {
+                    if(!roots.Remove((x,z,patch.Flowers[i].site),out int sides) ||
+                        patch.Sips(i)!=FoldrayFlight.SipsPerRoot) continue;
+                    if((sides&1)!=0) here++;
+                    if((sides&2)!=0) there++;
+                    total++;
+                }
+            }
+            // With two shelters each needs forty options and their union needs eighty.
+            if(here<40) return $"Split food here    {here}/40 full Knotbloom roots";
+            if(there<40) return $"Nearest shutter    {there}/40 full Knotbloom roots";
+            return $"Both shutters    {total}/80 distinct full roots";
         }
     }
 

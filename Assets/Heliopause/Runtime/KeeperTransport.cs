@@ -15,6 +15,22 @@ namespace Heliopause
         public FounderBed bed;
         public byte site;
         public ushort fitting;
+        // Channel order stays fixed when the case changes hands or beds.
+        public string first,second;
+        internal const int Letters=20;
+        internal static string Tag(string raw)
+        {
+            string name=ChatText.Fit(raw);
+            if(name.Length<=Letters) return name;
+            return ChatText.Fit(name[..Letters]);
+        }
+
+        internal void CleanTags()
+        {
+            first=Tag(first);
+            second=Tag(second);
+        }
+
         internal bool Valid => bed.sealedBed && bed.Valid(1) && (fitting!=0 || site==0);
     }
 
@@ -34,7 +50,12 @@ namespace Heliopause
             FounderCases.Clear();
             if(saved==null) return;
             foreach(var cargo in saved)
-                if(cargo.Valid) FounderCases.TryAdd(cargo.bed.id,cargo);
+                if(cargo.Valid)
+                {
+                    var restored=cargo;
+                    restored.CleanTags();
+                    FounderCases.TryAdd(restored.bed.id,restored);
+                }
         }
 
         internal string FoundersAt(byte site,ushort fitting)
@@ -42,6 +63,35 @@ namespace Heliopause
             foreach(var cargo in FounderCases.Values)
                 if(cargo.fitting!=0 && cargo.site==site && cargo.fitting==fitting) return cargo.bed.id;
             return null;
+        }
+
+        internal bool CanTag => Crew is not {Active:true,IsHost:false} && Crew?.Visiting!=true;
+
+        internal void TagFounders(string id,byte site,ushort fitting,string first,string second)
+        {
+            if(!CanTag || !FounderCases.TryGetValue(id,out var cargo) || cargo.fitting!=fitting ||
+                fitting==0 || cargo.site!=site || FoundersAt(site,fitting)!=id)
+            {
+                CrewNotice("Check the Cellarer case at the sand bed");
+                return;
+            }
+            cargo.first=FounderCargo.Tag(first);
+            cargo.second=FounderCargo.Tag(second);
+            FounderCases[id]=cargo;
+            Crew?.Get<CrewTrays>()?.PublishCase(cargo);
+            Manifest.Persist(this);
+            SwitchSound(true);
+        }
+
+        internal string FounderLabel()
+        {
+            if(Board.TagLine is string draft) return draft;
+            if(focus!=Use.Home || homeView==null || homeFitting==0 ||
+                FoundersAt(homeView.Site.Id,homeFitting) is not string id) return null;
+            var pair=FounderCases[id];
+            string a=string.IsNullOrEmpty(pair.first)?"Unnamed":pair.first;
+            string b=string.IsNullOrEmpty(pair.second)?"Unnamed":pair.second;
+            return $"Cellarers    A   {a}     /     B   {b}"+(CanTag && !Build.Active?"      Shift+F   Name":"");
         }
 
         string DroverIssue(bool loading)

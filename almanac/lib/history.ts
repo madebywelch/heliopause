@@ -25,26 +25,27 @@ const subjects: Record<string, RegExp> = {
   "tripod-drill":
     /\b(?:Resume tripod drilling|Power the tripod|tripod power plug|tripod unfold)\b/i,
   "compost-bin":
-    /\b(?:into compost|dry cuttings for compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
+    /\b(?:into compost|dry (?:cuttings|Pipereed) for compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
   "solar-panel": /\bsolar array\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
-  cellarer: /\b(?:Check sand and tray moisture|Duskflakes?)\b/i,
+  cellarer: /\b(?:Sand beds collect rainwater|Check sand and tray moisture|Duskflakes?)\b/i,
   trike: /\bhost's fuel cells\b/i,
   drover: /\bhost's fuel cells\b/i,
   // Match the title here too so “tripod drilling” cannot lead to Turnstone.
   drilling: /Turnstone's tanks lie flat|(?<!tripod )\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
-  home: /\b(?:Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
-  pad: /\b(?:Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
-  room: /\b(?:home doors stay open|suit closets)\b/i,
+  home: /\b(?:Sand beds collect rainwater|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  pad: /\b(?:return a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
+  room: /\b(?:Wall heaters glow|home doors stay open|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
   "oil-tank": /\b(?:draw oil from a home tank|oil canister and the foam refill)\b/i,
   liquids: /\b(?:oil|brine|Seep bubbles|The pump knocks)\b/i,
   ores: /\b(?:hull plate|ore|banded iron|load of iron|reusable straps)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.
-  robot: /\b(?:robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
+  robot:
+    /\b(?:crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
   "sealing-foam": /\b(?:hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
   "soil-hose":
     /\b(?:Combine four tools in your pack|switch one claw|late pour|claw mode|Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
@@ -103,6 +104,11 @@ export function history(
         if (text.startsWith("Dry cuttings for compost"))
           text = "Dry cuttings for compost come from rooted Ribbon Sedge";
       }
+      // KeepnutPair.Arrived is set only in test views, never in a flight.
+      if (current.number === "0287" && text.startsWith("Lift a knee-high Keepnut"))
+        text = "Wild Keepnuts are unavailable in this build, so you cannot transplant one.";
+      if (current.number === "0286" && text.startsWith("Sand beds collect rainwater"))
+        text = text.replace("30 Panewort skins", "30 g of Panewort skins");
       const ids = names
         .filter(
           ({ id, since, pattern }) =>

@@ -1,3 +1,8 @@
+0292
+- Press Shift+F at the sand bed to name both Cellarers
+- The wet lava tube floor reflects the outline of the roof opening
+- Check food for two Foldray families at the shutter
+
 0291
 - Friends who join later see felled trees and trampled ground
 - Swift saves faster on landing after long surface trips

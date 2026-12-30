@@ -7,7 +7,7 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction", "room cooling", "heater warning"],
   since: "0067",
-  changed: "0280",
+  changed: "0288",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
@@ -78,8 +78,17 @@ export default {
     },
     {
       // Runtime/HomeWheel.cs, HomeBoard.cs (Read).
+      // Runtime/HomeParts.cs (Rods, Rime), HomeBoard.cs (Read, OnWindow).
+      heading: "See which unit is running",
+      body: "Look across the room for glowing heater bars or frost on the cooler. Check the thermometer to see whether the temperature is moving toward the target.",
+      picture: {
+        src: "/home-habitat-warm.webp",
+        alt: "Through the window, orange light from the heater falls across the wall beside the thermometer.",
+      },
+    },
+    {
       heading: "Read a wall thermometer",
-      body: "Choose Thermometer under Yard 8 and mount it facing into the room. After MEASURING, look for RISING, STEADY or FALLING below the temperature. OPEN means the thermometer faces no enclosed room.",
+      body: "Choose Thermometer under Yard 8 and mount it facing into the room. Mount it beside a window between rooms to check both sides. Press E to read through the glass and E again to read this side. After MEASURING, look for RISING, STEADY or FALLING below the temperature. OPEN means the thermometer faces no enclosed room.",
       picture: {
         src: "/home-thermometer.webp",
         alt: "A wall thermometer reads 65 °F and STEADY.",

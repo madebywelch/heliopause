@@ -374,13 +374,18 @@ namespace Heliopause
                 Require(restored.TrayWater is >=.50 and <=.65 && restored.SandWater is >=.10 and <=.25,"wick rewets only tray");
                 var pair=new FounderBed {id=Guid.NewGuid().ToString("N"),visits=2,departing=true,sealedBed=true};
                 var cargo=new FounderCargo {town=97,bed=pair,site=site.Id,fitting=pan.Key};
-                game.FounderCases.Add(pair.id,cargo);
+                game.RestoreCases(new[]{cargo});
+                Require(game.FounderCases[pair.id].first=="" && game.FounderCases[pair.id].second=="","older cases keep both unnamed adults");
+                Require(FounderCargo.Tag("  Flint\u202e  ")=="Flint" && FounderCargo.Tag("<b>")=="<b>","chat rules leave literal text");
+                cargo.first="Flint";
+                cargo.second="Saffron";
+                game.FounderCases[pair.id]=cargo;
                 var cases=JsonUtility.ToJson(new JourneyRecord {FounderCases=game.SaveCases()});
                 game.RestoreCases(JsonUtility.FromJson<JourneyRecord>(cases).FounderCases);
                 Require(game.FoundersAt(site.Id,pan.Key)==pair.id && game.FounderCases.TryGetValue(pair.id,out var kept) &&
-                    kept.bed.Animal(kept.town,0)==pair.Animal(97,0) && kept.bed.Animal(kept.town,1)==pair.Animal(97,1),
+                    kept.first=="Flint" && kept.second=="Saffron" && kept.bed.Animal(kept.town,0)==pair.Animal(97,0) && kept.bed.Animal(kept.town,1)==pair.Animal(97,1),
                     "both sealed channels at the same sand bed after Continue");
-                Stand(World(site,new Vector3(3,.05f,2.6f)));
+                Stand(World(site,new Vector3(5.25f,.05f,1.14f)));
             }
             if(warm || chill)
             {
@@ -395,7 +400,13 @@ namespace Heliopause
             yield return Settle(120);
             if(beds)
             {
+                yield return Aim(World(site,new Vector3(6.1f,.88f,3)));
+                var hud=game.GetComponent<Instruments>();
+                bool visible=hud.enabled;
+                hud.enabled=true;
+                Debug.Log("LOOK Cellarer tags "+game.FounderLabel());
                 yield return View(only,site,new Vector3(5.25f,1.63f,1.14f),new Vector3(6.1f,1.12f,3),44,false);
+                hud.enabled=visible;
                 game.FounderCases.Clear();
                 yield break;
             }

@@ -60,6 +60,8 @@ namespace Heliopause
             cargo.bed.Write(w);
             w.Write(cargo.site);
             w.Write(cargo.fitting);
+            w.Write(cargo.first??"");
+            w.Write(cargo.second??"");
             Send(bytes.ToArray(),peer);
         }
 
@@ -144,10 +146,14 @@ namespace Heliopause
                 }
                 return Verdict.Applied;
             }
-            if(op==Op.Case && size==8+FounderBed.Bytes)
+            if(op==Op.Case && size>=10+FounderBed.Bytes && size<=10+FounderBed.Bytes+6*FounderCargo.Letters)
             {
                 var cargo=new FounderCargo {town=r.ReadUInt32(),bed=FounderBed.Read(r),site=r.ReadByte(),fitting=r.ReadUInt16()};
-                if(!cargo.Valid) return Verdict.Malformed;
+                cargo.first=r.ReadString();
+                cargo.second=r.ReadString();
+                if(!cargo.Valid || r.BaseStream.Position!=r.BaseStream.Length ||
+                    FounderCargo.Tag(cargo.first)!=cargo.first || FounderCargo.Tag(cargo.second)!=cargo.second)
+                    return Verdict.Malformed;
                 game.FounderCases[cargo.bed.id]=cargo;
                 return Verdict.Applied;
             }

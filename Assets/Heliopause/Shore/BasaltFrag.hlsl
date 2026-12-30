@@ -809,7 +809,7 @@
                     gloss = lerp(gloss,.58+.35*cavities,wetRock);
                     // From the passage the reflected opening falls short of the hall.
                     float water = smoothstep(.78,.96,normalize(i.normal).y)*smoothstep(3,4.4,-vault.y);
-                    hall = lerp(hall,1-smoothstep(12,15,radius),water);
+                    hall = lerp(hall,1-smoothstep(14,17,radius),water);
                     pooled = water*hall*wetRock;
                     n = normalize(lerp(n,float3(0,1,0),.985*pooled));
                 }
@@ -838,7 +838,10 @@
                     // Only the reflected ray can tell whether a patch mirrors the opening.
                     float aperture = ThroughRoof(vault,reflection);
                     float bounce = saturate(-vault.y/max(1,dot(vault,vault)))*_TubeOpening.w;
-                    color += hall*wetRock*(skyColor*fresnel*aperture
+                    // Give daylight through the shaft more contrast against the suit lamp.
+                    // Keep the night sky and the wet walls at their usual radiance.
+                    float shaftGain = 1+11*pooled*smoothstep(0,.25,_LocalSun.x);
+                    color += hall*wetRock*(skyColor*fresnel*aperture*shaftGain
                         + albedo*daylight*float3(.14,.19,.26)*bounce*(1-open));
                 }
                 #endif

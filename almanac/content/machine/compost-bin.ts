@@ -6,7 +6,7 @@ export default {
   name: "Compost bin",
   keywords: ["grazer dung", "dry sedge", "dry cuttings", "damp mix", "steaming"],
   since: "0244",
-  changed: "0280",
+  changed: "0285",
   summary: "A compost bin turns grazer dung and dry cuttings into dark crumbs on Vesper.",
   action: "With the Builder, hold Q, choose Yard 5 and place the bin on a clear patch of deck.",
   facts: [
@@ -28,6 +28,15 @@ export default {
       picture: {
         src: "/pasture-rest-2.webp",
         alt: "Strands of chewed sedge stick out of a dark heap of fresh dung.",
+      },
+    },
+    {
+      // Runtime/FloraRunners.cs (Ready, GatherReed), FloraPasture.cs (AimSedge, Bundle).
+      heading: "Cut dry Pipereed in Hard",
+      body: "The bin asks for Ribbon Sedge, but dry Pipereed works too. In the Hard season, look for straw-coloured stalks at the stream mouth. With empty hands, aim at their base and press F at Cut dry stalks for compost. Each clump gives 5 g once a year.",
+      picture: {
+        src: "/pipereed-hard-close.webp",
+        alt: "Pale seed heads bend over the jointed stalks of dry Pipereed in shallow water.",
       },
     },
     {

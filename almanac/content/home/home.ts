@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0282",
+  changed: "0288",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -64,7 +64,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeBuild.cs (Fit), HomeBoard.cs and HomeField.cs.
       heading: "Place a Foldray shutter and a pearl marker",
       keywords: ["pearl path marker", "no family", "unlit"],
-      body: "On the Builder’s Habitat page, choose 3 for Foldray shutter or 4 for Pearl marker. Release Q and click bare ground near your home. Stow the Builder and press E at the shutter to look inside. The empty nest reads “No family” and “0 pearls”. Press E again to close it. The path marker reads “Unlit” and stays dark.",
+      body: "On the Builder’s Habitat page, choose 3 for Foldray shutter or 4 for Pearl marker. Release Q and click bare ground near your home. Stow the Builder and press E at the shutter to look inside. Wild Foldrays store pearls under stone. Here the empty nest reads “No family” and “0 pearls”. Press E again to close it. The path marker reads “Unlit” and stays dark.",
       picture: {
         src: "/foldray-shutter-open.webp",
         alt: "A raised shutter with an orange handle reveals an empty nest between stones. The dark pearl marker sits to the left.",
@@ -79,7 +79,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeFrames.cs and HomeOutline.cs.
       // Runtime/HomeShipOrder.cs (DrayBerth) and HomePad.cs.
       heading: "Order a Dray",
-      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. Once you’ve supplied everything, a free, charged builder robot lays the keel and legs. Watch the beacon for Keel and legs in place. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
+      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. Once you’ve supplied everything, a charged builder robot assembles the hull. Follow its progress at the beacon. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",
@@ -89,6 +89,7 @@ export default {
   drawing: flow,
   related: [
     "cellarer",
+    "foldray",
     "dray",
     "soil-hose",
     "room",

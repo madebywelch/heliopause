@@ -318,7 +318,7 @@ namespace Heliopause
             string state=State(room,site.Power.Share,near.Open.Good,out string figures,out var tint);
             // An open room most often waits for somebody to close its frames.
             if(room==null && site.Waiting(out _) is >0 and int frames) figures=$"{frames} frame{(frames==1?" waits":"s wait")}      {site.Owed.Words} to close";
-            string name=typing==site?text+(Repeat(Time.unscaledTime,1)<.55f?"_":" "):site.Name.Length>0?site.Name:"Unnamed home";
+            string name=typing==site && tagId==null?text+(Repeat(Time.unscaledTime,1)<.55f?"_":" "):site.Name.Length>0?site.Name:"Unnamed home";
             var power=site.Power;
             bool cabled=site.Cable.Plugged;
             Line=power.Sentence(site.Cable.Lever,cabled);
@@ -513,16 +513,35 @@ namespace Heliopause
             Hands.Listen(Typed);
         }
 
+        string tagId,firstTag;
+        ushort tagFitting;
+        internal string TagLine => tagId==null?null:
+            $"Cellarer {(firstTag==null?"A":"B")}    {text}_      Enter   {(firstTag==null?"Next":"Save")}     Esc   Cancel";
+
+        internal void StartTags(HomeSite home,FounderCargo pair)
+        {
+            StartTyping(home);
+            tagId=pair.bed.id;
+            tagFitting=pair.fitting;
+            text=pair.first??"";
+        }
+
         void StopTyping()
         {
             Hands.Ignore(Typed);
             typing=null;
+            tagId=firstTag=null;
             shown=null;
         }
 
         void Typed(char c)
         {
-            if(!game.Reading && typing!=null && HomeLedger.Typed(c) && text.Length<HomeSite.NameLimit) text+=c;
+            if(game.Reading || typing==null) return;
+            if(tagId!=null)
+            {
+                if(text.Length<FounderCargo.Letters && ChatText.Allowed(c)) text+=c;
+            }
+            else if(HomeLedger.Typed(c) && text.Length<HomeSite.NameLimit) text+=c;
         }
 
         // True while the keyboard is taken.
@@ -534,6 +553,18 @@ namespace Heliopause
             if(k.Down(Act.Menu)) StopTyping();
             else if(k.Down(Act.Enter))
             {
+                if(tagId!=null)
+                {
+                    if(firstTag==null && game.FounderCases.TryGetValue(tagId,out var pair))
+                    {
+                        firstTag=FounderCargo.Tag(text);
+                        text=pair.second??"";
+                        return true;
+                    }
+                    game.TagFounders(tagId,typing.Id,tagFitting,firstTag,text);
+                    StopTyping();
+                    return true;
+                }
                 var home=typing;
                 StopTyping();
                 var no=game.Home.Submit(new HomeEdit { Action=HomeAction.Name, Site=home.Id, Revision=home.Revision, Name=text });
@@ -840,6 +871,12 @@ namespace Heliopause
                 if(fitting.Kind==HomeKind.SandBed)
                 {
                     var site=homeView.Site;
+                    if(Hands.RunButtonHeld && FoundersAt(site.Id,fitting.Id) is string id)
+                    {
+                        if(CanTag) Board.StartTags(site,FounderCases[id]);
+                        else CrewNotice("Host names the Cellarers");
+                        return;
+                    }
                     int grams=KeeperSupply.Skins(fitting);
                     var no=Home.Submit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
                         Fitting=fitting.Id, Kind=HomeKind.SandBed, Amount=grams==0?KeeperSupply.Ration:-grams });

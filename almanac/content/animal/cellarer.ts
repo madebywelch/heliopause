@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0284",
+  changed: "0289",
   related: ["home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -17,6 +17,11 @@ export default {
     ["Home air pressure", "60 to 105", "kPa"],
     ["Home oxygen pressure", "6 to 22", "kPa"],
     ["Home air and sand", "22 to 28", "°C"],
+    // Runtime/KeeperNursery.cs (Check), KeeperSupply.cs (Ration).
+    ["Sand moisture in both beds", "10 to 25", "%"],
+    ["Covered starter temperature", "25 to 30", "°C"],
+    ["Covered starter moisture", "50 to 65", "%"],
+    ["Panewort skins per reserve", "30", "g"],
     ["Time between lids opening", "6", "s"],
   ],
   hero: {
@@ -31,10 +36,10 @@ export default {
   },
   sections: [
     {
-      // Runtime/HomeBoard.cs (Status), CellarerRoom.cs (Read), KeeperNursery.cs (Preview passes empty bed readings), FloraStarterTray.cs (Advance, Prompt).
+      // Runtime/HomeBoard.cs (Status), CellarerRoom.cs (Read), KeeperNursery.cs (Preview, Measure), KeeperSupply.cs (Catch, Stock), FloraStarterTray.cs (Advance, Prompt).
       heading: "Check a pair’s sand beds at home",
-      keywords: ["Habitat", "Sand unknown", "Join two sand beds", "wick", "tray moisture"],
-      body: "Stow the Builder and point at either sand bed. Read the temperature and moisture for Sand and Covered tray. Press E to stop the wick and let the tray dry. Press E again to bring it back to 58%. The sand settles near 15% either way. Close any open path outside. The pair check still says “Sand unknown” even when the bed shows a temperature.",
+      keywords: ["Habitat", "Starter moisture", "Join two sand beds", "wick", "tray moisture"],
+      body: "Stow the Builder and aim at the entrance bed. The nursery checks its sand and the sand under the neighbouring tray. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Put Panewort skins in home lockers. Press F at the entrance bed to reserve 30 g or return them.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "The pale bed in front holds sand. The dark peat bed by the windows cannot serve as the second sand bed.",
@@ -61,7 +66,7 @@ export default {
       // Runtime/KeeperTray.cs (Full), KeeperFounders.cs (Founders), FloraPanewortField.cs (PaneRain).
       heading: "Feed two visitors",
       keywords: ["Host tends founders", "Leave a skin", "Stay still nearby before rain"],
-      body: "Before rain, fill the tray with three skins. Stand still within 2 m and wait for the lid to open. Two adults visit one at a time. Each feeds for 6 seconds and takes one skin. Watch the count reach 2/2 and leave the last skin for their departure. In a crew, only the host can tend the pair.",
+      body: "Before rain, fill the tray with three skins. Stand still within 2 m and wait for the lid to open. Two young Cellarers visit one at a time. Each feeds for 6 seconds and takes one skin. Watch the count reach 2/2 and leave the last skin for their departure. In a crew, only the host can tend the pair.",
       picture: {
         src: "/cellarer-founders.webp",
         alt: "Two Cellarers return together to the last yellow skin. A third faces away beside the open burrow.",
@@ -71,7 +76,7 @@ export default {
       // Runtime/KeeperFounders.cs (ReachFounders, SealFounders), KeeperSleep.cs (HoldPair), ColonyTray.cs.
       heading: "Seal a departing pair in cold sleep",
       keywords: ["Wait close and still at dusk after rain", "covered starter"],
-      body: "Return at a later dusk after rain. When both adults gather at the tray, stand within 1 m of each with both in sight. Aim at the tray. When “Hold E” appears, keep still and hold E for 2 seconds. A white case replaces the tray. It holds both Cellarers, their covered starter and nuts. Miss their departure and you’ll need to feed a new pair.",
+      body: "Return at a later dusk after rain. Watch both young Cellarers walk out to the last skin. Let both reach the tray. Stand within 1 m of each with both in sight. If disturbed, wait for both to come out again. Aim at the tray. When “Hold E” appears, keep still and hold E for 2 seconds. A white case replaces the tray. It holds both Cellarers, their covered starter and nuts. Miss their departure and you’ll need to feed a new pair.",
       picture: {
         src: "/cellarer-bed.webp",
         alt: "A sealed white case with a metal rim stands beside the burrow where the tray was.",

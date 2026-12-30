@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0291";
+        public const string BuildNumber="0292";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -87,6 +87,20 @@ namespace Heliopause
             message=game.Hands.Say(message);
             if(Hands.Signed(message)) PadSigns.Write(r,message,game.Hands.Sony,color,face);
             else GUI.Label(r,message,face);
+        }
+
+        // Player text must bypass both controller glyph substitution and markup.
+        void FounderStrip(string label,float y,float w)
+        {
+            face.fontSize=15;
+            bool rich=face.richText;
+            face.richText=false;
+            face.alignment=TextAnchor.MiddleCenter;
+            face.normal.textColor=face.hover.textColor=frost;
+            float width=face.CalcSize(new GUIContent(label)).x+38;
+            Fill((w-width)/2,y,width,35,panel);
+            GUI.Label(new Rect(0,y+3,w,29),label,face);
+            face.richText=rich;
         }
 
         void Strip(string text,float y, float w)
@@ -382,6 +396,8 @@ namespace Heliopause
             // Always there, or nobody learns that things can be aimed at.
             else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && (helm || onFoot))
                 Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,CabinLight.Alpha(frost,.62f));
+            if(onFoot && !game.Pack.Scanner.Aiming && game.FounderLabel() is string tags)
+                FounderStrip(tags,h-166,w);
             if(airless) return;
             Dangers(w,helm,panels);
         }
