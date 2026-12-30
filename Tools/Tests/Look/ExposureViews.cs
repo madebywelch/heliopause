@@ -98,7 +98,7 @@ namespace Heliopause
                 if(w!=4) game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
                 game.Atmosphere.Reset(101.3f,100);
                 yield return Frames(85);
-                float yaw=breath ? 135 : -33;
+                float yaw=breath ? 0 : -33;
                 Place(new Vector3(13,0,-12),yaw);
                 Face(yaw,6);
                 yield return Frames(35);
@@ -117,6 +117,7 @@ namespace Heliopause
                 var channels=typeof(CrewSession).GetField("channels",Instance);
                 var saved=channels.GetValue(game.Crew);
                 Vector3 feet=default;
+                int turnFrame=-1;
                 if(breath)
                 {
                     var active=(IDictionary)typeof(CrewGear).GetField("active",Instance).GetValue(gear);
@@ -129,24 +130,31 @@ namespace Heliopause
                     for(int f=0;f<15*fps;f++)
                     {
                         if(f==fps*(breath?4:5)) Press(Key.W);
-                        if(f==fps*7) Press(breath ? new[]{Key.W,Key.LeftShift} : Array.Empty<Key>());
+                        if(!breath && f==fps*7) Press();
                         if(breath)
                         {
-                            if(f==fps*8) Press();
-                            float t=(float)f/fps;
-                            float turn=Mathf.SmoothStep(0,180,(t-8)*1.5f)+Mathf.SmoothStep(0,65,t-10);
+                            if(f==fps*6) Press(Key.W,Key.LeftShift);
+                            if(turnFrame<0 && f>=fps*7 && game.Feet.Pace>4 && game.Visor.Lungs.Flow>.3f)
+                            {
+                                turnFrame=f;
+                                Debug.Log($"LOOK steam turn frame={f} speed={game.Feet.Pace:F1} flow={game.Visor.Lungs.Flow:F2}");
+                                Press();
+                            }
+                            if(turnFrame<0 && f>=fps*10) throw new InvalidOperationException("No sprint with visible breath on Rime");
+                            float t=turnFrame<0 ? 0 : (float)(f-turnFrame)/fps;
+                            float turn=Mathf.SmoothStep(0,180,t*1.8f)+Mathf.SmoothStep(0,65,t-2);
                             Face(yaw+turn,6);
-                            if(f==fps*8+6)
+                            if(t==1)
                                 feet=Ground(game.transform.position+game.Feet.Facing(yaw+245)*Vector3.forward*3);
-                            if(f>=fps*8+6)
+                            if(t>=1)
                                 friend.Show(feet,game.Feet.Facing(yaw+365),0,Vector3.zero,false,false,1f/fps,outside:true,shut:0);
                         }
                         yield return Frames(1);
-                        if(breath && f%fps==0)
+                        if(breath && f%(fps/2)==0)
                         {
                             var cloud=typeof(Expedition).GetField("breathCloud",Instance).GetValue(game);
                             int count=cloud==null ? 0 : (int)typeof(BreathCloud).GetField("count",Instance).GetValue(cloud);
-                            Debug.Log($"LOOK steam {f/fps}s visible={count} speed={game.Feet.Pace:F1} mist={game.Mist:F2} wind={game.weather.LocalAir.SurfaceWind}");
+                            Debug.Log($"LOOK steam {(float)f/fps:F1}s visible={count} speed={game.Feet.Pace:F1} mist={game.Mist:F2} wind={game.weather.LocalAir.SurfaceWind}");
                         }
                         int n=AudioRenderer.GetSampleCountForCaptureFrame();
                         using(var buffer=new NativeArray<float>(2*n,Allocator.Temp))

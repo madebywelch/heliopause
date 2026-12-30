@@ -96,6 +96,83 @@ namespace Heliopause
             Debug.Log($"LOOK pour {restored.Pack[0].Charge} g left, {restored.Pack[1].Charge} mL in tripod");
         }
 
+        // The whole job as a player sees it, thirty pictures a second: carry it to the
+        // oil, fill it, let go and look up.
+        [LookView("oil-canister-film")]
+        static IEnumerator OilCanisterFilm(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            game.Pack.Reset();
+            // Somebody else stands in the sun with one.
+            var flat=Daylight();
+            Place(spot-flat*Vector3.forward*9,flat.eulerAngles.y);
+            yield return Frames(60);
+            using(var crew=new CrewSuit(game,3))
+            {
+                var stand=Ground(spot);
+                var facing=flat*Quaternion.Euler(0,150,0);
+                for(int i=0;i<12;i++)
+                {
+                    crew.Show(stand,facing,0,Vector3.zero,false,false,1/30f,outside:true);
+                    crew.CarryLoad(null,null,false);
+                    Call(crew,"Hold",Tool.Canister,false);
+                    yield return Frames(1);
+                }
+                var middle=stand+Vector3.up*.9f;
+                yield return Still("oil-canister-crew",middle+facing*new Vector3(1.9f,.35f,1.5f),middle,Vector3.up,48);
+            }
+
+            var pack=game.Pack.Store;
+            var vent=game.Drill.Seep(OceanWorld.World,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
+            var at=Quaternion.Inverse(game.Rotation)*new Vector3(vent.x,0,vent.y);
+            float yaw=Mathf.Atan2(-at.x,-at.z)*Mathf.Rad2Deg;
+            Place(at+at.normalized*3.2f,yaw);
+            yield return Frames(60);
+            pack.Slots[0]=ItemStack.Of(Tool.Canister);
+            pack.Revision++;
+            yield return Grip(Tool.Canister);
+            Time.captureDeltaTime=1f/30;
+            // All pictures in one file. ffmpeg -f mjpeg -r 30 reads it.
+            using var film=System.IO.File.Create(System.IO.Path.Combine(Folder,"oil-film.mjpeg.txt"));
+            int shot=0, begun=-1, full=-1, there=-1;
+            for(;shot<400 && (full<0 || shot<full+60);shot++)
+            {
+                var gap=at-game.transform.position;
+                gap.y=0;
+                if(there<0 && gap.magnitude<1.5f) there=shot;
+                if(full<0 && pack.Slots[0].OilLevel>=1) full=shot;
+                float down=there<0?0:Mathf.SmoothStep(0,1,(shot-there)/22f)*(full<0?1:1-Mathf.SmoothStep(0,1,(shot-full-12)/25f));
+                Face(yaw,10+44*down);
+                bool fill=there>=0 && shot>there+30 && full<0;
+                if(fill && begun<0) begun=shot;
+                Squeeze(fill?MouseButton.Left:null);
+                if(there<0) Press(Key.W); else Press();
+                yield return Frames(1);
+                film.Write(Jpeg());
+            }
+            Squeeze(null);
+            Press();
+            Debug.Log($"LOOK canister film {shot} pictures, there {there}, fill {begun} to {full}, {pack.Slots[0].Charge} g");
+        }
+
+        static byte[] Jpeg()
+        {
+            var source=GameViewTarget();
+            var small=RenderTexture.GetTemporary(1280,720,0,RenderTextureFormat.ARGB32);
+            if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(source,small,new Vector2(1,-1),Vector2.up);
+            else Graphics.Blit(source,small);
+            var prior=RenderTexture.active;
+            RenderTexture.active=small;
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            image.ReadPixels(new Rect(0,0,1280,720),0,0);
+            RenderTexture.active=prior;
+            RenderTexture.ReleaseTemporary(small);
+            var bytes=image.EncodeToJPG(90);
+            UnityEngine.Object.Destroy(image);
+            return bytes;
+        }
+
         [LookView("tool-builder")]
         static IEnumerator ToolBuilder(Vector3 spot,Vector3 light) => ToolSheet("tool-builder",Tool.Builder,spot);
 

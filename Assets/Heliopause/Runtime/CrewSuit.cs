@@ -549,11 +549,22 @@ namespace Heliopause
                 {
                     ref var model=ref tools[(int)item];
                     if(!model) model=item==CraneRemote.Held?CraneRemote.Copy(instruments):game.Tools.Remote(item,instruments);
+                    if(item==Tool.Canister) model.localRotation=Quaternion.Inverse(HeldTools.OilCan.Glove);
                     if(item==Tool.Mover) mover??=new MoverRig(game,model);
                     model.gameObject.SetActive(true);
                 }
             }
             if(item==Tool.None) return;
+            if(item==Tool.Canister)
+            {
+                // Twenty kilograms hang from a straight arm, flat side along the leg.
+                var hanging=rig.Right.Wrist;
+                var arm=hanging.parent.parent;
+                arm.rotation=Quaternion.Slerp(body.rotation,arm.rotation,.18f);
+                var hold=body.rotation*Quaternion.Euler(0,-90,0)*HeldTools.OilCan.Glove;
+                instruments.SetPositionAndRotation(hanging.position-hold*ToolGrip.Cuff,hold);
+                return;
+            }
             // Align the optic to the eye or the reader below the sightline.
             // Preserve both arm lengths without first-person FOV scaling.
             var rotation=body.rotation*Quaternion.Euler(gait.Look,0,0);

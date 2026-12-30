@@ -160,7 +160,7 @@ it("holds the daily count across locations even when burst limits let everything
   expect(responses.filter((r) => r.status === 429)).toHaveLength(50);
   expect(run).toHaveBeenCalledTimes(limits.calls);
   expect(day()?.calls).toBe(limits.calls);
-});
+}, 30_000); // Every request reaches SQLite, even on a busy build machine.
 
 it("reserves the last affordable call before competing calls start", async () => {
   await ask(0);

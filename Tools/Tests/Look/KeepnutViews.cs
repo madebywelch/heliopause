@@ -7,11 +7,23 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Keepnut (FloraKeepnut.cs) at the sunny edge of a Tidewillow wood. It grows nowhere
-    // in the game yet, so this view plants it along the wood with the meshes, distances
-    // and fades that Sprout gives the fern, whose places it will take.
+    // The wild view uses the field alone. The gallery and walk pose all ages.
     public static partial class LookViews
     {
+        [LookView("keepnut-wild")]
+        static IEnumerator KeepnutWild(Vector3 spot,Vector3 light) => WildEdge(false);
+
+        [LookView("keepnut-cost")]
+        static IEnumerator KeepnutCost(Vector3 spot,Vector3 light) => WildEdge(true);
+
+        static IEnumerator WildEdge(bool timing)
+        {
+            bool previous=KeepnutPair.Arrived;
+            KeepnutPair.Arrived=true;
+            try { yield return KeepnutEdge(false,true,timing); }
+            finally { KeepnutPair.Arrived=previous; }
+        }
+
         [LookView("keepnut")]
         static IEnumerator KeepnutStills(Vector3 spot,Vector3 light) => KeepnutEdge(false);
 
@@ -20,7 +32,7 @@ namespace Heliopause
         [LookView("keepnut-walk")]
         static IEnumerator KeepnutWalk(Vector3 spot,Vector3 light) => KeepnutEdge(true);
 
-        static IEnumerator KeepnutEdge(bool walk)
+        static IEnumerator KeepnutEdge(bool walk,bool wild=false,bool timing=false)
         {
             deadline+=600;
             Helmet(false);
@@ -62,6 +74,11 @@ namespace Heliopause
             if(best==0) throw new InvalidOperationException("No edge of a wood near the first Vesper site.");
             game.StopTurn(Quaternion.identity);
             game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,OceanWorld.Height(east,north)+12,Vector3.zero);
+            if(wild)
+            {
+                double start=LifeClock.Year(0,LifeClock.Now);
+                BinarySystem.Advance((Math.Ceiling(start)+.68-start)*LifeClock.YearSeconds);
+            }
             // On to the forenoon, with the sun half way up.
             Vector3 Sun() => SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time).Direction;
             for(double d=0;d<SolarSystem.DayOf(0)*1.2;d+=600)
@@ -107,6 +124,56 @@ namespace Heliopause
                 if(score>top) (top,hero,look)=(score,p,-o);
             }
             var side=new Vector2(look.y,-look.x);
+            if(wild)
+            {
+                field.CheckKeepnutSites();
+                var subjects=field.Portraits(1,game.Rotation*game.eyes.transform.position,110)
+                    .Where(f=>f.name=="Keepnut").ToArray();
+                if(subjects.Length==0) throw new InvalidOperationException("No mature Keepnut in view");
+                top=float.NegativeInfinity;
+                foreach(var subject in subjects)
+                for(int k=0;k<16;k++)
+                {
+                    var p=new Vector2((float)(subject.at.x+e0-east),(float)(subject.at.z+n0-north));
+                    var o=new Vector2(Mathf.Cos(k*Mathf.PI/8),Mathf.Sin(k*Mathf.PI/8));
+                    float score=subject.tall*3-Mathf.Abs(Vector2.Dot(o,flat)-.55f)*3+
+                        Mathf.Min(5,Bar(p,o,trees))+Mathf.Min(2,Bar(p,o,ferns))-.05f*p.magnitude;
+                    if(score>top) (top,hero,look)=(score,p,-o);
+                }
+                var eye=At(hero-look*4.5f,1.55f);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(At(hero,1.18f)-eye,up));
+                game.eyes.fieldOfView=46;
+                for(int i=0;i<60 || ShaderUtil.anythingCompiling;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    field.Refresh(true);
+                    yield return Frames(1);
+                }
+                if(!timing) Save("keepnut-wild");
+                else
+                {
+                    var frame=new FrameTiming[1];
+                    foreach(bool enabled in new[]{false,true,true,false})
+                    {
+                        field.SwitchKeepnuts(enabled);
+                        var samples=new List<double>();
+                        for(int i=-30;i<100;i++)
+                        {
+                            game.weather.Simulate(game,1e-6f);
+                            field.Refresh(true);
+                            FrameTimingManager.CaptureFrameTimings();
+                            yield return Frames(1);
+                            if(i>=0 && FrameTimingManager.GetLatestTimings(1,frame)>0 && frame[0].gpuFrameTime>0)
+                                samples.Add(frame[0].gpuFrameTime);
+                        }
+                        if(samples.Count<80) throw new InvalidOperationException("Missing GPU frame times");
+                        samples.Sort();
+                        Debug.Log($"LOOK keepnut enabled {enabled} fern layer {field.Count(1)} GPU ms median {samples[samples.Count/2]:F3} p95 {samples[samples.Count*95/100]:F3}");
+                    }
+                }
+                game.enabled=true;
+                yield break;
+            }
             var forms=new Mesh[Keepnut.Forms,Keepnut.Ages,3];
             for(int f=0;f<Keepnut.Forms;f++) for(int a=0;a<Keepnut.Ages;a++) for(int l=0;l<3;l++)
             {

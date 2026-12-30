@@ -1,5 +1,5 @@
 # The same views on today's land, on the first trial and on the new one, a folder each in $OUT.
-#   orrery studio 'bash Tools/Relief/Trial/run.sh'        or with some of today trial new
+# In a disposable checkout, run OUT=$(mktemp -d) bash Tools/Relief/Trial/run.sh [today trial new]
 set -eu
 keep=$(mktemp -d)
 python3 Tools/Relief/Trial/preview.py views

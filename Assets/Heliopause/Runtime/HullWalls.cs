@@ -67,6 +67,32 @@ namespace Heliopause
         private protected static Bounds Box(float left,float right,float bottom,float top,float aft,float fore) =>
             new(new((left+right)*.5f,(bottom+top)*.5f,(aft+fore)*.5f),new(right-left,top-bottom,fore-aft));
 
+        // The sheets of a wall stop one behind the other, in the order they were built.
+        // On one plane their primed backs and painted fronts would show through each other.
+        private protected static Vector3 Stacked(Bounds[] linings,Vector3 rest,Vector3 bent)
+        {
+            foreach(var lining in linings)
+            {
+                var room=lining;
+                room.Expand(.04f);
+                // What was built into the lining stays there.
+                if(room.Contains(rest))
+                {
+                    if(room.Contains(bent)) return rest;
+                    continue;
+                }
+                float away=Mathf.Max(Mathf.Max(room.min.x-rest.x,rest.x-room.max.x),Mathf.Max(room.min.y-rest.y,rest.y-room.max.y));
+                float stop=away>0 ? Mathf.Min(away,.004f+.25f*away) : .004f;
+                room.Expand(new Vector3(2*stop,2*stop,0));
+                if(!room.Contains(bent)) continue;
+                Vector3 low=bent-room.min, high=room.max-bent;
+                float side=Mathf.Min(low.x,high.x), flat=Mathf.Min(low.y,high.y);
+                if(side<flat) bent.x=low.x<high.x ? room.min.x : room.max.x;
+                else bent.y=low.y<high.y ? room.min.y : room.max.y;
+            }
+            return bent;
+        }
+
         // Distance of a point from the edge of a gasket, as (across, up).
         private protected static float Rim(float across,float up,float half,float height)
         {

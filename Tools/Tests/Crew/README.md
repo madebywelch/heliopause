@@ -100,11 +100,11 @@ The first line gives the directory containing `build.log` and one folder of play
 
 ## Movement during repair
 
-Generate both traces locally and pass them to one muted player on a Studio.
+Generate both traces and pass them to one muted player on this Mac.
 
 ```sh
 trace=$(uv run --no-project --with aioquic==1.10.0 python -B Tools/Tests/Crew/movement.py) &&
-orrery studio "CREW_MOVEMENT='$trace' python3 -B Tools/Tests/Crew/run.py movement"
+CREW_MOVEMENT="$trace" python3 -B Tools/Tests/Crew/run.py movement
 ```
 
 The host moves one metre per second for three seconds and writes four scars.

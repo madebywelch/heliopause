@@ -6,7 +6,8 @@ using UnityEngine;
 namespace Heliopause
 {
     // One hole through the wall of a room, seen from both sides, on the ground by day
-    // and in orbit, open and foamed. HELIOPAUSE_SHIP=Dray orrery picture puncture-day.
+    // and in orbit, open and foamed.
+    // HELIOPAUSE_SHIP=Dray HELIOPAUSE_LOOK_VIEWS=puncture-day bash Tools/Tests/Look/render.sh . "$OUT"
     public static partial class LookViews
     {
         // A wall with nothing standing before it, on the sunny side when there is one.

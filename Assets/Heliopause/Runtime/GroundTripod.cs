@@ -30,14 +30,24 @@ namespace Heliopause
         Matter falling;
         bool dirty=true, tilted, buried;
 
-        internal GroundTripod(Expedition game,Perch site)
+        bool unfolding, seating;
+
+        internal GroundTripod(Expedition game,Perch site,bool unfolding=false)
         {
             this.game=game;
             slot=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Tripod);
+            this.unfolding=unfolding;
             Site=site;
             Bore=new GroundBore(site.World,new double3(site.East,site.Level,site.North),game.Goods);
             GroundLedger.Published+=Changed;
             ImpactField.Changed+=Changed;
+        }
+
+        internal bool FitRod()
+        {
+            if(!Bore.AddRod()) return false;
+            seating=true;
+            return true;
         }
 
         public void Dispose()
@@ -220,6 +230,16 @@ namespace Heliopause
             model.Root.SetPositionAndRotation(pose.position,pose.rotation);
             bool fitted=Bore.Rods>Bore.Depth;
             model.Pose(open,Bore.Feed,turn,fitted,fitted && Bore.Depth==0,reach);
+            if(unfolding && open>0)
+            {
+                unfolding=false;
+                if(game.sounds) game.sounds.TripodHinge(pose,true);
+            }
+            if(seating && fitted)
+            {
+                seating=false;
+                if(game.sounds) game.sounds.SeatRod(pose,GroundKit.HeadHeight(open,Bore.Feed));
+            }
             model.Drop(game.Tools,falling,landing,1-fall/.52f);
             if(cord!=null) cord.Visible=Connected;
             if(!Connected) return;
@@ -297,10 +317,10 @@ namespace Heliopause
             return placement.Valid?"E   Unfold tripod":null;
         }
 
-        internal void Deploy(Perch site)
+        internal void Deploy(Perch site,bool unfolding=false)
         {
             Tripod?.Dispose();
-            Tripod=new GroundTripod(game,site);
+            Tripod=new GroundTripod(game,site,unfolding);
         }
 
         internal void UseDrill()
@@ -310,7 +330,7 @@ namespace Heliopause
             {
                 if(game.Pack.Held!=Tool.Tripod || !placement.Valid) return;
                 game.Pack.Stow();
-                Deploy(placement);
+                Deploy(placement,unfolding:true);
                 game.CrewNotice("Tripod set down. Aim at the head to fit a rod.");
             }
             else if(!Tripod.InPack) return;
@@ -318,11 +338,12 @@ namespace Heliopause
             else if(drillAction==GroundTripod.Action.Cable) Tripod.Cable();
             else if(drillAction==GroundTripod.Action.Fold)
             {
+                if(game.sounds && Tripod.Site.Locate(game,out var pose)) game.sounds.TripodHinge(pose,false);
                 Tripod.Dispose();
                 Tripod=null;
                 game.CrewNotice("Tripod folded into pack");
             }
-            else if(Tripod.Bore.AddRod()) game.CrewNotice($"Rod {Tripod.Bore.Rods} fitted");
+            else if(Tripod.FitRod()) game.CrewNotice($"Rod {Tripod.Bore.Rods} fitted");
         }
     }
 }

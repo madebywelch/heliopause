@@ -92,12 +92,16 @@ class Heron:
     def arms(self):
         q = part("Arm knuckles", .010, 3)
         L = LEG
+        # The arm grows wider toward the spine and dives through its skin
+        K = [(.80, .10, .92, .51, .46, 3.6, 3.6), (1.15, .10, .88, .50, .46, 3.6, 3.6), (1.30, .095, .80, .455, .41, 3.6, 3.6), (1.6, .075, .70, .38, .345, 3.6, 3.6), (3.0, .00, .60, .32, .30, 3.6, 3.6), (4.2, -.14, .54, .31, .30, 3.6, 3.6), (4.95, -.28, .50, .32, .32, 3.4, 3.4)]
+        skin("pad", "cream", [(0, .014, -1, -5.86, "teal")]); skin("collar", "cream", [(0, 0, -1, .13, "teal")])
+        for y in ARMS: hullwork.pad(SPINEK, K[1], y, q)
         for i, (s, y) in enumerate(CORNERS):
             n = f"arm{i}"; skin(n, "cream", [(0, 0, -1, .13, "teal")], [("y", 1.55)])
-            K = [(1.15, .10, .80, .50, .44, 3.6, 3.6), (1.25, .10, .78, .45, .40, 3.6, 3.6), (1.5, .08, .70, .38, .34, 3.6, 3.6), (3.0, .00, .60, .32, .30, 3.6, 3.6), (4.2, -.14, .54, .31, .30, 3.6, 3.6), (4.95, -.28, .50, .32, .32, 3.4, 3.4)]
             # Built along Y, then turned across the ship: Y of the loft points outboard
             M = Matrix.Translation((0, y, 6.22)) @ Matrix(((0, s, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
-            hull(f"Arm {i + 1}", K, n, 90, 96, M)
+            o = hull(f"Arm {i + 1}", K, n, 90, 96, keep=False)
+            hullwork.seat(o, SPINEK, M); hullwork.collar(K, SPINEK, "collar", M)
             x = s * L["x"]
             hullwork.saddle(q, s, y, x)
             q.lathe((x, y, 5.38), Z, [(L["r"][0] + .005, 0), (.40, 0), (.45, .05), (.45, .26), (.42, .32), (.42, .74), (.45, .80), (.45, 1.02), (.40, 1.07), (L["r"][0] + .005, 1.07)], "cream", 56, True)

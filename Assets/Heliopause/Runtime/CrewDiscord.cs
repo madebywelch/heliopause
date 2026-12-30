@@ -19,7 +19,8 @@ namespace Heliopause
         static void Start()
         {
             if(string.IsNullOrEmpty(ApplicationId) || !FlightSettings.Desktop || FlightSettings.Muted ||
-                Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")!=null) return;
+                Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")!=null ||
+                Environment.GetEnvironmentVariable("HELIOPAUSE_SHARED")!=null) return;
 
             var stop=new CancellationTokenSource();
             Application.quitting+=stop.Cancel;
@@ -31,7 +32,6 @@ namespace Heliopause
         {
             try
             {
-                if(Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"heliosphere-farm"))) return;
                 using var process=System.Diagnostics.Process.GetCurrentProcess();
                 while(!stop.IsCancellationRequested)
                 {

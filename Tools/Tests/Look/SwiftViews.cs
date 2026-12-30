@@ -7,7 +7,7 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
-        // HELIOPAUSE_SHIP=Swift orrery picture swift-dive
+        // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=swift-dive bash Tools/Tests/Look/render.sh . "$OUT"
         static IEnumerator SwiftDive()
         {
             var f=game.Local;

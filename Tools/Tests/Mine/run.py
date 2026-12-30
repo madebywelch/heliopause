@@ -14,9 +14,13 @@ import verify
 files, digest = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
 del files[verify.INJECT]
 files[Path("Assets/Heliopause/Runtime/MineWalk.cs")] = (HERE / "MineWalk.cs").read_bytes()
-farm = Path.home() / "heliosphere-farm"
-project = farm / "caches" / os.environ.get("MINE_CACHE", "minewalk-drive")
-out = farm / "out" / os.environ.get("MINE_CACHE", "minewalk-drive")
+editor = Path(os.environ["UNITY_EDITOR"])
+root = editor.parent if editor.name == "editor" else verify.ROOT / "Build/Mine"
+name = os.environ.get("MINE_CACHE", "minewalk-drive")
+if not name or name == ".." or Path(name).name != name:
+    sys.exit("MINE_CACHE must be a single directory name")
+project = root / "caches" / name
+out = root / "out" / name
 shutil.rmtree(out, ignore_errors=True)
 out.mkdir(parents=True)
 with verify.unity_slot():
@@ -25,7 +29,7 @@ with verify.unity_slot():
     env = dict(os.environ, MINE_OUTPUT=str(out), HELIOPAUSE_SHIP=os.environ.get("HELIOPAUSE_SHIP", "Kestrel"), HELIOPAUSE_SITE_SEED="1",
                HELIOPAUSE_SAVE_ROOT=str(out / "saves"))
     log = out / "unity.log"
-    code = subprocess.run([os.environ["UNITY_EDITOR"], "-batchmode", "-disable-audio", "-job-worker-count", "4", "-projectPath", str(project),
+    code = subprocess.run([str(editor), "-batchmode", "-disable-audio", "-job-worker-count", "4", "-projectPath", str(project),
                            "-logFile", str(log), "-executeMethod", "Heliopause.MineWalk.Begin"], env=env, timeout=1500).returncode
 text = log.read_text(errors="replace")
 for line in text.splitlines():

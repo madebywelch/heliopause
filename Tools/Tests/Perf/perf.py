@@ -27,8 +27,8 @@ then synced and software 60 in both orders, then uncapped again. gpu.tsv pairs
 each CPU frame and its present wait with the same Metal timing sample.
 HELIOPAUSE_PERF_SECONDS shortens the synced and capped legs from 60.
 HELIOPAUSE_PERF_METAL=1 inserts metaltrace.m and prints the time each picture stayed
-on screen and what surrounded the longest waits for a drawable. On the farm use --on apm1
-for development builds and shader recordings. Do not use the machine during play.
+on screen and what surrounded the longest waits for a drawable. For development builds and shader recordings,
+set UNITY_EDITOR to a Unity executable with Mac development player support. Do not use the machine during play.
 """
 import bisect
 import contextlib
@@ -66,15 +66,15 @@ def editor(cache, method, out, log, *extra):
 
 def build(source, cache, app):
     env = {"HELIOPAUSE_PERF_APP": str(app)}
-    farm = Path.home() / "heliosphere-farm"
-    if os.environ.get("HELIOPAUSE_PERF_RELEASE") != "1" and os.environ.get("UNITY_EDITOR") == str(farm / "editor"):
+    wrapper = Path(os.environ.get("UNITY_EDITOR", ""))
+    if os.environ.get("HELIOPAUSE_PERF_RELEASE") != "1" and wrapper.name == "editor":
         # Keep the farm wrapper for project checks and the warm Library. Its
         # default Unity silently substitutes a release player for development.
-        unity = Path(os.environ.get("UNITY_REAL") or farm / "perf-unity/Unity.app/Contents/MacOS/Unity")
+        unity = Path(os.environ.get("UNITY_REAL") or wrapper.parent / "perf-unity/Unity.app/Contents/MacOS/Unity")
         variants = unity.parents[3] / "PlaybackEngines/MacStandaloneSupport/Variations"
         player = variants / "macos_arm64_player_development_mono/UnityPlayer.app/Contents/Frameworks/UnityPlayer.dylib"
         if not unity.is_file() or not player.is_file():
-            sys.exit(f"PERF missing development player for {unity}. Run orrery studio with --on apm1.")
+            sys.exit(f"PERF missing development player for {unity}. Set UNITY_REAL to Unity with Mac development player support.")
         env["UNITY_REAL"] = str(unity)
     cache.mkdir(parents=True, exist_ok=True)
     for part in ("Assets", "Packages", "ProjectSettings"):

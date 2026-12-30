@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,6 +7,71 @@ namespace Heliopause
     // Copied beside the field by render.sh, whose private rows hold every plant.
     public sealed partial class FloraField
     {
+        internal void SwitchKeepnuts(bool enabledPair)
+        {
+            KeepnutPair.Arrived=enabledPair;
+            foreach(var patch in layers[1].patches)
+                if(patch.count>0) Grow(patch,patch.x,patch.z,1,layers[1]);
+        }
+
+        internal void CheckKeepnutSites()
+        {
+            if(Keepnut.Site(0,.45f,5,1,4) || Keepnut.Site(0,.5f,4,1,4) ||
+                Keepnut.Site(0,.5f,5,0,4) || Keepnut.Site(2,.5f,5,1,4) ||
+                !Keepnut.Site(0,.46f,4.01f,.5f,4))
+                throw new InvalidOperationException("Keepnut climate or fringe");
+            var layer=layers[1];
+            int roots=0,shrubs=0;
+            foreach(var patch in layer.patches)
+            {
+                if(patch.count==0) continue;
+                var before=patch.plants[..patch.count].ToArray();
+                KeepnutPair.Arrived=false;
+                Grow(patch,patch.x,patch.z,1,layer);
+                if(before.Length!=patch.count) throw new InvalidOperationException("Fern count changed");
+                for(int i=0;i<patch.count;i++)
+                {
+                    ref readonly var fern=ref patch.plants[i];
+                    if(fern.shrub!=0 || before[i].lineageSite!=fern.lineageSite) throw new InvalidOperationException("Fern replaced while disabled");
+                }
+                KeepnutPair.Arrived=true;
+                Grow(patch,patch.x,patch.z,1,layer);
+                if(before.Length!=patch.count) throw new InvalidOperationException("Rebuilt count changed");
+                var sky=new float[patch.count];
+                CrownLight(patch,sky);
+                for(int i=0;i<patch.count;i++)
+                {
+                    ref readonly var plant=ref patch.plants[i];
+                    roots++;
+                    if(before[i].lineageSite!=plant.lineageSite || before[i].Model!=plant.Model)
+                        throw new InvalidOperationException("Rebuilt site differs");
+                    if(plant.shrub==0) continue;
+                    if(sky[i]<.5f) throw new InvalidOperationException("Keepnut in deep shade");
+                    shrubs++;
+                }
+            }
+            if(shrubs==0) throw new InvalidOperationException("No Keepnuts");
+            Debug.Log($"LOOK keepnut {shrubs} shrubs among {roots} original fern sites, same after rebuild");
+            for(int lod=0;lod<3;lod++)
+            {
+                int budget=int.MaxValue;
+                for(int line=LinesPerSpecies;line<2*LinesPerSpecies;line++)
+                {
+                    var fern=Build(line,lod);
+                    budget=Math.Min(budget,fern.triangles.Length/3);
+                    Destroy(fern);
+                }
+                for(int form=0;form<Keepnut.Forms;form++)
+                {
+                    var shrub=Build(FirstKeepnut+form,lod);
+                    int cost=shrub.triangles.Length/3;
+                    Destroy(shrub);
+                    if(cost>budget) throw new InvalidOperationException("Keepnut exceeds fern budget");
+                    Debug.Log($"LOOK keepnut form {form} lod {lod} {cost} triangles vs {budget} minimum fern");
+                }
+            }
+        }
+
         internal double FanDusk(Vector3 trough,Vector3 axis,double start,double freeze)
         {
             var row=new List<(double east,double north,float along,Specimen plant)>();
@@ -71,7 +137,7 @@ namespace Heliopause
                     var at=new Vector3((float)(patch.x*(double)layer.side+plant.root.x-east),plant.ground-height,
                         (float)(patch.z*(double)layer.side+plant.root.z-north));
                     float away=(at-near).magnitude;
-                    if(away<=within) all.Add((at,plant.scale*Body(plant.line).Height,lines[plant.line].Name,plant.scale-away*.008f));
+                    if(away<=within) all.Add((at,plant.scale*(plant.shrub!=0?Keepnut.Height(Keepnut.Grown):Body(plant.line).Height),plant.shrub!=0?"Keepnut":lines[plant.line].Name,plant.scale-away*.008f));
                 }
             all.Sort((a,b)=>b.score.CompareTo(a.score));
             return all.ConvertAll(p=>(p.at,p.tall,p.name));

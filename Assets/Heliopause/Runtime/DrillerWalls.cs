@@ -90,22 +90,8 @@ namespace Heliopause
             return beside.sqrMagnitude>4e-4f && Vector3.Dot(n,beside.normalized)>-.3f;
         }
 
-        internal override Vector3 Behind(Vector3 rest,Vector3 bent)
-        {
-            foreach(var lining in linings)
-            {
-                var room=lining;
-                room.Expand(.04f);
-                if(!room.Contains(bent)) continue;
-                // Frames, the floor of the loft and the walls between rooms stand in it.
-                if(room.Contains(rest)) return rest;
-                Vector3 low=bent-room.min, high=room.max-bent;
-                float side=Mathf.Min(low.x,high.x), flat=Mathf.Min(low.y,high.y);
-                if(side<flat) bent.x=low.x<high.x ? room.min.x-.004f : room.max.x+.004f;
-                else bent.y=low.y<high.y ? room.min.y-.004f : room.max.y+.004f;
-            }
-            return bent;
-        }
+        // Frames, the floor of the loft and the walls between rooms stand in the linings.
+        internal override Vector3 Behind(Vector3 rest,Vector3 bent) => Stacked(linings,rest,bent);
 
         // The loft lies over lock and workshop, so neither reaches from keel to roof.
         internal override float Headroom(Vector3 lining) => lining.z is >Pool and <=Step ? lining.y<Loft-.1f ? Low : Overhead-Loft : base.Headroom(lining);

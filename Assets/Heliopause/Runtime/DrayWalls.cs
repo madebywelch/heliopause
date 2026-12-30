@@ -114,31 +114,8 @@ namespace Heliopause
             return beside.sqrMagnitude>4e-4f && Vector3.Dot(n,beside.normalized)>-.3f;
         }
 
-        // The sheets of a wall stop one behind the other, in the order they were built.
-        // On one plane their primed backs and painted fronts would show through each other.
-        internal override Vector3 Behind(Vector3 rest,Vector3 bent)
-        {
-            foreach(var lining in linings)
-            {
-                var room=lining;
-                room.Expand(.04f);
-                // Window frames and the wall between lock and cell stand in it.
-                if(room.Contains(rest))
-                {
-                    if(room.Contains(bent)) return rest;
-                    continue;
-                }
-                float away=Mathf.Max(Mathf.Max(room.min.x-rest.x,rest.x-room.max.x),Mathf.Max(room.min.y-rest.y,rest.y-room.max.y));
-                float stop=away>0 ? Mathf.Min(away,.004f+.25f*away) : .004f;
-                room.Expand(new Vector3(2*stop,2*stop,0));
-                if(!room.Contains(bent)) continue;
-                Vector3 low=bent-room.min, high=room.max-bent;
-                float side=Mathf.Min(low.x,high.x), flat=Mathf.Min(low.y,high.y);
-                if(side<flat) bent.x=low.x<high.x ? room.min.x : room.max.x;
-                else bent.y=low.y<high.y ? room.min.y : room.max.y;
-            }
-            return bent;
-        }
+        // Window frames and the wall between lock and cell stand in the linings.
+        internal override Vector3 Behind(Vector3 rest,Vector3 bent) => Stacked(linings,rest,bent);
 
         internal override bool Floor(float x,float z,out float y)
         {

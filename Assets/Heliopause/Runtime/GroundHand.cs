@@ -164,6 +164,10 @@ namespace Heliopause
         float oilTime;
         int dipped=-1;
         internal bool FillingOil { get; private set; }
+        // Where the intake of the canister lies in the oil.
+        double3 sip;
+        internal Vector3 Sip => Scene(sip);
+        internal Vector3 SipUp { get; private set; }
 
         bool Dip(Hands hands,float dt)
         {
@@ -179,7 +183,8 @@ namespace Heliopause
             var eye=game.eyes.transform;
             if(!Physics.Raycast(eye.position,eye.forward,out var hit,2.5f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                 || !GroundBed.Terrain(hit.collider) || (game.Rotation*hit.normal).y<=.78f) return false;
-            var point=Planet(hit.point);
+            var point=sip=Planet(hit.point);
+            SipUp=hit.normal;
             var drill=game.Drill;
             var vent=drill.Seep(World,point.x,point.z);
             // Stay inside the ragged wet edge in SeepFilm.

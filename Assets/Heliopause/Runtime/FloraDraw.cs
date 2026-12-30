@@ -187,7 +187,7 @@ namespace Heliopause
                 }
                 shoot=new Shoot {
                     root=p,turn=turn,scale=plant.scale,hidden=hidden,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
-                    batch=(plant.Model-firstLine)*3+lod,contact=contact,brush=plant.brush,
+                    batch=(plant.shrub==0 ? plant.Model-firstLine : LinesPerSpecies+plant.shrub-1)*3+lod,contact=contact,brush=plant.brush,
                     life=plant.Life(species,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation)
                 };
                 return true;
@@ -414,8 +414,12 @@ namespace Heliopause
                     batch.Draw(field.farParams,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[regular].x,ranges[regular].y);
                 }
                 for(int i=0;i<regular;i++)
-                    if(ranges[i].y>0)
-                        field.Submit(species*LinesPerSpecies+i/3,i%3,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[i].x,ranges[i].y);
+                {
+                    if(ranges[i].y==0) continue;
+                    int local=i/3;
+                    int model=species!=1 || local<LinesPerSpecies ? species*LinesPerSpecies+local : FirstKeepnut+local-LinesPerSpecies;
+                    field.Submit(model,i%3,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[i].x,ranges[i].y);
+                }
             }
 
             public void Dispose()

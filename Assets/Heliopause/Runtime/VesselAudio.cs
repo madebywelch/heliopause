@@ -25,7 +25,8 @@ namespace Heliopause
         Takes opens, closes, chairs, bunks, pressed, released, relays, lifts;
         Takes leafOpen, leafClose, lockerOpen, lockerClose, stow, clamp, locks, latches, thuds;
         readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
-        AudioSource weight, crush, sedge, bit;
+        AudioSource weight, crush, sedge, bit, hinge, chuck;
+        AudioClip tripodOpen, tripodFold, tripodRod;
         AudioLowPassFilter bitAir;
         Takes bitEarth, bitRock, bitOre, lastBit;
         float repeatUntil;
@@ -139,10 +140,20 @@ namespace Heliopause
             walls=hull.AddComponent<AudioLowPassFilter>();
             walls.enabled=false;
             handling=Voice();
-            bit=Voice(false,Group("Tripod bit"));
-            bit.spatialBlend=1;
-            bit.dopplerLevel=0;
-            bit.minDistance=2;
+            AudioSource TripodVoice(string name)
+            {
+                var source=Voice(false,Group(name));
+                source.spatialBlend=1;
+                source.dopplerLevel=0;
+                source.minDistance=2;
+                return source;
+            }
+            hinge=TripodVoice("Tripod hinge");
+            chuck=TripodVoice("Tripod chuck");
+            tripodOpen=Resources.Load<AudioClip>("Outdoors/TripodOpen");
+            tripodFold=Resources.Load<AudioClip>("Outdoors/TripodFold");
+            tripodRod=Resources.Load<AudioClip>("Outdoors/TripodRod");
+            bit=TripodVoice("Tripod bit");
             bitAir=bit.gameObject.AddComponent<AudioLowPassFilter>();
             bitEarth=new Takes("Outdoors/BitEarth",3);
             bitRock=new Takes("Outdoors/BitRock",3);
@@ -255,6 +266,22 @@ namespace Heliopause
         internal void Scrape(float gain) => Handle((scrapes??=new Takes("Footsteps/ScuffLoose",3)).Next(),gain);
         Takes scrapes;
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
+
+        internal void TripodHinge(Pose site,bool opening) =>
+            TripodHand(hinge,opening?tripodOpen:tripodFold,site,GroundKit.Hinge);
+
+        internal void SeatRod(Pose site,float headHeight) =>
+            TripodHand(chuck,tripodRod,site,headHeight-GroundKit.ChuckEnd);
+
+        void TripodHand(AudioSource source,AudioClip clip,Pose site,float height)
+        {
+            if(!Listening || game.AtTitle) return;
+            float gain=Answer*game.Settings.steps*Hearing.Level(game.weather.LocalAir.Density);
+            if(gain<=0) return;
+            source.transform.position=site.position+site.rotation*Vector3.up*height;
+            source.volume=gain;
+            Cue(source,clip);
+        }
 
         void OnEnable() => GroundBore.Cut+=Bit;
 
@@ -811,6 +838,8 @@ namespace Heliopause
         void OnDisable()
         {
             GroundBore.Cut-=Bit;
+            if(hinge) hinge.Stop();
+            if(chuck) chuck.Stop();
             if(bit) bit.Stop();
             lastBit=null;
             if(!music) return;

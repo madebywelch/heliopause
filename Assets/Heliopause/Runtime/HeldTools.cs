@@ -30,15 +30,28 @@ namespace Heliopause
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
         int sketched=-1;
         readonly Panel display,gauge,card,sight,oil;
+        readonly OilCan can;
         readonly AudioSource glug;
         LineRenderer oilStream;
         Material crude;
-        float dip;
 
-        bool PourOil()
+        bool PosePour(float level)
+        {
+            float remaining=game.Cutter.Tripod?.PourTime??0;
+            if(PourOil(remaining) && !game.Paused)
+            {
+                if(!glug.clip) glug.clip=Resources.Load<AudioClip>("Ship/RigOil");
+                glug.volume=.42f*game.Settings.nature*(game.sounds?game.sounds.Others:1);
+                glug.pitch=.86f+.28f*level;
+                if(!glug.isPlaying && glug.clip) glug.Play();
+            }
+            else if(glug.isPlaying) glug.Stop();
+            return remaining>0;
+        }
+
+        bool PourOil(float remaining)
         {
             var drill=game.Cutter.Tripod;
-            float remaining=drill?.PourTime??0;
             bool flowing=remaining>=.25f && remaining<=.75f;
             if(oilStream) oilStream.enabled=flowing;
             if(remaining<=0) return false;
@@ -48,12 +61,13 @@ namespace Heliopause
             var up=game.Feet.Stance*Vector3.up;
             var across=Vector3.ProjectOnPlane(lip-eye.position,up).normalized;
             if(across==Vector3.zero) across=game.Feet.Stance*Vector3.forward;
-            var turn=Quaternion.LookRotation(across,up)*Quaternion.Euler(55,-57,0);
-            var mouth=lip+up*.175f-Vector3.ProjectOnPlane(turn*Vector3.forward,up)*.11f;
+            // Tip the rear filler neck over the drill. The tank swings out to the right.
+            var turn=Quaternion.LookRotation(across,up)*Quaternion.Euler(0,32,112);
+            var mouth=lip+up*.175f-Vector3.ProjectOnPlane(turn*Vector3.up,up)*.11f;
             float reach=SmoothStep(0,1,Min(remaining,1-remaining)*4);
             mount.localScale=Vector3.Lerp(mount.localScale,Vector3.one,reach);
-            mount.SetPositionAndRotation(Vector3.Lerp(mount.position,mouth-turn*new Vector3(0,.224f,.273f),reach),
-                Quaternion.Slerp(mount.rotation,turn,reach));
+            mount.SetPositionAndRotation(Vector3.Lerp(mount.position,mouth-turn*OilCan.Filler,reach),
+                Quaternion.Slerp(mount.rotation,turn*OilCan.Glove,reach));
             if(!flowing) return false;
             if(!oilStream)
             {
@@ -93,8 +107,8 @@ namespace Heliopause
         internal bool Burdened => cells.Carrying;
         public Transform Screen => display.Mount;
         public string Reading {get;private set;}
-        // The open neck of the canister, while it is in the hand.
-        internal Vector3? CanMouth => Current==Tool.Canister && mount.gameObject.activeSelf?items[(int)Tool.Canister].TransformPoint(0,.224f,.267f):null;
+        // Where the oil runs into the canister, while it is in the hand.
+        internal Vector3? CanMouth => Current==Tool.Canister && mount.gameObject.activeSelf?items[(int)Tool.Canister].TransformPoint(OilCan.Port):null;
         // Where sealing foam comes out, while the can is in the hand.
         internal Transform Spout => Current==Tool.Foam && mount.gameObject.activeSelf?spout:null;
         readonly Transform spout;
@@ -161,7 +175,9 @@ namespace Heliopause
                 return new Panel(t,game.avionics.Typeface,ink);
             }
             display=Face(Tool.Detector,ScreenCenter,"Field receiver");
-            oil=Face(Tool.Canister,new(0,.155f,-.091f),"Oil sight glass");
+            oil=Face(Tool.Canister,OilCan.Glass.position,"Oil sight glass");
+            oil.Mount.localRotation=OilCan.Glass.rotation;
+            can=new OilCan(this,items[(int)Tool.Canister]);
             glug=items[(int)Tool.Canister].gameObject.AddComponent<AudioSource>();
             glug.playOnAwake=false;
             glug.loop=true;
@@ -198,6 +214,7 @@ namespace Heliopause
             display.Dispose();
             gauge.Dispose();
             oil.Dispose();
+            can.Dispose();
             card.Dispose();
             sight.Dispose();
             if(stains) Object.Destroy(stains);
@@ -274,6 +291,7 @@ namespace Heliopause
             Tool.Box=>Quaternion.Euler(-30,32,0),
             Tool.Mover=>Quaternion.Euler(-14,118,6),
             Tool.Lamp=>Quaternion.Euler(-14,150,6),
+            Tool.Canister=>Quaternion.Euler(-16,-38,0),
             _=>Quaternion.Euler(-19,30,-23)
         };
 
@@ -541,6 +559,7 @@ namespace Heliopause
             if(!Visible) return;
             if(Current==Tool.Tripod) { Carry(null,dt); return; }
             if(Current==Tool.Mover) { Move(dt); return; }
+            if(Current==Tool.Canister) { can.Tick(dt); return; }
             // The wheel of parts is in front, and the hand makes room for it.
             lift=MoveTowards(lift,Current==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt*game.HandSpeed/.19f);
             float raised=SmoothStep(0,1,lift);
@@ -570,13 +589,6 @@ namespace Heliopause
                 depth*half*(-drop+.011f*(breath-.5f)-lower*(1-down))+.09f*down,depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
                 Quaternion.Euler(-5-22*down,(detector?-4:-23)-24*down,1.1f*(breath-.5f)-16*(1-raised));
-            if(Current==Tool.Canister)
-            {
-                bool filling=game.Cutter.FillingOil && !game.Paused;
-                dip=MoveTowards(dip,filling?1:0,dt*4);
-                center+=new Vector3(-.045f,-.026f,.105f)*dip;
-                turn*=Quaternion.Euler(13*dip,0,-9*dip);
-            }
             if(Current==Tool.Foam)
             {
                 // It points ahead, and the valve shakes the whole arm.
@@ -602,17 +614,6 @@ namespace Heliopause
             mount.localScale=Vector3.one*(scale*clearance);
             mount.localRotation=turn;
             mount.localPosition=(center-turn*pivot*scale)*clearance;
-            if(Current==Tool.Canister)
-            {
-                if(PourOil() && !game.Paused)
-                {
-                    if(!glug.clip) glug.clip=Resources.Load<AudioClip>("Ship/RigOil");
-                    glug.volume=.42f*game.Settings.nature*(game.sounds?game.sounds.Others:1);
-                    glug.pitch=.86f+.28f*kit.Store.Slots[kit.CanisterSlot].OilLevel;
-                    if(!glug.isPlaying && glug.clip) glug.Play();
-                }
-                else if(glug.isPlaying) glug.Stop();
-            }
             // In the socket on the wall, with the hand still on it.
             bool docked=Current==Tool.Foam & game.Foam.Filler.Dock(out var berth,out float held);
             if(docked)
@@ -636,15 +637,6 @@ namespace Heliopause
             ink.mainTexture=type.material.mainTexture;
             if(Current==Tool.Detector) Draw(kit.Scanner);
             else if(Current==Tool.Builder) Draw(game.Build);
-            else if(Current==Tool.Canister)
-            {
-                float level=kit.Store.Slots[kit.CanisterSlot].OilLevel;
-                oil.Text(0,17,$"{20*level:0.0} L",14,White,true);
-                oil.Bar(-45,-9,90,9,Grid);
-                if(level>0) oil.Bar(-45,-9,90*level,9,Amber);
-                for(int i=1;i<4;i++) oil.Bar(-45+22.5f*i,-9,1,9,CabinLight.Hull);
-                oil.Present();
-            }
             else if(Current==Tool.Foam) Sight(game.Foam.Level);
             else
             {
@@ -931,10 +923,10 @@ namespace Heliopause
 
             public void Build(Tool tool,Transform root,Material[] finishes,out Mesh mesh)
             {
-                // Nobody holds a box up like a tool.
+                // Nobody holds a box or a can up like a tool.
                 if(tool==Tool.Tripod) DrillHead();
                 else if(tool==Tool.Box) FreightCase.Crate(this,Pale,Alloy,Rubber,Steel,AmberSeal);
-                else
+                else if(tool!=Tool.Canister)
                 {
                     Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);
                     Body(Alloy,new(0,-56,0),37,47,7,13,2,Vertical);
@@ -1014,22 +1006,6 @@ namespace Heliopause
                 Body(Rubber,new(0,146,0),92,22,16,9,5);
                 for(int s=-1;s<=1;s+=2) Body(Rubber,new(s*42,130,0),14,44,18,6,4);
                 Body(AmberSeal,new(-52*fat,-46,-l*.5f-1),38,30,4,5,1.4f);
-            }
-
-            void Canister()
-            {
-                Body(Alloy,new(0,83,52),72,52,156,18,7);
-                Body(Pale,new(0,189,73),241,263,302,36,22);
-                foreach(int y in new[]{91,283})
-                {
-                    Body(Alloy,new(0,y,73),246,24,307,12,5);
-                    Body(AmberSeal,new(0,y,73),248,10,309,5,2);
-                }
-                Body(Rubber,new(0,155,-79),139,90,20,16,6);
-                Body(Glass,new(0,155,-89),123,73,3,12,1);
-                Body(Steel,new(0,224,232),91,91,38,45,6);
-                Body(AmberSeal,new(0,224,255),99,99,19,49,4);
-                Body(Rubber,new(0,224,267),74,74,12,37,3);
             }
 
             void Flask()

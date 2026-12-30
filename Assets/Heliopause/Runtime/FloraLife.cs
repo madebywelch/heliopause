@@ -281,6 +281,11 @@ namespace Heliopause
                     // Stagger the heads. The first reaches seed at .55 in Knot.
                     plant.fruit=.32f+.22f*Hash01(plant.lineageSite^0x734b35u);
                 }
+                else if(plant.shrub!=0)
+                {
+                    double year=LifeClock.Year(0,LifeClock.Now);
+                    plant.fruit=(float)(year-Math.Floor(year));
+                }
                 if(plant.transplanted && sedgeBeds.TryGetValue((patch.x,patch.z,plant.site),out var donor))
                 {
                     var plug=sedges[donor];

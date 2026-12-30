@@ -30,7 +30,7 @@ namespace Heliopause
             return false;
         }
 
-        // HELIOPAUSE_SHIP=Swift orrery picture parked-dray
+        // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=parked-dray bash Tools/Tests/Look/render.sh . "$OUT"
         [LookView("parked-dray")]
         static IEnumerator ParkedDray(Vector3 spot,Vector3 light)
         {

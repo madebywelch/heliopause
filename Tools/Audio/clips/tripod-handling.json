@@ -1,0 +1,5 @@
+[
+  {"file":"Resources/Outdoors/TripodOpen.wav","prompt":"Close dry equipment foley. A folded metal survey tripod spreading in one smooth hand motion. Immediate little steel hinge chatter sliding outward into a firm muted stop at half a second. Compact, tactile, no room, no background, no motor.","seconds":0.76,"channels":1,"spatial":true,"highCut":6500,"take":4,"loudDb":-31.3},
+  {"file":"Resources/Outdoors/TripodFold.wav","prompt":"Close dry equipment foley. A metal survey tripod snapped shut by hand. A quick sliding hinge immediately followed by a single tight bundled clack of hollow metal tubes together. No room, background or motor.","seconds":0.34,"channels":1,"spatial":true,"highCut":6500,"take":3,"loudDb":-24.8},
+  {"file":"Resources/Outdoors/TripodRod.wav","prompt":"Close dry foley. One small steel spring latch clicking snugly into the groove of a drill rod. Immediate short bright metallic snick, damped instantly. No room, background or motor.","seconds":0.2,"channels":1,"spatial":true,"highCut":6500,"take":0,"loudDb":-27.8}
+]

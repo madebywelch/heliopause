@@ -4912,7 +4912,7 @@ namespace Heliopause
         static void CheckCrew()
         {
             static bool Allowed(string address)=>CrewTransport.IsPrivate(System.Net.IPAddress.Parse(address));
-            Check(Allowed("127.0.0.1") && Allowed("10.0.0.1") && Allowed("192.168.1.1") &&
+            Check(Allowed("127.0.0.1") && Allowed("10.23.45.67") && Allowed("192.168.1.1") &&
                 Allowed("172.16.0.1") && Allowed("172.31.0.1") && Allowed("100.64.0.1") && Allowed("100.127.0.1") &&
                 !Allowed("172.32.0.1") && !Allowed("100.63.0.1") && !Allowed("100.128.0.1") &&
                 !Allowed("0.0.0.0") && !Allowed("::1") && !Allowed("203.0.113.1"),

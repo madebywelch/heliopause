@@ -400,9 +400,12 @@ namespace Heliopause
                 return m;
             }
 
-            Vector3 Sunk(int i,float depth) => Sunk(vertices[i].p,i,depth);
+            // The dark floor and the feet of the bars use most of a thin wall. The faces
+            // of the bars stop well before it, or they would flicker in one plane.
+            const float Deep=.8f,Proud=.5f;
+            Vector3 Sunk(int i,float depth,float share=Deep) => Sunk(vertices[i].p,i,depth,share);
             // Also from the rest shape, so that the walls know it lies behind its plate.
-            Vector3 Sunk(Vector3 p,int i,float depth) => p-normal[i]*Mathf.Min(depth,Mathf.Max(.01f,Room(p)*.8f));
+            Vector3 Sunk(Vector3 p,int i,float depth,float share=Deep) => p-normal[i]*Mathf.Min(depth,share*Mathf.Max(.0125f,Room(p)));
 
             void Bar(int a,int b,int c,int axis,float at,float half,float top,float foot)
             {
@@ -427,13 +430,14 @@ namespace Heliopause
                     (outline,clipped)=(clipped,outline);
                     if(outline.Count<3) return;
                 }
-                Vector3 upA=Sunk(a,top),upB=Sunk(b,top),upC=Sunk(c,top),lowA=Sunk(a,foot),lowB=Sunk(b,foot),lowC=Sunk(c,foot);
+                Vector3 upA=Sunk(a,top,Proud),upB=Sunk(b,top,Proud),upC=Sunk(c,top,Proud),lowA=Sunk(a,foot),lowB=Sunk(b,foot),lowC=Sunk(c,foot);
                 var n=(normal[a]+normal[b]+normal[c]).normalized;
                 Vertex Corner(Vector3 w,bool low,Vector3 facing)
                 {
                     var v=vertices[a];
                     v.p=low ? lowA*w.x+lowB*w.y+lowC*w.z : upA*w.x+upB*w.y+upC*w.z;
-                    v.rest=Sunk(rest[a],a,low ? foot : top)*w.x+Sunk(rest[b],b,low ? foot : top)*w.y+Sunk(rest[c],c,low ? foot : top)*w.z;
+                    float depth=low ? foot : top,share=low ? Deep : Proud;
+                    v.rest=Sunk(rest[a],a,depth,share)*w.x+Sunk(rest[b],b,depth,share)*w.y+Sunk(rest[c],c,depth,share)*w.z;
                     v.n=facing;
                     v.wear=new Color32((byte)(v.wear.r/2),0,v.wear.b,(byte)(v.wear.a/3));
                     v.way.a=0;

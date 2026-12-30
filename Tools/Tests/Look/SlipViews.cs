@@ -8,7 +8,8 @@ namespace Heliopause
     public static partial class LookViews
     {
         // The five states of a Dray in the building, from one place in low sun, and one
-        // from inside her ribs. HELIOPAUSE_SHIP=Swift orrery picture slip-dray
+        // from inside her ribs.
+        // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=slip-dray bash Tools/Tests/Look/render.sh . "$OUT"
         [LookView("slip-dray")]
         static IEnumerator OnTheSlip(Vector3 spot,Vector3 light)
         {

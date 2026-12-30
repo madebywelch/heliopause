@@ -48,6 +48,7 @@ namespace Heliopause
             public readonly Vector4 Life(int kind,float mutation)
             {
                 if(bloom) return Knotbloom.Life(fruit,mutation,thaw,warmth);
+                if(shrub!=0) return Keepnut.Life(fruit,remaining,mutation);
                 // A hard dome cannot be trampled. The spare fraction of
                 // the injury word carries the thickness of its snow cap.
                 if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,remaining<.9f?9:fruit+1);
@@ -62,8 +63,10 @@ namespace Heliopause
             public FloraHarm harm;
             public int line, site;
             public bool bloom;
-            public readonly int Model => bloom ? KnotFirst+(int)(lineageSite%Knotbloom.Forms) : line;
-            public byte drawn;
+            public byte drawn,shrub;
+            // Keep the original lineage for understory ecology and tread.
+            public readonly int Model => shrub!=0 ? FirstKeepnut+shrub-1 :
+                bloom ? KnotFirst+(int)(lineageSite%Knotbloom.Forms) : line;
             // See FloraShy.cs. The moments are seconds of the shared clock.
             public bool shy,meltOnly,frozen,bank;
             // See FloraCover.cs. How much of it soil hides, and whether that lasts.
@@ -270,7 +273,7 @@ namespace Heliopause
         const int LineCount=FloraLineage.SpeciesCount*LinesPerSpecies;
         readonly FloraLineage[] lines=new FloraLineage[LineCount];
         readonly Vector3[] basins=new Vector3[LineCount/FloraLineage.Populations];
-        const int KnotFirst=LineCount+3, Models=KnotFirst+Knotbloom.Forms;
+        const int KnotFirst=LineCount+3, FirstKeepnut=KnotFirst+Knotbloom.Forms, Models=FirstKeepnut+Keepnut.Forms;
         Batch distantWillows;
         readonly Batch[] batches=new Batch[Models*3];
         internal const int GrazerLimit=8, PoseStride=9;
@@ -397,12 +400,12 @@ namespace Heliopause
                 lightProbeUsage=LightProbeUsage.Off,layer=Scenery};
             farParams=nearParams;
             farParams.shadowCastingMode=ShadowCastingMode.Off;
-            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i>=KnotFirst*3?3:i/(3*LinesPerSpecies),grazers);
+            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i>=FirstKeepnut*3?1:i>=KnotFirst*3?3:i/(3*LinesPerSpecies),grazers);
             hooves=new(GrazerLimit,Allocator.Persistent);
             for(int i=0;i<layers.Length;i++)
             {
                 // Layer three reaches past the fungi to the four flower meshes.
-                int models=i switch { 3=>Models-3*LinesPerSpecies, 4=>3, _=>LinesPerSpecies };
+                int models=i switch { 1=>LinesPerSpecies+Keepnut.Forms, 3=>FirstKeepnut-3*LinesPerSpecies, 4=>3, _=>LinesPerSpecies };
                 layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i==3?1:0),layers[i].rows*layers[i].rows,models);
             }
         }
@@ -831,6 +834,26 @@ namespace Heliopause
                 (TryGround(x,n,out h) && h<y && Channel(x,n,h,out north) && !north);
         }
 
+        // Test even unoccupied tree cells. A crown can grow or fall and
+        // patches load in different orders on a guest. Neither moves a shrub.
+        internal static bool KeepnutClearOfTrees(double east,double north)
+        {
+            const float spacing=TreeSide/(float)TreeRows;
+            const double radius=4.5;
+            static int Cell(double metres) => (int)Math.Floor(metres*TreeRows/TreeSide);
+            int right=Cell(east+radius),top=Cell(north+radius);
+            for(int z=Cell(north-radius);z<=top;z++)
+            for(int x=Cell(east-radius);x<=right;x++)
+            {
+                int i=(int)Math.Floor(x/(double)TreeRows),j=(int)Math.Floor(z/(double)TreeRows);
+                int site=(z-j*TreeRows)*TreeRows+x-i*TreeRows;
+                RootOffset(0,0,i,j,site,TreeRows,spacing,out _,out float u,out float v);
+                double dx=i*(double)TreeSide+u-east,dz=j*(double)TreeSide+v-north;
+                if(dx*dx+dz*dz<radius*radius) return false;
+            }
+            return true;
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer,int only=-1)
         {
             bool lichen=world==2 && species==2;
@@ -955,11 +978,18 @@ namespace Heliopause
                         }
                     }
                 }
+                byte shrub=0;
+                if(fern && KeepnutPair.Arrived && Keepnut.Site(world,habitat.Soil,habitat.Zone.Celsius,habitat.Fringe,lineageSite)
+                    && KeepnutClearOfTrees(e,b))
+                {
+                    shrub=(byte)(1+lineageSite%Keepnut.Forms);
+                    scale=.85f+.27f*Hash01(state);
+                }
                 patch.flowers|=bloom;
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, line=line, bloom=bloom, bank=bank, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
+                    site=a, line=line, bloom=bloom, shrub=shrub, bank=bank, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
                     adultScale=RimScale(world,e,b,species,scale), remaining=1,
                     meltOnly=lichen && habitat.Zone.Celsius<=-3,
                     water=habitat.Moisture,humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
@@ -993,6 +1023,7 @@ namespace Heliopause
 
         Mesh Build(int line,int lod) => line<LineCount
             ? FloraGeometry.Build(lines[line],lod)
+            : line>=FirstKeepnut ? Keepnut.Build(line-FirstKeepnut,Keepnut.Grown,lod)
             : line>=KnotFirst ? Knotbloom.Build(line-KnotFirst,lod) : FloraFungi.Build(world,line-LineCount,lod);
 
         // Grow already knows which populations occur along the predicted
@@ -1366,7 +1397,8 @@ namespace Heliopause
             }
             if(selected<0) return false;
             range=nearest;
-            if(selected>=KnotFirst) name=variety="Knotbloom";
+            if(selected>=FirstKeepnut) name=variety="Keepnut";
+            else if(selected>=KnotFirst) name=variety="Knotbloom";
             else if(selected<LineCount)
             {
                 name=lines[selected].SpeciesName;

@@ -186,7 +186,7 @@ namespace Heliopause
                 if(broke) Stain=Mathf.Max(Stain,Mathf.Clamp01(8*body.Soft*plant.scale*Mathf.Max(body.Stem,body.Pulp)));
                 if(broke && plant.harm.snapped) Crackle=Mathf.Max(Crackle,Mathf.Clamp01(.35f+.25f*hold));
             }
-            if(broke && square<24*24 && batches[plant.line*3+2] is var batch)
+            if(broke && square<24*24 && batches[plant.Model*3+2] is var batch)
                 shreds.Burst(plant.line,batch.mesh,east,north,height,at,bulk,plant.harm.way,plant.lineageSite);
         }
 

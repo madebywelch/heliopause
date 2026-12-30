@@ -34,10 +34,18 @@ namespace Heliopause
             }
             var signals=new[]{"red","green","beacon","pins","feet"};
             lamps=new(Rig,Parts,signals);
-            // The three emitters share a shelf. Point bulbs cast three white disks into
-            // its underside. Throw a single overlapping wash toward the middle of the bench.
             foreach(var (light,fitting) in Lights)
             {
+                if(fitting.circuit=="bunk")
+                {
+                    // Model the light reflected by the lining over the bed. At the foot
+                    // wall the strip grazes the linen and barely reaches the pillow.
+                    light.transform.localPosition=fitting.position+1.1f*fitting.direction;
+                    light.range=2f;
+                    continue;
+                }
+                // The three emitters share a shelf. Point bulbs cast three white disks into
+                // its underside. Throw a single overlapping wash toward the middle of the bench.
                 if(fitting.circuit!="bench") continue;
                 light.type=LightType.Spot;
                 light.transform.SetLocalPositionAndRotation(fitting.position+.02f*fitting.direction,

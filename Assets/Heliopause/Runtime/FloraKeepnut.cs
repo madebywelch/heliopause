@@ -4,6 +4,12 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
+    // hp-gbvs9 enables both the wild shrub and Pocketbill recruitment.
+    internal static class KeepnutPair
+    {
+        internal static bool Arrived;
+    }
+
     // Keepnut, the nut shrub at the sunny edge of Vesper's Tidewillow woods. Many
     // stems from one foot, leaves only in tufts at the tips and nuts in pairs, as
     // in common hazel (Corylus avellana). Each age has a skeleton of its own, and
@@ -24,6 +30,11 @@ namespace Heliopause
         static readonly Color Bark=new(.35f,.29f,.24f,0), Shoot=new(.37f,.36f,.24f,0),
             Deep=new(.20f,.33f,.13f), Light=new(.37f,.53f,.20f), Husk=new(.47f,.59f,.25f);
 
+        // Fringe is the sheltered outer band of Habitat's canopy. Leave
+        // three of four fern sites there to keep the thicket mixed.
+        internal static bool Site(int world,float soil,float mean,float fringe,uint site) =>
+            world==0 && soil>.45f && mean>4 && fringe>.25f && (site&3)==0;
+
         // Year is the fraction of LifeClock's year, crop the share of the pairs that
         // nobody has taken. Nuts swell from Birth on and split as Thinning begins.
         // Leaves turn at its end and are gone early in Hard. The second number runs
@@ -39,7 +50,7 @@ namespace Heliopause
         static float Ramp(float from,float to,float x) => SmoothStep(0,1,InverseLerp(from,to,x));
         static Vector3 Ray(float a) => new(Cos(a),0,Sin(a));
 
-        // About 1500 triangles, 700 and 100 when grown, less when young.
+        // 1494 triangles, 135 and 18 when grown.
         internal static Mesh Build(int form,int age,int lod) => new Body(form,age,lod).Finish();
 
         // Height above the soil in metres.
@@ -143,13 +154,21 @@ namespace Heliopause
                 var random=new System.Random(977+form+31*age);
                 foreach(var limb in Skeleton(form,age))
                 {
-                    if(limb.Main) { if(lod<2) Tube(limb,lod==0 ? 4 : 3,lod==0 ? Steps : 2); else Splinter(limb); }
-                    else if(lod==0) Tube(limb,3,1);
-                    else if(lod==1) Splinter(limb);
                     float turn=6.283f*(float)random.NextDouble(), size=Lerp(.72f,1,age/2f)*Lerp(.88f,1.14f,(float)random.NextDouble());
-                    if(lod==2) Tassel(limb,turn,size);
-                    else Tuft(limb,turn,size,lod);
-                    if(limb.nuts && lod<2) Pair(limb,turn,lod);
+                    if(lod==0)
+                    {
+                        if(limb.Main) Tube(limb,4,Steps);
+                        else Tube(limb,3,1);
+                        Tuft(limb,turn,size);
+                        if(limb.nuts) Pair(limb,turn);
+                    }
+                    // Stay under even the four-frond Rainfern's 200 and 20
+                    // triangles. Beyond 50 m merge adjacent tips on six stems.
+                    else if(lod==1 || limb.Main && (age!=Grown || buds%3!=1))
+                    {
+                        Splinter(limb);
+                        Tassel(limb,turn,lod==1 ? size : size*2.4f);
+                    }
                     buds++;
                 }
             }
@@ -199,9 +218,9 @@ namespace Heliopause
             // Leaves in a rosette: the young stand up in the middle, the old hang over.
             // Each is a kite of two triangles, bent where it is broadest, and Margin in
             // Flora.shader cuts the leaf out of it.
-            void Tuft(Limb limb,float turn,float size,int lod)
+            void Tuft(Limb limb,float turn,float size)
             {
-                int count=lod==0 ? 11 : 5;
+                const int count=11;
                 const float corner=1.5f;
                 var axis=(limb.Way(1)+Vector3.up*.55f).normalized;
                 var u=Vector3.Cross(axis,Vector3.right+.1f*Vector3.forward).normalized;
@@ -212,7 +231,7 @@ namespace Heliopause
                     var level=u*Cos(a)+v*Sin(a);
                     float rise=Lerp(.86f,-.20f,q);
                     var way=(level*Sqrt(1-rise*rise)+axis*rise).normalized;
-                    float length=(lod==0 ? .185f : .205f)*size*Lerp(.74f,1.10f,q), wide=corner*length*(lod==0 ? .20f : .30f);
+                    float length=.185f*size*Lerp(.74f,1.10f,q), wide=corner*length*.20f;
                     var across=Vector3.Cross(axis,level).normalized;
                     var root=limb.top-axis*(.055f*size*q);
                     var mid=root+way*(length*.55f);
@@ -261,9 +280,9 @@ namespace Heliopause
 
             // Each nut is a square that the shader turns to the eye and cuts out, husk,
             // split and all. The corners lie in the margin, the radius in the spare slot.
-            void Pair(Limb limb,float turn,int lod)
+            void Pair(Limb limb,float turn)
             {
-                float radius=.027f*(lod==0 ? 1 : 1.1f), blade=1.06f+.88f*Repeat(.618034f*buds,1);
+                float radius=.027f, blade=1.06f+.88f*Repeat(.618034f*buds,1);
                 for(int i=0;i<2;i++)
                 {
                     var o=Ray(turn+.4f+i*PI);

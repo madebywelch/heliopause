@@ -306,9 +306,9 @@ namespace Heliopause
             if(oil && !canister)
             {
                 canister=game.Tools.Remote(tool,mount);
-                // The grip is below the tank. Leave room for the filler neck against the pack.
-                Bind(canister,new(.124f,.132f,.155f),.086f,-.189f,.073f);
-                canister.localPosition+=Vector3.back*.046f;
+                // The tank hangs below its grip. Its flat side lies against the pack.
+                Bind(canister,new(.165f,.2f,.089f),.095f,.272f);
+                canister.localPosition+=Vector3.down*.07f;
             }
             if(belt && !oil && !bundle)
             {
@@ -323,7 +323,7 @@ namespace Heliopause
             else if(cell!=null) battery.Show(cell,false);
 
             var item=freight ? parcel : cell!=null ? battery.Root : oil ? canister : bundle;
-            float depth=oil ? .201f : -item.localPosition.z;
+            float depth=-item.localPosition.z;
             // Swing round the right hip, narrow end first. The web takes the
             // weight before the fingers open. Reverse the same path on landing.
             float side=local || start.HasValue ? .28f : 0;
