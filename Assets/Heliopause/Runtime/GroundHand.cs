@@ -252,10 +252,15 @@ namespace Heliopause
             if(!free) { if(grading!=null) plane=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;
             blocked=false;
-            if(free)
+            // The first sight line needs a whole plot. Spread its lattice
+            // samples over the walk up to the cut, before the hose is out.
+            if(free || game.Outside && Inventory.OnFoot(game) && !game.InOrbit && !game.Paused && game.Walk?.Floating!=true)
             {
                 var feet=game.Rotation*game.transform.position;
                 GroundLedger.Warm(game.Latitude*OceanWorld.Radius+feet.x,game.SurfaceAngle*OceanWorld.Radius+feet.z);
+            }
+            if(free)
+            {
                 Settings(hands,dt);
                 Look(dt,out var tree);
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;

@@ -114,6 +114,55 @@ def drive_joint(hull, aft, wall):
     Bit("Pressings", 0).loft(list(zip(*ring)), "dark2", closed=True)
 
 
+def stern_cowl(hull, o, size):
+    """The deep frame round the fixed drive: a skin from the shoulder of the stern to a rolled rim beyond the lip of the bell,
+    a dark wall inside with two ring frames, and four pressed ribs that carry the rim back into the shoulder.
+    Depths run aft from the end plate. The baked paint of the hull ends at that plate, so the skin wears plain enamel."""
+    count = max(28, stations(112)); ways = np.linspace(0, tau, count, endpoint=False); end = size["end"]
+    def oval(t, half, exponent=2.3):
+        w, up, dn = half; c, s = abs(cos(t)), abs(sin(t)); r = ((c / w) ** exponent + (s / (up if sin(t) > 0 else dn)) ** exponent) ** (-1 / exponent)
+        return V((o.x + r * cos(t), 0, o.z + r * sin(t)))
+    def root(t):
+        side, rise = size["root"]; y = side + rise * sin(t) ** 2; zc, w, up, dn, nu, nd = hull.row(y); n, h = (nu, up) if sin(t) > 0 else (nd, dn)
+        r = ((abs(cos(t)) / w) ** n + (abs(sin(t)) / h) ** n) ** (-1 / n); return V((r * cos(t), y, zc + r * sin(t)))
+    rim_y = o.y - end + .075                                         # here the skin runs under the rolled rim
+    def skin(t, k, out=0.0):
+        """A point of the outer skin, k from the root to the rim. It leaves the shoulder and swells a little on its way."""
+        a, b = root(t), oval(t, size["outer"]); m = k ** 1.2; p = V((a.x + (b.x - a.x) * m, a.y + (rim_y - a.y) * k, a.z + (b.z - a.z) * m))
+        return p + V((cos(t), 0, sin(t))) * out
+    # The root starts inside the hull, so that the two skins cross and leave no slit
+    rows = np.linspace(0, 1, stations(20)); P = np.array([[skin(t, k) for t in ways] for k in rows]); P = np.concatenate([(P[0] + (0, .05, 0))[None], P])
+    N = np.cross(np.roll(P, -1, 1) - np.roll(P, 1, 1), np.gradient(P, axis=0)); N /= np.linalg.norm(N, axis=2, keepdims=True)
+    if N[3, 0, 0] < 0: N = -N
+    i = np.arange(P.shape[0] * count).reshape(-1, count); F = np.stack([i[:-1], np.roll(i, -1, 1)[:-1], np.roll(i, -1, 1)[1:], i[1:]], -1).reshape(-1, 4)
+    for mat, side in (("cream", 1), ("teal2", -1)):
+        g = Patch(P.reshape(-1, 3), N.reshape(-1, 3), F); g.cut(lambda X, Y, Z: side * (Z - size["line"])); g.emit(mat, "Hull", "Stern bell")
+
+    b = Bit("Stern bell", 0)
+    def hoop(profile, mat):
+        """A closed ring. Each place of the profile gives a point for an angle."""
+        b.loft([[place(t) for place in profile] for t in ways], mat, closed=True)
+    def wall(depth, inward=0.0):
+        k = depth / end; half = [f + (m - f) * k - inward for f, m in zip(size["floor"], size["mouth"])]
+        return lambda t: oval(t, half) + Y * (o.y - depth)
+    def lip(grow, depth): return lambda t: oval(t, [h + grow for h in size["outer"]]) + Y * (o.y - depth)
+    # The rim is rolled: a proud band over the edge of the skin that turns round the mouth
+    # Its corners are drawn, because a bevel by angle comes and goes along the oval
+    hoop([lip(-.030, end - .100), lip(.008, end - .100), lip(.012, end - .096), lip(.012, end - .022), lip(.007, end - .008), lip(-.006, end), wall(end, -.010), wall(end - .005, .006), wall(end - .016, .014), wall(end - .085, .014), wall(end - .085, -.020)], "bare")
+    hoop([wall(-.060), wall(end - .060), wall(end - .060, -.022), wall(-.060, -.022)], "dark2")
+    for depth in (.185, .375): hoop([wall(depth - .008, -.006), wall(depth - .008, .040), wall(depth - .026, .040), wall(depth - .026, .050), wall(depth + .026, .050), wall(depth + .026, .040), wall(depth + .008, .040), wall(depth + .008, -.006)], "bare")
+    for t in (np.arange(16) + .5) * tau / 16:                         # stringers between the ring frames, so that the wall reads as deep as it is
+        b.loft([[wall(depth, inward)(t + e * .014) for e, inward in ((-1, -.006), (-1, .026), (1, .026), (1, -.006))] for depth in (.02, end - .070)], "bare")
+    if kit.SLACK[0] < .013:                                          # the sealed joint where the skin meets the shoulder
+        hoop([lambda t, k=k, h=h: skin(t, k, h) for k, h in ((.0, -.012), (.0, .012), (.028, .012), (.028, -.012))], "dark2")
+    for angle in (36, 144, 216, 324):
+        t, loops = radians(angle), []
+        for k in np.linspace(0, .97, stations(16)):
+            h = .040 * min(1, .25 + k / .16, .10 + (.97 - k) / .22); w = .085 - .020 * k
+            loops.append([skin(t + e * w, k, r) for e, r in ((-1, -.014), (-1, .008), (-.66, .008), (-.50, h), (.50, h), (.66, .008), (1, .008), (1, -.014))])
+        b.loft(loops, "cream" if angle < 180 else "teal2")
+
+
 def silhouette(hull, arches, hoop, ends):
     """The deep pressings that one still reads from thirty metres: a drip rail along the edge of the roof, a sill rail above the belly, a keel,
     a stiffening ring before the stern and a flare over every wheel arch. arches are (loop, middle y), ends the reach of the drip rails."""

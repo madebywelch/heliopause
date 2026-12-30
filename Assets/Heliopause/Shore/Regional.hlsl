@@ -450,15 +450,20 @@ float WindCrust(float2 xz, float footprint, float slope, out float tint)
     float2 wind = _CloudTrade.xz;
     float2 uv = float2(dot(at,round(17*wind)),dot(at,round(68*float2(-wind.y,wind.x))));
     float4 bank = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(uv,.45),log2(max(1,footprint*.8)));
-    float2 ripple = uv*4+.18*(bank.ag-.5);
-    float4 crest = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(ripple,bank.g*.4),log2(max(1,footprint*3.2)));
-    float tone = .62*(bank.r-.5)+.72*(crest.g-.52)+.56*(crest.a-.5);
+    // The narrowest ribs span 4096/(68*4*48) metres. Fade their contrast
+    // before a pixel spans one, especially where thin snow amplifies the grain.
+    float tone = 0;
+    [branch] if (footprint<.31)
+    {
+        float2 ripple = uv*4+.18*(bank.ag-.5);
+        float4 crest = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(ripple,bank.g*.4),0);
+        tone = (.62*(bank.r-.5)+.72*(crest.g-.52)+.56*(crest.a-.5))*(1-smoothstep(.08,.31,footprint));
+    }
     float resolved = 1-smoothstep(1,4,footprint);
     float crust = .5+clamp(tone,-.5,.5)*resolved;
     tint = crust;
 
-    // Keep the original grain for snow coverage and exposed rock. On the
-    // valley floor, group the colour into roughly 130 by 20 m streaks.
+    // On the valley floor, group the colour into roughly 130 by 20 m streaks.
     float flat = 1-smoothstep(.05,.14,slope);
     [branch] if (flat>0)
     {
@@ -506,9 +511,12 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
         float tint;
         float crust = WindCrust(xz,footprint,length(normal.xz),tint);
         SnowLayer snow = SnowOnLand(xz,q,u.height,normal,.7*kind.z,crust,footprint);
-        float scour = WindScour(normal,xz,footprint)*snow.cover;
+        // Scour removes the same fraction of a thin dusting as of deep snow.
+        // Weight the revealed slate by cover only once, as on the contact mesh.
+        float scour = WindScour(normal,xz,footprint);
+        [branch] if (scour*snow.cover>0) rock = lerp(rock,WetRock(q,s,crust,footprint),scour*snow.cover);
+        snow.cover *= 1-scour;
         rock = SnowOver(rock,snow,normal.y,tint);
-        [branch] if (scour>0) rock = lerp(rock,WetRock(q,s,crust,footprint),scour);
     }
     return rock;
 }

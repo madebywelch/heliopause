@@ -159,8 +159,17 @@ def outside():
     a, b = (2.62, 0.0), (1.86, W.FLOOR); l = hypot(a[0] - b[0], b[1] - a[1]); t = degrees(atan2(b[1] - a[1], a[0] - b[0])); c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); r = radians(t)
     SOLIDS.append(dict(name="Stair slope", shape="box", center=(c[0] - .05 * np.sin(r), 0, c[1] - .05 * np.cos(r)), size=(l, 1.0, .10), turn=(t, (0, 1, 0)), use="step", body="Steps", room=""))
     y, z, L = W.BELL["y"], W.BELL["z"], W.BELL["long"]; box("Stern bell", -.36, .36, y - L * .52, y, z - .36, z + .36); box("Rain lip", 1.70, 2.03, W.LIP["y"][0] + .1, W.LIP["y"][1] - .1, W.LIP["z"], W.LIP["z"] + .06)
-    box("Drive shields", -.54, .54, y - .31, y + .1, z - .61, z + .61)
+    stern_cowl("solid", None, 0)
     y = W.EYE["y"]; b = W.belly(0, y); box("Ore eye", -.17, .17, y - .17, y + .17, b - .12, b + .03)
+
+
+def stern_cowl(use, into, grow):
+    """Four walls round the open mouth, so that nothing solid stands behind the bell."""
+    y, z, end = W.BELL["y"], W.BELL["z"], W.COWL["end"]; w, up, dn = (q + grow for q in W.COWL["outer"])
+    for s in (1, -1):
+        h = up if s > 0 else dn
+        box("Stern cowl", s * .60, s * w, y - end, y + .1, z - .50, z + .50, use, into=into)
+        box("Stern cowl", -.60, .60, y - end, y + .1, z + s * .56, z + s * h, use, into=into)
 
 
 def flight():
@@ -186,7 +195,7 @@ def flight():
         if y > 0:
             box("Pod root", -1.98, 1.98, y - 1.085, y - .95, z + .605, z + .735, "sweep", into=SWEEP)
     y, z, L, r = W.BELL["y"], W.BELL["z"], W.BELL["long"], W.BELL["r"]; box("Stern bell", -r, r, y - L * .52, y + .1, z - r, z + r, "sweep", into=SWEEP)
-    box("Drive shields", -.65, .65, y - .33, y + .1, z - .66, z + .66, "sweep", into=SWEEP)
+    stern_cowl("sweep", SWEEP, .012)
 
 
 def build():

@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0292",
+  changed: "0328",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -50,9 +50,17 @@ export default {
       },
     },
     {
-      // Shore/Resources/DuneRocks.shader.
+      // Runtime/IslandStream.cs (GravelDrift, ScatterGravel), Shore/Resources/DuneRocks.shader.
+      heading: "Gravel trails in the mud",
+      body: "On bare ground, follow a pale streak of gravel into the mud. Loose basalt stones line up along it in short rows that taper to small chips at either end. Look closely for flecks of colour in the rock.",
+      picture: {
+        src: "/0328-gravel.webp",
+        alt: "Short rows of stones cast shadows across pale bands of gravel in dark mud beside the grass.",
+      },
+    },
+    {
       heading: "Woodland and marshes",
-      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows line the edges. On bare soil, look for the short shadows of loose basalt stones. Up close, flecks of mineral colour break up the dark surface. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
+      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows line the edges. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
       picture: {
         src: "/vesper-glade.webp",
         alt: "Ferns, grass and orange-budded plants cover an open glade ringed by drooping Tidewillows below a bare ridge.",

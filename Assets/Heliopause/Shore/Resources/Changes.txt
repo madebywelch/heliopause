@@ -1,3 +1,8 @@
+0330
+- Vesper's snowy valleys no longer look scratched from the air
+- The Soil Hose hitches less when you first aim it
+- The Swift's main engine now sits deep in a braced stern frame
+
 0329
 - Neighbouring Tidewillows now differ in the shape of their branches
 

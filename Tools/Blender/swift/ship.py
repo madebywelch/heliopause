@@ -65,6 +65,9 @@ EDGE = 3.30                                                          # here the 
 NET = dict(x=.955, ym=-.15, eyes=(-1.05, -.45, .15, .75), long=.42)       # slings across at these y, two along at +-x
 TRAY = dict(x=.90, y=(-1.66, 1.36), deep=.16)                        # shallow bay in the belly that takes the upper half of the load
 BELL = dict(y=-4.47, z=2.02, r=.445, long=.92)
+# The cowl grows out of the shoulder of the stern and ends beyond the lip of the bell, so the drive sits in a pocket.
+# Half width, height above and below the axis: of its outer face at the rim, of the pocket at the rim and at its floor.
+COWL = dict(root=(-4.385, .085), end=.585, outer=(.80, .765, .745), mouth=(.725, .69, .67), floor=(.80, .765, .745), line=1.861)
 SOCKET = dict(y=-1.50, z=1.25)
 EYE = dict(y=3.13)
 
@@ -400,8 +403,8 @@ def stern_bell():
     c.lathe(o, -Y, [(.35, .177), (.411, .177), (.432, .20), (.432, .251),
                     (.418, .265), (.392, .265)], "blade", 84, True)
 
-    # Annular seat wraps over the cut edge of the hull. Four tapered webs take the collar load
-    # through that seat to the shield frame on the aft bulkhead, clear of the reactor cylinder.
+    # Annular seat wraps over the cut edge of the hull. Four deep webs take the collar load
+    # through that seat to the aft bulkhead, clear of the reactor cylinder, and out into the wall of the cowl.
     c.lathe(o, -Y, [(.221, -.072), (.83, -.135), (.83, -.034), (.786, .021), (.708, .045),
                     (.64, .045), (.588, .018), (.235, .018)], "dark2", 96, True)
     c.ring(o, -Y, .593, .623, .008, .035, "blade", 84)
@@ -411,26 +414,10 @@ def stern_bell():
         def web(profile, half, mat):
             c.loft([[o + u * radius - Y * depth + v * w for radius, depth in profile] for w in (-half, half)], mat)
         web([(.484, -.57), (.588, -.57), (.701, -.06), (.564, -.06)], .05, "dark2")
-        web([(.546, .006), (.725, .006), (.725, .072), (.466, .246), (.415, .246), (.415, .178)], .049, "bare")
-        web([(.702, .052), (.732, .069), (.475, .265), (.424, .265), (.424, .238)], .078, "blade")
+        web([(.546, .006), (.80, .006), (.80, .335), (.466, .246), (.415, .246), (.415, .178)], .030, "bare")
+        web([(.80, .322), (.80, .352), (.470, .265), (.424, .265), (.424, .238)], .070, "bare")
 
-    # Two rolled shields protect the enamel above and below. The open sides expose the webs
-    # and leave a continuous air gap between the shields and the expanding bell.
-    for top in (pi / 2, -pi / 2):
-        def shield(profile, mat):
-            loops = []
-            for t in np.linspace(-1, 1, fine(27, 8)):
-                section = []
-                for radius, depth in profile:
-                    a = top + t * radians(63 - 53 * depth)
-                    section.append(o + V((radius * cos(a), -depth, radius * sin(a))))
-                loops.append(section)
-            c.loft(loops, mat)
-        shield([(.812, -.036), (.788, .058), (.686, .249), (.628, .32),
-                (.574, .32), (.624, .236), (.722, .044), (.735, -.036)], "dark2")
-        shield([(.807, .008), (.804, .059), (.698, .254), (.659, .298),
-                (.636, .289), (.67, .246), (.766, .045), (.769, .008)], "cream")
-        shield([(.648, .285), (.634, .328), (.572, .328), (.566, .31), (.60, .294)], "blade")
+    hullwork.stern_cowl(hull, o, COWL)
 
 
 def lamps():
