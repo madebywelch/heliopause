@@ -313,9 +313,6 @@ namespace Heliopause
             else if(since<r.Hold) { Charge=since/r.Hold; Charging=claim-1; }
         }
 
-        // A modifier needs the actual press even when standing still cancels running.
-        internal bool RunButtonHeld { get; private set; }
-
         // What stays on after the button is up.
         void Latch(Expedition game,bool live)
         {
@@ -332,7 +329,6 @@ namespace Heliopause
             if(left.magnitude<.25f && left2<.25f && right2<.25f) boost=false;
             if(live && Context==Ctx.Seat && left.magnitude>.5f && leftWas.magnitude<=.5f) fired[(int)Act.Stir]=true;
             kept[(int)Act.Crouch]=crouch;
-            RunButtonHeld=Held(Act.Run);
             kept[(int)Act.Run]=run;
             kept[(int)Act.Boost]|=boost;
             kept[(int)Act.Pointer]=point;

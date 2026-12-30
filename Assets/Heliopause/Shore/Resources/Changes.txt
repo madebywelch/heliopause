@@ -1,3 +1,7 @@
+0366
+- Use a controller, choose cold sleep and claim a Reedhart
+- Vesper's smaller mountain spurs stand out from orbit
+
 0365
 - Coat thread with Leafturner shells to sew twice as many straps
 

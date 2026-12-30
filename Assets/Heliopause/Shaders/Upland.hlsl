@@ -17,6 +17,8 @@ struct Upland
 {
     float height, rise, flow, cut; // metres over the sea and over the valley floor, river, gully
     float2 slope;                  // rise per metre to the east and north
+    float2 face;                   // slope across one cell for distant lighting
+    float hollow;                  // mean rise to the four neighbours per metre
     float sun, open;               // light and sky that the hills around leave
 };
 
@@ -58,6 +60,12 @@ Upland UplandAt(float2 arc, int level, float2 span)
     float2 plus = float2(UplandTap(uv+float3(d,0,0)),UplandTap(uv+float3(0,d,0)));
     float2 minus = float2(UplandTap(uv-float3(d,0,0)),UplandTap(uv-float3(0,d,0)));
     o.slope = (plus-minus)/(2*texel);
+    // The two-cell difference cancels alternating crests and hollows.
+    // Keep the shorter difference separate from the snow and shore filters.
+    float2 east = float2(.5*d,0);
+    o.face = float2(UplandTap(uv+east.xyy)-UplandTap(uv-east.xyy),
+                    UplandTap(uv+east.yxy)-UplandTap(uv-east.yxy))/texel;
+    o.hollow = (.25*(plus.x+plus.y+minus.x+minus.y)-o.height)/texel;
     // Reuse the slope samples to average the height along a grazing pixel.
     // A box spans variance length squared / 12. Keep the centre in the mix
     // even when the footprint reaches beyond both neighbours.
@@ -79,6 +87,8 @@ Upland UplandMix(Upland a, Upland b, float t)
     a.height = lerp(a.height,b.height,t); a.rise = lerp(a.rise,b.rise,t);
     a.flow = lerp(a.flow,b.flow,t); a.cut = lerp(a.cut,b.cut,t);
     a.slope = lerp(a.slope,b.slope,t);
+    a.face = lerp(a.face,b.face,t);
+    a.hollow = lerp(a.hollow,b.hollow,t);
     a.sun = lerp(a.sun,b.sun,t); a.open = lerp(a.open,b.open,t);
     return a;
 }

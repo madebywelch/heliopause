@@ -516,7 +516,7 @@ namespace Heliopause
         string tagId,firstTag;
         ushort tagFitting;
         internal string TagLine => tagId==null?null:
-            $"Cellarer {(firstTag==null?"A":"B")}    {text}_      Enter   {(firstTag==null?"Next":"Save")}     Esc   Cancel";
+            $"Cellarer {(firstTag==null?"A":"B")}    {text}_"+game.Hands.Say(firstTag==null?"      Enter   Next     Esc   Cancel":"      Enter   Save     Esc   Cancel");
 
         internal void StartTags(HomeSite home,FounderCargo pair)
         {
@@ -705,7 +705,7 @@ namespace Heliopause
                         "Reading through the glass     E   Read this side":"Reading this side     E   Read through the glass",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.SandBed when view.Site.Beds.TryGetValue(fitting,out var bed)=>
-                        FounderPrompt(view.Site,fitting)+bed.Prompt(thing,Settings)+(Status(view,thing) is string needs?"    "+needs:""),
+                        SandPrompt(view,thing,bed),
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing):
@@ -747,6 +747,15 @@ namespace Heliopause
             return true;
         }
 
+        string SandPrompt(HomeField.View view,HomeFitting fitting,FloraStarterTray bed)
+        {
+            string pair=FounderPrompt(view.Site,fitting.Id);
+            // The visor has two rows. An awake family needs the first to itself.
+            string split=pair.EndsWith("\n")?"    ":"\n";
+            return pair+bed.Prompt(fitting,Settings)+split+KeeperSupply.Prompt(fitting)+
+                (FoundersAt(view.Site.Id,fitting.Id)==null?"    "+KeeperNursery.Preview(view.Site,fitting,view.Sky,Settings.celsius):"");
+        }
+
         string Status(HomeField.View view,in HomeFitting f)
         {
             var power=view.Site.Power;
@@ -755,7 +764,6 @@ namespace Heliopause
             float kw;
             switch(f.Kind)
             {
-                case HomeKind.SandBed: return "\n"+KeeperSupply.Prompt(f)+(FoundersAt(view.Site.Id,f.Id)==null?"    "+KeeperNursery.Preview(view.Site,f,view.Sky,Settings.celsius):"");
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
@@ -887,12 +895,6 @@ namespace Heliopause
                 if(fitting.Kind==HomeKind.SandBed)
                 {
                     var site=homeView.Site;
-                    if(Hands.RunButtonHeld && FoundersAt(site.Id,fitting.Id) is string id)
-                    {
-                        if(CanTag) Board.StartTags(site,FounderCases[id]);
-                        else CrewNotice("Host names the Cellarers");
-                        return;
-                    }
                     int grams=KeeperSupply.Skins(fitting);
                     var no=Home.Submit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
                         Fitting=fitting.Id, Kind=HomeKind.SandBed, Amount=grams==0?KeeperSupply.Ration:-grams });
@@ -977,8 +979,6 @@ namespace Heliopause
             if(homeFitting!=0)
             {
                 if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
-                if(thing.Kind==HomeKind.SandBed && TendSand(site,thing)) return;
-                if(thing.Kind==HomeKind.SandBed && Hands.RunButtonHeld && MoveFounders(site,thing)) return;
                 if(thing.Kind==HomeKind.OilTank) { TransferOil(thing,false); return; }
                 if(thing.Kind==HomeKind.DrayOutline)
                 {

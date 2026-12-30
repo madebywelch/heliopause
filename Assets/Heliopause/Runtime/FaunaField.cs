@@ -698,6 +698,7 @@ namespace Heliopause
 
         void Clear()
         {
+            hart=default;
             banks=0; surveyAt=0; lastBankReport=-1; warnings.Clear(); taken.Clear(); missedTips.Clear();
             while(Count>0) Remove(Count-1);
             herd.Reset();
@@ -771,6 +772,11 @@ namespace Heliopause
             dt=Mathf.Min(dt,.1f);
             if(dt>0)
             {
+                if(world==0 && hart.pose.Id==0 && flora && flora.pairs.hart.claim.Held)
+                {
+                    int wild=Live(flora.pairs.hart.claim.first);
+                    if(wild>=0 && Claimed(animals[wild].pose.Id)) LeaveHerd(wild);
+                }
                 StrikeAnimals(dt);
                 flora?.AdvanceForage(dt);
             }
@@ -860,6 +866,7 @@ namespace Heliopause
                 models.Draw(in p,near);
                 Rendered++;
             }
+            if(world==0) PastureStep(dt,draw,in pulse);
             ShowCarcasses(draw,camera,ref detailed);
             if(dt>0) flora?.Brush(this,dt);
             if(draw) DrawBanks();

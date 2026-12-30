@@ -343,6 +343,7 @@ namespace Heliopause
             {
                 state.PlantDamage=CaptureDamage();
                 state.Thimblebacks=Sleepers;
+                state.Reedhart=pairs.hart;
                 state.SpentThimbleBanks=new long[spentBanks.Count];
                 spentBanks.CopyTo(state.SpentThimbleBanks);
             }
@@ -355,6 +356,7 @@ namespace Heliopause
             spentBanks.Clear();
             foreach(long donor in state.SpentThimbleBanks??Array.Empty<long>())
                 if((uint)donor!=0) spentBanks.Add(donor);
+            pairs.hart=state.Reedhart.Valid?state.Reedhart:default;
             SetSleepers(state.Thimblebacks.Valid ? state.Thimblebacks : default,0);
             tread.Clear();
             var buffer=new byte[64*1024];

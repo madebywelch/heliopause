@@ -67,8 +67,6 @@ namespace Heliopause
             return true;
         }
 
-        internal FaunaRig Thimblebacks => rigs[FaunaKinds.Thimbleback];
-
         // A sleeper can be the only animal about, as in a hold between two worlds.
         internal FaunaRig Sleeping(int species)
         {

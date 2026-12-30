@@ -27,6 +27,9 @@ namespace Heliopause
             return unchecked(town+CellarerCrowd.Most+pair+(uint)seat);
         }
 
+        internal PairLoad Load(uint town) => new(FaunaKinds.Cellarer,FounderCargo.Grams,
+            claim.Held?claim.first:Animal(town,0),claim.Held?claim.second:Animal(town,1));
+
         internal bool Matches(uint town) => !claim.Held || claim.Matches(Animal(town,0),Animal(town,1));
 
         internal void Claim(uint town,CrewSession crew=null,int peer=0) =>

@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0365";
+        public const string BuildNumber="0366";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -93,14 +93,13 @@ namespace Heliopause
         // Player text must bypass both controller glyph substitution and markup.
         void FounderStrip(string label,float y,float w)
         {
-            face.fontSize=15;
             bool rich=face.richText;
             face.richText=false;
-            face.alignment=TextAnchor.MiddleCenter;
-            face.normal.textColor=face.hover.textColor=frost;
-            float width=face.CalcSize(new GUIContent(label)).x+38;
+            // Only the controls were translated. A name may itself be a key.
+            face.fontSize=15;
+            float width=PadSigns.Measure(label,game.Hands.Sony,face)+38;
             Fill((w-width)/2,y,width,35,panel);
-            GUI.Label(new Rect(0,y+3,w,29),label,face);
+            Plain(0,y+3,label,15,frost,w,TextAnchor.MiddleCenter);
             face.richText=rich;
         }
 

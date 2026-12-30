@@ -877,7 +877,16 @@ namespace Heliopause
             else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
             else if(focus==Use.Sedge && !Build.Active && k.Down(Act.Mount)) CutSedge();
-            else if(focus==Use.Home && !Build.Active && k.Down(Act.Mount)) NameHome();
+            else if(focus==Use.Tray && !weatherInput && trayAction==KeeperTray.Action.Fill && k.Down(Act.Mount))
+            {
+                trayAction=KeeperTray.Action.Recover;
+                HandleTray();
+            }
+            else if(focus==Use.Home && !Build.Active && !weatherInput)
+            {
+                if(k.Down(Act.Mount)) NameHome();
+                else TendSand(k);
+            }
             else if(doorAimed is ShipAir.Control door && !weatherInput && !Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount)) TurnHabit(door);
             Simulate(k,dt,focus==Use.Sleep && !weatherInput && (k.Held(Act.Use) || k.Held(Act.Click)));
         }

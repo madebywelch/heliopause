@@ -380,6 +380,7 @@ namespace Heliopause
                 state.Trays=null;
                 state.FounderCases=null;
                 state.Thimblebacks=default;
+                state.Reedhart=default;
                 state.Ground=state.Life=state.PlantDamage=null;
             }
             return state;

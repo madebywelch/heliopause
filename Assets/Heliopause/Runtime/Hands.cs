@@ -20,7 +20,7 @@ namespace Heliopause
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal, Distance,
         Dig, Pour, Even, Wider, Narrower,
-        Grab, FoamColour, ScanMode, Lash, Almanac, Tools, PlantCase
+        Grab, FoamColour, ScanMode, Lash, Almanac, Tools, PlantCase, NamePair
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -113,12 +113,12 @@ namespace Heliopause
             new(Act.Pack,Ctx.Foot|Ctx.Space|Ctx.Earth,Btn.Up,"Inventory"),
             new(Act.TurnLeft,Ctx.Foot,Btn.Left,"Turn the case",0,g=>g.Stowing),
             new(Act.TurnRight,Ctx.Foot,Btn.Right,"Turn the case",0,g=>g.Stowing),
-            new(Act.PlantCase,Ctx.Foot|Ctx.Space,Btn.Left,"Seal or open plant case",0,g=>!g.Stowing && g.PlantInGlove),
-            new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan",0,g=>!g.Stowing && !g.PlantInGlove),
+            new(Act.PlantCase,Ctx.Foot|Ctx.Space,Btn.Left,"Cold sleep, wake or open plant case",0,g=>!g.Stowing && (g.PlantInGlove || g.AtPairBed)),
+            new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan",0,g=>!g.Stowing && !g.PlantInGlove && !g.AtPairBed),
             // Where a strap is offered the button has two meanings. A short press still finds the hose.
             new(Act.Lash,Ctx.Foot,Btn.Right,"Lash down, undo the strap",.4f,g=>g.Lashing),
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air",Tap,g=>g.Lashing),
-            new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch",0,g=>!g.Stowing && !g.Lashing),
+            new(Act.Service,Ctx.Foot,Btn.Right,"Charger, winch, move case or take bread",0,g=>!g.Stowing && !g.Lashing),
             new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Trike,Btn.R3,"Outside camera"),
             // Earth mover
             new(Act.Dig,Ctx.Earth,Btn.R2,"Take earth"),
@@ -201,6 +201,7 @@ namespace Heliopause
             new(Act.Distance,Ctx.Trike,Btn.Square,"Outside camera nearer, farther",0,g=>g.Behind),
             new(Act.Inspect,Ctx.Trike,Btn.R1,"Look closely"),
             // The list
+            new(Act.NamePair,Ctx.Foot,Btn.List,"Name Cellarers",0,g=>g.AtPair && g.CanTag),
             new(Act.FoamColour,Ctx.Foot|Ctx.Space,Btn.List,"Change foam colour",0,g=>g.Foam?.Ready==true),
             new(Act.LimitUp,Ctx.Flight,Btn.List,"Speed limit up"),
             new(Act.LimitDown,Ctx.Flight,Btn.List,"Speed limit down"),
@@ -244,7 +245,7 @@ namespace Heliopause
             (Act.CaretLeft,new[]{Key.LeftArrow}), (Act.CaretRight,new[]{Key.RightArrow}),
             (Act.Run,new[]{Key.LeftShift,Key.RightShift}), (Act.Jump,new[]{Key.Space}), (Act.Crouch,new[]{Key.LeftCtrl,Key.RightCtrl}),
             (Act.Stir,new[]{Key.W,Key.S,Key.A,Key.D}), (Act.Use,new[]{Key.E}), (Act.Mount,new[]{Key.F}), (Act.Steps,new[]{Key.B}),
-            (Act.PlantCase,new[]{Key.N}), (Act.View,new[]{Key.V}), (Act.Survey,new[]{Key.O}), (Act.Pack,new[]{Key.Tab}), (Act.Service,new[]{Key.R}), (Act.Lash,new[]{Key.L}),
+            (Act.NamePair,new[]{Key.J}), (Act.PlantCase,new[]{Key.N}), (Act.View,new[]{Key.V}), (Act.Survey,new[]{Key.O}), (Act.Pack,new[]{Key.Tab}), (Act.Service,new[]{Key.R}), (Act.Lash,new[]{Key.L}),
             (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.FoamColour,new[]{Key.T}), (Act.Parts,new[]{Key.Q}), (Act.Tools,new[]{Key.Backquote}),
             (Act.Colour,new[]{Key.R}), (Act.Copy,new[]{Key.C}), (Act.Free,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.RollLeft,new[]{Key.Q}), (Act.RollRight,new[]{Key.E}), (Act.Rise,new[]{Key.Space}), (Act.Sink,new[]{Key.C,Key.LeftCtrl}),

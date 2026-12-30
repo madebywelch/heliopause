@@ -397,7 +397,7 @@ namespace Heliopause
             }
             for(int s=0;s<b.home.seats && Count<Capacity;s++)
             {
-                if(!b.alive[s] || Live(b.figure[s].Id)>=0) continue;
+                if(!b.alive[s] || Claimed(b.figure[s].Id) || Live(b.figure[s].Id)>=0) continue;
                 var p=b.figure[s];
                 FaunaPopulation.Grow(ref p,now);
                 double e=b.east[s],n=b.north[s];
@@ -654,7 +654,7 @@ namespace Heliopause
                 if(!seen || b.hidden) continue;
                 for(int s=0;s<b.home.seats && Distant<FarLimit;s++)
                 {
-                    if(!b.alive[s] || !b.firm[s]) continue;
+                    if(!b.alive[s] || !b.firm[s] || Claimed(b.figure[s].Id)) continue;
                     float y=b.soil[s]+b.grade[s].x*(float)(b.east[s]-b.soilEast[s])+b.grade[s].y*(float)(b.north[s]-b.soilNorth[s]);
                     var at=inverse*Relative(b.east[s],b.north[s],y);
                     if(!GeometryUtility.TestPlanesAABB(planes,new Bounds(at,Vector3.one*4))) continue;

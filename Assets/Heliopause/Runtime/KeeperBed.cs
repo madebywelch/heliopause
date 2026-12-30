@@ -119,14 +119,12 @@ namespace Heliopause
     internal sealed class KeeperBed : MonoBehaviour
     {
         const int Always=-1;
-        readonly MeshRenderer[] sleepers=new MeshRenderer[2];
+        readonly CaseSleepers sleepers=new();
         Transform[] gauges;
         Transform lid;
         Transform[] ramps;
         Light lamp;
         float opened=-1;
-        FaunaRig rig;
-        string shown;
         int drawn=Always;
 
         internal void Fit(Transform[] gauges,Transform lid)
@@ -217,28 +215,11 @@ namespace Heliopause
                 lamp.enabled=true;
                 foreach(var part in ramps) part.gameObject.SetActive(false);
             }
-            var now=!awake && cargo is {} full && game.Fauna!=null?game.Fauna.SleepingCellarers:null;
-            string id=now==null?null:cargo.Value.bed.id;
-            if(id==shown && now==rig) return;
-            (shown,rig)=(id,now);
-            for(int seat=0;seat<2;seat++)
+            if(awake || cargo is not {} full || game.Fauna==null) sleepers.Clear();
+            else
             {
-                if(id==null)
-                {
-                    if(sleepers[seat]) sleepers[seat].enabled=false;
-                    continue;
-                }
-                if(!sleepers[seat])
-                {
-                    var body=new GameObject("Sleeping Cellarer",typeof(MeshFilter),typeof(MeshRenderer));
-                    body.transform.SetParent(transform,false);
-                    int side=2*seat-1;
-                    body.transform.localPosition=new(0,FreightCase.BedFloor,side*FreightCase.BedChannel);
-                    body.transform.localRotation=Quaternion.LookRotation(Vector3.right*side,Vector3.up);
-                    sleepers[seat]=body.GetComponent<MeshRenderer>();
-                }
-                sleepers[seat].enabled=true;
-                rig.Resting(sleepers[seat],cargo.Value.bed.Animal(cargo.Value.town,seat));
+                var load=full.Load;
+                sleepers.Show(transform,game.Fauna.SleepingRig(load),load);
             }
         }
 

@@ -37,8 +37,9 @@ namespace Heliopause
             new(Place.Foot,"foot.jump","Jump, climb or swim up",Key.Space),
             new(Place.Foot,"foot.use","Use, sit or lie down",Key.E),
             new(Place.Foot,"foot.mount","Ride a vehicle, repair at the hatch",Key.F),
-            new(Place.Foot,"foot.hose","Charger and air, builder: color, soil hose: level",Key.R),
-            new(Place.Foot,"foot.plant","Seal or open plant case",Key.N),
+            new(Place.Foot,"foot.hose","Charger, air, case or bread, builder: color, soil hose: level",Key.R),
+            new(Place.Foot,"foot.plant","Cold sleep, wake or open plant case",Key.N),
+            new(Place.Foot,"foot.pair","Name Cellarers",Key.J),
             new(Place.Foot,"foot.lash","Lash down, undo the strap",Key.L),
             new(Place.Foot,"foot.pack","Inventory",Key.Tab),
             new(Place.Foot,"foot.tools","Hold to choose a multi-tool mode",Key.Backquote),
@@ -166,7 +167,7 @@ namespace Heliopause
             var keys=Normals();
             // Came later than the list of some pilots, who may have given the key away.
             var late=new[]{ Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode"),Array.FindIndex(Deeds,d=>d.Id=="foot.lash"),Array.FindIndex(Deeds,d=>d.Id=="foot.tools"),
-                Array.FindIndex(Deeds,d=>d.Id=="foot.plant") };
+                Array.FindIndex(Deeds,d=>d.Id=="foot.plant"),Array.FindIndex(Deeds,d=>d.Id=="foot.pair") };
             foreach(int deed in late) keys[deed]=Key.None;
             foreach(var part in (text??"").Split(';'))
             {

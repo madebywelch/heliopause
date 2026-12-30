@@ -20,6 +20,30 @@ using ButtonKey=UnityEngine.InputSystem.Key;
 
 namespace Heliopause
 {
+    internal sealed partial class HomeField
+    {
+        internal void PadHome(HomeSite site) => Here=site;
+    }
+
+    public sealed partial class Expedition
+    {
+        // Stand at an isolated pan without waiting for rain or a breeding season.
+        internal void PadBed(HomeSite site)
+        {
+            homeView=site==null?null:new HomeField.View { Site=site };
+            homeFitting=(ushort)(site==null?0:1);
+            focus=site==null?Use.None:Use.Home;
+        }
+
+        internal string PadReading() => SandPrompt(homeView,homeView.Site.Fittings[1],new FloraStarterTray());
+        internal void PadTend()
+        {
+            PadReading();
+            TendSand(Hands);
+            Fauna.HoldPair(false,.1f);
+        }
+    }
+
     // An evening with nothing but a controller: title, walk, fly, land, map,
     // builder, trike, pause and quit. The DualSense is a virtual one that sends
     // the 64 byte reports of a real one on a cable. Copied beside the runtime
@@ -328,6 +352,12 @@ namespace Heliopause
             Shapes();
             Require(sony is DualSenseGamepadHID,"a DualSense on a cable is known by its numbers");
             yield return Title();
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_PART")=="keepers")
+            {
+                yield return Keepers();
+                yield return Quit();
+                yield break;
+            }
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_PART")=="drift")
             {
                 yield return Drift();
@@ -421,6 +451,91 @@ namespace Heliopause
                 Require(game.Hands.Say(keys)==signs,$"\"{keys}\" becomes \"{Hands.Print(keys)}\"");
         }
 
+        IEnumerator Keepers()
+        {
+            var site=new HomeSite { Id=1 };
+            site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.SandBed };
+            var bed=new FounderBed { id="389aa664693d4e478af82e046ad6e447", visits=2, departing=true };
+            bed.Claim(3196677835);
+            var pair=new FounderCargo { town=3196677835, bed=bed, site=1, fitting=1, tray=2, breadSeconds=FounderCargo.PortionTime };
+            var prior=game.Home.Here;
+            game.enabled=false;
+            game.Home.PadHome(site);
+            game.FounderCases.Add(bed.id,pair);
+            game.PadBed(site);
+            try
+            {
+                yield return Frames(2);
+                var keys=game.Hands;
+                foreach(string action in new[]{"Claim both Thimblebacks","Claim Reedhart here","Wake both","Rewrap both","Claim both Cellarers","Put both Cellarers and their starter into cold sleep"})
+                {
+                    Set(Btn.Square,true);
+                    yield return Frames(3);
+                    Require(keys.Held(Act.Use) && keys.Say("Hold E   "+action)=="Hold "+Hands.Sign(Btn.Square)+"   "+action,"hold Square to "+action);
+                    Set(Btn.Square,false);
+                    yield return Frames(2);
+                    Require(!keys.Held(Act.Use),"release Square before the next hold");
+                }
+                foreach(string action in new[]{"Load sealed Cellarers onto Drover and take tray","Add skin","Take tray"})
+                    Require(keys.Say("E   "+action)==Hands.Sign(Btn.Square)+"   "+action,action+" on Square");
+                foreach(string action in new[]{"Load sealed case","Unload sealed case"})
+                    Require(keys.Say("R   "+action)==Hands.Sign(Btn.Right)+"   "+action,action+" on Right");
+                Require(keys.Say("Hold N   Wake Cellarers")=="Hold "+Hands.Sign(Btn.Left)+"   Wake Cellarers","Left wakes the pair");
+                string prompt=keys.Say(game.PadReading());
+                Require(prompt.Count(c=>c=='\n')==1 && prompt.Contains("Hold "+Hands.Sign(Btn.Left)+"   Cold sleep") &&
+                    prompt.Contains(Hands.Sign(Btn.Right)+"   Take Cellarbread") && prompt.Contains(Hands.Sign(Btn.Square)+"   Stop wick"),
+                    "sleep, bread and wick have separate buttons on two rows");
+                Set(Btn.Triangle,true);
+                yield return Frames(1);
+                Require(keys.Down(Act.Mount) && prompt.Contains(Hands.Sign(Btn.Triangle)+"   Reserve") &&
+                    keys.Say("F   Take tray")==Hands.Sign(Btn.Triangle)+"   Take tray","Triangle stocks the bed or recovers a tray");
+                Rest();
+                yield return Frames(2);
+                Require(game.FounderLabel().Contains(Hands.Sign(Btn.Down)+"   Name"),"Down offers names");
+                yield return Choose(Act.NamePair);
+                yield return Tap(Btn.Cross);
+                Require(reached.Contains(Act.NamePair),"Cross selects Name Cellarers");
+                int before=game.Pack.Store.Holds(Inventory.Tool.Cellarbread);
+                Set(Btn.Right,true);
+                yield return Frames(1);
+                game.PadTend();
+                Require(!game.FounderCases[bed.id].Bread && game.Pack.Store.Holds(Inventory.Tool.Cellarbread)==before+1,"Right takes one bread");
+                Rest();
+                yield return Frames(2);
+                Set(Btn.Left,true);
+                yield return Frames(1);
+                game.PadTend();
+                Require(!keys.Held(Act.Survey) && game.Fauna.SleepProgress>0 && game.FounderCases[bed.id].Awake,
+                    "Left starts cold sleep without surveying");
+                Rest();
+                yield return null;
+                game.PadTend();
+                Require(game.Fauna.SleepProgress==0 && game.FounderCases[bed.id].Awake,"release Left to cancel");
+                for(int attempt=0;attempt<2;attempt++)
+                {
+                    Set(Btn.Left,true);
+                    for(int frame=0;frame<21;frame++)
+                    {
+                        yield return null;
+                        game.PadTend();
+                    }
+                    Require(!game.FounderCases[bed.id].Awake,attempt==0?"hold Left to seal the pair":"Left cannot wake the pair without a second bed");
+                    Rest();
+                    yield return null;
+                    game.PadTend();
+                }
+            }
+            finally
+            {
+                Rest();
+                game.FounderCases.Remove(bed.id);
+                game.Home.PadHome(prior);
+                game.PadBed(null);
+                game.enabled=true;
+            }
+            yield return Frames(3);
+        }
+
         void Shapes()
         {
             Require(Hands.Shape(new Vector2(.1f,0))==Vector2.zero && Hands.Shape(new Vector2(.12f,0)).x is >0 and <.02f && Hands.Shape(new Vector2(1,0)).x==1 &&
@@ -474,6 +589,7 @@ namespace Heliopause
         IEnumerator OnFoot()
         {
             Words();
+            yield return Keepers();
             yield return Walk(0,2);
             float Speed() => game.Feet.Pace;
             yield return Aim(new Vector3(0,1.5f,9));

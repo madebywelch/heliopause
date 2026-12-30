@@ -168,6 +168,7 @@ namespace Heliopause
         public string[] Trodden;
         public string PlantDamage;
         public SleepingPair Thimblebacks;
+        public PastureHart Reedhart;
         public long[] SpentThimbleBanks;
         // Everything that has moved the ground, on every world, in its order, and how deep the hull went
         // through it. Older saves have neither.

@@ -93,7 +93,7 @@ namespace Heliopause
             {
                 if(!entry.Valid) continue;
                 var tray=entry;
-                if(tray.founders.sealedBed && !tray.founders.claim.Held) tray.founders.Claim(tray.town);
+                if(tray.founders.sealedBed) tray.founders.Load(tray.town).Recover(ref tray.founders.claim);
                 Trays[tray.town]=tray;
             }
         }
@@ -120,8 +120,6 @@ namespace Heliopause
                 Prompt=issue ?? "E   Load sealed Cellarers onto Drover and take tray";
                 return true;
             }
-            if(trayAction==KeeperTray.Action.Fill && Hands.RunButtonHeld)
-                trayAction=KeeperTray.Action.Recover;
             if(trayAction is not (KeeperTray.Action.None or KeeperTray.Action.Sleep) && !tray.Exchange(trayAction,Pack.Store,false))
             {
                 line=trayAction==KeeperTray.Action.Set?"Tray needs 1 aluminium":"Pack full";

@@ -10,6 +10,38 @@ using Random=System.Random;
 
 namespace Heliopause
 {
+    public sealed partial class FaunaField
+    {
+        // Stage an adult from this herd at a rooted tuft. The hold uses
+        // the same sight line, eligibility and claim as a walker.
+        internal void SettleHart(RunChecks.Planting t,Vector2 face)
+        {
+            int i=0;
+            while(i<Count && (animals[i].pose.Herd!=t.home.key || animals[i].pose.Age!=FaunaAge.Adult || animals[i].pose.Dependents!=0)) i++;
+            if(i==Count) throw new InvalidOperationException("No independent adult");
+            ref var p=ref animals[i].pose;
+            var reach=face*(Forage.Reach(p.Species)*p.Scale);
+            p.East=t.east-reach.x;
+            p.North=t.north-reach.y;
+            p.Position=t.At(p.East,p.North,0);
+            p.Normal=inverse*Vector3.up;
+            p.Speed=p.Trust=p.Alarm=0;
+            p.Running=false;
+            var feet=game.transform.position;
+            var eye=game.eyes.transform.position;
+            var ray=new Ray(eye,(p.Position+p.Normal*(.88f*p.Scale)-eye).normalized);
+            if(ReachPair(0,ray,feet,0,out _)) throw new InvalidOperationException("Untrusted claim");
+            LifeLedger.Judge(p.Herd,.4f);
+            p.Trust=LifeLedger.Trust(p.Herd);
+            if(!ReachPair(0,ray,feet,0,out var reachPair) || reachPair.key!=p.Id)
+            {
+                AimPair(ray,out var hint);
+                throw new InvalidOperationException("Cannot claim adult "+hint);
+            }
+            Keep(reachPair,0);
+        }
+    }
+
     public sealed partial class FloraField
     {
         internal CrewPlants.Change[] NitrogenBeds(RunChecks.Planting t,Func<Vector3[],bool> clear)

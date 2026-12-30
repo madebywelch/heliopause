@@ -211,9 +211,9 @@ namespace Heliopause
         {
             float nearest=FootReach*FootReach;
             FaunaContact walkerPose=default;
-            for(int i=0;i<herd.Count;i++)
+            for(int i=herd.PastureAnimal.Id!=0?-1:0;i<herd.Count;i++)
             {
-                var animal=herd[i];
+                var animal=i<0?herd.PastureAnimal:herd[i];
                 if(animal.Id==treadId && feet.isPlaying)
                 {
                     feet.transform.position=animal.Position;

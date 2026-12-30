@@ -252,6 +252,7 @@ namespace Heliopause
             Require(KeyMap.Mend("ship.pulse=N")=="ship.pulse=N;ship.scanMode=Tab" &&
                 KeyMap.Mend("ship.pulse=N;ship.hover=Tab")=="ship.hover=Tab;ship.pulse=N;ship.scanMode=H",
                 "an older helm keeps N and the scanner gets the unoccupied key");
+            Require(KeyMap.Mend("foot.use=J")=="foot.use=J;foot.pair=E","an existing J binding survives the new pair naming key");
             Require(KeyMap.Mend("foot.use=L")=="foot.use=L;foot.lash=E","a pilot who already walks with L keeps it and the strap gets the free key");
             Require(KeyMap.Mend("ship.pulse=N;ship.scanMode=N")=="","explicit duplicate scanner keys are invalid");
             Require(KeyMap.Assign(s,Deed("ship.scanMode"),Key.Tab)==null &&

@@ -13,7 +13,7 @@ const recipe = parts
 export default {
   name: "Satellite",
   since: "0337",
-  changed: "0361",
+  changed: "0362",
   keywords: [
     "satellites",
     "safety line",
@@ -78,10 +78,19 @@ export default {
       },
     },
     {
+      // Runtime/SatelliteModel.cs (Make, farCells).
+      heading: "Follow the glint",
+      keywords: ["solar leaves", "flicker"],
+      body: "Look back as you fly away. In sunlight the grid of cells on each panel fades into a steadier glint. If you lose sight of it, press M and select the world to trace the dotted orbit.",
+      picture: {
+        src: "/0362-glint.webp",
+        alt: "Above the same curved horizon, two bright panels flank the case up close. Farther away the satellite is a sliver of light.",
+      },
+    },
+    {
       // Runtime/PlaceMap.cs (DrawHomePacket), Satellite.cs (SilentSeconds, Transmitting).
       heading: "Check the first report",
-      // Runtime/SatelliteModel.cs (Make, farCells).
-      body: "At a distance, the solar panels can still catch the sun. If you lose sight of the glint, press M and select the world to trace the dotted orbit. Point to your home in Places. “Last pass” tells you how old the report is. “Satellite silent for” counts from the moment the last linked radio went quiet. You can still read the last report. “No home on this world” at launch means the satellite has no home link.",
+      body: "Point to your home in Places. “Last pass” tells you how old the report is. “Satellite silent for” counts from the moment the last linked radio went quiet. You can still read the last report. “No home on this world” at launch means the satellite has no home link.",
       picture: {
         src: "/0343-silent.webp",
         alt: "North Ridge has been silent for 7 minutes. Its last report came 18 minutes ago and shows 6.4 kWh left.",

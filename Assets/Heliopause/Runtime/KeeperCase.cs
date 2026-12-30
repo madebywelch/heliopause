@@ -7,6 +7,63 @@ using static Heliopause.FreightCase;
 
 namespace Heliopause
 {
+    // Use the same gross weights as ship mass and the Drover manifest.
+    // The shell with a full wet plug is the heaviest rated hand load.
+    internal readonly struct PairLoad
+    {
+        internal readonly int species,grams;
+        internal readonly uint first,second;
+        internal PairLoad(int species,int grams,uint first,uint second) =>
+            (this.species,this.grams,this.first,this.second)=(species,grams,first,second);
+        internal bool Freight => grams>KeeperCase.HandGrams;
+
+        // Before claims were saved, a full case belonged to the host.
+        internal void Recover(ref PairClaim claim)
+        {
+            if(!claim.Held) claim=PairClaim.Take(first,second);
+        }
+    }
+
+    // Both shells keep the same channel order across sleep and recovery.
+    internal sealed class CaseSleepers
+    {
+        readonly MeshRenderer[] bodies=new MeshRenderer[2];
+        FaunaRig rig;
+        PairLoad shown;
+
+        internal void Clear()
+        {
+            if(rig==null) return;
+            rig=null;
+            foreach(var body in bodies) body.enabled=false;
+        }
+
+        internal void Show(Transform parent,FaunaRig model,PairLoad load)
+        {
+            if(rig==model && shown.species==load.species && shown.first==load.first &&
+                shown.second==load.second && shown.Freight==load.Freight) return;
+            (rig,shown)=(model,load);
+            var build=FaunaModels.Build(load.species);
+            for(int seat=0;seat<2;seat++)
+            {
+                if(!bodies[seat])
+                {
+                    var body=new GameObject("Sleeping "+build.Name,typeof(MeshFilter),typeof(MeshRenderer));
+                    body.transform.SetParent(parent,false);
+                    bodies[seat]=body.GetComponent<MeshRenderer>();
+                }
+                int side=2*seat-1;
+                var bed=bodies[seat].transform;
+                bed.localPosition=load.Freight?new Vector3(0,BedFloor,side*BedChannel):new Vector3(0,side*.046f,-.025f);
+                bed.localRotation=load.Freight?Quaternion.LookRotation(Vector3.right*side,Vector3.up):
+                    Quaternion.LookRotation(Vector3.left*side,Vector3.back);
+                bed.localScale=Vector3.one*build.Size;
+                bodies[seat].enabled=true;
+                rig.Resting(bodies[seat],seat==0?load.first:load.second);
+            }
+        }
+    }
+
     // The standard freight envelope on its side, with the window towards the keeper.
     internal sealed class KeeperCase
     {
@@ -114,9 +171,9 @@ namespace Heliopause
             };
         }
 
+        internal const int HandGrams=(int)(Kilograms*1000);
         readonly Stamp shell;
-        MeshRenderer[] beds;
-        SleepingPair shown;
+        readonly CaseSleepers sleepers=new();
         readonly Material liner;
         internal static readonly Vector3 HandleCentre=new(0,-.203f,-.115f);
         internal readonly Transform Frame;
@@ -167,33 +224,8 @@ namespace Heliopause
             lamp.intensity=.055f;
         }
 
-        internal void Show(SleepingPair pair,FaunaRig rig)
-        {
-            if(shown.From(pair.seed,pair.key)) return;
-            shown=pair;
-            beds??=new MeshRenderer[2];
-            for(int seat=0;seat<2;seat++)
-            {
-                if(!beds[seat])
-                {
-                    var bed=new GameObject("Sleeping Thimbleback",typeof(MeshFilter),typeof(MeshRenderer));
-                    bed.transform.SetParent(Frame,false);
-                    bed.transform.localPosition=new Vector3(0,seat==0?-.046f:.046f,-.025f);
-                    bed.transform.localRotation=Quaternion.LookRotation(seat==0?Vector3.right:Vector3.left,Vector3.back);
-                    bed.transform.localScale=Vector3.one*FaunaModels.Build(FaunaKinds.Thimbleback).Size;
-                    beds[seat]=bed.GetComponent<MeshRenderer>();
-                }
-                beds[seat].enabled=true;
-                rig.Resting(beds[seat],pair.Id(seat));
-            }
-        }
-
-        internal void ClearPair()
-        {
-            if(shown.key==0) return;
-            shown=default;
-            foreach(var bed in beds) bed.enabled=false;
-        }
+        internal void Show(PairLoad load,FaunaRig rig) => sleepers.Show(Frame,rig,load);
+        internal void ClearPair() => sleepers.Clear();
 
         internal void Dispose()
         {

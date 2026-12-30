@@ -3,7 +3,7 @@
 export default {
   name: "Tuftling",
   since: "0359",
-  changed: "0359",
+  changed: "0362",
   related: ["lumen", "lowmane"],
   keywords: ["woolly bird", "lookout", "alarm call", "herd raises heads"],
   summary: "The Tuftling is a small woolly bird that rides on Lowmanes on Lumen.",
@@ -13,6 +13,12 @@ export default {
     ["Change of lookout", "every 75", "s"],
     ["Overlap between turns", "20", "s"],
     ["Herd alarm range", "48", "m"],
+    // Runtime/TuftlingAudio.cs (ContactAudio), PocketbillAudio.cs (Cue.Play).
+    ["Pecks audible within", "3", "m"],
+    ["Snow landings audible within", "6", "m"],
+    // Runtime/FaunaTuftlingNest.cs (DrawTuftlingNest, At).
+    ["Clutch size", "3 or 4", "eggs"],
+    ["Eggs visible for", "18", "Earth days"],
   ],
   hero: {
     src: "/0359-tuftling.webp",
@@ -29,10 +35,20 @@ export default {
     },
     {
       heading: "Between turns",
-      body: "Two birds can ride at once while they change watch. Look for the others pecking beside fresh dung or following a grazing muzzle. On a quiet night, check the flank of a resting Lowmane for the whole flock asleep together.",
+      body: "Two birds can ride at once while they change watch. Look for the others pecking beside fresh dung or following a grazing muzzle. Listen for the tap of a beak and the soft crunch as a bird lands in snow. On a quiet night, check the flank of a resting Lowmane for the whole flock asleep together.",
       picture: {
         src: "/lowmane-dung.webp",
         alt: "A dark heap of Lowmane dung on the snow marks a feeding spot.",
+      },
+    },
+    {
+      // Runtime/FaunaTuftlingNest.cs (Site, Dawn, Fed, FeltCup).
+      heading: "A nest of shed wool",
+      keywords: ["blue eggs", "Lowmane wool"],
+      body: "Search 6 m from the centre of the herd’s summer sleeping ground for a cup of shed Lowmane wool. Once a year at dawn, the flock lays pale blue-green eggs. The empty cup stays on the ground after the eggs are gone.",
+      picture: {
+        src: "/0362-nest.webp",
+        alt: "Four blue-green eggs sit inside a thick ring of tan wool on the snow.",
       },
     },
   ],

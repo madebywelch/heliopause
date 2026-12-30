@@ -138,7 +138,7 @@ namespace Heliopause
                         bool fill=tray.count<KeeperTray.Full && game.Pack.Store.Holds(Inventory.Tool.PaneSkin)>0;
                         action=fill?Action.Fill:Action.Recover;
                         string amount=tray.count==0?"Empty":tray.count==KeeperTray.Full?"Full":$"{tray.count}/3 skins";
-                        line=amount+(fill?"   E   Add skin     Shift+E   Take tray":"   E   Take tray");
+                        line=amount+(fill?"   E   Add skin     F   Take tray":"   E   Take tray");
                         if(tray.founders.visits==2) line+=tray.count==0?"   /   Leave a skin":"   /   Wait close and still at dusk after rain";
                         else if(tray.count>0) line+=$"   /   Stay still nearby before rain   {tray.founders.visits}/2";
                     }

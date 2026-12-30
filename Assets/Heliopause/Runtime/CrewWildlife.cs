@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -15,10 +16,11 @@ namespace Heliopause
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
         internal const byte BankTag=254;
+        const byte PastureTag=253;
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
         float received,next,soon;
-        bool fresh;
+        bool fresh,reportingHart;
         internal bool Following { get; private set; }
         internal int Received { get; private set; }
 
@@ -27,7 +29,7 @@ namespace Heliopause
         // Everything in a packet is told from its first animal.
         internal struct Frame
         {
-            internal double East,North;
+            internal double East,North,Sent;
             internal float Ground;
             internal uint[] Herds;
             internal int Count;
@@ -77,7 +79,7 @@ namespace Heliopause
                 w.Write(Unit(p.Alarm)); w.Write(Unit(p.Rest)); w.Write(Unit(p.Graze)); w.Write(Unit(p.Vigilance));
                 w.Write(Unit(p.Hunger)); w.Write(Unit(p.Stamina)); w.Write(Unit(p.Predator?p.Pounce:p.Leap));
                 w.Write((ushort)((p.Sentinel?1:0)|(p.Running?2:0)|(p.Watching?4:0)|(p.Regrouping?8:0)|
-                    (p.Feeding?16:0)|(hungry?32:0)|(p.Waiting?64:0)|(int)p.Hunt<<7));
+                    (p.Feeding?16:0)|(hungry?32:0)|(p.Waiting?64:0)|(int)p.Hunt<<7|(p.Dependents!=0?0x4000:0)|(p.Trust>=FaunaField.HartTrust?0x8000:0)));
                 w.Write((byte)p.Act); w.Write((ushort)Clamp(RoundToInt(p.ActAge*20),0,65535));
                 var focus=p.Feeding?p.Plant:p.Focus;
                 w.Write(Scaled(focus.x,.01)); w.Write(Scaled(focus.y,.01));
@@ -150,7 +152,9 @@ namespace Heliopause
                 p.Sentinel=(flags&1)!=0; p.Running=(flags&2)!=0; p.Watching=(flags&4)!=0;
                 p.Regrouping=(flags&8)!=0; p.Feeding=(flags&16)!=0; hungry=(flags&32)!=0; p.Waiting=(flags&64)!=0;
                 p.Turn=p.TurnRate/(p.Running?2.8f:1.75f);
-                p.Hunt=(HuntPhase)(flags>>7);
+                p.Hunt=(HuntPhase)((flags&0x3fff)>>7);
+                p.Dependents=(byte)((flags>>14)&1);
+                p.Trust=(flags&0x8000)!=0?FaunaField.HartTrust:0;
                 p.Act=(FaunaAct)r.ReadByte(); p.ActAge=r.ReadUInt16()*.05f;
                 p.Focus=new(r.ReadInt16()*.01f,r.ReadInt16()*.01f);
                 quarry=r.ReadByte(); guardian=r.ReadByte(); partner=r.ReadByte();
@@ -210,7 +214,7 @@ namespace Heliopause
             double age=r.ReadDouble();
             byte full=r.ReadByte();
             whole=full==1;
-            frame=new Frame{East=r.ReadDouble(),North=r.ReadDouble(),Ground=r.ReadSingle(),Count=r.ReadByte()};
+            frame=new Frame{Sent=age,East=r.ReadDouble(),North=r.ReadDouble(),Ground=r.ReadSingle(),Count=r.ReadByte()};
             count=0;
             if((uint)world>=OceanWorld.WorldCount || full>1 || !(age is >=0 and <=1e10) || frame.Count>samples.Length ||
                 !(Math.Abs(frame.East)<=1e9 && Math.Abs(frame.North)<=1e9 && frame.Ground is >=-100 and <=2000)) return Verdict.Malformed;
@@ -242,6 +246,22 @@ namespace Heliopause
             crew.Authority(listener,AuthorityRadius)==source || crew.Authority(listener,AuthorityRadius+Edge)==source;
         internal override bool Wanted(int listener,int source) => Runs(crew,listener,source);
 
+        // A host can be on another planet. Retain only trusted Reedharts,
+        // replacing the named herds on partial reports just as Follow does.
+        readonly List<(int peer,double sent,Sample animal)> harts=new();
+
+        internal bool Hart(int peer,uint id,out Sample animal)
+        {
+            foreach(var report in harts)
+                if(report.peer==peer && report.animal.pose.Id==id && Math.Abs(LifeClock.Now-report.sent)<Fresh)
+                {
+                    animal=report.animal;
+                    return true;
+                }
+            animal=default;
+            return false;
+        }
+
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             byte tag=reader.ReadByte();
@@ -255,9 +275,25 @@ namespace Heliopause
                 var local=crew.LocalPeer>=0 && OceanWorld.HasKeepers(OceanWorld.World) && source==Authority(crew.LocalPeer,AuthorityRadius);
                 return HearthField.ReadAlarms(reader,local?game.Fauna?.Hearths:null,game?.EcologyTime??LifeClock.Now);
             }
-            reader.BaseStream.Position--;
+            // A short pasture report is never a replacement for a follower's herd.
+            if(tag!=PastureTag) reader.BaseStream.Position--;
             var verdict=Decode(reader,incoming,out int body,out uint seed,out bool whole,out var frame,out int size);
             if(verdict!=Verdict.Applied) return verdict;
+            if(crew.IsHost)
+            {
+                double time=LifeClock.Now;
+                for(int i=harts.Count-1;i>=0;i--)
+                {
+                    var old=harts[i];
+                    if(Math.Abs(time-old.sent)>=Fresh || old.peer==source &&
+                        (whole || Array.IndexOf(frame.Herds,old.animal.pose.Herd)>=0)) harts.RemoveAt(i);
+                }
+                if(body==0 && seed==OceanWorld.Seed(0) && Math.Abs(time-frame.Sent)<Fresh)
+                    for(int i=0;i<size;i++)
+                        if(incoming[i].pose.Species==FaunaKinds.Reedhart && incoming[i].pose.Trust>=FaunaField.HartTrust)
+                            harts.Add((source,frame.Sent,incoming[i]));
+            }
+            if(tag==PastureTag) return crew.IsHost?Verdict.Applied:Verdict.Ignored;
             if(crew.LocalPeer<0 || body!=OceanWorld.World || seed!=OceanWorld.Seed(body) ||
                 source!=Authority(crew.LocalPeer,AuthorityRadius)) return Verdict.Ignored;
             float now=Time.unscaledTime;
@@ -304,7 +340,7 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             float now=Time.unscaledTime;
-            if(!publish || crew.LocalPeer<0 || crew.Pilots.Length<2 || now<soon || game.Fauna==null ||
+            if(!publish || crew.LocalPeer<0 || now<soon || game.Fauna==null ||
                 game.InOrbit || game.Lost || game.Route.Active || game.OverGround>370) return;
             bool whole=now>=next;
             soon=now+Alarmed;
@@ -319,7 +355,21 @@ namespace Heliopause
                     audience=true;
                     break;
                 }
-            if(!audience) return;
+            // A lone walker still needs a witness on the listener. Send only
+            // nearby Reedharts and only while a claim is within walking reach.
+            if(!audience)
+            {
+                if(crew.IsHost || !whole || OceanWorld.World!=0 || Authority(crew.LocalPeer,AuthorityRadius)!=crew.LocalPeer) return;
+                bool near=game.Fauna.NearHart();
+                if(!near && !reportingHart) return;
+                reportingHart=near;
+                using var report=new MemoryStream();
+                using var record=new BinaryWriter(report);
+                record.Write(PastureTag);
+                if(game.Fauna.WriteHerd(record,true,pasture:true)) Send(report.ToArray());
+                return;
+            }
+            reportingHart=false;
             if(OceanWorld.HasKeepers(OceanWorld.World) && game.Fauna.Hearths is { Active:>0 } field)
             {
                 using var sample=new MemoryStream(64);
@@ -348,6 +398,7 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
+            harts.RemoveAll(report=>report.peer==peer);
             if(owner==peer) { owner=-1; Following=false; }
         }
     }
@@ -490,7 +541,17 @@ namespace Heliopause
             return false;
         }
 
-        internal bool WriteHerd(BinaryWriter w,bool whole)
+        bool NearHart(in FaunaContact p) => p.Species==FaunaKinds.Reedhart && p.Trust>=HartTrust &&
+            DistanceSq(p.East-eyeX,p.North-eyeZ)<12*12;
+
+        internal bool NearHart()
+        {
+            if(world!=0 || !flora || flora.pairs.hart.claim.Held || flora.sedgeBeds.Count==0) return false;
+            for(int i=0;i<Count;i++) if(NearHart(animals[i].pose)) return true;
+            return false;
+        }
+
+        internal bool WriteHerd(BinaryWriter w,bool whole,bool pasture=false)
         {
             if(world!=OceanWorld.World || seed!=OceanWorld.Seed(world)) return false;
             double now=LifeClock.Now;
@@ -500,6 +561,7 @@ namespace Heliopause
             for(int i=0;i<Count;i++)
             {
                 ref var p=ref animals[i].pose;
+                if(pasture && !NearHart(p)) continue;
                 // On a handoff the receiving clock may still be in a vacant
                 // generation slot. Never send an ID from the wrong generation.
                 var check=p;
@@ -561,7 +623,7 @@ namespace Heliopause
                 float t=sample.left>dt?dt/sample.left:1;
                 sample.left=Mathf.Max(0,sample.left-dt);
                 var p=sample.pose;
-                if(Fallen(in p)) continue;
+                if(Fallen(in p) || Claimed(p.Id)) continue;
                 int index=Live(p.Id);
                 if(index<0)
                 {
@@ -586,7 +648,7 @@ namespace Heliopause
                 p.Focus=Vector2.Lerp(old.Focus,p.Focus,blend);
                 // The act runs on between two reports, and starts afresh with a new one.
                 p.ActAge=fresh?p.ActAge:old.ActAge+dt;
-                p.Trust=LifeLedger.Trust(p.Herd);
+                if(p.Species!=FaunaKinds.Reedhart) p.Trust=LifeLedger.Trust(p.Herd);
                 p.Scuffs=a.feet.offsets;
                 p.FamilySize=old.FamilySize;
                 a.heading=BlendAngle(a.heading,Atan2(p.Direction.x,p.Direction.y),blend);
