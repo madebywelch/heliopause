@@ -52,7 +52,6 @@ namespace Heliopause
             shown=null;
             // The atlas moved. Every mesh using the old glyph positions is stale.
             foreach(var dial in heaters) dial.Stale=true;
-            foreach(var meter in meters) meter.Reading=null;
         }
 
         Panel NewFace(string name)
@@ -62,11 +61,40 @@ namespace Heliopause
             return new Panel(mount,type,ink);
         }
 
+        // Where the glass of each lies, a hair in front of the models in HomeSteel and home.py.
+        static Vector3 Glass(HomeKind kind) => kind switch
+        {
+            HomeKind.Heater or HomeKind.Cooler=>new(0,-.242f,.2245f), HomeKind.Thermometer=>new(0,0,.0345f), _=>new(0,0,.0315f)
+        };
+
+        static readonly Color Warmth=new(1,.80f,.52f), Cold=new(.60f,.84f,1);
+
+        // Seven bars a digit. Reads from the next room, through the glass.
+        static void Digits(Panel panel,float x,float y,string text,float tall,float width,Color tint)
+        {
+            const string known="0123456789-°CFOPEN";
+            ReadOnlySpan<byte> bars=new byte[]{ 0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f,0x40,0x63,0x39,0x71,0x3f,0x73,0x79,0x37 };
+            text=text.Replace(" ","");
+            float step=tall*.72f, scale=Min(1,width/(step*text.Length));
+            tall*=scale; step*=scale;
+            float half=tall*.25f, thick=tall*.09f, gap=thick*.6f;
+            x-=step*(text.Length-1)/2;
+            foreach(char c in text)
+            {
+                int i=known.IndexOf(c), lit=i<0?0:bars[i];
+                void Level(int bit,float up) { if((lit>>bit&1)!=0) panel.Bar(x-half+gap,y+up,2*(half-gap),thick,tint); }
+                void Post(int bit,float side,float low) { if((lit>>bit&1)!=0) panel.Line(new(x+side*half,y+low+gap),new(x+side*half,y+low+tall/2-gap),thick,tint); }
+                Level(0,tall/2); Level(6,0); Level(3,-tall/2);
+                Post(1,1,0); Post(5,-1,0); Post(2,1,-tall/2); Post(4,-1,-tall/2);
+                x+=step;
+            }
+        }
+
         static void Place(Panel panel,HomeField.View view,in HomeFitting plate)
         {
             if(!panel.Mount.gameObject.activeSelf) panel.Mount.gameObject.SetActive(true);
             var turn=view.Root.rotation*plate.Rotation;
-            panel.Mount.SetPositionAndRotation(view.Root.TransformPoint(plate.Position)+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
+            panel.Mount.SetPositionAndRotation(view.Root.TransformPoint(plate.Position)+turn*Glass(plate.Kind),turn*Quaternion.Euler(0,180,0));
         }
 
         string Heat(double c) => game.Settings.Heat((float)c*1.8f+32);
@@ -93,16 +121,14 @@ namespace Heliopause
                 meter.Since=Time.time;
             }
             string reading=room==null?"OPEN":Heat(room.Celsius);
-            string key=reading+meter.Trend;
+            string key=reading+meter.Trend+(room?.Cooling==true?"C":"");
             if(key==meter.Reading) return;
             meter.Reading=key;
-            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 °-",64);
-            ink.mainTexture=type.material.mainTexture;
-            display.Text(0,67,"ROOM TEMPERATURE",24,Soft,true,300);
-            display.Text(0,-28,reading,92,room==null?Warn:Pale,true,302);
-            display.Bar(-140,-52,280,2,Rule);
-            display.Text(0,-94,meter.Trend??(room==null?"NO ENCLOSED ROOM":"MEASURING"),32,
-                meter.Trend=="FALLING"?Good:meter.Trend=="RISING"?Warn:Soft,true,302);
+            var tint=room==null?Warn:room.Cooling?Cold:Warmth;
+            Digits(display,-12,0,reading,68,196,tint);
+            // An arrow while it rises or falls, nothing while it holds.
+            int way=meter.Trend=="RISING"?1:meter.Trend=="FALLING"?-1:0;
+            if(way!=0) foreach(int side in new[]{-1,1}) display.Line(new(108+side*11,-7*way),new(108,7*way),5,tint);
             display.Present();
         }
 
@@ -220,27 +246,20 @@ namespace Heliopause
                     string state=room==null?"Close the room":room.Heater!=f.Id?"Second unit idle":
                         room.Target==0?"Off":fault??dial.Trend;
                     bool warn=fault!=null || room==null && f.State!=0;
-                    var accent=cooling?Good:Warn;
-                    panel.Text(-160,76,outside?"HEAT OUTLET":cooling?"WALL COOLER":"WALL HEATER",17,accent);
-                    panel.Text(86,76,state,16,warn?Bad:Pale,true,148);
-                    panel.Bar(-160,61,320,2,accent);
-                    if(room!=null)
+                    var accent=cooling?Cold:Warmth;
+                    Digits(panel,-255,0,room==null?"OPEN":Heat(room.Celsius),56,176,accent);
+                    panel.Line(new(-150,-36),new(-150,36),2,Rule);
+                    panel.Text(-134,10,outside?"Heat outlet":room==null || room.Target==0?cooling?"Cooler":"Heater":"Set "+Heat(room.Target),30,Pale,false,200);
+                    panel.Text(-134,-32,state,24,warn?Bad:Soft,false,200);
+                    if(active)
                     {
-                        panel.Text(-160,-12,Heat(room.Celsius),68,Pale,false,186);
-                        panel.Text(98,24,"TARGET",14,Soft,true);
-                        panel.Text(98,-12,room.Target==0?"Off":Heat(room.Target),31,accent,true,112);
-                        panel.Bar(-160,-35,320,1,Rule);
-                        if(active)
-                        {
-                            var spot=HomePower.Spot(v.Site);
-                            var day=WorldClimate.DayAt(spot.World,spot.Latitude,spot.Longitude,spot.Height,BinarySystem.Time);
-                            double kw=room.Demand(day.Now,0)*power.HeaterShare;
-                            panel.Text(-160,-78,KW(kw)+" kW",23,accent);
-                            if(cooling) panel.Text(64,-78,$"Heat out {KW(room.Exhaust(kw))} kW",18,Pale,true,188);
-                            else if(warn) panel.Text(64,-78,Deadline(v.Site,room,ambient),18,Bad,true,188);
-                            else panel.Text(64,-78,$"Night est. {room.Night(day):0.0} kWh",18,Pale,true,188);
-                        }
-                        else panel.Text(-160,-78,dial.Trend,21,Soft);
+                        var spot=HomePower.Spot(v.Site);
+                        var day=WorldClimate.DayAt(spot.World,spot.Latitude,spot.Longitude,spot.Height,BinarySystem.Time);
+                        double kw=room.Demand(day.Now,0)*power.HeaterShare;
+                        panel.Text(86,10,KW(kw)+" kW",30,accent,false,250);
+                        if(cooling) panel.Text(86,-32,$"Heat out {KW(room.Exhaust(kw))} kW",24,Soft,false,250);
+                        else if(warn) panel.Text(86,-32,Deadline(v.Site,room,ambient),24,Bad,false,250);
+                        else panel.Text(86,-32,$"Night est. {room.Night(day):0.0} kWh",24,Soft,false,250);
                     }
                     panel.Present();
                 }
@@ -666,7 +685,7 @@ namespace Heliopause
             float kw;
             switch(f.Kind)
             {
-                case HomeKind.SandBed: return KeeperNursery.Preview(view.Site,f,view.Sky);
+                case HomeKind.SandBed: return KeeperSupply.Prompt(f)+"    "+KeeperNursery.Preview(view.Site,f,view.Sky);
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
@@ -789,6 +808,15 @@ namespace Heliopause
         {
             if(homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var fitting))
             {
+                if(fitting.Kind==HomeKind.SandBed)
+                {
+                    var site=homeView.Site;
+                    int grams=KeeperSupply.Skins(fitting);
+                    var no=Home.Submit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
+                        Fitting=fitting.Id, Kind=HomeKind.SandBed, Amount=grams==0?KeeperSupply.Ration:-grams });
+                    if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+                    return;
+                }
                 if(fitting.Folded)
                 {
                     var site=homeView.Site;

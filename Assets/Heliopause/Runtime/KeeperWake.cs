@@ -131,7 +131,7 @@ namespace Heliopause
             if(!TryFloor(x,z,out float level) || level+OpenOcean.Draft<Waterline(x,z)+.1f || OverlapsRock(x,z,.2f) ||
                 !ReadBank(x,z,out var reading,out var bank)) return false;
             for(int i=0;i<banks;i++)
-                if(nests[i].key!=pair.key && (nests[i].key==bank.key || DistanceSq(nests[i].east-x,nests[i].north-z)<.36f))
+                if(!flora.EmptyBank(seed,nests[i].key) && (nests[i].key==bank.key || DistanceSq(nests[i].east-x,nests[i].north-z)<.36f))
                 {
                     hint="Thimblebacks already live here";
                     return true;
@@ -185,9 +185,13 @@ namespace Heliopause
             if(prior==pair.exposure) return;
             if(flora.Keeper==0 && prior<7200 && pair.exposure>=7200)
                 game.CrewNotice($"Thimblebacks critical   {reading.reason}   Rewrap both",7);
-            if(pair.exposure>=SleepingPair.Limit) game.CrewNotice("Both Thimblebacks died of exposure",7);
             flora.SetSleepers(pair,flora.Keeper);
-            if((int)prior!=(int)pair.exposure || pair.exposure==0) net?.Report();
+            if(pair.exposure>=SleepingPair.Limit)
+            {
+                game.CrewNotice("Both Thimblebacks died of exposure",7);
+                net?.ReportLoss(pair);
+            }
+            else if((int)prior!=(int)pair.exposure || pair.exposure==0) net?.Report();
         }
 
         void DrawKeptPair()

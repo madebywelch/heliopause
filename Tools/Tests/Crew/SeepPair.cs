@@ -269,7 +269,7 @@ namespace Heliopause
             crew.Disconnect();
             yield return Title();
             if(IsHost) yield return JoinSeep(resume:true);
-            yield return Sync("oil-reopened",60);
+            yield return Sync("oil-reopened");
             if(!IsHost) yield return JoinSeep();
             yield return Wait("both return to full drill",()=>!game.Boarding && crew.Pilots.Length==2 &&
                 game.Pack.Store.Slots[0].Item==Tool.Canister && InCan==(IsHost?525:0) &&

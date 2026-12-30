@@ -6,7 +6,7 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0272",
+  changed: "0282",
   related: ["vesper", "vesper-plants", "riftstalker"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
@@ -19,6 +19,9 @@ export default {
     ["Out while the air is", "5 to 32", "°C"],
     ["Goes in before the sand reaches", "38", "°C"],
     ["Spots a running Riftstalker within", "12", "m"],
+    // Runtime/KeeperWake.cs (AttendPair), KeeperSleep.cs (Limit).
+    ["Exposure until critical", "2", "hours"],
+    ["Exposure until both die", "4", "hours"],
     ["Nest can be seen from", "16", "m"],
   ],
   hero: {
@@ -42,6 +45,16 @@ export default {
       picture: {
         src: "/thimbleback-case.webp",
         alt: "Two sleeping Thimblebacks face opposite ways under the clear lid of a case among the ferns.",
+      },
+    },
+    {
+      // Runtime/KeeperWake.cs (MeasureBank, AimKept, AttendPair, Exposure), KeeperSleep.cs (Limit).
+      heading: "Wake both on a marsh bank",
+      keywords: ["rewrap both", "dry bank", "Fern water", "Suffering"],
+      body: "On Vesper, aim at gently sloping ground under a wet fern near Ribbon Sedge. Get within 1.5 m. Look for Good bank and hold E to wake both. If you see Suffering, aim at the nest and hold E to rewrap both. Try a wetter spot for low Fern water. Exposure pauses in the case or while you’re away. A good bank reverses it.",
+      picture: {
+        src: "/thimbleback-wake.webp",
+        alt: "Two newly awake Thimblebacks face out through the grass under a fern.",
       },
     },
     {

@@ -534,22 +534,23 @@ namespace Heliopause
             {
                 bool house=f.Kind==HomeKind.Greenhouse && f.State==Greenhouse.Frame;
                 if(house && RobotCode.Extended(site)) continue;
-                if(!house && (!site.Ships.TryGetValue(id,out var order) || order.Stage!=HomeShipOrder.Step.Plan ||
-                    !order.Supplied || !order.Supported(site,f))) continue;
+                site.Ships.TryGetValue(id,out var order);
+                if(!house && (order==null || !order.NeedsBuilder || !order.Supported(site,f))) continue;
                 if(HomeShipOrder.Builder(site,id)!=null) continue;
                 // Weld across the threshold, leaving the adjoining pad cells free.
-                var offset=house?new Vector2(-.6f,-3-RobotModel.Ahead):new Vector2(RobotModel.Ahead,-11.4f);
+                var offset=house?new Vector2(-.6f,-3-RobotModel.Ahead):new Vector2(RobotModel.Ahead,
+                    RobotPlan.HullReverse(order.Stage)?11.4f:-11.4f);
                 var start=new Vector2(f.Position.x,f.Position.z)+PadWork.Turned(offset,f.Yaw*HomeFitting.Turn);
                 RobotCrew nearest=null;
                 int index=0;
                 float best=float.PositiveInfinity;
                 foreach(var c in site.Crews.Values)
                 {
-                    if(c.Pad!=0 || !c.Idle || !site.Fittings.TryGetValue(c.Id,out var bay)) continue;
+                    if(c.Pad!=0 || c.Fitting || c.Left<2.6f || !site.Fittings.TryGetValue(c.Id,out var bay)) continue;
                     for(int i=0;i<c.Units.Length;i++)
                     {
                         var unit=c.Units[i];
-                        if(unit.Laden || !unit.Stands || unit.Displaced || unit.Charge<RobotUnit.Ready) continue;
+                        if(unit.Out || unit.Laden || !unit.Stands || unit.Displaced || unit.Charge<RobotUnit.Ready) continue;
                         float distance=(RobotPlan.Bay(bay,i,RobotPlan.Front)-start).sqrMagnitude;
                         if(distance<best) (nearest,index,best)=(c,i,distance);
                     }
@@ -557,8 +558,12 @@ namespace Heliopause
                 if(nearest==null) return;
                 var charger=site.Fittings[nearest.Id];
                 var u=nearest.Units[index];
-                u.Begin(house?RobotTask.Greenhouse:RobotTask.Keel);
-                (u.Ship,u.Level,u.From,u.FromYaw)=(id,house?(byte)((f.Yaw+6)%24):f.Yaw,RobotPlan.Bay(charger,index),charger.Yaw*HomeFitting.Turn);
+                if(house)
+                {
+                    u.Begin(RobotTask.Greenhouse);
+                    (u.Ship,u.Level,u.From,u.FromYaw)=(id,(byte)((f.Yaw+6)%24),RobotPlan.Bay(charger,index),charger.Yaw*HomeFitting.Turn);
+                }
+                else u.BeginHull(id,order.Stage,f.Yaw,RobotPlan.Bay(charger,index),charger.Yaw*HomeFitting.Turn);
                 u.Way=Route(v,nearest.Id,u.From,RobotPlan.Bay(charger,index,RobotPlan.Front),start);
                 u.Charging=u.Held=false;
                 nearest.Left=0;
@@ -766,15 +771,22 @@ namespace Heliopause
                 site.Fittings.TryGetValue(id,out var fitting);
                 site.Ships.TryGetValue(id,out var order);
                 bool ordered=house?fitting.Kind==HomeKind.Greenhouse && fitting.State==Greenhouse.Frame:
-                    order is { Stage:HomeShipOrder.Step.Plan, Supplied:true };
+                    order!=null && order.NeedsBuilder && order.Stage==u.HullStage;
                 if(!ordered && !Host || ordered && !house && !order.Supported(site,fitting)) { u.Pace=0; return; }
                 if(ordered && house && u.Leg>=u.Legs.Count && Trodden(site,fitting)) { u.Pace=0; return; }
                 if(Host && (!ordered || u.Leg>=u.Legs.Count))
                 {
                     u.Held=false;
-                    Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,null);
+                    if(ordered && !house && order.Stage<HomeShipOrder.Step.HalfSkin && u.Charge>=RobotPlan.HullReserve)
+                    {
+                        // Reverse at the last joint. Keep this builder and reset only its trip.
+                        u.BeginHull(id,order.Stage+1,fitting.Yaw,crew.At[i]-u.Slip,crew.Yaw[i]);
+                        u.Way=new[]{u.From};
+                        crew.Revision++;
+                    }
+                    else Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,null);
                     if(ordered && house) Ledger.FinishGreenhouse(site,fitting);
-                    else if(ordered) Ledger.FinishKeel(site,id);
+                    else if(ordered) Ledger.FinishHullStage(site,id);
                     return;
                 }
             }
@@ -857,7 +869,7 @@ namespace Heliopause
             float share=leg.Seconds>0?Min(1,u.Time/leg.Seconds):1;
             // Guests can run ahead of a receipt. Only the host transfers a
             // plate between the pile, the rack and the finished pad.
-            if(Host && leg.Kind==RobotLeg.Sort.Take && before<RobotModel.Lifted && share>=RobotModel.Lifted && !u.Laden)
+            if(Host && !keel && leg.Kind==RobotLeg.Sort.Take && before<RobotModel.Lifted && share>=RobotModel.Lifted && !u.Laden)
             {
                 // Frame stock was reserved in full when the player ordered it.
                 if(!frame)
@@ -870,7 +882,7 @@ namespace Heliopause
                 Touch();
                 crew.Revision++;
             }
-            if(Host && leg.Kind==RobotLeg.Sort.Lay && before<RobotModel.Laid && share>=RobotModel.Laid && u.Laden)
+            if(Host && !keel && leg.Kind==RobotLeg.Sort.Lay && before<RobotModel.Laid && share>=RobotModel.Laid && u.Laden)
             {
                 u.Laden=false;
                 if(!frame) Ledger.Lay(site,crew.Pad,leg.Plate);
@@ -1460,7 +1472,7 @@ namespace Heliopause
             if(u.Held && u.Waits>.6f) return $"Robot    {charge}    Waits until the way is clear";
             if(!u.Out) return u.Charging?$"Robot    {charge}    Charging":$"Robot    {charge}    "+Short(v.Site,crew);
             if(u.Task==RobotTask.Greenhouse) return $"Robot    {charge}    Greenhouse";
-            if(u.Task==RobotTask.Keel) return $"Robot    {charge}    Dray keel";
+            if(u.Task==RobotTask.Keel) return $"Robot    {charge}    Dray hull";
             if(u.Task==RobotTask.Frame) return $"Robot    {charge}    {HomeShape.Name(u.Frame.Kind)}    {u.FrameWork}";
             return $"Robot    {charge}    "+(u.Task==RobotTask.Home?"On its way back":u.Task==RobotTask.Blade?"Levelling the pad":u.Laden?"Brings a plate":"At work");
         }

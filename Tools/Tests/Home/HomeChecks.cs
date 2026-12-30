@@ -589,6 +589,32 @@ namespace Heliopause
                 if(night || sky.Star.Direction.y>=-.1f) continue;
                 night=true;
                 Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("drinking water"),"unreserved supplies at night");
+                sand.State=HomeFitting.On;
+                site.Fittings[1]=sand;
+                float runoff=0;
+                Quiet(!KeeperSupply.Catch(site,1,0,10,ref runoff) && !KeeperSupply.Catch(site,0,26,10,ref runoff),
+                    "neither frost nor dry weather fills the drinker");
+                Quiet(KeeperSupply.Catch(site,1,26,6,ref runoff),"roof fills the drinker");
+                sand=site.Fittings[1];
+                var locker=site.Lockers[4]=new ItemStore(ItemStore.Locker);
+                site.Fittings[4]=new HomeFitting { Id=4, Kind=HomeKind.Locker };
+                locker.Put(Tool.PaneSkin,29,-1);
+                Quiet(KeeperSupply.Stock(site,ref sand,30)==HomeRefusal.Stock && locker.Holds(Tool.PaneSkin)==29,
+                    "leave a short ration in the locker");
+                locker.Put(Tool.PaneSkin,1,-1);
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("skins 0"),"loose skins are not reserved");
+                Quiet(KeeperSupply.Stock(site,ref sand,30)==HomeRefusal.None && locker.Empty && sand.KeeperFull &&
+                    KeeperSupply.Stock(site,ref second,30)==HomeRefusal.Stock,"one pair owns the ration");
+                var saved=new byte[HomeCode.FittingBytes];
+                HomeCode.Write(saved,sand);
+                Quiet(HomeCode.Read(saved,out sand) && (sand.State&HomeFitting.On)!=0,"read the stocked mouth");
+                site.Fittings[1]=sand;
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue==null,"stocked mouth at night");
+                Quiet(KeeperSupply.Stock(site,ref sand,-30)==HomeRefusal.None && !sand.KeeperFull &&
+                    locker.Holds(Tool.PaneSkin)==30,"recover the whole ration");
+                site.Fittings[1]=sand;
+                site.Lockers.Remove(4);
+                site.Fittings.Remove(4);
                 var lamp=new HomeFitting { Id=3, Kind=HomeKind.Lamp, Mount=HomeMount.Floor, State=HomeFitting.On };
                 lamp.Set(HomeShape.Centre(mouth),0);
                 site.Fittings.Add(3,lamp);

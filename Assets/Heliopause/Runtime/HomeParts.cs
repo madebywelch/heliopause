@@ -32,11 +32,13 @@ namespace Heliopause
             // The posts that two robots back up to, the left one alone, and one plate of a pad.
             Charger, OneBay, Slab,
             // Its outline alone, for the preview.
-            Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Shutter, Rip
+            Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Shutter, Rip,
+            // Rods and Rime are drawn over the heater and the cooler while they run.
+            Heater, Rods, Cooler, Rime, Outlet, Thermometer
         }
-        internal const int Count=(int)Part.Rip+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
+        internal const int Count=(int)Part.Thermometer+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
-        const int Glow=10, Glass=11, Finishes=16;
+        const int Glow=10, Glass=11, Finishes=17;
         internal static readonly Color Warm=new(1,.81f,.58f);
 
         // One submesh in all opaque finishes. The number of each finish lies in
@@ -127,6 +129,8 @@ namespace Heliopause
         internal static (Mesh mesh,Material[] finish) Drawing(Part part) => drawings[(int)part];
         internal static Mesh Shade(Part part) => casters[(int)part];
         internal static bool Lit(Part part) => part is Part.FieldGlow or Part.Lens;
+        // Shown only while the machine that carries it runs.
+        internal static bool Running(Part part) => part is Part.Rods or Part.Rime;
         internal static bool Clear(Part part) => part is Part.Pane or Part.LeafGlass;
 
         internal static Part Of(HomeKind kind) => kind switch
@@ -136,7 +140,8 @@ namespace Heliopause
             HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
             HomeKind.FoldrayShutter=>Part.Shutter, HomeKind.PearlMarker=>Part.Lamp,
             HomeKind.SandBed=>Part.SandBed, HomeKind.PeatBed=>Part.PeatBed,
-            HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer=>Part.Panel,
+            HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel=>Part.Panel,
+            HomeKind.Heater=>Part.Heater, HomeKind.Cooler=>Part.Cooler, HomeKind.Thermometer=>Part.Thermometer,
             HomeKind.SolarArray=>Part.ArrayBase, HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
             HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Printer=>Part.Printer, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Greenhouse=>Part.Window, HomeKind.Pad=>Part.Slab,
@@ -193,7 +198,8 @@ namespace Heliopause
                 // Dark matte cells under dusty glass. No blue shine.
                 Surface("Home cells",Kind.Rubber,0x171b20,0x171b20,.42f),
                 Surface("Sand",Kind.Grit,0xb87f4c,0xd7a773,.9f),
-                Surface("Peat",Kind.Grit,0x2b211a,0x58432d,.9f)
+                Surface("Peat",Kind.Grit,0x2b211a,0x58432d,.9f),
+                Surface("Rime",Kind.Grit,0xe6eef2,0xf4f8fa,.8f)
             };
             // Lamps need no dirt of their own.
             finishes[Glow].SetFloat("_Soil",0);

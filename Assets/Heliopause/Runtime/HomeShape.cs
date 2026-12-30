@@ -58,7 +58,8 @@ namespace Heliopause
         internal readonly bool Folded => Kind==HomeKind.SolarArray && (State&On)==0;
         // Only the shutter moves by hand. All other keeper bits belong to contents.
         internal readonly bool ShutterOpen => Kind==HomeKind.FoldrayShutter && (State&On)!=0;
-        internal readonly bool KeeperFull => Kind==HomeKind.FoldrayShutter ? (State&~On)!=0 : Kind==HomeKind.PearlMarker && State!=0;
+        internal readonly bool KeeperFull => Kind==HomeKind.SandBed ? KeeperSupply.Skins(this)>0 :
+            Kind==HomeKind.FoldrayShutter ? (State&~On)!=0 : Kind==HomeKind.PearlMarker && State!=0;
         internal int OilGrams;
         internal static int OilLimit => 50*Pool.Density(Pool.Oil);
         internal readonly Vector3 Inlet => Position+Rotation*new Vector3(0,.96f,.16f);
@@ -448,13 +449,16 @@ namespace Heliopause
             HomeKind.Greenhouse=>new(1.5f,3.25f,3), HomeKind.SandBed=>new(1.44f,1.9f,1.44f), HomeKind.PeatBed=>new(1.44f,.98f,1.44f),
             HomeKind.FoldrayShutter=>new(.19f,.14f,.22f), HomeKind.PearlMarker=>new(.07f,.06f,.05f),
             HomeKind.Compost=>new(.43f,.78f,.37f), HomeKind.Locker=>new(.45f,1.9f,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.29f),
-            HomeKind.Thermometer=>new(.205f,.31f,.045f), HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler=>new(.2f,.3f,.06f), HomeKind.Lamp=>new(.17f,.12f,.08f),
+            HomeKind.Thermometer=>new(.155f,.18f,.03f), HomeKind.Heater or HomeKind.Cooler=>new(.425f,.62f,.115f), HomeKind.Panel=>new(.2f,.3f,.06f), HomeKind.Lamp=>new(.17f,.12f,.08f),
             HomeKind.SolarArray=>new(HomeArray.Clearance,8.3f,HomeArray.Clearance),
             HomeKind.Solar=>new(1.28f,2.3f,1.28f), HomeKind.Turbine=>new(.95f,5.7f,.95f), HomeKind.Battery=>new(.45f,1.05f,.27f),
             HomeKind.PowerPost=>new(.3f,1.35f,.3f), HomeKind.Dock=>new(.45f,1.3f,.24f),
             HomeKind.Press=>new(.62f,1.65f,.45f), HomeKind.Bunk=>new(1.01f,.75f,.44f), HomeKind.Table=>new(.61f,.9f,.36f), HomeKind.Chair=>new(.28f,.95f,.31f),
             HomeKind.Shelf=>new(.55f,.66f,.26f), HomeKind.Closet=>new(.72f,2.06f,.36f), HomeKind.Furnace=>new(.5f,1.55f,.46f), HomeKind.Printer=>new(.85f,1.35f,.43f), HomeKind.OilTank=>new(.33f,.96f,.33f), HomeKind.Charger=>new(1.3f,.9f,1.2f), HomeKind.Pad=>new(3,.2f,3), HomeKind.DrayOutline=>new(.35f,.65f,.35f), _=>new(.2f,.2f,.2f)
         };
+
+        // A heater and a cooler stand out into the room and leave the far side of their wall free.
+        static Vector3 Middle(in HomeFitting f) => f.Position+(f.Kind is HomeKind.Heater or HomeKind.Cooler?f.Rotation*Vector3.forward*.105f:Vector3.zero);
 
         // Where that begins. Wall and ceiling plates are placed by their middle, a shelf by its lower board.
         internal static float Low(in HomeFitting f) => f.Position.y-
@@ -469,7 +473,7 @@ namespace Heliopause
         {
             if(kind==HomeKind.Steps || Slot(key)==Floor || Host(f,out var host) && host==key) return HomeRefusal.None;
             var at=Centre(key);
-            var p=f.Position;
+            var p=Middle(f);
             var bulk=Bulk(f);
             float low=Low(f);
             float turn=Slot(key)==West?90:0, yaw=f.Yaw*HomeFitting.Turn;
@@ -483,7 +487,7 @@ namespace Heliopause
         internal static bool Meets(in HomeFitting a,in HomeFitting b)
         {
             if(a.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && b.Kind==HomeKind.Pad || b.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && a.Kind==HomeKind.Pad) return false;
-            var p=a.Position; var q=b.Position;
+            var p=Middle(a); var q=Middle(b);
             var m=Bulk(a); var n=Bulk(b);
             float lowA=Low(a), lowB=Low(b);
             if(lowA>=lowB+n.y || lowB>=lowA+m.y) return false;

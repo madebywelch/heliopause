@@ -96,7 +96,7 @@ Shader "Heliopause/Hull surface"
             #if defined(UNITY_INSTANCING_ENABLED)
             // Homes draw all copies of a part at once, in every finish it has.
             // The mesh numbers the finish and HomeParts writes the table.
-            float4 _HomeFinish[64], _HomePaint[4];
+            float4 _HomeFinish[68], _HomePaint[4];
             float _HomeEvening; // From 0 to 1, how much brighter low sun makes a lit room look from outside.
             static float4 homeColor, homeTint, homeGrain, homeDirt;
             static float3 homeGlow;
@@ -206,10 +206,10 @@ Shader "Heliopause/Hull surface"
                 homeGrain=_HomeFinish[row+2];
                 homeDirt=_HomeFinish[row+3];
                 // One is lamplight and two is off. The small lights of a battery are
-                // teal, amber and red from three to five, and six is a dark one.
+                // teal, amber and red from three to five, six is a dark one and seven a red-hot rod.
                 float coat=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom).w, lamp=fmod(coat,10);
                 if(row==8 && coat>9.5) homeColor.rgb=homeTint.rgb=_HomePaint[(int)(coat*.1+.01)].rgb;
-                homeGlow=homeDirt.z*(lamp<1.5?half3(1,.62,.30):lamp<2.5?0:.34*(lamp<3.5?half3(.10,.85,.52):lamp<4.5?half3(1,.36,.05):lamp<5.5?half3(1,.08,.03):0));
+                homeGlow=homeDirt.z*(lamp<1.5?half3(1,.62,.30):lamp<2.5?0:lamp>6.5?half3(1.3,.36,.08):.34*(lamp<3.5?half3(.10,.85,.52):lamp<4.5?half3(1,.36,.05):lamp<5.5?half3(1,.08,.03):0));
                 if(lamp>2.5) homeColor.rgb*=.05;
                 i.uv=0;
                 #endif

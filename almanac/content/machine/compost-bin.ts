@@ -6,7 +6,7 @@ export default {
   name: "Compost bin",
   keywords: ["grazer dung", "dry sedge", "dry cuttings", "damp mix", "steaming"],
   since: "0244",
-  changed: "0278",
+  changed: "0280",
   summary: "A compost bin turns grazer dung and dry cuttings into dark crumbs on Vesper.",
   action: "With the Builder, hold Q, choose Yard 5 and place the bin on a clear patch of deck.",
   facts: [
@@ -24,7 +24,7 @@ export default {
     {
       // Runtime/FaunaDung.cs, VesselAudio.cs, FloraPasture.cs (CanCut, CanSpread, Bundle).
       heading: "Gather dung and dry cuttings",
-      body: "Where grazers rest, look for dark fresh dung or pale dry heaps. Press E with empty hands and listen for a soft pull. Replant a tuft of Ribbon Sedge and let it take root. With empty hands, press F at Cut dry sedge for 5 g of dry cuttings. The roots stay in place.",
+      body: "Where grazers rest, look for dark fresh dung or pale dry heaps. Press E with empty hands and listen for a soft pull. If the bin says “Cut rooted Ribbon Sedge with F”, replant a tuft and wait for Rooted. With empty hands, press F at Cut dry sedge for 5 g of dry cuttings. The roots stay in place.",
       picture: {
         src: "/pasture-rest-2.webp",
         alt: "Strands of chewed sedge stick out of a dark heap of fresh dung.",

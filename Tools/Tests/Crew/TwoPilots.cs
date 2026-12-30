@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using UnityEngine;
@@ -155,17 +156,35 @@ namespace Heliopause
             bool pair=Part is "homes" or "deck" or "walks" or "freight" or "transit" or "hold";
             while(!ready())
             {
-                if(elapsed>budget) throw new TimeoutException($"{label} after {elapsed:F1}s of {now-started:F1}s wall time; boarding={game?.Way?.Open()}, landed={crew?.Me?.Frame.Landed}, active={crew?.Active}, title={(game && game.AtTitle)}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game?.Paused}, message={game?.Message}, prompt={game?.Prompt}, feet={game?.transform.position}, stern={game?.ObservedRamp?.Progress}, hatch={game?.HatchAperture}, walk={game?.Walk?.State} on {game?.Walk?.Line.On}, blocked={game?.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
+                if(elapsed>budget)
+                {
+                    var timeout=$"{label} after {elapsed:F1}s of {now-started:F1}s wall time";
+                    if(!game) throw new TimeoutException($"{timeout}; expedition unavailable");
+                    throw new TimeoutException($"{timeout}; boarding={game.Way?.Open()}, landed={crew?.Me?.Frame.Landed}, active={crew?.Active}, title={game.AtTitle}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game.Paused}, message={game.Message}, prompt={game.Prompt}, feet={game.transform.position}, stern={game.ObservedRamp?.Progress}, hatch={game.HatchAperture}, walk={game.Walk?.State} on {game.Walk?.Line.On}, blocked={game.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
+                }
                 yield return null;
                 elapsed=pair?elapsed+Math.Min(Time.unscaledDeltaTime,Time.maximumDeltaTime):now-started;
             }
             Debug.Log("CREW PASS "+Role+" "+label);
         }
-        IEnumerator Sync(string key,float? limit=null)
+        readonly Dictionary<string,int> observations=new();
+        IEnumerator Sync(string key)
         {
+            // A repeated step needs fresh markers. Keep the first names for run.py's drop and interrupt.
+            observations.TryGetValue(key,out int previous);
+            observations[key]=previous+1;
+            if(previous>0) key+="."+(previous+1);
+            stage="both observed "+key;
             File.WriteAllText(Path.Combine(Run,Role+"."+key),"");
             string flag=Path.Combine(Run,(IsHost?"guest":"host")+"."+key);
-            yield return Wait("both observed "+key,()=>File.Exists(flag),limit);
+            // One player can keep ticking through the other's synchronous reload.
+            // Only run.py sees both processes and owns the deadline for their rendezvous.
+            if(!File.Exists(flag))
+            {
+                Debug.Log("CREW WAIT "+Role+" observed "+key+", waiting for "+Path.GetFileName(flag));
+                while(!File.Exists(flag)) yield return null;
+            }
+            Debug.Log("CREW PASS "+Role+" "+stage);
         }
         CrewPilot Find(int id) => Array.Find(crew.Pilots,p=>p!=null && p.Peer==id);
         void Act(CrewAction action,int destination)
@@ -254,7 +273,7 @@ namespace Heliopause
             // During boarding a lost host opens a failure screen that waits for input.
             // Only a pilot already in play returns to the title automatically.
             yield return Wait("in play before host loss",()=>!game.Boarding,120);
-            yield return Sync("drop",120);
+            yield return Sync("drop");
             if(IsHost) yield return Wait("host termination",()=>false);
             else
             {
@@ -498,11 +517,11 @@ namespace Heliopause
             if(!PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun) FoulAir.Set(game,true);
         }
 
-        IEnumerator Title()
+        IEnumerator Title(bool hostLost=false)
         {
             // A lost host allows 30 seconds for reconnect before the guest reloads the title.
             yield return Wait("back at title",()=>FindAnyObjectByType<Expedition>() is {AtTitle:true} e && e.Crew!=null,
-                LandedTest && !IsHost ? 90 : null);
+                hostLost || (LandedTest && !IsHost) ? 90 : null);
             game=FindAnyObjectByType<Expedition>();
             crew=game.Crew;
             SpoilAir();
@@ -732,6 +751,10 @@ namespace Heliopause
             var gear=crew.Get<CrewGear>();
             if(IsHost) yield return Wait("captain sees the guest's shut visor",()=>gear.Sealed(guest) && Head() && !Head().enabled);
             yield return Sync("visor-shut");
+            // Rain can keep the glass down even while the guest breathes outside air.
+            var panel=game.weather.DebugPanel;
+            if(IsHost) Verify(panel.Set(game,WeatherPreset.Clear),"host clears the sky over the ramp");
+            yield return Wait("clear sky at the ramp",()=>panel.Selected==WeatherPreset.Clear && game.weather.LocalAir.Rain==0);
             FoulAir.Set(game,false);
             if(!IsHost)
             {
@@ -744,6 +767,8 @@ namespace Heliopause
             if(!IsHost) yield return Wait("the guest's visor is shut",()=>game.OnSuit && game.Visor.Worn==1);
             else yield return Wait("captain sees it shut",()=>gear.Sealed(guest) && Head() && !Head().enabled);
             yield return Sync("visor-down");
+            if(IsHost) Verify(panel.Set(game,WeatherPreset.Live),"host restores procedural weather");
+            yield return Wait("live weather at the ramp",()=>panel.Selected==WeatherPreset.Live);
         }
 
         IEnumerator Depart()
@@ -1945,9 +1970,8 @@ namespace Heliopause
                 crew.Disconnect();
                 yield return Title();
             }
-            // The host keeps ticking while the guest reloads the title. Give that
-            // reload the same budget as Roster before starting the concurrent dig.
-            yield return Sync("departure",60);
+            // Wait for the guest to reload the title before starting the concurrent dig.
+            yield return Sync("departure");
             if(!IsHost) yield return Connect();
             else if(Part is not ("deck" or "hold")) StartCoroutine(DigMeanwhile());
             yield return Roster();
@@ -1968,7 +1992,7 @@ namespace Heliopause
             // The supervisor terminates only this test's host after both markers exist.
             yield return Sync("drop");
             if(IsHost) { yield return Wait("host termination",()=>false); yield break; }
-            yield return Title();
+            yield return Title(hostLost:true);
             Verify(AudioListener.volume==0,"silent after reload");
             game.BeginSession();
             yield return null;

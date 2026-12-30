@@ -10,11 +10,11 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0277",
+  changed: "0279",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
-    "Press 7 outside. If you were holding a button while switching tools, release it first. Hold the left button to take ground away and the right one to put it back.",
+    "Outside, choose Dig at the top of the multi-tool wheel. If you were holding a button while switching tools, release it first. Hold the left button to take ground away and the right one to put it back.",
   facts: hose
     ? [
         oreRate ? ["Continuous digging in ore", `about ${oreRate}`, "kg/min"] : omitted,
@@ -38,20 +38,20 @@ export default {
   },
   sections: [
     {
-      // Runtime/Hands.cs, HandsTools.cs (Candidate), Inventory.cs and VesselAudio.cs.
-      heading: "Switch tools with the ring",
-      keywords: ["multi-tool", "tool wheel", "claw", "cancel"],
-      body: "On foot, hold the backquote key (`) and move the mouse up for Dig, right for Scan, down for Build or left for Look. Release when the name appears in the centre. Press Esc to cancel. With a Multi-tool on your belt, the same claw changes mode.",
+      // Runtime/Inventory.cs (GripOffer, MakeGrip), GroundTool.cs, Substance.cs and Items.cs.
+      heading: "Free three slots in a full pack",
+      keywords: ["combine four tools", "missing button", "old save", "pack full"],
+      body: "Carry a soil hose, Builder, life detector and field monocular. Step away from storage, press Tab and select the hose or Builder. Check the three slots marked Free, then click Make multi-tool. The new tool starts in Dig where the hose was. You keep your soil and Level setting. The four tools weigh 12.3 kg either way.",
       picture: {
-        src: "/tool-ring.webp",
-        alt: "Dig glows gold at the top of the ring. Scan, Build and Look run clockwise from the right.",
+        src: "/tool-pack.webp",
+        alt: "The monocular, detector and Builder are marked Free. The hose is marked Multi-tool. Make multi-tool sits above Equip.",
       },
     },
     {
       // Peak in each 5 ms of Audio/Resources/Suit/Claw{Dig,Scan,Build,Look}.wav, scaled per clip.
       heading: "Listen for the click",
       keywords: ["claw mode", "click"],
-      body: "Each mode has its own click. Build makes the shortest sound. Look lasts the longest.",
+      body: "Each multi-tool mode has its own click. Build makes the shortest sound. Look lasts the longest.",
       picture: {
         src: "/claw-clicks.webp",
         alt: "Four sound traces on the same time scale. Build ends first, then Scan, Dig and Look.",

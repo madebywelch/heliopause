@@ -25,8 +25,7 @@ namespace Heliopause
         internal static (Condition Pair,string Starter,string Issue) Read(HomeSite site,ushort mouth,ushort tray,Readings bed,HomeSky? preview=null)
         {
             // Loose stock and wick water do not belong to the founders.
-            bed.DrinkingWater=null;
-            bed.SkinGrams=null;
+            KeeperSupply.Read(site,mouth,ref bed);
             bed.Day=null;
             bed.MouthLight=null;
             if(site.Cells.TryGetValue(mouth,out var room) && room.Cells.Count>0 && site.Anchor.Valid)
@@ -85,7 +84,7 @@ namespace Heliopause
             issue??=bed.Day is not bool day?"Mouth light needs a day or night reading":
                 Band("Mouth light",bed.MouthLight,day?.05:0,day?.30:.05,"");
             issue??=bed.DrinkingWater==true?null:"Needs drinking water";
-            issue??=bed.SkinGrams>=30?null:$"Panewort skins {bed.SkinGrams?.ToString() ?? "unknown"}, needs 30 g";
+            issue??=bed.SkinGrams>=KeeperSupply.Ration?null:$"Panewort skins {bed.SkinGrams?.ToString() ?? "unknown"}, needs {KeeperSupply.Ration} g";
             if(issue!=null && pair==Condition.Fine) pair=Condition.Copes;
             return (pair,starter,issue ?? starter);
         }

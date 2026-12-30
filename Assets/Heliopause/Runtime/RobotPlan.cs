@@ -225,7 +225,14 @@ namespace Heliopause
     {
         internal const float Room=1.2f, DriveKW=1.6f, ArmKW=3.2f, TorchKW=6, FillKW=9, Low=.10f, Ready=.35f; // kWh and shares of it.
         internal RobotTask Task;
-        internal ushort Ship; // Outline id, zero when recalled. Level holds the outline yaw on a keel trip.
+        internal ushort Ship; // Outline id, zero when recalled.
+        // One saved byte per trip. Old keel trips already hold the yaw in 0..23.
+        internal HomeShipOrder.Step HullStage => (HomeShipOrder.Step)(Level/24);
+        internal void BeginHull(ushort id,HomeShipOrder.Step stage,byte yaw,Vector2 from,float heading)
+        {
+            Begin(RobotTask.Keel);
+            (Ship,Level,From,FromYaw)=(id,(byte)(yaw+24*(int)stage),from,heading);
+        }
         internal HomePart Frame; // The exact face paid for when this robot was sent.
         internal byte Half, Order, Leg, Level;
         // The stack height byte is free on a blade pass. Show the same
@@ -335,7 +342,8 @@ namespace Heliopause
             if(Task is RobotTask.Keel or RobotTask.Greenhouse)
             {
                 Ship=r.ReadUInt16();
-                if(Level>=24 || Laden || Charging || Cheer) return false;
+                if(Task==RobotTask.Greenhouse && Level>=24) return false;
+                if(HullStage>=HomeShipOrder.Step.Skin || Laden || Charging || Cheer) return false;
             }
             int n=r.ReadByte();
             if(Task is RobotTask.Frame or RobotTask.Keel or RobotTask.Greenhouse && n==0) return false;
@@ -354,6 +362,9 @@ namespace Heliopause
         internal const float Laden=1.2f, Empty=1.6f, Back=1.35f, Spin=84, Ease=.5f, Soft=.4f;
         internal const float Take=5.6f, Lay=6.2f, Weld=3.9f, Look=3.4f;
         internal const float Outer=2.25f, Inner=.75f, Apron=-4.9f; // Lanes and the line where they turn.
+        // Ten lifts, sets and welds plus turns and travel use about 0.21 kWh.
+        internal const float HullReserve=.25f/RobotUnit.Room;
+        internal static bool HullReverse(HomeShipOrder.Step stage) => stage is HomeShipOrder.Step.Keel or HomeShipOrder.Step.Decks;
         internal const float Front=1.95f;                         // How far a robot rolls straight out of its bay.
         internal const int Orders=8;
 
@@ -483,7 +494,23 @@ namespace Heliopause
             if(u.Task is RobotTask.Keel or RobotTask.Greenhouse)
             {
                 // Work along the spine in 1.2 m runs. The saved route ends beside the first joint.
-                float yaw=u.Level*HomeFitting.Turn;
+                float yaw=u.Level%24*HomeFitting.Turn;
+                if(u.HullStage!=HomeShipOrder.Step.Plan)
+                {
+                    // Ten loads per pass. Pick up outboard and swing in to the joint.
+                    float travel=yaw+(HullReverse(u.HullStage)?180:0);
+                    for(int i=0;i<10;i++)
+                    {
+                        if(i>0) { t.Turn(travel); t.Move(t.At+Course(travel)*(22.8f/9)); }
+                        t.Turn(yaw+90);
+                        t.Do(RobotLeg.Sort.Take,Take,t.At+Course(t.Yaw)*RobotModel.Ahead);
+                        t.Turn(yaw-90);
+                        var at=t.At+Course(t.Yaw)*RobotModel.Ahead;
+                        t.Do(RobotLeg.Sort.Lay,Lay,at);
+                        t.Do(RobotLeg.Sort.Weld,Weld,at-Course(yaw)*.6f,at+Course(yaw)*.6f);
+                    }
+                    return;
+                }
                 var along=Course(yaw);
                 for(int i=0;i<(u.Task==RobotTask.Greenhouse?2:20);i++)
                 {

@@ -22,13 +22,14 @@ namespace Heliopause
     {
         internal readonly SolarLight Star;
         internal readonly Vector3 Wind; // Level, east and north.
-        internal readonly float Cover, Column, Density, Speed;
+        internal readonly float Cover, Column, Density, Speed, Rain;
 
         internal HomeSky(in HomeSpot at,double epoch,float seconds)
         {
             Star=SolarSystem.Surface(at.World,at.Latitude,at.Longitude,at.Height,epoch);
             var point=OceanWorld.PointOn(at.World,at.Latitude,at.Longitude);
             var front=new Squall.FrontReading(at.World,point,seconds,at.Height+HomeSources.Hub);
+            Rain=front.Rain;
             Wind=new Vector3(front.Wind.x,0,front.Wind.z);
             Speed=Wind.magnitude;
             Density=1.225f*front.Density;

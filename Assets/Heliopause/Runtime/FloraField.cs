@@ -1497,6 +1497,11 @@ namespace Heliopause
             var lead=Vector2.ClampMagnitude(new Vector2(velocity.x,velocity.z)*.55f,side*1.6f);
             bool opening=draw && firstView;
             int budget=species==0?8:opening && species<4?(species==3?8:6):4;
+            // Sprout.Choose uses full 3D distance for undergrowth. Allow two
+            // seconds of descent and 96 m for relief, flowers and nursery time.
+            // Use the lower of ship and eye so a low chase camera still gets plants.
+            float approach=height+Mathf.Min(0,camera.y)+2*Mathf.Min(0,velocity.y);
+            float floorLimit=world==0 && species!=0 ? approach-reach-96 : float.NegativeInfinity;
             // The title camera and a walker can both be away from the ship.
             // Prioritise visible ground and the next stride, keeping the ship's
             // immediate collision neighbourhood ahead of all visual requests.
@@ -1545,7 +1550,8 @@ namespace Heliopause
                 // Rock shoulders can extend up to 7 m into the next terrain
                 // tile. Wait for its footprints before planting at a seam.
                 double e=(i+.5)*side,b=(j+.5)*side,r=side*.5+8;
-                if(!TryFloor(e,b,out _) || !TryFloor(e-r,b-r,out _) || !TryFloor(e+r,b-r,out _)
+                if(!TryFloor(e,b,out float floor) || floor<floorLimit ||
+                    !TryFloor(e-r,b-r,out _) || !TryFloor(e+r,b-r,out _)
                     || !TryFloor(e-r,b+r,out _) || !TryFloor(e+r,b+r,out _)) continue;
                 layer.bare++;
                 int at=Math.Min(queued,budget-1);
@@ -1557,6 +1563,11 @@ namespace Heliopause
                 pending[at]=(score,i,j);
                 queued=Math.Min(queued+1,budget);
             }
+            // Spread distant rows of crowns across frames at altitude. If the
+            // ring falls behind, keep the full budget within two patch widths
+            // of the player or the predicted path, and always on approach.
+            if(world==0 && species==0 && queued>2 && !firstView && !Nursed && approach-Shoulder(east,north)>180)
+                while(queued>2 && pending[queued-1].score>4*side*side) queued--;
             for(int k=0;k<queued;k++)
             {
                 var (_,i,j)=pending[k];

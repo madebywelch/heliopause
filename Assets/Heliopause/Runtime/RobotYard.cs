@@ -312,10 +312,33 @@ namespace Heliopause
                 {
                     var state=Pose(v,crew,charger,i,spot,pad,dt);
                     if(crew.Units[i].Task==RobotTask.Frame) FrameStock(v,crew.Units[i],ref state);
+                    if(crew.Units[i].Task==RobotTask.Keel) HullStock(v,crew.Units[i],ref state);
                     robots[i].Show(state,dt);
                 }
                 Cable(v,crew,charger);
             }
+        }
+
+        // The order already owns the load. Show it through the turn without
+        // putting a refundable pad plate on the robot's rack.
+        void HullStock(View v,RobotUnit u,ref RobotState state)
+        {
+            if(u.HullStage==HomeShipOrder.Step.Plan || u.Leg>=u.Legs.Count || !u.Stands || u.Displaced) return;
+            var leg=u.Legs[u.Leg];
+            if(leg.Kind==RobotLeg.Sort.Turn && u.Leg>0 && u.Legs[u.Leg-1].Kind==RobotLeg.Sort.Take)
+                state.Laden=true;
+            if(state.Job is not (RobotJob.Take or RobotJob.Lay or RobotJob.Weld)) return;
+            bool weld=state.Job==RobotJob.Weld;
+            var point=weld?(leg.Target+leg.End)/2:leg.Target;
+            float y=Floor(v.Site,point)+PadWork.Thick;
+            state.Target=new Vector3(leg.Target.x,y,leg.Target.y);
+            state.End=new Vector3(leg.End.x,y,leg.End.y);
+            state.Turn=leg.Yaw;
+            if(state.Job==RobotJob.Take && state.Share>=RobotModel.Lifted ||
+                state.Job==RobotJob.Lay && state.Share<RobotModel.Laid) return;
+            float width=weld?1-InverseLerp(RobotModel.Strike,RobotModel.Quench,state.Share):1;
+            if(width>0) v.Yard.Slabs.Add((Matrix4x4.TRS(new Vector3(point.x,y,point.y),
+                Quaternion.Euler(0,leg.Yaw,0),new Vector3(width,1,1)),SnowCoat.Loose(0)));
         }
 
         // Each load is visible in exactly one place, including while the

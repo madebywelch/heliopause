@@ -9,9 +9,10 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0277",
+  changed: "0282",
   summary: "A home is a room you build from stock in your ship or pack.",
-  action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
+  action:
+    "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
   hero: photos.house,
   facts: [
     ["Building parts per home", "2,048", "parts"],
@@ -31,9 +32,9 @@ export default {
   ],
   sections: [
     {
-      // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs.
+      // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs, CrewGear.cs (CanBuild), CrewHomes.cs (Build).
       heading: "Draw one square with the Builder",
-      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, bring the bars for your parts in your own pack. Z undoes the last placement.",
+      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Stay in Build until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
       picture: {
         src: "/tool-builder.webp",
         alt: "A gloved hand holds the Builder. It has a short forked tip, a white case and four buttons on top.",
@@ -47,7 +48,7 @@ export default {
     },
     {
       heading: "Bring the room to life",
-      body: "Press 4 to stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, press 4 again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
+      body: "Stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, choose Build again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
       picture: photos.inside,
     },
     {
@@ -71,7 +72,7 @@ export default {
     },
     {
       heading: "Check the supply",
-      body: "In daylight place Machines 3 outside in full sun. At night connect Swift through a power post (Machines 5). Press 4 to stow the Builder. At the home panel, read supply on the left and demand on the right. Press E to check each source. A rising battery reading means you have power to spare.",
+      body: "In daylight place Machines 3 outside in full sun. At night connect Swift through a power post (Machines 5). Stow the Builder. At the home panel, read supply on the left and demand on the right. Press E to check each source. A rising battery reading means you have power to spare.",
       picture: photos.board,
     },
     {

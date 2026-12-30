@@ -129,13 +129,14 @@ namespace Heliopause
             // Power: the sky over it, what turns, what glows and where cells sit.
             internal HomeSky Sky;
             internal OutsideAir Open; // As it comes in through a door.
-            internal float CompostSeconds;
+            internal float CompostSeconds, Runoff;
             internal float Looked=-9, Probed, Checked;
             internal int Probe, Heap;
             internal bool Dark, Dormant=true;
             internal readonly List<Mover> Movers=new();
             internal readonly HashSet<ushort> Deploy=new();
             internal readonly List<(int piece,ushort battery,int number)> Lights=new();
+            internal readonly List<(int piece,ushort unit)> Climate=new();
             // A socket in the wall of a shelter hangs on that wall.
             internal readonly List<(CellSocket socket,Transform mount,ushort wall)> Sockets=new();
             internal readonly Dictionary<ushort,(Transform root,MakerModel model)> Stoves=new();
@@ -193,8 +194,8 @@ namespace Heliopause
         readonly Matrix4x4[] ghost=new Matrix4x4[1];
         MaterialPropertyBlock fits, refuses;
         const uint OwnLayer=1<<4; // Rendering layer of the parts of a home. HullFinish has the next three
-        readonly Glim[] casting=new Glim[3], filling=new Glim[10];
-        readonly List<Bulb> nearest=new(Casts), indoor=new(Fills);
+        readonly Glim[] casting=new Glim[3], filling=new Glim[10], heating=new Glim[6];
+        readonly List<Bulb> nearest=new(Casts), indoor=new(Fills), embers=new(Embers);
         readonly List<HomeAir.Door> openings=new();
         readonly Collider[] hits=new Collider[24];
         readonly Plane[] frustum=new Plane[6];
@@ -540,8 +541,8 @@ namespace Heliopause
             }
             if(change.Action==HomeAction.ShipOrder)
             {
-                if(Of(site) is View berth && berth.Slips.ContainsKey(change.Fitting)!=
-                    (site.Ships.GetValueOrDefault(change.Fitting)?.Stage==HomeShipOrder.Step.Keel)) berth.Stale=true;
+                if(Of(site) is View berth && (berth.Slips.TryGetValue(change.Fitting,out var slip)?slip.State:0)!=
+                    site.SlipState(change.Fitting)) berth.Stale=true;
                 return;
             }
             if(change.Action is HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print or HomeAction.Oil) return;
@@ -1228,10 +1229,11 @@ namespace Heliopause
             }
             Joints(site,Add,Bare,v.Closing,corner=>Bounce(site,corner));
             v.Lights.Clear();
+            v.Climate.Clear();
             v.Outlines.Clear();
             if(v.Slips.Count>0)
                 foreach(var id in new List<ushort>(v.Slips.Keys))
-                    if(site.Ships.GetValueOrDefault(id)?.Stage!=HomeShipOrder.Step.Keel)
+                    if(site.SlipState(id)==0)
                     {
                         if(v.Slips[id]) Object.Destroy(v.Slips[id].gameObject);
                         v.Slips.Remove(id);
@@ -1256,12 +1258,13 @@ namespace Heliopause
                 if(f.Kind==HomeKind.DrayOutline)
                 {
                     site.DrayDeck(f,out var deck,out var heading);
-                    bool keel=site.Ships.GetValueOrDefault(f.Id)?.Stage==HomeShipOrder.Step.Keel;
-                    v.Outlines.Add((Matrix4x4.TRS(deck,heading,Vector3.one),keel));
-                    if(keel)
+                    var stage=site.SlipState(f.Id);
+                    v.Outlines.Add((Matrix4x4.TRS(deck,heading,Vector3.one),stage>0));
+                    if(stage>0)
                     {
                         if(!v.Slips.TryGetValue(f.Id,out var slip) || !slip)
                             v.Slips[f.Id]=slip=DraySlip.Raise(v.Root,game.eyes.transform);
+                        slip.State=stage;
                         slip.transform.SetLocalPositionAndRotation(deck+heading*(Vector3.up*1.25f),heading);
                     }
                     bounds.Encapsulate(new Bounds(f.Position,Vector3.one*38));
@@ -1302,7 +1305,13 @@ namespace Heliopause
                 if(f.Kind==HomeKind.Cooler)
                 {
                     var outlet=f.Outlet;
-                    Add(Part.Panel,outlet.Position,outlet.Rotation,Vector3.one,room,0,f.Id);
+                    Add(Part.Outlet,outlet.Position,outlet.Rotation,Vector3.one,room,0,f.Id);
+                }
+                if(f.Kind is HomeKind.Heater or HomeKind.Cooler)
+                {
+                    bool hot=f.Kind==HomeKind.Heater;
+                    v.Climate.Add((v.Pieces.Count,f.Id));
+                    Add(hot?Part.Rods:Part.Rime,at,turn,Vector3.one,hot?new Vector4(room.x,room.y,room.z,7):room,0,f.Id,true,warm,warm);
                 }
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
                 if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
@@ -1801,6 +1810,7 @@ namespace Heliopause
             float zoom=Max(1,Tan(30*Deg2Rad)/Tan(eyes.fieldOfView*.5f*Deg2Rad));
             nearest.Clear();
             indoor.Clear();
+            embers.Clear();
             foreach(var v in order)
             {
                 // A robot can finish after the usual rebuild in Tick. The
@@ -1817,11 +1827,16 @@ namespace Heliopause
                     var centre=frame.MultiplyPoint3x4(piece.Centre);
                     float distance=(centre-eye).magnitude;
                     float seen=(distance-piece.Radius)/zoom;
+                    if(HomeParts.Running(piece.Part))
+                    {
+                        if(piece.Dark) continue;
+                        Ember(v,piece,frame,distance);
+                    }
                     if(HomeParts.Lit(piece.Part) && !piece.Dark && (piece.Key==0 || !v.Rising.ContainsKey(piece.Key))) Hang(v,piece,frame,distance,room);
                     if(seen>60 && piece.Part==Part.Light || seen>150 && piece.Part is Part.Leg or Part.Pad or Part.Step or Part.Handrail or Part.Stanchion or Part.Stringer or Part.Lamp) continue;
                     var pose=frame*(v.Rising.Count>0 && piece.Key!=0 && !piece.Still && v.Rising.TryGetValue(piece.Key,out var rise)?Fold(v.Site,piece,rise,v.Closing.Contains(piece.Key)):piece.Pose);
                     bool glass=HomeParts.Clear(piece.Part);
-                    if(!glass && !HomeParts.Lit(piece.Part) && piece.Part!=Part.Light && distance<95) Push(shade,(int)piece.Part,pose,piece);
+                    if(!glass && !HomeParts.Lit(piece.Part) && !HomeParts.Running(piece.Part) && piece.Part!=Part.Light && distance<95) Push(shade,(int)piece.Part,pose,piece);
                     // Wide enough for the turn of the head that is allowed before the next sorting.
                     bool visible=true;
                     for(int i=0;i<4 && visible;i++) visible=frustum[i].GetDistanceToPoint(centre)>-piece.Radius-.5f-.14f*distance;
@@ -1965,6 +1980,7 @@ namespace Heliopause
             internal float Distance, Power, Range, Rank;
             internal Vector3 At, Way;
             internal bool Inside; // In the room the player is in
+            internal Color? Tint; // Shines all round, off a heater or a cooler
         }
 
         // One light of the pool and the bulb it stands for at the moment.
@@ -2000,6 +2016,20 @@ namespace Heliopause
             Consider(b);
         }
 
+        // The wall around a heater glows, and a cooler sheds a pale light on its rime.
+        // It throws no shadow, so it takes no lamp's place and reaches only this room.
+        void Ember(View v,in Piece piece,in Matrix4x4 frame,float distance)
+        {
+            if(distance>45) return;
+            bool hot=piece.Part==Part.Rods;
+            Keep(embers,Embers,new Bulb
+            {
+                Id=v.Site.Id<<18|piece.Fitting<<1, Distance=distance, Rank=distance, Power=hot?2.2f:1.5f, Range=hot?3.4f:3,
+                At=(frame*piece.Pose).MultiplyPoint3x4(new Vector3(0,-.02f,.56f)), Way=Vector3.down,
+                Tint=hot?new Color(1,.45f,.17f):new Color(.62f,.82f,1)
+            });
+        }
+
         static int RoomAt(HomeSite site,Vector3 local) =>
             HomeShape.CellAt(local,out var cell) && site.Cells.TryGetValue(cell,out var room) ? room.Id : -1;
 
@@ -2009,7 +2039,7 @@ namespace Heliopause
         // change with every step. Each comes and goes in time, never by how
         // near the others are, or a lamp in every corner would leave the
         // middle of the room dark.
-        const int Casts=2, Fills=8;
+        const int Casts=2, Fills=8, Embers=4;
         const float Hold=1.5f, Fade=3;
 
         // Keep only the lights the pools can use, once per view change.
@@ -2018,23 +2048,24 @@ namespace Heliopause
             b.Rank=b.Distance-(Find(casting,b.Id)?.On>0?Hold:0);
             Keep(nearest,Casts,b);
             if(b.Inside) Keep(indoor,Fills,b);
+        }
 
-            static void Keep(List<Bulb> list,int limit,in Bulb bulb)
-            {
-                int i=list.Count;
-                while(i>0 && list[i-1].Rank>bulb.Rank) i--;
-                if(i==limit) return;
-                if(list.Count==limit) list.RemoveAt(limit-1);
-                list.Insert(i,bulb);
-            }
+        static void Keep(List<Bulb> list,int limit,in Bulb bulb)
+        {
+            int i=list.Count;
+            while(i>0 && list[i-1].Rank>bulb.Rank) i--;
+            if(i==limit) return;
+            if(list.Count==limit) list.RemoveAt(limit-1);
+            list.Insert(i,bulb);
         }
 
         void Shine()
         {
-            if(order.Count==0 || game.InOrbit) { nearest.Clear(); indoor.Clear(); }
+            if(order.Count==0 || game.InOrbit) { nearest.Clear(); indoor.Clear(); embers.Clear(); }
             float dt=Min(.05f,Time.unscaledDeltaTime)*Fade;
             Tend(casting,nearest,dt,true);
             Tend(filling,indoor,dt,false);
+            Tend(heating,embers,dt,false);
         }
 
         static Glim Find(Glim[] pool,int id)
@@ -2070,6 +2101,8 @@ namespace Heliopause
                 if(g.Light.enabled!=power>0) g.Light.enabled=power>0;
                 g.Light.intensity=power;
                 g.Light.range=g.Bulb.Range;
+                g.Light.type=g.Bulb.Tint==null?LightType.Spot:LightType.Point;
+                g.Light.color=g.Bulb.Tint??HomeParts.Warm;
                 g.Light.transform.SetPositionAndRotation(g.Bulb.At,Quaternion.LookRotation(g.Bulb.Way));
             }
         }
@@ -2078,10 +2111,8 @@ namespace Heliopause
         {
             var lamp=new GameObject("Home light").AddComponent<Light>();
             lamp.transform.SetParent(Root,false);
-            lamp.type=LightType.Spot;
             lamp.spotAngle=146;
             lamp.innerSpotAngle=70;
-            lamp.color=HomeParts.Warm;
             var data=lamp.GetUniversalAdditionalLightData();
             if(!shadows) { data.renderingLayers=OwnLayer; return lamp; }
             lamp.shadows=LightShadows.Soft;

@@ -1085,7 +1085,7 @@ namespace Heliopause
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting)) return HomeRefusal.Changed;
                 if(fitting.Kind==HomeKind.Greenhouse) return HomeRefusal.Load;
-                if(fitting.Kind==HomeKind.DrayOutline && (site.Ships.GetValueOrDefault(fitting.Id)?.Stage==HomeShipOrder.Step.Keel ||
+                if(fitting.Kind==HomeKind.DrayOutline && (site.SlipState(fitting.Id)>0 ||
                     HomeShipOrder.Builder(site,fitting.Id)!=null)) return HomeRefusal.ShipOrdered;
                 // Plates that lie are taken up, not shifted, and robots move from their bays.
                 if(fitting.Kind==HomeKind.Pad || site.Crews.TryGetValue(edit.Fitting,out var crew) && !crew.Idle) return HomeRefusal.Busy;
@@ -1480,8 +1480,18 @@ namespace Heliopause
         {
             if(edit.Fitting!=0)
             {
-                if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) ||
-                    !(fitting.Kind==HomeKind.Greenhouse && fitting.State!=Greenhouse.Frame && edit.State is Greenhouse.Open or Greenhouse.Closed ||
+                if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting)) return HomeRefusal.Changed;
+                if(edit.Kind==HomeKind.SandBed)
+                {
+                    if(fitting.Kind!=HomeKind.SandBed || edit.Revision!=site.Revision) return HomeRefusal.Changed;
+                    if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
+                    var refusal=KeeperSupply.Stock(site,ref fitting,edit.Amount);
+                    if(refusal!=HomeRefusal.None) return refusal;
+                    change.State=fitting.State;
+                    site.Fittings[edit.Fitting]=fitting;
+                    return HomeRefusal.None;
+                }
+                if(!(fitting.Kind==HomeKind.Greenhouse && fitting.State!=Greenhouse.Frame && edit.State is Greenhouse.Open or Greenhouse.Closed ||
                     (fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed) && edit.State<=HomeFitting.On || fitting.Kind is HomeKind.Heater or HomeKind.Cooler && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
                 fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;

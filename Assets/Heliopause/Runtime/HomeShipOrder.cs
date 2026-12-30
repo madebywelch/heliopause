@@ -81,11 +81,12 @@ namespace Heliopause
 
         // The fitting owns the pose, including when the outline moves.
         internal readonly Dictionary<ushort,HomeShipOrder> Ships=new();
+        internal int SlipState(ushort id) => Ships.TryGetValue(id,out var order)?(int)order.Stage:0;
     }
 
     internal sealed class HomeShipOrder
     {
-        internal enum Step : byte { Plan, Keel }
+        internal enum Step : byte { Plan, Keel, Ribs, Decks, HalfSkin, Skin }
         internal enum Request : byte { Start, Give, Cancel, Collect }
 
         // Append only. The indices of the gram totals are saved.
@@ -144,13 +145,20 @@ namespace Heliopause
 
         string Work(HomeSite site,in HomeFitting fitting)
         {
-            if(Stage==Step.Keel) return "Keel and legs in place";
+            if(Stage==Step.Skin) return "Hull complete    Ready for wiring";
             if(!Supported(site,fitting)) return HomeLedger.Explain(HomeRefusal.ShipBerth);
             var u=Builder(site,fitting.Id);
             if(u==null) return site.Crews.Count==0?"Place a builder at this home":"Waiting for a free, charged builder";
             if(!u.Stands || u.Help) return "Builder needs help";
             if(u.Held) return "Clear the builder’s path";
-            return "Laying the keel";
+            return Stage switch
+            {
+                Step.Plan=>"Laying the keel",
+                Step.Keel=>"Raising the ribs",
+                Step.Ribs=>"Fitting floors and tanks",
+                Step.Decks=>"Fitting the first half of the skin",
+                _=>"Finishing the skin"
+            };
         }
 
         internal string Prompt(HomeSite site,in HomeFitting fitting)
@@ -204,7 +212,8 @@ namespace Heliopause
             return kg>0 || before!=cargo.Count;
         }
 
-        internal void LayKeel() => Stage=Step.Keel;
+        internal bool NeedsBuilder => Stage<Step.Skin && Supplied;
+        internal void Advance() => Stage++;
 
         internal bool Return(ItemStore tray)
         {
@@ -245,12 +254,12 @@ namespace Heliopause
 
         static bool Bind(HomeSite site,int id,HomeShipOrder order) =>
             id is >0 and <=ushort.MaxValue && site.Fittings.TryGetValue((ushort)id,out var f) &&
-            (order.Stage==Step.Plan || order.Stage==Step.Keel && order.Supplied) &&
+            (order.Stage==Step.Plan || order.Stage<=Step.Skin && order.Supplied) &&
             f.Kind==HomeKind.DrayOutline && site.Ships.TryAdd((ushort)id,order);
 
         internal static bool Restore(HomeSite site,Record row)
         {
-            if(row.Hull!=ShipType.Dray.Id || row.Stage>Step.Keel || row.Grams?.Length!=bill.Length+1 || row.Cargo==null) return false;
+            if(row.Hull!=ShipType.Dray.Id || row.Grams?.Length!=bill.Length+1 || row.Cargo==null) return false;
             var order=new HomeShipOrder { Stage=row.Stage, Returning=row.Returning };
             int kg=row.Grams[bill.Length];
             if(kg<0 || kg>earth || kg%1000!=0 || row.Returning && (kg!=0 || row.Cargo.Length==0)) return false;
@@ -307,9 +316,9 @@ namespace Heliopause
 
     internal sealed partial class HomeLedger
     {
-        internal void FinishKeel(HomeSite site,ushort id)
+        internal void FinishHullStage(HomeSite site,ushort id)
         {
-            site.Ships[id].LayKeel();
+            site.Ships[id].Advance();
             site.Revision++;
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.ShipOrder, Fitting=id });
         }

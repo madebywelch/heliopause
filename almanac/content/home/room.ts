@@ -7,14 +7,15 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction", "room cooling", "heater warning"],
   since: "0067",
-  changed: "0271",
+  changed: "0280",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
   facts: [
     fitting("Heater", "Wall heater"),
+    fitting("Cooler", "Wall cooler"),
     // Runtime/HomeAir.cs (MaxKW, MaxTarget).
-    ["Heater power limit", "2", "kW"],
+    ["Heater or cooler power limit", "2", "kW"],
     ["Cold warning threshold", "5", "°C below target"],
     ["Cooling forecast", "3", "min"],
     ["Highest target", "40", "°C"],
@@ -49,6 +50,16 @@ export default {
       picture: {
         src: "/power-heater.webp",
         alt: "The wall heater reads Steady with both temperatures at 79 °F and a night estimate of 6.3 kWh.",
+      },
+    },
+    {
+      // Runtime/HomeWheel.cs, HomeBoard.cs, HomeAir.cs (Gas), HomeField.cs (Frosted).
+      heading: "Cool a room through an outside wall",
+      keywords: ["wall cooler", "frost", "Outlet blocked", "Second unit idle"],
+      body: "Choose Wall cooler on Habitat 5. Mount it inside an outside wall and leave the grille clear outdoors. Only the first heater or cooler in a room runs. Stow the Builder. Press F to lower the target or E to raise it. Heat out shows how much heat goes outside. When the target and room both reach 10 °C (50 °F) or less, frost forms on windows centred within 2.6 m of the cooler.",
+      picture: {
+        src: "/power-cooler.webp",
+        alt: "The cooler holds 41 °F. Frost spreads from the window frame beside it.",
       },
     },
     {

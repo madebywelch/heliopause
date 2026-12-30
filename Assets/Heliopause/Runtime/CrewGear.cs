@@ -24,7 +24,7 @@ namespace Heliopause
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
-            public bool Scoped,OnSuit,Refilling,OnBack;
+            public bool Scoped,OnSuit,Refilling,OnBack,VisorNeeded;
             public Outfit Outfit;
             public readonly Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
@@ -76,7 +76,7 @@ namespace Heliopause
             public readonly bool Same(in State other,bool air=true)
             {
                 if(Pack==null || other.Pack==null || Outfit!=other.Outfit || Selected!=other.Selected || Held!=other.Held || OnBack!=other.OnBack || Scoped!=other.Scoped || Equipped!=other.Equipped ||
-                    OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
+                    VisorNeeded!=other.VisorNeeded || OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
                 for(int i=0;i<Pack.Length;i++)
                     if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count ||
                         Pack[i].Mode!=other.Pack[i].Mode || Pack[i].Level!=other.Pack[i].Level ||
@@ -103,7 +103,7 @@ namespace Heliopause
                 writer.Write(Selected);
                 writer.Write((byte)Equipped);
                 writer.Write((byte)Held);
-                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3|(OnBack?32:0)));
+                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3|(OnBack?32:0)|(VisorNeeded?64:0)));
                 writer.Write(Suit);
                 int filled=0;
                 foreach(var s in Pack) if(!s.Empty) filled++;
@@ -146,7 +146,8 @@ namespace Heliopause
                 state.Scoped=(flags&1)!=0;
                 state.OnSuit=(flags&2)!=0;
                 state.Refilling=(flags&4)!=0;
-                if((flags&0xC0)!=0) return false;
+                state.VisorNeeded=(flags&64)!=0;
+                if((flags&0x80)!=0) return false;
                 state.OnBack=(flags&32)!=0;
                 state.Outfit=(Outfit)((flags>>3)&3);
                 state.Suit=reader.ReadDouble();
@@ -183,7 +184,7 @@ namespace Heliopause
         internal CrewGear(CrewSession crew,Expedition game):base(crew,game) => ready=crew.IsHost;
 
         // Somebody we have heard nothing from yet keeps the visor shut.
-        internal bool Sealed(int peer) => !active.TryGetValue(peer,out var gear) || gear.OnSuit;
+        internal bool Sealed(int peer) => !active.TryGetValue(peer,out var gear) || gear.VisorNeeded;
         // Until a pilot has said what he wears, he wears what everybody starts in.
         internal Outfit Worn(int peer) => active.TryGetValue(peer,out var gear)?gear.Outfit:Outfit.Field;
         internal State For(int peer) => active.TryGetValue(peer,out var gear)?gear:default;
@@ -311,7 +312,7 @@ namespace Heliopause
             return new CrewGear.State
             {
                 Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Grip?GripIndex:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
-                Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back,
+                Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back, VisorNeeded=game.Visor.Needed,
                 Outfit=game.Outfit, Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
         }

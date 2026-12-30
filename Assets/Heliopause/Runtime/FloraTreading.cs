@@ -336,6 +336,8 @@ namespace Heliopause
             {
                 state.PlantDamage=CaptureDamage();
                 state.Thimblebacks=Sleepers;
+                state.SpentThimbleBanks=new long[spentBanks.Count];
+                spentBanks.CopyTo(state.SpentThimbleBanks);
             }
             var records=new List<byte[]>();
             tread.Write(records,FloraTread.Tick(game.EcologyTime),SavedBytes);
@@ -345,6 +347,9 @@ namespace Heliopause
         internal void Restore(JourneyRecord state)
         {
             RestoreDamage(state.PlantDamage);
+            spentBanks.Clear();
+            foreach(long donor in state.SpentThimbleBanks??Array.Empty<long>())
+                if((uint)donor!=0) spentBanks.Add(donor);
             SetSleepers(state.Thimblebacks.Valid ? state.Thimblebacks : default,0);
             tread.Clear();
             var buffer=new byte[64*1024];

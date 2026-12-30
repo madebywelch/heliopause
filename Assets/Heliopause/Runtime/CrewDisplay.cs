@@ -383,7 +383,7 @@ namespace Heliopause
                     Quaternion.Inverse(deck.rotation)*(drawn-deck.position),way);
                 bool whole=display.crowd?.Ready(Throng.People)!=true || seated || line || rungs!=null || this==display.first || this==display.second ||
                     busy && range<Holding;
-                glass.Step(dt,frame.Outside && game.weather.LocalAir.Rain>.15f || game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
+                glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
                 if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole,glass.Shut,
                     game.Crew.Get<CrewGear>()?.Worn(Peer)??Outfit.Field,facing,snap?null:suit);
                 if(!whole)

@@ -158,7 +158,8 @@ namespace Heliopause
                     yield return null;
                 }
                 Verify(freed>8,$"host digs {freed:F1} m3");
-                yield return Wait("every stroke of the guest's hull",()=>ImpactField.Count>=hulls+2 && ImpactField.Sample(x,z)<-2);
+                yield return Wait("every stroke of the guest's hull",()=>ImpactField.Count>=hulls+2 &&
+                    !ImpactField.TryPress(0,x,z+2,5,out _) && ImpactField.Sample(x,z)<-2);
                 yield return Wait("the ground has come to rest",()=>GroundDigest.Ready);
                 File.WriteAllText(file+".part",GroundLog.Order.Count.ToString());
                 File.Move(file+".part",file);
@@ -175,7 +176,9 @@ namespace Heliopause
                 ImpactField.TryPress(0,x,z+2,5,out var press);
                 Verify(ImpactField.Lay(0,press.Vacate(0))==ImpactField.Laid.Asked,"then it leaves");
             }
-            yield return Wait("one length of the order on both ships",()=>File.Exists(file) && GroundLog.Order.Count==int.Parse(File.ReadAllText(file)));
+            yield return TerrainFile(file);
+            int expected=int.Parse(File.ReadAllText(file));
+            yield return Wait($"one length of the order on both ships, turn {turn}, expected {expected}",()=>GroundLog.Order.Count==expected);
             yield return Wait("the ground lies still on both ships",()=>GroundDigest.Ready);
             var mine=GroundDigest.Of(x,z);
             yield return Exchange("digest-"+turn,mine,"one ground on both ships, "+(turn==0 ? "pit first" : turn==1 ? "crater first" : "both at once"));
@@ -185,12 +188,21 @@ namespace Heliopause
             places[turn]=(x,z,mine);
         }
 
+        // run.py watches both processes and bounds the wait for publication.
+        // Start the replication clock only once the host has finished digging.
+        IEnumerator TerrainFile(string path)
+        {
+            stage="terrain file "+Path.GetFileName(path);
+            if(!File.Exists(path)) Debug.Log("CREW WAIT "+Role+" "+stage);
+            while(!File.Exists(path)) yield return null;
+        }
+
         IEnumerator Exchange(string key,(ulong order,ulong kept,ulong shape) mine,string label)
         {
             string file=Path.Combine(Run,Role+"."+key), theirs=Path.Combine(Run,(IsHost?"guest":"host")+"."+key);
             File.WriteAllText(file+".part",mine.ToString());
             File.Move(file+".part",file);
-            yield return Wait("the other pilot's ground, "+key,()=>File.Exists(theirs));
+            yield return TerrainFile(theirs);
             string other=File.ReadAllText(theirs);
             Verify(other==mine.ToString(),$"{label}. Here {mine}, there {other}");
         }

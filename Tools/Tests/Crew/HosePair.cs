@@ -63,7 +63,7 @@ namespace Heliopause
             yield return Wait("the loading view is gone",()=>!game.Boarding && game.Hands.Context!=Ctx.Entry,90);
             if(game.Seat!=Expedition.Station.Walking) yield return Wait("on his feet",()=>{ if(game.Seat!=Expedition.Station.Walking && !game.ChangingSeat) Hand("Interact"); return game.Seat==Expedition.Station.Walking && !game.ChangingSeat; });
             // Landing is replicated before the guest finishes loading the terrain.
-            yield return Sync("hose-loaded",120);
+            yield return Sync("hose-loaded");
             int world=OceanWorld.World;
             double x=0,z=0,rx=0,rz=0;
             // Thin soil on level ground. The second place is laid bare down to the rock.

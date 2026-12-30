@@ -1,12 +1,12 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    // A single record claims the donor and both seats. A missing record in
-    // an old journey leaves the wild bank alone. Peer numbers never persist.
+    // Only the live pair reserves the case. Peer numbers never persist.
     [Serializable]
     internal struct SleepingPair
     {
@@ -31,7 +31,20 @@ namespace Heliopause
         internal bool PairInHand => CarryingPair(Gardener);
         // Keep the host's hand free to recover a guest's case on departure.
         bool CaseBusy(int peer) => Sleepers.key!=0 && (peer==0 || Keeper==peer);
-        internal void SetSleepers(SleepingPair pair,int peer) => (Sleepers,Keeper)=(pair,peer);
+        internal readonly HashSet<long> spentBanks=new();
+        static long Donor(uint seed,uint key) => ((long)seed<<32)|key;
+        internal bool EmptyBank(uint seed,uint key) => Sleepers.From(seed,key) || spentBanks.Contains(Donor(seed,key));
+
+        // Old journeys and live host updates can both contain the fatal reading.
+        internal void SetSleepers(SleepingPair pair,int peer)
+        {
+            if(pair.key!=0 && pair.exposure>=SleepingPair.Limit)
+            {
+                spentBanks.Add(Donor(pair.seed,pair.key));
+                pair=default;
+            }
+            (Sleepers,Keeper)=(pair,pair.key==0?0:peer);
+        }
     }
 
     public sealed partial class FaunaField
@@ -65,7 +78,7 @@ namespace Heliopause
             ref readonly var nest=ref nests[i];
             ref readonly var a=ref pairPoses[2*i];
             ref readonly var b=ref pairPoses[2*i+1];
-            if(a.Id==0 || b.Id==0 || warnings.ContainsKey(nest.key) || a.Exposed || b.Exposed) return false;
+            if(a.Id==0 || b.Id==0 || flora.EmptyBank(seed,nest.key) || warnings.ContainsKey(nest.key) || a.Exposed || b.Exposed) return false;
             var up=inverse*Vector3.up;
             var left=BankPosition(a);
             var right=BankPosition(b);
@@ -236,7 +249,21 @@ namespace Heliopause
         internal void Report(int peer=-1) => Send(Packet(field.Sleepers,field.Keeper),peer);
         internal bool Reaching(int peer,uint key) => target==key && keeper==peer;
 
-        internal override void Joined(int peer) => Report(peer);
+        // Replay history only on join. The ordered log carries subsequent deaths
+        // as the final pair reading, before the next capture.
+        internal IEnumerable<byte[]> Snapshot()
+        {
+            yield return new byte[8];
+            foreach(long donor in field.spentBanks) yield return BitConverter.GetBytes(donor);
+            yield return Packet(field.Sleepers,field.Keeper);
+        }
+
+        internal override void Joined(int peer)
+        {
+            foreach(var record in Snapshot()) Send(record,peer);
+        }
+
+        internal void ReportLoss(SleepingPair pair) => Send(Packet(pair,0));
         internal override void Left(int peer)
         {
             if(keeper==peer) target=0;
@@ -311,7 +338,16 @@ namespace Heliopause
                 latch=true;
                 return Verdict.Applied;
             }
-            if(source!=0 || r.BaseStream.Length!=61) return Verdict.Malformed;
+            if(source!=0) return Verdict.Malformed;
+            if(r.BaseStream.Length==8)
+            {
+                long donor=r.ReadInt64();
+                if(donor==0) field.spentBanks.Clear();
+                else if((uint)donor==0) return Verdict.Malformed;
+                else field.spentBanks.Add(donor);
+                return Verdict.Applied;
+            }
+            if(r.BaseStream.Length!=61) return Verdict.Malformed;
             int peer=r.ReadInt32();
             var pair=new SleepingPair{seed=r.ReadUInt32(),key=r.ReadUInt32(),tips=r.ReadInt32(),east=r.ReadDouble(),north=r.ReadDouble()};
             byte awake=r.ReadByte();

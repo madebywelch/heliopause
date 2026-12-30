@@ -24,6 +24,8 @@ namespace Heliopause
         internal Respiration Lungs;
         // 1 sealed, 0 up and out of sight.
         internal float Worn { get; private set; }
+        // Other pilots animate their own hinge, including its wait before opening.
+        internal bool Needed { get; private set; }
         internal bool Moving => Worn is >0 and <1;
         // The moment the glass last went up, in game time.
         internal float Opened { get; private set; }=float.NegativeInfinity;
@@ -94,6 +96,7 @@ namespace Heliopause
             // Nobody has glass to shut who wears no suit, or is halfway into one.
             bool bare=PilotBody.Undressed;
             needed&=!bare;
+            Needed=needed;
             if(hinge.Step(dt,needed) && !bare)
             {
                 if(!needed) Opened=Time.time;

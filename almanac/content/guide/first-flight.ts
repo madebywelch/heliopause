@@ -21,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0276",
+  changed: "0279",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -65,9 +65,28 @@ export default {
       },
     },
     {
-      // Runtime/Inventory.cs, Items.cs and FieldCasting.cs.
+      // Runtime/Inventory.cs (LoadBelt), JourneyStart.cs (Equip), HandsTools.cs.
+      heading: "Find your multi-tool",
+      keywords: ["tool wheel", "ring", "cancel"],
+      body: "New journey puts the multi-tool on 1 and leaves five belt slots free. Free flight puts it on 7 and leaves four free. On foot, hold Backquote (`) and move the mouse up for Dig, right for Scan, down for Build or left for Look. Release to switch or press Esc to cancel.",
+      picture: {
+        src: "/tool-ring.webp",
+        alt: "The tool ring highlights Dig above the centre, between Look and Scan.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs (Use), JourneyRecord.cs, GroundTool.cs.
+      heading: "Keep a mode handy",
+      body: "Press the multi-tool’s number to stow it. Press again to draw it in the same mode. To use it from the pilot’s chair, choose Look or Scan before sitting down. Your flight saves the mode and the Level setting for Dig.",
+      picture: {
+        src: "/tool-four.webp",
+        alt: "The claw opens wide for Dig, glows blue for Scan, closes to a point for Build and frames an orange lens for Look.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs (Use, View), Items.cs and FieldCasting.cs.
       heading: "Look through the monocular",
-      body: "Press 2 and hold the right mouse button for a 6× view. You can look through the windows from the pilot’s chair. Press 2 again to put the monocular away.",
+      body: "On foot, choose Look on the left of the multi-tool. Hold the right mouse button or L2 for a 6× view.",
       picture: {
         src: "/tool-monocular.webp",
         alt: "The field monocular has a blue eyepiece and a sight on top.",
@@ -76,7 +95,7 @@ export default {
     {
       // Runtime/Inventory.cs, Items.cs and HeldTools.cs.
       heading: "Identify a plant or animal",
-      body: "Press 3 for the life detector. Hold the right mouse button and keep the dot on a plant or animal to read its name. Aim at exposed ore to check its grade.",
+      body: "Choose Scan on the right of the multi-tool. Hold the right mouse button and keep the dot on a plant or animal to read its name. Aim at exposed ore to check its grade.",
       picture: {
         src: "/tool-scanner.webp",
         alt: "The hand detector’s wide screen reads LIFE SCAN above a green sweep.",

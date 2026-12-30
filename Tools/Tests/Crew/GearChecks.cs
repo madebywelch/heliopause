@@ -39,6 +39,14 @@ namespace Heliopause
             if(!Read(bytes,out var restored) || !gear.Same(restored) || restored[31]!=Tool.Detector ||
                 restored[2]!=Tool.Cartridge || restored[0]!=Tool.Monocular || restored.Reserve!=8.125 || restored.Pack[3].Count!=3 || restored.Pack[3].Charge!=1.375 || bytes.Length>48)
                 throw new InvalidOperationException("Gear lost slots, tool pose or suit reserves on the wire");
+            var dry=gear;
+            dry.OnSuit=false;
+            var wet=dry;
+            wet.VisorNeeded=true;
+            buffer.SetLength(0);
+            wet.Write(writer);
+            if(!Read(buffer.ToArray(),out restored) || !restored.VisorNeeded || restored.OnSuit || !dry.News(wet,0) || !wet.News(dry,0))
+                throw new InvalidOperationException("Wet visor changes must travel even while breathing outside air");
             if(Read(bytes[..^1],out _) || Read(new byte[12],out _)) throw new InvalidOperationException("Gear accepted a torn packet");
             bytes[3]|=0x80;
             if(Read(bytes,out _) || Read(new byte[27],out _) || Read(new byte[29],out _))

@@ -47,7 +47,7 @@ namespace Heliopause
             Verify(HostHull.Plan!=GuestHull.Plan && !crew.SamePlan(Other),"two ships with different plans");
             // The building before this ends out on the ground, at two different moments.
             Place(Forward(game.Hull));
-            yield return Sync("mixed-ready",60);
+            yield return Sync("mixed-ready");
             yield return Wait("remote vessel materialized",()=>GameObject.Find(RemoteName));
             Verify(Has(GameObject.Find(RemoteName).transform,"Ramp inner")==Hauls(Find(Other).Hull),
                 "the ramp belongs only to the remote freighter");

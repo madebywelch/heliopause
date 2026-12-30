@@ -1011,6 +1011,15 @@ namespace Heliopause
                 bay.Set(new Vector3(12.7f,1.15f,15),180);
                 site.Fittings.Add(bay.Id,bay);
                 site.Crews.Add(bay.Id,new RobotCrew(bay.Id));
+                var other=paid;
+                other.Fitting=second.Id;
+                site.Ships.Remove(second.Id);
+                Require(HomeShipOrder.Restore(site,other),"second berth has its own paid order");
+                var far=bay;
+                far.Id=201;
+                far.Set(new Vector3(39.7f,1.15f,15),180);
+                site.Fittings.Add(far.Id,far);
+                site.Crews.Add(far.Id,new RobotCrew(far.Id));
                 game.Home.Of(site).Stale=true;
                 RobotUnit Worker() => HomeShipOrder.Builder(site,first.Id);
                 void Resume()
@@ -1030,19 +1039,35 @@ namespace Heliopause
                 float elapsed=Worker().Time;
                 site.Pads[100].Laid=0xfffe;
                 site.Revision++;
-                yield return Hurry(1);
+                int reserved=site.Stock;
+                yield return Hurry(300,()=>site.SlipState(second.Id)==1);
+                Require(site.SlipState(second.Id)==1 && HomeShipOrder.Builder(site,second.Id)!=null,"other builder reaches ribs independently");
+                yield return Hurry(90);
                 Require(Worker().Leg==leg && Worker().Time==elapsed && order.Prompt(site,first).Contains(HomeLedger.Explain(HomeRefusal.ShipBerth)),
                     "a gap pauses the weld and tells the player why");
                 Ledger.Lay(site,100,0);
                 Resume();
                 Require(Worker()?.Leg==leg,"Continue keeps the weld");
-                yield return Hurry(300,()=>Worker()==null || Worker().Leg==Worker().Legs.Count-1 && Worker().Time>1);
-                Require(Worker()!=null && Worker().Leg==Worker().Legs.Count-1,$"last weld, leg {Worker()?.Leg}, held {Worker()?.Held}, at {site.Crews[bay.Id].At[0]}");
-                yield return Hurry(8);
-                Require(order.Stage==HomeShipOrder.Step.Keel && Worker()==null,"keel finished");
+                for(int stage=1;stage<=DraySlip.States;stage++)
+                {
+                    yield return Hurry(300,()=>site.SlipState(first.Id)==stage);
+                    game.Home.Tick(1/30f); // Rebuild the slip after the last weld.
+                    Require(site.SlipState(first.Id)==stage && game.Home.Of(site).Slips[first.Id].State==stage,
+                        $"first hull reaches {stage}, builder {Worker()?.Leg}, held {Worker()?.Held}, charge {Worker()?.Charge}");
+                    if(stage!=2) continue;
+                    yield return Hurry(25,()=>Worker()?.Leg==3);
+                    int loadLeg=Worker().Leg;
+                    int otherStage=site.SlipState(second.Id);
+                    Resume();
+                    Require(Worker()?.Leg==loadLeg && site.SlipState(second.Id)==otherStage && otherStage>stage,
+                        "Continue keeps separate stages and the active load");
+                }
+                Require(Worker()==null && site.SlipState(second.Id)==5 && order.Prompt(site,first).Contains("wiring") &&
+                    site.Stock==reserved && HomeShipOrder.Capture(site).All(o=>o.Grams.SequenceEqual(paid.Grams)),
+                    "both skins wait for wiring with the original payments");
                 Resume();
                 yield return frames(10);
-                Require(game.Home.Of(site).Slips[first.Id].Standing.Any(),"Continue draws the keel");
+                Require(game.Home.Of(site).Slips[first.Id].State==5,"Continue draws the skin");
                 var packet=CrewHomes.Encode(site,default,null,null,true);
                 int stock=site.Stock;
                 Require(Order(first.Id,HomeShipOrder.Request.Cancel)==HomeRefusal.None && site.Stock==stock+paid.Grams.Last()/1000,"earth returned");
@@ -1057,7 +1082,7 @@ namespace Heliopause
                 }
                 yield return frames(3);
                 Require(returned==paid.Cargo.Length && Order(first.Id,HomeShipOrder.Request.Cancel)==HomeRefusal.Changed &&
-                    !game.Home.Of(site).Slips.ContainsKey(first.Id),"cancellation clears keel and returns cargo once");
+                    !game.Home.Of(site).Slips.ContainsKey(first.Id),"cancellation clears skin and returns cargo once");
                 Clear();
                 using var session=new CrewSession(game);
                 using var guest=new CrewHomes(session,game);
@@ -1065,8 +1090,9 @@ namespace Heliopause
                 Require(guest.Receive(0,reader)==Verdict.Applied,"joining guest accepts the yard");
                 site=Ledger.Sites.Single();
                 yield return frames(30);
-                Require(game.Home.Of(site).Slips[first.Id].Standing.Any(),"joining guest sees the keel");
-                yield return View("home-dray-keel",site,new Vector3(29,4,-22),new Vector3(15,2.6f,-3),59,false);
+                Require(game.Home.Of(site).Slips.Count==2 && game.Home.Of(site).Slips.Values.All(s=>s.State==5 && s.Standing.Any()),
+                    "joining guest sees both skinned hulls");
+                yield return View("home-dray-keel",site,new Vector3(-3,6,-24),new Vector3(19,3,0),54,false);
                 yield break;
             }
             yield return View("home-dray-yard",site,new Vector3(-5,7,-23),new Vector3(15,3,0),65,false);

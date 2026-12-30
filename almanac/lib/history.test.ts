@@ -178,3 +178,43 @@ it("links 0278 to the crops and cargo players can use", () => {
   ]);
   expect(build.changes.map(({ text }) => text).join(" ")).not.toMatch(/Foldray|Pipereed|Keepnut/);
 });
+
+it("links both 0279 changes to the multi-tool and the starting belt to first flight", () => {
+  const [build] = history(
+    `0279
+- Combine four tools in your pack into one and free three slots
+- New flights start with one multi-tool and more free belt slots`,
+    "",
+    entries,
+  );
+  expect(build.changes.map((line) => line.ids.sort())).toEqual([
+    ["multi-tool", "soil-hose"],
+    ["first-flight", "multi-tool"],
+  ]);
+});
+
+it("links plant power, room cooling and habitat controls to their instructions", () => {
+  const builds = history(
+    `0283
+- Guest ships now power and recharge cold sleep cases
+0282
+- Wake both Thimblebacks and rewrap them if the bank is too dry
+- Check sand and tray moisture. Press E to start or stop the wick
+- Leaving Build stops delayed crew edits from spending materials
+0280
+- Recharge plant cases on the host ship or a powered home floor
+- Cool a room through an outside wall and see frost on nearby glass
+- The compost bin points you to rooted Ribbon Sedge for cuttings`,
+    "",
+    entries,
+  );
+  expect(builds.flatMap((build) => build.changes.map((line) => line.ids.sort()))).toEqual([
+    ["vesper-plants"],
+    ["thimbleback"],
+    ["cellarer"],
+    ["home"],
+    ["vesper-plants"],
+    ["room"],
+    ["compost-bin", "vesper-plants"],
+  ]);
+});

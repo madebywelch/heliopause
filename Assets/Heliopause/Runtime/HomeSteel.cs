@@ -45,7 +45,161 @@ namespace Heliopause
                 case Part.Litter: Heap(false); break;
                 case Part.Humus: Heap(true); break;
                 case Part.Rip: Rip(); break;
+                case Part.Heater: Heater(); break;
+                case Part.Rods: Rods(12.5f,10); break;
+                case Part.Cooler: Cooler(); break;
+                case Part.Rime: Rime(); break;
+                case Part.Outlet: Outlet(); break;
+                case Part.Thermometer:
+                    Chest(new(0,0,15),new(300,170,30),10,6);
+                    Chest(new(0,0,29),new(262,132,8),3,12);
+                    break;
                 default: Rim(); break;
+            }
+        }
+
+        // One housing warms, cools and lets the heat out: a deep frame round a dark
+        // back, and under the grille a strip of glass that HomeBoard writes on.
+        void Housing(int mark)
+        {
+            Chest(new(0,285,110),new(840,50,220),15,6);
+            Chest(new(0,-242,110),new(840,136,220),15,6);
+            foreach(int s in new[]{-1,1}) Chest(new(s*395,43,110),new(50,460,214),13,6);
+            Chest(new(0,43,16),new(760,450,28),4,5);
+            Chest(new(0,-242,217),new(734,118,8),3,0);
+            Chest(new(0,-242,219),new(716,100,8),3,12);
+            if(level==2) return;
+            Chest(new(-393,-242,221),new(20,54,8),3,mark);
+            foreach(int x in new[]{-1,1}) foreach(int y in new[]{-60,150}) Head(new(x*395,y,217),Vector3.forward,6,4);
+        }
+
+        void Heater()
+        {
+            Housing(3);
+            Rods(11,5);
+            if(level==0) for(int i=0;i<5;i++) foreach(int s in new[]{-1,1}) Rod(new(s*372,Row(i),90),new(s*346,Row(i),90),18,Bolt);
+            int n=level==0?13:level==1?7:0;
+            for(int i=0;i<n;i++)
+            {
+                float x=-348+696f*i/(n-1);
+                Rod(new(x,-176,188),new(x,262,188),level==0?4.5f:6,Bolt);
+            }
+        }
+
+        static float Row(int i) => -128+86*i;
+        void Rods(float radius,int finish)
+        {
+            for(int i=0;i<5;i++) Rod(new(-345,Row(i),90),new(345,Row(i),90),radius,finish);
+        }
+
+        const int Fins=27;
+        void Cooler()
+        {
+            Housing(Zinc);
+            int step=level==0?1:level==1?2:4;
+            for(int i=0;i<Fins;i+=step) Chest(new(-351+i*27,43,105),new(step*6,436,120),0,Zinc);
+        }
+
+        // White on every other fin, and grains that have dropped to the lower edge.
+        void Rime()
+        {
+            for(int i=0;i<Fins;i+=level==2?4:2) Chest(new(-351+i*27,43,106),new(level==2?28:14,434,126),0,16);
+            if(level==2) return;
+            var random=new System.Random(5);
+            float R(float a,float b) => Mathf.Lerp(a,b,(float)random.NextDouble());
+            for(int i=0;i<(level==0?170:60);i++)
+                Grain(new(R(-355,355),-168+R(0,46)*R(0,1),R(128,196)),R(7,18),Quaternion.Euler(R(0,360),R(0,360),R(0,360)));
+        }
+
+        void Outlet()
+        {
+            Housing(3);
+            int n=level==2?4:8;
+            for(int i=0;i<n;i++)
+            {
+                float y=-150+390f*(i+.5f)/n;
+                Bar(new(-372,y,150),new(372,y,150),new Vector3(0,-.62f,.78f),level==2?110:78,7);
+            }
+        }
+
+        // A block with all its edges round, about its own middle.
+        void Chest(Vector3 middle,Vector3 size,float round,int finish)
+        {
+            var half=size/2;
+            float r=level==2?0:Mathf.Min(round,Mathf.Min(half.x,Mathf.Min(half.y,half.z))*.9f);
+            float[] Cuts(float e) => r<=0?new[]{-e,e}:level==0?new[]{-e,-e+r*.3f,-e+r,e-r,e-r*.3f,e}:new[]{-e,-e+r,e-r,e};
+            for(int axis=0;axis<3;axis++) for(int s=-1;s<=1;s+=2)
+            {
+                int u=(axis+1)%3, w=(axis+2)%3;
+                float[] across=Cuts(half[u]), along=Cuts(half[w]);
+                var side=Vector3.zero;
+                side[axis]=s;
+                int first=Points.Count, m=along.Length;
+                foreach(float a in across) foreach(float b in along)
+                {
+                    var p=side*half[axis];
+                    p[u]=a; p[w]=b;
+                    var way=side;
+                    if(r>0)
+                    {
+                        var core=Vector3.Max(-half+Vector3.one*r,Vector3.Min(half-Vector3.one*r,p));
+                        way=(p-core).normalized;
+                        p=core+way*r;
+                    }
+                    Points.Add((middle+p)*.001f);
+                    Normals.Add(way);
+                    Numbers.Add(new Vector2(0,finish));
+                }
+                for(int i=0;i+1<across.Length;i++) for(int j=0;j+1<m;j++)
+                {
+                    int a=first+i*m+j, b=a+1, c=a+m+1, d=a+m;
+                    Triangles.AddRange(s>0?new[]{a,d,c,a,c,b}:new[]{a,c,d,a,b,c});
+                }
+            }
+        }
+
+        // Round and smooth, with flat ends.
+        void Rod(Vector3 from,Vector3 to,float radius,int finish)
+        {
+            int n=level==0?10:level==1?6:4, first=Points.Count;
+            var axis=(to-from).normalized;
+            var u=Vector3.Cross(axis,Mathf.Abs(axis.y)>.9f?Vector3.right:Vector3.up).normalized;
+            var v=Vector3.Cross(axis,u);
+            void Ring(Vector3 at,Vector3? flat)
+            {
+                for(int i=0;i<n;i++)
+                {
+                    float a=i*2*Mathf.PI/n;
+                    var way=u*Mathf.Cos(a)+v*Mathf.Sin(a);
+                    Points.Add((at+way*radius)*.001f);
+                    Normals.Add(flat??way);
+                    Numbers.Add(new Vector2(0,finish));
+                }
+            }
+            Ring(from,null); Ring(to,null); Ring(from,-axis); Ring(to,axis);
+            for(int i=0;i<n;i++)
+            {
+                int j=(i+1)%n;
+                Triangles.AddRange(new[]{first+i,first+n+j,first+n+i,first+i,first+j,first+n+j});
+                if(i<2) continue;
+                Triangles.AddRange(new[]{first+2*n,first+2*n+i,first+2*n+i-1,first+3*n,first+3*n+i-1,first+3*n+i});
+            }
+        }
+
+        void Grain(Vector3 at,float size,Quaternion turn)
+        {
+            int first=Points.Count;
+            foreach(var way in new[]{Vector3.right,Vector3.up,Vector3.forward,Vector3.left,Vector3.down,Vector3.back})
+            {
+                Points.Add((at+turn*way*size)*.001f);
+                Normals.Add(turn*way);
+                Numbers.Add(new Vector2(0,16));
+            }
+            for(int k=0;k<8;k++)
+            {
+                int a=first+((k&1)==0?0:3), b=first+((k&2)==0?1:4), c=first+((k&4)==0?2:5);
+                bool turned=((k&1)+(k>>1&1)+(k>>2&1))%2==1;
+                Triangles.AddRange(turned?new[]{a,c,b}:new[]{a,b,c});
             }
         }
 

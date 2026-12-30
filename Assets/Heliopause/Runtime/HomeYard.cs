@@ -210,6 +210,7 @@ namespace Heliopause
             site.Power.Step(gap,sun,wind,load,cable.Plugged?cable.Lever:HomeLever.Off,cable.Plugged?ShipRoom(site):0);
             cases?.Deliver(grass,site.Power.CaseKWh);
             site.Air.Condition(gap,load.Outside,site.Power.Share,site.Power.HeaterShare);
+            Ledger.CollectRain(site,v.Sky.Rain,load.Outside,dt,ref v.Runoff);
             Furnaces.Run(site,true,gap);
             if(HomeLedger.Yield(site)>0) v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
             site.Told=site.Stock;
@@ -589,8 +590,19 @@ namespace Heliopause
         void Glimmer(View v)
         {
             v.Checked=Time.time;
-            if(v.Lights.Count==0) return;
+            if(v.Lights.Count+v.Climate.Count==0) return;
             bool changed=false;
+            double outside=v.Climate.Count>0?HomePower.Outside(v.Site,BinarySystem.Time):0;
+            foreach(var (piece,unit) in v.Climate)
+            {
+                bool idle=!(v.Site.Fittings.TryGetValue(unit,out var f) && v.Site.Facing(f) is HomeAir.Gas g && g.Heater==unit &&
+                    v.Site.Power.HeaterShare>.01f && g.Demand(outside,0)>0);
+                var p=v.Pieces[piece];
+                if(p.Dark==idle) continue;
+                p.Dark=idle;
+                v.Pieces[piece]=p;
+                changed=true;
+            }
             foreach(var (piece,battery,number) in v.Lights)
             {
                 double level=v.Site.Power.Of(battery)/HomePower.Battery;

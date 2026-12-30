@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0278",
+  changed: "0283",
   related: [
     "vesper",
     "wickwing",
@@ -17,7 +17,7 @@ export default {
   ],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
-    "Take the life detector with 3, hold right click on a plant and read its name, its age and what it needs.",
+    "For the life detector, hold Backquote (`), move right to Scan and release. Hold the right mouse button over a plant to read its name, age and needs.",
   facts: [
     ["Tidewillow, height", "about 9", "m"],
     ["Rainfern, height", "about 1 to 2", "m"],
@@ -25,6 +25,10 @@ export default {
     ["Ribbon Sedge, height", "about 0.3 to 0.5", "m"],
     // Runtime/FloraPipereed.cs (Site).
     ["Pipereed, maximum water depth", "80", "cm"],
+    // Runtime/KeeperCase.cs (CapacityWh, HoldW, LeadW, Status).
+    ["Plant case on full reserve", "8", "hours"],
+    ["Plant case, steady reserve", "20", "W"],
+    ["Maximum draw per case", "100", "W"],
     ["Backsilver, ribbons", "up to 1", "m long"],
   ],
   hero: {
@@ -102,8 +106,9 @@ export default {
     },
     {
       // Runtime/FloraSpade.cs and KeeperCase.cs (AimKeeperCase).
-      heading: "Carry a sealed Ribbon Sedge case",
-      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look for the tuft behind the case window. To keep it sealed, aim at a clear ship deck or home floor and press E. If you see Leave room for the case, move away from obstacles. With empty hands, press E at the case to pick it up.",
+      heading: "Carry and recharge a sealed Ribbon Sedge case",
+      keywords: ["plant case", "cold sleep", "Leave room for the case", "Connect power to recover"],
+      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look for the tuft behind the case window. Press E to set it on a powered home floor or inside a host or guest ship. If you see Leave room for the case, find a clear spot. Check Lead for power and the time beside it for reserve. Above 20 W the reserve refills, even from empty. Press E with empty hands to pick it up.",
       picture: {
         src: "/sedge-case.webp",
         alt: "A gloved hand carries a white case with a dark window and two orange catches.",

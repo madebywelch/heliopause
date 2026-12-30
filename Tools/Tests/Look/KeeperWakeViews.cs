@@ -139,6 +139,50 @@ namespace Heliopause
                 FaunaField.Exposure(ref test,36000,true,false);
                 if(test.exposure!=debt || test.awake || debt<=0) throw new InvalidOperationException("Check rescue");
                 else notes.WriteLine("Rescue preserved debt through cold sleep");
+
+                test.awake=true;
+                test.exposure=SleepingPair.Limit-.05;
+                field.SetSleepers(test,7);
+                if(!field.HasCases) throw new InvalidOperationException("Live pair lost its case");
+                FaunaField.Exposure(ref test,.1,true,false);
+                field.SetSleepers(test,7);
+                void CheckLoss()
+                {
+                    if(field.HasCases || field.Keeper!=0 || !field.EmptyBank(pair.seed,pair.key) ||
+                        field.EmptyBank(pair.seed^1,pair.key)) throw new InvalidOperationException("Fatal pair or donor retained incorrectly");
+                }
+                CheckLoss();
+                field.Restore(new JourneyRecord{Thimblebacks=test});
+                CheckLoss();
+                var guest=new CrewSleep(game.Crew,game);
+                void Apply(byte[] bytes)
+                {
+                    using var packet=new BinaryReader(new MemoryStream(bytes));
+                    if(guest.Receive(0,packet)!=Verdict.Applied) throw new InvalidOperationException("Guest rejected bank history");
+                }
+                field.Restore(new JourneyRecord());
+                field.SetSleepers(pair,7);
+                Apply(CrewSleep.Packet(test,0));
+                CheckLoss();
+                var next=pair;
+                next.key++;
+                field.SetSleepers(next,7);
+                var snapshot=guest.Snapshot().ToArray();
+                var journey=new JourneyRecord();
+                field.Capture(journey);
+                void CheckNext(int peer)
+                {
+                    if(!field.CarryingPair(peer) || field.Sleepers.key!=next.key ||
+                        !field.EmptyBank(pair.seed,pair.key) || !field.EmptyBank(next.seed,next.key))
+                        throw new InvalidOperationException("Replacement pair or donor lost");
+                }
+                field.Restore(new JourneyRecord());
+                if(field.EmptyBank(pair.seed,pair.key)) throw new InvalidOperationException("Bank leaked across journeys");
+                foreach(var bytes in snapshot) Apply(bytes);
+                CheckNext(7);
+                field.Restore(JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(journey)));
+                CheckNext(0);
+                notes.WriteLine("Fatal exposure freed case. Legacy loss, live and late guest, replacement and JSON reload OK");
             }
             finally
             {

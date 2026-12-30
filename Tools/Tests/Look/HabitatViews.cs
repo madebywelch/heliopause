@@ -12,6 +12,7 @@ namespace Heliopause
     // Drafts for a question, not the game: habitats in a real home on Vesper and a cold
     // sleep crate in the hold of the Dray. Home, light and animals are the game's own. Bed,
     // heater, cooler, nest and crate exist only here (hp-q8ozr).
+    // home-habitat-beds, -warm and -chill are the game: everything in them is placed by hand.
     // Each name runs by itself: home-habitat-hot, -in, -cold, -nest, -wake, -crate (HELIOPAUSE_SHIP=Dray).
     public static partial class HomeViews
     {
@@ -233,6 +234,68 @@ namespace Heliopause
             return picture;
         }
 
+        // The running heater with its light and the thermometer, against the same room without them,
+        // at Robert's Low. Turns alternate in one run, so another job on the machine meets both alike.
+        static IEnumerator ClimateCost(HomeSite site)
+        {
+            var low=FlightSettings.Parse(game.Settings.Write());
+            low.Choose("Low");
+            low.size=1;
+            low.Revision++;
+            game.Settings=low;
+            PictureOptions.Forced=true;
+            yield return frames(3);
+            PictureOptions.Forced=false;
+            QualitySettings.vSyncCount=0;
+            Application.targetFrameRate=-1;
+            game.enabled=false;
+            var from=World(site,new Vector3(3.55f,1.62f,2.3f));
+            game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(World(site,new Vector3(5.75f,1.5f,3.65f))-from));
+            game.eyes.fieldOfView=56;
+            var view=game.Home.Of(site);
+            var all=view.Pieces.ToArray();
+            var bare=all.Where(p=>p.Part is not (HomeParts.Part.Heater or HomeParts.Part.Rods or HomeParts.Part.Thermometer)).ToArray();
+            Require(all.Length==bare.Length+3 && all.Any(p=>p.Part==HomeParts.Part.Rods && !p.Dark),"a running heater to time");
+            foreach(var part in new[]{HomeParts.Part.Heater,HomeParts.Part.Rods,HomeParts.Part.Cooler,HomeParts.Part.Rime,HomeParts.Part.Outlet,HomeParts.Part.Thermometer})
+                Debug.Log($"LOOK {part} triangles {string.Join(" ",Enumerable.Range(0,3).Select(l=>HomeParts.Of(part,l).GetIndexCount(0)/3))}");
+            var timing=new FrameTiming[1];
+            var pairs=new List<double>();
+            var plain=new List<double>();
+            for(int pair=0;pair<40;pair++)
+            {
+                var middle=new double[2];
+                for(int turn=0;turn<2;turn++)
+                {
+                    int side=(turn+pair)%2;
+                    view.Pieces.Clear();
+                    view.Pieces.AddRange(side==1?all:bare);
+                    view.Lively=true; // Sorts on every frame in both turns.
+                    // The light takes a third of a second to come and go.
+                    float start=Time.unscaledTime;
+                    while(Time.unscaledTime-start<.6f) { FrameTimingManager.CaptureFrameTimings(); yield return frames(1); }
+                    var chip=new List<double>();
+                    for(int i=0;i<40;i++)
+                    {
+                        FrameTimingManager.CaptureFrameTimings();
+                        yield return frames(1);
+                        if(FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0) chip.Add(timing[0].gpuFrameTime);
+                    }
+                    Require(chip.Count>10,"GPU times arrive");
+                    chip.Sort();
+                    middle[side]=chip[chip.Count/5]; // What another job adds only ever makes a frame longer.
+                }
+                pairs.Add(middle[1]-middle[0]);
+                plain.Add(middle[0]);
+            }
+            pairs.Sort();
+            plain.Sort();
+            Debug.Log(FormattableString.Invariant($"LOOK home-habitat-cost GPU {pairs[20]:F3} ms median of 40 pairs (middle half {pairs[10]:F3} to {pairs[30]:F3}) on {plain[20]:F3} ms, {Screen.width}x{Screen.height}, Low"));
+            view.Pieces.Clear();
+            view.Pieces.AddRange(all);
+            game.enabled=true;
+            yield return View(only,site,new Vector3(3.55f,1.62f,2.3f),new Vector3(5.75f,1.5f,3.65f),56,false);
+        }
+
         static IEnumerator Habitats()
         {
             if(only=="home-habitat-crate") { yield return SleepInTheHold(); yield break; }
@@ -254,9 +317,9 @@ namespace Heliopause
             Ledger.Provision(0,50000);
             place(new Vector3(18,0,4),0);
             HomeSite site=null;
-            bool beds=only=="home-habitat-beds";
+            bool beds=only=="home-habitat-beds", cost=only=="home-habitat-cost", warm=cost || only=="home-habitat-warm", chill=only=="home-habitat-chill";
             var anchor=Find(4,2,2.2f);
-            if(beds) anchor.Level+=1;
+            if(beds || warm) anchor.Level+=1;
             // Living room, then a wall with a pane and a door, then the room with a climate of its own.
             Room(ref site,anchor,0,3,0,1,new Dictionary<ushort,HomeKind>
             {
@@ -273,6 +336,8 @@ namespace Heliopause
                 occupied.Set(new Vector3(6,0,3),0);
                 Require(Ledger.TestFit(site,occupied,0,Free)==HomeRefusal.Room,"no second fill over sand");
             }
+            if(warm || chill)
+                foreach(float x in new[]{6f,9f}) Fit(site,warm?HomeKind.SandBed:HomeKind.PeatBed,new Vector3(x,0,3),0,HomeMount.Floor);
             Must(ref site,anchor,HomeKind.Window,K(2,1,0,1));
             foreach(var at in new[]{new Vector3(1.5f,2.75f,1.5f),new Vector3(6.6f,2.75f,2.4f),new Vector3(9,2.75f,1.5f)}) Fit(site,HomeKind.Lamp,at,0,HomeMount.Ceiling);
             Fit(site,HomeKind.AirUnit,new Vector3(9.8f,0,-1.1f),0,HomeMount.Floor);
@@ -309,12 +374,32 @@ namespace Heliopause
                 Require(restored.TrayWater is >=.50 and <=.65 && restored.SandWater is >=.10 and <=.25,"wick rewets only tray");
                 Stand(World(site,new Vector3(3,.05f,2.6f)));
             }
+            if(warm || chill)
+            {
+                Fit(site,warm?HomeKind.Heater:HomeKind.Cooler,new Vector3(6.5f,warm?1.95f:1.85f,4.45f),180,HomeMount.Wall);
+                Fit(site,HomeKind.Thermometer,new Vector3(5.6f,1.95f,4.45f),180,HomeMount.Wall);
+                var unit=site.Fittings.Values.Single(f=>f.Kind is HomeKind.Heater or HomeKind.Cooler);
+                Require(site.Facing(unit)?.Blocked==false,"the unit works on this wall");
+                Stand(World(site,new Vector3(1.6f,.05f,1.2f)));
+            }
             Fill(site,9);
             for(int i=0;i<600;i++) site.Air.Step(.25,94,Array.Empty<HomeAir.Door>(),1);
             yield return Settle(120);
             if(beds)
             {
                 yield return View(only,site,new Vector3(3.68f,1.65f,2.25f),new Vector3(6.36f,1.14f,2.99f),56,false);
+                yield break;
+            }
+
+            if(warm || chill)
+            {
+                site.Facing(site.Fittings.Values.Single(f=>f.Kind==HomeKind.Thermometer)).Celsius=warm?26:8;
+                yield return Settle(90);
+                if(cost) { yield return ClimateCost(site); yield break; }
+                yield return View(only,site,new Vector3(3.55f,1.62f,2.3f),new Vector3(5.75f,1.5f,3.65f),56,false);
+                if(!chill) yield break;
+                only+=",home-habitat-outlet";
+                yield return View("home-habitat-outlet",site,new Vector3(7.5f,1.9f,6.6f),new Vector3(6.5f,1.8f,4.5f),44,false);
                 yield break;
             }
 

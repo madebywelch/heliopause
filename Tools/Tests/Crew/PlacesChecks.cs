@@ -90,8 +90,8 @@ namespace Heliopause
             Verify(map.SurfacePinCount(0)==2 && map.Place(0,1).Name==theirs && !map.Place(0,1).Shared,"Enter keeps a private copy");
             map.Close();
             // Only the host has a saved flight. Discard and Enter can both write it
-            // synchronously. Give those local edits their own budget before unsharing.
-            yield return Sync("place-shared",60);
+            // synchronously. Wait for those edits before unsharing.
+            yield return Sync("place-shared");
             map.Share(0,open,false);
             yield return Wait("a place taken back disappears",()=>!places.On(0).Any());
             yield return Sync("place-private");

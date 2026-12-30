@@ -101,7 +101,7 @@ namespace Heliopause
             Verify(game.Outside && game.Feet.Grounded && Math.Abs(east-x)<.4 && Math.Abs(north-z)<.4 &&
                 Mathf.Abs(level-bed)<.35f && roof-level>2 && GroundLedger.Gap(east,level+1,north)>0,
                 $"under the roof at {east},{north}, target {x},{z}, boots {level:F3}, floor {bed:F3}, plan {y:F3}, roof {roof:F3}");
-            yield return Sync("inside",120);
+            yield return Sync("inside");
             var cut=tube.rings[tube.rings.Length-7].at;
             var bite=new GroundChange(GroundKind.Dig,tube.x+cut.x,tube.floor+cut.y-.3f,tube.z+cut.z,default,.8f);
             if(!resume && IsHost) Verify(GroundJudge.Now(0,bite).Volume>0,"cut the floor");

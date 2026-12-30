@@ -278,7 +278,7 @@ namespace Heliopause
                     if(f.Kind==HomeKind.DrayOutline) v.Site.DrayDeck(f,out origin,out turn);
                     var back=Quaternion.Inverse(turn);
                     var own=new Ray(back*(local.origin-origin),back*local.direction);
-                    var size=f.Kind==HomeKind.Lamp?new Vector3(.36f,.22f,.14f):new Vector3(.44f,.34f,.1f);
+                    var size=f.Kind switch { HomeKind.Lamp=>new Vector3(.36f,.22f,.14f), HomeKind.Heater or HomeKind.Cooler=>new(.84f,.62f,.22f), _=>new(.44f,.34f,.1f) };
                     var middle=new Vector3(0,0,size.z/2);
                     if(HomeShape.Keeper(f.Kind))
                     {
@@ -617,7 +617,7 @@ namespace Heliopause
                 p-=n*Vector3.Dot(n,p);
                 p=new Vector3(Snap(p.x),Snap(p.y),Snap(p.z));
                 p+=n*Round(Vector3.Dot(n,Quaternion.Inverse(facing)*(solid.point-at))/HomeFitting.Step)*HomeFitting.Step;
-                if(Kind==HomeKind.Shelf) p=Within(home,Kind,p,yaw,p+n*.3f,true);
+                if(Kind is HomeKind.Shelf or HomeKind.Heater or HomeKind.Cooler) p=Within(home,Kind,p,yaw,p+n*.3f,true);
             }
             else
             {

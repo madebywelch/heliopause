@@ -125,7 +125,7 @@ namespace Heliopause
                     Verify(game.Feet.OnDoorLadder && game.Feet.OnBack,"it hangs on his own back");
                 }
                 else yield return Wait("the captain sees the "+load+" on his back",()=>crew.Get<CrewGear>().For(guest).OnBack && Strapped(guest)!=null,25);
-                yield return Sync(load+"-climbing",30);
+                yield return Sync(load+"-climbing");
                 if(IsHost)
                 {
                     var body=Find(guest).Frame.Feet+Vector3.up;
@@ -141,7 +141,7 @@ namespace Heliopause
                         Destroy(image);
                     }
                 }
-                yield return Sync(load+"-seen",30);
+                yield return Sync(load+"-seen");
                 if(!IsHost)
                 {
                     // W still means down for as long as it is held, so he lets go first.
@@ -150,7 +150,7 @@ namespace Heliopause
                     KeyState();
                 }
                 yield return Wait("it is off his back for both",()=>!crew.Get<CrewGear>().For(guest).OnBack && (!IsHost || Strapped(guest)==null) && Loads(load)==1);
-                yield return Sync(load+"-up",30);
+                yield return Sync(load+"-up");
             }
             finished=true;
             Debug.Log("CREW DONE "+Role);

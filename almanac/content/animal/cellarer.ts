@@ -3,8 +3,8 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0277",
-  related: ["ochre", "ores", "soil-hose"],
+  changed: "0282",
+  related: ["home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
   action: "Stop more than 25 m from the nearest hole to watch the workers cross the sand.",
@@ -13,6 +13,10 @@ export default {
     ["Sand temperature for work as it cools", "12 to 45", "°C"],
     ["Footsteps trigger an alarm within", "25", "m"],
     ["Quiet before the first lid opens", "3", "min"],
+    // Runtime/CellarerRoom.cs (Read), KeeperNursery.cs (Check).
+    ["Home air pressure", "60 to 105", "kPa"],
+    ["Home oxygen pressure", "6 to 22", "kPa"],
+    ["Home air and sand", "22 to 28", "°C"],
     ["Time between lids opening", "6", "s"],
   ],
   hero: {
@@ -27,10 +31,10 @@ export default {
   },
   sections: [
     {
-      // Runtime/HomeBoard.cs (Status), CellarerRoom.cs (Read), KeeperNursery.cs (Preview passes empty bed readings).
+      // Runtime/HomeBoard.cs (Status), CellarerRoom.cs (Read), KeeperNursery.cs (Preview passes empty bed readings), FloraStarterTray.cs (Advance, Prompt).
       heading: "Check a pair’s sand beds at home",
-      keywords: ["Habitat", "Sand unknown", "Join two sand beds"],
-      body: "Stow the Builder and point at either sand bed. Check for 60 to 105 kPa of air pressure, 6 to 22 kPa of oxygen and a room temperature of 22 to 28 °C. Close any open path outside. Once the room passes, “Sand unknown” means the bed has no temperature reading. The sand needs 22 to 28 °C too.",
+      keywords: ["Habitat", "Sand unknown", "Join two sand beds", "wick", "tray moisture"],
+      body: "Stow the Builder and point at either sand bed. Read the temperature and moisture for Sand and Covered tray. Press E to stop the wick and let the tray dry. Press E again to bring it back to 58%. The sand settles near 15% either way. Close any open path outside. The pair check still says “Sand unknown” even when the bed shows a temperature.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "The pale bed in front holds sand. The dark peat bed by the windows cannot serve as the second sand bed.",
