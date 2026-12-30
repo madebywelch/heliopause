@@ -1,7 +1,7 @@
 // The ground of Basalt.shader in three forms. The plain one draws everything. With
 // GROUND_PAINT it stops before any light and hands over the look for GroundKeep.cs.
 // With GROUND_KEPT it lights that look again. The short form knows ordinary dry
-// land only. MARK leaves a pixel to the plain one, which GROUND_REST draws there and
+// land only. MARK leaves a pixel to the plain one, which _GroundRest draws there and
 // nowhere else. Whatever is new in the light of this file and missing under
 // GROUND_KEPT needs a MARK.
             #define FOG_EXP2 1 // Weather.cs never switches the fog off, so no variant without it
@@ -88,6 +88,9 @@
             }
 
             #include "GroundKept.hlsl"
+            // Only the discard differs for marked ground. Share the full shader
+            // across both draws so each lighting setup compiles it just once.
+            float _GroundRest;
             #ifdef GROUND_PAINT
             #define MARK { Kept mark = (Kept)0; mark.far = -distance(_WorldSpaceCameraPos,i.pos.xyz); return mark; }
             #define LEAVE(x) MARK
@@ -100,8 +103,11 @@
                 #ifdef GROUND_KEPT
                 Kept kept = KeptAt(i.positionCS.xy);
                 if (kept.far<=0) discard;
-                #elif defined(GROUND_REST)
-                if (_KeptFar.Load(int3(i.positionCS.xy,0))>0) discard;
+                #elif !defined(GROUND_PAINT)
+                [branch] if (_GroundRest>0)
+                {
+                    if (_KeptFar.Load(int3(i.positionCS.xy,0))>0) discard;
+                }
                 #endif
                 float3 p = i.pos.xyz;
                 float3 n = normalize(i.normal);

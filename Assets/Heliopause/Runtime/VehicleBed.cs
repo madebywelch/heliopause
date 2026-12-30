@@ -13,7 +13,8 @@ namespace Heliopause
         readonly VehicleModel frame;
         readonly int serial;
         readonly Transform[] cases;
-        readonly (string id,float condition)[] shown;
+        static readonly Vector3 BridgeSize=new(.46f,.36f,.56f);
+        readonly (string id,float condition,int grams)[] shown;
         Vector4 load;
         bool open;
         internal int Ship { get; private set; }
@@ -25,7 +26,7 @@ namespace Heliopause
         {
             (this.game,this.frame,this.serial)=(game,frame,serial);
             cases=new Transform[frame.Mounts.Length];
-            shown=new (string,float)[cases.Length];
+            shown=new (string,float,int)[cases.Length];
             game.Beds.Add(this);
         }
 
@@ -43,7 +44,7 @@ namespace Heliopause
             for(int i=0;i<cases.Length;i++)
             {
                 var job=frame.Spec.Straps ? manifest?.StrappedTo(Number(i)) : i==0 ? lent : null;
-                var now=(job?.Id,job?.Condition??0);
+                var now=(job?.Id,job?.Condition??0,job?.Grams??0);
                 if(now==shown[i]) continue;
                 if(job!=null && shown[i].id!=job.Id) Empty(i);
                 shown[i]=now;
@@ -66,15 +67,22 @@ namespace Heliopause
         // Lock a case to one receiver, or lift it off with zero.
         internal void Stow(int receiver,float kilograms,float condition=1,FreightKind kind=FreightKind.Dispatch,Matter ore=Matter.Air)
         {
-            load[receiver]=kilograms;
+            // One centred case bears equally on both springs and both clamps.
+            bool bridge=kind==FreightKind.BedCase;
+            load[receiver]=bridge?kilograms*.5f:kilograms;
             frame.Secure(receiver,kilograms>0);
             ref var item=ref cases[receiver];
-            if(!(kilograms>0))
+            if(!(kilograms>0) || bridge && receiver!=0)
             {
                 Empty(receiver);
                 return;
             }
             if(!item) item=FreightCase.Build(frame.Mounts[receiver]);
+            if(bridge)
+            {
+                item.localPosition=Mount(0).InverseTransformPoint(Mount(1).position)*.5f;
+                item.localScale=new(1,1,BridgeSize.z/FreightCase.Size.z);
+            }
             FreightCase.Condition(item,condition,kind,ore);
             item.gameObject.SetActive(true);
         }
@@ -86,10 +94,10 @@ namespace Heliopause
             receiver=-1;
             for(int i=0;i<cases.Length;i++)
             {
-                if(!(load[i]>0)) continue;
+                if(!cases[i]) continue;
                 var mount=frame.Mounts[i];
                 var local=new Ray(mount.InverseTransformPoint(ray.origin),mount.InverseTransformDirection(ray.direction));
-                if(!new Bounds(Vector3.zero,FreightCase.Size).IntersectRay(local,out float d) || d>=far) continue;
+                if(!new Bounds(cases[i].localPosition,Vector3.Scale(FreightCase.Size,cases[i].localScale)).IntersectRay(local,out float d) || d>=far) continue;
                 far=d;
                 receiver=i;
             }
@@ -149,7 +157,7 @@ namespace Heliopause
                 }
                 freightBed=bed.Number(receiver);
                 var job=held??Freight.StrappedTo(freightBed);
-                if(job==null) return false;
+                if(job==null || job.Bridge) return false;
                 freightSlot=FreightLanded?job.Slot:-1;
                 freightAction=held!=null?FreightAction.Strap:FreightAction.Unstrap;
                 focus=Use.Freight;

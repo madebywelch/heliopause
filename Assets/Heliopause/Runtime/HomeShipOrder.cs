@@ -79,7 +79,7 @@ namespace Heliopause
 
     internal sealed class HomeShipOrder
     {
-        internal enum Step : byte { Ribs, Skin, Inside, Wiring, Engines, Helm }
+        internal enum Step : byte { Plan, Keel }
         internal enum Request : byte { Start, Give, Cancel, Collect }
 
         // Append only. The indices of the gram totals are saved.
@@ -102,7 +102,52 @@ namespace Heliopause
         internal int EarthKg => given[bill.Length]/1000;
         internal int MissingKg => earth/1000-EarthKg;
 
-        internal string Prompt()
+        // Old saves called the unbuilt stage Ribs (zero).
+        internal Step Stage { get; private set; }
+        internal bool Supplied
+        {
+            get
+            {
+                if(Returning || MissingKg!=0) return false;
+                for(int i=0;i<bill.Length;i++) if(given[i]<bill[i].grams) return false;
+                return true;
+            }
+        }
+
+        internal static RobotUnit Builder(HomeSite site,ushort id)
+        {
+            foreach(var crew in site.Crews.Values)
+                foreach(var u in crew.Units)
+                    if(u.Task==RobotTask.Keel && u.Ship==id) return u;
+            return null;
+        }
+
+        // A plate laid, a fitting moved or a section lifted changes the site revision.
+        // Avoid surveying the entire berth on every frame of a four minute weld.
+        int surveyed=-1;
+        bool supported;
+        internal bool Supported(HomeSite site,in HomeFitting fitting)
+        {
+            if(surveyed!=site.Revision)
+            {
+                supported=site.DrayBerth(fitting);
+                surveyed=site.Revision;
+            }
+            return supported;
+        }
+
+        string Work(HomeSite site,in HomeFitting fitting)
+        {
+            if(Stage==Step.Keel) return "Keel and legs in place";
+            if(!Supported(site,fitting)) return HomeLedger.Explain(HomeRefusal.ShipBerth);
+            var u=Builder(site,fitting.Id);
+            if(u==null) return site.Crews.Count==0?"Place a builder at this home":"Waiting for a free, charged builder";
+            if(!u.Stands || u.Help) return "Builder needs help";
+            if(u.Held) return "Clear the builder’s path";
+            return "Laying the keel";
+        }
+
+        internal string Prompt(HomeSite site,in HomeFitting fitting)
         {
             if(Returning) return "Dray cancelled    E   Take returns    F   Refill tray";
             string need="";
@@ -114,7 +159,7 @@ namespace Heliopause
                 need+=row.item==Tool.Canister ? $"  {left/(double)Pool.Density(Pool.Oil):0.###} L oil" : $"  {left/1000} {row.name}";
             }
             if(MissingKg>0) need+=$"  {MissingKg} earth";
-            return "Dray    E   Tray    "+(need.Length==0?"Supplied. Ribs cannot be built yet":"F   Give tray + stock    Missing (kg)"+need)+"    Shift+F   Cancel";
+            return "Dray    E   Tray    "+(need.Length==0?Work(site,fitting):"F   Give tray + stock    Missing (kg)"+need)+"    Shift+F   Cancel";
         }
 
         static int Grams(in ItemStack stack) => stack.Item==Tool.Canister?(int)stack.Charge:
@@ -153,8 +198,11 @@ namespace Heliopause
             return kg>0 || before!=cargo.Count;
         }
 
+        internal void LayKeel() => Stage=Step.Keel;
+
         internal bool Return(ItemStore tray)
         {
+            Stage=Step.Plan;
             Returning=true;
             given[bill.Length]=0;
             for(int s=0;s<tray.Slots.Length && cargo.Count>0;s++)
@@ -184,19 +232,20 @@ namespace Heliopause
             var rows=new Record[site.Ships.Count];
             int n=0;
             foreach(var (id,order) in site.Ships)
-                rows[n++]=new Record { Fitting=id, Hull=ShipType.Dray.Id, Stage=Step.Ribs, Returning=order.Returning,
+                rows[n++]=new Record { Fitting=id, Hull=ShipType.Dray.Id, Stage=order.Stage, Returning=order.Returning,
                     Grams=(int[])order.given.Clone(), Cargo=order.cargo.ToArray() };
             return rows;
         }
 
         static bool Bind(HomeSite site,int id,HomeShipOrder order) =>
             id is >0 and <=ushort.MaxValue && site.Fittings.TryGetValue((ushort)id,out var f) &&
+            (order.Stage==Step.Plan || order.Stage==Step.Keel && order.Supplied) &&
             f.Kind==HomeKind.DrayOutline && site.Ships.TryAdd((ushort)id,order);
 
         internal static bool Restore(HomeSite site,Record row)
         {
-            if(row.Hull!=ShipType.Dray.Id || row.Stage!=Step.Ribs || row.Grams?.Length!=bill.Length+1 || row.Cargo==null) return false;
-            var order=new HomeShipOrder { Returning=row.Returning };
+            if(row.Hull!=ShipType.Dray.Id || row.Stage>Step.Keel || row.Grams?.Length!=bill.Length+1 || row.Cargo==null) return false;
+            var order=new HomeShipOrder { Stage=row.Stage, Returning=row.Returning };
             int kg=row.Grams[bill.Length];
             if(kg<0 || kg>earth || kg%1000!=0 || row.Returning && (kg!=0 || row.Cargo.Length==0)) return false;
             order.given[bill.Length]=kg;
@@ -221,6 +270,7 @@ namespace Heliopause
             {
                 w.Write(id);
                 w.Write(order.Returning);
+                w.Write((byte)order.Stage);
                 foreach(int grams in order.given) w.Write(grams);
             }
         }
@@ -232,18 +282,18 @@ namespace Heliopause
             if(left==0) return true;
             if(left<2) return false;
             int count=r.ReadUInt16();
-            if(count==0 || left!=2+count*(3+4*(bill.Length+1))) return false;
+            if(count==0 || left!=2+count*(4+4*(bill.Length+1))) return false;
             for(int n=0;n<count;n++)
             {
                 ushort id=r.ReadUInt16();
-                var order=new HomeShipOrder { Returning=r.ReadBoolean() };
-                if(!Bind(site,id,order)) return false;
+                var order=new HomeShipOrder { Returning=r.ReadBoolean(), Stage=(Step)r.ReadByte() };
                 for(int i=0;i<order.given.Length;i++)
                 {
                     int grams=r.ReadInt32();
                     if(grams<0 || grams>(i==bill.Length?earth:bill[i].grams+ItemStack.OilCapacity)) return false;
                     order.given[i]=grams;
                 }
+                if(!Bind(site,id,order)) return false;
             }
             return true;
         }
@@ -251,6 +301,13 @@ namespace Heliopause
 
     internal sealed partial class HomeLedger
     {
+        internal void FinishKeel(HomeSite site,ushort id)
+        {
+            site.Ships[id].LayKeel();
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.ShipOrder, Fitting=id });
+        }
+
         HomeRefusal ShipOrder(HomeSite site,in HomeEdit edit,IHomeWorld world)
         {
             ushort id=edit.Fitting;
@@ -270,6 +327,8 @@ namespace Heliopause
                     if(!order.Give(tray,kg)) return HomeRefusal.ShipSupply;
                     break;
                 case HomeShipOrder.Request.Cancel when order is { Returning:false }:
+                    // Detach before the fitting can take a new order, even if the robot is tipped.
+                    if(HomeShipOrder.Builder(site,id) is RobotUnit builder) builder.Ship=0;
                     site.Stock+=order.EarthKg;
                     if(order.Return(tray)) site.Ships.Remove(id);
                     break;

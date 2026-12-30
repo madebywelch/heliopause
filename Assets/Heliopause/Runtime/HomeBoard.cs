@@ -603,7 +603,7 @@ namespace Heliopause
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
-                    HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt():
+                    HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing):
                         !view.Site.Lockers[fitting].Empty?"Dray    E   Collect returns":
                         view.Site.DrayBerth(thing)?"E   Order a Dray":HomeLedger.Explain(HomeRefusal.ShipBerth),
                     HomeKind.Locker=>"E   Open locker",

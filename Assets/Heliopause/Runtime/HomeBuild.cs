@@ -588,7 +588,13 @@ namespace Heliopause
             float Snap(float value) => Round(value/step)*step;
             var toward=eye-p;
             float yaw=Atan2(toward.x,toward.z)*Rad2Deg;
-            if(mount==HomeMount.Wall)
+            if(HomeShape.Bed(Kind))
+            {
+                if(mount!=HomeMount.Floor || !HomeShape.CellAt(p+Vector3.up*.2f,out var cell)) return;
+                p=HomeShape.Centre(cell);
+                yaw=0;
+            }
+            else if(mount==HomeMount.Wall)
             {
                 yaw=Atan2(n.x,n.z)*Rad2Deg;
                 p-=n*Vector3.Dot(n,p);

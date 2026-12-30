@@ -15,7 +15,7 @@ namespace Heliopause
         const int Kinds=8;
         // Lumps by ore, up to twenty to an entry, as in a pack.
         [SerializeField] internal ItemStack[] Lumps;
-        internal bool Own => Kind==FreightKind.Ore;
+        internal bool Own => Kind==FreightKind.Ore || Bridge;
 
         internal static Shipment EmptyBox() => new() { Id=Guid.NewGuid().ToString("N"), Name=OreBox, Kind=FreightKind.Ore,
             Origin=-1, Destination=-1, Stage=FreightStage.Secured, LoadedOnce=true, Condition=0 };
@@ -53,6 +53,8 @@ namespace Heliopause
             get
             {
                 if(Origin!=-1 || Destination!=-1 || Fee!=0 || Cost!=0 || !LoadedOnce || Stage==FreightStage.Pickup || Lumps?.Length>Kinds) return false;
+                if(Bridge) return Stage==FreightStage.Strapped && Bed==VehicleBed.Receivers &&
+                    Grams is >=12000 and <=40000 && Lumps is not { Length:>0 } && !Lashed;
                 if(Lumps!=null) foreach(var s in Lumps) if(s.Empty || !s.Valid || !Stuff.IsOre(s.Item)) return false;
                 return Filled<=Most && Mathf.Abs(Condition-Filled/(float)Most)<.001f;
             }
@@ -61,7 +63,7 @@ namespace Heliopause
         // The array is made anew, because a crewmate's copy may still hold the old one.
         internal int Take(in ItemStack from)
         {
-            if(!Own || !Stuff.IsOre(from.Item) || from.Count==0) return 0;
+            if(Kind!=FreightKind.Ore || !Stuff.IsOre(from.Item) || from.Count==0) return 0;
             int left=Math.Min(from.Count,Most-Filled), all=left;
             double each=from.Charge/from.Count;
             var next=new List<ItemStack>(Lumps??Array.Empty<ItemStack>());
@@ -149,7 +151,7 @@ namespace Heliopause
             for(int i=0;i<game.Manifest.Capacity;i++)
             {
                 var job=game.Manifest[i];
-                if(job is not { Own:true } || !fit(job) || !Place(job,out var pose)) continue;
+                if(job is not { Kind:FreightKind.Ore } || !fit(job) || !Place(job,out var pose)) continue;
                 float d=(pose.position-at).sqrMagnitude;
                 if(d<near) (near,best)=(d,job);
             }

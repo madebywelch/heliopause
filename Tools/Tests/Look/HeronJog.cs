@@ -1,4 +1,6 @@
 using System.Collections;
+using System.IO;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -11,6 +13,7 @@ namespace Heliopause
         static IEnumerator HeronJog()
         {
             if(game.Model.Works is not HeronModel heron) throw new System.InvalidOperationException("Select Heron for the hoist check");
+            bool film=System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="1";
             var rig=heron.Rig;
             var deck=game.Hull.Deck;
             bool Good(bool ok,string check)
@@ -121,7 +124,7 @@ namespace Heliopause
                 yield return Tap(Key.LeftShift);
             }
             finally { InputSystem.RemoveDevice(pad); }
-            yield return Settle("heron-jog");
+            if(!film) yield return Settle("heron-jog");
             yield return Tap(Key.V);
             yield return Drive(.3f,Key.Space);
             if(!Good(!game.CraneDriving && game.Craning && rig["lines"]==down,"walk mode moved frame")) yield break;
@@ -142,14 +145,108 @@ namespace Heliopause
             yield return Approach(true);
             yield return Drive(8f,Key.Space);
             if(!Good(heron.Parked && rig["pins"]==0,"stow")) yield break;
+            var crane=(HeronCrane)game.Cargo.Controller;
+            var ledger=game.Manifest;
+            int peer=game.FreightPeer;
+            var target=crane.Case().position+new Vector3(.12f,0,-.11f);
+            if(!Good(Physics.Raycast(target,Vector3.down,out var floor,4) && ledger.Box(peer),"ground and box")) yield break;
+            var box=ledger.CarriedBy(peer);
+            var spot=Perch.Capture(game,floor.point+floor.normal*LeftCases.Stoop,Quaternion.Euler(0,12,0));
+            if(!Good(box.Take(ItemStack.Of(Inventory.Tool.Ore,10))==10 &&
+                ledger.Act(game,box.Slot,FreightAction.SetDown,peer,-1,spot,default),"setting ore box down")) yield break;
+            yield return Frames(12);
+            float empty=game.Mass.CargoKg, rating=heron.Plan.load.kg;
+            try
+            {
+                heron.Plan.load.kg=box.Kilograms-.1f;
+                yield return Drive(.25f,Key.F);
+                if(!Good(box.OnGround && heron.Parked && game.Prompt.Contains("heavy"),"overweight refusal")) yield break;
+            }
+            finally { heron.Plan.load.kg=rating; }
+            if(!Good(!Expedition.FrameRated(box.Kilograms,rating,game.Hull.LoadKg,game.Hull.LoadKg),"ship rating")) yield break;
+
+            // Follow the trigger from approach through contact and the first metre of lift.
+            yield return Drive(7,Key.F);
+            if(!Good(box.OnGround && rig["lines"]>1,"approach")) yield break;
+            if(film) yield return FilmLift();
+            else yield return Drive(103f/30,Key.F);
+            if(!Good(ledger.Hoisted==box && game.Mass.CargoKg==empty+box.Kilograms && rig["pins"]==1,"taking weight")) yield break;
+            yield return Drive(.8f,Key.A);
+            var deployed=crane.Pose;
+            string vessel=JsonUtility.ToJson(VesselRecord.Capture(game)), freight=JsonUtility.ToJson(box);
+            if(!Good(ledger.Restore(System.Array.Empty<Shipment>(),ledger.Credits),"clear")) yield break;
+            game.Cargo.Restore(default(CranePose));
+            yield return Frames(3);
+            if(!Good(heron.Parked && !heron.Slung && ledger.Restore(new[]{JsonUtility.FromJson<Shipment>(freight)},ledger.Credits),"restore box")) yield break;
+            JsonUtility.FromJson<VesselRecord>(vessel).Restore(game);
+            yield return Frames(5);
+            box=ledger.Hoisted;
+            if(!Good(box!=null && heron.Slung && deployed.Same(crane.Pose) && game.Mass.CargoKg==empty+box.Kilograms,"restore loaded frame")) yield break;
+            var obstruction=new GameObject("Blocked set-down");
+            try
+            {
+                obstruction.transform.position=crane.Case().position-Vector3.up*.32f;
+                obstruction.AddComponent<BoxCollider>().size=new(.5f,.12f,.5f);
+                Physics.SyncTransforms();
+                yield return Drive(.5f,Key.F);
+                if(!Good(ledger.Hoisted==box && deployed.Same(crane.Pose),"blocked release")) yield break;
+                yield return Drive(.5f,Key.LeftCtrl);
+                if(!Good(ledger.Hoisted==box && crane.Pose.Drop-deployed.Drop<.09f,"blocked descent")) yield break;
+            }
+            finally { UnityEngine.Object.DestroyImmediate(obstruction); }
+            yield return Drive(5,Key.F);
+            if(!Good(box.OnGround && game.Mass.CargoKg==empty && rig["pins"]==0 && box.Spot.Locate(game,out var landed) &&
+                Mathf.Abs(landed.position.x-target.x)>.1f,"delivery")) yield break;
+            yield return Drive(12,Key.F);
+            if(!Good(ledger.Hoisted==box && heron.Parked && game.Mass.CargoKg==empty+box.Kilograms,"loaded stow")) yield break;
+            Debug.Log($"LOOK Heron {box.Kilograms} kg carried, saved at {deployed.Drop:F3} m, {deployed.Turn:F2} degrees, blocked release and descent, delivered and retrieved");
             yield return Tap(Key.E);
             yield return Frames(18);
             yield return Approach(false);
             yield return Tap(Key.I);
             yield return Frames(90);
             yield return Drive(5,Key.Space);
-            if(!Good(game.EngineOn && game.Local.Clearance>5,"liftoff")) yield break;
+            if(!Good(game.EngineOn && game.Local.Clearance>5 && ledger.Hoisted==box && heron.Parked,"liftoff")) yield break;
             Debug.Log($"LOOK Heron jog OK, {down:F2} m payout, trolley {x:F2} / {z:F2} m, {yaw:F1} degrees, ignition and gear blocked, stowed flight {game.Local.Clearance:F1} m");
+        }
+
+        static IEnumerator FilmLift()
+        {
+            float dt=Time.captureDeltaTime, volume=AudioListener.volume;
+            Time.captureDeltaTime=1f/30;
+            using var film=File.Create(Path.Combine(Folder,"lift-film.txt"));
+            using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"lift-audio.txt")));
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            bool recording=AudioRenderer.Start();
+            AudioListener.volume=game.Settings.volume;
+            try
+            {
+                Debug.Log($"LOOK lift audio {AudioSettings.outputSampleRate}");
+                for(int i=0;i<103;i++)
+                {
+                    Press(Key.F);
+                    yield return Frames(1);
+                    if(recording)
+                    {
+                        int count=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new NativeArray<float>(2*count,Allocator.Temp);
+                        if(count>0 && AudioRenderer.Render(buffer))
+                            foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                    }
+                    Grab(image);
+                    var jpg=image.EncodeToJPG(90);
+                    film.Write(jpg,0,jpg.Length);
+                }
+            }
+            finally
+            {
+                Press();
+                if(recording) AudioRenderer.Stop();
+                AudioListener.volume=volume;
+                Time.captureDeltaTime=dt;
+                UnityEngine.Object.Destroy(image);
+            }
+            yield return Frames(3);
         }
     }
 }

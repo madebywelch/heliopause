@@ -44,7 +44,7 @@ float SnowSky(float3 p, bool ground)
         float2 stride = float2(52,38)/2.5;
         float2 cell = q.xy*size/stride, centre = floor(cell)+.5;
         float total = 0, blocked = 0, gap = 0;
-        [unroll] for (int j=-2; j<=2; ++j)
+        [loop] for (int j=-2; j<=2; ++j)
         [unroll] for (int k=-2; k<=2; ++k)
         {
             float2 tap = centre+float2(j,k), delta = (tap-cell)/2.5;

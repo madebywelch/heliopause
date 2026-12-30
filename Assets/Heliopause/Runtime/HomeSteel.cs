@@ -34,10 +34,63 @@ namespace Heliopause
                 case Part.Robot: Robot(); break;
                 case Part.OilTank: OilTank(); break;
                 case Part.Bin: Bin(); break;
+                case Part.SandBed: Bed(true); break;
+                case Part.PeatBed: Bed(false); break;
                 case Part.Litter: Heap(false); break;
                 case Part.Humus: Heap(true); break;
                 case Part.Rip: Rip(); break;
                 default: Rim(); break;
+            }
+        }
+
+        void Bed(bool sand)
+        {
+            // The sump replaces the middle of the deck. Below the lowest ripple
+            // (830 mm) leave 1500 mm of sand, 200 mm of gravel and a 50 mm pan.
+            if(sand) Bar(new(-1300,-455,0),new(1300,-455,0),Vector3.up,930,2600,7);
+            Body(Vector3.zero,2800,820,2800,18,5);
+            for(int side=-1;side<=1;side+=2)
+            {
+                // Close the deck around the pit between the four legs.
+                if(sand)
+                {
+                    Bar(new(-1500,-90,side*1390),new(1500,-90,side*1390),Vector3.up,180,220,7);
+                    Bar(new(side*1390,-90,-1280),new(side*1390,-90,1280),Vector3.up,180,220,7);
+                }
+                Bar(new(-1420,460,side*1400),new(1420,460,side*1400),Vector3.up,920,40,6);
+                Bar(new(side*1400,460,-1380),new(side*1400,460,1380),Vector3.up,920,40,6);
+                Bar(new(-1440,935,side*1400),new(1440,935,side*1400),Vector3.up,30,80);
+                Bar(new(side*1400,935,-1360),new(side*1400,935,1360),Vector3.up,30,80);
+                if(level==2) continue;
+                for(int i=-1;i<=1;i++)
+                {
+                    Bar(new(i*1300,0,side*1420),new(i*1300,920,side*1420),Vector3.right,60,36);
+                    Bar(new(side*1420,0,i*1300),new(side*1420,920,i*1300),Vector3.forward,60,36);
+                }
+            }
+
+            // Shared grid at three resolutions. Fade the ripples into the retaining lip.
+            int n=level==0?80:level==1?32:8, first=Points.Count;
+            float Noise(float x,float z,float size) => Mathf.PerlinNoise(x/size+31.7f,z/size+17.3f)-.5f;
+            for(int z=0;z<=n;z++) for(int x=0;x<=n;x++)
+            {
+                float u=2f*x/n-1,v=2f*z/n-1,a=u*1.39f,b=v*1.39f;
+                float ripple=sand?.012f*Mathf.Sin(23*(a+.5f*b)+5*Noise(a,b,.7f)):.03f*Noise(a,b,.05f);
+                float rise=.13f*Noise(a,b,1.1f)+.035f*Noise(a,b,.23f)+ripple;
+                float edge=Mathf.Clamp01(6*(1-Mathf.Max(Mathf.Abs(u),Mathf.Abs(v))));
+                Points.Add(new(a,.92f+edge*Mathf.Clamp(.01f+rise,-.09f,.08f),b));
+                Numbers.Add(new(0,sand?14:15));
+                if(x==0 || z==0) continue;
+                int i=Points.Count-1;
+                Triangles.Add(i-n-2); Triangles.Add(i-1); Triangles.Add(i);
+                Triangles.Add(i-n-2); Triangles.Add(i); Triangles.Add(i-n-1);
+            }
+            for(int z=0;z<=n;z++) for(int x=0;x<=n;x++)
+            {
+                int i=first+z*(n+1)+x;
+                var across=Points[x<n?i+1:i]-Points[x>0?i-1:i];
+                var along=Points[z<n?i+n+1:i]-Points[z>0?i-n-1:i];
+                Normals.Add(Vector3.Cross(along,across).normalized);
             }
         }
 

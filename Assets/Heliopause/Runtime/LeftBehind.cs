@@ -309,7 +309,9 @@ namespace Heliopause
             (focus,freightSlot,freightAction)=(Use.Freight,held.Slot,FreightAction.SetDown);
             bool chute=held.Own && (Crew?.Visiting!=true || Crew.Me.Aboard==0) && Cutter.Tripod?.Align(ref freightSpot)==true;
             freightBed=chute?1:0;
-            Prompt+=chute?"     E   Set under chute":"     E   Set down";
+            bool under=Cargo.Controller is HeronCrane frame && freightSpot.Locate(this,out var at) &&
+                frame.InReach(at.position) && (at.rotation*Vector3.up).y>=FrameLevel;
+            Prompt+=chute?"     E   Set under chute":under?"     E   Set down under frame":"     E   Set down";
         }
     }
 

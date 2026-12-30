@@ -32,11 +32,11 @@ namespace Heliopause
             // The posts that two robots back up to, the left one alone, and one plate of a pad.
             Charger, OneBay, Slab,
             // Its outline alone, for the preview.
-            Robot, Bin, Litter, Humus, OilTank, Rip
+            Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Rip
         }
         internal const int Count=(int)Part.Rip+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
-        const int Glow=10, Glass=11, Finishes=14;
+        const int Glow=10, Glass=11, Finishes=16;
         internal static readonly Color Warm=new(1,.81f,.58f);
 
         // One submesh in all opaque finishes. The number of each finish lies in
@@ -67,6 +67,7 @@ namespace Heliopause
             HomeKind.Deck=>Part.Deck, HomeKind.Wall=>Part.Wall, HomeKind.Window=>Part.Window, HomeKind.Door=>Part.Door,
             HomeKind.Roof=>Part.Roof, HomeKind.Steps=>Part.Step, HomeKind.FieldFloor=>Part.FieldFloor, HomeKind.FieldWall=>Part.FieldWall,
             HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
+            HomeKind.SandBed=>Part.SandBed, HomeKind.PeatBed=>Part.PeatBed,
             HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel or HomeKind.Heater or HomeKind.Thermometer=>Part.Panel,
             HomeKind.SolarArray=>Part.ArrayBase, HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
@@ -122,11 +123,15 @@ namespace Heliopause
                 new Material(Resources.Load<Shader>("HomeGlass")){name="Home glazing",enableInstancing=true},
                 Surface("Home screen",Kind.Glaze,0x0b1316,0x0b1316,.3f),
                 // Dark matte cells under dusty glass. No blue shine.
-                Surface("Home cells",Kind.Rubber,0x171b20,0x171b20,.42f)
+                Surface("Home cells",Kind.Rubber,0x171b20,0x171b20,.42f),
+                Surface("Sand",Kind.Grit,0xb87f4c,0xd7a773,.9f),
+                Surface("Peat",Kind.Grit,0x2b211a,0x58432d,.9f)
             };
             // Lamps need no dirt of their own.
             finishes[Glow].SetFloat("_Soil",0);
-            var table=new Vector4[56];
+            finishes[14].SetFloat("_Relief",.32f);
+            finishes[15].SetFloat("_Relief",.7f);
+            var table=new Vector4[4*Finishes];
             for(int i=0;i<Finishes;i++)
             {
                 if(i==Glass) continue;

@@ -56,7 +56,7 @@ namespace Heliopause
             struct Box
             {
                 public string Id;
-                public int Slot,Revision,Carrier,Bed;
+                public int Slot,Revision,Carrier,Bed,BedGrams;
                 public FreightStage Stage;
                 public float Haul,Condition;
                 public bool Leaving,Afield,Lashed;
@@ -67,7 +67,7 @@ namespace Heliopause
 
                 internal Box(Shipment job)
                 {
-                    Id=job.Id; Slot=job.Slot; Revision=job.Revision; Carrier=job.Carrier; Bed=job.Bed;
+                    Id=job.Id; Slot=job.Slot; Revision=job.Revision; Carrier=job.Carrier; Bed=job.Bed; BedGrams=job.Bridge?job.Grams:0;
                     Stage=job.Stage; Haul=job.Haul; Condition=job.Condition;
                     Leaving=job.Leaving; Afield=job.Afield; Lashed=job.Lashed;
                     Spot=job.Spot; Rest=job.Rest; Turn=job.Turn; Lumps=job.Lumps;
@@ -75,7 +75,8 @@ namespace Heliopause
 
                 internal Shipment Unpack() => new()
                 {
-                    Kind=FreightKind.Ore,Name=Shipment.OreBox,Origin=-1,Destination=-1,LoadedOnce=true,
+                    Kind=BedGrams==0?FreightKind.Ore:FreightKind.BedCase,Grams=BedGrams,
+                    Name=BedGrams==0?Shipment.OreBox:Shipment.BedCase,Origin=-1,Destination=-1,LoadedOnce=true,
                     Id=Id,Slot=Slot,Revision=Revision,Carrier=Carrier,Bed=Bed,Stage=Stage,
                     Haul=Haul,Condition=Condition,Leaving=Leaving,Afield=Afield,Lashed=Lashed,
                     Spot=Spot,Rest=Rest,Turn=Turn,Lumps=Lumps

@@ -98,7 +98,7 @@ namespace Heliopause
                 if(cargo==null || cargo.Carrier>0 ||
                     hull!=null && (cargo.Kind==FreightKind.Pillow && hull!=ShipType.Swift ||
                         cargo.Stage==FreightStage.Slung && !(cargo.Bed<hull.Slings?.Count) ||
-                        cargo.Stage==FreightStage.Hoisted && !hull.Craned) ||
+                        cargo.Stage==FreightStage.Hoisted && !hull.Craned && hull!=ShipType.Heron) ||
                     (cargo.Aboard || cargo.Stage==FreightStage.Slung) && !cargo.LoadedOnce ||
                     cargo.Stage==FreightStage.Strapped && (!drover || cargo.Bed/VehicleBed.Receivers!=1) ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
@@ -613,7 +613,7 @@ namespace Heliopause
             if(game.Hull.Plan==null || !game.Model || game.Crew?.Visiting==true) return default;
             var fittings=new byte[game.joinery.FittingCount];
             game.joinery.CaptureFittings(fittings);
-            var hook=game.Cargo.Crane?.Pose??default;
+            var hook=game.Cargo.Controller?.Pose??default;
             // The save has the vehicle on its wheels, so the hook is up and out of its way.
             if(game.Cargo.Hanging!=null) hook.Drop=0;
             return new VesselRecord
@@ -621,7 +621,7 @@ namespace Heliopause
                 // The ramp only stays down where the ship stands.
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
-                Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Crane!=null, Control=game.Craning,
+                Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Controller!=null, Control=game.Craning,
                 Solar=game.Cargo.Solar,
                 Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings), Roof=game.Skylight?.Open==true
             };

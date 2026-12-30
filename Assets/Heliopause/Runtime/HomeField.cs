@@ -103,7 +103,8 @@ namespace Heliopause
             internal Transform Root;
             internal MeshCollider Shell;
             internal readonly List<Piece> Pieces=new();
-            internal readonly List<Matrix4x4> Outlines=new();
+            internal readonly List<(Matrix4x4 pose,bool beacon)> Outlines=new();
+            internal readonly Dictionary<ushort,DraySlip> Slips=new();
             internal readonly List<Doorway> Doors=new();
             internal readonly List<Block> Blocks=new();
             internal readonly List<Block> Scars=new();
@@ -524,7 +525,13 @@ namespace Heliopause
                     yard.Stale=true;
                 return;
             }
-            if(change.Action is HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print or HomeAction.ShipOrder or HomeAction.Oil) return;
+            if(change.Action==HomeAction.ShipOrder)
+            {
+                if(Of(site) is View berth && berth.Slips.ContainsKey(change.Fitting)!=
+                    (site.Ships.GetValueOrDefault(change.Fitting)?.Stage==HomeShipOrder.Step.Keel)) berth.Stale=true;
+                return;
+            }
+            if(change.Action is HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print or HomeAction.Oil) return;
             if(change.Action==HomeAction.Cable) Plugged(site,change);
             if(change.Action is HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind)) Clear(site,change.Key);
             // Nothing is mown for a frame, so what is drawn and taken back leaves no bald patch.
@@ -709,7 +716,8 @@ namespace Heliopause
         }
 
         public bool Trodden(HomeSite site,in HomeFitting spot) =>
-            Trodden(site,spot.Position,spot.Yaw*HomeFitting.Turn,HomeShape.Bulk(spot.Kind)*.92f);
+            Trodden(site,HomeShape.Bed(spot.Kind)?new Vector3(spot.Position.x,HomeShape.Low(spot),spot.Position.z):spot.Position,
+                spot.Yaw*HomeFitting.Turn,HomeShape.Bulk(spot.Kind)*(HomeShape.Bed(spot.Kind)?1:.92f));
 
         bool Trodden(HomeSite site,Vector3 at,float yaw,Vector3 bulk)
         {
@@ -1057,6 +1065,9 @@ namespace Heliopause
             foreach(var d in v.Doors) before[d.Key]=d;
             v.Doors.Clear();
             glowing.Clear();
+            HashSet<ushort> pits=null;
+            foreach(var f in site.Fittings.Values)
+                if(f.Kind==HomeKind.SandBed && HomeShape.Host(f,out var deck)) (pits??=new()).Add(deck);
             void Burn(ushort cell,float power)
             {
                 if(site.Cells.TryGetValue(cell,out var room)) glowing[room.Id]=(glowing.TryGetValue(room.Id,out float now)?now:0)+power;
@@ -1104,7 +1115,7 @@ namespace Heliopause
                     bool under=HomeShape.Storey(part.Key)>0;
                     var below=under?(ushort)(part.Key-(1<<10)):part.Key;
                     var light=Sides(Dim(site,part.Key),Dim(site,below,under),-.12f,part.Colour);
-                    Add(HomeParts.Of(part),at,turn,Vector3.one,light,part.Key,0,false,Bounce(site,part.Key),Bounce(site,below,under));
+                    if(pits==null || !pits.Contains(part.Key)) Add(HomeParts.Of(part),at,turn,Vector3.one,light,part.Key,0,false,Bounce(site,part.Key),Bounce(site,below,under));
                     bool carried=v.Closing.Contains(part.Key);
                     if(carried) Steel(part,at,turn,light);
                     var floor=Bounds(part.Key,part.Kind);
@@ -1193,6 +1204,13 @@ namespace Heliopause
             Joints(site,Add,Bare,v.Closing,corner=>Bounce(site,corner));
             v.Lights.Clear();
             v.Outlines.Clear();
+            if(v.Slips.Count>0)
+                foreach(var id in new List<ushort>(v.Slips.Keys))
+                    if(site.Ships.GetValueOrDefault(id)?.Stage!=HomeShipOrder.Step.Keel)
+                    {
+                        if(v.Slips[id]) Object.Destroy(v.Slips[id].gameObject);
+                        v.Slips.Remove(id);
+                    }
             foreach(var f in site.Fittings.Values)
             {
                 if(first || f.Kind is HomeKind.Pad or HomeKind.Charger or HomeKind.DrayOutline)
@@ -1202,7 +1220,15 @@ namespace Heliopause
                 }
                 if(f.Kind==HomeKind.DrayOutline)
                 {
-                    v.Outlines.Add(site.DrayPose(f));
+                    site.DrayDeck(f,out var deck,out var heading);
+                    bool keel=site.Ships.GetValueOrDefault(f.Id)?.Stage==HomeShipOrder.Step.Keel;
+                    v.Outlines.Add((Matrix4x4.TRS(deck,heading,Vector3.one),keel));
+                    if(keel)
+                    {
+                        if(!v.Slips.TryGetValue(f.Id,out var slip) || !slip)
+                            v.Slips[f.Id]=slip=DraySlip.Raise(v.Root,game.eyes.transform);
+                        slip.transform.SetLocalPositionAndRotation(deck+heading*(Vector3.up*1.25f),heading);
+                    }
                     bounds.Encapsulate(new Bounds(f.Position,Vector3.one*38));
                     continue;
                 }
@@ -1240,6 +1266,13 @@ namespace Heliopause
         internal static bool Solids(in HomeFitting f,out Block block)
         {
             block=default;
+            if(HomeShape.Bed(f.Kind))
+            {
+                var size=HomeShape.Bulk(f);
+                size.y*=.5f;
+                block=new Block { Centre=new(f.Position.x,HomeShape.Low(f)+size.y,f.Position.z), Half=size, Turn=f.Rotation, Fitting=f.Id };
+                return true;
+            }
             Vector3 bulk=f.Kind switch
             {
                 HomeKind.Compost=>new(.41f,.38f,.35f), HomeKind.OilTank=>new(.31f,.47f,.31f), HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
@@ -1669,7 +1702,7 @@ namespace Heliopause
             DrawCompost();
             foreach(var v in order)
                 if(v.Root && v.Outlines.Count>0)
-                    foreach(var pose in v.Outlines) HomeOutline.Draw(v.Root.localToWorldMatrix*pose,false);
+                    foreach(var (pose,beacon) in v.Outlines) HomeOutline.Draw(v.Root.localToWorldMatrix*pose,false,beacon);
             for(int i=0;i<solid.Length;i++) Emit(solid,i);
             for(int i=0;i<shade.Length;i++) Emit(shade,i);
             Shine();

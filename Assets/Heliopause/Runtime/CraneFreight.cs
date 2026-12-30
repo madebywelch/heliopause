@@ -1,4 +1,5 @@
 using UnityEngine;
+using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
@@ -109,15 +110,7 @@ namespace Heliopause
                 craneSpent=true;
                 SwitchSound(!Settings.craneEyes);
             }
-            if(control is HeronCrane frame)
-            {
-                craneMarks=new CraneMarks { Powered=CranePowered, Ground=Cargo.Ground(frame.Hook) };
-                if(!AtControl(dt)) return false;
-                craneGo=listening ? k.Haul : default;
-                Prompt=frame.Drive(k,listening ? dt : 0);
-                if(listening && k.Down(Act.Use)) LeaveCrane();
-                return true;
-            }
+            if(control is HeronCrane frame) return DriveFrame(frame,k,dt,listening);
             var crane=Cargo.Crane;
             var held=Freight?.Hoisted;
             bool powered=CranePowered;
@@ -211,6 +204,183 @@ namespace Heliopause
             Prompt=(!powered ? "No power" : does==null ? "Move over a load" : loaded ? craneMarks.Fits ? "Hold F   Set down" : hung!=null && Cargo.Crowded ? "Somebody stands too close" : "No room here" : "Hold F   Grab "+(under!=null ? under.Contents : lift.Value.Spec.Name))+
                 "     W A S D   Move     Space   Up     Ctrl   Down     V   Walk     E   Put back";
             if(listening && k.Down(Act.Use)) LeaveCrane();
+            return true;
+        }
+
+        const float FrameGrip=.055f, FrameLevel=.985f;
+        readonly Collider[] frameBlocks=new Collider[16];
+
+        internal static bool FrameRated(float kg,float frame,float aboard,float ship) =>
+            float.IsFinite(kg) && float.IsFinite(frame) && float.IsFinite(aboard) && float.IsFinite(ship) &&
+            kg>0 && kg<=frame && aboard>=0 && aboard+kg<=ship;
+
+        string FrameBlocked()
+        {
+            if(Crew is { Active:true } or { Connecting:true }) return "Solo lift only";
+            if(!Power.Live) return "No power";
+            if(EngineOn) return "Stop the engines";
+            if(!FreightLanded || !Local.Settled || Jacking || !GearDown || damage.LegsIntact!=Hull.Legs.Length ||
+                (Rotation*Vector3.up).y<FrameLevel) return "Settle on level ground";
+            return null;
+        }
+
+        bool FrameFloor(Pose from,out Perch ground,out Pose at)
+        {
+            ground=default;
+            at=from;
+            if(!Physics.Raycast(from.position+Vector3.up*.03f,Vector3.down,out var hit,4,Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore) || !GroundBed.Terrain(hit.collider) || hit.normal.y<FrameLevel) return false;
+            var up=hit.normal;
+            at=new(hit.point+up*LeftCases.Stoop,Quaternion.FromToRotation(Vector3.up,up)*from.rotation);
+            ground=Perch.Capture(this,at.position,at.rotation);
+            if(!ground.Valid || ground.Sunk || ground.Level-LeftCases.Stoop<=OceanWorld.Waterline(ground.East,ground.North)+.05f &&
+                Waters.Depth(hit.point)>.05f) return false;
+            for(int i=0;i<4;i++)
+            {
+                var p=hit.point+at.rotation*new Vector3((i&1)==0?-.17f:.17f,.08f,(i&2)==0?-.09f:.09f);
+                if(!Physics.Raycast(p,-up,out var foot,.11f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    !GroundBed.Terrain(foot.collider) || Abs(foot.distance-.08f)>.025f) return false;
+            }
+            int count=Physics.OverlapBoxNonAlloc(at.position+up*.035f,FreightCase.Size*.5f,frameBlocks,
+                at.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(count!=0) return false;
+            // Cases left on land have no colliders.
+            float apart=FreightCase.Size.x*FreightCase.Size.x+FreightCase.Size.z*FreightCase.Size.z;
+            for(int i=0;i<Manifest.Capacity;i++)
+                if(Manifest[i] is { OnGround:true } job && job.Spot.Locate(this,out var other) &&
+                    (at.position-other.position).sqrMagnitude<apart) return false;
+            return true;
+        }
+
+        internal Shipment Beneath(HeronCrane frame,out Pose at)
+        {
+            at=default;
+            var hook=frame.Case().position;
+            float best=CraneReach*CraneReach;
+            Shipment found=null;
+            for(int i=0;i<Manifest.Capacity;i++)
+            {
+                var job=Manifest[i];
+                if(job is not { Stage:FreightStage.Ground } || !job.Own || job.Spot.Sunk ||
+                    !job.Spot.Locate(this,out var here) || (here.rotation*Vector3.up).y<FrameLevel || !frame.InReach(here.position)) continue;
+                var delta=here.position-hook;
+                float off=delta.x*delta.x+delta.z*delta.z;
+                if(off>=best || delta.y>FrameGrip || delta.y< -3) continue;
+                (found,at,best)=(job,here,off);
+            }
+            return found;
+        }
+
+        // Recheck contact when the ledger changes. Never trust a supplied pose.
+        internal bool ChangeFrame(Shipment job,bool take)
+        {
+            var frame=Cargo.Controller as HeronCrane;
+            if(job==null || frame==null || !CraneDriving || FrameBlocked()!=null) return false;
+            var grip=frame.Case();
+            if(take)
+            {
+                if(Manifest.Hoisted!=null || Beneath(frame,out var at)!=job ||
+                    Vector3.Distance(grip.position,at.position)>FrameGrip ||
+                    grip.position.y<at.position.y || Abs(frame.ToCase(at.rotation))>.5f ||
+                    !FrameRated(job.Kilograms,frame.RatedKg,Mass.LoadKg,Hull.LoadKg) ||
+                    frame.Contact!=null || !frame.Attach(true)) return false;
+                Map.Collected(job.Spot,job.Contents);
+                (job.Rest,job.Turn)=(grip.position,grip.rotation);
+                job.Stage=FreightStage.Hoisted;
+            }
+            else
+            {
+                if(Manifest.Hoisted!=job || !FrameFloor(grip,out var ground,out var at) ||
+                    Vector3.Distance(grip.position,at.position)>FrameGrip || !frame.Attach(false)) return false;
+                job.Stage=FreightStage.Ground;
+                job.Spot=ground;
+            }
+            job.Carrier=-1;
+            return true;
+        }
+
+        bool DriveFrame(HeronCrane frame,Hands k,float dt,bool listening)
+        {
+            var held=Manifest.Hoisted;
+            var grip=frame.Case();
+            string blocked=FrameBlocked();
+            bool loaded=held!=null;
+            Pose place;
+            bool fits;
+            Shipment under=null;
+            if(loaded) fits=FrameFloor(grip,out _,out place);
+            else
+            {
+                under=Beneath(frame,out place);
+                fits=under!=null && FrameRated(under.Kilograms,frame.RatedKg,Mass.LoadKg,Hull.LoadKg);
+            }
+            var to=place.position-grip.position;
+            bool aligned=loaded || new Vector2(to.x,to.z).magnitude<.005f;
+            string contact=!loaded && fits && aligned && Abs(to.y)<FrameGrip ? frame.Contact : null;
+            float angle=under==null ? 0 : frame.ToCase(place.rotation);
+            bool found=loaded ? fits : under!=null;
+            craneMarks=new CraneMarks
+            {
+                Loaded=loaded,Powered=Power.Live,Fits=fits,
+                Ground=found ? place.position.y-LeftCases.Stoop : Cargo.Ground(frame.Hook),
+                Target=found ? place : null
+            };
+            if(!AtControl(dt)) { return false; }
+            if(listening && k.Down(Act.Use)) { LeaveCrane(); return true; }
+            // Taking weight compresses the struts. Pause while they settle but
+            // keep the same stroke for as long as the pilot holds the trigger.
+            bool pressed=listening && k.Held(Act.Grab);
+            bool ready=listening && k.Context==Ctx.Crane && !Paused && !Lost && blocked==null, grasp=ready && pressed;
+            if(!pressed || !Power.Live)
+            {
+                craneTo=-1;
+                if(listening && !pressed) craneSpent=false;
+            }
+            var go=ready ? k.Haul : Vector3.zero;
+            float turn=ready ? (k.Held(Act.CaretRight)||k.Held(Act.TurnRight)?1:0)
+                -(k.Held(Act.CaretLeft)||k.Held(Act.TurnLeft)?1:0) : 0;
+            string action=loaded ? fits?"Hold F   Set down":"No room below" :
+                under==null?"Move over a case":fits?"Hold F   Grab":"Load too heavy";
+            bool lifting=grasp && craneSpent && loaded && craneTo==0;
+            if(lifting)
+            {
+                go=Vector3.up;
+                turn=0;
+            }
+            if(grasp && !craneSpent)
+            {
+                go=Vector3.zero;
+                turn=0;
+                if(!fits || contact!=null) { craneSpent=true; Refused(); }
+                else if(!aligned) go=Vector3.ClampMagnitude(new Vector3(to.x,0,to.z)*22,1);
+                else if(Abs(angle)>.5f)
+                {
+                    // Clear the jaws before turning. Never turn a case in place
+                    // to match a misaligned frame as it is picked up.
+                    if(frame.Pose.Drop<=1) go.y=-1;
+                    else turn=Sign(angle);
+                }
+                else if(!loaded && to.y>0) go.y=.25f;
+                else if(-to.y>(loaded ? FrameGrip*.7f : .006f)) go.y=-Min(1,-to.y*30);
+                else
+                {
+                    craneSpent=true;
+                    int slot=(held??under).Slot;
+                    if(Manifest.Act(this,slot,loaded?FreightAction.SetDown:FreightAction.Hook,FreightPeer))
+                    {
+                        if(sounds) sounds.Cargo(!loaded);
+                        if(!loaded) craneTo=0;
+                    }
+                    else Refused();
+                }
+            }
+            craneGo=go;
+            frame.Drive(go,turn,dt);
+            craneMarks.Does=blocked??contact??frame.Refusal??(lifting?"LIFTING":loaded ? fits?"F  SET DOWN":"NO ROOM" :
+                under==null?null:!fits?"OVER LIMIT":grasp && Abs(angle)>.5f?"ALIGNING":"F  GRAB");
+            string turnKeys=k.OnPad ? "D-pad" : "Left/right arrows";
+            Prompt=(blocked??contact??frame.Refusal??(lifting?"Release to stop":action))+
+                "     W A S D   Move     "+turnKeys+"   Turn     Ctrl   Lower     Space   Stow     V   Walk     E   Put back";
             return true;
         }
 

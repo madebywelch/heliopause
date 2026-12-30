@@ -64,7 +64,6 @@ namespace Heliopause
                         distant.Add((paint,paint.GetColor("_EmissionColor"),circuit));
             SetEngines(90);
             Lines();
-            Stops();
             Signals();
         }
 
@@ -118,99 +117,9 @@ namespace Heliopause
             rig.Pose();
         }
 
-        internal bool Parked => !Rig.Working && Rig["lines"]==0 && Rig["jaws"]==0 && Rig["pins"]==0 &&
+        internal bool Slung;
+        internal bool Parked => !Rig.Working && Rig["lines"]==0 && Rig["jaws"]==0 && Rig["pins"]==(Slung ? 1 : 0) &&
             Rig["trolley across"]==0 && Rig["trolley along"]==0 && Rig["slew"]==0;
-
-        readonly Collider[] nearby=new Collider[48];
-        ChannelPlan.Channel across,along,slew,lines,jaws;
-        Transform block;
-        float neutralLength,neutralWidth;
-        Vector3 envelope;
-
-        internal Rect Reach => Rect.MinMaxRect(Plan.load.roof.x+across.min,Plan.load.roof.z+along.min,
-            Plan.load.roof.x+across.max,Plan.load.roof.z+along.max);
-
-        void Stops()
-        {
-            ChannelPlan.Channel Find(string name) => Array.Find(Plan.channels,c=>c.name==name && c.speed>0) ??
-                throw new System.IO.InvalidDataException("Missing Heron travel rate for "+name);
-            across=Find("trolley across");
-            along=Find("trolley along");
-            slew=Find("slew");
-            lines=Find("lines");
-            jaws=Find("jaws");
-            block=Rig.At("Hoist block");
-            neutralLength=Find("frame long").work;
-            neutralWidth=Find("frame wide").work;
-            // The unextended load frame has 340 mm corner posts. Leave 100 mm below
-            // the lowest pin, and room for one step of rotation around the outside.
-            var pin=Plan.load.pins[0]-Plan.load.roof;
-            envelope=new(Mathf.Abs(pin.x)+.24f,.58f,Mathf.Abs(pin.z)+.24f);
-        }
-
-        bool Obstructed(float x,float z,float drop,float angle)
-        {
-            var at=transform.TransformPoint(Plan.load.roof+new Vector3(x,.48f-drop,z));
-            int hits=Physics.OverlapBoxNonAlloc(at,envelope,nearby,transform.rotation*Quaternion.AngleAxis(-angle,Vector3.up),
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            if(hits==nearby.Length) return true;
-            for(int i=0;i<hits;i++)
-                if(!nearby[i].transform.IsChildOf(block)) return true;
-            return false;
-        }
-
-        // Hold down to free the jaws and pay out. Hold up to bring the frame home.
-        // Every step is powered and checked anew. Letting go arrests it even mid-stow.
-        internal string Jog(Hands k,float dt)
-        {
-            const string stand="V   Walk     E   Put back";
-            if(!game || !game.CraneDriving || game.Exterior || game.Outside || game.ChangingSeat ||
-                game.Paused || game.Lost || game.Crew==null || game.Crew.Active || game.Crew.Connecting ||
-                k==null || k.Context!=Ctx.Crane || dt<=0 || k.Down(Act.Use)) return stand;
-            if(!game.Power.Live) return "Hoist unpowered     "+stand;
-            if(game.EngineOn) return "Stop engines to use hoist     "+stand;
-            if(!game.FreightLanded || !game.Local.Settled || !game.GearDown || game.Jacking || game.damage.LegsIntact!=Plan.legs.Length ||
-                (game.Rotation*Vector3.up).y<.985f) return "Settle on level ground     "+stand;
-            if(Rig.Working || Rig["pins"]!=0 || Rig["frame long"]!=neutralLength || Rig["frame wide"]!=neutralWidth) return "Hoist busy     "+stand;
-            var haul=k.Haul;
-            float turn=(k.Held(Act.CaretRight) || k.Held(Act.TurnRight) ? 1 : 0)-
-                (k.Held(Act.CaretLeft) || k.Held(Act.TurnLeft) ? 1 : 0);
-            const string vertical="     Ctrl   Lower     Space   Raise and stow     "+stand;
-            string help=k.OnPad ? "W A S D   Move     D-pad left/right   Rotate"+vertical : "W A S D   Move     Left/right arrows   Rotate"+vertical;
-            if(haul==Vector3.zero && turn==0) return help;
-            dt=Mathf.Min(dt,.05f);
-            float x=Rig[across.name],z=Rig[along.name],drop=Rig[lines.name],angle=Rig[slew.name];
-            float Next(ChannelPlan.Channel c,float input) => Mathf.Clamp(Rig[c.name]+input*c.speed*dt,c.min,c.max);
-            float Home(ChannelPlan.Channel c) => Mathf.MoveTowards(Rig[c.name],0,haul.y*c.speed*dt);
-            if(haul.y>0)
-            {
-                // The interlock includes one metre. Square up on the last free
-                // step above that boundary before attempting to cross it.
-                float raised=Home(lines);
-                if(raised>1) drop=raised;
-                else if(angle!=0 || x!=0 || z!=0) (angle,x,z)=(Home(slew),Home(across),Home(along));
-                else if(drop>0) drop=raised;
-                else if(Rig[jaws.name]>0) Rig.Send(jaws.name,0,Home(jaws));
-            }
-            else if(haul.y<0)
-            {
-                if(Rig[jaws.name]<1) Rig.Send(jaws.name,1,Next(jaws,-haul.y));
-                else drop=Next(lines,-haul.y);
-            }
-            else
-            {
-                x=Next(across,haul.x);
-                z=Next(along,haul.z);
-                if(turn!=0 && drop<=1) return "Lower past 1 m to rotate     "+stand;
-                angle=Next(slew,-turn);
-            }
-            if(Obstructed(x,z,drop,angle)) return "Frame clearance     Space   Raise     "+stand;
-            if(x!=Rig[across.name]) Rig.Send(across.name,x,x);
-            if(z!=Rig[along.name]) Rig.Send(along.name,z,z);
-            if(angle!=Rig[slew.name]) Rig.Send(slew.name,angle,angle);
-            if(drop!=Rig[lines.name]) Rig.Send(lines.name,drop,drop);
-            return help;
-        }
 
         const int Sides=8;
         Mesh cables;

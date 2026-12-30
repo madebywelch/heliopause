@@ -1,3 +1,9 @@
+0274
+- Choose sand or peat for animal beds on the Habitat page
+- Both Drover straps hold one bed case through a crane lift
+- One builder lays a supplied Dray's keel and legs on the pad
+- Heron can lift an ore box, fly with it and set it down
+
 0273
 - Repairs that you will not notice
 

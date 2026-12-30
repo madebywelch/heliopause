@@ -281,11 +281,51 @@ namespace Heliopause
             Require(!game.Trike.Crowded && !rover.Crowded && rover.Docked,"both go back to their berths");
         }
 
+        static IEnumerator Ballast()
+        {
+            var ledger=game.Manifest;
+            string id=Ids[2];
+            foreach(int receiver in new[]{2,3})
+            {
+                Cases(FreightStage.Carried);
+                Require(ledger.Act(game,0,FreightAction.Strap,game.FreightPeer,receiver) &&
+                    !ledger.AttachBed(game,id,27500) && ledger.Count==1 && ledger.StrappedTo(receiver)?.Id==Ids[0],
+                    $"ballast leaves occupied receiver {receiver} alone");
+            }
+            Cases();
+            Require(ledger.AttachBed(game,id,27500) && ledger.Count==1 && ledger.StrappedTo(2)==ledger.StrappedTo(3) &&
+                ledger[0].Id==id && rover.FreightKg==27.5f && game.Mass.CargoKg==27.5f,
+                "one 27.5 kg ballast case across both Drover receivers");
+            // Allow the 350 ms clamp stroke and disposal of the previous cases.
+            for(int i=0;i<15;i++) yield return null;
+            var mounts=rover.Frame.Mounts;
+            Require(mounts[0].childCount==1 && mounts[1].childCount==0 &&
+                Vector3.Distance(mounts[0].GetChild(0).position,(mounts[0].position+mounts[1].position)*.5f)<.001f &&
+                Mathf.Abs(mounts[0].GetChild(0).localScale.z*FreightCase.Size.z-.56f)<.001f &&
+                rover.Frame.Body.Find("Straps 1").gameObject.activeSelf && rover.Frame.Body.Find("Straps 2").gameObject.activeSelf,
+                "both straps close over one centred 560 mm case");
+            var other=Shipment.EmptyBox();
+            (other.Stage,other.Slot,other.Bed)=(FreightStage.Strapped,1,3);
+            Require(!ledger.Restore(new[]{other,ledger[0]},0) && !ledger.Restore(new[]{ledger[0],other},0) &&
+                !ledger.Act(game,0,FreightAction.Unstrap,game.FreightPeer) && !ledger.DetachBed(game,Ids[1]),
+                "neither overlapping save order nor a single-case lift splits the bed");
+            Require(game.Cargo.Hook(rover) && game.Cargo.Crane is DrayCrane crane && crane.Load==rover.Kilograms+27.5f &&
+                !ledger.DetachBed(game,id) && rover.ToBerth(),"the crane lifts the whole Drover with ballast once");
+            Journey.Save(game);
+            var saved=new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")).Latest;
+            Cases();
+            Require(saved!=null && saved.Valid() && saved.Cargo.Length==1 && ledger.RestoreSaved(saved) &&
+                ledger.StrappedTo(2)?.Id==id && ledger.StrappedTo(3)?.Grams==27500 &&
+                ledger.DetachBed(game,id) && ledger.Count==0 && !rover.Loaded && !ledger.DetachBed(game,id),
+                "one saved ballast identity unloads once and frees both straps");
+        }
+
         static IEnumerator Saves()
         {
             var trike=game.Trike;
             var ledger=game.Cells.Ledger;
             Journey.Start(game,404);
+            yield return Ballast();
             Cases(FreightStage.Strapped,FreightStage.Strapped);
             // They have changed places since they were built.
             trike.Solid=rover.Solid=false;

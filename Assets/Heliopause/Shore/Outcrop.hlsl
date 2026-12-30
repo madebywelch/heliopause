@@ -25,7 +25,7 @@ float4 Grain(float3 p, float vary, out float edge)
     float3 base = floor(p-.5);
     float4 id = 0;
     float first = 9, second = 9;
-    [unroll] for (int k=0; k<8; ++k)
+    [loop] for (int k=0; k<8; ++k)
     {
         float3 cell = base+float3(k&1,k>>1&1,k>>2);
         float3 h = Hash3(cell);

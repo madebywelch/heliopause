@@ -178,7 +178,7 @@ namespace Heliopause
             new(Act.RollRight,Ctx.Space,Btn.R1,"Roll right"),
             new(Act.Inspect,Ctx.Space,Btn.Right,"Look closely"),
             // At the control of the crane
-            new(Act.Grab,Ctx.Crane,Btn.Square,"Hold to grab, to set down",0,g=>g.ObservedHull!=ShipType.Heron),
+            new(Act.Grab,Ctx.Crane,Btn.Square,"Hold to grab, to set down"),
             new(Act.Rise,Ctx.Crane,Btn.R2,"Hook up"),
             new(Act.Sink,Ctx.Crane,Btn.L2,"Hook down"),
             new(Act.Use,Ctx.Crane,Btn.Circle,"Put the control back"),

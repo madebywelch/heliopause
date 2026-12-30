@@ -10277,60 +10277,6 @@
         {
             "first": {
                 "serializedVersion": "2",
-                "Hash": "b453aea61e2c1b5a5c08773287317205"
-            },
-            "second": {
-                "shaderName": "Heliopause/Wet Basalt",
-                "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
-                "shaderAssetLocalIdentifierInFile": 4800000,
-                "keywordNames": "GROUND_REST _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS_CASCADE _SCREEN_SPACE_OCCLUSION _SHADOWS_SOFT",
-                "subShaderIndex": 0,
-                "passIndex": 0,
-                "graphicsStateInfoSet": [
-                    {
-                        "vertexLayout": 15779210570115689799,
-                        "renderPass": 9364563911097902884,
-                        "renderState": 17362284578857779077,
-                        "subPassIndex": 1,
-                        "topology": 0,
-                        "forceCullMode": -1,
-                        "shadingRateCombinerPrimitive": 0,
-                        "shadingRateCombinerFragment": 0,
-                        "baseShadingRate": 0,
-                        "depthBias": 0.0,
-                        "slopeDepthBias": 0.0,
-                        "userBackface": false,
-                        "appBackface": false,
-                        "wireframe": false,
-                        "invertProjectionMatrix": true,
-                        "unfilterableTextureBindings": 0,
-                        "nonfilteringSamplerBindings": 0
-                    },
-                    {
-                        "vertexLayout": 883614061593594249,
-                        "renderPass": 9364563911097902884,
-                        "renderState": 17362284578857779077,
-                        "subPassIndex": 1,
-                        "topology": 0,
-                        "forceCullMode": -1,
-                        "shadingRateCombinerPrimitive": 0,
-                        "shadingRateCombinerFragment": 0,
-                        "baseShadingRate": 0,
-                        "depthBias": 0.0,
-                        "slopeDepthBias": 0.0,
-                        "userBackface": false,
-                        "appBackface": false,
-                        "wireframe": false,
-                        "invertProjectionMatrix": true,
-                        "unfilterableTextureBindings": 0,
-                        "nonfilteringSamplerBindings": 0
-                    }
-                ]
-            }
-        },
-        {
-            "first": {
-                "serializedVersion": "2",
                 "Hash": "ac57c082f8a20f873296fb2f1dc605d7"
             },
             "second": {

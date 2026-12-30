@@ -21,7 +21,7 @@ namespace Heliopause
             }
         }
 
-        internal static void Draw(Matrix4x4 pose,bool refused)
+        internal static void Draw(Matrix4x4 pose,bool refused,bool beaconOnly=false)
         {
             if(!lines)
             {
@@ -31,7 +31,7 @@ namespace Heliopause
                 amber=new Material(shader) { color=new Color(2,.38f,.03f,.85f) };
             }
             var draw=new RenderParams(refused?amber:green) { shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false };
-            Graphics.RenderMesh(draw,lines,0,pose);
+            Graphics.RenderMesh(draw,lines,beaconOnly?1:0,pose);
         }
 
         static Mesh Trace(Mesh model)
@@ -92,6 +92,7 @@ namespace Heliopause
             Line(seat-Vector3.up*.45f,seat,.055f);
             Loop(new Vector3(0,.1f,seat.z),Vector3.right*.4f,Vector3.forward*.4f);
             // A small target for the builder ray, without a physical collider.
+            int beacon=indices.Count;
             Loop(Vector3.up*.1f,Vector3.right*.3f,Vector3.forward*.3f);
             Loop(Vector3.up*.55f,Vector3.right*.16f,Vector3.forward*.16f);
             Line(Vector3.up*.1f,Vector3.up*.65f,.08f);
@@ -99,7 +100,10 @@ namespace Heliopause
             mesh.SetVertices(points);
             mesh.SetNormals(along);
             mesh.SetUVs(0,widths);
+            // Keep the tray and cancellation target visible after the hull replaces the plan.
+            mesh.subMeshCount=2;
             mesh.SetTriangles(indices,0);
+            mesh.SetTriangles(indices,beacon,indices.Count-beacon,1);
             mesh.UploadMeshData(true);
             return mesh;
         }

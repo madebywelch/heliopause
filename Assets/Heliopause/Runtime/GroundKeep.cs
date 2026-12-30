@@ -25,7 +25,8 @@ namespace Heliopause
             GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R8G8B8A8_UNorm,GraphicsFormat.R16_SFloat};
         static readonly int[] Now=Array.ConvertAll(Names,n=>Shader.PropertyToID("_Kept"+n));
         static readonly int[] Past=Array.ConvertAll(Names,n=>Shader.PropertyToID("_Past"+n));
-        static readonly GlobalKeyword Kept=GlobalKeyword.Create("GROUND_KEPT"), Marked=GlobalKeyword.Create("GROUND_REST");
+        static readonly GlobalKeyword Kept=GlobalKeyword.Create("GROUND_KEPT");
+        static readonly int Marked=Shader.PropertyToID("_GroundRest");
         // Two pictures of 18 bytes a pixel, 132 MB at 2419 x 1517.
         readonly RTHandle[] images=new RTHandle[10];
         readonly Vector2Int[] sizes=new Vector2Int[2];
@@ -75,9 +76,9 @@ namespace Heliopause
                 builder.SetRenderFunc(static (Data data,RasterGraphContext context) =>
                 {
                     context.cmd.DisableKeyword(Kept);
-                    context.cmd.EnableKeyword(Marked);
+                    context.cmd.SetGlobalFloat(Marked,1);
                     context.cmd.DrawRendererList(data.ground);
-                    context.cmd.DisableKeyword(Marked);
+                    context.cmd.SetGlobalFloat(Marked,0);
                 });
             }
         }
@@ -196,7 +197,7 @@ namespace Heliopause
         {
             RenderPipelineManager.beginCameraRendering-=Begin;
             Shader.SetKeyword(Kept,false);
-            Shader.SetKeyword(Marked,false);
+            Shader.SetGlobalFloat(Marked,0);
             foreach(var image in images) image?.Release();
             CoreUtils.Destroy(material);
         }

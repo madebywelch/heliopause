@@ -25,7 +25,7 @@ float TubeLight(float3 q, float3 view, float dist, float3 sun)
 {
     float span = min(16,dist);
     float sum = 0;
-    [unroll] for (int j=0;j<8;j++)
+    [loop] for (int j=0;j<8;j++)
     {
         float3 sampleAt = q+view*(dist-span*((j+.5)/8));
         sum += ThroughRoof(sampleAt,sun)*smoothstep(0,.5,-sampleAt.y)*smoothstep(-7,-5,sampleAt.y);

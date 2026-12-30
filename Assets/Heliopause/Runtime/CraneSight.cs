@@ -15,6 +15,9 @@ namespace Heliopause
         Pose Holder { get; }
         Vector3 Control { get; }
         bool Empty { set; }
+        Pose Case();
+        CranePose Pose { get; }
+        void Settle(in CranePose at);
         bool Moving { get; }
         // The point directly below the trolley.
         Vector3 Hook { get; }
@@ -32,9 +35,6 @@ namespace Heliopause
     interface ICrane : ICraneView
     {
         new bool Out { get; set; }
-        Pose Case();
-        CranePose Pose { get; }
-        void Settle(in CranePose at);
         void Follow(in CranePose to,float dt);
         void Tick(float dt);
         void Take(float turn);
@@ -227,7 +227,7 @@ namespace Heliopause
 
         void Aim(ICraneView crane,RenderTexture into,float dt)
         {
-            float half=.5f*(crane is HeronCrane ? 12 : Tall), side=half*into.width/into.height;
+            float half=.5f*Tall, side=half*into.width/into.height;
             Rect room=crane.Room, reach=crane.Reach;
             float aft=Min(room.yMin,reach.yMin-.7f), fore=room.yMax;
             var hook=crane.Hook;
@@ -349,7 +349,7 @@ namespace Heliopause
             Limit(sb,fb,hook.x>reach.xMax-stop);
 
             var tint=!now.Powered ? Faint : now.Loaded && !now.Fits ? Amber : Teal;
-            var load=now.Loaded ? ((ICrane)crane).Case() : default;
+            var load=now.Loaded ? crane.Case() : default;
             var bottom=now.Loaded ? load.position+load.rotation*Vector3.up*sole : hook+Vector3.down*.05f;
             float height=Max(0,bottom.y-now.Ground);
             var spot=On(new(bottom.x,now.Ground,bottom.z));

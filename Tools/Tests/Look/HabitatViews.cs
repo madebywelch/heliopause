@@ -314,7 +314,9 @@ namespace Heliopause
             Ledger.Provision(0,50000);
             place(new Vector3(18,0,4),0);
             HomeSite site=null;
+            bool beds=only=="home-habitat-beds";
             var anchor=Find(4,2,2.2f);
+            if(beds) anchor.Level+=1;
             // Living room, then a wall with a pane and a door, then the room with a climate of its own.
             Room(ref site,anchor,0,3,0,1,new Dictionary<ushort,HomeKind>
             {
@@ -322,14 +324,39 @@ namespace Heliopause
                 [K(4,1,0,1)]=HomeKind.Window, [K(3,2,0,2)]=HomeKind.Window
             });
             Must(ref site,anchor,HomeKind.Door,K(2,0,0,1));
+            if(beds)
+            {
+                // Fill by hand before the last partition splits the home in two.
+                Fit(site,HomeKind.SandBed,new Vector3(6,0,3),0,HomeMount.Floor);
+                Fit(site,HomeKind.PeatBed,new Vector3(9,0,3),0,HomeMount.Floor);
+                var occupied=new HomeFitting { Kind=HomeKind.PeatBed, Mount=HomeMount.Floor };
+                occupied.Set(new Vector3(6,0,3),0);
+                Require(Ledger.TestFit(site,occupied,0,Free)==HomeRefusal.Room,"no second fill over sand");
+            }
             Must(ref site,anchor,HomeKind.Window,K(2,1,0,1));
             foreach(var at in new[]{new Vector3(1.5f,2.75f,1.5f),new Vector3(6.6f,2.75f,2.4f),new Vector3(9,2.75f,1.5f)}) Fit(site,HomeKind.Lamp,at,0,HomeMount.Ceiling);
             Fit(site,HomeKind.AirUnit,new Vector3(9.8f,0,-1.1f),0,HomeMount.Floor);
             Fit(site,HomeKind.Battery,new Vector3(8.5f,0,-1.1f),0,HomeMount.Floor);
             Fit(site,HomeKind.Bunk,new Vector3(0,0,4),180,HomeMount.Floor);
+            if(beds)
+            {
+                var saved=JsonUtility.ToJson(HomeRecord.Capture(Ledger,0));
+                Clear();
+                HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(saved),Ledger,0,game.Home);
+                site=Ledger.Sites.Single();
+                Require(site.Rooms.Count==2 && site.Find(HomeKind.SandBed,out var sand) && HomeShape.Host(sand,out var a) && a==K(2,1) &&
+                    site.Find(HomeKind.PeatBed,out var peat) && HomeShape.Host(peat,out var b) && b==K(3,1) &&
+                    site.Cells[a]==site.Cells[b] && site.Cells[a]!=site.Cells[K(1,1)],"Continue keeps both beds behind the glass");
+                Stand(World(site,new Vector3(3,.05f,2.6f)));
+            }
             Fill(site,9);
             for(int i=0;i<600;i++) site.Air.Step(.25,94,Array.Empty<HomeAir.Door>(),1);
             yield return Settle(120);
+            if(beds)
+            {
+                yield return View(only,site,new Vector3(3.68f,1.65f,2.25f),new Vector3(6.36f,1.14f,2.99f),56,false);
+                yield break;
+            }
 
             Material board=Draft.Coat("Board",Kind.Paint,0xb9b09d,.6f),dark=Draft.Coat("Dark",Kind.Rubber,0x1c2123,.7f),
                 metal=Draft.Coat("Rail",Kind.Metal,0x9a9d9b,.5f),orange=Draft.Coat("Latch",Kind.Paint,0xc9642a,.5f),

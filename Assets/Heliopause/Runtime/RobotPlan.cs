@@ -203,7 +203,7 @@ namespace Heliopause
         }
     }
 
-    internal enum RobotTask : byte { Parked, Out, Plate, Home, Blade, Frame }
+    internal enum RobotTask : byte { Parked, Out, Plate, Home, Blade, Frame, Keel }
 
     // One stretch of a robot's work, in the axes of the home.
     internal struct RobotLeg
@@ -225,6 +225,7 @@ namespace Heliopause
     {
         internal const float Room=1.2f, DriveKW=1.6f, ArmKW=3.2f, TorchKW=6, FillKW=9, Low=.10f, Ready=.35f; // kWh and shares of it.
         internal RobotTask Task;
+        internal ushort Ship; // Outline id, zero when recalled. Level holds the outline yaw on a keel trip.
         internal HomePart Frame; // The exact face paid for when this robot was sent.
         internal byte Half, Order, Leg, Level;
         // The stack height byte is free on a blade pass. Show the same
@@ -266,6 +267,7 @@ namespace Heliopause
             Push?.Cancel();
             Push=null;
             Litres=0;
+            Ship=0;
             Frame=default;
             Legs.Clear();
         }
@@ -289,6 +291,7 @@ namespace Heliopause
             w.Write((sbyte)Clamp(RoundToInt(Fallen),-120,120)); w.Write((byte)Clamp(Down*10,0,255)); w.Write(Falls);
             w.Write(SlipTick(Slip.x)); w.Write(SlipTick(Slip.y));
             if(Task==RobotTask.Frame) { w.Write(Frame.Key); w.Write((byte)Frame.Kind); w.Write(Frame.State); }
+            if(Task==RobotTask.Keel) w.Write(Ship);
             w.Write((byte)Way.Length);
             foreach(var p in Way) { w.Write((short)RoundToInt(p.x*100)); w.Write((short)RoundToInt(p.y*100)); }
         }
@@ -303,7 +306,7 @@ namespace Heliopause
         internal bool Read(System.IO.BinaryReader r,bool strict=false)
         {
             byte task=r.ReadByte(), place=r.ReadByte();
-            if(task>(byte)RobotTask.Frame || place>15) return false;
+            if(task>(byte)RobotTask.Keel || place>15) return false;
             (Task,Half,Order,Leg,Level)=((RobotTask)task,(byte)(place&1),(byte)(place>>1),r.ReadByte(),r.ReadByte());
             if(Task==RobotTask.Blade)
             {
@@ -329,8 +332,13 @@ namespace Heliopause
                 Frame=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte());
                 if(!Frame.Framed || !HomeShape.Fits(Frame.Kind,Frame.Key) || Charging || Cheer) return false;
             }
+            if(Task==RobotTask.Keel)
+            {
+                Ship=r.ReadUInt16();
+                if(Level>=24 || Laden || Charging || Cheer) return false;
+            }
             int n=r.ReadByte();
-            if(Task==RobotTask.Frame && n==0) return false;
+            if(Task is RobotTask.Frame or RobotTask.Keel && n==0) return false;
             if(n>RobotWay.Most || Task==RobotTask.Blade && (n<2 || Laden || Cheer)) return false;
             Way=new Vector2[n];
             for(int i=0;i<n;i++) Way[i]=new Vector2(r.ReadInt16(),r.ReadInt16())*.01f;
@@ -472,6 +480,20 @@ namespace Heliopause
                 t.Move(p);
             }
             if(u.Task==RobotTask.Out) { if(pad!=null) t.Turn(Repeat(Facing(u.Half)+pad.Yaw(spot),360)); return; }
+            if(u.Task==RobotTask.Keel)
+            {
+                // Work along the spine in 1.2 m runs. The saved route ends beside the first joint.
+                float yaw=u.Level*HomeFitting.Turn;
+                var along=Course(yaw);
+                for(int i=0;i<20;i++)
+                {
+                    if(i>0) { t.Turn(yaw); t.Move(t.At+along*1.2f); }
+                    t.Turn(yaw-90);
+                    var joint=t.At+Course(t.Yaw)*RobotModel.Ahead;
+                    t.Do(RobotLeg.Sort.Weld,6,joint-along*.6f,joint+along*.6f);
+                }
+                return;
+            }
             // Tail first into the bay.
             t.Turn(charger.Yaw*HomeFitting.Turn);
             t.Move(Bay(charger,robot));

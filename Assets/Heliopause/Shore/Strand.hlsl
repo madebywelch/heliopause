@@ -267,7 +267,7 @@ Strand FindStrand(float2 p, float y, float relief, float footprint, Stir stir)
 
     // The last three sheets, each gone for so many periods from this height.
     float sheen = 0, mark = 0, dropped = w.wave, crest = w.crest;
-    [unroll] for (int k=0; k<3; ++k)
+    [loop] for (int k=0; k<3; ++k)
     {
         float size = WaveSize(p+_WaveOffset.zw,w.wave-k+1024);
         float peak = w.reach*(1.25*size-.25);

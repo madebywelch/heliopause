@@ -60,7 +60,7 @@ namespace Heliopause
         }
         void Park()
         {
-            if(left is CranePose at) Crane?.Settle(at);
+            if(left is CranePose at) Controller?.Settle(at);
         }
         // The deck under a guest is the captain's. His own crane waits as he left her.
         bool own=true;
@@ -78,11 +78,8 @@ namespace Heliopause
             frame=new GameObject(ship.Name+" cargo").transform;
             frame.SetParent(parent,false);
             if(ship==ShipType.Heron && model.Works is HeronModel heron) Controller=new HeronCrane(rig,heron);
-            else if(ship.Craned)
-            {
-                Controller=new DrayCrane(rig,model);
-                if(owner) Park();
-            }
+            else if(ship.Craned) Controller=new DrayCrane(rig,model);
+            if(owner) Park();
             // A ship that is only looked at has hers from CrewShip, also from farther away.
             if(owner && ship.Slings is { } bay) slings=new LoadSlings(frame,bay,owner);
             if(ship.Garage!=null) cells=new CellDock(game.Cells,frame,owner,ship.Garage.Cells);
@@ -103,9 +100,9 @@ namespace Heliopause
             if(frame.gameObject.activeSelf!=visible) frame.gameObject.SetActive(visible);
             if(!visible) return;
             bool home=game.Crew?.Visiting!=true;
-            if(own!=home && Crane!=null)
+            if(own!=home && Controller!=null)
             {
-                if(own) left=Crane.Pose; else Park();
+                if(own) left=Controller.Pose; else Park();
             }
             own=home;
             if(Crane is { } crane)
@@ -136,6 +133,7 @@ namespace Heliopause
         void Machine(CourierManifest ledger,int peer,float dt)
         {
             cells?.Tick(peer,dt);
+            if(Controller is HeronCrane frame) frame.Attach(ledger?.Hoisted!=null);
             var crane=Crane;
             if(crane==null) return;
             var job=ledger?.Hoisted;
@@ -185,7 +183,7 @@ namespace Heliopause
                 item.Tied=job.Lashed && !hung && !item.Loose && item.Root.localPosition==job.Rest && item.Root.localRotation==job.Turn && CaseLash.Reaches(ship,job.Stand);
                 if(item.Shape && item.Shape.enabled==hung) item.Shape.enabled=!hung;
                 if(hung && item.Loose) Freeze(item);
-                if(hung && Crane is { } crane)
+                if(hung && Controller is { } crane)
                 {
                     // On the hook at once, and swinging with it. The last hand's breadth takes a moment.
                     var on=crane.Case();
@@ -652,7 +650,7 @@ namespace Heliopause
                     for(int k=0;b.Ship==game.CraneShip && k<b.Count;k++)
                     {
                         var job=ledger.StrappedTo(b.Number(k));
-                        if(loaded ? job==null && b.Free(k) : job!=null && !job.Afield) Offer(job,b.Number(k),Aboard(b.Mount(k)),.38f);
+                        if(loaded ? job==null && b.Free(k) : job!=null && !job.Bridge && !job.Afield) Offer(job,b.Number(k),Aboard(b.Mount(k)),.38f);
                     }
             // The ring of a laden vehicle is not far from its cases. The nearer one counts.
             if(found!=null && !loaded && Lift(at+Vector3.up*FreightCase.Hang,false,out var ring)!=null &&
@@ -723,7 +721,7 @@ namespace Heliopause
             }
             cells?.Dispose();
             cells=null;
-            if(Crane!=null && owner && own) left=Crane.Pose;
+            if(Controller!=null && owner && own) left=Controller.Pose;
             eye?.Dispose();
             eye=null;
             pallet=null;

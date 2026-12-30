@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // Stored in the solo ledger and exchanged with the crew. Append only.
-    public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife, Ore, Pillow }
+    public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife, Ore, Pillow, BedCase }
     // Secured stands anywhere in the ship, Hoisted hangs on her crane. Deck is only
     // read from saves of build 0074, which told a case on the floor from one on a stand.
     // Slung hangs below a ship that has slings, or is on its way there or back.
@@ -55,8 +55,11 @@ namespace Heliopause
         bool Premium => Kind==FreightKind.Premium;
         internal string Product => Premium && Name=="Unlicensed isotopes"?Isotopes:Name;
         internal bool Legacy => Premium && Product==Isotopes;
-        public float Kilograms => 5 + Filled*Stuff.LumpKg;
-        public string Contents => Filled==0?"Empty ore box":$"Ore box   {Kilograms:0} kg";
+        internal bool Bridge => Kind==FreightKind.BedCase;
+        internal const string BedCase="Bed case";
+        internal bool Occupies(int receiver) => Bed==receiver || Bridge && Bed+1==receiver;
+        public float Kilograms => Bridge ? Grams/1000f : 5 + Filled*Stuff.LumpKg;
+        public string Contents => Bridge ? $"{BedCase}   {Kilograms:0.#} kg" : Filled==0?"Empty ore box":$"Ore box   {Kilograms:0} kg";
         internal static int Batch(FreightKind kind) => kind switch
         {
             FreightKind.Medicinal=>40, FreightKind.Wildlife=>4, FreightKind.Premium=>100, _=>1
@@ -138,8 +141,37 @@ namespace Heliopause
 
         internal Shipment StrappedTo(int bed)
         {
-            foreach(var job in slots) if(job?.Stage==FreightStage.Strapped && job.Bed==bed) return job;
+            foreach(var job in slots) if(job?.Stage==FreightStage.Strapped && job.Occupies(bed)) return job;
             return null;
+        }
+
+        // The host moves one case between its keeper and the Drover. The caller
+        // persists both sides of the transfer together after updating the keeper.
+        bool CanHandleBed(Expedition game) => game.Manifest==this && game.FreightLanded &&
+            game.Crew is not { Active:true, IsHost:false } && game.Crew?.Visiting!=true &&
+            game.Drover is { Liftable:true } && game.Receives(VehicleBed.Receivers) && game.Receives(VehicleBed.Receivers+1);
+
+        internal bool AttachBed(Expedition game,string id,int grossGrams)
+        {
+            if(!CanHandleBed(game) || Count>=Capacity || !Guid.TryParseExact(id,"N",out var key) || key==Guid.Empty ||
+                StrappedTo(VehicleBed.Receivers)!=null || StrappedTo(VehicleBed.Receivers+1)!=null) return false;
+            foreach(var other in slots) if(other!=null && string.Equals(other.Id,id,StringComparison.OrdinalIgnoreCase)) return false;
+            var job=new Shipment { Id=id, Name=Shipment.BedCase, Kind=FreightKind.BedCase, Grams=grossGrams,
+                Origin=-1, Destination=-1, LoadedOnce=true, Stage=FreightStage.Strapped, Bed=VehicleBed.Receivers };
+            if(!job.Packed) return false;
+            while(slots[job.Slot]!=null) job.Slot++;
+            slots[job.Slot]=job;
+            Count++;
+            game.Drover.ShowFreight();
+            return true;
+        }
+
+        internal bool DetachBed(Expedition game,string id)
+        {
+            if(!CanHandleBed(game) || StrappedTo(VehicleBed.Receivers) is not { Bridge:true } job || job.Id!=id) return false;
+            Remove(job.Slot);
+            game.Drover.ShowFreight();
+            return true;
         }
 
         public Shipment[] Snapshot()
@@ -171,7 +203,7 @@ namespace Heliopause
                 if(job.Own ? !job.Packed : !historical || !LegacyFreight.Agreed(job)) return false;
                 if((uint)job.Slot>=Limit || !Guid.TryParseExact(job.Id,"N",out var id) || id==Guid.Empty ||
                     job.Revision<0 || job.Revision==int.MaxValue || job.Condition is not (>=0 and <=1) ||
-                    job.Kind!=FreightKind.Pillow && (job.Grams!=0 || (uint)job.Stage>(uint)FreightStage.Slung) ||
+                    !job.Bridge && job.Kind!=FreightKind.Pillow && (job.Grams!=0 || (uint)job.Stage>(uint)FreightStage.Slung) ||
                     job.Stage==FreightStage.Deck || job.Away && !job.Spot.Valid ||
                     (job.Aboard || job.Stage==FreightStage.Slung) && !ShipCargo.Within(job.Stand) ||
                     job.Stage==FreightStage.Slung && ((uint)job.Bed>=ShipPlan.Slings.Most || job.Haul is not (>=0 and <=1)) ||
@@ -185,7 +217,7 @@ namespace Heliopause
                         job.Stage==FreightStage.Hoisted && other.Stage==job.Stage ||
                         job.Kind==FreightKind.Pillow && other.Kind==FreightKind.Pillow ||
                         job.Stage is FreightStage.Strapped or FreightStage.Slung && other.Stage==job.Stage &&
-                            (other.Bed==job.Bed || job.Kind==FreightKind.Pillow || other.Kind==FreightKind.Pillow))) return false;
+                            (other.Occupies(job.Bed) || job.Occupies(other.Bed) || job.Kind==FreightKind.Pillow || other.Kind==FreightKind.Pillow))) return false;
                 }
             }
             return true;
@@ -209,14 +241,16 @@ namespace Heliopause
         internal bool Act(Expedition game,int slot,FreightAction action,int peer,int bed,in Perch spot,in Pose stand)
         {
             var job=this[slot];
-            if(job==null || peer<0 || game.Lost || game.Crew?.Visiting==true ||
+            if(job==null || job.Bridge || peer<0 || game.Lost || game.Crew?.Visiting==true ||
                 peer!=game.FreightPeer && game.Crew?.Active!=true ||
                 !Within(action) && !(action==FreightAction.Strap && job.Stage==FreightStage.Hoisted) && !game.FreightLanded) return false;
+            bool frame=game.Hull==ShipType.Heron;
             bool carrying=job.Stage==FreightStage.Carried && job.Carrier==peer;
             switch(action)
             {
                 case FreightAction.Secure:
                 case FreightAction.Unhook:
+                    if(frame && !carrying) return false;
                     if(action==FreightAction.Secure ? !carrying : job.Stage!=FreightStage.Hoisted) return false;
                     if(!ShipCargo.Within(stand)) return false;
                     (job.Rest,job.Turn)=(stand.position,stand.rotation.normalized);
@@ -224,6 +258,11 @@ namespace Heliopause
                     job.Carrier=-1;
                     break;
                 case FreightAction.Hook:
+                    if(frame)
+                    {
+                        if(this!=game.Manifest || !game.ChangeFrame(job,true)) return false;
+                        break;
+                    }
                     if(Hoisted!=null || game.Cargo.Crane?.Carried!=null || !ShipCargo.Within(stand) || job.Stage!=FreightStage.Secured &&
                         (job.Stage!=FreightStage.Strapped || job.Afield || !game.Receives(job.Bed))) return false;
                     (job.Rest,job.Turn)=(stand.position,stand.rotation.normalized);
@@ -267,6 +306,11 @@ namespace Heliopause
                     job.Carrier=peer;
                     break;
                 case FreightAction.SetDown:
+                    if(frame && job.Stage==FreightStage.Hoisted)
+                    {
+                        if(this!=game.Manifest || !game.ChangeFrame(job,false)) return false;
+                        break;
+                    }
                     if(!carrying || !spot.Valid || spot.Sunk || spot.World!=OceanWorld.World) return false;
                     job.Stage=FreightStage.Ground;
                     job.Spot=spot;

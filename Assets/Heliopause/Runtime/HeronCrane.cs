@@ -1,9 +1,10 @@
 using UnityEngine;
+using static UnityEngine.Mathf;
 using static Heliopause.FreightCase;
 
 namespace Heliopause
 {
-    // On the hard shell of the sliding crane chair, facing the aisle.
+    // A short four-point sling hangs from the unextended lifting frame.
     sealed class HeronCrane : ICraneView
     {
         readonly Transform deck, cradle, remote;
@@ -11,29 +12,76 @@ namespace Heliopause
 
         readonly HeronModel model;
         public Transform Deck => deck;
+        const float Harness=1.86f, PinTip=.10f, Hang=ShipCargo.Feet, Limit=3;
+        ChannelRig rig => model.Rig;
+        HeronPlan Plan => model.Plan;
+        Transform frame => rig.At("Lifting frame");
+        Stamp sling;
+        Transform straps;
+        internal float RatedKg => Plan.load.kg;
+        internal string Refusal { get; private set; }
         int moved=-1;
         public bool Moving => moved==Time.frameCount;
         public bool Out => true;
         Vector3 Roof => model.Plan.load.roof;
-        public Vector3 Hook => Roof+new Vector3(model.Rig["trolley across"],-model.Rig["lines"],model.Rig["trolley along"]);
-        // Keep the frame in the picture and clip the hull above it.
-        public float Cut => Hook.y+1.1f;
-        public Vector3 Lens => Hook+Vector3.up*1.4f;
-        public Rect Reach { get; }
+        public CranePose Pose => new()
+        {
+            At=new(rig[across.name],rig[along.name]), Drop=rig[lines.name], Turn=rig[slew.name]
+        };
+
+        public void Settle(in CranePose at)
+        {
+            if(!at.Valid || !InReach(Roof+Shift(at)) || at.Turn<slew.min || at.Turn>slew.max ||
+                at.Turn!=0 && at.Drop<=1 || at.Swing.sqrMagnitude!=0) return;
+            rig[across.name]=at.At.x;
+            rig[along.name]=at.At.y;
+            rig[slew.name]=at.Turn;
+            rig[lines.name]=at.Drop;
+            rig[jaws.name]=at.Drop>0 ? 1 : 0;
+            rig.Pose();
+        }
+
+        static Vector3 Shift(in CranePose p) => new(p.At.x,-p.Drop,p.At.y);
+        static Quaternion Facing(in CranePose p) => Quaternion.AngleAxis(-p.Turn,Vector3.up);
+        Vector3 Touch(in CranePose p) => Roof+Shift(p)+Vector3.down*Harness;
+        public Vector3 Hook => Touch(Pose);
+        public Pose Case() => new(Hook+Vector3.down*Hang,Facing(Pose));
+        // Look below the pin tips so the block never hides the case or the sight.
+        public float Cut => Hook.y+Harness-PinTip-.08f;
+        public Vector3 Lens => Hook+Vector3.up*(Harness+.514f);
         public Rect Room => Rect.MinMaxRect(-12,Roof.z-6,12,Roof.z+6);
 
-        internal string Drive(Hands keys,float dt)
+        readonly Collider[] nearby=new Collider[48];
+        ChannelPlan.Channel across,along,slew,lines,jaws;
+        Transform block;
+        float neutralLength,neutralWidth;
+        Vector3 envelope;
+
+        public Rect Reach => Rect.MinMaxRect(Plan.load.roof.x+across.min,Plan.load.roof.z+along.min,
+            Plan.load.roof.x+across.max,Plan.load.roof.z+along.max);
+
+        void Stops()
         {
-            int before=model.Rig.Revision;
-            string prompt=model.Jog(keys,dt);
-            if(model.Rig.Revision!=before) moved=Time.frameCount;
-            return prompt;
+            ChannelPlan.Channel Find(string name) => System.Array.Find(Plan.channels,c=>c.name==name && c.speed>0) ??
+                throw new System.IO.InvalidDataException("Missing Heron travel rate for "+name);
+            across=Find("trolley across");
+            along=Find("trolley along");
+            slew=Find("slew");
+            lines=Find("lines");
+            jaws=Find("jaws");
+            block=rig.At("Hoist block");
+            neutralLength=Find("frame long").work;
+            neutralWidth=Find("frame wide").work;
+            // The unextended load frame has 340 mm corner posts. Leave 100 mm below
+            // the lowest pin, and room for one step of rotation around the outside.
+            var pin=Plan.load.pins[0]-Plan.load.roof;
+            envelope=new(Mathf.Abs(pin.x)+.24f,.58f,Mathf.Abs(pin.z)+.24f);
         }
 
         internal HeronCrane(ShipRig rig,HeronModel model)
         {
             this.model=model;
-            Reach=model.Reach;
+            Stops();
             deck=rig.Root;
             // The shoe takes the heel of the grip. Rubber cheeks hold it between the
             // collars and two pads support the glass, leaving the stick free.
@@ -61,9 +109,206 @@ namespace Heliopause
             set { if(Empty!=value) remote.gameObject.SetActive(!value); }
         }
 
+        // Pins are reserved for the case only while the manifest owns it.
+        // A rigid frame keeps a constant distance between every pair of ends,
+        // so all four taut lines travel on one casting with the rotating frame.
+        internal bool Attach(bool loaded)
+        {
+            if(loaded==model.Slung) return true;
+            float pins=loaded ? 1 : 0;
+            if(!rig.Send("pins",pins,pins)) { Refusal="Pins locked"; return false; }
+            if(loaded && !straps) FitSling();
+            if(straps) straps.gameObject.SetActive(loaded);
+            model.Slung=loaded;
+            Refusal=null;
+            return true;
+        }
+
+        // Posts() on FreightCase. A clamp closes under the rail in front of the
+        // upright, with the outer lip clear of the post at 71 mm from centre.
+        Vector3 Rail(int n)
+        {
+            var corner=Plan.load.pins[n]-Roof;
+            return new(.188f*Sign(corner.x),0,.05f*Sign(corner.z));
+        }
+
+        void FitSling()
+        {
+            var cast=new MakerCasting();
+            // A hollow ferrule seats against the shoulder of each pin. The
+            // sleeve bridges the full 112 mm even where a distant level omits
+            // the steel nose. The 82 mm bore clears the 76 mm pin.
+            var ferrule=new Vector2[]{new(0,-24),new(17,-24),new(21,-20),new(21,-5),
+                new(46,10),new(49,15),new(49,109),new(46,112),new(41,112),
+                new(41,15),new(27,5),new(15,0),new(0,0)};
+            var pins=Plan.load.pins;
+            for(int i=0;i<pins.Length;i++)
+            {
+                // Measure at the steel pin's deployed nose, in frame coordinates.
+                var pin=rig.At("Pin "+(i+1));
+                var top=frame.InverseTransformPoint(pin.TransformPoint(pins[i]+Vector3.down*PinTip))*1000;
+                var basePoint=(Roof+Vector3.down*Harness+Rail(i))*1000;
+                cast.Turn(Steel,top,ferrule,24);
+                cast.Box(Lock,basePoint+Vector3.up*6,64,12,34,5,2);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    cast.Box(Alloy,basePoint+new Vector3(s*26,-12,0),10,24,32,3,2);
+                    cast.Box(Alloy,basePoint+new Vector3(s*17,-25,0),26,8,30,3,1);
+                }
+                cast.Box(Steel,basePoint+Vector3.up*22,26,26,24,13,2);
+                // Swaged steel ends on the rope, seated in the two fittings.
+                var a=top+Vector3.down*14;
+                var b=basePoint+Vector3.up*23;
+                var d=(b-a).normalized;
+                var turn=Quaternion.LookRotation(d,Vector3.up);
+                cast.Box(Steel,a+d*24,22,22,48,11,2,turn);
+                cast.Box(Steel,b-d*24,22,22,48,11,2,turn);
+                cast.Box(Alloy,(a+b)*.5f,14,14,Vector3.Distance(a,b)-96,7,1,turn);
+            }
+            sling=new Stamp("Heron case sling",cast);
+            straps=sling.Instance(frame);
+        }
+
+        bool Blocked(int count)
+        {
+            if(count==nearby.Length) return true;
+            for(int i=0;i<count;i++)
+                if(!nearby[i].transform.IsChildOf(block)) return true;
+            return false;
+        }
+
+        bool Obstructed(Vector3 at,Vector3 half,Quaternion turn,float rise)
+        {
+            // On the way straight up only the top face enters new ground. This
+            // lets the feet leave a bed they already touch, even on a slope.
+            if(rise>0)
+            {
+                float entry=Min(half.y,rise*.5f+.001f);
+                at.y+=half.y-entry;
+                half.y=entry;
+            }
+            return Blocked(Physics.OverlapBoxNonAlloc(Deck.TransformPoint(at),half,nearby,Deck.rotation*turn,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore));
+        }
+
+        // Empty rigging can clear an obstruction that would foul a corner line.
+        // Check all four legs before joining the load to the ledger.
+        internal string Contact => Obstacle(Pose,0,true);
+
+        string Obstacle(in CranePose next,float rise,bool loaded)
+        {
+            var shift=Shift(next);
+            var turn=Facing(next);
+            if(Obstructed(Roof+shift+Vector3.up*.48f,envelope,turn,rise)) return "Frame clearance";
+            var top=Touch(next);
+            if(!loaded)
+                return Obstructed(top+Vector3.up*.04f,new(.045f,.04f,.045f),turn,rise) ? "Ground clearance" : null;
+            if(Obstructed(top+Vector3.down*Hang,Size*.5f,turn,rise)) return "Case clearance";
+            // The footprint of the case is much smaller than the spreader.
+            // A rock beside the case can still foul one of the four legs.
+            var pins=Plan.load.pins;
+            for(int i=0;i<pins.Length;i++)
+            {
+                var a=Roof+shift+turn*(pins[i]-Roof)+Vector3.down*PinTip;
+                var b=top+turn*Rail(i);
+                if(Blocked(Physics.OverlapCapsuleNonAlloc(Deck.TransformPoint(a),Deck.TransformPoint(b),.018f,nearby,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))) return "Sling clearance";
+            }
+            return null;
+        }
+
+        // Square to the case before closing the pins. Prefer the nearer heading
+        // across the stern only if the turntable has the extra five degrees.
+        internal float ToCase(Quaternion facing)
+        {
+            var forward=facing*Vector3.forward;
+            float target=Atan2(forward.x,forward.z)*Rad2Deg;
+            float current=-Pose.Turn;
+            float near=DeltaAngle(current,target);
+            return -(current+near)>=slew.min && -(current+near)<=slew.max ? near : target-current;
+        }
+
+        internal bool InReach(Vector3 at) => at.x>=Reach.xMin && at.x<=Reach.xMax &&
+            at.z>=Reach.yMin && at.z<=Reach.yMax;
+
+        // Positive X is starboard and positive Z is ahead in the overhead view.
+        // No queued order runs on after control is released or power is lost.
+        internal void Drive(Vector3 haul,float turn,float dt)
+        {
+            Refusal=null;
+            if(!float.IsFinite(dt) || dt<=0 || !float.IsFinite(haul.sqrMagnitude) || !float.IsFinite(turn)) return;
+            if(haul==Vector3.zero && turn==0) return;
+            if(rig.Working || rig["pins"]!=(model.Slung ? 1 : 0) ||
+                rig["frame long"]!=neutralLength || rig["frame wide"]!=neutralWidth)
+            {
+                Refusal="Frame busy";
+                return;
+            }
+            dt=Min(dt,.05f);
+            float Next(ChannelPlan.Channel c,float input) => Clamp(rig[c.name]+input*c.speed*dt,c.min,c.max);
+            float Home(ChannelPlan.Channel c) => MoveTowards(rig[c.name],0,haul.y*c.speed*dt);
+            haul=Vector3.ClampMagnitude(haul,1);
+            var was=Pose;
+            var next=was;
+            float grip=rig[jaws.name];
+            if(haul.y>0)
+            {
+                // The interlock includes one metre. Square up on the last free
+                // step above that boundary before attempting to cross it.
+                float raised=Home(lines);
+                if(raised>1) next.Drop=raised;
+                else if(was.Turn!=0 || !was.At.Equals(Vector2.zero))
+                {
+                    next.Turn=Home(slew);
+                    next.At=new(Home(across),Home(along));
+                }
+                else if(was.Drop>0) next.Drop=raised;
+                else grip=Home(jaws);
+            }
+            else if(haul.y<0)
+            {
+                if(grip<1) grip=Next(jaws,-haul.y);
+                else next.Drop=Min(Limit,Next(lines,-haul.y));
+            }
+            else
+            {
+                if(turn!=0 && was.Drop<=1) { Refusal="Lower past one metre to rotate"; return; }
+                next.At=new(Next(across,haul.x),Next(along,haul.z));
+                next.Turn=Next(slew,-Clamp(turn,-1,1));
+            }
+
+            if(grip!=rig[jaws.name])
+            {
+                if(rig.Send(jaws.name,grip,grip)) moved=Time.frameCount;
+                else Refusal="Jaw interlock";
+                return;
+            }
+            if(was.Drop==next.Drop && was.Turn==next.Turn && was.At.Equals(next.At))
+            {
+                Refusal=haul.y>0 ? "Frame stowed" : "Travel limit";
+                return;
+            }
+
+            // Check the entire step before changing any channel. Otherwise a
+            // diagonal move can leave the trolley half a step inside a wall.
+            string Hold(ChannelPlan.Channel c,float value) => rig[c.name]==value ? null : rig.Refusal(c.name,value);
+            string lockout=Hold(across,next.At.x) ?? Hold(along,next.At.y) ?? Hold(slew,next.Turn) ?? Hold(lines,next.Drop);
+            if(lockout!=null) { Refusal="Check "+lockout; return; }
+            Refusal=Obstacle(next,was.Drop-next.Drop,model.Slung);
+            if(Refusal!=null) return;
+            rig[across.name]=next.At.x;
+            rig[along.name]=next.At.y;
+            rig[slew.name]=next.Turn;
+            rig[lines.name]=next.Drop;
+            rig.Pose();
+            moved=Time.frameCount;
+        }
+
         public void Dispose()
         {
             if(cradle) Object.Destroy(cradle.gameObject);
+            if(straps) Object.Destroy(straps.gameObject);
+            sling.Dispose();
             casting.Dispose();
         }
     }

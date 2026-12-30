@@ -510,6 +510,7 @@ namespace Heliopause
                 // assignments before anybody counts or takes the shared steel.
                 foreach(var crew in site.Crews.Values)
                     if(site.Fittings.TryGetValue(crew.Id,out var bay)) Assign(v,crew,bay,dt,away);
+                if(!away && site.Ships.Count>0) Shipyard(v);
                 if(!away) Ledger.Unload(site,this);
                 int plates=away?site.Stock/(int)PadWork.PlateKg:Ledger.Plates(site,this);
                 foreach(var crew in site.Crews.Values)
@@ -523,6 +524,43 @@ namespace Heliopause
                 for(int i=0;i<crew.Units.Length;i++) Work(v,crew,charger,i,dt,away);
             }
             if(Host && site.Stock!=stock && game.Crew?.Active==true) game.Crew.Get<CrewHomes>().Racked(site);
+        }
+
+        // A paid ship needs no rack or pile. Let existing pad and frame jobs finish first.
+        void Shipyard(View v)
+        {
+            var site=v.Site;
+            foreach(var (id,order) in site.Ships)
+            {
+                if(order.Stage!=HomeShipOrder.Step.Plan || !order.Supplied || HomeShipOrder.Builder(site,id)!=null) continue;
+                var f=site.Fittings[id];
+                if(!order.Supported(site,f)) continue;
+                var start=new Vector2(f.Position.x,f.Position.z)+PadWork.Turned(new(RobotModel.Ahead,-11.4f),f.Yaw*HomeFitting.Turn);
+                RobotCrew nearest=null;
+                int index=0;
+                float best=float.PositiveInfinity;
+                foreach(var c in site.Crews.Values)
+                {
+                    if(c.Pad!=0 || !c.Idle || !site.Fittings.TryGetValue(c.Id,out var bay)) continue;
+                    for(int i=0;i<c.Units.Length;i++)
+                    {
+                        var unit=c.Units[i];
+                        if(unit.Laden || !unit.Stands || unit.Displaced || unit.Charge<RobotUnit.Ready) continue;
+                        float distance=(RobotPlan.Bay(bay,i,RobotPlan.Front)-start).sqrMagnitude;
+                        if(distance<best) (nearest,index,best)=(c,i,distance);
+                    }
+                }
+                if(nearest==null) return;
+                var charger=site.Fittings[nearest.Id];
+                var u=nearest.Units[index];
+                u.Begin(RobotTask.Keel);
+                (u.Ship,u.Level,u.From,u.FromYaw)=(id,f.Yaw,RobotPlan.Bay(charger,index),charger.Yaw*HomeFitting.Turn);
+                u.Way=Route(v,nearest.Id,u.From,RobotPlan.Bay(charger,index,RobotPlan.Front),start);
+                u.Charging=u.Held=false;
+                nearest.Left=0;
+                nearest.Revision++;
+                Touch();
+            }
         }
 
         // Once, when the last crate is used up.
@@ -716,8 +754,22 @@ namespace Heliopause
                 crew.Left=0;
                 return;
             }
+            bool keel=u.Task==RobotTask.Keel;
+            if(keel)
+            {
+                ushort id=u.Ship;
+                bool ordered=site.Ships.TryGetValue(id,out var order) && order.Stage==HomeShipOrder.Step.Plan && order.Supplied;
+                if(!ordered && !Host || ordered && !order.Supported(site,site.Fittings[id])) { u.Pace=0; return; }
+                if(Host && (!ordered || u.Leg>=u.Legs.Count))
+                {
+                    u.Held=false;
+                    Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,null);
+                    if(ordered) Ledger.FinishKeel(site,id);
+                    return;
+                }
+            }
             // Its pad has been taken up under its tracks.
-            if(Host && pad==null && u.Task is not (RobotTask.Home or RobotTask.Frame)) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,null); return; }
+            if(Host && !keel && pad==null && u.Task is not (RobotTask.Home or RobotTask.Frame)) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,null); return; }
             if(Host && u.Task==RobotTask.Blade && u.Litres==0 && u.Push is { Done:true,Fresh:true,Volume:>0 })
             {
                 u.Litres=(byte)RoundToInt(u.Push.Volume*1000);
@@ -751,7 +803,7 @@ namespace Heliopause
                 return;
             }
             var leg=u.Legs[u.Leg];
-            if(!frame && leg.Kind==RobotLeg.Sort.Weld && u.Time<=0 && (pad==null || !RobotPlan.Joins(pad,leg.Seam))) { u.Leg++; return; }
+            if(!frame && !keel && leg.Kind==RobotLeg.Sort.Weld && u.Time<=0 && (pad==null || !RobotPlan.Joins(pad,leg.Seam))) { u.Leg++; return; }
             var other=crew.Mate(i);
             bool gated=leg.Gate && u.Time<=0 && other!=null && Between(other);
             if(Host && (u.Since-=dt)<=0)
@@ -782,7 +834,7 @@ namespace Heliopause
                     Flatten(site,crew,crew.At[i]+RobotPlan.Course(crew.Yaw[i])*(BladePush.Reach+.23f),crew.Yaw[i]);
             }
             if(gated) { u.Pace=0; return; }
-            if(frame && u.Held) { u.Pace=0; return; }
+            if((frame || keel) && u.Held) { u.Pace=0; return; }
             float before=leg.Seconds>0?u.Time/leg.Seconds:0;
             float kw=leg.Push?RobotUnit.ArmKW:leg.Kind switch
             {
@@ -1397,6 +1449,7 @@ namespace Heliopause
             if(u.Help) return !u.Out?$"Robot    {charge}    No power at the charger":"Robot    Something stands in its way";
             if(u.Held && u.Waits>.6f) return $"Robot    {charge}    Waits until the way is clear";
             if(!u.Out) return u.Charging?$"Robot    {charge}    Charging":$"Robot    {charge}    "+Short(v.Site,crew);
+            if(u.Task==RobotTask.Keel) return $"Robot    {charge}    Dray keel";
             if(u.Task==RobotTask.Frame) return $"Robot    {charge}    {HomeShape.Name(u.Frame.Kind)}    {u.FrameWork}";
             return $"Robot    {charge}    "+(u.Task==RobotTask.Home?"On its way back":u.Task==RobotTask.Blade?"Levelling the pad":u.Laden?"Brings a plate":"At work");
         }

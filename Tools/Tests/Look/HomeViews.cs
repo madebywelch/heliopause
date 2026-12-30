@@ -924,6 +924,95 @@ namespace Heliopause
             Require(site.DrayBerth(site.Fittings[first.Id]) && pose==site.DrayPose(first),"Continue keeps the berth");
             CheckFeet(pose);
             yield return frames(60);
+            if(only=="home-dray-keel")
+            {
+                var order=site.Ships[first.Id];
+                var tray=site.Lockers[first.Id];
+                void Give(Tool item,int count)
+                {
+                    while(count>0)
+                    {
+                        int n=Math.Min(count,Items.Of(item).Limit);
+                        tray.Slots[0]=ItemStack.Of(item,n);
+                        if(item==Tool.Canister) tray.Slots[0].Charge=ItemStack.OilCapacity;
+                        if(!order.Give(tray,order.MissingKg) || !tray.Empty) throw new InvalidOperationException($"Rejected {item}");
+                        count-=n;
+                    }
+                }
+                Give(Stuff.Item(Matter.Iron),333);
+                Give(Stuff.Item(Matter.Graphite),84);
+                Give(Tool.Wire,60);
+                Give(Tool.Glass,20);
+                Give(Tool.Carbon,30);
+                Give(Tool.Aluminium,40);
+                Give(Tool.Circuits,12);
+                Give(Tool.Canister,20);
+                Require(order.Supplied && order.Prompt(site,first).Contains("Place a builder"),"supplied order needs a builder");
+                Require(site.Ships[second.Id].Prompt(site,second).Contains("Missing") && !site.Ships[second.Id].Supplied,
+                    "the incomplete order still lists missing goods");
+                var paid=HomeShipOrder.Capture(site).Single(o=>o.Fitting==first.Id);
+                var bay=new HomeFitting { Id=200, Kind=HomeKind.Charger, Mount=HomeMount.Ground };
+                bay.Set(new Vector3(12.7f,1.15f,15),180);
+                site.Fittings.Add(bay.Id,bay);
+                site.Crews.Add(bay.Id,new RobotCrew(bay.Id));
+                game.Home.Of(site).Stale=true;
+                RobotUnit Worker() => HomeShipOrder.Builder(site,first.Id);
+                void Resume()
+                {
+                    var record=HomeRecord.Capture(Ledger,0);
+                    Clear();
+                    HomeRecord.Restore(record,Ledger,0,game.Home);
+                    site=Ledger.Sites.Single();
+                    order=site.Ships[first.Id];
+                }
+                yield return Hurry(40,()=>Worker() is RobotUnit u && u.Leg<u.Legs.Count && u.Legs[u.Leg].Kind==RobotLeg.Sort.Weld && u.Time>1);
+                Require(Worker() is RobotUnit active && active.Leg<active.Legs.Count && active.Legs[active.Leg].Kind==RobotLeg.Sort.Weld &&
+                    site.Crews[bay.Id].Units.Count(u=>u.Out)==1,"one crawler welding at the supplied berth");
+                Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision,
+                    Fitting=bay.Id, Found=bay.Kind },Free,out _)==HomeRefusal.Busy,"active builder keeps its charger");
+                int leg=Worker().Leg;
+                float elapsed=Worker().Time;
+                site.Pads[100].Laid=0xfffe;
+                site.Revision++;
+                yield return Hurry(1);
+                Require(Worker().Leg==leg && Worker().Time==elapsed && order.Prompt(site,first).Contains(HomeLedger.Explain(HomeRefusal.ShipBerth)),
+                    "a gap pauses the weld and tells the player why");
+                Ledger.Lay(site,100,0);
+                Resume();
+                Require(Worker()?.Leg==leg,"Continue keeps the weld");
+                yield return Hurry(300,()=>Worker()==null || Worker().Leg==Worker().Legs.Count-1 && Worker().Time>1);
+                Require(Worker()!=null && Worker().Leg==Worker().Legs.Count-1,$"last weld, leg {Worker()?.Leg}, held {Worker()?.Held}, at {site.Crews[bay.Id].At[0]}");
+                yield return Hurry(8);
+                Require(order.Stage==HomeShipOrder.Step.Keel && Worker()==null,"keel finished");
+                Resume();
+                yield return frames(10);
+                Require(game.Home.Of(site).Slips[first.Id].Standing.Any(),"Continue draws the keel");
+                var packet=CrewHomes.Encode(site,default,null,null,true);
+                int stock=site.Stock;
+                Require(Order(first.Id,HomeShipOrder.Request.Cancel)==HomeRefusal.None && site.Stock==stock+paid.Grams.Last()/1000,"earth returned");
+                int returned=0;
+                while(true)
+                {
+                    var slots=site.Lockers[first.Id].Slots;
+                    foreach(var stack in slots) if(!stack.Empty && !stack.Equals(paid.Cargo[paid.Cargo.Length-1-returned++])) throw new InvalidOperationException("Wrong stack returned");
+                    Array.Clear(slots,0,slots.Length);
+                    if(!site.Ships.ContainsKey(first.Id)) break;
+                    Require(Order(first.Id,HomeShipOrder.Request.Collect)==HomeRefusal.None,"collect next tray");
+                }
+                yield return frames(3);
+                Require(returned==paid.Cargo.Length && Order(first.Id,HomeShipOrder.Request.Cancel)==HomeRefusal.Changed &&
+                    !game.Home.Of(site).Slips.ContainsKey(first.Id),"cancellation clears keel and returns cargo once");
+                Clear();
+                using var session=new CrewSession(game);
+                using var guest=new CrewHomes(session,game);
+                using var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(packet));
+                Require(guest.Receive(0,reader)==Verdict.Applied,"joining guest accepts the yard");
+                site=Ledger.Sites.Single();
+                yield return frames(30);
+                Require(game.Home.Of(site).Slips[first.Id].Standing.Any(),"joining guest sees the keel");
+                yield return View("home-dray-keel",site,new Vector3(29,4,-22),new Vector3(15,2.6f,-3),59,false);
+                yield break;
+            }
             yield return View("home-dray-yard",site,new Vector3(-5,7,-23),new Vector3(15,3,0),65,false);
 
             static void CheckFeet(Matrix4x4 pose)
@@ -959,7 +1048,7 @@ namespace Heliopause
             Require(Time.time-began<10,"it stands within ten seconds");
             yield return frames(2);
             Require(Hung(),"and hangs on it once it stands");
-            if(only=="home-dray-yard")
+            if(only is "home-dray-yard" or "home-dray-keel")
             {
                 yield return DrayYard(site);
                 Clear();

@@ -9,7 +9,7 @@ namespace Heliopause
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
-        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth
+        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -1057,6 +1057,8 @@ namespace Heliopause
             if(edit.Fitting!=0)
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting)) return HomeRefusal.Changed;
+                if(fitting.Kind==HomeKind.DrayOutline && (site.Ships.GetValueOrDefault(fitting.Id)?.Stage==HomeShipOrder.Step.Keel ||
+                    HomeShipOrder.Builder(site,fitting.Id)!=null)) return HomeRefusal.ShipOrdered;
                 // Plates that lie are taken up, not shifted, and robots move from their bays.
                 if(fitting.Kind==HomeKind.Pad || site.Crews.TryGetValue(edit.Fitting,out var crew) && !crew.Idle) return HomeRefusal.Busy;
                 var spot=edit.Spot;
@@ -1184,6 +1186,15 @@ namespace Heliopause
         internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0)
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
+            if(HomeShape.Bed(spot.Kind))
+            {
+                // The floor address survives a split or merge. Only placement needs a closed room.
+                if(spot.Mount!=HomeMount.Floor || spot.Yaw!=0 || !HomeShape.Host(spot,out var cell) ||
+                    spot.Position!=HomeShape.Centre(cell) || !site.Cells.ContainsKey(cell) ||
+                    !site.Parts.TryGetValue(cell,out var deck) || deck.Kind!=HomeKind.Deck) return HomeRefusal.BedRoom;
+                if(spot.Kind==HomeKind.SandBed && (!Relief(site,cell,world,out _,out float high) ||
+                    site.Anchor.Level+HomeShape.Low(spot)<high)) return HomeRefusal.BedPit;
+            }
             if(spot.Kind==HomeKind.DrayOutline && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Heater or HomeKind.Thermometer && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
@@ -1351,7 +1362,8 @@ namespace Heliopause
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=edit.Found) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
             if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
-            if(site.Crews.TryGetValue(edit.Fitting,out var working) && (working.Fitting || site.Queued.HasValue)) return HomeRefusal.Busy;
+            if(site.Crews.TryGetValue(edit.Fitting,out var working) && (working.Fitting || site.Queued.HasValue ||
+                Array.Exists(working.Units,u=>u.Task==RobotTask.Keel && u.Ship!=0))) return HomeRefusal.Busy;
             if(site.Ships.ContainsKey(edit.Fitting)) return HomeRefusal.ShipOrdered;
             if(fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
@@ -1574,6 +1586,8 @@ namespace Heliopause
             HomeRefusal.PartsFull=>"No room for more building parts. Start another home nearby.",
             HomeRefusal.FittingsFull=>"Fittings full. Remove a lamp or start another home nearby.",
             HomeRefusal.ShipBerth=>"Centre the Dray on a continuous 36 x 18 m deck with one slope",
+            HomeRefusal.BedRoom=>"Aim at a deck inside a closed room",
+            HomeRefusal.BedPit=>"Dig out 1 m below the deck for sand",
             HomeRefusal.ShipSupply=>"Put missing goods in the tray or bring building stock nearby",
             HomeRefusal.ShipOrdered=>"Cancel the Dray order and collect the returns first",
             HomeRefusal.YardFull=>"No room for more pads or chargers. Start another yard nearby.",
