@@ -40,7 +40,7 @@ def join():
     return atlas
 
 
-def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel=.006, apart=(), faces=6000, place=None):
+def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel=.006, apart=(), faces=6000, place=None, crease=1.1):
     """Scale baked vertices to game metres. Bind supplies joint pivots in metres.
 
     Name several files to pack them as one body. Bind sets them well apart, or the
@@ -48,7 +48,8 @@ def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel
     vertices of a finished level to where they belong.
 
     Skin of the bones in apart lies over other skin that faces the same way. One
-    chart would fold the two onto each other, so it gets charts of its own."""
+    chart would fold the two onto each other, so it gets charts of its own.
+    A smaller crease, in radians, does the same where a ridge hangs over its own bone."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sources = len(sys.argv) - sys.argv.index('--') - 1
     if sources > 1:
@@ -87,7 +88,7 @@ def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel
         bpy.ops.object.mode_set(mode='OBJECT')
         low.data.polygons.foreach_set('select', part)
         bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.uv.smart_project(angle_limit=1.1, island_margin=.004)
+        bpy.ops.uv.smart_project(angle_limit=crease, island_margin=.004)
         bpy.ops.object.mode_set(mode='OBJECT')
     if apart:
         bpy.ops.object.mode_set(mode='EDIT')

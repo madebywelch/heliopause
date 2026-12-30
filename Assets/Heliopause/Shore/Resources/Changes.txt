@@ -1,3 +1,9 @@
+0343
+- Carry plants palm up with their soil and roots in view
+- Foldrays fly on long wings and fold them to sleep close together
+- Everyone sees the same satellite home and overnight readings
+- See satellite silence times and separate cards for nearby relays
+
 0342
 - Print a satellite and launch it by hand from the safety line
 

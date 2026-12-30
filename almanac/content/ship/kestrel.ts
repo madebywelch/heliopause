@@ -12,7 +12,7 @@ export default {
       "M0 6H9L15 2 55 0 81 2 95 8 100 15 95 20 81 23H76L79 29H81V30H73V29H75L72 23H26L23 29H25V30H17V29H19L22 22 9 20 0 21Z M78 5L89 8 96 14H81Z M45 6H64V10H45Z",
   },
   since: "0008",
-  changed: "0255",
+  changed: "0339",
   summary: "Kestrel is a survey cutter with room for two guests on the settee.",
   action: "Scan for ore and bring back cases on the cabin deck.",
   facts: shipFacts("Kestrel"),
@@ -20,8 +20,10 @@ export default {
   hero: { src: "/kestrel.webp", alt: "Kestrel on its landing gear in the evening light." },
   sections: [
     {
-      heading: "Land beside the pickup",
-      body: "Press H to brake and R to level. If the gear is up, press L to lower it. Leave clear ground for the side ladder. Tap C to descend and brake with X or H before touchdown.",
+      // Runtime/LoadingView.cs (Escape), WayIn.cs (AdvanceWay, LeaveWay), Hands.cs (Ctx.Entry).
+      heading: "From the menu to touchdown",
+      keywords: ["loading", "wake up", "back to menu"],
+      body: "While Kestrel wakes up, press Esc or Circle when you see Back to menu. To land beside a pickup, press H to brake and R to level. If the gear is up, press L to lower it. Leave clear ground for the side ladder. Tap C to descend and brake with X or H before touchdown.",
       picture: {
         src: "/kestrel-helm.webp",
         alt: "The view over Kestrel’s instruments from the pilot’s chair.",

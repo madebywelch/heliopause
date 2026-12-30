@@ -67,10 +67,10 @@ namespace Heliopause
             if(passed) Debug.Log("LOOK visor "+label);
         }
 
-        static Satellite HomePass(Orbit release,Vector3 sun)
+        static Satellite HomePass(Orbit release,Vector3 sun,byte id=1)
         {
             double now=release.Epoch;
-            var site=new HomeSite { Id=1, Name="North Ridge", Anchor=new HomeAnchor {
+            var site=new HomeSite { Id=id, Name=id==1?"North Ridge":"Beacon Hill", Anchor=new HomeAnchor {
                 World=0, East=release.Latitude*OceanWorld.Radius, North=release.Angle*OceanWorld.Radius } };
             ushort cell=HomeShape.Origin;
             site.Parts.Add(cell,new HomePart(cell,HomeKind.Deck));
@@ -88,7 +88,7 @@ namespace Heliopause
             site.Clock(now,game.weather.Airflow.Seconds);
             var start=release.Preview();
             start.Arrive(now-1);
-            var relay=new Satellite(1,site.Id,start,sun,true);
+            var relay=new Satellite(id,site.Id,start,sun,true);
             relay.Advance(now,1,game.Home);
             var saved=JsonUtility.FromJson<SatelliteRecord>(JsonUtility.ToJson(relay.Capture()));
             Seen("charged pass saved",saved.Packet.Received && saved.Packet.Epoch==now &&
@@ -109,6 +109,51 @@ namespace Heliopause
             return new Satellite(saved);
         }
 
+        static IEnumerator ReportViews(SatelliteRecord pass,double lon,Vector3 sun)
+        {
+            var empty=pass;
+            empty.Packet=default;
+            empty.Position=-empty.Position;
+            empty.Velocity=-empty.Velocity;
+            game.RestoreSatellites(new[]{empty});
+            yield return Hold("visor-report-wait");
+            Seen("no pass on far side",!game.Satellites[0].Packet.Received);
+
+            var old=pass;
+            old.Open=false;
+            old.Charge=0;
+            old.SilentSeconds=7*60;
+            old.Packet.Epoch-=18*60;
+            game.RestoreSatellites(new[]{old});
+            yield return Hold("visor-report-silent");
+
+            var partial=pass;
+            partial.Packet.Night.Partial=true;
+            partial.Packet.Night.ShipFed=true;
+            game.RestoreSatellites(new[]{partial});
+            yield return Hold("visor-report-partial");
+
+            old.Id=2;
+            old.Packet.Stored=1.2;
+            game.RestoreSatellites(new[]{partial,old});
+            yield return Hold("visor-report-pair");
+
+            var other=HomePass(new Orbit(lon-.65,.18,0),sun,2).Capture();
+            other.Packet.Stored=4.7;
+            game.RestoreSatellites(new[]{pass,other});
+            yield return Hold("visor-report-homes");
+            var ledger=game.Home.Ledger;
+            ledger.Drop(ledger.Find(2));
+            yield return Hold("visor-report-removed");
+
+            old.Id=1;
+            old.Packet.Epoch=pass.Epoch-(123*86400+5*3600+42*60);
+            old.SilentSeconds=123*86400+4*3600;
+            game.RestoreSatellites(new[]{old});
+            yield return Hold("visor-report-warp");
+            Seen("old packet retained",game.Satellites[0].Packet.Epoch==old.Packet.Epoch);
+        }
+
         static IEnumerator Visor()
         {
             deadline+=1800;
@@ -120,15 +165,17 @@ namespace Heliopause
             yield return Frames(100);
             // The list of sounds stands where a world may be.
             typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
-            if(Wanted("visor-relay") || Wanted("visor-system") || Wanted("visor-track"))
+            bool reports=Only.Contains("visor-report-");
+            if(reports || Wanted("visor-relay") || Wanted("visor-system") || Wanted("visor-track"))
             {
+                if(reports) BinarySystem.Reset(124*86400);
                 var sun=SolarSystem.AtWorld(0,BinarySystem.Time).PlanetDirection;
                 double lon=Math.Atan2(sun.z,sun.y)+.65;
                 Fly(new Orbit(lon,.18,0));
                 game.StopTurn(Quaternion.Euler(5,0,0));
                 var release=game.Path.Preview();
                 release.Separate(new Vector3(460,110,2200));
-                var relay=Wanted("visor-track")?HomePass(release,sun):new Satellite(1,0,release,sun,true);
+                var relay=reports || Wanted("visor-track")?HomePass(release,sun):new Satellite(1,0,release,sun,true);
                 game.Satellites.Add(relay);
                 Expect(relay.Transmitting,"satellite clear of atmosphere");
                 yield return Hold("visor-relay");
@@ -139,6 +186,7 @@ namespace Heliopause
                 Call(game.Map,"Select",game,0);
                 ((StarPlot)Get(game.Map,"plot")).Focus(0,.85,lon-1.05);
                 yield return Hold("visor-track");
+                if(reports) yield return ReportViews(relay.Capture(),lon,sun);
                 yield break;
             }
             var ptr=game.pointer;

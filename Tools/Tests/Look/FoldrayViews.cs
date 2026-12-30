@@ -139,7 +139,10 @@ namespace Heliopause
                     a.Rest=rest;
                     return a;
                 }
-                const float step=1f/30;
+                // The wings beat 13 times a second, too fast for a film of 30 frames.
+                const int rate=60;
+                const float step=1f/rate;
+                Time.captureDeltaTime=step;
                 float clock=20;
                 // Clouds drift over the meadow. Wait for the sun, at most a quarter of an hour.
                 IEnumerator Sunlight()
@@ -305,7 +308,7 @@ namespace Heliopause
                 }
 
                 image=new Texture2D(1280,720,TextureFormat.RGB24,false);
-                // Motion JPEG: ffmpeg -f mjpeg -framerate 30 -i foldray-film.txt.
+                // Motion JPEG: ffmpeg -f mjpeg -framerate 60 -i foldray-film.txt.
                 using var film=File.Create(Path.Combine(Folder,"foldray-film.txt"));
                 // And what is heard with it: 16 bit stereo at the rate in the log. FOLDRAY_ALONE=1
                 // silences everything else, to measure them.
@@ -317,9 +320,11 @@ namespace Heliopause
                 recording=AudioRenderer.Start();
                 AudioListener.volume=game.Settings.volume;
                 Debug.Log($"LOOK foldray audio {AudioSettings.outputSampleRate} Hz, recording {recording}, alone {alone}");
+                // Unity renders sound in blocks of 1024 samples and answers none for a frame this short.
+                float owed=0;
                 IEnumerator Shot(string label,float seconds,int warm,Action<float> play,params float[] stills)
                 {
-                    for(int i=-warm;i<seconds*30 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                    for(int i=-2*warm;i<seconds*rate || UnityEditor.ShaderUtil.anythingCompiling;i++)
                     {
                         float s=Mathf.Clamp(i*step,0,seconds);
                         clock+=step;
@@ -334,16 +339,18 @@ namespace Heliopause
                         yield return Frames(1);
                         if(recording)
                         {
-                            int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                            owed+=AudioSettings.outputSampleRate*step;
+                            int n=(int)owed/1024*1024;
+                            owed-=n;
                             using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
-                            if(n>0 && AudioRenderer.Render(buffer) && i>=0 && i<seconds*30)
+                            if(n>0 && AudioRenderer.Render(buffer) && i>=0 && i<seconds*rate)
                                 foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
                         }
-                        if(i<0 || i>=seconds*30) continue;
+                        if(i<0 || i>=seconds*rate) continue;
                         Grab(image);
                         var frame=image.EncodeToJPG(93);
                         film.Write(frame,0,frame.Length);
-                        for(int k=0;k<stills.Length;k++) if(i==Mathf.RoundToInt(stills[k]*30)) Save($"foldray-{label}-{k}");
+                        for(int k=0;k<stills.Length;k++) if(i==Mathf.RoundToInt(stills[k]*rate)) Save($"foldray-{label}-{k}");
                     }
                 }
                 void Show(in FaunaContact a) { models.Draw(in a,true,clock); voices.Hear(in a,clock); }
@@ -389,7 +396,7 @@ namespace Heliopause
                     waits.Position=In(-.034f,FoldrayNest.Floor,-.020f);
                     waits.Forward=Quaternion.AngleAxis(14,up)*facing;
                     Show(in waits);
-                    Show(Sleeper(4,8,0));
+                    Show(Sleeper(1,8,0));
                     nest.Draw(home,5);
                 },.5f,1.0f,1.3f,2.3f,3.5f);
 
@@ -413,7 +420,7 @@ namespace Heliopause
                     Eye(In(-.060f,.066f,.205f),In(.004f,.018f,.002f),21);
                     models.Look(eyes);
                     Show(in rolls);
-                    Show(Sleeper(3,8,0)); Show(Sleeper(4,9,0));
+                    Show(Sleeper(0,8,0)); Show(Sleeper(1,9,0));
                     nest.Draw(home,5,at,Quaternion.Euler(far*gone/FoldrayNest.Pearl*Mathf.Rad2Deg,0,0));
                 },1.0f,2.9f);
 
@@ -453,6 +460,7 @@ namespace Heliopause
             {
                 if(recording) AudioRenderer.Stop();
                 AudioListener.volume=volume;
+                Time.captureDeltaTime=1f/30;
                 if(ground) UnityEngine.Object.Destroy(ground);
                 if(image) UnityEngine.Object.Destroy(image);
                 models?.Dispose();

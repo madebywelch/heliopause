@@ -829,6 +829,7 @@ namespace Heliopause
                 }
             foreach(var head in heads) captions.Add(new Rect(head.p.x-13,head.p.y-13,26,26));
             DrawHere(game);
+            if(!Naming && !oreHelp && game.Satellites.Count>0) captions.Add(PacketBox);
             foreach(var (p,i,more) in heads)
             {
                 var row=rows[i];
@@ -862,6 +863,8 @@ namespace Heliopause
             DrawList(game,hover);
             if(!Naming && !oreHelp && game.Satellites.Count>0) DrawHomePacket(game,hover);
             if(Naming) DrawCard(game);
+            foreach(var satellite in game.Satellites)
+                if(!satellite.Lost && satellite.Path.World==FocusedWorld) DrawSatelliteCard(satellite);
         }
 
         // A dot with a tick in the direction you look. On the scale of a planet
@@ -1025,6 +1028,13 @@ namespace Heliopause
             Line($"{use} at the ship printer shows costs.");
         }
 
+        Rect PacketBox=>new(Left-8,Board.yMax+4,510,74);
+
+        static string Elapsed(double seconds) => seconds<60?$"{Math.Floor(seconds)} s":
+            seconds<3600?$"{Math.Floor(seconds/60)} min":
+            seconds<86400?$"{Math.Floor(seconds/3600)} h {Math.Floor(seconds%3600/60)} min":
+            $"{Math.Floor(seconds/86400)} d {Math.Floor(seconds%86400/3600)} h {Math.Floor(seconds%3600/60)} min";
+
         void DrawHomePacket(Expedition game,int hover)
         {
             // Hover overrides the guided home. Otherwise use the first
@@ -1038,11 +1048,14 @@ namespace Heliopause
             var row=rows[index];
             HomePacket latest=default;
             bool linked=false, live=false;
+            double silent=double.PositiveInfinity;
             foreach(var sat in game.Satellites)
             {
                 if(sat.Home!=row.Home.Id) continue;
                 linked=true;
                 live|=sat.Transmitting;
+                // The link went quiet when the last radio stopped.
+                silent=Math.Min(silent,sat.SilentSeconds+Math.Max(0,BinarySystem.Time-sat.Path.Epoch));
                 if(sat.Packet.Matches(row.Home) && (!latest.Received || sat.Packet.Epoch>latest.Epoch))
                     latest=sat.Packet;
             }
@@ -1052,28 +1065,39 @@ namespace Heliopause
             if(latest.Received)
             {
                 double age=Math.Max(0,BinarySystem.Time-latest.Epoch);
-                string when=age<60?"just now":age<3600?$"{Math.Floor(age/60)} min ago":
-                    $"{Math.Floor(age/3600)} h {Math.Floor(age%3600/60)} min ago";
-                first=$"Last pass {when}     {latest.Stored:0.0} kWh left";
-                if(latest.HasHall) first+=$"     Hall {Heat(latest.Celsius)}";
+                string when=age<60?"just now":Elapsed(age)+" ago";
+                first=$"Last pass {when}   {latest.Stored:0.0} kWh left";
+                if(latest.HasHall) first+=$"   Hall {Heat(latest.Celsius)}";
                 var night=latest.Night;
                 if(!night.Recorded) second="No night recorded yet";
                 else
                 {
                     second=night.Partial?"Partial night":"Last night";
-                    second+=$"     Low {night.LowKWh:0.0} kWh";
-                    if(night.HasHall) second+=$"     Hall low {Heat(night.LowCelsius)}";
-                    if(night.HeatingOff) second+="     Heating off";
-                    if(night.ShipFed) second+="     Ship fed";
+                    second+=$"   Low {night.LowKWh:0.0} kWh";
+                    if(night.HasHall) second+=$"   Hall low {Heat(night.LowCelsius)}";
+                    if(night.HeatingOff) second+="   Heating off";
+                    if(night.ShipFed) second+="   Ship fed";
                 }
             }
-            var box=new Rect(Left-8,Board.yMax+4,510,second.Length>0?74:52);
+            var box=PacketBox;
+            if(second.Length==0) box.height=52;
             Fill(box,Glass(panel,.94f));
             Fill(new Rect(box.x,box.y,3,box.height),live?aqua:gold);
-            Text(new Rect(Left,box.y+3,300,22),Fit(row.Place.Name,295,15,true),15,aqua,bold:true);
-            Text(new Rect(Left+300,box.y+3,192,22),live?"Satellite":"Satellite silent",14,live?muted:gold,TextAnchor.MiddleRight);
-            Text(new Rect(Left,box.y+25,494,22),first,15,paper);
-            if(second.Length>0) Text(new Rect(Left,box.y+47,494,22),second,14,paper);
+            string status=live?"Satellite":"Satellite silent for "+Elapsed(silent);
+            label.fontSize=14;
+            label.fontStyle=FontStyle.Normal;
+            float nameWidth=484-Measure(label,status);
+            Text(new Rect(Left,box.y+3,nameWidth,22),Fit(row.Place.Name,nameWidth,15,true),15,aqua,bold:true);
+            Text(new Rect(Left,box.y+3,494,22),status,14,live?muted:gold,TextAnchor.MiddleRight);
+            Line(first,25,15);
+            if(second.Length>0) Line(second,47,14);
+
+            void Line(string text,int y,int size)
+            {
+                label.fontSize=size;
+                while(size>11 && Measure(label,text)>494) label.fontSize=--size;
+                Text(new Rect(Left,box.y+y,494,22),text,size,paper);
+            }
         }
 
         void DrawList(Expedition game,int hover)

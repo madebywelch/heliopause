@@ -6,40 +6,44 @@ namespace Heliopause
 {
     internal sealed partial class FaunaBuild
     {
-        // The fins span .955 m of the sculpt and five centimetres in all (hp-zlp5c).
+        // Sculpted twenty times too large, 88 mm from tip to tip alive (hp-qwbu3).
         static partial void Foldray(ref FaunaBuild b) => b=new() {
-            Name="Foldray",Size=FoldrayMotion.Span/.955f,Bulk=1.5f,Height=.30f,Feet=new Vector3[]{new(.14f,0,.235f)},
-            MotionBounds=new Bounds(new Vector3(0,.2f,0),Vector3.one*1.5f),
-            Chest=new(0,.19f,.02f),Girth=new(.30f,.08f,.26f),Nape=new(0,.2f,.24f),Head=new(0,.2f,.36f),Cranium=new(.12f,.05f,.13f),
+            Name="Foldray",Size=FoldrayMotion.Size,Bulk=1.5f,Height=.17f,Feet=new Vector3[]{new(.066f,0,.174f)},
+            MotionBounds=new Bounds(new Vector3(0,.1f,0),Vector3.one*2.1f),
+            Chest=new(0,.082f,.02f),Girth=new(.09f,.075f,.22f),Nape=new(0,.10f,.15f),Head=new(0,.115f,.20f),Cranium=new(.045f,.045f,.07f),
             Pose=(bones,_,id)=>new FoldrayMotion(bones,id)
         };
     }
 
-    // A small ray that beats two broad fins. Air is spread, strength of the beat, bank
-    // (right fin down) and pitch (nose up), Leap is 1 off the ground, Rest 1 asleep and
-    // Throat how full its crop is. Position is the ground under its soles, also in the air.
-    // The wave runs out along each fin and the tip follows, as in rays that fly under
-    // water (Rosenberger 2001, doi.org/10.1242/jeb.204.2.379).
+    // A small flyer on two long wings. Air is spread, strength of the beat, bank
+    // (right wing down) and pitch (nose up), Leap is 1 off the ground, Rest 1 asleep and
+    // Throat how full its crop is. Position is the ground under its belly, also in the air.
+    // hp-qwbu3 reckons the wings: 880 mm2 carry .7 mN at 13 beats a second and 120 degrees
+    // of sweep. It hovers as hawkmoths do, with the stroke laid level and the wing turned
+    // over between the strokes. On the ground each wing swings back along the flank, its
+    // ribs close and the outer half folds under the inner one.
     internal sealed class FoldrayMotion : IFaunaPose
     {
-        internal const float Span=.05f;
-        internal const float Beats=6;      // A second. It glides between bursts.
+        internal const float Size=.05f;    // Metres alive for each metre of the pack
+        internal const float Span=.088f;
+        internal const float Beats=13;     // A second
         internal const float Nudge=.55f;   // Seconds for one push at a pearl, Phase turns once in it
-        internal const float Nose=.50f*Span/.955f; // From its middle to the tip of the snout
-        // foldray.py writes the joints in this order.
-        const int Root=0,Head=1,Throat=2,Tail=3,Fins=5,Legs=11,Lids=15;
+        internal const float Nose=.0131f;  // From its middle to the tip of the beak
+        // foldray.py writes the joints in this order. Four of each wing: shoulder, forearm,
+        // the hinge half way out and the tip.
+        const int Root=0,Head=1,Throat=2,Tail=3,Wings=5,Joints=4,Legs=13,Lids=17;
 
         readonly FaunaRig.Bone[] bones;
         readonly uint id;
         FaunaContact animal;
-        float air,beat,flap,sleep,roll,full,bank,pitch,wave,gulp;
+        float air,beat,flap,fold,sleep,roll,full,bank,pitch,wave,gulp;
         bool begun;
 
         internal FoldrayMotion(FaunaRig.Bone[] bones,uint id) => (this.bones,this.id)=(bones,id);
 
         // Wing beats and sleeping breaths counted from the hour alone, so that FoldrayAudio
-        // finds the stroke that is drawn. A fin starts down at Down, a chest sinks at Out.
-        internal const float Sleeping=.9f/(2*PI), Down=.35f, Out=.25f;
+        // finds the stroke that is drawn. A wing starts down at Down, a chest sinks at Out.
+        internal const float Sleeping=.9f/(2*PI), Down=.28f, Out=.25f;
         static float Own(uint id) => id*2654435761u/4294967296f;
         internal static float Beat(uint id,float seconds) => seconds*Beats+Own(id);
         internal static float Breath(uint id,float seconds) => seconds*Sleeping+Own(id);
@@ -57,6 +61,8 @@ namespace Heliopause
             void Ease(ref float value,float to,float rate) => value=Lerp(value,to,1-Exp(-rate*dt));
             if(full-a.Throat>.02f) gulp=1;
             Ease(ref air,a.Leap,16);
+            // It throws the wings open and takes its time to put them away.
+            Ease(ref fold,1-a.Leap,a.Leap>.5f?26:8);
             Ease(ref flap,a.Air.y*a.Leap,14);
             Ease(ref bank,a.Air.z*a.Leap,12);
             Ease(ref pitch,a.Air.w*a.Leap,14);
@@ -68,71 +74,89 @@ namespace Heliopause
             wave=Repeat(wave+Min(dt,1)*Lerp(2.1f,.9f,sleep),200*PI);
         }
 
-        static Matrix4x4 Turn(Vector3 pivot,Quaternion rotation,Vector3 shift,float scale=1) =>
-            Matrix4x4.TRS(pivot+shift-rotation*pivot*scale,rotation,Vector3.one*scale);
+        static Matrix4x4 Turn(Vector3 pivot,Quaternion rotation,Vector3 shift,Vector3 scale) =>
+            Matrix4x4.TRS(pivot+shift,rotation,scale)*Matrix4x4.Translate(-pivot);
+        static Matrix4x4 Turn(Vector3 pivot,Quaternion rotation,Vector3 shift=default) => Turn(pivot,rotation,shift,Vector3.one);
 
         static void Put(Span<Vector4> rows,int index,in Matrix4x4 matrix)
         {
             for(int i=0;i<3;i++) rows[3*index+i]=matrix.GetRow(i);
         }
 
+        // The left wing is the right one in a mirror.
+        static Matrix4x4 Mirror(Matrix4x4 m)
+        {
+            (m.m01,m.m02,m.m03,m.m10,m.m20)=(-m.m01,-m.m02,-m.m03,-m.m10,-m.m20);
+            return m;
+        }
+
         public void Write(Span<Vector4> rows)
         {
             float ground=1-air,seed=Own(id),own=2*PI*seed;
             float push=roll*Sin(animal.Phase),breath=Lerp(Sin(wave+own),Sin(2*PI*Breath(id,Seconds)),sleep);
-            // Flared to land, the feet come forward. On the way they trail under the belly.
+            // Flared to land, the feet come down and the stroke lies level.
             float gear=SmoothStep(0,1,InverseLerp(8,24,pitch));
 
-            var shift=new Vector3(0,-.030f*flap*Sin(beat)+ground*(.006f*breath-.045f*sleep-.018f*roll),ground*roll*.016f*push);
-            var root=Turn(bones[Root].Pivot,Quaternion.Euler(-pitch+ground*(9*roll-2*(1-roll)*(1-sleep)),0,-bank),shift);
+            var shift=new Vector3(0,-.008f*flap*Sin(beat)+ground*(.003f*breath+.012f*(1-sleep)*(1-roll))-ground*.004f*sleep,ground*roll*.010f*push);
+            var root=Turn(bones[Root].Pivot,Quaternion.Euler(-pitch+ground*(8*roll+8*sleep-7*(1-roll)*(1-sleep)),0,-bank),shift);
             Put(rows,Root,root);
 
             float look=ground*(1-roll)*(1-sleep)*Glance(id,Seconds);
-            var head=root*Turn(bones[Head].Pivot,Quaternion.Euler(.55f*pitch*air+ground*(roll*(20+5*push)+5*sleep)+3*gulp*Sin(14*Seconds),look+roll*4*Sin(animal.Phase*.5f),0),Vector3.zero);
+            var head=root*Turn(bones[Head].Pivot,Quaternion.Euler(.55f*pitch*air+ground*(roll*(20+5*push)+12*sleep)+3*gulp*Sin(14*Seconds),look+roll*4*Sin(animal.Phase*.5f),0));
             Put(rows,Head,head);
-            // Empty, the skin of the throat draws in. A gulp runs through it.
-            float crop=Lerp(.60f,1.05f,full)*(1+.05f*gulp*Sin(19*Seconds)+.012f*breath);
+            // Empty, the skin of the throat lies close under the jaw. A gulp runs through it.
+            var crop=Vector3.Lerp(new(.62f,.42f,.70f),Vector3.one,full)*(1+.05f*gulp*Sin(19*Seconds)+.012f*breath);
             Put(rows,Throat,root*Turn(bones[Throat].Pivot,Quaternion.identity,Vector3.zero,crop));
 
-            float steer=-.5f*bank,sway=Sin(.7f*wave+own);
-            var tail=root*Turn(bones[Tail].Pivot,Quaternion.Euler(air*(4+.35f*pitch-9*flap*Sin(beat-1.6f))+ground*(8-15*sleep+2*sway),steer+ground*(5*sway+(seed>.5f?16:-16)*sleep),0),Vector3.zero);
+            float steer=-.5f*bank,sway=Sin(.7f*wave+own),curl=(seed>.5f?7:-7)*sleep;
+            var tail=root*Turn(bones[Tail].Pivot,Quaternion.Euler(air*(3+.2f*pitch-3*flap*Sin(beat-1.6f))+ground*(sway-2),steer+ground*(2*sway+curl),0));
             Put(rows,Tail,tail);
-            Put(rows,Tail+1,tail*Turn(bones[Tail+1].Pivot,Quaternion.Euler(air*(3-11*flap*Sin(beat-2.3f))+ground*(6-6*sleep),steer+ground*(6*Sin(.7f*wave+own-.8f)+(seed>.5f?20:-20)*sleep),0),Vector3.zero));
+            Put(rows,Tail+1,tail*Turn(bones[Tail+1].Pivot,Quaternion.Euler(air*(2-4*flap*Sin(beat-2.3f)),steer+ground*(2*Sin(.7f*wave+own-.8f)+curl),0)));
+
+            // Up and back, then down and ahead, around a line that leans further back to hover.
+            float lean=Lerp(18,40,gear)*Deg2Rad,open=1-fold,sweep=flap*open*Lerp(46,58,gear);
+            // The front edge leads both ways, and the tip lags behind the arm.
+            float Feather(float late) => flap*open*(-26*Cos(beat-late)-9*gear);
+            float glide=air*open*(1-flap)*Sin(5*Seconds+own);
+            float lift=open*(11+4*gear)+.8f*sweep*Sin(beat)+1.5f*glide;
+            var flying=Quaternion.AngleAxis(lift,new Vector3(0,Sin(lean),Cos(lean)))*Quaternion.Euler(.4f*Feather(0),0,0);
+            // Front edge down along the flank, hind edges together over the back.
+            float slack=fold*(1-sleep)*(1.2f*sway+2*push);
+            var hugging=Quaternion.Euler(-4,4,0)*Quaternion.LookRotation(new(.866f,-.5f,0),new(.5f,.866f,0))*Quaternion.Euler(slack,0,0);
+            var wing=Turn(bones[Wings+Joints].Pivot,Quaternion.Slerp(flying,hugging,fold),new Vector3(-.016f,.020f,0)*fold,
+                new Vector3(Lerp(1,.88f,fold),1,Lerp(1,.60f,fold)));
+            for(int k=0;k<Joints;k++)
+            {
+                if(k>0)
+                {
+                    float bend=.10f*sweep*Sin(beat-.55f*k)+(k==3?-2:1)*open+glide,hinge=k==2?-175*fold:0;
+                    wing*=Turn(bones[Wings+Joints+k].Pivot,Quaternion.Euler(0,0,bend+hinge)*Quaternion.Euler(.3f*Feather(.35f*k),0,0),
+                        k==2?new Vector3(0,-.014f*fold,0):Vector3.zero,
+                        new Vector3(k==2?Lerp(1,.5f,fold):1,1,k==1?Lerp(1,.5f,fold):k==2?Lerp(1,.7f,fold):1));
+                }
+                Put(rows,Wings+Joints+k,root*wing);
+                Put(rows,Wings+k,root*Mirror(wing));
+            }
 
             for(int i=0;i<2;i++)
             {
                 float side=i==0?-1:1;
-                var last=root;
-                for(int k=0;k<3;k++)
-                {
-                    float late=beat-.62f*k;
-                    // Down with the front edge low, up with it high: that pushes air back.
-                    float up=air*(Lerp(7-2*k,3,flap)+flap*(k==0?21:k==1?17:15)*Sin(late)+1.2f*(1-flap)*Sin(5*Seconds+k+side));
-                    float twist=air*flap*(k==0?5:8)*Cos(late);
-                    // On the ground they hang out to the sides. Asleep they lie over whoever is beside it.
-                    float hang=k==0?-5:k==1?-9:-8,drape=k==0?-9:k==1?-15:-13;
-                    up+=ground*(Lerp(hang,drape,sleep)+(k+1)*(.7f*breath+roll*2.2f*Sin(animal.Phase+side*1.2f-.5f*k)));
-                    int joint=Fins+3*i+k;
-                    last*=Turn(bones[joint].Pivot,Quaternion.Euler(twist,0,side*up),Vector3.zero);
-                    Put(rows,joint,last);
-                }
-
                 int leg=Legs+2*i;
                 Vector3 hip=bones[leg].Pivot,sole=bones[leg+1].Pivot;
-                float swing=air*Lerp(76,-24,gear);
-                var free=root*Turn(hip,Quaternion.Euler(swing,0,0),Vector3.zero);
+                var free=root*Turn(hip,Quaternion.Euler(air*50*gear,0,0));
                 // It shuffles at a pearl: one foot stands while the other is brought up.
                 float u=Repeat(animal.Phase/(2*PI)+.5f*i,1),step=animal.Speed*Nudge/Max(.001f,animal.Scale);
                 float along=u<.6f?.5f-u/.6f:SmoothStep(-.5f,.5f,(u-.6f)/.4f);
-                var planted=sole+new Vector3(-side*.02f*sleep,(step>0&&u>.6f?.02f*Sin(PI*(u-.6f)/.4f):0)+.05f*sleep,.6f*step*along-.03f*sleep);
-                var foot=Vector3.Lerp(planted,free.MultiplyPoint3x4(sole)+new Vector3(0,.040f*(1-gear),-.02f*(1-gear)),air);
+                var planted=sole+new Vector3(0,Lerp(-.034f,-.042f,sleep)+(step>0&&u>.6f?.012f*Sin(PI*(u-.6f)/.4f):0),.6f*step*along-.020f*sleep);
+                var foot=Vector3.Lerp(planted,free.MultiplyPoint3x4(sole),air);
                 var from=root.MultiplyPoint3x4(hip);
-                Put(rows,leg,Turn(hip,Quaternion.FromToRotation(sole-hip,foot-from),from-hip));
-                Put(rows,leg+1,Turn(sole,Quaternion.Euler(air*Lerp(34,-28,gear),0,0),foot-sole));
+                float reach=Clamp((foot-from).magnitude/(sole-hip).magnitude,.8f,1.5f);
+                Put(rows,leg,Turn(hip,Quaternion.FromToRotation(sole-hip,foot-from),from-hip,Vector3.one*reach));
+                Put(rows,leg+1,Turn(sole,Quaternion.Euler(air*(50*gear-pitch),0,0),foot-sole));
 
                 // A lid is a cap that lies inside the globe while the eye is open.
                 float blink=Repeat(Seconds+7*seed,3.1f+2*seed),shut=Max(SmoothStep(0,1,(sleep-.35f)*2.5f),1-SmoothStep(0,1,Abs(blink-.09f)/.09f));
-                Put(rows,Lids+i,head*Turn(bones[Lids+i].Pivot,Quaternion.Euler(0,0,side*100*(1-shut)),Vector3.zero,Lerp(.86f,1,Clamp01(shut*8))));
+                Put(rows,Lids+i,head*Turn(bones[Lids+i].Pivot,Quaternion.Euler(0,0,side*100*(1-shut)),Vector3.zero,Vector3.one*Lerp(.86f,1,Clamp01(shut*8))));
             }
         }
 
@@ -192,10 +216,11 @@ namespace Heliopause
             a.Leap=left>.03f?1:0;
             a.Speed=left>0?Cruise*Min(1,left/Brake):0;
             float flare=SmoothStep(0,1,InverseLerp(.62f,.22f,left));
-            // Bursts of beats, then a glide. Heavy with nectar it glides less.
+            // At this speed the wings alone do not carry it, so between bursts it beats
+            // lower and never quite stops. Heavy with nectar it eases off less.
             float burst=SmoothStep(0,1,InverseLerp(-.1f+.5f*(1-a.Throat),.35f+.5f*(1-a.Throat),Sin(3.4f*left)));
             float lean=Clamp((before.x-2*way.x+next.x)/.0016f/9,-1,1);
-            a.Air=new Vector4(1,Max(burst,flare),30*lean,34*flare+2);
+            a.Air=new Vector4(1,Max(Lerp(.45f,1,burst),flare),30*lean,34*flare+2);
         }
     }
 }

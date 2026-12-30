@@ -769,16 +769,43 @@ namespace Heliopause
                 dot.a=behind?.35f:.95f;
                 Fill(new Rect(point.x-1,point.y-1,2,2),dot);
             }
+        }
+
+        static readonly int[] satelliteOffsets={0,-22,22,-44,44};
+
+        void DrawSatelliteCard(Satellite satellite)
+        {
+            var area=plot.Area;
+            var ink=satellite.Transmitting?gold:warning;
             var marker=plot.ProjectOrbit(satellite.PositionNow,out bool hidden);
             if(!float.IsFinite(marker.x) || !float.IsFinite(marker.y)) return;
             var delta=marker-area.center;
             float edge=Mathf.Max(Mathf.Abs(delta.x)/(area.width*.5f-14),Mathf.Abs(delta.y)/(area.height*.5f-10));
             if(edge>1) marker=area.center+delta/edge;
-            SatelliteMark(marker,ink);
+            var mark=new Rect(marker.x-11,marker.y-6,22,12);
+            // An overhead pass can project onto the home icon or its name.
+            // Keep both marks beside the home when two radios coincide.
+            foreach(int offset in satelliteOffsets)
+            {
+                mark.center=marker+Vector2.up*offset;
+                if(mark.y<area.y || mark.yMax>area.yMax || Overlaps(captions,mark)) continue;
+                marker=mark.center;
+                SatelliteMark(marker,ink);
+                captions.Add(mark);
+                break;
+            }
             string where=edge>1?"Off chart":hidden?"Far side":"Altitude";
-            string detail=$"{where}    {Range(path.Altitude)}";
-            var card=new Rect(Mathf.Clamp(marker.x-116,area.x+4,area.xMax-236),
-                marker.y>area.yMax-78?marker.y-66:marker.y+12,232,52);
+            string detail=$"{where}    {Range(satellite.Path.Altitude)}";
+            var card=new Rect(Mathf.Clamp(marker.x-116,area.x+4,area.xMax-236),0,232,52);
+            for(int step=0;;step++)
+            {
+                float offset=12+56*(step/2);
+                if(offset>area.height) return;
+                card.y=step%2==0?marker.y+offset:marker.y-offset-card.height;
+                if(card.y<area.y || card.yMax>area.yMax || Overlaps(captions,card)) continue;
+                break;
+            }
+            captions.Add(card);
             Fill(card,CabinLight.Overlay);
             Text(new Rect(card.x,card.y+3,card.width,23),satellite.Readout,14,ink,TextAnchor.MiddleCenter,true);
             Text(new Rect(card.x,card.y+25,card.width,23),detail,13,paper,TextAnchor.MiddleCenter);

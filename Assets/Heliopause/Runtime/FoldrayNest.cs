@@ -31,13 +31,14 @@ namespace Heliopause
         }
 
         // Where each of the six sleeps, how it is turned and how it leans on the others.
+        // Folded it is 11 mm wide: three side by side, two in the hollows between them, one behind.
         internal static (Vector3 at,Quaternion turn) Bed(int i) => i switch {
-            0=>(new(-.027f,.0050f,-.030f),Quaternion.Euler(0,24,3)),
-            1=>(new(.029f,.0050f,-.033f),Quaternion.Euler(0,-22,-3)),
-            2=>(new(.002f,.0110f,-.040f),Quaternion.Euler(5,5,-5)),
-            3=>(new(-.026f,.0130f,-.058f),Quaternion.Euler(9,20,7)),
-            4=>(new(.027f,.0135f,-.062f),Quaternion.Euler(9,-15,-8)),
-            _=>(new(.001f,.0205f,-.066f),Quaternion.Euler(12,-9,4))
+            0=>(new(-.0098f,.0050f,-.033f),Quaternion.Euler(0,9,-6)),
+            1=>(new(.0102f,.0050f,-.035f),Quaternion.Euler(0,-10,6)),
+            2=>(new(.0004f,.0050f,-.028f),Quaternion.Euler(0,3,0)),
+            3=>(new(-.0052f,.0098f,-.050f),Quaternion.Euler(7,7,-4)),
+            4=>(new(.0056f,.0100f,-.052f),Quaternion.Euler(7,-8,5)),
+            _=>(new(.0005f,.0120f,-.066f),Quaternion.Euler(8,-3,2))
         };
 
         // Rock is the material of the ground, see Weather.Rock.

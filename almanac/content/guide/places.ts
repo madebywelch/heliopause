@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0338",
+  changed: "0339",
   keywords: [
     "waypoint",
     "map marker",
@@ -14,10 +14,14 @@ export default {
     "job markers",
     "star map",
   ],
-  related: ["first-flight", "system", "dray", "freight"],
+  related: ["first-flight", "system", "dray", "freight", "home", "battery"],
   summary: "Places are landmarks you can follow on foot, at the helm or on a trike.",
   action: "Press K where you stand, then open the map with M to name the spot.",
-  facts: [["Saved places", "24", "per world"]],
+  facts: [
+    ["Saved places", "24", "per world"],
+    // Runtime/Satellite.cs (Advance, Receive).
+    ["Minimum time between reports per satellite above the home’s horizon", "60", "s"],
+  ],
   hero: {
     src: "/place-helm.webp",
     alt: "A marker in the windscreen points to Home, by the big mast, 19 m ahead.",
@@ -31,6 +35,16 @@ export default {
       picture: {
         src: "/0338-satellite.webp",
         alt: "A dotted gold orbit circles Vesper. Satellite 1 shows full charge at 145 km.",
+      },
+    },
+    {
+      // Runtime/PlaceMap.cs (DrawHomePacket), Satellite.cs (Advance, Receive), HomeNight.cs and HomePower.cs.
+      heading: "Read your home’s overnight lows",
+      keywords: ["last satellite pass", "battery low", "heating off", "partial night"],
+      body: "Press M and point to a home with a linked satellite in Places. Last pass shows the age of the reading, stored energy in kWh and the temperature in the largest room (Hall). A silent satellite keeps its last report. Low and Hall low give the overnight minimums. A full night takes priority over a newer Partial night. Heating off means the hall went without heat at some point. Ship fed means the ship supplied power.",
+      picture: {
+        src: "/0339-pass.webp",
+        alt: "North Ridge had 6.4 kWh left at the pass. Overnight, charge fell to 0.3 kWh and the hall reached 36 °F.",
       },
     },
     {

@@ -26,7 +26,7 @@ namespace Heliopause
         Vector3? landed, dropped;
         uint? roller;
         float lastTurn;
-        // What the ear has got used to, 0 to 1. Forty strokes or ten breaths fill it.
+        // What the ear has got used to, 0 to 1. Ninety strokes or ten breaths fill it.
         float flown, slept;
         float now=float.NaN, before=float.NaN, breathed=float.NegativeInfinity;
 
@@ -130,7 +130,7 @@ namespace Heliopause
             if(steady && beat>.2f && Crossed(FoldrayMotion.Beat(lead.Id,before),FoldrayMotion.Beat(lead.Id,now),FoldrayMotion.Down) &&
                 // Heavy with nectar it sounds a little lower.
                 Say(wing,wingTone,strokes,lead.Position,WingReach,Lerp(.3f,1,beat)*Lerp(1,.5f,flown),(.97f+.08f*(lead.Id%5)/4)*Lerp(1.04f,.94f,lead.Throat)))
-                flown=Min(1,flown+1/40f);
+                flown=Min(1,flown+1/90f);
 
             if(steady && sleeper.Species==FaunaKinds.Foldray && (now-breathed>Hush || now<breathed) &&
                 Say(chest,chestTone,sighs,sleeper.Position,BreathReach,Lerp(1,.4f,slept),.95f+.1f*(sleeper.Id%5)/4))

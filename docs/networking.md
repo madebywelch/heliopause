@@ -78,7 +78,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Session time, pilot numbers, landing sites | Host | Welcome, then a probe once a second |
 | Party, boarding, names, landings, test weather front | Host | Roster, one record per pilot, when that record changes |
 | Changes to the ground, felled trees, deaths | Host. Guests ask. | Log |
-| Satellites | Host | Ordered full record per satellite at join, reconnect and on changes. 82 bytes plus 11 framing per listener. Each machine advances orbit and battery from the shared clock at zero bytes per second. |
+| Satellites | Host | Ordered full record per satellite at join, reconnect and on changes. Only the host samples homes. A new pass sends the latest report, retained through radio silence. Per listener, 82 bytes before a pass, 123 with readings, 157 with a night record, plus 11 framing. Each machine advances orbit and battery from the shared clock at zero bytes per second. |
 | Ship collisions | Host | Log |
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
 | A pilot's body | That pilot | Snapshot, on a deck or at a `Place` |

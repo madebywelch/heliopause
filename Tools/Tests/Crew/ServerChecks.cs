@@ -49,7 +49,12 @@ namespace Heliopause
             yield return Wait("empty listener",()=>crew.IsHost && crew.Me==null && crew.Pilots.Length==0);
             File.WriteAllText(Path.Combine(Run,"listening"),"");
             yield return Wait("guest 1 gear received",()=>Find(1)!=null && crew.Get<CrewGear>().For(1).Pack!=null,60);
-            if(Part=="serverpair")
+            if(Part=="sedge")
+            {
+                yield return SedgePair();
+                yield return Wait("both gardeners left",()=>crew.Pilots.Length==0,60);
+            }
+            else if(Part=="serverpair")
             {
                 yield return Wait("only two guests with gear",()=>crew.Pilots.Length==2 && Find(2)!=null &&
                     crew.Get<CrewGear>().For(2).Pack!=null && crew.Me==null,60);
@@ -89,7 +94,8 @@ namespace Heliopause
 
         IEnumerator ServerGuest()
         {
-            if(Part=="server2")
+            if(Part=="sedge") yield return SedgePair();
+            else if(Part=="server2")
             {
                 yield return Wait("second Dray landed",()=>!game.Boarding && crew.LocalPeer==2 && game.FreightLanded);
                 Verify(game.ToggleCargoRamp(true),"lower second ramp");

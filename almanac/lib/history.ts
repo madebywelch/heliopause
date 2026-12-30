@@ -15,7 +15,7 @@ const subjects: Record<string, RegExp> = {
   freight:
     /\b(?:building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace: /\b(?:machines now run on power|large printer|order a suit)\b/i,
-  places: /\b(?:track satellites|same satellites)\b/i,
+  places: /\b(?:track satellites|same satellites|last satellite pass)\b/i,
   thimbleback: /\bcold sleep window\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":

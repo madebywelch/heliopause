@@ -80,7 +80,7 @@ namespace Heliopause
         static readonly string Run=Environment.GetEnvironmentVariable("CREW_RUN");
         static readonly string Part=Environment.GetEnvironmentVariable("CREW_PART") ?? "";
         static bool installed;
-        static bool ServerRun=>Part is "server" or "serverpair";
+        static bool ServerRun=>Part is "server" or "serverpair" or "sedge";
         static bool IsHost=>Role=="host";
         static bool LandedTest=>Environment.GetEnvironmentVariable("CREW_LANDED")=="1";
         static bool Matched=>Environment.GetEnvironmentVariable("CREW_MATCHED")=="1";
@@ -178,7 +178,7 @@ namespace Heliopause
             if(previous>0) key+="."+(previous+1);
             stage="both observed "+key;
             File.WriteAllText(Path.Combine(Run,Role+"."+key),"");
-            string partner=Role=="guest" ? (Part=="serverpair"?"first":"host") : "guest";
+            string partner=Role=="guest" ? (Part is "serverpair" or "sedge"?"first":"host") : "guest";
             string flag=Path.Combine(Run,partner+"."+key);
             // One player can keep ticking through the other's synchronous reload.
             // Only run.py sees both processes and owns the deadline for their rendezvous.
@@ -482,7 +482,7 @@ namespace Heliopause
         // Every return to the title loads a new Expedition, which starts with clean air.
         void SpoilAir()
         {
-            if(!PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun) FoulAir.Set(game,true);
+            if(Part!="sedge" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun) FoulAir.Set(game,true);
         }
 
         IEnumerator Title(bool hostLost=false)

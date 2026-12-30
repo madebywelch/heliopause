@@ -1636,6 +1636,9 @@ namespace Heliopause
                             ground++;
                         }
                     }
+                    // Sixty flights share one editor frame. Submit each leg's
+                    // weather and terrain work before starting the next on Metal.
+                    if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Metal) GL.Flush();
                 }
             }
             Press();

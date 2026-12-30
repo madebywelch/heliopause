@@ -55,6 +55,7 @@ namespace Heliopause
         internal double Charge { get; private set; }
         double silentSeconds;
         internal HomePacket Packet { get; private set; }
+        internal double SilentSeconds => silentSeconds;
         internal string Readout => Transmitting
             ? $"Satellite {Id}    {Math.Ceiling(100*Charge/Capacity)}% charge"
             : $"Satellite {Id}    Silent for {Avionics.TimeLeft((float)silentSeconds)}";

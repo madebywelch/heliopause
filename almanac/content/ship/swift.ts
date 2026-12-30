@@ -8,7 +8,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0330",
+  changed: "0339",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
@@ -46,6 +46,17 @@ export default {
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      // Runtime/LoadSlings.cs (SlingLatch, Latch), CraneFreight.cs (CraneHands), LineDisplay.cs,
+      // Hands.cs and CourierManifest.cs (Unlatch).
+      heading: "Unlatch one case in orbit",
+      keywords: ["spacewalk", "tether", "cargo sling", "unload"],
+      body: "On your own Swift, step through the hatch and drift beneath the slings on your tether. Free your hands, let go of the hull and stop hauling in. Look up at a case from less than 1.1 m away. When Unlatch names the load, press L or click the left stick (L3). The case goes straight into your hands. The others stay strapped in.",
+      picture: {
+        src: "/0339-latch.webp",
+        alt: "A gloved hand grips one case. The tether leads back to Swift, where another case hangs in orange straps.",
       },
     },
     {

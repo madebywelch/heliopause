@@ -118,12 +118,15 @@ namespace Heliopause
             game.Settings.music=0;
             game.Settings.numbers=0;
             game.Pack.Stow();
-            Call(game,"MoveSite",987735u);
-            if(LandingSite.Survey(0,x,z,OceanWorld.Height(x,z),out var site,out _))
-            {
-                game.Local.Park(site);
-                game.StopTurn(site.Pose);
-            }
+            game.SelectTerrain(2);
+            Call(game,"MoveSite",LandingSite.First);
+            var site=LandingSite.Recover(new Mooring {East=x,North=z,Deck=17.30534f,
+                Pose=new Quaternion(.01496827f,.00001124f,-.00498338f,.99987555f)});
+            Debug.Log($"LOOK glove terrain {ReliefMap.Revision} at {site.East},{site.North} deck {site.Deck}");
+            if(site.East!=x || site.North!=z || Mathf.Abs(site.Deck-17.30534f)>.1f)
+                throw new InvalidOperationException("Shot 166 needs the original meadow");
+            game.Local.Park(site);
+            game.StopTurn(site.Pose);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             yield return Frames(150);
             Helmet(false);
