@@ -13,7 +13,7 @@ const recipe = parts
 export default {
   name: "Satellite",
   since: "0337",
-  changed: "0357",
+  changed: "0359",
   keywords: [
     "satellites",
     "safety line",
@@ -69,7 +69,8 @@ export default {
     {
       // Runtime/PlaceMap.cs (DrawHomePacket), Satellite.cs (SilentSeconds, Transmitting).
       heading: "Check the first report",
-      body: "Press M and select the world to trace the dotted orbit. Point to your home in Places. “Last pass” tells you how old the report is. “Satellite silent for” counts from the moment the last linked radio went quiet. You can still read the last report. “No home on this world” at launch means the satellite has no home link.",
+      // Runtime/SatelliteModel.cs (Make, farCells).
+      body: "At a distance, the solar panels can still catch the sun. If you lose sight of the glint, press M and select the world to trace the dotted orbit. Point to your home in Places. “Last pass” tells you how old the report is. “Satellite silent for” counts from the moment the last linked radio went quiet. You can still read the last report. “No home on this world” at launch means the satellite has no home link.",
       picture: {
         src: "/0343-silent.webp",
         alt: "North Ridge has been silent for 7 minutes. Its last report came 18 minutes ago and shows 6.4 kWh left.",

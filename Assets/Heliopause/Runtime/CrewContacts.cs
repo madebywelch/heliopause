@@ -250,7 +250,32 @@ namespace Heliopause
             }
         }
 
-        const int SatellitePeer=-1;
+        const int SatellitePeer=-1, SuitPeer=-2;
+
+        internal void SuitHit(CrewPilot pilot,Vector3 reaction)
+        {
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write(SuitPeer);
+            w.Write(pilot.Frame.World);
+            w.Write(pilot.Frame.Epoch);
+            w.Write(reaction.x); w.Write(reaction.y); w.Write(reaction.z);
+            Send(stream.ToArray(),pilot.Peer);
+        }
+
+        Verdict SuitHit(int world,BinaryReader r)
+        {
+            double epoch=r.ReadDouble();
+            var reaction=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+            if((uint)world>=OceanWorld.WorldCount || !(epoch is >=0 and <=1e10 &&
+                reaction.sqrMagnitude is >0 and <=1e8f) || r.BaseStream.Position!=r.BaseStream.Length)
+                return Verdict.Malformed;
+            if(crew.Visiting || game.Lost || !game.InOrbit || game.Path.World!=world ||
+                game.Walk.State!=Spacewalk.Phase.Adrift || Math.Abs(BinarySystem.Time-epoch)>1) return Verdict.Ignored;
+            game.Walk.Shove(game.Walk.Velocity+Quaternion.Inverse(game.Rotation)*game.Path.Local(reaction));
+            return Verdict.Applied;
+        }
+
         internal void SatelliteHit(CrewPilot pilot,Vector3 point,Vector3 recoil,Vector3 inertial)
         {
             using var stream=new MemoryStream();
@@ -287,6 +312,7 @@ namespace Heliopause
         {
             if(crew.IsHost || source!=0) return Verdict.Malformed;
             int peer=r.ReadInt32(),world=r.ReadInt32();
+            if(peer==SuitPeer) return SuitHit(world,r);
             if(peer==SatellitePeer) return SatelliteHit(world,r);
             var point=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
             var normal=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());

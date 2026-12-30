@@ -102,11 +102,13 @@ A parked list costs 12 bytes per listener for framing, replica header and count,
 
 The pilot simulates, the host judges, and the host alone commits anything of shared value. The host does not fly the ships. Contact flight depends on frame rate and Unity physics, so replaying a pilot's inputs elsewhere gives a different path.
 
+The host also sweeps a floating pilot’s shoulders, waist and boots against the satellite. A suit hit returns only the inertial change in suit velocity to that pilot (28 bytes plus 11 framing). A suit hit leaves the panels intact.
+
 ### Guest satellite release
 
 The pilot owns the freight case. Unfolding and aiming stay local until release.
 On their own ship the guest sends a `CrewRequest` with the case ID and revision,
-tethered body, orbit and panel pose. A nearby throw costs 147 bytes plus 4 framing.
+tethered body, orbit and panel pose. A nearby release costs 147 bytes plus 4 framing.
 The host checks the carried case and flight, chooses the home and satellite ID,
 then publishes the satellite. The guest removes that case on acceptance.
 A retry after a dropped answer uses the same request number. The seat keeps the

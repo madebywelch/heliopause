@@ -42,6 +42,15 @@ namespace Heliopause
         IEnumerator SatellitePair()
         {
             NetChecks.Golden(Verify);
+            var cleared=new HomeSite { Id=1, Owner=1 };
+            var standing=new HomeSite { Id=2, Owner=1 };
+            var later=new HomeSite { Id=3, Owner=1 };
+            standing.Parts.Add(0,default);
+            later.Parts.Add(0,default);
+            Verify(Satellite.ReleaseHome(new[]{cleared},0,1)==null,"dismantled site alone has no link");
+            Verify(Satellite.ReleaseHome(new[]{cleared,standing,later},0,1)==standing &&
+                Satellite.ReleaseHome(new[]{later,cleared,standing},0,1)==standing,
+                "guest and host skip dismantled site and agree after a site refresh");
             const int empty=146+11, report=187+11, night=221+11;
             var bodies=game.Satellites;
             var channel=crew.Get<CrewSatellites>();
@@ -174,7 +183,9 @@ namespace Heliopause
                 }
                 yield return Hold(Key.L,"left leaf opens",()=>game.RelayHands?.Left==1);
                 yield return Hold(Key.L,"right leaf opens",()=>game.RelayHands?.Right==1);
-                yield return Hold(Key.G,"guest winds up",()=>game.RelayHands?.Push>.3f);
+                KeyState(Key.G);
+                yield return null;
+                KeyState();
             }
             yield return Wait("reconnected after lost release answer",()=>crew.ParkedMeter!=null && crew.ParkedMeter!=beforeRelease,60);
             yield return Wait("guest release reaches both pilots",()=>bodies.Count==3 && bodies[2].Id==3 &&

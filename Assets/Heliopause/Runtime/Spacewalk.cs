@@ -586,7 +586,8 @@ namespace Heliopause
         }
 
         // Shoulders, waist and boots.
-        Vector3 Ball(int part) => at+wear*Vector3.up*(part==0?Shoulder:part==1?0:Sole);
+        internal static readonly float[] SuitHeights={ Shoulder,0,Sole };
+        Vector3 Ball(int part) => at+wear*Vector3.up*SuitHeights[part];
 
         // Hand over hand along the skin. Lets go with whatever speed it had.
         void Grip(float h,Vector3 normal)

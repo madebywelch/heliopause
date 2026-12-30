@@ -19,17 +19,18 @@ const subjects: Record<string, RegExp> = {
     /\b(?:track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
   stitchcase: /\bTiny animals cast soft shadows\b/i,
   thimbleback: /\bcold sleep window\b/i,
+  lumen: /\bTuftlings\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
     /\b(?:Carry plants (?:palm up )?with their soil|cold sleep window|Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Keepnuts?|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Short sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
   vesper:
-    /\b(?:Wet leaves collect|Animals in caves|Foldrays fly|shower clouds|lava tubes?|Grazer dung|footsteps again once thunder fades|oil seep|clouds rush past)\b/i,
+    /\b(?:wet willow leaves|fallen willow leaves|Grazers can leave dung|Wet leaves collect|Animals in caves|Foldrays fly|shower clouds|lava tubes?|Grazer dung|footsteps again once thunder fades|oil seep|clouds rush past)\b/i,
   "tripod-drill":
     /\b(?:saved tripod pour|Resume tripod drilling|Power the tripod|tripod power plug|tripod unfold)\b/i,
   "compost-bin":
-    /\b(?:Pick up dung|into compost|dry (?:cuttings|Pipereed) for compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
+    /\b(?:Grazers can leave dung|Pick up dung|into compost|dry (?:cuttings|Pipereed) for compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
   "solar-panel": /\bsolar arrays?\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
@@ -42,7 +43,7 @@ const subjects: Record<string, RegExp> = {
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
   shelter: /\b(?:Build shelters|Shelters and machines)\b/i,
-  home: /\b(?:Old Foldray shutters|Cellarer beds|Kept Cellarers|rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater|tell you)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  home: /\b(?:Settle nearby Thimblebacks and Cellarers|Old Foldray shutters|Cellarer beds|Kept Cellarers|rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater|tell you)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
   pad: /\b(?:robots can finish home frames|Vesper rocks now block building|Dray berth|tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
   room: /\b(?:Wall heaters glow|home doors (?:stay open|respect Close behind me)|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,

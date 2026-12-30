@@ -1,3 +1,8 @@
+0361
+- Guest satellites link to the standing home shown before release
+- Let go without recoil. Bump a satellite and its orbit changes
+- Fed Cellarers give bread for compost every hour at home
+
 0360
 - Hear Leafturners tap and bite through wet leaves in caves
 

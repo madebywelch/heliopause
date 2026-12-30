@@ -8,7 +8,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0339",
+  changed: "0358",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
@@ -88,12 +88,12 @@ export default {
       },
     },
     {
-      // Tools/Blender/swift/ship.py and hullwork.py (stern_cowl).
+      // Tools/Blender/swift/ship.py hullwork.py (stern_cowl) and livery.py.
       heading: "The main engine",
-      body: "Walk around to Swift’s stern. The main engine sits deep inside an oval frame. Four ribs brace the rim against the hull, and two metal rings circle the engine bell inside.",
+      body: "Walk around to Swift’s stern. The main engine sits deep inside an oval frame. Four ribs brace the rim against the hull, and two metal rings circle the engine bell inside. Look along the sleeve for rivets at the panel joints and scorched paint near the rim.",
       picture: {
-        src: "/0330-stern.webp",
-        alt: "Swift seen from behind, with a dark engine bell set back from the silver rim of the cream and green hull.",
+        src: "/0358-sleeve.webp",
+        alt: "Rows of rivets border the cream and green panels around Swift’s engine. The paint darkens to brown beside the silver rim.",
       },
     },
     {

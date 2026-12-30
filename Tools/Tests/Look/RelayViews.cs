@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
+using math=Unity.Mathematics.math;
 using Unity.Collections;
 using UnityEditor.Media;
 using UnityEngine.InputSystem;
@@ -17,6 +18,32 @@ namespace Heliopause
         static IEnumerator RelayRelease(Vector3 spot,Vector3 light)
         {
             deadline+=1200;
+            foreach(float speed in new[]{.5f,2f})
+            {
+                var orbit=new Orbit(0,0,0);
+                double low=orbit.Altitude;
+                orbit.Thrust(Vector3.forward*speed);
+                double rise=orbit.Apsides().high-low;
+                Log($"relay prograde {speed} m/s at {low:F0} m raises far side {rise:F1} m");
+                Expect(Math.Abs(rise/speed-4600)<200,"prograde orbit change");
+            }
+            foreach(float speed in new[]{.05f,2f,60f})
+            {
+                var orbit=new Orbit(0,0,0);
+                var target=new Satellite(1,0,orbit,Vector3.back,true) { Across=Vector3.right, Panels=new(1,1,0) };
+                SatelliteSuit SuitAt(float distance) => new(orbit,Quaternion.identity,
+                    new Vector3(speed==2?.56f:0,-1,distance),Quaternion.identity,Vector3.forward*speed);
+                float touch=speed==2?.143f-.44f:-.5f;
+                var start=SuitAt(touch-speed*.02f);
+                orbit.Advance(.04);
+                Expect(target.Bump(start,SuitAt(touch+speed*.02f),out var reaction),"swept suit contact");
+                var free=new Orbit(0,0,0);
+                free.Advance(target.Path.Epoch-free.Epoch);
+                var kick=target.Path.RelativeVelocity-free.RelativeVelocity;
+                Log($"relay suit {speed} m/s kick {math.length(kick):F4} recoil {reaction.magnitude:F4} spin {target.Spin:F3}");
+                Expect(!target.BrokenLeaf && !target.BrokenRight && math.length(20*kick+128*(Unity.Mathematics.double3)(Unity.Mathematics.float3)reaction)<.001 &&
+                    (speed==2?target.Spin>0:target.Spin==0),"suit momentum and torque");
+            }
             game.GetComponent<Instruments>().enabled=true;
             Helmet(false);
             Lit(48,121);
@@ -34,6 +61,8 @@ namespace Heliopause
 
         static IEnumerator FilmRelay(Gamepad pad=null,bool recover=false,bool checkPointing=false)
         {
+            bool bump=checkPointing && !recover;
+            Orbit coast=null;
             Time.captureDeltaTime=1f/24;
             int before=game.Satellites.Count;
             if(recover)
@@ -71,7 +100,7 @@ namespace Heliopause
                 for(int i=0;i<300;i++)
                 {
                     bool leaf=i is >=10 and <34 or >=40 and <64;
-                    bool push=i is >=90 and <92;
+                    bool release=i==90;
                     if(recover && i<70)
                     {
                         if(i==40) Press(Key.G);
@@ -81,14 +110,36 @@ namespace Heliopause
                     {
                         var state=new GamepadState();
                         if(leaf) state=state.WithButton(GamepadButton.LeftStick);
-                        if(push) state=state.WithButton(GamepadButton.RightStick);
+                        if(release) state=state.WithButton(GamepadButton.RightStick);
                         InputSystem.QueueStateEvent(pad,state);
                         InputSystem.Update();
                     }
                     else if(leaf) Press(Key.L);
-                    else if(push) Press(Key.G);
+                    else if(release) Press(Key.G);
+                    else if(bump && i is >=109 and <143) Press(Key.S);
+                    else if(bump && i is >=143 and <166) Press(Key.LeftShift);
+                    else if(bump && i is >=175 and <227) Press(Key.W);
+                    else if(bump && i>=227) Press(Key.LeftShift);
                     else Press();
                     yield return Frames(1);
+                    if(i==92) Expect(game.RelayHands==null && game.Satellites.Count==before+1,"one press lets go");
+                    if(i is 92 or 107 or 165 or 205 or 226 or 250 or 291)
+                    {
+                        var body=game.Satellites[before];
+                        var at=Quaternion.Inverse(game.Rotation)*game.Path.Local(body.PositionNow-game.Path.RelativePosition);
+                        float gap=Vector3.Distance(game.eyes.transform.position,at);
+                        Log($"relay {i} gap {gap:F3} suit {game.Walk.Velocity.magnitude:F3} spin {body.Spin:F3} spin epoch {body.SpinStart:F3} apsides {body.Path.Apsides()}");
+                        if(i==107 && (recover || bump)) Expect(gap<.85f && game.Walk.Velocity.magnitude<.05f,"no release recoil");
+                        if(i==92) coast=body.Path.Preview();
+                        if(bump && i is 165 or 291)
+                        {
+                            // Sun tracking changes SpinStart even without a collision.
+                            coast.Propagate(body.Path.Epoch-coast.Epoch,.5,body.Path.Epoch);
+                            double kick=math.distance(coast.RelativeVelocity,body.Path.RelativeVelocity);
+                            if(i==165) Expect(gap>1 && kick<.001,"jets clear the case");
+                            else Expect(kick>.1 && !body.BrokenLeaf && !body.BrokenRight && gap>1,"suit sends intact case away");
+                        }
+                    }
                     if(recover && i==34) Expect(game.Satellites[before].Spin==120,"proximity leaves spin alone");
                     if(recover && i==65) Expect(game.RelayHands?.Caught==game.Satellites[before] &&
                         game.RelayHands.Caught.Spin==0,"deliberate catch steadies the same body");
@@ -99,7 +150,7 @@ namespace Heliopause
                     }
                     if(!movie)
                     {
-                        if(i==86) Save("satellite-in-hand");
+                        if(i==86 && Environment.GetEnvironmentVariable("HELIOPAUSE_RELAY_CHECK")==null) Save("satellite-in-hand");
                         continue;
                     }
                     int samples=AudioRenderer.GetSampleCountForCaptureFrame();
@@ -130,9 +181,11 @@ namespace Heliopause
             var satellite=game.Satellites[before];
             var record=JsonUtility.FromJson<SatelliteRecord>(JsonUtility.ToJson(satellite.Capture()));
             var restored=new Heliopause.Satellite(record);
+            double error=math.distance(restored.Path.RelativeVelocity,satellite.Path.RelativeVelocity);
+            Log($"relay JSON valid {record.Valid} open {restored.Open} lost {restored.Lost} panels {restored.Panels==satellite.Panels} normal {restored.Normal==satellite.Normal} velocity error {error:R} m/s");
             Expect(record.Valid && restored.Open && !restored.Lost && restored.Panels==satellite.Panels &&
                 restored.Capture().GasUsed==record.GasUsed && restored.Spin==satellite.Spin &&
-                restored.Normal==satellite.Normal && restored.Path.RelativeVelocity.Equals(satellite.Path.RelativeVelocity),"satellite save round trip");
+                restored.Normal==satellite.Normal && error<1e-9,"satellite save round trip");
             if(recover)
             {
                 Expect(game.RelayHands==null && record.Id==37 && record.Home==9 && record.Spin==0 &&

@@ -41,8 +41,12 @@ namespace Heliopause
         // Old cases have no tray. Only a released pair owns a second fitting.
         public ushort tray;
         public double exposure;
-        // One pair's 30 g delivery lasts one Ochre day of attended growth.
+        // Keep save and guest clocks in their original units. One Ochre day
+        // of husbandry now passes in an hour of attended play.
         internal const double RationSeconds=49.7*3600;
+        const double PlayHour=3600;
+        internal int FeedMinutes => (int)Math.Ceiling(feedSeconds/RationSeconds*60);
+        internal int BreadMinutes => (int)Math.Ceiling((PortionTime-breadSeconds)/PortionTime*60);
         public double feedSeconds;
         // Case id plus channel identifies each member for life. Channels 0 and 1
         // are the parents. Channel 2 stays below until grown. An old full
@@ -56,17 +60,24 @@ namespace Heliopause
         internal bool Reserved => broodSeconds>0 || youngFeedSeconds>0;
         [NonSerialized] internal bool growing;
 
-        // Only time paid for by both pans earns surplus. Four dry grams
-        // at most per 45 g of skins. Leave just one portion out at a time.
+        // Both pans together pay for one dry gram per 45 g of skins.
+        // A finished portion waits on the sand until collected.
         internal void Tend(double seconds)
         {
             if(!Awake || !attended || !growing || state!=Condition.Fine || !(seconds>0)) return;
-            double work=Math.Min(seconds,feedSeconds);
+            double work=Math.Min(seconds*RationSeconds/PlayHour,feedSeconds);
             feedSeconds-=work;
             double fed=Math.Min(work,youngFeedSeconds);
+            if(fed==0) return;
             youngFeedSeconds-=fed;
-            broodSeconds=Math.Min(GrownAt,broodSeconds+fed);
-            breadSeconds=Math.Min(PortionTime,breadSeconds+fed);
+            // Frame sums can fall just short when the last grain runs out.
+            // Snap within a hundredth of a simulated second of each milestone.
+            const double tolerance=.01;
+            broodSeconds+=fed;
+            if(!Hatched && broodSeconds>=RationSeconds-tolerance) broodSeconds=RationSeconds;
+            if(broodSeconds>=GrownAt-tolerance) broodSeconds=GrownAt;
+            breadSeconds+=fed*(PortionTime/RationSeconds);
+            if(breadSeconds>=PortionTime-tolerance) breadSeconds=PortionTime;
         }
 
         internal bool TakeBread(ItemStore pack)
@@ -416,7 +427,7 @@ namespace Heliopause
                 else FounderCases[id]=cargo;
                 bool feedChanged=prior.Hatched!=cargo.Hatched || prior.Grown!=cargo.Grown || prior.Bread!=cargo.Bread ||
                      (prior.youngFeedSeconds>0)!=(cargo.youngFeedSeconds>0) ||
-                    (int)Math.Ceiling(prior.feedSeconds/60)!=(int)Math.Ceiling(cargo.feedSeconds/60);
+                    prior.FeedMinutes!=cargo.FeedMinutes || prior.BreadMinutes!=cargo.BreadMinutes;
                 if(feedChanged || prior.state!=cargo.state || (int)prior.exposure!=(int)cargo.exposure || prior.exposure>0 && cargo.exposure==0)
                     Crew?.Get<CrewTrays>()?.PublishCase(cargo);
                 if(feedChanged || (int)(prior.exposure/60)!=(int)(cargo.exposure/60) || prior.exposure>0 && cargo.exposure==0) Home.Touch();
@@ -436,7 +447,7 @@ namespace Heliopause
                 bool host=Crew is not {Active:true,IsHost:false} && Crew?.Visiting!=true;
                 if(!cargo.Awake) return (cargo.Hatched?"Sealed family    ":"Sealed pair    ")+(reading.Issue ?? (host?"Ctrl+E   Wake Cellarers":"Ready to wake"))+"    "+move+"    ";
                 string status=reading.Status(cargo.exposure);
-                int minutes=(int)Math.Ceiling(cargo.feedSeconds/60);
+                int minutes=cargo.FeedMinutes;
                 string garden=reading.Issue!=null?"Starter paused    "+reading.Issue:
                     minutes>0?$"Starter fed    {minutes/60} h {minutes%60:00} min left":"Starter ready";
                 string nursery=cargo.Grown?"3 adults":cargo.Hatched?
@@ -446,7 +457,7 @@ namespace Heliopause
                     KeeperSupply.Skins(pan)<KeeperSupply.Ration/2;
                 if(hungry) nursery+="    Stock skins on second bed";
                 string bread=cargo.Bread?(host?"Shift+E   Take Cellarbread":"Cellarbread ready for host"):
-                    hungry || reading.Issue!=null?"No surplus yet":$"Cellarbread {Math.Floor(100*cargo.breadSeconds/FounderCargo.PortionTime)}%";
+                    $"Cellarbread in {cargo.BreadMinutes} min"+(hungry || reading.Issue!=null?" (paused)":"");
                 return bread+"    "+nursery+"    "+status+"    "+garden+(host?"    Ctrl+E   Cold sleep":"")+"\n";
             }
             return move+"    ";

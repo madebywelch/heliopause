@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -5,6 +6,20 @@ namespace Heliopause
 {
     internal sealed partial class Satellite
     {
+        internal static HomeSite ReleaseHome(IReadOnlyList<HomeSite> sites,int world,int owner)
+        {
+            // Replicating a site can move it to the end of the guest's ledger.
+            // Use home number so both pilots see the same first standing home.
+            HomeSite first=null;
+            for(int i=0;i<sites.Count;i++)
+            {
+                var site=sites[i];
+                if(site.Owner==owner && site.Anchor.World==world && site.Standing &&
+                    (first==null || site.Id<first.Id)) first=site;
+            }
+            return first;
+        }
+
         internal Vector3 LeafPose => Open && Panels==Vector3.zero?new Vector3(1,1,0):Panels;
 
         internal void Follow(Orbit grip,Vector3 normal,Vector3 across,Vector3 panels)
@@ -14,7 +29,7 @@ namespace Heliopause
             Path.Moor(grip.RelativePosition,grip.RelativeVelocity);
             Path.Arrive(grip.Epoch);
             if(elapsed>0) Power(elapsed);
-            if(Spin>0)
+            if(Spin>0 || SpinStart>0)
             {
                 Spin=0;
                 SpinStart=grip.Epoch;
@@ -43,16 +58,13 @@ namespace Heliopause
         internal readonly Shipment Job;
         internal readonly Satellite Caught;
         readonly SatelliteForecast forecast=new();
-        internal float Left, Right, Push, Reach;
+        internal float Left, Right, Reach;
         internal bool LeftHand { get; private set; }
-        internal Vector3 Recoil;
         internal bool Lit;
         internal string Prediction, Action, Power;
         int hinge;
-        bool pushing;
-        internal float Speed => Lerp(.25f,3,Push);
         internal bool Open => Right==1;
-        internal Vector3 Grip => new(.065f,-.03f,.71f-.12f*Push);
+        internal Vector3 Grip => new(.065f,-.03f,.71f);
         internal const float Scale=1;
         internal Vector3 Centre => Grip-FreightCase.Handle*Scale;
         internal SatelliteHands(Shipment job) => Job=job;
@@ -83,11 +95,6 @@ namespace Heliopause
             if(hinge==2) Right=MoveTowards(Right,1,dt/.8f);
             if((Left==1)!=wasLeft || Open!=wasOpen) game.sounds?.Cargo(true);
             Reach=MoveTowards(Reach,hinge==0?0:1,dt/.22f);
-            if(!active) pushing=false;
-            if(active && keys.Down(Act.Ramp)) pushing=true;
-            if(pushing && keys.Held(Act.Ramp)) Push=MoveTowards(Push,1,dt/1.2f);
-            float speed=Speed;
-
             var path=game.Path;
             var displacement=game.Rotation*eye.TransformPoint(Centre);
             var motion=game.Rotation*game.Walk.Velocity;
@@ -97,7 +104,7 @@ namespace Heliopause
             motion+=Vector3.Cross(omega,displacement);
             var coast=path.RelativeVelocity+path.Inertial(motion);
             var release=new Orbit(path.World,path.RelativePosition+path.Inertial(displacement),
-                coast+path.Inertial(game.Rotation*eye.forward*speed),path.Epoch);
+                coast,path.Epoch);
             var normal=path.PlanetFrame(game.Rotation*(eye.rotation*Vector3.back));
             var sun=SolarSystem.At(release.BarycentricPosition,release.Epoch);
             float incidence=Max(0,Vector3.Dot(normal,sun.PlanetDirection));
@@ -108,10 +115,8 @@ namespace Heliopause
                 fraction<1?$"Broken leaf    {watts:0} W / {Satellite.Radio} W":
                 !Open?$"Battery only   {(Caught?.Charge??Satellite.Capacity)/Satellite.Radio/60:0} min":
                 sun.Visibility<=0?"In shadow":$"Sun {incidence:P0}    {watts:0} W / {Satellite.Radio} W";
-            HomeSite home=null;
-            if(Caught!=null) home=game.Home.Ledger.Find(Caught.Home);
-            else foreach(var site in game.Home.Ledger.Sites)
-                if(site.Standing && site.Anchor.World==path.World && site.Owner==game.FreightPeer) { home=site; break; }
+            var home=Caught!=null?game.Home.Ledger.Find(Caught.Home):
+                Satellite.ReleaseHome(game.Home.Ledger.Sites,path.World,game.FreightPeer);
             Prediction=forecast.Read(release,home?.Anchor??new HomeAnchor { World=-1 },
                 home==null?null:game.Map.HomeLabel(home));
             var work=game.Hands.OnPad?"L3":"L";
@@ -119,21 +124,11 @@ namespace Heliopause
             string next=!Open?$"Hold {work} to open {(Left<1?"left":"right")}":
                 Caught is { HasGas:false }?"Out of gas":Caught is { Charge:0 }?"Battery flat":"Turns to the sun after release";
             Action=!clear?"Drift clear of the hull and let go of the line grip":
-                $"{next}     Hold {send}, release to push   {speed:0.00} m/s";
-            bool sending=pushing && !keys.Held(Act.Ramp);
+                $"{next}     {send}   Let go";
             if(Caught!=null)
-            {
-                // While in hand a save (or losing the grip) leaves it coasting,
-                // without applying the push being prepared.
-                if(!sending) release.Moor(release.RelativePosition,coast);
                 Caught.Follow(release,normal,path.PlanetFrame(game.Rotation*eye.right),new(Left,Right,0));
-            }
-            if(sending)
-            {
-                pushing=false;
+            if(active && keys.Down(Act.Ramp))
                 game.ReleaseSatellite(Job,home?.Id??0,release,normal,Open);
-            }
-            if(!pushing) Push=0;
         }
     }
 
@@ -145,6 +140,7 @@ namespace Heliopause
 
         void WorkSatellite(Hands k,float dt)
         {
+            SuitContacts();
             CatchPrompt=null;
             bool outside=InOrbit && Walk.State==Spacewalk.Phase.Adrift && Walk.Line.On!=Lifeline.Rail.None &&
                 !Walk.Returning && !Crew.Visiting;
@@ -167,7 +163,7 @@ namespace Heliopause
                     RelayHands=new SatelliteHands(body);
                     sounds?.Cargo(true);
                     CatchPrompt=null;
-                    k=null; // The catch press cannot also start a push.
+                    k=null; // The catch press cannot also let go.
                 }
             }
             else
@@ -189,7 +185,7 @@ namespace Heliopause
             foreach(var body in Satellites)
             {
                 double elapsed=Path.Epoch-body.Path.Epoch;
-                if(body.Lost || body.Spin<=0 || body.Path.World!=Path.World || elapsed<0 || elapsed>1) continue;
+                if(body.Lost || (body.Spin<=0 && body.SpinStart<=0) || body.Path.World!=Path.World || elapsed<0 || elapsed>1) continue;
                 var offset=Path.Local(body.PositionNow-Path.RelativePosition);
                 var at=inverse*offset;
                 var to=at-eye.position;
@@ -211,7 +207,6 @@ namespace Heliopause
         {
             if(RelayHands?.Caught is Satellite caught)
             {
-                Walk.Shove(Walk.Velocity-eyes.transform.forward*(job.Kilograms/Spacewalk.Mass*RelayHands.Speed));
                 sounds?.Cargo(false);
                 RelayHands=null;
                 Crew?.Get<CrewSatellites>()?.Changed(caught);
@@ -224,8 +219,6 @@ namespace Heliopause
             {
                 across=Path.PlanetFrame(Rotation*eyes.transform.right);
                 panels=new(hands.Left,hands.Right,0);
-                // The reply can arrive after the pilot has turned or let go.
-                hands.Recoil=eyes.transform.forward*(job.Kilograms/Spacewalk.Mass*hands.Speed);
             }
             if(Crew.Active && !Crew.IsHost)
             {
@@ -238,7 +231,7 @@ namespace Heliopause
             if(!Manifest.Deploy(job,FreightPeer)) return;
             var satellite=new Satellite(NextSatelliteId(),home,release,normal,open) { Across=across, Panels=panels };
             Satellites.Add(satellite);
-            FinishRelease(job);
+            FinishRelease();
             Notify(satellite.Lost?"Satellite lost":satellite.Readout,2);
         }
 
@@ -249,10 +242,8 @@ namespace Heliopause
             return id;
         }
 
-        void FinishRelease(Shipment job)
+        void FinishRelease()
         {
-            if(RelayHands?.Job==job)
-                Walk.Shove(Walk.Velocity-RelayHands.Recoil);
             sounds?.Cargo(false);
             RelayHands=null;
             Manifest.Persist(this);

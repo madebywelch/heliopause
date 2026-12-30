@@ -22,12 +22,35 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
-            flights.Remove(peer);
+            Left(peer);
             foreach(var body in game.Satellites) Publish(body,peer);
         }
 
         readonly Dictionary<int,Orbit> flights=new();
-        internal override void Left(int peer) => flights.Remove(peer);
+        readonly Dictionary<int,SatelliteSuit> suits=new();
+        internal override void Left(int peer)
+        {
+            flights.Remove(peer);
+            suits.Remove(peer);
+        }
+
+        void Suit(CrewPilot pilot,Orbit ship)
+        {
+            ref var f=ref pilot.Frame;
+            bool prior=suits.Remove(pilot.Peer,out var start);
+            if(!f.Floating || f.Seated || f.Deck!=pilot.Peer) return;
+            var now=new SatelliteSuit(ship,f.Rotation.normalized,f.Feet,f.Facing.normalized,f.Walking);
+            suits[pilot.Peer]=now;
+            if(!prior) return;
+            double dt=now.Epoch-start.Epoch;
+            if(dt<=0 || dt>.25 || math.length(now.Waist-start.Waist-now.Velocity*dt)>2+100*dt*dt) return;
+            foreach(var body in game.Satellites)
+            {
+                if(body==game.RelayHands?.Caught || !body.Bump(start,now,out var reaction)) continue;
+                Changed(body);
+                crew.Get<CrewContacts>().SuitHit(pilot,reaction);
+            }
+        }
 
         // Consume every accepted hull sample, including two in the same host
         // frame. A body-only packet can advance the pilot stamp without flying.
@@ -37,7 +60,7 @@ namespace Heliopause
             if(game.Satellites.Count==0 || pilot.Aboard!=pilot.Peer || !f.Orbit || f.InTransfer ||
                 f.Lost || f.Warp!=1 || f.Kilograms<pilot.Hull.DryKg || System.Math.Abs(BinarySystem.Time-f.Epoch)>.5)
             {
-                flights.Remove(pilot.Peer);
+                Left(pilot.Peer);
                 return;
             }
             if(!flights.TryGetValue(pilot.Peer,out var ship))
@@ -45,6 +68,7 @@ namespace Heliopause
                 ship=new Orbit(f.World,default,default,f.Epoch);
                 ship.Follow(f);
                 flights.Add(pilot.Peer,ship);
+                Suit(pilot,ship);
                 return;
             }
             double since=ship.Epoch,dt=f.Epoch-since;
@@ -53,7 +77,7 @@ namespace Heliopause
             var start=ship.RelativePosition;
             var velocity=ship.RelativeVelocity;
             ship.Follow(f);
-            if(world!=ship.World || dt>.25) return;
+            if(world!=ship.World || dt>.25) { suits.Remove(pilot.Peer); return; }
             // Flight integrates frame time. The shared clock slews during
             // sync, so allow that difference only along the flight vector.
             const double rate=BinarySystem.CrewClock.MaxCorrection;
@@ -61,7 +85,8 @@ namespace Heliopause
             var mean=(velocity+ship.RelativeVelocity)*.5;
             double elapsed=math.clamp(math.dot(travel,mean)/math.max(1,math.lengthsq(mean)),
                 dt/(1+rate),dt/(1-rate));
-            if(math.length(travel-mean*elapsed)>2+100*dt*dt) return;
+            if(math.length(travel-mean*elapsed)>2+100*dt*dt) { suits.Remove(pilot.Peer); return; }
+            Suit(pilot,ship);
             var rotation=f.Rotation.normalized;
             foreach(var body in game.Satellites)
             {
@@ -233,9 +258,7 @@ namespace Heliopause
             var velocity=frame.Inertial(ship.Velocity);
             if(Math.Abs(dt)>3 || math.length(s.Position-position-dt*velocity)>64+10*dt*dt ||
                 math.length(s.Velocity-velocity)>64+20*Math.Abs(dt)) return CrewAnswer.Reach;
-            byte home=0;
-            foreach(var site in game.Home.Ledger.Sites)
-                if(site.Anchor.World==ship.World && site.Owner==actor.Peer) { home=site.Id; break; }
+            byte home=Satellite.ReleaseHome(game.Home.Ledger.Sites,ship.World,actor.Peer)?.Id??0;
             var orbit=new Orbit(s.World,s.Position,s.Velocity,s.Epoch);
             var satellite=new Satellite(s.Id,home,orbit,s.Normal,s.Open) { Across=s.Across, Panels=s.Panels };
             deployed.Add(r.Cargo);
@@ -266,7 +289,7 @@ namespace Heliopause
     {
         internal void AcceptRelease(Guid id)
         {
-            if(Manifest.Released(id) is Shipment job) FinishRelease(job);
+            if(Manifest.Released(id)!=null) FinishRelease();
         }
     }
 }

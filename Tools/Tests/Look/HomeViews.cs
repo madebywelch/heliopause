@@ -714,6 +714,14 @@ namespace Heliopause
             Require(bin.Used==1 && bin.Holds(Tool.Compost)==25 && Mathf.Abs(bin.Kg-.15f)<.0001f &&
                 back.Lockers[id].Kg==bin.Kg && back.Fittings[id].State==0,"150 g cured, 100 g lost, same after reload");
             yield return See("done");
+            bin.Put(Tool.Dung,2,0);
+            bin.Put(Tool.Cellarbread,4,1);
+            HomeCompost.Step(site,true,true);
+            Require(site.Fittings[id].State==0 && bin.Holds(Tool.Cellarbread)==4,"wait for five portions");
+            bin.Add(Tool.Cellarbread);
+            bin.Add(Tool.Cuttings);
+            for(int i=0;i<7;i++) HomeCompost.Step(site,true,true);
+            Require(bin.Used==1 && bin.Holds(Tool.Compost)==27,"one bread and one cuttings batch");
             Clear();
         }
 

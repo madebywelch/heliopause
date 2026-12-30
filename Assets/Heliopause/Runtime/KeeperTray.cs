@@ -10,7 +10,7 @@ namespace Heliopause
     internal partial struct KeeperTray
     {
         internal enum Action : byte { None, Gather, Set, Fill, Recover, Sleep, Load }
-        internal const int Full=3;
+        internal const int Full=3, Windrow=15;
         public uint town;
         public int door,count,picked; // One-based door, zero when packed. One bit per windrow.
         public double sunrise;
@@ -30,8 +30,8 @@ namespace Heliopause
                     var cost=action==Action.Set?Tool.Aluminium:Tool.PaneSkin;
                     return commit?pack.Take(cost):pack.Holds(cost)>0;
                 case Action.Gather:
-                    if(pack.Fits(Tool.PaneSkin)<Full) return false;
-                    if(commit) pack.Put(Tool.PaneSkin,Full,-1,Inventory.BeltSize);
+                    if(pack.Fits(Tool.PaneSkin)<Windrow) return false;
+                    if(commit) pack.Put(Tool.PaneSkin,Windrow,-1,Inventory.BeltSize);
                     return true;
                 case Action.Recover:
                     int slot=pack.Room(Tool.Aluminium,Inventory.BeltSize);

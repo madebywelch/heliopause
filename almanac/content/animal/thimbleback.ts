@@ -6,7 +6,7 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0356",
+  changed: "0358",
   related: ["vesper", "vesper-plants", "riftstalker"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
@@ -41,10 +41,20 @@ export default {
       // Runtime/KeeperSleep.cs (AtLip, HoldPair, Claim, Left, Tick), Expedition.cs and FloraTreading.cs.
       heading: "Claim a pair at the nest",
       keywords: ["young in the nest", "wait behind both", "carry a pair"],
-      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. At “Claim both Thimblebacks”, hold E for 2 seconds. Both stay awake at the nest. To carry them, release E, aim at the nest and hold E again at “Rewrap both”. Check the case window for both sleepers. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
+      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. At “Claim both Thimblebacks”, hold E for 2 seconds. Both stay awake at the nest. For a longer move, release E, aim at the nest and hold E again at “Rewrap both”. Check the case window for both sleepers. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
       picture: {
         src: "/0338-sleepers.webp",
         alt: "Two sleeping Thimblebacks face opposite ways behind the case window in sunlight.",
+      },
+    },
+    {
+      // Runtime/KeeperWake.cs (AimKept, MeasureBank).
+      heading: "Move both awake",
+      keywords: ["Cannot settle here", "without cold sleep"],
+      body: "Release E after claiming the pair. Stand within 1.5 m of both the nest and the new spot. Aim away from the nest at a gentle slope under a wet fern near Ribbon Sedge. At “Move both awake to this bank”, hold E. If you see “Cannot settle here”, check the reason and try another spot.",
+      picture: {
+        src: "/plants-rainfern.webp",
+        alt: "Long fern fronds arch over a grassy bank.",
       },
     },
     {

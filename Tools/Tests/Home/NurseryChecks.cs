@@ -69,11 +69,11 @@ namespace Heliopause
                 Quiet(issue==null && cargo.Awake,"wake on the adjoining pan: "+issue);
                 Quiet(ledger.FeedStarter(site,ref cargo) && !ledger.FeedStarter(site,ref cargo),"one ration only");
                 ledger.FeedYoung(site,ref cargo);
-                // Advance one productive ration, without waiting an Ochre day in the editor.
+                // Advance one productive ration, without waiting an hour in the editor.
                 var reading=game.InspectFounders(site,cargo,out _);
                 cargo.Attend(true,1,reading.Pair);
                 cargo.growing=reading.Issue==null;
-                cargo.Tend(FounderCargo.RationSeconds);
+                cargo.Tend(3600);
                 game.FounderCases[pair.id]=cargo;
                 var save=new JourneyRecord {FounderCases=game.SaveCases(),Homes=HomeRecord.Capture(ledger,0)};
                 var back=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(save));
@@ -82,7 +82,7 @@ namespace Heliopause
                 var family=game.FounderCases[pair.id];
                 var restored=ledger.Sites.Single();
                 Debug.Log($"HOME nursery ready after {t+30}s, restored {restored.Facing(gauge).Celsius:F1} C, {restored.Power.Stored:F2} kWh, check {elapsed.ElapsedMilliseconds} ms");
-                Check(family.Valid && family.Awake && family.Young && game.FoundersAt(site.Id,pans[1])==pair.id &&
+                Check(family.Valid && family.Awake && family.Hatched && !family.Grown && family.Bread && game.FoundersAt(site.Id,pans[1])==pair.id &&
                     KeeperSupply.Skins(restored.Fittings[pans[0]])==0 &&
                     KeeperSupply.Skins(restored.Fittings[pans[1]])==KeeperSupply.Ration/2,"a fed Cellarer pair and one young come back with their own sand and unused skins");
             }

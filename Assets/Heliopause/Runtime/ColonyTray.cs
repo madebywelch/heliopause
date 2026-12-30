@@ -96,7 +96,7 @@ namespace Heliopause
                         Dry(m.East+loose.x,m.North+loose.y,out _,out _))
                     {
                         action=Action.Gather;
-                        line="E   Gather 3 shed Panewort skins";
+                        line=$"E   Gather {KeeperTray.Windrow} shed Panewort skins";
                         return true;
                     }
                     if(aim.sqrMagnitude>.29f*.29f && (aim-pan).sqrMagnitude>.21f*.21f) continue;

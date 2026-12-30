@@ -150,7 +150,7 @@ namespace Heliopause
         internal static ItemStore Closet() => new(Locker,3);
 
         // What lies in a place that is shut can still be taken out of it.
-        internal bool Takes(int slot,Tool item) => (Open>>slot&1)!=0 && (!Bin || item is Tool.Dung or Tool.Cuttings or Tool.Compost) && (slot>=Hangers || Outfits.Is(item));
+        internal bool Takes(int slot,Tool item) => (Open>>slot&1)!=0 && (!Bin || item is Tool.Dung or Tool.Cuttings or Tool.Cellarbread or Tool.Compost) && (slot>=Hangers || Outfits.Is(item));
 
         internal bool Empty => Used==0;
         internal int Used

@@ -6,6 +6,7 @@ namespace Heliopause
 {
     internal sealed partial class Satellite
     {
+        const double CaseKg=20;
         internal float Spin;
         internal double SpinStart;
         internal bool BrokenLeaf, BrokenRight;
@@ -32,13 +33,7 @@ namespace Heliopause
             {
                 var earlier=new Satellite(previous);
                 if(!earlier.Sweep(ship,start,since,rotation,kg,out point,out recoil,hull)) return false;
-                Path.Moor(earlier.Path.RelativePosition,earlier.Path.RelativeVelocity);
-                Path.Arrive(earlier.Path.Epoch);
-                (Spin,SpinStart,BrokenLeaf,BrokenRight)=(earlier.Spin,earlier.SpinStart,earlier.BrokenLeaf,earlier.BrokenRight);
-                (Normal,Across,spinAxis,gasUsed)=(earlier.Normal,earlier.Across,earlier.spinAxis,earlier.gasUsed);
-                fired=-1;
-                (Charge,silentSeconds,Packet,Lost)=(earlier.Charge,earlier.silentSeconds,earlier.Packet,false);
-                previous=default;
+                Adopt(earlier);
                 return true;
             }
             if(Lost || Path.World!=ship.World || since<Path.Epoch || since-Path.Epoch>1 ||
@@ -99,20 +94,10 @@ namespace Heliopause
             double closing=math.dot(ship.RelativeVelocity-contact.RelativeVelocity,axis);
             if(closing<=0) return false;
 
-            // Equal and opposite impulses, with a little rebound. Correct the
-            // already flown remainder too, or a fast ship ends beyond the case.
-            const double mass=20, restitution=.3;
-            double impulse=(1+restitution)*closing/(1/kg+1/mass);
-            var kick=axis*(impulse/mass);
+            double impulse=Impact(contact,axis,closing,kg,.3);
             var reaction=-axis*(impulse/kg);
-            double partial=hit-Path.Epoch;
-            Path.Moor(contact.RelativePosition,contact.RelativeVelocity+kick);
-            Path.Arrive(hit);
-            Power(partial);
             ship.Moor(ship.RelativePosition+reaction*(ship.Epoch-hit),ship.RelativeVelocity+reaction);
             recoil=-outward*(float)(impulse/kg);
-            Settle(hit);
-            fired=-1;
             // The centre of the overlapping face is the centre of pressure.
             // Flush contact gives no torque. A clipped edge has a short arm.
             var half=Vector3.one*(leaf==0?.26f:.1f);
@@ -121,12 +106,37 @@ namespace Heliopause
             if(arm>.001f && Spin<90)
             {
                 spinAxis=Across;
-                Spin=Mathf.Min(90,Spin+(float)(impulse/mass)*arm*12);
+                Spin=Mathf.Min(90,Spin+(float)(impulse/CaseKg)*arm*12);
             }
-            previous=default;
             if(leaf>0) BrokenRight=true;
             else if(leaf<0 || Open && closing>=50) BrokenLeaf=true;
             return true;
+        }
+
+        void Adopt(Satellite earlier)
+        {
+            Path.Moor(earlier.Path.RelativePosition,earlier.Path.RelativeVelocity);
+            Path.Arrive(earlier.Path.Epoch);
+            (Spin,SpinStart,BrokenLeaf,BrokenRight)=(earlier.Spin,earlier.SpinStart,earlier.BrokenLeaf,earlier.BrokenRight);
+            (Normal,Across,spinAxis,gasUsed)=(earlier.Normal,earlier.Across,earlier.spinAxis,earlier.gasUsed);
+            fired=-1;
+            (Charge,silentSeconds,Packet,Lost)=(earlier.Charge,earlier.silentSeconds,earlier.Packet,false);
+            previous=default;
+        }
+
+        // Both hull and suit transfer equal and opposite momentum. Advance
+        // the battery and attitude only to contact, then coast from there.
+        double Impact(Orbit contact,double3 axis,double closing,float kg,double restitution)
+        {
+            double impulse=(1+restitution)*closing/(1/kg+1/CaseKg);
+            double partial=contact.Epoch-Path.Epoch;
+            Path.Moor(contact.RelativePosition,contact.RelativeVelocity+axis*(impulse/CaseKg));
+            Path.Arrive(contact.Epoch);
+            Power(partial);
+            Settle(contact.Epoch);
+            fired=-1;
+            previous=default;
+            return impulse;
         }
 
         internal void Hide()

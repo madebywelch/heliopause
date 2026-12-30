@@ -926,9 +926,11 @@ namespace Heliopause
             cargo.feedSeconds=FounderCargo.RationSeconds;
             cargo.Tend(1);
             Require(cargo.Hatched && !cargo.Grown && cargo.breadSeconds==0 && !cargo.TakeBread(pack),"no third ration");
-            cargo.broodSeconds=FounderCargo.GrownAt-FounderCargo.PortionTime;
+            cargo.broodSeconds=FounderCargo.GrownAt-FounderCargo.RationSeconds;
+            cargo.feedSeconds=FounderCargo.RationSeconds;
             cargo.youngFeedSeconds=FounderCargo.RationSeconds;
-            cargo.Tend(FounderCargo.PortionTime-1);
+            cargo.Tend(3599);
+            Require(cargo.BreadMinutes==1 && !cargo.Bread && !cargo.Grown,"last productive minute");
             game.FounderCases[id]=cargo;
             game.AttendFounders(null,86400);
             var saved=JsonUtility.ToJson(new JourneyRecord {FounderCases=game.SaveCases()});
@@ -943,7 +945,8 @@ namespace Heliopause
             Require(cargo.Grown && cargo.Bread && !cargo.TakeBread(pack) && cargo.Bread,"full pack keeps surplus");
             pack.Open=uint.MaxValue;
             Require(cargo.TakeBread(pack) && !cargo.TakeBread(pack),"one take");
-            cargo.Tend(FounderCargo.PortionTime);
+            cargo.feedSeconds=cargo.youngFeedSeconds=FounderCargo.RationSeconds;
+            cargo.Tend(3600);
             Require(cargo.Bread && pack.Holds(Inventory.Tool.Cellarbread)==1,"second crop");
             using var session=new CrewSession(game);
             game.FounderCases[id]=cargo;

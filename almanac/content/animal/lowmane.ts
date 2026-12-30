@@ -9,7 +9,7 @@ export default {
   name: "Lowmane",
   keywords: ["shaggy herd"],
   since: "0142",
-  changed: "0296",
+  changed: "0359",
   related: ["swift", "lumen", "lumen-plants"],
   summary: "The Lowmane is a shaggy brown grazer that lives in family herds on Lumen.",
   action:
@@ -43,7 +43,8 @@ export default {
     },
     {
       heading: "Watch the brow",
-      body: "A grazing Lowmane sweeps its brow from side to side. Aim your hand scanner low as it dips to feed. Scans and hits follow the lowered head. It sees well past its shoulders. Walk past and you can get twice as close as you would head-on. Crouch behind it and move quietly. Even in its blind spot, a heavy footfall can send it running. A trike doubles the distance at which it bolts.",
+      // Runtime/FaunaTuftling.cs (Heed, Want).
+      body: "A grazing Lowmane sweeps its brow from side to side. Aim your hand scanner low as it dips to feed. Scans and hits follow the lowered head. It sees well past its shoulders. Walk past and you can get twice as close as you would head-on. Crouch behind it and move quietly. Look up first. A woolly Tuftling riding on its back can sound the alarm. Even in the Lowmane’s blind spot, a heavy footfall can send it running. A trike doubles the distance at which it bolts.",
       picture: {
         src: "/lowmane-brow.webp",
         alt: "A ridged plate reaches out over the Lowmane’s nose between two amber eyes.",

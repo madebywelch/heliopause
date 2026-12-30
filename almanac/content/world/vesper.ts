@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world", "cave"],
   order: 2,
   since: "0008",
-  changed: "0357",
+  changed: "0358",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -50,9 +50,9 @@ export default {
       },
     },
     {
-      // Runtime/FaunaDung.cs (Eaten, AimDung, Weather), Wares.cs (GrazerDung), DungForm.cs, Shore/Resources/Dung.shader.
+      // Runtime/FaunaDung.cs (Digest, Capacity, Eaten, AimDung, Weather), Wares.cs (GrazerDung), DungForm.cs, Shore/Resources/Dung.shader.
       heading: "Collect dung before it rains",
-      body: "Where Reedharts, Frostbacks, Ledgehorns or Ferndivers rest after feeding, look for a heap of chewed sedge. Fresh dung is dark brown. Dry dung is pale. Aim at it with empty hands. The prompt shows its weight and whether it’s fresh or dry. Press E to pick it up. Sunshine dries it and rain washes it away. Mix it with dry Ribbon Sedge in a compost bin.",
+      body: "Where Reedharts, Frostbacks, Ledgehorns or Ferndivers rest after feeding, look for a heap of chewed sedge. Fresh dung is dark brown. Dry dung is pale. Aim at it with empty hands. The prompt shows its weight and whether it’s fresh or dry. Press E to pick it up. Vesper can hold 256 heaps. At that limit, collect one to make room. A fed grazer lying still on dry ground tries again every 5 seconds. Sunshine dries it and rain washes it away. Mix it with dry Ribbon Sedge in a compost bin.",
       picture: {
         src: "/pasture-rest-2.webp",
         alt: "Pale fibres stick out of a dark heap of dung beside the grass.",
@@ -149,7 +149,7 @@ export default {
     {
       // Runtime/FloraDrift.cs (WillowDrift), Shore/Resources/FaunaRig.shader.
       heading: "Wet leaves under a cave opening",
-      body: "Look for a Tidewillow within 20 m of a gap in the roof. Below it, sweep your light across the shaded ground beside the fallen slabs. Wet leaves collect here. Animals darken in the shade too.",
+      body: "Look for a Tidewillow within 20 m of a gap in the roof. Below it, sweep your light across the shaded ground beside the fallen slabs. Wet leaves collect here. Crouch and turn the beam aside to see Leafturners shred them. Animals darken in the shade too.",
       picture: {
         src: "/0354-drift.webp",
         alt: "The work light picks out yellow fronds scattered among the rocks on the dark cave floor.",

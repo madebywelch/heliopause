@@ -12,7 +12,9 @@ namespace Heliopause
         const int Pairs=25, Stages=6;
         internal static int Stage(byte state) => state==0?0:1+(state-1)/Pairs;
         static int Size(byte state) => state==0?0:1+(state-1)%Pairs;
-        static int Available(ItemStore tray) => Math.Min(tray.Holds(Tool.Dung),tray.Holds(Tool.Cuttings));
+        internal const int Portions=5;
+        static int Litter(ItemStore tray) => tray.Holds(Tool.Cuttings)+tray.Holds(Tool.Cellarbread)/Portions;
+        static int Available(ItemStore tray) => Math.Min(tray.Holds(Tool.Dung),Litter(tray));
 
         // Damp comes in with the dung. Only dry weights enter the ledger.
         internal static bool Warm(HomeSite site) => site.Anchor.World==0 && HomePower.Outside(site,BinarySystem.Time)>0;
@@ -24,9 +26,10 @@ namespace Heliopause
             if(Available(tray)==0)
             {
                 if(ready>0) return $"Take {ready*6} g cured compost";
-                if(tray.Holds(Tool.Cuttings)==0)
+                if(Litter(tray)==0)
                 {
                     if(tray.Empty) return "Add dung and dry cuttings";
+                    if(tray.Holds(Tool.Cellarbread)>0) return $"Add {Portions-tray.Holds(Tool.Cellarbread)} more Cellarbread or dry cuttings";
                     return "Cut rooted Ribbon Sedge with F";
                 }
                 return "Add grazer dung";
@@ -55,7 +58,8 @@ namespace Heliopause
                     for(int i=0;i<count;i++)
                     {
                         tray.Take(Tool.Dung);
-                        tray.Take(Tool.Cuttings);
+                        if(!tray.Take(Tool.Cuttings))
+                            for(int j=0;j<Portions;j++) tray.Take(Tool.Cellarbread);
                     }
                     tray.Put(Tool.Compost,count,-1);
                     f.State=0;

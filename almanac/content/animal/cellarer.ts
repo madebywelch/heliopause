@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0356",
+  changed: "0358",
   related: ["drover", "dray", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -83,10 +83,20 @@ export default {
       // Runtime/KeeperFounders.cs (ReachFounders, KeepFounders), KeeperSleep.cs (HoldPair), ColonyTray.cs.
       heading: "Claim a departing pair",
       keywords: ["Wait close and still at dusk after rain", "covered starter"],
-      body: "Return at a later dusk after rain. Let both reach the last skin. Stand still within 1 m of each with both in sight and aim at the tray. At “Claim both Cellarers”, hold E for 2 seconds. Both stay awake at the tray. Miss their departure without claiming them and you’ll need to feed a new pair. To move the pair, release E and aim at the tray again. In a crew, the host takes this step. Hold E again at the cold sleep prompt. A white case replaces the tray. It holds both Cellarers, their covered starter and nuts.",
+      body: "Return at a later dusk after rain. Let both reach the last skin. Stand still within 1 m of each with both in sight and aim at the tray. At “Claim both Cellarers”, hold E for 2 seconds. Both stay awake at the tray. Miss their departure without claiming them and you’ll need to feed a new pair. For a longer trip, release E and aim at the tray again. In a crew, the host takes this step. Hold E again at the cold sleep prompt. A white case replaces the tray. It holds both Cellarers, their covered starter and nuts.",
       picture: {
         src: "/cellarer-bed.webp",
         alt: "A sealed white case with a metal rim stands beside the burrow where the tray was.",
+      },
+    },
+    {
+      // Runtime/KeeperFounders.cs (LocalFounders), KeeperTransport.cs (FounderPrompt, ChangeSleep).
+      heading: "Settle nearby Cellarers awake",
+      keywords: ["without cold sleep", "nearby tray"],
+      body: "On Ochre, prepare two adjoining sand beds with the entrance bed within 16 m of the tray. Leave the claimed pair awake with the last skin. Inside the home, aim at the empty entrance bed and press Ctrl+E. In a crew, the host does this. Clear any nursery warning and try again. The nearest eligible pair takes the last skin and brings the starter to the beds. The tray stays by the burrow.",
+      picture: {
+        src: "/0306-dig.webp",
+        alt: "A newly settled Cellarer digs into the sand at the foot of a ramp.",
       },
     },
     {
@@ -124,7 +134,7 @@ export default {
       // Runtime/KeeperTransport.cs (InspectFounders, ChangeSleep, FounderPrompt, DrawFounders).
       heading: "Wake both Cellarers",
       keywords: ["Sealed pair", "Cold sleep"],
-      body: "Inside the home, aim at the sand bed holding the case. Clear any nursery warning. When “Wake both” appears, press Ctrl+E. The lid opens and the Cellarers walk down opposite ramps into the sand, one just behind the other. In a crew, only the host can wake them or put them back to sleep.",
+      body: "Inside the home, aim at the sand bed holding the case. Clear any nursery warning. When “Wake Cellarers” appears, press Ctrl+E. The lid opens and the Cellarers walk down opposite ramps into the sand, one just behind the other. In a crew, only the host can wake them or put them back to sleep.",
       picture: {
         src: "/0306-ramp.webp",
         alt: "Two Cellarers descend the striped ramps on opposite sides of the open case.",
