@@ -647,20 +647,47 @@ namespace Heliopause
             }
         }
 
+        // Where each limb leaves the trunk, to which side, and how far it reaches,
+        // from the lowest up, one row per variety and population. Even steps in an
+        // even whorl made every willow the same stack of arches. Neighbours often
+        // share a row, so its sides differ and the yaw of a tree changes its outline.
+        // FloraField.CrownLight counts on a reach below 1.25.
+        static readonly (float height, float side, float reach)[][] WillowLimbs =
+        {
+            // Low arms on one side, high ones on the other, a small cap.
+            new[] { (.53f,5.2f,1.2f),(.57f,1.5f,.55f),(.61f,4.4f,.85f),(.72f,2.4f,1.2f),(.77f,3.2f,.65f),
+                (.87f,.3f,1.05f),(.92f,4.6f,.5f),(.995f,1.9f,.38f) },
+            // A lopsided umbrella over a nearly bare trunk.
+            new[] { (.5f,2.6f,.5f),(.66f,.4f,.42f),(.78f,4.6f,.7f),(.82f,3.3f,1.2f),(.85f,2.2f,.95f),
+                (.88f,5.4f,1.05f),(.92f,3.9f,.8f),(.96f,1f,.6f),(.995f,0,.45f) },
+            // Three separate flags.
+            new[] { (.44f,.9f,1.2f),(.47f,4f,.8f),(.64f,5.6f,.55f),(.67f,5f,1.15f),(.7f,1.6f,.7f),
+                (.85f,.6f,.9f),(.88f,3.4f,.5f),(.94f,5.2f,.6f),(.995f,2.2f,.35f) },
+            // A narrow column with two long arms in its upper half.
+            new[] { (.5f,1.9f,.55f),(.55f,4.4f,.7f),(.59f,3f,.5f),(.62f,.5f,.6f),(.74f,5.3f,1.2f),
+                (.8f,2.2f,.45f),(.83f,1.2f,1.1f),(.91f,4f,.4f),(.95f,0,.5f),(.995f,2.8f,.35f) },
+            // A skirt on one side, the middle crown on the other.
+            new[] { (.36f,2.6f,1.2f),(.41f,3.5f,.8f),(.47f,1.7f,.95f),(.6f,5.6f,1.1f),(.65f,.2f,.65f),
+                (.7f,4.8f,.9f),(.78f,2.4f,.5f),(.88f,3.3f,.95f),(.93f,.9f,.45f),(.995f,5.4f,.4f) },
+            // A heavy head on a trunk with few low limbs.
+            new[] { (.34f,3.6f,.6f),(.48f,.6f,1.2f),(.52f,4.4f,.5f),(.7f,2.2f,.65f),(.74f,3f,1.1f),
+                (.77f,1.5f,.85f),(.8f,3.8f,1.2f),(.84f,5.2f,.7f),(.88f,2.5f,1f),(.93f,.3f,.55f),(.995f,4.6f,.45f) }
+        };
+
         // Exposed ridges carry a flag of growth to leeward. Sheltered trees
         // spread sideways beneath the rising leader, opening windows between forks.
         void Tidewillow(int trunkSteps)
         {
-            int count = 8 + variant + lineage.Population, sections = Pick(8,3,2);
+            var limbs = WillowLimbs[2*variant+lineage.Population];
+            int count = limbs.Length, sections = Pick(8,3,2);
             for (int i = 0; i < count; i++)
             {
                 float q = i/(count-1f), k = Sample(i+51);
-                float a = Whorl(i) + .77f*k;
+                float a = limbs[i].side + .5f*(k-.5f);
                 var direction = (Ray(a) + right*(variant == 1 ? 1.84f : .32f)).normalized;
                 float heading = Atan2(direction.z,direction.x);
-                float baseHeight = variant == 0 ? .58f : variant == 1 ? .49f : .36f;
-                float t = Mathf.Lerp(baseHeight,.995f,Pow(q,.79f));
-                float reach = (variant == 1 ? 2.28f : 2.85f)*lineage.Spread*(.67f+.58f*k)*(1-.60f*q*q);
+                float t = limbs[i].height;
+                float reach = (variant == 1 ? 2.28f : 2.85f)*lineage.Spread*limbs[i].reach*(.90f+.14f*k);
                 float lift = (.81f*k+.78f*q-.36f)*lineage.Stiffness;
                 var branch = new Shoot(Axis.Join(t,trunkSteps),direction*reach+up*lift,
                     up*(.25f+.18f*k)+Ray(a-1.2f)*.26f);

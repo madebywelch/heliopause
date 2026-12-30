@@ -1,3 +1,6 @@
+0329
+- Neighbouring Tidewillows now differ in the shape of their branches
+
 0328
 - Loose stones follow Vesper's gravel trails into the mud
 
