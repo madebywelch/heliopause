@@ -5,6 +5,7 @@ using UnityEngine;
 using Unity.Collections;
 using UnityEditor.Media;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
 {
@@ -25,6 +26,11 @@ namespace Heliopause
             if(!recover) Expect(game.Manifest.Box(game.FreightPeer,true),"satellite in hand");
             yield return Frames(35);
             Note(recover?"satellite recovery":"satellite in hand");
+            yield return FilmRelay(recover:recover);
+        }
+
+        static IEnumerator FilmRelay(Gamepad pad=null,bool recover=false)
+        {
             Time.captureDeltaTime=1f/24;
             int before=game.Satellites.Count;
             if(recover)
@@ -61,13 +67,23 @@ namespace Heliopause
             {
                 for(int i=0;i<168;i++)
                 {
+                    bool leaf=i is >=10 and <34 or >=40 and <64 or >=70 and <81;
+                    bool push=i is >=90 and <106;
                     if(recover && i<70)
                     {
                         if(i==40) Press(Key.G);
                         else Press();
                     }
-                    else if(i is >=10 and <34 or >=40 and <64 or >=70 and <81) Press(Key.L);
-                    else if(i is >=90 and <106) Press(Key.G);
+                    else if(pad!=null)
+                    {
+                        var state=new GamepadState();
+                        if(leaf) state=state.WithButton(GamepadButton.LeftStick);
+                        if(push) state=state.WithButton(GamepadButton.RightStick);
+                        InputSystem.QueueStateEvent(pad,state);
+                        InputSystem.Update();
+                    }
+                    else if(leaf) Press(Key.L);
+                    else if(push) Press(Key.G);
                     else Press();
                     yield return Frames(1);
                     if(recover && i==34) Expect(game.Satellites[before].Spin==120,"proximity leaves spin alone");
@@ -85,7 +101,11 @@ namespace Heliopause
                     }
                     int samples=AudioRenderer.GetSampleCountForCaptureFrame();
                     using var buffer=new NativeArray<float>(2*samples,Allocator.Temp);
-                    if(!AudioRenderer.Render(buffer) || !film.AddSamples(buffer)) throw new InvalidOperationException("Missing sound");
+                    if(!AudioRenderer.Render(buffer)) throw new InvalidOperationException("Missing sound");
+                    // The suit recording peaks at -32 dB. Lift only the exported mix.
+                    var mix=buffer;
+                    for(int j=0;j<mix.Length;j++) mix[j]=Mathf.Clamp(mix[j]*16,-1,1);
+                    if(!film.AddSamples(buffer)) throw new InvalidOperationException("Missing soundtrack");
                     var prior=RenderTexture.active;
                     var copy=RenderTexture.GetTemporary(image.width,image.height,0,RenderTextureFormat.ARGB32);
                     if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(GameViewTarget(),copy,new Vector2(1,-1),Vector2.up);

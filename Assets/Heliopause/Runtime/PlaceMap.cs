@@ -592,9 +592,7 @@ namespace Heliopause
             {
                 int world=home.Anchor.World;
                 if(!home.Standing || FocusedWorld>=0 && world!=FocusedWorld) continue;
-                double radius=OceanWorld.RadiusOf(world);
-                var place=new Landmark { Latitude=home.Anchor.East/radius, Longitude=home.Anchor.North/radius,
-                    Kind=PlaceKind.Home, Name=home.Name.Length>0?home.Name:"Home" };
+                var place=HomePlace(home);
                 int i=0;
                 for(;i<rows.Count;i++)
                 {
@@ -622,6 +620,22 @@ namespace Heliopause
             if(order==0) order=(a.World==OceanWorld.World?0:1+a.World).CompareTo(b.World==OceanWorld.World?0:1+b.World);
             if(order==0) order=a.Metres.CompareTo(b.Metres);
             return order!=0?order:string.CompareOrdinal(a.Place.Name,b.Place.Name);
+        }
+
+        static Landmark HomePlace(HomeSite home)
+        {
+            double radius=OceanWorld.RadiusOf(home.Anchor.World);
+            return new Landmark { Latitude=home.Anchor.East/radius, Longitude=home.Anchor.North/radius,
+                Kind=PlaceKind.Home, Name=home.Name.Length>0?home.Name:"Home" };
+        }
+
+        internal string HomeLabel(HomeSite home)
+        {
+            var place=HomePlace(home);
+            int world=home.Anchor.World;
+            for(int i=0;i<SurfacePinCount(world);i++)
+                if(SameAnchor(pins[world][i],place)) return pins[world][i].Name;
+            return place.Name;
         }
 
         // Allow disk roundoff, but a flag one centimetre away is distinct.

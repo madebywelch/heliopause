@@ -1,3 +1,6 @@
+0352
+- The satellite forecast names the home it will report to
+
 0351
 - Repairs that you will not notice
 

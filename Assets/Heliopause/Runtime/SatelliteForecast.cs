@@ -12,11 +12,12 @@ namespace Heliopause
         double3 up;
         double radius, elapsed, arc, low, high, passStart, darkStart;
         int world;
-        string lines;
+        string lines, label;
         internal double Round, BestPass, NextPass, LongestDark;
 
-        internal string Read(Orbit release,HomeAnchor home)
+        internal string Read(Orbit release,HomeAnchor home,string name)
         {
+            label=name;
             if(world!=release.World || anchor.World!=home.World || anchor.East!=home.East || anchor.North!=home.North)
             {
                 path=null;
@@ -83,8 +84,8 @@ namespace Heliopause
             string band=middle<400?"Low":middle<1500?"Medium":"High";
             string span=warning==null?"Next 2 rounds":elapsed==0?$"{warning} now":$"{warning} in {Duration(elapsed)}";
             string period=Round>0?$"{Round/60:F1} min per round":"No full round";
-            string pass=NextPass<0?"Misses home":BestPass==0?"Over home now":
-                $"Over home {Duration(BestPass)}  "+(NextPass==0?"now":$"next in {Duration(NextPass)}");
+            string pass=label==null?"No home on this world":NextPass<0?$"Misses {label}":BestPass==0?$"Over {label} now":
+                $"Over {label} {Duration(BestPass)}  "+(NextPass==0?"now":$"next in {Duration(NextPass)}");
             return lines=$"{band}   Height {low/1000:F0} to {high/1000:F0} km\n"+
                 $"{span}   {period}\n{pass}\nLongest darkness {Duration(LongestDark)}";
         }

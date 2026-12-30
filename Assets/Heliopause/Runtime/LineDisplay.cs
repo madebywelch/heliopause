@@ -57,11 +57,14 @@ namespace Heliopause
             if(game.CatchPrompt!=null) help=game.CatchPrompt;
             if(game.RelayHands is SatelliteHands relay)
             {
-                Fill(x,83,370,149,panel);
+                var lines=relay.Prediction.Split('\n');
+                float width=370;
+                foreach(var line in lines) width=Mathf.Max(width,Measured(line,14)+28);
+                Fill(x,83,width,149,panel);
                 Text(x+14,90,relay.Power,16,relay.Lit?water:amber,350);
                 int row=0;
-                foreach(var prediction in relay.Prediction.Split('\n'))
-                    Text(x+14,120+26*row++,prediction,14,frost,350);
+                foreach(var prediction in lines)
+                    Text(x+14,120+26*row++,prediction,14,frost,width-28,literal:true);
                 Strip(relay.Action,h-135,w);
             }
             if(help!=null) Strip(help,h-57,w);

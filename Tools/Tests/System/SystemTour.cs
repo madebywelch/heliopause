@@ -367,7 +367,7 @@ namespace Heliopause
             string lines="";
             for(int frame=0;frame<700;frame++)
             {
-                lines=forecast.Read(release,anchor);
+                lines=forecast.Read(release,anchor,"Ridge Camp");
                 if(lines!="Checking orbit") break;
             }
             Must(lines.Split('\n').Length==4 && lines.Contains(expected),lines.Replace('\n',' '));
@@ -389,7 +389,7 @@ namespace Heliopause
                 double pass=height==145000?14.4:54.3;
                 Must(Math.Abs(forecast.Round-period)<60 && Math.Abs(forecast.BestPass-pass*60)<30 &&
                     Math.Abs(forecast.NextPass-(period*.25-pass*30))<30,"round and overhead pass match Vesper plan");
-                Forecast(release,math.normalize(math.cross(sun,tangent)),"Misses home");
+                Forecast(release,math.normalize(math.cross(sun,tangent)),"Misses Ridge Camp");
                 var slow=new Satellite(1,2,release,face,true);
                 var fast=new Satellite(1,2,release,face,true);
                 var edge=new Satellite(2,2,release,(Vector3)(float3)math.cross(sun,tangent),true);

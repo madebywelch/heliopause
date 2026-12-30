@@ -111,9 +111,9 @@ namespace Heliopause
             HomeSite home=null;
             if(Caught!=null) home=game.Home.Ledger.Find(Caught.Home);
             else foreach(var site in game.Home.Ledger.Sites)
-                if(site.Anchor.World==path.World && site.Owner==game.FreightPeer) { home=site; break; }
-            Prediction=forecast.Read(release,home?.Anchor??new HomeAnchor { World=-1 });
-            if(home==null) Prediction=Prediction.Replace("Misses home","No home on this world");
+                if(site.Standing && site.Anchor.World==path.World && site.Owner==game.FreightPeer) { home=site; break; }
+            Prediction=forecast.Read(release,home?.Anchor??new HomeAnchor { World=-1 },
+                home==null?null:game.Map.HomeLabel(home));
             var work=game.Hands.OnPad?"L3":"L";
             var send=game.Hands.OnPad?"R3":"G";
             string next=Left<1?"open left":Right<1?"open right":$"tilt {Tilt:0}°  (regrip to reverse)";
