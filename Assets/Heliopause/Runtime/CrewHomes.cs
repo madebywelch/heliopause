@@ -135,20 +135,17 @@ namespace Heliopause
                 return false;
             }
 
-            static bool Rock(int world,double east,double north,float radius) =>
-                world==0 && OceanWorld.World==world && OceanWorld.OverlapsRock(world,east,north,radius);
-
             static bool Rock(HomeSite site,Vector3 point,float radius)
             {
                 site.Plan(point,out double east,out double north);
-                return Rock(site.Anchor.World,east,north,radius);
+                return OceanWorld.OverlapsRock(site.Anchor.World,east,north,radius);
             }
 
             HomeRefusal Clearance(HomeSite site,HomeField.Block volume,bool solids)
             {
                 int world=site.Anchor.World;
                 site.Plan(volume.Centre,out double east,out double north);
-                FloraField.SolidTrunks(world,east,north,volume.Half.magnitude,crew.Flora,Rock,trunks);
+                FloraField.SolidTrunks(world,east,north,volume.Half.magnitude,crew.Flora,OceanWorld.OverlapsRock,trunks);
                 foreach(var tree in trunks)
                     if(HomeClearance.Trunk(volume,site.Local(tree.East,tree.North),tree.Bottom-site.Anchor.Level,
                         tree.Top-site.Anchor.Level,tree.Radius)) return HomeRefusal.Tree;

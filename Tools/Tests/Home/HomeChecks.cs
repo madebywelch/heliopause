@@ -146,6 +146,13 @@ namespace Heliopause
                 Check(world.Standing(site,press)==HomeRefusal.Tree,"a standing trunk blocks the press");
                 site.Anchor.Level=tree.Top+1;
                 Check(world.Standing(site,press)==HomeRefusal.None,"the same press clears the treetop");
+
+                // Ochre sites from Relief/RockChecks, with Vesper still active.
+                site.Anchor=new HomeAnchor { World=OceanWorld.Ochre, East=424718, North=135822.42681694031 };
+                Check(world.Blocked(site,K(0,0),HomeKind.Deck)==HomeRefusal.Rock,"listener refuses deck on Ochre rock");
+                site.Anchor=new HomeAnchor { World=OceanWorld.Ochre, East=424768, North=136000 };
+                Check(world.Blocked(site,K(0,0),HomeKind.Deck)==HomeRefusal.None,"listener allows deck on clear Ochre ground");
+                Check(OceanWorld.World==0,"listener keeps Vesper active");
             }
             finally { GroundLedger.Release(); ReliefMap.Use(0); }
         }

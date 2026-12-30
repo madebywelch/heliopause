@@ -1,3 +1,6 @@
+0323
+- On crew servers, rocks now block building on every planet
+
 0322
 - Thimbleback keepers can no longer carry sedge at the same time
 
