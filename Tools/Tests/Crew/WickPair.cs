@@ -7,7 +7,7 @@ namespace Heliopause
     public sealed partial class CrewSession
     {
         // Set the departure weather before the guest receives CrewWelcome.
-        internal void MeadowWeather(double lead) => weatherLead=lead;
+        internal void SetWeatherOffset(double lead) => weatherLead=lead;
     }
 
     public sealed partial class TwoPilots
@@ -84,7 +84,7 @@ namespace Heliopause
                     if(selected!=0) break;
                 }
                 Verify(selected!=0,"two calm slots");
-                crew.MeadowWeather(lead);
+                crew.SetWeatherOffset(lead);
                 Report($"dusk {first} and {next}, weather lead {lead}, sun {Sun(first)}");
                 Later(first-4-BinarySystem.Time);
                 float starter=OceanWorld.Hash(patch.Key+(uint)indices[0]);

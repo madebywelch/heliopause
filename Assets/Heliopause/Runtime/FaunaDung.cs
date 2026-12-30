@@ -20,6 +20,12 @@ namespace Heliopause
         internal bool Valid => id!=0 && Place.Valid(0,east,north) && units is >0 and <=100 &&
             dry is >=0 and <=1 && rain is >=0 and <1;
 
+        internal static int Index(List<DungPat> pats,long id)
+        {
+            for(int i=0;i<pats.Count;i++) if(pats[i].id==id) return i;
+            return -1;
+        }
+
         internal double Distance(double x,double z)
         {
             double dx=east-x,dz=CrewMortality.LongitudeDelta(0,north-z);
@@ -63,11 +69,7 @@ namespace Heliopause
             }
         }
 
-        internal int PatIndex(long id)
-        {
-            for(int i=0;i<Dung.Count;i++) if(Dung[i].id==id) return i;
-            return -1;
-        }
+        internal int PatIndex(long id) => DungPat.Index(Dung,id);
 
         // False where there is no room for more. Then whoever ate keeps it.
         internal bool LeaveDung(DungPat pat)

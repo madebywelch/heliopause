@@ -393,8 +393,9 @@ namespace Heliopause
             // Frame 5 and welcome 3: a fifth world, and one that is wider.
             // Welcome 4: a returning flight retains its terrain revision.
             // Welcome 5 carries two bits for revisions 0 through 2.
+            // Welcome 6 carries the sign of the weather offset.
             // Frame 6 carries five automatic door closers. Request 11 adds Habit before Party.
-            const string golden="6:066ee86d 11:f83fdbbe 5:4211dfd1 head:251fb4aa";
+            const string golden="6:066ee86d 11:f83fdbbe 6:1b9e9742 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

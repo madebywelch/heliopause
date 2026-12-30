@@ -10,6 +10,7 @@
 #import <pthread.h>
 #import <stdatomic.h>
 #import <dlfcn.h>
+#import <mach/mach.h>
 
 enum { Limit = 1 << 20 };
 typedef struct { char kind; uint64_t id, thread; double a, b, c, d; void *caller; } Row;
@@ -17,6 +18,8 @@ static Row *rows;
 static atomic_uint used;
 static atomic_ullong buffers;
 static _Thread_local bool drawing;
+static _Thread_local bool traceMain;
+static thread_t mainThread;
 
 static Row *add(char kind, uint64_t id, double a, double b) {
     if (kind == 'M' || kind == 'D' || kind == 'B') drawing = true;
@@ -38,7 +41,8 @@ static void replace(Class type, SEL name, id (^make)(IMP old)) {
 
 // D drawable: asked, received, presented. P present call. H its presented
 // handler: called, presented. M main thread. B command buffer:
-// commit, GPU start, GPU end, completed. S main or drawing thread wait (4 ms to 2 s).
+// commit, GPU start, GPU end, completed. S main or drawing thread wait (4 ms to 2 s,
+// 0.1 ms minimum on main with HELIOPAUSE_PERF_MAIN set).
 // T own thread that woke late. V display link: callback, its display time.
 static void hookDrawable(Class type) {
     replace(type, @selector(present), ^id(IMP old) {
@@ -113,9 +117,12 @@ static long waited(dispatch_semaphore_t signal, dispatch_time_t limit) {
     long result = dispatch_semaphore_wait(signal, limit);
     double ended = CACurrentMediaTime();
     atomic_fetch_sub(bucket, 1);
-    if (ended - began > .004 && ended - began < 2) {
+    if (ended - began > (traceMain ? .0001 : .004) && ended - began < 2) {
         Row *row = add('S', key, began, ended);
-        if (row) row->c = result != 0; // Timed out
+        if (row) {
+            row->c = result != 0; // Timed out
+            row->caller = __builtin_return_address(0);
+        }
     }
     return result;
 }
@@ -143,12 +150,40 @@ static CVReturn tick(CVDisplayLinkRef link, const CVTimeStamp *now, const CVTime
     return kCVReturnSuccess;
 }
 
+// Q samples M from the heartbeat thread. id is Mach run_state (0 on error),
+// a,b bracket the sample, c,d are cumulative user and system CPU seconds.
+// Read registers only while waiting. The thread may wake between the two calls.
+static void sampleMain(double began) {
+    thread_basic_info_data_t info;
+    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+    if (thread_info(mainThread, THREAD_BASIC_INFO, (thread_info_t)&info, &count) != KERN_SUCCESS) {
+        add('Q', 0, began, CACurrentMediaTime());
+        return;
+    }
+    void *pc = NULL;
+#if defined(__arm64__)
+    if (info.run_state == TH_STATE_WAITING) {
+        arm_thread_state64_t state;
+        count = ARM_THREAD_STATE64_COUNT;
+        if (thread_get_state(mainThread, ARM_THREAD_STATE64, (thread_state_t)&state, &count) == KERN_SUCCESS)
+            pc = (void *)arm_thread_state64_get_pc(state);
+    }
+#endif
+    Row *row = add('Q', info.run_state, began, CACurrentMediaTime());
+    if (row) {
+        row->c = info.user_time.seconds + info.user_time.microseconds * 1e-6;
+        row->d = info.system_time.seconds + info.system_time.microseconds * 1e-6;
+        row->caller = pc;
+    }
+}
+
 static void *beat(void *unused) {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     for (double last = CACurrentMediaTime();;) {
         usleep(1000);
         double now = CACurrentMediaTime();
         if (now - last > .008) add('T', 0, last, now);
+        if (mainThread) sampleMain(now);
         last = now;
     }
 }
@@ -163,9 +198,10 @@ static void save(void) {
         fprintf(file, "%c\t%llu\t%llu\t%.6f\t%.6f\t%.6f\t%.6f\t", r.kind, r.id, r.thread, r.a, r.b, r.c, r.d);
         // Resolve after play so loader locks cannot delay the signalling thread.
         Dl_info info;
-        if (r.caller && dladdr(r.caller, &info))
+        if (r.caller && dladdr(r.caller, &info)) {
             fprintf(file, "%s+0x%lx", info.dli_fname, (uintptr_t)r.caller - (uintptr_t)info.dli_fbase);
-        else fputc('-', file);
+            if (r.kind == 'Q' && info.dli_sname) fprintf(file, " %s", info.dli_sname);
+        } else fputc('-', file);
         fputc('\n', file);
     }
     fclose(file);
@@ -174,6 +210,10 @@ static void save(void) {
 __attribute__((constructor)) static void start(void) {
     if (!getenv("HELIOPAUSE_PERF_METAL_OUT")) return;
     rows = calloc(Limit, sizeof(Row));
+    if (getenv("HELIOPAUSE_PERF_MAIN")) {
+        traceMain = true;
+        mainThread = pthread_mach_thread_np(pthread_self());
+    }
     add('M', 0, CACurrentMediaTime(), 0);
     @autoreleasepool { hook(); }
     CVDisplayLinkRef link;

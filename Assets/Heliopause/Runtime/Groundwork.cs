@@ -8,6 +8,24 @@ namespace Heliopause
 {
     sealed partial class IslandStream
     {
+        // Reuse the buffers, never the result. A dig or a new reservation can
+        // change the answer between two placements on the same tile.
+        static Groundwork placement;
+        internal static bool GeneratedOverlap(double east, double north, float radius)
+        {
+            placement ??= new Groundwork(null);
+            double margin = radius + Overhang;
+            int right = checked((int)Math.Floor((east + margin) / Side));
+            int top = checked((int)Math.Floor((north + margin) / Side));
+            for (int z = checked((int)Math.Ceiling((north - margin) / Side) - 1); z <= top; z++)
+            for (int x = checked((int)Math.Ceiling((east - margin) / Side) - 1); x <= right; x++)
+            {
+                var rocks = placement.Generate(x, z);
+                if (Touches(rocks, east - x * (double)Side, north - z * (double)Side, radius)) return true;
+            }
+            return false;
+        }
+
         // One tile on its way from the seed to the scene. All that takes time runs
         // on another thread, in buffers of its own and on copies of whatever the
         // flight can change meanwhile. The main thread hands the finished arrays to
@@ -26,7 +44,7 @@ namespace Heliopause
             readonly Reefs reefs;
             internal readonly ShoreBuilder.Geometry fractures, veneer;
             // Where each piece of rock begins, and how far it reaches from its root.
-            readonly List<(int rock, int face, float x, float z, float reach)> seats = new();
+            readonly List<(int rock, int face, int foot, float x, float z, float reach)> seats = new();
             // Which of them are the blocks of a vein. The miner has taken those that lost their ground.
             (int from, int to) vein;
             const float Mined = .6f;
@@ -66,6 +84,18 @@ namespace Heliopause
                 bake = Bake;
                 reshape = Reshape;
                 press = () => Cook(bed, cooking);
+            }
+
+            internal List<Vector3> Generate(int x, int z)
+            {
+                cell ??= new Cell { reserve = true };
+                (cell.world, cell.x, cell.z) = (World, x, z);
+                Open(cell);
+                fresh = true;
+                SurveyHeights();
+                Cut();
+                if (undermined) Drop();
+                return Footprints();
             }
 
             internal bool Busy => step != Step.Idle;
@@ -108,7 +138,7 @@ namespace Heliopause
             {
                 cell = tile;
                 ground = false;
-                past.Open(tile);
+                if (stream != null) past.Open(tile);
                 (x0, z0) = (tile.x, tile.z);
                 (heights, cuts, land, sunk, desert) = (tile.heights, tile.cuts, tile.land, tile.sunk, tile.desert);
                 double east = x0 * (double)Side, north = z0 * (double)Side;
@@ -124,7 +154,7 @@ namespace Heliopause
                 holes = 0;
                 pierced = null;
                 undermined = false;
-                if (stream.dug.Any || tile.holes > 0)
+                if (stream != null && (stream.dug.Any || tile.holes > 0))
                 {
                     for (int j = 0; j < Quads; j++)
                     for (int i = 0; i < Quads; i++)
@@ -227,12 +257,15 @@ namespace Heliopause
                 if (fresh)
                 {
                     patch.Sample(x0, z0, strokes, ref cuts);
-                    Pierce();
-                    Slope(true);
+                    if (stream != null)
+                    {
+                        Pierce();
+                        Slope(true);
+                    }
                     desert = World == Ochre && Province((x0 + .5) * Side, (z0 + .5) * Side) == Landform.Dunes;
                 }
                 ore = reefs.Find(desert);
-                if (fresh) Turn();
+                if (fresh && stream != null) Turn();
                 if (ore && reefs.Hill()) clearing = Clearing();
                 Outcrops();
                 vein.from = seats.Count;
@@ -241,7 +274,7 @@ namespace Heliopause
                 if (desert) return;
                 Settle();
                 // A stone over a tunnel has yet to fall.
-                if (undermined) return;
+                if (undermined || stream == null) return;
                 fractures.Pack();
                 veneer.Pack();
             }
@@ -259,7 +292,7 @@ namespace Heliopause
                 }
                 for (int k = 0; k < seats.Count; k++)
                 {
-                    var (rock, face, x, z, reach) = seats[k];
+                    var (_, _, _, x, z, reach) = seats[k];
                     // Settle has already carried it along with a crater.
                     float seat = Surface(x, z), fall = 0, wide = Mathf.Max(.5f, .7f * reach);
                     for (int i = 0; i < 5; i++)
@@ -268,10 +301,9 @@ namespace Heliopause
                         if (GroundLedger.Disturbed(e, n)) fall = Mathf.Min(fall, GroundLedger.Top(e, n, seat) - seat);
                     }
                     if (fall > -.05f) continue;
-                    bool last = k + 1 == seats.Count, mined = k >= vein.from && k < vein.to && fall < -Mined;
-                    fractures.Move(rock, last ? fractures.Count : seats[k + 1].rock, fall, mined);
-                    veneer.Move(face, last ? veneer.Count : seats[k + 1].face, fall, mined);
+                    Move(k, fall, k >= vein.from && k < vein.to && fall < -Mined);
                 }
+                if (stream == null) return;
                 fractures.Pack();
                 veneer.Pack();
             }
@@ -585,7 +617,7 @@ namespace Heliopause
                     if (land) Tread();
                     else cell.changed = cell.shiftRock = false;
                 }
-                (cell.footprint, footprint) = (footprint, cell.footprint);
+                (cell.footprint, footprint) = (Footprints(), cell.footprint);
                 if (cell.rock)
                 {
                     // The GPU draws the desert's rocks. Their mesh is only there to stand on.
@@ -655,7 +687,25 @@ namespace Heliopause
                 footprint.RemoveRange(to.Feet, footprint.Count - to.Feet);
             }
 
-            internal void Seat(float x, float z, float reach) => seats.Add((fractures.Count, veneer.Count, x, z, reach));
+            internal void Seat(float x, float z, float reach) => seats.Add((fractures.Count, veneer.Count, footprint.Count, x, z, reach));
+
+            // A seat starts before its optional footprint. Keep indices stable
+            // through both settlement and mining, then discard removed pieces.
+            void Move(int k, float shift, bool gone)
+            {
+                var seat = seats[k];
+                bool last = k + 1 == seats.Count;
+                fractures.Move(seat.rock, last ? fractures.Count : seats[k + 1].rock, shift, gone);
+                veneer.Move(seat.face, last ? veneer.Count : seats[k + 1].face, shift, gone);
+                if (gone && seat.foot < (last ? footprint.Count : seats[k + 1].foot))
+                    footprint[seat.foot] = default;
+            }
+
+            List<Vector3> Footprints()
+            {
+                footprint.RemoveAll(rock => rock.y == 0);
+                return footprint;
+            }
 
             // Rock is cut for the ground as it was, which keeps the random sequence
             // of the tile. Each piece then rides on the displaced surface as a whole,
@@ -666,7 +716,7 @@ namespace Heliopause
                 if (strokes.Count == 0) return;
                 for (int k = 0; k < seats.Count; k++)
                 {
-                    var (rock, face, x, z, reach) = seats[k];
+                    var (_, _, _, x, z, reach) = seats[k];
                     bool gone = Moved(x, z, out float shift);
                     for (int i = 0; i < 6 && reach > 0 && !gone; i++)
                     {
@@ -675,9 +725,7 @@ namespace Heliopause
                         shift = Mathf.Min(shift, side);
                     }
                     if (shift == 0 && !gone) continue;
-                    bool last = k + 1 == seats.Count;
-                    fractures.Move(rock, last ? fractures.Count : seats[k + 1].rock, shift, gone);
-                    veneer.Move(face, last ? veneer.Count : seats[k + 1].face, shift, gone);
+                    Move(k, shift, gone);
                 }
             }
 
@@ -775,8 +823,8 @@ namespace Heliopause
                         var before = Reach;
                         var centre = new Vector3(x, h - rise * .24f, z);
                         // The outer ring plus its basal flare spans 1.91 radii.
-                        footprint.Add(new Vector3(x, size * 1.23f, z));
                         Seat(x, z, 0);
+                        footprint.Add(new Vector3(x, size * 1.23f, z));
                         fractures.Stack(random, centre, size * .63f, rise * 1.8f, yaw);
                         spent += fractures.Count - before.Rock;
                         if (Taken(x, z, size * 1.23f)) Recall(before);
@@ -797,8 +845,8 @@ namespace Heliopause
                         float height = rise * (k == 0 ? 1 : .2f + .34f * Unit());
                         var basePoint = new Vector3(px, Ground(px, pz) - height * .21f, pz);
                         float breadth = (bedding ? .19f : ejecta ? .65f : .34f) + .33f * Unit();
-                        footprint.Add(new Vector3(px, radius * 1.72f, pz));
                         Seat(px, pz, 0);
+                        footprint.Add(new Vector3(px, radius * 1.72f, pz));
                         fractures.Rock(random, basePoint, radius, radius * breadth, height,
                             yaw + .38f * (Unit() - .5f), k == 0 ? 10 : 7);
                         spent += fractures.Count - before.Rock;

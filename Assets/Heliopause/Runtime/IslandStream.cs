@@ -237,21 +237,29 @@ namespace Heliopause
             return true;
         }
 
+        const float Overhang = 7;
+
+        static bool Touches(List<Vector3> footprints, double x, double z, float radius)
+        {
+            foreach (var rock in footprints)
+            {
+                double dx = x - rock.x, dz = z - rock.z, r = rock.y + radius;
+                if (dx * dx + dz * dz <= r * r) return true;
+            }
+            return false;
+        }
+
         // Footprints are available before the colliders enter the scene.
         // Include neighbouring beds whose shoulders overhang the tile edge.
         bool Overlaps(double east, double north, float radius)
         {
-            float margin = radius + 7;
+            float margin = radius + Overhang;
             foreach (var cell in cells)
             {
                 if (!cell.land || !cell.Current) continue;
                 double x = east - cell.x * (double)Side, z = north - cell.z * (double)Side;
                 if (x < -margin || z < -margin || x > Side + margin || z > Side + margin) continue;
-                foreach (var rock in cell.footprint)
-                {
-                    double dx = x - rock.x, dz = z - rock.z, r = rock.y + radius;
-                    if (dx * dx + dz * dz <= r * r) return true;
-                }
+                if (Touches(cell.footprint, x, z, radius)) return true;
             }
             return false;
         }

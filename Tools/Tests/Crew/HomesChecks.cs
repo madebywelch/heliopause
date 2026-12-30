@@ -361,18 +361,26 @@ namespace Heliopause
             DrawBuilder();
             float until=Time.unscaledTime+25;
             int asks=0;
+            var refusals=new System.Collections.Generic.Dictionary<HomeRefusal,int>();
             while(room.Waiting(out _)>0 && Time.unscaledTime<until)
             {
                 var open=room.Parts.Values.Where(p=>p.Framed).OrderBy(p=>IsHost?p.Key:-p.Key).Take(IsHost?1:4).ToArray();
                 if(open.Length>0 && !homes.Busy)
                 {
-                    game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Site=room.Id, Revision=room.Revision,
+                    var no=game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Site=room.Id, Revision=room.Revision,
                         Run=open.Select(p=>new HomeWish(new HomePart(p.Key,p.Kind,(byte)(p.State&~HomePart.Frame)),p)).ToArray() });
+                    if(IsHost && no==HomeRefusal.None) no=Land.Left;
+                    if(no!=HomeRefusal.None)
+                    {
+                        refusals.TryGetValue(no,out int count);
+                        refusals[no]=count+1;
+                    }
                     asks++;
                 }
                 yield return new WaitForSeconds(IsHost?.15f:.05f);
             }
-            yield return Wait("both have closed it together",()=>room.Waiting(out _)==0 && room.Rooms.Count==1 && room.Parts.Count==10);
+            yield return Wait("both have closed it together",()=>room.Waiting(out _)==0 && room.Rooms.Count==1 && room.Parts.Count==10,
+                details:()=>$"waiting={room.Waiting(out _)}, rooms={room.Rooms.Count}, parts={room.Parts.Count}, asks={asks}, busy={homes.Busy}, refusals=[{string.Join(",",refusals)}], last heard={game.Build.Last}, panels=[{string.Join(",",room.Parts.Values.Select(p=>$"{p.Key}:{p.Kind}:{p.State}"))}]");
             yield return Sync("frames-closed");
             yield return new WaitForSeconds(.6f);
             int kg=room.StandingKg;

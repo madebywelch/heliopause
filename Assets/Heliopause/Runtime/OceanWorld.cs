@@ -431,6 +431,17 @@ namespace Heliopause
         public static bool OverlapsRock(double east, double north, float radius) =>
             RockProbe != null && RockProbe(east, north, radius);
 
+        // Main thread, for occasional placement checks without a streamed scene.
+        // Claims, impacts and dug ground all refer to the active flight.
+        public static bool OverlapsRock(int world, double east, double north, float radius)
+        {
+            if (world != 0 || world != World)
+                throw new NotSupportedException("Rock placement requires Vesper as the active world.");
+            if (!double.IsFinite(east) || !double.IsFinite(north) || !float.IsFinite(radius) || radius < 0)
+                throw new ArgumentException("Rock placement needs finite coordinates and a non-negative radius.");
+            return IslandStream.GeneratedOverlap(east, north, radius);
+        }
+
         public static bool TryFloor(double east, double north, out float ground)
         {
             ground = 0;

@@ -1,3 +1,8 @@
+0308
+- Pick up dung and use Cellarer trays on the local crew server
+- Friends can rejoin after you reload a saved tripod pour
+- Crushed or mined rocks no longer block home placement
+
 0307
 - Build shelters and swap door cells on the local crew server
 - You can plant and harvest sedge on the local crew server

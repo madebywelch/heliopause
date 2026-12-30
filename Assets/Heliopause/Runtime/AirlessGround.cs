@@ -58,8 +58,8 @@ namespace Heliopause
                     size = Mathf.Min(size, .66f * (Spacing + edge));
                     float height = size * (.75f + .7f * Unit());
                     var before = Reach;
-                    footprint.Add(new Vector3(x, size * 1.72f, z));
                     Seat(x, z, 0);
+                    footprint.Add(new Vector3(x, size * 1.72f, z));
                     fractures.Rock(random, new Vector3(x, Ground(x, z) - height * (.15f + .3f * Unit()), z), size,
                         size * (.62f + .36f * Unit()), height, 2 * Mathf.PI * Unit(), size > .8f ? 10 : 7);
                     spent += fractures.Count - before.Rock;

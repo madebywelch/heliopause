@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using UnityEngine;
-using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
@@ -10,6 +9,7 @@ namespace Heliopause
     internal sealed class CrewDung : CrewReplica
     {
         enum Op : byte { Drop, Weather, Pick, Return }
+        readonly List<DungPat> pats;
         readonly DungPat[] solo;
         // A guest may lose the last free slot between reaching and receiving.
         readonly Dictionary<int,DungPat> handed=new();
@@ -17,11 +17,13 @@ namespace Heliopause
 
         internal CrewDung(CrewSession crew,Expedition game):base(crew,game)
         {
-            solo=game.Dung.ToArray();
+            pats=game?.Dung??new List<DungPat>();
+            if(game==null) return;
+            solo=pats.ToArray();
             game.RestoreDung(crew.ResumingDung);
         }
 
-        public override void Dispose() => game.RestoreDung(solo);
+        public override void Dispose() => game?.RestoreDung(solo);
 
         internal bool Local => Authority(crew.LocalPeer,CrewWildlife.AuthorityRadius)==crew.LocalPeer;
 
@@ -43,7 +45,7 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
-            foreach(var pat in game.Dung) Publish(Op.Drop,pat,target:peer);
+            foreach(var pat in pats) Publish(Op.Drop,pat,target:peer);
         }
 
         internal void Drop(DungPat pat)
@@ -62,24 +64,29 @@ namespace Heliopause
 
         bool Apply(Op op,DungPat pat,int winner)
         {
-            int i=game.PatIndex(pat.id);
+            int i=DungPat.Index(pats,pat.id);
             if(op==Op.Drop)
             {
-                if(i>=0 || game.Dung.Count>=DungPat.Capacity) return false;
-                game.Dung.Add(pat);
+                if(i>=0 || pats.Count>=DungPat.Capacity) return false;
+                pats.Add(pat);
                 return true;
             }
             if(i<0) return false;
             if(op==Op.Weather)
             {
-                if(pat.rain>=1) game.Dung.RemoveAt(i);
-                else game.Dung[i]=pat;
+                if(pat.rain>=1) pats.RemoveAt(i);
+                else pats[i]=pat;
                 return true;
             }
-            if(game.TakePat(pat.id,winner==crew.LocalPeer?game.Pack.Store:null)) return true;
+            if(winner!=crew.LocalPeer)
+            {
+                pats.RemoveAt(i);
+                return true;
+            }
+            if(game.TakePat(pat.id,game.Pack.Store)) return true;
             if(!crew.IsHost)
             {
-                game.Dung.RemoveAt(i);
+                pats.RemoveAt(i);
                 Publish(Op.Return,pat,target:0);
                 game.CrewNotice("Pack full");
             }
@@ -91,8 +98,8 @@ namespace Heliopause
             if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
             var op=(Op)r.ReadByte();
             long id=r.ReadInt64();
-            int i=game.PatIndex(id);
-            var pat=i<0?new DungPat{id=id}:game.Dung[i];
+            int i=DungPat.Index(pats,id);
+            var pat=i<0?new DungPat{id=id}:pats[i];
             if(op==Op.Return)
             {
                 if(!crew.IsHost || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;

@@ -44,12 +44,12 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=5;
+        internal const int Layout=6;
         internal int Number,Dock,Terrain;
         // The seat was kept. Go on as before.
         internal bool Resumed;
         internal uint Seed;
-        // The host's world time and the weather's fixed distance ahead of it.
+        // The host's world time and the weather's fixed offset from it.
         internal double Epoch,Weather;
         // Lattice coordinates the host has already surveyed.
         internal Vector2Int[] Berths;
@@ -64,7 +64,13 @@ namespace Heliopause
             w.Number(ref m.Seed);
             const double grain=1d/(1<<20);
             w.Step(ref m.Epoch,0,1e10,grain);
-            w.Step(ref m.Weather,0,1e10,grain);
+            // A restored sky can lag the world clock. Keep the magnitude
+            // separate so the full range still fits the precision of a double.
+            double offset=Math.Abs(m.Weather);
+            bool behind=m.Weather<0;
+            w.Step(ref offset,0,1e10,grain);
+            w.Flag(ref behind);
+            if(w.Reading) m.Weather=behind ? -offset : offset;
             int berths=w.Reading?0:m.Berths.Length;
             w.Int(ref berths,2,4095);
             if(!w.Ok) return;
@@ -188,19 +194,25 @@ namespace Heliopause
             if(dock<0) { Refuse(socket,CrewRefusal.Full); return; }
 
             if(number==0) known.Add(identity,number=++issued);
+            var sites=land.Sites;
+            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Seed=seed,Epoch=epoch,Weather=weatherLead,
+                Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
+            w=large.Write();
+            w.Bits((byte)Kind.Welcome,8);
+            CrewWelcome.Walk(w,ref welcome);
+            if(!w.Ok)
+            {
+                waiting.Remove(socket);
+                output.Reject(socket,"Could not encode the crew welcome.");
+                return;
+            }
             output.Admit(socket);
             pending.Pilot=resumes ? Find(number) : NewPilot(number,dock,hello.Name);
             pending.Pilot.Ship=hello.Ship;
             var member=new Member(socket) { Call=hello.Call };
             members.Add(number,member);
             pilots.Add(socket,number);
-            var sites=land.Sites;
             member.Roster.Berths=sites.Length;
-            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Seed=seed,Epoch=epoch,Weather=weatherLead,
-                Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
-            w=large.Write();
-            w.Bits((byte)Kind.Welcome,8);
-            CrewWelcome.Walk(w,ref welcome);
             Transmit(member,w.Written);
             if(resumes) Reseat(socket,number);
         }

@@ -10,6 +10,8 @@ namespace Heliopause
     internal sealed class CrewTrays : CrewReplica
     {
         enum Op : byte { Request, Grant, Reject, Commit, Cancel, State, Case }
+        readonly Dictionary<uint,KeeperTray> trays;
+        readonly Dictionary<string,FounderCargo> cases;
         readonly KeeperTray[] solo;
         readonly FounderCargo[] soloCases;
         readonly Dictionary<int,KeeperTray> reserved=new();
@@ -19,6 +21,9 @@ namespace Heliopause
 
         internal CrewTrays(CrewSession crew,Expedition game):base(crew,game)
         {
+            trays=game?.Trays??new Dictionary<uint,KeeperTray>();
+            cases=game?.FounderCases??new Dictionary<string,FounderCargo>(System.StringComparer.OrdinalIgnoreCase);
+            if(game==null) return;
             solo=game.SaveTrays();
             soloCases=game.SaveCases();
             game.RestoreCases(crew.ResumingCases);
@@ -27,14 +32,15 @@ namespace Heliopause
 
         public override void Dispose()
         {
+            if(game==null) return;
             game.RestoreTrays(solo);
             game.RestoreCases(soloCases);
         }
         internal override void Left(int peer) => reserved.Remove(peer);
         internal override void Joined(int peer)
         {
-            foreach(var tray in game.Trays.Values) Publish(tray,peer);
-            foreach(var cargo in game.FounderCases.Values) PublishCase(cargo,peer);
+            foreach(var tray in trays.Values) Publish(tray,peer);
+            foreach(var cargo in cases.Values) PublishCase(cargo,peer);
         }
 
         internal bool Busy(uint town)
@@ -46,7 +52,7 @@ namespace Heliopause
         internal bool UpdateFounders(KeeperTray tray)
         {
             if(!crew.IsHost || Busy(tray.town)) return false;
-            game.Trays[tray.town]=tray;
+            trays[tray.town]=tray;
             Publish(tray);
             return true;
         }
@@ -89,7 +95,7 @@ namespace Heliopause
         {
             if(crew.IsHost)
             {
-                if(!Busy(town.Seed) && game.UseTray(town,i,action)) Publish(game.Trays[town.Seed]);
+                if(!Busy(town.Seed) && game.UseTray(town,i,action)) Publish(trays[town.Seed]);
                 else game.CrewNotice("Tray changed, try again");
                 return;
             }
@@ -118,7 +124,7 @@ namespace Heliopause
             var m=town.Mouths[i];
             double dx=x-m.East,dz=ImpactField.Wrap(Ochre,z-m.North);
             if(!(dx*dx+dz*dz<=36)) return false;
-            game.Trays.TryGetValue(seed,out var next);
+            trays.TryGetValue(seed,out var next);
             if(!next.Change(town,i,action,BinarySystem.Time)) return false;
             reserved[peer]=next;
             return true;
@@ -147,7 +153,7 @@ namespace Heliopause
                 if(!reserved.Remove(source,out var tray)) return Verdict.Ignored;
                 if(op==Op.Commit)
                 {
-                    game.Trays[tray.town]=tray;
+                    trays[tray.town]=tray;
                     Publish(tray);
                 }
                 return Verdict.Applied;
@@ -169,12 +175,12 @@ namespace Heliopause
                 if(!cargo.Valid || cargo.state>CellarerRoom.Condition.Unsupported || r.BaseStream.Position!=r.BaseStream.Length ||
                     FounderCargo.Tag(cargo.first)!=cargo.first || FounderCargo.Tag(cargo.second)!=cargo.second)
                     return Verdict.Malformed;
-                if(cargo.exposure>=FounderCargo.Limit) game.FounderCases.Remove(cargo.bed.id);
+                if(cargo.exposure>=FounderCargo.Limit) cases.Remove(cargo.bed.id);
                 else
                 {
-                    if(cargo.Awake && game.FounderCases.TryGetValue(cargo.bed.id,out var prior))
+                    if(cargo.Awake && cases.TryGetValue(cargo.bed.id,out var prior))
                         cargo.released=prior.Awake?prior.released:BinarySystem.Time;
-                    game.FounderCases[cargo.bed.id]=cargo;
+                    cases[cargo.bed.id]=cargo;
                 }
                 return Verdict.Applied;
             }
@@ -182,12 +188,12 @@ namespace Heliopause
             {
                 var tray=new KeeperTray {town=r.ReadUInt32(),door=r.ReadByte(),count=r.ReadByte(),picked=r.ReadUInt16(),sunrise=r.ReadDouble(),founders=FounderBed.Read(r)};
                 if(!tray.Valid) return Verdict.Malformed;
-                game.Trays[tray.town]=tray;
+                trays[tray.town]=tray;
                 return Verdict.Applied;
             }
             if(size!=1 || op is not (Op.Grant or Op.Reject)) return Verdict.Malformed;
             if(pending==Action.None) return Verdict.Ignored;
-            game.Trays.TryGetValue(requested.Seed,out var before);
+            trays.TryGetValue(requested.Seed,out var before);
             bool paid=op==Op.Grant && before.Exchange(pending,game.Pack.Store,true);
             if(paid) game.Fauna?.Colonies.TapTray(requested,mouth,pending);
             pending=Action.None;

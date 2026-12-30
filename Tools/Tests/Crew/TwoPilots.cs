@@ -149,7 +149,7 @@ namespace Heliopause
         }
         static bool RenderedLanding => LandedTest && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null;
 
-        IEnumerator Wait(string label,Func<bool> ready,float? limit=null)
+        IEnumerator Wait(string label,Func<bool> ready,float? limit=null,Func<string> details=null)
         {
             stage=label;
             // With two windows, building the landing site and reloading the title can each take over 22 seconds.
@@ -164,6 +164,7 @@ namespace Heliopause
                 if(elapsed>budget)
                 {
                     var timeout=$"{label} after {elapsed:F1}s of {now-started:F1}s wall time";
+                    if(details!=null && game) timeout+=$"; {details()}";
                     if(!game) throw new TimeoutException($"{timeout}; expedition unavailable");
                     throw new TimeoutException($"{timeout}; boarding={game.Way?.Open()}, landed={crew?.Me?.Frame.Landed}, active={crew?.Active}, title={game.AtTitle}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game.Paused}, message={game.Message}, prompt={game.Prompt}, feet={game.transform.position}, stern={game.ObservedRamp?.Progress}, hatch={game.HatchAperture}, walk={game.Walk?.State} on {game.Walk?.Line.On}, blocked={game.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
                 }

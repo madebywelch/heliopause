@@ -273,12 +273,18 @@ namespace Heliopause
             if(IsHost) yield return Wait("guest left drill",()=>crew.Pilots.Length==1,60);
             crew.Disconnect();
             yield return Title();
-            if(IsHost) yield return JoinSeep(resume:true);
+            if(IsHost)
+            {
+                yield return JoinSeep(resume:true);
+                // Reproduce a restored sky behind the world clock on every run.
+                crew.SetWeatherOffset(-.25);
+            }
             yield return Sync("oil-reopened");
             if(!IsHost) yield return JoinSeep();
             yield return Wait("both return to full drill",()=>!game.Boarding && crew.Pilots.Length==2 &&
                 game.Pack.Store.Slots[0].Item==Tool.Canister && InCan==(IsHost?525:0) &&
                 game.Cutter.Tripod?.OilMl==100 && (!IsHost || InBooks==0),90);
+            Verify(Math.Abs(crew.WeatherTime-BinarySystem.Time+.25)<1e-6,"restored sky trails world time by a quarter second");
             Verify(game.Cutter.Tripod.PourTime==0,"reload retained 608 g without repeating the pour");
             yield return Sync("oil-rejoined");
         }
