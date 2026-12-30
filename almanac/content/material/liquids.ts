@@ -6,12 +6,13 @@ import { round } from "../../lib/source";
 // Runtime/FreightBoard.cs.
 export default {
   name: "Oil and brine",
-  keywords: ["fluids", "petroleum", "oil canister", "salt water"],
+  keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0247",
-  related: ["turnstone", "wells", "ores", "vesper", "ochre"],
+  changed: "0255",
+  related: ["turnstone", "wells", "tripod-drill", "sealing-foam", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
-  action: "Collect oil by hand at the first seep or drill for either liquid in Turnstone.",
+  action:
+    "Fill a canister at the seep, pump shallow oil into a pillow tank or drill for either liquid in Turnstone.",
   facts: wells
     ? [
         ["Oil, depth in reach", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
@@ -31,7 +32,7 @@ export default {
       // Runtime/Drilling.cs (Starter, Seep), Shore/Lodes.hlsl (SeepFilm).
       // Runtime/Footfalls.cs (Release).
       heading: "The first oil seep",
-      body: "On Vesper, look beside your first landing spot for black oil bubbling between the stones. Step in it and your boots squelch. The sticky sound fades over three more steps. Shallow water or a ladder cuts it short. The bed lies under the landing spot itself. As Turnstone pumps oil out of the bed, the wet patch shrinks.",
+      body: "On Vesper, look beside your first landing spot for black oil bubbling between the stones. On foot, listen for pops within 6 m of the vent. They stop while Turnstone pumps this bed. Step in it and your boots squelch. The sticky sound fades over three more steps. Shallow water or a ladder cuts it short. The bed lies under the landing spot itself. As Turnstone pumps oil out of the bed, the wet patch shrinks.",
       picture: {
         src: "/oil-seep.webp",
         alt: "A black slick spreads among grey stones beside the ship’s landing foot on Vesper.",
@@ -40,7 +41,7 @@ export default {
     {
       // Runtime/Substance.cs (Print.Table), Items.cs (OilCapacity), GroundHand.cs (Dip), HeldTools.cs, CanSound.cs, Soundscape.cs.
       heading: "Fill an oil canister",
-      body: "As captain, print an Oil canister from 3 steel aboard ship. Stand at the seep with the canister in hand. Aim at the wet centre within 2.5 m and hold the left mouse button. As oil starts to flow, the bubbles go quiet and you hear a gulp from the canister. Watch the amber gauge rise to 20 L in about 4 seconds. The oil comes from the same bed as the drill.",
+      body: "As captain, print an Oil canister from 3 steel aboard ship. Guests can fill canisters here too. Hold yours at the seep. Aim at the wet centre within 2.5 m and hold the left mouse button. Oil climbs the clear hose. The bubbles go quiet and the canister gulps. Watch the amber gauge rise to 20 L in about 4 seconds. The oil comes from the same bed as the drill.",
       picture: {
         src: "/oil-canister.webp",
         alt: "A white canister held over black oil shows 8.5 L above a partly filled amber bar.",
@@ -53,6 +54,15 @@ export default {
       picture: {
         src: "/doors-canister.webp",
         alt: "A pilot climbs towards an open hatch with a white oil canister strapped across the pack.",
+      },
+    },
+    {
+      // Runtime/GroundPump.cs (PumpTick, PumpStep).
+      heading: "Pump shallow oil on Vesper",
+      body: "Park within 30 m. In a crew, the host runs the pump. Drill straight down to oil with the tripod, then fold it to free the ship’s power port. Hold a canister and press E on flat ground beside the hole. Press E at the hole to lower the hose, then E at the hose to connect power. The pump draws 2 kW and knocks as it fills the pillow tank at 5 L/s. If it coughs, compare the oil depth with the suction limit. Press E at the tank to fill your canister. Empty it, then press E at the pump to unplug, again to lift the hose and once more to pack up.",
+      picture: {
+        src: "/tripod-head.webp",
+        alt: "A drill rod enters the ground through the tripod’s white collar.",
       },
     },
     {
@@ -75,7 +85,7 @@ export default {
     },
     {
       heading: "What it is for",
-      body: "What you pump stays in the Turnstone as weight. It can go back into the bed, but nobody buys it and no machine burns it.",
+      body: "Turnstone can pump its load back into the bed. Use oil from canisters to run the tripod drill, print foam refills or supply a Dray order.",
       picture: {
         src: "/well-pumping.webp",
         alt: "Turnstone stands lit in a dark meadow under heavy clouds.",

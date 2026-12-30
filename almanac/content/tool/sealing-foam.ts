@@ -9,6 +9,7 @@ export default {
   keywords: [
     "foam gun",
     "patch hull",
+    "fit hull plate steel hull tear",
     "repair holes",
     "hissing",
     "air leak",
@@ -17,7 +18,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0247",
+  changed: "0248",
   related: ["soil-hose", "ores", "swift", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -39,7 +40,7 @@ export default {
     {
       // Runtime/HullPuncture.cs, HullDamage.cs (UpdateVent), DamageSurvey.cs, FieldCasting.cs and HeldTools.cs.
       heading: "A silent hole in the hull",
-      body: "Look for daylight through torn metal. On Vesper a hole goes quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Spray the hole and check that the count drops.",
+      body: "Look for daylight through torn metal. On Vesper a hole goes quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Spray the hole and check that the count drops. For torn metal on your own ship, you can also print a Hull plate from 4 steel. Carry it in your pack, stand within 2.45 m and press F at Fit hull plate. Each tear takes one plate. Plates won’t fit windows or hatches.",
       picture: {
         src: "/tool-foam.webp",
         alt: "A gloved hand holds the foam gun with its blue gauge facing the pilot.",

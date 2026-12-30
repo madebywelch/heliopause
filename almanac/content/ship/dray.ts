@@ -12,7 +12,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0245",
+  changed: "0252",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
@@ -35,7 +35,7 @@ export default {
     },
     {
       heading: "Choose a long clearing",
-      body: "Use the Builder’s free Dray outline to check how much space the ship needs. Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Tap C to descend. A loaded Dray takes longer to stop. Brake early with X or H and watch for LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
+      body: "Place the Builder’s free Dray outline at home to check clearance. Press E at the beacon to order. You can supply the order, but construction stops before the first rib. Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Tap C to descend. A loaded Dray takes longer to stop. Brake early with X or H and watch for LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
       picture: { src: "/dray.webp", alt: "Dray’s long hull rests on its landing legs." },
     },
     // Runtime/CrewSystems.cs, Engineering.cs, DrayPanel.cs, TouchBoard.cs and Expedition.cs.
@@ -46,18 +46,18 @@ export default {
     },
     // Runtime/DrayWalls.cs, DrayRamp.cs, VehicleDrive.cs and Expedition.cs (ToggleCargoRamp).
     {
-      heading: "Keep rain out of the hold",
+      heading: "Use the stern ramp",
       // Runtime/DrayRamp.cs (Bed).
       body: "Reverse the Drover down the ramp and drive it back up nose first. A loaded vehicle presses the foot of the ramp deeper into soft ground. Wind can drive rain up the open stern ramp. Clear the ramp and press E at the wall control beside it to close it.",
       picture: {
         src: "/dray-ramp.webp",
-        alt: "The open stern ramp seen from inside Dray’s hold.",
+        alt: "The steel lip of Dray’s ramp rests in sand below the Drover and trike.",
       },
     },
     // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
     {
       heading: "Board by the side hatch",
-      body: "Press E at the side hatch. The handrails slide out first, then the ladder drops if there’s room below the sill. Face the rungs and walk forward to climb. A case swings onto your back and returns to your hands when you stand. Close the hatch to tuck the ladder and rails back into the hull.",
+      body: "Press E at the side hatch. The handrails slide out first, then the ladder drops if there’s room below the sill. Face the rungs and walk forward to climb. A case swings onto your back and returns to your hands when you stand. Close the hatch to tuck the ladder and rails back into the hull. In water you can also swim aboard at the stern with the side ladder down.",
       picture: {
         src: "/dray-ladder.webp",
         alt: "A narrow ladder reaches down from Dray’s open side hatch beside a landing leg.",

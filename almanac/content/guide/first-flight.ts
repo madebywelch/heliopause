@@ -12,6 +12,7 @@ export default {
     "Mac macOS Windows requirements take off lift off launch",
     "automatic resolution picture size blurry graphics vsync Match the screen",
     "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
+    "coast drift hover sinking slow down stop landing gear Join mega server",
     "parked ships reconnect fuel cells",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
     "rumble vibration vibrate gamepad playstation PS5 DualSense red light bar xbox screenshot picture photo shot note review",
@@ -20,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0245",
+  changed: "0255",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -44,6 +45,15 @@ export default {
       "When your suit runs low on air, the PS5 controller lights turn red even with rumble off. Return to the ship and shut the door. Watch the air time rise on the lower left of your screen. The lights turn blue when the warning clears or you pause.",
   },
   sections: [
+    {
+      // Runtime/Expedition.cs (Flight, GearDeploySpeed), ProximityFlight.cs, VesselAudio.cs.
+      heading: "Coast, brake and land",
+      body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. Press R to level out. At 70 m/s or less, press L if the gear is up. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake.",
+      picture: {
+        src: "/swift-frame.webp",
+        alt: "Swift rests on its landing legs beside a stand of trees.",
+      },
+    },
     {
       // Runtime/FaunaMind.cs, FaunaShy.cs and FaunaHunt.cs govern wild animals.
       heading: "Take a walk",
@@ -112,7 +122,7 @@ export default {
       // Runtime/SuitVoice.cs (Exposure).
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "Without a suit, your teeth chatter in the cold. You pant in thin air, cough on Ochre and gasp in a vacuum. If your vision turns grey at the edges, get back to breathable air. With a suit on, check the lower left panel for remaining air. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. With a suit on, check the lower left panel for remaining air. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

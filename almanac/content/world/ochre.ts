@@ -11,7 +11,7 @@ export default {
   keywords: ["sand planet", "hottest world", "Panewort", "Cellarer chimney"],
   order: 1,
   since: "0008",
-  changed: "0246",
+  changed: "0254",
   related: ["cellarer", "soil-hose", "ores", "system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -24,7 +24,7 @@ export default {
     {
       // Runtime/FloraPaneShaft.cs (PaneShaft, Bored).
       heading: "Under a Panewort disc",
-      body: "Aim the soil hose beside the disc. Let the sand fall away to expose a silver shaft 45 to 60 cm long with a green cup at its foot. Dig straight through the plant and you’ll cut the shaft.",
+      body: "Aim the soil hose beside the disc. Let the sand fall away to expose a silver shaft 45 to 60 cm long with a green cup at its foot. Dig beneath the bed and roots help hold up the roof. Cut the cup to let more green daylight down the shaft.",
       picture: {
         src: "/panewort-shaft.webp",
         alt: "A cut in the sand reveals slender silver shafts with dark green cups at the bottom.",
@@ -84,7 +84,7 @@ export default {
     {
       // Runtime/DuskflakeSwarm.cs and ColonyDuskflake.cs.
       heading: "Duskflakes at the flowers",
-      body: "After sunset, follow the silver Duskflakes from a Cellarer chimney to the Panewort bed. Watch them settle on the flowers to drink nectar.",
+      body: "After sunset, follow the silver Duskflakes from a Cellarer chimney to the Panewort bed. Paneworts usually take turns flowering. On the first evening after rain the whole bed blooms. Watch Duskflakes drink nectar and carry pollen between flowers so they can set seed.",
       picture: {
         src: "/panewort-flower.webp",
         alt: "A white flower rises on a slender stem beside a green Panewort disc in the lamplight.",

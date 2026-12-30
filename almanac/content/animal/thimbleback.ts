@@ -6,12 +6,12 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0187",
+  changed: "0255",
   related: ["vesper", "vesper-plants", "riftstalker"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
   action:
-    "Look under the ferns for a low mound of soil, then wait beside it for one to carry a yellow blade home.",
+    "Look under the ferns for a low mound of soil, then stand back and wait for one to carry a yellow blade home.",
   facts: [
     ["Height", "about 10", "cm"],
     ["At a nest", "2", "adults"],
@@ -28,7 +28,7 @@ export default {
   sections: [
     {
       heading: "One blade at a time",
-      body: "The two take turns. One walks about a metre to a fallen blade of Ribbon Sedge, picks it up and brings it back while the other waits at the nest. They take only what has dropped, never the growing grass. You can crouch beside the path: they do not run from you.",
+      body: "The two take turns. One walks about a metre to a fallen blade of Ribbon Sedge, picks it up and brings it back while the other waits at the nest. They take only what has dropped, never the growing grass. If either spots you, both dive for cover. Crouch and keep still. They can hear you moving within 3 m upright or 1 m crouched.",
       picture: {
         src: "/thimbleback-sedge.webp",
         alt: "A Thimbleback walks between blades of grass with a yellow blade in its mouth.",

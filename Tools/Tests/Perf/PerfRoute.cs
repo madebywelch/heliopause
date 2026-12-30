@@ -145,8 +145,12 @@ namespace Heliopause
                 }
         }
 
+        Mouse digging;
+
         void Update()
         {
+            // Hands polls Mouse.current. Another mouse can take focus during a held stroke.
+            if(digging!=null && Mouse.current!=digging) digging.MakeCurrent();
             AudioListener.volume=0;
             if(Application.targetFrameRate!=cap) Application.targetFrameRate=cap;
             if(Setting("SYNC","")=="0") QualitySettings.vSyncCount=0;
@@ -979,6 +983,7 @@ namespace Heliopause
                     Leg(ore?"ore":"dig");
                     yield return Hold(Inventory.Tool.Mover);
                     float before=game.Cutter.Hopper;
+                    digging=mouse;
                     InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
                     yield return For(ore?8:4,_=>Face(0,ore?78:55));
                     InputSystem.QueueStateEvent(mouse,new MouseState());
@@ -989,6 +994,7 @@ namespace Heliopause
                 }
                 finally
                 {
+                    digging=null;
                     game.Goods.Flight.Landed-=Landed;
                     InputSystem.RemoveDevice(mouse);
                 }

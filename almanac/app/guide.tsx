@@ -111,7 +111,7 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
     name: "Rise",
     keys: ["Space"],
     does: "Hold it until you are well above the trees, then let go.",
-    sign: "The ship stops climbing and hovers.",
+    sign: "The ship keeps rising until you brake or air slows it.",
     draw: (
       <>
         <Van x={80} y={44} />
@@ -123,7 +123,7 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
     name: "Fly",
     keys: ["W", "Mouse"],
     does: "Hold W to go and turn with the mouse. Scroll the wheel down if it is too fast.",
-    sign: "Let go of W and the ship glides to a hover.",
+    sign: "Release W and the ship coasts.",
     draw: (
       <>
         <Van x={56} y={50} />
@@ -133,9 +133,9 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
   },
   {
     name: "Stop over open ground",
-    keys: ["X"],
-    does: "Look for flat grass without trees or rocks. Hold X above it.",
-    sign: "The speed falls to zero.",
+    keys: ["X", "H"],
+    does: "Press X or H to brake above a flat clearing.",
+    sign: "Speed falls to zero and the ship holds position.",
     draw: (
       <>
         <Van x={84} y={46} />
@@ -146,8 +146,8 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
   },
   {
     name: "Land",
-    keys: ["C"],
-    does: "Hold it all the way down. The ship slows by itself near the ground.",
+    keys: ["L", "C"],
+    does: "Lower the legs with L if needed. Tap C to descend. You keep sinking, so brake early with X and tap C again.",
     sign: "The legs take the weight. You have landed.",
     draw: (
       <>
@@ -201,8 +201,7 @@ function Flight() {
       <p className="mt-6">
         {limits && (
           <>
-            The legs are already down for this flight. Above {limits.legs} m/s they fold by
-            themselves and come down again before you land.{" "}
+            The legs start down. They can fold up at {limits.legs} m/s. Check them before you land.{" "}
           </>
         )}
         If the ship leans or tumbles, <Key>R</Key> levels it.
@@ -290,7 +289,7 @@ export const dangers = [
     limits
       ? `Above ${limits.touch} m/s the ship can take damage: dents first, then legs, glass and the frame.`
       : "The ship can take damage.",
-    "Hold X to stop first, then C. Do not dive at the ground.",
+    "Brake early with X or H. Tap C for the last few metres.",
   ],
   [
     "A hole in the hull",
@@ -430,7 +429,7 @@ export const friends = {
     "Use the same game build and the same home network or private network (VPN). Ten players have flown together in tests, but how many can join depends on the host’s computer and upload speed.",
   host: "Choose Multiplayer, enter a name and click Start hosting. You can change your pilot name, but you can’t rename your ship. Press F2, click Copy address and send it to your friends.",
   // Runtime/CrewParked.cs and CrewStay.cs.
-  join: "Choose Multiplayer, then Join a session. Enter the host’s address and click Join flight. Each of you gets a ship nearby. You can see the host’s parked ships even after reconnecting. The host’s fuel cells keep their charge when the crew restarts.",
+  join: "Choose Multiplayer, then Join a session. Enter the host’s address and click Join flight. Each of you gets a ship nearby. You can see the host’s parked ships even after reconnecting. Everyone’s fuel cells keep their charge when the host resumes. Only Join mega server opens a browser for sign-in.",
 };
 
 function Friends() {

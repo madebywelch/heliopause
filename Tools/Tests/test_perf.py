@@ -11,8 +11,17 @@ from Perf import perf
 
 
 def recording(ships):
-    return json.dumps({"m_VariantInfoMap": [{"second": {"shaderName": name, "graphicsStateInfoSet": states}}
-                                            for name, states in [(ship, [{"renderPass": 1, "subPassIndex": 0}]) for ship in ships] + [("warmed", [])]],
+    state = {"renderPass": 1, "subPassIndex": 0, "vertexLayout": 1, "renderState": 1}
+    variants = []
+    for name in [*ships, "warmed"]:
+        variants.append({"first": {"Hash": name}, "second": {
+            "shaderName": name, "shaderAssetGUID": name, "shaderAssetLocalIdentifierInFile": 1,
+            "subShaderIndex": 0, "passIndex": 0, "keywordNames": "",
+            "graphicsStateInfoSet": [] if name == "warmed" else [state],
+        }})
+    return json.dumps({"m_VariantInfoMap": variants,
+                       "m_VertexLayoutInfoMap": [{"first": 1, "second": {}}],
+                       "m_RenderStateMap": [{"first": 1, "second": {}}],
                        "m_RenderPassInfoMap": [{"first": 1, "second": {"subPassCount": 1, "subPasses": []}}]})
 
 
@@ -28,8 +37,9 @@ class Survey(unittest.TestCase):
         self.asset = self.root / perf.PIPELINES
         self.asset.parent.mkdir(parents=True)
         self.first = self.root / perf.FIRST
-        self.asset.write_text("previous")
-        self.first.write_text("previous")
+        self.previous = recording(["previous"])
+        self.asset.write_text(self.previous)
+        self.first.write_text(self.previous)
         binary = self.root / "Contents/MacOS/test-player"
         binary.parent.mkdir(parents=True)
         binary.touch()
@@ -84,8 +94,8 @@ class Survey(unittest.TestCase):
     def test_interrupted_capture_keeps_last_good_list(self):
         with self.assertRaises(subprocess.TimeoutExpired):
             self.record("timeout")
-        self.assertEqual(self.asset.read_text(), "previous")
-        self.assertEqual(self.first.read_text(), "previous")
+        self.assertEqual(self.asset.read_text(), self.previous)
+        self.assertEqual(self.first.read_text(), self.previous)
 
     def test_bad_capture_cannot_seed_the_next_ship(self):
         for failure, ship in (("trace", "Dray"), ("pass", "Kestrel"), ("wrong ship", "Swift"), ("no return", "Swift"),
@@ -96,8 +106,8 @@ class Survey(unittest.TestCase):
                 self.out = self.root / failure
                 with self.assertRaisesRegex(RuntimeError, ship):
                     self.record(failure)
-                self.assertEqual(self.asset.read_text(), "previous")
-                self.assertEqual(self.first.read_text(), "previous")
+                self.assertEqual(self.asset.read_text(), self.previous)
+                self.assertEqual(self.first.read_text(), self.previous)
                 self.assertEqual(self.ships[-1], ship)
 
     def test_starter_and_slow_dray_both_in_the_final_list(self):

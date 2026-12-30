@@ -124,6 +124,7 @@ namespace Heliopause
                 pack.Put(Tool.Dung,pat.units,-1,Inventory.BeltSize);
             }
             Dung.RemoveAt(i);
+            if(pack!=null && sounds) sounds.PatLift(pat);
             return true;
         }
     }

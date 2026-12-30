@@ -1,3 +1,7 @@
+0257
+- You hear a soft pull as your glove lifts dung for compost
+- Sign out of the mega server from Multiplayer, even offline
+
 0256
 - Vesper's river valleys no longer split into grey strips
 - Build a 50 L oil tank. E pours in, F refills your canister

@@ -35,7 +35,8 @@ export const deeds =
     ].map(([, place, id, title, key]) => ({ place: place as Place, id, title, key }));
 
     if (!deeds.length) throw new SourceError("Missing KeyMap table");
-    return deeds;
+    // In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
+    return deeds.filter((d) => d.id !== "foot.tools");
   }) ?? [];
 // What fits on a key cap.
 const short: Record<string, string> = {
@@ -65,10 +66,10 @@ const short: Record<string, string> = {
   "ship.boost": "Boost",
   "ship.rollLeft": "Roll",
   "ship.rollRight": "Roll",
-  "ship.brake": "Stop",
+  "ship.brake": "Brake and hold",
   "ship.cruise": "Cruise",
   "ship.engine": "Engines",
-  "ship.hover": "Hover",
+  "ship.hover": "Brake / release",
   "ship.gear": "Legs",
   "ship.ramp": "Ramp",
   "ship.level": "Level",

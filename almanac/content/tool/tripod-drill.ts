@@ -3,7 +3,7 @@
 export default {
   name: "Tripod drill",
   since: "0246",
-  changed: "0250",
+  changed: "0253",
   keywords: ["Needs 31 kW", "ore box", "fit a rod"],
   summary: "The tripod drill is a folding rig for ore.",
   action: "As captain, land near the deposit. Leave the ship’s power port free for the drill.",
@@ -26,7 +26,7 @@ export default {
         alt: "A rod runs through the white collar between the tripod legs.",
       },
       heading: "Set up the rig",
-      body: "Hold the drill and aim at level ground within 3 m. Press E to unfold it. Aim at the head and press E to fit a rod. Aim at the top and press E to plug into the ship.",
+      body: "Hold the drill and aim at level ground within 3 m. Press E to unfold it. Aim at the head and press E to fit a rod. Listen for the click. Aim at the top and press E to plug into the ship.",
     },
     {
       picture: {

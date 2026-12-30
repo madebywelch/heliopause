@@ -3,10 +3,10 @@
 // Runtime/FaunaThimbleback.cs, FloraBacksilver.cs, FloraTreading.cs.
 export default {
   name: "Plants of Vesper",
-  keywords: ["flora", "identify trees"],
+  keywords: ["flora", "identify trees", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0252",
-  related: ["vesper", "reedhart", "lumen-plants", "soil-hose"],
+  changed: "0255",
+  related: ["vesper", "reedhart", "lumen-plants", "soil-hose", "compost-bin"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
     "Take the life detector with 3, hold right click on a plant and read its name, its age and what it needs.",
@@ -65,7 +65,7 @@ export default {
     },
     {
       heading: "Ribbon Sedge",
-      body: "Reedharts graze this grass. It bends under your boots and reaches the edge of permanently frozen ground. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
+      body: "Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Watch for Wickwings carrying pollen from another plant. Without that pollen, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
       picture: {
         src: "/plants-sedge.webp",
         alt: "Long blades of Ribbon Sedge seen from close to the ground.",
@@ -75,7 +75,7 @@ export default {
       // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
       // Runtime/FloraPasture.cs (CanCut, Bundle), Substance.cs (Cuttings).
       heading: "Replant Ribbon Sedge",
-      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. The tuft lifts into a windowed case. Look for damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to open the case and plant it. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds. Grazers eat the same blades you cut. At Cut dry sedge, press F for 5 g. The roots stay in place.",
+      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look through the lit case window for the tuft and its roots. Look for damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to open the case and plant it. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds. Grazers eat the same blades you cut. At Cut dry sedge, press F for 5 g. The roots stay in place. With compost in your pack and empty hands, press F at Spread 6 g of compost for faster, thicker growth.",
       picture: {
         src: "/sedge-ring.webp",
         alt: "A green ring marks a spot where the tuft in your hand will take root.",

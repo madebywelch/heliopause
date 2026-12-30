@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0246",
+  changed: "0255",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -25,7 +25,7 @@ export default {
     {
       // Runtime/Journey.cs (Terrain), ReliefMap.cs (Use).
       heading: "The iron trail",
-      body: "Existing flights keep their original terrain. On a new flight, look across the landing clearing for a herd within walking distance. Look ahead of Swift for rust-red rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "Existing flights keep their original terrain. On a new flight in the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
         src: "/reef.webp",
         alt: "Red rock breaks through the soil in a line between the trees.",
@@ -34,7 +34,7 @@ export default {
     {
       // Runtime/Drilling.cs (Starter, Seep), Shore/Lodes.hlsl.
       heading: "Black bubbles beside the ship",
-      body: "A bubbling oil seep marks the edge of a bed of light oil beneath your first landing site. The captain can fill an oil canister at the seep. Turnstone can drill into the bed.",
+      body: "A bubbling oil seep marks the edge of a bed of light oil beneath your first landing site. Captains and guests can fill canisters at the same seep. Turnstone can drill into the bed.",
       picture: {
         src: "/oil-seep.webp",
         alt: "Black oil pools beside a landing leg at the edge of the grass.",
@@ -69,7 +69,7 @@ export default {
     {
       // Shaders/CloudHeaps.hlsl, CloudRay.hlsl.
       heading: "Above the ridges",
-      body: "Vesper has no rings. Near the first landing, cloud banks stretch about 45 km across. Fly through a single cloud or steer between the sunlit towers to keep the ridges in sight.",
+      body: "Vesper has no rings. Near the first landing, cloud banks stretch about 45 km across. Fly into a dark rain cloud and water beads on the windshield. Steer between the sunlit towers to keep the ridges in sight.",
       picture: {
         src: "/vesper-clouds.webp",
         alt: "From Swift’s cockpit, separate white clouds rise above the ridges with clear sky between them.",

@@ -19,7 +19,7 @@ namespace Heliopause
     {
         const string Hint="Sign in through your browser.";
         CancellationTokenSource attempt;
-        string access,refresh;
+        string access,refresh,grantEndpoint;
         internal bool SignedIn => access!=null && refresh!=null;
         internal bool Waiting => attempt!=null;
         internal string Note { get; private set; }=Hint;
@@ -30,6 +30,32 @@ namespace Heliopause
             attempt=null;
             Note=Hint;
             old?.Cancel();
+        }
+
+        static HttpClient Client() => new HttpClient(new HttpClientHandler { AllowAutoRedirect=false,UseCookies=false })
+            { MaxResponseContentBufferSize=16384,Timeout=TimeSpan.FromSeconds(15) };
+
+        internal void SignOut()
+        {
+            string endpoint=grantEndpoint,token=refresh;
+            access=refresh=grantEndpoint=null;
+            Cancel();
+            if(token!=null) _=Revoke(endpoint,token);
+        }
+
+        // RFC 7009. A late response must never change the next sign-in.
+        static async Task Revoke(string endpoint,string token)
+        {
+            try
+            {
+                using var http=Client();
+                using var form=new FormUrlEncodedContent(new Dictionary<string,string>
+                {
+                    ["client_id"]="heliopause",["token"]=token,["token_type_hint"]="refresh_token"
+                });
+                using var response=await http.PostAsync(endpoint+"revoke",form);
+            }
+            catch(Exception) { } // Offline sign-out still forgets the grant. Never log request data.
         }
 
         static string Issuer()
@@ -80,8 +106,7 @@ namespace Heliopause
                 current.Token.ThrowIfCancellationRequested();
                 if(code==null) { Note="Sign-in cancelled. Try again."; return; }
                 Note="Checking sign-in…";
-                using var http=new HttpClient(new HttpClientHandler { AllowAutoRedirect=false,UseCookies=false })
-                    { MaxResponseContentBufferSize=16384,Timeout=TimeSpan.FromSeconds(15) };
+                using var http=Client();
                 using var form=new FormUrlEncodedContent(new Dictionary<string,string>
                 {
                     ["client_id"]="heliopause",["grant_type"]="authorization_code",["code"]=code,
@@ -93,7 +118,7 @@ namespace Heliopause
                 string a=(string)result["access_token"],r=(string)result["refresh_token"];
                 if(string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(r)) throw new InvalidDataException();
                 current.Token.ThrowIfCancellationRequested();
-                (access,refresh)=(a,r);
+                (access,refresh,grantEndpoint)=(a,r,endpoint);
                 ReturnToGame();
             }
             catch(Exception)

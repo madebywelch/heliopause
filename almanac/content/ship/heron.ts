@@ -12,7 +12,7 @@ export default {
       "M0 8Q0 4 12 4H16L17 1H22L23 4H62L63 1H70L71 4H75Q82 4 87 8H92Q100 9 100 17L97 21H76L73 10H70V14H68V28L71 29V30H62V29L65 28V14H63V10H54V13H28V10H23V14H21V28L24 29V30H15V29L18 28V14H16V10H5Z M90 10H94Q98 11 98 17H90Z M63 1V0H70V1Z M17 1V0H22V1Z",
   },
   since: "0199",
-  changed: "0245",
+  changed: "0253",
   summary: "Heron is a base builder with a lifting frame under the long spine behind the cabin.",
   action: "Fly from the nose or sit facing aft to move the empty lifting frame.",
   facts: shipFacts("Heron"),
@@ -43,7 +43,7 @@ export default {
     {
       // Runtime/Expedition.cs, HeronWalls.cs, Berth.cs and Tools/Tests/Look/HeronViews.cs.
       heading: "Climb to the bunk",
-      body: "The bunk sits above the cabin. Face the ladder and press E at Climb up to the bunk. You’ll pass through the floor hatch and lie down under a small window. Press E again to climb back down.",
+      body: "The bunk sits above the cabin. Face the ladder and press E at Climb up to the bunk. You’ll pass through the floor hatch and lie down under a small window. The reading lamp lights the pillow and sheets. Press E again to climb back down.",
       picture: {
         src: "/heron-bunk.webp",
         alt: "A patch of sky through the oval window above Heron’s bunk.",
@@ -55,13 +55,13 @@ export default {
       body: "In solo play on a planet, press F4 and choose Heron for a test flight on Vesper. Face the seat by the front windows and press E at Take the helm. Press F to get up. On water the forward cabin keeps Heron afloat. The heavier the load, the lower she sits.",
       picture: {
         src: "/heron-cabin.webp",
-        alt: "Heron’s pilot seat faces the forward windows.",
+        alt: "The pilot’s chair sits between a worktop and a green door, facing the ice.",
       },
     },
     {
       // Runtime/HeronModel.cs (Jog).
       heading: "Move the empty frame",
-      body: "Flying solo, settle on level ground with all legs down. Stop the engines but leave power on. Press E at Sit at the crane in the back of the cabin. Hold Ctrl to lower the frame. Move with WASD. Once LINE reads at least 1 m, turn with the left and right arrows. Hold Space until FRAME reads STOWED. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Press E again to stand.",
+      body: "Flying solo, settle on level ground with all legs down. Stop the engines but leave power on. Press E at Sit at the crane in the back of the cabin. Hold Ctrl to lower the frame. Move with WASD. Once LINE reads at least 1 m, turn with the left and right arrows. Hold Space until FRAME reads STOWED. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Check LADDER for UP, DOWN or MOVING. Press E again to stand.",
       picture: {
         src: "/heron-crane.webp",
         alt: "Three screens around the rear window overlook the lifting frame.",

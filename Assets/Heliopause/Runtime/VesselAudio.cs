@@ -25,10 +25,10 @@ namespace Heliopause
         Takes opens, closes, chairs, bunks, pressed, released, relays, lifts;
         Takes leafOpen, leafClose, lockerOpen, lockerClose, stow, clamp, locks, latches, thuds;
         readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
-        AudioSource weight, crush, sedge, bit, hinge, chuck;
+        AudioSource weight, crush, sedge, patLift, bit, hinge, chuck;
         AudioClip tripodOpen, tripodFold, tripodRod;
         AudioLowPassFilter bitAir;
-        Takes bitEarth, bitRock, bitOre, lastBit;
+        Takes patLifts, bitEarth, bitRock, bitOre, lastBit;
         float repeatUntil;
         AudioClip sedgeLift, sedgeSet, sedgePress;
         AudioClip rampDown, rampUp, stairsOut, stairsIn, flushing;
@@ -158,6 +158,8 @@ namespace Heliopause
             bitEarth=new Takes("Outdoors/BitEarth",3);
             bitRock=new Takes("Outdoors/BitRock",3);
             bitOre=new Takes("Outdoors/BitOre",3);
+            patLift=Voice();
+            patLifts=new Takes("Outdoors/PatLift",3);
             sedge=Voice();
             sedgeLift=Resources.Load<AudioClip>("Sedge/SedgeLift");
             sedgeSet=Resources.Load<AudioClip>("Sedge/SedgeSet");
@@ -312,16 +314,28 @@ namespace Heliopause
             Cue(bit,family.Next());
         }
 
-        internal void Sedge(Vector3 point,int carrier)
+        internal void PatLift(DungPat pat)
+        {
+            if(!Listening || !game.Outside || OceanWorld.World!=0) return;
+            double north=LifeLand.Nearest(pat.north,game.SurfaceAngle*OceanWorld.Radius);
+            if(!OceanWorld.TryFloor(pat.east,north,out float y)) return;
+            var site=new Perch { World=0, East=pat.east, North=north, Level=y, Pose=Quaternion.identity };
+            if(site.Locate(game,out var pose)) GroundTouch(patLift,pose.position,patLifts.Next());
+        }
+
+        internal void Sedge(Vector3 point,int carrier) =>
+            GroundTouch(sedge,point,carrier>=0?sedgeLift:carrier==-1?sedgeSet:sedgePress);
+
+        void GroundTouch(AudioSource voice,Vector3 point,AudioClip clip)
         {
             if(!Listening) return;
             float distance=Vector3.Distance(point,game.eyes.transform.position);
             float gain=Answer*game.Settings.steps*Hearing.Level(Squall.DensityAt(game.Altitude))*
                 Mathf.InverseLerp(12,2,distance);
             if(gain<=0) return;
-            sedge.volume=gain;
-            SetBearing(sedge,point);
-            Cue(sedge,carrier>=0?sedgeLift:carrier==-1?sedgeSet:sedgePress);
+            voice.volume=gain;
+            SetBearing(voice,point);
+            Cue(voice,clip);
         }
 
         void Handle(AudioClip clip,float gain=Answer)

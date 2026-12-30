@@ -169,7 +169,7 @@ namespace Heliopause
 
         internal void Show(Expedition game,Mesh clod,bool cutting,float hard,float dt)
         {
-            if(!here) return;
+            if(!here || !SystemInfo.supportsInstancing) return;
             if(game.InOrbit || !CrewCoordinates.Relative(game.WellFrame,hole,out var origin,out var turn) ||
                 (origin-game.eyes.transform.position).sqrMagnitude>Reach*Reach)
             {

@@ -174,7 +174,15 @@ namespace Heliopause
                 pending?water:string.IsNullOrWhiteSpace(note)?muted:amber);
             Fill(34,580,442,1,line);
             var account=crew.Account;
-            if(account.SignedIn) Text(34,604,"Mega server     /     Signed in",17,water,442);
+            if(account.SignedIn)
+            {
+                Text(34,604,"Mega server     /     Signed in",17,water,300);
+                if(Button(new Rect(348,598,128,46),"Sign out"))
+                {
+                    GUI.FocusControl(null);
+                    account.SignOut();
+                }
+            }
             else if(!pending)
             {
                 if(Button(new Rect(34,598,204,46),account.Waiting?"Cancel sign-in":"Join mega server"))
