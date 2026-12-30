@@ -1,3 +1,6 @@
+0340
+- Repairs that you will not notice
+
 0339
 - Read your home's overnight lows from the last satellite pass
 - Cancelling while Kestrel wakes up returns safely to the menu

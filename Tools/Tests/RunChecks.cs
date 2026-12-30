@@ -1468,14 +1468,22 @@ namespace Heliopause
             int scars=ImpactField.Count;
             bool running=e.EngineOn;
             if(running) e.HelmAction("Engine");
-            // Two survey stations on Vesper. The channel is deep enough for
-            // a vertical freighter. The shelf must arrest the same plunge.
-            // Coastlines move between terrain revisions. Survey by bed height
-            // before the dive so the station stays independent of flight physics.
-            int shelfNorth=1008;
-            while(shelfNorth<100000 && OceanWorld.ChartHeight(0,shelfNorth) is not (>=-9 and <=-7))
-                shelfNorth+=8;
-            Check(shelfNorth<100000,$"Vesper shelf at north {shelfNorth}, bed {OceanWorld.ChartHeight(0,shelfNorth):F2} m");
+            // Survey the active Vesper terrain. The old shelf at north 45725
+            // is deep water on land 2. Check both ends of the hull as well.
+            int channelNorth=0,shelfNorth=0;
+            var survey=new System.Random(17);
+            for(int i=0;i<40000 && (channelNorth==0 || shelfNorth==0);i++)
+            {
+                int north=i==0 ? 1000 : i==1 ? 45725 : survey.Next(1,2000000);
+                float Depth(int offset) => -OceanWorld.ChartHeight(0,north+offset);
+                float depth=Depth(0);
+                if(channelNorth==0 && depth>35 && Depth(-18)>35 && Depth(18)>35) channelNorth=north;
+                if(shelfNorth==0 && depth is >7 and <9 && Depth(-18) is >6 and <11 &&
+                    Depth(18) is >6 and <11) shelfNorth=north;
+            }
+            Check(channelNorth!=0 && shelfNorth!=0,
+                $"Vesper water entry stations, channel north {channelNorth}, shelf north {shelfNorth}, " +
+                $"bed {OceanWorld.ChartHeight(0,shelfNorth):F2} m");
             float Replay(int north,float speed,int hz)
             {
                 float dt=1f/hz;
@@ -1518,10 +1526,10 @@ namespace Heliopause
                 e.damage.Service();
                 return depth;
             }
-            Replay(1000,1,30);
-            float fast=Replay(1000,100,30);
-            float dive=Replay(1000,1000,60);
-            float slowFrame=Replay(1000,1000,10);
+            Replay(channelNorth,1,30);
+            float fast=Replay(channelNorth,100,30);
+            float dive=Replay(channelNorth,1000,60);
+            float slowFrame=Replay(channelNorth,1000,10);
             Check(fast>5 && dive>fast+6 && Mathf.Abs(slowFrame-dive)<.5f,
                 $"entry depth follows speed across tick rates, {fast:F2}, {dive:F2}, {slowFrame:F2} m");
             Replay(shelfNorth,1000,30);
