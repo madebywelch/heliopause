@@ -104,6 +104,10 @@ namespace Heliopause
                     Keepnut.Half(seed,y)!=Keepnut.Half(seed,first)),first+40})
                 {
                     LifeAtlas.Forget();
+                    if(PocketbillFood.Crop(field,-565,102,year)!=null)
+                        throw new Exception("Pocketbill crop published before survey");
+                    int slices=0;
+                    double survey=0,longest=0;
                     int mature=0,full=0,lean=0,birds=0,buried=0;
                     double total=0,peak=0;
                     string worst="";
@@ -111,7 +115,18 @@ namespace Heliopause
                     for(int x=-565;x<=-545;x++)
                     {
                         watch.Restart();
-                        var crop=field.NutCrop(x,z,year);
+                        var crop=PocketbillFood.Crop(field,x,z,year);
+                        while(crop==null)
+                        {
+                            if(++slices>20000) throw new Exception($"Survey stalled at {x},{z}");
+                            watch.Restart();
+                            LifeAtlas.Tick(-17748,3576,FaunaField.LandingSurveyMs);
+                            double slice=watch.Elapsed.TotalMilliseconds;
+                            survey+=slice;
+                            longest=Math.Max(longest,slice);
+                            watch.Restart();
+                            crop=PocketbillFood.Crop(field,x,z,year);
+                        }
                         double ms=watch.Elapsed.TotalMilliseconds;
                         total+=ms;
                         if(ms>peak) { peak=ms; worst=$"{x},{z}"; }
@@ -129,17 +144,10 @@ namespace Heliopause
                         CheckTrips(crop);
                         Debug.Log($"PILOT Pocketbill {year} {x},{z} birds {count} roots {roots} meals {crop.eaten.Count} caches {crop.buried.Count} slot {spacing:F3}s");
                     }
+                    Debug.Log($"PILOT Pocketbill year {year} survey {slices} slices total {survey:F2}ms peak {longest:F2}ms");
                     Debug.Log($"PILOT Pocketbill seed {seed} year {year} half {Keepnut.Half(seed,year)} 441 patches mature {mature} 4+ {full} 7+ {lean} birds {birds} buried {buried} NutCrop total {total:F2}ms peak {peak:F2}ms at {worst}");
                     if(mature==0) throw new Exception("Missing Tidewillow census");
                 }
-                uint deme=LifeAtlas.DemeAt(-17748,3576);
-                LifeAtlas.Forget();
-                watch.Restart();
-                LifeAtlas.Survey(deme);
-                double cold=watch.Elapsed.TotalMilliseconds;
-                watch.Restart();
-                LifeAtlas.Survey(deme);
-                Debug.Log($"PILOT Pocketbill Survey {deme} cold {cold:F3}ms ready {watch.Elapsed.TotalMilliseconds:F3}ms");
             }
             finally
             {

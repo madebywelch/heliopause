@@ -750,7 +750,13 @@ namespace Heliopause
             }
             eyeX=x;
             eyeZ=z;
-            if(dt>0) { LifeAtlas.Tick(x,z,arriving?ArriveMs:SurveyMs); arriving=false; }
+            if(dt>0)
+            {
+                // A guest can start moving before the landing survey is warm.
+                bool landing=arriving && World==0 && KeepnutPair.Arrived;
+                LifeAtlas.Tick(x,z,landing?LandingSurveyMs:arriving?ArriveMs:SurveyMs);
+                arriving=landing && !LifeAtlas.Settled(x,z);
+            }
             height=game.Local.Position.y;
             var rotation=game.Rotation;
             inverse=Quaternion.Inverse(rotation);

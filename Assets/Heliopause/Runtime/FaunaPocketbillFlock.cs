@@ -44,7 +44,7 @@ namespace Heliopause
             for(int i=x-1;i<=x+1;i++)
             for(int j=z-1;j<=z+1;j++)
             {
-                var crop=flora.NutCrop(i,j,year);
+                var crop=PocketbillFood.Crop(flora,i,j,year);
                 pocketbills.TryGetValue((i,j),out var flock);
                 if(flock?.crop!=crop)
                 {

@@ -12,6 +12,22 @@ namespace Heliopause
         const int Rounds=80,Trips=4*Rounds;
         internal static int Birds(KeepnutCrop crop) => crop.eaten.Count/(3*Rounds);
 
+        // Streaming can run before the first fauna tick. Wait for every square
+        // a root could occupy, including across the longitude seam. A cold
+        // patch must be retried, never recorded as a year without hunters.
+        internal static bool Ready(int x,int z)
+        {
+            const int side=FloraField.ShrubSide;
+            double e=x*(double)side,n=z*(double)side;
+            return LifeAtlas.Ready(LifeAtlas.DemeAt(e,n)) &&
+                LifeAtlas.Ready(LifeAtlas.DemeAt(e+side,n)) &&
+                LifeAtlas.Ready(LifeAtlas.DemeAt(e,n+side)) &&
+                LifeAtlas.Ready(LifeAtlas.DemeAt(e+side,n+side));
+        }
+
+        internal static KeepnutCrop Crop(FloraField field,int x,int z,int year) =>
+            Ready(x,z)?field.NutCrop(x,z,year):null;
+
         internal static KeepnutCrop Plan(int year,IEnumerable<RootSite> mature,IEnumerable<RootSite> gaps)
         {
             RootSite? last=null;
@@ -40,7 +56,8 @@ namespace Heliopause
                 uint deme=LifeAtlas.DemeAt(east,north);
                 if(hunter!=LifeAtlas.Key(deme,64))
                 {
-                    LifeAtlas.Survey(deme);
+                    // Remote harvest validation can be outside the streaming ring.
+                    if(!LifeAtlas.Ready(deme)) LifeAtlas.Survey(deme);
                     hunter=LifeAtlas.Key(deme,64);
                     next=double.NegativeInfinity;
                 }

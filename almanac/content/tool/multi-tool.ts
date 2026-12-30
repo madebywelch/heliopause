@@ -5,6 +5,7 @@ export default {
   name: "Multi-tool",
   keywords: [
     "multitool",
+    "tool ring",
     "claw",
     "Soil hose",
     "cutter",
@@ -17,7 +18,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0297",
+  changed: "0314",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary:
     "The multi-tool is a claw with four working ends. You start with all four in one belt slot in New journey and Free flight.",
@@ -46,7 +47,7 @@ export default {
     {
       // Runtime/JourneyNext.cs (Ponder, FacingOre), JourneyRecord.cs (clues).
       heading: "First ore and first shelter",
-      body: "In a solo New journey, face exposed ore before collecting any, or stand over an unfamiliar ore mark. Watch for the Dig hint. Hold backquote (`), move up and release. Near your first shelter, before you fit a furnace, a second hint points down to Build. Release the wheel before holding Q for parts. Each hint appears once.",
+      body: "In a solo New journey, face exposed ore before collecting any, or stand over an unfamiliar ore mark. Watch for the Dig hint. Hold backquote (`), move up and release. Near your first shelter, before you fit a furnace, a second hint points down to Build. Each hint appears once.",
       picture: {
         src: "/tool-ring.webp",
         alt: "The tool wheel highlights Dig at the top, opposite Build at the bottom.",
@@ -61,8 +62,17 @@ export default {
       },
     },
     {
+      // Runtime/WayIn.cs preloads the Build portrait for a belt grip. HeldTools.cs draws the stock readout.
+      heading: "Switch to Build",
+      body: "Point down on the tool ring and release before opening the parts menu. The claw closes to a point and its screen shows building stock in kilograms. The first switch to Build is now smoother.",
+      picture: {
+        src: "/claw-hand-build.webp",
+        alt: "A white outline marks the room on the ground. The claw reads FITS above the stock gauge.",
+      },
+    },
+    {
       heading: "From shelter to furnace",
-      body: "Unfold the building crate on flat ground. Choose Build, then hold Q or L1 for parts. Choose Furnace on the Living page and place it on the shelter floor with the left mouse button or R2. Building uses nearby stock. For welding, draw the separate foam gun. To collect oil, take a canister.",
+      body: "Unfold the building crate on flat ground. In Build, hold Q or L1 for parts. Choose Furnace on the Living page and place it on the shelter floor with the left mouse button or R2. Building uses nearby stock. For welding, draw the separate foam gun. To collect oil, take a canister.",
       picture: photos.furnace,
     },
     {

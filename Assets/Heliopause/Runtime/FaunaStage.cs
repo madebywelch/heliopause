@@ -18,6 +18,7 @@ namespace Heliopause
         const float ActShy=140,LetGoShy=185;   // The same for the small ones of the wood
         const float View=1200,Ceiling=900;     // Herds are drawn from below this height
         const float SurveyMs=.25f,ArriveMs=250; // For each frame, and once while a scene loads
+        internal const float LandingSurveyMs=3;
         const int FarLimit=FaunaRig.Crowd,Troupes=40;
         // Slowest walk back to the script after a fright or a handover.
         const float Amends=.45f;
@@ -676,7 +677,7 @@ namespace Heliopause
             if(patches==0) Tick(0,false);
             if(patches<25)
             {
-                LifeAtlas.Tick(eyeX,eyeZ,3);
+                LifeAtlas.Tick(eyeX,eyeZ,LandingSurveyMs);
                 patches=LifeAtlas.Settled(eyeX,eyeZ)?25:Min(24,patches+1);
                 if(patches==25) { staged=double.NaN; Stage(0); }
             }
