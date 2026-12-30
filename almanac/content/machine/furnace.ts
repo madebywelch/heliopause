@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0192",
+  changed: "0313",
   hero: photos.furnace,
   summary: "A furnace melts ore into bars for printing.",
   action: "Choose Living 7 and stand it on a finished floor clear of the door.",
@@ -38,8 +38,9 @@ export default {
       picture: photos.suit,
     },
     {
-      heading: "If melting slows",
-      body: "Air and lights take priority. The furnace slows with less power and leaves the last quarter of the batteries alone. Connect a ship at the power post for a faster melt.",
+      // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (Keep, Heat).
+      heading: "If the printer or furnace stalls",
+      body: "Even on a local crew server, air and lights take priority. A shelter’s door cell can keep the lamp on while the printer sits idle. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or connect a ship at the power post.",
       picture: photos.post,
     },
   ],
@@ -49,5 +50,5 @@ export default {
     caption:
       "Printers with an order waiting for that bar get priority. Otherwise the bar goes to a printer without a pending order. In either group, the lightest load wins. Printers skip deliveries while printing or when out of room.",
   },
-  related: ["ores", "home", "power-post", "battery", "room"],
+  related: ["shelter", "ores", "home", "power-post", "battery", "room"],
 };

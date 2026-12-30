@@ -1,3 +1,6 @@
+0316
+- Repairs that you will not notice
+
 0315
 - The local server tracks one folded solar array per guest Dray
 - Taking off after continuing a save beside your ship is smoother

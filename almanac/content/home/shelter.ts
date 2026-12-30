@@ -1,11 +1,11 @@
 // Runtime/HomeLedger.cs (Kit), HomeBuild.cs, HomePower.cs, Items.cs.
-import { flow, photos } from "../../lib/home";
+import { photos } from "../../lib/home";
 // Runtime/HullSweep.cs, HomeField.cs, HomeLeaks.cs.
 export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0177",
+  changed: "0313",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air supply in its door.",
   action:
@@ -26,7 +26,17 @@ export default {
       body: "Fit a charged fuel cell at the door for a longer stay. Remove it with E before folding the shelter with X held down. Unfolding it again gives you only the charge you packed away.",
       picture: photos.dock,
     },
+    {
+      // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (DrainCells, Keep), HomeSources.cs.
+      heading: "Power on a local crew server",
+      body: "The lamp and air supply draw charge from the cell in the door. If the room is lit but the large printer stalls, add a charged home battery or a solar panel in sunlight. Watch the progress bar above the printer window.",
+      picture: photos.suit,
+    },
   ],
-  drawing: flow,
-  related: ["home", "room", "air-unit", "cell-dock", "sealing-foam"],
+  drawing: {
+    src: "/shelter-power.svg",
+    alt: "The door cell supplies air and light. A home battery can also power the printer until it reaches 25% charge.",
+    caption: "The last quarter of the battery stays available for the room.",
+  },
+  related: ["home", "room", "air-unit", "cell-dock", "battery", "furnace", "sealing-foam"],
 };

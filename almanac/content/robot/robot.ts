@@ -6,7 +6,7 @@ export default {
   name: "Builder robot",
   keywords: ["construction bot", "builder drone", "red light"],
   since: "0111",
-  changed: "0290",
+  changed: "0313",
   hero: photos.builder,
   summary: "A builder robot hauls steel, closes frames and lays landing pads.",
   action: "Draw the room, then place Robot from slot 2 on the Robots page near an outside wall.",
@@ -20,6 +20,14 @@ export default {
       heading: "Send or recall",
       body: "Aim the Builder at a bare frame. Press Option + E on Mac or Alt + E on Windows. The order reserves the full cost to finish it. Order more frames the same way. A lone robot takes them in turn. If a route is blocked, it tries the next frame and comes back later. Aim at the waiting frame to read the reason beside Queued, even as a guest. Repeat the command on a queued frame to reclaim its materials. Hold E alone for parts you can reach only from inside.",
       picture: photos.house,
+    },
+    {
+      // Runtime/CrewHomes.cs (ServerWorld.Step, FrameClear, Builders, CommitRequest).
+      // Runtime/RobotCrew.cs (WiredCharger), RobotAway.cs (BankReady).
+      heading: "Finish frames on a local crew server",
+      keywords: ["On this server robots can only finish home frames"],
+      body: "Keep the path back to the charger clear. If the robot stops before welding, have everyone step out of the frame. It tries again on its own. Keep more than 0.3 kWh in the home batteries. A green ring at the dock means the robot is charging. Pads, greenhouses and ship orders are unavailable here.",
+      picture: photos.charger,
     },
     {
       heading: "Watch the ring",

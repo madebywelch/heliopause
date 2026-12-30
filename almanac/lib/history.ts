@@ -14,7 +14,7 @@ const subjects: Record<string, RegExp> = {
     /\b(?:local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
   freight:
     /\b(?:building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
-  furnace: /\b(?:large printer|order a suit)\b/i,
+  furnace: /\b(?:machines now run on power|large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
     /\b(?:Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Knotbloom|plant and harvest sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
@@ -37,9 +37,9 @@ const subjects: Record<string, RegExp> = {
   drilling: /Turnstone's tanks lie flat|(?<!tripod )\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
-  shelter: /\bBuild shelters\b/i,
+  shelter: /\b(?:Build shelters|Shelters and machines)\b/i,
   home: /\b(?:rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
-  pad: /\b(?:rocks now block building|Dray berth|tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
+  pad: /\b(?:robots can finish home frames|rocks now block building|Dray berth|tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
   room: /\b(?:Wall heaters glow|home doors stay open|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
   "oil-tank": /\b(?:draw oil from a home tank|oil canister and the foam refill)\b/i,

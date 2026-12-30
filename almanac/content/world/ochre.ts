@@ -11,8 +11,8 @@ export default {
   keywords: ["sand planet", "hottest world", "Panewort", "Cellarer chimney"],
   order: 1,
   since: "0008",
-  changed: "0254",
-  related: ["cellarer", "soil-hose", "ores", "system", "vesper", "lumen", "rime"],
+  changed: "0313",
+  related: ["home", "cellarer", "soil-hose", "ores", "system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
   facts: facts("ochre"),
@@ -49,8 +49,9 @@ export default {
       },
     },
     {
+      // Runtime/Groundwork.cs (GeneratedOverlap), DuneRocks.cs and HomeField.cs.
       heading: "Noon is deadly",
-      body: "Before landing, point at a spot on the star map. “Deadly outside” tells you how soon the air will reach 75 °C or how long the heat will last. In the open at noon you pass out after about two minutes and wake up aboard. Get into shade, water or a powered home. For a tunnel, dig into rock. Deep dry sand collapses into an open trench. By sunset the equator is down to 64 °C, which a field suit can bear at the cost of extra air.",
+      body: "Before landing, point at a spot on the star map. “Deadly outside” tells you how soon the air will reach 75 °C or how long the heat will last. In the open at noon you pass out after about two minutes and wake up aboard. Get into shade, water or a powered home. If a dune rock blocks your home, dig it out and place the deck again. For a tunnel, dig into rock. Deep dry sand collapses into an open trench. By sunset the equator is down to 64 °C, which a field suit can bear at the cost of extra air.",
       picture: {
         src: "/ochre-day.webp",
         alt: "Yellow gravel and a red mesa on Ochre by day, with Vesper and Cinder in the sky.",

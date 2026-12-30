@@ -21,8 +21,18 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0309",
-  related: ["swift", "vesper", "sealing-foam", "shelter", "liquids", "vesper-plants", "cellarer"],
+  changed: "0313",
+  related: [
+    "swift",
+    "vesper",
+    "sealing-foam",
+    "shelter",
+    "robot",
+    "furnace",
+    "liquids",
+    "vesper-plants",
+    "cellarer",
+  ],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
     "To take off, press I to start the engines. When you see Lift off, hold Space to rise above the trees. Release to coast. Press X or H to brake and hold, or Circle on a controller.",
@@ -146,7 +156,7 @@ export default {
       // Runtime/CrewHomes.cs (ServerWorld, Socket), CrewServer.cs (Awake, Listen), CrewMenu.cs, CrewCells.cs (Allowed), FuelCells.cs.
       heading: "Swap fuel cells on a local crew server",
       keywords: ["Join a session", "vehicle bay", "ship dock"],
-      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. In Dray’s hold, press E to release a charged cell from the wall dock. Aim at a parked vehicle’s cell and check its charge on the “Swap for fuel cell” prompt. Press E to take that cell in exchange. Move parked ships clear before laying a landing pad.",
+      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. In Dray’s hold, press E to release a charged cell from the wall dock. Aim at a parked vehicle’s cell and check its charge on the “Swap for fuel cell” prompt. Press E to take that cell in exchange. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
       picture: {
         src: "/dray-vehicles.webp",
         alt: "The fuel cell dock hangs on the wall between a strapped-down Drover and a cargo trike in Dray’s hold.",
@@ -156,7 +166,7 @@ export default {
       // Runtime/CrewHomes.cs, CrewWells.cs, CrewFoam.cs, CrewPlants.cs, CrewDung.cs and CrewTrays.cs.
       heading: "Share supplies on a local crew server",
       keywords: ["starter seep", "earlier foam", "sedge", "dung", "Cellarer trays"],
-      body: "Build a shelter and swap the cell at its door. Drill a well or fill a canister at the first seep. Even if you join late, you see how much oil remains. Join or rejoin and you can see foam the crew left on ships and the ground. On Vesper you can plant and harvest Ribbon Sedge and collect dung. On Ochre you can set out Cellarer trays and add skins. To tend a pair, use Start hosting.",
+      body: "Fit a charged cell in the shelter door for air and light. To print a suit, give the home a charged battery or a power source. Drill a well or fill a canister at the first seep. Even if you join late, you see how much oil remains. Join or rejoin and you can see foam the crew left on ships and the ground. On Vesper you can plant and harvest Ribbon Sedge and collect dung. On Ochre you can set out Cellarer trays and add skins. To tend a pair, use Start hosting.",
       picture: {
         src: "/oil-seep.webp",
         alt: "Oil reaches the surface at a seep on Vesper.",
