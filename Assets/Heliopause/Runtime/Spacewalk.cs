@@ -6,7 +6,7 @@ using Rail=Heliopause.Lifeline.Rail;
 namespace Heliopause
 {
     // Outside in orbit and in air too thin to fall through. The deck field ends
-    // where the deck does, so a pilot who jumps or steps off keeps that speed until
+    // where the deck does, so a pilot who pushes off keeps that speed until
     // the line, the gas or a hand on the hull changes it. All of it in deck metres,
     // like the walk that led here. Lower down Overboard takes over.
     internal sealed class Spacewalk : IDisposable
@@ -276,7 +276,11 @@ namespace Heliopause
             if(Physics.SphereCast(body.position+Vector3.up*.45f,.25f,Vector3.down,out _,.75f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return;
             if(!game.Model) { game.Rescue(); return; }
-            Begin(feet.Momentum);
+            // Step off the last tread at rest against the ship. Footing has
+            // already counted a fraction of a second of deck gravity while
+            // checking for another tread. Neither that fall nor the walking
+            // stride is a push. A jump or a blowout takes its own path above.
+            Begin(game.InOrbit ? Vector3.zero : feet.Momentum);
         }
 
         void Launch(Vector3 way,float strength)
@@ -464,11 +468,18 @@ namespace Heliopause
             (lag,left)=(left/dt,Vector3.zero);
         }
 
+        internal bool WindPull => !game.InOrbit && Wind.sqrMagnitude>.25f;
+        internal bool ShipBraking => !game.InOrbit && game.Minding &&
+            Vector3.Dot(game.Rotation*lag,(game.Local.Velocity-game.weather.Airflow.Wind).normalized)>.5f;
+        internal bool DrivePull => game.InOrbit && game.Minding && lag.sqrMagnitude>.01f;
+
+        Vector3 Wind => Overboard.Wind(game.Rotation*speed+game.Local.Velocity-game.weather.Airflow.Wind,game.Altitude);
+
         // Weight, and the stream that goes past the ship, in deck axes.
         Vector3 Stream()
         {
             var way=game.Rotation*speed+game.Local.Velocity;
-            var pull=Overboard.Wind(way-game.weather.Airflow.Wind,game.Altitude);
+            var pull=Wind;
             pull.y+=(way.x*way.x+way.z*way.z)/((float)OceanWorld.Radius+game.Altitude)-Orbit.GravityAt(game.Altitude);
             return Quaternion.Inverse(game.Rotation)*pull;
         }

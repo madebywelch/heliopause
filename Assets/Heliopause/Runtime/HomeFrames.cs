@@ -577,7 +577,8 @@ namespace Heliopause
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
                 Kind==HomeKind.Compost?"Mix equal weights of dung and dry cuttings on Vesper":
                 Kind==HomeKind.Printer?"Prints suits with bars from home furnaces. Up to 20 kW":
-                Kind==HomeKind.Furnace && !Kit?$"Melts ore. Takes up to {Furnace.KW:0} kW, a ship on the cable gives it":
+                Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW). Run a power post cable to your ship":
+                Kind==HomeKind.PowerPost && !Kit?"Plug its cable into your ship to power your home":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":

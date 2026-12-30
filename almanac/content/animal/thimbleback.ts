@@ -6,8 +6,8 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0358",
-  related: ["vesper", "vesper-plants", "riftstalker"],
+  changed: "0369",
+  related: ["vesper", "vesper-plants", "riftstalker", "compost-bin"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
   action:
@@ -41,7 +41,7 @@ export default {
       // Runtime/KeeperSleep.cs (AtLip, HoldPair, Claim, Left, Tick), Expedition.cs and FloraTreading.cs.
       heading: "Claim a pair at the nest",
       keywords: ["young in the nest", "wait behind both", "carry a pair"],
-      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. At “Claim both Thimblebacks”, hold E for 2 seconds. Both stay awake at the nest. For a longer move, release E, aim at the nest and hold E again at “Rewrap both”. Check the case window for both sleepers. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
+      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. At “Claim both Thimblebacks”, hold E or Square for 2 seconds. Both stay awake at the nest. For a longer move, release the button, aim at the nest and hold again at “Rewrap both”. Check the case window for both sleepers. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
       picture: {
         src: "/0338-sleepers.webp",
         alt: "Two sleeping Thimblebacks face opposite ways behind the case window in sunlight.",
@@ -51,7 +51,7 @@ export default {
       // Runtime/KeeperWake.cs (AimKept, MeasureBank).
       heading: "Move both awake",
       keywords: ["Cannot settle here", "without cold sleep"],
-      body: "Release E after claiming the pair. Stand within 1.5 m of both the nest and the new spot. Aim away from the nest at a gentle slope under a wet fern near Ribbon Sedge. At “Move both awake to this bank”, hold E. If you see “Cannot settle here”, check the reason and try another spot.",
+      body: "Release the button after claiming the pair. Stand within 1.5 m of both the nest and the new spot. Aim away from the nest at a gentle slope under a wet fern near Ribbon Sedge. At “Move both awake to this bank”, hold E. If you see “Cannot settle here”, check the reason and try another spot.",
       picture: {
         src: "/plants-rainfern.webp",
         alt: "Long fern fronds arch over a grassy bank.",
@@ -60,7 +60,7 @@ export default {
     {
       // Runtime/KeeperSleep.cs (CaseBusy, Left), CrewPlants.cs and FloraPasture.cs (AcceptSedge).
       heading: "Who can carry Ribbon Sedge?",
-      body: "Plant the sedge before you claim the pair. Once you become their keeper, neither you nor the host can lift sedge or pick up a plant case, even after the pair wakes. Another guest can still carry it.",
+      body: "While the pair sleeps in the hand case, the keeper and host can’t lift sedge or pick up a plant case. Another guest can. Wake the pair to free your hands.",
       picture: {
         src: "/sedge-case.webp",
         alt: "Ribbon Sedge and its root ball show through the case window.",
@@ -74,6 +74,15 @@ export default {
       picture: {
         src: "/thimbleback-wake.webp",
         alt: "Two newly awake Thimblebacks face out through the grass under a fern.",
+      },
+    },
+    {
+      // Runtime/KeeperSleep.cs (Feed), KeeperWake.cs (AttendPair), FaunaDung.cs (Grams).
+      heading: "Pellets for compost",
+      body: "Keep the pair awake on a good bank. As keeper, stay outside within 16 m. Aim at the nest for “Stay nearby for pellets”. The countdown pauses when you leave. After 2 hours of feeding, look by the entrance for 5 g of pellets. Press E with empty hands to collect them for the compost bin.",
+      picture: {
+        src: "/compost-steam.webp",
+        alt: "Steam rises from an orange-rimmed compost bin on a deck in a meadow.",
       },
     },
     {

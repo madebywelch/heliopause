@@ -5,7 +5,7 @@ export default {
   name: "Reedhart",
   keywords: ["six legs", "long neck", "striped deer"],
   since: "0008",
-  changed: "0229",
+  changed: "0368",
   related: ["vesper", "vesper-plants", "riftstalker", "frostback"],
   summary:
     "The Reedhart is a striped, long-necked grazer on six legs that lives in herds on the wet meadows of Vesper.",
@@ -34,11 +34,31 @@ export default {
       },
     },
     {
+      // Runtime/FaunaMind.cs (calm), KeeperPasture.cs (AtHart, HartWait, PastureStep),
+      // Expedition.cs (Simulate), Hands.cs and KeeperSleep.cs (HoldPair).
+      heading: "Claim a Reedhart",
+      keywords: ["trust", "Sedge taking root", "Stays with family", "controller"],
+      body: "Spend 3 quiet minutes near a calm herd to earn trust. Choose an adult without young. Plant Ribbon Sedge on suitable ground at least half a metre away and less than 5 m from it. Leave a clear path. With empty hands, stand still within 6 m and aim at its chest. “Sedge taking root” means you can wait here.",
+      picture: {
+        src: "/reedhart-face.webp",
+        alt: "A Reedhart with a red ear and dark neck quills stands with its head up.",
+      },
+    },
+    {
+      // Runtime/KeeperPasture.cs (PastureHart.Take, PastureStep).
+      heading: "One grazer for the crew",
+      body: "At “Claim Reedhart here”, hold E or Square for 2 seconds. The Reedhart leaves the herd and settles beside the tuft. Aim at it again to see whether it’s eating or waiting for the sedge to grow. The crew can keep one Reedhart.",
+      picture: {
+        src: "/sedge-pasture.webp",
+        alt: "Grazed blades are yellow on the left and green beside Knotbloom on the right.",
+      },
+    },
+    {
       heading: "When the necks go up",
       body: "A Reedhart hears and smells you even when it can’t see you. The first one to run calls, and the others lift their heads. A Riftstalker close behind makes it swerve from side to side.",
       picture: {
-        src: "/reedhart-face.webp",
-        alt: "The head of a Reedhart from the side, with a red ear and a crest of dark quills down the neck.",
+        src: "/riftstalker.webp",
+        alt: "A Riftstalker walks past boulders with two spotted young in the background.",
       },
     },
   ],

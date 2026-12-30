@@ -1,3 +1,9 @@
+0371
+- Point at an item with mouse or pad to see its use and weight
+- Furnaces explain ship power before placement and name their output
+- Step out in orbit and you float beside the ship
+- The helm shows how to brace a broken frame for free and fly out
+
 0370
 - Windows warns about old Intel drivers and offers help after crashes
 - Shorter pauses on Mac when loading ground shaders for the first time

@@ -45,14 +45,22 @@ namespace Heliopause
             return eye+Feet.LocalUp*lift;
         }
 
-        // What the pilot of a buried ship can do, for as long as the ground holds her.
+        // A brace restores propulsion even if the hull still leaks. Full service can wait.
         internal string Stuck
         {
             get
             {
-                if(!Local.Embedded || Seat!=Station.Helm || Lost || Crew.Visiting) return "";
+                if(Seat!=Station.Helm || Lost || Crew.Visiting || InOrbit) return "";
+                if(damage.CanPatch && (Local.Embedded || !Local.Active))
+                    return (Local.Embedded ? "Buried, frame broken" : "Frame broken")+
+                        "    /    F   Stand up    /    F at the side hatch to brace the frame for free";
+                if(!Local.Embedded)
+                {
+                    if(!Local.Active && damage.Frames.Count>0 && damage.Frames[0].Braced && Power.Live && !Bay.Isolated)
+                        return EngineOn ? "Frame braced    /    Hold Space to lift" : "Frame braced    /    I   Start the engine    /    Hold Space to lift";
+                    return "";
+                }
                 if(Jacking && Local.Jacked) return $"The legs push her up    /    The ground gives way {100*Local.Given:0}%";
-                if(damage.FrameFailed) return "Buried, and the frame is broken    /    Brace it at the hatch with F first";
                 if(!DriveReady) return $"Buried {100*Local.Buried:0}%    /    I   Start the engine    /    then hold Space to pull free";
                 if(EngineSpool<.6f && Local.Given<=0) return "The engine is coming up    /    Hold Space to pull free";
                 string rock=Local.Given is >0 and <1 ? "    /    Rock her with Q and E" : "";

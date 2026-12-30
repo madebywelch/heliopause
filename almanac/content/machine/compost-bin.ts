@@ -6,7 +6,7 @@ export default {
   name: "Compost bin",
   keywords: ["grazer dung", "dry sedge", "dry cuttings", "damp mix", "steaming"],
   since: "0244",
-  changed: "0361",
+  changed: "0369",
   summary:
     "A compost bin turns grazer dung mixed with dry cuttings or Cellarbread into compost on Vesper.",
   action: "With the Builder, hold Q, choose Yard 5 and place the bin on a clear patch of deck.",
@@ -25,7 +25,7 @@ export default {
     {
       // Runtime/FaunaDung.cs, VesselAudio.cs, FloraPasture.cs (CanCut, CanSpread, Bundle).
       heading: "Gather dung and dry cuttings",
-      body: "Where grazers rest, look for dark fresh dung or pale dry heaps. Press E with empty hands and listen for a soft pull. If new heaps stop appearing, collect old ones to make room and watch for grazers resting on dry ground. If the bin says “Cut rooted Ribbon Sedge with F”, replant a tuft and wait for Rooted. With empty hands, press F at Cut dry sedge for 5 g of dry cuttings. The roots stay in place.",
+      body: "Where grazers rest, look for dark fresh dung or pale dry heaps. Pellets from a kept pair of Thimblebacks count as dung too. Press E with empty hands and listen for a soft pull. If new heaps stop appearing, collect old ones to make room and watch for grazers resting on dry ground. If the bin says “Cut rooted Ribbon Sedge with F”, replant a tuft and wait for Rooted. With empty hands, press F at Cut dry sedge for 5 g of dry cuttings. The roots stay in place.",
       picture: {
         src: "/pasture-rest-2.webp",
         alt: "Strands of chewed sedge stick out of a dark heap of fresh dung.",
@@ -64,5 +64,5 @@ export default {
     caption:
       "With compost in your pack and empty hands, aim at a rooted tuft after cutting. Press F at Spread 6 g of compost. Look for Composted. Any new shoots keep growing.",
   },
-  related: ["cellarer", "vesper", "vesper-plants", "home", "reedhart"],
+  related: ["cellarer", "vesper", "vesper-plants", "home", "reedhart", "thimbleback"],
 };

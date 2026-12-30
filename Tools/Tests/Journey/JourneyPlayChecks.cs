@@ -21,11 +21,12 @@ namespace Heliopause
         static string DirectoryPath => Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
         public static void WriteFlight() => Begin(1);
         public static void ReadFlight() => Begin(2);
+        public static void Drift() => Begin(6);
 
         static void Begin(int step)
         {
             if(!Application.isBatchMode || !Path.IsPathRooted(DirectoryPath) ||
-                Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")!=(step==1?"Kestrel":"Dray") ||
+                Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")!=(step==1?"Kestrel":step==6?"Swift":"Dray") ||
                 Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED")!=Seed.ToString())
                 throw new InvalidOperationException("Use a disposable save directory, expected airframe and seed in batch mode.");
             if(step==1 && Directory.Exists(DirectoryPath))
@@ -62,6 +63,7 @@ namespace Heliopause
                 if(step==5) { BeginSwap(game); return; }
                 if(step==1) Write(game);
                 else if(step==4) CheckDoorHabits(game);
+                else if(step==6) MeasureDrift(game);
                 else if(step==2)
                 {
                     Require(Journey.Available && Journey.Seed==Seed && Journey.SavedShip==ShipType.Kestrel &&
@@ -79,7 +81,7 @@ namespace Heliopause
                     return;
                 }
                 else Read(game);
-                Debug.Log(step==4?"PASS door habits checked":step==1?"PASS journey written":"PASS journey resumed");
+                Debug.Log(step==6?"PASS drift checked":step==4?"PASS door habits checked":step==1?"PASS journey written":"PASS journey resumed");
                 EditorApplication.Exit(0);
             }
             catch(Exception error)

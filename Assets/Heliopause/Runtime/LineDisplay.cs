@@ -47,6 +47,9 @@ namespace Heliopause
 
             if(walk.Returning) Strip(game.Route.Active?"Warp. The reel is bringing you in.":walk.AirLeft<Spacewalk.Recall(game.Outfit)?"Suit air low. The reel is bringing you in.":!game.InOrbit?"Ground below. The reel is bringing you in.":"Air ahead. The reel is bringing you in.",30,w);
             else if(low) Strip($"{Avionics.TimeLeft(left)} of suit air left     Hold F to haul in",30,w);
+            else if(walk.ShipBraking) Strip(walk.WindPull?"Ship braking in thin air":"Ship braking",30,w);
+            else if(walk.WindPull) Strip("Air drag on the suit",30,w);
+            else if(walk.DrivePull) Strip("Ship holding altitude against gravity",30,w);
             string help=walk.Returning || walk.Hauling ? null :
                 !tied ? "Use the air jets to reach the hatch" :
                 walk.Gripping ? "W A S D   Climb        Space   Push off" :

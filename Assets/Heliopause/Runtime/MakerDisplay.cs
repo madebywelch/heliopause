@@ -20,14 +20,22 @@ namespace Heliopause
             {
                 made=Stuff.Item(Furnace.Row(state).Makes);
                 name=Items.Of(made).Name;
-                note=kit.Oven.Full?"No room for more bars":!state.Running?"No power":state.Starved?"Almost no power":
+                if(state.Running && !state.Starved) name="Making "+name;
+                note=kit.Oven.Full?"No room for more bars":!state.Running?"No power":
                     $"{state.Heat*Furnace.KW:0} kW.  All of it: {HomeField.Wait(kit.Oven.Left(kit.Beside))}";
             }
             else (name,note)=Waits(kit);
+            if(state.Starved)
+            {
+                Text(x+12,y+9,name+" needs power",17,Brass,wide-24);
+                Text(x+12,y+40,HomeField.PowerTip(kit.LockerSite),13,Ivory,wide-24);
+                return;
+            }
             if(made!=Tool.None)
             {
+                CardAt(new Rect(x+8,y+12,78,58),made,1,"Per bar");
                 KitImage(made,new Rect(x+8,y+12,78,58));
-                Text(x+98,y+10,name,19,Ivory,140);
+                Text(x+98,y+10,name,Measured(name,19)>128?15:19,Ivory,128);
                 Text(x+226,y+12,$"{100*state.Done:0}%",17,state.Running?water:SteelText,64,true);
                 Fill(x+98,y+44,190,6,Lip);
                 Fill(x+98,y+44,190*state.Done,6,state.Running?Color.Lerp(water,Ivory,Mathf.PingPong(Time.unscaledTime,1)):SteelText);
@@ -48,7 +56,8 @@ namespace Heliopause
                 if(count==0) continue;
                 if(count<row.Batch) return ("Keepnut charcoal",$"Needs {row.Batch-count} more Keepnuts");
                 int lack=kit.Oven.Lacks(store,i);
-                if(lack<0) return (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
+                if(lack<0) return HomeField.Cold(kit.LockerSite)?("Needs power",HomeField.PowerTip(kit.LockerSite)):
+                    (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
                 var part=row.With[lack];
                 return (Items.Of(Stuff.Item(row.Makes)).Name+" lacks",Ore.Of(part.Ore).Name+(part.Or!=Matter.Air?" or "+Ore.Of(part.Or).Name.ToLowerInvariant():""));
             }
@@ -56,7 +65,8 @@ namespace Heliopause
             foreach(var row in Smelt.Table) foreach(var part in row.With)
                 foreach(var ore in new[]{part.Ore,part.Or})
                     if(ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0) return (Ore.Of(ore).Name,"Waits for "+Ore.Of(row.Main).Name.ToLowerInvariant());
-            return ("Cold","Ore goes in above, bars come out below");
+            return HomeField.Cold(kit.LockerSite)?("Needs power",HomeField.PowerTip(kit.LockerSite)):
+                ("Cold","Ore goes in above, bars come out below");
         }
 
         // What can be made on the left, one of them large on the right.
@@ -88,12 +98,13 @@ namespace Heliopause
                 var r=new Rect(36,104+n++*step,540,step-6);
                 bool over=game.Hands.On(r), on=i==chosenPrint;
                 game.Hands.Offer(r,on);
+                CardAt(r,row.Makes);
                 Plate(r,on?CabinLight.Selected:over?Burnished:CabinLight.Raised,7);
                 Plate(r,on?Brass:over?SteelText:Lip,7,on?2:1);
                 GUI.DrawTexture(new Rect(r.x+10,r.center.y-27,76,54),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
                 Text(r.x+100,r.center.y-28,Items.Of(row.Makes).Name,18,Ivory,300);
                 if(i==next) Text(r.xMax-92,r.y+10,"Next",15,Brass,80,true);
-                Cost(goods,row,r.x+100,r.center.y-3,i==busy && !state.Waiting);
+                Cost(goods,row,r.x+100,r.center.y-3,i==busy && !state.Waiting,r);
                 if(game.Hands.Push(r) && busy<0) { chosenPrint=i; game.SwitchSound(true); }
             }
             if(n==0)
@@ -102,6 +113,7 @@ namespace Heliopause
                 Text(36,142,"Use the soil hose to dig up ore. Recipes appear here.",16,SteelText,540);
                 if(game.Poor)
                 {
+                    CardAt(new Rect(674,122,400,288),Tool.Mover);
                     KitImage(Tool.Mover,new Rect(674,122,400,288));
                     Text(624,434,Items.Of(Tool.Mover).Name,25,Ivory,500);
                     Paragraph(new Rect(624,481,500,78),"Dig down at an unknown ore mark. Take a piece to identify it on the map, then check the printer again.",16,SteelText);
@@ -120,14 +132,20 @@ namespace Heliopause
         }
 
         // Ivory is there, brass is missing.
-        void Cost(Crafting goods,in Print row,float x,float y,bool paid)
+        void Cost(Crafting goods,in Print row,float x,float y,bool paid,Rect? recipe=null)
         {
             foreach(var (what,count) in row.Cost)
             {
                 bool there=paid || goods.Has(what)>=count;
                 string text=$"{count} {Items.Of(Stuff.Item(what)).Name.ToLowerInvariant()}";
                 Text(x,y,text,15,there?Ivory:Brass,140);
-                x+=14+Measured(text,15);
+                float width=Measured(text,15);
+                // A pad focuses the entire recipe. With a mouse, pointing
+                // at a cost explains that ingredient beside the same row.
+                var cost=new Rect(x,y,width,24);
+                if(!game.Hands.OnPad && game.Hands.On(cost))
+                    CardAt(recipe??cost,Stuff.Item(what),count,"Per print");
+                x+=14+width;
             }
             if(row.OilGrams>0) Text(x,y,$"{row.OilGrams} g oil",15,paid || goods.MissingOil(row)==0?Ivory:Brass,140);
         }
@@ -146,7 +164,10 @@ namespace Heliopause
                 int count=goods.Has(s);
                 if(count==0 && !goods.Knows(s)) continue;
                 float x=36+68*n++;
-                Plate(new Rect(x,588,64,64),Inset,5);
+                var slot=new Rect(x,588,64,64);
+                game.Hands.Offer(slot);
+                CardAt(slot,Stuff.Item(s),count,"Available");
+                Plate(slot,Inset,5);
                 var was=GUI.color;
                 if(count==0) GUI.color=new Color(1,1,1,.28f);
                 GUI.DrawTexture(new Rect(x+4,590,56,42),game.Tools.Portrait(Stuff.Item(s)),ScaleMode.ScaleToFit);
@@ -165,6 +186,7 @@ namespace Heliopause
             if(!busy && !goods.Affords(row))
             {
                 Plate(new Rect(624,110,158,114),CabinLight.Raised,7);
+                CardAt(new Rect(624,110,158,114),row.Makes);
                 KitImage(row.Makes,new Rect(632,116,142,102));
                 Text(798,110,about.Name,22,Ivory,271);
                 Text(1124-Measured(time,16),114,time,16,SteelText,80);
@@ -175,6 +197,7 @@ namespace Heliopause
             }
             Plate(new Rect(624,110,500,312),CabinLight.Raised,7);
             var picture=new Rect(674,122,400,288);
+            CardAt(picture,row.Makes);
             if(busy && !state.Waiting && state.Done<1)
             {
                 // It grows from the foot up, as it does in the machine.

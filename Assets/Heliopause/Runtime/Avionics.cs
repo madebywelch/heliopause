@@ -1231,7 +1231,9 @@ namespace Heliopause
             string message=game.Message;
             if(game.damage.Integrity<=0)
             {
-                cue=game.damage.CanPatch ? "DRIVE LOCKED    /    O   INSPECT    /    F   BRACE AT HATCH" :
+                cue=StarMap.AtHelm(game) && StarMap.CanShow(game) && game.Manifest.CanRepair(game)==null ?
+                    $"DRIVE LOCKED   /   M   SHIP   /   REPAIR {game.Manifest.RepairCost(game):N0} CR" :
+                    game.damage.CanPatch ? "DRIVE LOCKED    /    O   INSPECT    /    F   BRACE AT HATCH" :
                     "DRIVE LOCKED    /    O   INSPECT";
                 color=Red;
             }

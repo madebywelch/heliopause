@@ -130,6 +130,19 @@ namespace Heliopause
             Tell($"free flight: poor {game.Poor}, {Holds(game.Pack.Store)}, stock {Ledger.Stock(0)}, files {string.Join(", ",System.IO.Directory.GetFiles(root).Select(System.IO.Path.GetFileName))}");
         }
 
+        static IEnumerator JourneyGrip(GripMode mode)
+        {
+            if(game.Pack.Held==Tool.Grip && game.Pack.Mode==mode) yield break;
+            yield return Down(Key.Backquote);
+            Require(game.Hands.ToolRing,"the multi-tool ring opens");
+            Pointer(false,90*(mode==GripMode.Build ? Vector2.down : Vector2.up));
+            yield return frames(1);
+            Pointer(false);
+            press(Array.Empty<Key>());
+            yield return frames(4);
+            Require(game.Pack.Held==Tool.Grip && game.Pack.Mode==mode,$"multi-tool in {mode}");
+        }
+
         static IEnumerator Settler()
         {
             Page(true);
@@ -184,7 +197,7 @@ namespace Heliopause
             yield return Aim(reef+Vector3.up*.2f);
             yield return hold("journey-reef");
             yield return Tap(Key.Digit1);
-            Require(game.Pack.Held==Tool.Mover,"the earth mover lies under key 1");
+            Require(game.Pack.Held==Tool.Grip && game.Pack.Mode==GripMode.Dig,"key 1 draws the multi-tool in Dig");
             yield return Push();
             int took=0;
             for(int i=0;i<900 && game.Pack.Store.Holds(Stuff.Item(lead))<8;i++,took++)
@@ -210,7 +223,7 @@ namespace Heliopause
             var middle=World(draft,Vector3.zero);
             place(middle+new Vector3(0,0,-5.5f),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit3);
+            yield return JourneyGrip(GripMode.Build);
             yield return Down(Key.Q);
             yield return frames(20);
             Tell($"wheel before the shelter: '{game.Build.Wheel.Line}', wants {game.Build.Wheel.Wanted}");
@@ -227,7 +240,7 @@ namespace Heliopause
             var site=Ledger.Sites[0];
             Stand(World(site,new Vector3(.8f,.05f,-.7f)));
             yield return Settle(20);
-            yield return Tap(Key.Digit3);
+            yield return JourneyGrip(GripMode.Build);
             yield return Down(Key.Q);
             yield return frames(20);
             Tell($"wheel in the shelter: '{game.Build.Wheel.Line}', wants {game.Build.Wheel.Wanted}, page {game.Build.Wheel.Page}");

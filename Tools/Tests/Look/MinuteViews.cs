@@ -170,6 +170,7 @@ namespace Heliopause
             if(Pick("flight")) yield return Safe("flight",InFlight());
             if(Pick("orbit")) yield return Safe("orbit",IntoOrbit());
             if(Pick("entry")) yield return Safe("entry",Entering());
+            if(Array.IndexOf(asked,"drift")>=0) yield return Safe("drift",SwiftDrift());
             if(Pick("walk")) yield return Safe("walk",Spacewalking());
             if(Pick("landfall")) yield return Safe("landfall",FirstStep());
             if(Pick("front")) yield return Safe("front",AFront());
@@ -464,6 +465,37 @@ namespace Heliopause
             Fresh();
             yield return Frames(10);
             yield return Minute("entry",60,t=>Press(Key.C));
+        }
+
+        static IEnumerator SwiftDrift()
+        {
+            game.Settings.music=0;
+            yield return Home();
+            InSpace(145000,.35f);
+            Stand(game.Hull.Side.Landing,90,8);
+            game.Atmosphere.Reset(0,0);
+            Ajar(true,false);
+            game.GetComponent<Instruments>().enabled=true;
+            yield return Frames(90);
+            Time.captureDeltaTime=1f/30;
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using var film=File.Create(Path.Combine(Folder,"drift-film.txt"));
+            float turn=0;
+            yield return Minute("drift",8,t=>{
+                if(t>.35f && !game.Walk.Floating) Press(Key.W);
+                else Press();
+                if(game.Walk.Floating)
+                {
+                    float angle=145*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.9f,4.6f,t));
+                    game.Walk.Look(new Vector2(angle-turn,(angle-turn)*.065f));
+                    turn=angle;
+                }
+                Grab(image);
+                var frame=image.EncodeToJPG(90);
+                film.Write(frame,0,frame.Length);
+            });
+            Note("drift end");
+            UnityEngine.Object.Destroy(image);
         }
 
         static IEnumerator Spacewalking()

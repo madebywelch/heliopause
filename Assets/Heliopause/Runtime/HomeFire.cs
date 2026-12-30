@@ -51,12 +51,32 @@ namespace Heliopause
         // How long the fire still has to do, as one would say it.
         internal static string Wait(double seconds) => seconds<=0?"":seconds<55?"less than a minute":$"{Math.Ceiling(seconds/60):0} min";
 
-        // One word on how a furnace is doing.
+        internal static string PowerTip(HomeSite site) => !site.Cable.Plugged?
+            "Plug the power post cable into your ship":site.Cable.Lever!=HomeLever.FromShip?
+            "Set the power post to charge your home":"Check your ship's power";
+
+        // An idle furnace draws nothing even on a live grid. Only the main bank
+        // above its reserve can feed a melt without generation or the ship.
+        internal static bool Cold(HomeSite site)
+        {
+            var power=site.Power;
+            if(site.Cable.Plugged && site.Cable.Lever==HomeLever.FromShip ||
+                power.Now.Heat>0 || power.Now.Sun+power.Now.Wind>0) return false;
+            foreach(var bank in power.Batteries)
+                if(bank.Charge>HomePower.Battery*HomePower.Keep) return false;
+            return true;
+        }
+
         internal static string Fire(HomeSite site,ushort id)
         {
             var furnace=Furnaces.Of(site,id);
             var state=furnace.State;
-            if(state.Running) return Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name+(state.Starved?"    Almost no power":site.Lockers.TryGetValue(id,out var ore)?"    "+Wait(furnace.Left(ore)):"");
+            if(state.Running)
+            {
+                string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
+                if(state.Starved) return name+" needs power. "+PowerTip(site);
+                return "Making "+name+(site.Lockers.TryGetValue(id,out var ore)?"    "+Wait(furnace.Left(ore)):"");
+            }
             if(furnace.Full) return "Full";
             site.Lockers.TryGetValue(id,out var store);
             foreach(var s in store?.Slots??System.Array.Empty<ItemStack>()) if(Stuff.IsMaterial(s.Item)) return "Done";
@@ -64,7 +84,7 @@ namespace Heliopause
                 for(int i=0;i<Smelt.Table.Length;i++)
                     if(store.Holds(Smelt.Table[i].Input)>0 && furnace.Lacks(store,i) is >=0 and int lack)
                         return $"{Items.Of(Stuff.Item(Smelt.Table[i].Makes)).Name}    Needs {Crafting.Plain(Smelt.Table[i].With[lack].Ore).ToLowerInvariant()}";
-            return "";
+            return Cold(site)?"Needs power. "+PowerTip(site):"";
         }
     }
 }

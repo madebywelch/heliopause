@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0343",
+  changed: "0367",
   keywords: [
     "waypoint",
     "map marker",
@@ -28,13 +28,14 @@ export default {
   },
   sections: [
     {
-      // Runtime/CrewSatellites.cs (Joined, Walk, Tick), FreightPin.cs (nearby), StarMap.cs (DrawSatelliteCard), Satellite.cs (Readout).
+      // Runtime/CrewSatellites.cs (Joined, Walk, Tick), FreightPin.cs (nearby), Orbit.cs (Apsides), StarMap.cs (DrawSatelliteCard), Satellite.cs (Readout).
+      // Tools/Tests/Look/RelayViews.cs (orbit-before and orbit-after).
       heading: "Track a satellite with friends",
       keywords: ["satellites", "orbit", "join late", "Silent for", "nearby relays"],
-      body: "Press M and select the world the satellites orbit. Follow the dotted paths to their numbered cards. Even when two satellites pass close together, you can read each one’s altitude and battery charge separately. “Silent for” replaces the charge when the radio runs out of power. Within 10 km, look for the satellite’s marker in your view.",
+      body: "Press M and select the world the satellites orbit. Follow the dotted paths to their numbered cards. Low and High show the lowest and highest altitudes in kilometres. Compare the cards pictured before and after a bump. The satellite is still at 145 km, but its orbit now takes it higher. “Escape” replaces High when the path leads away for good. “Silent for” replaces the charge when the radio runs out of power. Within 10 km, look for the satellite’s marker in your view.",
       picture: {
-        src: "/0343-pair.webp",
-        alt: "Two cards at 145 km show Satellite 1 fully charged and Satellite 2 silent for 7 minutes and 14 seconds.",
+        src: "/0367-orbit.webp",
+        alt: "Satellite 1 before and after a bump. Low drops from 144.9 to 144.8 km. High rises from 145.0 to 146.6 km.",
       },
     },
     {

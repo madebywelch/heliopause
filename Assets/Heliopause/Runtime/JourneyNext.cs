@@ -29,7 +29,7 @@ namespace Heliopause
             if(next==HomeKind.None) return next;
             int lacks=HomeShape.Kg(next)-BuildStock(site);
             line=lacks>0?$"{HomeShape.Name(next)} next. {lacks} kg of stock missing":
-                next==HomeKind.Furnace?"Furnace next. It melts your ore":"Power post next. It holds the cable of your ship";
+                next==HomeKind.Furnace?HomeWheel.FurnaceTip:HomeWheel.PostTip;
             return next;
         }
 
@@ -294,6 +294,7 @@ namespace Heliopause
                 bool melting=need>tray && Melting(home,what);
                 if(tray>0) collect??=Items.Of(Stuff.Item(what)).Name.ToLowerInvariant();
                 float top=y+step/2-15;
+                CardAt(new Rect(624,top,126,28),Stuff.Item(what),count,"Per print");
                 KitImage(Stuff.Item(what),new Rect(624,top,38,28));
                 Text(665,top,Items.Of(Stuff.Item(what)).Name,15,Ivory,90);
                 Text(750,top,need>0?need.ToString():"Ready",16,need>0?Brass:water,70,true);

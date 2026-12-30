@@ -765,7 +765,13 @@ namespace Heliopause
             if(shut) Plate(r,CabinLight.Alpha(Inset,.55f));
             if(held) Fill(x+31,y+2,22,3,Brass);
             int count=kit.Crates(i)-(kit.Moving && kit.Dragging==i?kit.Amount:0);
-            bool part=kit.Crated(i,out var shelf,out int crate) && shelf.Part(crate);
+            bool crated=kit.Crated(i,out var shelf,out int crate);
+            if(over && kit.Dragging<0)
+            {
+                float kg=crated?shelf.Weight(crate,count):stack.Kg;
+                card=(r,item,count,kg,Stuff.IsOre(item)?Stuff.Word(Stuff.Grade(stack))+" grade":null);
+            }
+            bool part=crated && shelf.Part(crate);
             if(count>1) Text(r.xMax-51,r.yMax-(part?30:25),count.ToString(),16,Ivory,48,true);
             if(part)
             {
@@ -788,10 +794,79 @@ namespace Heliopause
 
         (int revision,int hose,int builder,int detector,int lens)? shownGrip;
 
+        // Collect the hit inside the panel, then paint outside its clip after all
+        // the controls. The card never takes input or a place in pad navigation.
+        (Rect slot,Inventory.Tool item,int count,float kg,string note) card;
+
+        void CardAt(Rect r,Inventory.Tool item,int count=1,string note=null)
+        {
+            if(game.Hands.On(r)) card=(r,item,count,count*Items.Of(item).Kg,note);
+        }
+
+        readonly System.Collections.Generic.List<(string text,int size,float offset,Color color)> cardLines=new();
+        (Inventory.Tool item,bool pad,bool sony,int revision) wrappedCard;
+        float cardHeight;
+
+        void DrawCard(float w,float h)
+        {
+            if(card.item==Inventory.Tool.None || game.Pack.Dragging>=0 || Event.current.type!=EventType.Repaint) return;
+            ref readonly var info=ref Items.Of(card.item);
+            const float width=374, inner=width-32, gap=10;
+            var slot=card.slot;
+            slot.position+=new Vector2(w-Inventory.Width,h-Inventory.Height)*.5f;
+            float pointerY=game.Hands.OnPad?slot.center.y:h-game.Hands.Point.y/GUI.matrix.m00;
+            // The widest target is the left-hand printer row. It always has
+            // space on the right, even at the minimum logical width of 1280.
+            float x=slot.xMax+gap;
+            if(x+width>w-gap) x=slot.xMin-gap-width;
+            var key=(card.item,game.Hands.OnPad,game.Hands.Sony,game.Settings.Revision);
+            if(wrappedCard!=key)
+            {
+                wrappedCard=key;
+                cardLines.Clear();
+                cardHeight=48;
+                Wrap(info.Purpose,16,Ivory);
+                Wrap(Items.Detail(card.item),15,water);
+            }
+            float height=cardHeight+46;
+            float y=Mathf.Clamp(pointerY-25,gap,h-height-gap);
+            var box=new Rect(x,y,width,height);
+            Plate(box,Inset,8);
+            Plate(box,Brass,8,1);
+            Text(x+16,y+7,info.Name,21,Brass,inner);
+            foreach(var line in cardLines) Text(x+16,y+line.offset,line.text,line.size,line.color,inner);
+            float top=y+cardHeight;
+            Fill(x+16,top+6,inner,1,Lip);
+            float kg=card.kg;
+            string weight=kg>0 && kg<.001f?$"{kg*1000000:0} mg":kg>0 && kg<1?$"{kg*1000:0.#} g":$"{kg:0.##} kg";
+            Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null?"":"     /     "+card.note),16,SteelText,inner);
+
+            void Wrap(string words,int size,Color color)
+            {
+                if(string.IsNullOrEmpty(words)) return;
+                face.fontSize=size;
+                string line="";
+                foreach(string word in words.Split(' ',StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string next=line.Length==0?word:line+" "+word;
+                    if(PadSigns.Measure(game.Hands.Say(next),game.Hands.Sony,face)>inner-6 && line.Length>0)
+                    {
+                        cardLines.Add((line,size,cardHeight-7,color));
+                        cardHeight+=size+5;
+                        line=word;
+                    }
+                    else line=next;
+                }
+                cardLines.Add((line,size,cardHeight-7,color));
+                cardHeight+=size+11;
+            }
+        }
+
         void DrawInventory(float w,float h)
         {
             var kit=game.Pack;
-            if(kit.Printer!=null) { DrawPrinter(w,h); return; }
+            card=default;
+            if(kit.Printer!=null) { DrawPrinter(w,h); DrawCard(w,h); return; }
             game.Hands.Page(4);
             Fill(0,0,w,h,CabinLight.Alpha(Inset,.68f));
             GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
@@ -860,6 +935,7 @@ namespace Heliopause
                 14,SteelText,700);
             if(KitButton(new Rect(950,671,174,46),"Close")) kit.Close(game);
             GUI.EndGroup();
+            DrawCard(w,h);
             if(kit.Moving)
             {
                 var pos=kit.Pointer+(game.Hands.OnPad?new Vector2(26,-26):Vector2.zero);

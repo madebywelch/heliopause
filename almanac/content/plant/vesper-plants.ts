@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0356",
+  changed: "0368",
   related: [
     "vesper",
     "wickwing",
@@ -137,7 +137,7 @@ export default {
       // Runtime/FloraField.cs (meadow spread), CrewPlants.cs.
       heading: "Ribbon Sedge",
       // Runtime/FloraFlowers.cs (Spend), FaunaWickFlight.cs (Trip).
-      body: "Look in wet, fertile meadows for taller Ribbon Sedge and thicker patches of Knotbloom. Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Look for Wickwings carrying pollen between flowers and Foldrays taking nectar back to a stone nest in the meadow. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
+      body: "Look in wet, fertile meadows for taller Ribbon Sedge and thicker patches of Knotbloom. To claim a trusted Reedhart, plant a tuft nearby. Aim at its chest and wait for “Sedge taking root” to change to “Claim Reedhart here”. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Look for Wickwings carrying pollen between flowers and Foldrays taking nectar back to a stone nest in the meadow. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
       picture: {
         src: "/0309-meadow.webp",
         alt: "Tall green blades and clusters of brown buds fill a meadow between ferns and drooping trees.",
@@ -184,7 +184,7 @@ export default {
     {
       // Runtime/KeeperSleep.cs (CaseBusy, Left), CrewPlants.cs and FloraPasture.cs (AcceptSedge).
       heading: "Can’t lift Ribbon Sedge?",
-      body: "If your crew keeps a pair of Thimblebacks, the keeper and the host can’t lift a tuft or pick up a sedge case. This still applies after the pair wakes. Ask another guest with empty hands to lift the sedge.",
+      body: "While Thimblebacks sleep in a hand case, the keeper and host can’t lift a tuft or pick up a sedge case. Wake the pair to carry plants again. Ask another guest with empty hands to lift the sedge.",
       picture: {
         src: "/thimbleback-case.webp",
         alt: "Two sleeping Thimblebacks lie side by side in the keeper’s case under a fern.",

@@ -33,6 +33,8 @@ namespace Heliopause
         internal Vector2 Push { get; private set; }
         // What a journey needs next, and the line about it. The wheel opens on its page and marks it.
         internal HomeKind Wanted;
+        internal const string FurnaceTip="Furnace needs power. Run a power post cable to your ship.";
+        internal const string PostTip="Power post. Plug its cable into your ship to power your home.";
         internal string Line="";
         internal HomeKind Choice => Place<0?HomeKind.None:Pages[Page].parts[Place];
         float held, idle;
@@ -239,10 +241,16 @@ namespace Heliopause
             string how=game.Hands.OnPad?$"{Hands.Sign(Btn.R1)}  Next page        Let go to take it":"Click or scroll for pages        Release Q to select";
             Plate(new Rect(left,middle.y+WheelRim+8,width,32),WheelPlate);
             Text(left,middle.y+WheelRim+8,how,15,Ivory,width,true);
-            if(wheel.Line.Length>0)
+            string caption=wheel.Choice==wheel.Wanted?wheel.Line:wheel.Choice switch
+            {
+                HomeKind.Furnace=>HomeWheel.FurnaceTip,
+                HomeKind.PowerPost=>HomeWheel.PostTip,
+                _=>wheel.Line
+            };
+            if(caption.Length>0)
             {
                 Plate(new Rect(left,y-33,width,32),WheelPlate);
-                Text(left,y-33,wheel.Line,15,Brass,width,true);
+                Text(left,y-33,caption,15,Brass,width,true);
             }
         }
     }

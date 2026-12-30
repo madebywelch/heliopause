@@ -2,12 +2,15 @@
 export default {
   name: "Foldray",
   since: "0288",
-  changed: "0355",
+  changed: "0368",
   related: ["vesper", "vesper-plants", "wickwing"],
   keywords: ["pearls", "Knotbloom", "nectar"],
   summary: "The Foldray is a low-flying pollinator with long, pale-edged wings.",
   action: "On Vesper, follow one back from the Knotbloom to a nest under a flat stone.",
   facts: [
+    // Runtime/FaunaFoldrayMeadow.cs (FoldrayMeadow), FaunaFoldray.cs (Foldrays).
+    ["Family size", "2 to 6", "Foldrays"],
+    ["Minimum distance between nests", "40", "m"],
     ["Air temperature for flight", "10 to 28", "°C"],
     ["Maximum wind along the route", "2", "m/s"],
     ["Pearls per store", "10", "pearls"],
@@ -21,7 +24,15 @@ export default {
       // Runtime/FaunaFoldray.cs (Bank, Here, SurveyRays, Rations, Grow, Return).
       // Runtime/FaunaBuildFoldray.cs (FoldrayMotion), FoldrayNest.cs.
       heading: "Find the nest",
-      body: "On Vesper’s original and new terrain, look among the Knotbloom in the meadow. The family comes into view within 32 m of the nest. As a Foldray lands, each wing doubles back halfway along its length. Look for smooth pleats tucked against its sides. The family sleeps pressed together in the straw.",
+      body: "Search sheltered, level patches of grass among thick stands of Knotbloom across Vesper. The family comes into view within 32 m of its stone. Older flights keep their original nest.",
+      picture: {
+        src: "/0368-family.webp",
+        alt: "Six Foldrays huddle in three rows behind a rim of golden straw under the stone.",
+      },
+    },
+    {
+      heading: "Watch the wings",
+      body: "As a Foldray lands, each wing doubles back halfway along its length. Look for smooth pleats tucked against its sides.",
       picture: {
         src: "/0346-rest.webp",
         alt: "A Foldray rests beside the straw nest with a folded wing fanned into narrow pleats along its side.",

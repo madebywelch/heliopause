@@ -123,11 +123,9 @@ namespace Heliopause
             var carried=game.Manifest.CarriedBy(0);
             if(carried!=null) yield return SetBoxDown(carried,FreightStage.Ground);
             game.Pack.Stow();
-            int key=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Mover);
-            Require(key>=0 && key<Inventory.BeltSize,"the earth mover is on the belt");
-            yield return Tap(Key.Digit1+key);
+            yield return JourneyGrip(GripMode.Dig);
             yield return frames(10);
-            Require(game.Manifest.CarriedBy(0)==null && game.Pack.Held==Tool.Mover,"hands free for the earth mover");
+            Require(game.Manifest.CarriedBy(0)==null,"hands free for the earth mover");
             float t=Time.time;
             while(Time.time-t<40 && Lands(out float now) && now>.4f)
             {
@@ -191,8 +189,7 @@ namespace Heliopause
             count??=()=>Lumps(ore);
             float t=Time.time;
             int had=count(), moves=0;
-            int key=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Mover);
-            if(game.Pack.Held!=Tool.Mover) yield return Tap(Key.Digit1+key);
+            yield return JourneyGrip(GripMode.Dig);
             yield return frames(15);
             float limit=Time.time+(want-had)*4+60, fed=Time.time;
             int had2=had;
@@ -524,7 +521,7 @@ namespace Heliopause
             // Where he unfolds the crate: beside the ship, or right where he stands.
             bool there=only.EndsWith("-ore");
             if(!there) yield return Go("back to the ship",()=>new Vector3(17,0,-3),1.5f);
-            yield return Tap(Key.Digit1+Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Builder));
+            yield return JourneyGrip(GripMode.Build);
             yield return Down(Key.Q);
             yield return frames(20);
             Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
@@ -549,7 +546,7 @@ namespace Heliopause
             yield return Wait("the shelter",()=>game.Home.Of(Home1).Rising.Count==0,20);
             yield return Enter();
             Note($"in the shelter {game.Home.Indoors}");
-            yield return Tap(Key.Digit1+Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Builder));
+            yield return JourneyGrip(GripMode.Build);
             yield return Down(Key.Q);
             yield return frames(20);
             Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
@@ -574,7 +571,7 @@ namespace Heliopause
             Note($"in front of it: '{game.Prompt}'");
 
             // The post, as the wheel says, outside the door on the side of the ship.
-            yield return Tap(Key.Digit1+Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Builder));
+            yield return JourneyGrip(GripMode.Build);
             yield return Down(Key.Q);
             yield return frames(20);
             Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
@@ -702,8 +699,8 @@ namespace Heliopause
             Require(game.Outside,"a stick walks out of the ship");
             yield return Roll(()=>new Vector3(14,0,14),1,20);
             yield return Roll(rock,2.6f,60);
-            for(int i=0;i<9 && game.Pack.Held!=Tool.Mover;i++) yield return Tip(next);
-            Require(game.Pack.Held==Tool.Mover,"R1 takes the earth mover");
+            for(int i=0;i<9 && game.Pack.Held!=Tool.Grip;i++) yield return Tip(next);
+            Require(game.Pack.Held==Tool.Grip && game.Pack.Mode==GripMode.Dig,"R1 draws the multi-tool in Dig");
             for(int i=0;i<12 && Lumps(Matter.Iron)<8;i++) { if(Spy(Matter.Iron,out var at)) yield return Aim(at); yield return Thumb(default,60,default,1); }
             yield return Thumb(default,40);
             Require(Lumps(Matter.Iron)>3,"R2 digs ore");
@@ -729,7 +726,12 @@ namespace Heliopause
             yield return frames(25);
             yield return Roll(()=>Door(-1.1f),.35f,8);
             Require(game.Home.Indoors,"and Square opens the door");
-            for(int i=0;i<9 && game.Pack.Held!=Tool.Builder;i++) yield return Tip(next);
+            const UnityEngine.InputSystem.LowLevel.GamepadButton modes=UnityEngine.InputSystem.LowLevel.GamepadButton.DpadDown;
+            yield return Thumb(default,12,default,0,modes);
+            yield return Thumb(default,3,Vector2.down,0,modes);
+            yield return Thumb(default,1,Vector2.down);
+            yield return Thumb(default,4);
+            Require(game.Pack.Held==Tool.Grip && game.Pack.Mode==GripMode.Build,"D-pad down and stick down select Build");
             HomeWheel.Find(HomeKind.Furnace,out _,out int place);
             float way=place*Mathf.PI*2/HomeWheel.Places;
             var push=new Vector2(Mathf.Sin(way),Mathf.Cos(way));

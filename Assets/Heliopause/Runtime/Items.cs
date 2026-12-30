@@ -35,7 +35,7 @@ namespace Heliopause
             new("Field monocular","Hold right click to zoom in.","6×   /   Optical magnification",1,.9f),
             new("Handheld life detector","Hold right click to identify plants, animals or ore. Aim at bare rock within 64 m to read its grade.","64 m   /   Automatic sweep",1,1.4f),
             new("Builder","Hold Q to build rooms, fit machines or deploy robots to lay pads.","Draws from the stock within 60 m",1,2.6f),
-            new("Building crate","The builder uses your pack after home and ship stock. Guests unload first. Use it to set up a room. Hold X to fold.","30 kg   /   Opens into a shelter of 3 × 3 m",CrateShelf.Stack,KitKg),
+            new("Building crate","Building stock for rooms and machines. The builder draws from home, ship, then pack. Guests unload first. Hold X to fold.","30 kg   /   Opens into a shelter of 3 × 3 m",CrateShelf.Stack,KitKg),
             new("Sealing foam","Hold left click until the hiss dies. T changes colour. Dries in ten minutes and leaves a weld.","About six holes   /   Fill it at the foam socket aboard or at home",1,2.1f),
             new("Soil hose","Left button takes, right button gives, R levels, the wheel sets the width.","0.4 to 3 m wide   /   Holds 40 m³",1,7.4f)
         };
@@ -48,6 +48,29 @@ namespace Heliopause
         // Materials, ores, suits and what only a printer makes have a table of their own.
         internal static bool Known(Tool item) => item>Tool.None && ((int)item<table.Length || Stuff.Known(item));
         internal static ref readonly Info Of(Tool item) => ref (int)item<table.Length?ref table[(int)item]:ref Stuff.Of(item);
+
+        // Follow the same recipes as the machines, including secondary ores.
+        internal static string Detail(Tool item)
+        {
+            if(Stuff.IsOre(item))
+            {
+                var outputs=new System.Collections.Generic.List<string>();
+                foreach(var row in Smelt.Table)
+                    if(row.Touches(Stuff.Ore(item)))
+                    {
+                        string name=Of(Stuff.Item(row.Makes)).Name;
+                        if(!outputs.Contains(name)) outputs.Add(name);
+                    }
+                return "Makes   "+string.Join(", ",outputs);
+            }
+            int recipe=Print.Row(item);
+            if(recipe==0) return Of(item).Spec;
+            ref readonly var print=ref Print.Table[recipe-1];
+            var parts=new System.Collections.Generic.List<string>();
+            foreach(var (what,count) in print.Cost) parts.Add($"{count} {Of(Stuff.Item(what)).Name}");
+            if(print.OilGrams>0) parts.Add($"{print.OilGrams} g oil");
+            return "Print with   "+string.Join(", ",parts);
+        }
 
         // Both sides change together or neither does. Each side may have been
         // moved by somebody else since the player saw it.

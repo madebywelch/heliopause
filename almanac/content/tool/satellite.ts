@@ -13,7 +13,7 @@ const recipe = parts
 export default {
   name: "Satellite",
   since: "0337",
-  changed: "0363",
+  changed: "0367",
   keywords: [
     "satellites",
     "safety line",
@@ -81,10 +81,10 @@ export default {
       },
     },
     {
-      // Runtime/SatelliteModel.cs (Make, farCells).
+      // Runtime/SatelliteModel.cs (Make, farCells), StarMap.cs (DrawSatelliteCard), Orbit.cs (Apsides).
       heading: "Follow the glint",
       keywords: ["solar leaves", "flicker"],
-      body: "Look back as you fly away. In sunlight the grid of cells on each panel fades into a steadier glint. If you lose sight of it, press M and select the world to trace the dotted orbit.",
+      body: "Look back as you fly away. In sunlight the grid of cells on each panel fades into a steadier glint. If you lose sight of it, press M and select the world to trace the dotted orbit. After a bump, compare Low and High on its card. Even if the line barely moves, these heights in kilometres can change. “Escape” means the satellite won’t circle back.",
       picture: {
         src: "/0362-glint.webp",
         alt: "Above the same curved horizon, two bright panels flank the case up close. Farther away the satellite is a sliver of light.",

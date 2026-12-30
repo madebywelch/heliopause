@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world", "cave"],
   order: 2,
   since: "0008",
-  changed: "0363",
+  changed: "0368",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -95,7 +95,7 @@ export default {
     {
       // Shaders/FarLand.hlsl (FarGround), Shore/Highland.hlsl (HighlandGround).
       heading: "Snow from orbit",
-      body: "Look through a gap in the clouds over Vesper’s ridges. Snow fills the gullies, forking around steep faces of bare rock. Follow the smaller ridges below the snowline by the strips of light and shade on either side.",
+      body: "Look through a gap in the clouds over Vesper’s ridges. Snow fills the gullies, forking around steep faces of bare rock. Look straight down to pick out smaller mountain spurs. Trace each sunlit face along the dark hollow beside it. Near the horizon the edges soften.",
       picture: {
         src: "/0331-ridges.webp",
         alt: "Dark fingers of rock divide the white slopes below Vesper’s curved blue horizon.",
@@ -129,9 +129,9 @@ export default {
       },
     },
     {
-      // Runtime/FaunaFoldray.cs (Bank, Here, Draw).
+      // Runtime/FaunaFoldray.cs (Foldrays), FaunaFoldrayMeadow.cs (FoldrayMeadow).
       heading: "Among the Knotbloom",
-      body: "On a calm day, watch for a Foldray with long copper-brown wings skimming the meadow. Follow it from an open flower to a flat stone. The nest lies in a different meadow on the new terrain. Older flights keep the original site.",
+      body: "On a calm day, watch for a Foldray with long copper-brown wings skimming the meadow. Follow it from an open flower to a flat stone. Look beneath it for a family huddled in straw. Search the next sheltered patch of Knotbloom for another nest.",
       picture: {
         src: "/foldray-wild-0.webp",
         alt: "A Foldray raises its wings among the grass stems, showing the pale ribs underneath.",

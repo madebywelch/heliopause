@@ -16,13 +16,13 @@ const subjects: Record<string, RegExp> = {
     /\b(?:building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|sew twice as many straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace: /\b(?:machines now run on power|large printer|order a suit|Print stays selected)\b/i,
   places:
-    /\b(?:track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
+    /\b(?:star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
   stitchcase: /\bTiny animals cast soft shadows\b/i,
-  thimbleback: /\bcold sleep window\b/i,
+  thimbleback: /\b(?:choose cold sleep|cold sleep window)\b/i,
   lumen: /\bTuftlings\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
-    /\b(?:Carry plants (?:palm up )?with their soil|cold sleep window|Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Keepnuts?|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Short sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
+    /\b(?:sedge is taking root|choose cold sleep|Carry plants (?:palm up )?with their soil|cold sleep window|Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Keepnuts?|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Short sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
   vesper:
@@ -30,7 +30,7 @@ const subjects: Record<string, RegExp> = {
   "tripod-drill":
     /\b(?:saved tripod pour|Resume tripod drilling|Power the tripod|tripod power plug|tripod unfold)\b/i,
   "compost-bin":
-    /\b(?:Grazers can leave dung|Pick up dung|into compost|dry (?:cuttings|Pipereed) for compost|(?:dung|bread) for compost|Spread compost|Grazer dung is a heap)\b/i,
+    /\b(?:pellets for compost|Grazers can leave dung|Pick up dung|into compost|dry (?:cuttings|Pipereed) for compost|(?:dung|bread) for compost|Spread compost|Grazer dung is a heap)\b/i,
   "solar-panel": /\bsolar arrays?\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
