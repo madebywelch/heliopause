@@ -156,8 +156,8 @@ impl Bench {
         let key = SigningKey::from_bytes(&[7; 32]);
         let root = std::env::temp_dir().join(format!("heliopause-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let store = Store::new(root.clone(), vec![key.verifying_key()], "test").unwrap();
-        Bench { port, net: Net::new(&format!("http://127.0.0.1:{port}")).unwrap(), host, key, root, store, known: Default::default(), serial: AtomicU64::new(100) }
+        let store = Store::new(root, vec![key.verifying_key()], "test").unwrap();
+        Bench { port, net: Net::new(&format!("http://127.0.0.1:{port}")).unwrap(), host, key, root: store.root.clone(), store, known: Default::default(), serial: AtomicU64::new(100) }
     }
 
     /// Pieces of 100,000 bytes. Where the cuts are is the business of the one who publishes.

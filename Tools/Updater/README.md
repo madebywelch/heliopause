@@ -56,7 +56,7 @@ The same run exports `Square.png` and `Round.png` in `target/art`.
 
 ## Test changes
 
-Run `./test.sh` on a Mac to exercise updates with test data. Some checks open windows. `./test.sh windows` also cross-compiles the Windows test programs. Run those binaries on Windows to exercise the Windows code. The `sample` feature is for tests only.
+Run `./test.sh` on a Mac to exercise updates with test data. Some checks open windows. The icon check first verifies that LaunchServices passes both `open --env` and `--args` to a test app. If the development VM drops them, run from Terminal on a logged-in Mac desktop or use Studio apm1. `./test.sh windows` also cross-compiles the Windows test programs. Run those binaries on Windows to exercise the Windows code. The `sample` feature is for tests only.
 
 ## Independent builds
 

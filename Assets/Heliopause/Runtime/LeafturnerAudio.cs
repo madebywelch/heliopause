@@ -1,0 +1,63 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Shared by the whole drift. Call at first movement with the world position
+    // of the leaf or shell. The listener supplies the same cave return as drips.
+    internal sealed class LeafturnerAudio
+    {
+        readonly Expedition game;
+        readonly Takes lift=new("Fauna/LeafturnerLift",3);
+        readonly Takes fall=new("Fauna/LeafturnerFall",3);
+        readonly Takes shred=new("Fauna/LeafturnerShred",3);
+        readonly Takes scurry=new("Fauna/LeafturnerScurry",3);
+        readonly Takes shells=new("Fauna/LeafturnerShells",3);
+
+        // Let a leaf land over the end of a scurry, but never
+        // multiply the volume by the number of animals under it.
+        readonly (AudioSource source,AudioLowPassFilter filter)[] voices=new (AudioSource,AudioLowPassFilter)[2];
+
+        internal LeafturnerAudio(Expedition owner)
+        {
+            game=owner;
+            for(int i=0;i<voices.Length;i++)
+            {
+                var child=new GameObject("Leafturner");
+                child.transform.SetParent(game.weather.transform,false);
+                var source=child.AddComponent<AudioSource>();
+                (source.playOnAwake,source.spatialBlend,source.dopplerLevel)=(false,1,0);
+                source.rolloffMode=AudioRolloffMode.Linear;
+                source.minDistance=.65f;
+                source.maxDistance=2.2f;
+                voices[i]=(source,child.AddComponent<AudioLowPassFilter>());
+            }
+        }
+
+        internal void Lift(Vector3 at) => Play(lift,at);
+        internal void Fall(Vector3 at) => Play(fall,at);
+        internal void Shred(Vector3 at) => Play(shred,at);
+        internal void Scurry(Vector3 at) => Play(scurry,at);
+        internal void Shells(Vector3 at) => Play(shells,at);
+
+        void Play(Takes takes,Vector3 at)
+        {
+            if(game.Halted || AudioListener.pause || !game.Outside) return;
+            float distance=Vector3.Distance(game.eyes.transform.position,at);
+            if(distance>=voices[0].source.maxDistance) return;
+            var sky=game.weather.Surroundings;
+            float gain=game.Settings.nature*Hearing.Level(game.weather.LocalAir.Density)
+                *(game.sounds ? game.sounds.Others*game.sounds.Yield : 1);
+            if(sky==null || gain<=0) return;
+            foreach(var (source,filter) in voices)
+            {
+                if(source.isPlaying) continue;
+                source.transform.position=at;
+                filter.cutoffFrequency=sky.Cutoff(distance);
+                source.volume=gain;
+                source.clip=takes.Next();
+                if(source.clip) source.Play();
+                return;
+            }
+        }
+    }
+}

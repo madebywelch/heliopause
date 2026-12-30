@@ -498,6 +498,22 @@ fn the_icon_is_there_whole_and_comes_back() {
         fs::write(app.join("Contents/Info.plist"), PLIST).unwrap();
         app
     };
+    // Some Mac sessions accept open but discard both --args and --env. Without
+    // HELIOPAUSE_HOME the restarted launcher would use the user's real folder.
+    {
+        let b = Bench::new("open");
+        let probe = b.root.join("Probe.app");
+        let program = probe.join("Contents/MacOS/Probe");
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::copy(real("HELIOPAUSE_GAME").unwrap_or(env!("CARGO_BIN_EXE_sample-game").into()), &program).unwrap();
+        fs::write(probe.join("Contents/Info.plist"), PLIST.replace("Heliopause", "Probe").replace(".test", ".probe")).unwrap();
+        let status = Command::new("/usr/bin/open").args(["--env", "HELIOPAUSE_PROBE=1", "-n"]).arg(probe).args(["--args", "--after"]).status().unwrap();
+        let end = Instant::now() + Duration::from_secs(10);
+        let result = program.with_extension("result");
+        while status.success() && !result.metadata().is_ok_and(|m| m.len() > 0) && Instant::now() < end { std::thread::sleep(Duration::from_millis(30)); }
+        assert!(fs::read_to_string(result).is_ok_and(|s| s == "ok"),
+            "Mac icon test requires LaunchServices to pass open --env and --args. Run Tools/Updater/test.sh from a logged-in Mac desktop or on Studio apm1.");
+    }
     for newer in [false, true] {
         let mut s = Seat::new(if newer { "app2" } else { "app" });
         let down = s.b.root.join("Downloads");
