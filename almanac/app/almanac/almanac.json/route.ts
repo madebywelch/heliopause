@@ -1,4 +1,4 @@
-import { almanac } from "../../lib/export";
+import { almanac } from "../../../lib/export";
 
 export const dynamic = "force-static";
 

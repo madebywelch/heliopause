@@ -6,7 +6,7 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0369",
+  changed: "0372",
   related: ["vesper", "vesper-plants", "riftstalker", "compost-bin"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
@@ -44,7 +44,7 @@ export default {
       // Runtime/KeeperSleep.cs (AtLip, HoldPair, Claim, Left, Tick), Expedition.cs and FloraTreading.cs.
       heading: "Claim a pair at the nest",
       keywords: ["young in the nest", "wait behind both", "carry a pair"],
-      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. At “Claim both Thimblebacks”, hold E or Square for 2 seconds. Both stay awake at the nest. For a longer move, release the button, aim at the nest and hold again at “Rewrap both”. Check the case window for both sleepers. They stay asleep when you reload. The crew can carry one pair at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
+      body: "With empty hands, crouch behind both adults within 1.5 m of each. Aim between them and wait for both to settle. If there are young in the nest, the adults stay with them. At “Claim both Thimblebacks”, hold E or Square for 2 seconds. Both stay awake at the nest. If you leave the crew and rejoin while they’re awake, you’re still their keeper. For a longer move, release the button, aim at the nest and hold again at “Rewrap both”. Check the case window for both sleepers. They stay asleep when you reload. The crew can keep one pair or one Foldray family at a time. If a guest leaves with the case, the host takes it. On a local crew server, it goes to the first available pilot instead.",
       picture: {
         src: "/0338-sleepers.webp",
         alt: "Two sleeping Thimblebacks face opposite ways behind the case window in sunlight.",

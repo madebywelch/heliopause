@@ -1,10 +1,11 @@
-import { builds } from "../../../lib/builds";
-import { entries } from "../../../lib/entries";
+import { builds } from "../../../../lib/builds";
+import { entries } from "../../../../lib/entries";
 
 type Props = { params: Promise<{ build: string }> };
 export const generateStaticParams = () => builds.map(({ number }) => ({ build: number }));
 export async function generateMetadata({ params }: Props) {
-  return { title: `Build ${(await params).build}` };
+  const { build } = await params;
+  return { title: `Build ${build}`, alternates: { canonical: `/almanac/builds/${build}/` } };
 }
 export default async function Page({ params }: Props) {
   const { build } = await params;
@@ -14,7 +15,7 @@ export default async function Page({ params }: Props) {
   const newer = builds[i - 1];
   return (
     <article className="mx-auto max-w-3xl">
-      <a href="/builds/" className="label">
+      <a href="/almanac/builds/" className="label">
         ← Build history
       </a>
       <h1 className="mt-8 mb-3">Build {build}</h1>
@@ -27,7 +28,7 @@ export default async function Page({ params }: Props) {
             {ids.length > 0 && (
               <div className="details flex flex-wrap gap-x-4">
                 {ids.map((id) => (
-                  <a key={id} href={`/${id}/`}>
+                  <a key={id} href={`/almanac/${id}/`}>
                     {entries[id].name} ↗
                   </a>
                 ))}
@@ -44,15 +45,15 @@ export default async function Page({ params }: Props) {
               !changes.some((c) => c.ids.includes(id)),
           )
           .map(([id, e]) => (
-            <a key={id} href={`/${id}/`}>
+            <a key={id} href={`/almanac/${id}/`}>
               {e.since === build ? "Introduced" : "Changed"} · {e.name} ↗
             </a>
           ))}
       </div>
       <nav className="details flex justify-between my-10">
-        {older && <a href={`/builds/${older.number}/`}>← {older.number}</a>}
+        {older && <a href={`/almanac/builds/${older.number}/`}>← {older.number}</a>}
         {newer && (
-          <a className="ml-auto" href={`/builds/${newer.number}/`}>
+          <a className="ml-auto" href={`/almanac/builds/${newer.number}/`}>
             {newer.number} →
           </a>
         )}

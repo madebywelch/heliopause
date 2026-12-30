@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0366",
+  changed: "0373",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -60,6 +60,16 @@ export default {
       heading: "Build between trees and homes",
       body: "On a local crew server, “Tree in the way” means the outline crosses a trunk. Move it clear of the trunk. If a fitting on the ground says “No room here”, check for overlap with a nearby home. Leave its steps and landing pad clear too.",
       picture: photos.yard,
+    },
+    {
+      // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, Items.cs (KitKg), CourierManifest.Reach.
+      heading: "Short of blocks",
+      keywords: ["SITE distance", "building crates", "stock"],
+      body: "On a journey, read the line above the Builder wheel. It shows the distance to SITE and the price of 300 kg of blocks. Land within 150 m of SITE on dry ground. At the helm, open Map, choose Ship and buy 10 crates for 360 credits. In a crew, the host buys them. Park within 60 m of home to use the ship’s stock.",
+      picture: {
+        src: "/0373-stock.webp",
+        alt: "Above the Builder tabs, SITE is 0 m away and 300 kg of blocks cost 360 credits.",
+      },
     },
     {
       // Runtime/GroundLedger.cs (Retain).

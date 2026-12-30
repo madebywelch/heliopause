@@ -158,17 +158,17 @@ export function Animal({ id }: { id: Id }) {
 
 // Forage.cs (plants), FaunaThimbleback.cs (fallen sedge), FaunaHunt.cs (prey), KiteField.cs (the dead), ColonyField.cs (alarm).
 const nodes: Record<string, [number, number, string, string?]> = {
-  galekite: [84, 24, "Galekite", "/galekite/"],
+  galekite: [84, 24, "Galekite", "/almanac/galekite/"],
   carrion: [84, 98, "Carrion"],
-  riftstalker: [262, 74, "Riftstalker", "/riftstalker/"],
-  reedhart: [50, 166, "Reedhart", "/reedhart/"],
-  ledgehorn: [180, 166, "Ledgehorn", "/ledgehorn/"],
-  stonepip: [306, 166, "Stonepip", "/stonepip/"],
-  frostback: [112, 226, "Frostback", "/frostback/"],
-  ferndiver: [250, 226, "Ferndiver", "/ferndiver/"],
-  sedge: [70, 306, "Ribbon Sedge", "/vesper-plants/"],
-  mat: [240, 306, "Lantern Mat", "/vesper-plants/"],
-  thimbleback: [70, 366, "Thimbleback", "/thimbleback/"],
+  riftstalker: [262, 74, "Riftstalker", "/almanac/riftstalker/"],
+  reedhart: [50, 166, "Reedhart", "/almanac/reedhart/"],
+  ledgehorn: [180, 166, "Ledgehorn", "/almanac/ledgehorn/"],
+  stonepip: [306, 166, "Stonepip", "/almanac/stonepip/"],
+  frostback: [112, 226, "Frostback", "/almanac/frostback/"],
+  ferndiver: [250, 226, "Ferndiver", "/almanac/ferndiver/"],
+  sedge: [70, 306, "Ribbon Sedge", "/almanac/vesper-plants/"],
+  mat: [240, 306, "Lantern Mat", "/almanac/vesper-plants/"],
+  thimbleback: [70, 366, "Thimbleback", "/almanac/thimbleback/"],
 };
 const plants = ["sedge", "mat"];
 const eaten = [

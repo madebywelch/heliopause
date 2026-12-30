@@ -286,9 +286,9 @@ namespace Heliopause
                 Place(door.feet);
                 LookAt(door.aim);
                 yield return Wait("guest can aim at engineering door",()=>game.Prompt.Contains("Open engineering"));
-                Verify(game.Prompt.Contains("F   Stay open"),"the door says that it stays open");
+                Verify(game.Prompt.Contains("F   Close behind me"),"F offers to close the engineering door behind the guest");
                 yield return Tap(Key.F);
-                yield return Wait("the guest's F reaches the prompt",()=>game.Prompt.Contains("F   Close behind me"));
+                yield return Wait("F now offers to leave the engineering door open",()=>game.Prompt.Contains("F   Stay open"));
             }
             yield return Wait("both pilots see the setting",()=>game.ClosesBehind(ShipAir.Control.Engineering));
             yield return Sync("habit");

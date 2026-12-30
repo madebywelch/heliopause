@@ -368,7 +368,7 @@ namespace Heliopause
 
         void StartDrawing()
         {
-            if(Why!=HomeRefusal.None) { Refuse(Why); return; }
+            if(Why!=HomeRefusal.None) { Blocked(); return; }
             rectangle=true;
             wide=deep=0;
             grip=site.Anchor.Level+(site==draft?Field.Into(site,ground):HomeShape.Centre(key)).y;
@@ -526,7 +526,7 @@ namespace Heliopause
         {
             if(Busy) return;
             rectangle=false;
-            if(!Aimed || Why!=HomeRefusal.None || site!=draft && Ledger.Find(site.Id)!=site) { Refuse(Why); StopDrawing(); return; }
+            if(!Aimed || Why!=HomeRefusal.None || site!=draft && Ledger.Find(site.Id)!=site) { Blocked(); StopDrawing(); return; }
             if(room.Count>0)
             {
                 var run=room.ToArray();
@@ -560,6 +560,7 @@ namespace Heliopause
                 HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {first.Words} now    {(whole-first).Words} to close{coat}":
                 HomeShape.Fitted(Kind) && whole.Blocks==whole.Kg?$"{HomeShape.Name(Kind)}    {whole.Kg} kg":$"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
             string space=counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
+            string detail=null;
             Note=shut>0 && wait>0?$"{wait} frame{(wait==1?"":"s")} left":
                 hinders?HomeLedger.Explain(HomeRefusal.Framed):
                 already && just==0?"This one stands already. For one inside look at its line on the floor":
@@ -568,10 +569,10 @@ namespace Heliopause
                 !Aimed?Drawing?"Aim at open ground or at a floor":Kit || HomeShape.Legged(Kind)?onDeck?"Aim past the edge of your deck":"Aim at open ground":HomeShape.Yard(Kind)?"Aim at the ground near your home":Kind==HomeKind.Shelf?"Aim at a wall of your home":
                     HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
                 Drawing && Why is HomeRefusal.Stock or HomeRefusal.Steel?Sketch():
-                Why==HomeRefusal.Far?$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m":
-                Why==HomeRefusal.Hung && Hanging(site,key) is string thing?$"Take the {thing} down first":
+                Why==HomeRefusal.Far?(detail=$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m"):
+                Why==HomeRefusal.Hung && Hanging(site,key) is string thing?(detail=$"Take the {thing} down first"):
                 Why==HomeRefusal.Stock?StockShort:
-                Why is HomeRefusal.Steel or HomeRefusal.Glass or HomeRefusal.Aluminium or HomeRefusal.Wire or HomeRefusal.Cells && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?"Your ship is too far away to give its stock":
+                Why is HomeRefusal.Steel or HomeRefusal.Glass or HomeRefusal.Aluminium or HomeRefusal.Wire or HomeRefusal.Cells && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?(detail="Your ship is too far away to give its stock"):
                 Why!=HomeRefusal.None?HomeLedger.Explain(Why):
                 Drawing && !rectangle && wait>0?Waiting(near,wait):
                 Drawing?Sketch():
@@ -601,6 +602,7 @@ namespace Heliopause
             {
                 Card=CardOf(spot);
                 Note=NoteOf();
+                if(Roboting && Aimed && Why is HomeRefusal.Far or HomeRefusal.Steep) detail=Note;
             }
             Keys=Hints(view,struck,fixture,wait>0);
             if(shut==0 && Orderable(view,struck,fixture,out var target))
@@ -622,6 +624,11 @@ namespace Heliopause
                     Note="Robot    "+worker.FrameWork;
                     Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
                 }
+            }
+            if(blocked!=HomeRefusal.None && Note!=detail)
+            {
+                string reason=RefusalText(blocked);
+                if(Note!=reason) game.CrewNotice(reason);
             }
             if(!Aimed) (Stock,purse)=(Field.BuildStock(near,Kind!=HomeKind.Pad),near);
         }

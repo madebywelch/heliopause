@@ -253,7 +253,7 @@ export function Compare() {
             <td />
             {ring.map((id) => (
               <th scope="col" key={id}>
-                <a href={`/${id}/`}>{names(id)}</a>
+                <a href={`/almanac/${id}/`}>{names(id)}</a>
               </th>
             ))}
           </tr>

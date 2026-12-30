@@ -4,6 +4,6 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 .proof/
-/public/brand/
+/public/almanac/brand/
 lib/discovered.ts
 /ask/guide.json

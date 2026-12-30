@@ -61,7 +61,7 @@ export default function Fleet({ entries }: { entries: Record<string, Entry> }) {
             {fleet.map(({ id, name, cells }) => (
               <tr key={id}>
                 <th scope="row">
-                  <a href={`/${id}/`}>{name}</a>
+                  <a href={`/almanac/${id}/`}>{name}</a>
                 </th>
                 {columns.map((c, i) => (
                   <td key={c}>{cells[i]}</td>

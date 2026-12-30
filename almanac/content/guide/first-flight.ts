@@ -22,7 +22,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0338",
+  changed: "0373",
   related: [
     "swift",
     "soil-press",
@@ -35,6 +35,7 @@ export default {
     "vesper-plants",
     "cellarer",
     "thimbleback",
+    "foldray",
     "home",
     "room",
   ],
@@ -61,6 +62,26 @@ export default {
   },
   sections: [
     {
+      // Tools/Windows/GraphicsCheck.cs (Warn, Check). Tools/Updater/src/store.rs (windows_ended),
+      // view.rs and trouble.rs supply the launcher's message and report button.
+      heading: "If the game closes at startup on Windows",
+      keywords: ["Intel driver warning", "crash on launch", "won’t start", "launcher"],
+      body: "On Vulkan, Heliopause asks “Try anyway?” if it detects an Intel graphics driver at version 30.0.101.1191 or earlier. Yes starts the game despite the risk of a crash. Choose No to quit, install the latest graphics driver from Intel, then restart your PC.",
+      picture: {
+        src: "/0370-driver.webp",
+        alt: "At the Intel warning, choose No, update the driver, restart the PC and press Play.",
+      },
+    },
+    {
+      // Tools/Updater/src/store.rs (windows_ended), platform/windows.rs (active_cards).
+      heading: "The game closed three times",
+      body: "The Windows launcher shows this message after three crashes in a row on the same build, each less than two minutes after launch. It suggests a driver problem even on other brands of graphics card. Update the driver for the card it names, restart your PC and press Play. If the game still closes, choose Report a problem.",
+      picture: {
+        src: "/0370-retry.webp",
+        alt: "Three consecutive crashes before the two-minute mark lead to driver advice and Report a problem.",
+      },
+    },
+    {
       // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.
       // Runtime/DebrisField.cs (Touch).
       heading: "Coast, brake and land",
@@ -71,26 +92,48 @@ export default {
       },
     },
     {
-      // Runtime/FaunaMind.cs, FaunaShy.cs and FaunaHunt.cs govern wild animals.
+      // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.
+      heading: "Brace a broken frame for free",
+      keywords: ["drive locked", "buried", "frame broken", "stuck after a crash"],
+      body: "If the helm says “Frame broken”, press F to stand up. Go to the side hatch on your ship and press F at “Brace frame”. Return to the helm. Look for “Frame braced” or, if you’re buried, the depth in metres. Press I if the engine is off and hold Space to lift out.",
+      picture: {
+        src: "/helm.webp",
+        alt: "Swift’s pilot seat and instruments under the curved windscreen.",
+      },
+    },
+    {
+      // Runtime/KeeperSleep.cs (AimPair).
       heading: "Take a walk",
-      body: "Press F to leave the chair. Walk back from the helm and press E at the left door. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. You can watch wild animals, but you can’t tame them or keep them as pets.",
+      body: "Press F to leave the chair. Walk back from the helm and press E at the left door. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
       },
     },
     {
+      // Runtime/Inventory.cs (DrawCard), Items.cs (Detail), MakerDisplay.cs (CardAt).
+      heading: "Read an item card",
+      keywords: ["inventory", "weight", "stack", "ore grade", "gamepad"],
+      body: "Point at an item in your pack or a locker with the mouse, or select it with the D-pad. The card explains its use. The bottom line gives the count and total weight of the stack. Check ore here for its grade. At a printer, point at an ingredient to see how much one print takes.",
+      picture: {
+        src: "/0371-steel.webp",
+        alt: "The locker card for steel shows 12 bars weighing 12 kg in total.",
+      },
+    },
+    {
+      // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, Items.cs (KitKg), HomeLedger.cs.
       heading: "Buy building stock",
       keywords: ["blocks", "building crates", "SITE", "soil press"],
-      body: "Stock is building blocks. Each block weighs 1 kg. A new journey starts at SITE with 180 kg aboard. After you unfold your shelter crate, building a furnace and a power post leaves just 10 kg. At the helm, press M, choose Ship, select +10 crates and confirm. You get 300 kg for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
+      body: "Stock is building blocks. Each block weighs 1 kg. A new journey starts at SITE with 180 kg aboard. After you unfold your shelter crate, building a furnace and a power post leaves just 10 kg. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. At the helm, press M, choose Ship, select +10 crates and confirm. You get 300 kg for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
       picture: photos.shelter,
     },
     {
       // Shore/BasaltFrag.hlsl starts at age zero. Shore/Resources/GroundKeep.shader
       // rejects age three and prevents older samples from blending in.
+      // Shore/BasaltFrag.hlsl and Shaders/AerialPerspective.hlsl (AIR_SAMPLE_LOOP on Metal).
       heading: "Watch the ground",
-      keywords: ["terrain", "ground refresh", "footsteps"],
-      body: "Look for red rock near the ship to spot iron. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. In quiet stretches you can hear each footfall clearly. Repeated steps soften until you pause or change surfaces.",
+      keywords: ["terrain", "ground refresh", "footsteps", "Mac ground shader pause"],
+      body: "Look for red rock near the ship to spot iron. On Mac, the first pause while the game loads ground shaders is shorter. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. In quiet stretches you can hear each footfall clearly. Repeated steps soften until you pause or change surfaces.",
       picture: {
         src: "/reef.webp",
         alt: "A rusty stripe in the grass leads to red rocks between the trees on Vesper.",
@@ -191,9 +234,9 @@ export default {
       },
     },
     {
-      // Runtime/KeeperSleep.cs (AtLip, HoldPair, ReadyServer), KeeperWake.cs (AimKept).
+      // Runtime/KeeperSleep.cs (AtLip, HoldPair, Joined), KeeperWake.cs (AimKept).
       heading: "Move Thimblebacks on a local crew server",
-      body: "On Vesper, crouch behind both adults with empty hands. Aim between them. When both settle and Hold E appears, hold E to put them to sleep in one case. Find a wet fern near Ribbon Sedge on a marsh bank. Aim at the ground and hold E at “Good bank” to wake both.",
+      body: "On Vesper, crouch behind both adults with empty hands. Aim between them. When both settle, hold E to claim them. They stay awake and still belong to you when you rejoin. To carry them, release E, aim at the nest and hold E again at “Rewrap both”. Find a wet fern near Ribbon Sedge on a marsh bank. Aim at the ground and hold E at “Good bank” to wake both.",
       picture: {
         src: "/thimbleback-case.webp",
         alt: "Two sleeping Thimblebacks face opposite ways under the clear lid of a case among the ferns.",
@@ -222,7 +265,7 @@ export default {
     {
       // Runtime/DoorHabits.cs (Linger, CloseBehind), VesselAudio.cs.
       heading: "Close behind me",
-      body: "Ship doors stay open. Face one and press F to make it shut 1.6 seconds after the last person clears it. In orbit, a clear hatch or ramp closes automatically if a passenger runs low on air. Listen for the hatch as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
+      body: "The F prompt shows what pressing it will do. Choose “Close behind me” to shut the door 1.6 seconds after the last person clears it. Choose “Stay open” to turn that off. In orbit, a clear hatch or ramp closes automatically if a passenger runs low on air. Listen for the hatch as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
       picture: {
         src: "/heron-lock.webp",
         alt: "Heron’s green inner door stands open beside the closed outer hatch.",

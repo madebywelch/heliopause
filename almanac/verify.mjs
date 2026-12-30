@@ -1,17 +1,41 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 
-const base = "https://almanac.invalid";
+const base = "https://playheliopause.com";
 // The download of the game and our Discord are the only addresses elsewhere.
 const elsewhere = [
-  "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe",
+  "https://dl.playheliopause.com/HeliopauseSetup.exe",
   "https://discord.gg/VMpyR253W8",
 ];
 const errors = new Set();
+const pages = [];
+// Next exports the error page under several names. Keep them all out of the sitemap.
+const errors404 = new Set(["404.html", "404/index.html", "_not-found/index.html"]);
+for (const file of errors404) {
+  const target = join("out/almanac", file);
+  mkdirSync(dirname(target), { recursive: true });
+  copyFileSync(join("out", file), target);
+}
 for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsWith(".html"))) {
-  if (/^build\/[^/]+\/index\.html$/.test(file))
-    errors.add(`${file}: build pages belong under builds/ only`);
   const html = readFileSync(join("out", file), "utf8");
+  if (!errors404.has(file.replace(/^almanac\//, ""))) {
+    const url = new URL(file.replace(/index\.html$/, ""), base).href;
+    if (!html.includes(`rel="canonical" href="${url}"`))
+      errors.add(`${file}: expected canonical ${url}`);
+    if (
+      file !== "index.html" &&
+      (!file.startsWith("almanac/") || file.startsWith("almanac/build/"))
+    )
+      errors.add(`${file}: unexpected page location`);
+    pages.push(url);
+  }
   for (const [, ref] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) {
     if (elsewhere.includes(ref)) continue;
     const url = new URL(ref, `${base}/${file}`);
@@ -30,4 +54,16 @@ for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsW
 if (errors.size) {
   console.error([...errors].join("\n"));
   process.exitCode = 1;
+} else {
+  const urls = pages.sort().map((url) => `  <url><loc>${url}</loc></url>`);
+  writeFileSync(
+    "out/sitemap.xml",
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...urls,
+      "</urlset>",
+      "",
+    ].join("\n"),
+  );
 }

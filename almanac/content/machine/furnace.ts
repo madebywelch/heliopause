@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0346",
+  changed: "0373",
   hero: photos.furnace,
   summary: "A furnace melts ore into bars for printing.",
   action: "Choose Living 7 and stand it on a finished floor clear of the door.",
@@ -22,8 +22,9 @@ export default {
   ],
   sections: [
     {
+      // Runtime/HomeWheel.cs (FurnaceTip), HomeFire.cs (Fire), MakerDisplay.cs.
       heading: "From ore to bars",
-      body: "Empty your hands and press E at the round window. Put ore in the upper rows. Collect bars from the lower rows or let a large printer take them. The window glows as the ore melts. With several ores loaded, the furnace switches between them in batches.",
+      body: "Before placing the furnace, check the power advice above the Builder wheel. Once built, empty your hands and press E at the round window. Put ore in the upper rows. Collect bars from the lower rows or let a large printer take them. Look for “Making” and the name of the next bar. The window glows as the ore melts. With several ores loaded, the furnace switches between them in batches.",
       picture: photos.hearth,
     },
     {
@@ -49,8 +50,9 @@ export default {
     },
     {
       // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (Keep, Heat).
+      // Runtime/HomeFire.cs (PowerTip), JourneyNext.cs (Hunger, ClearHunger).
       heading: "If the printer or furnace stalls",
-      body: "Even on a local crew server, air and lights take priority. A shelter’s door cell can keep the lamp on while the printer sits idle. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or connect a ship at the power post.",
+      body: "Even on a local crew server, air and lights take priority. A shelter’s door cell can keep the lamp on while the printer sits idle. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or plug the power post cable into your ship. Set the post to charge your home. If the bar still says “needs power”, check the ship’s power. If power returns or work stops, you won’t get a late “Almost no power” reminder.",
       picture: photos.post,
     },
   ],

@@ -45,7 +45,7 @@ export default function Ask({ index }: { index: Page[] }) {
     // Allow for the service's 15 second limit plus network time.
     const timer = setTimeout(() => request.abort(), 17000);
     try {
-      const response = await fetch("/ask", {
+      const response = await fetch("/almanac/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: requestBody(question, history.current),
@@ -123,7 +123,7 @@ export default function Ask({ index }: { index: Page[] }) {
             {result.message}
             <div className="flex flex-wrap gap-x-5">
               {result.pages.map(({ id, name }) => (
-                <a key={id} href={`/${id}/`}>
+                <a key={id} href={`/almanac/${id}/`}>
                   {name}
                 </a>
               ))}

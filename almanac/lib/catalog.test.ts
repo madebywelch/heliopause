@@ -33,7 +33,7 @@ it("discovers a new kind, page, backlink and search result from one file", async
       'import swift from "../ship/swift"; export default { ...swift, name: "Tern", related: ["vesper"] };',
     );
     discover(root);
-    const { generateStaticParams } = await import(join(root, "app/[id]/page.tsx"));
+    const { generateStaticParams } = await import(join(root, "app/almanac/[id]/page.tsx"));
     const { entries, index } = await import(join(root, "lib/entries.ts"));
     expect(generateStaticParams()).toContainEqual({ id: "tern" });
     expect(entries.vesper.related).toContain("tern");

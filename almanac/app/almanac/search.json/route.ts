@@ -1,5 +1,5 @@
-import { builds, latest } from "../../lib/builds";
-import { index } from "../../lib/entries";
+import { builds, latest } from "../../../lib/builds";
+import { index } from "../../../lib/entries";
 
 export const dynamic = "force-static";
 

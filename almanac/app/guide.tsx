@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { system } from "../lib/source";
 import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
 
-const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
+export const download = "https://dl.playheliopause.com/HeliopauseSetup.exe";
 // Runtime/Snapshots.cs, ShotReview.cs and SettingsMenu.cs.
 export const shotReview =
   "Press U or Create on a PlayStation controller. Middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. When flying with friends, close chat first. Crew pictures hide chat and instrument text. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. The game confirms when the report arrives. The makers store it privately and delete it after 365 days. Keep local discards your note and keeps the picture in Shots.";
@@ -15,7 +15,7 @@ const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
 // README.md and Tools/Windows/build.sh describe the public download.
 export const requirements =
-  "The download is for Windows only. There is no download for Mac, Linux, consoles or phones. You need a PC with 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or Vulkan, and internet for the first download.";
+  "The download is for Windows only. There is no download for Mac, Linux, consoles or phones. You need a PC with 64-bit Windows 10 or 11, an up-to-date driver for a graphics card that supports Direct3D 12 (level 12.1) or Vulkan, and internet for the first download.";
 
 // Runtime/SessionDisplay.cs (confirmNew) and Journey.cs (Start, Keep).
 export const replaceSave =
@@ -234,7 +234,7 @@ function Air() {
             {breathing.map((w) => (
               <tr key={w.id}>
                 <th scope="row">
-                  <a href={`/${w.id}/`}>{w.name}</a>
+                  <a href={`/almanac/${w.id}/`}>{w.name}</a>
                 </th>
                 <td>{w.answer}</td>
               </tr>

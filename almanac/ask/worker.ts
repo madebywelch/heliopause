@@ -132,7 +132,9 @@ export function createWorker(book: Book, guide: Part[] = []) {
       env: Env & LimitsEnv,
       ctx?: { waitUntil(task: Promise<unknown>): void },
     ) {
-      if (new URL(request.url).pathname !== "/ask") return new Response(null, { status: 404 });
+      const { pathname } = new URL(request.url);
+      if (pathname !== "/ask" && pathname !== "/almanac/ask")
+        return new Response(null, { status: 404 });
       if (request.method !== "POST")
         return new Response(null, { status: 405, headers: { Allow: "POST" } });
       const input = await readQuestion(request).catch(() => undefined);

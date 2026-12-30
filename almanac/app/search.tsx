@@ -30,7 +30,7 @@ export default function Search({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (target) location.assign(`/${target.id}/`);
+          if (target) location.assign(`/almanac/${target.id}/`);
           else setOpen(true);
         }}
       >
@@ -61,7 +61,7 @@ export default function Search({
       {open && term && (
         <div className="results absolute right-0 z-10">
           {results.map((e) => (
-            <a className="flex justify-between" key={e.id} href={`/${e.id}/`}>
+            <a className="flex justify-between" key={e.id} href={`/almanac/${e.id}/`}>
               {e.name}
               <span>{e.kind}</span>
             </a>

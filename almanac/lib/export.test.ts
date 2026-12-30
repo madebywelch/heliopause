@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { generateStaticParams } from "../app/[id]/page";
-import { GET } from "../app/almanac.json/route";
+import { generateStaticParams } from "../app/almanac/[id]/page";
+import { GET } from "../app/almanac/almanac.json/route";
 import sample from "../test/sample.json";
 import { format } from "./export";
 

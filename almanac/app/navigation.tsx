@@ -11,7 +11,7 @@ export default function Navigation({ children }: { children: ReactNode }) {
   const [guide, setGuide] = useState<Guide | null>();
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/search.json", { cache: "no-cache", signal: controller.signal })
+    fetch("/almanac/search.json", { cache: "no-cache", signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(response.statusText);
         const data = await response.json();
@@ -27,10 +27,10 @@ export default function Navigation({ children }: { children: ReactNode }) {
     <>
       <header className="wrap flex items-center justify-between gap-4">
         <a className="flex items-center gap-2.5 max-md:gap-1.5" href="/">
-          <img className="max-md:w-5" src="/brand/Mark.svg" alt="" width="32" height="32" />
+          <img className="max-md:w-5" src="/almanac/brand/Mark.svg" alt="" width="32" height="32" />
           <img
             className="max-md:w-[119px]"
-            src="/brand/Name.svg"
+            src="/almanac/brand/Name.svg"
             alt="Heliopause"
             width="190"
             height="16"
@@ -47,8 +47,8 @@ export default function Navigation({ children }: { children: ReactNode }) {
       <Ask index={guide?.index ?? []} />
       <main className="wrap">{children}</main>
       <footer className="wrap flex flex-wrap gap-4 items-center justify-between">
-        <a href="/">Heliopause Almanac</a>
-        <a href="/builds/">Build history{guide && ` · ${guide.build}`}</a>
+        <a href="/almanac/">Heliopause Almanac</a>
+        <a href="/almanac/builds/">Build history{guide && ` · ${guide.build}`}</a>
         <a href={invite}>Join our Discord</a>
         <a href="#top">Back to top ↑</a>
       </footer>

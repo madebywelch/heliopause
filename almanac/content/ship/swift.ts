@@ -8,7 +8,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0358",
+  changed: "0373",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
@@ -53,7 +53,7 @@ export default {
       // Hands.cs and CourierManifest.cs (Unlatch).
       heading: "Unlatch one case in orbit",
       keywords: ["spacewalk", "tether", "cargo sling", "unload"],
-      body: "On your own Swift, step through the hatch and drift beneath the slings on your tether. Free your hands, let go of the hull and stop hauling in. Look up at a case from less than 1.1 m away. When Unlatch names the load, press L or click the left stick (L3). The case goes straight into your hands. The others stay strapped in.",
+      body: "Step off the last tread in orbit and you float beside Swift. Jumping gives you a push. On your own ship, drift beneath the slings on your tether. Free your hands, let go of the hull and stop hauling in. Look up at a case from less than 1.1 m away. When Unlatch names the load, press L or click the left stick (L3). The case goes straight into your hands. The others stay strapped in.",
       picture: {
         src: "/0339-latch.webp",
         alt: "A gloved hand grips one case. The tether leads back to Swift, where another case hangs in orange straps.",
@@ -63,7 +63,7 @@ export default {
       // Runtime/RoofWindow.cs (AimRoof, ClimbWindow), DoorHabits.cs (Habit, Linger).
       heading: "Open the roof window",
       keywords: ["skylight", "stuck hatch", "guest"],
-      body: "Once Swift has landed, look up beside the bunk. Aim at the small plate on the window frame and press E to open the window. Guests can do this too. Press F at the plate to switch from Stay open to Close behind me. The window closes once everyone is clear.",
+      body: "Once Swift has landed, look up beside the bunk. Aim at the small plate on the window frame and press E to open the window. Guests can do this too. Press F when the plate offers “Close behind me”. The window closes once everyone is clear. The prompt changes to “Stay open”, ready to switch back.",
       picture: {
         src: "/swift-roof.webp",
         alt: "Blue sky through the cabin roof window. A small dark plate sits beside the frame.",

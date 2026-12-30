@@ -1,9 +1,9 @@
 import type { ComponentType } from "react";
-import { builds, latest } from "../../lib/builds";
-import type { Entry } from "../../lib/catalog";
-import { kinds } from "../../lib/discovered";
-import { entries } from "../../lib/entries";
-import { Guide } from "../guide";
+import { builds, latest } from "../../../lib/builds";
+import type { Entry } from "../../../lib/catalog";
+import { kinds } from "../../../lib/discovered";
+import { entries } from "../../../lib/entries";
+import { Guide } from "../../guide";
 
 const drawings = new Map<
   string,
@@ -13,8 +13,9 @@ const drawings = new Map<
 type Props = { params: Promise<{ id: string }> };
 export const generateStaticParams = () => Object.keys(entries).map((id) => ({ id }));
 export async function generateMetadata({ params }: Props) {
-  const e = entries[(await params).id];
-  return { title: e.name, description: e.summary };
+  const { id } = await params;
+  const e = entries[id];
+  return { alternates: { canonical: `/almanac/${id}/` }, title: e.name, description: e.summary };
 }
 export default async function Page({ params }: Props) {
   const { id } = await params;
@@ -23,7 +24,13 @@ export default async function Page({ params }: Props) {
   const Drawing = drawings.get(e.kind.toLowerCase());
   const sections = e.sections.map((s) => (
     <section key={s.heading} className="chapter grid md:grid-cols-2 gap-6 items-center">
-      <img loading="lazy" src={s.picture.src} alt={s.picture.alt} width="1440" height="810" />
+      <img
+        loading="lazy"
+        src={`/almanac${s.picture.src}`}
+        alt={s.picture.alt}
+        width="1440"
+        height="810"
+      />
       <div>
         <h2>{s.heading}</h2>
         <p>{s.body}</p>
@@ -33,10 +40,10 @@ export default async function Page({ params }: Props) {
   return (
     <article>
       <div className="hero relative">
-        <img src={e.hero.src} alt={e.hero.alt} width="1440" height="810" />
+        <img src={`/almanac${e.hero.src}`} alt={e.hero.alt} width="1440" height="810" />
         <div>
           <p className="label">
-            <a href="/">Almanac</a>　/　{e.kind}
+            <a href="/almanac/">Almanac</a>　/　{e.kind}
           </p>
           <h1>{e.name}</h1>
         </div>
@@ -64,7 +71,7 @@ export default async function Page({ params }: Props) {
       {Drawing && <Drawing id={id} entry={e} entries={entries} />}
       {e.drawing && (
         <figure className="system grid md:grid-cols-2 gap-6 items-center">
-          <img src={e.drawing.src} alt={e.drawing.alt} loading="lazy" />
+          <img src={`/almanac${e.drawing.src}`} alt={e.drawing.alt} loading="lazy" />
           <figcaption>{e.drawing.caption}</figcaption>
         </figure>
       )}
@@ -72,14 +79,14 @@ export default async function Page({ params }: Props) {
         <div>
           Related{" "}
           {e.related.map((id) => (
-            <a className="ml-2" key={id} href={`/${id}/`}>
+            <a className="ml-2" key={id} href={`/almanac/${id}/`}>
               {entries[id].name} ↗
             </a>
           ))}
         </div>
         <div>
-          Since build <a href={`/builds/${e.since}/`}>{e.since}</a> · Last changed{" "}
-          <a href={`/builds/${changed}/`}>{changed}</a>
+          Since build <a href={`/almanac/builds/${e.since}/`}>{e.since}</a> · Last changed{" "}
+          <a href={`/almanac/builds/${changed}/`}>{changed}</a>
         </div>
       </div>
       <details className="mt-6">
@@ -90,7 +97,7 @@ export default async function Page({ params }: Props) {
           if (!lines.length && e.since !== number && e.changed !== number) return null;
           return (
             <div key={number} className="border-t border-(--rule) py-4">
-              <a className="label" href={`/builds/${number}/`}>
+              <a className="label" href={`/almanac/builds/${number}/`}>
                 Build {number} ↗
               </a>{" "}
               {date}

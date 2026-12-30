@@ -1,4 +1,4 @@
-import book from "../out/almanac.json";
+import book from "../out/almanac/almanac.json";
 import guide from "./guide.json";
 import { createWorker } from "./worker";
 

@@ -33,9 +33,9 @@ const says = (text: string) => ({
 });
 const plain = `${answer.answer}\nPAGES: dray`;
 const model = () => vi.fn(async (): Promise<unknown> => says(plain));
-function ask(question: string, run = model()) {
+function ask(question: string, run = model(), path = "/ask") {
   return worker.fetch(
-    new Request("https://example.org/ask", {
+    new Request(`https://example.org${path}`, {
       method: "POST",
       headers,
       body: JSON.stringify({ question }),
@@ -43,6 +43,12 @@ function ask(question: string, run = model()) {
     standin(run),
   );
 }
+
+it.each(["/ask", "/almanac/ask"])("answers questions at %s", async (path) => {
+  const response = await ask("Dray", model(), path);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(answer);
+});
 
 it("rejects an incompatible book", () => {
   expect(() => createWorker({ ...book, format: 2 })).toThrow(/format/);

@@ -189,6 +189,7 @@ namespace Heliopause
                 game.SwitchSound(true);
             }
             if(!letting) Judge();
+            blocked=HomeRefusal.None;
             if(Paving) PressPad(k); else Press(k);
             Closing(k,view,struck,fixture);
             Describe(view,struck,fixture);
@@ -354,10 +355,17 @@ namespace Heliopause
             ?$"Stock = blocks. Park within {HomeLedger.Hose} m. "+game.StockOffer()+"  Helm > Map > Ship"
             :game.StockHint;
 
+        // Describe decides whether the final card already explains this click.
+        // Failures from Submit and the host still go straight through Heard.
+        HomeRefusal blocked;
+        void Blocked() => Last=blocked=Why;
+
+        string RefusalText(HomeRefusal no) => no==HomeRefusal.Stock?StockShort:HomeLedger.Explain(no);
+
         void Refuse(HomeRefusal no)
         {
             Last=no;
-            if(no!=HomeRefusal.None) game.CrewNotice(no==HomeRefusal.Stock?StockShort:HomeLedger.Explain(no));
+            if(no!=HomeRefusal.None) game.CrewNotice(RefusalText(no));
         }
 
         // The host has turned something down. While frames close, a friend may have been
@@ -825,7 +833,7 @@ namespace Heliopause
                 if(Why!=HomeRefusal.None || site==draft || site.Parts.ContainsKey(key)) return;
                 since=Time.time+Every;
             }
-            if(Why!=HomeRefusal.None) { Refuse(Why); return; }
+            if(Why!=HomeRefusal.None) { Blocked(); return; }
             var edit=Edit();
             // Everything from one hold of E is one thing to take back.
             bool more=!fresh || solidly && past?.Press==pressed;

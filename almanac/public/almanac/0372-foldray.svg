@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 284" role="img" aria-labelledby="title">
+  <title id="title">Move a Foldray family in three separate holds of E</title>
+  <rect width="360" height="284" rx="18" fill="#10212b"/>
+  <defs>
+    <g id="ray" stroke="#ffe1a9" stroke-width="1.6" stroke-linejoin="round">
+      <path fill="#b2693d" d="M0 1 Q-16-15-36-7 L-12 5 0 6 12 5 36-7 Q16-15 0 1Z"/>
+      <ellipse cy="2" rx="4" ry="7" fill="#f3bc77"/>
+    </g>
+  </defs>
+  <g stroke="#578388" fill="none" stroke-width="2">
+    <path d="M60 68v35m-6-6 6 6 6-6M60 170v34m-6-6 6 6 6-6"/>
+    <rect x="19" y="113" width="82" height="48" rx="12" fill="#234955" stroke="#93d4d0"/>
+    <path d="M17 60q44 12 86 0M23 55q36 11 74 0" stroke="#c69e68"/>
+    <path d="M17 258h86m-74 0-9-16m16 16 6-21m29 21-5-17m18 17 10-25" stroke="#98c98b"/>
+  </g>
+  <use href="#ray" x="60" y="41"/>
+  <use href="#ray" x="60" y="137"/>
+  <use href="#ray" x="60" y="226"/>
+  <g font-family="sans-serif" font-size="20" fill="#ffcd83" font-weight="bold">
+    <text x="124" y="39">1   Claim</text>
+    <text x="124" y="134">2   Cold sleep</text>
+    <text x="124" y="229">3   Wake</text>
+    <g font-size="18" fill="#eff5ed" font-weight="normal">
+      <text x="124" y="64">Hold E at the rim</text>
+      <text x="124" y="159">Release, then hold E</text>
+      <text x="124" y="254">Hold E in the meadow</text>
+    </g>
+  </g>
+</svg>

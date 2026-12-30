@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import sharp from "sharp";
 
-const dest = "public/brand";
+const dest = "public/almanac/brand";
 mkdirSync(dest, { recursive: true });
 for (const file of ["Mark.svg", "Name.svg"]) {
   copyFileSync(`../Tools/Mark/${file}`, `${dest}/${file}`);

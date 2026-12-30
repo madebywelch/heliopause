@@ -1,9 +1,12 @@
-import { builds } from "../../../lib/builds";
-export const metadata = { title: "Changes without an entry" };
+import { builds } from "../../../../lib/builds";
+export const metadata = {
+  alternates: { canonical: "/almanac/builds/gaps/" },
+  title: "Changes without an entry",
+};
 export default function Gaps() {
   return (
     <>
-      <a className="label" href="/builds/">
+      <a className="label" href="/almanac/builds/">
         ← Build history
       </a>
       <h1 className="my-10">Changes without an entry</h1>
@@ -21,7 +24,7 @@ export default function Gaps() {
                   <li key={c.text}>{c.text}</li>
                 ))}
               </ul>
-              <a className="label" href={`/builds/${number}/`}>
+              <a className="label" href={`/almanac/builds/${number}/`}>
                 Full notes ↗
               </a>
             </details>
