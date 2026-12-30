@@ -233,8 +233,8 @@ namespace Heliopause
             return true;
         }
 
-        static bool Indoors(KestrelModel model,KestrelModel.Part part) => model.Rig!=null
-            ? model.Type.Skin.Within(part) || model.Type.Skin.Indoors(part) || part.Path.Contains("door",StringComparison.Ordinal) || part.Path.Contains("Shutter",StringComparison.Ordinal) || part.Path.EndsWith("/Ramp",StringComparison.Ordinal)
+        static bool FoamSurface(KestrelModel model,KestrelModel.Part part) => model.Rig!=null
+            ? model.Type==ShipType.Turnstone && TurnstonePlan.MastBody(part.Parent) || model.Type.Skin.Within(part) || model.Type.Skin.Indoors(part) || part.Path.Contains("door",StringComparison.Ordinal) || part.Path.Contains("Shutter",StringComparison.Ordinal) || part.Path.EndsWith("/Ramp",StringComparison.Ordinal)
             : !WeatherShell.Pressure(part) && (part.Path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) || part.Path.StartsWith("Kestrel/Engineering",StringComparison.Ordinal) ||
                 part.Path.StartsWith("Kestrel/Boarding",StringComparison.Ordinal) || part.Path=="Kestrel/Pressure deck") || part.Path=="Kestrel/Observation glazing";
 
@@ -255,7 +255,7 @@ namespace Heliopause
                 foreach(var part in level.Parts)
                 {
                     drawn.Add(part.Transform);
-                    if(level!=model || !Indoors(model,part)) { if(model.Rig!=null && level==model) foreach(var piece in model.Rig.Pieces(part)) drawn.Add(piece.Transform); continue; }
+                    if(level!=model || !FoamSurface(model,part)) { if(model.Rig!=null && level==model) foreach(var piece in model.Rig.Pieces(part)) drawn.Add(piece.Transform); continue; }
                     bool split=false;
                     // A gathered mesh stays behind when one of its bodies moves.
                     if(model.Rig!=null) foreach(var piece in model.Rig.Pieces(part)) { split=true; drawn.Add(piece.Transform); Add(piece.Transform,piece.Mesh); }

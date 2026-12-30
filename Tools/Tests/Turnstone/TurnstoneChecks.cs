@@ -38,7 +38,7 @@ namespace Heliopause
 
         static T Read<T>(string file) => JsonUtility.FromJson<T>(File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SOURCE")??".","Tools/Tests/Turnstone",file)));
 
-        internal static IEnumerator Run()
+        internal static IEnumerator Run(Expedition game)
         {
             // High above the site, where nothing else is solid.
             var berth=new GameObject("Turnstone berth").transform;
@@ -49,6 +49,7 @@ namespace Heliopause
             ship.enabled=false;
             Table(ship);
             Shipyard();
+            MastContacts();
             Poses(ship);
             Orders(ship);
             Levels(ship);
@@ -56,6 +57,14 @@ namespace Heliopause
             ship.Solidify();
             yield return Walks(ship);
             yield return Falls(ship);
+            if(game.Hull==ShipType.Turnstone)
+            {
+                var faces=game.Foam.Drawn;
+                for(int i=0;i<300 && !faces.Ready;i++) yield return null;
+                Require(faces.Cast(new(.82f,8,-4),Vector3.down,4,out var hit) &&
+                    faces.Of(hit.collider,out var hold) && hold.Body==game.Model.Rig.Body("Tower"),
+                    $"foam on the folded starboard post belongs to the moving mast");
+            }
             Object.Destroy(berth.gameObject);
             Require(failures==0,$"{failures} of the checks on foot failed");
         }
@@ -377,6 +386,28 @@ namespace Heliopause
             for(int i=0;i<4;i++) Require((ship.Outlets[4+i].Point-plan.lift[i].point).magnitude<.01f && ship.Outlets[4+i].Body==plan.lift[i].body,$"{plan.lift[i].name} blows where the table says");
         }
 
+        static void MastContacts()
+        {
+            var ship=ShipType.Turnstone;
+            var line=new HullShape();
+            var across=Vector3.right*15;
+            void Pass(Vector3 at,float raised,bool expected)
+            {
+                bool hit=CrewContacts.Sweep(ship,ShipType.Swift,at-across,at+across,Quaternion.identity,out var contact,raised);
+                Require(hit==expected && (!hit || contact.A.y>5),$"Swift crossing at {at} with mast {raised} strikes {expected} at {contact.A}");
+                line.Fit(ship,0,raised);
+                Require(line.Meets(at-across,at+across,.02f,out _,out _)==expected,$"line at {at} with mast {raised} meets steel {expected}");
+            }
+            var aft=new Vector3(0,5.9f,-6);
+            var high=new Vector3(0,12,2.3f);
+            Pass(high,0,false);
+            Pass(aft,0,true);
+            Pass(aft,1,false);
+            Pass(high,1,true);
+            Pass(new(0,10,-2.6f),WellMotion.Tower(13.5f),true);
+            Pass(high,0,false);
+        }
+
         static float Apart(Matrix4x4 a,float[] m)
         {
             float worst=0;
@@ -472,6 +503,7 @@ namespace Heliopause
             var costs=new List<(int triangles,int batches)>();
             for(int i=0;i<plan.levels.Length;i++)
             {
+                Require(ship.All.Any(part=>part.Level==i && part.Body=="Tower"),$"{plan.levels[i].asset} carries the moving mast");
                 detail.Force(i);
                 costs.Add(detail.Cost());
                 Debug.Log($"LOOK turnstone level {plan.levels[i].asset} draws {costs[i].triangles} triangles in {costs[i].batches} batches");

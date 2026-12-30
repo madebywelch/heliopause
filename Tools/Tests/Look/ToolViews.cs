@@ -36,7 +36,7 @@ namespace Heliopause
                 crew.CarryLoad(null,null,false);
                 yield return Frames(1);
             }
-            Call(crew,"Hold",Tool.Canister,false);
+            crew.Hold(Tool.Canister,false);
             if(!Physics.Raycast(at+Vector3.up*5,Vector3.down,out var hit,12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 throw new InvalidOperationException("No ground at the seep");
             for(int i=0;i<45;i++) crew.Can.Suck(true,1/30f,hit.point,hit.normal);
@@ -75,7 +75,7 @@ namespace Heliopause
                     if(frame==30) game.Cutter.Tripod.Watch(3);
                     crew.Show(stand,facing,8,Vector3.zero,false,false,1/30f,outside:true);
                     crew.CarryLoad(null,null,false);
-                    Call(crew,"Hold",Tool.Canister,false);
+                    crew.Hold(Tool.Canister,false);
                     yield return Frames(1);
                     int n=AudioRenderer.GetSampleCountForCaptureFrame();
                     using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
@@ -192,7 +192,7 @@ namespace Heliopause
                 {
                     crew.Show(stand,facing,0,Vector3.zero,false,false,1/30f,outside:true);
                     crew.CarryLoad(null,null,false);
-                    Call(crew,"Hold",Tool.Canister,false);
+                    crew.Hold(Tool.Canister,false);
                     yield return Frames(1);
                 }
                 var middle=stand+Vector3.up*.9f;

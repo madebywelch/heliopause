@@ -10,8 +10,8 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0266",
-  related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
+  changed: "0272",
+  related: ["home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
     "Press 7 outside. If you were holding a button while switching tools, release it first. Hold the left button to take ground away and the right one to put it back.",
@@ -72,9 +72,10 @@ export default {
       },
     },
     {
+      // Runtime/GroundLedger.cs (Retain).
       heading: "Pour and level",
-      keywords: ["flatten terrain", "level ground"],
-      body: "Pour under your own feet and the ground lifts you. To level, press R and hold the left button: high spots come down and low ones fill to the height where you began. Start on a slope and it keeps the slope.",
+      keywords: ["flatten terrain", "level ground", "bank soil", "floor lifts"],
+      body: "Pour under your own feet and the ground lifts you. To bank soil against a finished wall or window, aim at the ground outside and pour along the wall. Crossing under the deck can lift the floor. To level, press R and hold the left button. High spots come down and low ones fill to the height where you began. Start on a slope and it keeps the slope.",
       picture: {
         src: "/dig-level.webp",
         alt: "A ship stands on the level floor of a wide pit cut into a hillside.",

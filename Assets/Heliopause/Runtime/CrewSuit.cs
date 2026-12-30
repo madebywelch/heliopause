@@ -38,6 +38,8 @@ namespace Heliopause
         HeldTools.SedgeModel sedge;
         readonly Transform[] tools=new Transform[Stuff.Range];
         MoverRig mover;
+        HeldTools.ClawMotion claw;
+        internal HeldTools.ClawRig Claw => held==Tool.Grip && instruments.gameObject.activeInHierarchy?claw.Rig:null;
         HeldTools.OilCan can;
         internal HeldTools.OilCan Can => held==Tool.Canister?can:null;
         Tool held;
@@ -50,7 +52,7 @@ namespace Heliopause
             internal bool Floating, Hauling, Gripping, Outside;
             internal ShipType Ship;
             internal Lifeline.Rail Rail;
-            internal float Line, Gate;
+            internal float Line, Gate, Tower;
             internal float? SwiftLift;
             internal Vector3 Deck;
             internal Quaternion Turn;
@@ -384,7 +386,7 @@ namespace Heliopause
             hull??=new HullShape();
             line.Place(tie.Deck,tie.Turn);
             line.Ship=tie.Ship;
-            hull.Fit(tie.Ship,tie.Gate);
+            hull.Fit(tie.Ship,tie.Gate,tie.Tower);
             // Everything about the line is in the deck it hangs from.
             var back=Quaternion.Inverse(tie.Turn);
             var wear=back*body.rotation;
@@ -486,7 +488,7 @@ namespace Heliopause
             if(!palm) return;
             var state=game.Crew?.Get<CrewGear>()?.For(peer)??default;
             bool control=game.Crew?.Get<CrewCrane>()?.Holds(peer)==true;
-            Hold(job==null && !working && walking.gameObject.activeInHierarchy?control?CraneRemote.Held:state.Held:Tool.None,!control && state.Scoped);
+            Hold(job==null && !working && walking.gameObject.activeInHierarchy?control?CraneRemote.Held:state.Held:Tool.None,!control && state.Scoped,state.Held==Tool.Grip?state.Mode:default);
             if(job==null)
             {
                 if(parcel && parcel.gameObject.activeSelf) parcel.gameObject.SetActive(false);
@@ -537,13 +539,14 @@ namespace Heliopause
             load.Show(cell,false);
         }
 
-        void Hold(Tool item,bool scoped)
+        internal void Hold(Tool item,bool scoped,GripMode mode=default)
         {
             if(item!=held)
             {
                 Can?.Stow();
                 if(held!=Tool.None) tools[(int)held].gameObject.SetActive(false);
                 held=item;
+                palm.enabled=item==Tool.None;
                 if(!instruments)
                 {
                     if(!glove) glove=ToolGrip.MakeGlove();
@@ -553,6 +556,11 @@ namespace Heliopause
                 if(item!=Tool.None)
                 {
                     ref var model=ref tools[(int)item];
+                    if(!model && item==Tool.Grip)
+                    {
+                        claw=game.Tools.Remote(mode,instruments);
+                        model=claw.Rig.Root;
+                    }
                     if(!model) model=item==CraneRemote.Held?CraneRemote.Copy(instruments):game.Tools.Remote(item,instruments);
                     if(item==Tool.Canister) can??=new HeldTools.OilCan(game.Tools,model);
                     if(item==Tool.Mover) mover??=new MoverRig(game,model);
@@ -608,6 +616,11 @@ namespace Heliopause
             var eyePosition=body.TransformPoint(new Vector3(.042f,1.59f-gait.Stance*.47f,.095f));
             var grip=eyePosition+rotation*(scoped?new Vector3(0,-.115f,.19f):new Vector3(.16f,-.32f,.38f));
             PlaceGrip(instruments,grip,rotation,scoped);
+            if(item==Tool.Grip)
+            {
+                claw.Tick((HeldTools.ClawMode)mode,loadStep,0);
+                claw.Rig.Plumb(rig.Spine);
+            }
         }
 
         void PlaceGrip(Transform mount,Vector3 grip,Quaternion rotation,bool scoped)
@@ -648,6 +661,7 @@ namespace Heliopause
             sedge?.Dispose();
             line?.Dispose();
             mover?.Dispose();
+            claw?.Rig.Dispose();
             can?.Dispose();
             if(glove) Object.Destroy(glove);
             if(body) Object.Destroy(body.gameObject);

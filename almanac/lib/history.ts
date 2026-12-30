@@ -34,7 +34,7 @@ const subjects: Record<string, RegExp> = {
   drilling: /Turnstone's tanks lie flat|(?<!tripod )\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
-  home: /\b(?:After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  home: /\b(?:Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
   pad: /\bDray outlines stand on sloped pads\b/i,
   room: /\b(?:home doors stay open|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
@@ -45,7 +45,7 @@ const subjects: Record<string, RegExp> = {
   robot: /\b(?:robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
   "sealing-foam": /\b(?:hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
   "soil-hose":
-    /\b(?:After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
+    /\b(?:Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
   wells: /\b(?:tap oil|well screen|Turnstone's mast)\b|\bWELL\b/,
   dray: ladderCargo,
   turnstone: ladderCargo,

@@ -34,12 +34,26 @@ namespace Heliopause
         // The canister, as it looks right now.
         internal float Level => Mathf.Clamp01(seen/Full);
         internal double2 Place => new(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
-        internal bool Levels { get; private set; }
+        bool looseLevel;
+        internal bool Levels
+        {
+            get => game.Pack.Held==Inventory.Tool.Grip ? game.Pack.At(game.Pack.GripIndex).Level : looseLevel;
+            private set
+            {
+                int i=game.Pack.Held==Inventory.Tool.Grip?game.Pack.GripIndex:-1;
+                if(i>=0)
+                {
+                    game.Pack.Store.Slots[i].Level=value;
+                    game.Pack.Store.Revision++;
+                }
+                else looseLevel=value;
+            }
+        }
         internal float Brush { get; private set; }=.8f;
         internal Work Doing { get; private set; }
         internal bool Lit => spot && spot.enabled;
         // Out in the hand, on open ground or at the earth in an open hatch.
-        internal bool Ready => game.Pack.Held==Inventory.Tool.Mover && (game.Outside || game.AtEarth) && Inventory.OnFoot(game) && !game.Pack.Open && !game.InOrbit;
+        internal bool Ready => game.Pack.Function==Inventory.Tool.Mover && (game.Outside || game.AtEarth) && Inventory.OnFoot(game) && !game.Pack.Open && !game.InOrbit;
         internal bool Free => Ready && !game.Paused && game.Walk?.Floating!=true;
 
         internal static uint Clock(Expedition game) => (uint)Math.Max(0,game.EcologyTime);

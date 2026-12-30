@@ -18,7 +18,9 @@ namespace Heliopause
 
         internal void Disintegrate(Expedition game, Vector3 point, Vector3 normal)
         {
-            if (broken || !game || !game.damage || !game.damage.skin || !Application.isPlaying) return;
+            if (broken || !game || !game.damage || !Application.isPlaying) return;
+            var hull = game.damage.skin ? game.damage.skin.transform : null;
+            if (!game.Model && !hull) return;
             broken = true;
             if (!float.IsFinite(point.sqrMagnitude)) point = Vector3.zero;
             if (!float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude < .0001f) normal = Vector3.up;
@@ -27,9 +29,7 @@ namespace Heliopause
             offshore = !game.InOrbit && game.WaterSite;
             gravity = game.InOrbit ? Vector3.zero : inverse * Orbit.Pull(game.Latitude,game.SurfaceAngle,game.Altitude);
             var drift = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(inverse * game.Local.Velocity, normal), 8);
-            var hull = game.damage.skin.transform;
-            var gear = hull.GetComponent<LandingGear>();
-            if (gear) gear.enabled = false;
+            if (hull && hull.TryGetComponent<LandingGear>(out var gear)) gear.enabled = false;
 
             // New renderers contain only snapshots of the current visual meshes.
             // The live flight scripts and scene lighting stay on their original roots.
@@ -48,48 +48,56 @@ namespace Heliopause
                 group.Add(renderer);
             }
 
-            // The bind transform is common to all FBX meshes. Split the four
-            // engines in that frame, then apply the actual hover articulation.
-            var rest = hull.Find("Gear");
-            var bind = rest ? rest.localToWorldMatrix : hull.localToWorldMatrix;
-            foreach (var source in hull.GetComponentsInChildren<MeshRenderer>())
-            {
-                if (!source.enabled || !source.TryGetComponent<MeshFilter>(out var filter)) continue;
-                var mesh = ShipDetail.PhysicalMesh(filter);
-                if (!mesh) continue;
-                string id = source.name;
-                bool drive = id is "VectorDrive" or "Nozzles";
-                if (drive || id == "Hull" || id is "WindowFront" or "WindowSide")
-                {
-                    if (!mesh.isReadable)
-                    {
-                        Debug.LogError($"Cannot break {id}. Enable Read/Write for Hull.fbx in Shipyard.", this);
-                        if (id != "Hull") Carry(id, source, mesh, source.sharedMaterials);
-                        continue;
-                    }
-                    var cut = new Cut(mesh, source.sharedMaterials, drive ? bind : source.localToWorldMatrix);
-                    cut.Divide(id, (key, piece, paint) =>
-                    {
-                        fragments.Add(piece);
-                        Carry(key, source, piece, paint);
-                    });
-                }
-                else
-                {
-                    if (id.StartsWith("Gear", StringComparison.Ordinal) && id.Length > 6) id = id.Substring(0, 6);
-                    Carry(id, source, mesh, source.sharedMaterials);
-                }
-            }
+            if (game.Model)
+                BreakModel(game.Model, Carry);
+            else
+                BreakSurveyor();
 
-            // Cabin.fbx has CPU reads disabled. Salvage individual furnishings,
-            // leaving out the continuous floor/roof and procedural cockpit UI.
-            if (game.avionics)
-                foreach (var source in game.avionics.GetComponentsInChildren<MeshRenderer>())
+            void BreakSurveyor()
+            {
+                // The bind transform is common to all FBX meshes. Split the four
+                // engines in that frame, then apply the actual hover articulation.
+                var rest = hull.Find("Gear");
+                var bind = rest ? rest.localToWorldMatrix : hull.localToWorldMatrix;
+                foreach (var source in hull.GetComponentsInChildren<MeshRenderer>())
                 {
-                    if (!source.enabled || !source.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
-                    string id = Furniture(source.name);
-                    if (id != null) Carry(id, source, ShipDetail.PhysicalMesh(filter), source.sharedMaterials);
+                    if (!source.enabled || !source.TryGetComponent<MeshFilter>(out var filter)) continue;
+                    var mesh = ShipDetail.PhysicalMesh(filter);
+                    if (!mesh) continue;
+                    string id = source.name;
+                    bool drive = id is "VectorDrive" or "Nozzles";
+                    if (drive || id == "Hull" || id is "WindowFront" or "WindowSide")
+                    {
+                        if (!mesh.isReadable)
+                        {
+                            Debug.LogError($"Cannot break {id}. Enable Read/Write for Hull.fbx in Shipyard.", this);
+                            if (id != "Hull") Carry(id, source, mesh, source.sharedMaterials);
+                            continue;
+                        }
+                        var cut = new Cut(mesh, source.sharedMaterials, drive ? bind : source.localToWorldMatrix);
+                        cut.Divide(id, (key, piece, paint) =>
+                        {
+                            fragments.Add(piece);
+                            Carry(key, source, piece, paint);
+                        });
+                    }
+                    else
+                    {
+                        if (id.StartsWith("Gear", StringComparison.Ordinal) && id.Length > 6) id = id.Substring(0, 6);
+                        Carry(id, source, mesh, source.sharedMaterials);
+                    }
                 }
+
+                // Cabin.fbx has CPU reads disabled. Salvage individual furnishings,
+                // leaving out the continuous floor/roof and procedural cockpit UI.
+                if (game.avionics)
+                    foreach (var source in game.avionics.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        if (!source.enabled || !source.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
+                        string id = Furniture(source.name);
+                        if (id != null) Carry(id, source, ShipDetail.PhysicalMesh(filter), source.sharedMaterials);
+                    }
+            }
 
             // Weather may toggle the original accessories again later this frame.
             // forceRenderingOff prevents static geometry and live jets resurfacing.
@@ -144,6 +152,38 @@ namespace Heliopause
                 var direction = (radial.normalized + .52f * offset.normalized + spray * .63f).normalized;
                 body.linearVelocity = drift + direction * impulse + normal * (1.9f + .27f * impulse);
                 body.angularVelocity = new Vector3(Noise(), Noise(), Noise()) * Mathf.Min(7, impulse * .69f);
+            }
+        }
+
+        // ShipPack batches distant parts by finish. Split wide batches across
+        // six bays, port/starboard and upper/lower, at most 24 bodies per ship.
+        void BreakModel(KestrelModel model, Action<string, MeshRenderer, Mesh, Material[]> carry)
+        {
+            float bay = model.Type.Size.z / 6;
+            int Region(Vector3 p) =>
+                4 * Mathf.Clamp(Mathf.FloorToInt(p.z / bay + 3), 0, 5) +
+                (p.x > 0 ? 1 : 0) + (p.y > 1 ? 2 : 0);
+
+            foreach (var source in model.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!source.enabled || source.forceRenderingOff || !source.TryGetComponent<MeshFilter>(out var filter)) continue;
+                var mesh = filter.sharedMesh;
+                if (!mesh || mesh.vertexCount == 0) continue;
+                var paint = source.sharedMaterials;
+                if (paint.Length == 0) continue;
+                var bounds = source.bounds;
+                // Damaged plating can already have discarded its CPU copy.
+                if (!mesh.isReadable || mesh.subMeshCount > paint.Length || bounds.size.sqrMagnitude <= bay * bay)
+                {
+                    carry("Hull " + Region(bounds.center), source, mesh, paint);
+                    continue;
+                }
+                var cut = new Cut(mesh, paint, source.localToWorldMatrix);
+                cut.Divide("Hull", (key, piece, materials) =>
+                {
+                    fragments.Add(piece);
+                    carry(key, source, piece, materials);
+                }, Region);
             }
         }
 
@@ -203,6 +243,7 @@ namespace Heliopause
             readonly List<Vector3> points = new(), normals = new();
             readonly List<Vector4> tangents = new();
             readonly List<Vector2> uv = new();
+            readonly List<Vector4> wear = new();
             readonly Mesh mesh;
             readonly Material[] materials;
             readonly Matrix4x4 frame;
@@ -218,9 +259,10 @@ namespace Heliopause
                 mesh.GetNormals(normals);
                 mesh.GetTangents(tangents);
                 mesh.GetUVs(0, uv);
+                if (mesh.HasVertexAttribute(VertexAttribute.TexCoord5)) mesh.GetUVs(5, wear);
             }
 
-            public void Divide(string id, Action<string, Mesh, Material[]> emit)
+            public void Divide(string id, Action<string, Mesh, Material[]> emit, Func<Vector3, int> regionOf = null)
             {
                 bool drive = id is "VectorDrive" or "Nozzles";
                 bool window = id is "WindowSide" or "WindowFront";
@@ -228,6 +270,7 @@ namespace Heliopause
                 float limit = (window ? .19f : 1.9f) / frame.MultiplyVector(Vector3.right).sqrMagnitude;
                 int Region(Vector3 p)
                 {
+                    if (regionOf != null) return regionOf(p);
                     if (drive)
                     {
                         const float split = (DriveLayout.Inner + DriveLayout.Outer) * .5f;
@@ -245,7 +288,7 @@ namespace Heliopause
                 }
                 void Triangle(int slot, int a, int b, int c, int depth)
                 {
-                    if (!drive && depth < 12)
+                    if (regionOf == null && !drive && depth < 12)
                     {
                         // Split sparse deck and glazing polygons so a single triangle
                         // cannot drag half a wall along with its fragment.
@@ -285,6 +328,7 @@ namespace Heliopause
                 var ns = new List<Vector3>();
                 var ts = new List<Vector4>();
                 var tex = new List<Vector2>();
+                var worn = new List<Vector4>();
                 var paint = new List<Material>();
                 foreach (var piece in pieces)
                 {
@@ -294,6 +338,7 @@ namespace Heliopause
                     ns.Clear();
                     ts.Clear();
                     tex.Clear();
+                    worn.Clear();
                     paint.Clear();
                     var slots = piece.Value;
                     for (int i = 0; i < slots.Length; i++)
@@ -312,6 +357,7 @@ namespace Heliopause
                                 if (normals.Count > 0) ns.Add(normals[k]);
                                 if (tangents.Count > 0) ts.Add(tangents[k]);
                                 if (uv.Count > 0) tex.Add(uv[k]);
+                                if (wear.Count > 0) worn.Add(wear[k]);
                             }
                             ids[j] = index[k] - 1;
                         }
@@ -323,6 +369,7 @@ namespace Heliopause
                     if (ns.Count > 0) chunk.SetNormals(ns);
                     if (ts.Count > 0) chunk.SetTangents(ts);
                     if (tex.Count > 0) chunk.SetUVs(0, tex);
+                    if (wear.Count > 0) chunk.SetUVs(5, worn);
                     chunk.subMeshCount = paint.Count;
                     int sub = 0;
                     foreach (var ids in slots) if (ids != null) chunk.SetTriangles(ids, sub++, false);
@@ -341,6 +388,7 @@ namespace Heliopause
                 points.Add((points[a] + points[b]) * .5f);
                 if (normals.Count > 0) normals.Add((normals[a] + normals[b]).normalized);
                 if (tangents.Count > 0) tangents.Add(Vector4.Lerp(tangents[a], tangents[b], .5f));
+                if (wear.Count > 0) wear.Add(Vector4.Lerp(wear[a], wear[b], .5f));
                 if (uv.Count > 0) uv.Add((uv[a] + uv[b]) * .5f);
                 return index;
             }

@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0266",
+  changed: "0272",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
@@ -36,8 +36,9 @@ export default {
       },
     },
     {
+      // Runtime/GroundLedger.cs (Retain).
       heading: "Leave a way in",
-      body: "Hold Q. Click to change pages until you see Shell. Press 5 for Door, release Q and click a wall frame. Hold E to close the panels. If you run short, read the missing materials on the card. Bring the blocks or bars and hold E again.",
+      body: "Hold Q. Click to change pages until you see Shell. Press 5 for Door, release Q and click a wall frame. Hold E to close the panels. If you run short, read the missing materials on the card. Bring the blocks or bars and hold E again. Once the wall is complete, you can bank soil against it with the soil hose. Keep the whole pour outside so the floor stays level.",
       picture: photos.builder,
     },
     {
@@ -64,6 +65,7 @@ export default {
   drawing: flow,
   related: [
     "dray",
+    "soil-hose",
     "room",
     "shelter",
     "air-unit",

@@ -462,7 +462,7 @@ namespace Heliopause
         {
             OreRange=3000, WildlifeRange=206,
             Id=4, Name="Turnstone", Role="Driller", Model="Turnstone", Plan="TurnstonePlan",
-            Size=new(12.32f,7.42f,22.39f), DryKg=25000, Drag=1.4f, CargoArm=-6.17f, CargoInertia=.4f,
+            Size=new(12.32f,7.72f,22.39f), DryKg=25000, Drag=1.4f, CargoArm=-6.17f, CargoInertia=.4f,
             Balance=-1.721f, Heart=1.641f, Inertia=new(29.6f,34f,6.4f),
             Drive=.85f, Agility=.75f, LiftKN=500, Waterplane=new(5.2f,20),
             Deck=Layout.Driller, Entry=new(1,2.575f,5.05f,.92f,2.1f,3.1f),
@@ -470,7 +470,7 @@ namespace Heliopause
             Port=new(new(2.642f,.5f,.7f),Quaternion.LookRotation(Vector3.right)),
             Air=new(new(34.5f,9.6f,2.1f,22),ShipAir.DrillerDoors,ShipAir.DrillerPlan,true), legs=drillerLegs,
             Shoe=new(new(1.12f,1.12f),.656f,0),
-            Walls=new DrillerWalls(), Reach=12.2f, Ports=KestrelDrives.DrillerPorts, Outlets=KestrelDrives.DrillerOutlets,
+            Walls=new DrillerWalls(), Reach=14.2f, Ports=KestrelDrives.DrillerPorts, Outlets=KestrelDrives.DrillerOutlets,
             LiftArms=6.871f/5.579f, SideArms=6.721f/8.029f, Skin=HullSkin.Driller,
             Gear=new RoundGear(()=>Turnstone,.24f,.14f,.22f,14),
             ShellKind=3, ShellRows=1152,

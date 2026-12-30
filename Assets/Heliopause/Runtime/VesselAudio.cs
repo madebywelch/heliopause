@@ -139,6 +139,11 @@ namespace Heliopause
             walls=hull.AddComponent<AudioLowPassFilter>();
             walls.enabled=false;
             handling=Voice();
+            claw=Voice(on:Group("Claw grip"));
+            claw.volume=1;
+            glove=claw.gameObject.AddComponent<AudioLowPassFilter>();
+            foreach(ToolMode mode in System.Enum.GetValues(typeof(ToolMode)))
+                clawModes[(int)mode]=Resources.Load<AudioClip>("Suit/Claw"+mode);
             AudioSource TripodVoice(string name)
             {
                 var source=Voice(false,Group(name));
@@ -257,8 +262,16 @@ namespace Heliopause
 
         internal AudioClip Leaf(bool opening) => (opening?leafOpen:leafClose).Next();
 
-        // The grip is audible outdoors, where the cabin relay is muted.
-        internal void ToolLatch() => Handle(relays.Next());
+        AudioSource claw;
+        AudioLowPassFilter glove;
+        readonly AudioClip[] clawModes=new AudioClip[System.Enum.GetNames(typeof(ToolMode)).Length];
+
+        internal void ToolLatch(ToolMode mode)
+        {
+            var clip=clawModes[(int)mode];
+            if(!Listening || !clip) return;
+            claw.Strike(clip,Answer*game.Settings.steps*Hearing.Glove(game,glove));
+        }
 
         // Drawers, lockers and cargo are wood and steel, not a relay.
         internal void Locker(bool opening) => Handle((opening?lockerOpen:lockerClose).Next());

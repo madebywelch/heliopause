@@ -213,7 +213,7 @@ namespace Heliopause
             var feet=at.Deck(game);
             if(feet.sqrMagnitude>30*30) return;
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0);
+            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,WellMotion.Tower(game.Well.Clock));
             for(int part=0;part<3;part++)
             {
                 var ball=feet+up*(.34f+.6f*part);

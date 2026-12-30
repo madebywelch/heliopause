@@ -23,6 +23,29 @@ namespace Heliopause
             return (Quaternion.Euler(0,yaw,0),yaw);
         }
 
+        static IEnumerator TakeMultiTool()
+        {
+            var store=game.Pack.Store;
+            store.Clear();
+            store.Slots[0]=ItemStack.Of(Tool.Cartridge);
+            store.Slots[4]=ItemStack.Of(Tool.Kit);
+            store.Slots[5]=ItemStack.Of(Tool.Foam);
+            store.Slots[6]=ItemStack.Of(Tool.Grip);
+            for(int i=Inventory.BeltSize;i<Inventory.BeltSize+8;i++)
+                if(store.Takes(i,Tool.Steel)) store.Slots[i]=ItemStack.Of(Tool.Steel,Items.Of(Tool.Steel).Limit);
+            store.Revision++;
+            yield return Frames(10);
+            yield return Grip(Tool.Grip);
+        }
+
+        static void SetMode(Mode mode)
+        {
+            var store=game.Pack.Store;
+            if(store.Slots[6].Mode==(GripMode)mode) return;
+            store.Slots[6].Mode=(GripMode)mode;
+            store.Revision++;
+        }
+
         [LookView("claw-turn")]
         static IEnumerator ClawTurn(Vector3 spot,Vector3 light)
         {
@@ -32,10 +55,7 @@ namespace Heliopause
             var (flat,yaw)=ClawLight();
             Place(spot-flat*Vector3.forward*5,yaw);
             yield return Frames(60);
-            var stage=game.gameObject.AddComponent<ClawStage>();
-            stage.Tools=game.Tools;
-            stage.Film=true;
-            yield return Grip(Tool.Mover);
+            yield return TakeMultiTool();
             Face(yaw,28);
             yield return Frames(40);
             float step=Time.captureDeltaTime;
@@ -45,8 +65,8 @@ namespace Heliopause
                 yield return Minute("claw",6,t=>
                 {
                     // Reverse on the way back from Look, then hold Dig through opening.
-                    stage.Mode=t switch { <.6f=>Mode.Dig, <1.7f=>Mode.Scan, <2.8f=>Mode.Build,
-                        <3.8f=>Mode.Look, <3.94f=>Mode.Scan, <4.5f=>Mode.Look, _=>Mode.Dig };
+                    SetMode(t switch { <.6f=>Mode.Dig, <1.7f=>Mode.Scan, <2.8f=>Mode.Build,
+                        <3.8f=>Mode.Look, <3.94f=>Mode.Scan, <4.5f=>Mode.Look, _=>Mode.Dig });
                     Face(yaw,28);
                     Squeeze(t>=4.5f?MouseButton.Left:null);
                     Press();
@@ -61,7 +81,6 @@ namespace Heliopause
             Press();
             Time.captureDeltaTime=step;
             UnityEngine.Object.Destroy(image);
-            UnityEngine.Object.Destroy(stage);
         }
 
         [LookView("claw-hand")]
@@ -74,27 +93,15 @@ namespace Heliopause
             hud.enabled=true;
             typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
             var (flat,yaw)=ClawLight();
-            var tools=game.Tools;
-            for(int i=0;i<400 && !tools.PrintClaw();i++) yield return Frames(1);
-            if(!tools.PrintClaw()) throw new InvalidOperationException("no belt pictures of the multi-tool");
-            var table=(Array)typeof(Items).GetField("table",Static).GetValue(null);
-            foreach(Mode mode in Enum.GetValues(typeof(Mode))) table.SetValue(new Items.Info("Multi-tool   "+mode,"","",1,5),(int)HeldTools.Stand(mode));
-            var stage=game.gameObject.AddComponent<ClawStage>();
-            stage.Tools=tools;
             Place(spot-flat*Vector3.forward*5,yaw);
             yield return Frames(60);
             // Digging last, before that there is no hole.
             foreach(var mode in new[]{Mode.Build,Mode.Scan,Mode.Look,Mode.Dig})
             {
-                var now=HeldTools.Stand(mode);
-                var store=game.Pack.Store;
-                store.Clear();
-                store.Slots[0]=ItemStack.Of(Tool.Cartridge); store.Slots[4]=ItemStack.Of(Tool.Kit); store.Slots[5]=ItemStack.Of(Tool.Foam); store.Slots[6]=ItemStack.Of(now);
-                for(int i=Inventory.BeltSize;i<Inventory.BeltSize+8;i++) if(store.Takes(i,Tool.Steel)) store.Slots[i]=ItemStack.Of(Tool.Steel,Items.Of(Tool.Steel).Limit);
-                store.Revision++;
-                stage.Mode=mode;
-                yield return Frames(10);
-                yield return Grip(now);
+                if(game.Pack.Held!=Tool.Grip) yield return TakeMultiTool();
+                SetMode(mode);
+                for(int i=0;i<400 && !game.Tools.Portrait(game.Pack.Store.Slots[6]);i++) yield return Frames(1);
+                Expect(game.Tools.Portrait(game.Pack.Store.Slots[6]),"multi-tool belt picture");
                 float down=mode switch { Mode.Dig=>30, Mode.Build=>20, _=>8 };
                 Face(yaw,down);
                 yield return Frames(50);
@@ -108,7 +115,6 @@ namespace Heliopause
                 Press();
                 yield return Frames(10);
             }
-            UnityEngine.Object.Destroy(stage);
         }
 
         // Record real strokes once, then play the same stream back at the other glove.
@@ -123,17 +129,7 @@ namespace Heliopause
             var (flat,yaw)=ClawLight();
             Place(spot-flat*Vector3.forward*5,yaw);
             yield return Frames(60);
-            var stage=game.gameObject.AddComponent<ClawStage>();
-            stage.Tools=game.Tools;
-            stage.Film=true;
-            stage.Mode=Mode.Build;
-            var store=game.Pack.Store;
-            store.Clear();
-            store.Slots[0]=ItemStack.Of(Tool.Builder);
-            store.Slots[1]=ItemStack.Of(Tool.Mover);
-            store.Revision++;
-            yield return Grip(Tool.Builder);
-            yield return Grip(Tool.Mover);
+            yield return TakeMultiTool();
             var skin=new List<Vector3>();
             IEnumerator Clearance(string name,HeldTools.ClawRig tool,Transform wrist,Transform spine,Action<float,bool> pose)
             {
@@ -192,7 +188,7 @@ namespace Heliopause
             Time.captureDeltaTime=dt;
             foreach(var mode in new[]{Mode.Build,Mode.Scan,Mode.Look,Mode.Build,Mode.Dig})
             {
-                stage.Mode=mode;
+                SetMode(mode);
                 for(int i=0;i<(mode==Mode.Dig?92:24);i++)
                 {
                     bool work=mode==Mode.Dig && game.Tools.MouthOpen && i>=16;
@@ -209,25 +205,20 @@ namespace Heliopause
             }
             if(!frames.Any(f=>f.flow.Doing==GroundTool.Work.Take) || !frames.Any(f=>f.flow.Doing==GroundTool.Work.Give))
                 throw new InvalidOperationException("The film needs both strokes");
-            UnityEngine.Object.Destroy(stage);
             Debug.Log($"LOOK claw strokes {string.Join(", ",frames.GroupBy(f=>f.flow.Doing).Select(g=>g.Key+" "+g.Count()))}");
             game.enabled=false;
             var feet=Ground(spot);
             var turn=flat*Quaternion.Euler(0,150,0);
             using var mate=new CrewSuit(game,1);
-            var hold=typeof(CrewSuit).GetMethod("Hold",Instance);
+            Mode remote=Mode.Build;
             void Pose(float pitch,bool crouch)
             {
                 mate.Show(feet,turn,pitch,Vector3.zero,false,crouch,dt);
-                hold.Invoke(mate,new object[]{Tool.Builder,false});
-                ((MeshRenderer)typeof(CrewSuit).GetField("palm",Instance).GetValue(mate)).enabled=false;
+                mate.Hold(Tool.Grip,false,(GripMode)remote);
             }
             Pose(0,false);
-            var grip=GameObject.Find("Crew 1").transform.Find("Tool grip");
-            foreach(Transform t in grip) t.localScale=Vector3.zero;
             var parts=(SuitRig)typeof(CrewSuit).GetField("rig",Instance).GetValue(mate);
-            using var rig=game.Tools.TakeClaw(grip);
-            var motion=new HeldTools.ClawMotion(rig,Mode.Build);
+            var rig=mate.Claw;
             using var stream=new GroundStream(game,game.Cutter.Stream);
             yield return Clearance("mate",rig,parts.Right.Wrist,parts.Spine,Pose);
             var eye=feet+turn*new Vector3(1.95f,1.46f,.18f);
@@ -238,9 +229,9 @@ namespace Heliopause
             for(int i=0;i<frames.Count;i++)
             {
                 var (mode,flow)=frames[i];
+                remote=mode;
                 Pose(32*Mathf.Clamp01((i-90)/20f),false);
                 watch.Start();
-                motion.Tick(mode,dt,0);
                 rig.Flow(flow.Doing,flow.Level,dt);
                 rig.Plumb(parts.Spine);
                 watch.Stop();
@@ -251,7 +242,7 @@ namespace Heliopause
                 yield return Frames(1);
                 Capture();
             }
-            Debug.Log($"LOOK claw shift, flow and hose {watch.Elapsed.TotalMilliseconds/frames.Count:F3} ms CPU per frame");
+            Debug.Log($"LOOK claw flow and hose {watch.Elapsed.TotalMilliseconds/frames.Count:F3} ms CPU per frame");
             UnityEngine.Object.Destroy(image);
             Time.captureDeltaTime=prior;
             game.enabled=true;
@@ -280,13 +271,13 @@ namespace Heliopause
                 var t=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
                 t.SetParent(bench,false);
                 t.localPosition=at; t.localScale=size;
-                t.GetComponent<MeshRenderer>().sharedMaterial=tools.RealClaw(Mode.Build).finish[0];
+                t.GetComponent<MeshRenderer>().sharedMaterial=tools.Real(new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Build }).finish[0];
             }
             Plate(new Vector3(0,-.009f,.17f),new Vector3(1.5f,.018f,.33f));
             Plate(new Vector3(0,.291f,.47f),new Vector3(1.5f,.018f,.27f));
             HeldTools.ClawRig Stand(Transform parent,Mode mode,Vector3 at,Quaternion turn)
             {
-                var rig=tools.Display(parent,mode,gone);
+                var rig=tools.DisplayClaw(parent,mode,gone);
                 rig.Root.SetLocalPositionAndRotation(at,turn);
                 rigs.Add(rig);
                 return rig;
@@ -307,7 +298,7 @@ namespace Heliopause
             UnityEngine.Object.Destroy(bench.gameObject);
 
             // On the ground, as one mesh.
-            var (mesh,finish)=tools.RealClaw(Mode.Build);
+            var (mesh,finish)=tools.Real(new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Build });
             var thing=new GameObject("Multi-tool on the ground");
             thing.AddComponent<MeshFilter>().sharedMesh=mesh;
             thing.AddComponent<MeshRenderer>().sharedMaterials=finish;
@@ -321,28 +312,16 @@ namespace Heliopause
             var feet=Ground(spot);
             var turn=flat*Quaternion.Euler(0,150,0);
             using var mate=new CrewSuit(game,1);
-            var hold=typeof(CrewSuit).GetMethod("Hold",Instance);
-            HeldTools.ClawRig theirs=null;
-            Transform crew=null;
             foreach(var (name,mode,pitch) in new[]{("dig",Mode.Dig,30f),("scan",Mode.Scan,0f)})
             {
                 for(int i=0;i<40;i++)
                 {
                     mate.Show(feet,turn,pitch,Vector3.zero,false,false,1/30f);
-                    hold.Invoke(mate,new object[]{Tool.Builder,false});
-                    // The game puts the open hand away when it hears what a pilot holds.
-                    ((MeshRenderer)typeof(CrewSuit).GetField("palm",Instance).GetValue(mate)).enabled=false;
-                    crew=GameObject.Find("Crew 1").transform;
-                    if(theirs==null)
-                    {
-                        var grip=crew.Find("Tool grip");
-                        foreach(Transform t in grip) t.localScale=Vector3.zero;
-                        theirs=Stand(grip,mode,Vector3.zero,Quaternion.identity);
-                    }
-                    theirs.Rest(mode);
-                    theirs.Plumb(((SuitRig)typeof(CrewSuit).GetField("rig",Instance).GetValue(mate)).Spine);
+                    mate.Hold(Tool.Grip,false,(GripMode)mode);
                     yield return Frames(1);
                 }
+                var theirs=mate.Claw;
+                Expect(theirs.Mode==mode,"crew multi-tool mode");
                 // How far the skin of the hose stays off the bones of the arm.
                 var parts=typeof(CrewSuit).GetField("rig",Instance).GetValue(mate) as SuitRig;
                 var pipe=theirs.Root.Find("Hose");

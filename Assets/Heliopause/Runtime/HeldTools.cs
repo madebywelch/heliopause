@@ -186,7 +186,7 @@ namespace Heliopause
             for(int i=1;i<items.Length;i++)
             {
                 var tool=(Tool)i;
-                if(!Items.Known(tool)) continue;
+                if(tool==Tool.Grip || !Items.Known(tool)) continue;
                 if(Stuff.Loose(tool)) { Ware(tool); continue; }
                 var root=items[i]=Child(mount,tool.ToString());
                 builder.Build(tool,root,finishes,out meshes[i]);
@@ -218,12 +218,14 @@ namespace Heliopause
         }
 
         // A remote instrument shares the casting but no local scanner readings.
+        internal ClawMotion Remote(GripMode mode,Transform grip) => new(TakeClaw(grip),(ClawMode)mode);
+
         internal Transform Remote(Tool tool,Transform grip)
         {
-            int index=(int)tool;
-            var root=Child(grip,items[index].name);
-            root.gameObject.AddComponent<MeshFilter>().sharedMesh=meshes[index];
-            root.gameObject.AddComponent<MeshRenderer>().sharedMaterials=items[index].GetComponent<MeshRenderer>().sharedMaterials;
+            var (mesh,finish)=Real(tool);
+            var root=Child(grip,tool.ToString());
+            root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            root.gameObject.AddComponent<MeshRenderer>().sharedMaterials=finish;
             if(tool==Tool.Lamp) Beam(root,false);
             return root;
         }
@@ -237,6 +239,7 @@ namespace Heliopause
             Touch.Dispose();
             wipe.Dispose();
             mover.Dispose();
+            clawPanel?.Dispose();
             nose?.Rig.Dispose();
             claw?.Dispose();
             hand.Dispose();
@@ -261,8 +264,11 @@ namespace Heliopause
         // Bake the studio lighting once, independent of in-game weather.
         const int PortraitWidth=768,PortraitHeight=576;
 
+        internal Texture2D Portrait(ItemStack stack) => stack.Item==Tool.Grip?ClawPortrait((ClawMode)stack.Mode):Portrait(stack.Item);
+
         public Texture2D Portrait(Tool tool)
         {
+            if(tool==Tool.Grip) return ClawPortrait(ClawMode.Dig);
             int id=(int)tool;
             if(tool==Tool.None || portraits[id]) return portraits[id];
             var image=Stuff.Loose(tool)?Print(meshes[id].name,WareWidth,WareHeight,drawings[id].Result):Print(meshes[id].name,PortraitWidth,PortraitHeight,drawings[id].Result);
@@ -558,6 +564,12 @@ namespace Heliopause
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
                 Current=desired;
+                if(Current==Tool.Grip && nose==null)
+                {
+                    var rig=ChangeClaw((ClawMode)kit.Mode,0);
+                    items[(int)Tool.Grip]=rig.Root;
+                    clawPanel=new Panel(rig.Screen,game.avionics.Typeface,ink);
+                }
                 Reading=null;
                 lift=0;
                 hauling=laden;
@@ -591,8 +603,19 @@ namespace Heliopause
             if(Current==Tool.Mover) { Move(dt); return; }
             if(Current==Tool.Canister) { can.Tick(dt); return; }
             // The wheel of parts is in front, and the hand makes room for it.
-            lift=MoveTowards(lift,Current==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt*game.HandSpeed/.19f);
+            lift=MoveTowards(lift,kit.Function==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt*game.HandSpeed/.19f);
             float raised=SmoothStep(0,1,lift);
+            if(Current==Tool.Grip)
+            {
+                var mode=(ClawMode)kit.Mode;
+                var rig=ChangeClaw(mode,dt);
+                var at=game.Cutter.Place;
+                rig.Tint(CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,at.x,at.y,0)));
+                HoldClaw(raised,dt);
+                Letters();
+                ReadClaw(clawPanel,mode);
+                return;
+            }
             var cam=game.eyes;
             var eye=cam.transform;
             bool building=Current==Tool.Builder && game.Seat==Expedition.Station.Walking;
@@ -664,7 +687,7 @@ namespace Heliopause
             if(Current is Tool.Monocular or Tool.Kit or Tool.Lamp or Tool.FoamCharge) return;
             Letters();
             if(Current==Tool.Detector) Draw(kit.Scanner);
-            else if(Current==Tool.Builder) Draw(game.Build);
+            else if(Current==Tool.Builder) Draw(card,game.Build);
             else if(Current==Tool.Foam) Sight(game.Foam.Level);
             else
             {
@@ -774,9 +797,8 @@ namespace Heliopause
         }
 
         // The builder's own small screen: the part, its weight and the stock.
-        void Draw(HomeBuild build)
+        void Draw(Panel p,HomeBuild build)
         {
-            var p=card;
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
             var tint=no?Amber:Cyan;
             bool room=build.Kind==HomeWheel.Room, sized=room && build.Aimed && !no;

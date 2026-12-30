@@ -26,7 +26,7 @@ namespace Heliopause
             (game,only,shot,frames)=(owner,views,photograph,wait);
             if(only is "turnstone-well" or "turnstone-heap") { yield return Drill(); yield break; }
             if(only!="turnstone-checks") yield return Pictures(dusk);
-            if(only=="turnstone" || only.Contains("turnstone-checks")) yield return TurnstoneChecks.Run();
+            if(only=="turnstone" || only.Contains("turnstone-checks")) yield return TurnstoneChecks.Run(game);
         }
 
 

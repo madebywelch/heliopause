@@ -110,7 +110,7 @@ namespace Heliopause
             if(shownLayout==Ctx.None) shownLayout=game.Seat switch
             {
                 Expedition.Station.Helm=>Ctx.Flight, Expedition.Station.Riding=>Ctx.Trike,
-                _=>game.Walk?.Floating==true?Ctx.Space:game.Pack.Held switch { Inventory.Tool.Builder=>Ctx.Build, Inventory.Tool.Mover=>Ctx.Earth, _=>Ctx.Foot }
+                _=>game.Walk?.Floating==true?Ctx.Space:game.Pack.Function switch { Inventory.Tool.Builder=>Ctx.Build, Inventory.Tool.Mover=>Ctx.Earth, _=>Ctx.Foot }
             };
             if(index==row && foot<0) { Fill(r.x,r.y,r.width,r.height,chosenRow); Fill(r.x,r.y+8,3,r.height-16,amber); }
             Text(12,r.y,"What the buttons do",16,frost,330);

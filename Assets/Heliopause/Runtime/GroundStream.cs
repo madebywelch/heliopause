@@ -187,17 +187,11 @@ namespace Heliopause
                 muffle=go.AddComponent<AudioLowPassFilter>();
                 return;
             }
-            // A motor two octaves under the voice, and air with grit in it.
+            // Keep the motor under the recorded tumble of soil.
             hum=Voice(CrashPlume.Synthesize("Soil hose motor",2,(_,t) =>
                 .30f*Mathf.Sin(2*Mathf.PI*92*t)+.16f*Mathf.Sin(2*Mathf.PI*184*t+.6f*Mathf.Sin(2*Mathf.PI*3*t))+.07f*Mathf.Sin(2*Mathf.PI*276.5f*t)));
-            float slow=0, body=0, grit=0;
-            rush=Voice(CrashPlume.Synthesize("Earth in the hose",4,(white,t) =>
-            {
-                slow+=.16f*(white-slow);
-                body+=.05f*(slow-body);
-                grit=Mathf.Abs(white)>.985f?white:grit*.72f;
-                return (1.5f*(slow-body)+.16f*grit)*(.8f+.2f*Mathf.Sin(t*9.4f)*Mathf.Sin(t*3.1f));
-            }));
+            rush=Voice(Resources.Load<AudioClip>("Outdoors/ClawEarth"));
+            muffle=go.AddComponent<AudioLowPassFilter>();
             knocks=new AudioClip[4];
             for(int i=0;i<knocks.Length;i++)
             {
@@ -480,7 +474,7 @@ namespace Heliopause
         // What is left of another pilot's hose at this one's ears. The own one is in his hands.
         float Reach(Vector3 mouth)
         {
-            if(own==null) return 1;
+            if(own==null) return Hearing.Glove(game,muffle);
             var sky=game.weather.Surroundings;
             float metres=(mouth-game.eyes.transform.position).magnitude;
             if(sky==null || game.weather.StormSound==null || metres>=Earshot) return 0;
@@ -502,12 +496,11 @@ namespace Heliopause
                 if(!hum.isPlaying) { hum.Play(); rush.Play(); pour.Play(); }
                 // The motor and earth in the player's hands lead the stroke.
                 // Keep the distant hose, sand and individual hits at world level.
-                float close=own==null ? 6*loud : loud;
-                hum.volume=.055f*close;
+                hum.volume=(own==null?.09f:.055f)*loud;
                 // It rises a little while the canister fills, never into a whine.
                 hum.pitch=Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
                 // Clumps leave the hose half empty, and between chips there is mostly air.
-                rush.volume=.075f*close*math.dot(mix,new float4(1,.15f,.45f,.6f));
+                rush.volume=(own==null?.8f:.13f)*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
                 pour.volume=.50f*loud*mix.y;
                 // Slower than recorded, or its hiss is the shrillest of the four.
                 pour.pitch=(doing==GroundTool.Work.Give?.76f:.87f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);
@@ -606,7 +599,6 @@ namespace Heliopause
             else if(hum)
             {
                 Object.Destroy(hum.clip);
-                Object.Destroy(rush.clip);
                 foreach(var knock in knocks) Object.Destroy(knock);
                 Object.Destroy(hum.gameObject);
             }

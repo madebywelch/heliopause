@@ -273,7 +273,7 @@ namespace Heliopause
             game.eyes.transform.position=at+turn*new Vector3(1.4f,1.3f,0);
             game.eyes.transform.LookAt(at+turn*new Vector3(0,.6f,0));
             Physics.SyncTransforms();
-            typeof(Expedition).GetMethod("MountTrike",Hidden).Invoke(game,null);
+            game.Mount(trike);
             game.enabled=true;
             Require(trike.Riding,"the rider mounts in the snow");
             yield return frames(3);

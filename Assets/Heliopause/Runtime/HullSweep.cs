@@ -772,7 +772,19 @@ namespace Heliopause
             bool sliding=false;
             while(true)
             {
-                foreach(var b in Hull) Check(b.center,b.size,0);
+                float raised=Fleet.Active==ShipType.Turnstone ? WellMotion.Tower(game.Drill.Own.Clock) : 0;
+                if(raised>0)
+                {
+                    var mast=new TurnstonePlan.Mast(raised);
+                    var boxes=Hull;
+                    for(int i=0;i<boxes.Length;i++)
+                    {
+                        var b=boxes[i];
+                        if(mast.Moves(i)) Check(mast.Center(b.center),b.size,0,false,mast.Turn);
+                        else Check(b.center,b.size,0);
+                    }
+                }
+                else foreach(var b in Hull) Check(b.center,b.size,0);
                 if(Kestrel.Active)
                 {
                     // The boxes of a hull with a plan enclose its glass.

@@ -52,7 +52,8 @@ namespace Heliopause
         readonly List<Solid> solids=new();
         int fixedParts;
         ShipType fitted;
-        float gate=-1;
+        float gate=-1,tower;
+        TurnstonePlan.Mast mast;
 
         void Add(Bounds b)
         {
@@ -64,14 +65,20 @@ namespace Heliopause
 
         // Doors move while someone watches from outside. Their parts follow at
         // the end of the list and the hull before them is only built once.
-        internal void Fit(ShipType ship,float gateProgress)
+        internal void Fit(ShipType ship,float gateProgress,float raised=0)
         {
             if(fitted!=ship)
             {
                 solids.Clear();
                 fitted=ship;
                 gate=-1;
-                if(ship.Plan!=null) foreach(var b in ship.Walls.Drift) Add(b);
+                if(ship==ShipType.Turnstone)
+                {
+                    mast=new TurnstonePlan.Mast(0);
+                    var boxes=ship.Walls.Drift;
+                    for(int i=0;i<boxes.Length;i++) if(!mast.Moves(i)) Add(boxes[i]);
+                }
+                else if(ship.Plan!=null) foreach(var b in ship.Walls.Drift) Add(b);
                 else
                 {
                     foreach(var b in ship.Form.Hull) Add(b);
@@ -80,11 +87,20 @@ namespace Heliopause
                 }
                 fixedParts=solids.Count;
             }
-            if(gate==gateProgress) return;
+            if(gate==gateProgress && tower==raised) return;
+            tower=raised;
             gate=gateProgress;
             solids.RemoveRange(fixedParts,solids.Count-fixedParts);
             if(ship.Plan!=null)
             {
+                if(ship==ShipType.Turnstone)
+                {
+                    mast=new TurnstonePlan.Mast(tower);
+                    var boxes=ship.Walls.Drift;
+                    for(int i=0;i<boxes.Length;i++) if(mast.Moves(i))
+                        solids.Add(new(mast.Center(boxes[i].center),boxes[i].extents,mast.Turn));
+                    return;
+                }
                 if(!ship.Ramped) return;
                 // The two leaves of the hauler as one that grows while it swings.
                 // Only the line and a glove meet it here. Lowered, it is thick below,

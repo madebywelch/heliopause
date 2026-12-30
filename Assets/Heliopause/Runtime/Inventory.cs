@@ -61,7 +61,15 @@ namespace Heliopause
         int canisterSlot=-1;
         internal int CanisterSlot => this[canisterSlot]==Tool.Canister ? canisterSlot :
             Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==Tool.Canister);
-        internal bool Holding(int slot) => Held==this[slot] && (Held!=Tool.Canister || slot==CanisterSlot);
+        // Browsing the pack changes Selected without changing the tool in hand.
+        int gripSlot=-1;
+        internal static int GripSlot(ItemStack[] slots,int selected) =>
+            (uint)selected<BeltSize && slots[selected].Item==Tool.Grip ? selected :
+            Array.FindIndex(slots,0,BeltSize,s=>s.Item==Tool.Grip);
+        internal int GripIndex => GripSlot(Store.Slots,gripSlot);
+        internal GripMode Mode => At(GripIndex).Mode;
+        internal Tool Function => Held==Tool.Grip ? Hands.Function(Mode) : Held;
+        internal bool Holding(int slot) => Held==this[slot] && (Held!=Tool.Canister || slot==CanisterSlot) && (Held!=Tool.Grip || slot==GripIndex);
         // Sitting down puts the tool away until it is asked for again.
         Expedition.Station place;
         bool resting;
@@ -78,8 +86,8 @@ namespace Heliopause
         internal static bool NeedsStrap(Tool tool) => tool is Tool.Kit or Tool.Canister;
         internal Tool LadderTool => !resting && NeedsStrap(equipped) ? equipped : Tool.None;
         internal bool KitInHand => LadderTool==Tool.Kit;
-        public bool Equipped => Held==Tool.Monocular;
-        public bool ScannerEquipped => Held==Tool.Detector;
+        public bool Equipped => Function==Tool.Monocular;
+        public bool ScannerEquipped => Function==Tool.Detector;
         public HandheldScanner Scanner { get; }=new();
         public bool Scoped { get; private set; }
         internal string Supply { get; private set; }
@@ -329,7 +337,8 @@ namespace Heliopause
         {
             if(!Handy(game) || Carrying(game) || Open!=game.Paused || Dragging>=0 || At(slot).Empty) return;
             // Only what one looks through comes out in a seat.
-            if(!OnFoot(game) && At(slot).Item is not (Tool.Monocular or Tool.Detector)) return;
+            if(!OnFoot(game) && At(slot).Item is not (Tool.Monocular or Tool.Detector) &&
+                At(slot) is not { Item:Tool.Grip, Mode:GripMode.Look or GripMode.Scan }) return;
             Selected=slot;
             // Ore, materials and straps are never held up, so they go across from the pack as well.
             if(slot>=SlotCount || Stuff.Loose(At(slot).Item))
@@ -365,12 +374,15 @@ namespace Heliopause
             if(OnFoot(game)) game.Hands.StopWork();
             equipped=Holding(slot)?Tool.None:item;
             if(item==Tool.Canister) canisterSlot=slot;
+            if(item==Tool.Grip) gripSlot=slot;
             resting=false;
             transferEnd=0;
             Scoped=false;
             Scanner.Reset();
             Close(game);
-            game.SwitchSound(equipped!=Tool.None);
+            int mode=Hands.ModeIndex(equipped);
+            if(mode>=0) game.sounds?.ToolLatch((ToolMode)mode);
+            else game.SwitchSound(equipped!=Tool.None);
         }
 
         internal const int Width=1160,Height=740;
@@ -438,7 +450,7 @@ namespace Heliopause
         // Bumpers include an empty hand. The wheel wraps directly between tools.
         void Change(Expedition game,int way,bool wheel=false)
         {
-            int held=equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
+            int held=equipped==Tool.Grip?GripIndex:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
             for(int i=0;i<BeltSize;i++)
             {
                 at=(at+1+way+BeltSize+1)%(BeltSize+1)-1;
@@ -450,7 +462,7 @@ namespace Heliopause
                 }
                 var item=this[at];
                 if(item is Tool.None or Tool.Cartridge || Stuff.Loose(item)) continue;
-                if(wheel && (item==equipped && item!=Tool.Canister || Outfits.Is(item) || !Store.Takes(at,item))) continue;
+                if(wheel && (item==equipped && item is not (Tool.Canister or Tool.Grip) || Outfits.Is(item) || !Store.Takes(at,item))) continue;
                 Use(game,at);
                 return;
             }
@@ -598,9 +610,12 @@ namespace Heliopause
             return game.Hands.Push(r);
         }
 
-        void KitImage(Inventory.Tool item,Rect r)
+        void KitImage(Inventory.Tool item,Rect r) => KitImage(ItemStack.Of(item),r);
+
+        void KitImage(ItemStack stack,Rect r)
         {
-            var image=game.Tools.Portrait(item);
+            var image=game.Tools.Portrait(stack);
+            if(!image) return;
             var shadow=r;
             shadow.y+=r.height*.034f;
             GUI.color=new Color(0,0,0,.52f);
@@ -615,7 +630,7 @@ namespace Heliopause
             float start=(w-508)*.5f,y=h-62;
             if(kit.Held!=Inventory.Tool.None)
             {
-                measured.text=Items.Of(kit.Held).Name;
+                measured.text=Items.Of(kit.Held).Name+(kit.Held==Inventory.Tool.Grip?"   "+kit.Mode:"");
                 face.fontSize=14;
                 float width=face.CalcSize(measured).x+24;
                 var name=new Rect((w-width)*.5f,y-27,width,23);
@@ -640,7 +655,8 @@ namespace Heliopause
                     DrawMode(mode,x+15,y+5,item==Inventory.Tool.Mover && game.Cutter.Levels);
                     continue;
                 }
-                GUI.DrawTexture(new Rect(x+10,y+4,46,41),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
+                var image=game.Tools.Portrait(kit.Store.Slots[i]);
+                if(image) GUI.DrawTexture(new Rect(x+10,y+4,46,41),image,ScaleMode.ScaleToFit);
                 if(item==Inventory.Tool.Canister) Fill(x+8,y+45,44*kit.Store.Slots[i].OilLevel,2,Brass);
                 else if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Store.Slots[i].Charge/Items.Bottle),2,water);
                 else if(item==Inventory.Tool.Foam) Fill(x+8,y+45,44*(float)(1-kit.Store.Slots[i].Charge/Items.Can),2,water);
@@ -675,7 +691,7 @@ namespace Heliopause
                 }
                 return;
             }
-            KitImage(item,belt?new Rect(x+8,y+12,70,64):i>=Inventory.StripStart?new Rect(x+6,y+3,60,46):new Rect(x+5*size,y+6*size,74*size,71*size));
+            KitImage(stack,belt?new Rect(x+8,y+12,70,64):i>=Inventory.StripStart?new Rect(x+6,y+3,60,46):new Rect(x+5*size,y+6*size,74*size,71*size));
             // No pocket any more. It can only be taken out.
             if(shut) Plate(r,CabinLight.Alpha(Inset,.55f));
             if(held) Fill(x+31,y+2,22,3,Brass);
@@ -760,7 +776,7 @@ namespace Heliopause
                 var tile=new Rect(pos.x-46,pos.y-46,92,92);
                 Plate(tile,Graphite);
                 Plate(tile,Brass,5,2);
-                KitImage(item,new Rect(pos.x-39,pos.y-39,78,78));
+                KitImage(kit.At(kit.Dragging),new Rect(pos.x-39,pos.y-39,78,78));
                 if(kit.Crates(kit.Dragging)>1) Text(pos.x-10,pos.y+18,kit.Amount.ToString(),20,Ivory,50,true);
             }
         }
@@ -774,7 +790,7 @@ namespace Heliopause
             bool held=kit.Holding(kit.Selected);
             bool stored=kit.Selected>=Inventory.BeltSize;
             Plate(new Rect(824,110,300,232),CabinLight.Raised,7);
-            KitImage(item,new Rect(827,120,294,207));
+            KitImage(kit.At(kit.Selected),new Rect(827,120,294,207));
             Text(824,357,about.Name,23,Ivory,230);
             var kg=item==Inventory.Tool.Canister?kit.At(kit.Selected).Kg:about.Kg;
             Text(1044,362,kg<.05f?$"{kg*1000:0} g":$"{kg:0.0} kg",15,SteelText,80,true);

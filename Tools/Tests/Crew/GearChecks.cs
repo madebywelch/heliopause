@@ -77,6 +77,37 @@ namespace Heliopause
             yield return Wait("guest holsters the detector",()=>gear.For(guest).Held==Tool.None &&
                 (IsHost?GameObject.Find(model)==null:!game.Tools.Visible));
             yield return Sync("guest-holster");
+
+            var store=game.Pack.Store;
+            var original=store.Slots[2];
+            if(!IsHost)
+            {
+                store.Slots[2]=ItemStack.Of(Tool.Grip);
+                store.Revision++;
+                yield return Tap(Key.Digit3);
+            }
+            string claw="Crew "+guest+"/Tool grip/Multi-tool";
+            yield return Wait("guest holds the claw with its hose",()=>gear.For(guest).Held==Tool.Grip &&
+                (IsHost?GameObject.Find(claw+"/Hose")!=null:game.Tools.Current==Tool.Grip));
+            yield return Sync("guest-claw");
+            if(!IsHost)
+            {
+                store.Slots[2].Mode=GripMode.Scan;
+                store.Slots[2].Level=true;
+                store.Revision++;
+            }
+            yield return Wait("guest opens the same claw for Scan",()=>gear.For(guest).Mode==GripMode.Scan &&
+                gear.For(guest).Pack[2].Level && (IsHost?GameObject.Find(claw+"/Eye/Halo")!=null:game.Tools.InHand.Mode==HeldTools.ClawMode.Scan));
+            yield return Sync("guest-scan");
+            if(!IsHost)
+            {
+                yield return Tap(Key.Digit3);
+                store.Slots[2]=original;
+                store.Revision++;
+            }
+            yield return Wait("guest puts the claw away",()=>gear.For(guest).Held==Tool.None && gear.For(guest)[2]==Tool.Detector &&
+                (IsHost?GameObject.Find(claw)==null:!game.Tools.Visible));
+            yield return Sync("guest-claw-stowed");
         }
     }
 }

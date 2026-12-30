@@ -1,3 +1,8 @@
+0275
+- Ships break into drifting wreckage at a star's surface
+- Ship impacts, lifelines and foam follow the Turnstone mast
+- Hear each claw mode click into place and soil rattle in the hose
+
 0274
 - Choose sand or peat for animal beds on the Habitat page
 - Both Drover straps hold one bed case through a crane lift

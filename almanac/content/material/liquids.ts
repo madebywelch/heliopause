@@ -8,7 +8,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0268",
+  changed: "0272",
   related: ["turnstone", "wells", "tripod-drill", "sealing-foam", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action:
@@ -89,9 +89,9 @@ export default {
       },
     },
     {
-      // Runtime/HomeBoard.cs (OilPrompt, ShowOil), CanSound.cs (Draw), HomeShape.cs (OilLimit).
+      // Runtime/HomeBoard.cs (OilPrompt, ShowOil), CanSound.cs (Draw), HomeShape.cs (OilLimit), CrewWells.cs (TopUp).
       heading: "Store oil at home",
-      body: "Build a 50 L oil tank with the Builder under Yard 6. Hold a canister at the tank. Press E to pour oil in or F to draw it out. A quiet gulp tells you oil reached the canister. Use the oil to run the tripod drill, print foam refills or supply a Dray order.",
+      body: "Build a 50 L oil tank with the Builder under Yard 6. Hold a canister at the tank. Press E to pour oil in or F to draw it out. A quiet gulp tells you oil reached the canister. Both pilots can use their canisters to top up the same tripod drill. Oil also goes into foam refills and Dray orders.",
       picture: {
         src: "/oil-tank.webp",
         alt: "A pilot tips a white canister over the red inlet of a floor tank.",

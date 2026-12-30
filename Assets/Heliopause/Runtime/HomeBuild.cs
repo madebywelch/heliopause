@@ -82,7 +82,7 @@ namespace Heliopause
         bool Guest => game.Crew?.Active==true && !game.Crew.IsHost;
         bool Busy => Guest && game.Crew.Get<CrewHomes>().Busy;
 
-        internal static bool InHand(Expedition game) => game.Pack.Held is Tool.Builder or Tool.Kit && game.Outside && Inventory.OnFoot(game) &&
+        internal static bool InHand(Expedition game) => game.Pack.Function is Tool.Builder or Tool.Kit && game.Outside && Inventory.OnFoot(game) &&
             !game.Pack.Open && !game.InOrbit;
 
         internal void Drop()
@@ -100,7 +100,7 @@ namespace Heliopause
             site=null;
             drawn=false;
             // Looking into the pack is no reason to forget. Putting the tool away is.
-            if(game.Pack.Held!=Tool.Builder) Forget();
+            if(game.Pack.Function!=Tool.Builder) Forget();
         }
 
         // Digits belong to the wheel while it is open.

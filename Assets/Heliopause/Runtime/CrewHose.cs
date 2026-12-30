@@ -72,6 +72,7 @@ namespace Heliopause
             internal Record said;
             internal double since=double.NegativeInfinity;
             internal MoverRig rig;
+            internal HeldTools.ClawRig claw;
             internal Vector3 mouth, way;
             internal int held=-1;
             // Between two records the brush glides on. East, up and north.
@@ -96,10 +97,13 @@ namespace Heliopause
         }
 
         // The suit of that pilot has been drawn with a hose in its hand.
-        internal void Hold(int peer,MoverRig rig)
+        internal void Hold(int peer,MoverRig rig) => Hold(peer,rig.Mouth,rig,null);
+        internal void Hold(int peer,HeldTools.ClawRig claw) => Hold(peer,claw.Mouth,null,claw);
+
+        void Hold(int peer,Transform mouth,MoverRig rig,HeldTools.ClawRig claw)
         {
             var hose=Of(peer);
-            (hose.rig,hose.mouth,hose.way,hose.held)=(rig,rig.Mouth.position,rig.Mouth.forward,Time.frameCount);
+            (hose.rig,hose.claw,hose.mouth,hose.way,hose.held)=(rig,claw,mouth.position,mouth.forward,Time.frameCount);
         }
 
         internal void Fill(int peer,HeldTools.OilCan can,float dt)
@@ -144,7 +148,7 @@ namespace Heliopause
             }
             ref var said=ref hose.said;
             var source=new GroundStream.Source { Mouth=hose.mouth,Way=hose.way };
-            if(seen && said.Doing!=GroundTool.Work.None && Time.unscaledTimeAsDouble-hose.since<Stale && said.At.World==OceanWorld.World && !game.InOrbit)
+            if(seen && (hose.claw==null || hose.claw.Mode==HeldTools.ClawMode.Dig && hose.claw.Open>=50) && said.Doing!=GroundTool.Work.None && Time.unscaledTimeAsDouble-hose.since<Stale && said.At.World==OceanWorld.World && !game.InOrbit)
             {
                 var to=new double3(said.At.East,said.At.Level,said.At.North);
                 bool jump=!hose.on || math.distance(hose.at,to)>2.5;
@@ -169,7 +173,12 @@ namespace Heliopause
             }
             else hose.on=false;
             hose.stream.Tick(source,null,!seen,dt);
-            if(seen) hose.rig.Tick(source.Doing,said.Level,GroundTool.Shade(source.Doing),dt);
+            if(seen && hose.claw!=null)
+            {
+                hose.claw.Flow(source.Doing,said.Level,dt);
+                if(hose.on) hose.claw.Tint(CrashPlume.Lit(CrashPlume.Tint(said.At.World,hose.at.x,hose.at.z,0)));
+            }
+            else if(seen) hose.rig.Tick(source.Doing,said.Level,GroundTool.Shade(source.Doing),dt);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)

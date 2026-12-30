@@ -16,7 +16,7 @@ namespace Heliopause
     [InitializeOnLoad, Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static partial class RunChecks
     {
-        const string Running = "Heliopause.FlightTests";
+        const string Running = FlightSettings.FlightChecksSession;
         static Keyboard keyboard;
 
         static RunChecks()
@@ -1866,7 +1866,15 @@ namespace Heliopause
             void Place(Orbit orbit) { Put("Path",orbit); Put("InOrbit",true); }
             yield return CheckWorlds(e,Place);
             energy.SetValue(e.Power,charge);
-            yield return CheckTransfer(e,Place);
+            var settings=e.Settings;
+            var levels=(settings.volume,settings.music);
+            try
+            {
+                settings.volume=.86f;
+                settings.music=.65f;
+                yield return CheckTransfer(e,Place);
+            }
+            finally { (settings.volume,settings.music)=levels; }
             energy.SetValue(e.Power,charge);
             Put("InOrbit",false);
             e.StopTurn(pose);
@@ -2242,8 +2250,9 @@ namespace Heliopause
             (director.GetValue(audio) as MusicDirector)?.Stop();
             director.SetValue(audio,null);
             var entry=Resources.Load<AudioClip>("Flight/Entry");
-            Check(entry && e.Settings.volume>0 && e.Settings.music>0,
-                $"entry cue loaded, master {e.Settings.volume:F2}, music {e.Settings.music:F2}");
+            Check(entry,"entry cue loaded from Resources/Flight/Entry");
+            Check(e.Settings.volume>0 && e.Settings.music>0,
+                $"entry cue levels: master {e.Settings.volume:F2}, music {e.Settings.music:F2}");
             yield return null;
 
             IEnumerator Entry(bool first)
@@ -3720,7 +3729,7 @@ namespace Heliopause
             var shell=Array.Find(e.Model.GetComponentsInChildren<MeshRenderer>(),r=>r.enabled && !r.forceRenderingOff);
             Check(shell,"the intact ship is visible before breakup");
             damage.SolarExposure(SolarSystem.At(star,0),1);
-            Check(e.Lost && damage.Debris && damage.Integrity==0,
+            Check(e.Lost && damage.Debris && damage.Debris.Count is >0 and <=24 && damage.Integrity==0,
                 $"entering the photosphere destroys the vessel, {damage.Debris?.Count} fragments");
             yield return new WaitForFixedUpdate();
             Check(shell.forceRenderingOff,"breakup hides the original hull");

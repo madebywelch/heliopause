@@ -91,8 +91,17 @@ namespace Heliopause
 
         public void ApplyVolume() => AudioListener.volume=Muted?0:volume;
 
+#if UNITY_EDITOR
+        public const string FlightChecksSession="Heliopause.FlightTests";
+#endif
+
         public static FlightSettings Read()
         {
+#if UNITY_EDITOR
+            // Expedition installs input, graphics and audio before the replay's first frame.
+            if(Application.isBatchMode && UnityEditor.SessionState.GetBool(FlightChecksSession,false))
+                return Fresh();
+#endif
             var options=PlayerPrefs.GetString(Key,"") is { Length:>0 } saved ? Parse(saved) : Fresh();
             if(TestWindow) options.fullscreen=false;
             return options;

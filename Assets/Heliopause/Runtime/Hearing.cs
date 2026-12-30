@@ -15,6 +15,14 @@ namespace Heliopause
         // Pressure waves in thin air carry less power for the same motion.
         public static float Level(float density) => Mathf.Sqrt(Mathf.Clamp01(density));
 
+        // The grip carries a dull knock up the arm even when no air carries the blades.
+        internal static float Glove(Expedition game,AudioLowPassFilter filter)
+        {
+            float air=Level(game.Outside || game.Exterior ? game.weather.LocalAir.Density : game.damage.Pressure/101.3f);
+            filter.cutoffFrequency=Mathf.Lerp(1200,Open,air);
+            return Mathf.Lerp(.16f,1,air);
+        }
+
         // Distance takes the top off a sound first, and sooner in thin air.
         public static float Cutoff(float metres,float density,float helmet)
         {

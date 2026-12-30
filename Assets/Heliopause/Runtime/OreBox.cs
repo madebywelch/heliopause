@@ -253,7 +253,7 @@ namespace Heliopause
         {
             foreach(var f in flying)
             {
-                var (mesh,finish)=game.Tools.Real(f.What.Item);
+                var (mesh,finish)=game.Tools.Real(f.What);
                 if(!mesh) continue;
                 float t=f.Age/f.Span;
                 var up=game.transform.up;

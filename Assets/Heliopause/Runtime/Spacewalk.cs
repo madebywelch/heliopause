@@ -182,7 +182,7 @@ namespace Heliopause
             if(game.Boarding && Floating) { moored=false; Pose(); return; }
             if(State!=Phase.Adrift) moored=false;
             Line.Ship=game.ObservedHull;
-            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0);
+            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,WellMotion.Tower(game.Well.Clock));
             switch(State)
             {
                 case Phase.Aboard: Offer(); break;
@@ -348,7 +348,7 @@ namespace Heliopause
             // them through the solid hull, and landing again would shut the door.
             if(!saved.Left && saved.Rail!=0 && !game.Outside) return;
             Line.Ship=game.ObservedHull;
-            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0);
+            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,WellMotion.Tower(game.Well.Clock));
             Begin(saved.Speed);
             if(saved.Rail==0) Line.Unclip(); else Line.Trail((Rail)saved.Rail,hull,saved.At);
             Left=saved.Left;

@@ -22,6 +22,15 @@ namespace Heliopause
             public Outfit Outfit;
             public Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
+            internal readonly GripMode Mode
+            {
+                get
+                {
+                    int slot=Inventory.GripSlot(Pack,Selected);
+                    return slot<0?default:Pack[slot].Mode;
+                }
+            }
+
             public readonly double Reserve
             {
                 get
@@ -48,7 +57,7 @@ namespace Heliopause
                     if(Selected>=Inventory.SlotCount || !Outfits.Known(Outfit) || !(Suit>=0 && Suit<=Outfits.Of(Outfit).Tank) || OnSuit && Outfit==Outfit.None || OnSuit && Refilling ||
                         !ItemStore.Valid(Pack,ItemStore.Pack) || Equipped==Tool.Cartridge || Equipped!=Tool.None && !Items.Known(Equipped) ||
                         Held!=Tool.None && Held!=Tool.Cartridge && Held!=Equipped ||
-                        Scoped && Held!=Tool.Monocular) return false;
+                        Scoped && Held!=Tool.Monocular && !(Held==Tool.Grip && Mode==GripMode.Look)) return false;
                     long belt=1;
                     for(int i=0;i<Inventory.BeltSize;i++) if(!Stuff.Loose(Pack[i].Item)) belt|=1L<<(int)Pack[i].Item;
                     return !Stuff.Loose(Equipped) && (belt&(1L<<(int)Equipped))!=0 && (belt&(1L<<(int)Held))!=0;
@@ -61,6 +70,7 @@ namespace Heliopause
                     OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
                 for(int i=0;i<Pack.Length;i++)
                     if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count ||
+                        Pack[i].Mode!=other.Pack[i].Mode || Pack[i].Level!=other.Pack[i].Level ||
                         (air || Pack[i].Item is not (Tool.Cartridge or Tool.Foam)) && Pack[i].Charge!=other.Pack[i].Charge) return false;
                 return true;
             }
@@ -101,11 +111,18 @@ namespace Heliopause
             {
                 writer.Write((byte)stack.Item);
                 writer.Write(stack.Count);
+                if(stack.Item==Tool.Grip) writer.Write((byte)((int)stack.Mode | (stack.Level?128:0)));
                 if(Items.Charged(stack.Item)) writer.Write(stack.Charge);
             }
             internal static ItemStack Stack(BinaryReader reader)
             {
                 var stack=new ItemStack { Item=(Tool)reader.ReadByte(), Count=reader.ReadByte() };
+                if(stack.Item==Tool.Grip)
+                {
+                    byte settings=reader.ReadByte();
+                    stack.Mode=(GripMode)(settings&127);
+                    stack.Level=(settings&128)!=0;
+                }
                 if(Items.Charged(stack.Item)) stack.Charge=reader.ReadDouble();
                 return stack;
             }
@@ -275,8 +292,8 @@ namespace Heliopause
             Tool hand=!back && Handy(game) && !Open && !Carrying(game)?Held:Tool.None;
             return new CrewGear.State
             {
-                Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)Math.Min(Selected,SlotCount-1), Equipped=equipped, Held=hand,
-                Scoped=Scoped && hand==Tool.Monocular, OnBack=back,
+                Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Grip?GripIndex:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
+                Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back,
                 Outfit=game.Outfit, Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
         }
@@ -287,6 +304,7 @@ namespace Heliopause
             Store.Load(state.Pack);
             Selected=state.Selected;
             equipped=state.Equipped;
+            if(equipped==Tool.Grip) gripSlot=Selected;
             CountStored();
         }
     }

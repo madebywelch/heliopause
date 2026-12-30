@@ -182,6 +182,8 @@ namespace Heliopause
         static float Share(float time,float start,float length) => Mathf.Clamp01((time-start)/length);
         static float Ease(float time,float start,float length) => Mathf.SmoothStep(0,1,Share(time,start,length));
 
+        internal static float Tower(float clock) => Ease(clock,10,7);
+
         internal void Show(ShipRig ship,TurnstoneModel model,in WellState well,float dt,CrewFrame? frame=null)
         {
             if(!well.Attached && well.Grams==0 && !active) return;
@@ -200,7 +202,7 @@ namespace Heliopause
             // can the chute clear, the hose seat and the drill descend.
             rig["screws"]=1-Share(clock,0,5);
             rig["hood"]=1-Share(clock,5,4);
-            rig["tower"]=Ease(clock,10,7);
+            rig["tower"]=Tower(clock);
             rig["belly doors"]=Share(clock,17,3);
             rig["well"]=1-Share(clock,21,4);
             rig["chute"]=1-Share(clock,25,3);

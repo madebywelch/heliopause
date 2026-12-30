@@ -31,13 +31,13 @@ namespace Heliopause
                 return;
             }
             Pack.Use(this,slot);
-            if(Pack.Held==tool && tool!=Tool.Foam) sounds?.ToolLatch();
         }
     }
 
     public sealed partial class Hands
     {
         static readonly Tool[] modes={ Tool.Mover,Tool.Detector,Tool.Builder,Tool.Monocular };
+        internal static Tool Function(GripMode mode) => modes[(int)mode];
         internal static int ModeIndex(Tool tool) => Array.IndexOf(modes,tool);
         internal bool ToolRing { get; private set; }
         internal bool ToolInput { get; private set; }
@@ -202,7 +202,7 @@ namespace Heliopause
 
         void AimMode(float w,float h)
         {
-            int mode=Hands.ModeIndex(game.Pack.Held);
+            int mode=Hands.ModeIndex(game.Pack.Function);
             if(mode<0) return;
             bool level=mode==(int)ToolMode.Dig && game.Cutter.Levels;
             float x=w*.5f+40,y=h*.5f-76;

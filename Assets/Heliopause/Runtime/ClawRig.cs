@@ -10,6 +10,8 @@ namespace Heliopause
     // ground and every other pilot. Nothing is drawn before somebody asks for it.
     public sealed partial class HeldTools
     {
+        Panel clawPanel;
+        internal ClawRig InHand => nose?.Rig;
         ClawStock claw;
         ClawStock Claw => claw??=new ClawStock(finishes);
 
@@ -42,6 +44,48 @@ namespace Heliopause
             mount.localRotation=turn;
             hand.Pose(1,raised,scale,placed:true);
             if(nose!=null && game.Feet.Spine) nose.Rig.Plumb(game.Feet.Spine);
+        }
+
+        void ReadClaw(Panel p,ClawMode mode)
+        {
+            Reading=null;
+            if(mode==ClawMode.Build) { Draw(p,game.Build); return; }
+            if(mode==ClawMode.Dig) { Draw(p,game.Cutter); return; }
+            p.Bar(-47,14,94,.5f,Grid);
+            if(mode==ClawMode.Look)
+            {
+                var eye=game.eyes.transform;
+                var sight=game.Lookout.Look(new Ray(eye.position,eye.forward),game.eyes.farClipPlane);
+                Reading=sight.Clear?"-- m":$"{sight.Distance:0.0} m";
+                p.Text(-47,20,"LOOK",11,White);
+                p.Text(28,20,$"{Inventory.Magnification} x",10,Cyan,true);
+                p.Text(-47,-3,Reading,15,White,false,94);
+                p.Bar(-47,-22,94,.8f,Grid);
+                for(int i=-5;i<=5;i++) p.Bar(9*i,-25,1,i==0?8:4,Cyan);
+            }
+            else
+            {
+                var scan=game.Pack.Scanner;
+                var fix=scan.Focus>=0?scan[scan.Focus]:default;
+                Reading=scan.Notice??(scan.Aiming?scan.Name:fix.Name);
+                float distance=scan.Notice!=null?scan.Away:scan.Aiming?scan.Distance:fix.Range;
+                p.Text(-47,20,"SCAN",11,White);
+                p.Text(28,20,$"{HandheldScanner.Range:0} m",10,Cyan,true,38);
+                var c=new Vector2(-24,-9);
+                static Vector2 Axis(float angle) => new(Sin(angle*Deg2Rad),Cos(angle*Deg2Rad));
+                p.Circle(c,19,.8f,Grid);
+                p.Circle(c,10,.6f,Grid);
+                p.Line(c,c+Axis(scan.Bearing)*19,.9f,Cyan);
+                for(int i=0;i<scan.Count;i++)
+                {
+                    var track=scan[i];
+                    var point=c+Axis(track.Bearing)*(19*track.Range/HandheldScanner.Range);
+                    p.Circle(point,1,2,i==scan.Focus?Amber:Cyan);
+                }
+                p.Text(1,-2,Reading??(scan.Aiming?"NO MATCH":"SEARCHING"),10,Reading==null?Cyan:Amber,false,46);
+                if(Reading!=null) p.Text(1,-18,$"{distance:0.0} m",10,White,false,46);
+            }
+            p.Present();
         }
 
         // On its screen while it digs: what a stroke does, how wide, and how much is loaded.
@@ -133,6 +177,7 @@ namespace Heliopause
             readonly Transform collar, eye, driver;
             readonly Transform[] blades=new Transform[6], rods=new Transform[6];
             readonly MeshRenderer lamps, grate, halo, hose, earth;
+            readonly Light glow;
             readonly Mesh soil;
             readonly Vector3[] full, cut;
             readonly Mesh pipe;
@@ -173,6 +218,10 @@ namespace Heliopause
                 eye=Part("Eye",stock.Eye).transform;
                 halo=Part("Halo",stock.Halo);
                 halo.transform.SetParent(eye,false);
+                glow=eye.gameObject.AddComponent<Light>();
+                glow.type=LightType.Point;
+                glow.range=.135f;
+                glow.shadows=LightShadows.None;
                 driver=Part("Driver",stock.Bit).transform;
                 hose=Part("Hose",stock.Hose);
                 pipe=Object.Instantiate(stock.Hose.mesh);
@@ -215,6 +264,8 @@ namespace Heliopause
                 eye.gameObject.SetActive(glass);
                 // Blades that are not open yet hold the lens back.
                 if(glass) Set(eye,Casting.EyeAt(Min(reach,Lerp(22,56,InverseLerp(10,30,Open)))));
+                glow.color=mode==ClawMode.Scan?new Color(.16f,.9f,.8f):new Color(1,.42f,.08f);
+                glow.intensity=.025f*Clamp01(reach/22);
                 halo.sharedMaterial=mode==ClawMode.Scan?stock.Search:stock.Rim;
                 driver.gameObject.SetActive(mode==ClawMode.Build);
                 Set(driver,Casting.DriverAt(reach));

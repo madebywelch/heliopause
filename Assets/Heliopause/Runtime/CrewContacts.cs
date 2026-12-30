@@ -28,7 +28,7 @@ namespace Heliopause
                     var b=pilots[j];
                     if(!Close(a.Frame,b.Frame)) { if(pairs.Count!=0) pairs.Remove((a.Peer,b.Peer)); continue; }
                     pairs.TryGetValue((a.Peer,b.Peer),out var pair);
-                    bool struck=pair.Step(a,b,elapsed,BinarySystem.Time,out var hit);
+                    bool struck=pair.Step(a,b,elapsed,BinarySystem.Time,out var hit,crew);
                     pairs[(a.Peer,b.Peer)]=pair;
                     if(!struck) continue;
                     Deliver(a,b,hit.A,-hit.Normal,hit.Speed);
@@ -85,7 +85,7 @@ namespace Heliopause
             Vector3 delta,axis;
             float gap,quiet;
 
-            internal bool Step(CrewPilot a,CrewPilot b,float dt,double now,out Contact hit)
+            internal bool Step(CrewPilot a,CrewPilot b,float dt,double now,out Contact hit,CrewSession crew=null)
             {
                 hit=default;
                 ref var x=ref a.Frame;
@@ -115,7 +115,8 @@ namespace Heliopause
                 ready=true;
                 quiet=same ? Mathf.Max(0,quiet-dt) : 0;
 
-                bool entered=fresh && Sweep(a.Hull,b.Hull,start,end,rotation,out hit);
+                bool entered=fresh && Sweep(a.Hull,b.Hull,start,end,rotation,out hit,
+                    TurnstonePlan.Raised(crew,a),TurnstonePlan.Raised(crew,b));
                 float share=x.Landed || y.Landed ? 1 : .5f;
                 if(!entered)
                 {
@@ -150,7 +151,7 @@ namespace Heliopause
         // Both ships use the same surveyed sections as the terrain solver.
         // All section pairs share 15 possible separating axes for this pose.
         internal static bool Sweep(ShipType shipA,ShipType shipB,Vector3 start,Vector3 end,
-            Quaternion rotation,out Contact hit)
+            Quaternion rotation,out Contact hit,float raisedA=0,float raisedB=0)
         {
             hit=default;
             var travel=end-start;
@@ -181,7 +182,12 @@ namespace Heliopause
 
             float earliest=1.001f;
             var half=Abs(travel)*.5f;
-            Bounds[] hullA=shipA.Form.Hull,hullB=shipB.Form.Hull,wingsA=shipA.Form.Fairings,wingsB=shipB.Form.Fairings;
+            Span<Bounds> hullA=raisedA>0 ? stackalloc Bounds[shipA.Form.Hull.Length+TurnstonePlan.Mast.Sections-1] : shipA.Form.Hull;
+            Span<Bounds> hullB=raisedB>0 ? stackalloc Bounds[shipB.Form.Hull.Length+TurnstonePlan.Mast.Sections-1] : shipB.Form.Hull;
+            if(raisedA>0) new TurnstonePlan.Mast(raisedA).Place(shipA.Form.Hull,hullA);
+            if(raisedB>0) new TurnstonePlan.Mast(raisedB).Place(shipB.Form.Hull,hullB);
+            var wingsA=shipA.Form.Fairings;
+            var wingsB=shipB.Form.Fairings;
             for(int j=0;j<hullB.Length+wingsB.Length;j++)
             {
                 var b=j<hullB.Length ? hullB[j] : wingsB[j-hullB.Length];
