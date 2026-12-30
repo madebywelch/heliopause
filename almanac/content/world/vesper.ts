@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0268",
+  changed: "0270",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -94,12 +94,21 @@ export default {
       },
     },
     {
-      // Runtime/Weather.cs (InTube, UnderTubeRoof), Snowfall.cs and StormExposure.cs.
-      heading: "Shelter in a lava tube",
-      body: "Follow the tunnel until daylight spills past the jagged rim of a hole overhead. Rain and snow fall through the broken roof onto the rubble below. Step back under solid rock to stay dry.",
+      // Runtime/LavaTube.cs (LavaDetail.Form), DugGround.cs and Shore/BasaltFrag.hlsl.
+      heading: "Inside a lava tube",
+      body: "Just inside the tunnel, turn back toward the entrance. Frozen lava drips stand out against the sky. Glossy ridges along the walls mark the levels the lava once reached.",
       picture: {
-        src: "/cave-rain.webp",
-        alt: "A round opening in the rock lights a pile of fallen blocks on the floor of a lava tube.",
+        src: "/lava-drips.webp",
+        alt: "Pointed drips hang above the tunnel mouth. Daylight catches the ridges on the right wall.",
+      },
+    },
+    {
+      // Runtime/LavaTube.cs (LavaDetail.Execute), Weather.cs (InTube, UnderTubeRoof), Snowfall.cs and StormExposure.cs.
+      heading: "Shelter under the rock",
+      body: "Farther in, daylight spills through a break in the roof onto a heap of jagged basalt. Rain and snow reach the rubble too. Step back under solid rock to stay dry.",
+      picture: {
+        src: "/lava-hall.webp",
+        alt: "A shaft of sunlight crosses the chamber beside a pile of broken slabs and sharp rock fragments.",
       },
     },
   ],

@@ -565,11 +565,15 @@ namespace Heliopause
             yield return new WaitForSeconds(.5f);
             Check(!game.AtTitle && !game.Paused,"a new session is open");
             SeatPilot();
+            var suite=Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST");
             if(game.Hull==ShipType.Kestrel)
             {
                 // Boarding ends before the loading view releases pilot input.
                 for(int i=0;i<600 && game.Hands.Context==Ctx.Entry;i++) yield return null;
                 if(game.Hands.Context==Ctx.Entry) throw new TimeoutException("Loading view still blocks helm input");
+            }
+            if(game.Hull==ShipType.Kestrel && suite!="launch")
+            {
                 CheckInstruments(game);
                 var detector=game.Fauna.Detector;
                 Check(!detector.Enabled && !detector.Operating && detector.LoadKW==0,"life detector starts off");
@@ -585,6 +589,22 @@ namespace Heliopause
                 trace.WriteLine("scene,keys,t,side,up,ahead,wind_side,wind_ahead,heading,pitch,bank,roll,altitude,jet_side,jet_up,jet_ahead");
             }
 
+            if(suite=="launch")
+            {
+                Check(Fleet.Active==ShipType.Kestrel,"launch uses Kestrel");
+                yield return Launch();
+            }
+            else yield return RunOverSea(suite);
+
+            trace?.Dispose();
+            Press();
+            SessionState.SetBool(Running,false);
+            if(!failed) Debug.Log("PASS completed");
+            EditorApplication.Exit(failed?1:0);
+        }
+
+        static IEnumerator RunOverSea(string suite)
+        {
             Survey();
             // The weather over this sea at its calmest and its worst.
             double calm=0,gale=0;
@@ -597,16 +617,8 @@ namespace Heliopause
                 if(wind>high) { high=wind; gale=t; }
             }
             Debug.Log($"HELM wind {low:F1} to {high:F1} m/s over the test sea");
-            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="sea")
-                yield return Sea(calm,gale);
-            else
-                yield return Manoeuvres(calm,gale);
-
-            trace?.Dispose();
-            Press();
-            SessionState.SetBool(Running,false);
-            if(!failed) Debug.Log("PASS completed");
-            EditorApplication.Exit(failed?1:0);
+            if(suite=="sea") yield return Sea(calm,gale);
+            else yield return Manoeuvres(calm,gale);
         }
 
         static IEnumerator Manoeuvres(double calm,double gale)

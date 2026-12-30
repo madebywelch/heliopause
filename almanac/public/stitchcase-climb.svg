@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 212" fill="none">
+  <path fill="#143744" d="M0 83Q40 76 80 83T160 83T240 83T320 83V212H0Z"/>
+  <path stroke="#88dbdc" stroke-width="2" d="M0 83Q40 76 80 83T160 83T240 83T320 83"/>
+  <path d="M0 194Q90 173 178 191T320 193V212H0Z" fill="#675139"/>
+  <path stroke="#919b52" stroke-width="11" d="M120 188L109 3M80 185L53 12"/>
+  <path stroke="#bc753f" stroke-width="5" d="M112 51l11-1M104 22l11-1M111 136l11-1M60 96l11-2M69 153l11-2"/>
+  <path fill="#dfbd76" d="M96 173l-9-45 10 10 10-11Z M14 179l45-8 1 13Z"/>
+  <path stroke="#71502f" stroke-width="2" d="M90 142h14M92 150h10M94 158h6M44 174v8M52 173v10"/>
+  <g fill="#70dfda">
+    <ellipse cx="64" cy="177" rx="7" ry="5"/>
+    <ellipse cx="97" cy="101" rx="5" ry="14"/>
+    <circle cx="95" cy="36" r="7"/>
+  </g>
+  <path fill="#dfbd76" d="M95 40Q75 50 95 73Q112 49 95 40"/>
+  <path stroke="#efdcb7" stroke-width="2" d="M94 33l-14-15M96 33l5-19M94 96l-9-6m16 6 9-6M94 105l-9 6m16-6 9 6"/>
+  <path stroke="#88dbdc" stroke-width="2" stroke-dasharray="5 4" d="M76 174Q20 123 70 52"/>
+  <path stroke="#88dbdc" stroke-width="3" d="M56 56l16-7-1 17"/>
+  <g fill="#eff6f4" font-family="sans-serif" font-size="17">
+    <text x="139" y="46">Wings dry in air</text>
+    <text x="139" y="108">Adult climbs</text>
+    <text x="139" y="148">Split case stays</text>
+    <text x="139" y="182">Larva feeds</text>
+  </g>
+</svg>

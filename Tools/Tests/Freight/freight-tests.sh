@@ -28,15 +28,16 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     sea) method=Heliopause.HelmChecks.Start
         [[ "${HELIOPAUSE_SHIP:-Kestrel}" == Kestrel && "${HELIOPAUSE_HEADLESS:-0}" != 1 ]] || { echo "sea requires Kestrel and graphics." >&2; exit 2; }
         HELIOPAUSE_SHIP=Kestrel ;;
-    helm) method=Heliopause.HelmChecks.Start ;;
+    helm|launch) method=Heliopause.HelmChecks.Start ;;
     walk) method=Heliopause.WalkChecks.Start; : "${HELIOPAUSE_SHIP:=Kestrel}" ;;
     climb) method=Heliopause.ClimbChecks.Start ;;
     # Compares what is drawn with what stops a suit. Takes any hull the game knows.
     solid) : "${HELIOPAUSE_SHIP:=Dray}" ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, gear, doors, left, ramp, vehicles, helm, sea, climb, walk, exits or solid." >&2; exit 2 ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, gear, doors, left, ramp, vehicles, helm, launch, sea, climb, walk, exits or solid." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}/${HELIOPAUSE_SHIP:-}" in
-    walk/Kestrel) ships=(Kestrel) ;;
+    launch/|launch/Kestrel|walk/Kestrel) ships=(Kestrel) ;;
+    launch/*) echo "launch requires Kestrel." >&2; exit 2 ;;
     walk/*) echo "walk requires Kestrel." >&2; exit 2 ;;
     gear/) ships=(Swift Kestrel Dray Turnstone Heron Surveyor) ;;
     gear/Swift|gear/Heron|gear/Turnstone|gear/Surveyor) ships=("$HELIOPAUSE_SHIP") ;;

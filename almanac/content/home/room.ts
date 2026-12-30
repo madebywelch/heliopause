@@ -5,9 +5,9 @@ import { fitting, weight } from "../../lib/stock";
 // Runtime/HomeSteel.cs.
 export default {
   name: "Room",
-  keywords: ["walls", "floor", "ceiling", "construction"],
+  keywords: ["walls", "floor", "ceiling", "construction", "room cooling", "heater warning"],
   since: "0067",
-  changed: "0268",
+  changed: "0271",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
@@ -15,6 +15,8 @@ export default {
     fitting("Heater", "Wall heater"),
     // Runtime/HomeAir.cs (MaxKW, MaxTarget).
     ["Heater power limit", "2", "kW"],
+    ["Cold warning threshold", "5", "°C below target"],
+    ["Cooling forecast", "3", "min"],
     ["Highest target", "40", "°C"],
     ["Bare frame", "5", "kg steel"],
     ["Door beyond the frame", "10", "kg steel"],
@@ -48,6 +50,20 @@ export default {
         src: "/power-heater.webp",
         alt: "The wall heater reads Steady with both temperatures at 79 °F and a night estimate of 6.3 kWh.",
       },
+    },
+    {
+      // Runtime/HomeAir.cs (HeatFault, Limit, SecondsToLimit), HomeBoard.cs (HeatWarnings, Deadline).
+      heading: "Why is the room cooling?",
+      body: "A warning replaces the night estimate. The countdown gives seconds until the room falls 5 °C (9 °F) below target if weather and power stay the same. Above means it should stay above that limit for three minutes. At or below means it has already reached the limit.",
+      picture: {
+        src: "/heater-warning.webp",
+        alt: "The heater shows No power. With a target of 79 °F, it predicts 70 °F in 30 seconds.",
+      },
+    },
+    {
+      heading: "Trace the heat loss",
+      body: "For Room open, finish the shell. For Open to outside, check outside doors and torn walls. For Leak via door, shut the door to the leaking room. Check the supply for Low power or No power. If the heater says Heater too small, lower the target. Room cold means the temperature is already low even without another fault.",
+      picture: photos.shelter,
     },
     {
       // Runtime/HomeWheel.cs, HomeBoard.cs (Read).

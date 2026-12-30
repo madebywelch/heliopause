@@ -12,14 +12,14 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0268",
+  changed: "0271",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: shipFacts("Turnstone"),
   related: ["freight", "wells", "drilling", "vesper"],
   hero: {
-    src: "/turnstone.webp",
-    alt: "Turnstone stands in a valley with its orange mast upright behind the cab.",
+    src: "/turnstone-gear.webp",
+    alt: "Turnstone stands on wide round shoes with its orange mast raised behind the cab.",
   },
   sections: [
     // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
@@ -34,7 +34,7 @@ export default {
     {
       // Tools/Tests/Turnstone/routes.json (cab to the loft), Runtime/Footing.cs, DrillerWalls.cs, KeyMap.cs.
       heading: "Land over the bed",
-      body: "Listen for the steady growl of the twin engines. Keep your suit on in the drill room. The sides are closed, but the room has no air. Walk around the rig and through the workshop to the cab. While parked, hold Ctrl to crouch and climb from the cab to the loft. Hold Alt or Option and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L if the gear is up. Tap C to descend. Brake with X or H before touchdown.",
+      body: "Listen for the steady growl of the twin engines. Keep your suit on in the drill room. The sides are closed, but the room has no air. Walk around the rig and through the workshop to the cab. While parked, hold Ctrl to crouch and climb from the cab to the loft. Hold Alt or Option and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L if the gear is up. Press V for an outside view. Look for the thick legs with knee braces and wide round shoes. Tap C to descend. Brake with X or H before touchdown.",
       picture: {
         src: "/turnstone-helm.webp",
         alt: "The centre console beneath Turnstone’s forward windows.",

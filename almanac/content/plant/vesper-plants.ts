@@ -5,8 +5,8 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0268",
-  related: ["vesper", "reedhart", "lumen-plants", "soil-hose", "compost-bin"],
+  changed: "0271",
+  related: ["vesper", "stitchcase", "reedhart", "lumen-plants", "soil-hose", "compost-bin"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
     "Take the life detector with 3, hold right click on a plant and read its name, its age and what it needs.",
@@ -15,6 +15,8 @@ export default {
     ["Rainfern, height", "about 1 to 2", "m"],
     ["Lantern Mat, height", "about 0.3 to 0.5", "m"],
     ["Ribbon Sedge, height", "about 0.3 to 0.5", "m"],
+    // Runtime/FloraPipereed.cs (Site).
+    ["Pipereed, maximum water depth", "80", "cm"],
     ["Backsilver, ribbons", "up to 1", "m long"],
   ],
   hero: {
@@ -29,6 +31,15 @@ export default {
       picture: {
         src: "/hollowheath.webp",
         alt: "A gap cuts through a ring of rust-red Hollowheath beside a patch of bare ground.",
+      },
+    },
+    {
+      // Runtime/FloraPipereed.cs (SurveyReeds), FaunaStitchcase.cs (DrawEggs, DrawStitchcases).
+      heading: "Pipereed",
+      body: "Look for olive stems with copper joints in the shallows where a stream meets Vesper’s sea. At night, check the upstream clump for Stitchcase eggs. Farther downstream, look low on the stems for the split cases left after sunset.",
+      picture: {
+        src: "/pipereed.webp",
+        alt: "Jointed green Pipereed stems rise from clear water, with tiny straw cases scattered around the roots.",
       },
     },
     {
