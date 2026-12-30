@@ -9,7 +9,7 @@ namespace Heliopause
     {
         // The dark damp loam that sedge stands in, as Basalt.shader paints it.
         internal static readonly Vector4 Loam=new(.034f,.0325f,.0165f,1);
-        readonly Mesh[] sodMarks=new Mesh[3];
+        readonly Mesh[] sodMarks=new Mesh[4];
         Material sodEarth;
         internal Material Earth
         {
@@ -32,7 +32,7 @@ namespace Heliopause
                 if(plug.seed!=seed) continue;
                 if(!sedgeBeds.TryGetValue(plug.Donor,out var other) || sedges[other].carrier>=0)
                     SoilMark(plug.Donor,Sod.Mark.Gap);
-                if(plug.carrier<0) SoilMark(plug.Bed,plug.carrier==-1?Sod.Mark.Loose:Sod.Mark.Pressed);
+                if(plug.carrier<0) SoilMark(plug.Bed,plug.carrier==-1?Sod.Mark.Loose:plug.composted?Sod.Mark.Compost:Sod.Mark.Pressed);
             }
 
             void SoilMark((int,int,int) site,Sod.Mark mark)
@@ -207,7 +207,7 @@ namespace Heliopause
     // nothing here is round: lumps of a few centimetres, crumbs, and root ends.
     sealed class Sod
     {
-        internal enum Mark { Gap, Loose, Pressed }
+        internal enum Mark { Gap, Loose, Pressed, Compost }
 
         readonly List<Vector3> points=new(), normals=new();
         readonly List<Color> colours=new();
@@ -304,6 +304,8 @@ namespace Heliopause
             {
                 Mark.Gap=>new Vector4[]{new(0,.004f,.86f,0),new(.040f,.005f,.86f,0),new(.066f,.006f,.82f,0),new(.079f,.011f,.70f,0),new(.088f,.021f,.42f,0),
                     new(.099f,.026f,.12f,0),new(.116f,.021f,0,0),new(.138f,.011f,0,.2f),new(.168f,.003f,0,.6f),new(.205f,-.012f,0,1)},
+                Mark.Compost=>new Vector4[]{new(0,.008f,.44f,0),new(.050f,.012f,.55f,0),new(.096f,.016f,.60f,0),
+                    new(.135f,.014f,.54f,0),new(.171f,.010f,.50f,0),new(.205f,.005f,.32f,.25f),new(.236f,-.008f,0,1)},
                 // A crack stays round the plug until somebody presses it in.
                 Mark.Loose=>new Vector4[]{new(0,.031f,0,0),new(.035f,.033f,0,0),new(.062f,.031f,0,0),new(.076f,.022f,.2f,0),new(.084f,.008f,.62f,0),
                     new(.094f,.013f,.2f,0),new(.112f,.014f,0,.05f),new(.138f,.008f,0,.3f),new(.168f,.002f,0,.65f),new(.205f,-.012f,0,1)},

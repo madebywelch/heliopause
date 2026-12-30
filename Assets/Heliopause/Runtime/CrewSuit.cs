@@ -224,6 +224,8 @@ namespace Heliopause
                 game.Waters.Wade(feet,body.up,velocity,step);
                 if(water>1.6f) game.Waters.Breathe(body.TransformPoint(.19f,1.42f,-.05f),lungs.Flow,step);
             }
+            if(worn==Outfit.None && water<crown)
+                skin.Exhale(game,lungs,velocity,outside,step);
             working=tie.Hauling || tie.Gripping;
             if(tie.Floating && !seated)
             {

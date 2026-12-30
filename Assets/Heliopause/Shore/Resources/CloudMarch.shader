@@ -67,8 +67,11 @@ Shader "Heliopause/CloudMarch"
                 float offset = frac(LOAD_TEXTURE2D(_CloudGrain,uint2(i.pos.xy)&63).a+_CloudPattern.z*.6180340);
                 // From orbit the strides are broad already. Longer ones would leave speckles.
                 float pace = lerp(max(1,_CloudPace),1,smoothstep(14000,60000,eye.height));
+                // Low already takes triple strides. Give it half the samples on Vesper,
+                // keeping the full budget for the thin shell seen from orbit.
+                int budget = Heaped() ? 110-(int)(55*saturate(pace-2)) : 110;
                 o.cloud = CloudRay(eye.origin,eye.direction,eye.rayY,eye.height,eye.ground,eye.world,
-                    offset,_CloudPattern.w,110,pace,o.distance);
+                    offset,_CloudPattern.w,budget,pace,o.distance);
                 if (o.distance<=0) o.distance = 1e7;
                 o.passed = CloudPassed;
                 return o;

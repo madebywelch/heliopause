@@ -54,6 +54,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            pumpView?.Dispose();
             Tripod?.Dispose();
             stream.Dispose();
             can.Dispose();

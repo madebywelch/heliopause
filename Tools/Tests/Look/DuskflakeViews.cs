@@ -107,7 +107,7 @@ namespace Heliopause
         }
 
         // The same town an hour and a half after sunset: a bed in the lamp, one flower
-        // close by, and the same flower when the sand is too cold for wings.
+        // close by, its seed head and the next evening in the same bed.
         [LookView("duskflake-flowers")]
         static IEnumerator DuskflakeFlowers(Vector3 spot,Vector3 light)
         {
@@ -121,9 +121,9 @@ namespace Heliopause
             double x=town.East,z=town.North,lat=x/Radius,lon=z/Radius;
             if(!Bare(x,z,out float y)) throw new InvalidOperationException("No chimney ground");
             var plan=new DuskflakeSwarm(town);
-            while(!plan.Scan(1000)) { }
             var day=WorldClimate.DayAt(World,lat,lon,y,0);
             if(!plan.Evening(day.Sunset+3*3600)) throw new InvalidOperationException("No evening");
+            while(!plan.Scan(1000)) { }
             double time=plan.Dusk+2400;
             var vent=Vector3.up*.39f;
             // The flower with the most guests that stands 4 to 14 m from the chimney.
@@ -166,14 +166,21 @@ namespace Heliopause
             var outward=new Vector3(heart.x,0,heart.z).normalized;
             var record=new System.Text.StringBuilder();
             record.AppendLine($"town {town.Seed} {x:F2} {z:F2} flowers {plan.Flowers.Count} flakes {plan.Count} of a brood {LifeTown.Brood(town.Scraps)} evening {plan.Dusk:F0} to {plan.Home:F0}");
-            foreach(var (label,at,back,high,fov,power) in new[]{("bed",time,2.6f,1.55f,50f,25f),("flower",time,.42f,.20f,38f,2.5f),("frost",plan.Home+300,2.6f,1.55f,50f,25f)})
+            double morning=plan.Dusk+SolarSystem.DayOf(Ochre)*.66;
+            var tomorrow=WorldClimate.DayAt(World,lat,lon,y,morning);
+            double late=morning+tomorrow.Sunset-7200;
+            double next=late+WorldClimate.DayAt(World,lat,lon,y,late).Sunset+3600;
+            foreach(var (label,at,back,high,fov,power) in new[]{
+                ("bed",time,2.6f,1.55f,50f,25f),("flower",time,.42f,.20f,38f,2.5f),
+                ("frost",plan.Home+300,2.6f,1.55f,50f,25f),("seed",morning,.35f,.18f,36f,0f),
+                ("next",next,2.6f,1.55f,50f,25f)})
             {
                 BinarySystem.Reset(at);
                 Set("Sun",SolarSystem.Observe(game));
                 lamp.intensity=power;
                 var middle=Place(x,z,town.Height);
-                var aim=label=="flower"?heart:heart-outward*1.6f+Vector3.up*.25f;
-                var eye=middle+turn*(heart+(label=="flower"?Quaternion.AngleAxis(35,Vector3.up)*outward:outward)*back+Vector3.up*(high-.066f));
+                var aim=label is "flower" or "seed"?heart:heart-outward*1.6f+Vector3.up*.25f;
+                var eye=middle+turn*(heart+(label is "flower" or "seed"?Quaternion.AngleAxis(35,Vector3.up)*outward:outward)*back+Vector3.up*(high-.066f));
                 game.eyes.fieldOfView=fov;
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(middle+turn*aim-eye,turn*Vector3.up));
                 int shown=0;
@@ -188,7 +195,15 @@ namespace Heliopause
                 }
                 record.AppendLine($"{label} epoch {at:F2} ground {town.Sand(at):F2} C wind {air.Front(lat,lon).SurfaceWind.magnitude:F2} m/s guests {guests} drawn {shown}");
                 Debug.Log($"LOOK {label} drawn {shown}");
-                if((shown>0)!=(label!="frost")) throw new InvalidOperationException($"Unexpected Duskflakes at {label}");
+                if((shown>0)!=(label is "bed" or "flower" or "next") || !game.Fauna.Colonies.TrySwarm(town,out var swarm))
+                    throw new InvalidOperationException($"Unexpected Duskflakes at {label}");
+                var sky=WorldClimate.DayAt(World,lat,lon,y,at);
+                record.AppendLine($"day {town.PaneDay(sky)} evening {swarm.EveningNumber} flowers {swarm.Flowers.Count} visited {swarm.Visited.Count}");
+                if(label=="seed" && (!swarm.Visited.Contains(flower.Site) || town.PaneDay(sky)!=plan.EveningNumber+1))
+                    throw new InvalidOperationException("Morning without yesterday's visit");
+                if(label=="next" && (swarm.EveningNumber!=plan.EveningNumber+1 ||
+                    swarm.Flowers.Exists(f=>PanewortPlant.Blooms(f.Site,plan.EveningNumber))))
+                    throw new InvalidOperationException("Repeat flower on the next evening");
                 Save("duskflake-flowers-"+label);
             }
             System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,"duskflake-flowers.txt"),record.ToString());

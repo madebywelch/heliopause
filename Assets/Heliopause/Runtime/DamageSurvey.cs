@@ -50,6 +50,9 @@ namespace Heliopause
                     if(lights.Broken(i)) sites.Add(new(lights.Center(i),lights.Label(i),.42f,true));
             foreach(var frame in frames)
                 if(frame.Braced) sites.Add(new(frame.Point,"Frame braced",1.2f,false));
+            if(game && game.steps && game.steps.OuterPlate is { } plate)
+                foreach(var hit in strikes)
+                    if(hit.OuterDoor) sites.Add(new(hit.Point+plate.transform.localPosition,"Door dented",.48f,false));
             for(int i=marks.Count-1;i>=0;i--) sites.Add(marks[i]);
             return sites;
         }

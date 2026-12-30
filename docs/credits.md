@@ -4,7 +4,7 @@ AI agents write the code and build the models with scripts. Some animal bodies s
 
 ## Animals
 
-Tripo3D generated the starting meshes and textures for Dewneck, Hemling, Longhand, Mender, Pocketbill, Thatchcurl and Thimbleback. A [Blender script](../Tools/Blender/fauna/tripo.py) rebuilds each mesh, transfers the surface details to new textures and prepares the body for animation.
+Tripo3D generated the starting meshes and textures for Dewneck, Hemling, Longhand, Mender, Pocketbill, Stitchcase, Thatchcurl and Thimbleback. A [Blender script](../Tools/Blender/fauna/tripo.py) rebuilds each mesh, transfers the surface details to new textures and prepares the body for animation.
 
 The [animal scripts](../Tools/Blender/fauna/) sculpt Ferndiver, Frostback, Galekite, Ledgehorn, Lowmane, Reedhart, Riftstalker, Sailback, Stonepip and Tidecrown in Blender. The game builds Glassfin, Ridgewhale and Veilray from [rules for each species](../Assets/Heliopause/Runtime/MarineAnatomy.cs).
 

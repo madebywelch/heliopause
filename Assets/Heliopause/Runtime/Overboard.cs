@@ -138,6 +138,8 @@ namespace Heliopause
             if(!Afoot && !(game.Afloat && game.Outside && game.Feet.Water>.05f)) return false;
             bool Near(Vector3 step) => new Vector2(step.x-body.position.x,step.z-body.position.z).sqrMagnitude<2.4f*2.4f && Abs(step.y-body.position.y)<2.6f;
             if(game.ObservedRamp is { Open:true } ramp && Near(ramp.Tip)) { deck=game.ObservedHull.Aft.Landing; return true; }
+            // Swimmers climb the side ladder on its rungs. The stern ramp still takes E.
+            if(!Afoot && game.steps.Laddered && game.HatchRequested) return false;
             if(game.HatchAperture<.9f || !game.steps.Clear || !Near(game.steps.RampTip)) return false;
             deck=game.ObservedHull.Side.Landing;
             return true;

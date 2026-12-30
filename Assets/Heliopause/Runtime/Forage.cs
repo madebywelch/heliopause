@@ -268,6 +268,9 @@ namespace Heliopause
                 plots[i].lease=.65f;
                 return true;
             }
+            // A new visitor needs a ripe stand. The lease above lets the
+            // same animal finish its pulls after the first mouthful.
+            if(Planted(in root,out var plug) && plug.Blades(game.EcologyTime)<.9f) return false;
             if(occupied==plots.Length) return false;
             plots[occupied++]=new Browse{root=root,remaining=1,lease=.65f,radius=1.65f,
                 owner=id,planet=world,terrain=seed};
@@ -392,6 +395,8 @@ namespace Heliopause
                         if(kind==1 && plant.fruit>=8) continue;
                         if(plant.bloom || size<minSize || plant.ecology.Forage<.18f || plant.remaining<1 || plant.harm.Any || plant.shy) continue;
                         if(!CanBrowse(kind,x,z,plant.site)) continue;
+                        if(plant.transplanted && sedgeBeds.TryGetValue((x,z,plant.site),out var donor) &&
+                            !Ripe((x,z,plant.site),donor,out _)) continue;
                         float turn=1-Vector2.Dot(p.Direction,offset)/distance;
                         float cost=Mathf.Abs(distance-reach)+1.15f*turn-.19f*size-(.32f+3*density)*plant.ecology.Forage;
                         if(line.Variant==(int)(p.Id%FloraLineage.Varieties)) cost-=.12f;

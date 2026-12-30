@@ -95,6 +95,21 @@ namespace Heliopause
                 root.Find("Accommodation/Privacy0").localPosition==Joinery.PrivacyOffset(0,1),
                 "peer mechanisms follow both room apertures");
             CheckPeerDamage(game,ship,root,frame);
+            var plate=root.Find("Side door").GetComponent<BoxCollider>();
+            Verify(plate && !plate.enabled,"parked peer panel has no contact from inside");
+            var feet=game.transform.position;
+            try
+            {
+                game.transform.position=Vector3.right*10;
+                var near=game.eyes.transform.position+Vector3.right*26;
+                ship.Show(near,orientation,true,.5f,0,.05f);
+                Verify(!plate.enabled,"sliding peer panel cannot push a visitor");
+                ship.Show(near,orientation,true,1,0,.05f);
+                Verify(plate.enabled && plate.gameObject.activeInHierarchy,"parked peer panel blocks a nearby visitor");
+                ship.Show(near+Vector3.right*10,orientation,true,1,0,.05f);
+                Verify(!plate.enabled,"parked peer panel loses contact beyond 35 metres");
+            }
+            finally { game.transform.position=feet; }
             ship.Show(new Vector3(float.NaN,0,0),orientation,true,0,0,.05f);
             Verify(!root.gameObject.activeSelf,"invalid deck pose hides renderers and contacts together");
         }

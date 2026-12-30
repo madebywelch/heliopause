@@ -8,7 +8,8 @@ namespace Heliopause
     {
         public const double CapacityKWh=2400;
         double energy=CapacityKWh;
-        double trikeKWh, cableKWh;
+        double trikeKWh, cableKWh, motorKWh;
+        float motorKW;
         public Reactor Reactor { get; }
         public float Percent => (float)(energy*100/CapacityKWh);
         public float Draw { get; private set; }
@@ -58,6 +59,17 @@ namespace Heliopause
             return amount;
         }
 
+        // A motor books a whole stroke at once. Spread its meter reading over
+        // that stroke so a short display frame cannot turn 31 kW into 90.
+        internal void Motor(float kw,double seconds)
+        {
+            double kWh=kw*seconds/3600;
+            if(!(kw>0 && kWh>0 && kWh<=ServiceBudget)) throw new InvalidOperationException("Motor stroke exceeds available service power");
+            motorKW=kw;
+            energy-=kWh;
+            motorKWh+=kWh;
+        }
+
         internal double Room => CapacityKWh-energy;
         internal double Take(double kWh)
         {
@@ -76,7 +88,9 @@ namespace Heliopause
             // Include the metered service load in the bus and reactor demand.
             // Its energy was debited when both bottles actually filled.
             float load=Math.Max(0,services)+engine;
-            Draw=load+(float)Math.Min(Vehicle.MaxServiceKW,trikeKWh*3600/seconds)+
+            double motor=Math.Min(motorKWh*3600/seconds,motorKW);
+            motorKWh=Math.Max(0,motorKWh-motor*seconds/3600);
+            Draw=load+(float)motor+(float)Math.Min(Vehicle.MaxServiceKW,trikeKWh*3600/seconds)+
                 (float)Math.Min(HomePower.CableKW,cableKWh*3600/seconds);
             trikeKWh=cableKWh=0;
             double boost=Reactor?.Advance(seconds,Draw)??0;

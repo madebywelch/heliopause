@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using Tool=Heliopause.Inventory.Tool;
@@ -14,7 +15,15 @@ namespace Heliopause
         internal readonly Perch Site;
         internal readonly GroundBore Bore;
         internal State Status { get; private set; }
-        internal float OilMl;
+        readonly int slot;
+        internal bool InPack => slot>=0 && game.Pack.Store.Slots[slot].Item==Tool.Tripod;
+        ref ItemStack Kit => ref game.Pack.Store.Slots[slot];
+        internal float OilMl => (float)Kit.Charge;
+        internal bool Connected { get; private set; }
+        HomeCord cord;
+        readonly List<Vector3> path=new();
+        Vector3 end;
+        const double StrokeKWh=GroundBore.KW*WellState.Step/3600d;
         GroundDrill model;
         float pending, open, turn, fall;
         Vector3 reach, landing;
@@ -24,6 +33,7 @@ namespace Heliopause
         internal GroundTripod(Expedition game,Perch site)
         {
             this.game=game;
+            slot=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Tripod);
             Site=site;
             Bore=new GroundBore(site.World,new double3(site.East,site.Level,site.North),game.Goods);
             GroundLedger.Published+=Changed;
@@ -34,12 +44,15 @@ namespace Heliopause
         {
             GroundLedger.Published-=Changed;
             ImpactField.Changed-=Changed;
+            cord?.Dispose();
             model?.Dispose();
         }
 
         void Changed(int world,double east,double north,float radius)
         {
-            if(world==Site.World && Math.Abs(east-Site.East)<=radius+2) dirty=true;
+            if(world!=Site.World) return;
+            if(Math.Abs(east-Site.East)<=radius+2) dirty=true;
+            if(Connected && Math.Abs(east-Site.East)<=radius+HomeCable.Length) path.Clear();
         }
 
         float Height(Vector3 local)
@@ -100,9 +113,70 @@ namespace Heliopause
             return true;
         }
 
-        internal void Tick(float dt,float kw)
+        string CableFault()
         {
+            if(!game.Model || game.Lost || game.Crew?.Visiting==true || !HomeField.Lying(game) || game.PilotSpeed>.3f)
+                return "Land the ship first";
+            if(game.Home.Fed(game.FreightPeer)!=null) return "Ship port in use";
+            if(!Site.Locate(game,out var pose) ||
+                Vector3.Distance(pose.position+pose.rotation*GroundKit.Socket.At,game.Hull.Port.Contact)>HomeCable.Length)
+                return $"Ship port beyond {HomeCable.Length} m";
+            return null;
+        }
+
+        internal void Cable()
+        {
+            if(!Connected && CableFault() is string why) { game.CrewNotice(why); return; }
+            Connected=!Connected;
+            if(!Connected) Status=State.Off;
+            game.CrewNotice(Connected?"Tripod plugged into ship":"Tripod unplugged");
+        }
+
+        int RoomGrams => (int)Math.Floor((ItemStack.DrillMl-Kit.Charge)*Pool.Density(Pool.Oil)/1000+1e-9);
+
+        int PourGrams()
+        {
+            int can=game.Pack.CanisterSlot;
+            if(can<0 || game.Pack.Held!=Tool.Canister) return 0;
+            return Math.Min((int)game.Pack.Store.Slots[can].Charge,RoomGrams);
+        }
+
+        internal float PourTime { get; private set; }
+        internal const float PourReach=1.45f;
+        internal Vector3 Lip => model.Root.TransformPoint(GroundKit.OilLip);
+        bool WithinReach => model!=null && model.Root.gameObject.activeInHierarchy &&
+            Vector3.Distance(game.eyes.transform.position,Lip)<=PourReach;
+
+        internal void StartPour()
+        {
+            if(PourTime>0 || !WithinReach || game.Tools.Current!=Tool.Canister || PourGrams()<=0) return;
+            // Both balances commit together. The motion never holds oil across a save.
+            Pour();
+            PourTime=1;
+        }
+
+        internal void Pour()
+        {
+            int grams=PourGrams();
+            if(grams<=0) return;
+            game.Pack.Store.Slots[game.Pack.CanisterSlot].Charge-=grams;
+            Kit.Charge=Math.Min(ItemStack.DrillMl,Kit.Charge+grams*1000d/Pool.Density(Pool.Oil));
+            game.Pack.Store.Revision++;
+            game.CrewNotice($"Added {grams} g of oil   {OilMl:0.0} mL in drill");
+        }
+
+        internal void Tick(float dt)
+        {
+            if(Connected && CableFault()!=null)
+            {
+                Connected=false;
+                Status=State.Off;
+                game.CrewNotice("Tripod cable pulled loose");
+            }
             if(GroundLog.Guest || Site.World!=OceanWorld.World || !(dt>0 && float.IsFinite(dt))) return;
+            if(PourTime>0)
+                PourTime=game.Pack.Held==Tool.Canister && game.Tools.Current==Tool.Canister && WithinReach
+                    ?Mathf.Max(0,PourTime-dt):0;
             open=Mathf.MoveTowards(open,1,dt*2);
             fall=Mathf.Max(0,fall-dt);
             if(dirty) Feet();
@@ -113,7 +187,17 @@ namespace Heliopause
                 pending-=WellState.Step;
                 var box=Catch();
                 int before=box?.Filled??0;
-                Status=Bore.Advance(GroundTool.Clock(game),kw,tilted,buried,ref OilMl,box);
+                // The host checks the full stroke before the synchronous cut.
+                // A refusal spends neither the reserved energy nor the oil.
+                float kw=Connected && game.Power.ServiceBudget>=StrokeKWh?GroundBore.KW:0;
+                float beforeOil=OilMl, oil=beforeOil;
+                Status=Bore.Advance(GroundTool.Clock(game),kw,tilted,buried,ref oil,box);
+                if(Status is State.Feeding or State.Sorting)
+                {
+                    game.Power.Motor(kw,WellState.Step);
+                    Kit.Charge=Math.Max(0,Kit.Charge-(beforeOil-oil));
+                    game.Pack.Store.Revision++;
+                }
                 if(box!=null && box.Filled>before)
                 {
                     falling=Bore.Delivered;
@@ -137,11 +221,26 @@ namespace Heliopause
             bool fitted=Bore.Rods>Bore.Depth;
             model.Pose(open,Bore.Feed,turn,fitted,fitted && Bore.Depth==0,reach);
             model.Drop(game.Tools,falling,landing,1-fall/.52f);
+            if(cord!=null) cord.Visible=Connected;
+            if(!Connected) return;
+            var port=game.Hull.Port;
+            var way=Quaternion.Inverse(pose.rotation)*port.Facing*Vector3.forward;
+            var to=model.Root.InverseTransformPoint(port.Contact)+way*.205f;
+            if(path.Count>0 && (end-to).sqrMagnitude<.0001f) return;
+            end=to;
+            cord??=new HomeCord("Tripod cable",model.Root);
+            const float radius=.0225f;
+            HomeCord.Route(path,GroundKit.Socket.At,GroundKit.Socket.Out,to,way,radius,.25f,Height);
+            cord.Clear();
+            cord.Add(path,radius);
+            cord.Present();
         }
 
-        internal bool Aim(Ray ray,out bool fold)
+        internal enum Action { Fold, Cable, Pour, Rod }
+
+        internal bool Aim(Ray ray,out Action action)
         {
-            fold=false;
+            action=default;
             if(!Site.Locate(game,out var pose)) return false;
             var back=Quaternion.Inverse(pose.rotation);
             var local=new Ray(back*(ray.origin-pose.position),back*ray.direction);
@@ -149,19 +248,30 @@ namespace Heliopause
             if(Physics.Raycast(ray,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
             var horizontal=Vector3.ProjectOnPlane(local.direction,Vector3.up);
             float axis=-Vector3.Dot(local.origin,horizontal)/Mathf.Max(.0001f,horizontal.sqrMagnitude);
-            fold=local.GetPoint(Mathf.Max(d,axis)).y<.48f;
+            float height=local.GetPoint(Mathf.Max(d,axis)).y;
+            action=game.Pack.Held==Tool.Canister?Action.Pour:height>=1.4f?Action.Cable:height<.48f?Action.Fold:Action.Rod;
             return true;
         }
 
-        internal string Prompt(bool fold)
+        internal string Prompt(Action aim)
         {
-            string action=fold?"E   Fold tripod":Bore.Depth==Bore.Rods && Bore.Depth<GroundBore.Reach?"E   Fit 1 m rod":"Aim low to fold";
+            int grams=aim==Action.Pour?PourGrams():0;
+            string action=aim switch
+            {
+                Action.Pour when PourTime>0=>"Pouring oil",
+                Action.Pour when grams>0 && !WithinReach=>"Move closer to the oil inlet",
+                Action.Pour when RoomGrams==0=>"Oil full",
+                Action.Pour=>grams>0?$"E   Add {grams} g oil":"Canister empty",
+                Action.Cable=>Connected?"E   Unplug ship cable":CableFault()??"E   Plug into ship",
+                Action.Fold=>"E   Fold tripod",
+                _=>Bore.Depth==Bore.Rods && Bore.Depth<GroundBore.Reach?"E   Fit 1 m rod":"Aim low to fold"
+            };
             string state=Status switch
             {
-                State.Off=>"Needs 31 kW", State.Dry=>"Needs oil", State.Box=>Catch()==null?"Box under chute":"Change box",
+                State.Off=>Connected?"Needs 31 kW":"Aim at top to plug in", State.Dry=>"Equip oil canister", State.Box=>Catch()==null?"Box under chute":"Change box",
                 State.Blocked=>Bore.Trouble??"Waiting for ground", _=>Status.ToString()
             };
-            return $"{action}     {Bore.Depth+Bore.Feed:0.00} m   {Bore.Contact}     {state}";
+            return $"{action}     {Bore.Depth+Bore.Feed:0.00} m   {OilMl:0.0} mL oil   {Bore.Contact}     {state}";
         }
     }
 
@@ -169,15 +279,15 @@ namespace Heliopause
     {
         internal GroundTripod Tripod { get; private set; }
         Perch placement;
-        bool fold;
+        GroundTripod.Action drillAction;
 
         internal string AimDrill(Ray ray)
         {
             if(!game.Outside || game.InOrbit || GroundLog.Guest || game.Pack.Open || game.Home.Carried!=null) return null;
             if(Tripod!=null)
             {
-                if(Tripod.Aim(ray,out fold)) return Tripod.Prompt(fold);
-                return game.Pack.Held==Tool.Tripod?"Tripod deployed. Aim at its base to fold.":null;
+                if(Tripod.Aim(ray,out drillAction)) return Tripod.Prompt(drillAction);
+                return null;
             }
             if(game.Pack.Held!=Tool.Tripod || !Physics.Raycast(ray,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 !GroundBed.Terrain(hit.collider)) return null;
@@ -187,6 +297,12 @@ namespace Heliopause
             return placement.Valid?"E   Unfold tripod":null;
         }
 
+        internal void Deploy(Perch site)
+        {
+            Tripod?.Dispose();
+            Tripod=new GroundTripod(game,site);
+        }
+
         internal void UseDrill()
         {
             if(GroundLog.Guest) return;
@@ -194,10 +310,13 @@ namespace Heliopause
             {
                 if(game.Pack.Held!=Tool.Tripod || !placement.Valid) return;
                 game.Pack.Stow();
-                Tripod=new GroundTripod(game,placement);
+                Deploy(placement);
                 game.CrewNotice("Tripod set down. Aim at the head to fit a rod.");
             }
-            else if(fold)
+            else if(!Tripod.InPack) return;
+            else if(drillAction==GroundTripod.Action.Pour) Tripod.StartPour();
+            else if(drillAction==GroundTripod.Action.Cable) Tripod.Cable();
+            else if(drillAction==GroundTripod.Action.Fold)
             {
                 Tripod.Dispose();
                 Tripod=null;

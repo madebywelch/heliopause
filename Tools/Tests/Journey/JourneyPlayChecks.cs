@@ -59,6 +59,7 @@ namespace Heliopause
             SessionState.EraseInt(Key);
             try
             {
+                if(step==5) { BeginSwap(game); return; }
                 if(step==1) Write(game);
                 else if(step==4) CheckDoorHabits(game);
                 else if(step==2)

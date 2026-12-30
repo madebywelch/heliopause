@@ -1,5 +1,4 @@
 """Survey all Vesper revisions in a disposable, muted editor project."""
-import gzip
 import os
 import shutil
 from pathlib import Path
@@ -23,13 +22,6 @@ def run():
         check = "WetChecks"
     if sys.argv[1:] == ["--hoarbroom"]:
         check = "HoarbroomChecks"
-    if check == "ReliefChecks" and not sys.argv[1:]:
-        # Distinguish the two identical bakes only in the disposable survey.
-        resource = Path("Assets/Heliopause/Shore/Resources/Vesper2.bytes")
-        planes = bytearray(gzip.decompress(files[resource]))
-        cells = len(planes) // 8
-        planes[:2*cells] = (8*(1024+3000)).to_bytes(2, "little") * cells
-        files[resource] = gzip.compress(planes, mtime=0)
     source = HERE
     if sys.argv[1:] == ["--dawnflush"]:
         check = "DawnflushChecks"

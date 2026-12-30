@@ -19,12 +19,12 @@ namespace Heliopause
         static float Overhead(in Squall.FrontReading front,int world,double east,double north,float seconds)
         {
             var from=-new Vector2(front.SurfaceWind.x,front.SurfaceWind.z).normalized;
-            float cover=.16f*front.Coverage;
+            float cover=.16f*front.SnowCover;
             for(int i=0;i<6;i++)
             {
                 float along=400+750*i, across=i==0 ? 0 : (i%2==0 ? 1 : -1)*(350+180*i);
                 cover+=.14f*new Squall.FrontReading(world,Point((east+from.x*along-from.y*across)/Radius,
-                    (north+from.y*along+from.x*across)/Radius),seconds,0).Coverage;
+                    (north+from.y*along+from.x*across)/Radius),seconds,0).SnowCover;
             }
             return .2f*cover+.8f*Rise(-.1f,1.05f,front.Storm);
         }

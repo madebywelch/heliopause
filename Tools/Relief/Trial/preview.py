@@ -1,7 +1,7 @@
 """Studio scratch copy only: puts one of three lands of Vesper into the copy. today, the
 first trial (hp-qbq2g) or new. The land before has to be taken back first, run.sh does."""
 from pathlib import Path
-import gzip, os, subprocess, sys
+import os, sys
 
 assert os.environ['OUT'] and not Path('.git').exists()
 mode = sys.argv[1]
@@ -56,12 +56,6 @@ if mode == 'views':
                     return Current = same;
                 }
             """ + marker))
-    sys.exit()
-if mode == 'new':
-    subprocess.run(['patch', '-p1', '-i', 'Tools/Relief/land2.patch'], check=True)
-    subprocess.run(['clang', '-O3', '-ffast-math', '-mcpu=apple-m1', '-o', 'bake', 'Tools/Relief/bake.c'], check=True)
-    land = subprocess.run(['./bake', '54', '2000000', '2'], check=True, capture_output=True).stdout
-    Path('Assets/Heliopause/Shore/Resources/Vesper.bytes').write_bytes(gzip.compress(land, 9, mtime=0))
     sys.exit()
 assert mode == 'trial'
 for path in ['Runtime/Relief.cs', 'Shaders/Relief.hlsl']:

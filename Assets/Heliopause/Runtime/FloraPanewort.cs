@@ -31,7 +31,7 @@ namespace Heliopause
             return mesh;
         }
 
-        // The last form carries the evening flower. Both meshes share the
+        // The skirt and the pane share the
         // same seam. Distances in the shader stay in metres at either detail.
         // The second submesh of a skirt is its outer half and the shade around
         // it. PanewortPlant.Edge blends that part over the lit ground.
@@ -111,11 +111,6 @@ namespace Heliopause
                     Ring(Lerp(r+.007f,2.7f*r,t),Max(.0008f,.006f-.009f*t*t),t);
                 }
                 Ring(LerpUnclamped(r+.007f,2.7f*r,PanewortPlant.Hem),.0008f,PanewortPlant.Hem);
-                into=indices;
-                if(form==PanewortPlant.Flower)
-                {
-                    Bloom(Add,Face,r,.0014f);
-                }
             }
             var mesh=new Mesh {name=pane?"Panewort pane":"Panewort skirt"};
             mesh.SetVertices(vertices);
@@ -128,37 +123,82 @@ namespace Heliopause
             return mesh;
         }
 
-        static void Bloom(System.Func<Vector3,Color,float,int> Add,System.Action<int,int,int> Face,float r,float stalk)
+        // Instanced separately so changing the crop never changes a pane.
+        internal static Mesh PaneStalk(bool seed)
         {
-            var foot=right*(r+.012f);
-            var heart=foot+up*.066f+right*.009f;
+            var vertices=new List<Vector3>();
+            var tint=new List<Color>();
+            var indices=new List<int>();
+            int Add(Vector3 p,Color c)
+            {
+                vertices.Add(p);
+                tint.Add(c);
+                return vertices.Count-1;
+            }
+            void Face(int a,int b,int c)
+            {
+                indices.Add(a); indices.Add(b); indices.Add(c);
+            }
+            var heart=PanewortPlant.Heart;
+            var foot=heart-up*.066f-right*.009f;
             var stem=new Color(.29f,.19f,.06f);
             for(int i=0;i<6;i++)
             {
-                var offset=Quaternion.AngleAxis(i*60,up)*right*stalk;
-                int k=Add(foot+offset,stem,2);
-                Add(heart+offset,stem,2);
+                var offset=Quaternion.AngleAxis(i*60,up)*right*.0014f;
+                int k=Add(foot+offset,stem);
+                Add(heart+offset,stem);
                 int next=i==5?k-10:k+2;
                 Face(k,next,k+1); Face(next,next+1,k+1);
             }
-            var rose=new Color(.65f,.055f,.12f);
-            var ivory=new Color(.97f,.84f,.67f);
-            for(int i=0;i<7;i++)
+            if(seed)
             {
-                var axis=Quaternion.AngleAxis(i*360f/7,up)*right;
-                var wing=Cross(up,axis)*.007f;
-                var mid=heart+axis*.017f+up*.007f;
-                int k=Add(heart,rose,2);
-                Add(mid-wing,ivory,2);
-                Add(mid+wing,ivory,2);
-                Add(heart+axis*.027f+up*(.004f+.003f*Sin(i*Turn)),ivory,2);
-                Face(k,k+1,k+2); Face(k+2,k+1,k+3);
+                // A single ribbed nut, about 13 cm³, with a dry tip.
+                var husk=new Color(.50f,.18f,.035f);
+                int baseIndex=Add(heart-up*.016f,stem);
+                int tip=Add(heart+up*.019f,new Color(.94f,.70f,.31f));
+                for(int i=0;i<12;i++)
+                {
+                    var axis=Quaternion.AngleAxis(i*30,up)*right;
+                    var rib=(i&1)==0;
+                    var side=axis*(rib?.015f:.012f);
+                    var colour=rib?new Color(.87f,.42f,.08f):husk;
+                    int k=Add(heart+side-up*.006f,colour);
+                    Add(heart+side*.9f+up*.007f,colour);
+                    int next=i==11?tip+1:k+2;
+                    Face(baseIndex,next,k);
+                    Face(k,next,k+1); Face(next,next+1,k+1);
+                    Face(k+1,next+1,tip);
+                }
             }
+            else
+            {
+                var rose=new Color(.65f,.055f,.12f);
+                var ivory=new Color(.97f,.84f,.67f);
+                for(int i=0;i<7;i++)
+                {
+                    var axis=Quaternion.AngleAxis(i*360f/7,up)*right;
+                    var wing=Cross(up,axis)*.007f;
+                    var mid=heart+axis*.017f+up*.007f;
+                    int k=Add(heart,rose);
+                    Add(mid-wing,ivory);
+                    Add(mid+wing,ivory);
+                    Add(heart+axis*.027f+up*(.004f+.003f*Sin(i*Turn)),ivory);
+                    Face(k,k+1,k+2); Face(k+2,k+1,k+3);
+                }
+            }
+            var data=new List<Vector4>();
+            foreach(var p in vertices) data.Add(new Vector4(p.x,p.z,.045f,2));
+            var mesh=new Mesh {name=seed?"Panewort nut":"Panewort flower"};
+            mesh.SetVertices(vertices);
+            mesh.SetColors(tint);
+            mesh.SetUVs(0,data);
+            mesh.SetTriangles(indices,0);
+            mesh.RecalculateNormals();
+            return mesh;
         }
 
-        // What a plant holds into the sun: 24 triangles, 50 with the flower. It
-        // stays 2 mm inside the plant, so the pane keeps its glints. The stalk is
-        // thicker than the real one, or it would fall between the shadow's texels.
+        // What a plant holds into the sun: 24 triangles. It
+        // stays 2 mm inside the plant, so the pane keeps its glints.
         internal static Mesh PanewortShade(int form)
         {
             const int sides=8;
@@ -186,7 +226,6 @@ namespace Heliopause
                 Face(0,b,d);
                 Face(b,b+1,d); Face(d,b+1,d+1);
             }
-            if(form==PanewortPlant.Flower) Bloom(Add,Face,r,.0035f);
             var mesh=new Mesh {name="Panewort shade"};
             mesh.SetVertices(vertices);
             mesh.SetUVs(0,data);
@@ -198,10 +237,13 @@ namespace Heliopause
 
     internal static class PanewortPlant
     {
-        internal const int Flower=10;
-        // Middle of the open flower, as Bloom builds it on the largest pane.
+        internal const int Largest=10;
+        // Keep the original large panes at their sites even on bare evenings.
+        internal static int Form(uint site) => OceanWorld.Hash(site+4)<.02f?Largest:Min(9,(int)(OceanWorld.Hash(site+5)*10));
+        internal static Vector3 StalkOffset(int form) => right*(.0025f*(form-Largest));
         internal static readonly Vector3 Heart=new(.066f,.066f,0);
-        internal static bool Blooms(uint site) => OceanWorld.Hash(site+4)<.02f;
+        internal static bool Blooms(uint site,int evening) =>
+            Min(49,(int)(OceanWorld.Hash(site+8)*50))==(evening%50+50)%50;
         internal static Quaternion Turn(uint site,Vector3 normal) =>
             Quaternion.FromToRotation(up,normal)*Quaternion.AngleAxis(360*OceanWorld.Hash(site+3),up);
 

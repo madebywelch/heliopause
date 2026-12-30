@@ -62,6 +62,7 @@ namespace Heliopause
 
         void Cover(Patch patch,Layer layer,int species)
         {
+            patch.paintFlowers|=patch.flowers;
             int prior=patch.count;
             patch.covering=false;
             for(int i=prior-1;i>=0;i--)

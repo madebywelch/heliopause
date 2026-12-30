@@ -21,10 +21,13 @@ namespace Heliopause
         [LookView("panewort-lamp")]
         static IEnumerator BedLamp(Vector3 spot,Vector3 light) => BedSite(0,"",false,true);
 
+        [LookView("panewort-room")]
+        static IEnumerator BedRoom(Vector3 spot,Vector3 light) => BedSite(0,"",false,room:true);
+
         [LookView("panewort-shaft")]
         static IEnumerator BedShaft(Vector3 spot,Vector3 light) => BedSite(0,"",false,false,true);
 
-        static IEnumerator BedSite(int skip,string suffix,bool measure,bool night=false,bool dig=false)
+        static IEnumerator BedSite(int skip,string suffix,bool measure,bool night=false,bool dig=false,bool room=false)
         {
             Helmet(false);
             game.enabled=false;
@@ -50,7 +53,7 @@ namespace Heliopause
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             var target=Place(x,z,ground);
             game.eyes.fieldOfView=49;
-            var times=night?new[]{("night",29d)}:dig?new[]{("morning",4d)}:new[]{("dawn",-.4),("morning",2.4),("noon",12.5)};
+            var times=room?new[]{("noon",day.Length/14400)}:night?new[]{("night",29d)}:dig?new[]{("morning",4d)}:new[]{("dawn",-.4),("morning",2.4),("noon",12.5)};
             foreach(var (label,hours) in times)
             {
                 if(measure && label!="noon") continue;
@@ -103,6 +106,33 @@ namespace Heliopause
                     break;
                 }
                 if(measure) { yield return MeasurePanewort(field.SubmitBed); break; }
+                if(room)
+                {
+                    var saved=GroundLog.Capture();
+                    try
+                    {
+                        var (e,n,y)=field.ShaftSite();
+                        var eye=Place(e,n-2.7,y-1.8f);
+                        game.eyes.fieldOfView=69;
+                        game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(Place(e,n+.3,y-2.15f)-eye,up));
+                        field.RoomLight("bare");
+                        // Old saves retain a roof in loose sand. New strokes slump to the surface.
+                        field.RoomCut(e,y-1.86f,n-3,1.27f,5);
+                        yield return Run(320);
+                        field.RoomLight("cups");
+                        Save("panewort-room-cups");
+                        field.OpenCups();
+                        yield return Run(320);
+                        field.RoomLight("open");
+                        Save("panewort-room-open");
+                        BinarySystem.Reset(day.Sunrise+.75*day.Length);
+                        Set("Sun",SolarSystem.Observe(game));
+                        yield return Run(60);
+                        field.RoomLight("night");
+                    }
+                    finally { GroundLog.Restore(saved); }
+                    break;
+                }
                 if(dig)
                 {
                     var saved=GroundLog.Capture();
@@ -190,7 +220,9 @@ namespace Heliopause
             var fade=draw;
             fade.material=hem;
             var batches=new List<(Mesh skirt,Mesh pane,Mesh shade,List<Matrix4x4> poses)>();
-            const int forms=PanewortPlant.Flower+1;
+            var flower=FloraGeometry.PaneStalk(false);
+            var flowers=new List<Matrix4x4>();
+            const int forms=PanewortPlant.Largest+1;
             for(int i=0;i<forms*2;i++)
                 batches.Add((FloraGeometry.Panewort(i%forms,false,i>=forms),
                     FloraGeometry.Panewort(i%forms,true,i>=forms),FloraGeometry.PanewortShade(i%forms),new List<Matrix4x4>()));
@@ -205,11 +237,13 @@ namespace Heliopause
                 if(!TryLand(e,n,out float bed,out var up)) throw new InvalidOperationException("Missing pan");
                 var pos=Place(e,n,bed+LandingGear.Feet[0].y);
                 var rotation=turn*Quaternion.FromToRotation(Vector3.up,up)*Quaternion.AngleAxis(360*Hash(seed+2),Vector3.up);
-                int form=i%50==0?PanewortPlant.Flower:Mathf.Min(9,(int)(10*Hash(seed+3)));
+                int form=i%50==0?PanewortPlant.Largest:Mathf.Min(9,(int)(10*Hash(seed+3)));
                 bool far=(e-x)*(e-x)+(n-z)*(n-z)>36;
-                batches[form+(far?forms:0)].poses.Add(Matrix4x4.TRS(pos,rotation,Vector3.one));
+                var pose=Matrix4x4.TRS(pos,rotation,Vector3.one);
+                batches[form+(far?forms:0)].poses.Add(pose);
+                if(form==PanewortPlant.Largest) flowers.Add(pose);
             }
-            long triangles=0,shades=0;
+            long triangles=flower.GetIndexCount(0)/3*flowers.Count,shades=triangles;
             int close=0;
             foreach(var (skirt,pane,shade,poses) in batches)
             {
@@ -220,6 +254,8 @@ namespace Heliopause
             Debug.Log($"LOOK Panewort 1000 plants, {close} detailed, {triangles} triangles, {shades} more in each shadow map, cellar {day.Mean:F2}");
             void Draw()
             {
+                Graphics.RenderMeshInstanced(draw,flower,0,flowers);
+                Graphics.RenderMeshInstanced(cast,flower,0,flowers);
                 foreach(var (skirt,pane,shade,poses) in batches)
                 {
                     if(poses.Count==0) continue;
@@ -291,6 +327,7 @@ namespace Heliopause
                 UnityEngine.Object.Destroy(pane);
                 UnityEngine.Object.Destroy(shade);
             }
+            UnityEngine.Object.Destroy(flower);
             UnityEngine.Object.Destroy(material);
             UnityEngine.Object.Destroy(hem);
             UnityEngine.Object.Destroy(quartz);

@@ -162,8 +162,8 @@ def high(species, sculpt, noise, fine):
     return ob, volume
 
 
-def largest(points, faces):
-    """The outer skin alone. Pockets sealed inside the skull only confuse the remesher."""
+def largest(points, faces, count=1):
+    """The outer skin alone, or that of each of several bodies. Pockets sealed inside the skull only confuse the remesher."""
     label = np.arange(len(points))
     width = faces.shape[1]
     pairs = np.concatenate([faces[:, [i, (i + 1) % width]] for i in range(width)])
@@ -175,7 +175,7 @@ def largest(points, faces):
         if np.array_equal(new, label):
             break
         label = new
-    keep = label == np.bincount(label).argmax()
+    keep = np.isin(label, np.argsort(-np.bincount(label), kind='stable')[:count])
     return points[keep], (np.cumsum(keep) - 1)[faces[keep[faces[:, 0]]]]
 
 

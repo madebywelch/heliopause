@@ -14,6 +14,34 @@ namespace Heliopause
     // and then nothing but the herd's own rules.
     public static partial class RunChecks
     {
+        internal static void CheckCompost(Expedition game,FloraField field,CrewPlants.Change plain,CrewPlants.Change bed)
+        {
+            Check(!FloraField.SedgeClimate(1,1,0,20) && !FloraField.SedgeClimate(1,1,2,0) &&
+                !FloraField.SedgeClimate(.4f,1,2,20) && !FloraField.SedgeClimate(1,.3f,2,20),
+                "no compost in water, frost, shade or dry ground");
+            var store=game.Pack.Store;
+            const Inventory.Tool compost=Inventory.Tool.Compost;
+            store.Put(compost,2,-1,Inventory.BeltSize);
+            int before=store.Holds(compost);
+            var wrong=bed;
+            (wrong.bedX,wrong.bedZ,wrong.bedSite)=plain.Bed;
+            Check(!field.Spread(wrong,true,out _) && store.Holds(compost)==before,"wrong bed keeps the compost");
+            Check(field.Spread(bed,true,out var fed) && !field.Spread(bed,true,out _) &&
+                store.Holds(compost)==before-1,"one dose, no stacking");
+            var saved=field.CaptureDamage();
+            field.RestoreDamage(saved);
+            Check(field.sedges[bed.Donor].composted && !field.sedges[plain.Donor].composted,"save keeps both soil states");
+            using var stream=new MemoryStream();
+            using var writer=new BinaryWriter(stream);
+            writer.Write((byte)1);
+            fed.Write(writer);
+            stream.Position=0;
+            using var reader=new BinaryReader(stream);
+            var packet=new CrewPlants.Change[1];
+            Check(CrewPlants.Decode(reader,packet)==1 && packet[0].composted && packet[0].Bed==bed.Bed &&
+                packet[0].Blades(game.EcologyTime+300)==fed.Blades(game.EcologyTime+300),"guest sees the treated bed and recovery");
+        }
+
         internal sealed class Planting
         {
             public Expedition game;
@@ -219,7 +247,14 @@ namespace Heliopause
                     t.plants.ApplyBrowse(got[0],game.EcologyTime);
                     Check(Mathf.Abs(t.Blades-here)<.02f,$"the guest sees the same short tuft, {t.Blades:F2} and {here:F2}");
                     double sun=game.EcologyTime;
-                    Check(t.Plug.Blades(sun+300)<.7f,FormattableString.Invariant($"five minutes later it is still short, {t.Plug.Blades(sun+300):F2}"));
+                    Check(t.Plug.Blades(sun+300,visible:true)<.7f,"five minutes later it is still short");
+                    Check(t.Plug.Blades(sun+1200)<.9f,"fresh shoots cannot supply another cut after twenty minutes");
+                    // A 5 g cut on 64/484 m² needs 49,686 seconds of light.
+                    const float bare=FloraField.Stubble;
+                    Check(FloraField.Bundle==1 && FloraField.SedgeStock(bare,49685)<.9f &&
+                        FloraField.SedgeStock(bare,49686)>=.9f,"one dry unit grows on the area of one root");
+                    Check(FloraField.SedgeStock(.6f,0)==.6f && FloraField.SedgeStock(bare,86400)==1,
+                        "a partial bite keeps its balance in darkness and a full tuft stores no surplus");
                     Check(t.Plug.Blades(sun+SolarSystem.DayOf(0))==1,"a day later it has grown again");
                 }
                 Check(tries==want && (near?eaten==0:eaten>=want-1),near?$"none of {tries} herds comes with him standing beside it ({eaten} did)":$"{eaten} of {tries} herds eat the planted tuft within five minutes");

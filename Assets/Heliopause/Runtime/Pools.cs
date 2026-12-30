@@ -249,7 +249,7 @@ namespace Heliopause
             if(grams<=0) return 0;
             can.Charge+=grams;
             SetUsed(bed,used+grams);
-            Availability?.Invoke(bed,bed.Stock);
+            Availability?.Invoke(bed,used+grams);
             return grams;
         }
 

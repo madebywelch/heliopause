@@ -92,7 +92,7 @@ namespace Heliopause
 
         static FaunaBuild[] Assemble()
         {
-            var all=new FaunaBuild[FaunaKinds.Pocketbill+1];
+            var all=new FaunaBuild[FaunaKinds.Stitchcase+1];
             Walkers().CopyTo(all,0);
             Ledgehorn(ref all[FaunaKinds.Ledgehorn]);
             Stonepip(ref all[FaunaKinds.Stonepip]);
@@ -107,6 +107,7 @@ namespace Heliopause
             Dewneck(ref all[FaunaKinds.Dewneck]);
             Cellarer(ref all[FaunaKinds.Cellarer]);
             Pocketbill(ref all[FaunaKinds.Pocketbill]);
+            Stitchcase(ref all[FaunaKinds.Stitchcase]);
             return all;
         }
         static partial void Ledgehorn(ref FaunaBuild b);
@@ -122,6 +123,7 @@ namespace Heliopause
         static partial void Dewneck(ref FaunaBuild b);
         static partial void Cellarer(ref FaunaBuild b);
         static partial void Pocketbill(ref FaunaBuild b);
+        static partial void Stitchcase(ref FaunaBuild b);
 
         static FaunaBuild[] Walkers() => new FaunaBuild[] {
             new() {Name="Reedhart",Feet=new Vector3[]{new(.147f,0,.64f),new(.236f,0,.105f),new(.16f,0,-.66f)}},

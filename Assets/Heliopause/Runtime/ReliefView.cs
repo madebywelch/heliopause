@@ -72,6 +72,7 @@ namespace Heliopause
             fill = shader;
             kernel = fill.FindKernel("Fill");
             shade = fill.FindKernel("Shade");
+            fill.SetInt("ReliefRevision", ReliefMap.Revision);
             fill.SetFloat("ReliefRadius", (float)ReliefMap.Radius);
             fill.SetFloat("ReliefCell", (float)(ReliefMap.Radius * Math.PI / (2 * Relief.N)));
             nodes = new(GraphicsBuffer.Target.Structured, ReliefMap.Nodes.Length, 28);

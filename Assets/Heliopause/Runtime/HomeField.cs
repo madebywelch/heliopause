@@ -1635,6 +1635,8 @@ namespace Heliopause
                 foreach(var set in new[]{solid,shade}) foreach(var b in set) b?.Clear();
                 Dry(0);
                 Shine();
+                // A portable drill can be the ship's first ground connection.
+                if(game.Cutter?.Tripod?.Connected==true || lid>0) Ports();
                 return;
             }
             Evening();

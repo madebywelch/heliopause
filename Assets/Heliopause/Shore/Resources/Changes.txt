@@ -1,3 +1,25 @@
+0250
+- Vesper's Low clouds use fewer samples at the same resolution
+- The Almanac shows how to climb up and down Heron's ladder
+- Pump shallow oil into a pillow tank beside your ship at 5 L/s
+- Power the tripod from your ship and pour oil from a canister
+- Spread compost with F to grow back thicker sedge faster
+- Grazers and your 5 g sedge cuts now share the same crop
+- Your breath hangs in cold air as you walk past it
+- More gaps over Lumen and clearer flurries on Lumen and Rime
+- Sand on sunlit Cellarer mounds looks finer and less blocky up close
+- A glancing hit can now scrape the Kestrel's open door
+- Paneworts' green glints fade smoothly under your landing lights
+- Cut a Panewort cup to let more green daylight through its shaft
+- Crushed skin round a hole in the Dray no longer flickers green
+- Your crew sees you leave without waiting for your game to save
+- Swim back aboard Dray at the stern even with the side ladder down
+- Guests can no longer walk through a Kestrel's parked door panel
+- The tripod drill keeps its footing on slopes as it drills
+- Earth poured into shafts under Rime's ice stays in place
+- The hatch warning shows the correct bending speed in thin air
+- Paneworts take turns flowering and set seed after Duskflake visits
+
 0249
 - Knotbloom sets seed when a visitor brings pollen from another plant
 - The Heron's bunk and store now have frames, panels and a real bed

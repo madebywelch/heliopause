@@ -25,7 +25,7 @@ export default {
     {
       // Runtime/DrayBoarding.cs (TickLadder), Rungs.cs.
       heading: "Board from the ground",
-      body: "Press E at the side hatch. Once the white door slides clear, a narrow ladder drops below the sill. Face the rungs and walk forward into the airlock.",
+      body: "Face the side hatch and press E. When the white door slides clear, a ladder drops to the ground. Face the rungs and hold W to climb into the airlock. Walk out through the open hatch to leave. You’ll turn and climb down backwards.",
       picture: {
         src: "/heron-ladder.webp",
         alt: "A slim ladder reaches the snow below Heron’s open side hatch.",

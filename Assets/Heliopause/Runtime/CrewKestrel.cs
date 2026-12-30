@@ -101,7 +101,7 @@ namespace Heliopause
                 Ladder=new(owner.root,model.Type);
                 Transform Moving(KestrelModel.Part part) => Skin(part,owner.root).transform;
                 entry=BoardingSteps.BuildKestrelEntry(owner.root,owner.contacts,model,Moving);
-                sideDoor=new(owner.root,model,Moving);
+                sideDoor=new(owner.root,model,Moving,true);
             }
 
             internal override bool Shines(Renderer part)
@@ -250,7 +250,7 @@ namespace Heliopause
                     lastDoor=door;
                 }
                 PoseLadder(deployment,pitch,extension);
-                sideDoor.Open(door,Ladder);
+                sideDoor.Open(door,Ladder,solid);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
                 for(int i=0;i<gear.Length;i++)

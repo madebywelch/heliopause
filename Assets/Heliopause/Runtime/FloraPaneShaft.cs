@@ -23,6 +23,7 @@ namespace Heliopause
             internal readonly float scale;
             internal readonly Vector3 axis;
             internal uint cut,shown;                // One bit for each part
+            internal float outlet;                // Distance down the axis, zero if blocked
             internal double since=double.PositiveInfinity;
             internal int read,dated=-1;             // Strokes, and changes of the ground when last looked at
             internal PaneShaft(PaneRoot root)
@@ -75,6 +76,7 @@ namespace Heliopause
                 uint gone=cut;
                 for(int id=read;id<ground.ops.Count;id++) gone|=Bored(ground.ops[id]);
                 shown=0;
+                outlet=0;
                 if(!GroundLedger.TryField(root.x,Math.IEEERemainder(root.z,2*Math.PI*Radius),out var field)) return;
                 field.rest=true;
                 float Gap(int part)
@@ -103,6 +105,14 @@ namespace Heliopause
                     if(gap<-.005f) held+=weight; else free+=weight;
                     if(part==0 || gap>(part==1?-.02f:part<Cup?-.045f:-.09f)) seen|=1u<<part;
                 }
+
+                // Buried segments do not draw, but still conduct. A broken shaft
+                // cannot feed a detached cup, even if both halves are visible.
+                if((shown&1)==0 || (gone&((1u<<Cup)-1))!=0) return;
+                bool open=(gone>>Cup&1)!=0;
+                float down=scale*(FloraGeometry.ShaftLength+(open?0:.097f));
+                if(GroundLedger.Gap(root.x-axis.x*down,root.y-axis.y*down,root.z-axis.z*down)>0)
+                    outlet=down;
             }
 
             internal int Stage(double now) =>
@@ -154,7 +164,61 @@ namespace Heliopause
             }
         }
 
-        void DrawShafts(PaneBed bed,Vector3 camera,Quaternion inv,Vector2 state,in RenderParams plain)
+        const int PaneLights=6;
+        readonly Light[] paneLights=new Light[PaneLights];
+        readonly (float square,Vector3 point,Vector3 down,float power)[] beams=new (float,Vector3,Vector3,float)[PaneLights];
+        int beamCount;
+
+        // A cup behind the eye can still light the floor ahead.
+        void CollectBeam(PaneShaft shaft,Vector3 at,Vector3 camera,float sun)
+        {
+            var root=shaft.root;
+            var point=at-shaft.axis*shaft.outlet;
+            float square=(point-camera).sqrMagnitude;
+            if(square>=18*18 || beamCount==PaneLights && square>=beams[PaneLights-1].square ||
+                FloraHarm.Cracked(tread.Look(Ochre,seed,root.x,root.z,0),root.site+7)) return;
+            int slot=Math.Min(beamCount,PaneLights-1);
+            while(slot>0 && square<beams[slot-1].square)
+            {
+                beams[slot]=beams[slot-1];
+                slot--;
+            }
+            // PlanLamps uses 3.5 intensity per kilolumen. A 60 degree cone
+            // needs about 0.34 klm for 100 lux on axis two metres below.
+            float power=(shaft.shown>>Cup&1)!=0?.15f:1.2f;
+            beams[slot]=(square,point,-shaft.axis,power*sun*Mathf.InverseLerp(18*18,12*12,square));
+            if(beamCount<PaneLights) beamCount++;
+        }
+
+        void LightShafts()
+        {
+            for(int i=0;i<PaneLights;i++)
+            {
+                var lamp=paneLights[i];
+                if(i>=beamCount)
+                {
+                    if(lamp && lamp.enabled) lamp.enabled=false;
+                    continue;
+                }
+                if(!lamp)
+                {
+                    paneLights[i]=lamp=new GameObject("Panewort light").AddComponent<Light>();
+                    lamp.transform.SetParent(forest,false);
+                    lamp.type=LightType.Spot;
+                    lamp.shadows=LightShadows.None;
+                    lamp.spotAngle=60;
+                    lamp.innerSpotAngle=24;
+                    lamp.range=5;
+                    lamp.color=new Color(.36f,1,.48f);
+                }
+                var beam=beams[i];
+                lamp.transform.SetLocalPositionAndRotation(beam.point,Quaternion.LookRotation(beam.down,Vector3.forward));
+                lamp.intensity=beam.power;
+                lamp.enabled=true;
+            }
+        }
+
+        void DrawShafts(PaneBed bed,Vector3 camera,Quaternion inv,Vector2 state,float sun,in RenderParams plain)
         {
             SurveyShafts(bed);
             if(bed.shafts.Count==0) return;
@@ -168,8 +232,13 @@ namespace Heliopause
                 var at=new Vector3((float)(root.x-east),root.y-height,(float)ImpactField.Wrap(Ochre,root.z-north));
                 var delta=at-.35f*shaft.axis-camera;
                 float square=delta.sqrMagnitude, far=45+10*root.lod;
-                if(square>far*far || view.cone!=Vector3.zero && !view.Visible(delta,square,.5f,1)) continue;
+                if(square>far*far) continue;
+                bool visible=view.cone==Vector3.zero || view.Visible(delta,square,.5f,1);
+                bool lit=sun>0 && shaft.outlet>0 && shaft.dated==bed.ground.changes;
+                if(!visible && !lit) continue;
                 if(Struck(root.x,root.z) || Homes.Overgrown(Ochre,root.x,root.z,2)) continue;
+                if(lit) CollectBeam(shaft,at,camera,sun);
+                if(!visible) continue;
                 var turn=inv*root.turn;
                 void Add(List<Matrix4x4> poses,float down,float scale) =>
                     poses.Add(Matrix4x4.TRS(inv*(at-shaft.axis*down),turn,Vector3.one*scale));
@@ -199,6 +268,8 @@ namespace Heliopause
 
         void ClearShafts()
         {
+            beamCount=0;
+            LightShafts();
             foreach(var mesh in shaftMeshes) if(mesh) Destroy(mesh);
         }
     }

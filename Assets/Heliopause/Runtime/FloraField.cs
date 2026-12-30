@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Unity.Collections;
 using Unity.Jobs;
 using UnityEngine;
@@ -77,7 +78,7 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count;
-            public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering,nursing,flowers;
+            public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering,nursing,flowers,paintFlowers;
             public float born,cover,litter,low,high;
             public Vector2 dirtyMin,dirtyMax;
             public double nextGrowth,dawn;
@@ -454,6 +455,7 @@ namespace Heliopause
         void Release(Patch patch)
         {
             for(int i=0;i<patch.count;i++) Retire(ref patch.plants[i]);
+            patch.paintFlowers|=patch.flowers;
             patch.count=0;
             patch.x=int.MinValue;
         }
@@ -664,6 +666,7 @@ namespace Heliopause
 
         void Reground(Patch patch,Layer layer,int species)
         {
+            patch.paintFlowers|=patch.flowers;
             patch.disturbed=false;
             int prior=patch.count;
             for(int i=prior-1;i>=0;i--)
@@ -846,6 +849,7 @@ namespace Heliopause
             if(world==2 && species==0) patch.wick=default;
             bool cushion=world==2 && species==1;
             if(world==2 && species<=1) HearthRange.Protect(x,z,hearths);
+            patch.paintFlowers|=patch.flowers;
             patch.shy=patch.flowers=false;
             Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             for(int a=Mathf.Max(0,only);a<(only<0?n*n:only+1);a++)
@@ -1376,6 +1380,57 @@ namespace Heliopause
             return true;
         }
 
+        Texture2D flowerSites;
+        static readonly int FlowerWindow=Shader.PropertyToID("_FlowerWindow");
+
+        // One texel per possible root, in the same ring as Layer.At. Reuse
+        // the actual survivors, including gaps left by transplanted sedge.
+        void PaintFlowers(Layer layer,int left,int bottom)
+        {
+            int size=layer.width*GrassRows;
+            bool dirty=!flowerSites;
+            if(dirty)
+                flowerSites=new Texture2D(size,size,TextureFormat.RGBA32,false,true) { name="Knotbloom roots" };
+            var pixels=flowerSites.GetRawTextureData<byte>().AsSpan();
+            if(dirty) pixels.Clear();
+            Span<Color32> roots=stackalloc Color32[GrassRows*GrassRows];
+            foreach(var patch in layer.patches)
+            {
+                if(!patch.paintFlowers) continue;
+                patch.paintFlowers=false;
+                roots.Clear();
+                foreach(ref readonly var plant in patch.plants[..patch.count])
+                {
+                    if(!plant.bloom || plant.buried || plant.harm.Dead || plant.scale<=0) continue;
+                    int row=plant.site/GrassRows,col=plant.site%GrassRows;
+                    float open=plant.thaw*(1-Blend(.42f,.88f,plant.fruit));
+                    float area=plant.scale*plant.scale*(2+open)/3;
+                    // RG offsets within the cell, B individual horizon, A area in units of 36 cm².
+                    roots[plant.site]=(Color32)new Color(
+                        plant.root.x*GrassRows/GrassSide-col,plant.root.z*GrassRows/GrassSide-row,
+                        Hash01(plant.lineageSite),.5f*area);
+                }
+                // Most growth ticks leave the quantized colour channels unchanged.
+                int slot=patch.first/roots.Length;
+                int start=(slot/layer.width*size+slot%layer.width)*GrassRows;
+                for(int row=0;row<GrassRows;row++)
+                {
+                    var source=MemoryMarshal.AsBytes(roots.Slice(row*GrassRows,GrassRows));
+                    var target=pixels.Slice((start+row*size)*4,source.Length);
+                    if(source.SequenceEqual(target)) continue;
+                    source.CopyTo(target);
+                    dirty=true;
+                }
+            }
+            if(dirty) flowerSites.Apply(false);
+            Shader.SetGlobalTexture("_FlowerSites",flowerSites);
+            Shader.SetGlobalVector(FlowerWindow,new Vector4((float)(east-left*(double)GrassSide),
+                (float)(north-bottom*(double)GrassSide),GrassRows/(float)GrassSide,size));
+            Shader.SetGlobalVector("_FlowerRing",new Vector4(
+                (left%layer.width+layer.width)%layer.width*GrassRows,
+                (bottom%layer.width+layer.width)%layer.width*GrassRows,SedgeInner,SedgeOuter));
+        }
+
         void Stream(int species,Vector3 camera,Vector3 velocity,double targetX,double targetZ,Vector2 trail,bool draw)
         {
             var layer=layers[species];
@@ -1460,6 +1515,8 @@ namespace Heliopause
                 patch.nursing=!opening && draw;
                 if(species==0) Record(patch,true);
             }
+            if(species==3 && draw && world==0 && MeadowPair.Arrived)
+                PaintFlowers(layer,x-radius,z-radius);
             GrownPatches+=queued;
         }
 
@@ -1523,6 +1580,7 @@ namespace Heliopause
 
         void Refresh(bool draw,Camera viewer)
         {
+            Shader.SetGlobalVector(FlowerWindow,Vector4.zero);
             Shader.SetGlobalInteger(PaneCount,0);
             if(!forest) Initialise();
             GrownPatches=0;
@@ -1631,6 +1689,7 @@ namespace Heliopause
             Homes.Cleared-=Impact;
             GroundLedger.Published-=Impact;
             pressure.Reset();
+            Shader.SetGlobalVector(FlowerWindow,Vector4.zero);
             Shader.SetGlobalInteger(PaneCount,0);
             Shader.SetGlobalFloat("_CanopySpan",0);
             Shader.SetGlobalVector(LeeMap,Vector4.zero);
@@ -1659,6 +1718,7 @@ namespace Heliopause
             foreach(var mesh in silverFans) if(mesh) Destroy(mesh);
             if(silverSkin) Destroy(silverSkin);
             ClearHeath();
+            if(flowerSites) Destroy(flowerSites);
             if(canopy) Destroy(canopy);
             if(cushionShell) Destroy(cushionShell);
             if(forest) Destroy(forest.gameObject);

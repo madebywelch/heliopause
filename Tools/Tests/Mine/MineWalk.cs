@@ -17,6 +17,12 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
+    public readonly partial struct LandingSite
+    {
+        internal static LandingSite BesideBore(int world,double x,double z) =>
+            new(world,x,z,OceanWorld.IntactHeight(x,z)-LandingGear.Feet[0].y,Vector3.up);
+    }
+
     // Digs a tunnel with the strokes of the hand tool and walks, runs and jumps
     // through it with real keys. Writes every frame and a strip of pictures.
     // Copied beside the runtime by run.py. This is a driver to look at, no suite.
@@ -454,63 +460,117 @@ namespace Heliopause
                 if(y<3 || !body.Holds(new float3(0,y-30-body.y,0),30)) continue;
                 var at=new double3(body.x,y,body.z);
                 var site=new Perch { World=world, East=body.x, North=body.z, Level=y, Radius=OceanWorld.Radius, Pose=Quaternion.identity };
-                if(!game.Manifest.Box(game.FreightPeer)) throw new Exception("no box");
-                var box=game.Manifest.CarriedBy(game.FreightPeer);
                 var spot=site;
                 spot.North+=GroundKit.BoxSpot.z;
                 spot.Level+=GroundKit.BoxSpot.y;
-                using(var trial=new GroundTripod(game,site) { OilMl=100 })
+                var park=LandingSite.BesideBore(world,body.x-14,body.z);
+                game.Local.Park(park);
+                const int can=Inventory.BeltSize-2;
+                var pack=game.Pack;
+                pack.Store.Slots[can]=ItemStack.Of(Inventory.Tool.Canister);
+                pack.Store.Slots[can].Charge=1;
+                pack.Use(game,can);
+                if(pack.Held!=Inventory.Tool.Canister) throw new Exception("canister not equipped");
+                Shipment box=null;
+                var power=game.Power;
+                power.Tick(.25,0,false,0,0);
+                void Step()
                 {
-                    trial.Bore.AddRod();
-                    trial.Tick(.5f,31);
-                    if(trial.Status!=GroundBore.State.Box || trial.OilMl!=100) throw new Exception("missing box: "+trial.Status);
-                    if(!trial.Align(ref spot)) throw new Exception("box alignment");
-                    game.Manifest.Drop(box,spot);
-                    if(trial.Catch()!=box) throw new Exception("missed chute");
-                    for(int i=0;i<Shipment.Most;i++) box.Take(Stuff.Lump(body.ore,.5f));
-                    trial.Tick(.25f,31);
-                    if(trial.Status!=GroundBore.State.Box || trial.OilMl!=100 || trial.Bore.Feed!=0) throw new Exception("full box");
-                    box.Hold(new List<ItemStack>());
-                    Say($"tripod stopped with missing and full manifest box, {trial.OilMl} mL left");
+                    game.Cutter.Tick(null,.1f);
+                    game.Cutter.Tick(null,.15f);
                 }
-                float oil=2000;
-                GroundBore Drill()
+                Say($"target {body.ore} at {at} on {world}");
+                GroundBore Drill(bool first)
                 {
-                    using var tripod=new GroundTripod(game,site) { OilMl=oil };
+                    game.Cutter.Deploy(site);
+                    var tripod=game.Cutter.Tripod;
                     var rig=tripod.Bore;
-                    tripod.Tick(.5f,0);
-                    if(!rig.AddRod() || rig.AddRod()) throw new Exception("rod feed");
-                    float dry=0, initial=oil;
-                    var full=Shipment.EmptyBox();
-                    full.Stage=FreightStage.Ground;
-                    for(int i=0;i<Shipment.Most;i++) full.Take(Stuff.Lump(body.ore,.5f));
-                    if(rig.Advance(0,31,false,false,ref dry,box)!=GroundBore.State.Dry ||
-                       rig.Advance(0,31,false,false,ref oil,full)!=GroundBore.State.Box ||
-                       rig.Advance(0,0,false,false,ref oil,box)!=GroundBore.State.Off ||
-                       rig.Advance(0,31,true,false,ref oil,box)!=GroundBore.State.Tilted ||
-                       rig.Advance(0,31,false,true,ref oil,box)!=GroundBore.State.Buried ||
-                       rig.Advance(0,31,false,false,ref oil,null)!=GroundBore.State.Box || rig.Feed!=0 || oil!=initial)
-                        throw new Exception("stalled drill advanced");
+                    tripod.Cable();
+                    if(!tripod.Connected || !rig.AddRod() || rig.AddRod()) throw new Exception("connection or rod");
+                    double start=power.Charge;
+                    if(first)
+                    {
+                        game.Cutter.Tick(null,.5f);
+                        if(tripod.Status!=GroundBore.State.Dry) throw new Exception("dry: "+tripod.Status);
+                        tripod.Pour();
+                        Step();
+                        if(tripod.Status!=GroundBore.State.Box || pack.Store.Slots[can].Charge!=0) throw new Exception($"missing box or pour: {tripod.Status}, {pack.Held}, {tripod.OilMl} mL");
+                        if(!game.Manifest.Box(game.FreightPeer)) throw new Exception("no box");
+                        box=game.Manifest.CarriedBy(game.FreightPeer);
+                        if(!tripod.Align(ref spot)) throw new Exception("box alignment");
+                        game.Manifest.Drop(box,spot);
+                        if(tripod.Catch()!=box) throw new Exception("missed chute");
+                        for(int i=0;i<Shipment.Most;i++) box.Take(Stuff.Lump(body.ore,.5f));
+                        Step();
+                        if(tripod.Status!=GroundBore.State.Box || power.Charge!=start || rig.Feed!=0) throw new Exception("full box");
+                        box.Hold(new List<ItemStack>());
+                        for(int i=0;i<5;i++) Step();
+                        if(tripod.Status!=GroundBore.State.Dry || rig.Depth!=1 || tripod.OilMl>=WellState.Step) throw new Exception("oil cutoff");
+                        Say($"oil ran dry at {rig.Depth} m, {tripod.OilMl:F3} mL left");
+                        power.Tick(.1,0,false,0,0);
+                        if(Math.Abs(power.Draw-GroundBore.KW)>.001) throw new Exception("ship meter "+power.Draw);
+                        power.Tick(.9,0,false,0,0);
+                        power.Tick(.1,0,false,0,0);
+                        if(power.Draw!=0) throw new Exception("idle meter "+power.Draw);
+                        pack.Store.Slots[can].Charge=ItemStack.OilCapacity;
+                    }
+                    tripod.Pour();
+                    float initial=tripod.OilMl;
+                    double charge=power.Charge;
+                    if(first && (Math.Abs(initial-99)>.01 || pack.Store.Slots[can].Charge!=ItemStack.OilCapacity-82)) throw new Exception("oil balance "+initial);
+                    pack.Stow();
+                    bool lifted=false;
+                    if(!first) game.Cutter.Tick(null,.5f);
                     for(int step=0;step<4000;step++)
                     {
                         if(rig.Depth==rig.Rods && rig.Depth<40 && !rig.AddRod()) throw new Exception("missing rod");
                         int before=box.Filled;
-                        tripod.Tick(.1f,31);
-                        tripod.Tick(.15f,31);
-                        oil=tripod.OilMl;
-                        var state=tripod.Status;
-                        if(box.Filled>before) Say($"depth {rig.Depth} m, {box.Filled*Stuff.LumpKg} kg at {step*.25f+.25f} s");
-                        if(state==GroundBore.State.Bottom && !rig.AddRod()) return rig;
-                        if(state is not (GroundBore.State.Feeding or GroundBore.State.Sorting)) throw new Exception(state+" "+rig.Trouble);
+                        Step();
+                        if(box.Filled>before) Say($"depth {rig.Depth} m, {box.Filled*Stuff.LumpKg} kg at {initial-tripod.OilMl+1:F2} s");
+                        if(first && !lifted && box.Filled>0)
+                        {
+                            int depth=rig.Depth, contents=box.Filled;
+                            float oil=tripod.OilMl, feed=rig.Feed;
+                            void Stopped()
+                            {
+                                double rest=power.Charge;
+                                Step();
+                                if(tripod.Status!=GroundBore.State.Off || rig.Depth!=depth || rig.Feed!=feed ||
+                                    tripod.OilMl!=oil || box.Filled!=contents || power.Charge!=rest) throw new Exception("lost progress or spent while stopped");
+                            }
+                            double drained=power.Give(power.ServiceBudget);
+                            Stopped();
+                            if(!tripod.Connected) throw new Exception("unplugged on brownout");
+                            power.Take(drained);
+                            game.Local.Lift();
+                            Stopped();
+                            if(!game.Hovering || tripod.Connected) throw new Exception("cable held ship");
+                            game.Local.Park(park);
+                            Stopped();
+                            tripod.Cable();
+                            if(!tripod.Connected) throw new Exception("could not reconnect after landing");
+                            lifted=true;
+                            Say($"reserve and Swift lift stopped at {depth} m with {contents*Stuff.LumpKg} kg and {oil:F3} mL");
+                            continue;
+                        }
+                        if(tripod.Status==GroundBore.State.Bottom && !rig.AddRod())
+                        {
+                            double used=initial-tripod.OilMl, kw=(charge-power.Charge)*3600/used;
+                            if(Math.Abs(kw-GroundBore.KW)>.001 || first && !lifted) throw new Exception("draw or lift "+kw);
+                            Say($"{rig.Depth} m, {box.Filled*Stuff.LumpKg} kg, {kw:F3} kW, {used+(first?1:0):F3} mL used");
+                            return rig;
+                        }
+                        if(tripod.Status is not (GroundBore.State.Feeding or GroundBore.State.Sorting))
+                            throw new Exception(tripod.Status+" "+rig.Trouble);
                     }
                     throw new Exception("no bottom");
                 }
-                Say($"target {body.ore} at {at} on {world}");
-                var first=Drill();
+                var first=Drill(true);
                 int lumps=box.Filled;
                 if(first.Depth!=40 || lumps==0 || !box.Packed) throw new Exception("no valid ore at depth");
                 int records=GroundLog.Order.Count;
-                Drill();
+                pack.Use(game,can);
+                Drill(false);
                 Say($"second pass added {GroundLog.Order.Count-records} cuts");
                 if(box.Filled!=lumps) throw new Exception("paid twice");
                 Say($"PASS bore {lumps*Stuff.LumpKg} kg {box.Mostly}, second hole empty");

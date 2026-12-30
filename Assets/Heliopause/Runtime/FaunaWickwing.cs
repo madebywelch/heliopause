@@ -35,7 +35,24 @@ namespace Heliopause
         }
 
         readonly Pose[] poses=new Pose[Capacity];
-        readonly Mesh near=Body(true),far=Body(false);
+        readonly Mesh near,far;
+
+        internal WickwingModels(bool tubes=false)
+        {
+            near=tubes?Nest():Body(true);
+            far=tubes?near:Body(false);
+        }
+
+        static Mesh Nest()
+        {
+            var s=new Shape();
+            s.Tube(t=>Vector3.down*(.055f*(1-t)),null,t=>t==1?.010f:.012f,
+                t=>Color.Lerp(new Color(.14f,.06f,.02f),new Color(.55f,.31f,.10f),t),4,10,Part.Body);
+            // A bead of stored nectar rises inside the cut stem on return.
+            s.Egg(Vector3.down*.021f,Vector3.forward*.009f,.009f,new Color(.68f,.29f,.03f),
+                5,10,Part.Leg,0,Vector3.up*.01f);
+            return s.Finish("Wickwing tube");
+        }
         readonly Material skin=new(Resources.Load<Shader>("LifeWickwing")) { hideFlags=HideFlags.HideAndDontSave };
         readonly GraphicsBuffer buffer=new(GraphicsBuffer.Target.Structured,Capacity,Marshal.SizeOf<Pose>());
         readonly MaterialPropertyBlock close=new(),away=new();
@@ -80,7 +97,7 @@ namespace Heliopause
         public void Dispose()
         {
             buffer.Dispose();
-            Object.Destroy(near); Object.Destroy(far); Object.Destroy(skin);
+            Object.Destroy(near); if(far!=near) Object.Destroy(far); Object.Destroy(skin);
         }
 
         // --- The body, in metres, nose along z ---

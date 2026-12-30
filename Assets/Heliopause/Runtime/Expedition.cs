@@ -210,7 +210,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -472,6 +472,7 @@ namespace Heliopause
             SeeCrane(Time.deltaTime);
             Feet?.FitCollar();
             if(!AtTitle) Walk?.Draw(Time.deltaTime);
+            breathCloud?.Draw(Time.deltaTime);
             Debris.Draw(this);
             hands.Feel(this,Time.unscaledDeltaTime);
         }
@@ -497,6 +498,7 @@ namespace Heliopause
             Cutter?.Dispose();
             goods?.Flight.Dispose();
             Foam?.Dispose();
+            breathCloud?.Dispose();
             Visor.Dispose();
             waters?.Dispose();
             pilotSeat?.Dispose();
@@ -522,7 +524,7 @@ namespace Heliopause
         {
             hands.Still();
             Journey.Save(this);
-            Crew?.Keep(true);
+            Crew?.FarewellAndSave();
         }
 
         internal Almanac Book;
@@ -907,6 +909,11 @@ namespace Heliopause
             Joints?.Tick(this,dt);
             if(!Crew.Visiting) Skylight?.Tick(dt);
             UpdateView(dt);
+            if(outfit==Outfit.None && !Breathless)
+            {
+                var wearer=Seat==Station.Walking?suitSkin:Seat==Station.Window?deskSkin:pilotSkin;
+                wearer?.Exhale(this,Visor.Lungs,Seat==Station.Walking?Feet.Momentum:Vector3.zero,Outside,dt);
+            }
             closets.Follow(this,dt);
             closets.Tick();
             Shiver();
@@ -981,6 +988,12 @@ namespace Heliopause
             else
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
+                if(Outside && !TestFlight && (Poor || Crew.Active) && Crew.AtParkedDoor(ray) is ShipRecord ship)
+                {
+                    focus=Use.Parked;
+                    Prompt="E   Board "+ShipType.Find(ship.Ship).Name;
+                    return;
+                }
                 if(AimRoof(ray)) return;
                 if(AimWreck(ray)) return;
                 // Full hands have prompts of their own, and in the sea they must not hide the way out.
@@ -1109,6 +1122,7 @@ namespace Heliopause
             if(Dressing) return;
             switch (focus)
             {
+                case Use.Parked: BoardParked(); break;
                 case Use.Closet: UseCloset(); break;
                 case Use.Earth: OpenOntoEarth(); break;
                 case Use.ClimbOut: ClimbOut(); break;

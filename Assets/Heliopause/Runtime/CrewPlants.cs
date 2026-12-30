@@ -18,19 +18,22 @@ namespace Heliopause
             // x,z,site identify the donor forever. The bed stays reserved
             // while carried so a departing guest can put the plug back.
             internal int bedX,bedZ,bedSite,carrier,line;
-            internal bool suitable;
+            internal bool suitable,composted;
             internal float size;
             internal double bitten;
             internal (int,int,int) Donor => (x,z,site);
             internal (int,int,int) Bed => (bedX,bedZ,bedSite);
             internal bool Rooted(double now) => carrier==-2 && suitable && now>=time+RootSeconds;
             internal float Wilt(double now) => carrier==-2 && !suitable ? Mathf.SmoothStep(0,1,(float)(now-time)/RootSeconds) : 0;
-            internal float Blades(double now)
+            // The saved clipping level measures dry stock. Only the standing
+            // plant draws fresh shoots before there is weight to take again.
+            internal float Blades(double now,bool visible=false)
             {
                 if(clipped>=1 || !Rooted(now)) return clipped;
                 // Only daylight since the last bite or establishment counts.
-                // One complete day always exceeds the wild sedge recovery time.
+                // Half a Vesper day of sun fills even a bare crown.
                 double elapsed=now-Math.Max(bitten,time+RootSeconds);
+                if(elapsed<=0) return clipped;
                 if(elapsed>=SolarSystem.DayOf(0)) return 1;
                 SedgePoint(Bed,out double e,out double n);
                 double radius=RadiusOf(0);
@@ -39,9 +42,10 @@ namespace Heliopause
                 double light=day.Sunlit
                     ? Math.Min(elapsed,day.Length-day.Sunrise)+Math.Max(0,elapsed-sinceSunset)
                     : Math.Min(day.Length*.5,Math.Max(0,elapsed-sinceSunset));
+                if(!visible) return SedgeStock(clipped,light);
                 // Moved roots feed fewer shoots than a wild stand. A bite stays to
                 // be seen for a quarter of an hour of daylight.
-                return Regrow(3,clipped,renewal,light/20);
+                return Regrow(3,clipped,renewal,light/(composted?12:20));
             }
             internal int planet,x,z,kind,site;
             internal byte mask;
@@ -60,7 +64,7 @@ namespace Heliopause
                 if(!(time is >=0 and <=1e10) || (uint)kind>Sedge || kind==Cushion && planet!=2) return false;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
-                if(kind==Sedge) return planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
+                if(kind==Sedge) return (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
                     Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=-2 &&
                     line>=3*LinesPerSpecies && line<4*LinesPerSpecies && size is >0 and <=6 &&
                     clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f && bitten is >=0 and <=1e10;
@@ -116,7 +120,9 @@ namespace Heliopause
                     {
                         writer.Write(bedX); writer.Write(bedZ); writer.Write((ushort)bedSite);
                         writer.Write(carrier); writer.Write((byte)line); writer.Write(size);
-                        writer.Write(bitten); writer.Write(suitable);
+                        // The original suitability byte was always zero or one.
+                        writer.Write(bitten);
+                        writer.Write((byte)(composted?3:suitable?1:0));
                     }
                     return;
                 }
@@ -147,7 +153,10 @@ namespace Heliopause
                     {
                         c.bedX=r.ReadInt32(); c.bedZ=r.ReadInt32(); c.bedSite=r.ReadUInt16();
                         c.carrier=r.ReadInt32(); c.line=r.ReadByte(); c.size=r.ReadSingle();
-                        c.bitten=r.ReadDouble(); c.suitable=r.ReadBoolean();
+                        c.bitten=r.ReadDouble();
+                        byte soil=r.ReadByte();
+                        c.suitable=soil is 1 or 3;
+                        c.composted=soil>1;
                     }
                 }
                 return c;
@@ -196,7 +205,7 @@ namespace Heliopause
 
         // Zero marks a control record. Three bytes already start a snapshot.
         // Only the host cuts the bed and awards the bundle to the first hand.
-        internal void CutSedge(Change move)
+        internal void TendSedge(Change move,bool spread)
         {
             if(!crew.IsHost)
             {
@@ -204,7 +213,16 @@ namespace Heliopause
                 using var writer=new BinaryWriter(bytes);
                 writer.Write((byte)0);
                 move.Write(writer);
+                if(spread)
+                {
+                    if(!game.Pack.Store.Take(Inventory.Tool.Compost)) return;
+                    writer.Write((byte)1);
+                }
                 Send(bytes.ToArray(),0);
+            }
+            else if(spread)
+            {
+                if(field.Spread(move,true,out var fed)) outgoing.Add(fed);
             }
             else if(field.Cut(move,out var cut))
             {
@@ -320,17 +338,31 @@ namespace Heliopause
             if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
             if(!crew.IsHost && reader.BaseStream.Length==1)
             {
-                if(reader.ReadByte()!=0) return Verdict.Malformed;
-                Gather();
+                byte reply=reader.ReadByte();
+                if(reply==0) Gather();
+                else if(reply==1)
+                {
+                    if(game.Pack.Store.Put(Inventory.Tool.Compost,1,-1,Inventory.BeltSize)==0) game.CrewNotice("Pack full");
+                    else game.CrewNotice("Bed changed. Compost returned");
+                }
+                else return Verdict.Malformed;
                 return Verdict.Applied;
             }
             if(crew.IsHost && reader.ReadByte()==0)
             {
                 var move=Change.Read(reader);
+                bool spread=reader.BaseStream.Position<reader.BaseStream.Length;
+                if(spread && reader.ReadByte()!=1) return Verdict.Malformed;
                 if(reader.BaseStream.Position!=reader.BaseStream.Length || !move.Valid() || move.kind!=Change.Sedge) return Verdict.Malformed;
-                if(move.carrier!=source || Vessel(source) is not {} ship || Pilot(source) is not {} hand ||
-                    !move.WithinReach(ship.Frame,hand.Frame) || Math.Abs(game.EcologyTime-move.time)>15 ||
-                    !field.Cut(move,out var cut)) return Verdict.Ignored;
+                bool reachable=move.carrier==source && Vessel(source) is {} ship && Pilot(source) is {} hand &&
+                    move.WithinReach(ship.Frame,hand.Frame) && Math.Abs(game.EcologyTime-move.time)<=15;
+                if(spread)
+                {
+                    if(reachable && field.Spread(move,false,out var fed)) outgoing.Add(fed);
+                    else Send(new byte[]{1},source);
+                    return Verdict.Applied;
+                }
+                if(!reachable || !field.Cut(move,out var cut)) return Verdict.Ignored;
                 outgoing.Add(cut);
                 Send(new byte[]{0},source);
                 return Verdict.Applied;

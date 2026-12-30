@@ -156,7 +156,7 @@ namespace Heliopause
                 if(!(escape<=5)) return false;
                 int food=r.ReadByte();
                 if(food>=3+FaunaKinds.Count && !(world==2 && food==FanMeal) && !(world==0 && food==ThimbleMeal)) return false;
-                if(p.Hunt>HuntPhase.Dragging || p.Act>FaunaAct.Tamp || p.Feeding && p.Focus.sqrMagnitude>400 ||
+                if(p.Hunt>HuntPhase.Dragging || p.Act>FaunaAct.Sew || p.Feeding && p.Focus.sqrMagnitude>400 ||
                     !other && p.Sentinel && (p.Predator || p.Age is FaunaAge.Juvenile or FaunaAge.Adolescent)) return false;
                 if(p.Feeding) (p.Plant,p.Focus)=(p.Focus,Vector2.zero);
                 p.FeedingOn=Meal(world,food);

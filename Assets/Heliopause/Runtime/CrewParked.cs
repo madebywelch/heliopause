@@ -10,6 +10,7 @@ namespace Heliopause
         // No pilot, seat, manifest or network identity belongs to these hulls.
         sealed class ParkedHull
         {
+            internal ShipRecord Record;
             internal ShipType Type;
             internal Place Place;
             internal Quaternion Pose;
@@ -41,7 +42,7 @@ namespace Heliopause
                 if(type?.Model==null) continue;
                 var port=ship.Port;
                 parked.Add(new ParkedHull {
-                    Type=type,Place=new Place(port.World,port.East,port.North,port.Deck),Pose=port.Pose,
+                    Record=ship,Type=type,Place=new Place(port.World,port.East,port.North,port.Deck),Pose=port.Pose,
                     Damage=new CrewDamage.Snapshot {
                         Revision=1,LostGear=ship.LostGear,Strikes=ship.Strikes??Array.Empty<HullDamage.StrikeRecord>(),
                         Frames=ship.Frames??Array.Empty<HullDamage.FrameRecord>(),Scour=ship.Scour,
@@ -61,6 +62,24 @@ namespace Heliopause
             SetParked(new[]{new ShipRecord { Ship=hull.Value,Port=new Mooring {
                 World=place.World,East=place.East,North=place.North,Deck=(float)place.Level,
                 Pose=Quaternion.FromToRotation(Vector3.up,normal) } }});
+        }
+
+        internal ShipRecord AtParkedDoor(Ray ray)
+        {
+            foreach(var hull in parked)
+            {
+                if(hull.Record==null || hull.View==null || !CrewCoordinates.Relative(Berth,hull.Place,out var at,out var basis)) continue;
+                var entry=hull.Type.Entry;
+                var inverse=Quaternion.Inverse(basis*hull.Pose);
+                var eye=inverse*(ray.origin-at);
+                var look=inverse*ray.direction;
+                if(eye.x*entry.Out<entry.Seal || look.x*entry.Out>=0) continue;
+                float reach=(entry.Out*entry.Seal-eye.x)/look.x;
+                if(reach>4.25f) continue;
+                var hit=eye+reach*look;
+                if(Mathf.Abs(hit.z-entry.Z)<=entry.Reach && hit.y is >=-.5f and <=2.4f) return hull.Record;
+            }
+            return null;
         }
 
         internal void PresentParked()

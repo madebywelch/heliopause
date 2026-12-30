@@ -89,7 +89,7 @@ namespace Heliopause
 
         // Surveyed iron in sight of the helm, then ore at the three map
         // pins. The earlier sites are under water on the new Vesper. Keep
-        // both sets so a returning pilot can still identify the old marks.
+        // each set so a returning pilot can still identify the old marks.
         readonly struct Start
         {
             internal readonly int East,North;
@@ -114,7 +114,12 @@ namespace Heliopause
             new(7460,46996,(512,-560),(-601,7),(343,-853)),
             new(-35940,-44488,(562,-384),(-110,-144),(762,-350))
         };
-        static Start[] Starts=>OceanWorld.Highland(0)?uplands:original;
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Start[] spurs={
+            new(-49972,37708,(740,-404),(-9,374),(-1561,2146)),
+            new(-49608,26348,(738,994),(-244,-299),(1010,108))
+        };
+        static Start[] Starts=>!OceanWorld.Highland(0)?original:ReliefMap.Revision==2?spurs:uplands;
         internal (string name,int east,int north)[] Finds
         {
             get

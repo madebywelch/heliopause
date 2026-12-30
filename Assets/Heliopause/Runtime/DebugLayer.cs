@@ -289,6 +289,19 @@ namespace Heliopause
                     p.Normal=deck*p.Normal;
                     View(p,-1,p.Running?1:p.Vigilance*.5f,false,w,h);
                 }
+            if(!sea && game.Fauna!=null)
+                foreach(var wing in game.Fauna.WickEyes)
+                {
+                    Vector3 Edge(float angle) => wing.at+wing.turn*Quaternion.Euler(0,angle,0)*Vector3.forward*WickFlight.Sight;
+                    var last=wing.at;
+                    for(int i=-5;i<=5;i++)
+                    {
+                        var next=Edge(i*WickFlight.HalfAngle/5);
+                        Stroke(last,next,calm,1,w,h);
+                        last=next;
+                    }
+                    Stroke(last,wing.at,calm,1,w,h);
+                }
             nearest.Clear();
             for(int i=0;i<count;i++)
             {

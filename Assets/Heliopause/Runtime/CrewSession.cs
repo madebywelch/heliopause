@@ -802,8 +802,7 @@ namespace Heliopause
         public void Disconnect()
         {
             bool connected=Active;
-            Keep(true);
-            if(connected) Farewell();
+            FarewellAndSave();
             Dispose();
             if(connected) game.EndCrew("You left the crew.");
         }

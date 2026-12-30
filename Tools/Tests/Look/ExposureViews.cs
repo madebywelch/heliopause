@@ -68,7 +68,12 @@ namespace Heliopause
         }
 
         [LookView("exposure-film")]
-        static IEnumerator ExposureFilm(Vector3 spot,Vector3 light)
+        static IEnumerator ExposureFilm(Vector3 spot,Vector3 light) => FilmExposure(false);
+
+        [LookView("breath-film")]
+        static IEnumerator BreathFilm(Vector3 spot,Vector3 light) => FilmExposure(true);
+
+        static IEnumerator FilmExposure(bool breath)
         {
             ExposureChecks();
             game.Settings=new FlightSettings { music=0, hud=false };
@@ -77,7 +82,7 @@ namespace Heliopause
             SitMinute(Expedition.Station.Walking);
             const int fps=24;
             Time.captureDeltaTime=1f/fps;
-            foreach(int w in new[]{3,1,4})
+            foreach(int w in breath ? new[]{3} : new[]{3,1,4})
             {
                 Press();
                 game.Wear(Outfit.Field);
@@ -93,8 +98,9 @@ namespace Heliopause
                 if(w!=4) game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
                 game.Atmosphere.Reset(101.3f,100);
                 yield return Frames(85);
-                Place(new Vector3(13,0,-12),-33);
-                Face(-33,6);
+                float yaw=breath ? 135 : -33;
+                Place(new Vector3(13,0,-12),yaw);
+                Face(yaw,6);
                 yield return Frames(35);
                 if(!game.Outside) throw new InvalidOperationException("Still aboard");
                 typeof(Elements).GetProperty("Warmth",Instance).SetValue(game.Elements,0f);
@@ -106,14 +112,42 @@ namespace Heliopause
                 using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,name+".pcm")));
                 float master=AudioListener.volume;
                 if(!AudioRenderer.Start()) throw new InvalidOperationException("No audio");
+                using var friend=breath ? new CrewSuit(game,3) : null;
+                using var gear=breath ? new CrewGear(game.Crew,game) : null;
+                var channels=typeof(CrewSession).GetField("channels",Instance);
+                var saved=channels.GetValue(game.Crew);
+                Vector3 feet=default;
+                if(breath)
+                {
+                    var active=(IDictionary)typeof(CrewGear).GetField("active",Instance).GetValue(gear);
+                    active[3]=game.Pack.CaptureGear(game);
+                    channels.SetValue(game.Crew,new CrewReplica[]{gear});
+                }
                 AudioListener.volume=game.Settings.volume;
                 try
                 {
                     for(int f=0;f<15*fps;f++)
                     {
-                        if(f==fps*5) Press(Key.W);
-                        if(f==fps*7) Press();
+                        if(f==fps*(breath?4:5)) Press(Key.W);
+                        if(f==fps*7) Press(breath ? new[]{Key.W,Key.LeftShift} : Array.Empty<Key>());
+                        if(breath)
+                        {
+                            if(f==fps*8) Press();
+                            float t=(float)f/fps;
+                            float turn=Mathf.SmoothStep(0,180,(t-8)*1.5f)+Mathf.SmoothStep(0,65,t-10);
+                            Face(yaw+turn,6);
+                            if(f==fps*8+6)
+                                feet=Ground(game.transform.position+game.Feet.Facing(yaw+245)*Vector3.forward*3);
+                            if(f>=fps*8+6)
+                                friend.Show(feet,game.Feet.Facing(yaw+365),0,Vector3.zero,false,false,1f/fps,outside:true,shut:0);
+                        }
                         yield return Frames(1);
+                        if(breath && f%fps==0)
+                        {
+                            var cloud=typeof(Expedition).GetField("breathCloud",Instance).GetValue(game);
+                            int count=cloud==null ? 0 : (int)typeof(BreathCloud).GetField("count",Instance).GetValue(cloud);
+                            Debug.Log($"LOOK steam {f/fps}s visible={count} speed={game.Feet.Pace:F1} mist={game.Mist:F2} wind={game.weather.LocalAir.SurfaceWind}");
+                        }
                         int n=AudioRenderer.GetSampleCountForCaptureFrame();
                         using(var buffer=new NativeArray<float>(2*n,Allocator.Temp))
                         {
@@ -136,6 +170,7 @@ namespace Heliopause
                 }
                 finally
                 {
+                    if(breath) channels.SetValue(game.Crew,saved);
                     AudioRenderer.Stop();
                     AudioListener.volume=master;
                     UnityEngine.Object.Destroy(image);

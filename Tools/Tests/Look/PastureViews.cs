@@ -14,7 +14,10 @@ namespace Heliopause
         [LookView("vesper-pasture")]
         static IEnumerator Pasture(Vector3 spot,Vector3 light) => ShowPasture(light,false);
 
-        static IEnumerator ShowPasture(Vector3 light,bool crew)
+        [LookView("pasture-compost")]
+        static IEnumerator Compost(Vector3 spot,Vector3 light) => ShowPasture(light,false,true);
+
+        static IEnumerator ShowPasture(Vector3 light,bool crew,bool compare=false)
         {
             Helmet(false);
             var field=game.weather.GetComponent<FloraField>();
@@ -38,6 +41,59 @@ namespace Heliopause
             {
                 FloraField.SedgePoint(site,out double e,out double n);
                 return Place(e,n,OceanWorld.Height(e,n));
+            }
+            IEnumerator CompareBeds(CrewPlants.Change donor)
+            {
+                // Two empty sites in the same light. Match the plant size, line and bite.
+                FloraField.SedgePoint(donor.Bed,out double x,out double z);
+                CrewPlants.Change left=default,right=default;
+                var across=game.Rotation*side;
+                for(int i=0;i<2000;i++)
+                {
+                    double a=i*2.4,r=2+.25*Math.Sqrt(i);
+                    if(!field.AimSedge(x+r*Math.Cos(a),z+r*Math.Sin(a),out left,out _) || !left.suitable) continue;
+                    FloraField.SedgePoint(left.Bed,out double e,out double n);
+                    if(!field.AimSedge(e+.78*across.x,n+.78*across.z,out right,out _) || !right.suitable) continue;
+                    var delta=At(right.Bed)-At(left.Bed);
+                    if(Vector3.Dot(delta,side)>.59f && Mathf.Abs(Vector3.Dot(delta,ahead))<.14f &&
+                        Mathf.Abs(Vector3.Dot(delta,up))<.09f) break;
+                    right=default;
+                }
+                if(!right.suitable) throw new InvalidOperationException("No paired pasture beds");
+                field.MoveSedge(left);
+                left.carrier=-2;
+                field.MoveSedge(left);
+                left=field.sedges[left.Donor];
+                right.carrier=-2;
+                (right.x,right.z,right.site)=right.Bed;
+                right.time=left.time;
+                field.PutSedge(right);
+                BinarySystem.Advance(FloraField.RootSeconds+1);
+                yield return Frames(20);
+                var middle=(At(left.Bed)+At(right.Bed))*.5f;
+                var eye=middle+up*.89f-ahead*1.16f;
+                void Require(bool ok,string message)
+                {
+                    if(!ok) throw new InvalidOperationException("Compost: "+message);
+                }
+                left.carrier=right.carrier=0;
+                Require(field.Cut(left,out _) && field.Cut(right,out _),"matching cuts");
+                RunChecks.CheckCompost(game,field,left,right);
+                foreach(int seconds in new[]{0,540})
+                {
+                    BinarySystem.Advance(seconds);
+                    game.weather.Simulate(game,1f/60);
+                    yield return Frames(20);
+                    field.RegrowAtOnce();
+                    float plain=field.sedges[left.Donor].Blades(game.EcologyTime);
+                    float fed=field.sedges[right.Donor].Blades(game.EcologyTime);
+                    Debug.Log($"LOOK compost {seconds}s plain {plain:F3} fed {fed:F3}");
+                    Require(seconds==0?Mathf.Abs(plain-fed)<.001f:fed>plain+.10f && fed<=1,"daylight recovery");
+                    yield return Still("pasture-compost-"+seconds,eye,middle+up*.14f,up,44);
+                }
+                BinarySystem.Advance(SolarSystem.DayOf(0));
+                Require(field.Cut(right,out _) && !field.sedges[right.Donor].composted,"next cut spends the dose");
+                game.enabled=true;
             }
             var source=At(lift.Bed);
             if(crew)
@@ -70,6 +126,11 @@ namespace Heliopause
             field.MoveSedge(lift);
             if(!field.InHand(out _)) throw new InvalidOperationException("No lifted root");
             yield return Frames(12);
+            if(compare)
+            {
+                yield return CompareBeds(lift);
+                yield break;
+            }
             yield return Still("pasture-gap",source+up*.77f-ahead*.69f,source+up*.035f,up,48);
             var eye=game.eyes.transform;
             eye.rotation=Quaternion.LookRotation(ahead-up*.26f,up);

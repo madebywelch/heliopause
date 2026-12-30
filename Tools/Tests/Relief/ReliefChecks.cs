@@ -11,6 +11,13 @@ namespace Heliopause
 {
     public readonly partial struct LandingSite
     {
+        internal static (bool view,bool herd) Surroundings(LandingSite site)
+        {
+            Outlook((int)site.East,(int)site.North,OceanWorld.Height(site.East,site.North),out bool good);
+            found.Clear();
+            return (good,Company(site)>=Enough);
+        }
+
         internal static bool Surveyed(int east,int north,out LandingSite site) => Appraise(east,north,out site,out _);
     }
 
@@ -40,15 +47,24 @@ namespace Heliopause
                 var raised=CrewGround.Survey();
                 var key=GroundKey(0);
                 var landing=LandingSite.Find(1);
-                var floor=ReliefMap.ValleyFloor(0,0,32);
-                float under=Ground(0,0);
+                int east=(int)landing.East,north=(int)landing.North;
+                var floor=ReliefMap.ValleyFloor(east/32,north/32,32);
+                float under=Ground(east,north);
+                float firstNode=ReliefMap.Nodes[0].height;
                 ReliefMap.Use(2);
-                Check(Highland(0) && GroundKey(0)!=key && !landing.Valid && SiteSeed(0,4,7)==hash &&
-                    ReliefMap.Nodes[0].height==3000 && Ground(0,0)!=under && !ReliefMap.ValleyFloor(0,0,32).Equals(floor) &&
-                    CrewGround.Compare(raised,CrewGround.Survey(),out _,out _)==0,
-                    "Revision 2 uses the marked survey and expires revision 1 ground, valley and landing caches");
+                Check(Highland(0) && GroundKey(0)!=key && !landing.Valid && SiteSeed(0,4,7)==hash,
+                    "Revision 2 expires revision 1 landing and ground keys");
+                Check(ReliefMap.Nodes[0].height!=firstNode && CrewGround.Compare(raised,CrewGround.Survey(),out _,out _)==0,
+                    "Revision 2 loads a different bake and crew survey");
+                var actual=ReliefMap.Sample(east/32*32,north/32*32,160);
+                Check(ReliefMap.ValleyFloor(east/32,north/32,32).Equals(new Vector3(actual.floor,actual.flow,actual.cut)),
+                    "The former landing uses the current valley floor");
+                Check(Ground(east,north)!=under,"The former landing uses the current ground");
+                Profile();
+                Landings();
+                CheckSurvey();
                 ReliefMap.Use(1);
-                Check(landing.Valid && Ground(0,0)==under && ReliefMap.ValleyFloor(0,0,32).Equals(floor) &&
+                Check(landing.Valid && Ground(east,north)==under && ReliefMap.ValleyFloor(east/32,north/32,32).Equals(floor) &&
                     System.Runtime.InteropServices.MemoryMarshal.AsBytes(raised.AsSpan()).SequenceEqual(
                         System.Runtime.InteropServices.MemoryMarshal.AsBytes(CrewGround.Survey().AsSpan())),
                     "Revision 1 ground returns bit for bit");
@@ -62,6 +78,7 @@ namespace Heliopause
                 SetPreviewSeed(0,null);
                 Check(Highland(0) && FloraField.TreeRows==7,"The new Vesper preserves the existing tree ID lattice");
                 Profile();
+                Landings();
                 foreach(var seed in new uint[]{1,7,53,194,1307,271828})
                 {
                     var watch=System.Diagnostics.Stopwatch.StartNew();
@@ -174,7 +191,10 @@ namespace Heliopause
                     }
                     Check(y>0 && volume>.05f,$"{kind} at the survey site yields {volume:F3} cubic metres");
                 }
-                foreach(var (east,north,xIron,zIron) in new[]{(-20640,-64364,0,30),(7460,46996,-18,36),(-35940,-44488,24,18)})
+                var routes=ReliefMap.Revision==2
+                    ? new[]{(-49972,37708,14,24),(-49608,26348,20,42)}
+                    : new[]{(-20640,-64364,0,30),(7460,46996,-18,36),(-35940,-44488,24,18)};
+                foreach(var (east,north,xIron,zIron) in routes)
                 {
                     Check(LandingSite.Surveyed(east,north,out var site) && site.Finds.Length==3,
                         $"Swift can reach the surveyed ore from {east},{north}");
@@ -210,6 +230,56 @@ namespace Heliopause
                 "Standing water excludes tree roots");
             Check(!Habitat.Sample(site.East,site.North,8,Vector3.right).Suitable(0),
                 "Cliffs exclude tree roots");
+        }
+
+        static void Landings()
+        {
+            // Fibonacci sphere, equal area from pole to pole. Woods use the same
+            // suitability and abundance thresholds as Grove, on actual slopes.
+            const int count=16384;
+            int land=0,woods=0,shallow=0,deep=0;
+            for(int i=0;i<count;i++)
+            {
+                double x=Radius*Math.Asin((2.0*i+1)/count-1);
+                double z=Radius*Math.IEEERemainder(i*2.399963229728653,2*Math.PI);
+                float y=IntactHeight(x,z);
+                float depth=Waterline(x,z)-OpenOcean.Draft-y;
+                if(depth>0)
+                {
+                    if(depth<=.8f) shallow++;
+                    if(depth>=100) deep++;
+                    continue;
+                }
+                land++;
+                if(!TryLand(x,z,out float deck,out var normal)) continue;
+                var bed=Habitat.Sample(x,z,deck+LandingGear.Feet[0].y,normal);
+                if(bed.Suitable(0) && bed.Abundance(0)>.5f) woods++;
+            }
+            int iron=0,views=0,herds=0;
+            var bodies=new System.Collections.Generic.List<Lode>();
+            for(uint seed=1;seed<=20;seed++)
+            {
+                var site=LandingSite.Find(seed);
+                double x=site.East,z=site.North;
+                var oil=Drilling.Starter(site);
+                if(!site.Valid || site.Normal.y<.94f || !TryGround(x,z,out float y) || y<=0 ||
+                    !oil.Valid || !TryGround(oil.East+4,oil.North+4,out float vent) || vent<=0)
+                    throw new InvalidOperationException($"Unsafe start or seep at seed {seed}");
+                var (view,herd)=LandingSite.Surroundings(site);
+                if(view) views++;
+                if(herd) herds++;
+                PulseVeins.Search(0,x,z,4200,bodies);
+                double distance=double.PositiveInfinity;
+                foreach(var body in bodies)
+                {
+                    if(body.ore!=Matter.Iron || !PulseVeins.Outcrop(0,body,out double e,out double n) || IntactHeight(e,n)<=0) continue;
+                    double dx=e-x,dz=n-z;
+                    distance=Math.Min(distance,Math.Sqrt(dx*dx+dz*dz));
+                }
+                if(distance<=4200) iron++;
+                Debug.Log($"RELIEF v{ReliefMap.Revision} seed {seed} {x},{z} ground {y:F2} slope {Vector3.Angle(site.Normal,Vector3.up):F2} vent {vent:F2} view {view} herd {herd} iron {distance:F0} m");
+            }
+            Debug.Log($"RELIEF v{ReliefMap.Revision} land {land}/{count} woods {woods}/{land} shelf <=0.8m {shallow} sea >=100m {deep} view {views}/20 herd {herds}/20 iron {iron}/20");
         }
 
         static void Profile()

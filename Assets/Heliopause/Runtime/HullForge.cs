@@ -50,6 +50,7 @@ namespace Heliopause
             // goes and only dents, so that it never flattens into the wing.
             Vector3 Move(Vector3 p,out HullWound.Wear wear)
             {
+                if(sheet.door) return HullWound.Door(p,wounds,out wear);
                 const float Dent=.34f;
                 var shift=HullWound.Move(p,wounds,walls,out wear);
                 if(!sheet.core.HasValue) return shift;
@@ -392,17 +393,16 @@ namespace Heliopause
                 floors.Add(i,m=vertices.Count);
                 var v=vertices[i];
                 v.p=Sunk(i,.17f);
+                v.rest=Sunk(rest[i],i,.17f);
                 v.wear=default;
                 v.way.a=0;
                 vertices.Add(v);
                 return m;
             }
 
-            Vector3 Sunk(int i,float depth)
-            {
-                float left=Mathf.Max(.01f,Room(vertices[i].p)*.8f);
-                return vertices[i].p-normal[i]*Mathf.Min(depth,left);
-            }
+            Vector3 Sunk(int i,float depth) => Sunk(vertices[i].p,i,depth);
+            // Also from the rest shape, so that the walls know it lies behind its plate.
+            Vector3 Sunk(Vector3 p,int i,float depth) => p-normal[i]*Mathf.Min(depth,Mathf.Max(.01f,Room(p)*.8f));
 
             void Bar(int a,int b,int c,int axis,float at,float half,float top,float foot)
             {
@@ -433,7 +433,7 @@ namespace Heliopause
                 {
                     var v=vertices[a];
                     v.p=low ? lowA*w.x+lowB*w.y+lowC*w.z : upA*w.x+upB*w.y+upC*w.z;
-                    v.rest=rest[a]*w.x+rest[b]*w.y+rest[c]*w.z;
+                    v.rest=Sunk(rest[a],a,low ? foot : top)*w.x+Sunk(rest[b],b,low ? foot : top)*w.y+Sunk(rest[c],c,low ? foot : top)*w.z;
                     v.n=facing;
                     v.wear=new Color32((byte)(v.wear.r/2),0,v.wear.b,(byte)(v.wear.a/3));
                     v.way.a=0;
@@ -464,7 +464,7 @@ namespace Heliopause
             // as a whole. Long ones break with the plate that carried them.
             void Trim()
             {
-                if(sheet.core.HasValue)
+                if(sheet.door || sheet.core.HasValue)
                 {
                     foreach(var (slot,a,b,c) in hot) Add(slot,a,b,c);
                     return;

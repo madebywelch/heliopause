@@ -25,6 +25,7 @@ Shader "Heliopause/Fauna rig"
         _Horn ("Horn, pale", Vector) = (.46,.38,.26,1)
         _Bark ("Horn, dark", Vector) = (.045,.036,.030,1)
         _Dye ("Coat, for an animal that differs by world", Vector) = (1,1,1,1)
+        _Shoal ("Depth drawn nearer, per metre of distance", Float) = 0
     }
     SubShader
     {
@@ -41,7 +42,7 @@ Shader "Heliopause/Fauna rig"
         StructuredBuffer<float4> _FaunaBones; // Three rows for each bone
         CBUFFER_START(UnityPerMaterial)
             float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark,_Dye;
-            float _Cover,_Fleece,_Nacre;
+            float _Cover,_Fleece,_Nacre,_Shoal;
         CBUFFER_END
 
         struct Skin
@@ -108,6 +109,15 @@ Shader "Heliopause/Fauna rig"
             }
             o.p=TransformObjectToWorld(p);
             o.positionCS=TransformWorldToHClip(o.p);
+            if(_Shoal>0)
+            {
+                // Breakers.shader takes whatever lies this close to the bed for the bed,
+                // and paints over it. Move the depth alone towards the eye.
+                float3 sight=_WorldSpaceCameraPos-o.p;
+                float far=length(sight);
+                float4 nearer=TransformWorldToHClip(o.p+sight/far*(_Shoal*max(0,far-.4)));
+                o.positionCS.z=nearer.z/nearer.w*o.positionCS.w;
+            }
             o.n=TransformObjectToWorldNormal(mul((float3x3)m,v.n));
             o.t=float4(TransformObjectToWorldDir(mul((float3x3)m,v.t.xyz)),v.t.w);
             o.local=v.p;

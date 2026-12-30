@@ -30,7 +30,50 @@ namespace Heliopause
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
         int sketched=-1;
         readonly Panel display,gauge,card,sight,oil;
+        readonly AudioSource glug;
+        LineRenderer oilStream;
+        Material crude;
         float dip;
+
+        bool PourOil()
+        {
+            var drill=game.Cutter.Tripod;
+            float remaining=drill?.PourTime??0;
+            bool flowing=remaining>=.25f && remaining<=.75f;
+            if(oilStream) oilStream.enabled=flowing;
+            if(remaining<=0) return false;
+
+            var eye=game.eyes.transform;
+            var lip=drill.Lip;
+            var up=game.Feet.Stance*Vector3.up;
+            var across=Vector3.ProjectOnPlane(lip-eye.position,up).normalized;
+            if(across==Vector3.zero) across=game.Feet.Stance*Vector3.forward;
+            var turn=Quaternion.LookRotation(across,up)*Quaternion.Euler(55,-57,0);
+            var mouth=lip+up*.175f-Vector3.ProjectOnPlane(turn*Vector3.forward,up)*.11f;
+            float reach=SmoothStep(0,1,Min(remaining,1-remaining)*4);
+            mount.localScale=Vector3.Lerp(mount.localScale,Vector3.one,reach);
+            mount.SetPositionAndRotation(Vector3.Lerp(mount.position,mouth-turn*new Vector3(0,.224f,.273f),reach),
+                Quaternion.Slerp(mount.rotation,turn,reach));
+            if(!flowing) return false;
+            if(!oilStream)
+            {
+                oilStream=Child(items[(int)Tool.Canister],"Light oil").gameObject.AddComponent<LineRenderer>();
+                crude=new Material(finishes[Glass]);
+                crude.SetColor("_BaseColor",new Color32(86,46,14,255));
+                crude.SetFloat("_Smoothness",.95f);
+                oilStream.sharedMaterial=crude;
+                oilStream.generateLightingData=true;
+                oilStream.positionCount=9;
+                oilStream.startWidth=.014f;
+                oilStream.endWidth=.009f;
+            }
+            for(int i=0;i<=8;i++)
+            {
+                float t=i/8f;
+                oilStream.SetPosition(i,Vector3.Lerp(mouth,lip,t)+up*(.08f*t*(1-t)));
+            }
+            return true;
+        }
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
         float lift,clearance=1;
@@ -119,6 +162,9 @@ namespace Heliopause
             }
             display=Face(Tool.Detector,ScreenCenter,"Field receiver");
             oil=Face(Tool.Canister,new(0,.155f,-.091f),"Oil sight glass");
+            glug=items[(int)Tool.Canister].gameObject.AddComponent<AudioSource>();
+            glug.playOnAwake=false;
+            glug.loop=true;
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
             card=Face(Tool.Builder,new(0,.136f,-.0565f),"Part in hand");
             sight=Face(Tool.Foam,new(0,.118f,-.0485f),"Foam left");
@@ -140,6 +186,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            if(crude) Object.Destroy(crude);
             folded?.Dispose();
             back.Dispose();
             sedge?.Dispose();
@@ -555,6 +602,17 @@ namespace Heliopause
             mount.localScale=Vector3.one*(scale*clearance);
             mount.localRotation=turn;
             mount.localPosition=(center-turn*pivot*scale)*clearance;
+            if(Current==Tool.Canister)
+            {
+                if(PourOil() && !game.Paused)
+                {
+                    if(!glug.clip) glug.clip=Resources.Load<AudioClip>("Ship/RigOil");
+                    glug.volume=.42f*game.Settings.nature*(game.sounds?game.sounds.Others:1);
+                    glug.pitch=.86f+.28f*kit.Store.Slots[kit.CanisterSlot].OilLevel;
+                    if(!glug.isPlaying && glug.clip) glug.Play();
+                }
+                else if(glug.isPlaying) glug.Stop();
+            }
             // In the socket on the wall, with the hand still on it.
             bool docked=Current==Tool.Foam & game.Foam.Filler.Dock(out var berth,out float held);
             if(docked)

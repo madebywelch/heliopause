@@ -133,7 +133,7 @@ namespace Heliopause
         // Both sides. Say that this is meant, so nobody waits for a return.
         void Farewell()
         {
-            if(link==null) return;
+            if(link==null || retired) return;
             foreach(var member in members.Values)
             {
                 link.Send(member.Socket,new[]{(byte)Kind.Bye});
@@ -144,6 +144,15 @@ namespace Heliopause
             retired=true;
         }
         bool retired;
+
+        // Let the worker deliver Bye while the final save waits for disk.
+        // Keep the pilots and their ships alive until the save has captured them.
+        internal void FarewellAndSave()
+        {
+            if(!Active) return;
+            Farewell();
+            Keep(true);
+        }
 
         // The game is closing or going back to the title.
         internal void Leave()

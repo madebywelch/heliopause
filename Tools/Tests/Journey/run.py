@@ -53,6 +53,7 @@ def run(only="", ship=""):
             steps.append(("OldSaveChecks.Resume", vessel, "old journey resumed", root))
         steps += [("JourneyPlayChecks.DoorHabits", vessel, "door habits checked", project / "Build" / f"Doors{vessel}")
                   for vessel in ("Swift", "Dray", "Turnstone", "Kestrel", "Heron", "Surveyor")]
+        steps.append(("JourneyPlayChecks.SwapShips", "Swift", "ships swapped", project / "Build/Swap"))
         for method, vessel, expected, saves in steps:
             if only not in method or ship not in vessel:
                 continue

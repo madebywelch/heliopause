@@ -10,12 +10,13 @@ namespace Heliopause
         public Pool First;
         public Drawdown[] Beds;
         public WellState Own;
+        public GroundPump Portable;
         [Serializable] internal struct Visitor { public string Pilot; public WellState Ship; }
         public Visitor[] Guests;
 
         internal readonly bool Valid(ShipType hull)
         {
-            if(!Own.Valid || hull!=ShipType.Turnstone && (Own.Attached || Own.Grams>0)) return false;
+            if(!Portable.Valid || !Own.Valid || hull!=ShipType.Turnstone && (Own.Attached || Own.Grams>0)) return false;
             if(First.Kind!=0 && (!First.Valid || !First.Seep)) return false;
             if(Beds is { Length:>0 } && !new PoolStore().Restore(Beds)) return false;
             if(Guests is not { Length:>0 }) return true;
@@ -32,6 +33,10 @@ namespace Heliopause
         internal readonly PoolStore Store=new();
         internal readonly Dictionary<string,WellState> Visitors=new();
         internal WellState Own;
+        internal GroundPump Portable;
+        internal float Drop;
+        internal bool Shake;
+        internal Vector3 Lead;
         float remainder;
 
         // The load belongs to this pilot. The pressure belongs to the
@@ -81,6 +86,11 @@ namespace Heliopause
         {
             Finder.First=saved.First.Kind!=0 ? saved.First : Starter(landing);
             Store.Restore(saved.Beds);
+            Portable=saved.Portable;
+            Drop=0;
+            Shake=false;
+            Lead=default;
+            if(Portable.Laid) Finder.Remember(Portable.Bed);
             if(saved.Beds!=null) foreach(var row in saved.Beds) Finder.Remember(row.Bed);
             if(saved.Own.Attached) Finder.Remember(saved.Own.Bed);
             Visitors.Clear();
@@ -98,7 +108,7 @@ namespace Heliopause
 
         internal WellRecord Capture()
         {
-            var saved=new WellRecord { First=Finder.First, Beds=Store.Capture(), Own=Measured(Own) };
+            var saved=new WellRecord { First=Finder.First, Portable=Portable, Beds=Store.Capture(), Own=Measured(Own) };
             if(Visitors.Count>0)
             {
                 saved.Guests=new WellRecord.Visitor[Visitors.Count];

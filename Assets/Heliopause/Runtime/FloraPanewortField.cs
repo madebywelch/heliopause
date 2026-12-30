@@ -6,10 +6,26 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
+    internal sealed partial class LifeTown
+    {
+        // Count local dawns as Stovecushion does. The forecast's length varies
+        // through the orbit, so only use it for the fraction of a turn.
+        double? dawnPhase;
+        internal int PaneDay(in WorldClimate.Day day)
+        {
+            if(!dawnPhase.HasValue)
+            {
+                var start=WorldClimate.DayAt(Ochre,East/RadiusOf(Ochre),North/RadiusOf(Ochre),Height,0);
+                dawnPhase=start.Sunrise/start.Length;
+            }
+            return (int)Math.Round(day.Epoch/SolarSystem.DayOf(Ochre)+day.Sunrise/day.Length-dawnPhase.Value);
+        }
+    }
+
     public sealed partial class FloraField
     {
-        const int PaneForms=PanewortPlant.Flower+1;
-        const int Crack=4*PaneForms;
+        const int PaneForms=PanewortPlant.Largest+1;
+        const int Crack=4*PaneForms,Blossom=Crack+1,Nut=Crack+2;
 
         readonly struct PaneRoot
         {
@@ -24,7 +40,7 @@ namespace Heliopause
                 (this.x,this.z,this.y,this.site)=(x,z,y,site);
                 this.cell=cell;
                 turn=PanewortPlant.Turn(site,normal);
-                form=PanewortPlant.Blooms(site)?PanewortPlant.Flower:Math.Min(9,(int)(Hash(site+5)*10));
+                form=PanewortPlant.Form(site);
                 lod=Hash(site+6);
             }
         }
@@ -59,8 +75,8 @@ namespace Heliopause
 
         readonly List<LifeTown> bedTowns=new();
         readonly List<PaneBed> beds=new();
-        readonly Mesh[] panes=new Mesh[Crack+1];
-        readonly List<Matrix4x4>[] panePoses=new List<Matrix4x4>[Crack+1];
+        readonly Mesh[] panes=new Mesh[Nut+1];
+        readonly List<Matrix4x4>[] panePoses=new List<Matrix4x4>[Nut+1];
         readonly Mesh[] paneShades=new Mesh[PaneForms];
         Material glass,hem;
         Texture2D quartz;
@@ -111,11 +127,14 @@ namespace Heliopause
             for(int i=0;i<Crack;i++)
                 panes[i]=FloraGeometry.Panewort(i%PaneForms,(i/PaneForms&1)!=0,i>=2*PaneForms);
             panes[Crack]=FloraGeometry.CrackedPane();
+            panes[Blossom]=FloraGeometry.PaneStalk(false);
+            panes[Nut]=FloraGeometry.PaneStalk(true);
             for(int i=0;i<panes.Length;i++) panePoses[i]=new List<Matrix4x4>();
         }
 
         void DrawBeds(Vector3 camera,Quaternion inv)
         {
+            beamCount=0;
             int bedCount=0;
             foreach(var bed in beds)
             {
@@ -132,6 +151,12 @@ namespace Heliopause
                 Array.Clear(panePixels,offset,128*128);
                 var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,game.EcologyTime);
                 var state=PanewortPlant.State(day.Now);
+                int evening=town.PaneDay(day);
+                double hours=(day.Length-day.Sunrise)/3600;
+                float opening=PanewortPlant.Opening(hours);
+                game.Fauna.Colonies.TrySwarm(town,out var swarm);
+                float fruit=swarm!=null && swarm.EveningNumber==evening-1
+                    ? Mathf.SmoothStep(0,1,(float)Math.Min(hours*2,22-hours)) : 0;
                 paneCentres[bedCount++]=new Vector4(centre.x,centre.z,state.y,0);
                 // The painted roots close under the same powder as the meshes in FloraPanewort.shader.
                 float powder=SnowField.Powder*game.weather.Snow.On(town.East,town.North,town.Height,Vector3.up).depth;
@@ -161,12 +186,19 @@ namespace Heliopause
                     int index=root.form+(distance>3+3*root.lod?2*PaneForms:0);
                     var pose=Matrix4x4.TRS(inv*at,turn,Vector3.one);
                     panePoses[index].Add(pose);
+                    if(opening>0 && PanewortPlant.Blooms(root.site,evening) ||
+                       fruit>0 && swarm.Visited.Contains(root.site))
+                    {
+                        var stem=inv*at+turn*PanewortPlant.StalkOffset(root.form);
+                        panePoses[opening>0?Blossom:Nut].Add(Matrix4x4.TRS(stem,turn,Vector3.one));
+                    }
                     if(cracked) panePoses[Crack].Add(Matrix4x4.TRS(inv*at,turn,Vector3.one*radius));
                     else panePoses[index+PaneForms].Add(pose);
                 }
                 var props=bed.props;
                 props.SetVector("_PupilFrost",new Vector4(state.x,state.y,0,0));
-                props.SetFloat("_Opening",PanewortPlant.Opening((day.Length-day.Sunrise)/3600));
+                // Seed heads fall before the new flowers open.
+                props.SetFloat("_Opening",Mathf.Max(opening,fruit));
                 var draw=new RenderParams(glass) {layer=Sightlines.Landscape,receiveShadows=true,matProps=props,
                     shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off};
                 var fade=draw;
@@ -183,11 +215,13 @@ namespace Heliopause
                         int count=Math.Min(511,poses.Count-k);
                         Graphics.RenderMeshInstanced(draw,panes[i],0,poses,count,k);
                         if(panes[i].subMeshCount>1) Graphics.RenderMeshInstanced(fade,panes[i],1,poses,count,k);
+                        if(i==Blossom || i==Nut) Graphics.RenderMeshInstanced(cast,panes[i],0,poses,count,k);
                         if(whole) Graphics.RenderMeshInstanced(cast,paneShades[i%PaneForms],0,poses,count,k);
                     }
                 }
-                DrawShafts(bed,camera,inv,state,draw);
+                DrawShafts(bed,camera,inv,state,day.Sun(),draw);
             }
+            LightShafts();
             if(bedCount==0) return;
             paneMap.SetPixels32(panePixels);
             paneMap.Apply(false);

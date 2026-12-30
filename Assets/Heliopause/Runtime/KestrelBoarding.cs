@@ -11,6 +11,7 @@ namespace Heliopause
         static readonly Bounds Threshold=new(new(3.35f,-.12f,EntryZ),new(1.52f,.24f,1.85f));
         Transform leadingSeal;
         SideDoor sideDoor;
+        internal BoxCollider OuterPlate => sideDoor?.Plate;
         // On the fore jamb of the hatch, and on the wall of the porch before it.
         internal static ShipPlan.Panel[] HatchPanels => hatchPanels;
         static readonly ShipPlan.Panel[] hatchPanels={ new(){position=new(2.466f,1.2f,EntryZ+1.025f),normal=Vector3.left}, new(){position=new(3.15f,1.3f,EntryZ+.914f),normal=Vector3.back} };
@@ -155,6 +156,7 @@ namespace Heliopause
             static readonly string[] bodies={ "Side door","Side door beam","Side door carrier","Ladder lid" };
             readonly Transform[] parts=new Transform[bodies.Length];
             readonly BoxCollider plate;
+            internal BoxCollider Plate => plate;
 
             internal SideDoor(Transform frame,KestrelModel model,Func<KestrelModel.Part,Transform> partTransform,bool solid=false)
             {
@@ -181,7 +183,7 @@ namespace Heliopause
             static float Part(float t,float from,float to) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(from,to,t));
 
             // It stays out of the way until the ladder and its grips are home.
-            internal void Open(float aperture,BoardingLadder ladder=null)
+            internal void Open(float aperture,BoardingLadder ladder=null,bool solid=true)
             {
                 if(ladder!=null) aperture=Mathf.Max(aperture,Mathf.Clamp01(ladder.Rails/BoardingLadder.Leaf));
                 float lift=Lift*Part(aperture,0,.2f), run=Part(aperture,.18f,1);
@@ -189,7 +191,7 @@ namespace Heliopause
                 parts[1].localPosition=new(lift,0,Beam*run);
                 parts[2].localPosition=new(lift,0,0);
                 // Solid only where it comes to rest, so that it never pushes anybody.
-                if(plate) plate.enabled=run==1;
+                if(plate) plate.enabled=solid && run==1;
                 // The lid gives way before the ladder comes, straight in and then down behind the plates.
                 float lid=ladder!=null ? Mathf.InverseLerp(0,.18f,ladder.Out) : aperture;
                 float sink=Part(lid,.25f,1);

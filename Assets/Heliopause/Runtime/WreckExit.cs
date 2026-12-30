@@ -152,14 +152,14 @@ namespace Heliopause
         bool AimLadder()
         {
             if(!Afloat || !Outside || Feet.OnRungs) return false;
-            // The rungs under an open door are climbed like any others.
-            if(steps.Laddered && HatchRequested && !Fall.Afoot) return false;
             if(Fall.AtDoor(out _))
             {
                 focus=Use.Return;
                 Prompt="E   Climb aboard";
                 return true;
             }
+            // The rungs under an open door are climbed like any others.
+            if(steps.Laddered && HatchRequested && !Fall.Afoot) return false;
             if(HatchRequested && Feet.Water<=.05f) return false;
             var gap=transform.position-HatchSill;
             if((Model ? gap.x*Hull.Entry.Out : gap.x)<-2 || new Vector2(gap.x,gap.z).sqrMagnitude>4.5f*4.5f) return false;

@@ -10,7 +10,7 @@ namespace Heliopause
     internal sealed class CrewWells : CrewReplica
     {
         // Host records are distinct from every one-byte pilot order.
-        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready }
+        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow }
         sealed class Rig
         {
             internal string Pilot;
@@ -67,6 +67,68 @@ namespace Heliopause
             return stream.ToArray();
         }
 
+        GroundPump last;
+        float lastDrop;
+        bool lastShake;
+        Vector3 lastLead;
+
+        void Pillow(int to=-1)
+        {
+            var drill=game.Drill;
+            var kit=drill.Portable;
+            if(to<0)
+            {
+                if(!kit.Set && !last.Set) return;
+                if(last.Set && kit.Set && last.Site.Same(kit.Site) && last.Bed.Key==kit.Bed.Key &&
+                    last.Intake==kit.Intake && last.Grams==kit.Grams && last.Plugged==kit.Plugged &&
+                    lastDrop==drill.Drop && lastShake==drill.Shake && (lastLead-drill.Lead).sqrMagnitude<.01f) return;
+                last=kit;
+                lastDrop=drill.Drop;
+                lastShake=drill.Shake;
+                lastLead=drill.Lead;
+            }
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)Report.Pillow);
+            if(kit.Set)
+            {
+                var site=kit.Site;
+                w.Write(site.East); w.Write(site.North); w.Write(site.Level);
+                w.Write(site.Pose.x); w.Write(site.Pose.y); w.Write(site.Pose.z); w.Write(site.Pose.w);
+                w.Write(kit.Intake.x); w.Write(kit.Intake.y); w.Write(kit.Intake.z);
+                w.Write(kit.Grams); w.Write(kit.Plugged);
+                w.Write((byte)kit.Bed.Kind); w.Write(kit.Bed.East); w.Write(kit.Bed.North); w.Write(kit.Bed.Seep);
+                w.Write(drill.Store.Used(kit.Bed));
+                w.Write(drill.Drop); w.Write(drill.Shake);
+                w.Write(drill.Lead.x); w.Write(drill.Lead.y); w.Write(drill.Lead.z);
+            }
+            Send(stream.ToArray(),to);
+        }
+
+        Verdict ReadPillow(BinaryReader r)
+        {
+            var drill=game.Drill;
+            if(r.BaseStream.Length==1) { drill.Portable=default; return Verdict.Applied; }
+            if(r.BaseStream.Length!=85) return Verdict.Malformed;
+            var site=new Perch { East=r.ReadDouble(),North=r.ReadDouble(),Level=r.ReadSingle(),
+                Pose=new Quaternion(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
+            var kit=new GroundPump { Set=true,Site=site,Intake=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
+                Grams=r.ReadInt32(),Plugged=r.ReadBoolean(),
+                Bed=new Pool { Kind=r.ReadByte(),East=r.ReadInt32(),North=r.ReadInt32(),Seep=r.ReadBoolean() } };
+            int used=r.ReadInt32();
+            float drop=r.ReadSingle();
+            bool shake=r.ReadBoolean();
+            var lead=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+            if(!kit.Valid || used<0 || used>kit.Bed.Stock || !(drop is >=0 and <=400) ||
+                !(lead.magnitude<=HomeCable.Length+.01f)) return Verdict.Malformed;
+            drill.Portable=kit;
+            drill.Drop=drop;
+            drill.Shake=shake;
+            drill.Lead=lead;
+            if(kit.Laid) drill.Store.SetUsed(kit.Bed,used);
+            return Verdict.Applied;
+        }
+
         internal WellState See(int peer) => peer==crew.LocalPeer ? game.Drill.Own :
             ships.TryGetValue(peer,out var rig) ? rig.State : default;
 
@@ -104,6 +166,7 @@ namespace Heliopause
                 }
             }
             foreach(var pair in ships) Tell(pair.Key,peer);
+            Pillow(peer);
             // History can take several frames to deliver. An empty bed list
             // is authoritative only after the last record has arrived.
             Send(new[]{(byte)Report.Ready},peer);
@@ -132,6 +195,7 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             if(!crew.IsHost) return;
+            if(publish) Pillow();
             if(crew.Visiting && game.Drill.Own.Running) game.Drill.Own.Phase=Pump.Stopped;
             foreach(var pair in ships)
             {
@@ -197,6 +261,7 @@ namespace Heliopause
             if(source!=0) return Verdict.Malformed;
             switch((Report)r.ReadByte())
             {
+                case Report.Pillow: return ReadPillow(r);
                 case Report.Taken when r.BaseStream.Length==1:
                     Taken=true;
                     return Verdict.Applied;

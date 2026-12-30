@@ -35,6 +35,53 @@ namespace Heliopause
         // What a pilot left open, lit and lowered. Only hulls with a plan write it.
         public VesselRecord Vessel;
 
+        public ItemStack[] Stores;
+        public ItemStack[] Closet;
+        public float TrikeAir, DroverAir;
+        public TrikeRecord Trike, Drover;
+        public FuelCell[] Cells;
+        public int Printing;
+        public float Printed;
+        public FlightRecord Now;
+
+        // Copy just the hull, never the journey or its other parked ships.
+        internal void CopyShipTo(ShipRecord target)
+        {
+            target.Ship=Ship;
+            target.Sounder=Sounder;
+            target.Cargo=Cargo;
+            target.Port=Port;
+            target.Charge=Charge;
+            target.ReactorOn=ReactorOn;
+            target.Cooling=Cooling;
+            target.Heat=Heat;
+            target.Integrity=Integrity;
+            target.Pressure=Pressure;
+            target.Air=Air;
+            target.Tanks=Tanks;
+            target.LostGear=LostGear;
+            target.FrameAnchor=FrameAnchor;
+            target.FrameEroded=FrameEroded;
+            target.Strikes=Strikes;
+            target.Frames=Frames;
+            target.Erosion=Erosion;
+            target.Ice=Ice;
+            target.Drift=Drift;
+            target.Scour=Scour;
+            target.Foam=Foam;
+            target.Vessel=Vessel;
+            target.Stores=Stores;
+            target.Closet=Closet;
+            target.TrikeAir=TrikeAir;
+            target.DroverAir=DroverAir;
+            target.Trike=Trike;
+            target.Drover=Drover;
+            target.Cells=Cells;
+            target.Printing=Printing;
+            target.Printed=Printed;
+            target.Now=Now;
+        }
+
         internal bool ValidShip(ShipType hull,bool drover,int credits,int focus)
         {
             if(!Port.Valid || !Scour.Valid ||
@@ -77,7 +124,9 @@ namespace Heliopause
         // 19: larger homes, including wide pad links, pad counts and battery banks.
         // 20: ships left at home. Empty flights keep their earlier format.
         // 21: charge of the host ship’s cells across a crew restart, with or without parked ships.
-        internal const int Schema=14, CrewShares=18, LargeHomes=19, ParkedShips=20, CrewCharge=21, LatestSchema=CrewCharge, Sized=5;
+        // 22: parked ships retain their cabin, stores, printer and garage.
+        internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
+            ParkedShips=22, LatestSchema=ParkedShips, Sized=5;
         internal const int ParkedLimit=8;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
@@ -87,13 +136,12 @@ namespace Heliopause
         // Three unique tools and one bottle, as written before stacks.
         public Inventory.Tool[] Slots;
         public double Reserve;
-        public ItemStack[] Pack, Stores;
+        public ItemStack[] Pack;
         // The last tool of the list that this pilot has been handed.
         public int Issued;
         // What he wears, counted from 1, and what hangs and lies in the closet of the
         // ship. Older saves have neither. They come back in the field suit.
         public int Worn;
-        public ItemStack[] Closet;
         public HomeRecord Homes;
         public int Selected;
         public double Suit, Oxygen;
@@ -108,9 +156,6 @@ namespace Heliopause
         public int Walked;
         internal const int Counted=1<<30;
         public WellRecord Wells;
-        public float TrikeAir, DroverAir;
-        public TrikeRecord Trike, Drover;
-        public FuelCell[] Cells;
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
         public string PlantDamage;
@@ -121,17 +166,12 @@ namespace Heliopause
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What this pilot has held, what the ship's printer makes and how far it is. Older saves have none.
         public int[] Learned;
-        public int Printing;
-        public float Printed;
         // It began with little and the ship carries little. Older saves and free flights are not.
         public bool Poor;
         // For the text beside the save: seconds played, and one bit for each first that is written down.
         public double Played;
         public int Firsts;
         public int Clues; // One bit for each line that a new pilot has been told
-        // Where the ship is and goes on to, and where its pilot sleeps. Saves before
-        // schema 6 have none and continue at the port.
-        public FlightRecord Now;
         // Only in the flights of a crew, which have files of their own.
         public StayRecord Stay;
 
@@ -419,7 +459,7 @@ namespace Heliopause
             if(Version>LatestSchema || Version<1) return -1;
             int schema=Stay.Present && Version>=CrewShares ? CrewShares : Schema;
             if(schema==CrewShares && Cells?.Length>0) schema=CrewCharge;
-            else if(Parked?.Length>0) schema=ParkedShips;
+            if(Parked?.Length>0) schema=ParkedShips;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
@@ -441,6 +481,42 @@ namespace Heliopause
             return schema;
         }
 
+        internal JourneyRecord Board(int index)
+        {
+            var next=Copy();
+            next.Parked=(ShipRecord[])Parked.Clone();
+            var left=new ShipRecord();
+            CopyShipTo(left);
+            left.Now.Pilot=default;
+            Parked[index].CopyShipTo(next);
+            next.Parked[index]=left;
+            // Socketed cells stay in the house. The garage goes with its hull.
+            if(Cells?.Length>0)
+            {
+                left.Cells=Array.FindAll(Cells,c=>c.Place!=CellPlace.Home);
+                var cells=new List<FuelCell>(next.Cells??Array.Empty<FuelCell>());
+                foreach(var cell in Cells) if(cell.Place==CellPlace.Home) cells.Add(cell);
+                next.Cells=cells.ToArray();
+            }
+            next.Focus=0;
+            // The mooring is also what a walker sees. A parked cabin keeps
+            // its controls, but never resumes the old pilot, clock or motion.
+            var mark=next.Port;
+            double radius=OceanWorld.RadiusOf(mark.World);
+            if(!next.Now.Present) next.Now=new FlightRecord {
+                Present=true, Gear=true, Limit=1,
+                State=(int)(mark.Buried?FlightRecord.Rest.Buried:FlightRecord.Rest.Landed)
+            };
+            next.Now.Course=new VesselCourse {
+                Present=true, World=mark.World, Pose=mark.Pose, Epoch=Epoch,
+                Position=(radius+mark.Deck)*Orbit.Radial(mark.East/radius,mark.North/radius)
+            };
+            next.Now.Left=Now.Left;
+            next.Now.Bound=Now.Bound;
+            next.Now.Pilot=new PilotRecord { Present=true, Seat=(int)Expedition.Station.Walking, Feet=next.Hull.Side.Landing };
+            return next;
+        }
+
         internal bool ValidParked()
         {
             if(Parked==null) return true;
@@ -449,7 +525,12 @@ namespace Heliopause
             {
                 // A missing hull definition only rules out checks against its deck plan.
                 if(ship==null || ship.Ship<=0 || !ship.Tanks.Valid || !ship.Drift.Valid ||
-                    !ship.ValidShip(ShipType.Find(ship.Ship),drover:false,credits:0,focus:0)) return false;
+                    ship.Now.Present && (!ship.Now.Valid || ship.Now.Engine || ship.Now.Lies is not (FlightRecord.Rest.Landed or FlightRecord.Rest.Buried or FlightRecord.Rest.Wreck)) ||
+                    ship.Stores?.Length>0 && !ItemStore.Valid(ship.Stores,ItemStore.Ship) ||
+                    ship.Closet?.Length>0 && !ItemStore.Valid(ship.Closet,ItemStore.Locker) ||
+                    ShipType.Find(ship.Ship) is ShipType type && (!ship.Trike.Valid(type.Garage) ||
+                        !ship.Drover.Valid(type.Garage,VehicleSpec.Drover) || !CellRecord.Valid(ship.Cells,type.Trike)) ||
+                    !ship.ValidShip(ShipType.Find(ship.Ship),ship.Drover.Present,credits:0,focus:0)) return false;
             }
             return true;
         }
@@ -1239,6 +1320,7 @@ namespace Heliopause
             public Vector3 Point, Normal;
             public float Speed;
             public bool Direct, Patched, Slap;
+            public bool OuterDoor; // Point is in the sliding cover's rest pose
             public Vector3 Slide; // along the skin, in ship axes
             public int Ground;    // what it struck, see HullWound.Ground
             internal bool Valid => Point.sqrMagnitude<10000 && Normal.sqrMagnitude is >.99f and <1.01f &&

@@ -1368,7 +1368,7 @@ namespace Heliopause
             bool leg=section>=2 && section<=5 && game.damage.LegIntact(section-2);
             // Ignore repeated sweeps of one crumpling panel. A separate
             // strike on the opposite end or a shearing strut still counts.
-            bool panel=section==0 && severity>2 && (crushDelay<=0 || (struck-localPoint).sqrMagnitude>9);
+            bool panel=(section==0 || section==HullDamage.OuterDoor) && severity>2 && (crushDelay<=0 || (struck-localPoint).sqrMagnitude>9);
             if(panel || leg && severity>HullDamage.ShearSpeed)
             {
                 game.Manifest.Shock(severity,Time.time);

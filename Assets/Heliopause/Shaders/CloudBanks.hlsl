@@ -7,7 +7,11 @@ float4 _Gyre[WORLDS];
 float4 _Bank[WORLDS];
 float4 _VesperBanks; // base lift in metres, moisture deficit, shower thresholds
 float BankLift(float world) { return world==0 ? _VesperBanks.x : 0; }
-float BankMoisture(float wet, float world) { return world==0 ? wet-_VesperBanks.y : wet; }
+float BankMoisture(float wet, float world, float storm)
+{
+    if (world==2) return wet-.11*(1-smoothstep(.41,.52,wet))*(1-smoothstep(.65,.9,storm));
+    return world==0 ? wet-_VesperBanks.y : wet;
+}
 float3 BankShift(float world) { return _Bank[(int)world].xyz; }
 
 float4 Circulation(float3 normal, float3 layer, float world)
@@ -108,7 +112,7 @@ float BankCover(float3 layer, float storm, float3 shift, float filterWidth, Cycl
     [branch] if (filterWidth<570)
         detail = lerp(Field(RotateBand(p)*.00185+shift),.5,smoothstep(165,570,filterWidth));
     float mass = .65*Field(p*.00066) + .35*detail;
-    float cover = smoothstep(.36,.66,BankMoisture(mass+.46*(storm-.5),world));
+    float cover = smoothstep(.36,.66,BankMoisture(mass+.46*(storm-.5),world,storm));
     cover=(1-cyclone.eye)*max(cover,.98*smoothstep(.16,.71,cyclone.band));
     return lerp(cover,clamp(cover,_TestFront.y,_TestFront.z),cyclone.test);
 }
@@ -118,7 +122,7 @@ float BankCover(float3 layer, float storm, float3 shift, float filterWidth, Cycl
 // the same ground passed from the fine map to the coarse one.
 float MeanCover(float storm, Cyclone cyclone, float world)
 {
-    float mean = smoothstep(.17,.85,BankMoisture(.5+.46*(storm-.5),world));
+    float mean = smoothstep(.17,.85,BankMoisture(.5+.46*(storm-.5),world,storm));
     mean = (1-cyclone.eye)*max(mean,.98*smoothstep(.16,.71,cyclone.band));
     return lerp(mean,clamp(mean,_TestFront.y,_TestFront.z),cyclone.test);
 }

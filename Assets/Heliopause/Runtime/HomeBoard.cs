@@ -432,6 +432,11 @@ namespace Heliopause
         {
             var carried=Home.Carried;
             var fed=Home.Fed(portShip);
+            if(fed==null && carried==null && portShip==FreightPeer && Cutter.Tripod is GroundTripod tripod)
+            {
+                Prompt=tripod.Connected?"Tripod connected. Unplug at the tripod":"Plug in at the top of the tripod";
+                return true;
+            }
             var site=fed??carried;
             if(site==null) { Prompt="Ground port. Bring the cable of a power post"; return true; }
             var why=Home.AtPort(FreightPeer,portShip,site);

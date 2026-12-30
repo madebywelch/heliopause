@@ -176,20 +176,20 @@ namespace Heliopause
         static void Flakes(LifeTown town)
         {
             var swarm=new DuskflakeSwarm(town);
+            var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,0);
+            double night=day.Sunset+6*3600;
+            Check(swarm.Evening(night-3*3600),"Somebody may be out three hours after sunset");
             while(!swarm.Scan(1000)) { }
             int flowers=swarm.Flowers.Count,flakes=swarm.Count;
             Check(DuskflakeSwarm.Fed(0)==0 && flowers>0 && flakes>0 && flakes<=LifeTown.Brood(town.Scraps) &&
                 flakes*DuskflakeSwarm.Ration<=flowers*DuskflakeSwarm.Sugar*DuskflakeSwarm.Share+.01f,
                 $"{flakes} Duskflakes on the nectar of {flowers} flowers, scraps would raise {LifeTown.Brood(town.Scraps)}");
 
-            var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,0);
-            double night=day.Sunset+6*3600;
-            Check(swarm.Evening(night-3*3600),"Somebody may be out three hours after sunset");
             double dusk=swarm.Dusk,home=swarm.Home,hours=(home-dusk)/3600;
             var guest=new DuskflakeSwarm(town);
-            while(!guest.Scan(3)) { }
             Check(guest.Evening(home-60) && Math.Abs(guest.Dusk-dusk)<1 && Math.Abs(guest.Home-home)<15,
                 $"A guest who comes at the end has the same evening, {hours:F2} h, sand from {town.Sand(dusk):F1} to {town.Sand(home):F1} C");
+            while(!guest.Scan(3)) { }
             Check(town.Sand(home)>=11.9f && !swarm.Evening(home+1) && !swarm.Evening(dusk+.45*day.Length),"Nobody out below 12 C, nor at night");
 
             const float dt=2;

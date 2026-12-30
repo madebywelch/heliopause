@@ -147,6 +147,7 @@ namespace Heliopause
                 move=old;
                 move.carrier=-2;
             }
+            move.composted=false;
             move.bitten=0;
             move.time=now;
             PutSedge(move,live:true);
@@ -202,6 +203,8 @@ namespace Heliopause
             if(!sedgeBeds.TryGetValue(at,out var key)) return !sedges.ContainsKey(at);
             var plug=sedges[key];
             if(!plug.Rooted(when) || when<plug.bitten || when==plug.bitten && remaining>=plug.clipped) return false;
+            // One dose lasts for one recovery. A grazer takes several pulls.
+            if(plug.composted && plug.Blades(when)>=.9f) plug.composted=false;
             plug.clipped=remaining;
             plug.renewal=renewal;
             plug.bitten=when;
@@ -209,7 +212,11 @@ namespace Heliopause
             return true;
         }
 
-        string BedReading(Site site,out bool suitable)
+        const float OpenSky=.55f,DampSoil=.45f;
+        internal static bool SedgeClimate(float sky,float moisture,float elevation,float celsius) =>
+            sky>=OpenSky && moisture>=DampSoil && elevation>0 && celsius>0;
+
+        string BedReading(Site site,out bool suitable,bool feeding=false)
         {
             SedgePoint(site,out double e,out double n);
             suitable=false;
@@ -219,11 +226,13 @@ namespace Heliopause
             point[0]=default;
             Span<float> sky=stackalloc float[1];
             CrownLight(e,n,0,point,sky);
-            bool sun=sky[0]>=.55f,damp=habitat.Moisture>=.45f,level=normal.y>=.82f;
+            bool sun=sky[0]>=OpenSky,damp=habitat.Moisture>=DampSoil,level=normal.y>=.82f;
             bool soil=y>0 && habitat.Soil>=.25f && habitat.Suitable(3) && !OverlapsRock(e,n,.16f);
-            suitable=sun && damp && level && soil;
+            float warmth=feeding?WorldClimate.Celsius(0,e/Radius,n/Radius,y,y,game.EcologyTime):float.PositiveInfinity;
+            suitable=level && soil && SedgeClimate(sky[0],habitat.Moisture,y,warmth);
             if(suitable) return "will root here";
             string faults="";
+            if(warmth<=0) faults+=", too cold";
             if(!sun) faults+=", too shady";
             if(!damp) faults+=", too dry";
             if(!level) faults+=", too steep";
@@ -273,6 +282,7 @@ namespace Heliopause
                     if(sedgeBeds.TryGetValue(site,out var key))
                     {
                         move=sedges[key];
+                        move.composted=false;
                         if(move.carrier>=0) continue;
                         move.carrier=move.carrier==-1?-2:Gardener;
                     }
@@ -297,17 +307,47 @@ namespace Heliopause
             {
                 prompt="Hold E   Lift Ribbon Sedge with roots";
                 if(sedges.TryGetValue(move.Donor,out var plug))
-                    prompt+=!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
+                    prompt+=plug.composted?"     Composted":!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
             }
             move.time=game.EcologyTime;
             return true;
         }
 
-        // A ripe planted tuft feeds one grazer for about nine seconds.
-        // Take 80 dry grams at most, leaving the crown and all the stubble.
-        internal const int Bundle=16;
+        // One lattice cell per root. At 10 dry tonnes/ha/year and 24x farm
+        // growth, even uninterrupted light earns only 8.7 g per cell per day.
+        // The first ripe cut (.90 down to stubble) pays one 5 g bin unit.
+        internal const int Bundle=1;
+        const double CellArea=GrassSide*(double)GrassSide/(GrassRows*GrassRows);
+        const double GramsPerDay=1000*24.0/365*CellArea;
+        internal static float SedgeStock(float left,double light) =>
+            Mathf.Min(1,left+(float)(light/86400*GramsPerDay/(5*Bundle)*(.9f-Stubble)));
+
         internal bool CanCut(in Change move) => move.carrier>=0 && sedges.TryGetValue(move.Donor,out var plug) &&
             plug.Bed==move.Bed && Ripe(move.Bed,move.Donor,out _);
+
+        internal bool CanSpread(in Change move,out Change plug)
+        {
+            double now=game.EcologyTime;
+            if(!sedges.TryGetValue(move.Donor,out plug) || world!=0 || move.seed!=seed || plug.seed!=seed ||
+                move.carrier<0 || plug.Bed!=move.Bed || plug.composted || !plug.Rooted(now) ||
+                plug.Blades(now)>=.9f || OnOil(plug.Bed)) return false;
+            int index=ShootAt(plug.Bed,out var patch);
+            if(index<0) return false;
+            ref var plant=ref patch.plants[index];
+            return !plant.harm.Dead && !plant.buried && BedReading(plug.Bed,out bool suitable,true)!=null && suitable;
+        }
+
+        internal bool Spread(in Change move,bool local,out Change plug)
+        {
+            if(!CanSpread(move,out plug) || local && !game.Pack.Store.Take(Inventory.Tool.Compost)) return false;
+            // Bank growth to date before speeding up the remainder.
+            plug.clipped=plug.Blades(game.EcologyTime);
+            plug.bitten=game.EcologyTime;
+            plug.composted=true;
+            sedges[plug.Donor]=plug;
+            if(local) game.CrewNotice("Spread 6 g of compost around Ribbon Sedge");
+            return true;
+        }
 
         internal bool Cut(in Change move,out Change cut)
         {
@@ -349,6 +389,8 @@ namespace Heliopause
             sedgeHit=hit;
             Prompt=hint;
             if(field.CanCut(sedgeMove)) Prompt+="     F   Cut dry sedge";
+            else if(Pack.Store.Holds(Inventory.Tool.Compost)>0 && field.CanSpread(sedgeMove,out _))
+                Prompt+="     F   Spread 6 g of compost";
             if(sedgeMove.carrier!=-2) field.MarkBed(sedgeMove.Bed,
                 sedgeMove.carrier>=0?FloraField.BedMark.Lift:sedgeMove.suitable?FloraField.BedMark.Roots:FloraField.BedMark.Wilts);
             return true;
@@ -366,12 +408,14 @@ namespace Heliopause
         {
             var field=weather.GetComponent<FloraField>();
             var move=sedgeMove;
-            if(!field.CanCut(move)) return;
+            bool spread=!field.CanCut(move);
+            if(spread && (Pack.Store.Holds(Inventory.Tool.Compost)==0 || !field.CanSpread(move,out _))) return;
             Tools.Touch.Begin(sedgeHit);
             Tools.Touch.Then(()=>
             {
-                if(Pack.Store.Fits(Inventory.Tool.Cuttings)<FloraField.Bundle) { Notify("Pack full"); return; }
-                if(Crew?.Get<CrewPlants>() is {} net) net.CutSedge(move);
+                if(!spread && Pack.Store.Fits(Inventory.Tool.Cuttings)<FloraField.Bundle) { Notify("Pack full"); return; }
+                if(Crew?.Get<CrewPlants>() is {} net) net.TendSedge(move,spread);
+                else if(spread) field.Spread(move,true,out _);
                 else if(field.Cut(move,out _)) Pack.Store.Put(Inventory.Tool.Cuttings,FloraField.Bundle,-1,Inventory.BeltSize);
             });
         }

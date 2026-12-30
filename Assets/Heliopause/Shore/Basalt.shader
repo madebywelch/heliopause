@@ -42,6 +42,26 @@ Shader "Heliopause/Wet Basalt"
             #include "Outcrop.hlsl"
             // Same repeat, anisotropy and filtering as _BaseMap. Share its sampler to stay within 16.
             TEXTURE2D(_Height);
+            TEXTURE2D(_FlowerSites);
+            float4 _FlowerWindow, _FlowerRing;
+
+            float FlowerCover(float2 xz, float dist, float2 dx, float2 dy)
+            {
+                float2 cell = (xz+_FlowerWindow.xy)*_FlowerWindow.z;
+                float span = _FlowerWindow.w;
+                if (any(cell<0) || any(cell>=span)) return 0;
+                float2 slot = floor(cell)+_FlowerRing.xy;
+                slot -= step(span,slot)*span;
+                float4 root = LOAD_TEXTURE2D(_FlowerSites,int2(slot));
+                if (root.a==0) return 0;
+                float horizon = lerp(_FlowerRing.z,_FlowerRing.w,root.b);
+                float fade = smoothstep(.75*horizon,horizon,dist)*(1-smoothstep(_FlowerRing.w,_FlowerRing.w+6,dist));
+                float2 delta = (frac(cell)-root.xy)/_FlowerWindow.z;
+                // A parabolic disc integrates to half its area. Spread a
+                // subpixel head over the footprint without adding light.
+                float r2 = .0016+.25*(dot(dx,dx)+dot(dy,dy));
+                return fade*root.a*(.0072/PI)*saturate(1-dot(delta,delta)/r2)/r2;
+            }
 
             struct Vertex
             {
@@ -501,6 +521,12 @@ Shader "Heliopause/Wet Basalt"
                         meadow *= turf*hold.z*(1-saturate(turned+pool))*(1-smoothstep(.42,.60,bands.x));
                         albedo = lerp(albedo,sedge*(.75+.47*pores)*(1-.26*_RainAmount),meadow);
                         gloss = lerp(gloss,.12,meadow);
+                        [branch] if (_FlowerWindow.w>0 && _WorldVariant==0 && dist>.75*_FlowerRing.z && dist<_FlowerRing.w+6)
+                        {
+                            float petals = FlowerCover(seaUV,dist,arcX,arcY);
+                            // Linear equivalent of 90% sRGB, 60% from rose to cream.
+                            albedo = lerp(albedo,float3(.56655,.28728,.19180),petals*(1-saturate(turned+pool)));
+                        }
                     }
                 }
                 // Keep mineral faces distinct from the dark, wet loam.

@@ -614,7 +614,7 @@ namespace Heliopause
                 }
                 if(up<=.12f) return false;
                 // A shoe also stands on the edge of one.
-                if(kind==Matter.Rock) return bearing && up>(id>0 ? .12f : .74f);
+                if(kind==Matter.Rock) return bearing && up>(id>=2 ? .12f : .74f);
                 // The suspension already carries a shoe on the top of a deck.
                 // Treating it as a wall as well stops the spring before it loads.
                 if(bearing && id>=2 && up>.74f && (sampledMask&(1<<(id-2)))!=0 &&
@@ -789,6 +789,10 @@ namespace Heliopause
                         Check(cheek.center,cheek.size,0,true,cheek.orientation);
                 }
                 foreach(var b in Fairings) Check(b.center,b.size,0);
+                // The walking collider is disabled in transit. Its local dimensions
+                // still follow the cover, independently of the cached hull form.
+                if(game.steps && game.steps.OuterPlate is { } plate)
+                    Check(plate.center+plate.transform.localPosition,plate.size,HullDamage.OuterDoor);
                 // GearDown is the command, not the current suspension pose.
                 for(int i=0;i<4;i++)
                 {
@@ -808,7 +812,7 @@ namespace Heliopause
                 bool timber=obstacle.TryGetComponent<FloraTrunk>(out var trunk);
                 if(timber)
                 {
-                    if(part==0 && (prior*normal).y>.55f && (prior*trunk.transform.up).y<.7f)
+                    if(part<2 && (prior*normal).y>.55f && (prior*trunk.transform.up).y<.7f)
                     {
                         timberPoint=Quaternion.Inverse(pose)*(point-offset);
                         timberNormal=normal;

@@ -55,6 +55,7 @@ namespace Heliopause
         internal static readonly Quaternion DrillCarried=Quaternion.Euler(0,0,-90)*Quaternion.Euler(0,30,0);
         internal static Join HeadOutlet(float open,float feed) => new(new Vector3(.055f,HeadHeight(open,feed)+.205f,.055f),new(1,.12f,.8f));
         internal static Join DrumInlet(float open) => new(DrumPin(open)+new Vector3(.118f,-.045f,-.03f),new(1,.35f,-.25f));
+        internal static readonly Vector3 OilLip=new(0,Hinge+.082f,.067f);
         internal static readonly Join Socket=new(new(-.06f,Hinge+.062f,-.118f),Vector3.back);
         internal static readonly Join LeadTop=new(new(.06f,Hinge-.012f,-.098f),Vector3.down);
         internal static Join LeadHead(float open,float feed) => new(new Vector3(0,HeadHeight(open,feed)+.10f,-.125f),new(0,-1,-.5f));

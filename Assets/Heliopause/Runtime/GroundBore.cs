@@ -76,10 +76,9 @@ namespace Heliopause
             if(Feed+WellState.Step>=1)
             {
                 if(!GroundJudge.Idle) return State.Blocked;
-                // A fine brush blends its wall again on every pass. A fixed
-                // round cut leaves the same hole when a second bit follows.
+                // Keep the bore wall bound beneath the feet. Dry sand still runs.
                 var at=collar-new double3(0,Depth-Radius,0);
-                var cut=new GroundChange(GroundKind.Dig,at.x,at.y,at.z,new float3(0,-GroundKit.RodLength,0),Radius,time,world:world);
+                var cut=new GroundChange(GroundKind.Dig,GroundForm.Round,at,new float3(0,-GroundKit.RodLength,0),Radius,0,time,world:world);
                 if(!cut.On(world)) { Trouble="Outside the survey"; return State.Blocked; }
                 var got=GroundJudge.Now(world,cut,cuttings);
                 if(got.refusal!=null) { Trouble=got.refusal; return State.Blocked; }

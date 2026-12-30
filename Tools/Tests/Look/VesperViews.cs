@@ -9,6 +9,36 @@ namespace Heliopause
     // The first landing on Vesper, its woods and the wind in them.
     public static partial class LookViews
     {
+        [LookView("vesper-landings")]
+        static IEnumerator VesperLandings(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            var move=typeof(Expedition).GetMethod("MoveSite",Instance);
+            var plants=game.weather.GetComponent<FloraField>();
+            for(uint seed=1;seed<=20;seed++)
+            {
+                move.Invoke(game,new object[]{seed});
+                var site=LandingSite.Current;
+                float y=OceanWorld.Height(site.East,site.North);
+                if(!site.Valid || y<=0 || site.Normal.y<.94f)
+                    throw new InvalidOperationException($"Unsafe landing for seed {seed}");
+                var inverse=Quaternion.Inverse(game.Rotation);
+                var home=Place(site.East,site.North,site.Deck);
+                for(int frame=0;frame<100;frame++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    plants.Refresh(false);
+                    yield return Frames(1);
+                }
+                plants.Refresh(true);
+                Debug.Log($"LOOK Vesper {ReliefMap.Revision} seed {seed} at {site.East},{site.North} height {y:F2} m slope {Vector3.Angle(site.Normal,Vector3.up):F2} degrees");
+                yield return Still($"vesper-start-{seed:D2}",home+inverse*new Vector3(-18,9,-24),
+                    home+inverse*new Vector3(6,3,12),inverse*Vector3.up,54);
+            }
+            game.enabled=true;
+        }
+
         // The same launch seed, weather and ship-relative cameras, once with
         // each version of the ground. Request legacy:vesper-relief for the original.
         [LookView("vesper-survey")]
@@ -68,8 +98,16 @@ namespace Heliopause
         static IEnumerator VesperGlade(Vector3 spot,Vector3 light)
         {
             Helmet(false);
-            game.enabled=false;
-            var site=LandingSite.Find(1);
+            HideShip(true);
+            // Find a sunlit opening before checking the streamed ground around it.
+            bool Opening(double x,double z)
+            {
+                if(!OceanWorld.TryLand(x,z,out float deck,out var normal)) return false;
+                var bed=Habitat.Sample(x,z,deck+LandingGear.Feet[0].y,normal);
+                return bed.Glade>.9f && bed.Suitable(0) && bed.Wooded>.3f;
+            }
+            double centerX=0,centerZ=0;
+            yield return Settle(9,Opening,32,12,(x,z)=>(centerX,centerZ)=(x,z));
             var plants=game.weather.GetComponent<FloraField>();
             var ground=Internal<RootGround>(typeof(FloraField),"Ground");
             Habitat Sample(double x,double z) => ground(x,z,0,out float y,out var normal)
@@ -81,8 +119,7 @@ namespace Heliopause
             for(int i=-120;i<=120;i+=4)
             for(int j=-120;j<=120;j+=4)
             {
-                if(i*i+j*j<25*25) continue;
-                double x=site.East+i,z=site.North+j;
+                double x=centerX+i,z=centerZ+j;
                 var bed=Sample(x,z);
                 if(bed.Glade<=.9f || !bed.Suitable(0)) continue;
                 float score=0;
@@ -98,7 +135,7 @@ namespace Heliopause
                 if(wooded<4 || score<=best) continue;
                 (east,north,best)=(x,z,score);
             }
-            if(best==0) throw new InvalidOperationException("No wooded glade near Vesper site 1.");
+            if(best==0) throw new InvalidOperationException($"No wooded glade near {centerX:F0},{centerZ:F0} on Vesper.");
             var eye=Place(east,north,Sample(east,north).Ground+1.7f);
             game.eyes.transform.position=eye;
             for(int frame=0;frame<90;frame++)
@@ -120,6 +157,7 @@ namespace Heliopause
             var forward=Vector3.ProjectOnPlane(root-eye,up).normalized;
             Log($"Vesper glade {east:F3},{north:F3} gap={floor.Glade:F3} eye=1.7m trees within 35m={roots.Length} root={root:F3}");
             yield return Still("vesper-glade",eye,eye+forward+.24f*Vector3.Cross(up,forward)+.07f*up,up,64);
+            HideShip(false);
             game.enabled=true;
         }
 

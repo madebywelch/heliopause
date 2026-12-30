@@ -30,6 +30,7 @@ Work in sketches. They skip the remesh and write no game files. The views are `s
 | `stonepip.py` | Every world. A round burrower that stands up to watch, sculpted at four times life size |
 | `ferndiver.py` | Vesper and Lumen. A shy browser under the ferns, sculpted at twice its size |
 | `galekite.py` | Vesper, Ochre and Rime. A scavenger on wings of bare skin |
+| `stitchcase.py` | Vesper. A water larva in the case of reed it carries, packed from two Tripo files as one body |
 | `far.py` | Appends a level of about 300 triangles to a finished pack |
 | `look.py` | Studio renders of the packed result |
 | `Runtime/FaunaRig.cs` | Reads the pack, owns the meshes and the bone buffer, draws each level instanced |
@@ -98,6 +99,10 @@ Every input is eased and joint turns are blended, never positions. A state chang
 - `FaunaBuild.Acts` gives a `FaunaGesture` for an act and its age: degrees added to the neck and face, how far the body rears or kneels. The shared motion eases it in.
 - A climber publishes `Leap` from 0 to 1 while it is in the air, the pitch of the arc in `Air.w` and the sink of the chest at take-off and landing in `Air.z`.
 - `FaunaBuild.Pose` replaces the shared motion. `ClimberMotion` wraps it and adds three bones. `PipMotion` solves every posture once and mixes pictures of them, because sixty animals can be in sight.
+
+### Under water
+
+Seen from above, `Breakers.shader` paints over whatever lies within a few centimetres of the bed. Give the material of a small bottom dweller `_Shoal` .08. It moves the depth of the body towards the eye and leaves its picture alone.
 
 ## Add a species
 

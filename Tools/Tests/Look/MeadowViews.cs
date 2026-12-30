@@ -13,7 +13,10 @@ namespace Heliopause
         [LookView("knotbloom-cost")]
         static IEnumerator MeadowCost(Vector3 spot,Vector3 light) => WildFlowers(true);
 
-        static IEnumerator WildFlowers(bool cost)
+        [LookView("wick-flight")]
+        static IEnumerator WickFlightView(Vector3 spot,Vector3 light) => WildFlowers(false,true);
+
+        static IEnumerator WildFlowers(bool cost,bool flight=false)
         {
             deadline+=600;
             Helmet(false);
@@ -39,6 +42,7 @@ namespace Heliopause
             try
             {
                 var f=field.CheckMeadow(t);
+                if(flight) { yield return WickFilm(field,f); yield break; }
                 var inv=Quaternion.Inverse(game.Rotation);
                 var ahead=Quaternion.AngleAxis(120,up)*Vector3.ProjectOnPlane(inv*game.Sun.Direction,up).normalized;
                 var at=inv*new Vector3((float)(f.east-game.Latitude*OceanWorld.Radius),f.height-game.Local.Position.y,

@@ -99,11 +99,21 @@ namespace Heliopause
                     known=field.Ready;
                     if(known) (Lying,Wet)=On(east,north,floor,Vector3.up);
                 }
-                float s=Air.Fall, gale=SnowReading.Rise(9,24,front.SurfaceWind.magnitude);
-                Veil=front.Density*(.0028f*s+.010f*s*s+.022f*s*gale);
+                Veil=Extinction(World,Air.Fall,front);
             }
             ship.Frozen=local.Frozen=Air.Frozen;
             Settle(game,ship,dt);
+        }
+
+        internal static float Extinction(int world,float s,in Squall.FrontReading front)
+        {
+            float gale=SnowReading.Rise(9,24,front.SurfaceWind.magnitude);
+            float veil=front.Density*(.0028f*s+.010f*s*s+.022f*s*gale);
+            if(world!=2 && world!=3) return veil;
+            // Dry flurries reach .17 even without precipitation. Let individual
+            // flakes show against distant ridges until a squall or heavier fall.
+            float whiteout=Mathf.Max(SnowReading.Rise(.17f,.35f,s),SnowReading.Rise(.2f,.35f,front.Severity));
+            return Mathf.Lerp(front.Density*.00035f*s,veil,whiteout);
         }
 
         void Settle(Expedition game,Squall air,float dt)

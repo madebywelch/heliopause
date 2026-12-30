@@ -127,6 +127,18 @@ namespace Heliopause
             Show(default,0,false,1);
         }
 
+        float pending;
+        internal void Exhale(Expedition game,in Respiration lungs,Vector3 velocity,bool outside,float dt)
+        {
+            if(lungs.Flow<=0 || dt<=0) return;
+            foreach(var dome in domes)
+                if(dome.gameObject.activeInHierarchy)
+                {
+                    game.Exhale(dome,lungs.Flow,velocity,outside,dt,ref pending);
+                    return;
+                }
+        }
+
         // Cloth: swell, wet, snow, outside, chest, water line. Glass: snow, wet, how far it is up, outside.
         internal void Show(in Respiration lungs,float wet,bool outside,float shut,float soaked=0,float snow=0)
         {

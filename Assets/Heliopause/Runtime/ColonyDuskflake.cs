@@ -54,6 +54,7 @@ namespace Heliopause
                     var flake=swarm.At(k,now,vent,wind);
                     float alpha=flake.Alpha*swarm.Calm(k,wind.magnitude);
                     if(alpha<=0) continue;
+                    if(flake.Place==DuskflakeSwarm.Place.Flower) swarm.Visit(k);
                     if(flake.Place==DuskflakeSwarm.Place.Column) climb[over++]=new Vector4(k,alpha,0,0);
                     else if(close)
                     {

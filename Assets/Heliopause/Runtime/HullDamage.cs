@@ -264,12 +264,19 @@ namespace Heliopause
             if(LegsIntact==0) GearLoad=overloadTime=0;
         }
 
+        internal const int OuterDoor=1;
+
         public void Contact(Vector3 point,Vector3 normal,float speed,int section)
         {
-            if(!float.IsFinite(speed) || speed<=2 || Debris || section<0 || section==1 || section>5 ||
+            if(!float.IsFinite(speed) || speed<=2 || Debris || section<0 || section>5 ||
                 !float.IsFinite(point.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude<.0001f) return;
             normal.Normalize();
-            if(section==0) Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true });
+            if(section==OuterDoor)
+            {
+                if(!game || !game.steps || !game.steps.OuterPlate) return;
+                Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true,OuterDoor=true });
+            }
+            else if(section==0) Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true });
             // The strut shears before its shoe can load the pressure liner.
             // Remaining velocity drives a separate contact if the keel hits.
             else if(speed>ShearSpeed && LegIntact(section-2))
@@ -427,7 +434,7 @@ namespace Heliopause
             var normal=hit.Normal;
             float speed=hit.Speed;
             bool direct=hit.Direct,patched=hit.Patched;
-            if(!restoring) Loosen(hit);
+            if(!restoring && !hit.OuterDoor) Loosen(hit);
             if(!restoring && game && !hit.Slap)
             {
                 // Metal is dragged and scored the way the hull was sliding, and
@@ -454,7 +461,14 @@ namespace Heliopause
             float force=HullWound.Dent(speed);
             var bearing=point;
             var zone=Window(point,normal,.025f,out var contact,out var glazing);
-            if(direct && zone!=Pane.None)
+            if(hit.OuterDoor)
+            {
+                // Only the cover was hit. Never project through it to the jamb
+                // or to the pressure shell behind its open position.
+                if(!restoring) hit.Point-=game.steps.OuterPlate.transform.localPosition;
+                skin.Dent(hit,false,out _);
+            }
+            else if(direct && zone!=Pane.None)
             {
                 bearing=contact;
                 if(speed>=5)

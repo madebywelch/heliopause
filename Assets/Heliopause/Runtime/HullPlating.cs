@@ -92,7 +92,7 @@ namespace Heliopause
             internal Mesh rest,bent;
             internal Material[] finish;
             internal Shape shape;
-            internal bool plate,shell;
+            internal bool plate,shell,door;
             internal bool girder;   // holds until a blow wrecks what it carries
             internal Bounds reach;  // wounds that touch this box bend the sheet
             internal Vector3? core; // middle of a drive, which is stiffer than skin
@@ -112,7 +112,7 @@ namespace Heliopause
 
         readonly List<Sheet> sheets=new();
         readonly List<MeshRenderer> weathered=new();
-        readonly List<HullWound> wounds=new();
+        readonly List<HullWound> wounds=new(),doorBlows=new();
         HullWound[] shown=Array.Empty<HullWound>();
         readonly List<HullDamage.Opening> gaskets=new();
         int pierced;
@@ -151,7 +151,7 @@ namespace Heliopause
             return all.ToArray();
         }
 
-        internal bool Bent => wounds.Count>0;
+        internal bool Bent => wounds.Count+doorBlows.Count>0;
         internal bool Working => dirty || work!=null || ready.Count>0 || bays?.Working==true;
         // How far the lining of a room has come in with the skin behind it.
         internal Vector3 Buckled(Vector3 p) => bays?.Displacement(p) ?? Vector3.zero;
@@ -167,10 +167,11 @@ namespace Heliopause
                 var renderer=part.Renderer;
                 if(copies!=null && !copies.TryGetValue(part,out renderer)) continue;
                 if(skin.Weathers(part)) weathered.Add(renderer);
-                if(!skin.Fixed(part)) continue;
-                bool plate=skin.Plate(part);
+                bool door=skin==HullSkin.Cutter && part.Parent=="Side door";
+                if(!door && !skin.Fixed(part)) continue;
+                bool plate=!door && skin.Plate(part);
                 sheets.Add(new Sheet { filter=renderer.GetComponent<MeshFilter>(), renderer=renderer, rest=part.Mesh,
-                    plate=plate, shell=plate && skin.Shell(part), girder=skin.Girder(part) });
+                    door=door, plate=plate, shell=plate && skin.Shell(part), girder=skin.Girder(part) });
             }
             // The control jets are bolted to the skin and go where it goes.
             if(ports) sheets.Add(new Sheet { filter=ports.GetComponent<MeshFilter>(), renderer=ports, rest=ports.GetComponent<MeshFilter>().sharedMesh });
@@ -276,34 +277,40 @@ namespace Heliopause
             var point=hit.Point;
             var inward=hit.Normal.normalized;
             float speed=hit.Speed;
-            bool faced=Trace(point-inward*.42f,inward,.84f,false,out contact);
-            if(!faced && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact))
+            contact=point;
+            if(!hit.OuterDoor)
             {
-                // The bare frame under the hold took it. The deck above still feels it.
-                if(!hit.Slap && blunt.Count<Limit) { blunt.Add(HullWound.Blow(point,inward,Vector3.zero,speed,0,false,hit.Patched)); Changed(); }
-                return false;
+                bool faced=Trace(point-inward*.42f,inward,.84f,false,out contact);
+                if(!faced && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact))
+                {
+                    // The bare frame under the hold took it. The deck above still feels it.
+                    if(!hit.Slap && blunt.Count<Limit) { blunt.Add(HullWound.Blow(point,inward,Vector3.zero,speed,0,false,hit.Patched)); Changed(); }
+                    return false;
+                }
+                if(rupture && Trace(point-inward*.42f,inward,.84f,true,out var shell) &&
+                    (shell-walls.Inside(shell)).sqrMagnitude>.14f*.14f) { contact=shell; opened=true; }
             }
-            if(rupture && Trace(point-inward*.42f,inward,.84f,true,out var shell) &&
-                (shell-walls.Inside(shell)).sqrMagnitude>.14f*.14f) { contact=shell; opened=true; }
             var wound=hit.Slap ? HullWound.Slap(contact,inward,speed) :
                 HullWound.Blow(contact,inward,hit.Slide,speed,hit.Ground,opened,hit.Patched);
             // Drop the same contact as the saved record does, so that a loaded
             // ship keeps its shape. Broken frames are saved beside the contacts.
+            var target=hit.OuterDoor ? doorBlows : wounds;
             int blows=0,weakest=-1;
-            for(int i=0;i<wounds.Count;i++)
+            for(int i=0;i<target.Count;i++)
             {
-                if(wounds[i].kind is not (HullWound.Kind.Blow or HullWound.Kind.Slap)) continue;
+                if(target[i].kind is not (HullWound.Kind.Blow or HullWound.Kind.Slap)) continue;
                 blows++;
-                if(weakest<0 || wounds[i].speed<wounds[weakest].speed) weakest=i;
+                if(weakest<0 || target[i].speed<target[weakest].speed) weakest=i;
             }
             if(blows>=Limit)
             {
-                if(wounds[weakest].speed>=speed) { contact+=Displacement(contact); return true; }
-                wounds.RemoveAt(weakest);
+                if(target[weakest].speed>=speed) { if(!hit.OuterDoor) contact+=Displacement(contact); return true; }
+                target.RemoveAt(weakest);
             }
-            wounds.Add(wound);
-            Changed();
-            contact+=Displacement(contact);
+            target.Add(wound);
+            if(hit.OuterDoor) dirty=true;
+            else Changed();
+            if(!hit.OuterDoor) contact+=Displacement(contact);
             return true;
         }
 
@@ -396,8 +403,9 @@ namespace Heliopause
 
         internal void Clear()
         {
-            if(wounds.Count+blunt.Count==0) return;
+            if(wounds.Count+doorBlows.Count+blunt.Count==0) return;
             wounds.Clear();
+            doorBlows.Clear();
             blunt.Clear();
             fx?.Dispose();
             fx=null;
@@ -407,8 +415,9 @@ namespace Heliopause
         int State(Sheet sheet)
         {
             int hash=0;
-            foreach(var w in wounds)
+            foreach(var w in sheet.door ? doorBlows : wounds)
                 if(w.Near(sheet.reach) && Yields(sheet,w)) hash=HashCode.Combine(hash,w.point,w.inward,w.speed,w.way,w.torn,w.mended,w.kind);
+            if(sheet.door) return hash;
             foreach(var hole in holes) if(hole.Gasket && hole.Near(sheet.reach)) hash=HashCode.Combine(hash,hole.State);
             return hash;
         }
@@ -460,6 +469,7 @@ namespace Heliopause
                 states.Add(state);
             }
             var injuries=shown;
+            var door=doorBlows.ToArray();
             var through=holes;
             int cut=0;
             foreach(var hole in through) cut=HashCode.Combine(cut,hole.State);
@@ -470,7 +480,7 @@ namespace Heliopause
             if(torn==0) Drop(ref trim);
             bool open=torn!=0 && torn!=trimmed;
             trimmed=torn;
-            if(wounds.Count==0 && through.Length==0) { Drop(ref loose); return; }
+            if(!Bent && through.Length==0) { Drop(ref loose); return; }
             if(jobs.Count==0 && !open && !other) return;
             // Linings are read only once the cabin is damaged, near its wounds.
             if(open && linings==null)
@@ -510,7 +520,9 @@ namespace Heliopause
                 Parallel.For(0,jobs.Count,Share,i=>
                 {
                     var own=new HullPuncture.Sleeve();
-                    cuts[i]=new Forge(jobs[i],injuries,plan,walls).Build(states[i],through,own);
+                    var sheet=jobs[i];
+                    cuts[i]=new Forge(sheet,sheet.door ? door : injuries,plan,walls)
+                        .Build(states[i],sheet.door ? Array.Empty<HullPuncture>() : through,own);
                     wool[i]=own;
                 });
                 Array.Sort(cuts,(a,b)=>b.sheet.shell.CompareTo(a.sheet.shell));
@@ -719,6 +731,7 @@ namespace Heliopause
             ready.Clear();
             bays?.Dispose();
             wounds.Clear();
+            doorBlows.Clear();
             fx?.Dispose();
             fx=null;
             Weather(0,default);

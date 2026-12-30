@@ -177,6 +177,26 @@ namespace Heliopause
             return near*Mathf.Max(0,.65f*gap-.04f);
         }
 
+        // The sliding cover clears the hull by only 5 mm. Keep the crease
+        // inside that gap even after repeated blows, and leave its guides alone.
+        internal static Vector3 Door(Vector3 p,ReadOnlySpan<HullWound> blows,out Wear wear)
+        {
+            wear=default;
+            float depth=0;
+            foreach(var hit in blows)
+            {
+                float radius=.12f+.26f*Dent(hit.speed);
+                float r=(p-hit.point).magnitude/radius;
+                if(r>=1) continue;
+                float crush=Dent(hit.speed)*(1-Smooth(.12f,1,r));
+                wear.crush=Mathf.Max(wear.crush,crush);
+                wear.scrape=Mathf.Max(wear.scrape,crush);
+                wear.way=hit.way;
+                depth=Mathf.Max(depth,crush*(.003f+.001f*Fold(p,hit.seed)));
+            }
+            return Vector3.left*depth;
+        }
+
         void Press(Vector3 p,ref Vector3 sum,ref Wear wear)
         {
             var d=p-point;

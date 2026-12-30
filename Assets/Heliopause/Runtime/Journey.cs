@@ -120,6 +120,19 @@ namespace Heliopause
             return true;
         }
 
+        internal static bool Board(Expedition game,ShipRecord ship)
+        {
+            if(game!=owner || !game.Poor || !Solo(game) || parked==null) return false;
+            int index=Array.IndexOf(parked,ship);
+            if(index<0) return false;
+            // Flush any pending autosave first. Leave the outgoing flight in
+            // charge until both checkpoints are durable, even on a failed write.
+            Save(game);
+            if(store.Problem!=null || !store.Write(store.Latest.Board(index))) return false;
+            owner=null;
+            return true;
+        }
+
         public static void Start(Expedition game,uint sessionSeed,bool poor=false)
         {
             if(!Solo(game)) return;
@@ -174,6 +187,7 @@ namespace Heliopause
             seed=data.Seed;
             port=data.Port;
             parked=data.Parked;
+            if(data.Poor) game.Crew.SetParked(parked);
             landed=game.FreightLanded;
             elapsed=0;
             Times.Resume(data,back);
@@ -418,17 +432,14 @@ namespace Heliopause
             Journey.Tell(this);
             EnsureVehicles();
             Garage.Restore(state);
-            if(state.Air.Present)
-            {
-                RestoreAir(state.Air);
-                systems.RestoreWater(state.Tanks);
-            }
+            if(state.Air.Present) RestoreAir(state.Air);
             else
             {
                 // Build 0018 kept one shared air reserve and had no water or trike tanks.
                 Atmosphere.Reset(state.Pressure,(float)state.Oxygen);
                 RefreshAir();
             }
+            systems.RestoreWater(state.Tanks);
             ahead=Lead;
             welcome=null;
             if(here) Reopen(flight);

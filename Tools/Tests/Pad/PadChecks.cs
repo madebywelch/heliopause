@@ -97,7 +97,7 @@ namespace Heliopause
 
         string State() => !game?"no game":$"at {game.transform.position:F2} look {game.eyes.transform.forward:F2} seat {game.Seat} on {game.Hands.Context} pad {game.Hands.OnPad} prompt '{game.Prompt}' " +
             $"target '{game.Target}' message '{game.Message}' paused {game.Paused} title {game.AtTitle} engine {game.EngineOn} hover {game.Hovering} orbit {game.InOrbit} speed {game.PilotSpeed:F1} climb {game.VerticalSpeed:F1} " +
-            $"clear {game.Local.Clearance:F1} holding {game.Holding} cruising {game.Cruising} line {game.Hands.Line} gear {game.GearDown} map {game.Map.Open} pack {game.Pack.Open} held {game.Pack.Held}";
+            $"clear {game.Local.Clearance:F1} holding {game.Holding} cruising {game.Cruising} menuRow {game.Hands.Line} walk {game.Walk?.State} rail {game.Walk?.Line.On} gear {game.GearDown} map {game.Map.Open} pack {game.Pack.Open} held {game.Pack.Held}";
 
         IEnumerator Guard()
         {
@@ -1297,8 +1297,9 @@ namespace Heliopause
             yield return Tap(Btn.Circle);
             yield return Frames(12);
             var walk=game.Walk;
-            yield return Walk(4.6f,KestrelWalk.Entrance);
-            Require(walk.State==Spacewalk.Phase.Clipped && game.CrewOutside,"the line is on and the pilot outside");
+            var sill=game.Hull.Side.Sill;
+            yield return Walk(sill.x,sill.z);
+            Require(walk.State==Spacewalk.Phase.Clipped && walk.Holds(Lifeline.Rail.Hatch) && game.CrewOutside,"the line is on and the pilot outside");
             // The welcome of each place stops after a while. This one is wanted in the picture.
             typeof(Instruments).GetField("greetings",Any).SetValue(game.GetComponent<Instruments>(),0);
             yield return Aim(game.eyes.transform.position+new Vector3(1,.35f,.2f));

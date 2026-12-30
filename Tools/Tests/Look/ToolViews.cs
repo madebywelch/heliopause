@@ -13,7 +13,12 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("oil-canister")]
-        static IEnumerator OilCanister(Vector3 spot,Vector3 light)
+        static IEnumerator OilCanister(Vector3 spot,Vector3 light) => OilTrip(false);
+
+        [LookView("oil-pour")]
+        static IEnumerator OilPour(Vector3 spot,Vector3 light) => OilTrip(true);
+
+        static IEnumerator OilTrip(bool pour)
         {
             yield return Home();
             Helmet(false);
@@ -43,7 +48,7 @@ namespace Heliopause
                 yield return Frames(1);
                 if(half || pack.Slots[0].OilLevel<.45f) continue;
                 half=true;
-                Save("oil-canister-filling");
+                if(!pour) Save("oil-canister-filling");
                 var saved=new JourneyRecord();
                 game.Pack.Capture(saved);
                 var copy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(saved));
@@ -56,13 +61,39 @@ namespace Heliopause
             Press();
             Face(yaw,12);
             yield return Frames(40);
-            Save("oil-canister-full");
+            if(!pour) Save("oil-canister-full");
             int slot=ship.Room(Tool.Canister);
             if(!half || drill.Store.Used(bed)-before!=ItemStack.OilCapacity || Mathf.Abs(pack.Kg-empty-16.6f)>.001f ||
                 !Items.Move(pack,0,pack.Revision,ship,slot,ship.Revision) ||
                 !Items.Move(ship,slot,ship.Revision,pack,0,pack.Revision) || pack.Slots[0].Charge!=ItemStack.OilCapacity)
                 throw new InvalidOperationException($"Oil trip failed, vent {vent}, oil {pack.Slots[0].Charge}, ship slot {slot}");
             Debug.Log($"LOOK canister {pack.Slots[0].Charge} g on return, {drill.Store.Used(bed)-before} g taken");
+            if(!pour) yield break;
+
+            pack.Slots[1]=ItemStack.Of(Tool.Tripod);
+            pack.Revision++;
+            yield return Grip(Tool.Canister);
+            Face(yaw,3);
+            yield return Frames(30);
+            var eye=game.eyes.transform;
+            var forward=Vector3.ProjectOnPlane(eye.forward,Vector3.up).normalized;
+            var hole=Ground(game.transform.position+forward*1.15f);
+            game.Cutter.Deploy(Perch.Capture(game,hole,Quaternion.LookRotation(-forward)));
+            yield return Frames(45);
+            var tripod=game.Cutter.Tripod;
+            string prompt=game.Cutter.AimDrill(new Ray(eye.position,(tripod.Lip-eye.position).normalized));
+            if(prompt==null || !prompt.Contains("83 g")) throw new InvalidOperationException("Pour aim failed "+prompt);
+            game.Cutter.UseDrill();
+            for(int i=0;i<120 && tripod.PourTime>.53f;i++) yield return Frames(1);
+            if(tripod.PourTime<.25f) throw new InvalidOperationException("No pour");
+            Save("oil-pour");
+            var snapshot=new JourneyRecord();
+            game.Pack.Capture(snapshot);
+            var restored=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(snapshot));
+            if(!Inventory.ValidPack(restored) || restored.Pack[1].Charge!=100 ||
+                restored.Pack[0].Charge+83!=drill.Store.Used(bed)-before)
+                throw new InvalidOperationException("Oil lost pouring into tripod");
+            Debug.Log($"LOOK pour {restored.Pack[0].Charge} g left, {restored.Pack[1].Charge} mL in tripod");
         }
 
         [LookView("tool-builder")]

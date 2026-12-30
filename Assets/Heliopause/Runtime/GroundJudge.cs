@@ -362,6 +362,10 @@ namespace Heliopause
 
             public void Execute()
             {
+                // Only material inside the bit counts as drill cuttings. Blending
+                // the wall on a repeat pass would otherwise yield fresh ore.
+                bool drill=tally.Length>Kinds+3;
+                bool blend=op.fine && !drill;
                 float unit=step*step*step;
                 for(int k=0;k<size.z;k++)
                 for(int i=0;i<size.x;i++)
@@ -386,15 +390,15 @@ namespace Heliopause
                         }
                         var grain=new GroundField.Grain();
                         float firm=GroundField.Cut(p,op,px,py,pz,c,false,ref grain), loose=GroundField.Cut(p,op,px,py,pz,c,true,ref grain);
-                        if(!GroundField.CanCut(math.min(firm,loose),op.fine)) continue;
+                        if(!GroundField.CanCut(math.min(firm,loose),blend)) continue;
                         var s=field.Evaluate(px,py,pz,c);
-                        if(s.distance>=0 || GroundField.AfterCut(s.distance,s.spoil?loose:firm,op.fine)<0) continue;
+                        if(s.distance>=0 || GroundField.AfterCut(s.distance,s.spoil?loose:firm,blend)<0) continue;
                         var matter=Lode.At(px,py,pz,c.height,c.head,s.spoil,placer,lodes,out float grade,sand);
                         // Drill cuttings exclude loose gold dust, even in a mixed sample.
-                        if(tally.Length>Kinds+3 && matter==Matter.Gold && grade<=Dust) { matter=Matter.Soil; grade=0; }
+                        if(drill && matter==Matter.Gold && grade<=Dust) { matter=Matter.Soil; grade=0; }
                         tally[(int)matter]+=unit;
                         tally[Kinds]+=unit*grade;
-                        if(tally.Length>Kinds+3) tally[Kinds+3+(int)matter]+=unit*grade;
+                        if(drill) tally[Kinds+3+(int)matter]+=unit*grade;
                         if(matter!=Matter.Gold || grade>Dust) continue;
                         tally[Kinds+1]+=unit;
                         tally[Kinds+2]+=unit*grade;

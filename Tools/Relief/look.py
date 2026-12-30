@@ -13,6 +13,8 @@ ask.add_argument('--check', action='store_true')
 a = ask.parse_args()
 out = pathlib.Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)
 text = pathlib.Path(a.formula).read_text()
+revision = 2 if pathlib.Path(a.map).name == 'Vesper2.bytes' else 1
+text = text.replace('int ReliefRevision;', f'int ReliefRevision = {revision};')
 text = re.sub(r'\b(?:inout|out) (\w+) (\w+)', r'\1& \2', text)
 text = re.sub(r'StructuredBuffer<(\w+)> (\w+);', r'static \1* \2;', text)
 text = text.replace('precise ', '').replace('(Chart)0', '{}').replace('(Terrain)0', '{}')

@@ -40,11 +40,12 @@ namespace Heliopause
             while(deep.Pool.Depth<=WellState.Reach && deep.Pool.East<1000) deep.Pool.East++;
             foreach(var ship in new[]{ShipType.Swift,ShipType.Kestrel,ShipType.Dray,ShipType.Turnstone,ShipType.Heron})
             {
-                bool quiet=ship!=ShipType.Turnstone;
+                bool small=ship!=ShipType.Turnstone;
                 foreach(var bed in new[]{oil,brine})
                 {
+                    bool quiet=small && bed==brine;
                     if(bed.ScopeOnly(ship)!=quiet || bed.Warning(ship)!=(quiet?"NEEDS TURNSTONE":null) ||
-                        deep.Warning(ship)!="TOO DEEP" || deep.ScopeOnly(ship)!=quiet || ore.ScopeOnly(ship) || ore.Warning(ship)!=null)
+                        deep.Warning(ship)!="TOO DEEP" || deep.ScopeOnly(ship)!=small || ore.ScopeOnly(ship) || ore.Warning(ship)!=null)
                         throw new InvalidOperationException($"{ship} scanner guidance for {Pool.Name(bed.Pool.Kind)}");
                     if(OreSweep.Prefer(bed,ore,ship,false)!=quiet || OreSweep.Prefer(bed,ore,ship,true) ||
                         OreSweep.Prefer(ore,bed,ship,false) || OreSweep.Prefer(ore,ore,ship,false) ||

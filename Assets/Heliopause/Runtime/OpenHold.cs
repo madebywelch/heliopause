@@ -29,7 +29,7 @@ namespace Heliopause
             if(ram>.72f && !strained)
             {
                 strained=true;
-                Notify(OpenDoors+$"   BENDS AT {Tearing/Mathf.Sqrt(Mathf.Max(.02f,Squall.DensityAt(Altitude))):0} M/S",4);
+                Notify(OpenDoors+$"   BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S",4);
             }
             strain=ram>1 ? strain+dt*(ram-1)*3 : Mathf.Max(0,strain-dt);
             if(strain<.6f) return;

@@ -30,7 +30,7 @@ float3 CloudSky(float dust) { return lerp(float3(.19,.31,.52),float3(.40,.32,.25
 
 // Light on one point of a cloud from the sun and the open sky.
 float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float anvil, float rain, float3 lobes,
-                 float3 sun, float world, float dust, float stride, float trans, float aloft, float heaps)
+                 float3 sun, float world, float dust, float stride, float trans, float aloft, float heaps, float pace)
 {
     float extinction = dense+anvil+rain;
     // Coloured extinction: the sun is still up over a head that stands
@@ -57,10 +57,10 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
         // The domes on a plate of ice are wide enough for one at any distance.
         [branch] if (heaps>0)
         {
-            // Two strides through its own body, for the creases and for the side that
-            // is turned away. The cells of the light hold the rest.
+            // Low takes one local shadow sample for the creases. Let the light
+            // volume take over sooner on the side facing away from the sun.
             step = max(50,stride*.45);
-            [loop] for (int k=0;k<2;k++)
+            [loop] for (int k=0;k<(pace>2 ? 1 : 2);k++)
             {
                 float at = along+step*.5;
                 CloudPlace q = p;
@@ -358,7 +358,7 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             owed += share;
             [branch] if (owed>(heaped ? .05 : .02)*pace)
             {
-                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,even,trans,aloft,heaped ? heaps : 0);
+                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,even,trans,aloft,heaped ? heaps : 0,pace);
                 owed = 0;
             }
             light += share*(1-haze)*o.albedo*glow;

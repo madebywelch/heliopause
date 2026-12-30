@@ -99,6 +99,60 @@ namespace Heliopause
             Require(saved.Version==JourneyRecord.ParkedShips && saved.Parked.Length==2 &&
                 JsonUtility.ToJson(saved.Parked[0])==JsonUtility.ToJson(dray) &&
                 JsonUtility.ToJson(saved.Parked[1])==JsonUtility.ToJson(kestrel),"parked freight and damage survive restart");
+            var swift=Sample();
+            swift.Ship=ShipType.Swift.Id;
+            swift.Poor=true;
+            swift.Tanks=new WaterState { Fresh=80, Grey=80 };
+            swift.Cargo=new[]{ Shipment.EmptyBox() };
+            swift.Cargo[0].Rest=ShipType.Swift.Floor;
+            dray.Port.East+=22;
+            dray.Cargo=new[]{ Shipment.EmptyBox() };
+            dray.Cargo[0].Rest=ShipType.Dray.Floor;
+            dray.Tanks=new WaterState { Fresh=80, Grey=70, Black=10 };
+            dray.Charge=swift.Charge/2;
+            dray.Integrity=73;
+            dray.Strikes=Sample().Strikes;
+            dray.Strikes[0].Speed=17;
+            dray.Cells=new[]{new FuelCell { Id=1, Place=CellPlace.Bay, Charge=1.25 }};
+            var crew=Sample();
+            crew.Version=JourneyRecord.CrewCharge;
+            crew.Stay=new StayRecord { Present=true, Aboard=-1 };
+            crew.Cells=dray.Cells;
+            string crewRoot=Directory.CreateDirectory(Path.Combine(root,"Crew")).FullName;
+            string file=Path.Combine(crewRoot,"Journey.sav");
+            FileRecord(file,JsonUtility.ToJson(crew));
+            Require(new JourneyStore(crewRoot).Latest is { Version:JourneyRecord.CrewCharge, Cells:{ Length:1 } },
+                "crew charge without parked ships stays on version 21");
+            crew.Parked=new[]{ kestrel };
+            FileRecord(file,JsonUtility.ToJson(crew));
+            var host=new JourneyStore(crewRoot);
+            Require(host.Latest is { Version:JourneyRecord.ParkedShips, Parked:{ Length:1 } } &&
+                host.Write(host.Latest) && File.Exists(file+".before"+JourneyRecord.ParkedShips) &&
+                new JourneyStore(crewRoot).Latest.Cells[0].Charge==1.25,"crew charge and parked ship survive upgrade together");
+            swift.Now=new FlightRecord {
+                Present=true, Gear=true, Hatch=true, State=(int)FlightRecord.Rest.Landed,
+                Course=new VesselCourse { Present=true, World=1, Position=new double3(0,OceanWorld.RadiusOf(1)+6,0), Pose=swift.Port.Pose }
+            };
+            swift.Parked=new[]{ dray };
+            swift.Version=JourneyRecord.FirstParked;
+            FileRecord(Path.Combine(root,"Journey.sav"),JsonUtility.ToJson(swift));
+            var flight=new JourneyStore(root).Latest;
+            Require(flight.Parked.Length==1,"open an earlier parked flight");
+            for(int i=0;i<4;i++)
+            {
+                var next=flight.Board(0);
+                Require(store.Write(next),"save after boarding");
+                flight=new JourneyStore(root).Latest;
+                ShipRecord expected=i%2==0?dray:swift;
+                Require(flight.Ship==expected.Ship && flight.Port.East==expected.Port.East &&
+                    Math.Abs(flight.Now.Mark.East-expected.Port.East)<.001 && Math.Abs(flight.Now.Mark.North-expected.Port.North)<.001 &&
+                    flight.Now.Pilot.Feet==flight.Hull.Side.Landing &&
+                    flight.Cargo[0].Id==expected.Cargo[0].Id && flight.Strikes[0].Speed==expected.Strikes[0].Speed &&
+                    flight.Charge==expected.Charge && flight.Integrity==expected.Integrity &&
+                    flight.Tanks.Fresh==80 && flight.Tanks.Grey==expected.Tanks.Grey &&
+                    (flight.Hull==ShipType.Swift ? flight.Now.Hatch : flight.Cells[0].Charge==1.25),
+                    "Continue in the same hull with its own cargo, dent, cells and tanks");
+            }
             saved.Parked[0].Ship=int.MaxValue;
             Require(store.Write(saved) && new JourneyStore(root).Latest.Parked[0].Ship==int.MaxValue,"unknown parked hull kept");
             saved.Parked[1].Port.Pose=default;

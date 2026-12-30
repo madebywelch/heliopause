@@ -762,7 +762,13 @@ namespace Heliopause
             bool own=game.Model && !game.Lost && game.Crew?.Visiting!=true;
             if(own)
             {
-                bool open=Fed(game.FreightPeer)!=null || carried!=null && (game.transform.position-game.Hull.Port.Seat).sqrMagnitude<PowerPort.Approach*PowerPort.Approach;
+                bool drill=game.Cutter?.Tripod?.Connected==true;
+                if(drill)
+                {
+                    var port=game.Hull.Port;
+                    One(Part.Plug,Matrix4x4.TRS(port.Contact,port.Facing,Vector3.one),default,new Vector4(0,0,0,1),Vector3.Distance(port.Contact,game.eyes.transform.position));
+                }
+                bool open=drill || Fed(game.FreightPeer)!=null || carried!=null && (game.transform.position-game.Hull.Port.Seat).sqrMagnitude<PowerPort.Approach*PowerPort.Approach;
                 lid=MoveTowards(lid,open?1:0,Time.deltaTime*2.2f);
                 PowerPort.Draw(game.Hull.Port,Vector3.zero,Quaternion.identity,lid);
             }

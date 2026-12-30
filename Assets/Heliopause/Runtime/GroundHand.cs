@@ -201,21 +201,20 @@ namespace Heliopause
         internal void Tick(Hands hands,float dt)
         {
             using var _=Cost.Auto();
-            FillingOil=Dip(hands,dt);
+            FillingOil=!(Tripod?.PourTime>0) && Dip(hands,dt);
             dipped=Time.frameCount;
             if(!FillingOil) oilTime=0;
             GroundJudge.Tick();
             if(Tripod!=null)
             {
-                if(game.Pack.Store.Holds(Inventory.Tool.Tripod)==0)
+                if(!Tripod.InPack)
                 {
                     Tripod.Dispose();
                     Tripod=null;
                 }
                 else
                 {
-                    // A disconnected socket supplies nothing.
-                    Tripod.Tick(dt,0);
+                    Tripod.Tick(dt);
                     Tripod.Draw();
                 }
             }
@@ -229,6 +228,7 @@ namespace Heliopause
                 Forget();
             }
             TreePrompt=null;
+            PumpTick(hands,dt);
             bool free=Free;
             if(!free) cutting=null;
             if(!free) { if(grading!=null) plane=false; grading=null; Close(dig); Close(fill); }

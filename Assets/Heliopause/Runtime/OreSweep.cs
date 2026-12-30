@@ -17,7 +17,8 @@ namespace Heliopause
             internal Pool Pool;
             internal Lode Solid;
             internal bool Liquid => Pool.Kind!=0;
-            internal bool ScopeOnly(ShipType ship) => Liquid && ship!=ShipType.Turnstone;
+            internal bool ScopeOnly(ShipType ship) => Liquid && ship!=ShipType.Turnstone &&
+                (Pool.Kind!=Heliopause.Pool.Oil || Pool.Depth>GroundPump.Limit(Ground,0));
             internal string Warning(ShipType ship) => Liquid && Pool.Depth>WellState.Reach?"TOO DEEP":
                 ScopeOnly(ship)?"NEEDS TURNSTONE":null;
             internal Color Tint => Liquid?CabinLight.Sounding:CabinLight.Cabin;

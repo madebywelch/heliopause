@@ -72,6 +72,42 @@ namespace Heliopause
             if(severed && (own.cut==0 || (own.shown&1)!=0 || own.Stage(game.EcologyTime)!=Wilting-1)) throw new InvalidOperationException("The severed plant did not wilt");
         }
 
+        internal void RoomCut(double x,float y,double z,float radius,float run)
+        {
+            var dig=new GroundChange(GroundKind.Dig,GroundForm.Round,new Unity.Mathematics.double3(x,y,z),
+                new Unity.Mathematics.float3(0,0,run),radius,0,(uint)game.EcologyTime);
+            using var bytes=new System.IO.MemoryStream();
+            using var writer=new System.IO.BinaryWriter(bytes);
+            dig.Write(writer);
+            bytes.Position=GroundChange.Bytes-7;
+            writer.Write((ushort)Mathf.RoundToInt(radius*100));
+            bytes.Position=0;
+            using var reader=new System.IO.BinaryReader(bytes);
+            if(!GroundChange.Read(reader,out var old) || old.Slides || !GroundLedger.Submit(old))
+                throw new InvalidOperationException("Room cut rejected");
+        }
+
+        internal void OpenCups()
+        {
+            foreach(var shaft in beds[0].shafts)
+            {
+                if(shaft.outlet==0 || (shaft.shown>>Cup&1)==0) continue;
+                var root=shaft.root;
+                var d=shaft.axis*(shaft.scale*FloraGeometry.ShaftLength+.06f);
+                RoomCut(root.x-d.x,root.y-d.y,root.z-d.z,.07f,0);
+            }
+        }
+
+        internal void RoomLight(string stage)
+        {
+            int count=0;
+            float power=0;
+            foreach(var lamp in paneLights)
+                if(lamp && lamp.isActiveAndEnabled) { count++; power+=lamp.intensity; }
+            Debug.Log($"LOOK room {stage} lights {count}, power {power}, shafts {beds[0].shafts.Count}");
+            if((stage=="bare" || stage=="night") && count!=0) throw new InvalidOperationException("Light without sunlight or air");
+        }
+
         internal void SubmitBed() => DrawBeds(game.Rotation*game.eyes.transform.position,Quaternion.Inverse(game.Rotation));
 
         internal int BedTriangles()

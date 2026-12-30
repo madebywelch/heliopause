@@ -184,7 +184,7 @@ namespace Heliopause
             public readonly float Rain, Storm, Coverage, CloudBase, CloudTop, Density;
             public readonly float Severity, Visibility, Downburst;
             public readonly OchreStorms.Reading Hazard;
-            internal readonly float extinction;
+            internal readonly float extinction, SnowCover;
             public readonly float Heap; // how deep inside one of the low clouds
 
             // What a pilot meets first on the way up.
@@ -207,7 +207,7 @@ namespace Heliopause
                     return;
                 }
                 altitude = Mathf.Max(0, altitude);
-                var surface = Sample(world, point, seconds, out float coverage, out var field, out float burst, natural: natural);
+                var surface = Sample(world, point, seconds, out float coverage, out var field, out float burst, out SnowCover, natural: natural);
                 Storm = surface.Storm;
                 Coverage = coverage;
                 SurfaceWind = surface.Wind;
@@ -282,7 +282,7 @@ namespace Heliopause
         // Cloud over one point of any world at any time, for homes nobody is near.
         internal static float CoverOn(int world, Vector3 surfacePoint, float seconds)
         {
-            Sample(world, surfacePoint, seconds, out float coverage, out _, out _);
+            Sample(world, surfacePoint, seconds, out float coverage, out _, out _, out _);
             return coverage;
         }
 
@@ -290,14 +290,14 @@ namespace Heliopause
         // thread and leaves out the tropical storms, which bring none.
         internal static (float rain,float storm,float cover,Vector3 wind) Falls(int world,Vector3 surfacePoint,float seconds)
         {
-            var air=Sample(world,surfacePoint,seconds,out float cover,out _,out _,false);
+            var air=Sample(world,surfacePoint,seconds,out _,out _,out _,out float cover,false);
             return (air.Rain,air.Storm,cover,air.Wind);
         }
 
         // Asks the world the player is on. FrontOn answers for all of them.
         internal static OchreStorms.Reading SurfaceHazard(Vector3 location, float seconds)
         {
-            var local = Sample(World, location, seconds, out _, out var field, out _);
+            var local = Sample(World, location, seconds, out _, out var field, out _, out _);
             return field.AtHeight(0, local.CloudBase, local.CloudTop, local.Rain, local.Storm);
         }
 
@@ -318,15 +318,15 @@ namespace Heliopause
         // Sampling the sphere rather than flat latitude/longitude prevents a seam.
         internal static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
             Sample(Vector3 location, float seconds, out float coverage) =>
-            Sample(World, location, seconds, out coverage, out _, out _);
+            Sample(World, location, seconds, out coverage, out _, out _, out _);
 
         static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
             Sample(int world, Vector3 location, float seconds, out float coverage,
-                out OchreStorms.Reading field, out float burst, bool cyclones = true, bool natural = false)
+                out OchreStorms.Reading field, out float burst, out float snowCover, bool cyclones = true, bool natural = false)
         {
             if (!HasAir(world))
             {
-                coverage = burst = 0;
+                snowCover = coverage = burst = 0;
                 field = default;
                 return (Vector3.zero, 0, 0, 2000, 3000);
             }
@@ -400,6 +400,16 @@ namespace Heliopause
                 var heading = wind.normalized;
                 var flank = new Vector3(-heading.z, 0, heading.x);
                 wind += burst * ((10 + 10 * gust) * heading + 22 * (veer - .5f) * flank);
+            }
+            // Keep the original moisture for drifting flakes and settled snow.
+            // Only erode Lumen's thin edges, below the downburst and rain thresholds.
+            // Match BankMoisture in CloudBanks.hlsl.
+            snowCover = coverage;
+            if (world == 2 && storm < .9f && blend < 1)
+            {
+                float wet = mass + .46f * (storm - .5f);
+                float gap = .11f * (1 - Fade(.41f, .52f, wet)) * (1 - Fade(.65f, .9f, storm));
+                coverage = Mathf.Lerp(Fade(.36f, .66f, wet - gap), coverage, blend);
             }
             return (wind, storm, rain, bottom, top);
         }

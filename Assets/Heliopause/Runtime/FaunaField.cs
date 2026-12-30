@@ -44,7 +44,7 @@ namespace Heliopause
         public bool Predator => Species==FaunaPopulation.Riftstalker;
         public int BodyPlan => FaunaPopulation.BodyPlan(Species);
         public bool Sentinel, Running, Watching, Regrouping, Feeding;
-        internal bool CarryingFrost, Nut; // Nut: a Keepnut lies in the pouch
+        internal bool CarryingFrost, Nut, Empty; // Nut: a Keepnut lies in the pouch. Empty: the larva has left its case
         public bool Dead;
         public float DeathTime, Clearance;
         public Vector2 Impact;
@@ -65,7 +65,7 @@ namespace Heliopause
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
             FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
-            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",
+            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase=>"STITCHCASE",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.
@@ -698,6 +698,9 @@ namespace Heliopause
             Unstage();
             ClearColonies();
             ClearKites();
+            wings?.Dispose(); tubes?.Dispose();
+            wings=tubes=null;
+            WickEyes.Clear();
             calls=cueCount=bandCount=sighted=senseTurn=0;
             Array.Clear(cries,0,cries.Length);
             sunCheck=0;
@@ -838,6 +841,7 @@ namespace Heliopause
             if(draw) DrawBanks();
             TickColonies(dt,draw);
             TickKites(dt,draw);
+            Wickwings(draw);
             if(dt>0) Rove(dt,followed);
             ShowFar(draw,camera);
             if(draw) models.Flush();

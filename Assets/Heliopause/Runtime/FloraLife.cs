@@ -203,6 +203,7 @@ namespace Heliopause
             float foliage=0;
             if(patch.flowers)
             {
+                patch.paintFlowers=true;
                 var day=FlowerDay(patch.x,patch.z,now);
                 foliage=Knotbloom.Leaves(day.Low);
                 opening=day.Mean>3 ? Knotbloom.Open(day,now) : 0;
@@ -283,9 +284,10 @@ namespace Heliopause
                 if(plant.transplanted && sedgeBeds.TryGetValue((patch.x,patch.z,plant.site),out var donor))
                 {
                     var plug=sedges[donor];
-                    plant.remaining=plug.Blades(now);
+                    plant.remaining=plug.Blades(now,visible:true);
                     float wilt=plug.Wilt(now);
-                    plant.adultScale=plug.size*(1-.48f*wilt);
+                    float tillers=plug.composted?.18f*Mathf.InverseLerp(Stubble,.9f,plant.remaining):0;
+                    plant.adultScale=plug.size*(1+tillers-.48f*wilt);
                     if(wilt>0) plant.rotation=Quaternion.AngleAxis(68*wilt,Vector3.forward);
                 }
                 if(cushion) plant.fruit=plant.ecology.Stage is FloraStage.Sprout or FloraStage.Juvenile ?

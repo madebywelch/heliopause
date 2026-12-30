@@ -238,6 +238,8 @@ Shader "Heliopause/FloraPanewort"
                     float ring=smoothstep(1-edge,1+edge,size);
                     dye=lerp(core,iris,ring);
                     retro=(1-ring)*(.64+.36*grain.b)*(1-.92*frost);
+                    // Painted roots have no lamp return. Fade before DrawBeds switches the first root.
+                    retro*=1-smoothstep(15,29,distance(GetCameraPositionWS(),i.p));
                     dye*=1-.84*smoothstep(.79,1.02,length(q));
                     dye=lerp(dye,float3(.33,.39,.12),.17*grain.a*lerp(.4,1,smoothstep(.9,1.1,size)))*(.70+.30*grain.b);
                     dye+=float3(.19,.31,.33)*(.09+Pow4(1-saturate(dot(n,view))));

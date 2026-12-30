@@ -47,6 +47,42 @@ namespace Heliopause
             load.SetParent(null,true);
         }
 
+        [LookView("oil-pillow")]
+        static IEnumerator PillowRun(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            var flat=Daylight();
+            Place(spot-flat*Vector3.forward*8,flat.eulerAngles.y);
+            yield return Frames(45);
+            var stand=Ground(spot);
+            var site=Perch.Capture(game,stand,flat);
+            var drill=game.Drill;
+            var bed=new Pool { Kind=Pool.Oil,East=(int)Math.Round(site.East),North=(int)Math.Round(site.North),Seep=true };
+            drill.Finder.First=bed;
+            var kit=new Heliopause.GroundPump { Set=true,Plugged=true,Site=site,Bed=bed,Intake=new(1.7f,0,.65f) };
+            var shaft=new GroundChange(GroundKind.Dig,kit.East,site.Level+1,kit.North,
+                new Unity.Mathematics.float3(0,-22,0),.42f,0,world:0);
+            if(!GroundLedger.Submit(shaft)) throw new InvalidOperationException("Shaft refused");
+            yield return Frames(60);
+            var deep=new Pool { Kind=Pool.Oil };
+            while(deep.Depth<=WellState.Reach && deep.East<1000) deep.East++;
+            drill.Portable=kit;
+            drill.Portable.Bed=deep;
+            game.Cutter.PumpStep(2);
+            Debug.Log($"LOOK pump deep {deep.Depth} m shake {drill.Shake} g {drill.Portable.Grams}");
+            drill.Portable=kit;
+            int before=drill.Store.Used(bed);
+            for(int i=0;i<220;i++) game.Cutter.PumpStep(2);
+            var saved=JsonUtility.FromJson<WellRecord>(JsonUtility.ToJson(drill.Capture()));
+            var copy=new Drilling();
+            copy.Open(LandingSite.Current,saved);
+            Debug.Log($"LOOK pump lift {kit.Lift} limit {Heliopause.GroundPump.Limit(site.Level,0)} drop {drill.Drop} g {drill.Portable.Grams} restored {copy.Portable.Grams} bed debit {copy.Store.Used(bed)-before} valid {saved.Valid(game.Hull)}");
+            yield return Frames(4);
+            var middle=stand+flat*new Vector3(-.5f,.17f,.55f);
+            yield return Still("oil-pillow",middle+flat*new Vector3(1.35f,1.48f,-3.15f),middle,Vector3.up,44);
+        }
+
         [LookView("kit-pump")]
         static IEnumerator GroundPump(Vector3 spot,Vector3 light)
         {
@@ -116,6 +152,40 @@ namespace Heliopause
             yield return Still("kit-tank-port",tank.transform.TransformPoint(GroundKit.TankPort(1).At)+flat*new Vector3(.75f,.5f,-.9f),tank.transform.TransformPoint(GroundKit.TankPort(1).At),Vector3.up,38);
             yield return Still("kit-pump-work-far",whole+flat*new Vector3(4,1.7f,-9),whole,Vector3.up,30);
             UnityEngine.Object.Destroy(all.gameObject);
+        }
+
+        // Still pauses Expedition.LateUpdate. The port and plug last one frame.
+        sealed class CablePainter : MonoBehaviour
+        {
+            void LateUpdate() { if(!game.enabled) game.Home.Draw(); }
+        }
+
+        [LookView("kit-cable")]
+        static IEnumerator TripodCable(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            var port=game.Hull.Port;
+            var outwards=port.Facing*Vector3.forward;
+            var side=port.Facing*Vector3.right;
+            var hole=Ground(port.Contact+outwards*6);
+            Place(hole+outwards*5,0);
+            yield return Frames(45);
+            const int slot=Inventory.BeltSize-1;
+            var prior=game.Pack.Store.Slots[slot];
+            game.Pack.Store.Slots[slot]=ItemStack.Of(Inventory.Tool.Tripod);
+            var turn=Quaternion.LookRotation(outwards);
+            game.Cutter.Deploy(Perch.Capture(game,hole,turn));
+            var tripod=game.Cutter.Tripod;
+            tripod.Bore.AddRod();
+            tripod.Cable();
+            yield return Frames(60);
+            if(!tripod.Connected) throw new InvalidOperationException("No ship cable");
+            var eye=hole+outwards*2.1f+side*3.3f+Vector3.up*1.45f;
+            var painter=game.gameObject.AddComponent<CablePainter>();
+            yield return Still("kit-cable",eye,hole-outwards*1.5f+Vector3.up*.93f,Vector3.up,42);
+            UnityEngine.Object.Destroy(painter);
+            game.Pack.Store.Slots[slot]=prior;
         }
 
         [LookView("kit-chute")]

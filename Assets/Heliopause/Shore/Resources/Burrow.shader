@@ -8,6 +8,7 @@ Shader "Heliopause/Burrow"
     {
         _Soil ("Fresh earth, linear. In the last 0 for a clod that is carried", Vector) = (.12,.085,.058,1)
         _Relief ("Height of the crumbs of a sod seen at arm's length, metres. 0 for a burrow", Float) = 0
+        _BurrowHeight ("Height of burrow grain in metres", Float) = .022
         _Crust ("Tint of one instance. In the last how much of the sky a roof hides", Vector) = (1,1,1,0)
     }
     SubShader
@@ -19,18 +20,19 @@ Shader "Heliopause/Burrow"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _Soil;
-            float _Relief;
+            float _Relief, _BurrowHeight;
         CBUFFER_END
         UNITY_INSTANCING_BUFFER_START(Each)
             UNITY_DEFINE_INSTANCED_PROP(float4,_Crust)
         UNITY_INSTANCING_BUFFER_END(Each)
         struct Earth { float3 p : POSITION; float3 n : NORMAL; half4 part : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
-        struct Crumb { float4 positionCS : SV_POSITION; float3 p : TEXCOORD0; float3 n : TEXCOORD1; float3 local : TEXCOORD2; float3 part : TEXCOORD3; nointerpolation float4 crust : TEXCOORD4; };
+        struct Crumb { float4 positionCS : SV_POSITION; float3 p : TEXCOORD0; float3 n : TEXCOORD1; float3 local : TEXCOORD2; float3 part : TEXCOORD3; nointerpolation float4 crust : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
 
         Crumb Lay(Earth v)
         {
             UNITY_SETUP_INSTANCE_ID(v);
             Crumb o;
+            UNITY_TRANSFER_INSTANCE_ID(v,o);
             o.p=TransformObjectToWorld(v.p);
             o.n=TransformObjectToWorldNormal(v.n);
             o.positionCS=TransformWorldToHClip(o.p);
@@ -80,24 +82,20 @@ Shader "Heliopause/Burrow"
 
             half4 Shade(Crumb i) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(i);
                 Scatter(i);
                 float d=distance(_WorldSpaceCameraPos,i.p), heap=Heap(i.local), mouth=smoothstep(.2,.95,i.part.x);
                 float3 n=SafeNormalize(i.n), up=TransformObjectToWorldDir(float3(0,1,0));
-                [branch] if(_Relief>0)
+                float relief=_Relief>0?_Relief*(1-.85*i.part.z):_BurrowHeight*(1-smoothstep(6,25,d));
+                [branch] if(relief>0)
                 {
                     // Screen derivatives hold for two pixels each and turn fine grain into blocks.
                     const float e=.0008;
-                    float2 grade=(float2(Heap(i.local+float3(e,0,0)),Heap(i.local+float3(0,0,e)))-heap)/e*_Relief*(1-.85*i.part.z);
-                    float3 slope=TransformObjectToWorldDir(float3(grade.x,-dot(grade,normalize(i.local.xz+1e-5))*(1-_Soil.w),grade.y),false);
+                    float2 grade=(float2(Heap(i.local+float3(e,0,0)),Heap(i.local+float3(0,0,e)))-heap)/e*relief;
+                    float3 localSlope=float3(grade.x,-dot(grade,normalize(i.local.xz+1e-5))*(1-_Soil.w),grade.y);
+                    // Burrow height is in metres even when the instance is scaled.
+                    float3 slope=_Relief>0?TransformObjectToWorldDir(localSlope,false):mul(localSlope,(float3x3)GetWorldToObjectMatrix());
                     n=SafeNormalize(n-slope+n*dot(slope,n));
-                }
-                else
-                {
-                    float3 dx=ddx(i.p), dy=ddy(i.p);
-                    float rise=heap*.022*(1-smoothstep(6,25,d));
-                    float3 u=cross(dy,n), v=cross(n,dx);
-                    float det=dot(dx,u);
-                    n=SafeNormalize(n-(ddx(rise)*u+ddy(rise)*v)*sign(det)/max(1e-9,abs(det)));
                 }
                 float3 view=GetWorldSpaceNormalizeViewDir(i.p);
                 float wet=saturate(_RainAmount);

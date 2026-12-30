@@ -48,7 +48,9 @@ namespace Heliopause
         static LookViews()
         {
             if(string.IsNullOrEmpty(Folder)) return;
-            ReliefMap.NewFlight=Requested.StartsWith("legacy:",StringComparison.Ordinal) ? 0 : ReliefMap.Current;
+            if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
+            else if(Requested=="vesper-landings" || Requested.StartsWith("relief:",StringComparison.Ordinal))
+                ReliefMap.NewFlight=ReliefMap.Current;
             EditorApplication.playModeStateChanged+=state=>{
                 if(state!=PlayModeStateChange.EnteredPlayMode) return;
                 // A machine that has not seen this ground shader yet compiles it for ten minutes.

@@ -33,6 +33,7 @@ namespace Heliopause
         [ReadOnly] internal NativeArray<float2> columns;
         [ReadOnly] internal NativeArray<double2> points; // east and north arc metres
         [WriteOnly] internal NativeArray<Terrain> ground;
+        internal int revision;
         internal float radius, cell, width; // of the baked planet, of one map cell, of a sample
 
         public void Execute(int i)
@@ -216,7 +217,7 @@ namespace Heliopause
             float span = cell * min((1 + ta * ta) * sqrt(1 + tb * tb), (1 + tb * tb) * sqrt(1 + ta * ta)) / tc;
             float amp = o.local, soft = 5 + .085f * amp, side = ValleyWidth * cell, damp = pow(max(o.moist, 1e-3f), .42f);
             float low = max(o.height, 0) + (LeastRise + (1.15f + .75f * ValleyCrest) * ValleyRise * amp) * Ease(-20, 240, o.height) + 2;
-            float sum = 1, bed = max(o.height, 0), flow = 0, wetted = 0;
+            float sum = 1, bed = max(o.height, 0), bottom = bed, flow = 0, wetted = 0;
             away = 4;
             float3 slope = o.slope;
             for (int b = -2; b <= 2; b++)
@@ -245,22 +246,39 @@ namespace Heliopause
                 float sharp = ValleyCrest * saturate(rise / 420), tilt = 2.4375f * ValleyWidth, steep = rise * tilt / side;
                 tilt /= sqrt(1 + 1.1f * steep * steep);
                 float y = lerp(1 - fall + .16f * x, tilt * x, sharp), dy = lerp(1.25f * root * fall + .16f, tilt, sharp) * dx / side;
-                float ch = saturate(1 - d / W), over = max(0, d / span - .95f) * 1.45f;
-                float top = z + rise * y - (.06f * W + .8f) * ch * (2 - ch) + 14000 * over * over * over - soft * log(reach);
+                float ch = saturate(1 - d / W), deep = z - (.06f * W + .8f) * ch * (2 - ch), over = max(0, d / span - .95f) * 1.45f;
+                float top = revision == 2 ? deep + rise * y + 14000 * over * over * over - soft * log(reach) : z + rise * y - (.06f * W + .8f) * ch * (2 - ch) + 14000 * over * over * over - soft * log(reach);
                 float3 g = e * (rise * dy / d) + ab * ((hb - ha) / l2 * 6 * u * (1 - u));
                 float wet = saturate((size * damp - 2.94f) / .93f) * Ease(3.6f, 1.15f, d / W);
                 float run = Ease(1, 0, d / (46 * size + 1)) * saturate(log2(size + 1) * (1 / 5.9f));
                 float k;
-                if (top < low) { k = exp((top - low) / soft); sum = sum * k + 1; slope = slope * k + g; bed = bed * k + z; flow = flow * k + run; wetted = wetted * k + wet; low = top; }
-                else { k = exp((low - top) / soft); sum += k; slope += g * k; bed += z * k; flow += run * k; wetted += wet * k; }
+                if (top < low) { k = exp((top - low) / soft); sum = sum * k + 1; slope = slope * k + g; bed = bed * k + z; bottom = bottom * k + deep; flow = flow * k + run; wetted = wetted * k + wet; low = top; }
+                else { k = exp((low - top) / soft); sum += k; slope += g * k; bed += z * k; bottom += deep * k; flow += run * k; wetted += wet * k; }
             }
             low -= soft * log(sum);
             o.height = lerp(o.height, low, land);
             o.slope = lerp(o.slope, slope / sum, land);
             s.floor = lerp(s.floor, bed / sum, land);
             s.flow = saturate(flow) * land;
-            bank = low;
-            hold = saturate(wetted) * land;
+            bank = revision == 2 ? max(low, bottom / sum) : low;
+            hold = revision == 2 ? max(saturate(wetted), 1 - Ease(0, .06f, away)) * land : saturate(wetted) * land;
+        }
+
+        static float2 Comb(in Place p, int level, uint salt, float3 s, float firm)
+        {
+            Lattice(p, level, salt, out int3 c, out float3 f);
+            float3 u = f * f * (3 - 2 * f);
+            uint key = Key(c, salt);
+            float cs = 0, sn = 0;
+            for (uint i = 0; i < 8; i++)
+            {
+                uint x = i & 1, y = (i >> 1) & 1, z = i >> 2;
+                float w = (x != 0 ? u.x : 1 - u.x) * (y != 0 ? u.y : 1 - u.y) * (z != 0 ? u.z : 1 - u.z);
+                sincos(dot(f - float3(x, y, z), s) * (1.35f * Tau) + Tau * Unit(key + x * X + y * Y + z * Z), out float sa, out float ca);
+                cs += w * ca; sn += w * sa;
+            }
+            float m = 1 / max(sqrt(cs * cs + sn * sn) + 1e-3f, firm);
+            return float2(cs * m, sn * m);
         }
 
         static void Gullies(in Place p, float3 n, float px, float relief, float3 hill, ref float h, ref float3 g, ref float cut)
@@ -279,19 +297,8 @@ namespace Heliopause
                 float sl = length(g);
                 if (sl < 1e-4f) continue;
                 float3 s = cross(n, g) / sl;
-                Lattice(p, o - 1, (uint)(40 + o), out int3 c, out float3 f);
-                float3 u = f * f * (3 - 2 * f);
-                uint key = Key(c, (uint)(40 + o));
-                float cs = 0, sn = 0;
-                for (uint i = 0; i < 8; i++)
-                {
-                    uint x = i & 1, y = (i >> 1) & 1, z = i >> 2;
-                    float w = (x != 0 ? u.x : 1 - u.x) * (y != 0 ? u.y : 1 - u.y) * (z != 0 ? u.z : 1 - u.z);
-                    sincos(dot(f - float3(x, y, z), s) * (1.35f * Tau) + Tau * Unit(key + x * X + y * Y + z * Z), out float sa, out float ca);
-                    cs += w * ca; sn += w * sa;
-                }
-                float m = 1 / max(sqrt(cs * cs + sn * sn) + 1e-3f, .35f);
-                cs *= m; sn *= m;
+                float2 comb = Comb(p, o - 1, (uint)(40 + o), s, .35f);
+                float cs = comb.x, sn = comb.y;
                 float a = amp * wave * .105f * gate * Ease(.03f, .38f, sl) * keep * saturate(.35f + relief);
                 amp *= .74f;
                 float v = .65f * cs + .35f * (1 - 2 * sqrt(max(0, .5f * (1 - cs))));
@@ -301,20 +308,45 @@ namespace Heliopause
             }
         }
 
-        static float Ridge(float4 n, float wide, float grain, out float3 d)
+        readonly float Ridge(in Place q, float3 up, int level, uint salt, float wide, float grain, float px, out float3 d)
         {
+            float4 n = Swell(q, level, salt);
+            float size = 1024.0f * (1 << -level);
             grain = min(.08f, 4 * grain);
-            float v = sqrt(n.w * n.w + .0012f + grain * grain), t = saturate(1 - (v - .0346410f) / wide), broad = sqrt(n.w * n.w + .016f);
+            float v = sqrt(n.w * n.w + .0012f + grain * grain) - .0346410f, broad = sqrt(n.w * n.w + .016f), skirt = wide * 2.5f;
+            float t = saturate(1 - v / wide), k = saturate(1 - v / skirt);
             d = n.xyz * (-2 * t * n.w / (broad * wide));
-            return t * t;
+            if (revision != 2) return t * t;
+            if (k <= 0) return 0;
+            float low = t * t, high = k * k, spur = 0, keep = Keep(px, size * .37f);
+            float3 s = cross(up, n.xyz);
+            float l = length(s);
+            if (keep > 0 && l > 1e-4f)
+            {
+                s /= l;
+                keep *= Ease(.15f, .6f, l);
+                float2 c = Comb(q, level + 1, salt + 9u, s, .7f);
+                float notch = sqrt(max(0, .5f * (1 - c.x)) + .0025f) - .05f;
+                spur = (1 - notch) * keep;
+                float3 dk = n.xyz * (-2 * k * n.w / (broad * skirt));
+                d = lerp(d, dk, spur) - s * ((high - low) * keep * c.y * (.25f / (notch + .05f)) * (1.35f * Tau * 2));
+            }
+            return lerp(low, high, spur);
         }
 
-        static float Hills(in Place q, float px, float relief, float open, out float3 g)
+        readonly float Hills(in Place q, float3 n, float px, float relief, float open, float hard, out float3 g)
         {
             float4 swell = Swell(q, -2, 62);
             float country = Swell(q, -5, 63).w, up = saturate((swell.w + .30f + .5f * country) / .62f), peak = up * up * (3 - 2 * up);
-            float a = Ridge(Swell(q, -2, 60), .24f, px / 4096, out float3 da), b = Ridge(Swell(q, -1, 61), .30f, px / 2048, out float3 db) * Keep(px, 2048);
-            float tall = HillHeight * (1 + .6f * country) * (1 - .8f * relief) * open * Keep(px, 4096), y = a + .8f * b * (.35f + .65f * a);
+            g = 0;
+            float tall = HillHeight * (1 + .6f * country) * (1 - .8f * relief) * open * Keep(px, 4096);
+            if (revision == 2)
+            {
+                tall *= lerp(.8f, 1.2f, hard);
+                if (tall * peak <= 0) return 0;
+            }
+            float a = Ridge(q, n, -2, 60, .24f, px / 4096, px, out float3 da), b = Ridge(q, n, -1, 61, .30f, px / 2048, px, out float3 db) * Keep(px, 2048);
+            float y = a + .8f * b * (.35f + .65f * a);
             g = ((da * (1 + .52f * b) * (1.0f / 4096) + db * (.8f * (.35f + .65f * a) / 2048)) * peak
                 + swell.xyz * (y * 6 * up * (1 - up) / (.62f * 4096))) * tall;
             return tall * peak * y;
@@ -349,7 +381,8 @@ namespace Heliopause
             float3 g = o.slope;
             Place q = Move(p, (Drift(p, -2, 80) + .5f * Drift(p, -1, 81)) * (2.0f / 3 * 720));
             float3 hill = 0;
-            float knoll = sea < 1 && px < 2250 ? Hills(q, px, relief, (1 - sea) * lerp(1, Ease(.04f, .5f, away), land), out hill) : 0;
+            float hard = revision == 2 ? Ease(-.34f, .34f, Swell(p, -3, 179).w) : .5f;
+            float knoll = sea < 1 && px < 2250 ? Hills(q, n, px, relief, (1 - sea) * lerp(1, Ease(.04f, .5f, away), land), hard, out hill) : 0;
             h += knoll;
             if (sea < 1 && px < 840)
             {

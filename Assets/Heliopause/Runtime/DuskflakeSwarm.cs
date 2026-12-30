@@ -7,7 +7,7 @@ using static UnityEngine.Mathf;
 namespace Heliopause
 {
     // The Duskflakes of one town and where each of them is. Seed and clock decide,
-    // so two visitors see the same one at the same flower and nothing is kept.
+    // so two visitors see the same one at the same flower and only visits need the local wind.
     //
     // What a flower gives, for 0.2 g of moth in the 1.44 m/s² of Ochre:
     // A Panewort grows 5 g between two flowers. 40 mg of sugar in 0.2 ml of nectar
@@ -31,6 +31,7 @@ namespace Heliopause
 
         internal struct Flower
         {
+            internal uint Site;
             internal double East,North;
             internal Vector3 Heart; // From the middle of the town at its height, in metres
             internal Quaternion Turn;
@@ -56,6 +57,8 @@ namespace Heliopause
 
         internal readonly LifeTown Town;
         internal readonly List<Flower> Flowers=new();
+        internal int EveningNumber { get; private set; } = int.MinValue;
+        internal readonly HashSet<uint> Visited=new();
         internal double Dusk { get; private set; } = double.PositiveInfinity;
         internal double Home { get; private set; } = double.NegativeInfinity;
         internal bool Ready => cursor==LifeTown.Roots;
@@ -73,13 +76,14 @@ namespace Heliopause
         {
             while(!Ready && flowers>0)
             {
-                if(!Town.Root(cursor++,out double dx,out double dz,out uint site) || !PanewortPlant.Blooms(site)) continue;
+                if(!Town.Root(cursor++,out double dx,out double dz,out uint site) || !PanewortPlant.Blooms(site,EveningNumber)) continue;
                 flowers--;
                 double x=Town.East+dx,z=ImpactField.Wrap(Ochre,Town.North+dz);
                 if(!Town.Grows(x,z) || !TryLand(Ochre,x,z,out float deck,out var normal)) continue;
                 var turn=PanewortPlant.Turn(site,normal);
                 var foot=new Vector3((float)dx,deck+LandingGear.Feet[0].y-Town.Height,(float)dz);
-                Flowers.Add(new Flower {East=x,North=z,Turn=turn,Heart=foot+turn*PanewortPlant.Heart});
+                Flowers.Add(new Flower {Site=site,East=x,North=z,Turn=turn,Heart=foot+turn*
+                    (PanewortPlant.StalkOffset(PanewortPlant.Form(site))+PanewortPlant.Heart)});
             }
             if(Ready) Count=Min(Most,Min(LifeTown.Brood(Town.Scraps),Fed(Flowers.Count)));
             return Ready;
@@ -96,6 +100,14 @@ namespace Heliopause
             static double Near(double seconds,double length) => seconds>length/2?seconds-length:seconds;
             var day=Read(now);
             if(day.Sunlit) return false;
+            int evening=Town.PaneDay(day);
+            if(evening!=EveningNumber)
+            {
+                EveningNumber=evening;
+                cursor=looked=Count=0;
+                Flowers.Clear();
+                Visited.Clear();
+            }
             double dusk=now-day.Length+day.Sunset,dawn=now-day.Length+day.Sunrise;
             for(int i=0;i<3;i++)
             {
@@ -181,6 +193,9 @@ namespace Heliopause
             }
             return best;
         }
+
+        // Called only for a settled flake after both the wind and ground checks.
+        internal void Visit(int k) => Visited.Add(Flowers[bouts[k].flower].Site);
 
         // Mouth is the chimney seen from the middle of the town, wind is east and north.
         internal Flake At(int k,double now,Vector3 mouth,Vector2 wind)

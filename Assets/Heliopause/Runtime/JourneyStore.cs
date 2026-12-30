@@ -68,6 +68,9 @@ namespace Heliopause
                     return null;
                 }
                 int diskVersion=record?.Version??0;
+                if(diskVersion==JourneyRecord.FirstParked ||
+                    diskVersion==JourneyRecord.CrewCharge && record.Parked?.Length>0)
+                    record.Version=JourneyRecord.ParkedShips;
                 // Reject a bad list on write. On read keep the flight and its other work.
                 if(record!=null && (record.Version==JourneyRecord.ParkedShips && !(record.Parked?.Length>0) ||
                     record.Version<JourneyRecord.ParkedShips && record.Parked?.Length>0 ||
@@ -92,7 +95,7 @@ namespace Heliopause
                     throw new InvalidDataException("Unsupported version or invalid flight state");
                 }
                 record.Version=Math.Max(record.Version,JourneyRecord.Schema); // Whatever is written next is written in full.
-                committedVersion=Math.Max(diskVersion,record.Version);
+                committedVersion=Math.Max(diskVersion,JourneyRecord.Schema);
                 return record;
             }
             catch(FileNotFoundException) { return null; }

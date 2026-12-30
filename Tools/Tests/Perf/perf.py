@@ -351,6 +351,7 @@ def report(out):
     excluded = sum(t["leg"] == "unknown" for t in timing)
     if excluded:
         print(f"Excluded {excluded} timing samples at leg boundaries")
+    all_timing = timing
     timing = [t for t in timing if t["leg"] != "unknown"]
     legs = list(dict.fromkeys(f["leg"] for f in frames))
     print(f"\n{'place':22}{'frames':>7}  median    p95    p99  worst  >25ms   main   p99  render  gpu(median p95)")
@@ -371,7 +372,7 @@ def report(out):
         costs([(t["leg"], float(t["gpu"])) for t in timing if float(t["gpu"]) > 0], "GPU")
         costs([(f["leg"], float(f["work"])) for f in frames], "script")
     if (out / "metal.tsv").exists():
-        metal(out, timing)
+        metal(out, all_timing)
     names = [n for n in frames[0] if n not in ("at", "leg", "ms", "work", "altitude", "collections")]
     typical = {n: statistics.median(int(f[n]) for f in frames) for n in names}
     settlement = "landing" in legs and "builder" in legs
@@ -403,12 +404,13 @@ def metal(out, timing):
     rows = [dict(r, **{k: float(r[k]) for k in "abcd"}) for r in table(out / "metal.tsv")]
     if len(rows) >= 1 << 20:  # Limit in metaltrace.m, including older captures
         print(f"WARNING: Metal trace full at {len(rows)} rows. Later frames may be truncated.")
-    stamps = [(int(t["frameStartTimestamp"]) / 1e9, t["leg"]) for t in timing if t["leg"] != "unknown"]
-    starts = [s for s, _ in stamps]
+    # PerfRoute leaves delayed samples unassigned at each change of leg.
+    # Extending the last known leg through them charges shutdown to ore.
+    starts = [int(t["frameStartTimestamp"]) / 1e9 for t in timing]
 
     def leg(at):
         i = bisect.bisect(starts, at) - 1
-        return stamps[i][1] if i >= 0 and at - starts[i] < .5 else "unknown"
+        return timing[i]["leg"] if i >= 0 and at - starts[i] < .5 else "unknown"
 
     drawn = [r for r in rows if r["kind"] == "D"]
     called = [r for r in rows if r["kind"] == "H"]
@@ -420,14 +422,32 @@ def metal(out, timing):
     busy = {r["thread"] for r in rows if r["kind"] in "MDB"}
     rows = [r for r in rows if r["kind"] != "S" or r["thread"] in busy and r["b"] - r["a"] < 2]
     print(f"Metal: {len(drawn)} drawables, {len(shown)} shown, {sum(r['kind'] == 'B' for r in rows)} command buffers")
-    print(f"{'on screen, ms':22}{'shown':>7}  median    p95    p99  worst  >33ms")
+    label = "on screen, ms" if known else "handler gaps, ms"
+    print(f"{label:22}{'gaps':>7}  median    p95    p99  worst  >33ms")
     held = {}
-    for (before, _), (now, _) in zip(shown, shown[1:]):
-        # A whole gap belongs to one leg, or to none.
-        if leg(before) == leg(now):
-            held.setdefault(leg(now), []).append((now - before) * 1000)
+    late = []
+    for (before, _), (now, number) in zip(shown, shown[1:]):
+        previous, current = leg(before), leg(now)
+        gap = (now - before) * 1000
+        name = current if previous == current else "boundary"
+        held.setdefault(name, []).append(gap)
+        if gap > 33 and (name == "boundary" or name == "unknown"):
+            late.append((number, gap, before, now))
     for name, ms in held.items():
-        print(f"{name:22}{len(ms):7}" + "".join(f"{v:7.1f}" for v in spread(ms)) + f"{sum(v > 33.9 for v in ms):7}")
+        print(f"{name:22}{len(ms):7}" + "".join(f"{v:7.1f}" for v in spread(ms)) + f"{sum(v > 33 for v in ms):7}")
+    if late:
+        print("\nGaps over 33 ms outside a single known leg, with surrounding legs")
+        for number, gap, before, now in late:
+            left = bisect.bisect(starts, before) - 1
+            right = bisect.bisect(starts, now) - 1
+            while left >= 0 and timing[left]["leg"] == "unknown":
+                left -= 1
+            right = max(0, right)
+            while right < len(timing) and timing[right]["leg"] == "unknown":
+                right += 1
+            source = timing[left]["leg"] if left >= 0 else "start"
+            target = timing[right]["leg"] if right < len(timing) else "end"
+            print(f"   drawable {number} {gap:.2f} ms between {source} and {target}")
     print("\nLongest waits for a drawable, with all that ended or began meanwhile (ms from the call)")
     for d in sorted((r for r in drawn if leg(r["a"]) not in ("unknown", "start", "title", "begin", "settle")), key=lambda r: r["a"] - r["b"])[:4]:
         start, end = d["a"], d["b"]

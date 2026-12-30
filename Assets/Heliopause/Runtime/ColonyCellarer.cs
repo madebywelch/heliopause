@@ -120,6 +120,7 @@ namespace Heliopause
         {
             PrepareSoil();
             soil.SetVector(SoilId,Earth(Ochre));
+            soil.SetFloat("_BurrowHeight",.004f);
             // The open throat ends just above the terrain triangle.
             rim=Burrows.Lathe("Cellarer mouth",
                 new[]{0,.045f,.050f,.056f,.08f,.125f,.20f,.26f},

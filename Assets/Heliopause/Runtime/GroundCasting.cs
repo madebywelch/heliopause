@@ -475,6 +475,10 @@ namespace Heliopause
                 Turned(AmberSeal,new(-76,92,-52),Vertical,new(12,10),new(23,12,3),new(23,20,4),new(0,25));
                 Turned(Alloy,new(-32,92,-52),Vertical,new(13,-2),new(13,3,1),new(6,4),new(6,14));
                 Body(Rubber,new(-32,112,-52),9,18,9,4,2);
+                var lip=(GroundKit.OilLip-Vector3.up*GroundKit.Hinge)*1000;
+                Turned(Steel,lip,Vertical,new(19,-48),new(19,-21),new(29,-8),new(29,-2));
+                Turned(AmberSeal,lip,Vertical,new(29,-8),new(32,-7),new(32,0,2),new(24,0),new(24,-6));
+                Turned(Rubber,lip,Vertical,new(24,-6),new(0,-6));
                 // The lead to the head.
                 Turned(Rubber,new(60,-2,-98),Vertical,new(7,-14),new(11,-12,2),new(12,10));
             }

@@ -291,6 +291,39 @@ namespace Heliopause
             return true;
         }
 
+        void BoardParked()
+        {
+            if(Crew.Active)
+            {
+                foreach(var pilot in Crew.Pilots)
+                    if(pilot!=Crew.Me && pilot.Aboard==Crew.LocalPeer)
+                    {
+                        Notify("A guest is aboard. Wait for them to leave before changing ships.");
+                        return;
+                    }
+                Notify("Change ships in your solo journey.");
+                return;
+            }
+            if(!CanTestShip || !Poor || TestFlight) { Notify("Wait until your journey resumes."); return; }
+            if(!FreightLanded) { Notify("Land on dry ground before changing ships."); return; }
+            if(EngineOn || EngineSpool>0) { Notify("Stop the engines before changing ships."); return; }
+            if(Full || Home.Carried!=null) { Notify("Put down what you are carrying first."); return; }
+            if(Home.Fed(FreightPeer)!=null) { Notify("Unplug the ship from home first."); return; }
+            var ship=Crew.AtParkedDoor(new Ray(eyes.transform.position,eyes.transform.forward));
+            if(ship==null) { Notify("Move closer to the ship door."); return; }
+            foreach(var site in Home.Ledger.Sites)
+            {
+                var home=site.Anchor;
+                if(!site.Standing || home.World!=ship.Port.World || !Home.ShipNear(FreightPeer,home.World,home.East,home.North) ||
+                    FreightRoute.Offset(home.World,home.East/OceanWorld.Radius,home.North/OceanWorld.Radius,
+                        ship.Port.East,ship.Port.North).magnitude>HomeLedger.Hose) continue;
+                if(!Journey.Board(this,ship)) { Notify("Could not save both ships. Still flying "+Hull.Name+"."); return; }
+                ChangeShip(Departure.Resume,Journey.SavedShip,Journey.Seed);
+                return;
+            }
+            Notify($"Park both ships within {HomeLedger.Hose:0} m of home.");
+        }
+
         internal bool ReturnFromTest()
         {
             if(!TestFlight || !CanTestShip) return false;

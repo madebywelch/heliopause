@@ -648,6 +648,10 @@ namespace Heliopause
             foreach(var key in world.chunks) world.dirty.Add(key);
         }
 
+        static RimePit Pit(int planet,int i,int j) =>
+            planet==LifeLake.Home && LifeLake.Nearest((i+.5)*Chunk,(j+.5)*Chunk,11,out var mouth)!=null && !mouth.Tower
+                ?new RimePit(mouth):default;
+
         internal static Plot At(int planet,World world,int i,int j)
         {
             if(world.plots.TryGetValue((i,j),out var plot)) return plot;
@@ -656,8 +660,7 @@ namespace Heliopause
                 nodes=new NativeArray<GroundNode>(side*side,Allocator.Persistent,NativeArrayOptions.UninitializedMemory) } };
             for(int b=0;b<side;b++)
             for(int a=0;a<side;a++) plot.field.nodes[b*side+a]=Node(planet,world,plot.field.x+a,plot.field.z+b);
-            if(planet==LifeLake.Home && LifeLake.Nearest((i+.5)*Chunk,(j+.5)*Chunk,11,out var mouth)!=null && !mouth.Tower)
-                plot.field.pit=new RimePit(mouth);
+            plot.field.pit=Pit(planet,i,j);
             Gather(world,ref plot.field);
             Scars(planet,world,plot.field.x*Spacing,plot.field.z*Spacing,(side-1)*Spacing+1,Allocator.Persistent,ref plot.field);
             world.plots.Add((i,j),plot);
@@ -839,6 +842,7 @@ namespace Heliopause
                 keep=new NativeArray<bool>(ids.Length,Allocator.Persistent),
                 open=new NativeArray<bool>(GroundField.Cells,Allocator.Persistent),
                 dropped=new NativeArray<bool>(1,Allocator.Persistent) };
+            job.field.pit=Pit(planet,Cell(job.x,Chunk),Cell(job.z,Chunk));
             Scars(planet,world,(key.x-1)*GroundField.Block,(key.z-1)*GroundField.Block,(side-1)*GroundField.Block+1,Allocator.Persistent,ref job.field);
             for(int i=0;i<ids.Length;i++) job.field.ops[i]=world.ops[ids[i]];
             for(int j=0;j<side;j++)

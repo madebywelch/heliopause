@@ -59,7 +59,7 @@ namespace Heliopause
         internal float Grey => breathing.Grey;
         internal bool Breathless => breathing.Held;
         internal float Pant => breathing.Pant;
-        internal float Mist => outfit==Outfit.None && !Breathless ? InverseLerp(10,-18,Elements.Felt) : 0;
+        internal float Mist => outfit==Outfit.None && !Breathless ? Condensation(Outside) : 0;
         internal float HandSpeed => Lerp(1,.46f,InverseLerp(.02f,.78f,-Warmth));
         internal Vector2 Tremor
         {
@@ -373,41 +373,11 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
-        Texture2D narrowing, vapour;
-
-        void Exhale(float w,float h)
-        {
-            var lungs=game.Visor.Lungs;
-            float mist=game.Mist;
-            if(mist<=0 || lungs.Flow<=0) return;
-            if(!vapour)
-            {
-                const int size=128;
-                var pixels=new Color32[size*size];
-                for(int i=0;i<pixels.Length;i++)
-                {
-                    float x=(i%size+.5f)/size, y=(i/size+.5f)/size;
-                    float rim=Mathf.Clamp01(1-4*((x-.5f)*(x-.5f)+(y-.5f)*(y-.5f)));
-                    float cloud=.7f*Mathf.PerlinNoise(x*5,y*6)+.3f*Mathf.PerlinNoise(x*17,y*19);
-                    pixels[i]=new Color(1,1,1,rim*rim*cloud);
-                }
-                vapour=KitTexture(size,size,pixels,"Exhaled mist");
-            }
-            float outflow=1-lungs.Volume;
-            float spread=h*(.32f+.46f*outflow);
-            GUI.color=new Color(.85f,.93f,1,mist*Mathf.Clamp01(2*lungs.Flow)*(.87f-.38f*outflow));
-            for(int side=-1;side<=1;side+=2)
-            {
-                float center=w*.5f+side*h*(.035f+.18f*outflow);
-                GUI.DrawTexture(new Rect(center-spread*.5f,h*(1.04f-.31f*outflow)-spread*.5f,spread,spread),vapour);
-            }
-            GUI.color=Color.white;
-        }
+        Texture2D narrowing;
 
         // The eyes say it themselves, with a suit and without one.
         void DrawBody(float w,float h)
         {
-            Exhale(w,h);
             float lack=1-game.Breath, cold=Mathf.Max(0,-game.Warmth), hot=Mathf.Max(0,game.Warmth);
             float dark=Mathf.Max(Mathf.SmoothStep(0,1,Mathf.InverseLerp(.15f,1,lack)),.8f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.35f,1,Mathf.Max(cold,hot))));
             float grey=game.Grey;

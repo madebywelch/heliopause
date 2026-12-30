@@ -51,7 +51,7 @@ float4 FrontAt(uint3 id, float size)
     // tells the march how far off the next cloud is at least.
     float3 q = RotateBand(layer);
     float wet = .65*Field(q*.00066)+.35*(texel<450 ? Field(RotateBand(q)*.00185+BankShift(world)) : .5)+.46*(front.w-.5);
-    wet = BankMoisture(wet,world);
+    wet = BankMoisture(wet,world,front.w);
     float edge = .36+.30*(.5-sin(asin(1-2*saturate(cover))/3));
     if (texel>600 || cyclone.reach>0 || cyclone.test>0) wet = cover<=0 ? min(wet,.36) : cover>=1 ? max(wet,.66) : edge;
     // A hurricane draws its ice out along the arms, veils the gaps between them

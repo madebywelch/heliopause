@@ -18,6 +18,7 @@ StructuredBuffer<float2> _ReliefColumns;
 #define RELIEF_N 512
 #define RELIEF_G 6
 #define RELIEF_M 524
+int ReliefRevision;
 float ReliefRadius, ReliefCell; // of the baked planet, in metres
 // Sea level stands this far above the datum of the bake. It floods the valleys.
 static const float Drowned = 100;
@@ -209,7 +210,7 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
     float amp = o.local, soft = 5+.085*amp, side = ValleyWidth*ReliefCell, damp = pow(max(o.moist,1e-3),.42);
     // The interfluve bounds every ridge and is all there is away from rivers.
     float low = max(o.height,0)+(LeastRise+(1.15+.75*ValleyCrest)*ValleyRise*amp)*Ease(-20,240,o.height)+2;
-    float sum = 1, bed = max(o.height,0), flow = 0, wetted = 0;
+    float sum = 1, bed = max(o.height,0), bottom = bed, flow = 0, wetted = 0;
     away = 4;
     float3 slope = o.slope;
     for (int b=-2; b<=2; b++) for (int a=-2; a<=2; a++)
@@ -240,14 +241,14 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
         float sharp = ValleyCrest*saturate(rise/420), tilt = 2.4375*ValleyWidth, steep = rise*tilt/side;
         tilt /= sqrt(1+1.1*steep*steep);
         float y = lerp(1-fall+.16*x,tilt*x,sharp), dy = lerp(1.25*root*fall+.16,tilt,sharp)*dx/side;
-        float ch = saturate(1-d/W), over = max(0,d/cell-.95)*1.45;
-        float top = z+rise*y-(.06*W+.8)*ch*(2-ch)+14000*over*over*over-soft*log(reach);
+        float ch = saturate(1-d/W), deep = z-(.06*W+.8)*ch*(2-ch), over = max(0,d/cell-.95)*1.45;
+        float top = ReliefRevision == 2 ? deep+rise*y+14000*over*over*over-soft*log(reach) : z+rise*y-(.06*W+.8)*ch*(2-ch)+14000*over*over*over-soft*log(reach);
         float3 g = e*(rise*dy/d)+ab*((hb-ha)/l2*6*u*(1-u));
         float wet = saturate((size*damp-2.94)/.93)*Ease(3.6,1.15,d/W);
         float run = Ease(1,0,d/(46*size+1))*saturate(log2(size+1)*(1/5.9));
         float k;
-        if (top<low) { k = exp((top-low)/soft); sum=sum*k+1; slope=slope*k+g; bed=bed*k+z; flow=flow*k+run; wetted=wetted*k+wet; low=top; }
-        else { k = exp((low-top)/soft); sum+=k; slope+=g*k; bed+=z*k; flow+=run*k; wetted+=wet*k; }
+        if (top<low) { k = exp((top-low)/soft); sum=sum*k+1; slope=slope*k+g; bed=bed*k+z; bottom=bottom*k+deep; flow=flow*k+run; wetted=wetted*k+wet; low=top; }
+        else { k = exp((low-top)/soft); sum+=k; slope+=g*k; bed+=z*k; bottom+=deep*k; flow+=run*k; wetted+=wet*k; }
     }
     low -= soft*log(sum);
     o.height = lerp(o.height,low,land);
@@ -256,8 +257,33 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
     s.flow = saturate(flow)*land;
     // Later detail must not bury a channel, so return its own bank level
     // and how firmly it holds here.
-    bank = low;
-    hold = saturate(wetted)*land;
+    // Where channels of one level meet, the soft minimum sinks far below all their
+    // beds, and the water would have to climb out of that pool.
+    bank = ReliefRevision == 2 ? max(low,bottom/sum) : low;
+    // No hill or gully may close even a brook that is too small to draw.
+    hold = ReliefRevision == 2 ? max(saturate(wetted),1-Ease(0,.06,away))*land : saturate(wetted)*land;
+}
+
+// Waves across the direction s, interpolated from a phase per lattice corner:
+// cosine and sine of the phase here. Where the corners disagree by more than firm
+// the wave fades out, or its lines would tear.
+float2 Comb(Place p, int level, uint salt, float3 s, float firm)
+{
+    int3 c; float3 f;
+    Lattice(p,level,salt,c,f);
+    float3 u = f*f*(3-2*f);
+    uint key = Key(c,salt);
+    float cs=0, sn=0;
+    for (uint i=0u; i<8u; i++)
+    {
+        uint x=i&1u, y=(i>>1)&1u, z=i>>2;
+        float w = (x!=0u?u.x:1-u.x)*(y!=0u?u.y:1-u.y)*(z!=0u?u.z:1-u.z);
+        float a = dot(f-float3(float(x),float(y),float(z)),s)*(1.35*6.28318531)
+            +6.28318531*Unit(key+x*1597334677u+y*3812015801u+z*2798796415u);
+        cs += w*cos(a); sn += w*sin(a);
+    }
+    float m = 1/max(sqrt(cs*cs+sn*sn)+1e-3,firm);
+    return float2(cs*m,sn*m);
 }
 
 // Waves that run down the slope, each octave steered by the ones before it. A
@@ -279,21 +305,8 @@ void Gullies(Place p, float3 n, float px, float relief, float3 hill, inout float
         float sl = length(g);
         if (sl<1e-4) continue;
         float3 s = cross(n,g)/sl;
-        int3 c; float3 f;
-        Lattice(p,o-1,uint(40+o),c,f);
-        float3 u = f*f*(3-2*f);
-        uint key = Key(c,uint(40+o));
-        float cs=0, sn=0;
-        for (uint i=0u; i<8u; i++)
-        {
-            uint x=i&1u, y=(i>>1)&1u, z=i>>2;
-            float w = (x!=0u?u.x:1-u.x)*(y!=0u?u.y:1-u.y)*(z!=0u?u.z:1-u.z);
-            float a = dot(f-float3(float(x),float(y),float(z)),s)*(1.35*6.28318531)
-                +6.28318531*Unit(key+x*1597334677u+y*3812015801u+z*2798796415u);
-            cs += w*cos(a); sn += w*sin(a);
-        }
-        float m = 1/max(sqrt(cs*cs+sn*sn)+1e-3,.35);
-        cs *= m; sn *= m;
+        float2 comb = Comb(p,o-1,uint(40+o),s,.35);
+        float cs = comb.x, sn = comb.y;
         float a = amp*wave*.105*gate*Ease(.03,.38,sl)*keep*saturate(.35+relief);
         amp *= .74;
         float v = .65*cs+.35*(1-2*sqrt(max(0,.5*(1-cs))));
@@ -303,29 +316,56 @@ void Gullies(Place p, float3 n, float px, float relief, float3 hill, inout float
     }
 }
 
-// One set of ridges: sharp along the noise's own zero line, concave below it
-// and level at the foot. Returns the share of the full height. The slope that
-// steers the gullies turns over a wider crest, or they would notch it. A crest
-// narrower than a few samples would come out of the far mesh as a saw.
-float Ridge(float4 n, float wide, float grain, out float3 d)
+// One set of ridges, sharp along the noise's own zero line and level at the
+// foot. It has two profiles, a narrow one that is the floor of its side valleys
+// and a broad one that is the crest of its spurs. Both meet on the main crest, so
+// the skyline stays as sharp as the rock, and both fall all the way, so every side
+// valley drains. Noise does not turn round at its zero line, so the spurs
+// cross the crest without a fold and lift it where two of them meet.
+float Ridge(Place q, float3 up, int level, uint salt, float wide, float grain, float px, out float3 d)
 {
+    float4 n = Swell(q,level,salt);
+    float size = 1024.0*float(1<<-level);
     grain = min(.08,4*grain); // past thirty kilometres the teeth are smaller than a pixel
-    float v = sqrt(n.w*n.w+.0012+grain*grain), t = saturate(1-(v-.0346410)/wide), broad = sqrt(n.w*n.w+.016);
+    float v = sqrt(n.w*n.w+.0012+grain*grain)-.0346410, broad = sqrt(n.w*n.w+.016), skirt = wide*2.5;
+    float t = saturate(1-v/wide), k = saturate(1-v/skirt);
     d = n.xyz*(-2*t*n.w/(broad*wide));
-    return t*t;
+    if (ReliefRevision != 2) return t * t;
+    if (k<=0) return 0;
+    float low = t*t, high = k*k, spur = 0, keep = Keep(px,size*.37);
+    float3 s = cross(up,n.xyz);
+    float l = length(s);
+    if (keep>0 && l>1e-4)
+    {
+        s /= l;
+        keep *= Ease(.15,.6,l); // no direction to run in
+        float2 c = Comb(q,level+1,salt+9u,s,.7);
+        float notch = sqrt(max(0,.5*(1-c.x))+.0025)-.05;
+        spur = (1-notch)*keep;
+        float3 dk = n.xyz*(-2*k*n.w/(broad*skirt));
+        d = lerp(d,dk,spur)-s*((high-low)*keep*c.y*(.25/(notch+.05))*(1.35*6.28318531*2));
+    }
+    return lerp(low,high,spur);
 }
 
 // The baked tree has one valley in six kilometres. Between its rivers stand
 // steep hills with level ground at their feet, and where the sea has come in
 // they are islands. Returns metres and the slope that small gullies follow.
-float Hills(Place q, float px, float relief, float open, out float3 g)
+float Hills(Place q, float3 n, float px, float relief, float open, float hard, out float3 g)
 {
     // Peaks and saddles along the ridge, and vales that hold no hill at all.
     float4 swell = Swell(q,-2,62u);
     float country = Swell(q,-5,63u).w, up = saturate((swell.w+.30+.5*country)/.62), peak = up*up*(3-2*up);
     float3 da, db;
-    float a = Ridge(Swell(q,-2,60u),.24,px/4096,da), b = Ridge(Swell(q,-1,61u),.30,px/2048,db)*Keep(px,2048);
-    float tall = HillHeight*(1+.6*country)*(1-.8*relief)*open*Keep(px,4096), y = a+.8*b*(.35+.65*a);
+    g = 0;
+    float tall = HillHeight*(1+.6*country)*(1-.8*relief)*open*Keep(px,4096);
+    if (ReliefRevision == 2)
+    {
+        tall *= lerp(.8,1.2,hard);
+        if (tall*peak<=0) return 0;
+    }
+    float a = Ridge(q,n,-2,60u,.24,px/4096,px,da), b = Ridge(q,n,-1,61u,.30,px/2048,px,db)*Keep(px,2048);
+    float y = a+.8*b*(.35+.65*a);
     g = ((da*(1+.52*b)*(1.0/4096)+db*(.8*(.35+.65*a)/2048))*peak+swell.xyz*(y*6*up*(1-up)/(.62*4096)))*tall;
     return tall*peak*y;
 }
@@ -358,7 +398,8 @@ Terrain Survey(Place p, float3 n, float px)
     Place q = Move(p,(Drift(p,-2,80u)+.5*Drift(p,-1,81u))*(2.0/3*720));
     float3 hill = 0;
     // Hills keep their distance from a river and its flood plain.
-    float knoll = sea<1 && px<2250 ? Hills(q,px,relief,(1-sea)*lerp(1,Ease(.04,.5,away),land),hill) : 0;
+    float hard = ReliefRevision == 2 ? Ease(-.34,.34,Swell(p,-3,179u).w) : .5;
+    float knoll = sea<1 && px<2250 ? Hills(q,n,px,relief,(1-sea)*lerp(1,Ease(.04,.5,away),land),hard,hill) : 0;
     h += knoll;
     if (sea<1 && px<840)
     {
