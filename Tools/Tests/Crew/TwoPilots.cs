@@ -1631,6 +1631,7 @@ namespace Heliopause
             if(Part=="wells") { yield return SharedPump(); yield break; }
             if(Part is "" or "homes") PacketChecks();
             yield return Connect();
+            if(Part=="cases") { yield return CasePair(); yield break; }
             if(Part=="openings") { yield return OpeningPair(); yield break; }
             yield return Roster();
             switch(Part)

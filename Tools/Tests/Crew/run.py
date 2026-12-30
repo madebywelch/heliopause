@@ -64,6 +64,12 @@ def build(work, logs):
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
+    if 'cases' in sys.argv[1:]:
+        # Step only the case clock by hand for exact pack and reserve deltas.
+        expedition = runtime / 'Expedition.cs'
+        tick = 'weather.GetComponent<FloraField>()?.TickCases(calm);'
+        expedition.write_text(expedition.read_text().replace(tick,
+            'if(System.Environment.GetEnvironmentVariable("CREW_PART")!="cases") ' + tick))
     session = runtime / 'CrewSession.cs'
     # A player can be pointed at a proxy instead of at the host.
     source, count = re.subn(r'public int Port => [0-9]+;',
@@ -778,8 +784,8 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'hose', 'seep', 'movement'}:
-        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [openings] [touch] [ladder] [ladderkeep] [cave] [hose] [seep] [soak] [movement]')
+    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'cases', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'hose', 'seep', 'movement'}:
+        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [cases] [openings] [touch] [ladder] [ladderkeep] [cave] [hose] [seep] [soak] [movement]')
     if 'wick' in wanted and not os.environ.get('CREW_SEE'):
         sys.exit('Wickwing drawing needs two windows. Set CREW_SEE')
     # One slot covers the build and the players, so a busy machine cannot
@@ -830,6 +836,11 @@ if __name__ == '__main__':
                 elif kind == 'slings':
                     aboard(player, port, run, logs / kind, 'CREW_SLINGS', 'Swift')
                     print('PASS Two players at the slings')
+                elif kind == 'cases':
+                    pair(player, port, run, logs / kind, kind)
+                    for role in ('host', 'guest'):
+                        lines = (logs / kind / (role + '.log')).read_text(errors='replace').splitlines()
+                        print('\n'.join(line for line in lines if line.startswith('CREW PASS')))
                 elif kind == 'parked':
                     pair(player, port, run, logs / kind, kind)
                     print('PASS Parked Dray on late join and reconnect, Swift and Dray swap for both pilots through Continue')

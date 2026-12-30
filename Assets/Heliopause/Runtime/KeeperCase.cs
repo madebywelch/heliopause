@@ -45,7 +45,7 @@ namespace Heliopause
                 chargeWh+=Room(plug);
             }
 
-            internal void Deliver(FloraField field,double kWh)
+            internal void Deliver(FloraField field,double kWh,CrewPlants guest=null)
             {
                 if(cases.Count==0 || !(hours>0)) return;
                 double wh=kWh*1000,hold=HoldW*hours;
@@ -57,6 +57,11 @@ namespace Heliopause
                     double charge=Room(old)*fraction;
                     plug.reserveWh=System.Math.Clamp(old.reserveWh-(hold-paid)+charge,0,CapacityWh);
                     plug.suppliedW=(float)((paid+charge)/hours);
+                    if(guest!=null)
+                    {
+                        guest.Paid(plug,paid+charge,hours);
+                        continue;
+                    }
                     if(plug.reserveWh!=old.reserveWh || plug.suppliedW!=old.suppliedW) field.UpdateMeter(old,plug);
                 }
             }
@@ -227,19 +232,41 @@ namespace Heliopause
             return true;
         }
 
+        internal bool OnDeck(in Change plug) =>
+            Attending(plug.keeper,out int aboard) && aboard==plug.spot.deck;
+
+        internal bool ParkedCase(int id,out Change plug) => parked.TryGetValue(id,out plug);
+
+        readonly List<Change> guestDecks=new();
+
         internal void TickCases(double seconds)
         {
-            if(!HasCases || !(seconds>0) || game.Crew?.Active==true && !game.Crew.IsHost) return;
+            if(!HasCases || !(seconds>0)) return;
+            var plants=game.Crew?.Active==true?game.Crew.Get<CrewPlants>():null;
+            if(plants!=null && !game.Crew.IsHost)
+            {
+                if(!game.Keeping || game.Outside || game.Crew.Visiting || game.Crew.Returning) return;
+                deckPower.Begin(seconds);
+                foreach(var plug in parked.Values)
+                    if(plug.spot.deck==Gardener && OnDeck(plug)) deckPower.Add(plants.Load(plug));
+                deckPower.Deliver(this,game.Power.Give(deckPower.DemandKWh),plants);
+                return;
+            }
+            guestDecks.Clear();
             portable.Begin(seconds);
             deckPower.Begin(seconds);
             foreach(var pair in hands)
                 if(Attending(pair.Key,out _)) portable.Add(sedges[pair.Value]);
             foreach(var plug in parked.Values)
             {
-                if(plug.spot.deck<0 || !Attending(plug.keeper,out int aboard) || aboard!=plug.spot.deck) continue;
-                if(aboard==0) deckPower.Add(plug);
-                else portable.Add(plug);
+                if(plug.spot.deck<0) continue;
+                if(plug.spot.deck==0)
+                {
+                    if(OnDeck(plug)) deckPower.Add(plug);
+                }
+                else if(plants!=null) guestDecks.Add(plug);
             }
+            foreach(var plug in guestDecks) plants.Drain(plug,seconds);
             portable.Deliver(this,0);
             deckPower.Deliver(this,game.Power.Give(deckPower.DemandKWh));
         }
@@ -277,6 +304,7 @@ namespace Heliopause
 
         void RemoveCase(int id)
         {
+            if(game.Crew?.Active==true) game.Crew.Get<CrewPlants>()?.Unplug(id);
             parked.Remove(id);
             ReleaseModel(id);
         }
@@ -423,7 +451,7 @@ namespace Heliopause
             caseMove.spot=spot;
             caseMove.time=EcologyTime;
             focus=Use.Keeper;
-            Prompt="E   Set down sealed "+plug.Name+" case"+(spot.deck>0?"":" and connect power")+"     "+KeeperCase.Status(plug);
+            Prompt="E   Set down sealed "+plug.Name+" case and connect power     "+KeeperCase.Status(plug);
             return true;
         }
     }

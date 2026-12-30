@@ -272,6 +272,110 @@ namespace Heliopause
         internal bool Keeping(int peer) => !absent.Contains(peer);
         internal void MeterChanged(in Change plug) => meters.Add(plug.Donor);
 
+        // One meter per placement. A guest projects remaining room between host
+        // snapshots so a full case cannot repeatedly buy the same last watt-hour.
+        sealed class DeckMeter
+        {
+            internal int Revision;
+            internal double GivenWh,ProjectedWh,Hours;
+            internal double Window,Unpaid,Silence;
+            internal bool Dirty;
+        }
+        readonly Dictionary<int,DeckMeter> leads=new();
+        const byte Receipt=255;
+        internal void Unplug(int id) => leads.Remove(id);
+
+        DeckMeter Lead(in Change plug)
+        {
+            if(!leads.TryGetValue(plug.caseId,out var lead) || lead.Revision!=plug.revision)
+                leads[plug.caseId]=lead=new DeckMeter {Revision=plug.revision,ProjectedWh=plug.reserveWh};
+            return lead;
+        }
+
+        internal Change Load(Change plug)
+        {
+            var lead=Lead(plug);
+            // Enough disagreement to outlive all in-flight receipts means
+            // the host discarded credit. Follow its room again.
+            if(Math.Abs(lead.ProjectedWh-plug.reserveWh)>KeeperCase.LeadW*WindowHours)
+                lead.ProjectedWh=plug.reserveWh;
+            plug.reserveWh=lead.ProjectedWh;
+            return plug;
+        }
+
+        internal void Paid(in Change plug,double wh,double hours)
+        {
+            var lead=leads[plug.caseId];
+            lead.ProjectedWh=plug.reserveWh;
+            lead.GivenWh+=wh;
+            lead.Hours+=hours;
+            lead.Dirty=true;
+        }
+
+        void Report()
+        {
+            foreach(var pair in leads)
+            {
+                var lead=pair.Value;
+                if(!lead.Dirty) continue;
+                using var bytes=new MemoryStream();
+                using var w=new BinaryWriter(bytes);
+                w.Write((byte)0); w.Write(Receipt);
+                w.Write(pair.Key); w.Write(lead.Revision);
+                w.Write(lead.GivenWh); w.Write(lead.Hours);
+                Send(bytes.ToArray(),0);
+                lead.Dirty=false;
+            }
+        }
+
+        // The host spends reserve immediately. Keep only two seconds of
+        // attended time open for receipts, including hold at an empty shell.
+        const double WindowHours=2d/3600;
+        internal void Drain(Change plug,double seconds)
+        {
+            var lead=Lead(plug);
+            var old=plug;
+            if(field.OnDeck(plug))
+            {
+                double hold=KeeperCase.HoldW*seconds/3600;
+                lead.Unpaid=Math.Clamp(lead.Unpaid+hold-plug.reserveWh,0,KeeperCase.HoldW*WindowHours);
+                plug.reserveWh=Math.Max(0,plug.reserveWh-hold);
+                lead.Window=Math.Min(WindowHours,lead.Window+seconds/3600);
+                lead.Silence+=seconds;
+                if(lead.Silence>=2) plug.suppliedW=0;
+            }
+            else
+            {
+                lead.Window=lead.Unpaid=0;
+                plug.suppliedW=0;
+            }
+            if(plug.reserveWh!=old.reserveWh || plug.suppliedW!=old.suppliedW) field.UpdateMeter(old,plug);
+        }
+
+        Verdict Book(int source,BinaryReader r)
+        {
+            int id=r.ReadInt32(),revision=r.ReadInt32();
+            double given=r.ReadDouble(),hours=r.ReadDouble();
+            if(!(hours>0 && double.IsFinite(hours) && given>=0 && double.IsFinite(given))) return Verdict.Malformed;
+            if(!field.ParkedCase(id,out var plug) || plug.spot.deck!=source || plug.revision!=revision ||
+                !leads.TryGetValue(id,out var lead) || hours<=lead.Hours || given<lead.GivenWh) return Verdict.Ignored;
+            double elapsed=hours-lead.Hours;
+            double booked=Math.Min(elapsed,lead.Window);
+            double wh=Math.Min(given-lead.GivenWh,KeeperCase.LeadW*booked);
+            lead.Hours=hours;
+            lead.GivenWh=given;
+            lead.Window=Math.Max(0,lead.Window-elapsed);
+            lead.Silence=0;
+            if(!field.OnDeck(plug)) return Verdict.Ignored;
+            var old=plug;
+            plug.suppliedW=(float)(wh/elapsed);
+            double hold=Math.Min(lead.Unpaid,KeeperCase.HoldW*booked);
+            lead.Unpaid-=hold;
+            plug.reserveWh=Math.Min(KeeperCase.CapacityWh,plug.reserveWh+Math.Max(0,wh-hold));
+            field.UpdateMeter(old,plug);
+            return Verdict.Applied;
+        }
+
         int sample,received;
         Change[] replay;
 
@@ -443,6 +547,11 @@ namespace Heliopause
                 attending=game.Keeping;
                 Send(new byte[]{0,(byte)(game.Keeping?1:0)},0);
             }
+            if(!crew.IsHost && meterTime>=.25f)
+            {
+                meterTime=0;
+                Report();
+            }
             if(crew.IsHost && meterTime>=1)
             {
                 meterTime=0;
@@ -508,6 +617,8 @@ namespace Heliopause
             }
             if(crew.IsHost && reader.ReadByte()==0)
             {
+                if(reader.BaseStream.Length==26 && reader.ReadByte()==Receipt) return Book(source,reader);
+                reader.BaseStream.Position=1;
                 var move=Change.Read(reader);
                 bool spread=reader.BaseStream.Position<reader.BaseStream.Length;
                 if(spread && reader.ReadByte()!=1) return Verdict.Malformed;
