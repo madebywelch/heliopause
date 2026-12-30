@@ -140,6 +140,7 @@ namespace Heliopause
             LifeLedger.Clear();
             game.Dung.Clear();
             game.Trays.Clear();
+            game.FounderCases.Clear();
             game.weather.GetComponent<FloraField>()?.RestoreDamage(null);
             game.Drill.Open(LandingSite.Current);
             game.Cutter.RestoreTripod(default);
@@ -306,7 +307,7 @@ namespace Heliopause
                 Trike=TrikeRecord.Capture(game.Trike), Drover=TrikeRecord.Capture(game.Drover),
                 Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
                 Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen, Life=LifeLedger.Save(), Dung=game.Dung.ToArray(),
-                Trays=game.SaveTrays(), Now=game.CaptureFlight()
+                Trays=game.SaveTrays(), FounderCases=game.SaveCases(), Now=game.CaptureFlight()
             };
             if(game.Crew?.Active!=true || game.Crew.IsHost) state.Wells=game.Drill.Capture();
             game.Map.CapturePins(state);
@@ -379,6 +380,7 @@ namespace Heliopause
             GroundLog.Restore(state.Ground);
             RestoreDung(state.Dung);
             RestoreTrays(state.Trays);
+            RestoreCases(state.FounderCases);
             Drill.Open(LandingSite.Current,state.Wells);
             if(!LifeLedger.Load(state.Life)) Debug.LogWarning("The herds of this journey could not be read. They live on as the seed has them.");
             if(here)

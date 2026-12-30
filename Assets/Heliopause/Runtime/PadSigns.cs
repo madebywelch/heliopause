@@ -33,6 +33,8 @@ namespace Heliopause
             ("Hold W to go. Pull the nose up or hold Space to climb. The mouse wheel limits your speed. X brakes to a stop.",
                 "{LS} goes, {RS} steers and {R2} climbs. {Circle} brakes to a stop. {Cross} keeps the speed. {Down} has the rest."),
             ("Hold Space to lift off, then W to go.","Hold {R2} to lift off, then push {LS} to go."),
+            ("move the mouse up for Dig","push {RS} up for Dig"),
+            ("move the mouse down for Build","push {RS} down for Build"),
             ("Move the mouse to orbit the ship.","{RS} turns the camera around the ship."),
             ("Move the mouse to look for them.","{RS} looks for them."),
             ("Move the mouse to look around.","{RS} looks around."),
@@ -61,7 +63,7 @@ namespace Heliopause
         static readonly (string name,Key key)[] Names=
         {
             ("Right-click",Key.None), ("Right click",Key.None), ("right click",Key.None),
-            ("Option",Key.LeftAlt), ("OPTION",Key.LeftAlt), ("Space",Key.Space), ("SPACE",Key.Space), ("Shift",Key.LeftShift), ("SHIFT",Key.LeftShift),
+            ("`",Key.Backquote), ("Option",Key.LeftAlt), ("OPTION",Key.LeftAlt), ("Space",Key.Space), ("SPACE",Key.Space), ("Shift",Key.LeftShift), ("SHIFT",Key.LeftShift),
             ("Enter",Key.Enter), ("Click",Key.None), ("click",Key.None), ("Ctrl",Key.LeftCtrl), ("Tab",Key.Tab), ("TAB",Key.Tab), ("Esc",Key.Escape),
             ("Alt",Key.LeftAlt), ("F1",Key.F1), ("F2",Key.F2), ("F4",Key.F4)
         };

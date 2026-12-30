@@ -343,7 +343,7 @@ namespace Heliopause
             {
                 Ship=r.ReadUInt16();
                 if(Task==RobotTask.Greenhouse && Level>=24) return false;
-                if(HullStage>=HomeShipOrder.Step.Skin || Laden || Charging || Cheer) return false;
+                if(HullStage>=HomeShipOrder.Step.Wiring || Laden || Charging || Cheer) return false;
             }
             int n=r.ReadByte();
             if(Task is RobotTask.Frame or RobotTask.Keel or RobotTask.Greenhouse && n==0) return false;

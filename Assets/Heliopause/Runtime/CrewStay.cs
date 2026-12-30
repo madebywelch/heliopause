@@ -37,6 +37,7 @@ namespace Heliopause
         // The flight to go on with as soon as the crew is there.
         JourneyRecord coming;
         // CrewMortality must set the local ledger aside before loading this one.
+        internal FounderCargo[] ResumingCases => IsHost ? coming?.FounderCases : null;
         internal KeeperTray[] ResumingTrays => IsHost ? coming?.Trays : null;
         internal DungPat[] ResumingDung => IsHost ? coming?.Dung : null;
         internal string ResumingLife => IsHost ? coming?.Life : null;
@@ -177,6 +178,7 @@ namespace Heliopause
                 own.Life=LifeLedger.Save();
                 own.Dung=game.Dung.ToArray();
                 own.Trays=game.SaveTrays();
+                own.FounderCases=game.SaveCases();
                 own.Wells=game.Drill.Capture();
                 game.weather.GetComponent<FloraField>()?.Capture(own);
             }
@@ -372,6 +374,7 @@ namespace Heliopause
                 state.Trodden=null;
                 state.Dung=null;
                 state.Trays=null;
+                state.FounderCases=null;
                 state.Thimblebacks=default;
                 state.Ground=state.Life=state.PlantDamage=null;
             }

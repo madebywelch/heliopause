@@ -76,10 +76,12 @@ namespace Heliopause
         // Trees, rock, ships and people in the way of one part.
         HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind);
         bool Reaches(int peer,HomeSite site,Vector3 local);
+        bool Beside(int peer,HomeSite site,Vector3 local,float reach) => Reaches(peer,site,local);
         // The asker's own ship, landed within the length of a stock hose.
         bool ShipNear(int peer,int world,double east,double north);
         bool TransferArray(HomeSite site,in HomeFitting array,bool pack) => false;
         bool MayBuild(int peer,int owner);
+        bool HasFounders(byte site,ushort fitting) => false;
         // Rocks, trees and ships in the way of a part in the yard.
         HomeRefusal Standing(HomeSite site,in HomeFitting spot);
         // A fuel cell sits in this socket.
@@ -1092,7 +1094,7 @@ namespace Heliopause
             if(edit.Fitting!=0)
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting)) return HomeRefusal.Changed;
-                if(fitting.Kind==HomeKind.Greenhouse) return HomeRefusal.Load;
+                if(fitting.Kind==HomeKind.Greenhouse || world.HasFounders(site.Id,fitting.Id)) return HomeRefusal.Load;
                 if(fitting.Kind==HomeKind.DrayOutline && (site.SlipState(fitting.Id)>0 ||
                     HomeShipOrder.Builder(site,fitting.Id)!=null)) return HomeRefusal.ShipOrdered;
                 // Plates that lie are taken up, not shifted, and robots move from their bays.
@@ -1417,7 +1419,7 @@ namespace Heliopause
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=edit.Found) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
             if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
-            if(fitting.Kind==HomeKind.Greenhouse) return HomeRefusal.Load;
+            if(fitting.Kind==HomeKind.Greenhouse || world.HasFounders(site.Id,fitting.Id)) return HomeRefusal.Load;
             if(fitting.Kind==HomeKind.Pad)
                 foreach(var house in site.Fittings.Values)
                     if(house.Kind==HomeKind.Greenhouse && Greenhouse.Across(house,fitting)) return HomeRefusal.Load;
@@ -1606,7 +1608,7 @@ namespace Heliopause
                         if(why!=HomeRefusal.None) return why;
                     }
                     else if(cable.Lies?!world.Reaches(edit.Peer,site,cable.Spot):!near) return HomeRefusal.Reach;
-                    foreach(var other in sites) if(other.Cable.Carrier==edit.Peer) return HomeRefusal.Cable;
+                    if(CarryingCable(edit.Peer)) return HomeRefusal.Cable;
                     site.Power.Unplug();
                     cable=new HomeCable { Carrier=edit.Peer, Ship=-1, Count=cable.Count, Spot=cable.Free?post.Position:cable.Spot };
                     return HomeRefusal.None;

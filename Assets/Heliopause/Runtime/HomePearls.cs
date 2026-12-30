@@ -1,8 +1,61 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
 {
+    // Inspect the approach only. A covered route is neither a claim on a
+    // shared flower nor a forecast of a loaded return.
+    internal sealed class HomeRaySurvey
+    {
+        double east,north;
+        int lastFrame;
+        float refresh;
+        IEnumerator<int> search;
+        FloraField.RaySurvey meadow;
+        string result;
+
+        internal string Read(Expedition game,HomeSite site,HomeFitting shutter)
+        {
+            if(site.Anchor.World!=0) return "Needs a Vesper meadow";
+            site.Plan(shutter.Position,out double e,out double n);
+            if(!game.Home.Ground(0,e,n,out float y)) return "Check ground under shutter";
+            var air=WorldAtmosphere.Sample(0,y,game.weather.Airflow.PressureSeverity);
+            if(air.PressureKPa is <80 or >105) return $"Air {air.PressureKPa:0.#} kPa, needs 80 to 105";
+            if(air.OxygenKPa is <15 or >22) return $"Oxygen {air.OxygenKPa:0.#} kPa, needs 15 to 22";
+            if(!MeadowPair.Arrived || !game.weather.TryGetComponent<FloraField>(out var flora) || !flora.Foraging)
+                return "Meadow unavailable";
+
+            // Discard a partial survey after looking away. Its patches can
+            // stream out while the keeper is elsewhere.
+            if(east!=e || north!=n || Time.frameCount-lastFrame>1)
+            {
+                search?.Dispose();
+                search=null;
+                result=null;
+                (east,north)=(e,n);
+            }
+            lastFrame=Time.frameCount;
+            if(search==null && (result==null || Time.time>=refresh))
+            {
+                meadow=new FloraField.RaySurvey();
+                search=flora.SurveyRays(e,n,BinarySystem.Time,meadow);
+            }
+            if(search!=null && !search.MoveNext())
+            {
+                search.Dispose();
+                search=null;
+                refresh=Time.time+30;
+                int routes=meadow.routes.Count;
+                result=meadow.Funded?$"{routes} sheltered Knotbloom routes":
+                    routes<40?$"{routes}/40 sheltered routes to Knotbloom":
+                    $"{FloraField.Spare(meadow.clear,meadow.wick)}/40 spare Knotbloom roots";
+                meadow=null;
+            }
+            return result??"Checking Knotbloom routes";
+        }
+    }
+
     // Six resting Foldrays and their brood. The gap runs to a reliable delivery,
     // including flying time. Sunrise alone does not promise food.
     internal sealed class HomePearls

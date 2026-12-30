@@ -786,13 +786,14 @@
                 if (_OilSeep.w>0 && island>.5 && !lump && (ground>0 || Dug(i.ground)))
                     oil = SeepFilm(seaUV,i.normal.y,tread.height,tread.packing,albedo,gloss,n);
                 meadow *= 1-oil;
-                float wetRock = 0, hall = 0;
+                float wetRock = 0, hall = 0, pooled = 0;
                 #ifndef GROUND_KEPT
                 // Only cut ground knows the tube, and that is marked.
                 float3 vault = stroke-_TubeOpening.xyz;
                 [branch] if (_TubeOpening.w>0 && cutShare>0 && i.ground.w<1)
                 {
-                    hall = 1-smoothstep(8,12,length(vault.xz));
+                    float radius = length(vault.xz);
+                    hall = 1-smoothstep(8,12,radius);
                     float2 way = _TubeMouth.xz;
                     float along = saturate(dot(vault.xz,way)/max(1,dot(way,way)));
                     float passage = 1-smoothstep(6,9,length(vault.xz-along*way));
@@ -806,8 +807,11 @@
                     n = normalize(n+float3(0,.095*wall*lip,0));
                     albedo *= lerp(1,float3(.47,.51,.54),wetRock)*(1+.105*wall*lip);
                     gloss = lerp(gloss,.58+.35*cavities,wetRock);
-                    float water = smoothstep(.78,.96,normalize(i.normal).y)*smoothstep(3,4.4,-vault.y)*hall;
-                    n = normalize(lerp(n,float3(0,1,0),.985*water*wetRock));
+                    // From the passage the reflected opening falls short of the hall.
+                    float water = smoothstep(.78,.96,normalize(i.normal).y)*smoothstep(3,4.4,-vault.y);
+                    hall = lerp(hall,1-smoothstep(12,15,radius),water);
+                    pooled = water*hall*wetRock;
+                    n = normalize(lerp(n,float3(0,1,0),.985*pooled));
                 }
                 #endif
                 float3 reflection = reflect(-v,n);
@@ -867,10 +871,13 @@
                     InputData inputData = (InputData)0;
                     inputData.positionWS = p;
                     inputData.normalizedScreenSpaceUV = screenUV;
+                    // Water darkens the diffuse return under the work light.
+                    // Keep the lamp highlight and the sky at their own Fresnel values.
+                    float3 lampAlbedo = albedo*lerp(1,.045,pooled);
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp = GetAdditionalLight(lightIndex,p,half4(1,1,1,1),true);
-                        color += SurfaceLight(lamp,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
+                        color += SurfaceLight(lamp,surface,worldNormal,view,lampAlbedo,0)*ao.directAmbientOcclusion;
                         lamps += lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation*(.25+.75*saturate(dot(worldNormal,lamp.direction))));
                         if (crystal.shine>.002) color += OreGlint(crystal,lamp,worldNormal,facet,view);
                     LIGHT_LOOP_END

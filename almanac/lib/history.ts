@@ -37,7 +37,7 @@ const subjects: Record<string, RegExp> = {
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
   home: /\b(?:Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
-  pad: /\bDray outlines stand on sloped pads\b/i,
+  pad: /\b(?:Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
   room: /\b(?:home doors stay open|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
   "oil-tank": /\b(?:draw oil from a home tank|oil canister and the foam refill)\b/i,

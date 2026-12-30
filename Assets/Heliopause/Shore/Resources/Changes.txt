@@ -1,3 +1,10 @@
+0290
+- Learn multi-tool controls at your first ore and shelter
+- Carry sealed Cellarers home on the Drover to a sand bed
+- Wire the Dray by hand from the port side to the aft socket
+- The work light casts less glare on wet lava tube floors
+- Check air and Knotbloom routes at a Foldray shutter
+
 0289
 - Cellarer nurseries check both sand beds and warn of a dry tray
 - After rain, both young Cellarers walk out to your tray

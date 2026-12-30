@@ -203,6 +203,11 @@ namespace Heliopause
         {
             double x=mouth.East+offset.x,z=mouth.North+offset.y;
             if(!Dry(x,z,out float y,out var up)) return;
+            DrawBed(Surface(x,z,y,up,game)*Matrix4x4.Rotate(Quaternion.LookRotation(new(-offset.y,0,offset.x))));
+        }
+
+        void DrawBed(Matrix4x4 frame)
+        {
             if(!bedMesh)
             {
                 var c=new FreightCasting();
@@ -217,7 +222,6 @@ namespace Heliopause
                 }
                 bedMesh=c.Finish("Cellarer bed",FreightCase.Palette,out bedPaint);
             }
-            var frame=Surface(x,z,y,up,game)*Matrix4x4.Rotate(Quaternion.LookRotation(new(-offset.y,0,offset.x)));
             for(int j=0;j<bedPaint.Length;j++)
                 Graphics.RenderMesh(new RenderParams(bedPaint[j]){layer=Sightlines.Landscape},bedMesh,j,frame);
         }

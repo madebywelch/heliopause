@@ -372,6 +372,14 @@ namespace Heliopause
                     Fitting=pan.Key, State=0 },Free,out _)==HomeRefusal.None,"restart wick");
                 FloraStarterTray.Step(site,600);
                 Require(restored.TrayWater is >=.50 and <=.65 && restored.SandWater is >=.10 and <=.25,"wick rewets only tray");
+                var pair=new FounderBed {id=Guid.NewGuid().ToString("N"),visits=2,departing=true,sealedBed=true};
+                var cargo=new FounderCargo {town=97,bed=pair,site=site.Id,fitting=pan.Key};
+                game.FounderCases.Add(pair.id,cargo);
+                var cases=JsonUtility.ToJson(new JourneyRecord {FounderCases=game.SaveCases()});
+                game.RestoreCases(JsonUtility.FromJson<JourneyRecord>(cases).FounderCases);
+                Require(game.FoundersAt(site.Id,pan.Key)==pair.id && game.FounderCases.TryGetValue(pair.id,out var kept) &&
+                    kept.bed.Animal(kept.town,0)==pair.Animal(97,0) && kept.bed.Animal(kept.town,1)==pair.Animal(97,1),
+                    "both sealed channels at the same sand bed after Continue");
                 Stand(World(site,new Vector3(3,.05f,2.6f)));
             }
             if(warm || chill)
@@ -387,7 +395,8 @@ namespace Heliopause
             yield return Settle(120);
             if(beds)
             {
-                yield return View(only,site,new Vector3(3.68f,1.65f,2.25f),new Vector3(6.36f,1.14f,2.99f),56,false);
+                yield return View(only,site,new Vector3(5.25f,1.63f,1.14f),new Vector3(6.1f,1.12f,3),44,false);
+                game.FounderCases.Clear();
                 yield break;
             }
 

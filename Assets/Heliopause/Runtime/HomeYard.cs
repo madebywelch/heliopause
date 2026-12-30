@@ -98,7 +98,7 @@ namespace Heliopause
             return true;
         }
 
-        internal bool Beside(int peer,HomeSite site,Vector3 local,float reach) =>
+        public bool Beside(int peer,HomeSite site,Vector3 local,float reach) =>
             Feet(peer,site,out var feet) && (feet+Vector3.up*.9f-local).sqrMagnitude<=reach*reach;
 
         // Trees, rocks and ships in the way of what stands in the yard.
@@ -162,6 +162,10 @@ namespace Heliopause
             }
             if(v.Awake) Probe(v,dt);
             if(!Host) return;
+            foreach(var (id,ship) in site.Ships)
+                if(ship.Carrier>=0 && (!Afoot(ship.Carrier) ||
+                    !Beside(ship.Carrier,site,site.DrayPose(site.Fittings[id]).MultiplyPoint3x4(HomeShipOrder.Feed.Seat),10)))
+                    Ledger.ReleaseWire(site,id);
             double now=BinarySystem.Time;
             if(double.IsNaN(site.Epoch) || now<site.Epoch) site.Clock(now,Weather);
             bool attended=v.Distance<Working || Attended(site);
@@ -337,6 +341,8 @@ namespace Heliopause
         }
 
         // The host lets go of the plug before anything pulls on it.
+        bool Afoot(int peer) => peer==game.FreightPeer?game.Outside && Inventory.OnFoot(game):game.Crew?.Pilot(peer)?.Frame is { Outside:true, Seated:false };
+
         void Watch(View v)
         {
             var site=v.Site;
@@ -350,8 +356,7 @@ namespace Heliopause
             // Nobody drags it through a hatch or onto a trike. It slips from the
             // hand and stays where that happened.
             int peer=site.Cable.Carrier;
-            bool afoot=peer==game.FreightPeer?game.Outside && Inventory.OnFoot(game):game.Crew?.Pilot(peer)?.Frame is { Outside:true, Seated:false };
-            if(!afoot || !Feet(peer,site,out var feet) || !Drawn(site,feet,out float length,out _) || length>HomeCable.Length+2.5f)
+            if(!Afoot(peer) || !Feet(peer,site,out var feet) || !Drawn(site,feet,out float length,out _) || length>HomeCable.Length+2.5f)
                 Ledger.Release(site,CableEnd.Stretched);
             else if(length<HomeCable.Length+.3f) site.Cable.Spot=feet;
         }
@@ -723,9 +728,16 @@ namespace Heliopause
                 at+=way*.1f;
                 return true;
             }
+            return HeldPlug(site,site.Cable.Carrier,true,out at,out way,out turn);
+        }
+
+        bool HeldPlug(HomeSite site,int peer,bool power,out Vector3 at,out Vector3 way,out Quaternion turn)
+        {
+            at=way=default;
+            turn=Quaternion.identity;
             Vector3 hand, look, shoulder;
             bool strapped;
-            if(site.Cable.Carrier==game.FreightPeer)
+            if(peer==game.FreightPeer)
             {
                 var eye=game.eyes.transform;
                 strapped=game.Feet.OnBack && game.Feet.Spine;
@@ -735,16 +747,16 @@ namespace Heliopause
             }
             else
             {
-                if(game.Crew?.Pilot(site.Cable.Carrier) is not CrewPilot pilot || !game.Crew.DeckPose(pilot.Aboard,out var deck,out var facing)) return false;
+                if(game.Crew?.Pilot(peer) is not CrewPilot pilot || !game.Crew.DeckPose(pilot.Aboard,out var deck,out var facing)) return false;
                 look=facing*pilot.Frame.Facing*Vector3.forward;
-                strapped=game.Crew.Get<CrewGear>()?.For(site.Cable.Carrier).OnBack==true;
+                strapped=game.Crew.Get<CrewGear>()?.For(peer).OnBack==true;
                 hand=deck+facing*pilot.Frame.Feet+facing*Vector3.up*(strapped?1.2f:1.02f)+look*(strapped?-.32f:.34f);
                 shoulder=deck+facing*pilot.Frame.Feet+facing*Vector3.up*1.28f+Vector3.Cross(upright,look)*.2f;
             }
             Locate(site,out var origin,out var axes);
             var back=Quaternion.Inverse(axes);
             var source=Vector3.zero;
-            float strain=!strapped && Feet(site.Cable.Carrier,site,out var feet) && Drawn(site,feet,out float length,out source)?Strain(length):0;
+            float strain=power && !strapped && Feet(peer,site,out var feet) && Drawn(site,feet,out float length,out source)?Strain(length):0;
             if(strain>0) hand=Vector3.Lerp(hand,shoulder+Arm(look,origin+axes*source-shoulder)*.6f,strain);
             at=back*(hand-origin);
             way=(back*-look+Vector3.down*.8f).normalized;
@@ -787,6 +799,9 @@ namespace Heliopause
                     faces[panels++]=(frame*pose*Matrix4x4.TRS(face.center,Quaternion.identity,new Vector3(face.size.x,face.size.y,1))).inverse;
                 }
                 Slabs(v,frame,eye);
+                foreach(var (id,wire) in v.Wiring)
+                    if(v.Site.Ships.TryGetValue(id,out var ship) && ship.Stage>=HomeShipOrder.Step.Wiring)
+                        DrawWire(v,wire,ship,eye);
                 Vector3 at=v.Tip.at, way=v.Tip.way;
                 var facing=v.Wound>=0?Quaternion.LookRotation(way==default?Vector3.forward:way):default;
                 if(v.Distance<Solid && (v.Wound>=0 && way!=default || !v.Site.Cable.Free && End(v.Site,out at,out way,out facing)))

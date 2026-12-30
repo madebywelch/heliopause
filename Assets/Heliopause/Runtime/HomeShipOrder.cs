@@ -81,13 +81,19 @@ namespace Heliopause
 
         // The fitting owns the pose, including when the outline moves.
         internal readonly Dictionary<ushort,HomeShipOrder> Ships=new();
-        internal int SlipState(ushort id) => Ships.TryGetValue(id,out var order)?(int)order.Stage:0;
+        internal int SlipState(ushort id) => Ships.TryGetValue(id,out var order)?Math.Min((int)order.Stage,(int)HomeShipOrder.Step.Wiring):0;
     }
 
     internal sealed class HomeShipOrder
     {
-        internal enum Step : byte { Plan, Keel, Ribs, Decks, HalfSkin, Skin }
-        internal enum Request : byte { Start, Give, Cancel, Collect }
+        internal enum Step : byte { Plan, Keel, Ribs, Decks, HalfSkin, Wiring, Engines }
+        internal enum Request : byte { Start, Give, Cancel, Collect, Take, Stow, Connect }
+
+        // The plug returns to its bracket on Continue. Only a seated cable is saved.
+        internal int Carrier=-1;
+        // Port rib feet 9 and 3, measured from the platform (dray/hull.py).
+        internal static readonly PowerPort.Socket Feed=new(new(-2.66f,1.35f,2.079f),Quaternion.LookRotation(Vector3.left));
+        internal static readonly PowerPort.Socket Aft=new(new(-2.66f,1.35f,-4.907f),Feed.Facing);
 
         // Append only. The indices of the gram totals are saved.
         static readonly (Tool item,string name,int grams)[] bill={
@@ -145,7 +151,8 @@ namespace Heliopause
 
         string Work(HomeSite site,in HomeFitting fitting)
         {
-            if(Stage==Step.Skin) return "Hull complete    Ready for wiring";
+            if(Stage==Step.Wiring) return "Hull complete    Take the wiring by the port hatch";
+            if(Stage==Step.Engines) return "Wired    Ready for engines";
             if(!Supported(site,fitting)) return HomeLedger.Explain(HomeRefusal.ShipBerth);
             var u=Builder(site,fitting.Id);
             if(u==null) return site.Crews.Count==0?"Place a builder at this home":"Waiting for a free, charged builder";
@@ -212,11 +219,12 @@ namespace Heliopause
             return kg>0 || before!=cargo.Count;
         }
 
-        internal bool NeedsBuilder => Stage<Step.Skin && Supplied;
+        internal bool NeedsBuilder => Stage<Step.Wiring && Supplied;
         internal void Advance() => Stage++;
 
         internal bool Return(ItemStore tray)
         {
+            Carrier=-1;
             Stage=Step.Plan;
             Returning=true;
             given[bill.Length]=0;
@@ -254,7 +262,7 @@ namespace Heliopause
 
         static bool Bind(HomeSite site,int id,HomeShipOrder order) =>
             id is >0 and <=ushort.MaxValue && site.Fittings.TryGetValue((ushort)id,out var f) &&
-            (order.Stage==Step.Plan || order.Stage<=Step.Skin && order.Supplied) &&
+            (order.Stage==Step.Plan || order.Stage<=Step.Engines && order.Supplied) &&
             f.Kind==HomeKind.DrayOutline && site.Ships.TryAdd((ushort)id,order);
 
         internal static bool Restore(HomeSite site,Record row)
@@ -286,6 +294,7 @@ namespace Heliopause
                 w.Write(id);
                 w.Write(order.Returning);
                 w.Write((byte)order.Stage);
+                w.Write(order.Carrier);
                 foreach(int grams in order.given) w.Write(grams);
             }
         }
@@ -297,11 +306,12 @@ namespace Heliopause
             if(left==0) return true;
             if(left<2) return false;
             int count=r.ReadUInt16();
-            if(count==0 || left!=2+count*(4+4*(bill.Length+1))) return false;
+            if(count==0 || left!=2+count*(8+4*(bill.Length+1))) return false;
             for(int n=0;n<count;n++)
             {
                 ushort id=r.ReadUInt16();
-                var order=new HomeShipOrder { Returning=r.ReadBoolean(), Stage=(Step)r.ReadByte() };
+                var order=new HomeShipOrder { Returning=r.ReadBoolean(), Stage=(Step)r.ReadByte(), Carrier=r.ReadInt32() };
+                if(order.Carrier< -1 || order.Carrier>=0 && order.Stage!=Step.Wiring) return false;
                 for(int i=0;i<order.given.Length;i++)
                 {
                     int grams=r.ReadInt32();
@@ -323,14 +333,50 @@ namespace Heliopause
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.ShipOrder, Fitting=id });
         }
 
+        internal bool CarryingCable(int peer)
+        {
+            foreach(var site in sites)
+            {
+                if(site.Cable.Carrier==peer) return true;
+                foreach(var ship in site.Ships.Values) if(ship.Carrier==peer) return true;
+            }
+            return false;
+        }
+
+        internal void ReleaseWire(HomeSite site,ushort id)
+        {
+            site.Ships[id].Carrier=-1;
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.ShipOrder, Fitting=id });
+        }
+
         HomeRefusal ShipOrder(HomeSite site,in HomeEdit edit,IHomeWorld world)
         {
             ushort id=edit.Fitting;
             if(site.Revision!=edit.Revision || !site.Fittings.TryGetValue(id,out var f) || f.Kind!=HomeKind.DrayOutline ||
                 !site.Lockers.TryGetValue(id,out var tray)) return HomeRefusal.Changed;
-            if(!world.Reaches(edit.Peer,site,f.Position)) return HomeRefusal.Reach;
             site.Ships.TryGetValue(id,out var order);
-            switch((HomeShipOrder.Request)edit.State)
+            var request=(HomeShipOrder.Request)edit.State;
+            if(request is HomeShipOrder.Request.Take or HomeShipOrder.Request.Stow or HomeShipOrder.Request.Connect)
+            {
+                if(order?.Stage!=HomeShipOrder.Step.Wiring) return HomeRefusal.Changed;
+                var socket=request==HomeShipOrder.Request.Connect?HomeShipOrder.Aft:HomeShipOrder.Feed;
+                if(!world.Beside(edit.Peer,site,site.DrayPose(f).MultiplyPoint3x4(socket.Seat),3.2f)) return HomeRefusal.Reach;
+                if(request==HomeShipOrder.Request.Take)
+                {
+                    if(order.Carrier>=0 || CarryingCable(edit.Peer)) return HomeRefusal.Changed;
+                    order.Carrier=edit.Peer;
+                }
+                else
+                {
+                    if(order.Carrier!=edit.Peer) return HomeRefusal.Changed;
+                    order.Carrier=-1;
+                    if(request==HomeShipOrder.Request.Connect) order.Advance();
+                }
+                return HomeRefusal.None;
+            }
+            if(!world.Reaches(edit.Peer,site,f.Position)) return HomeRefusal.Reach;
+            switch(request)
             {
                 case HomeShipOrder.Request.Start when order==null && tray.Empty:
                     if(!site.DrayBerth(f)) return HomeRefusal.ShipBerth;

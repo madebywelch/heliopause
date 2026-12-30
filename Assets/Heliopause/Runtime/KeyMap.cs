@@ -362,7 +362,7 @@ namespace Heliopause
         internal const char Told='\u2060';
         // What key names need beyond the letters every screen has.
         internal const string Signs="[]\\;',.-=`/+*";
-        static readonly Regex hint=new(After+@"(?:[A-Z]|"+Word+@")(?![\w/])|"+Before+Word+@"(?![\w])|"+
+        static readonly Regex hint=new(After+@"(?:[A-Z`]|"+Word+@")(?![\w/])|"+Before+Word+@"(?![\w])|"+
             Before+@"(?:[B-Z](?=  | /| \]|$(?<=/ *.)| [a-z]| TO | AT | BRAKES)(?! / MAX)|A(?=  | / ))",RegexOptions.CultureInvariant);
         // Some hints speak of the place the player has to go to.
         static readonly Regex atHelm=new(@"(?i)\bat the helm\b",RegexOptions.CultureInvariant);
@@ -389,7 +389,7 @@ namespace Heliopause
                 place==Place.Everywhere && about.EndsWith("to stand") ? seat : place;
             var key=m.Value.ToUpperInvariant() switch
             {
-                "SPACE" => Key.Space, "SHIFT" => Key.LeftShift, "CTRL" => Key.LeftCtrl, "OPTION" or "OPT" => Key.LeftAlt,
+                "`" => Key.Backquote, "SPACE" => Key.Space, "SHIFT" => Key.LeftShift, "CTRL" => Key.LeftCtrl, "OPTION" or "OPT" => Key.LeftAlt,
                 "TAB" => Key.Tab, "F1" => Key.F1, "F2" => Key.F2, "F4" => Key.F4, var letter => Key.A+(letter[0]-'A')
             };
             for(int i=0;i<Deeds.Length;i++)

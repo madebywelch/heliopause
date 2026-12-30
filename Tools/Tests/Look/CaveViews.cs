@@ -244,11 +244,10 @@ namespace Heliopause
             yield return CaveArrive(tube,true);
             yield return CavePicture("cave-ten-out",CaveIn(tube,10,.3f,1.65f),CaveIn(tube,1,0,1.5f),68,120);
             yield return CaveArrive(tube,false);
-            // Stand back from the heap. Keep the reflected shaft to one
-            // side of the centre of the automatic work light.
-            float approach=tube.length-16;
-            var eye=CaveIn(tube,approach,-.9f,1.65f);
-            yield return CavePicture("cave-reflection",eye,CaveIn(tube,approach+3,0,.15f),45,240);
+            // From here the reflected opening clears the pilot's suit.
+            var eye=CaveIn(tube,tube.length-22,-.9f,1.65f);
+            var toward=math.normalize(new double2(tube.x,tube.z)+tube.hole.xz-eye.xz);
+            yield return CavePicture("cave-reflection",eye,eye+new double3(toward.x,-.52,toward.y),45,240);
             game.enabled=true;
         }
 

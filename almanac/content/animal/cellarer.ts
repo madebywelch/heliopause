@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0282",
+  changed: "0284",
   related: ["home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -51,10 +51,30 @@ export default {
     {
       // Runtime/ColonyTray.cs (TrayTarget), KeeperTray.cs (Change, Exchange, AimTray), CellarerAudio.cs (TapTray).
       heading: "Leave a tray of Panewort skins",
-      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather three. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. To recover the metal and remaining skins, press Shift+E or hold Run and press Use on a controller.",
+      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather three. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before sealing a pair, you can recover the metal and remaining skins. Press Shift+E or hold Run and press Use on a controller.",
       picture: {
         src: "/cellarer-tray.webp",
         alt: "Three yellow skins lie in a shallow metal tray to the left of a Cellarer and its burrow.",
+      },
+    },
+    {
+      // Runtime/KeeperTray.cs (Full), KeeperFounders.cs (Founders), FloraPanewortField.cs (PaneRain).
+      heading: "Feed two visitors",
+      keywords: ["Host tends founders", "Leave a skin", "Stay still nearby before rain"],
+      body: "Before rain, fill the tray with three skins. Stand still within 2 m and wait for the lid to open. Two adults visit one at a time. Each feeds for 6 seconds and takes one skin. Watch the count reach 2/2 and leave the last skin for their departure. In a crew, only the host can tend the pair.",
+      picture: {
+        src: "/cellarer-founders.webp",
+        alt: "Two Cellarers return together to the last yellow skin. A third faces away beside the open burrow.",
+      },
+    },
+    {
+      // Runtime/KeeperFounders.cs (ReachFounders, SealFounders), KeeperSleep.cs (HoldPair), ColonyTray.cs.
+      heading: "Seal a departing pair in cold sleep",
+      keywords: ["Wait close and still at dusk after rain", "covered starter"],
+      body: "Return at a later dusk after rain. When both adults gather at the tray, stand within 1 m of each with both in sight. Aim at the tray. When “Hold E” appears, keep still and hold E for 2 seconds. A white case replaces the tray. It holds both Cellarers, their covered starter and nuts. Miss their departure and you’ll need to feed a new pair.",
+      picture: {
+        src: "/cellarer-bed.webp",
+        alt: "A sealed white case with a metal rim stands beside the burrow where the tray was.",
       },
     },
     {

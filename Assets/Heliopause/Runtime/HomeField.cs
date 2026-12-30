@@ -105,6 +105,7 @@ namespace Heliopause
             internal readonly List<Piece> Pieces=new();
             internal readonly List<(Matrix4x4 pose,bool beacon)> Outlines=new();
             internal readonly Dictionary<ushort,DraySlip> Slips=new();
+            internal readonly Dictionary<ushort,HomeWiring> Wiring=new();
             internal readonly List<(HomeFitting fitting,Vector3 at)> Keepers=new();
             internal readonly List<Doorway> Doors=new();
             internal readonly List<Block> Blocks=new();
@@ -304,6 +305,8 @@ namespace Heliopause
             }
             if(Here==v.Site) { Here=null; Gas=null; }
             foreach(var (socket,_,_) in v.Sockets) socket.Dispose();
+            foreach(var wire in v.Wiring.Values) wire.Cord.Dispose();
+            v.Wiring.Clear();
             v.Cords?.Dispose();
             v.Cord?.Dispose();
             v.Yard?.Dispose();
@@ -346,6 +349,7 @@ namespace Heliopause
         }
 
         // Everyone aboard one party builds together. Strangers come later.
+        public bool HasFounders(byte site,ushort fitting) => game.FoundersAt(site,fitting)!=null;
         public bool MayBuild(int peer,int owner) => peer==owner || game.Crew?.Active==true;
 
         public bool Reaches(int peer,HomeSite site,Vector3 local)
@@ -1237,6 +1241,7 @@ namespace Heliopause
                     {
                         if(v.Slips[id]) Object.Destroy(v.Slips[id].gameObject);
                         v.Slips.Remove(id);
+                        if(v.Wiring.Remove(id,out var wire)) wire.Cord.Dispose();
                     }
             v.Keepers.Clear();
             foreach(var f in site.Fittings.Values)
@@ -1265,6 +1270,8 @@ namespace Heliopause
                         if(!v.Slips.TryGetValue(f.Id,out var slip) || !slip)
                             v.Slips[f.Id]=slip=DraySlip.Raise(v.Root,game.eyes.transform);
                         slip.State=stage;
+                        if(stage==DraySlip.States && !v.Wiring.ContainsKey(f.Id))
+                            v.Wiring.Add(f.Id,new HomeWiring(slip.transform));
                         slip.transform.SetLocalPositionAndRotation(deck+heading*(Vector3.up*1.25f),heading);
                     }
                     bounds.Encapsulate(new Bounds(f.Position,Vector3.one*38));
@@ -1773,6 +1780,7 @@ namespace Heliopause
                 shown=now;
                 Sort();
             }
+            if(game.FounderCases.Count!=0) game.Fauna?.Colonies.DrawHomeCases();
             DrawScars(eye.position);
             DrawCompost();
             foreach(var v in order)

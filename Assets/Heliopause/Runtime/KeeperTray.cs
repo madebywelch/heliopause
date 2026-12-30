@@ -9,7 +9,7 @@ namespace Heliopause
     [Serializable]
     internal partial struct KeeperTray
     {
-        internal enum Action : byte { None, Gather, Set, Fill, Recover, Sleep }
+        internal enum Action : byte { None, Gather, Set, Fill, Recover, Sleep, Load }
         internal const int Full=3;
         public uint town;
         public int door,count,picked; // One-based door, zero when packed. One bit per windrow.
@@ -106,6 +106,14 @@ namespace Heliopause
                 out trayTown,out trayMouth,out trayAction,out string line)) return false;
             trayHit=hit;
             Trays.TryGetValue(trayTown.Seed,out var tray);
+            if(tray.founders.sealedBed && trayAction==KeeperTray.Action.None && tray.door==trayMouth+1)
+            {
+                string issue=DroverIssue(true);
+                if(issue==null && !tray.Exchange(KeeperTray.Action.Recover,Pack.Store,false)) issue="Make room for tray and skins";
+                if(issue==null) trayAction=KeeperTray.Action.Load;
+                Prompt=issue ?? "E   Load sealed Cellarers onto Drover and take tray";
+                return true;
+            }
             if(trayAction==KeeperTray.Action.Fill && Hands.RunButtonHeld)
                 trayAction=KeeperTray.Action.Recover;
             if(trayAction is not (KeeperTray.Action.None or KeeperTray.Action.Sleep) && !tray.Exchange(trayAction,Pack.Store,false))
@@ -121,10 +129,13 @@ namespace Heliopause
         {
             var (town,i,action)=(trayTown,trayMouth,trayAction);
             if(action==KeeperTray.Action.None) return;
+            string id=Trays.GetValueOrDefault(town.Seed).founders.id;
+            var point=trayHit.point;
             Tools.Touch.Begin(trayHit);
             Tools.Touch.Then(()=>
             {
-                if(Crew?.Get<CrewTrays>() is {} net) net.Use(town,i,action);
+                if(action==KeeperTray.Action.Load) StowFounders(town,i,id,point);
+                else if(Crew?.Get<CrewTrays>() is {} net) net.Use(town,i,action);
                 else UseTray(town,i,action);
             });
         }

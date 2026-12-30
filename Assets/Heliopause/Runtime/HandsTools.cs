@@ -88,6 +88,9 @@ namespace Heliopause
             static bool WorkRow(int row) => row>0 && Array.IndexOf(strokes,Rows[row-1].Act)>=0;
         }
 
+        internal bool CanChooseTool => (Context&Ctx.Feet)!=0 && !Covering && !game.Writing && game.Pack.CanDraw(game) &&
+            !game.Build.Choosing && !game.Stowing && !game.Feet.OnRungs;
+
         void ChooseTool(bool awake)
         {
             ToolInput=false;
@@ -103,8 +106,7 @@ namespace Heliopause
                     waiting[(int)act]=false;
 
             if(!ToolRing && !Down(Act.Tools)) return;
-            if((Context&Ctx.Feet)==0 || Covering || game.Writing || !game.Pack.CanDraw(game) ||
-                game.Build.Choosing || game.Stowing || game.Feet.OnRungs)
+            if(!CanChooseTool)
             {
                 if(ToolRing) StopWork();
                 ToolRing=false;

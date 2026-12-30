@@ -147,7 +147,7 @@ namespace Heliopause
     // that moment, once, and only while nothing else is being said.
     public sealed partial class Expedition
     {
-        enum Clue { Crate, Graphite, Printer, Stock, Full, Buried, Pit }
+        enum Clue { Crate, Graphite, Printer, Stock, Full, Buried, Pit, Dig, Build }
         internal int clues;
         float pondered, sunk;
 
@@ -181,8 +181,16 @@ namespace Heliopause
             else if(idle) Offer(Clue.Graphite,"Iron alone does not melt. It needs a little graphite.");
             else if(bars) Offer(Clue.Printer,"The printer in your ship makes tools of it. It hangs beside the entry.");
             else if(powered && stock<HomeShape.Kg(HomeKind.PowerPost)) Offer(Clue.Stock,$"{stock} kg of building stock left. Buy more at SITE under Ship on the map.");
-            if(sunk>5) Offer(Clue.Pit,"Out of a hole: soil hose on, walk against the wall and look up. It digs a ramp.");
-            if(Outside && AtUnknown) Offer(Clue.Buried,"The ore lies under the ground here. Dig down.");
+            bool unknown=Outside && AtUnknown;
+            if(unknown) Offer(Clue.Buried,"The ore lies under the ground here. Dig down.");
+            if(Outside && Pack.GripIndex>=0 && Hands.CanChooseTool && !Hands.ToolRing)
+            {
+                if(!Told(Clue.Build) && Home.NearestOwn(9) is { Standing:true } shelter && !shelter.Has(HomeKind.Furnace))
+                    Offer(Clue.Build,"Hold `, move the mouse down for Build. Release, then hold Q for the furnace.");
+                else if(!Told(Clue.Dig) && !ore && (unknown || FacingOre()))
+                    Offer(Clue.Dig,"Hold `, move the mouse up for Dig and release.");
+            }
+            if(sunk>5) Offer(Clue.Pit,"To dig a ramp, walk against the wall and look up while digging.");
             if(Mass is var mass && mass.LoadKg>=.95f*mass.RatedKg) Offer(Clue.Full,"Your ship is at least 95% full. Unload before adding cargo.");
 
             if(pending!=0)
@@ -191,11 +199,23 @@ namespace Heliopause
                 Notify(message,8);
             }
 
+            bool Told(Clue what) => (clues & (1<<(int)what))!=0;
+
             void Offer(Clue what,string line)
             {
-                int bit=1<<(int)what;
-                if((clues&bit)==0) (pending,message)=(bit,line);
+                if(!Told(what)) (pending,message)=(1<<(int)what,line);
             }
+        }
+
+        // The first iron outcrop has no map pin. Read the same exposed face as Scan.
+        bool FacingOre()
+        {
+            var eye=eyes.transform;
+            if(!Physics.Raycast(eye.position,eye.forward,out var hit,GroundTool.Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                || !GroundBed.Terrain(hit.collider)) return false;
+            var p=Rotation*hit.point;
+            return HandheldScanner.SurfaceOre(hit,Latitude*OceanWorld.Radius+p.x,SurfaceAngle*OceanWorld.Radius+p.z,
+                p.y+Local.Position.y,out _)>=Matter.Quartz;
         }
 
         // Beside a mark of something that he has never held.
@@ -404,7 +424,10 @@ namespace Heliopause
                     HomeWheel.Find(part,out int page,out _);
                     next=home==null && game.Pack.Store.Holds(Tool.Kit)>0?$"Unfold your building crate within {HomeCable.Length:0} m of the ship.":
                         oven?"Fit a power post. Run its cable to the ship.":"Fit a furnace on a floor in your shelter.";
-                    how=$"Builder     /     Hold Q     /     {HomeWheel.Pages[page].name}     /     {HomeWheel.Name(part)}";
+                    string tool=game.Pack.Store.Owns(Tool.Grip)?"Build":"Builder";
+                    string parts=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Build,Btn.L1)).ToString():
+                        KeyMap.Now(KeyMap.Place.Foot,"Q");
+                    how=KeyMap.Told+$"{tool}     /     Hold {parts}     /     {HomeWheel.Pages[page].name}     /     {HomeWheel.Name(part)}";
                     if(!oven && !power) transfer="Connect a power post. Load ore above, take bars below.";
                 }
                 else if(!power && !home.Cable.Plugged) next="Plug the power post cable into the ship.";

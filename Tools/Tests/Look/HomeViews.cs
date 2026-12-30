@@ -980,7 +980,7 @@ namespace Heliopause
             Require(site.DrayBerth(site.Fittings[first.Id]) && pose==site.DrayPose(first),"Continue keeps the berth");
             CheckFeet(pose);
             yield return frames(60);
-            if(only=="home-dray-keel")
+            if(only is "home-dray-keel" or "home-dray-wire")
             {
                 var order=site.Ships[first.Id];
                 var tray=site.Lockers[first.Id];
@@ -1007,6 +1007,50 @@ namespace Heliopause
                 Require(site.Ships[second.Id].Prompt(site,second).Contains("Missing") && !site.Ships[second.Id].Supplied,
                     "the incomplete order still lists missing goods");
                 var paid=HomeShipOrder.Capture(site).Single(o=>o.Fitting==first.Id);
+                if(only=="home-dray-wire")
+                {
+                    for(int i=0;i<DraySlip.States;i++) Ledger.FinishHullStage(site,first.Id);
+                    yield return frames(12);
+                    Vector3 Point(Vector3 p) => World(site,pose.MultiplyPoint3x4(p));
+                    void Aim(Vector3 socket,bool aft)
+                    {
+                        var boots=new Vector3(-4,0,socket.z);
+                        Stand(Point(boots));
+                        var eye=Point(boots+Vector3.up*1.6f);
+                        Require(game.Home.AimWire(new Ray(eye,Point(socket)-eye),2.45f,out var yard,out var id,out bool rear) &&
+                            yard.Site==site && id==first.Id && rear==aft,"socket within reach from the platform");
+                    }
+                    HomeRefusal Wire(HomeShipOrder.Request request) => Ledger.Commit(new HomeEdit {
+                        Action=HomeAction.ShipOrder,Site=site.Id,Revision=site.Revision,Fitting=first.Id,State=(byte)request },game.Home,out _);
+                    Aim(HomeShipOrder.Aft.Seat,true);
+                    Require(Wire(HomeShipOrder.Request.Connect)==HomeRefusal.Changed,"cannot finish without taking the plug");
+                    Aim(HomeWiring.Loose,false);
+                    Require(Wire(HomeShipOrder.Request.Take)==HomeRefusal.None && Wire(HomeShipOrder.Request.Connect)==HomeRefusal.Reach,
+                        "must walk the cable aft");
+                    Resume();
+                    yield return frames(12);
+                    Require(order.Stage==HomeShipOrder.Step.Wiring && order.Carrier<0,"unfinished cable returns to the bracket");
+                    Aim(HomeShipOrder.Feed.Seat,false);
+                    Require(Wire(HomeShipOrder.Request.Take)==HomeRefusal.None,"take cable again");
+                    Aim(HomeShipOrder.Aft.Seat,true);
+                    Require(Wire(HomeShipOrder.Request.Connect)==HomeRefusal.None && Wire(HomeShipOrder.Request.Connect)==HomeRefusal.Changed,
+                        "one connection only");
+                    Resume();
+                    Require(order.Stage==HomeShipOrder.Step.Engines && HomeShipOrder.Capture(site).Single(o=>o.Fitting==first.Id).Grams.SequenceEqual(paid.Grams),
+                        "Continue keeps the cable and the original payment");
+                    var wired=CrewHomes.Encode(site,default,null,null,true);
+                    Clear();
+                    using var joining=new CrewSession(game);
+                    using var visitor=new CrewHomes(joining,game);
+                    using var data=new System.IO.BinaryReader(new System.IO.MemoryStream(wired));
+                    Require(visitor.Receive(0,data)==Verdict.Applied,"guest accepts the wired Dray");
+                    site=Ledger.Sites.Single();
+                    yield return frames(30);
+                    Require(site.Ships[first.Id].Stage==HomeShipOrder.Step.Engines && game.Home.Of(site).Wiring.ContainsKey(first.Id),
+                        "guest sees wiring on the skin");
+                    yield return shot(only,Point(new Vector3(-4.45f,1.61f,3.55f)),Point(new Vector3(-2.7f,1.45f,.1f)),58);
+                    yield break;
+                }
                 var bay=new HomeFitting { Id=200, Kind=HomeKind.Charger, Mount=HomeMount.Ground };
                 bay.Set(new Vector3(12.7f,1.15f,15),180);
                 site.Fittings.Add(bay.Id,bay);
@@ -1130,7 +1174,7 @@ namespace Heliopause
             Require(Time.time-began<10,"it stands within ten seconds");
             yield return frames(2);
             Require(Hung(),"and hangs on it once it stands");
-            if(only is "home-dray-yard" or "home-dray-keel")
+            if(only is "home-dray-yard" or "home-dray-keel" or "home-dray-wire")
             {
                 yield return DrayYard(site);
                 Clear();

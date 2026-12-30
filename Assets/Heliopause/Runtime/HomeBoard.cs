@@ -551,6 +551,8 @@ namespace Heliopause
         internal HomeBuild Build { get; private set; }
         internal HomeBoard Board { get; private set; }
         HomeField.View homeView;
+        bool atWire;
+        HomeShipOrder.Request? wireRequest;
         ushort homeKey, homeFitting;
         bool warnedAboutAir;
         (ushort charger,int robot) robot; // The one that the eye rests on, and whether it lies on its side.
@@ -565,10 +567,14 @@ namespace Heliopause
             if(!Home.Ledger.Provisioned(FreightPeer)) Home.Ledger.Provision(FreightPeer);
         }
 
+        readonly HomeRaySurvey shutterSurvey=new();
+
         // The sight line ends on a door, a locker, a lamp or the panel.
         bool AimHome(Ray ray)
         {
             homeView=null;
+            atWire=false;
+            wireRequest=null;
             homeKey=homeFitting=0;
             portShip=-1;
             atPlug=false;
@@ -583,6 +589,25 @@ namespace Heliopause
             {
                 Prompt=Home.About(crew,robot.charger,robot.robot,out tipped) ?? "";
                 if(tipped) { homeView=crew; focus=Use.Home; }
+                return true;
+            }
+            if(Home.AimWire(ray,reach,out var yard,out var id,out bool aft))
+            {
+                var ship=yard.Site.Ships[id];
+                homeView=yard;
+                homeFitting=id;
+                focus=Use.Home;
+                if(ship.Stage>=HomeShipOrder.Step.Engines) Prompt="Dray wired    Ready for engines";
+                else if(ship.Carrier==FreightPeer)
+                {
+                    wireRequest=aft?HomeShipOrder.Request.Connect:HomeShipOrder.Request.Stow;
+                    Prompt=aft?"E   Connect Dray wiring":"E   Stow Dray wiring";
+                }
+                else if(ship.Carrier>=0) Prompt="A crewmate has the Dray cable";
+                else if(aft) Prompt="Bring the Dray cable from the port hatch";
+                else if(Full || Home.Ledger.CarryingCable(FreightPeer)) Prompt="Hands full";
+                else { wireRequest=HomeShipOrder.Request.Take; Prompt="E   Take Dray cable to the aft socket"; }
+                atWire=true;
                 return true;
             }
             if(Build.Small(ray,reach,ref view,ref fitting)) key=0;
@@ -635,9 +660,10 @@ namespace Heliopause
                     HomeKind.Thermometer when view.Site.OnWindow(thing)=>thing.State==HomeFitting.On?
                         "Reading through the glass     E   Read this side":"Reading this side     E   Read through the glass",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
-                    HomeKind.FoldrayShutter=>thing.ShutterOpen?"No family    0 pearls    E   Close shutter":"E   Inspect Foldray shutter",
+                    HomeKind.FoldrayShutter=>thing.ShutterOpen?
+                        "No family    0 pearls    "+shutterSurvey.Read(this,view.Site,thing)+"    E   Close shutter":"E   Inspect Foldray shutter",
                     HomeKind.SandBed when view.Site.Beds.TryGetValue(fitting,out var bed)=>
-                        bed.Prompt(thing,Settings)+(Status(view,thing) is string needs?"    "+needs:""),
+                        FounderPrompt(view.Site,fitting)+bed.Prompt(thing,Settings)+(Status(view,thing) is string needs?"    "+needs:""),
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing):
@@ -808,6 +834,7 @@ namespace Heliopause
 
         internal void NameHome()
         {
+            if(atWire) return;
             if(homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var fitting))
             {
                 if(fitting.Kind==HomeKind.SandBed)
@@ -877,6 +904,11 @@ namespace Heliopause
         void HandleHome(byte doorFlag=HomePart.Open,bool cooler=false)
         {
             if(homeView==null) return;
+            if(atWire)
+            {
+                if(wireRequest is HomeShipOrder.Request request) DrayOrder(homeView.Site,request);
+                return;
+            }
             if(tipped) { Home.Right(homeView,robot.charger,robot.robot); return; }
             if(atPlug || portShip>=0) { HandlePost(homeView.Site); return; }
             var site=homeView.Site;
@@ -884,6 +916,7 @@ namespace Heliopause
             if(homeFitting!=0)
             {
                 if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
+                if(thing.Kind==HomeKind.SandBed && MoveFounders(site,thing)) return;
                 if(thing.Kind==HomeKind.OilTank) { TransferOil(thing,false); return; }
                 if(thing.Kind==HomeKind.DrayOutline)
                 {

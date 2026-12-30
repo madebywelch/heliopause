@@ -9,8 +9,9 @@ namespace Heliopause
     // while they check space and cost again, then publish the agreed change.
     internal sealed class CrewTrays : CrewReplica
     {
-        enum Op : byte { Request, Grant, Reject, Commit, Cancel, State }
+        enum Op : byte { Request, Grant, Reject, Commit, Cancel, State, Case }
         readonly KeeperTray[] solo;
+        readonly FounderCargo[] soloCases;
         readonly Dictionary<int,KeeperTray> reserved=new();
         Action pending;
         LifeTown requested;
@@ -19,17 +20,24 @@ namespace Heliopause
         internal CrewTrays(CrewSession crew,Expedition game):base(crew,game)
         {
             solo=game.SaveTrays();
+            soloCases=game.SaveCases();
+            game.RestoreCases(crew.ResumingCases);
             game.RestoreTrays(crew.ResumingTrays);
         }
 
-        public override void Dispose() => game.RestoreTrays(solo);
+        public override void Dispose()
+        {
+            game.RestoreTrays(solo);
+            game.RestoreCases(soloCases);
+        }
         internal override void Left(int peer) => reserved.Remove(peer);
         internal override void Joined(int peer)
         {
             foreach(var tray in game.Trays.Values) Publish(tray,peer);
+            foreach(var cargo in game.FounderCases.Values) PublishCase(cargo,peer);
         }
 
-        bool Busy(uint town)
+        internal bool Busy(uint town)
         {
             foreach(var tray in reserved.Values) if(tray.town==town) return true;
             return false;
@@ -43,7 +51,19 @@ namespace Heliopause
             return true;
         }
 
-        void Publish(KeeperTray tray,int peer=-1)
+        internal void PublishCase(FounderCargo cargo,int peer=-1)
+        {
+            using var bytes=new MemoryStream();
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)Op.Case);
+            w.Write(cargo.town);
+            cargo.bed.Write(w);
+            w.Write(cargo.site);
+            w.Write(cargo.fitting);
+            Send(bytes.ToArray(),peer);
+        }
+
+        internal void Publish(KeeperTray tray,int peer=-1)
         {
             using var bytes=new MemoryStream();
             using var w=new BinaryWriter(bytes);
@@ -122,6 +142,13 @@ namespace Heliopause
                     game.Trays[tray.town]=tray;
                     Publish(tray);
                 }
+                return Verdict.Applied;
+            }
+            if(op==Op.Case && size==8+FounderBed.Bytes)
+            {
+                var cargo=new FounderCargo {town=r.ReadUInt32(),bed=FounderBed.Read(r),site=r.ReadByte(),fitting=r.ReadUInt16()};
+                if(!cargo.Valid) return Verdict.Malformed;
+                game.FounderCases[cargo.bed.id]=cargo;
                 return Verdict.Applied;
             }
             if(op==Op.State && size==17+FounderBed.Bytes)

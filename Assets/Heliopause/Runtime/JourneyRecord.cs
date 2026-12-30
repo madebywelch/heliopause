@@ -171,6 +171,7 @@ namespace Heliopause
         public string Ground;
         public DungPat[] Dung;
         public KeeperTray[] Trays;
+        public FounderCargo[] FounderCases;
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What this pilot has held, what the ship's printer makes and how far it is. Older saves have none.
         public int[] Learned;
