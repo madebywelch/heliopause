@@ -532,10 +532,11 @@ namespace Heliopause
             bool turning=way.Frames<=turn && !cut;
             // Spread the first builder preview and wheel textures
             // over covered frames. Each loader also serves direct rehearsal starts.
-            if(turning && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
+            if(!cut && way.Frames<=5 && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
             {
                 if(way.Frames==3) HomeParts.Load();
                 if(way.Frames==4) GetComponent<Instruments>()?.PrepareWheel();
+                if(way.Frames==5) GetComponent<Instruments>()?.PrepareToolRing();
             }
             // The same pose that the pilot's first look around starts from.
             // Whoever lies, drives, falls or floats is posed by what holds them.

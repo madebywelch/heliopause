@@ -195,17 +195,29 @@ namespace Heliopause
                 lines.Add(Arc(V(0,.62f),1.06f,126,234));
             }
             var pixels=new Color32[n*n];
-            for(int i=0;i<pixels.Length;i++)
+            Array.Fill(pixels,new Color32(255,255,255,0));
+            if(dot>0) Stroke(at,at,dot);
+            foreach(var line in lines)
+                for(int k=1;k<line.Length;k++) Stroke(line[k-1],line[k],.065f);
+
+            // Only visit pixels within the stroke and its half-pixel fringe.
+            void Stroke(Vector2 a,Vector2 end,float radius)
             {
-                var p=new Vector2((i%n+.5f)/n*2-1,(i/n+.5f)/n*2-1);
-                float d=dot>0?(p-at).magnitude-dot:9;
-                foreach(var l in lines)
-                for(int k=1;k<l.Length;k++)
+                var b=end-a;
+                float length2=b.sqrMagnitude;
+                int First(float v) => Max(0,FloorToInt((v+1-radius)*n*.5f)-1);
+                int Last(float v) => Min(n-1,CeilToInt((v+1+radius)*n*.5f));
+                int left=First(Min(a.x,end.x)), right=Last(Max(a.x,end.x));
+                int bottom=First(Min(a.y,end.y)), top=Last(Max(a.y,end.y));
+                for(int y=bottom;y<=top;y++)
+                for(int x=left;x<=right;x++)
                 {
-                    Vector2 a=l[k-1], b=l[k]-a;
-                    d=Min(d,(p-a-b*Clamp01(Vector2.Dot(p-a,b)/b.sqrMagnitude)).magnitude-.065f);
+                    var p=new Vector2((x+.5f)/n*2-1,(y+.5f)/n*2-1)-a;
+                    if(length2>0) p-=b*Clamp01(Vector2.Dot(p,b)/length2);
+                    float d=p.magnitude-radius;
+                    Color32 ink=new Color(1,1,1,Clamp01(.5f-d*n*.5f));
+                    if(ink.a>pixels[y*n+x].a) pixels[y*n+x]=ink;
                 }
-                pixels[i]=new Color(1,1,1,Clamp01(.5f-d*n*.5f));
             }
             return Printed(pixels,n);
         }
@@ -235,10 +247,15 @@ namespace Heliopause
             if(level) Text(x,y+46,"Level",13,Brass,50,true);
         }
 
-        void DrawToolRing(float w,float h)
+        internal void PrepareToolRing()
         {
             if(!toolSector) toolSector=Sector(false,4);
             if(!toolEdge) toolEdge=Sector(true,4);
+        }
+
+        void DrawToolRing(float w,float h)
+        {
+            PrepareToolRing();
             var hands=game.Hands;
             int chosen=hands.Candidate;
             var middle=new Vector2(w*.5f,h*.5f-24);
