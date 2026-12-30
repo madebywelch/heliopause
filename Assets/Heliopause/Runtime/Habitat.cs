@@ -75,6 +75,7 @@ namespace Heliopause
         // The last ones before the cold stay low.
         internal float Stature(int kind) => World==2 ? 1.08f+.18f*Grass : PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*
             Mathf.Lerp(.55f,1,PlantLine.Hold(kind,warmth))*(kind==0 ? 1-.60f*youth : kind==2 ? 1+.42f*mat : 1);
+        readonly int World;
         readonly bool arid;
         internal readonly int Variety;
         // The ground shader takes zero grass, rock and cracks for a rock stack,
@@ -88,25 +89,34 @@ namespace Heliopause
             return t*t*(3-2*t);
         }
 
-        internal static float Regrowth(double east,double north,int species)
+        internal static float Regrowth(double east,double north,int species) => Regrowth(OceanWorld.World,east,north,species);
+
+        internal static float Regrowth(int world,double east,double north,int species)
         {
-            if (Homes.Overgrown(World, east, north, species)) return 0;
+            if (Homes.Overgrown(world, east, north, species)) return 0;
             if (species > 1) return 1;
-            return LandingSite.Clear(east, north, species == 0 ? 4.7f : 1.8f) ? 0 : 1;
+            return LandingSite.Clear(world, east, north, species == 0 ? 4.7f : 1.8f) ? 0 : 1;
         }
 
-        internal static float Rainfall(Vector3 point)
+        internal static float Rainfall(Vector3 point) => Rainfall(OceanWorld.World,point);
+
+        static float Rainfall(int world,Vector3 point)
         {
-            var q=RotateBand(point*.00054f+(Vector3)Domain(World)*.013f);
-            float water=.45f*Squall.Humidity(World)+.31f*Noise(q)+.24f*Noise(q*5.73f);
-            return Mathf.Clamp01(water-.28f*Mathf.Abs(point.x)/(float)Radius);
+            var q=RotateBand(point*.00054f+(Vector3)Domain(world)*.013f);
+            float water=.45f*Squall.Humidity(world)+.31f*Noise(q)+.24f*Noise(q*5.73f);
+            return Mathf.Clamp01(water-.28f*Mathf.Abs(point.x)/(float)RadiusOf(world));
         }
 
         public static Habitat Sample(double east,double north,float height,Vector3 normal) =>
-            new(east,north,height,normal);
+            new(OceanWorld.World,east,north,height,normal);
 
-        Habitat(double east,double north,float height,Vector3 normal)
+        internal static Habitat Sample(int world,double east,double north,float height,Vector3 normal) =>
+            new(world,east,north,height,normal);
+
+        Habitat(int world,double east,double north,float height,Vector3 normal)
         {
+            World=world;
+            double radius=RadiusOf(World);
             arid=Biome(World)==1;
             regolith=null;
             if(!HasAir(World))
@@ -114,13 +124,14 @@ namespace Heliopause
                 // Metres of fines, bare only where a wall sheds them.
                 var ground=Substrate(World,east,north,height,normal);
                 this=default;
+                World=world;
                 Ground=Elevation=height;
                 Clearance=height;
                 Up=normal.y;
                 Rock=Mathf.Max(.05f,ground.y);
                 Soil=ground.x;
                 Region=new BiomeBlend(0,0,height);
-                regolith=Rock>.4f?"Crater wall":Mare(Point(east/Radius,north/Radius),Seed(World))>.5f?"Dark plain":"Highland";
+                regolith=Rock>.4f?"Crater wall":Mare(PointOn(World,east/radius,north/radius),Seed(World))>.5f?"Dark plain":"Highland";
                 return;
             }
             Clearance=height+OpenOcean.Draft-Waterline(east,north);
@@ -129,7 +140,7 @@ namespace Heliopause
             normal=Footing(World,normal);
             Elevation=height=AboveValley(World,east,north,height,out float flow,out float cut);
             Up=normal.y;
-            var p=Point(east/Radius,north/Radius);
+            var p=PointOn(World,east/radius,north/radius);
             // Seeded spherical coordinates keep ecotones fixed through tile reloads,
             // origin shifts and weather. Match BiomeWeights in Geology.hlsl.
             var domain=Domain(World);
@@ -186,7 +197,7 @@ namespace Heliopause
             Soil=Mathf.Clamp01(bed.x*(1-.83f*scoured)-.15f*Wind);
             float joint=1-Ramp(.015f,.08f,Mathf.Abs(fines-.265f));
             Cracks=Mathf.Max(bed.z,joint*scoured);
-            Moisture=Mathf.Clamp01(.48f*Rainfall(p)+.46f*bed.w+.12f*Cracks+.10f*(1-Wind)-.12f*high+retained);
+            Moisture=Mathf.Clamp01(.48f*Rainfall(World,p)+.46f*bed.w+.12f*Cracks+.10f*(1-Wind)-.12f*high+retained);
             float turf=Ramp(.16f,.74f,Soil)*Ramp(arid?.17f:.30f,arid?.54f:.65f,Moisture);
             // Dunes move faster than turf can root. Shrubs hold on in the level
             // troughs, where the water table is near, and nothing on a slope.

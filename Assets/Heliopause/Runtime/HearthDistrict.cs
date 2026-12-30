@@ -30,10 +30,12 @@ namespace Heliopause
 
         // Centres lie at least 100 m inside their cell. The longest path,
         // including the mound radius and the width of a rock, reaches 72 m.
-        internal static void Protect(double x,double z,HearthRange[] reserved)
+        internal static void Protect(double x,double z,HearthRange[] reserved) => Protect(OceanWorld.World,x,z,reserved);
+
+        internal static void Protect(int world,double x,double z,HearthRange[] reserved)
         {
             Array.Clear(reserved,0,reserved.Length);
-            if(OceanWorld.World!=Lumen) return;
+            if(world!=Lumen) return;
             int n=0;
             for(int i=(int)Math.Floor(x/Step);i<=(int)Math.Floor((x+IslandStream.Side)/Step);i++)
             for(int j=(int)Math.Floor(z/Step);j<=(int)Math.Floor((z+IslandStream.Side)/Step);j++)

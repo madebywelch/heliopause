@@ -40,7 +40,8 @@ namespace Heliopause
         public double Latitude => East / OceanWorld.RadiusOf(World);
         public double Longitude => North / OceanWorld.RadiusOf(World);
         public Quaternion Pose => Quaternion.FromToRotation(Vector3.up, Normal);
-        public bool Valid => Normal.y > 0 && World == OceanWorld.World && terrainSeed == OceanWorld.GroundKey(World);
+        public bool Valid => ValidFor(OceanWorld.World);
+        bool ValidFor(int world) => Normal.y > 0 && World == world && terrainSeed == OceanWorld.GroundKey(World);
 
         LandingSite(int world, double east, double north, float deck, Vector3 normal, Vector3 heading=default)
         {
@@ -56,11 +57,13 @@ namespace Heliopause
 
         // Only woody stems and exposed rock need to leave space for the hull,
         // the starboard ramp and a forward departure. Turf stays continuous.
-        public static bool Clear(double east, double north, float radius)
+        public static bool Clear(double east, double north, float radius) => Clear(OceanWorld.World, east, north, radius);
+
+        internal static bool Clear(int world, double east, double north, float radius)
         {
             // What stood beside a home when it was built still stands on return.
-            if (Homes.Occupied(OceanWorld.World, east, north, Mathf.Min(radius, .25f))) return true;
-            if (!Current.Valid) return false;
+            if (Homes.Occupied(world, east, north, Mathf.Min(radius, .25f))) return true;
+            if (!Current.ValidFor(world)) return false;
             if (crew == null) return Current.Occupied(east, north, radius);
             foreach (var site in crew)
                 if (site.Occupied(east, north, radius)) return true;
@@ -104,8 +107,8 @@ namespace Heliopause
         bool Occupied(double east, double north, float radius)
         {
             double dx=east-East, dz=north-North;
-            if(Math.Abs(dz)>Math.PI*OceanWorld.Radius)
-                dz=Math.IEEERemainder(dz,2*Math.PI*OceanWorld.Radius);
+            if(Math.Abs(dz)>Math.PI*OceanWorld.RadiusOf(World))
+                dz=Math.IEEERemainder(dz,2*Math.PI*OceanWorld.RadiusOf(World));
             // A resumed mooring can point in any direction. Reserve both
             // ramps in deck space, including the runout beyond the toe.
             double x=dx*forward.y-dz*forward.x, z=dx*forward.x+dz*forward.y;

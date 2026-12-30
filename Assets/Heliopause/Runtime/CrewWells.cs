@@ -1,3 +1,5 @@
+using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -11,7 +13,7 @@ namespace Heliopause
     internal sealed class CrewWells : CrewReplica
     {
         // Host records are distinct from every one-byte pilot order.
-        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled, Tripod, Receipt, Pouring }
+        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled, Tripod, Receipt, Pouring, Stroke }
         sealed class Rig
         {
             internal string Pilot;
@@ -30,7 +32,7 @@ namespace Heliopause
         // A guest's canister. He says which one and for how many strokes he held it.
         // The host pours into the pack he keeps for that guest and answers in grams,
         // so a request that is said twice pours once.
-        const byte Dip=64;
+        const byte Dip=64, Paid=65;
         internal const int Most=10; // Strokes in one request, a second of holding.
         const float Reach=3.25f, Again=1.5f; // The arm's 2.5 m and a step on the line.
         enum Word : byte { Fine, Later, Reach, Dry, Added, Full, Moved }
@@ -180,6 +182,11 @@ namespace Heliopause
         internal void Operate(PumpAction action,Perch site,Vector3 mouth,int slot)
         {
             if(crew.IsHost || !drill.Store.SurveyReady || crew.Returning || Operating || Dipping!=0) return;
+            if(action==PumpAction.Plug && Pilot(0)==null && !game.Cutter.Cable(out _))
+            {
+                game.CrewNotice("Need a parked ship with a free port within 30 m");
+                return;
+            }
             crew.Get<CrewGear>().Tick(0,true);
             pending=++sequence;
             if(pending==0) pending=++sequence;
@@ -207,12 +214,9 @@ namespace Heliopause
             var gear=crew.Get<CrewGear>().For(source);
             string Apply()
             {
-                // The portable cable terminates at the host ship. A pilotless
-                // server must still settle the request and release the slot.
-                if(game==null) return "Portable pump needs a host ship";
                 if(Pilot(source) is not { Heard:true,Away:false } pilot || pilot.Aboard!=source ||
                     !pilot.Frame.Outside || pilot.Frame.Floating || pilot.Frame.Lost || pilot.Frame.InTransfer ||
-                    !site.Locate(pilot.Frame,out var pose) || !site.Locate(game,out var local))
+                    !site.Locate(pilot.Frame,out var pose))
                     return "Stand outside beside the pump";
                 if(gear.Held!=Inventory.Tool.Canister || gear[slot]!=Inventory.Tool.Canister)
                     return "Hold the canister and try again";
@@ -224,6 +228,19 @@ namespace Heliopause
                 };
                 var eye=pilot.Frame.Feet+Vector3.up*1.6f;
                 if((pose.position+pose.rotation*target-eye).sqrMagnitude>6*6) return "Move closer to the pump";
+                if(game==null)
+                {
+                    if(action==PumpAction.Set && ((site.Pose*Vector3.up-Vector3.up).sqrMagnitude>.0001f ||
+                        !OceanWorld.TryLand(0,site.East,site.North,out float deck,out var normal) || normal.y<.95f ||
+                        Mathf.Abs(deck+LandingGear.Feet[0].y-site.Level)>.4f)) return "Set the pump on level ground";
+                    bool connected=drill.Portable.Plugged;
+                    var result=drive.Apply(drill,action,site,mouth,ref gear.Pack[slot],
+                        action==PumpAction.Plug?Port(source):null,Storm(site));
+                    if(!connected && drill.Portable.Plugged) supplier=source;
+                    if(connected && !drill.Portable.Plugged) Disconnect();
+                    return result;
+                }
+                if(!site.Locate(game,out var local)) return "Stand outside beside the pump";
                 if(action==PumpAction.Set)
                 {
                     var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
@@ -246,6 +263,83 @@ namespace Heliopause
             w.Write(result);
             receipts[source]=stream.ToArray();
             Send(receipts[source],source);
+            return Verdict.Applied;
+        }
+
+        // A pilotless server has no battery. Like a home cable, the ship
+        // owner meters the actual service bus. Allow one unpaid stroke at a
+        // time and discard late replies when the cable changes hands.
+        readonly GroundPumpDrive drive=new();
+        int supplier,stroke,due;
+        float elapsed;
+
+        float Storm(in Perch site)
+        {
+            var point=OceanWorld.PointOn(0,site.Latitude,site.Longitude);
+            var air=new Squall.FrontReading(0,point,(float)crew.WeatherTime,site.Level);
+            return air.Hazard.Severity(air.Storm);
+        }
+
+        Vector3? Port(int peer)
+        {
+            if(crew.Absent(peer) || Pilot(peer) is not { Heard:true,Away:false } pilot || pilot.Aboard!=peer || pilot.Hull==null) return null;
+            var f=pilot.Frame;
+            if(!f.Landed || f.Afloat || f.Lost || f.InTransfer || f.Velocity.sqrMagnitude>.09f ||
+                !drill.Portable.Site.Locate(f,out var pose)) return null;
+            var end=Quaternion.Inverse(pose.rotation)*(pilot.Hull.Port.Contact-pose.position);
+            return end.magnitude<=HomeCable.Length?end:null;
+        }
+
+        void Disconnect()
+        {
+            supplier=due=0;
+            elapsed=0;
+            drill.Portable.Plugged=false;
+            drill.Lead=default;
+            drill.Shake=false;
+        }
+
+        void PumpTick(float dt)
+        {
+            if(Port(supplier) is not Vector3 lead) { Disconnect(); return; }
+            drill.Lead=lead;
+            elapsed=Mathf.Min(2*GroundPump.Step,elapsed+dt);
+            if(due!=0 || elapsed<GroundPump.Step) return;
+            elapsed-=GroundPump.Step;
+            if(!drive.Inspect(drill,Storm(drill.Portable.Site))) return;
+            due=++stroke;
+            if(due==0) due=++stroke;
+            var request=new byte[5];
+            request[0]=(byte)Report.Stroke;
+            BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(1),due);
+            Send(request,supplier);
+        }
+
+        Verdict Supply(BinaryReader r)
+        {
+            int number=r.ReadInt32();
+            if(number==0 || Pilot(0)!=null) return Verdict.Malformed;
+            bool connected=!crew.Visiting && drill.Portable.Plugged && game.Cutter.Cable(out _);
+            bool paid=connected && GroundPumpDrive.Pay(game.Power,1);
+            if(!paid) game.CrewNotice(connected?"Low ship power. Pump unplugged":"Pump cable pulled loose");
+            var reply=new byte[6];
+            reply[0]=Paid;
+            BinaryPrimitives.WriteInt32LittleEndian(reply.AsSpan(1),number);
+            reply[5]=(byte)(paid?1:0);
+            Send(reply,0);
+            return Verdict.Applied;
+        }
+
+        Verdict Settle(int source,BinaryReader r)
+        {
+            int number=r.ReadInt32(),paid=r.ReadByte();
+            if(number==0 || paid>1 || r.BaseStream.Length!=6) return Verdict.Malformed;
+            if(source!=supplier || number!=due) return Verdict.Ignored;
+            due=0;
+            if(paid==0 || !Port(source).HasValue) Disconnect();
+            else if(drive.Inspect(drill,Storm(drill.Portable.Site)) && !drill.Shake)
+                drill.Portable.Draw(drill.Store,1);
+            Pillow();
             return Verdict.Applied;
         }
 
@@ -399,6 +493,8 @@ namespace Heliopause
         internal override void Joined(int peer)
         {
             if(!crew.IsHost) return;
+            // A replacement connection has no outstanding meter request.
+            if(supplier!=0 && peer==supplier) Disconnect();
             // Saved beds can predate the current survey, including idle
             // drills with zero drawdown. Replay those and newly dry beds.
             Send(Reset(drill.Finder.First),peer);
@@ -432,6 +528,7 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
+            if(supplier!=0 && peer==supplier) Disconnect();
             receipts.Remove(peer);
             settled.Remove(peer);
             pace.Remove(peer);
@@ -481,6 +578,7 @@ namespace Heliopause
                 else if(Dipping!=0 && publish && Time.unscaledTime>=again) Ask();
                 return;
             }
+            if(supplier!=0) PumpTick(dt);
             if(publish) Pillow();
             if(publish && game!=null && crew.Pilots.Length>1) TellTripod();
             if(crew.Visiting && drill.Own.Running) drill.Own.Phase=Pump.Stopped;
@@ -533,6 +631,7 @@ namespace Heliopause
             {
                 var command=r.ReadByte();
                 if((PumpAction)command is >=PumpAction.Set and <=PumpAction.Fill) return Operate(source,(PumpAction)command,r);
+                if(command==Paid) return Settle(source,r);
                 if(command==Dip) return Pour(source,r);
                 var order=(WellOrder)command;
                 if(order>WellOrder.Return || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
@@ -550,6 +649,7 @@ namespace Heliopause
             if(source!=0) return Verdict.Malformed;
             switch((Report)r.ReadByte())
             {
+                case Report.Stroke when r.BaseStream.Length==5: return Supply(r);
                 case Report.Receipt: return Receipt(r);
                 case Report.Pillow: return ReadPillow(r);
                 case Report.Taken when r.BaseStream.Length==1:

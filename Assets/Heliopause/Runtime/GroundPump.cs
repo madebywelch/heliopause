@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using PumpAction=Heliopause.GroundTool.PumpAction;
 
 namespace Heliopause
 {
@@ -31,7 +32,7 @@ namespace Heliopause
 
         internal readonly double East => Site.East+(Site.Pose*Intake).x;
         internal readonly double North => Site.North+(Site.Pose*Intake).z;
-        internal readonly float Lift => Site.Level+GroundKit.Suction.At.y-OceanWorld.IntactHeight(East,North)+Bed.Depth;
+        internal readonly float Lift => Site.Level+GroundKit.Suction.At.y-OceanWorld.IntactHeight(0,East,North,0)+Bed.Depth;
 
         // Sample the actual void, including later backfill. Stop at the
         // first obstruction, even when another tunnel lies below it.
@@ -40,7 +41,7 @@ namespace Heliopause
             float depth=0;
             while(depth<lift)
             {
-                if(GroundLedger.Gap(East,Site.Level+GroundKit.Suction.At.y-depth,North) is not float gap || gap<=0) break;
+                if(GroundLedger.Gap(0,East,Site.Level+GroundKit.Suction.At.y-depth,North) is not float gap || gap<=0) break;
                 depth+=Mathf.Clamp(gap,.04f,.4f);
             }
             return Mathf.Min(depth,lift);
@@ -63,13 +64,10 @@ namespace Heliopause
     {
         ref GroundPump PumpKit => ref game.Drill.Portable;
         float pumpTime;
-        int sampledCuts=-1;
-        double sampledEast, sampledNorth;
-        float sampledLift, sampledDepth;
-        string pumpStatus;
+        readonly GroundPumpDrive drive=new();
         GroundPumpView pumpView;
 
-        bool Cable(out Vector3 end)
+        internal bool Cable(out Vector3 end)
         {
             end=default;
             if(!game.Model || game.Lost || !HomeField.Lying(game) || game.PilotSpeed>.3f ||
@@ -92,7 +90,7 @@ namespace Heliopause
                 pumpView?.Dispose();
                 pumpView=null;
                 pumpTime=0;
-                sampledCuts=-1;
+                drive.Reset();
             }
             else
             {
@@ -149,7 +147,7 @@ namespace Heliopause
             bool tank=new Bounds(GroundPumpView.Tank,new Vector3(1.9f,.85f,2.85f)).IntersectRay(ray,out float d) && d<3;
             bool pump=new Bounds(Vector3.up*.18f,new Vector3(.62f,.45f,.5f)).IntersectRay(ray,out d) && d<3;
             string load=$"{kit.Grams/(float)Pool.Density(Pool.Oil):0.0} L";
-            string status=host?pumpStatus:!kit.Laid?"Aim hose at a hole":game.Drill.Shake?"Too deep":
+            string status=host?drive.Status:!kit.Laid?"Aim hose at a hole":game.Drill.Shake?"Too deep":
                 game.Drill.Store.Used(kit.Bed)>=kit.Bed.Stock?"Bed dry":kit.Plugged?"Connected":"Hose lowered";
             if(tank)
             {
@@ -174,22 +172,52 @@ namespace Heliopause
                 var mouth=ray.GetPoint(distance);
                 if(distance is <0 or >4 || mouth.sqrMagnitude is <.36f or >64) return;
                 if(kit.Laid && (mouth-kit.Intake).sqrMagnitude>1) return;
-                TreePrompt=kit.Laid?(host?"E   Plug pump into ship   ":"E   Plug pump into host ship   ")+status:"E   Lower hose into hole";
+                TreePrompt=kit.Laid?(host || game.Crew.Pilot(0)==null?"E   Plug pump into ship   ":"E   Plug pump into host ship   ")+status:"E   Lower hose into hole";
                 if(use) Operate(kit.Laid?PumpAction.Plug:PumpAction.Lower,kit.Site,mouth);
             }
         }
 
         internal enum PumpAction : byte { Set=32, Lower, Plug, Unplug, Lift, Pack, Fill }
 
-        // Never reinterpret a late unplug as a request to lift or pack.
-        internal string ApplyPump(PumpAction action,Perch site,Vector3 mouth,ref ItemStack can)
+        internal string ApplyPump(PumpAction action,Perch site,Vector3 mouth,ref ItemStack can) =>
+            drive.Apply(game.Drill,action,site,mouth,ref can,action==PumpAction.Plug && Cable(out var lead)?lead:null,
+                game.weather.Airflow.PressureSeverity);
+
+        internal void PumpStep(int steps)
         {
-            ref var kit=ref PumpKit;
+            var drill=game.Drill;
+            if(drill.Portable.Plugged && !Cable(out drill.Lead)) return;
+            if(!drive.Inspect(drill,game.weather.Airflow.PressureSeverity) || steps<=0) return;
+            if(!GroundPumpDrive.Pay(game.Power,steps)) drive.Status="Low ship power";
+            else if(!drill.Shake) drill.Portable.Draw(drill.Store,steps);
+        }
+    }
+
+    // The same hose, head and tank limits apply with or without a scene.
+    internal sealed class GroundPumpDrive
+    {
+        int sampledCuts=-1;
+        double sampledEast, sampledNorth;
+        float sampledLift, sampledDepth;
+        internal string Status;
+
+        internal void Reset() => sampledCuts=-1;
+
+        internal static bool Pay(PowerSupply power,int steps)
+        {
+            double cost=GroundPump.KW*GroundPump.Step*steps/3600d;
+            return power.ServiceBudget>=cost && power.Give(cost)==cost;
+        }
+
+        // Never reinterpret a late unplug as a request to lift or pack.
+        internal string Apply(Drilling drill,PumpAction action,Perch site,Vector3 mouth,ref ItemStack can,Vector3? lead,float storm)
+        {
+            ref var kit=ref drill.Portable;
             const string changed="Pump changed. Aim again";
             if(action==PumpAction.Set && !kit.Set)
             {
                 kit=new GroundPump { Set=true,Site=site };
-                PumpStep(0);
+                Inspect(drill,storm);
                 return "Pump set. Aim at a hole and press E to lower the hose";
             }
             if(!kit.Set || !kit.Site.Same(site)) return changed;
@@ -203,20 +231,21 @@ namespace Heliopause
                     return $"Took {grams} g of light oil";
                 case PumpAction.Unplug when kit.Plugged:
                     kit.Plugged=false;
-                    PumpStep(0);
+                    Inspect(drill,storm);
                     return "Pump unplugged";
                 case PumpAction.Lift when kit.Laid && !kit.Plugged:
                     kit.Bed=default;
-                    PumpStep(0);
+                    Inspect(drill,storm);
                     return "Hose recovered";
                 case PumpAction.Pack when !kit.Laid && kit.Grams==0:
                     kit=default;
                     return "Pump packed";
                 case PumpAction.Plug when kit.Laid && !kit.Plugged && (mouth-kit.Intake).sqrMagnitude<=1:
-                    if(!Cable(out _)) return "Need a parked ship with a free port within 30 m";
+                    if(!lead.HasValue) return "Need a parked ship with a free port within 30 m";
+                    drill.Lead=lead.Value;
                     kit.Plugged=true;
-                    PumpStep(0);
-                    return pumpStatus;
+                    Inspect(drill,storm);
+                    return Status;
                 case PumpAction.Lower when !kit.Laid: break;
                 default: return changed;
             }
@@ -225,10 +254,10 @@ namespace Heliopause
             var offsetOnWorld=kit.Site.Pose*mouth;
             double x=kit.Site.East+offsetOnWorld.x,z=kit.Site.North+offsetOnWorld.z;
             float nearest=.32f*.32f;
-            foreach(var cut in GroundLedger.Bores(x,z,.32f))
+            foreach(var cut in GroundLedger.Bores(0,x,z,.32f))
             {
                 if(cut.run.y>=0 || cut.run.x!=0 || cut.run.z!=0) continue;
-                var delta=new Vector3((float)(cut.x-x),0,(float)Math.IEEERemainder(cut.z-z,2*Math.PI*OceanWorld.Radius));
+                var delta=new Vector3((float)(cut.x-x),0,(float)Math.IEEERemainder(cut.z-z,2*Math.PI*OceanWorld.RadiusOf(0)));
                 if(delta.sqrMagnitude>=nearest) continue;
                 nearest=delta.sqrMagnitude;
                 mouth=Quaternion.Inverse(kit.Site.Pose)*(offsetOnWorld+delta);
@@ -237,30 +266,31 @@ namespace Heliopause
             var next=kit;
             next.Intake=mouth;
             var point=new Heliopause.Place(0,next.East,next.North,0);
-            if(!game.Drill.Finder.Near(point,out var bed,out var offset) || offset.magnitude>bed.Radius)
+            if(!drill.Finder.Near(point,out var bed,out var offset) || offset.magnitude>bed.Radius)
                 return "No oil under this hole";
             kit.Intake=mouth;
             kit.Bed=bed;
-            PumpStep(0);
-            return pumpStatus+"   E at hose to plug in";
+            Inspect(drill,storm);
+            return Status+"   E at hose to plug in";
         }
 
-        internal void PumpStep(int steps)
+        // True when the motor needs a paid stroke, including a stalled suction head.
+        internal bool Inspect(Drilling drill,float storm)
         {
-            ref var kit=ref PumpKit;
-            var drill=game.Drill;
+            ref var kit=ref drill.Portable;
             drill.Shake=false;
             drill.Drop=0;
-            if(!kit.Laid) { pumpStatus="Aim hose at a hole"; return; }
+            if(!kit.Laid) { Status="Aim hose at a hole"; return false; }
             float lift=Mathf.Max(0,kit.Lift);
-            float limit=GroundPump.Limit(kit.Site.Level,game.weather.Airflow.PressureSeverity);
+            float limit=GroundPump.Limit(kit.Site.Level,storm);
             // A narrow rod bore needs many gap queries. Reuse the column until
             // an edit, a new intake or a change in required head.
             float check=Mathf.Min(lift,limit);
-            if(sampledCuts!=GroundLedger.Count || sampledEast!=kit.East || sampledNorth!=kit.North || sampledLift!=check || steps==0)
+            int cuts=GroundLedger.Log(0)?.Count??0;
+            if(sampledCuts!=cuts || sampledEast!=kit.East || sampledNorth!=kit.North || sampledLift!=check)
             {
                 sampledDepth=kit.OpenDepth(check);
-                sampledCuts=GroundLedger.Count;
+                sampledCuts=cuts;
                 sampledEast=kit.East;
                 sampledNorth=kit.North;
                 sampledLift=check;
@@ -268,23 +298,19 @@ namespace Heliopause
             float openDepth=sampledDepth;
             drill.Drop=openDepth;
             string head=$"Oil {lift:0.0} m   Suction limit {limit:0.0} m";
-            pumpStatus=head;
-            if(!kit.Plugged) return;
-            if(!Cable(out drill.Lead)) { drill.Lead=default; return; }
-            double cost=GroundPump.KW*GroundPump.Step*steps/3600d;
-            if(game.Power.ServiceBudget<=0 || game.Power.ServiceBudget<cost) { pumpStatus="Low ship power"; return; }
+            Status=head;
+            if(!kit.Plugged) return false;
             if(lift>limit)
             {
                 drill.Shake=true;
-                pumpStatus=head+"   Too deep";
-                game.Power.Give(cost);
-                return;
+                Status=head+"   Too deep";
+                return true;
             }
-            if(openDepth+.08f<lift) { pumpStatus=$"Hose blocked at {openDepth:0.0} m   "+head; return; }
-            if(kit.Grams==GroundPump.Capacity) { pumpStatus="Pillow full"; return; }
-            if(drill.Store.Used(kit.Bed)>=kit.Bed.Stock) { pumpStatus="Bed dry"; return; }
-            pumpStatus=$"{GroundPump.Litres} L/s   "+head;
-            if(kit.Draw(drill.Store,steps)>0) game.Power.Give(cost);
+            if(openDepth+.08f<lift) { Status=$"Hose blocked at {openDepth:0.0} m   "+head; return false; }
+            if(kit.Grams==GroundPump.Capacity) { Status="Pillow full"; return false; }
+            if(drill.Store.Used(kit.Bed)>=kit.Bed.Stock) { Status="Bed dry"; return false; }
+            Status=$"{GroundPump.Litres} L/s   "+head;
+            return true;
         }
     }
 }

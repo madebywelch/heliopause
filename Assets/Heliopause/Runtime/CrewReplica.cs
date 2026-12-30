@@ -112,7 +112,7 @@ namespace Heliopause
             new("Foam",Flow.Log,Writer.Owner,2,(c,g)=>new CrewFoam(c,g)),
             new("Makers",Flow.State,Writer.Owner,2,(c,g)=>new CrewMakers(c,g),250),
             new("Closets",Flow.Log,Writer.Owner,1,(c,g)=>new CrewClosets(c,g)),
-            new("Wells",Flow.Log,Writer.Host,7,(c,g)=>new CrewWells(c,g)),
+            new("Wells",Flow.Log,Writer.Host,8,(c,g)=>new CrewWells(c,g)),
             new("Touch",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewTouch(c,g),60),
             new("Dung",Flow.Log,Writer.Host,2,(c,g)=>new CrewDung(c,g)),
             new("Hose",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewHose(c,g),80),

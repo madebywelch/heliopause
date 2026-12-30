@@ -1008,11 +1008,14 @@ namespace Heliopause
         }
 
         // The strokes of tools that took ground away around a place.
-        internal static IEnumerable<GroundOp> Bores(double east,double north,float range)
+        internal static IEnumerable<GroundOp> Bores(double east,double north,float range) =>
+            Bores(OceanWorld.World,east,north,range);
+
+        internal static IEnumerable<GroundOp> Bores(int planet,double east,double north,float range)
         {
-            if(Current is not World world) yield break;
+            if(For(planet) is not World world) yield break;
             foreach(var op in world.ops)
-                if(op.kind==GroundKind.Dig && Math.Abs(op.x-east)<range && Math.Abs(Math.IEEERemainder(op.z-north,2*Math.PI*Radius))<range) yield return op;
+                if(op.kind==GroundKind.Dig && Math.Abs(op.x-east)<range && Math.Abs(Math.IEEERemainder(op.z-north,2*Math.PI*RadiusOf(planet)))<range) yield return op;
         }
 
         internal static bool Open(int world,double east,double north) =>
@@ -1103,13 +1106,26 @@ namespace Heliopause
         // Roots and stones care whether the surface itself moved. This is the
         // last survey, which is always done before Published tells anybody.
         public static bool Disturbed(double east,double north) =>
-            Open(east,north) && Surveyed(Current,east,Math.IEEERemainder(north,2*Math.PI*Radius),0);
+            Disturbed(OceanWorld.World,east,north);
+
+        internal static bool Disturbed(int planet,double east,double north)
+        {
+            if(worlds.Count==0) return false;
+            north=Math.IEEERemainder(north,2*Math.PI*RadiusOf(planet));
+            return Open(planet,east,north) && Surveyed(For(planet),east,north,0);
+        }
 
         // How far a point lies outside the ground, negative within. Null where
         // nobody has dug, since the land itself answers there.
         internal static float? Gap(double east,double height,double north) =>
-            worlds.Count==0 || !TryField(east,Math.IEEERemainder(north,2*Math.PI*Radius),out var field) ? null :
-                field.Ask(GroundField.Query.Gap,east,Math.IEEERemainder(north,2*Math.PI*Radius),(float)height);
+            Gap(OceanWorld.World,east,height,north);
+
+        internal static float? Gap(int planet,double east,double height,double north)
+        {
+            if(worlds.Count==0) return null;
+            north=Math.IEEERemainder(north,2*Math.PI*RadiusOf(planet));
+            return TryField(planet,east,north,out var field)?field.Ask(GroundField.Query.Gap,east,north,(float)height):null;
+        }
 
         // Whether some floor is still at this height, under however many roofs.
         internal static bool Carries(double east,float level,double north) => Gap(east,level,north) is >-.05f and <.05f;

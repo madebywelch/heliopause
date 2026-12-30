@@ -200,6 +200,16 @@ namespace Heliopause
                 return family.Species==0 && family.ParentSeed==expected.ParentSeed &&
                     family.VarietySeed==expected.VarietySeed && family.Seed==expected.Seed;
             }),"every solid tree resolves to its local population and parent variety");
+            var solids=new System.Collections.Generic.List<FloraField.StandingTrunk>();
+            var nearest=trunks[0].transform.localPosition;
+            double rootE=home.East+nearest.x,rootN=home.North+nearest.z;
+            bool NoRock(int world,double x,double z,float radius) => false;
+            FloraField.SolidTrunks(home.World,rootE,rootN,.1f,e.Flora,NoRock,solids);
+            Check(solids.Count==1 && Math.Abs(solids[0].East-rootE)<.01 && Math.Abs(solids[0].North-rootN)<.01 &&
+                solids[0].Radius>0 && solids[0].Bottom<solids[0].Root && solids[0].Top>solids[0].Root,
+                $"listener sees the solid trunk at {rootE:F2}, {rootN:F2} without streamed terrain");
+            FloraField.SolidTrunks(home.World,home.East,home.North,2,e.Flora,NoRock,solids);
+            Check(solids.Count==0,"listener leaves the landing patch clear");
             int fallen=plants.Felled;
             var sites=Shader.GetGlobalTexture("_TreeSites") as Texture2D;
             Check(sites && sites.format==TextureFormat.R8 && sites.isReadable,"orbital canopy publishes individual tree sites");
@@ -212,6 +222,8 @@ namespace Heliopause
             var outward=Vector3.ProjectOnPlane(trunk.position,trunk.parent.up).normalized;
             trunks[0].Strike(-outward,9);
             Check(plants.Felled==fallen+1,"heavy contact fells the struck tree");
+            FloraField.SolidTrunks(home.World,rootE,rootN,.1f,e.Flora,NoRock,solids);
+            Check(solids.Count==0,"listener removes the felled trunk from placement checks");
             plants.Refresh(true);
             int removed=0;
             var current=sites.GetPixelData<byte>(0);

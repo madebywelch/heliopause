@@ -457,8 +457,7 @@ namespace Heliopause
                     i%LinesPerSpecies/FloraLineage.Populations,i%FloraLineage.Populations);
             for(int i=0;i<basins.Length;i++)
             {
-                uint h=lines[i*FloraLineage.Populations].VarietySeed;
-                basins[i]=new Vector3(h&1023,(h>>10)&1023,h>>20);
+                basins[i]=Basin(lines[i*FloraLineage.Populations].VarietySeed);
             }
         }
 
@@ -488,6 +487,14 @@ namespace Heliopause
             return (state>>8)*(1f/16777216);
         }
 
+        static Vector3 Basin(uint h) => new(h&1023,(h>>10)&1023,h>>20);
+
+        static int FamilyPopulation(Vector3 point,Vector3 offset,float individual)
+        {
+            float basin=Noise(RotateBand(point)*.009f+offset);
+            return basin+.16f*(individual-.5f)<.5f?0:1;
+        }
+
         // Related stands span patch seams. Only their borders mix freely.
         int Line(int species,int variant,Vector3 point,float individual)
         {
@@ -497,9 +504,7 @@ namespace Heliopause
 
         static int Population(int family,Vector3 point,float individual,Vector3 offset)
         {
-            float basin=Noise(RotateBand(point)*.009f+offset);
-            int population=basin+.16f*(individual-.5f)<.5f?0:1;
-            return family*FloraLineage.Populations+population;
+            return family*FloraLineage.Populations+FamilyPopulation(point,offset,individual);
         }
 
         int Slot(int value) => (value%span+span)%span;
@@ -535,15 +540,18 @@ namespace Heliopause
         }
 
         // By a hull, which leaves nothing under the ground either.
-        static bool Struck(double x,double z)
+        static bool Struck(double x,double z) => Struck(World,x,z);
+
+        static bool Struck(int planet,double x,double z)
         {
-            float amount=ImpactField.Intensity(x,z);
-            return amount>.02f || amount>0 && Mathf.Abs(ImpactField.Sample(x,z))>.01f;
+            float amount=ImpactField.Intensity(planet,x,z);
+            return amount>.02f || amount>0 && Mathf.Abs(ImpactField.Sample(planet,x,z))>.01f;
         }
 
+        const float TreeBurial=.17f;
         float Burial(int species) =>
             world==2 && species is 1 or 2?0:
-            species==0?.17f:species==1?.068f:species==4?.020f:.032f;
+            species==0?TreeBurial:species==1?.068f:species==4?.020f:.032f;
 
         bool LostSupport(int x,int z,double east,double north)
         {
@@ -727,31 +735,47 @@ namespace Heliopause
             Measure(patch);
         }
 
+        const float TreeRockClearance=.54f;
+
         static bool Ground(double x,double z,int species,out float y,out Vector3 normal)
         {
             bool lichen=World==2 && species==2;
-            if(!CachedFloor(x,z,out y,out normal) || y<-.03f ||
-                OverlapsRock(x,z,species==0?.54f:lichen?Raintripe.Reach:.16f)) return false;
-            return normal.y>(species==0?.92f:species==4 || lichen?.53f:.73f);
+            return RootBed(x,z,species,lichen,-1,out y,out normal) &&
+                !OverlapsRock(x,z,species==0?TreeRockClearance:lichen?Raintripe.Reach:.16f);
         }
 
-        static bool CachedFloor(double x,double z,out float y,out Vector3 normal)
+        static bool RootBed(double x,double z,int species,bool lichen,int survey,out float y,out Vector3 normal) =>
+            CachedFloor(x,z,out y,out normal,survey) && y>=-.03f &&
+            normal.y>(species==0?.92f:species==4 || lichen?.53f:.73f);
+
+        // Negative survey uses the published triangle. The listener samples
+        // the same split by world, without consulting any scene probes.
+        static bool FloorAt(int survey,double x,double z,out float y)
+        {
+            if(survey<0) return TryFloor(x,z,out y);
+            bool land=OceanWorld.TryLand(survey,x,z,out float deck,out _);
+            y=deck+LandingGear.Feet[0].y;
+            return land;
+        }
+
+        static bool CachedFloor(double x,double z,out float y,out Vector3 normal,int survey=-1)
         {
             // One-sided samples stay inside the same published terrain
             // cell, even if its neighbour has not finished streaming.
             normal=Vector3.up;
             float X=x/Spacing-Math.Floor(x/Spacing)<.5?.2f:-.2f;
             float Z=z/Spacing-Math.Floor(z/Spacing)<.5?.2f:-.2f;
-            if(!TryFloor(x,z,out y) || !TryFloor(x+X,z,out float along) ||
-                !TryFloor(x,z+Z,out float across)) return false;
+            if(!FloorAt(survey,x,z,out y) || !FloorAt(survey,x+X,z,out float along) ||
+                !FloorAt(survey,x,z+Z,out float across)) return false;
             normal=new Vector3((y-along)/X,1,(y-across)/Z).normalized;
             return true;
         }
 
         // A flat cap between cliff faces cannot support a mature tree.
         // Probe across the drip line once when the patch grows.
-        static bool RootZone(double east,double north,float bed,float scale)
+        static bool RootZone(double east,double north,float bed,float scale,int survey=-1)
         {
+            int planet=survey<0?World:survey;
             float reach=Mathf.Clamp(3.4f*scale,2.8f,4);
             int deep=0;
             float hollow=0;
@@ -761,40 +785,40 @@ namespace Heliopause
                 if(i==0 && j==0) continue;
                 float step=i*j==0?reach:reach*.70710678f;
                 double x=east+i*step,z=north+j*step;
-                if(!CachedFloor(x,z,out float y,out var normal) || ImpactField.Intensity(x,z)>.25f ||
+                if(!CachedFloor(x,z,out float y,out var normal,survey) || ImpactField.Intensity(planet,x,z)>.25f ||
                     Mathf.Abs(y-bed)>.28f*reach || normal.y<.90f) return false;
-                var pocket=Habitat.Sample(x,z,y,normal);
+                var pocket=Habitat.Sample(planet,x,z,y,normal);
                 if(!pocket.Suitable(3) || pocket.Rock>.60f) return false;
                 if(pocket.Suitable(0)) deep++;
                 hollow+=y-bed;
             }
             // Reject even a shallow convex crest. Lumen's weak gravity
             // makes a wind-blown root pad the first thing to let go.
-            return deep>=6 && (World!=2 || hollow>.08f);
+            return deep>=6 && (planet!=2 || hollow>.08f);
         }
 
         // Match the rendered 4 m triangle as well as the exact planting
         // point. A thin soil pocket can disappear between coarse vertices.
         // The stream waits for an 8 m margin, including the normal samples.
-        static bool VertexCover(double x,double z,out Vector4 cover)
+        static bool VertexCover(int survey,double x,double z,out Vector4 cover)
         {
             cover=default;
-            if(!TryFloor(x,z,out var y) || !TryFloor(x-Spacing,z,out var left) ||
-                !TryFloor(x+Spacing,z,out var right) || !TryFloor(x,z-Spacing,out var back) ||
-                !TryFloor(x,z+Spacing,out var front)) return false;
+            if(!FloorAt(survey,x,z,out var y) || !FloorAt(survey,x-Spacing,z,out var left) ||
+                !FloorAt(survey,x+Spacing,z,out var right) || !FloorAt(survey,x,z-Spacing,out var back) ||
+                !FloorAt(survey,x,z+Spacing,out var front)) return false;
             var normal=new Vector3(left-right,2*Spacing,back-front).normalized;
-            cover=Habitat.Sample(x,z,y,normal).Cover;
+            cover=Habitat.Sample(survey<0?World:survey,x,z,y,normal).Cover;
             return true;
         }
 
-        static bool VisibleRoot(double east,double north,bool lichen=false)
+        static bool VisibleRoot(double east,double north,bool lichen=false,int survey=-1)
         {
             double x=Math.Floor(east/Spacing)*Spacing,z=Math.Floor(north/Spacing)*Spacing;
             float u=(float)((east-x)/Spacing),v=(float)((north-z)/Spacing);
             bool upper=u+v>1;
             int corner=upper?Spacing:0;
-            if(!VertexCover(x+corner,z+corner,out var a) ||
-               !VertexCover(x+Spacing,z,out var b) || !VertexCover(x,z+Spacing,out var c)) return false;
+            if(!VertexCover(survey,x+corner,z+corner,out var a) ||
+               !VertexCover(survey,x+Spacing,z,out var b) || !VertexCover(survey,x,z+Spacing,out var c)) return false;
             var cover=upper ? a*(u+v-1)+b*(1-v)+c*(1-u) : a*(1-u-v)+b*u+c*v;
             return lichen ? cover.y>=.53f && cover.x<.18f : Habitat.Rootable(cover);
         }
@@ -904,6 +928,43 @@ namespace Heliopause
             return true;
         }
 
+        static bool Recruit(int world,int species,double e,double b,float y,Vector3 normal,uint state,
+            List<Lode> lodes,bool nuts,out Habitat habitat,out int variant,out float poison,out bool vacant)
+        {
+            habitat=default;
+            variant=0;
+            vacant=false;
+            // Metal in the soil keeps most plants off the line of a vein.
+            poison=lodes.Count>0?Strata.Outcrop(e,b,y,lodes):0;
+            if(poison>.12f+.8f*Hash01(state)) return false;
+            // Every storm turns over the black sand at its own line. On a flat coast it
+            // reaches far inland, and a herd that lives there needs what is left.
+            if(y<3 && Strata.Sand(world,e,b,y)>.35f+.9f*Hash01(state)) return false;
+            // Thin viable sites with an independent stream so the surviving
+            // plants keep the same scale, yaw and family at every detail level.
+            habitat=Habitat.Sample(world,e,b,y,normal);
+            variant=species==4?habitat.ColonySize-1:habitat.Variety;
+            if(species==4 ? variant<0 : !habitat.Suitable(species)) return false;
+            if(species<4)
+            {
+                uint selection=state^0x9e3779b9u;
+                vacant=Draw(ref selection)>habitat.Abundance(species);
+                if(vacant && !nuts) return false;
+            }
+            return true;
+        }
+
+        static float Stature(int world,int species,in Habitat habitat,float growth,float poison,bool lichen,ref uint state)
+        {
+            float vigour=species==4?habitat.Cracks:habitat.Soil;
+            float scale=(.62f+.72f*Draw(ref state))*(.76f+.38f*vigour)*(.59f+.41f*growth);
+            // What does live there stays small.
+            if(lichen) scale=(habitat.Zone.Celsius< -7?.34f:.96f+.2f*vigour)*(1-.55f*poison);
+            else if(world==2 && species==0) scale=Wickwood.Stature(habitat.Zone.Celsius);
+            else scale*=habitat.Stature(species)*(1-.55f*poison);
+            return scale;
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer,int only=-1,NutStand census=null)
         {
             bool lichen=world==2 && species==2;
@@ -946,35 +1007,14 @@ namespace Heliopause
                 float growth=Habitat.Regrowth(e,b,species);
                 if(growth<=.09f || Scoured(e,b)) continue;
                 if(census!=null ? !NutGround(e,b,out var y,out var normal) : !Ground(e,b,species,out y,out normal)) continue;
-                // Metal in the soil keeps most plants off the line of a vein.
-                float poison=lodes.Count>0?Strata.Outcrop(e,b,y,lodes):0;
-                if(poison>.12f+.8f*Hash01(state)) continue;
-                // Every storm turns over the black sand at its own line. On a flat coast it
-                // reaches far inland, and a herd that lives there needs what is left.
-                if(y<3 && Strata.Sand(world,e,b,y)>.35f+.9f*Hash01(state)) continue;
-                // Thin viable sites with an independent stream so the surviving
-                // plants keep the same scale, yaw and family at every detail level.
-                var habitat=Habitat.Sample(e,b,y,normal);
-                int variant=species==4?habitat.ColonySize-1:habitat.Variety;
-                if(species==4 ? variant<0 : !habitat.Suitable(species)) continue;
-                bool vacant=false;
-                if(species<4)
-                {
-                    uint selection=state^0x9e3779b9u;
-                    vacant=Draw(ref selection)>habitat.Abundance(species);
-                    if(vacant && !nuts) continue;
-                }
+                if(!Recruit(world,species,e,b,y,normal,state,lodes,nuts,out var habitat,out int variant,
+                    out float poison,out bool vacant)) continue;
                 if(species==0 && !VisibleRoot(e,b)) continue;
                 // The two millimetre sheet needs one unbroken rock face.
                 // Across a crease, a tangent plane could hang in midair.
                 if(lichen && (!Raintripe.Seated(e,b) || !VisibleRoot(e,b,true))) continue;
                 var point=Point(e/Radius,b/Radius);
-                float vigour=species==4?habitat.Cracks:habitat.Soil;
-                float scale=(.62f+.72f*Draw(ref state))*(.76f+.38f*vigour)*(.59f+.41f*growth);
-                // What does live there stays small.
-                if(lichen) scale=(habitat.Zone.Celsius< -7?.34f:.96f+.2f*vigour)*(1-.55f*poison);
-                else if(world==2 && species==0) scale=Wickwood.Stature(habitat.Zone.Celsius);
-                else scale*=habitat.Stature(species)*(1-.55f*poison);
+                float scale=Stature(world,species,in habitat,growth,poison,lichen,ref state);
                 bool bloom=false;
                 if(meadow || flowers)
                 {
@@ -1003,11 +1043,7 @@ namespace Heliopause
                 }
                 if(world==2 && species<=1)
                 {
-                    bool reserved=false;
-                    float footprint=cushion?scale:WickRoom;
-                    foreach(var hearth in hearths)
-                        if(hearth!=null && hearth.Occupied(e,b,footprint)) { reserved=true; break; }
-                    if(reserved || cushion && !Stovecushion.Seated(e,b,y,normal,scale)) continue;
+                    if(Reserved(hearths,e,b,cushion?scale:WickRoom) || cushion && !Stovecushion.Seated(e,b,y,normal,scale)) continue;
                 }
                 float lean=species==0?.12f:species==4 || lichen || cushion?1:.78f;
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));

@@ -182,9 +182,11 @@ namespace Heliopause
             return d + (u - 1) * (d - c) + (v - 1) * (d - b);
         }
 
-        public static float Intensity(double east, double north)
+        public static float Intensity(double east, double north) => Intensity(World, east, north);
+
+        internal static float Intensity(int world, double east, double north)
         {
-            Read(World, east, north, out float value);
+            Read(world, east, north, out float value);
             return value;
         }
 

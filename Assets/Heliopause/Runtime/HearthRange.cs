@@ -60,15 +60,13 @@ namespace Heliopause
 
         static bool Moss(double x,double z,float height,Vector3 up)
         {
-            var soil=Habitat.Sample(x,z,height,up);
+            var soil=Habitat.Sample(Lumen,x,z,height,up);
             return soil.Suitable(3) && soil.Grass>=.35f && soil.Soil>=.38f && soil.Wind<=.45f;
         }
 
         internal static bool Find(int cellX,int cellZ,out HearthRange site)
         {
             site=null;
-            // Habitat.Sample evaluates the active planet only.
-            if(OceanWorld.World!=Lumen) return false;
             double globe=OceanWorld.RadiusOf(Lumen);
             uint seed=OceanWorld.SiteSeed(Lumen,cellX,cellZ);
             var wind=Squall.Flow(Lumen).normalized;
@@ -131,7 +129,7 @@ namespace Heliopause
                 }
                 if(lengths[i]<35) return false;
                 var end=Trail(i,lengths[i]);
-                if(Habitat.Sample(East+end.x,North+end.z,Height+end.y,Vector3.up).Suitable(3)) moss++;
+                if(Habitat.Sample(Lumen,East+end.x,North+end.z,Height+end.y,Vector3.up).Suitable(3)) moss++;
             }
             return moss>=4;
         }
