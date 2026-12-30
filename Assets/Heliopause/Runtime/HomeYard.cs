@@ -236,6 +236,23 @@ namespace Heliopause
             return HomeLedger.Yield(site);
         }
 
+        internal bool ReadAtPass(HomeSite site,double epoch)
+        {
+            if(!Host || !double.IsFinite(site.Epoch)) return false;
+            if(site.Epoch>=epoch) return true;
+            // Crews and connected ships have their own clocks. Leave them
+            // alone if they have not yet produced a reading for this tick.
+            var view=Of(site);
+            if(site.Cable.Plugged || view is { Dormant:false } || view!=null && site.Crews.Count>0) return false;
+            double span=BinarySystem.Time-site.Epoch;
+            if(span<=0) return false;
+            double weather=site.Weather+(Weather-site.Weather)*(epoch-site.Epoch)/span;
+            Wire(site);
+            site.Power.Settle(site,epoch,weather);
+            HomeLedger.Yield(site);
+            return true;
+        }
+
         // Every reader sees the store as it is now, near or far.
         internal void Settle()
         {

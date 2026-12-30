@@ -52,6 +52,8 @@ namespace Heliopause
                 walk.Gripping ? "W A S D   Climb        Space   Push off" :
                 outside<14 ? "Hold F   Haul in        W A S D   Air jets        Shift   Brake        R   Level" :
                 walk.Within ? "Hold click   Hold on        Space   Push off        Hold F   Haul in" : "Hold F   Haul in";
+            if(game.SlingLatch() is Shipment job)
+                help=(game.Hands.OnPad ? "L3" : "L")+"   Unlatch "+job.Contents+"     Hold F   Haul in";
             if(help!=null) Strip(help,h-57,w);
         }
 

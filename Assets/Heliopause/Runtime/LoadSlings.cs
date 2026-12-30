@@ -606,6 +606,24 @@ namespace Heliopause
             else if(tried && !Moving) { Working=0; game.Tell("No room beside her     Take a box away"); }
         }
 
+        // From below, each case presents its own patch of webbing. Stop at the
+        // first case the glove would meet, even when looking along a full row.
+        internal Shipment Latch(Ray ray)
+        {
+            var local=new Ray(root.InverseTransformPoint(ray.origin),root.InverseTransformDirection(ray.direction));
+            if(local.origin.y>=bay.Rim) return null;
+            float reach=1.1f;
+            Shipment found=null;
+            foreach(var job in hung)
+            {
+                if(job.Stage!=FreightStage.Slung || job.Leaving || job.Haul<1) continue;
+                var box=new Bounds(bay.Place(job.Bed),new Vector3(Size.z,Size.y,Size.x));
+                if(!box.IntersectRay(local,out float distance) || distance>=reach) continue;
+                (found,reach)=(job,distance);
+            }
+            return found;
+        }
+
         // The case nearest the side in this row, which is the one that can come out.
         internal Shipment Outer(int row)
         {
@@ -831,6 +849,14 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
+        internal Shipment SlingLatch()
+        {
+            if(!InOrbit || Hull!=ShipType.Swift || Crew.Visiting || Walk.State!=Spacewalk.Phase.Adrift ||
+                Walk.Line.On==Lifeline.Rail.None || Walk.Returning || Walk.Hauling || Walk.Gripping ||
+                !Inventory.OnFoot(this) || Pack.Open || Pack.Scoped || !CraneHands) return null;
+            return Cargo.Slings?.Latch(new Ray(eyes.transform.position,eyes.transform.forward));
+        }
+
         enum Slinging { None, Hang, Drop, TakeIn, LetDown }
         Slinging slinging;
         int slingRow;

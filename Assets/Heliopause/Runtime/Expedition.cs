@@ -488,6 +488,7 @@ namespace Heliopause
         void OnDestroy()
         {
             EndRobotRehearsal();
+            retiredRobot?.Dispose();
             if(Model) KestrelHelm.Unmount();
             cases?.Dispose();
             ForgetCrane();
@@ -789,6 +790,7 @@ namespace Heliopause
                 Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
                 Fall.Depart();
             }
+            if(Walk.Floating && !weatherInput && k.Down(Act.Lash)) Manifest.Unlatch(this);
             if(k.Down(Act.SendOff)) SendOn();
             TurnCase(k);
             boxAimed=lashAimed=null;

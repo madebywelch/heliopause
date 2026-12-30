@@ -212,7 +212,7 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         WayIn way;
-        RobotModel rehearsal;
+        RobotModel rehearsal, retiredRobot;
         RenderTexture robotTarget;
         CameraResponse iris;
         HelmetMirror dome;
@@ -225,7 +225,12 @@ namespace Heliopause
                 RenderTexture.ReleaseTemporary(robotTarget);
                 robotTarget=null;
             }
-            rehearsal?.Dispose();
+            if(rehearsal==null) return;
+            // A mirror can still submit the resident drawer's previous batches
+            // in LateUpdate. Hide the robot for a frame before freeing its
+            // hose meshes and lamp materials.
+            rehearsal.Visible(false);
+            retiredRobot=rehearsal;
             rehearsal=null;
         }
 
@@ -430,6 +435,8 @@ namespace Heliopause
 
         bool AdvanceWay()
         {
+            retiredRobot?.Dispose();
+            retiredRobot=null;
             if(way==null) return false;
             if(way.Fault!=null) EndRobotRehearsal();
             if(way.Left) return true;

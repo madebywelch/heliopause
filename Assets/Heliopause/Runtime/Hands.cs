@@ -169,6 +169,7 @@ namespace Heliopause
             // Outside in orbit. The triggers are the hands, one on the line and one
             // on the hull. Circle brakes and the shoulders roll, as at the helm.
             new(Act.Move,Ctx.Space,Btn.LS,"Air jets, or climb the hull"),
+            new(Act.Lash,Ctx.Space,Btn.L3,"Unlatch a case",0,g=>g.SlingLatch()!=null),
             new(Act.Reel,Ctx.Space,Btn.L2,"Haul in along the line"),
             new(Act.Click,Ctx.Space,Btn.R2,"Hold on to the hull"),
             new(Act.Rise,Ctx.Space,Btn.Cross,"Push off the hull, or up"),

@@ -48,7 +48,7 @@ namespace Heliopause
         float sayUntil;
         const float ListTop=98, RowTop=ListTop+102, RowHeight=23, ListWidth=306;
         bool oreHelp;
-        int RowsShown=>oreHelp?7:20;
+        int RowsShown=>oreHelp?7:owner?.Satellites.Count>0?17:20;
         // How near a right-click has to be to mean the ship or yourself. One
         // pixel of the whole globe is several kilometres of ground.
         const float SnapReach=14;
@@ -860,6 +860,7 @@ namespace Heliopause
                 signs.Draw(p,local?12:lead?26:22,kind,tint);
             }
             DrawList(game,hover);
+            if(!Naming && !oreHelp && game.Satellites.Count>0) DrawHomePacket(game,hover);
             if(Naming) DrawCard(game);
         }
 
@@ -1022,6 +1023,57 @@ namespace Heliopause
                 Line("Dig into the rock for a sample.");
             }
             Line($"{use} at the ship printer shows costs.");
+        }
+
+        void DrawHomePacket(Expedition game,int hover)
+        {
+            // Hover overrides the guided home. Otherwise use the first
+            // visible home with a satellite, including on another world.
+            int index=hover>=0 && rows[hover].Home!=null?hover:-1;
+            if(index<0)
+                for(int i=scroll;i<Math.Min(rows.Count,scroll+RowsShown);i++)
+                    if(rows[i].Home!=null && game.Satellites.Exists(s=>s.Home==rows[i].Home.Id))
+                    { index=i; break; }
+            if(index<0) return;
+            var row=rows[index];
+            HomePacket latest=default;
+            bool linked=false, live=false;
+            foreach(var sat in game.Satellites)
+            {
+                if(sat.Home!=row.Home.Id) continue;
+                linked=true;
+                live|=sat.Transmitting;
+                if(sat.Packet.Matches(row.Home) && (!latest.Received || sat.Packet.Epoch>latest.Epoch))
+                    latest=sat.Packet;
+            }
+            if(!linked) return;
+            string Heat(double c)=>game.Settings.Heat((float)c*1.8f+32);
+            string first="No pass yet", second="";
+            if(latest.Received)
+            {
+                double age=Math.Max(0,BinarySystem.Time-latest.Epoch);
+                string when=age<60?"just now":age<3600?$"{Math.Floor(age/60)} min ago":
+                    $"{Math.Floor(age/3600)} h {Math.Floor(age%3600/60)} min ago";
+                first=$"Last pass {when}     {latest.Stored:0.0} kWh left";
+                if(latest.HasHall) first+=$"     Hall {Heat(latest.Celsius)}";
+                var night=latest.Night;
+                if(!night.Recorded) second="No night recorded yet";
+                else
+                {
+                    second=night.Partial?"Partial night":"Last night";
+                    second+=$"     Low {night.LowKWh:0.0} kWh";
+                    if(night.HasHall) second+=$"     Hall low {Heat(night.LowCelsius)}";
+                    if(night.HeatingOff) second+="     Heating off";
+                    if(night.ShipFed) second+="     Ship fed";
+                }
+            }
+            var box=new Rect(Left-8,Board.yMax+4,510,second.Length>0?74:52);
+            Fill(box,Glass(panel,.94f));
+            Fill(new Rect(box.x,box.y,3,box.height),live?aqua:gold);
+            Text(new Rect(Left,box.y+3,300,22),Fit(row.Place.Name,295,15,true),15,aqua,bold:true);
+            Text(new Rect(Left+300,box.y+3,192,22),live?"Satellite":"Satellite silent",14,live?muted:gold,TextAnchor.MiddleRight);
+            Text(new Rect(Left,box.y+25,494,22),first,15,paper);
+            if(second.Length>0) Text(new Rect(Left,box.y+47,494,22),second,14,paper);
         }
 
         void DrawList(Expedition game,int hover)

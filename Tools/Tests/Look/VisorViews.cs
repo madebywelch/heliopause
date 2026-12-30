@@ -67,6 +67,48 @@ namespace Heliopause
             if(passed) Debug.Log("LOOK visor "+label);
         }
 
+        static Satellite HomePass(Orbit release,Vector3 sun)
+        {
+            double now=release.Epoch;
+            var site=new HomeSite { Id=1, Name="North Ridge", Anchor=new HomeAnchor {
+                World=0, East=release.Latitude*OceanWorld.Radius, North=release.Angle*OceanWorld.Radius } };
+            ushort cell=HomeShape.Origin;
+            site.Parts.Add(cell,new HomePart(cell,HomeKind.Deck));
+            ushort roof=(ushort)(cell+(1<<10));
+            site.Parts.Add(roof,new HomePart(roof,HomeKind.Roof));
+            for(int side=0;side<4;side++)
+            {
+                ushort edge=HomeShape.Edge(cell,side,HomeShape.Ground);
+                site.Parts.Add(edge,new HomePart(edge,HomeKind.Wall));
+            }
+            game.Home.Ledger.Adopt(site,game.Home);
+            site.Power.Batteries.Add(new HomePower.Store { Id=1, Charge=6.4 });
+            HomeNights.Hall(site).Celsius=8;
+            site.Nights.Finished=new HomeNight { Recorded=true, HasHall=true, LowKWh=.3, LowCelsius=2, HeatingOff=true };
+            site.Clock(now,game.weather.Airflow.Seconds);
+            var start=release.Preview();
+            start.Arrive(now-1);
+            var relay=new Satellite(1,site.Id,start,sun,true);
+            relay.Advance(now,1,game.Home);
+            var saved=JsonUtility.FromJson<SatelliteRecord>(JsonUtility.ToJson(relay.Capture()));
+            Seen("charged pass saved",saved.Packet.Received && saved.Packet.Epoch==now &&
+                saved.Packet.Night.LowKWh==.3 && saved.Packet.Celsius==8);
+            var test=saved;
+            test.Epoch=now-1;
+            test.Packet.Epoch=now-60;
+            test.Charge=0;
+            test.Open=false;
+            var silent=new Satellite(test);
+            silent.Advance(test.Epoch+1,1,game.Home);
+            Seen("silent keeps pass",silent.Packet.Epoch==now-60);
+            test.Charge=Heliopause.Satellite.Capacity;
+            test.Position=-test.Position;
+            var missed=new Satellite(test);
+            missed.Advance(test.Epoch+1,1,game.Home);
+            Seen("missed keeps pass",missed.Packet.Epoch==now-60);
+            return new Satellite(saved);
+        }
+
         static IEnumerator Visor()
         {
             deadline+=1800;
@@ -86,7 +128,7 @@ namespace Heliopause
                 game.StopTurn(Quaternion.Euler(5,0,0));
                 var release=game.Path.Preview();
                 release.Separate(new Vector3(460,110,2200));
-                var relay=new Satellite(1,0,release,sun,true);
+                var relay=Wanted("visor-track")?HomePass(release,sun):new Satellite(1,0,release,sun,true);
                 game.Satellites.Add(relay);
                 Expect(relay.Transmitting,"satellite clear of atmosphere");
                 yield return Hold("visor-relay");

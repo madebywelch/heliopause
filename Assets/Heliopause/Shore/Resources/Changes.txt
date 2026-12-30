@@ -1,3 +1,8 @@
+0339
+- Read your home's overnight lows from the last satellite pass
+- Cancelling while Kestrel wakes up returns safely to the menu
+- Unlatch one case beneath Swift while tethered in orbit
+
 0338
 - Carry plants with their soil. N or D-pad left seals or opens a case
 - Friends see the same satellites, even when they join late

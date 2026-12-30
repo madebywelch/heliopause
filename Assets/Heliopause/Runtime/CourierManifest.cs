@@ -332,6 +332,18 @@ namespace Heliopause
             return true;
         }
 
+        // The pilot takes the load directly. The ground winch and crew requests
+        // still go through Act, where Unsling needs a place to set it down.
+        internal void Unlatch(Expedition game)
+        {
+            if(this!=game.Manifest || game.SlingLatch() is not Shipment job || this[job.Slot]!=job || job.Bridge) return;
+            (job.Stage,job.Carrier,job.Haul)=(FreightStage.Carried,game.FreightPeer,0);
+            job.Revision++;
+            message=null;
+            game.Clamp(false);
+            Persist(game);
+        }
+
         // A case that rides into the hold on a vehicle is as good as secured.
         internal void Board(Expedition game,int vehicle)
         {

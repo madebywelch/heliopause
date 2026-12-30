@@ -6,6 +6,18 @@ using UnityEngine;
 namespace Heliopause
 {
     [Serializable]
+    internal struct HomePacket
+    {
+        public bool Received, HasHall;
+        public double Epoch, Stored, Celsius, East, North;
+        public int World;
+        public HomeNight Night;
+
+        internal bool Matches(HomeSite site) => Received && World==site.Anchor.World &&
+            Math.Abs(East-site.Anchor.East)<.01 && Math.Abs(North-site.Anchor.North)<.01;
+    }
+
+    [Serializable]
     internal struct SatelliteRecord
     {
         public int Id, World;
@@ -14,6 +26,7 @@ namespace Heliopause
         public double3 Position, Velocity;
         public Vector3 Normal;
         public bool Open, Lost;
+        public HomePacket Packet;
 
         internal bool Valid => Id>0 && (uint)World<OceanWorld.WorldCount &&
             Epoch is >=0 and <=1e10 && Charge is >=0 and <=Satellite.Capacity &&
@@ -34,6 +47,7 @@ namespace Heliopause
         internal bool Open;
         internal double Charge { get; private set; }
         double silentSeconds;
+        internal HomePacket Packet { get; private set; }
         internal string Readout => Transmitting
             ? $"Satellite {Id}    {Math.Ceiling(100*Charge/Capacity)}% charge"
             : $"Satellite {Id}    Silent for {Avionics.TimeLeft((float)silentSeconds)}";
@@ -61,6 +75,7 @@ namespace Heliopause
         internal Satellite(SatelliteRecord s)
         {
             silentSeconds=s.SilentSeconds;
+            Packet=s.Packet;
             Path=new Orbit(s.World,s.Position,s.Velocity,s.Epoch);
             (Id,Home,Normal,Open,Charge,Lost)=(s.Id,s.Home,s.Normal,s.Open,s.Charge,s.Lost);
         }
@@ -68,7 +83,7 @@ namespace Heliopause
         internal SatelliteRecord Capture() => new() {
             Id=Id, Home=Home, World=Path.World, Epoch=Path.Epoch,
             Position=Path.RelativePosition, Velocity=Path.RelativeVelocity,
-            Normal=Normal, Open=Open, Charge=Charge, Lost=Lost, SilentSeconds=silentSeconds
+            Normal=Normal, Open=Open, Charge=Charge, Lost=Lost, SilentSeconds=silentSeconds, Packet=Packet
         };
 
         internal static bool Contact(Orbit path)
@@ -82,9 +97,10 @@ namespace Heliopause
 
         // Whole seconds from release keep integration independent of frame
         // boundaries and saves. A lost path stops at the first contact epoch.
-        internal int Advance(double until,int budget)
+        internal int Advance(double until,int budget,HomeField homes=null)
         {
             int used=0;
+            var site=homes?.Ledger.Find(Home);
             while(!Lost && used<budget && Path.Epoch+1<=until)
             {
                 used++;
@@ -94,8 +110,35 @@ namespace Heliopause
                 double incidence=Open?Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection)):0;
                 Charge=Math.Clamp(Charge+Leaves*incidence*sun.Irradiance*sun.Visibility-Radio,0,Capacity);
                 silentSeconds=Charge>0?0:silentSeconds+1;
+                if(Transmitting && site is { Standing:true } && site.Anchor.World==Path.World &&
+                    (!Packet.Matches(site) || Path.Epoch-Packet.Epoch>=60))
+                    Receive(homes,site);
             }
             return used;
+        }
+
+        void Receive(HomeField homes,HomeSite site)
+        {
+            // Same horizon as the orbit preview, checked on the actual radio tick.
+            var at=HomePower.Spot(site);
+            var up=Orbit.Radial(at.Latitude,at.Longitude);
+            double radius=OceanWorld.RadiusOf(at.World);
+            if(math.dot(Path.RelativePosition,up)<=radius) return;
+            // An attended home can be a fraction of a tick ahead. Never date
+            // its current readings back to a pass during a long catch-up.
+            if(site.Epoch>Path.Epoch && (site.Epoch-Path.Epoch>=1 ||
+                math.dot(PositionNow,up)<=radius)) return;
+            if(!homes.ReadAtPass(site,Path.Epoch)) return;
+            var hall=HomeNights.Hall(site);
+            var night=site.Nights.Finished;
+            if(!night.Recorded && site.Nights.Running.Recorded)
+            {
+                night=site.Nights.Running;
+                night.Partial=true;
+            }
+            Packet=new HomePacket { Received=true, Epoch=site.Epoch, World=at.World,
+                East=site.Anchor.East, North=site.Anchor.North, Stored=site.Power.Stored,
+                HasHall=hall!=null, Celsius=hall?.Celsius??0, Night=night };
         }
     }
 
@@ -118,7 +161,7 @@ namespace Heliopause
             for(int i=0;i<Satellites.Count && budget>0;i++)
             {
                 if(nextSatellite>=Satellites.Count) nextSatellite=0;
-                budget-=Satellites[nextSatellite++].Advance(BinarySystem.Time,budget);
+                budget-=Satellites[nextSatellite++].Advance(BinarySystem.Time,budget,Home);
             }
         }
     }
