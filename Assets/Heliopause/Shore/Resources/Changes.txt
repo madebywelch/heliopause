@@ -1,3 +1,8 @@
+0362
+- Satellite leaves glint more steadily as you fly away
+- Tuftlings lay three or four eggs in nests of shed Lowmane wool
+- Hear Tuftlings peck and land with a soft crunch in the snow
+
 0361
 - Guest satellites link to the standing home shown before release
 - Let go without recoil. Bump a satellite and its orbit changes

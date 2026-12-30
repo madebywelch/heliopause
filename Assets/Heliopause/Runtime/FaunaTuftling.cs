@@ -18,6 +18,8 @@ namespace Heliopause
 
         void LeaveTuftlings()
         {
+            felt?.Dispose();
+            felt=null;
             foreach(var flock in tuftlings.Values) flock.Dispose();
             tuftlings.Clear();
             TuftlingEyes.Clear();
@@ -31,6 +33,7 @@ namespace Heliopause
                 if(tuftlings.Count!=0) LeaveTuftlings();
                 return;
             }
+            if(draw) TuftlingBeds(LifeClock.Now);
             for(int i=0;i<Count;i++)
             {
                 ref readonly var p=ref animals[i].pose;
@@ -143,7 +146,7 @@ namespace Heliopause
                 {
                     var b=birds[i];
                     if(dt>0) Move(field,b,i,now,dt);
-                    if(draw && b.placed) Show(field,b,now);
+                    if(draw && b.placed) Show(field,b,now,dt);
                 }
                 return true;
             }
@@ -429,7 +432,7 @@ namespace Heliopause
                 return a;
             }
 
-            void Show(FaunaField field,Bird b,double now)
+            void Show(FaunaField field,Bird b,double now,float dt)
             {
                 var a=Pose(b,in b.goal,now);
                 a.Position=field.inverse*field.Relative(b.east,b.north,b.ground);
@@ -437,6 +440,7 @@ namespace Heliopause
                 a.Forward=field.inverse*new Vector3(a.Direction.x,0,a.Direction.y);
                 float range=(a.Position-field.game.eyes.transform.position).sqrMagnitude;
                 if(range>70*70) return;
+                if(dt>0 && !b.up && range<6*6) ContactAudio(field.game,b,in a,dt);
                 field.TuftlingEyes.Add(a);
                 field.models.Draw(in a,range<20*20,(float)(now%4096));
                 field.Rendered++;

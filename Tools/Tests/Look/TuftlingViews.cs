@@ -91,6 +91,48 @@ namespace Heliopause
             internal void Say(FormattableString line) { string s=FormattableString.Invariant(line); Report.AppendLine(s); Debug.Log("LOOK tuftling "+s); }
         }
 
+        [LookView("tuftling-nest")]
+        static IEnumerator TuftlingBed(Vector3 spot,Vector3 light)
+        {
+            deadline+=600;
+            Helmet(false);
+            game.enabled=false;
+            OceanWorld.World=2;
+            Set("InOrbit",false);
+            BinarySystem.Reset();
+            const uint key=RunChecks.RimFamily;
+            LifeAtlas.Forget();
+            LifeAtlas.Survey(LifeAtlas.DemeOf(key));
+            var home=LifeAtlas.Home(key);
+            var (x,z)=TuftlingNest.Site(home);
+            z=LifeLand.Nearest(z,0);
+            int year=(int)Math.Floor(LifeClock.Year(key,0));
+            double dawn=TuftlingNest.Dawn(home,year);
+            if(dawn<0) dawn=TuftlingNest.Dawn(home,++year);
+            float floor=OceanWorld.IntactHeight(x,z);
+            double time=dawn+.11*SolarSystem.DayOf(2);
+            var sky=SolarSystem.Surface(2,x/OceanWorld.Radius,z/OceanWorld.Radius,floor,time).Direction;
+            var side=new Vector2(sky.x,sky.z).normalized;
+            var w=new Watch{home=home,time=time,toEast=x,toNorth=z,east=x+side.x*9,north=z+side.y*9,aim=floor};
+            w.ground=OceanWorld.IntactHeight(w.east,w.north);
+            yield return Attend(w,2);
+            if(!OceanWorld.TryFloor(x,z,out float y) || OceanWorld.OverlapsRock(x,z,.13f))
+                throw new InvalidOperationException("Tuftling bed obstructed.");
+            var level=Quaternion.Inverse(game.Rotation);
+            var target=Place(x,z,y+.032f);
+            var eye=target+level*new Vector3(side.x*.36f-side.y*.22f,.36f,side.y*.36f+side.x*.22f);
+            for(int i=0;i<60 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+            {
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,level*Vector3.up));
+                game.eyes.fieldOfView=24;
+                game.weather.Simulate(game,1f/60);
+                game.Fauna.Tick(0);
+                yield return Frames(1);
+            }
+            Save("tuftling-nest");
+            game.enabled=true;
+        }
+
         [LookView("tuftling")]
         static IEnumerator Tuftling(Vector3 spot,Vector3 light)
         {

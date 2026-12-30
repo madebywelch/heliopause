@@ -130,8 +130,10 @@ namespace Heliopause
             var far=new[]{ Add(farCase,Case),Add(farCells,leftLeaf),Add(farCells,rightLeaf) };
             var group=Case.gameObject.AddComponent<LODGroup>();
             // Fixed open span even when folded. At desktop bias 2 and 1466 lines the
-            // shoulders simplify at 176 pixels across, the fittings vanish at 18.
-            group.SetLODs(new[]{new LOD(.24f,near),new LOD(.024f,middle),new LOD(.00036f,far)});
+            // shoulders simplify at 176 pixels across. At 37 pixels a cell spans
+            // two pixels. Drop the fine metalwork and sample one face per leaf
+            // before individual cell edges start flashing.
+            group.SetLODs(new[]{new LOD(.24f,near),new LOD(.05f,middle),new LOD(.00036f,far)});
             group.localReferencePoint=Vector3.zero;
             group.size=1.44f;
         }
@@ -187,13 +189,17 @@ namespace Heliopause
             midCase=new FreightCase.Stamp("Satellite case",c);
             (midFittings,midCarrier,midCells,midBlade)=Parts(c);
 
-            c.Body(FreightCase.Shell,new(0,-41,0),440,254,232,32,10);
+            // The dark shoes cover the ends of the bright shell. Keep the
+            // reflection inside their centres so it stays clear of the leaves.
+            c.Body(FreightCase.Shell,new(0,-41,0),380,254,232,32,10);
             c.Body(FreightCase.Alloy,new(0,133,0),154,86,42,14,5);
             for(int s=-1;s<=1;s+=2) c.Body(FreightCase.Alloy,new(188*s,130,0),40,100,222,8,4);
             farCase=new FreightCase.Stamp("Distant satellite",c);
             const float middle=Root+Wide/2;
             c.Body(Back,new(middle,0,1),Wide,Tall,8,5,1);
-            c.Body(Cell,new(middle,0,-4),Wide-22,Tall-22,3,5,.7f);
+            // Preserve the exposed area of the array, leaving the lost seams and
+            // silver strips as a dark border instead of widening the glint.
+            c.Body(Cell,new(middle,0,-4),Cols*(CellWidth-2*Strip),Rows*CellHeight,3,5,.7f);
             farCells=new FreightCase.Stamp("Distant leaf",c,paints);
         }
 
@@ -219,6 +225,10 @@ namespace Heliopause
             return (fixedParts,hinge,panel,new FreightCase.Stamp("Satellite aerial",c,paints));
         }
 
+        const int Cols=5,Rows=3;
+        const float PitchX=(Wide-22)/Cols,PitchY=(Tall-22)/Rows;
+        const float CellWidth=PitchX-4,CellHeight=PitchY-4,Strip=2.2f;
+
         // One leaf runs from the swivel at zero along +X, cells towards -Z.
         static void LeafParts(FreightCasting c)
         {
@@ -234,16 +244,14 @@ namespace Heliopause
             // The tab a glove pulls.
             c.Body(Latch,new(Root+Wide+10,0,0),26,58,5,8,2);
             c.Body(Back,new(Root+Wide+12,0,-3),9,34,2,4,.8f);
-            const int cols=5,rows=3;
-            const float cw=(Wide-22)/cols,ch=(Tall-22)/rows;
-            for(int i=0;i<cols;i++) for(int j=0;j<rows;j++)
+            for(int i=0;i<Cols;i++) for(int j=0;j<Rows;j++)
             {
                 // Laid by hand: none is quite true to the next.
                 float lean=.35f*Sin(i*5.1f+j*3.7f);
-                var at=new Vector3(Root+11+cw*(i+.5f),(j-(rows-1)*.5f)*ch,-2);
+                var at=new Vector3(Root+11+PitchX*(i+.5f),(j-(Rows-1)*.5f)*PitchY,-2);
                 var q=Quaternion.Euler(lean,lean*.8f,lean);
-                c.Body(Cell,at,cw-4,ch-4,3,5,.7f,q);
-                for(int b=-1;b<=1;b+=2) c.Body(Silver,at+new Vector3(b*cw*.22f,0,-1.8f),2.2f,ch-3,.8f,.6f,.2f,q);
+                c.Body(Cell,at,CellWidth,CellHeight,3,5,.7f,q);
+                for(int b=-1;b<=1;b+=2) c.Body(Silver,at+new Vector3(b*PitchX*.22f,0,-1.8f),Strip,PitchY-3,.8f,.6f,.2f,q);
             }
         }
 

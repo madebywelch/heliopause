@@ -1,0 +1,3 @@
+[
+  {"file": "Resources/Fauna/TuftlingHop.wav", "prompt": "Close dry foley of a tiny sparrow landing once on fresh powder snow. A single very short soft pat with a delicate crunchy scrunch of fine snow crystals compressing under tiny feet. Immediate silence. No wings, birdsong, footsteps, echo or background.", "seconds": 0.18, "channels": 1, "spatial": true, "variants": 3, "lowCut": 230, "highCut": 10500, "peakDb": -10, "loudDb": -34, "take": [0, 1, 3]}
+]
