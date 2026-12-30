@@ -1,3 +1,11 @@
+0263
+- Dray outlines stand on sloped pads and flag gaps in the berth
+- Turnstone's mast hums as it lowers and clunks into place
+- Stay signed in to the mega server across game updates on Windows
+- Hear each push as a Foldray rolls a pearl into place
+- Cellarer trays tap softly when set down and lifted
+- Hear the tripod power plug latch and click free
+
 0262
 - Resume tripod drilling and let a crewmate swap the ore box
 - Lamp, spare air, building crate and ore box look like real gear

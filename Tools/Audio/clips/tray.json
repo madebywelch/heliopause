@@ -1,0 +1,4 @@
+[
+  {"file": "Resources/Fauna/TraySet.wav", "prompt": "Close dry foley, one very gentle tap of a small thin folded aluminium tray touching packed sand. One crisp light metallic tick with a brief muted hollow body, immediately damped by a gloved hand. Starts immediately. Silence after contact. No rattle, scrape, echo, voices or music.", "seconds": 0.16, "channels": 1, "take": 0, "lowCut": 150, "highCut": 7500, "decay": 0.042, "peakDb": -12, "loudDb": -30},
+  {"file": "Resources/Fauna/TrayLift.wav", "prompt": "Close dry foley, one very gentle tap of a small thin folded aluminium tray touching packed sand. One crisp light metallic tick with a brief muted hollow body, immediately damped by a gloved hand. Starts immediately. Silence after contact. No rattle, scrape, echo, voices or music.", "seconds": 0.085, "channels": 1, "take": 0, "lowCut": 150, "highCut": 7500, "decay": 0.019, "peakDb": -12, "loudDb": -33}
+]

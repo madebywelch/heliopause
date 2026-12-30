@@ -25,8 +25,8 @@ namespace Heliopause
         Takes opens, closes, chairs, bunks, pressed, released, relays, lifts;
         Takes leafOpen, leafClose, lockerOpen, lockerClose, stow, clamp, locks, latches, thuds;
         readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
-        AudioSource weight, crush, sedge, patLift, hinge, chuck;
-        AudioClip tripodOpen, tripodFold, tripodRod;
+        AudioSource weight, crush, sedge, patLift, hinge, chuck, socket;
+        AudioClip tripodOpen, tripodFold, tripodRod, tripodPlug, tripodRelease;
         Takes patLifts;
         TripodVoices tripod;
         AudioClip sedgeLift, sedgeSet, sedgePress;
@@ -149,6 +149,9 @@ namespace Heliopause
             }
             hinge=TripodVoice("Tripod hinge");
             chuck=TripodVoice("Tripod chuck");
+            socket=TripodVoice("Tripod socket");
+            tripodPlug=Resources.Load<AudioClip>("Outdoors/TripodPlug");
+            tripodRelease=Resources.Load<AudioClip>("Outdoors/TripodRelease");
             tripodOpen=Resources.Load<AudioClip>("Outdoors/TripodOpen");
             tripodFold=Resources.Load<AudioClip>("Outdoors/TripodFold");
             tripodRod=Resources.Load<AudioClip>("Outdoors/TripodRod");
@@ -269,17 +272,20 @@ namespace Heliopause
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
 
         internal void TripodHinge(Pose site,bool opening) =>
-            TripodHand(hinge,opening?tripodOpen:tripodFold,site,GroundKit.Hinge);
+            TripodHand(hinge,opening?tripodOpen:tripodFold,site,Vector3.up*GroundKit.Hinge);
 
         internal void SeatRod(Pose site,float headHeight) =>
-            TripodHand(chuck,tripodRod,site,headHeight-GroundKit.ChuckEnd);
+            TripodHand(chuck,tripodRod,site,Vector3.up*(headHeight-GroundKit.ChuckEnd));
 
-        void TripodHand(AudioSource source,AudioClip clip,Pose site,float height)
+        internal void TripodPlug(Pose site,bool connected) =>
+            TripodHand(socket,connected?tripodPlug:tripodRelease,site,GroundKit.Socket.At);
+
+        void TripodHand(AudioSource source,AudioClip clip,Pose site,Vector3 offset)
         {
             if(!Listening || game.AtTitle) return;
             float gain=Answer*game.Settings.steps*Hearing.Level(game.weather.LocalAir.Density);
             if(gain<=0) return;
-            source.transform.position=site.position+site.rotation*Vector3.up*height;
+            source.transform.position=site.position+site.rotation*offset;
             source.volume=gain;
             Cue(source,clip);
         }
@@ -834,6 +840,7 @@ namespace Heliopause
             GroundBore.Cut-=tripod.Cut;
             if(hinge) hinge.Stop();
             if(chuck) chuck.Stop();
+            if(socket) socket.Stop();
             if(!music) return;
             tripod.Stop();
             if(vent) vent.volume=0;

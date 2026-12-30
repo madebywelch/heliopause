@@ -9,7 +9,7 @@ namespace Heliopause
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
-        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply
+        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -1195,8 +1195,15 @@ namespace Heliopause
                     if(site.Kept && site.Span(spot.Position)>Hose) return HomeRefusal.Far;
                 }
                 else if(site.Lead(spot.Position,out _)>HomeShape.Reach) return HomeRefusal.Far;
-                if(!world.Ground(site.Anchor.World,e,n,out float y) || Mathf.Abs(y-site.Anchor.Level-spot.Position.y)>.3f) return HomeRefusal.Loose;
-                if(y<.25f) return HomeRefusal.Water;
+                if(spot.Kind==HomeKind.DrayOutline && site.DrayDeck(spot,out var deck,out _))
+                {
+                    if(Mathf.RoundToInt(deck.y/HomeFitting.Step)!=spot.Y) return HomeRefusal.Loose;
+                }
+                else
+                {
+                    if(!world.Ground(site.Anchor.World,e,n,out float y) || Mathf.Abs(y-site.Anchor.Level-spot.Position.y)>.3f) return HomeRefusal.Loose;
+                    if(y<.25f) return HomeRefusal.Water;
+                }
             }
             else if(!HomeShape.Host(spot,out var host) || !site.Parts.TryGetValue(host,out var face) || face.Kind is HomeKind.Steps or HomeKind.FieldDoor) return HomeRefusal.Loose;
             else if(face.Framed) return HomeRefusal.Framed;
@@ -1565,6 +1572,7 @@ namespace Heliopause
             HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here",
             HomeRefusal.PartsFull=>"No room for more building parts. Start another home nearby.",
             HomeRefusal.FittingsFull=>"Fittings full. Remove a lamp or start another home nearby.",
+            HomeRefusal.ShipBerth=>"Centre the Dray on a continuous 36 x 18 m deck with one slope",
             HomeRefusal.ShipSupply=>"Put missing goods in the tray or bring building stock nearby",
             HomeRefusal.ShipOrdered=>"Cancel the Dray order and collect the returns first",
             HomeRefusal.YardFull=>"No room for more pads or chargers. Start another yard nearby.",

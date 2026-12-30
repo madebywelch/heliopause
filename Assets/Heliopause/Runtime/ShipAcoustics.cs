@@ -180,12 +180,12 @@ namespace Heliopause
             internal bool Silent => level==0;
             internal void Place(Vector3 at) => Source.transform.localPosition=at;
 
-            internal void Tick(Vector3 ear,float dt,bool start=true)
+            internal void Tick(Vector3 ear,float dt,bool start=true,float release=7)
             {
                 // Out of reach it gives its voice back.
                 bool near=reach<=0 || (Source.transform.position-ear).sqrMagnitude<reach*reach;
                 float goal=Source.clip && near ? Wanted : 0;
-                level=Mathf.Lerp(level,goal,1-Mathf.Exp(-(goal>level?5:7)*dt));
+                level=Mathf.Lerp(level,goal,1-Mathf.Exp(-(goal>level?5:release)*dt));
                 pitch=Mathf.Lerp(pitch,Speed,1-Mathf.Exp(-3*dt));
                 if(goal==0 && level<.0008f)
                 {
@@ -211,6 +211,8 @@ namespace Heliopause
         }
 
         static readonly Vector3 Chuck=new(0,1.6f,2.35f);
+        // Midpoint of the ram bases in turnstone/facts.py.
+        static readonly Vector3 Rams=new(0,3.83f,.70f);
         static readonly Vector3 Hinge=new(0,2.6f,1.5f);
         Emitter feed, stone, oil, draw, rams;
         AudioClip strain, upright;
@@ -427,7 +429,7 @@ namespace Heliopause
         void PrepareRig()
         {
             Emitter At(string name) => new(owner,ship,name,"Ship/"+name,Chuck,2,32);
-            rams=new(owner,ship,"Mast rams","Ship/MastRaise",Hinge,4,42);
+            rams=new(owner,ship,"Mast rams","Ship/MastRaise",Rams,4,42);
             rams.Source.loop=false;
             strain=Resources.Load<AudioClip>("Ship/MastStrain");
             upright=Resources.Load<AudioClip>("Ship/MastLock");
@@ -454,8 +456,8 @@ namespace Heliopause
 
         void Mast(Vector3 ear,float dt)
         {
-            if(!rig.Raising && !rig.Upright && rams.Silent) return;
-            float path=Exposed(Hinge,out float cutoff);
+            if(rig.Ram==0 && !rig.Upright && !rig.SeatedMast && rams.Silent) return;
+            float path=Exposed(Rams,out float cutoff);
             // A boot on the outer skin still conducts in vacuum. Soil beside it does not.
             var feet=game.transform;
             if(!game.Exterior && Contact && path<.34f && (!game.Outside ||
@@ -466,16 +468,20 @@ namespace Heliopause
                 cutoff=420;
             }
             float gain=path*owner.Others*game.Settings.cabin;
-            if(owner.Playing<VesselAudio.Voices && (rig.Strain || rig.Upright))
+            if(rig.SeatedMast && couple && owner.Playing<VesselAudio.Voices)
+                PlayStrike(couple,Hinge,gain*.40f,.76f,cutoff);
+            else if(owner.Playing<VesselAudio.Voices && (rig.Strain || rig.Upright))
             {
                 var clip=rig.Upright ? upright : strain;
                 if(clip) PlayStrike(clip,Hinge,gain*(rig.Upright ? 1 : .72f),1,cutoff);
             }
+            // A reversal can outlast the remainder of the recorded stroke.
+            if(rig.StartRam && !rams.Silent) rams.Stop();
             if(rams.Silent && owner.Playing>=VesselAudio.Voices) return;
-            rams.Wanted=rig.Raising ? gain*.58f : 0;
+            rams.Wanted=gain*rig.Ram;
             rams.Tone=cutoff;
             // One recorded stroke. A delayed last snapshot must not restart the pump.
-            rams.Tick(ear,dt,start:rams.Silent);
+            rams.Tick(ear,dt,start:rams.Silent,release:40);
         }
 
         void Drill(Vector3 ear,float dt)

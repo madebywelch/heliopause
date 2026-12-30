@@ -84,6 +84,67 @@ namespace Heliopause
             Run("delete-generic-password "+Item(issuer));
         }
     }
+#elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    internal sealed class CrewWindowsRefreshStore : ICrewRefreshStore
+    {
+        // WinCred CREDENTIALW. LocalMachine persists across logons for this user only.
+        const uint Generic=1,LocalMachine=2,MaxBlobBytes=5*512;
+        const int NotFound=1168;
+        static string Target(string issuer) => "Heliopause/refresh/"+issuer;
+
+        [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+        struct Credential
+        {
+            public uint flags,type;
+            public string target;
+            public IntPtr comment;
+            public uint writtenLow,writtenHigh,size;
+            public IntPtr blob;
+            public uint persist,count;
+            public IntPtr attributes,alias,user;
+        }
+
+        [DllImport("advapi32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern bool CredReadW(string target,uint type,uint flags,out IntPtr credential);
+        [DllImport("advapi32.dll",ExactSpelling=true)]
+        static extern void CredFree(IntPtr credential);
+        [DllImport("advapi32.dll",ExactSpelling=true)]
+        static extern bool CredWriteW(ref Credential credential,uint flags);
+        [DllImport("advapi32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
+        static extern bool CredDeleteW(string target,uint type,uint flags);
+
+        public string Load(string issuer)
+        {
+            if(!CredReadW(Target(issuer),Generic,0,out var ptr)) return null;
+            try
+            {
+                var c=Marshal.PtrToStructure<Credential>(ptr);
+                if(c.blob==IntPtr.Zero || c.size==0 || c.size>MaxBlobBytes || c.size%2!=0) return null;
+                return Marshal.PtrToStringUni(c.blob,(int)c.size/2);
+            }
+            finally { CredFree(ptr); }
+        }
+
+        public void Replace(string issuer,string token)
+        {
+            if(token.Length>MaxBlobBytes/2) return;
+            var pinned=GCHandle.Alloc(token,GCHandleType.Pinned);
+            try
+            {
+                var c=new Credential { type=Generic,target=Target(issuer),persist=LocalMachine,
+                    size=(uint)token.Length*2,blob=pinned.AddrOfPinnedObject() };
+                // A disabled vault must still allow this session to play.
+                CredWriteW(ref c,0);
+            }
+            finally { pinned.Free(); }
+        }
+
+        public void Clear(string issuer)
+        {
+            if(!CredDeleteW(Target(issuer),Generic,0) && Marshal.GetLastWin32Error()!=NotFound)
+                throw new IOException();
+        }
+    }
 #endif
 
     // RFC 8252 sections 7.3 and 8.1. Only the title menu owns this grant.
@@ -92,6 +153,8 @@ namespace Heliopause
         const string Hint="Sign in through your browser.";
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         static readonly ICrewRefreshStore DefaultStore=new CrewMacRefreshStore();
+#elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        static readonly ICrewRefreshStore DefaultStore=new CrewWindowsRefreshStore();
 #else
         static readonly ICrewRefreshStore DefaultStore=new CrewMemoryRefreshStore();
 #endif
@@ -100,7 +163,7 @@ namespace Heliopause
         internal CrewAccount(ICrewRefreshStore store=null) => this.store=store??DefaultStore;
 
         CancellationTokenSource attempt;
-        string access,issuer;
+        string access,refresh,issuer;
         internal bool SignedIn => access!=null;
         internal bool Waiting => attempt!=null;
         internal string Note { get; private set; }=Hint;
@@ -121,9 +184,17 @@ namespace Heliopause
             access=null;
             Cancel();
             if(issuer==null) return;
-            string token=store.Load(issuer);
-            store.Clear(issuer);
+            // Revoke the current grant even when the vault refused the last write.
+            string token=refresh??store.Load(issuer);
+            refresh=null;
+            Forget();
             if(token!=null) _=Revoke(issuer+"/api/auth/oauth2/",token);
+        }
+
+        void Forget()
+        {
+            try { store.Clear(issuer); }
+            catch(IOException) { Note="Could not clear saved sign-in. Check Windows Credential Manager."; }
         }
 
         // RFC 7009. A late response must never change the next sign-in.
@@ -179,7 +250,7 @@ namespace Heliopause
                         ["grant_type"]="refresh_token",["refresh_token"]=saved
                     },current.Token)) return;
                     current.Token.ThrowIfCancellationRequested();
-                    store.Clear(issuer);
+                    Forget();
                 }
 
                 Note="Finish signing in through your browser.";
@@ -233,6 +304,7 @@ namespace Heliopause
             if(string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(r)) throw new InvalidDataException();
             token.ThrowIfCancellationRequested();
             store.Replace(issuer,r);
+            refresh=r;
             access=a;
             return true;
         }

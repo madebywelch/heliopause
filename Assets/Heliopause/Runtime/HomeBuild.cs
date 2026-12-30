@@ -263,8 +263,11 @@ namespace Heliopause
                         found=true;
                         continue;
                     }
-                    var back=Quaternion.Inverse(HomeField.Turn(f));
-                    var own=new Ray(back*(local.origin-f.Position),back*local.direction);
+                    var origin=f.Position;
+                    var turn=HomeField.Turn(f);
+                    if(f.Kind==HomeKind.DrayOutline) v.Site.DrayDeck(f,out origin,out turn);
+                    var back=Quaternion.Inverse(turn);
+                    var own=new Ray(back*(local.origin-origin),back*local.direction);
                     var size=f.Kind==HomeKind.Lamp?new Vector3(.36f,.22f,.14f):new Vector3(.44f,.34f,.1f);
                     var middle=new Vector3(0,0,size.z/2);
                     if(f.Kind==HomeKind.DrayOutline) (size,middle)=(new Vector3(.7f,.65f,.7f),Vector3.up*.325f);
@@ -883,7 +886,7 @@ namespace Heliopause
             if(HomeShape.Fitted(Kind))
             {
                 var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),Vector3.one*1.002f);
-                if(Kind==HomeKind.DrayOutline) { HomeOutline.Draw(frame*Matrix4x4.TRS(spot.Position,spot.Rotation,Vector3.one),no); return; }
+                if(Kind==HomeKind.DrayOutline) { HomeOutline.Draw(frame*site.DrayPose(spot),no); return; }
                 Field.Preview(Kind==HomeKind.Charger?HomeParts.Of(spot):HomeParts.Of(Kind),pose,no);
                 if(Kind==HomeKind.Charger) DrawCharger(frame,no);
                 if(Kind==HomeKind.Solar) Field.Preview(Part.SolarFace,frame*HomeField.Face(spot.Position+Vector3.up*HomeField.Pivot,spot.Yaw*HomeFitting.Turn,35),no);

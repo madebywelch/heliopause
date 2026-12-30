@@ -142,15 +142,34 @@ namespace Heliopause
         {
             choices.Clear();
             joining=already=hinders=onDeck=set=false;
-            if(!hit || solid.distance>Reach+2 || !GroundBed.Terrain(solid.collider)) return;
-            var home=moveSite??Yard(solid.point);
+            if(!hit || solid.distance>Reach+2) return;
+            HomeSite home;
+            HomeFitting section=default;
+            if(GroundBed.Terrain(solid.collider)) home=moveSite??Yard(solid.point);
+            else if(Kind==HomeKind.DrayOutline && RobotYard.Floors.Contains(solid.collider) &&
+                Field.Struck(solid,out var view,out _,out var id) && (moveSite==null || moveSite==view.Site) &&
+                view.Site.Pads.TryGetValue(id,out var pad) && pad.Full && !pad.Grading &&
+                view.Site.Fittings.TryGetValue(id,out section)) home=view.Site;
+            else return;
             Field.Locate(home,out var at,out var facing);
             var p=Quaternion.Inverse(facing)*(solid.point-at);
             // The bays look at him who sets them down.
             spot=new HomeFitting { Kind=Kind, Mount=HomeMount.Ground, Id=moveSite!=null?moveFitting:(ushort)0 };
             // One that is moved keeps the robots it has.
             if(Roboting) spot.State=moveSite!=null && home.Fittings.TryGetValue(moveFitting,out var old)?old.State:HomeFitting.OneBay;
-            spot.Set(p,Facing(home)+180);
+            float yaw=Facing(home)+180;
+            if(section.Kind==HomeKind.Pad)
+            {
+                var local=Quaternion.Inverse(section.Rotation)*(p-section.Position);
+                var half=PadWork.Span(section.State);
+                local.x=Round((local.x+half.x)/3)*3-half.x;
+                local.z=Round((local.z+half.y)/3)*3-half.y;
+                p=section.Position+section.Rotation*local;
+                float axis=section.Yaw*HomeFitting.Turn;
+                yaw=axis+Round((yaw-axis)/90)*90;
+            }
+            spot.Set(p,yaw);
+            if(Kind==HomeKind.DrayOutline && home.DrayDeck(spot,out var deck,out _)) spot.Set(deck,yaw);
             (site,key)=(home,0);
             set=true;
         }

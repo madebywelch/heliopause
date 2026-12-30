@@ -77,4 +77,33 @@ namespace Heliopause
             return true;
         }
     }
+
+    internal sealed partial class ColonyField
+    {
+        AudioSource trayVoice;
+        AudioClip traySet,trayLift;
+
+        internal void TapTray(LifeTown town,int i,KeeperTray.Action action)
+        {
+            if(action is not (KeeperTray.Action.Set or KeeperTray.Action.Recover) ||
+                OceanWorld.World!=OceanWorld.Ochre || !game.Outside || game.Halted || AudioListener.pause) return;
+
+            var m=town.Mouths[i];
+            var offset=TrayOffset(town,i,false);
+            double e=m.East+offset.x,n=m.North+offset.y;
+            if(!Dry(e,n,out float y,out var up)) return;
+            if(!trayVoice)
+            {
+                var child=new GameObject("Cellarer tray");
+                child.transform.SetParent(game.weather.transform,false);
+                trayVoice=child.AddComponent<AudioSource>();
+                (trayVoice.playOnAwake,trayVoice.spatialBlend,trayVoice.dopplerLevel,trayVoice.minDistance)=(false,1,0,2);
+                traySet=Resources.Load<AudioClip>("Fauna/TraySet");
+                trayLift=Resources.Load<AudioClip>("Fauna/TrayLift");
+            }
+            var clip=action==KeeperTray.Action.Set?traySet:trayLift;
+            trayVoice.transform.position=Surface(e,n,y,up,game).GetPosition();
+            if(clip) trayVoice.Strike(clip,VesselAudio.Answer*game.Settings.steps*Hearing.Level(game.weather.LocalAir.Density));
+        }
+    }
 }

@@ -1,12 +1,78 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using UnityEngine;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
     internal sealed partial class HomeSite
     {
+        // A centre on a seam can touch several sections. Dictionary order
+        // can change on Continue and on guests, so use the lowest fitting id.
+        internal bool DrayDeck(in HomeFitting outline,out Vector3 at,out Quaternion turn)
+        {
+            at=outline.Position;
+            turn=outline.Rotation;
+            var centre=new Vector2(at.x,at.z);
+            int best=int.MaxValue;
+            foreach(var (id,pad) in Pads)
+            {
+                if(id>=best || !pad.Full || pad.Grading || !Fittings.TryGetValue(id,out var f)) continue;
+                var p=pad.In(f,centre);
+                var half=PadWork.Span(pad.Shape);
+                if(Mathf.Abs(p.x)>half.x+.04f || Mathf.Abs(p.y)>half.y+.04f) continue;
+                best=id;
+                at.y=pad.Face(f,centre);
+                turn=pad.Pose(f)*Quaternion.Inverse(f.Rotation)*outline.Rotation;
+            }
+            return best!=int.MaxValue;
+        }
+
+        internal Matrix4x4 DrayPose(in HomeFitting outline)
+        {
+            DrayDeck(outline,out var at,out var turn);
+            return Matrix4x4.TRS(at,turn,Vector3.one);
+        }
+
+        // Count the 3 m squares shared by full, edge and corner sections.
+        // Check each corner against the same plane, including the far rim.
+        internal bool DrayBerth(in HomeFitting outline)
+        {
+            if(!DrayDeck(outline,out var at,out var turn)) return false;
+            var up=turn*Vector3.up;
+            var centre=new Vector2(at.x,at.z);
+            const int across=6, along=12;
+            Span<bool> covered=stackalloc bool[across*along];
+            covered.Clear();
+            int count=0;
+            foreach(var (id,pad) in Pads)
+            {
+                if(!pad.Full || pad.Grading || !Fittings.TryGetValue(id,out var f) || (f.Yaw-outline.Yaw)%6!=0) continue;
+                var span=PadWork.Span(pad.Shape);
+                for(float x=1.5f-span.x;x<span.x;x+=3)
+                for(float z=1.5f-span.y;z<span.y;z+=3)
+                {
+                    var middle=pad.Out(f,new(x,z));
+                    var p=PadWork.Turned(middle-centre,-outline.Yaw*HomeFitting.Turn);
+                    int col=Mathf.FloorToInt(p.x/3)+across/2, row=Mathf.FloorToInt(p.y/3)+along/2;
+                    if((uint)col>=across || (uint)row>=along) continue;
+                    int index=row*across+col;
+                    // A diagonal run accumulates rounding on the 5 cm grid.
+                    if(covered[index] || Mathf.Abs(p.x-(col-2.5f)*3)>.09f || Mathf.Abs(p.y-(row-5.5f)*3)>.09f) continue;
+                    for(int i=0;i<4;i++)
+                    {
+                        var corner=pad.Out(f,new(x+(i<2?-1.5f:1.5f),z+(i%2==0?-1.5f:1.5f)));
+                        var point=new Vector3(corner.x,pad.Face(f,corner),corner.y);
+                        if(Mathf.Abs(Vector3.Dot(point-at,up))>.005f) return false;
+                    }
+                    covered[index]=true;
+                    if(++count==covered.Length) return true;
+                }
+            }
+            return false;
+        }
+
         // The fitting owns the pose, including when the outline moves.
         internal readonly Dictionary<ushort,HomeShipOrder> Ships=new();
     }
@@ -195,6 +261,7 @@ namespace Heliopause
             switch((HomeShipOrder.Request)edit.State)
             {
                 case HomeShipOrder.Request.Start when order==null && tray.Empty:
+                    if(!site.DrayBerth(f)) return HomeRefusal.ShipBerth;
                     site.Ships.Add(id,new HomeShipOrder());
                     break;
                 case HomeShipOrder.Request.Give when order is { Returning:false }:

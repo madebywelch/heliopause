@@ -9,7 +9,8 @@ namespace Heliopause
         WellState last;
         int owner;
         float age, tower, still;
-        internal bool Raising, Strain, Upright;
+        internal float Ram;
+        internal bool StartRam, Strain, Upright, SeatedMast;
         internal bool Strike, Lock;
         internal float Feed, Stone, Oil, Draw, Pitch;
         internal bool Watching => last.Attached;
@@ -24,12 +25,21 @@ namespace Heliopause
             bool continuous=Same(well,peer) && dt>0 && dt<.6f;
             // Follow the rendered hinge, including the last frame of travel.
             // Never replay contacts on joining a crew or snapping to a new pose.
-            float rise=height-tower;
-            bool rising=continuous && rise>0 && rise<.25f && well.Phase==Pump.Sinking;
-            Strain=rising && tower<.5f && height>=.5f;
-            Upright=rising && height==1;
-            still=rising ? 0 : still+dt;
-            Raising=height<1 && (rising || Raising && continuous && rise==0 && still<.55f && well.Phase==Pump.Sinking);
+            // SmoothStep peaks at 1.5 strokes per seven seconds in either direction.
+            const float peak=1.5f/7;
+            float travel=height-tower;
+            bool mastMoving=continuous && Math.Abs(well.Clock-before.Clock)<=1 &&
+                Math.Abs(travel)<=peak*dt+.00001f &&
+                (well.Phase==Pump.Sinking && travel>0 || well.Phase==Pump.Lifting && travel<0);
+            Strain=mastMoving && tower<.5f && height>=.5f;
+            Upright=mastMoving && height==1;
+            SeatedMast=mastMoving && height==0;
+            StartRam=mastMoving && (Ram==0 || well.Phase!=before.Phase);
+            still=mastMoving ? 0 : still+dt;
+            if(mastMoving && !Upright && !SeatedMast)
+                Ram=.16f+.42f*Math.Min(1,Math.Abs(travel)/(peak*dt));
+            else if(!continuous || travel!=0 || still>=.55f || well.Phase!=before.Phase)
+                Ram=0;
             tower=height;
             last=well;
             owner=peer;

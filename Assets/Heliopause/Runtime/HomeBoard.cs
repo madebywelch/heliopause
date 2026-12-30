@@ -480,7 +480,8 @@ namespace Heliopause
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt():
-                        view.Site.Lockers[fitting].Empty?"E   Order a Dray":"Dray    E   Collect returns",
+                        !view.Site.Lockers[fitting].Empty?"Dray    E   Collect returns":
+                        view.Site.DrayBerth(thing)?"E   Order a Dray":HomeLedger.Explain(HomeRefusal.ShipBerth),
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
                     HomeKind.Furnace=>((Full || Home.Carried!=null?"Hands full     ":"E   Open the furnace     ")+HomeField.Fire(view.Site,fitting)).TrimEnd(),

@@ -192,9 +192,15 @@ namespace Heliopause
         internal void Cable()
         {
             if(!Connected && CableFault() is string why) { game.CrewNotice(why); return; }
-            Connected=!Connected;
-            if(!Connected) Status=State.Off;
+            SetConnected(!Connected);
             game.CrewNotice(Connected?"Tripod plugged into ship":"Tripod unplugged");
+        }
+
+        void SetConnected(bool connected)
+        {
+            Connected=connected;
+            if(!Connected) Status=State.Off;
+            if(game.sounds && Site.Locate(game,out var pose)) game.sounds.TripodPlug(pose,Connected);
         }
 
         int RoomGrams => (int)Math.Floor((ItemStack.DrillMl-Kit.Charge)*Pool.Density(Pool.Oil)/1000+1e-9);
@@ -234,8 +240,7 @@ namespace Heliopause
         {
             if(!Remote && Connected && CableFault()!=null)
             {
-                Connected=false;
-                Status=State.Off;
+                SetConnected(false);
                 game.CrewNotice("Tripod cable pulled loose");
             }
             if(Site.World!=OceanWorld.World || !(dt>0 && float.IsFinite(dt))) return;

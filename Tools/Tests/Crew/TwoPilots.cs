@@ -1858,7 +1858,9 @@ namespace Heliopause
                 crew.Disconnect();
                 yield return Title();
             }
-            yield return Sync("departure");
+            // The host keeps ticking while the guest reloads the title. Give that
+            // reload the same budget as Roster before starting the concurrent dig.
+            yield return Sync("departure",60);
             if(!IsHost) yield return Connect();
             else if(Part is not ("deck" or "hold")) StartCoroutine(DigMeanwhile());
             yield return Roster();

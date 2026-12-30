@@ -841,6 +841,57 @@ namespace Heliopause
             throw new InvalidOperationException("No night over this site.");
         }
 
+        static IEnumerator DrayYard(HomeSite site)
+        {
+            // Two raised, leaning decks. The first is missing one outer plate.
+            ushort next=100;
+            HomeFitting Yard(int centre)
+            {
+                for(int x=-6;x<=6;x+=6)
+                for(int z=-15;z<=15;z+=6)
+                {
+                    var f=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground, Id=next++ };
+                    f.Set(new Vector3(centre+x,0,z),0);
+                    site.Fittings.Add(f.Id,f);
+                    site.Pads.Add(f.Id,new PadWork { Laid=ushort.MaxValue, Sided=true, Lift=(short)(850+z*20), LeanZ=200 });
+                }
+                Fit(site,HomeKind.DrayOutline,new Vector3(centre,.85f,0),180,HomeMount.Ground);
+                return site.Fittings.Values.Single(f=>f.Kind==HomeKind.DrayOutline && f.Position.x==centre);
+            }
+            HomeRefusal Order(ushort id,HomeShipOrder.Request request) =>
+                Ledger.Commit(new HomeEdit { Action=HomeAction.ShipOrder, Site=site.Id, Revision=site.Revision,
+                    Fitting=id, State=(byte)request },Free,out _);
+            var first=Yard(15);
+            var second=Yard(42);
+            site.Pads[100].Laid=0xfffe;
+            Require(Order(first.Id,HomeShipOrder.Request.Start)==HomeRefusal.ShipBerth,"one missing plate blocks the first berth");
+            Require(Order(second.Id,HomeShipOrder.Request.Start)==HomeRefusal.None,"second berth is independent");
+            Ledger.Lay(site,100,0);
+            Require(Order(first.Id,HomeShipOrder.Request.Start)==HomeRefusal.None,"completed berth takes its own order");
+            site.Lockers[first.Id].Slots[0]=ItemStack.Of(Stuff.Item(Matter.Iron));
+            Require(Order(first.Id,HomeShipOrder.Request.Give)==HomeRefusal.None && site.Lockers[first.Id].Empty,"tray takes raw iron");
+            var saved=HomeRecord.Capture(Ledger,0);
+            Clear();
+            HomeRecord.Restore(saved,Ledger,0,game.Home);
+            site=Ledger.Sites.Single();
+            var orders=HomeShipOrder.Capture(site);
+            Require(orders.Single(o=>o.Fitting==first.Id).Grams[0]==3000 && orders.Single(o=>o.Fitting==second.Id).Grams[0]==0,"Continue keeps iron separate");
+            var pose=site.DrayPose(site.Fittings[first.Id]);
+            Require(site.DrayBerth(site.Fittings[first.Id]) && pose==site.DrayPose(first),"Continue keeps the berth");
+            CheckFeet(pose);
+            yield return frames(60);
+            yield return View("home-dray-yard",site,new Vector3(-5,7,-23),new Vector3(15,3,0),65,false);
+
+            static void CheckFeet(Matrix4x4 pose)
+            {
+                foreach(var leg in ShipType.Dray.Legs)
+                {
+                    var foot=pose.MultiplyPoint3x4(leg.Sole+Vector3.up*1.25f);
+                    Require(Mathf.Abs(foot.y-.85f-foot.z*.02f)<.001f,"Dray sole on the tilted deck");
+                }
+            }
+        }
+
         static IEnumerator Shelter()
         {
             Clear();
@@ -864,6 +915,12 @@ namespace Heliopause
             Require(Time.time-began<10,"it stands within ten seconds");
             yield return frames(2);
             Require(Hung(),"and hangs on it once it stands");
+            if(only=="home-dray-yard")
+            {
+                yield return DrayYard(site);
+                Clear();
+                yield break;
+            }
             if(only.StartsWith("home-dray"))
             {
                 var centre=new Vector3(11,0,0);

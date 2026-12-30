@@ -584,8 +584,8 @@ namespace Heliopause
             if(Kind==HomeKind.DrayOutline && !Kit && shut==0)
             {
                 Card="Dray outline    34 m    Free";
-                if(!Aimed) Note="Aim at open ground";
-                else if(Why==HomeRefusal.None) Note="Aim at the green beacon to move or remove the outline";
+                if(!Aimed) Note="Aim at open ground or a finished pad";
+                else if(Why==HomeRefusal.None) Note=site.DrayBerth(spot)?"Berth ready    Order at the green beacon":"Plan only    "+HomeLedger.Explain(HomeRefusal.ShipBerth);
             }
             if((Paving || Roboting) && moveSite==null && shut==0)
             {

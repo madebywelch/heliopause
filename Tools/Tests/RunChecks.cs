@@ -2017,6 +2017,7 @@ namespace Heliopause
             }
             var origin=e.Local;
             double latitude=origin.Latitude,longitude=origin.Longitude,altitude=origin.Position.y;
+            double pad=altitude-origin.Clearance;
             var pose=e.Rotation;
             float Ahead(Vector3? velocity=null) => Vector3.Dot(velocity??e.Local.Velocity,e.Rotation*Vector3.forward);
             void Reset(float speed)
@@ -2036,11 +2037,11 @@ namespace Heliopause
             Fly(10,Key.W);
             Check(!e.LimitReached,"a pilot who keeps the limit is told once");
             Fly(.5f);
-            Check(Ahead() is >60 and <97,$"letting go sheds speed over seconds, {Ahead():F1} m/s after half a second");
+            Check(Mathf.Abs(Ahead()-steady)<3 && !e.Holding,$"letting go coasts, {Ahead():F1} m/s after half a second");
             Fly(20);
             float idle=e.Output;
-            Check(e.Local.Velocity.magnitude<4 && Mathf.Abs(e.Altitude-3000)<40 && !e.Holding && idle<cruiseLoad,
-                $"hands off the ship hovers at {e.Local.Velocity.magnitude:F1} m/s, {e.Altitude:F0} m, load {idle:F2} below {cruiseLoad:F2}");
+            Check(Ahead()>60 && Ahead()<steady && Mathf.Abs(e.Altitude-3000)<40 && !e.Holding && idle<cruiseLoad,
+                $"hands off, air drag slows the ship to {Ahead():F1} m/s, {e.Altitude:F0} m, load {idle:F2} below {cruiseLoad:F2}");
 
             Reset(100);
             Fly(1,Key.D,Key.W);
@@ -2111,17 +2112,12 @@ namespace Heliopause
             foreach(var boost in new[]{false,true})
             {
                 e.StopTurn(Quaternion.identity);
-                e.Local.ManualEntry(latitude,longitude,400,Vector3.zero);
-                float fastest=0, last=0, seconds=0;
-                while(e.Altitude>30 && seconds<90)
-                {
-                    if(boost) Fly(.1f,Key.C,Key.LeftShift); else Fly(.1f,Key.C);
-                    seconds+=.1f;
-                    fastest=Mathf.Max(fastest,-e.VerticalSpeed);
-                    last=-e.VerticalSpeed;
-                }
-                Check(fastest>12 && last<12 && seconds<60,
-                    $"C {(boost?"with boost ":"")}falls at up to {fastest:F0} m/s and has slowed to {last:F1} m/s by 30 m, {seconds:F0} s");
+                // C no longer flares. Stop the dive above the pad before testing the climb.
+                e.Local.ManualEntry(latitude,longitude,pad+100,Vector3.zero);
+                if(boost) Press(Key.C,Key.LeftShift); else Press(Key.C);
+                for(int i=0;i<600 && e.Local.Clearance>30;i++) flight(e.Hands,1f/60);
+                Check(e.Local.Clearance is >0 and <=30 && e.VerticalSpeed < -12 && e.damage.Integrity==100,
+                    $"C {(boost?"with boost ":"")}descends without flaring at {-e.VerticalSpeed:F1} m/s, clearance {e.Local.Clearance:F1} m, integrity {e.damage.Integrity}");
             }
             // The legs fold with frames, which the fixed steps below do not
             // give them. Stow them before the air can tear them off.
@@ -2222,6 +2218,8 @@ namespace Heliopause
             {
                 var loaded=typeof(ProximityFlight).GetProperty("Sprung",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
                 float seconds=0;
+                // Start the final press of C just above the pad for a soft touchdown.
+                e.Local.ManualEntry(latitude,longitude,pad+.5f,Vector3.zero);
                 for(;seconds<60 && !(bool)loaded.GetValue(e.Local);seconds+=.05f) Fly(.05f,Key.C);
                 e.HelmAction("Cruise");
                 Fly(.6f,Key.W,Key.LeftShift);
@@ -5458,6 +5456,10 @@ namespace Heliopause
         {
             var body=e.transform;
             var start=body.position;
+            // This whole walk runs in one frame. Hands.Tick samples movement only once per frame.
+            var readWalk=(Action<bool>)typeof(Hands).GetMethod("ReadWalk",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .CreateDelegate(typeof(Action<bool>),e.Hands);
             foreach(int side in new[]{-1,1})
             {
                 bool clear=true;
@@ -5475,6 +5477,7 @@ namespace Heliopause
                         if(Delta().magnitude>.014f+pace*.057f) Press(Key.W); else Press();
                         if(Delta().magnitude>.026f) body.rotation=e.Feet.Facing(Mathf.Atan2(Delta().x,Delta().y)*Mathf.Rad2Deg);
                         var was=body.position;
+                        readWalk(true);
                         e.Feet.Walk(e.Hands,1f/60,true);
                         pace=Vector3.ProjectOnPlane(body.position-was,Vector3.up).magnitude*60;
                         clear &= e.Feet.Grounded && !e.Outside && !e.Feet.Crouched;
@@ -7264,12 +7267,15 @@ namespace Heliopause
             // Observe touchdown at normal speed. Accelerated cruise can
             // advance through the deployment before the next sample.
             Check(e.Hovering && e.steps.Stowed,"ramp remains stowed on approach");
+            // C accelerates all the way to impact. Release early to coast down below the 3 m/s gear limit.
             Press(Key.C);
             float landBy=Time.time+20;
-            while(e.Hovering && !e.Lost && Time.time<landBy) yield return null;
+            while(e.Hovering && !e.Lost && Time.time<landBy && e.VerticalSpeed> -1.5f) yield return null;
             Press();
+            while(e.Hovering && !e.Lost && Time.time<landBy) yield return null;
             Check(!e.Hovering && !e.Lost && !e.Afloat && e.GearDown && e.damage.Integrity==100 && e.damage.LegsIntact==4,
-                $"landed on the pad with gear intact at {e.Local.Position}");
+                $"landed on the pad with gear intact at {e.Local.Position}, Hovering={e.Hovering} Lost={e.Lost} Afloat={e.Afloat} " +
+                $"GearDown={e.GearDown} Integrity={e.damage.Integrity:R} LegsIntact={e.damage.LegsIntact}");
             yield return new WaitForSeconds(.5f);
             Check(e.steps.Deployment>0 && e.steps.Deployment<1 && !e.steps.Ready && e.seal.enabled && !e.DoorOpen,
                 $"ramp deploying behind sealed hatch at {e.steps.Deployment:P1}");

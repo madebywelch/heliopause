@@ -17,7 +17,10 @@ namespace Heliopause
         [LookView("foldray-cost")]
         static IEnumerator FoldrayCost(Vector3 spot,Vector3 light) => FoldrayHome(true);
 
-        static IEnumerator FoldrayHome(bool cost)
+        [LookView("foldray-keeper")]
+        static IEnumerator FoldrayKeeper(Vector3 spot,Vector3 light) => FoldrayHome(false,true);
+
+        static IEnumerator FoldrayHome(bool cost,bool keeper=false)
         {
             deadline+=600;
             Helmet(false);
@@ -133,6 +136,58 @@ namespace Heliopause
                         game.weather.Simulate(game,30);
                     }
                     UnityEngine.Object.Destroy(probe);
+                }
+
+                if(keeper)
+                {
+                    HomeParts.Load();
+                    ground=new GameObject("Pearl path light");
+                    var lamp=ground.AddComponent<Light>();
+                    var marker=new PearlLight();
+                    var row=new HomePearls(FoldrayNest.Hollows);
+                    int pocket=0;
+                    const int gap=250620; // Sheltered example from the seed 722 survey.
+                    if(marker.Ignite(ref pocket) || row.PutBack(ref pocket) || !row.BroodPaused(double.NaN))
+                        throw new InvalidOperationException("Empty pocket or missing forecast credited");
+                    IEnumerator Look(string label)
+                    {
+                        for(int i=0;i<90 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                        {
+                            clock+=step;
+                            game.weather.Simulate(game,step);
+                            field.Refresh(false);
+                            Eye(In(-.07f,.088f,.46f),In(.028f,.028f,.028f),27);
+                            models.Look(eyes);
+                            for(int j=0;j<6;j++)
+                            {
+                                var ray=Sleeper(j,(uint)j+3,marker.Lit?1:0);
+                                models.Draw(in ray,true,clock);
+                            }
+                            models.Flush();
+                            nest.Draw(home,row.Count);
+                            marker.Draw(In(.119f,.004f,.108f),turn*Quaternion.Euler(0,22,0),lamp);
+                            yield return Frames(1);
+                        }
+                        Save(label);
+                    }
+                    yield return Sunlight();
+                    yield return Look("foldray-keeper-day");
+                    if(!row.Take(ref pocket) || !row.Take(ref pocket) || row.BroodPaused(gap) ||
+                        row.Preview(gap)!="7 left. About 4 hours short. Breeding will pause." ||
+                        !row.Take(ref pocket) || !row.BroodPaused(gap) || !row.PutBack(ref pocket) ||
+                        row.BroodPaused(gap) || row.Count!=8 || pocket!=2)
+                        throw new InvalidOperationException("Foldray third take or return failed");
+                    if(!marker.Ignite(ref pocket) || marker.Ignite(ref pocket) || pocket!=1)
+                        throw new InvalidOperationException("A lit marker must take exactly one pearl");
+                    Until(-.25f);
+                    yield return Look("foldray-keeper-night");
+                    marker.Advance(899);
+                    if(!marker.Lit) throw new InvalidOperationException("Pearl went out early");
+                    marker.Advance(1);
+                    if(marker.Lit) throw new InvalidOperationException("Pearl still burning after 15 minutes");
+                    while(row.Count>1) if(!row.Take(ref pocket)) throw new InvalidOperationException("Harvest stopped early");
+                    if(row.Take(ref pocket) || pocket!=8) throw new InvalidOperationException("Lost retreat ration");
+                    yield break;
                 }
 
                 if(cost)

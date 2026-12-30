@@ -13,7 +13,8 @@ namespace Heliopause
         readonly KeeperTray[] solo;
         readonly Dictionary<int,KeeperTray> reserved=new();
         Action pending;
-        uint requested;
+        LifeTown requested;
+        int mouth;
 
         internal CrewTrays(CrewSession crew,Expedition game):base(crew,game)
         {
@@ -56,7 +57,7 @@ namespace Heliopause
                 return;
             }
             if(pending!=Action.None) return;
-            (pending,requested)=(action,town.Seed);
+            (pending,requested,mouth)=(action,town,i);
             using var bytes=new MemoryStream();
             using var w=new BinaryWriter(bytes);
             w.Write((byte)Op.Request);
@@ -123,9 +124,11 @@ namespace Heliopause
             }
             if(size!=1 || op is not (Op.Grant or Op.Reject)) return Verdict.Malformed;
             if(pending==Action.None) return Verdict.Ignored;
-            game.Trays.TryGetValue(requested,out var before);
+            game.Trays.TryGetValue(requested.Seed,out var before);
             bool paid=op==Op.Grant && before.Exchange(pending,game.Pack.Store,true);
+            if(paid) game.Fauna?.Colonies.TapTray(requested,mouth,pending);
             pending=Action.None;
+            requested=null;
             if(op==Op.Grant) Send(new[]{(byte)(paid?Op.Commit:Op.Cancel)},0);
             if(!paid) game.CrewNotice("Tray or pack changed, try again");
             return Verdict.Applied;

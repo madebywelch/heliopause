@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using static Heliopause.OceanWorld;
+using static Heliopause.HomePearls;
 
 namespace Heliopause
 {
@@ -73,7 +74,6 @@ namespace Heliopause
 
             // hp-7l25i last common opening to next common opening, no weather losses.
             const int gap=442050-191430;
-            static double Balance(int pearls,double seconds) => 740*pearls-.022*seconds;
             if(Balance(7,gap)>=0 || Balance(8,gap)<0 || Balance(FoldrayNest.Hollows,day.Length)>=0)
                 throw new InvalidOperationException("Revisit Foldray night and missed dawn reserves");
             Debug.Log($"LOOK rest joules after {gap}s seven={Balance(7,gap):F2} eight={Balance(8,gap):F2} full missed day={Balance(FoldrayNest.Hollows,day.Length):F2}");

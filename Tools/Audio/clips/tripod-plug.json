@@ -1,0 +1,4 @@
+[
+  {"file":"Resources/Outdoors/TripodPlug.wav","prompt":"Extreme close dry foley. One compact locking power plug snapping into a rubber lined metal socket. Immediate tactile midrange thunk with a sharp little steel detent click on the same impact, instantly muted. Silence after. No room, hum or motor.","seconds":0.22,"channels":1,"spatial":true,"highCut":6500,"take":3,"loudDb":-32},
+  {"file":"Resources/Outdoors/TripodRelease.wav","prompt":"Extreme close dry foley. One small spring detent popping free of a rubber lined metal power socket. Immediate light short metallic tick with a faint soft plastic scrape as the plug comes out. Silence after. No room, hum or motor.","seconds":0.18,"channels":1,"spatial":true,"highCut":6500,"take":0,"loudDb":-39}
+]

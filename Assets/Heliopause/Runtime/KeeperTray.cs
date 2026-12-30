@@ -134,6 +134,7 @@ namespace Heliopause
             var next=before;
             if(!next.Change(town,i,action,BinarySystem.Time) || !before.Exchange(action,Pack.Store,true)) return false;
             Trays[town.Seed]=next;
+            Fauna?.Colonies.TapTray(town,i,action);
             return true;
         }
     }

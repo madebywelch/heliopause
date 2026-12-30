@@ -461,6 +461,7 @@ namespace Heliopause
 
         internal static bool Meets(in HomeFitting a,in HomeFitting b)
         {
+            if(a.Kind==HomeKind.DrayOutline && b.Kind==HomeKind.Pad || b.Kind==HomeKind.DrayOutline && a.Kind==HomeKind.Pad) return false;
             var p=a.Position; var q=b.Position;
             var m=Bulk(a); var n=Bulk(b);
             float lowA=Low(a), lowB=Low(b);

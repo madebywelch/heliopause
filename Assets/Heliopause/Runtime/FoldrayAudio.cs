@@ -18,12 +18,14 @@ namespace Heliopause
         const float Hush=5;
 
         readonly Takes strokes=new("Fauna/FoldrayWing",6), pats=new("Fauna/FoldrayLand",3),
-            clicks=new("Fauna/FoldrayPearl",4), sighs=new("Fauna/FoldrayBreath",3);
+            scuffs=new("Footsteps/ScuffHard",3), clicks=new("Fauna/FoldrayPearl",4), sighs=new("Fauna/FoldrayBreath",3);
         readonly AudioSource wing, touch, chest;
         readonly AudioLowPassFilter wingTone, touchTone, chestTone;
         readonly Dictionary<uint,float> aloft=new();
         readonly List<FaunaContact> near=new();
         Vector3? landed, dropped;
+        uint? roller;
+        float lastTurn;
         // What the ear has got used to, 0 to 1. Forty strokes or ten breaths fill it.
         float flown, slept;
         float now=float.NaN, before=float.NaN, breathed=float.NegativeInfinity;
@@ -79,8 +81,8 @@ namespace Heliopause
             // After a jump of the clock nobody has just landed and no stroke was missed.
             bool steady=now>before && now-before<.25f;
             if(!steady) aloft.Clear();
-            FaunaContact lead=default, sleeper=default;
-            float leads=WingReach*WingReach, sleeps=BreathReach*BreathReach;
+            FaunaContact lead=default, sleeper=default, pushing=default;
+            float leads=WingReach*WingReach, sleeps=BreathReach*BreathReach, rolls=BreathReach*BreathReach;
             foreach(var a in near)
             {
                 float square=(a.Position-ear).sqrMagnitude;
@@ -91,6 +93,7 @@ namespace Heliopause
                     continue;
                 }
                 if(aloft.Remove(a.Id,out float seen) && now-seen<.25f) landed=a.Position;
+                if(a.Act==FaunaAct.Roll && square<rolls) (pushing,rolls)=(a,square);
                 if(a.Rest>.9f && square<sleeps && Crossed(FoldrayMotion.Breath(a.Id,before),FoldrayMotion.Breath(a.Id,now),FoldrayMotion.Out))
                     (sleeper,sleeps)=(a,square);
             }
@@ -108,9 +111,18 @@ namespace Heliopause
                 return true;
             }
 
+            // The pearl moves for the first two thirds of each turn. A short stone scuff
+            // just after the nose starts forward leaves room for the final click.
+            float turn=Repeat(pushing.Phase/(2*PI),1);
+            bool push=steady && roller==pushing.Id && Crossed(lastTurn,turn<lastTurn?turn+1:turn,.08f);
+            roller=pushing.Act==FaunaAct.Roll?pushing.Id:null;
+            lastTurn=turn;
+
             // A pearl that falls home is what one waited for, so it goes before a landing.
             if((dropped??landed) is {} spot)
                 Say(touch,touchTone,dropped==null?pats:clicks,spot,TouchReach,1,1);
+            else if(push && roller.HasValue)
+                Say(touch,touchTone,scuffs,pushing.Position,BreathReach,.35f,1.75f);
             (landed,dropped)=(null,null);
 
             // The strength of the beat as drawn. Below a fifth the fins are held out.
