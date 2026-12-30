@@ -23,11 +23,28 @@ namespace Heliopause
             site.Cells.TryGetValue(mouth,out var room) && site.Cells.TryGetValue(tray,out var other) &&
             room==other && Joined(site,mouth,tray)?site.Air.At(room):null;
 
+        internal static string TemperatureIssue(string name,double? value,double low,double high,bool celsius)
+        {
+            string Display(double c) => (celsius?c:c*1.8+32).ToString("0.#");
+            string min=Display(low),max=Display(high);
+            string unit=celsius?"°C":"°F";
+            string actual="unknown";
+            if(value is double v && double.IsFinite(v))
+            {
+                string reading=Display(v);
+                // A miss can round to the limit while the bed is still warming or cooling.
+                if(reading==min) reading="below "+reading;
+                else if(reading==max) reading="above "+reading;
+                actual=$"{reading} {unit}";
+            }
+            return $"{name} {actual}, needs {min} to {max} {unit}";
+        }
+
         // Resolve both bed cells again after a wall edit. A room id can survive a split.
         internal static (Condition State,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray) =>
             Read(site,mouth,tray,out _);
 
-        internal static (Condition State,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray,out string issue)
+        internal static (Condition State,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray,out string issue,bool celsius=true)
         {
             issue=Space;
             if(Air(site,mouth,tray) is not {} gas)
@@ -37,21 +54,26 @@ namespace Heliopause
             var state=Condition.Fine;
             var cause=Fault.None;
             string problem=null;
-            void Band(Fault fault,string name,double value,string unit,double low,double high,double margin)
+            void Band(Fault fault,string name,double value,double low,double high,double margin)
             {
                 if(value>=low && value<=high) return;
                 var severity=!double.IsFinite(value)?Condition.Unsupported:value>=low-margin && value<=high+margin?Condition.Copes:Condition.Suffers;
                 if(severity<=state) return;
                 state=severity;
                 cause=fault;
-                string actual=double.IsFinite(value)?$"{value:0.##} {unit}":"unknown";
-                problem=$"{name} {actual}, needs {low} to {high} {unit}";
+                if(fault==Fault.Temperature)
+                {
+                    problem=TemperatureIssue(name,value,low,high,celsius);
+                    return;
+                }
+                string actual=double.IsFinite(value)?$"{value:0.##} kPa":"unknown";
+                problem=$"{name} {actual}, needs {low} to {high} kPa";
             }
 
-            Band(Fault.Pressure,"Pressure",gas.Pressure,"kPa",60,105,5);
+            Band(Fault.Pressure,"Pressure",gas.Pressure,60,105,5);
             // Filtered reserve is a percentage of sea-level oxygen, independent of room pressure.
-            Band(Fault.Oxygen,"Oxygen",gas.Oxygen*OutsideAir.SeaLevel/100,"kPa",6,22,2);
-            Band(Fault.Temperature,"Room",gas.Celsius,"°C",22,Ceiling,5);
+            Band(Fault.Oxygen,"Oxygen",gas.Oxygen*OutsideAir.SeaLevel/100,6,22,2);
+            Band(Fault.Temperature,"Room",gas.Celsius,22,Ceiling,5);
             issue=problem;
             if(state==Condition.Fine && (gas.Exposed || gas.Venting || gas.ThroughDoor))
             {

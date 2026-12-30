@@ -894,6 +894,7 @@ namespace Heliopause
         void RefreshTree(in CrewPlants.Change c)
         {
             if(c.planet!=world || c.seed!=seed || !forest) return;
+            if(c.kind!=1 && driftCave!=null) ClearDrift();
             int i=(int)Math.Floor(c.x/(double)TreeRows),j=(int)Math.Floor(c.z/(double)TreeRows);
             var patch=layers[0].At(i,j);
             if(patch.x!=i || patch.z!=j) return;

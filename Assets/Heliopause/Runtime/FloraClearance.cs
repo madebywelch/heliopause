@@ -10,10 +10,13 @@ namespace Heliopause
         internal readonly struct StandingTrunk
         {
             internal readonly double East,North;
+            internal readonly int Variant,Population;
             internal readonly float Root,Radius,Bottom,Top;
 
-            internal StandingTrunk(double east,double north,float root,float radius,float bottom,float top)
+            internal StandingTrunk(double east,double north,float root,float radius,float bottom,float top,int variant,int population)
             {
+                Variant=variant;
+                Population=population;
                 East=east;
                 North=north;
                 Root=root;
@@ -89,7 +92,7 @@ namespace Heliopause
                     // A listener may need to regenerate a rock tile. Only ask
                     // for roots that would otherwise block this placement.
                     if(square<=(reach+radius)*(reach+radius) && !rock(world,e,b,TreeRockClearance))
-                        results.Add(new(e,b,root,radius,root+low*scale,root+high*scale));
+                        results.Add(new(e,b,root,radius,root+low*scale,root+high*scale,variant,family));
                 }
             }
         }

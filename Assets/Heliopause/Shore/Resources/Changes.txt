@@ -1,3 +1,8 @@
+0354
+- Knock satellites into deep space or down into the atmosphere
+- Wet leaves collect below cave openings near Tidewillows
+- Cellarer beds and wake prompts use your chosen temperature units
+
 0353
 - Up close, hear Leafturners shred wet leaves and scurry away
 

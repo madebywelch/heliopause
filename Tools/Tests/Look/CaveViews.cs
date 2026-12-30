@@ -128,6 +128,36 @@ namespace Heliopause
             Debug.Log(FormattableString.Invariant($"LOOK {name} cover {GroundLedger.Cover(from.x,(float)from.y,from.z):F1} m, sky {GroundLedger.Sky(from.x,(float)from.y,from.z):F2}, idle {DugGround.Idle}"));
         }
 
+        [LookView("cave-willow-cost")]
+        static IEnumerator CaveWillowCost(Vector3 spot,Vector3 light) => CaveWillow(spot,light);
+
+        [LookView("cave-willow")]
+        static IEnumerator CaveWillow(Vector3 spot,Vector3 light)
+        {
+            CaveQuiet();
+            LandingSite.Find(1);
+            var tube=LavaTubes.Of(0,-32284,32732).tube;
+            var flora=game.weather.GetComponent<FloraField>();
+            bool measure=Wanted("cave-willow-cost");
+            if(measure) flora.ShowDrifts=false;
+            yield return CaveArrive(tube,false);
+            flora.ShowDrifts=true;
+            double x=tube.x+tube.hole.x,z=tube.z+tube.hole.z;
+            var watch=Stopwatch.StartNew();
+            if(!flora.WillowDrift(x,z,out var bed,out float radius))
+                throw new InvalidOperationException($"No willow drift at {x},{z}");
+            watch.Stop();
+            if(measure) Debug.Log(FormattableString.Invariant($"LOOK willow first query and mesh {watch.Elapsed.TotalMilliseconds:F3} ms"));
+            var way=math.normalize(new double2(x,z)-bed.xz);
+            var from=bed-new double3(way.x,0,way.y)*1.48;
+            from.y=GroundLedger.Floor(from.x,(float)bed.y+1.3f,from.z,(float)bed.y+4)+.79;
+            var to=bed+new double3(0,.14,0);
+            Debug.Log($"LOOK willow drift {bed} radius {radius:F2} sky {GroundLedger.Sky(bed.x,(float)bed.y+.08f,bed.z):F3}");
+            if(measure) yield return CaveGpu("willow",from,to,true);
+            else yield return CavePicture("cave-willow",from,to,57,160);
+            game.enabled=true;
+        }
+
         [LookView("cave-cost")]
         static IEnumerator CaveCost(Vector3 spot,Vector3 light)
         {
@@ -151,7 +181,7 @@ namespace Heliopause
             game.enabled=true;
         }
 
-        static IEnumerator CaveGpu(string name,double3 from,double3 to)
+        static IEnumerator CaveGpu(string name,double3 from,double3 to,bool willow=false)
         {
             CaveLook(from,to,68);
             yield return CaveWait(240);
@@ -167,7 +197,8 @@ namespace Heliopause
                 {
                     // Reverse each pair to balance drift as the scene settles.
                     int arm=block%4 is 1 or 2 ? 1 : 0;
-                    flora.CullInTubes=arm==1;
+                    if(willow) flora.ShowDrifts=arm==1;
+                    else flora.CullInTubes=arm==1;
                     for(int i=0;i<60;i++)
                     {
                         CaveTick(false);
@@ -181,13 +212,18 @@ namespace Heliopause
                     }
                 }
             }
-            finally { flora.CullInTubes=true; }
+            finally { flora.CullInTubes=true; flora.ShowDrifts=true; }
             foreach(var samples in gpu)
             {
                 if(samples.Count==0) throw new InvalidOperationException($"Missing GPU timings at {name}");
                 samples.Sort();
             }
             double full=gpu[0][gpu[0].Count/2], normal=gpu[1][gpu[1].Count/2];
+            if(willow)
+            {
+                Debug.Log(FormattableString.Invariant($"LOOK willow-cost {Screen.width}x{Screen.height} GPU median bare {full:F3} ms drift {normal:F3} ms added {normal-full:F3} ms samples {gpu[0].Count}/{gpu[1].Count}"));
+                yield break;
+            }
             Debug.Log(FormattableString.Invariant($"LOOK cave-cost {name} {Screen.width}x{Screen.height} cover {GroundLedger.Cover(from.x,(float)from.y,from.z):F1} m, peak trees {trees}, culled {skipped}/192, GPU median forest {full:F3} ms game {normal:F3} ms saved {full-normal:F3} ms samples {gpu[0].Count}/{gpu[1].Count}"));
         }
 

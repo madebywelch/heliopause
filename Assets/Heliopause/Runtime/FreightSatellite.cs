@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -41,7 +40,6 @@ namespace Heliopause
     {
         internal readonly Shipment Job;
         internal readonly Satellite Caught;
-        internal bool Broken => Caught?.BrokenLeaf==true;
         readonly SatelliteForecast forecast=new();
         internal float Left, Right, Tilt, Push, Reach;
         internal bool LeftHand { get; private set; }
@@ -76,7 +74,7 @@ namespace Heliopause
             if(active && keys.Down(Act.Lamp))
             {
                 hinge=Left<1?1:Right<1?2:3;
-                LeftHand=hinge!=2 && !Broken;
+                LeftHand=hinge!=2 && Caught?.BrokenLeaf!=true;
                 if(hinge==3) direction=-direction;
             }
             bool wasLeft=Left==1, wasOpen=Open;
@@ -103,9 +101,11 @@ namespace Heliopause
             var normal=path.PlanetFrame(game.Rotation*(eye.rotation*Quaternion.Euler(Tilt,0,0)*Vector3.back));
             var sun=SolarSystem.At(release.BarycentricPosition,release.Epoch);
             float incidence=Max(0,Vector3.Dot(normal,sun.PlanetDirection));
-            double watts=Open && !Broken?Satellite.Output(incidence,sun):0;
+            double fraction=Caught?.PanelFraction??1;
+            double watts=Open?Satellite.Output(incidence,sun)*fraction:0;
             Lit=watts>Satellite.Radio;
-            Power=Broken?"Broken leaf    0 W":
+            Power=fraction==0?"Both leaves broken    0 W":
+                fraction<1?$"Broken leaf    {watts:0} W / {Satellite.Radio} W":
                 !Open?$"Battery only   {(Caught?.Charge??Satellite.Capacity)/Satellite.Radio/60:0} min":
                 sun.Visibility<=0?"In shadow":$"Sun {incidence:P0}    {watts:0} W / {Satellite.Radio} W";
             HomeSite home=null;
@@ -257,35 +257,9 @@ namespace Heliopause
             Manifest.Persist(this);
         }
 
-        // Only nearby cases need a body. PositionNow interpolates the
-        // one-second battery ticks in the same frame as the visor marker.
-        readonly List<SatelliteModel> nearbyRelays=new();
         void DrawSatellites()
         {
-            int count=0;
-            if(InOrbit && !AtTitle) foreach(var satellite in Satellites)
-            {
-                if(satellite.Lost || satellite.Path.World!=Path.World || satellite==RelayHands?.Caught || satellite.Spin>0) continue;
-                var at=Quaternion.Inverse(Rotation)*Path.Local(satellite.PositionNow-Path.RelativePosition);
-                if((at-eyes.transform.position).sqrMagnitude>500*500) continue;
-                if(count==nearbyRelays.Count) nearbyRelays.Add(new SatelliteModel(null));
-                var model=nearbyRelays[count++];
-                var front=Quaternion.Inverse(Rotation)*Path.Local(satellite.Normal);
-                bool posed=satellite.Across.sqrMagnitude>.9f;
-                var up=posed?Vector3.Cross(-satellite.Normal,satellite.Across):
-                    Abs(satellite.Normal.y)>.95f?Vector3.right:Vector3.up;
-                var panels=satellite.LeafPose;
-                var facing=Quaternion.LookRotation(-front,Quaternion.Inverse(Rotation)*Path.Local(up));
-                model.Case.SetPositionAndRotation(at,facing*Quaternion.Euler(-panels.z,0,0));
-                model.BreakLeaf(satellite.BrokenLeaf);
-                model.SetLeaves(panels.x,panels.y,panels.z);
-                FreightCase.Grip(model.Case,satellite.Transmitting?1:0);
-            }
-            while(nearbyRelays.Count>count)
-            {
-                Destroy(nearbyRelays[count].Case.gameObject);
-                nearbyRelays.RemoveAt(count);
-            }
+            foreach(var satellite in Satellites) satellite.Draw(this);
         }
     }
 }

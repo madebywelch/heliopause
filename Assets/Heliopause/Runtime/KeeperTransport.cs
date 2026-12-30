@@ -252,7 +252,7 @@ namespace Heliopause
                     FoundersAt(site.Id,pan.Id) is string owner && owner!=cargo.bed.id) continue;
                 var readings=KeeperNursery.Measure(site,bed,pan);
                 readings.StarterFed=cargo.feedSeconds>0;
-                var reading=KeeperNursery.Read(site,mouth,tray,readings);
+                var reading=KeeperNursery.Read(site,mouth,tray,readings,celsius:Settings.celsius);
                 result=(reading.Pair,reading.Issue);
                 if(reading.Issue!=null) continue;
                 trayId=pan.Id;

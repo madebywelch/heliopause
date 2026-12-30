@@ -22,7 +22,7 @@ namespace Heliopause
     {
         public float Spin;
         public double SpinStart;
-        public bool BrokenLeaf;
+        public bool BrokenLeaf, BrokenRight;
         public int Id, World;
         public byte Home;
         public double Epoch, Charge, SilentSeconds;
@@ -88,7 +88,7 @@ namespace Heliopause
             (Across,Panels)=(s.Across,s.Panels);
             silentSeconds=s.SilentSeconds;
             Packet=s.Packet;
-            (Spin,SpinStart,BrokenLeaf)=(s.Spin,s.SpinStart,s.BrokenLeaf);
+            (Spin,SpinStart,BrokenLeaf,BrokenRight)=(s.Spin,s.SpinStart,s.BrokenLeaf,s.BrokenRight);
             Path=new Orbit(s.World,s.Position,s.Velocity,s.Epoch);
             (Id,Home,Normal,Open,Charge,Lost)=(s.Id,s.Home,s.Normal,s.Open,s.Charge,s.Lost);
         }
@@ -96,7 +96,7 @@ namespace Heliopause
         internal SatelliteRecord Capture() => new() {
             Across=Across, Panels=Panels, Id=Id, Home=Home, World=Path.World, Epoch=Path.Epoch,
             Position=Path.RelativePosition, Velocity=Path.RelativeVelocity,
-            Spin=Spin, SpinStart=SpinStart, BrokenLeaf=BrokenLeaf,
+            Spin=Spin, SpinStart=SpinStart, BrokenLeaf=BrokenLeaf, BrokenRight=BrokenRight,
             Normal=Normal, Open=Open, Charge=Charge, Lost=Lost, SilentSeconds=silentSeconds, Packet=Packet
         };
 
@@ -109,12 +109,14 @@ namespace Heliopause
             return path.Altitude<=OceanWorld.IntactHeight(world,path.Latitude*radius,path.Angle*radius,0);
         }
 
+        internal double PanelFraction => (BrokenLeaf?0:.5)+(BrokenRight?0:.5);
+
         void Power(double seconds)
         {
             var sun=SolarSystem.At(Path.BarycentricPosition,Path.Epoch);
             // Average over the tumble to avoid aliasing a full turn per radio tick.
-            double incidence=!Open || BrokenLeaf ? 0 : Spin>0 ? .1 : Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection));
-            Charge=Math.Clamp(Charge+seconds*(Output(incidence,sun)-Radio),0,Capacity);
+            double incidence=!Open ? 0 : Spin>0 ? .1 : Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection));
+            Charge=Math.Clamp(Charge+seconds*(Output(incidence,sun)*PanelFraction-Radio),0,Capacity);
             silentSeconds=Charge>0?0:silentSeconds+seconds;
         }
 
@@ -186,7 +188,6 @@ namespace Heliopause
                 if(nextSatellite>=Satellites.Count) nextSatellite=0;
                 budget-=Satellites[nextSatellite++].Advance(BinarySystem.Time,budget,Home);
             }
-            foreach(var satellite in Satellites) if(satellite.Spin>0) satellite.Draw(this);
         }
     }
 }

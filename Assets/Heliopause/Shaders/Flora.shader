@@ -961,7 +961,7 @@ Shader "Heliopause/Flora"
             float2 phase = ground * (TWO_PI / 2048);
             hue = sin(dot(phase,float2(31,89))) * .11 + sin(dot(phase,float2(333,473))) * .07;
             // A rock lichen or hard cushion cannot yield beneath a boot.
-            if (_WorldVariant==2 && v.joint.w==2 || v.crown.w==-2 || v.crown.w==-3)
+            if (v.crown.x<0 || _WorldVariant==2 && v.joint.w==2 || v.crown.w==-2 || v.crown.w==-3)
             {
                 spoil = NearestSpoil(root);
                 tilt = 0;
@@ -1366,14 +1366,17 @@ Shader "Heliopause/Flora"
                 float3 albedo = i.tint.rgb;
                 float leaf = i.tint.a;
                 float d = distance(_WorldSpaceCameraPos,i.p);
-                float wet = saturate(_FloraDrift.z)*(1-i.condition.y);
+                // Negative shelter marks wet litter lying still on a cave floor.
+                float wet = i.crown.w<0 ? 1 : saturate(_FloraDrift.z)*(1-i.condition.y);
                 float bead = 0;
                 float relief;
                 // Once a pixel spans several veins, retain the blade's pigment
                 // instead of resolving a different glint at each camera step.
                 float footprint = 2*d/max(1,_ScreenParams.y*abs(UNITY_MATRIX_P[1][1]));
                 float coarse = smoothstep(.009,.066,footprint);
-                float pairs = floor(i.blade), id = i.blade>0 ? frac(i.blade) : 0;
+                // Litter keeps the leaflet pattern but receives no light through
+                // a crown. The roof can block the sun completely.
+                float pairs = floor(i.blade), id = i.blade>0 && i.crown.w>=0 ? frac(i.blade) : 0;
                 float2 skin = i.uv.xy;
                 float fold = 0;
                 if (pairs>1.5)
@@ -1565,7 +1568,7 @@ Shader "Heliopause/Flora"
                 albedo = lerp(albedo,i.tint.rgb,coarse*.86);
                 albedo *= 1-.16*wet-.21*bead;
                 float3 up = _FloraUp.xyz;
-                float shelter = i.crown.w;
+                float shelter = abs(i.crown.w);
                 [branch] if (i.lying>.004)
                 {
                     // It weighs on whatever faces up, less inside a crown and in wind.

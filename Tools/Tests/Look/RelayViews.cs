@@ -134,9 +134,11 @@ namespace Heliopause
                 Expect(game.RelayHands==null && record.Id==37 && record.Home==9 && record.Spin==0 &&
                     record.Charge is >17000 and <19000 && record.Panels.z>0,"recovered and re-aimed without replacing battery");
                 record.BrokenLeaf=true;
+                Expect(new Heliopause.Satellite(record).PanelFraction==.5,"one surviving leaf gives half power");
+                record.BrokenRight=true;
                 var broken=new Heliopause.Satellite(record);
                 broken.Advance(record.Epoch+1,1);
-                Expect(broken.BrokenLeaf && Math.Abs(broken.Charge-record.Charge+12)<.001,"broken circuit draws radio load only");
+                Expect(broken.BrokenLeaf && broken.BrokenRight && Math.Abs(broken.Charge-record.Charge+12)<.001,"broken circuit draws radio load only");
             }
             Log($"satellite {record.Id} released, restored {record.Charge} J at {restored.Path.Altitude:F1} m");
         }

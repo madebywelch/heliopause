@@ -110,7 +110,7 @@ namespace Heliopause
             w.Raw(ref s.Charge); w.Raw(ref s.SilentSeconds);
             w.Flag(ref s.Lost);
             Throw(w,ref s);
-            w.Raw(ref s.Spin); w.Raw(ref s.SpinStart); w.Flag(ref s.BrokenLeaf);
+            w.Raw(ref s.Spin); w.Raw(ref s.SpinStart); w.Flag(ref s.BrokenLeaf); w.Flag(ref s.BrokenRight);
 
             ref var p=ref s.Packet;
             w.Flag(ref p.Received);

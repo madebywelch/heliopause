@@ -74,6 +74,13 @@ namespace Heliopause
                 EditorApplication.Exit(0);
                 return;
             }
+            if(Part=="foldray")
+            {
+                FoldrayMeadows();
+                Debug.Log("PASS completed Foldray meadows");
+                EditorApplication.Exit(0);
+                return;
+            }
             if(Part=="landings")
             {
                 Landings();
@@ -833,6 +840,40 @@ namespace Heliopause
                     throw new Exception($"Lowmane seed {seed} expected {families} families of ten, got {rows.Count} with {seats} seats, census {actual}\n{string.Join("\n",rows)}");
                 Debug.Log($"PASS Lowmane seed {seed} matched 0293 with {rows.Count} families and {seats} seats");
             }
+        }
+
+        static void FoldrayMeadows()
+        {
+            ReliefMap.Use(ReliefMap.NewFlight);
+            OceanWorld.World=0;
+            const int side=FloraField.RaySide,reach=400;
+            int near=0,total=0;
+            foreach(uint seed in new uint[]{LandingSite.First,1,2,3,4,5,6,7})
+            {
+                OceanWorld.SetPreviewSeed(0,seed is >=5 and <=7 ? seed : (uint?)null);
+                var site=LandingSite.Find(seed);
+                int x=(int)Math.Floor(site.East/side),z=(int)Math.Floor(site.North/side);
+                int[] sizes=new int[7];
+                double best=double.PositiveInfinity;
+                for(int i=x-reach/side;i<=x+reach/side;i++)
+                for(int j=z-reach/side;j<=z+reach/side;j++)
+                {
+                    double dx=(i+.5)*side-site.East,dz=(j+.5)*side-site.North;
+                    double distance=Math.Sqrt(dx*dx+dz*dz);
+                    if(distance>reach) continue;
+                    var home=FloraField.FoldrayMeadow(i,j);
+                    if(home.roots==0) continue;
+                    sizes[home.size]++;
+                    if(home.size==0) continue;
+                    if(home.size<2 || home.size*40>home.roots*6 || home!=FloraField.FoldrayMeadow(i,j))
+                        throw new Exception($"Invalid Foldray family at {i},{j}");
+                    best=Math.Min(best,distance);
+                }
+                if(best<=reach) near++;
+                total++;
+                Debug.Log($"PILOT Foldray terrain {OceanWorld.Seed(0)} landing {seed} meadows {sizes.Sum()} sizes 0..6 {string.Join(",",sizes)} nearest {best:F1} m");
+            }
+            if(near<=total/2) throw new Exception($"Only {near}/{total} landings within {reach} m of Foldrays");
         }
 
         // New landings on Vesper beside a herd, and a crew that finds its old one again.

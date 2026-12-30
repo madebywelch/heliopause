@@ -417,6 +417,7 @@ namespace Heliopause
 
         void ResetSites()
         {
+            ClearDrift();
             nutStands.Clear();
             reservationEpoch=LandingSite.ReservationEpoch;
             pressure.Reset();
@@ -629,6 +630,7 @@ namespace Heliopause
 
         void Disturb(double x,double z,float radius,bool refill,Vector2 run=default)
         {
+            if(driftCave!=null && math.distance(driftCave.tube.Local(x,0,z).xz,driftCave.tube.hole.xz)<=radius+run.magnitude+25) ClearDrift();
             nutStands.Clear();
             DisturbHeath(x,z,radius+run.magnitude);
             for(int species=refill?1:0;species<layers.Length;species++)
@@ -1857,6 +1859,7 @@ namespace Heliopause
                 for(int i=0;i<layers.Length;i++) soils[i].Submit(this,layers[i],i);
                 Mouths(camera,inv,game.EcologyTime);
                 DrawSilver(camera,inv);
+                if(ShowDrifts && above<80 && LavaTubes.Grow(world)) DrawDrift(camera,inv);
                 if(world==0 && !hidden) DrawReeds(camera,inv);
                 DrawHeath(camera,inv);
                 if(world==0 && sedges.Count>0 && !hidden) DrawPasture(camera,inv);
@@ -1894,6 +1897,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            ClearDrift();
             ClearCases();
             ClearDawnflush();
             if(feltMesh) Destroy(feltMesh);

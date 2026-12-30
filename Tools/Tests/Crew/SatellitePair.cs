@@ -100,7 +100,7 @@ namespace Heliopause
                     game.StopTurn(Quaternion.LookRotation(ship.Local(axis)));
                     coast=ship.Preview();
                 }
-                yield return Wait($"guest strike {direction}",()=>bodies[i].Spin>0,10,
+                yield return Wait($"guest strike {direction}",()=>bodies[i].SpinStart>0,10,
                     ()=>string.Join(" ",Array.ConvertAll(crew.Pilots,p=>$"{p.Peer} orbit={p.Frame.Orbit} kg={p.Frame.Kilograms} v={p.Frame.Velocity}")));
                 if(!IsHost)
                 {
@@ -112,7 +112,7 @@ namespace Heliopause
                 }
                 yield return Sync("struck"+i);
             }
-            bool Struck()=>bodies[0].Spin>0 && bodies[1].Spin>0 && bodies[1].BrokenLeaf;
+            bool Struck()=>bodies[0].SpinStart>0 && bodies[1].SpinStart>0 && (bodies[1].BrokenLeaf || bodies[1].BrokenRight);
             Verify(Struck(),"strikes and leaf damage");
             string Forecast(int i)
             {

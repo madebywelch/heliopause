@@ -755,13 +755,15 @@ namespace Heliopause
             var along=math.normalizesafe(math.cross(h,radial));
             var eccentricity=math.cross(v,h)/mu-radial;
             double parameter=math.lengthsq(h)/mu;
+            // Stop at entry or the escape asymptote. The far branch is not a return trip.
+            double floor=OceanWorld.RadiusOf(path.World)+(OceanWorld.HasAir(path.World)?Squall.TopFor(path.World):0);
             var previous=new Vector2(-100000,-100000);
             for(int i=0;i<360;i++)
             {
                 double angle=i*Math.PI/180;
                 var direction=radial*Math.Cos(angle)+along*Math.Sin(angle);
                 double radius=parameter/(1+math.dot(direction,eccentricity));
-                if(!(radius>=OceanWorld.RadiusOf(path.World)) || !double.IsFinite(radius)) continue;
+                if(!double.IsFinite(radius) || radius<floor) break;
                 var point=plot.ProjectOrbit(direction*radius,out bool behind);
                 if(!area.Contains(point) || (point-previous).sqrMagnitude<25) continue;
                 previous=point;

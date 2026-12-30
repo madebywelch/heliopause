@@ -8,7 +8,18 @@ namespace Heliopause
     {
         internal float Spin;
         internal double SpinStart;
-        internal bool BrokenLeaf;
+        internal bool BrokenLeaf, BrokenRight;
+        LineRenderer wake;
+        Material plasma;
+
+        Quaternion CasePose(double time)
+        {
+            var up=Across.sqrMagnitude>.9f?Vector3.Cross(-Normal,Across):
+                Mathf.Abs(Normal.y)>.95f?Vector3.right:Vector3.up;
+            return Quaternion.LookRotation(-Normal,up)*
+                Quaternion.AngleAxis((float)(((time-SpinStart)*Spin)%360)-LeafPose.z,Vector3.right);
+        }
+
         SatelliteModel model;
         // One radio tick of history lets a delayed crossing straddle a tick.
         // A new impulse invalidates the old trajectory immediately.
@@ -27,7 +38,7 @@ namespace Heliopause
                 if(!earlier.Sweep(ship,start,since,rotation,kg,out point,out recoil,hull)) return false;
                 Path.Moor(earlier.Path.RelativePosition,earlier.Path.RelativeVelocity);
                 Path.Arrive(earlier.Path.Epoch);
-                (Spin,SpinStart,BrokenLeaf)=(earlier.Spin,earlier.SpinStart,earlier.BrokenLeaf);
+                (Spin,SpinStart,BrokenLeaf,BrokenRight)=(earlier.Spin,earlier.SpinStart,earlier.BrokenLeaf,earlier.BrokenRight);
                 (Charge,silentSeconds,Packet,Lost)=(earlier.Charge,earlier.silentSeconds,earlier.Packet,false);
                 previous=default;
                 return true;
@@ -46,19 +57,40 @@ namespace Heliopause
             var ray=new Ray(from,travel);
             float first=float.PositiveInfinity;
             Bounds section=default;
-            void Check(Bounds box)
+            int leaf=0;
+            Vector3 offset=default;
+            void Check(Bounds box,Vector3 centre,float width,int side)
             {
                 var expanded=box;
-                expanded.Expand(.52f);
+                expanded.center-=centre;
+                expanded.Expand(width);
                 if(!expanded.IntersectRay(ray,out float distance) || distance<0 || distance>length || distance>=first) return;
                 first=distance;
                 section=box;
+                leaf=side;
+                offset=centre;
             }
-            foreach(var box in hull==null ? HullSweep.Hull : hull.Form.Hull) Check(box);
-            foreach(var box in hull==null ? HullSweep.Fairings : hull.Form.Fairings) Check(box);
+            // Two samples along each extended 410 mm leaf, clear of the case.
+            var pose=CasePose(since);
+            var stops=LeafPose;
+            void Test(Bounds box)
+            {
+                Check(box,default,.52f,0);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    if(side<0?BrokenLeaf || stops.x<1:BrokenRight || stops.y<1) continue;
+                    for(int i=0;i<2;i++)
+                    {
+                        var arm=pose*new Vector3(side*(.38f+.2f*i),-.02f,side*.143f);
+                        Check(box,inverse*ship.Local(arm),.2f,side);
+                    }
+                }
+            }
+            foreach(var box in hull==null ? HullSweep.Hull : hull.Form.Hull) Test(box);
+            foreach(var box in hull==null ? HullSweep.Fairings : hull.Form.Fairings) Test(box);
             if(first>length) return false;
 
-            var at=ray.GetPoint(first);
+            var at=ray.GetPoint(first)+offset;
             point=section.ClosestPoint(at);
             var outward=(at-point).normalized;
             double hit=since+(ship.Epoch-since)*(first/length);
@@ -81,35 +113,71 @@ namespace Heliopause
             Power(partial);
             ship.Moor(ship.RelativePosition+reaction*(ship.Epoch-hit),ship.RelativeVelocity+reaction);
             recoil=-outward*(float)(impulse/kg);
-            Spin=Mathf.Clamp((float)closing*32,30,360);
+            // The centre of the overlapping face is the centre of pressure.
+            // Flush contact gives no torque. A clipped edge has a short arm.
+            var half=Vector3.one*(leaf==0?.26f:.1f);
+            var centre=(Vector3.Max(at-half,section.min)+Vector3.Min(at+half,section.max))*.5f;
+            float arm=Vector3.Cross(centre-(at-offset),outward).magnitude;
+            if(arm>.001f) Spin=Mathf.Min(90,Spin+(float)(impulse/mass)*arm*12);
             previous=default;
             SpinStart=hit;
-            BrokenLeaf|=Open && closing>=8;
+            if(leaf>0) BrokenRight=true;
+            else if(leaf<0 || Open && closing>=50) BrokenLeaf=true;
             return true;
         }
 
         internal void Hide()
         {
             if(model!=null && model.Case) UnityEngine.Object.Destroy(model.Case.gameObject);
+            if(plasma) UnityEngine.Object.Destroy(plasma);
             model=null;
+            wake=null;
+            plasma=null;
         }
 
         internal void Draw(Expedition game)
         {
-            if(Lost || !game.InOrbit || game.Path.World!=Path.World || BinarySystem.Time-Path.Epoch>1)
+            if(this==game.RelayHands?.Caught || Lost || game.AtTitle || !game.InOrbit || game.Path.World!=Path.World || BinarySystem.Time-Path.Epoch>1)
             {
                 Hide();
                 return;
             }
             var delta=PositionNow-game.Path.RelativePosition;
-            if(math.lengthsq(delta)>500*500) { Hide(); return; }
-            model??=new SatelliteModel(null){ Left=Open?1:0, Right=Open?1:0, Aerial=Open?1:0 };
-            if(BrokenLeaf) model.BreakLeaf();
             var inverse=Quaternion.Inverse(game.Rotation);
-            var pose=Quaternion.LookRotation(-Normal,Mathf.Abs(Normal.y)>.99f?Vector3.forward:Vector3.up);
-            pose*=Quaternion.AngleAxis((float)(((BinarySystem.Time-SpinStart)*Spin)%360),Vector3.right);
-            model.Case.SetPositionAndRotation(inverse*game.Path.Local(delta),
+            var at=inverse*game.Path.Local(delta);
+            if((at-game.eyes.transform.position).sqrMagnitude>500*500) { Hide(); return; }
+            model??=new SatelliteModel(null);
+            var pose=CasePose(BinarySystem.Time);
+            model.Case.SetPositionAndRotation(at,
                 inverse*Quaternion.LookRotation(game.Path.Local(pose*Vector3.forward),game.Path.Local(pose*Vector3.up)));
+            var stops=LeafPose;
+            model.SetLeaves(stops.x,stops.y,stops.z);
+            model.SetDamage(BrokenLeaf,BrokenRight);
+            FreightCase.Grip(model.Case,Transmitting?1:0);
+
+            // Loss happens at the first whole second in air. Show the last
+            // two seconds of a fast descent as a tapered incandescent streak.
+            if(wake) wake.enabled=false;
+            if(!OceanWorld.HasAir(Path.World) || Path.Speed<850) return;
+            double descent=-math.dot(math.normalize(Path.RelativePosition),Path.RelativeVelocity);
+            if(descent<=0) return;
+            double remaining=(Path.Altitude-Squall.TopFor(Path.World))/descent-(BinarySystem.Time-Path.Epoch);
+            if(remaining>=2) return;
+            if(!wake)
+            {
+                wake=model.Case.gameObject.AddComponent<LineRenderer>();
+                plasma=new Material(Resources.Load<Shader>("Spark"));
+                wake.sharedMaterial=plasma;
+                wake.startColor=wake.endColor=new Color(1,.24f,.04f);
+                wake.positionCount=2;
+            }
+            float heat=Mathf.Clamp01(1-(float)remaining*.5f);
+            var forward=inverse*game.Path.Local(Path.Heading);
+            wake.enabled=true;
+            wake.startWidth=.04f;
+            wake.endWidth=heat*1.6f;
+            wake.SetPosition(0,at-forward*(heat*7));
+            wake.SetPosition(1,at+forward*.45f);
         }
     }
 }
