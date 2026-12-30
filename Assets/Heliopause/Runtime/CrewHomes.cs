@@ -207,7 +207,7 @@ namespace Heliopause
             var left=(HomeRefusal)r.ReadByte();
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
-            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.YardFull || left>HomeRefusal.YardFull) return false;
+            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.ShipSupply || left>HomeRefusal.ShipSupply) return false;
             if(number!=Building) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
@@ -263,7 +263,8 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Print || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.ShipOrder || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(e.Action==HomeAction.ShipOrder && (e.Site==0 || e.Fitting==0 || e.State>(byte)HomeShipOrder.Request.Collect || !End(r))) return false;
             if(e.Action==HomeAction.Expand && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.Charger ||
                 e.Amount!=0 || e.State!=0 || e.Key!=0 || e.From!=0 || e.Found!=HomeKind.None || e.FoundState!=0 || !End(r))) return false;
             if(e.Action==HomeAction.Print && (e.Site==0 || e.Fitting==0 || !Print.AtHome(e.State==0?e.FoundState:e.State) || e.Amount!=0 || e.Kind!=HomeKind.None)) return false;
@@ -331,6 +332,7 @@ namespace Heliopause
             var works=RobotCode.Write(site,whole || stood.Exists(f=>f.Kind==HomeKind.Charger)?null:seen);
             w.Write((ushort)works.Length);
             w.Write(works);
+            HomeShipOrder.Write(w,site);
         });
 
         internal override void Tick(float dt,bool publish)
@@ -971,7 +973,7 @@ namespace Heliopause
             var air=r.ReadBytes(size);
             size=r.ReadUInt16();
             var works=r.ReadBytes(size);
-            if(works.Length!=size || !End(r)) return false;
+            if(works.Length!=size || !HomeShipOrder.Read(r,site)) return false;
             if(!whole && size>0 && works[0] is not (1 or 4)) return false;
             if(!RobotCode.Read(site,works,network:true)) return false;
             // Late word of the same home. A number can also go to a new home elsewhere.
@@ -988,6 +990,7 @@ namespace Heliopause
                 Copy(site.Parts,current.Parts);
                 Copy(site.Fittings,current.Fittings);
                 Copy(site.Lockers,current.Lockers);
+                Copy(site.Ships,current.Ships);
                 Copy(site.Pads,current.Pads);
                 // Paid orders travel whole. Adopt prunes any removed chargers.
                 if(whole)

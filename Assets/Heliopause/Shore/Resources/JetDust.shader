@@ -1,6 +1,6 @@
 Shader "Heliopause/Jet dust"
 {
-    Properties { _ThermalSmoke ("Thermal smoke", Float) = 0 _Powder ("Ground colour, blend", Vector) = (0,0,0,0) }
+    Properties { _ThermalSmoke ("Thermal smoke", Float) = 0 _Powder ("Ground colour, blend", Vector) = (0,0,0,0) _Lamp ("Lamps beside it", Vector) = (0,0,0,0) }
     SubShader
     {
         Tags { "Queue"="Transparent-25" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -21,7 +21,7 @@ Shader "Heliopause/Jet dust"
             #include "../../Shaders/MarineSky.hlsl"
 
             float _ThermalSmoke;
-            float4 _Powder;
+            float4 _Powder, _Lamp;
 
             struct Vertex
             {
@@ -74,7 +74,7 @@ Shader "Heliopause/Jet dust"
                 float3 mineral=lerp(float3(.48,.42,.35),float3(.78,.53,.31),Aerosol(_WorldVariant));
                 // A crash plume brings its own colour. Elsewhere blue is the share of powder snow.
                 mineral=_Powder.a>0 ? lerp(mineral,_Powder.rgb,_Powder.a) : lerp(mineral,float3(.86,.90,.96),i.load.b);
-                float3 color=mineral*(ambient+scatter)*(.83+.35*grit.a);
+                float3 color=mineral*(ambient+scatter+_Lamp.rgb)*(.83+.35*grit.a);
                 if(_ThermalSmoke>.5)
                     color=float3(.36,.39,.42)*(.32+ambient+.5*scatter)*(.72+.42*grit.a);
                 return half4(color,opacity);

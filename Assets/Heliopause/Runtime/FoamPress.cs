@@ -346,7 +346,7 @@ namespace Heliopause
         {
             if(!c.Foamy || c.Ship!=Deck && c.Ship!=FoamClump.Planet) return;
             bool inside=Inside(c);
-            if(inside && Drawn.Moved.Count>0) Brush(c,at,turn);
+            if(Drawn.Moved.Count>0 && (inside || c.Outer && c.Ship==Deck && game.steps && game.steps.OuterLeaf)) Brush(c,at,turn);
             if(c.Age-c.Stirred>1.5f && c.Scanned && (index+turnOf)%6!=0) return;
             var reach=c.Reach;
             int n=Physics.OverlapBoxNonAlloc(at+turn*reach.center,reach.extents,touching,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);

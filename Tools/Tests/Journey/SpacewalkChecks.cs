@@ -490,8 +490,11 @@ namespace Heliopause
             Fly(Vector3.left+Vector3.forward,304);
             Fly(Vector3.zero,165,true);
             Fly(Vector3.back,90);
+            // The sill sets the launch point. Check that the pilot crossed the roof
+            // to port with the line still wrapped, wherever the sill now lies.
+            var above=walk.Position;
             Require(walk.State==Phase.Adrift && !walk.Returning && walk.Line.Corners>0 &&
-                Vector3.Distance(walk.Position,new Vector3(-1.9f,6.3f,2))<.5f,
+                above.x is >-4 and <-.5f && above.y>5 && above.z is >0 and <4,
                 $"adrift above Kestrel at {walk.Position:F2} with {walk.Line.Corners} bends");
             float time=Home(game,Rail.Hatch,"over Kestrel's roof");
             Require(time<30,$"back from Kestrel's roof in {time:F1} s");

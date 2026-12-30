@@ -22,9 +22,12 @@ namespace Heliopause
     internal sealed class DuskflakeSwarm
     {
         internal const int Most=300;
-        internal const float Sugar=40,Share=.5f,Ration=12;   // mg: a flower, their part, a flake and day
+        internal const float Sugar=40,Share=.5f,Ration=16;   // mg: a flower, their part, a flake and day
         internal const float SugarHeat=15.7f;                // J a mg, 5 % is lost on the way
         internal const float FlightHeat=50,RestHeat=2;       // J an hour
+        // Reserve another 4 mg for light. At most two minutes of each visit
+        // can go to circling and returning, leaving at least 30 s to drink.
+        internal const float Diversion=120;
         const float Climb=300,Round=2400,Pace=1.1f,Top=4.6f;
 
         internal enum Place : byte { Below,Column,Flying,Flower }
@@ -53,6 +56,8 @@ namespace Heliopause
             internal Vector3 from,to,leave,land;
             internal bool outward,home;
             internal int flower;
+            internal Vector3 offset;
+            internal double sampled;
         }
 
         internal readonly LifeTown Town;
@@ -198,7 +203,7 @@ namespace Heliopause
         internal void Visit(int k) => Visited.Add(Flowers[bouts[k].flower].Site);
 
         // Mouth is the chimney seen from the middle of the town, wind is east and north.
-        internal Flake At(int k,double now,Vector3 mouth,Vector2 wind)
+        internal Flake At(int k,double now,Vector3 mouth,Vector2 wind,ReadOnlySpan<CellarerCrowd.Beam> lamps=default)
         {
             ref var bout=ref bouts[k];
             if(now<bout.begin || now>=bout.end) bout=Plan(k,now);
@@ -213,6 +218,9 @@ namespace Heliopause
                 case Place.Flower:
                     (flake.At,flake.Way,flake.Still)=(bout.to,bout.land,1);
                     if(Flowers[bout.flower].Gone) flake.Alpha=0;
+                    else if(t<Diversion && (!lamps.IsEmpty || bout.offset!=Vector3.zero))
+                        Follow(k,now,t,lamps,ref bout,ref flake);
+                    bout.sampled=now;
                     break;
                 case Place.Flying:
                     float whole=(float)(bout.end-bout.begin),phase=Tau*Hash(Key(k)+4);
@@ -239,6 +247,46 @@ namespace Heliopause
                     break;
             }
             return flake;
+        }
+
+        // Only the approach and return need a previous sample. The destination
+        // follows the shared clock and nearest light, independent of peer order.
+        void Follow(int k,double now,float t,ReadOnlySpan<CellarerCrowd.Beam> lamps,ref Bout bout,ref Flake flake)
+        {
+            const float reach=16,speed=1.8f;
+            var flower=new Vector2(bout.to.x,bout.to.z);
+            var target=Vector3.zero;
+            float best=reach*reach;
+            uint key=Key(k);
+            if(t>1+Hash(key+9) && t<Diversion-10)
+            {
+                foreach(ref readonly var lamp in lamps)
+                {
+                    if(!lamp.Lights(Town,flower)) continue;
+                    var origin=lamp.From(Town);
+                    var centre=origin+lamp.way*1.6f;
+                    var offset=new Vector3(centre.x,lamp.Height-Town.Height-.45f,centre.y)-bout.to;
+                    float d=offset.sqrMagnitude;
+                    if(d>best || (d==best && (offset.x,offset.y,offset.z).CompareTo((target.x,target.y,target.z))>=0)) continue;
+                    (best,target)=(d,offset);
+                }
+            }
+            if(target!=Vector3.zero)
+            {
+                float phase=Tau*Hash(key+10)+(float)(now%64)*Tau/64*(18+Floor(10*Hash(key+11)));
+                float radius=.18f+.31f*Hash(key+12);
+                target+=radius*new Vector3(Cos(phase),.52f*Sin(2*phase),Sin(phase));
+            }
+            var before=bout.offset;
+            float dt=(float)(now-bout.sampled);
+            if(dt<0 || dt>10) before=Vector3.zero;
+            bout.offset=Vector3.MoveTowards(before,target,speed*Clamp(dt,0,10));
+            if(bout.offset==Vector3.zero) return;
+            flake.Place=Place.Flying;
+            flake.At+=bout.offset;
+            flake.Still=Clamp01(1-bout.offset.magnitude/.25f);
+            var way=(bout.offset-before).normalized;
+            if(way!=Vector3.zero) flake.Way=way;
         }
 
         const float Tau=2*PI;

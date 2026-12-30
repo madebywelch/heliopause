@@ -25,10 +25,11 @@ namespace Heliopause
         internal readonly struct Beam
         {
             readonly double east,north;
-            readonly Vector2 way;
+            internal readonly Vector2 way;
+            internal readonly float Height;
             readonly float range,narrow;
-            internal Beam(double east,double north,Vector2 way,float range,float narrow) =>
-                (this.east,this.north,this.way,this.range,this.narrow)=(east,north,way.normalized,range,narrow);
+            internal Beam(double east,double north,Vector2 way,float range,float narrow,float height=0) =>
+                (this.east,this.north,this.way,this.range,this.narrow,Height)=(east,north,way.normalized,range,narrow,height);
             internal Vector2 From(LifeTown town) => Offset(town,east,north);
             internal bool Lights(LifeTown town,Vector2 at)
             {
@@ -75,11 +76,13 @@ namespace Heliopause
         internal bool Alarmed => alarmed;
         internal float Lid(int mouth) => lids[mouth];
 
-        internal CellarerCrowd(LifeTown town)
+        internal bool Displaced => Mouths.Length==1;
+
+        internal CellarerCrowd(LifeTown town,bool displaced=false)
         {
             Town=town;
             key=town.Seed;
-            Mouths=new Vector2[town.Mouths.Length];
+            Mouths=new Vector2[displaced?1:town.Mouths.Length];
             for(int i=0;i<Mouths.Length;i++) Mouths[i]=Offset(town,town.Mouths[i].East,town.Mouths[i].North);
             lids=new float[Mouths.Length];
             opens=new double[Mouths.Length];

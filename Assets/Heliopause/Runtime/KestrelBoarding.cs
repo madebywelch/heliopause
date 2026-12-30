@@ -12,6 +12,7 @@ namespace Heliopause
         Transform leadingSeal;
         SideDoor sideDoor;
         internal BoxCollider OuterPlate => sideDoor?.Plate;
+        internal Transform OuterLeaf => sideDoor?.Leaf;
         // On the fore jamb of the hatch, and on the wall of the porch before it.
         internal static ShipPlan.Panel[] HatchPanels => hatchPanels;
         static readonly ShipPlan.Panel[] hatchPanels={ new(){position=new(2.466f,1.2f,EntryZ+1.025f),normal=Vector3.left}, new(){position=new(3.15f,1.3f,EntryZ+.914f),normal=Vector3.back} };
@@ -157,6 +158,7 @@ namespace Heliopause
             readonly Transform[] parts=new Transform[bodies.Length];
             readonly BoxCollider plate;
             internal BoxCollider Plate => plate;
+            internal Transform Leaf => parts[0];
 
             internal SideDoor(Transform frame,KestrelModel model,Func<KestrelModel.Part,Transform> partTransform,bool solid=false)
             {

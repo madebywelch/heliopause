@@ -43,6 +43,7 @@ namespace Heliopause
                 World=Ochre;
                 // CELLARER_PART=places, lives or flakes runs one part, so machines can share them.
                 string part=Environment.GetEnvironmentVariable("CELLARER_PART");
+                if(part=="garden") { Garden(LifeTown.Guest(-1170155,2025325)); Debug.Log("PASS completed"); return; }
                 if(part is not ("places" or "lives"))
                     foreach(var (east,north) in new[]{(-1170155,2025325),(-633424,1236345)}) Flakes(LifeTown.Guest(east,north));
                 if(part is not ("places" or "flakes"))
@@ -53,6 +54,44 @@ namespace Heliopause
                 Debug.Log("PASS completed");
             }
             finally { World=original; GroundLedger.Release(); }
+        }
+
+        static void Garden(LifeTown town)
+        {
+            var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,0);
+            uint start=(uint)(day.Sunrise+5*3600);
+            var prior=GroundLog.Capture();
+            try
+            {
+                Check(!ColonyField.Garden.Cooked(30,10) && ColonyField.Garden.Cooked(31,7),"Garden warmth stops at seven, death at 38 C");
+                foreach(var (offset,depth,reach) in new[]{(5,.55f,.4f),(0,.55f,.4f),(0,1.75f,.75f)})
+                {
+                    GroundLedger.Reset();
+                    GroundLog.Take(new GroundRecord(Ochre,new GroundChange(GroundKind.Dig,GroundForm.Round,
+                        new Unity.Mathematics.double3(town.East+offset,town.Height-depth,town.North),default,reach,0,start)),true);
+                    ColonyField.Garden Visit(double seconds)
+                    {
+                        var garden=new ColonyField.Garden { town=town };
+                        garden.Tend(start+seconds);
+                        return garden;
+                    }
+                    Visit(599);
+                    Check(GroundLedger.Count==1,"No early repair");
+                    GroundLog.Restore(GroundLog.Capture());
+                    Visit(600);
+                    bool shallow=offset==0 && depth<1;
+                    Check(GroundLedger.Count==(shallow?2:1),$"Only a shallow breach gets sand at 600 s, offset {offset}, depth {depth}");
+                    if(shallow) Check(GroundLedger.Gap(town.East,town.Height-.55f,town.North)<0,"Sand seals the shaft");
+                    GroundLog.Restore(GroundLog.Capture());
+                    Check(!Visit(3599).Lost(start+3599),"Crop survives the first 3599 seconds");
+                    var late=Visit(3600);
+                    Check(late.Lost(start+3600)==(depth>1) && !late.Displaced(start+3600),"Only the open crop dies, town waits for evening");
+                    double evening=day.Sunrise+24*3600;
+                    Check(Visit(evening-start).Displaced(evening)==(depth>1),"Only the ruined garden sends workers to the side shaft");
+                    Check(GroundLedger.Count==(shallow?2:1),"No repeated fill on return");
+                }
+            }
+            finally { GroundLog.Restore(prior); }
         }
 
         static void Places()
@@ -209,6 +248,8 @@ namespace Heliopause
                     if(f.Place is DuskflakeSwarm.Place.Column or DuskflakeSwarm.Place.Flying) flown+=dt;
                     if(f.Place==DuskflakeSwarm.Place.Flower && last.Place!=DuskflakeSwarm.Place.Flower)
                     {
+                        // Charge the full detour at every flower, even those no beam reaches.
+                        flown+=DuskflakeSwarm.Diversion;
                         visits++;
                         int near=0;
                         for(int i=1;i<flowers;i++)
@@ -233,7 +274,7 @@ namespace Heliopause
             float asked=(DuskflakeSwarm.FlightHeat*air/3600+flakes*DuskflakeSwarm.RestHeat*(float)day.Length/3600)/DuskflakeSwarm.SugarHeat;
             float given=flowers*DuskflakeSwarm.Sugar*DuskflakeSwarm.Share;
             Check(asked<=given && Need(worst)<=DuskflakeSwarm.Ration,
-                $"They burn {asked:F0} mg of the {given:F0} mg of sugar, {air/flakes/3600:F2} h in the air each, the busiest {worst/3600:F2} h or {Need(worst):F1} mg");
+                $"With every flower lit they burn at most {asked:F0} mg of the {given:F0} mg of sugar, {air/flakes/3600:F2} h in the air each, the busiest {worst/3600:F2} h or {Need(worst):F1} mg");
             Check(jumps==0,$"No leaps between flowers, fastest {fast:F2} m/s");
             Check(touched.Count>flowers*.95f,$"{touched.Count} of {flowers} flowers visited in {visits} visits");
             for(int k=0;k<flakes;k++)
@@ -245,6 +286,36 @@ namespace Heliopause
                 if((a.At-b.At).magnitude>.05f || a.Place!=b.Place) early++;
             }
             Check(column==flakes && most>flakes/4 && early==0,$"All {column} over the chimney after sunset, {most} at flowers two hours later, the guest sees the same");
+            var left=new CellarerCrowd.Beam(town.East-8,town.North,Vector2.right,30,.77f,town.Height+1.5f);
+            var right=new CellarerCrowd.Beam(town.East+8,town.North,Vector2.left,30,.77f,town.Height+1.5f);
+            var hostLights=new[]{left,right};
+            var guestLights=new[]{right,left};
+            int gathered=0;
+            for(double start=dusk+2500;start<dusk+7200;start+=60)
+            {
+                int near=0;
+                for(int k=0;k<flakes;k++)
+                {
+                    var end=swarm.At(k,start+20,vent,default);
+                    var rest=swarm.At(k,start,vent,default);
+                    if(rest.Place!=DuskflakeSwarm.Place.Flower || end.Place!=rest.Place || end.At!=rest.At) continue;
+                    guest.At(k,start,vent,default);
+                    bool came=false;
+                    for(int step=1;step<=20;step++)
+                    {
+                        var a=swarm.At(k,start+step,vent,default,step<=10?hostLights:null);
+                        var b=guest.At(k,start+step,vent,default,step<=10?guestLights:null);
+                        if((a.At-b.At).magnitude>.05f) throw new InvalidOperationException("Lamp order changed the swarm");
+                        if(step==10) came=a.Place==DuskflakeSwarm.Place.Flying && (a.At-rest.At).magnitude>1 &&
+                            Mathf.Abs(Mathf.Abs(a.At.x)-6.4f)<.6f && Mathf.Abs(a.At.z)<.6f;
+                        if(step==20 && (a.Place!=rest.Place || a.At!=rest.At))
+                            throw new InvalidOperationException("Did not return to its flower");
+                    }
+                    if(came) near++;
+                }
+                gathered=Mathf.Max(gathered,near);
+            }
+            Check(gathered>=2,$"Up to {gathered} leave flowers for two lamps and return when dark");
             Debug.Log($"RELIEF flakes {thought/(flakes*(home-dusk)/dt)*1000:F3} us each");
         }
 

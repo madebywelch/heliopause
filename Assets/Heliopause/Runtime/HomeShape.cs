@@ -119,7 +119,7 @@ namespace Heliopause
         // What has slots behind its door.
         internal static bool Opens(HomeKind kind) => kind is HomeKind.Locker or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost;
         // What has places for things in it.
-        internal static ItemStore Store(HomeKind kind) => Opens(kind) ? new ItemStore(ItemStore.Locker) { Bin=kind==HomeKind.Compost } : kind==HomeKind.Closet ? ItemStore.Closet() : null;
+        internal static ItemStore Store(HomeKind kind) => Opens(kind) || kind==HomeKind.DrayOutline ? new ItemStore(ItemStore.Locker) { Bin=kind==HomeKind.Compost } : kind==HomeKind.Closet ? ItemStore.Closet() : null;
         internal static bool Yard(HomeKind kind) => kind is HomeKind.Solar or HomeKind.Turbine or HomeKind.PowerPost or HomeKind.Press;
         // What stands on the ground and needs a cable to the home.
         internal static bool Wired(HomeKind kind) => kind is >=HomeKind.Solar and <=HomeKind.Press;

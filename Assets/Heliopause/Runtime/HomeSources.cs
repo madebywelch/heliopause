@@ -99,16 +99,15 @@ namespace Heliopause
             HomeReason.Storm=>$"Stopped for storm, {speed:0} m/s", _=>""
         };
 
-        // The mean of the next half day, so that a place can be chosen by it.
+        // A cheap local day preview while moving the placement cursor.
         internal const int Samples=24;
-        internal const float Ahead=12*3600;
         internal static float Forecast(HomeKind kind,in HomeSpot at,double epoch,float seconds,float room=1)
         {
             float sum=0;
             bool stopped=false;
             for(int i=0;i<Samples;i++)
             {
-                float t=(i+.5f)*Ahead/Samples;
+                float t=(float)((i+.5)*SolarSystem.DayOf(at.World)/Samples);
                 var sky=new HomeSky(at,epoch+t,seconds+t);
                 sum+=kind==HomeKind.Solar?Sun(sky,0,out _):Wind(sky,false,ref stopped,out _,room);
             }
@@ -154,9 +153,16 @@ namespace Heliopause
                 // another idle load to recover from a 20 degree shortfall.
                 if(!g.Exposed) load.Air+=idle*(hold+Math.Min(1,Math.Abs(HomeAir.Comfort-g.Celsius)/20));
             }
-            foreach(var f in site.Fittings.Values) load.Lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind is HomeKind.Panel or HomeKind.Printer?PanelKW:0;
-            foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) load.Lights+=LampKW;
+            load.Lights=Lighting(site);
             return load;
+        }
+
+        internal static double Lighting(HomeSite site)
+        {
+            double lights=0;
+            foreach(var f in site.Fittings.Values) lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind is HomeKind.Panel or HomeKind.Printer?PanelKW:0;
+            foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) lights+=LampKW;
+            return lights;
         }
 
         // Every source together. A turbine keeps its brake in its own state.

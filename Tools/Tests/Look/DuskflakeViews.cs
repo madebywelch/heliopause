@@ -109,7 +109,12 @@ namespace Heliopause
         // The same town an hour and a half after sunset: a bed in the lamp, one flower
         // close by, its seed head and the next evening in the same bed.
         [LookView("duskflake-flowers")]
-        static IEnumerator DuskflakeFlowers(Vector3 spot,Vector3 light)
+        static IEnumerator DuskflakeFlowers(Vector3 spot,Vector3 light) => DuskflakeBed(false);
+
+        [LookView("duskflake-lamp")]
+        static IEnumerator DuskflakeLamp(Vector3 spot,Vector3 light) => DuskflakeBed(true);
+
+        static IEnumerator DuskflakeBed(bool film)
         {
             Helmet(false);
             game.enabled=false;
@@ -128,16 +133,26 @@ namespace Heliopause
             var vent=Vector3.up*.39f;
             // The flower with the most guests that stands 4 to 14 m from the chimney.
             int best=0,guests=-1;
-            for(double t=time;t<time+3600;t+=60)
+            double until=time+3600;
+            for(double t=time;t<until;t+=60)
                 for(int i=0;i<plan.Flowers.Count;i++)
                 {
                     float away=new Vector2(plan.Flowers[i].Heart.x,plan.Flowers[i].Heart.z).magnitude;
                     if(away is <4 or >14) continue;
                     int n=0;
+                    var h=plan.Flowers[i].Heart;
+                    var axis=new Vector2(h.x,h.z).normalized;
+                    var beam=new[]{new CellarerCrowd.Beam(x+h.x+axis.x*2.6,z+h.z+axis.y*2.6,-axis,30,.77f,town.Height+h.y+1.48f)};
                     for(int k=0;k<plan.Count;k++)
                     {
                         var f=plan.At(k,t,vent,default);
-                        if(f.Place==DuskflakeSwarm.Place.Flower && (f.At-plan.Flowers[i].Heart).sqrMagnitude<.0016f) n++;
+                        if(f.Place!=DuskflakeSwarm.Place.Flower) continue;
+                        if(film)
+                        {
+                            var lit=plan.At(k,t+5,vent,default,beam);
+                            if(lit.Place==DuskflakeSwarm.Place.Flying && (lit.At-h).sqrMagnitude<4) n++;
+                        }
+                        else if((f.At-h).sqrMagnitude<.0016f) n++;
                     }
                     if(n>guests) (guests,best,time)=(n,i,t);
                 }
@@ -178,6 +193,7 @@ namespace Heliopause
                 BinarySystem.Reset(at);
                 Set("Sun",SolarSystem.Observe(game));
                 lamp.intensity=power;
+                if(film) lamp.enabled=false;
                 var middle=Place(x,z,town.Height);
                 var aim=label is "flower" or "seed"?heart:heart-outward*1.6f+Vector3.up*.25f;
                 var eye=middle+turn*(heart+(label is "flower" or "seed"?Quaternion.AngleAxis(35,Vector3.up)*outward:outward)*back+Vector3.up*(high-.066f));
@@ -204,6 +220,34 @@ namespace Heliopause
                 if(label=="next" && (swarm.EveningNumber!=plan.EveningNumber+1 ||
                     swarm.Flowers.Exists(f=>PanewortPlant.Blooms(f.Site,plan.EveningNumber))))
                     throw new InvalidOperationException("Repeat flower on the next evening");
+                if(film)
+                {
+                    var colonies=game.Fauna.Colonies;
+                    var beams=Part<CellarerCrowd.Beam[]>(colonies,"beams");
+                    var pos=heart+outward*back+Vector3.up*(high-.066f);
+                    var beam=new CellarerCrowd.Beam(x+pos.x,z+pos.z,new Vector2(-outward.x,-outward.z),30,.77f,town.Height+pos.y);
+                    var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+                    using var frames=System.IO.File.Create(System.IO.Path.Combine(Folder,"duskflake-lamp.txt"));
+                    float music=game.Settings.music;
+                    game.Settings.music=0;
+                    yield return Minute("duskflake",11,t=>
+                    {
+                        Grab(image);
+                        var jpg=image.EncodeToJPG(92);
+                        frames.Write(jpg,0,jpg.Length);
+                        BinarySystem.Reset(time+t);
+                        lamp.enabled=t>=1 && t<7;
+                        game.weather.Simulate(game,1f/30);
+                        field.Refresh(true);
+                        game.Fauna.Cellars(1f/30);
+                        beams[0]=beam;
+                        Set(colonies,"lamps",lamp.enabled?1:0);
+                        colonies.Duskflakes();
+                    });
+                    game.Settings.music=music;
+                    UnityEngine.Object.Destroy(image);
+                    break;
+                }
                 Save("duskflake-flowers-"+label);
             }
             System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,"duskflake-flowers.txt"),record.ToString());

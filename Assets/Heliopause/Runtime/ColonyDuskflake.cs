@@ -51,7 +51,7 @@ namespace Heliopause
                 int over=0,among=0;
                 for(int k=0;k<swarm.Count;k++)
                 {
-                    var flake=swarm.At(k,now,vent,wind);
+                    var flake=swarm.At(k,now,vent,wind,beams.AsSpan(0,lamps));
                     float alpha=flake.Alpha*swarm.Calm(k,wind.magnitude);
                     if(alpha<=0) continue;
                     if(flake.Place==DuskflakeSwarm.Place.Flower) swarm.Visit(k);

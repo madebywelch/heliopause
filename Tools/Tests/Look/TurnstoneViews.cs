@@ -24,7 +24,7 @@ namespace Heliopause
         public static IEnumerator Run(Expedition owner,string views,Func<string,Vector3,Vector3,float,IEnumerator> photograph,Func<int,IEnumerator> wait,Func<double> dusk)
         {
             (game,only,shot,frames)=(owner,views,photograph,wait);
-            if(only=="turnstone-well") { yield return Drill(); yield break; }
+            if(only is "turnstone-well" or "turnstone-heap") { yield return Drill(); yield break; }
             if(only!="turnstone-checks") yield return Pictures(dusk);
             if(only=="turnstone" || only.Contains("turnstone-checks")) yield return TurnstoneChecks.Run();
         }
@@ -65,15 +65,28 @@ namespace Heliopause
                 throw new InvalidOperationException($"Drill under load {game.Well.Grams} g, {game.Power.Draw} kW, {stroke["tank 1"]} in glass");
             Debug.Log($"LOOK turnstone PASS helm, interlock, drive, glass, power and payload {game.Well.Grams} g / {game.Power.Draw} kW");
             Inspection(stroke);
-            yield return shot("turnstone-well-readout",display.position-display.forward*.58f,display.position,31);
-            yield return shot("turnstone-well-pumping",new(16.6f,5.1f,17.4f),new(0,3.1f,.62f),47);
+            if(only=="turnstone-well")
+            {
+                yield return shot("turnstone-well-readout",display.position-display.forward*.58f,display.position,31);
+                yield return shot("turnstone-well-pumping",new(16.6f,5.1f,17.4f),new(0,3.1f,.62f),47);
+            }
+            var at=Drilling.Chute(game.WellFrame);
+            float Floor() => GroundLedger.Top(at.World,at.East,at.North,Strata.Layers(at.World,at.East,at.North).x);
+            float before=Floor();
             game.WellAction(WellOrder.Pull);
             for(int i=0;i<120 && game.DrillLocked;i++) game.Drill.Power(game,1);
             yield return frames(12);
             if(game.DrillLocked || stroke["screws"]!=1 || stroke["tower"]!=0 ||
                 stroke["well"]!=1 || game.Well.Grams!=game.Drill.Store.Used(game.Drill.Finder.First))
                 throw new InvalidOperationException("Recovery left a screw down or lost liquid");
-            Debug.Log("LOOK turnstone PASS recovered with load aboard");
+            float rise=Floor()-before;
+            if(!(rise>.1f)) throw new InvalidOperationException($"Cuttings raised ground by only {rise} m");
+            Debug.Log($"LOOK turnstone PASS recovered with load aboard, heap {rise} m");
+            if(only=="turnstone-heap")
+            {
+                yield return frames(90);
+                yield return shot("turnstone-heap",new(5.4f,.35f,.3f),new(1.3f,-.95f,2.4f),44);
+            }
         }
 
         // Follows the first strokes in game time: rock shakes the string more than soil,

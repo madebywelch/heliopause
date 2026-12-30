@@ -737,7 +737,7 @@ namespace Heliopause
             float room=Kind==HomeKind.Turbine?HomeSources.Room(site,spot.Position,moveFitting):1;
             nowKW*=room;
             meanKW*=room;
-            Promise=(room<.75f?"Too close to another turbine.  ":"")+$"{nowKW:0.00} kW now.  {meanKW:0.00} kW average, next 12 h";
+            Promise=(room<.75f?"Too close to another turbine.  ":"")+$"{nowKW:0.00} kW now.  {meanKW:0.00} kW average over one local day";
         }
 
         bool Walkable()

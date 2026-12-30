@@ -109,7 +109,12 @@ namespace Heliopause
         readonly bool audioDisabled=Array.Exists(Environment.GetCommandLineArgs(),arg=>arg is "-disable-audio" or "-noaudio");
         readonly AudioClip[] clips=new AudioClip[Layers];
         readonly AudioClip[] ice=new AudioClip[3];
-        readonly AudioSource spot, bubble;
+        readonly AudioSource spot, bubble, pump;
+        readonly AudioLowPassFilter pumpFilter;
+        readonly AudioClip stroke, cough;
+        GroundPump previousPump;
+        float pumpAge, pumpGap, nextCough;
+        bool drawingAir;
         readonly AudioLowPassFilter spotFilter, bubbleFilter;
         int bubbleFrame=-1;
         float lastPhase;
@@ -177,6 +182,10 @@ namespace Heliopause
             (bubble,bubbleFilter)=Voice("Oil seep",false);
             bubble.spatialBlend=1;
             bubble.clip=Load("Seep");
+            (pump,pumpFilter)=Voice("Field pump",false);
+            pump.spatialBlend=1;
+            stroke=Load("PumpStroke");
+            cough=Load("PumpDry");
         }
 
         static AudioClip Load(string name) => Resources.Load<AudioClip>("Outdoors/"+name);
@@ -225,6 +234,7 @@ namespace Heliopause
             foreach(var channel in channels) Release(channel);
             if(spot) { spot.volume=0; spot.Stop(); }
             if(bubble) bubble.Stop();
+            StopPump();
             bubbleFrame=-1;
             Array.Clear(level,0,Layers);
             Array.Clear(target,0,Layers);
@@ -472,7 +482,7 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
-            if(dt<=0 || AudioListener.pause) { bubbleFrame=-1; return; }
+            if(dt<=0 || AudioListener.pause) { StopPump(); bubbleFrame=-1; return; }
             var air=game.weather.LocalAir;
             if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost || air.Density<=0 ||
                 game.Settings.nature<=0 || game.Settings.volume<=0)
@@ -498,8 +508,12 @@ namespace Heliopause
             for(int i=0;i<Layers;i++) level[i]+=(target[i]-level[i])*(1-Mathf.Exp(-dt/Settling(i)));
             Voice(ear,dt);
             Ice(ear,dt);
-            if(game.Paused) bubbleFrame=-1;
-            else Bubble(ear);
+            if(game.Paused) { StopPump(); bubbleFrame=-1; }
+            else
+            {
+                Bubble(ear);
+                FieldPump(ear,dt);
+            }
         }
 
         // There are more reasons to make a sound than voices to spend on it.
@@ -593,6 +607,60 @@ namespace Heliopause
         }
 
         float Ambience => game.Settings.nature*(game.sounds ? game.sounds.Others*game.sounds.Yield : 1);
+
+        void StopPump()
+        {
+            if(!previousPump.Set) return;
+            if(pump) pump.Stop();
+            previousPump=default;
+            drawingAir=false;
+            pumpAge=pumpGap=nextCough=0;
+        }
+
+        void FieldPump(Vector3 ear,float dt)
+        {
+            ref var kit=ref game.Drill.Portable;
+            if(!kit.Plugged || !kit.Laid || !kit.Site.Locate(game,out var pose))
+            {
+                StopPump();
+                return;
+            }
+
+            // A crew snapshot establishes the fill level. Even a large later
+            // increase means one stroke here, never a queue of missed strokes.
+            bool dry=game.Drill.Shake;
+            if(!previousPump.Site.Same(kit.Site) || previousPump.Intake!=kit.Intake ||
+                previousPump.Bed.Key!=kit.Bed.Key || drawingAir!=dry)
+            {
+                StopPump();
+                drawingAir=dry;
+            }
+            bool draw=previousPump.Set && kit.Grams>previousPump.Grams;
+            previousPump=kit;
+            pumpGap+=dt;
+            if(dry)
+            {
+                nextCough-=dt;
+                if(nextCough>0) return;
+                nextCough=.54f+.78f*(float)random.NextDouble();
+            }
+            else if(!draw) return;
+            pumpAge=!dry && pumpGap>GroundPump.Step*1.5f ? 0 : pumpAge+pumpGap;
+            pumpGap=0;
+
+            var at=pose.position+pose.rotation*(dry?kit.Intake:Vector3.up*.18f);
+            float metres=Vector3.Distance(ear,at);
+            float gain=Ambience*Hearing.Level(here.Density)*here.Exposure*(1-here.Submerged)*
+                2/Mathf.Max(2,metres)*(1-Ease(10,22,metres));
+            var clip=dry?cough:stroke;
+            if(!clip || gain<Faint) return;
+            pump.transform.position=at;
+            pump.clip=clip;
+            pump.pitch=dry?.86f+.28f*(float)random.NextDouble():.97f+.06f*(float)random.NextDouble();
+            pump.volume=gain*(dry?.45f:.68f)*Mathf.Lerp(1,.398f,Ease(.6f,2.5f,pumpAge));
+            pumpFilter.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(metres),here.Exposure));
+            pump.Play();
+        }
 
         void Bubble(Vector3 ear)
         {

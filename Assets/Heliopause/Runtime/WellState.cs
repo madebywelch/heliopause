@@ -16,6 +16,8 @@ namespace Heliopause
         public Pool Bed;
         public int Kind, Grams, Used;
         public float Clock, Front;
+        // Clock winds back during recovery. Keep the deepest cut through stops and saves.
+        public float Drilled;
         public Pump Phase;
         public bool Throttled, Returning;
         public readonly float Kg => Grams*.001f;
@@ -53,7 +55,7 @@ namespace Heliopause
         }
         internal readonly bool Valid =>
             Kind is >=0 and <=Pool.Oil && Grams>=0 && Room(Kind)>=0 && (Grams==0)==(Kind==0) &&
-            Phase is >=Pump.Stowed and <=Pump.Dry && Front is >=0 and <=1 &&
+            Drilled>=0 && Drilled<=(Attached?Bed.Depth:0) && Phase is >=Pump.Stowed and <=Pump.Dry && Front is >=0 and <=1 &&
             (Attached ? Bed.Valid && Bed.Depth<=Reach && (Kind==0 || Kind==Bed.Kind) && Clock>=0 && Clock<=Bottom &&
                 Used>=0 && Used<=Bed.Stock && (Phase is not (Pump.Drawing or Pump.Full or Pump.Dry) || Clock==Bottom) :
                 Bed.Kind==0 && Clock==0 && Front==0 && Used==0);
@@ -105,6 +107,7 @@ namespace Heliopause
             }
             if(Phase==Pump.Lifting)
             {
+                Drilled=Math.Max(Drilled,Depth);
                 Front=Math.Max(0,Front-Step/Prime);
                 Clock=Math.Max(0,Clock-Step*(Clock>Raise?2:1));
                 if(Clock==0) Stow();

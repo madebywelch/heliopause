@@ -23,7 +23,7 @@ namespace Heliopause
             internal Mouth(double east,double north,float height) => (East,North,Height)=(east,ImpactField.Wrap(Home,north),height);
         }
 
-        // The crop dies above 28, in a garden 7 degrees warmer than its cellar.
+        // Towns start in mild cellars with room for the garden to warm up.
         const float Coldest=22,Hottest=28,Noon=78;
         const int Nights=6,Frosts=3;
         // Three towns share a square kilometre of good ground.

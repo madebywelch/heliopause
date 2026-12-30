@@ -248,11 +248,19 @@ namespace Heliopause
             return new(what.transform,what as BoxCollider);
         }
 
+        bool OnLeaf(Transform body) => body && game.steps && body==game.steps.OuterLeaf;
+
         // For foam from a save or a friend, which only knows where it is.
         bool Find(Vector3 at,Vector3 up,int ship,bool outer,out FoamHold hold,Collider self=null)
         {
             hold=default;
             if(ship==FoamClump.Planet && Drawn.HomeCell(at,up,out hold)) return true;
+            if(outer && ship==Deck && game.steps && game.steps.OuterLeaf &&
+                Drawn.Cast(at+up*.06f,-up,.14f,out var leaf) && Drawn.Of(leaf.collider,out var face) && OnLeaf(face.Body))
+            {
+                hold=face;
+                return true;
+            }
             bool aboard=!outer && ship==Deck && Drawn.Ready;
             if(aboard && (Drawn.Cast(at+up*.06f,-up,.14f,out var drawn) ? Drawn.Of(drawn.collider,out hold) : Drawn.Touches(at,.03f,out hold))) return true;
             int n=Physics.OverlapSphereNonAlloc(at,.03f,touching,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
@@ -355,7 +363,7 @@ namespace Heliopause
                     if(!moved) return;
                     Put(c,now,lies);
                     if(first) return;
-                    if(Inside(c)) Squeeze(c,from,lay,now,lies);
+                    if(Inside(c) || OnLeaf(c.Carrier.Body)) Squeeze(c,from,lay,now,lies);
                     if(c.Age-c.Moved>.4f) Pull(c);
                     c.Moved=c.Stirred=c.Age;
                     return;
@@ -574,6 +582,7 @@ namespace Heliopause
             var box=new Bounds(at+turn*reach.center,Vector3.one*(2*reach.extents.magnitude));
             foreach(var node in Drawn.Moved)
             {
+                if(c.Outer && !OnLeaf(node.Hold.Body)) continue;
                 if(c.Riding && c.Carrier.Body==node.Hold.Body || !DrawnFaces.Near(node,box)) continue;
                 scraped.Clear();
                 var back=node.Turn*Quaternion.Inverse(node.WasTurn);

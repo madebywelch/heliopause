@@ -124,7 +124,11 @@ namespace Heliopause
                 yield break;
             }
             field.MoveSedge(lift);
-            if(!field.InHand(out _)) throw new InvalidOperationException("No lifted root");
+            if(!field.InHand(out var packed)) throw new InvalidOperationException("No lifted root");
+            field.RestoreDamage(field.CaptureDamage());
+            if(!field.InHand(out var loaded) || loaded.Donor!=packed.Donor || loaded.Bed!=packed.Bed ||
+                loaded.line!=packed.line || loaded.size!=packed.size || loaded.Blades(loaded.time+86400)!=packed.clipped)
+                throw new InvalidOperationException("Cold sleep changed the lifted plug");
             yield return Frames(12);
             if(compare)
             {
@@ -159,6 +163,9 @@ namespace Heliopause
             if(!field.AimSedge(u,v,out var press,out _) || press.carrier!=-2)
                 throw new InvalidOperationException("No soil to press");
             field.MoveSedge(press);
+            if(field.InHand(out _) || !field.sedges.TryGetValue(packed.Donor,out var rooted) ||
+                rooted.Bed!=set.Bed || rooted.Bed==packed.Bed || !rooted.Rooted(rooted.time+FloraField.RootSeconds))
+                throw new InvalidOperationException("Plug failed to root at the second bank");
             var bed=At(set.Bed);
             yield return Still("pasture-set",bed+up*.49f-ahead*.87f+side*.16f,bed+up*.19f,up,43);
             game.enabled=true;

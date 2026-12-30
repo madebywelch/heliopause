@@ -202,7 +202,7 @@ namespace Heliopause
                 var rig=pair.Value;
                 if(pair.Key==crew.LocalPeer || !rig.State.Running || Pilot(pair.Key) is not CrewPilot pilot) continue;
                 if(pilot.Away || pilot.Aboard!=pair.Key) rig.State.Phase=Pump.Stopped;
-                else game.Drill.Run(ref rig.State,Frame(pilot),dt,ref rig.Pending);
+                else game.Drill.Run(ref rig.State,Frame(pilot),dt,ref rig.Pending,GroundTool.Clock(game));
                 if(!rig.State.Attached) game.Drill.Visitors[rig.Pilot]=rig.State;
             }
 

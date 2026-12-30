@@ -145,6 +145,7 @@ namespace Heliopause
                 yield return Walk(1.35f,KestrelWalk.Entrance);
                 yield return Hatch();
                 yield return Walk(0,KestrelWalk.Entrance);
+                yield return Until(()=>game.steps.Deployment==1,8,"the ladder is down before takeoff");
             }
             var foot=dray?game.CargoRamp.Tip:game.steps.RampTip;
             float before=Above(foot);
@@ -183,7 +184,7 @@ namespace Heliopause
                         firm&=Mathf.Abs(Off(new Vector3(side*game.CargoRamp.Foot.y,feet,toe.z)))<.06f;
                     if(!firm) continue;
                 }
-                // The old stair position must miss the new ground by more than the contact tolerance.
+                // The original ladder tip must miss the new ground by more than the contact tolerance.
                 else if(Mathf.Abs(Off(foot)-before) is <=.12f or >1) continue;
                 (east,north,found)=(x,z,true);
             }
@@ -194,9 +195,18 @@ namespace Heliopause
             yield return Land(east,north);
             Require(game.DoorOpen,"she lands with the door open");
             yield return new WaitForSeconds(12);
-            var tip=dray?game.CargoRamp.Tip:game.steps.RampTip;
-            Require(Mathf.Abs(Above(tip))<.12f,
-                $"and the {(dray?"ramp":"stairs")} that stood in the air {(dray?"come":"were left")} down onto the ground there, {Above(tip):F2} m above it, at the start {before:F2} m, slope {game.CargoRamp?.SlopeDegrees??game.steps.Incline:F1}");
+            if(dray)
+            {
+                float gap=Above(game.CargoRamp.Tip);
+                Require(Mathf.Abs(gap)<.12f,$"the ramp reaches the new ground, {gap:F2} m above it");
+            }
+            else
+            {
+                // The lowest rung hangs clear. A boot must reach the ground from it.
+                var rungs=game.steps.Rungs();
+                Require(game.steps.LadderReady && game.steps.Deployment==1 && rungs.Grounded,
+                    $"the ladder reaches the landing surface, tip {game.steps.RampTip.y-rungs.Ground:F2} m above it");
+            }
             Capture("doors-landed-open");
             Require(game.SealDoors(),"the helm shuts it");
             yield return Until(()=>!game.DoorOpen && !game.OnSuit,60,"shut, and air again");

@@ -162,6 +162,13 @@ namespace Heliopause
             yield return View("power-board-ship",site,new Vector3(3.83f,1.67f,-.16f),new Vector3(4.45f,1.65f,-.3f),42,false);
             game.Board.Next();
 
+            if(Wanted("power-board-forecast"))
+            {
+                yield return frames(32);
+                yield return View("power-board-forecast",site,new Vector3(3.83f,1.67f,-.16f),new Vector3(4.45f,1.65f,-.3f),42,false);
+            }
+            game.Board.Next();
+
             if(Wanted("power-port") || Wanted("power-umbilical") || Wanted("power-console") || Wanted("power-port-open") || Wanted("power-post"))
             {
                 var hull=Port.Seat+Port.Facing*new Vector3(-.55f,.35f,1.35f);
@@ -218,6 +225,7 @@ namespace Heliopause
                 yield return View("power-turbine-storm",site,Flat(tower+toSun*6+Quaternion.Euler(0,90,0)*toSun*3),tower+Vector3.up*2.7f,60);
                 game.Board.Next();
                 yield return View("power-board-storm",site,new Vector3(3.83f,1.67f,-.16f),new Vector3(4.45f,1.65f,-.3f),42,false);
+                game.Board.Next();
                 game.Board.Next();
                 game.Board.Next();
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);

@@ -318,7 +318,9 @@ namespace Heliopause
 
         private protected override void Tend()
         {
-            wellMotion.Show(Parts.Rig,this,game.Well,Time.deltaTime,game.WellFrame);
+            var frame=game.WellFrame;
+            wellMotion.Show(Parts.Rig,this,game.Well,Time.deltaTime,frame);
+            wellMotion.Outside(game,game.Well,frame,Time.deltaTime);
             float up=LadderGoal(), now=Rig["ladders"];
             if(now!=up) Rig.Send("ladders",up,Mathf.MoveTowards(now,up,.5f*Time.deltaTime));
             // The rails stand up for whoever is on the deck.

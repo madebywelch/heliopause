@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    internal sealed partial class HomeSite
+    {
+        // The fitting owns the pose, including when the outline moves.
+        internal readonly Dictionary<ushort,HomeShipOrder> Ships=new();
+    }
+
+    internal sealed class HomeShipOrder
+    {
+        internal enum Step : byte { Ribs, Skin, Inside, Wiring, Engines, Helm }
+        internal enum Request : byte { Start, Give, Cancel, Collect }
+
+        // Append only. The indices of the gram totals are saved.
+        static readonly (Tool item,string name,int grams)[] bill={
+            (Stuff.Item(Matter.Iron),"iron ore",1000000), (Stuff.Item(Matter.Graphite),"graphite",250000),
+            (Tool.Wire,"wire",60000), (Tool.Glass,"glass",20000), (Tool.Carbon,"carbon",30000),
+            (Tool.Aluminium,"aluminium",40000), (Tool.Circuits,"circuits",12000),
+            (Tool.Canister,"oil",400*Pool.Density(Pool.Oil))
+        };
+        static int Earth()
+        {
+            int rest=(int)ShipType.Dray.DryKg*1000;
+            foreach(var row in bill) rest-=row.grams;
+            return rest;
+        }
+        static readonly int earth=Earth();
+        readonly int[] given=new int[bill.Length+1];
+        readonly List<ItemStack> cargo=new();
+        internal bool Returning { get; private set; }
+        internal int EarthKg => given[bill.Length]/1000;
+        internal int MissingKg => earth/1000-EarthKg;
+
+        internal string Prompt()
+        {
+            if(Returning) return "Dray cancelled    E   Take returns    F   Refill tray";
+            string need="";
+            for(int i=0;i<bill.Length;i++)
+            {
+                var row=bill[i];
+                int left=row.grams-given[i];
+                if(left<=0) continue;
+                need+=row.item==Tool.Canister ? $"  {left/(double)Pool.Density(Pool.Oil):0.###} L oil" : $"  {left/1000} {row.name}";
+            }
+            if(MissingKg>0) need+=$"  {MissingKg} earth";
+            return "Dray    E   Tray    "+(need.Length==0?"Supplied. Ribs cannot be built yet":"F   Give tray + stock    Missing (kg)"+need)+"    Shift+F   Cancel";
+        }
+
+        static int Grams(in ItemStack stack) => stack.Item==Tool.Canister?(int)stack.Charge:
+            stack.Count*(Stuff.IsOre(stack.Item)?(int)Stuff.LumpKg:1)*1000;
+
+        // Ore comes in 3 kg lumps. Keep the last whole lump (and any last
+        // part-filled can) with the order so cancellation loses no grade or oil.
+        internal bool Give(ItemStore tray,int kg)
+        {
+            given[bill.Length]+=kg*1000;
+            int before=cargo.Count;
+            for(int s=0;s<tray.Slots.Length;s++)
+            {
+                ref var stack=ref tray.Slots[s];
+                if(stack.Empty) continue;
+                for(int i=0;i<bill.Length;i++)
+                {
+                    if(stack.Item!=bill[i].item || given[i]>=bill[i].grams || Grams(stack)==0) continue;
+                    int unit=Grams(stack)/stack.Count;
+                    int count=Math.Min(stack.Count,(bill[i].grams-given[i]+unit-1)/unit);
+                    var paid=stack;
+                    if(count==stack.Count) stack=default;
+                    else
+                    {
+                        paid.Count=(byte)count;
+                        paid.Charge*=count/(double)stack.Count;
+                        stack.Count-=paid.Count;
+                        stack.Charge-=paid.Charge;
+                    }
+                    given[i]+=Grams(paid);
+                    cargo.Add(paid);
+                    tray.Revision++;
+                    break;
+                }
+            }
+            return kg>0 || before!=cargo.Count;
+        }
+
+        internal bool Return(ItemStore tray)
+        {
+            Returning=true;
+            given[bill.Length]=0;
+            for(int s=0;s<tray.Slots.Length && cargo.Count>0;s++)
+            {
+                if(!tray.Slots[s].Empty) continue;
+                var stack=cargo[cargo.Count-1];
+                tray.Slots[s]=stack;
+                tray.Revision++;
+                cargo.RemoveAt(cargo.Count-1);
+                for(int i=0;i<bill.Length;i++) if(stack.Item==bill[i].item) given[i]-=Grams(stack);
+            }
+            return cargo.Count==0;
+        }
+
+        [Serializable]
+        internal struct Record
+        {
+            public int Fitting, Hull;
+            public Step Stage;
+            public bool Returning;
+            public int[] Grams;
+            public ItemStack[] Cargo;
+        }
+
+        internal static Record[] Capture(HomeSite site)
+        {
+            var rows=new Record[site.Ships.Count];
+            int n=0;
+            foreach(var (id,order) in site.Ships)
+                rows[n++]=new Record { Fitting=id, Hull=ShipType.Dray.Id, Stage=Step.Ribs, Returning=order.Returning,
+                    Grams=(int[])order.given.Clone(), Cargo=order.cargo.ToArray() };
+            return rows;
+        }
+
+        static bool Bind(HomeSite site,int id,HomeShipOrder order) =>
+            id is >0 and <=ushort.MaxValue && site.Fittings.TryGetValue((ushort)id,out var f) &&
+            f.Kind==HomeKind.DrayOutline && site.Ships.TryAdd((ushort)id,order);
+
+        internal static bool Restore(HomeSite site,Record row)
+        {
+            if(row.Hull!=ShipType.Dray.Id || row.Stage!=Step.Ribs || row.Grams?.Length!=bill.Length+1 || row.Cargo==null) return false;
+            var order=new HomeShipOrder { Returning=row.Returning };
+            int kg=row.Grams[bill.Length];
+            if(kg<0 || kg>earth || kg%1000!=0 || row.Returning && (kg!=0 || row.Cargo.Length==0)) return false;
+            order.given[bill.Length]=kg;
+            foreach(var stack in row.Cargo)
+            {
+                if(!stack.Valid || stack.Empty || Grams(stack)==0) return false;
+                int i=Array.FindIndex(bill,r=>r.item==stack.Item);
+                if(i<0 || order.given[i]>=bill[i].grams) return false;
+                order.given[i]+=Grams(stack);
+                order.cargo.Add(stack);
+            }
+            return order.given.AsSpan().SequenceEqual(row.Grams) && Bind(site,row.Fitting,order);
+        }
+
+        // Only the host needs the stacks. Guests see totals with the same
+        // revision as the outline, including on joining a flight.
+        internal static void Write(BinaryWriter w,HomeSite site)
+        {
+            if(site.Ships.Count==0) return;
+            w.Write((ushort)site.Ships.Count);
+            foreach(var (id,order) in site.Ships)
+            {
+                w.Write(id);
+                w.Write(order.Returning);
+                foreach(int grams in order.given) w.Write(grams);
+            }
+        }
+
+        internal static bool Read(BinaryReader r,HomeSite site)
+        {
+            site.Ships.Clear();
+            long left=r.BaseStream.Length-r.BaseStream.Position;
+            if(left==0) return true;
+            if(left<2) return false;
+            int count=r.ReadUInt16();
+            if(count==0 || left!=2+count*(3+4*(bill.Length+1))) return false;
+            for(int n=0;n<count;n++)
+            {
+                ushort id=r.ReadUInt16();
+                var order=new HomeShipOrder { Returning=r.ReadBoolean() };
+                if(!Bind(site,id,order)) return false;
+                for(int i=0;i<order.given.Length;i++)
+                {
+                    int grams=r.ReadInt32();
+                    if(grams<0 || grams>(i==bill.Length?earth:bill[i].grams+ItemStack.OilCapacity)) return false;
+                    order.given[i]=grams;
+                }
+            }
+            return true;
+        }
+    }
+
+    internal sealed partial class HomeLedger
+    {
+        HomeRefusal ShipOrder(HomeSite site,in HomeEdit edit,IHomeWorld world)
+        {
+            ushort id=edit.Fitting;
+            if(site.Revision!=edit.Revision || !site.Fittings.TryGetValue(id,out var f) || f.Kind!=HomeKind.DrayOutline ||
+                !site.Lockers.TryGetValue(id,out var tray)) return HomeRefusal.Changed;
+            if(!world.Reaches(edit.Peer,site,f.Position)) return HomeRefusal.Reach;
+            site.Ships.TryGetValue(id,out var order);
+            switch((HomeShipOrder.Request)edit.State)
+            {
+                case HomeShipOrder.Request.Start when order==null && tray.Empty:
+                    site.Ships.Add(id,new HomeShipOrder());
+                    break;
+                case HomeShipOrder.Request.Give when order is { Returning:false }:
+                    int kg=Math.Min(order.MissingKg,Within(edit.Peer,site,world));
+                    if(kg>0 && Pay(site,edit.Peer,kg,world)!=HomeRefusal.None) return HomeRefusal.Stock;
+                    if(!order.Give(tray,kg)) return HomeRefusal.ShipSupply;
+                    break;
+                case HomeShipOrder.Request.Cancel when order is { Returning:false }:
+                    site.Stock+=order.EarthKg;
+                    if(order.Return(tray)) site.Ships.Remove(id);
+                    break;
+                case HomeShipOrder.Request.Collect when order is { Returning:true }:
+                    if(tray.Used==tray.Slots.Length) return HomeRefusal.LockerFull;
+                    if(order.Return(tray)) site.Ships.Remove(id);
+                    break;
+                default: return HomeRefusal.Changed;
+            }
+            return HomeRefusal.None;
+        }
+    }
+}

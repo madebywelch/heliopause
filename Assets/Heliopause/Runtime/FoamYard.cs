@@ -295,6 +295,7 @@ namespace Heliopause
             int n=Physics.RaycastNonAlloc(from,way,hits,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore), best=-1;
             for(int i=0;i<n;i++)
                 if(hits[i].collider!=player && hits[i].collider!=self && (best<0 || hits[i].distance<hits[best].distance) && !Drawn.Encloses(hits[i]) &&
+                    !(seen && OnLeaf(hits[i].collider.transform)) &&
                     !(seen && drawn.distance<hits[i].distance+behind && Drawn.Covers(hits[i].collider))) best=i;
             if(seen && drawn.distance<=far && (best<0 || drawn.distance<hits[best].distance)) return true;
             if(best<0) return false;
@@ -334,13 +335,19 @@ namespace Heliopause
         {
             carry+=seconds;
             if(carry<Gulp) return;
-            Land(hit.collider,Skin(hit.point,way),way,game.Outside?(hit.normal-way).normalized:hit.normal,carry,tint);
+            Land(hit.collider,Skin(hit,way),way,game.Outside?(hit.normal-way).normalized:hit.normal,carry,tint);
             carry=0;
         }
 
         // What stops a boot outside is simpler than the plates that are seen.
-        Vector3 Skin(Vector3 at,Vector3 way) => game.Outside && game.damage.LocalHull && game.damage.skin.Surface(at-way*1.2f,way,out var seen) &&
-            (seen-at).sqrMagnitude<1.2f*1.2f ? seen : at;
+        Vector3 Skin(RaycastHit hit,Vector3 way)
+        {
+            var at=hit.point;
+            if(!game.Outside || !game.damage.LocalHull) return at;
+            // The open leaf stands in front of the fixed skin. Keep a hit on it there.
+            if(Drawn.Of(hit.collider,out var hold) && OnLeaf(hold.Body)) return at;
+            return game.damage.skin.Surface(at-way*1.2f,way,out var seen) && (seen-at).sqrMagnitude<1.2f*1.2f ? seen : at;
+        }
 
         void Land(Collider what,Vector3 at,Vector3 way,Vector3 normal,float seconds,FoamTint tint,bool quiet=false)
         {
@@ -389,9 +396,9 @@ namespace Heliopause
             if(what) hold=Under(what,d.At,ship);
             else if(d.Outer && ship==FoamClump.Planet && Drawn.HomeCell(d.At,d.Normal,out var cell)) hold=cell;
             else if(!d.Outer) held=Find(d.At,d.Normal,ship,d.Outer,out hold);
-            // Exterior drops from the crew carry only a point and a normal to identify the case.
+            // Exterior drops from the crew carry only a point and a normal to identify the moving surface.
             else if((ship==Deck || ship==FoamClump.Planet) && Drawn.Cast(d.At+d.Normal*.06f,-d.Normal,.14f,out var hit) &&
-                Drawn.Of(hit.collider,out var face) && face.Cargo) hold=face;
+                Drawn.Of(hit.collider,out var face) && (face.Cargo || OnLeaf(face.Body))) hold=face;
             bool mover=hold.Body && movers.Contains(hold.Body);
             // Pilots measure ground from different origins. Seed drips in millimetres on the case.
             var seed=d.At;
@@ -705,7 +712,7 @@ namespace Heliopause
                 if(step>0 && Cast(b.p,b.v/(step/dt),step+swollen*.6f,out var hit))
                 {
                     blobs.RemoveAt(i);
-                    Land(hit.collider,Skin(hit.point,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900,b.tint,b.falls);
+                    Land(hit.collider,Skin(hit,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900,b.tint,b.falls);
                     continue;
                 }
                 b.p+=b.v*dt;

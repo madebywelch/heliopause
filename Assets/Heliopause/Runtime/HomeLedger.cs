@@ -9,9 +9,9 @@ namespace Heliopause
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
-        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull
+        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -570,7 +570,7 @@ namespace Heliopause
                 site=Create(edit.Anchor,edit.Peer);
             }
             else if(site==null) return HomeRefusal.Changed;
-            if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift or HomeAction.Print) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
+            if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift or HomeAction.Print or HomeAction.ShipOrder) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
             var change=new HomeChange { Action=edit.Action, Key=edit.Key, Fitting=edit.Fitting, Kind=edit.Kind,
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
             // A run can roll back if the last affordable face leaves a roof unsupported.
@@ -599,6 +599,7 @@ namespace Heliopause
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
                 HomeAction.Expand=>Expand(site,edit,world,ref left,ref bars),
+                HomeAction.ShipOrder=>ShipOrder(site,edit,world),
                 HomeAction.Print=>Print(site,edit,world,ref bars),
                 HomeAction.Frame=>Order(site,edit,world,ref left,ref bars),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),
@@ -1284,6 +1285,7 @@ namespace Heliopause
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
             if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
             if(site.Crews.TryGetValue(edit.Fitting,out var working) && (working.Fitting || site.Queued.HasValue)) return HomeRefusal.Busy;
+            if(site.Ships.ContainsKey(edit.Fitting)) return HomeRefusal.ShipOrdered;
             if(site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
@@ -1502,6 +1504,8 @@ namespace Heliopause
             HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here",
             HomeRefusal.PartsFull=>"No room for more building parts. Start another home nearby.",
             HomeRefusal.FittingsFull=>"Fittings full. Remove a lamp or start another home nearby.",
+            HomeRefusal.ShipSupply=>"Put missing goods in the tray or bring building stock nearby",
+            HomeRefusal.ShipOrdered=>"Cancel the Dray order and collect the returns first",
             HomeRefusal.YardFull=>"No room for more pads or chargers. Start another yard nearby.",
             HomeRefusal.Homes=>"This save holds no more homes", HomeRefusal.Pack=>"No room in the pack",
             HomeRefusal.Far=>"Too far from the home", HomeRefusal.Sky=>"Needs open sky", HomeRefusal.Cell=>"Take the fuel cell out first",

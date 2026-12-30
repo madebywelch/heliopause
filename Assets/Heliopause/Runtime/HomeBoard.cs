@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 namespace Heliopause
 {
     // The panel by the door: the name of the home, its air, and what comes in,
-    // lies in store and goes out. E turns to the sources and to the ship.
+    // lies in store and goes out. E cycles through sources, ship and forecast.
     internal sealed class HomeBoard : IDisposable
     {
         static readonly Color Pale=CabinLight.Porcelain, Soft=CabinLight.Rain, Good=CabinLight.Sounding, Warn=CabinLight.Cabin, Bad=CabinLight.Flare, Rule=CabinLight.Rule;
@@ -16,8 +16,11 @@ namespace Heliopause
         string shown;
         HomeSite site;
         internal int Page { get; private set; }
-        internal const int Pages=3;
-        internal void Next() { Page=(Page+1)%Pages; shown=null; }
+        internal const int Pages=4;
+        HomeForecast forecast;
+        int revision;
+        float started;
+        internal void Next() { Page=(Page+1)%Pages; shown=null; forecast=null; }
         // What the panel says, for the checks.
         internal string Line { get; private set; }="";
 
@@ -52,7 +55,7 @@ namespace Heliopause
                     if(f.Kind==HomeKind.Panel && (v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude<14*14) { near=v; plate=f; break; }
                 if(near!=null) break;
             }
-            if(near==null) { if(face!=null && face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(false); return; }
+            if(near==null) { forecast=null; if(face!=null && face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(false); return; }
             if(face==null)
             {
                 var mount=new GameObject("Home panel text").transform;
@@ -63,6 +66,21 @@ namespace Heliopause
             // The text faces the reader, and a panel is read along its own forward.
             var turn=near.Root.rotation*plate.Rotation;
             face.Mount.SetPositionAndRotation(near.Root.TransformPoint(plate.Position)+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
+            if(Page==3)
+            {
+                if(forecast==null || site!=near.Site || revision!=near.Site.Revision || Time.time-started>60)
+                {
+                    forecast=new HomeForecast(near.Site,BinarySystem.Time,game.weather.Airflow.Seconds);
+                    revision=near.Site.Revision;
+                    started=Time.time;
+                    shown=null;
+                }
+                if(!forecast.Ready)
+                {
+                    forecast.Advance();
+                    if(forecast.Ready) shown=null;
+                }
+            }
             site=near.Site;
             var room=site.Air.At(site.RoomAt(plate.Position+plate.Rotation*Vector3.forward*.3f));
             string state=State(room,site.Power.Share,near.Open.Good,out string figures,out var tint);
@@ -80,11 +98,12 @@ namespace Heliopause
             type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 °.-'_%/,",64);
             ink.mainTexture=type.material.mainTexture;
             face.Text(-160,88,name,21,Pale,false,262);
-            for(int i=0;i<Pages;i++) face.Circle(new Vector2(130+i*14,95),1.6f,3.2f,i==Page?Pale:Rule);
+            for(int i=0;i<Pages;i++) face.Circle(new Vector2(158-(Pages-1-i)*14,95),1.6f,3.2f,i==Page?Pale:Rule);
             face.Bar(-160,79,320,1.2f,Rule);
             if(Page==0) Main(state,figures,tint,air);
             else if(Page==1) Sources(near);
-            else Ship();
+            else if(Page==2) Ship();
+            else WithoutShip();
             face.Present();
         }
 
@@ -180,6 +199,23 @@ namespace Heliopause
         }
 
         internal static string Lever(HomeLever lever) => lever switch { HomeLever.FromShip=>"Charges home", HomeLever.ToShip=>"Home charges it", _=>"Charging is off" };
+
+        void WithoutShip()
+        {
+            var f=forecast;
+            face.Text(-160,49,"WITHOUT SHIP",16,Pale,false,130);
+            face.Text(-20,50,f.Occupied?"One person, workshop idle":"No sealed air, workshop idle",11,Soft,false,180);
+            face.Bar(-160,36,320,1.2f,Rule);
+            if(!f.Ready)
+            {
+                face.Text(-160,-10,"Estimating one local day and night",14,Soft,false,320);
+                return;
+            }
+            face.Text(-160,2,$"{f.Stored:0.0} kWh stored, est. low {f.Low:0.0} kWh over {f.Duration/3600:0.#} h",14,Pale,false,320);
+            string result=f.Cause==null?$"Lasts the day and {f.Night/3600:0.#} h of night":
+                (f.ShortAt<60?"Short now":$"Short in {f.ShortAt/3600:0.##} h")+". "+f.Cause;
+            face.Text(-160,-36,result,16,f.Cause==null?Good:Warn,false,320);
+        }
 
         void Ship()
         {
@@ -349,11 +385,13 @@ namespace Heliopause
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
+                    HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt():
+                        view.Site.Lockers[fitting].Empty?"E   Order a Dray":"Dray    E   Collect returns",
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
                     HomeKind.Furnace=>((Full || Home.Carried!=null?"Hands full     ":"E   Open the furnace     ")+HomeField.Fire(view.Site,fitting)).TrimEnd(),
                     HomeKind.Printer=>Full || Home.Carried!=null?"Hands full":Goods.PromptAt(view.Site,fitting)+$"    F   Storage   {view.Site.Lockers[fitting].Kg:0} kg"+(view.Site.Power.Dark?"    No power":""),
-                    HomeKind.Panel=>(Board.Page switch { 0=>"E   Sources", 1=>"E   Ship", _=>"E   Overview" })+"     F   "+(Mendable(view.Site)?$"Mend the ship    {RepairKg} kg":view.Site.Name.Length>0?"Rename "+view.Site.Name:"Name this home"),
+                    HomeKind.Panel=>(Board.Page switch { 0=>"E   Sources", 1=>"E   Ship", 2=>"E   Without ship", _=>"E   Overview" })+"     F   "+(Mendable(view.Site)?$"Mend the ship    {RepairKg} kg":view.Site.Name.Length>0?"Rename "+view.Site.Name:"Name this home"),
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
                     _=>null
                 };
@@ -460,8 +498,21 @@ namespace Heliopause
             Home.Touch();
         }
 
+        void DrayOrder(HomeSite site,HomeShipOrder.Request request)
+        {
+            var no=Home.Submit(new HomeEdit { Action=HomeAction.ShipOrder, Site=site.Id, Revision=site.Revision,
+                Fitting=homeFitting, State=(byte)request });
+            if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+        }
+
         internal void NameHome()
         {
+            if(homeView!=null && homeView.Site.Ships.TryGetValue(homeFitting,out var order))
+            {
+                DrayOrder(homeView.Site,order.Returning?HomeShipOrder.Request.Collect:
+                    Hands.Held(Act.Run)?HomeShipOrder.Request.Cancel:HomeShipOrder.Request.Give);
+                return;
+            }
             if(homeView!=null && homeFitting==0 && homeView.Site.Parts.TryGetValue(homeKey,out var door) && HomeShape.Doorway(door.Kind))
             {
                 HandleHome(HomePart.AutoClose);
@@ -510,6 +561,13 @@ namespace Heliopause
             if(homeFitting!=0)
             {
                 if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
+                if(thing.Kind==HomeKind.DrayOutline)
+                {
+                    if(!site.Ships.ContainsKey(homeFitting) && site.Lockers[homeFitting].Empty)
+                        DrayOrder(site,HomeShipOrder.Request.Start);
+                    else OpenLocker(site,homeFitting);
+                    return;
+                }
                 if(thing.Kind==HomeKind.Panel) { Board.Next(); SwitchSound(true); return; }
                 if(thing.Kind==HomeKind.PowerPost) { HandlePost(site); return; }
                 if(thing.Kind==HomeKind.Printer) { if(!Full && Home.Carried==null) Goods.Use(site,homeFitting); return; }

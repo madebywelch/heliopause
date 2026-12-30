@@ -26,7 +26,9 @@ namespace Heliopause
         internal virtual bool Weathers(KestrelModel.Part part) => KestrelLiner.Plating(part) ||
             part.Material is "Kestrel  /  Drive  /  Pearl ceramic" or "Kestrel  /  Drive  /  Smoked pearl";
         // The skin that the airstream heats, apart from the engines.
-        internal virtual bool Outer(KestrelModel.Part part) => part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque";
+        internal virtual bool Outer(KestrelModel.Part part) =>
+            part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque" ||
+            part.Parent is "Side door" or "Ladder lid" && KestrelLiner.Plating(part);
         internal virtual bool Engine(KestrelModel.Part part) => part.Path=="Kestrel/Drives/Engine cowls";
         internal virtual bool Glass(KestrelModel.Part part) => part.Path=="Kestrel/Observation glazing";
         // Wall and ceiling linings of the rooms that spring loose in a wreck.

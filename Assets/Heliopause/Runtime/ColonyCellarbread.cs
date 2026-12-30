@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Mathematics;
 using static Heliopause.OceanWorld;
 using static UnityEngine.Mathf;
 
@@ -11,7 +12,7 @@ namespace Heliopause
     // has laid open. The sand itself hides the rest of a loaf.
     internal sealed partial class ColonyField
     {
-        struct Loaf
+        internal struct Loaf
         {
             internal double east,north;
             internal float height,size;
@@ -21,15 +22,123 @@ namespace Heliopause
             internal bool bare;
         }
 
-        sealed class Garden
+        internal sealed class Garden
         {
             internal LifeTown town;
             internal Loaf[] loaves;
             internal int left;
             internal float begun,until;
 
+            double dies,move,seal;
+            bool changed=true,settling;
+            internal bool Lost(double now) => now>=dies;
+            internal bool Displaced(double now) => now>=move;
+
+            internal static bool Cooked(float cellar,float warmth) => cellar+Clamp(warmth,0,7)>=38;
+
+            // Only the owner adds sand. A guest sees the same lump through the
+            // ordinary ground log. The narrow throat is under the chimney.
+            internal void Tend(double now)
+            {
+                if(settling && Time.time>=until) { changed=true; settling=false; }
+                if(changed)
+                {
+                    changed=false;
+                    Survey();
+                    // Zone is the temperature below the daily swing. The
+                    // packed, living bed contributes its full seven degrees.
+                    float cellar=WorldClimate.Zone(Ochre,town.East/Radius,town.North/Radius,town.Height).Celsius;
+                    if(Cooked(cellar,7)) Ruin(0);
+                }
+                if(now>=seal && !Lost(now) && !GroundLog.Guest && !GroundLog.Full)
+                {
+                    seal=double.PositiveInfinity;
+                    float y=town.Height-Throat;
+                    if(GroundLedger.Gap(town.East,y,town.North)>0)
+                        GroundLedger.Submit(new GroundChange(GroundKind.Fill,GroundForm.Lump,
+                            new double3(town.East,y,town.North),default,.32f,0,(uint)now));
+                }
+            }
+
+            void Ruin(double when)
+            {
+                dies=when;
+                // They can move as soon as the sand cools into the evening
+                // working hours. A loss after dark waits until the next evening.
+                var day=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,when);
+                move=when;
+                if(town.Warming(when) || day.Now<12)
+                {
+                    double noon=day.Sunset-day.Length*.25;
+                    move+=noon<0?noon+day.Length:noon;
+                }
+                var evening=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,move);
+                move+=evening.Until(45,false);
+            }
+
+            const float Throat=.55f;
+
+            // Recover the time of each opening from committed strokes, including
+            // when the garden was unloaded. A later cut beside it cannot reset it.
+            void Survey()
+            {
+                dies=move=seal=double.PositiveInfinity;
+                var ground=GroundLedger.For(Ochre);
+                if(ground==null || ground.log.Count==0) return;
+                var local=new List<int>();
+                for(int i=0;i<ground.log.Count;i++)
+                {
+                    var op=ground.ops[i];
+                    var p=new float3((float)(town.East-op.x),town.Height-1.25f-op.y,(float)ImpactField.Wrap(town.North-op.z));
+                    if(GroundField.Box(p,op)<2) local.Add(i);
+                }
+                if(local.Count==0) return;
+                double first=double.PositiveInfinity;
+                void Sample(double east,float y,double north,bool shaft)
+                {
+                    north=ImpactField.Wrap(north);
+                    if(!GroundLedger.TryField(east,north,out var field)) return;
+                    var column=field.At(east,north);
+                    var grain=new GroundField.Grain();
+                    double opened=double.PositiveInfinity;
+                    foreach(int i in local)
+                    {
+                        var op=ground.ops[i];
+                        var p=new float3((float)(east-op.x),y-op.y,(float)ImpactField.Wrap(north-op.z));
+                        if(GroundField.Box(p,op)>.6f) continue;
+                        double time=ground.log[i].Time;
+                        if(op.kind==GroundKind.Fill)
+                        {
+                            if(GroundField.Pile(p,op,east,y,north)>0) continue;
+                            if(!shaft && time>=opened+3600) first=System.Math.Min(first,opened);
+                            opened=double.PositiveInfinity;
+                        }
+                        else if(time<opened && GroundField.Cut(p,op,east,y,north,column,false,ref grain)<0)
+                            opened=time;
+                    }
+                    if(double.IsInfinity(opened) || !(GroundLedger.Gap(east,y,north)>0)) return;
+                    if(shaft) seal=opened+600;
+                    else first=System.Math.Min(first,opened);
+                }
+                Sample(town.East,town.Height-Throat,town.North,true);
+                // One probe per loaf width on each layer, including the roof.
+                const int steps=7;
+                for(int x=-steps;x<=steps;x++)
+                for(int z=-steps;z<=steps;z++)
+                {
+                    if(x*x+z*z>steps*steps) continue;
+                    for(int layer=0;layer<3;layer++)
+                        Sample(town.East+x*Wide/steps,town.Height-1.5f-layer*.25f,town.North+z*Wide/steps,false);
+                }
+                if(double.IsInfinity(first)) return;
+                seal=double.PositiveInfinity;
+                Ruin(first+3600);
+            }
+
             internal void Look(float wait)
             {
+                changed=true;
+                settling=wait>0;
                 left=loaves.Length;
                 begun=Time.time;
                 until=Max(until,begun+wait);
@@ -69,7 +178,7 @@ namespace Heliopause
         {
             places=0;
             int bare=0;
-            if(!gardens.TryGetValue(town.Seed,out var g)) return 0;
+            if(!cellars.Contains(town) || !gardens.TryGetValue(town.Seed,out var g) || g.Lost(game.EcologyTime)) return 0;
             for(int i=0;i<g.loaves.Length;i++)
             {
                 ref readonly var l=ref g.loaves[i];
@@ -129,8 +238,23 @@ namespace Heliopause
         void Leave()
         {
             left.Clear();
-            foreach(var (seed,g) in gardens) if(!cellars.Contains(g.town)) left.Add(seed);
+            foreach(var (seed,g) in gardens) if(!cellars.Contains(g.town) && !crowds.ContainsKey(seed)) left.Add(seed);
             foreach(uint seed in left) gardens.Remove(seed);
+        }
+
+        Garden Tend(LifeTown town,double now)
+        {
+            if(!gardens.TryGetValue(town.Seed,out var g))
+            {
+                if(gardens.Count==0)
+                {
+                    GroundLedger.Published-=Cut;
+                    GroundLedger.Published+=Cut;
+                }
+                gardens[town.Seed]=g=Plant(town);
+            }
+            g.Tend(now);
+            return g;
         }
 
         void Gardens(Vector3 eye)
@@ -138,15 +262,8 @@ namespace Heliopause
             foreach(var town in cellars)
             {
                 if(!town.Alive) continue;
-                if(!gardens.TryGetValue(town.Seed,out var g))
-                {
-                    if(gardens.Count==0)
-                    {
-                        GroundLedger.Published-=Cut;
-                        GroundLedger.Published+=Cut;
-                    }
-                    gardens[town.Seed]=g=Plant(town);
-                }
+                var g=gardens[town.Seed];
+                if(g.Lost(game.EcologyTime)) continue;
                 Probe(g);
                 Serve(g,eye);
             }

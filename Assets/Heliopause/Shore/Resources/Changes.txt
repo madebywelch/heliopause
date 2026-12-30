@@ -1,3 +1,15 @@
+0252
+- Heron's Almanac portrait now shows the drop-down ladder
+- Order a Dray, supply it with friends or cancel for a full refund
+- Carry Ribbon Sedge in a windowed case and replant it elsewhere
+- Foam sticks to the Kestrel's door as it slides open
+- Duskflakes circle your lamp and return to flowers when it goes out
+- Cellarers seal small breaches and abandon ruined gardens at dusk
+- Turnstone's drill piles up rock, mud and dust you can see
+- Turnstone's rock heaps stay solid after you reload
+- The pump knocks as oil flows. The hose coughs if it's too deep
+- See if your home can last the night without ship power
+
 0251
 - Hear Turnstone's drill bite into rock from eight metres away
 - Fewer gaps show when you crouch under the Kestrel

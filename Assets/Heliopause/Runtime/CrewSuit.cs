@@ -441,7 +441,7 @@ namespace Heliopause
 
         internal static (FloraField field,CrewPlants.Change plug) SedgeFor(Expedition game,int peer)
         {
-            if(OceanWorld.World==0 && game.weather.TryGetComponent<FloraField>(out var field) && field.CarriedSedge(peer,out var plug))
+            if(game.weather.TryGetComponent<FloraField>(out var field) && field.CarriedSedge(peer,out var plug))
                 return (field,plug);
             return default;
         }

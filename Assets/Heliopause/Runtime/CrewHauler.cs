@@ -285,7 +285,11 @@ namespace Heliopause
             {
                 Inner(peer,frame);
                 if(model.Type==ShipType.Turnstone)
-                    wellMotion.Show(rig,null,owner.game.Crew.Get<CrewWells>()?.See(peer)??default,dt,frame);
+                {
+                    var well=owner.game.Crew.Get<CrewWells>()?.See(peer)??default;
+                    wellMotion.Show(rig,null,well,dt,frame);
+                    wellMotion.Outside(owner.game,well,frame,dt);
+                }
                 if(model.Type.Turning)
                     ShipJoints.Follow(rig.Works,shafts,frame.Engine && !frame.Landed ? Mathf.Clamp(frame.Translation.z,-1,1) : 0,frame.Orbit,dt);
                 ParkedDetail();

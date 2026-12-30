@@ -155,7 +155,7 @@ namespace Heliopause
             return x*x+z*z;
         }
 
-        void Visit(int peer,double east,double north,Vector3 facing,double now)
+        void Visit(int peer,double east,double north,float height,Vector3 facing,double now)
         {
             north=ImpactField.Wrap(north);
             // A step is half a metre. To turn on the spot is none.
@@ -164,19 +164,19 @@ namespace Heliopause
             tracks[peer]=track;
             visitors.Add(new Visitor {east=east,north=north,moved=track.moved,walks=true});
             // The work light comes on by itself in the dark. See GroundHand.
-            if(night) Shine(east,north,facing,30,.77f);
+            if(night) Shine(east,north,height+1.5f,facing,30,.77f);
         }
 
-        void Shine(double east,double north,Vector3 facing,float range,float narrow)
+        void Shine(double east,double north,float height,Vector3 facing,float range,float narrow)
         {
             if(lamps==beams.Length) System.Array.Resize(ref beams,2*lamps);
-            beams[lamps++]=new(east,north,new Vector2(facing.x,facing.z),range,narrow);
+            beams[lamps++]=new(east,north,new Vector2(facing.x,facing.z),range,narrow,height);
         }
 
         void Hull(double east,double north,float height,Quaternion turn,bool powered,bool lights)
         {
             visitors.Add(new Visitor {east=east,north=ImpactField.Wrap(north),height=height,flies=powered});
-            if(night && lights) Shine(east,north,turn*Vector3.forward,45,.5f);
+            if(night && lights) Shine(east,north,height,turn*Vector3.forward,45,.5f);
         }
 
         // Everybody works out the same alarm from where all the players are, so
@@ -195,7 +195,7 @@ namespace Heliopause
             if(game.Outside)
             {
                 var feet=game.Rotation*game.transform.position;
-                Visit(-1,east+feet.x,north+feet.z,game.Rotation*game.eyes.transform.forward,now);
+                Visit(-1,east+feet.x,north+feet.z,game.Local.Position.y+feet.y,game.Rotation*game.eyes.transform.forward,now);
             }
             int own=visitors.Count;
             if(game.Crew is {Active:true} crew)
@@ -210,7 +210,7 @@ namespace Heliopause
                     if(pilot==captain) Hull(e,n,(float)frame.Altitude,frame.Rotation,frame.Output>.01f || frame.Velocity.sqrMagnitude>1,frame.Lights);
                     if(!pilot.Frame.Outside) continue;
                     var feet=frame.Rotation*pilot.Frame.Feet;
-                    Visit(pilot.Peer,e+feet.x,n+feet.z,frame.Rotation*(pilot.Frame.Facing*Vector3.forward),now);
+                    Visit(pilot.Peer,e+feet.x,n+feet.z,(float)frame.Altitude+feet.y,frame.Rotation*(pilot.Frame.Facing*Vector3.forward),now);
                 }
 
             foreach(var town in cellars) Meet(town,now);
@@ -240,7 +240,9 @@ namespace Heliopause
         void Meet(LifeTown town,double now)
         {
             if(!town.Alive) return;
-            if(!crowds.TryGetValue(town.Seed,out var crowd)) crowds[town.Seed]=crowd=new CellarerCrowd(town);
+            bool moved=Tend(town,now).Displaced(now);
+            if(!crowds.TryGetValue(town.Seed,out var crowd) || crowd.Displaced!=moved)
+                crowds[town.Seed]=crowd=new CellarerCrowd(town,moved);
             (crowd.Town,crowd.Seen)=(town,now);
         }
 
@@ -269,7 +271,7 @@ namespace Heliopause
             ring.Clear();
             if(sounding==null) return;
             var mouths=sounding.Town.Mouths;
-            for(int i=0;i<mouths.Length;i++)
+            for(int i=0;i<sounding.Mouths.Length;i++)
             {
                 var m=mouths[(sounder+i)%mouths.Length];
                 ring.Add(Surface(m.East,m.North,m.Height,Vector3.up,game).GetPosition());
@@ -334,7 +336,7 @@ namespace Heliopause
                     if(RangeSquared(town.East-x,town.North-z)<100*100) cellars.Add(town);
                 Leave();
             }
-            double now=BinarySystem.Time;
+            double now=game.EcologyTime;
             Alarms(dt,now);
             Knock(dt);
             if(cellars.Count==0) return;
@@ -363,6 +365,7 @@ namespace Heliopause
                     if(!GeometryUtility.TestPlanesAABB(frustum,new Bounds(frame.GetPosition(),Vector3.one*.6f))) continue;
                     shown[mouths++]=frame;
                     if(!town.Alive) continue;
+                    if(home is {Displaced:true} && i!=0) { stopped[filled++]=frame; continue; }
                     var door=town.At(m,now);
                     float lid=home?.Lid(i)??0;
                     if(door.Plug>0) stopped[filled++]=frame*Matrix4x4.Translate(Vector3.up*(door.Plug-.30f));
@@ -376,9 +379,10 @@ namespace Heliopause
                     if(filled>0) Graphics.RenderMeshInstanced(render,sand,0,stopped,filled);
                 }
                 if(!Heart(town,out var heart) || !GeometryUtility.TestPlanesAABB(frustum,new Bounds(heart.GetPosition(),Vector3.one*1.6f))) continue;
-                shown[0]=town.Alive?heart:heart*Matrix4x4.Scale(Vector3.one*2.5f);
-                Graphics.RenderMeshInstanced(render,town.Alive?vent:ruin,0,shown,1);
-                if(!town.Alive || (heart.GetPosition()-eye).sqrMagnitude>20*20) continue;
+                bool standing=town.Alive && !gardens[town.Seed].Lost(now);
+                shown[0]=standing?heart:heart*Matrix4x4.Scale(Vector3.one*2.5f);
+                Graphics.RenderMeshInstanced(render,standing?vent:ruin,0,shown,1);
+                if(!standing || (heart.GetPosition()-eye).sqrMagnitude>20*20) continue;
                 var spoil=town.Crumbs();
                 if(spoil.Ore<Matter.Quartz) continue;
                 for(int i=0;i<shown.Length;i++)
@@ -414,7 +418,7 @@ namespace Heliopause
             if(World!=Ochre || lookedSeed!=Seed(World)) return false;
             foreach(var town in cellars)
             {
-                if(!town.Alive || !Heart(town,out var heart)) continue;
+                if(!town.Alive || gardens.TryGetValue(town.Seed,out var garden) && garden.Lost(game.EcologyTime) || !Heart(town,out var heart)) continue;
                 var local=heart.inverse;
                 var aim=new Ray(local.MultiplyPoint3x4(ray.origin),local.MultiplyVector(ray.direction));
                 if(!new Bounds(Vector3.up*.2f,new Vector3(1.16f,.44f,1.16f)).IntersectRay(aim,out float start)) continue;

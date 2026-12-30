@@ -19,7 +19,7 @@ export default {
   related: ["first-flight", "dray", "freight"],
   hero: {
     src: "/heron.webp",
-    alt: "Heron parked on Lumen with a long open span between the landing legs.",
+    alt: "Heron on Lumen, with a lifting frame between the landing legs and a vertical ladder below the open side hatch.",
   },
   sections: [
     {

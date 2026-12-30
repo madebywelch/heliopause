@@ -516,7 +516,7 @@ namespace Heliopause
                 }
             }
             // A plate more of a pad, or a robot on its tracks again. The house has nothing to do with it.
-            if(change.Action is HomeAction.Lay or HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print) { if(change.Action==HomeAction.Lay) Mow(site,change.Fitting,change.Key); return; }
+            if(change.Action is HomeAction.Lay or HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print or HomeAction.ShipOrder) { if(change.Action==HomeAction.Lay) Mow(site,change.Fitting,change.Key); return; }
             if(change.Action==HomeAction.Cable) Plugged(site,change);
             if(change.Action is HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind)) Clear(site,change.Key);
             // Nothing is mown for a frame, so what is drawn and taken back leaves no bald patch.

@@ -728,6 +728,9 @@ def belly_doors():
     for s, n in ((1, "Hatch fore"), (-1, "Hatch aft")):
         b = Bit(n, .010, 2, n); b.box((0, y + s * (h / 2 + .015), z - .025), (2 * h + .14, h + .025, .04), "dark2")
         for q in (-.45, 0, .45): b.box((q, y + s * (h / 2 + .015), z - .052), (.06, h - .10, .024), "orange2")
+    # Two lamps on feet beside the rails: the port one shines on the hole, the starboard one on the heap under the chute
+    for s in (1, -1):
+        at = V((s * 1.22, y + s * 1.18, 1.10)); f.box((at.x, at.y, z + .012), (.20, .20, .03), "dark2"); f.beam(at + V((0, 0, .03)), (at.x, at.y, z + .01), .05, .05, "dark2", Y); lamp(f, at, (.75, .72, -1.0) if s < 0 else (.62, -1.05, -.90), .075, "Bore", 130, 115)
     for s in (1, -1): x = s * (h + .125); f.box((x, y, z + .008), (.05, 3.18, .05), "bright"); f.box((x + s * .018, y, z - .025), (.02, 3.18, .08), "dark2"); f.box((x - s * .012, y, z - .062), (.055, 3.18, .014), "dark2")
 
 

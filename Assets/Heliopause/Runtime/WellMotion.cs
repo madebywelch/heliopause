@@ -27,6 +27,7 @@ namespace Heliopause
         Material chips;
         Mesh clod;
         Matrix4x4[] flight;
+        readonly WellSpoil spoil=new();
 
         void ClearBore()
         {
@@ -39,6 +40,7 @@ namespace Heliopause
         public void Dispose()
         {
             ClearBore();
+            spoil.Dispose();
             Object.Destroy(chips);
             Object.Destroy(clod);
             Remote?.Dispose();
@@ -74,28 +76,59 @@ namespace Heliopause
             flight=new Matrix4x4[56];
         }
 
+        // What the bit meets that far down.
+        Matter Meet(float depth,out bool stone)
+        {
+            double x=bore.East,z=bore.North;
+            float y=top-depth;
+            bool filled=bore.World==OceanWorld.World && GroundLedger.TryField(x,z,out var field) &&
+                field.Evaluate(x,y,z,field.At(x,z)).spoil;
+            stone=y<=rockTop && !filled;
+            return Lode.At(x,y,z,surface,rockTop,filled,placer,lodes,out _,sand);
+        }
+
+        Color Tint(Matter matter) => matter>=Matter.Quartz ? OreEye.Tint(matter).linear :
+            CrashPlume.Tint(bore.World,bore.East,bore.North,matter==Matter.Rock?1:0);
+
+        // The ground round the hole, after Show. A well that was drilled before this
+        // session, or out of sight, has the same heap as one that was watched.
+        internal void Outside(Expedition game,in WellState well,in CrewFrame frame,float dt)
+        {
+            if(well.Attached && well.Depth>0 && !frame.Orbit && frame.World==well.Bed.World && CrewCoordinates.Valid(frame))
+            {
+                var axis=Drilling.Axis(frame);
+                bool alone=!lodes.IsCreated;
+                if(well.Depth>spoil.Depth || !spoil.At(axis))
+                {
+                    if(alone) Survey(axis);
+                    spoil.Begin(axis,frame.Rotation*(WellSpoil.Mouth-new Vector3(0,0,2.35f)),CrashPlume.Tint(bore.World,bore.East,bore.North,0));
+                    while(spoil.Depth<well.Depth)
+                    {
+                        float next=Mathf.Min(well.Depth,spoil.Depth+.25f);
+                        spoil.Add(next,Tint(Meet(next,out _)));
+                    }
+                    if(alone && well.Phase!=Pump.Sinking) ClearBore();
+                }
+            }
+            spoil.Show(game,clod,well.Phase==Pump.Sinking && Ground!=null && well.FeedTime>=WellState.Joint,hard,dt);
+        }
+
         void Cut(Transform root,in CrewFrame frame,in WellState well)
         {
             if(!lodes.IsCreated) Survey(Drilling.Axis(frame));
-            double x=bore.East,z=bore.North;
-            float y=top-well.Depth;
-            bool spoil=bore.World==OceanWorld.World && GroundLedger.TryField(x,z,out var field) &&
-                field.Evaluate(x,y,z,field.At(x,z)).spoil;
-            var matter=Lode.At(x,y,z,surface,rockTop,spoil,placer,lodes,out _,sand);
-            Stone=y<=rockTop && !spoil;
+            var matter=Meet(well.Depth,out bool stone);
+            Stone=stone;
             hard=Stone ? 1 : .2f;
             if(last!=matter)
             {
                 last=matter;
                 Ground=matter switch
                 {
-                    Matter.Soil=>GroundMatter.Sandy(bore.World,x,z)?"SAND":"SOIL",
+                    Matter.Soil=>GroundMatter.Sandy(bore.World,bore.East,bore.North)?"SAND":"SOIL",
                     Matter.Rock=>"ROCK", Matter.Spoil=>"SPOIL",
                     _=>Ore.Of(matter).Name.ToUpperInvariant()
                 };
-                var tint=matter>=Matter.Quartz ? OreEye.Tint(matter).linear :
-                    CrashPlume.Tint(bore.World,x,z,matter==Matter.Rock?1:0);
-                chips.SetVector("_Tint",CrashPlume.Lit(tint));
+                chips.SetVector("_Tint",CrashPlume.Lit(Tint(matter)));
             }
             if(well.FeedTime<WellState.Joint) return;
 

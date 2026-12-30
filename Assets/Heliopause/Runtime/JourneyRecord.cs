@@ -929,6 +929,7 @@ namespace Heliopause
             public LockerRecord[] Lockers;
             // Only printers with an order, work in progress or a thing ready. Older saves have none.
             public PrintRecord[] Prints;
+            public HomeShipOrder.Record[] Ships;
         }
 
         // What a large printer is at, as a number of Tool, and how far.
@@ -1006,15 +1007,19 @@ namespace Heliopause
             foreach(var site in ledger.Sites)
             {
                 var lockers=new List<LockerRecord>();
-                foreach(var pair in site.Lockers) lockers.Add(new LockerRecord { Id=pair.Key, Slots=(ItemStack[])pair.Value.Slots.Clone(),
-                    Fire=site.Furnaces.TryGetValue(pair.Key,out var fire)?fire.Capture():default });
+                foreach(var pair in site.Lockers)
+                {
+                    if(pair.Value.Empty && site.Fittings[pair.Key].Kind==HomeKind.DrayOutline) continue;
+                    lockers.Add(new LockerRecord { Id=pair.Key, Slots=(ItemStack[])pair.Value.Slots.Clone(),
+                        Fire=site.Furnaces.TryGetValue(pair.Key,out var fire)?fire.Capture():default });
+                }
                 sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.RadiusOf(site.Anchor.World), Name=site.Name,
                     Panels=Convert.ToBase64String(HomeCode.Panels(site,out var conditions)), Conditions=conditions, Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Temperatures=Convert.ToBase64String(HomeCode.Temperatures(site)),
                     Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
                     Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)),
                     BuilderTime=field?.BuilderTime(site)??0, Chargers=ChargerRecord.Capture(site),
-                    Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray(), Prints=PrintRecord.Capture(site) });
+                    Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray(), Prints=PrintRecord.Capture(site), Ships=HomeShipOrder.Capture(site) });
             }
             sites.AddRange(ledger.Unread);
             record.Sites=sites.ToArray();
@@ -1111,6 +1116,7 @@ namespace Heliopause
                     else if(site.Fittings[(ushort)locker.Id].Kind==HomeKind.Furnace) Furnaces.Of(site,(ushort)locker.Id).Restore(locker.Fire);
                     else site.Stock+=HomeLedger.Unpack(store);
                 }
+            if(saved.Ships!=null) foreach(var ship in saved.Ships) if(!HomeShipOrder.Restore(site,ship)) return false;
             if(saved.Prints!=null) foreach(var print in saved.Prints) print.Restore(site);
             return site.Kept || site.Stock>0;
         }

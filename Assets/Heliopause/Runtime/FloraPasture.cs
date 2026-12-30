@@ -250,7 +250,7 @@ namespace Heliopause
             bool setting=CarriedSedge(Gardener,out var held);
             if(game.Drill.Barren(0,east,north))
             {
-                if(setting) prompt="Ribbon Sedge in hand     Nothing grows on oil";
+                if(setting) prompt="Ribbon Sedge in cold sleep     Nothing grows on oil";
                 return false;
             }
             double best=setting?.42*.42:.29*.29;
@@ -300,12 +300,12 @@ namespace Heliopause
             {
                 string reading=BedReading(move.Bed,out move.suitable);
                 if(reading==null) return false;
-                prompt="E   Set Ribbon Sedge     It "+reading;
+                prompt="E   Open case and set Ribbon Sedge     It "+reading;
             }
             else if(move.carrier==-2) prompt="E   Press soil around Ribbon Sedge";
             else
             {
-                prompt="Hold E   Lift Ribbon Sedge with roots";
+                prompt="Hold E   Lift Ribbon Sedge into cold sleep case";
                 if(sedges.TryGetValue(move.Donor,out var plug))
                     prompt+=plug.composted?"     Composted":!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
             }

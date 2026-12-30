@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 
 namespace Heliopause
@@ -150,7 +151,7 @@ namespace Heliopause
             return well.Order(order,Store,bed,ready);
         }
 
-        internal void Run(ref WellState well,in CrewFrame ship,float dt,ref float pending)
+        internal void Run(ref WellState well,in CrewFrame ship,float dt,ref float pending,uint time)
         {
             if(!well.Running || !(dt>0 && float.IsFinite(dt))) { pending=0; return; }
             pending+=Math.Min(1,dt);
@@ -159,15 +160,59 @@ namespace Heliopause
             while(pending>=WellState.Step)
             {
                 pending-=WellState.Step;
+                float drilled=well.Drilled;
                 well.Advance(Store,fixedDown,ship.Power>1 || well.Phase==Pump.Lifting && ship.Power>0);
+                if(!well.Attached)
+                {
+                    if(drilled>0 && fixedDown) LeaveHeap(ship,drilled,time);
+                    pending=0;
+                    break;
+                }
             }
+        }
+
+        internal static Place Chute(in CrewFrame ship) =>
+            Axis(ship).Offset(ship.Rotation*new Vector3(2.17f,-.72f,0));
+
+        // Sample the last layer at the bit, not the ground under the chute.
+        static Matter Cuttings(in Place bore,float depth)
+        {
+            int world=bore.World;
+            double x=bore.East,z=bore.North;
+            var layers=Strata.Layers(world,x,z);
+            float y=GroundLedger.Top(world,x,z,layers.x)-depth;
+            var near=new List<Lode>();
+            Strata.Near(world,x,z,2,near);
+            using var lodes=new NativeArray<Lode>(near.ToArray(),Allocator.Temp);
+            bool spoil=world==OceanWorld.World && GroundLedger.TryField(x,z,out var field) &&
+                field.Evaluate(x,y,z,field.At(x,z)).spoil;
+            return Lode.At(x,y,z,layers.x,layers.x-layers.y,spoil,Strata.Placer(world,x,z,layers.x),
+                lodes,out _,Strata.Sand(world,x,z,layers.x));
+        }
+
+        // The host records one fill on recovery, even for an unwatched guest rig.
+        // A ledger fill is located at its crest. Broken rock expands by 60 percent.
+        static void LeaveHeap(in CrewFrame ship,float depth,uint time)
+        {
+            var at=Chute(ship);
+            int world=at.World;
+            double x=at.East,z=at.North;
+            float floor=GroundLedger.Top(world,x,z,Strata.Layers(world,x,z).x);
+            float volume=Mathf.PI*.055f*.055f*1.6f*depth;
+            float slope=Mathf.Tan(GroundField.Heap);
+            float radius=Mathf.Pow(3*volume/(Mathf.PI*slope),1/3f);
+            if(radius<.05f) return;
+            var change=new GroundChange(GroundKind.Fill,x,floor+radius*slope,z,
+                default,radius,time,added:Cuttings(Axis(ship),depth),world:world);
+            if(!GroundLedger.Submit(world,change))
+                Debug.LogWarning($"Could not leave drill cuttings on world {world} at {x}, {z}, ground log full: {GroundLog.Full}");
         }
 
         internal float Power(Expedition game,float dt)
         {
             if(!Own.Running || dt<=0) return 0;
             float load=Own.KW;
-            if(game.Crew?.Active!=true || game.Crew.IsHost) Run(ref Own,game.WellFrame,dt,ref remainder);
+            if(game.Crew?.Active!=true || game.Crew.IsHost) Run(ref Own,game.WellFrame,dt,ref remainder,GroundTool.Clock(game));
             return load;
         }
     }

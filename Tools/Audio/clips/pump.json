@@ -1,0 +1,14 @@
+[
+  {
+    "file":"Resources/Outdoors/PumpStroke.wav",
+    "prompt":"One small oil pump piston stroke, immediate muted mechanical ka-chunk, a short sliding metal plunger seating against a spring valve. Solid and compact, dry close foley. No motor bed, ringing, reverb or background.",
+    "seconds":0.34,"channels":1,"spatial":true,"phrase":true,"peakDb":-4,"loudDb":-20,"highCut":4800,
+    "take":0,"use":"Each half-second of oil entering the pillow, at the pump body. Start near -30 LUFS and settle 8 dB lower."
+  },
+  {
+    "file":"Resources/Outdoors/PumpDry.wav",
+    "prompt":"One short broken suction sputter from a thick rubber pump hose drawing air. Hollow dry fluttering rubber valve flaps rapidly in an uneven cluster then abruptly seals. Close isolated object foley. No liquid, motor, voice, sustained noise or background.",
+    "seconds":0.39,"channels":1,"spatial":true,"phrase":true,"peakDb":-4,"loudDb":-20,"highCut":3200,
+    "take":1,"use":"Lost suction replaces the stroke with irregular sputters at the shaking hose mouth."
+  }
+]
