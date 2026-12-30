@@ -179,7 +179,7 @@ namespace Heliopause
             new(Act.RollLeft,Ctx.Space,Btn.L1,"Roll left"),
             new(Act.RollRight,Ctx.Space,Btn.R1,"Roll right"),
             new(Act.Lamp,Ctx.Space,Btn.L3,"Open or tilt satellite leaves",0,g=>g.RelayHands!=null),
-            new(Act.Ramp,Ctx.Space,Btn.R3,"Push satellite away",0,g=>g.RelayHands!=null),
+            new(Act.Ramp,Ctx.Space,Btn.R3,"Catch or push satellite",0,g=>g.RelayHands!=null || g.CatchPrompt!=null),
             new(Act.Inspect,Ctx.Space,Btn.Right,"Look closely"),
             // At the control of the crane
             new(Act.Grab,Ctx.Crane,Btn.Square,"Hold to grab, to set down"),

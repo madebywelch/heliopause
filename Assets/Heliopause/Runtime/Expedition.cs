@@ -491,7 +491,8 @@ namespace Heliopause
             EndRobotRehearsal();
             retiredRobot?.Dispose();
             if(Model) KestrelHelm.Unmount();
-            foreach(var relay in nearbyRelays) Destroy(relay.Case.gameObject);
+            foreach(var relay in nearbyRelays)
+                if(relay.Case) Destroy(relay.Case.gameObject);
             cases?.Dispose();
             ForgetCrane();
             Cargo.Dispose();

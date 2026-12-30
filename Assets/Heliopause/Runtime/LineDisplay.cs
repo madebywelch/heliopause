@@ -54,6 +54,7 @@ namespace Heliopause
                 walk.Within ? "Hold click   Hold on        Space   Push off        Hold F   Haul in" : "Hold F   Haul in";
             if(game.SlingLatch() is Shipment job)
                 help=(game.Hands.OnPad ? "L3" : "L")+"   Unlatch "+job.Contents+"     Hold F   Haul in";
+            if(game.CatchPrompt!=null) help=game.CatchPrompt;
             if(game.RelayHands is SatelliteHands relay)
             {
                 Fill(x,83,370,149,panel);

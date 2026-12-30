@@ -21,11 +21,31 @@ namespace Heliopause
             Lit(48,121);
             yield return Out(new Vector3(14,3,-10));
             yield return Turn(()=>new Vector3(1,-3,3),45);
-            Expect(game.Manifest.Box(game.FreightPeer,true),"satellite in hand");
+            bool recover=Environment.GetEnvironmentVariable("HELIOPAUSE_RELAY_CATCH")=="1";
+            if(!recover) Expect(game.Manifest.Box(game.FreightPeer,true),"satellite in hand");
             yield return Frames(35);
-            Note("satellite in hand");
+            Note(recover?"satellite recovery":"satellite in hand");
             Time.captureDeltaTime=1f/24;
             int before=game.Satellites.Count;
+            if(recover)
+            {
+                var path=game.Path;
+                var eye=game.eyes.transform;
+                var point=path.RelativePosition+path.Inertial(game.Rotation*(eye.position+eye.forward));
+                var motion=path.RelativeVelocity+path.Inertial(game.Rotation*game.Walk.Velocity);
+                var body=new Heliopause.Satellite(new SatelliteRecord {
+                    Id=37, Home=9, World=path.World, Epoch=path.Epoch, Position=point,
+                    Velocity=motion+path.Inertial(game.Rotation*eye.right*2), Charge=18000,
+                    Open=true, Spin=120, SpinStart=path.Epoch, Normal=path.PlanetFrame(game.Rotation*(-eye.forward))
+                });
+                game.Satellites.Add(body);
+                Press(Key.G);
+                yield return Frames(1);
+                Expect(body.Spin==120 && game.RelayHands==null,"fast pass cannot be caught");
+                body.Path.Moor(point,motion);
+                Press();
+                yield return Frames(2);
+            }
             bool movie=Environment.GetEnvironmentVariable("HELIOPAUSE_RELAY_FILM")=="1";
             using var film=movie?new MediaEncoder(Path.Combine(Folder,"relay.mp4"),
                 new VideoTrackAttributes { width=1280,height=720,frameRate=new MediaRational(24),includeAlpha=false },
@@ -41,10 +61,18 @@ namespace Heliopause
             {
                 for(int i=0;i<168;i++)
                 {
-                    if(i is >=10 and <34 or >=40 and <64 or >=70 and <81) Press(Key.L);
+                    if(recover && i<70)
+                    {
+                        if(i==40) Press(Key.G);
+                        else Press();
+                    }
+                    else if(i is >=10 and <34 or >=40 and <64 or >=70 and <81) Press(Key.L);
                     else if(i is >=90 and <106) Press(Key.G);
                     else Press();
                     yield return Frames(1);
+                    if(recover && i==34) Expect(game.Satellites[before].Spin==120,"proximity leaves spin alone");
+                    if(recover && i==65) Expect(game.RelayHands?.Caught==game.Satellites[before] &&
+                        game.RelayHands.Caught.Spin==0,"deliberate catch steadies the same body");
                     if(i is 34 or 65 or 85 or 105)
                     {
                         var hands=game.RelayHands;
@@ -81,6 +109,15 @@ namespace Heliopause
             var restored=new Heliopause.Satellite(record);
             Expect(record.Valid && restored.Open && !restored.Lost && restored.Panels==satellite.Panels &&
                 restored.Normal==satellite.Normal && restored.Path.RelativeVelocity.Equals(satellite.Path.RelativeVelocity),"satellite save round trip");
+            if(recover)
+            {
+                Expect(game.RelayHands==null && record.Id==37 && record.Home==9 && record.Spin==0 &&
+                    record.Charge is >17000 and <19000 && record.Panels.z>0,"recovered and re-aimed without replacing battery");
+                record.BrokenLeaf=true;
+                var broken=new Heliopause.Satellite(record);
+                broken.Advance(record.Epoch+1,1);
+                Expect(broken.BrokenLeaf && Math.Abs(broken.Charge-record.Charge+12)<.001,"broken circuit draws radio load only");
+            }
             Log($"satellite {record.Id} released, restored {record.Charge} J at {restored.Path.Altitude:F1} m");
         }
     }

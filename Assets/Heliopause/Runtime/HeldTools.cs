@@ -507,6 +507,7 @@ namespace Heliopause
                 mount.localRotation=FreightCase.Glove;
                 mount.localScale=Vector3.one*SatelliteHands.Scale;
                 hand.Pose(1,raised,SatelliteHands.Scale,placed:true);
+                relay.BreakLeaf(work.Broken);
                 relay.SetLeaves(work.Left,work.Right,work.Tilt);
                 FreightCase.Grip(cargo,work.Lit?1:2);
                 if(work.Reach>0)
@@ -519,6 +520,7 @@ namespace Heliopause
             }
             if(relay!=null)
             {
+                relay.BreakLeaf(false);
                 relay.SetLeaves(0,0,0);
                 FreightCase.Grip(cargo,0);
             }
@@ -561,7 +563,7 @@ namespace Heliopause
                 else if(!bottom || !game.Feet.NearRungs) handoff=MoveTowards(handoff,0,dt/.24f);
             }
             bool free=!strapped && Inventory.OnFoot(game) && !kit.Open && game.Walk?.Gripping!=true;
-            var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
+            var job=free?game.RelayHands?.Job??game.Freight?.CarriedBy(game.FreightPeer):null;
             // Whatever both hands are needed for comes first.
             bool spare=free && !line && job==null && !game.CraneInHand && game.Cells.Held==null && !game.Cells.Grasp(out _);
             if(!spare) wipe.End();

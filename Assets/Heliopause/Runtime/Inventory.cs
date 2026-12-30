@@ -192,7 +192,8 @@ namespace Heliopause
         internal bool CanDraw(Expedition game) => OnFoot(game) && !Busy && !Open && !Carrying(game);
 
         static bool Carrying(Expedition game) =>
-            game.Freight?.CarriedBy(game.FreightPeer)!=null || game.Cells?.Held!=null || game.Home?.Carried!=null || game.Craning;
+            game.RelayHands?.Caught!=null || game.Freight?.CarriedBy(game.FreightPeer)!=null ||
+            game.Cells?.Held!=null || game.Home?.Carried!=null || game.Craning;
 
         bool Bound(Tool item)
         {

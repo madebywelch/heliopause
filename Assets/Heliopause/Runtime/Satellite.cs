@@ -113,8 +113,7 @@ namespace Heliopause
         {
             var sun=SolarSystem.At(Path.BarycentricPosition,Path.Epoch);
             // Average over the tumble to avoid aliasing a full turn per radio tick.
-            double incidence=!Open ? 0 : Spin>0 ? .1 : Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection));
-            if(BrokenLeaf) incidence*=.5;
+            double incidence=!Open || BrokenLeaf ? 0 : Spin>0 ? .1 : Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection));
             Charge=Math.Clamp(Charge+seconds*(Output(incidence,sun)-Radio),0,Capacity);
             silentSeconds=Charge>0?0:silentSeconds+seconds;
         }
@@ -172,6 +171,7 @@ namespace Heliopause
         internal void RestoreSatellites(SatelliteRecord[] records)
         {
             foreach(var satellite in Satellites) satellite.Hide();
+            RelayHands=null;
             Satellites.Clear();
             nextSatellite=0;
             if(records==null) return;

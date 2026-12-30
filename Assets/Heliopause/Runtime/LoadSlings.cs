@@ -851,7 +851,7 @@ namespace Heliopause
     {
         internal Shipment SlingLatch()
         {
-            if(!InOrbit || Hull!=ShipType.Swift || Crew.Visiting || Walk.State!=Spacewalk.Phase.Adrift ||
+            if(RelayHands?.Caught!=null || !InOrbit || Hull!=ShipType.Swift || Crew.Visiting || Walk.State!=Spacewalk.Phase.Adrift ||
                 Walk.Line.On==Lifeline.Rail.None || Walk.Returning || Walk.Hauling || Walk.Gripping ||
                 !Inventory.OnFoot(this) || Pack.Open || Pack.Scoped || !CraneHands) return null;
             return Cargo.Slings?.Latch(new Ray(eyes.transform.position,eyes.transform.forward));
