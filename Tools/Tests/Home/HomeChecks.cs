@@ -84,9 +84,38 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo,ArrayTransfer);
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo,ArrayTransfer,ListenerRocks);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
+        }
+
+        static void ListenerRocks()
+        {
+            using var crew=new CrewSession(null);
+            var world=new CrewHomes.ServerWorld(crew);
+            var press=new HomeFitting { Kind=HomeKind.Press, Mount=HomeMount.Ground };
+            var pad=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            var site=new HomeSite();
+            void Expect(HomeRefusal expected)
+            {
+                Check(world.Blocked(site,K(0,0),HomeKind.Deck)==expected,$"listener ground deck: {expected}");
+                Check(world.Standing(site,press)==expected,$"listener press: {expected}");
+                Check(world.Paves(site,pad,default)==expected,$"listener pad: {expected}");
+            }
+
+            try
+            {
+                OceanWorld.World=0;
+                ReliefMap.Use(2);
+                var berth=LandingSite.Find(1);
+                // Dry outcrop verified against streamed tiles by Relief/RockChecks.
+                site.Anchor=new HomeAnchor { East=-15125.347160339355, North=3683.2458724975586 };
+                Expect(HomeRefusal.Rock);
+                Check(world.Blocked(site,K(0,0,HomeShape.Ground+1),HomeKind.Deck)==HomeRefusal.None,"listener allows the deck above a rock");
+                site.Anchor=new HomeAnchor { East=berth.East, North=berth.North };
+                Expect(HomeRefusal.None);
+            }
+            finally { GroundLedger.Release(); ReliefMap.Use(0); }
         }
 
         static void ArrayCargo()

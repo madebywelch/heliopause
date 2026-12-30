@@ -1,3 +1,6 @@
+0311
+- Vesper rocks now block building on local crew servers
+
 0310
 - Power the oil pump from your ship on a local crew server
 

@@ -79,7 +79,7 @@ namespace Heliopause
 
         // A listener has no local deck. Resolve each request against the latest
         // pilot and deck frames, in the flat metres used by HomeSite.Plan.
-        sealed class ServerWorld : IHomeWorld
+        internal sealed class ServerWorld : IHomeWorld
         {
             readonly CrewSession crew;
             internal ServerWorld(CrewSession crew) => this.crew=crew;
@@ -132,18 +132,42 @@ namespace Heliopause
                 return false;
             }
 
+            static bool Rock(HomeSite site,Vector3 point,float radius)
+            {
+                int world=site.Anchor.World;
+                if(world!=0 || OceanWorld.World!=world) return false;
+                site.Plan(point,out double east,out double north);
+                return OceanWorld.OverlapsRock(world,east,north,radius);
+            }
+
             public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind)
             {
                 var block=HomeField.Bounds(key,kind);
                 bool floor=HomeShape.Slot(key)==HomeShape.Floor;
                 if(floor && HomeShape.Storey(key)<=HomeShape.Ground+1 && NearShip(site,block.Centre)) return HomeRefusal.Ship;
+                if(floor && HomeShape.Storey(key)<=HomeShape.Ground && Rock(site,HomeShape.Centre(key),1.5f)) return HomeRefusal.Rock;
                 if((!floor || block.Centre.y>.3f) && Occupied(site,block.Centre-Vector3.up*block.Half.y,
                     block.Turn,new Vector3(block.Half.x,block.Half.y*2,block.Half.z))) return HomeRefusal.Occupied;
                 return HomeRefusal.None;
             }
 
-            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) =>
-                NearShip(site,spot.Position)?HomeRefusal.Ship:HomeRefusal.None;
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot)
+            {
+                if(NearShip(site,spot.Position)) return HomeRefusal.Ship;
+                if(spot.Mount==HomeMount.Ground && Rock(site,spot.Position,HomeShape.Bulk(spot.Kind).x*.6f)) return HomeRefusal.Rock;
+                return HomeRefusal.None;
+            }
+
+            public HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad)
+            {
+                for(int i=0;i<9;i++)
+                {
+                    var point=PadWork.Probe(spot,i);
+                    if(NearShip(site,point)) return HomeRefusal.Ship;
+                    if(Rock(site,point,1.3f)) return HomeRefusal.Rock;
+                }
+                return HomeRefusal.None;
+            }
 
             public bool Trodden(HomeSite site,in HomeFitting spot) =>
                 Occupied(site,HomeShape.Bed(spot.Kind)?new Vector3(spot.Position.x,HomeShape.Low(spot),spot.Position.z):spot.Position,
