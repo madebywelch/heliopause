@@ -8,6 +8,7 @@ namespace Heliopause
     internal static class Greenhouse
     {
         internal const byte Frame=0, Closed=1, Open=2;
+        internal const float Height=3.25f;
         internal const int LoadKg=5000;
         internal static readonly Vector2 Footprint=new(3,6);
         internal static readonly (HomeKind kind,Vector3 at,Quaternion turn)[] Faces=
@@ -38,7 +39,7 @@ namespace Heliopause
             return true;
         }
         internal static Vector3 RoofCorner(Matrix4x4 pose,int index) =>
-            pose.MultiplyPoint3x4(new Vector3((index&1)==0?-1.5f:1.5f,3.25f,(index&2)==0?-3:3));
+            pose.MultiplyPoint3x4(new Vector3((index&1)==0?-1.5f:1.5f,Height,(index&2)==0?-3:3));
 
         internal static bool InBerth(in HomeFitting house,in HomeFitting berth) =>
             HomeShape.Crossed(new(house.Position.x,house.Position.z),house.Yaw*HomeFitting.Turn,Footprint*.5f,

@@ -13,7 +13,8 @@ namespace Heliopause
         static IEnumerator HeronJog()
         {
             if(game.Model.Works is not HeronModel heron) throw new System.InvalidOperationException("Select Heron for the hoist check");
-            bool film=System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="1";
+            bool greenhouse=System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="greenhouse";
+            bool film=greenhouse || System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="1";
             var rig=heron.Rig;
             var deck=game.Hull.Deck;
             bool Good(bool ok,string check)
@@ -66,6 +67,14 @@ namespace Heliopause
             OceanWorld.World=2;
             game.Local.Park(LandingSite.Find(1));
             game.StopTurn(LandingSite.Current.Pose);
+            if(greenhouse)
+                for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/2000)
+                {
+                    var sun=SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,t);
+                    if(sun.Direction.y<.25f || sun.Visibility<.99f) continue;
+                    BinarySystem.Reset(t);
+                    break;
+                }
             yield return Frames(90);
             if(!Good(game.FreightLanded && heron.Parked && game.Power.Live && !game.EngineOn,"initial state")) yield break;
             yield return Approach(true);
@@ -148,6 +157,59 @@ namespace Heliopause
             var crane=(HeronCrane)game.Cargo.Controller;
             var ledger=game.Manifest;
             int peer=game.FreightPeer;
+            if(greenhouse)
+            {
+                var padAt=game.Rotation*(crane.RoofCentre+new Vector3(1.6f,-heron.Plan.load.roof.y,0));
+                var site=new HomeSite { Id=1, Owner=peer, Revision=1, Anchor=new HomeAnchor {
+                    World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+padAt.x,
+                    North=game.SurfaceAngle*OceanWorld.Radius+padAt.z, Level=game.Local.Position.y+padAt.y,
+                    Heading=game.Rotation.eulerAngles.y } };
+                site.Fittings.Add(1,new HomeFitting { Id=1,Kind=HomeKind.Pad,Mount=HomeMount.Ground });
+                site.Pads.Add(1,new PadWork { Lift=100,Laid=ushort.MaxValue });
+                var house=new HomeFitting { Id=2,Kind=HomeKind.Greenhouse,Mount=HomeMount.Ground,State=Greenhouse.Closed };
+                house.Set(new(-1.5f,.1f,0),0);
+                site.Fittings.Add(2,house);
+                game.Home.Ledger.Adopt(site,game.Home);
+                yield return Frames(60);
+                float tare=game.Mass.CargoKg;
+                game.Home.Locate(site,out var origin,out var heading);
+                Debug.Log($"LOOK greenhouse at {origin+heading*house.Position:F3}, frame {crane.RoofCentre:F3} up {heading*Vector3.up:F4}, prompt {game.Prompt}");
+                yield return Drive(2.5f,Key.A);
+                yield return Drive(.4f,Key.F);
+                if(!Good(site.Fittings.Count==2 && game.Mass.CargoKg==tare && rig["pins"]==0,"missed roof")) yield break;
+                yield return Drive(3,Key.Space);
+                yield return Drive(2.1f,Key.F);
+                yield return FilmLift(true);
+                Debug.Log($"LOOK roof after trigger {game.Prompt}, {crane.RoofCentre:F3}, pins {rig["pins"]}, mass {game.Mass.CargoKg}");
+                yield return Drive(9,Key.Space);
+                if(!Good(site.Fittings.Count==1 && game.Mass.CargoKg==tare+5000 && rig["pins"]==1 && heron.Parked,"roof stow")) yield break;
+                var saved=JsonUtility.ToJson(VesselRecord.Capture(game));
+                game.Cargo.House=default;
+                yield return Frames(3);
+                JsonUtility.FromJson<VesselRecord>(saved).Restore(game);
+                yield return Frames(8);
+                if(!Good(game.Mass.CargoKg==tare+5000 && heron.Parked && site.Fittings.Count==1,"roof reload")) yield break;
+                var obstacle=new GameObject("Occupied paving");
+                obstacle.transform.position=crane.RoofCentre-Vector3.up*2;
+                obstacle.AddComponent<BoxCollider>();
+                Physics.SyncTransforms();
+                yield return Drive(.5f,Key.F);
+                UnityEngine.Object.DestroyImmediate(obstacle);
+                if(!Good(site.Fittings.Count==1 && heron.Parked,"occupied pad")) yield break;
+                yield return Drive(8,Key.F);
+                if(!Good(site.Fittings.Count==2 && Greenhouse.Pickup(site,2,out _) && game.Mass.CargoKg==tare && rig["pins"]==0,"roof return")) yield break;
+                yield return Drive(16,Key.F);
+                if(!Good(heron.Parked && site.Fittings.Count==1 && game.Mass.CargoKg==tare+5000,"second lift")) yield break;
+                yield return Tap(Key.E);
+                yield return Frames(18);
+                yield return Approach(false);
+                yield return Tap(Key.I);
+                yield return Frames(90);
+                yield return Drive(5,Key.Space);
+                if(!Good(game.EngineOn && game.Local.Clearance>5 && heron.Parked && game.Mass.CargoKg==tare+5000,"greenhouse flight")) yield break;
+                Debug.Log($"LOOK greenhouse missed, lifted 5000 kg, restored, blocked, returned, lifted and flown {game.Local.Clearance:F1} m");
+                yield break;
+            }
             var target=crane.Case().position+new Vector3(.12f,0,-.11f);
             if(!Good(Physics.Raycast(target,Vector3.down,out var floor,4) && ledger.Box(peer),"ground and box")) yield break;
             var box=ledger.CarriedBy(peer);
@@ -210,19 +272,20 @@ namespace Heliopause
             Debug.Log($"LOOK Heron jog OK, {down:F2} m payout, trolley {x:F2} / {z:F2} m, {yaw:F1} degrees, ignition and gear blocked, stowed flight {game.Local.Clearance:F1} m");
         }
 
-        static IEnumerator FilmLift()
+        static IEnumerator FilmLift(bool roof=false)
         {
             float dt=Time.captureDeltaTime, volume=AudioListener.volume;
             Time.captureDeltaTime=1f/30;
             using var film=File.Create(Path.Combine(Folder,"lift-film.txt"));
             using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"lift-audio.txt")));
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            var outside=roof ? new RenderTexture(1280,720,24) : null;
             bool recording=AudioRenderer.Start();
             AudioListener.volume=game.Settings.volume;
             try
             {
                 Debug.Log($"LOOK lift audio {AudioSettings.outputSampleRate}");
-                for(int i=0;i<103;i++)
+                for(int i=0;i<(roof?315:103);i++)
                 {
                     Press(Key.F);
                     yield return Frames(1);
@@ -233,7 +296,22 @@ namespace Heliopause
                         if(count>0 && AudioRenderer.Render(buffer))
                             foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
                     }
-                    Grab(image);
+                    if(!roof) Grab(image);
+                    else
+                    {
+                        var lens=game.eyes;
+                        var prior=(lens.transform.position,lens.transform.rotation,lens.fieldOfView,lens.cullingMask,lens.nearClipPlane,RenderTexture.active);
+                        var eye=new Vector3(4.1f,1.18f,-9.4f);
+                        lens.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(new Vector3(0,2.44f,-2.1f)-eye));
+                        lens.fieldOfView=43;
+                        lens.nearClipPlane=1.25f;
+                        lens.cullingMask=Physics.DefaultRaycastLayers & ~(1<<5);
+                        UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(lens,
+                            new UnityEngine.Rendering.Universal.UniversalRenderPipeline.SingleCameraRequest { destination=outside });
+                        RenderTexture.active=outside;
+                        image.ReadPixels(new Rect(0,0,1280,720),0,0);
+                        (lens.transform.position,lens.transform.rotation,lens.fieldOfView,lens.cullingMask,lens.nearClipPlane,RenderTexture.active)=prior;
+                    }
                     var jpg=image.EncodeToJPG(90);
                     film.Write(jpg,0,jpg.Length);
                 }
@@ -244,6 +322,7 @@ namespace Heliopause
                 if(recording) AudioRenderer.Stop();
                 AudioListener.volume=volume;
                 Time.captureDeltaTime=dt;
+                if(outside) UnityEngine.Object.Destroy(outside);
                 UnityEngine.Object.Destroy(image);
             }
             yield return Frames(3);

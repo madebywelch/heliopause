@@ -1003,7 +1003,7 @@ namespace Heliopause
 
         // The far leaf is mirrored. Its glass only moves over, since a
         // mirrored pane would show its back.
-        static Matrix4x4 Leaf(int i,float travel)
+        internal static Matrix4x4 Leaf(int i,float travel)
         {
             int side=i%2==0?1:-1;
             return i<2?Matrix4x4.TRS(Vector3.right*(side*travel),Quaternion.identity,new Vector3(side,1,1)):

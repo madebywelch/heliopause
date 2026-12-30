@@ -52,6 +52,7 @@ namespace Heliopause
         ShipType ship;
         bool owner;
         // A save may name a place before the first frame has built the crane.
+        internal RoofLoad House;
         CranePose? left;
         internal void Restore(CranePose? at)
         {
@@ -141,7 +142,7 @@ namespace Heliopause
                     game.Crew.Get<CrewCrane>() is CrewCrane crew && crew.Seen(peer,out var pose) &&
                     (!Decides || game.FrameBlocked()==null))
                     frame.Follow(pose,dt,Decides);
-                frame.Attach(ledger?.Hoisted!=null);
+                frame.Attach(ledger?.Hoisted!=null,Decides ? House.State : (byte)0);
                 if(!owner) frame.Empty=game.Crew.Get<CrewCrane>()?.Driver(peer)>=0;
                 return;
             }

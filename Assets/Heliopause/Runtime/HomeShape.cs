@@ -408,18 +408,24 @@ namespace Heliopause
             return Legal(key);
         }
 
-        // A lamp on a door or window needs the whole back plate on the fixed skin.
-        // Plate and opening dimensions follow lamp, window and door in Tools/Blender/home.py.
-        internal static bool HoldsLamp(in HomePart face,in HomeFitting lamp)
+        // Keep the whole plate on fixed skin, clear of the trim in Tools/Blender/home.py.
+        internal static bool HoldsPlate(in HomePart face,in HomeFitting plate)
         {
-            if(lamp.Kind!=HomeKind.Lamp || lamp.Mount!=HomeMount.Wall) return false;
-            float yaw=lamp.Yaw*HomeFitting.Turn, lining=Yaw(face);
+            if(plate.Mount!=HomeMount.Wall) return false;
+            float halfWidth=.168f, halfHeight=.092f;
+            if(plate.Kind==HomeKind.Thermometer && face.Kind==HomeKind.Window)
+            {
+                var size=Bulk(plate);
+                halfWidth=size.x;
+                halfHeight=size.y/2;
+            }
+            else if(plate.Kind!=HomeKind.Lamp) return false;
+            float yaw=plate.Yaw*HomeFitting.Turn, lining=Yaw(face);
             bool inside=yaw==lining;
             if(!inside && yaw!=(lining+180)%360) return false;
-            var p=Quaternion.Inverse(lamp.Rotation)*(lamp.Position-Centre(face.Key));
+            var p=Quaternion.Inverse(plate.Rotation)*(plate.Position-Centre(face.Key));
             // The fixed shell is 55 mm from the centre, rounded to one step by the builder.
             if(Mathf.Abs(p.z-HomeFitting.Step)>.001f) return false;
-            const float halfWidth=.168f, halfHeight=.092f;
             float x=Mathf.Abs(p.x), low=p.y-halfHeight, high=p.y+halfHeight;
             if(x+halfWidth>Cell/2 || low<0 || high>Clear) return false;
             bool Overlaps(float reach,float bottom,float top) => x-halfWidth<reach && low<top && high>bottom;

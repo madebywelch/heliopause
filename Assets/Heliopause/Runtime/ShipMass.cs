@@ -99,6 +99,11 @@ namespace Heliopause
                 // Only the manifest adds freight, never its visual duplicates.
                 float cargo=ship==ShipType.Turnstone ? Well.Kg : 0;
                 if(cargo>0) Weigh(cargo,null);
+                if(!visiting && ship==ShipType.Heron && Cargo.House.State!=0 && Cargo.Controller is HeronCrane frame)
+                {
+                    cargo+=Greenhouse.LoadKg;
+                    Weigh(Greenhouse.LoadKg,frame.RoofCentre);
+                }
                 float? yawAdjustmentKg=null;
                 if(ship==ShipType.Dray && Cargo.ArrayPosition is UnityEngine.Vector3 pallet)
                 {

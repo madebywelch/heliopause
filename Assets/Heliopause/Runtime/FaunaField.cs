@@ -706,6 +706,7 @@ namespace Heliopause
             Unstage();
             ClearColonies();
             ClearKites();
+            LeaveRays();
             wings?.Dispose(); tubes?.Dispose();
             wings=tubes=null;
             WickEyes.Clear();
@@ -852,6 +853,7 @@ namespace Heliopause
             if(draw) DrawBanks();
             TickColonies(dt,draw);
             TickKites(dt,draw);
+            Foldrays(dt,draw);
             Wickwings(draw);
             if(dt>0) Rove(dt,followed);
             ShowFar(draw,camera);

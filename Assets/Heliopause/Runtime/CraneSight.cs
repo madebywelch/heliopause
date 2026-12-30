@@ -52,6 +52,7 @@ namespace Heliopause
         internal bool Loaded, Powered, Fits;
         // The height of what lies straight below.
         internal float Ground;
+        internal bool Roof;
         // The middle of the case that would be grabbed, or where the load would stand.
         internal Pose? Target;
         internal string Does;
@@ -351,12 +352,18 @@ namespace Heliopause
             var tint=!now.Powered ? Faint : now.Loaded && !now.Fits ? Amber : Teal;
             var load=now.Loaded ? crane.Case() : default;
             var bottom=now.Loaded ? load.position+load.rotation*Vector3.up*sole : hook+Vector3.down*.05f;
+            if(now.Roof && crane is HeronCrane frame)
+            {
+                hook=frame.RoofCentre;
+                bottom=now.Loaded ? hook-Vector3.up*Greenhouse.Height : hook;
+            }
             float height=Max(0,bottom.y-now.Ground);
             var spot=On(new(bottom.x,now.Ground,bottom.z));
-            var ring=On(now.Loaded ? sheet!=null ? hook : load.position+Vector3.up*.18f : hook);
+            var ring=On(now.Loaded && !now.Roof ? sheet!=null ? hook : load.position+Vector3.up*.18f : hook);
             if(now.Target is Pose at)
             {
-                if(now.Loaded)
+                if(now.Roof) marks.Circle(On(at.position),90,14,tint);
+                else if(now.Loaded)
                 {
                     if(!now.Fits) Hatch(at,Amber);
                     Box(at,0,sole,tint,18);

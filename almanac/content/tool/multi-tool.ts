@@ -19,26 +19,36 @@ export default {
   since: "0279",
   changed: "0279",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
-  summary: "One belt slot holds the soil hose, Builder, life detector and monocular.",
+  summary:
+    "The multi-tool is a claw with four working ends. You start with all four in one belt slot in New journey and Free flight.",
   action:
     "On foot, hold backquote (`) and point with the mouse, or hold D-pad down and point with the right stick. Release to choose. Release in the centre to keep your last mode.",
   hero: {
-    src: "/claw-clicks.webp",
-    alt: "The four clicks of the claw in order from Dig to Scan, Build and Look.",
+    src: "/claw-mate-scan.webp",
+    alt: "A pilot holds the multi-tool in Scan mode. The claw opens around a turquoise ring.",
   },
   facts: [
     ["Up", "Dig", "Soil hose"],
-    ["Down", "Build", "Builder"],
     ["Right", "Scan", "Life detector"],
+    ["Down", "Build", "Builder"],
     ["Left", "Look", "Field monocular"],
   ],
   sections: [
     {
+      // Runtime/ClawCasting.cs, ClawRig.cs (ReadClaw). ClawViews.cs shows ClawMode order.
+      heading: "Four ends, one grip",
+      body: "From left to right, the claw opens to scoop soil in Dig, spreads around a turquoise light in Scan, closes to a point in Build and frames an orange lens in Look. The screen facing you changes with the tip.",
+      picture: {
+        src: "/tool-four.webp",
+        alt: "Above each tip, the screen shows soil volume for Dig, a sweep for Scan, building stock for Build or distance for Look.",
+      },
+    },
+    {
       heading: "Find and cut iron",
       body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 to cut the rock. Let go and press again after changing modes.",
       picture: {
-        src: "/hose-iron.webp",
-        alt: "Red and grey chips fly from the striped rock into the soil hose.",
+        src: "/claw-hand-dig.webp",
+        alt: "Soil flies from a fresh hole into the open claw. The screen reads DIG.",
       },
     },
     {
@@ -48,10 +58,10 @@ export default {
     },
     {
       heading: "Combine loose tools",
-      body: "If you have all four tools loose in your pack, select the soil hose or Builder and choose Make multi-tool. The new grip takes the hose’s place. Put it in Quick access to choose modes on foot.",
+      body: "Loose tools still work separately. To combine all four, open your pack away from storage, select the soil hose or Builder and choose Make multi-tool. The new grip takes the hose’s place. Put it in Quick access to choose modes on foot.",
       picture: {
-        src: "/tool-builder.webp",
-        alt: "The separate Builder that fits into the multi-tool.",
+        src: "/tool-pack.webp",
+        alt: "The pack marks three slots Free and the soil hose slot Multi-tool.",
       },
     },
   ],

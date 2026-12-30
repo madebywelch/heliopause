@@ -809,6 +809,27 @@ namespace Heliopause
             Check(copy.Sites.Count==0 && copy.Stock(0)==ledger.Stock(0),"a damaged home is left out and the rest is kept");
             HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>("{}"),copy,0,hill);
             Check(copy.Sites.Count==0 && copy.Stock(0)==HomeLedger.Issued,"a journey from before homes gets its first stock once");
+
+            var wall=site.Fittings[3];
+            HomeRefusal Select(byte side) => Do(ledger,hill,site,HomeKind.None,0,side,HomeAction.SetState,fitting:wall.Id);
+            Check(Select(1)==HomeRefusal.Changed && back.Facing(back.Fittings[3])==back.Air.Rooms[0],"a solid wall reads only its facing room");
+            Check(Do(ledger,hill,site,HomeKind.Window,K(1,0,2,HomeShape.West))==HomeRefusal.None &&
+                Do(ledger,hill,site,HomeKind.Wall,K(1,1,2,HomeShape.West))==HomeRefusal.None,"split the room with a window");
+            HomeRefusal MovePlate(HomeFitting plate) => ledger.Commit(new HomeEdit { Action=HomeAction.Move, Site=site.Id,
+                Revision=site.Revision, Fitting=wall.Id, Kind=wall.Kind, Spot=plate },hill,out _);
+            var jamb=wall;
+            jamb.Set(new Vector3(1.45f,1.5f,1.1f),270);
+            Check(MovePlate(jamb)==HomeRefusal.Loose,"the plate cannot overlap the glass");
+            jamb.Set(new Vector3(1.45f,1.5f,1.25f),270);
+            Check(MovePlate(jamb)==HomeRefusal.None && site.Facing(site.Fittings[3])==site.Air.Of(K(0,0)),"a jamb starts on the display side");
+            Check(Select(2)==HomeRefusal.Changed && Select(1)==HomeRefusal.None &&
+                site.Facing(site.Fittings[3])==site.Air.Of(K(1,0)),"read the room behind the glass");
+            var saved=new HomeLedger();
+            HomeRecord.Restore(HomeRecord.Capture(ledger,0),saved,0,hill);
+            var restored=saved.Sites[0];
+            Check(restored.Air.Of(K(0,0))!=restored.Air.Of(K(1,0)) &&
+                restored.Facing(restored.Fittings[3])==restored.Air.Of(K(1,0)),"Continue keeps the chosen room");
+            Check(MovePlate(wall)==HomeRefusal.None && site.Fittings[3].State==0,"moving to a solid wall resets the reading");
         }
 
         static void WideStores()

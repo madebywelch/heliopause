@@ -287,7 +287,15 @@ namespace Heliopause
             return HomeShape.Storey(key)>0?RoomId((ushort)(key-(1<<10))):HomeAir.Outdoors;
         }
 
-        internal HomeAir.Gas Facing(in HomeFitting f) => Air.At(RoomAt(f.Position+f.Rotation*Vector3.forward*.3f));
+        internal bool OnWindow(in HomeFitting f) => HomeShape.Host(f,out var key) &&
+            Parts.TryGetValue(key,out var face) && face.Kind==HomeKind.Window;
+
+        // State zero keeps the original reading on the side facing the display.
+        internal HomeAir.Gas Facing(in HomeFitting f)
+        {
+            bool through=f.Kind==HomeKind.Thermometer && f.State==HomeFitting.On;
+            return Air.At(RoomAt(f.Position+f.Rotation*Vector3.forward*(through?-.3f:.3f)));
+        }
 
         bool OutletBlocked(HomeFitting cooler)
         {
@@ -774,7 +782,7 @@ namespace Heliopause
             if(had && (other && HomeShape.Upright(now.Kind) || now.Framed) && Hung(site,now.Key)) return HomeRefusal.Hung;
             if(!other && now.Kind is HomeKind.Door or HomeKind.Window && was.Is(HomePart.Flipped)!=now.Is(HomePart.Flipped))
                 foreach(var f in site.Fittings.Values)
-                    if(HomeShape.Host(f,out var host) && host==now.Key && !HomeShape.HoldsLamp(now,f)) return HomeRefusal.Hung;
+                    if(HomeShape.Host(f,out var host) && host==now.Key && !HomeShape.HoldsPlate(now,f)) return HomeRefusal.Hung;
             if(had && other && Celled(site,was,world)) return HomeRefusal.Cell;
             if(had)
             {
@@ -1091,6 +1099,7 @@ namespace Heliopause
                 if(fitting.Kind==HomeKind.Pad || site.Crews.TryGetValue(edit.Fitting,out var crew) && !crew.Idle) return HomeRefusal.Busy;
                 var spot=edit.Spot;
                 (spot.Id,spot.Kind,spot.State)=(fitting.Id,fitting.Kind,fitting.State);
+                if(spot.Kind==HomeKind.Thermometer && !site.OnWindow(spot)) spot.State=0;
                 spot.OilGrams=fitting.OilGrams;
                 var bad=TestFit(site,spot,edit.Peer,world);
                 if(bad!=HomeRefusal.None) return bad;
@@ -1255,7 +1264,7 @@ namespace Heliopause
             }
             else if(!HomeShape.Host(spot,out var host) || !site.Parts.TryGetValue(host,out var face) || face.Kind is HomeKind.Steps or HomeKind.FieldDoor) return HomeRefusal.Loose;
             else if(face.Framed) return HomeRefusal.Framed;
-            else if(face.Kind is HomeKind.Door or HomeKind.Window && !HomeShape.HoldsLamp(face,spot)) return HomeRefusal.Loose;
+            else if(face.Kind is HomeKind.Door or HomeKind.Window && !HomeShape.HoldsPlate(face,spot)) return HomeRefusal.Loose;
             else if(face.Kind is HomeKind.Roof or HomeKind.FieldRoof && spot.Kind!=HomeKind.Solar && HomeShape.Wired(spot.Kind)) return HomeRefusal.Loose;
             if(HomeShape.Stands(spot.Kind) && spot.Mount is HomeMount.Wall or HomeMount.Ceiling) return HomeRefusal.Loose;
             // The press lifts the ground that it stands on.
@@ -1468,6 +1477,20 @@ namespace Heliopause
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.SetState, Key=key, State=part.State });
         }
 
+        internal void TransferGreenhouse(HomeSite site,HomeFitting house,bool take)
+        {
+            if(take) site.Fittings.Remove(house.Id);
+            else
+            {
+                // The builder can reuse an id while the ship is away.
+                house.Id=1;
+                while(site.Fittings.ContainsKey(house.Id)) house.Id++;
+                site.Fittings.Add(house.Id,house);
+            }
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=take?HomeAction.Remove:HomeAction.Place, Kind=house.Kind, Fitting=house.Id });
+        }
+
         internal void FinishGreenhouse(HomeSite site,HomeFitting house)
         {
             house.State=Greenhouse.Closed;
@@ -1491,8 +1514,14 @@ namespace Heliopause
                     site.Fittings[edit.Fitting]=fitting;
                     return HomeRefusal.None;
                 }
-                if(!(fitting.Kind==HomeKind.Greenhouse && fitting.State!=Greenhouse.Frame && edit.State is Greenhouse.Open or Greenhouse.Closed ||
-                    (fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed) && edit.State<=HomeFitting.On || fitting.Kind is HomeKind.Heater or HomeKind.Cooler && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
+                if(!(fitting.Kind switch
+                {
+                    HomeKind.Greenhouse=>fitting.State!=Greenhouse.Frame && edit.State is Greenhouse.Open or Greenhouse.Closed,
+                    HomeKind.Thermometer=>site.OnWindow(fitting) && edit.State<=HomeFitting.On,
+                    HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed=>edit.State<=HomeFitting.On,
+                    HomeKind.Heater or HomeKind.Cooler=>edit.State<=HomeAir.MaxTarget,
+                    _=>false
+                })) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
                 fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
                 site.Fittings[edit.Fitting]=fitting;

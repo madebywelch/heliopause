@@ -14,6 +14,9 @@ namespace Heliopause
         [LookView("foldray")]
         static IEnumerator FoldrayFilm(Vector3 spot,Vector3 light) => FoldrayHome(false);
 
+        [LookView("foldray-return")]
+        static IEnumerator FoldrayReturn(Vector3 spot,Vector3 light) => FoldrayHome(false,wild:true);
+
         [LookView("foldray-cost")]
         static IEnumerator FoldrayCost(Vector3 spot,Vector3 light) => FoldrayHome(true);
 
@@ -23,14 +26,14 @@ namespace Heliopause
         [LookView("foldray-shutter")]
         static IEnumerator FoldrayShutter(Vector3 spot,Vector3 light) => FoldrayHome(false,true,true);
 
-        static IEnumerator FoldrayHome(bool cost,bool keeper=false,bool empty=false)
+        static IEnumerator FoldrayHome(bool cost,bool keeper=false,bool empty=false,bool wild=false)
         {
             deadline+=600;
             Helmet(false);
             game.Pack.Stow();
             foreach(var part in game.GetComponentsInChildren<Renderer>()) part.enabled=false;
             RunChecks.Planting t=null;
-            foreach(var step in RunChecks.Plant(game,722,4,true,x=>t=x)) yield return step;
+            foreach(var step in RunChecks.Plant(game,wild?821:722,4,true,x=>t=x)) yield return step;
             if(t.fault!=null) throw new InvalidOperationException(t.fault);
             var field=t.plants;
             var eyes=game.eyes;
@@ -44,10 +47,27 @@ namespace Heliopause
                     return;
                 }
             }
-            Until(.34f);
+            if(!wild) Until(.34f);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             game.weather.Simulate(game,1f/60);
             field.SowMeadow(true);
+            FoldrayFamily family=null;
+            if(wild)
+            {
+                t.feetEast=FoldrayFamily.East;
+                t.feetNorth=FoldrayFamily.North;
+                for(int k=0;k<90;k++)
+                {
+                    t.Stand(true);
+                    game.weather.Simulate(game,1f/60);
+                    field.Refresh(false);
+                    if(k%6==0) yield return null;
+                }
+                game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+                family=field.CheckReturn(BinarySystem.Time);
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                game.weather.Simulate(game,1f/60);
+            }
             FaunaModels models=null;
             FoldrayNest nest=null;
             Texture2D image=null;
@@ -60,10 +80,11 @@ namespace Heliopause
                 var up=inv*Vector3.up;
                 Vector3 toSun=Vector3.ProjectOnPlane(inv*game.Sun.Direction,up).normalized;
                 // The light falls into the mouth from the side.
-                var facing=Quaternion.AngleAxis(8,up)*toSun;
+                var facing=wild?inv*Vector3.forward:Quaternion.AngleAxis(8,up)*toSun;
                 (double e,double n) Off(double e,double n,Vector3 way) { var w=game.Rotation*way; return (e+w.x,n+w.z); }
                 var blooms=field.Blooms(BinarySystem.Time);
-                var (east,north)=field.Clearing(t.east,t.north,blooms);
+                var (east,north)=wild?(FoldrayFamily.East-FoldrayNest.Lip.x,FoldrayFamily.North-FoldrayNest.Lip.z):
+                    field.Clearing(t.east,t.north,blooms);
                 var face=game.Rotation*facing;
                 // Sedge makes room for the stone, for the eye and for the way home.
                 field.Refresh(true);
@@ -309,6 +330,28 @@ namespace Heliopause
                 var way=Quaternion.AngleAxis(24,up)*facing;
                 var lip=home.MultiplyPoint3x4(FoldrayNest.Lip);
 
+                if(wild)
+                {
+                    var patch=new Knotbloom.Patch();
+                    var approach=inv*new Vector3((float)family.dx,0,(float)family.dz).normalized;
+                    lip=t.At(FoldrayFamily.East,FoldrayFamily.North,FoldrayNest.Lip.y);
+                    float last=0;
+                    yield return Shot("wild",4,90,s=>
+                    {
+                        family.Advance(field,patch,BinarySystem.Time+s,s-last,true);
+                        last=s;
+                        float left=Mathf.Max(0,1.3f-s);
+                        var at=lip+Quaternion.LookRotation(approach,up)*FoldrayFlight.Way(left,0);
+                        var track=Vector3.Lerp(lip+up*.020f,at+up*.014f,.96f*Mathf.SmoothStep(0,1,left/.65f));
+                        Eye(In(family.dx>0?-.24f:.24f,.095f,.30f),track,Mathf.Lerp(24,14,Mathf.SmoothStep(0,1,left/1.1f)));
+                        models.Look(eyes);
+                        family.Draw(lip,inv,nest,models,voices,eyes,clock);
+                    },.8f,1.25f,1.7f,3.5f);
+                    if(family.paid || family.sugar is <159 or >160)
+                        throw new InvalidOperationException("Expected exactly one delivered load");
+                    Debug.Log($"LOOK Foldray returned {family.sugar:F2} J");
+                    yield break;
+                }
                 yield return Sunlight();
                 var comes=Ray(3);
                 comes.Throat=1;

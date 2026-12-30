@@ -94,8 +94,9 @@ namespace Heliopause
             foreach(var strike in Strikes) if(!strike.Valid) return false;
             if(!(Erosion is >=0 and <=1) || Frames?.Length>HullDamage.FrameLimit) return false;
             if(Frames!=null) foreach(var frame in Frames) if(!(frame.Point.sqrMagnitude<10000)) return false;
+            if(Vessel.Greenhouse.State!=0 && (hull!=ShipType.Heron || !Vessel.Present || !Vessel.Crane || !Vessel.Greenhouse.Valid)) return false;
             foreach(var cargo in Cargo)
-                if(cargo==null || cargo.Carrier>0 ||
+                if(cargo==null || Vessel.Greenhouse.State!=0 && cargo.Stage==FreightStage.Hoisted || cargo.Carrier>0 ||
                     hull!=null && (cargo.Kind==FreightKind.Pillow && hull!=ShipType.Swift ||
                         cargo.Stage==FreightStage.Slung && !(cargo.Bed<hull.Slings?.Count) ||
                         cargo.Stage==FreightStage.Hoisted && !hull.Craned && hull!=ShipType.Heron) ||
@@ -127,8 +128,9 @@ namespace Heliopause
         // 22: parked ships retain their cabin, stores, printer and garage.
         // 23: guest issue numbers and charges kept by the host.
         // 24: a multi-tool with its mode and Level setting.
+        // 25: a greenhouse belongs to the lifting frame instead of its home.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, LatestSchema=Grips, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, LatestSchema=RoofFreight, Sized=5;
         internal const int ParkedLimit=8;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
@@ -472,6 +474,8 @@ namespace Heliopause
             static bool Grip(ItemStack[] slots) => slots!=null && Array.Exists(slots,s=>s.HasGripData);
             if(Grip(Pack) || Grip(Stores) || Grip(Closet) ||
                 Parked!=null && Array.Exists(Parked,p=>Grip(p?.Stores) || Grip(p?.Closet))) schema=Grips;
+            if(Vessel.Greenhouse.State!=0 || Parked!=null && Array.Exists(Parked,p=>p!=null && p.Vessel.Greenhouse.State!=0))
+                schema=RoofFreight;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
@@ -489,7 +493,7 @@ namespace Heliopause
                         if(!home.Lockers.TryGetValue((ushort)locker.Id,out var store) ||
                             !ItemStore.Valid(locker.Slots,store.Slots.Length)) return -1;
                     }
-                    schema=Grips;
+                    schema=Math.Max(schema,Grips);
                 }
                 byte[] bytes;
                 try { bytes=Convert.FromBase64String(s.Works??""); }
@@ -605,6 +609,7 @@ namespace Heliopause
         public Vector3 Hook;
         public float HookTurn;
         public SolarPallet Solar;
+        public RoofLoad Greenhouse;
         public string Fittings;
         // The window in the roof.
         public bool Roof;
@@ -623,7 +628,7 @@ namespace Heliopause
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
                 Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Controller!=null, Control=game.Craning,
-                Solar=game.Cargo.Solar,
+                Solar=game.Cargo.Solar, Greenhouse=game.Cargo.House,
                 Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings), Roof=game.Skylight?.Open==true
             };
         }
@@ -636,6 +641,7 @@ namespace Heliopause
             game.Skylight?.Settle(Roof);
             var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };
             game.Cargo.Solar=game.Hull==ShipType.Dray && Solar.Valid ? Solar : default;
+            game.Cargo.House=game.Hull==ShipType.Heron && Crane && Greenhouse.Valid ? Greenhouse : default;
             game.Cargo.Restore(Crane && hook.Valid ? hook : null);
             game.CraneKept=Crane && Control;
             if(HoldDoor && game.Bay.CargoDoor is { Open:false } hold) hold.Toggle();

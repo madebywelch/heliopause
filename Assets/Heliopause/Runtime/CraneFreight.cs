@@ -228,6 +228,7 @@ namespace Heliopause
                     return "Settle on level ground";
                 return null;
             }
+            if(Crew?.Active==true && Cargo.House.State!=0) return "Greenhouse requires solo play";
             if(!Power.Live) return "No power";
             if(EngineOn) return "Stop the engines";
             if(!FreightLanded || !Local.Settled || Jacking || !GearDown || damage.LegsIntact!=Hull.Legs.Length ||
@@ -286,7 +287,7 @@ namespace Heliopause
         internal bool ChangeFrame(Shipment job,bool take,int peer)
         {
             var frame=Cargo.Controller as HeronCrane;
-            if(job==null || frame==null || FrameBlocked()!=null) return false;
+            if(Cargo.House.State!=0 || job==null || frame==null || FrameBlocked()!=null) return false;
             if(peer==FreightPeer ? !CraneDriving : Craning || CraneMate?.Peer!=peer) return false;
             var grip=frame.Case();
             if(take)
@@ -314,6 +315,13 @@ namespace Heliopause
         bool DriveFrame(HeronCrane frame,Hands k,float dt,bool listening)
         {
             var held=Freight?.Hoisted;
+            frame.RoofApproach=false;
+            if(held==null && Crew?.Active!=true)
+            {
+                bool foundRoof=RoofTarget(frame,out var site,out var room,out var pose);
+                frame.RoofApproach=foundRoof;
+                if(foundRoof || Cargo.House.State!=0) return DriveRoof(frame,k,dt,listening,site,room,pose);
+            }
             var grip=frame.Case();
             string blocked=FrameBlocked();
             bool loaded=held!=null;

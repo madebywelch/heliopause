@@ -1,3 +1,8 @@
+0288
+- Wild Foldrays bring nectar home and store pearls for the night
+- Hang a thermometer beside a window and press E to read either room
+- In solo play, Heron can lift, fly and return a greenhouse
+
 0287
 - Lift a knee-high Keepnut and plant it at home in sunny, damp soil
 

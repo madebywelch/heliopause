@@ -632,6 +632,8 @@ namespace Heliopause
                     HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Second unit idle. Use the first thermostat",
                     HomeKind.Cooler when view.Site.Facing(thing)?.Blocked==true=>"Outlet blocked. Clear the grille or move to an outside wall.",
                     HomeKind.Heater or HomeKind.Cooler=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
+                    HomeKind.Thermometer when view.Site.OnWindow(thing)=>thing.State==HomeFitting.On?
+                        "Reading through the glass     E   Read this side":"Reading this side     E   Read through the glass",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.FoldrayShutter=>thing.ShutterOpen?"No family    0 pearls    E   Close shutter":"E   Inspect Foldray shutter",
                     HomeKind.SandBed when view.Site.Beds.TryGetValue(fitting,out var bed)=>

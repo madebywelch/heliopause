@@ -145,16 +145,54 @@ namespace Heliopause
             set { if(Empty!=value) remote.gameObject.SetActive(!value); }
         }
 
-        // Pins are reserved for the case only while the manifest owns it.
+        Transform house;
+        internal Vector3 RoofCentre => Roof+Shift(Pose);
+        internal Vector3 Pin(int index) => RoofCentre+Facing(Pose)*(Plan.load.pins[index]-Roof);
+
+        void DrawHouse(byte state)
+        {
+            if(house)
+            {
+                house.gameObject.SetActive(false);
+                Object.Destroy(house.gameObject);
+            }
+            if(state==0) return;
+            HomeParts.Load();
+            house=new GameObject("Greenhouse").transform;
+            house.SetParent(frame,false);
+            house.localPosition=Roof-Vector3.up*Greenhouse.Height;
+            foreach(var face in Greenhouse.Faces)
+            {
+                void Panel(HomeParts.Part part,Matrix4x4 offset)
+                {
+                    var panel=new GameObject(part.ToString());
+                    panel.transform.SetParent(house,false);
+                    panel.transform.SetLocalPositionAndRotation(face.at+face.turn*offset.MultiplyPoint3x4(Vector3.zero),face.turn);
+                    panel.transform.localScale=new(offset.m00,1,1);
+                    panel.AddComponent<MeshFilter>().sharedMesh=HomeParts.Of(part,0);
+                    panel.AddComponent<MeshRenderer>().sharedMaterial=HomeParts.Clear(part)?HomeParts.Pane:HomeParts.Solid;
+                }
+                Panel(HomeParts.Of(face.kind),Matrix4x4.identity);
+                if(face.kind==HomeKind.Window) Panel(HomeParts.Part.Pane,Matrix4x4.identity);
+                if(face.kind==HomeKind.Door)
+                    for(int i=0;i<4;i++) Panel(i<2?HomeParts.Part.Leaf:HomeParts.Part.LeafGlass,
+                        HomeField.Leaf(i,state==Greenhouse.Open?.51f:0));
+            }
+        }
+
+        // Pins belong to one load. Only cases need the sling.
         // A rigid frame keeps a constant distance between every pair of ends,
         // so all four taut lines travel on one casting with the rotating frame.
-        internal bool Attach(bool loaded)
+        internal bool Attach(bool carryingCase,byte room=0)
         {
-            if(loaded==slung) return true;
+            if(carryingCase && room!=0) return false;
+            bool loaded=carryingCase || room!=0;
+            if(loaded==slung && (room!=0)==(bool)house) return true;
             float pins=loaded ? 1 : 0;
             if(!rig.Send("pins",pins,pins)) { Refusal="Pins locked"; return false; }
-            if(loaded && !straps) FitSling();
-            if(straps) straps.gameObject.SetActive(loaded);
+            if(carryingCase && !straps) FitSling();
+            DrawHouse(room);
+            if(straps) straps.gameObject.SetActive(carryingCase);
             slung=loaded;
             if(model) model.Slung=loaded;
             Refusal=null;
@@ -228,6 +266,13 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore));
         }
 
+        internal bool RoofApproach;
+        internal bool RoomBlocked(Vector3 roof,Quaternion turn,float rise=0)
+        {
+            var half=new Vector3(Greenhouse.Footprint.x,Greenhouse.Height-.06f,Greenhouse.Footprint.y)*.5f;
+            return Obstructed(roof-turn*Vector3.up*half.y,half,turn,rise);
+        }
+
         // Empty rigging can clear an obstruction that would foul a corner line.
         // Check all four legs before joining the load to the ledger.
         internal string Contact => Obstacle(Pose,0,true);
@@ -236,7 +281,13 @@ namespace Heliopause
         {
             var shift=Shift(next);
             var turn=Facing(next);
-            if(Obstructed(Roof+shift+Vector3.up*.48f,envelope,turn,rise)) return "Frame clearance";
+            // Retracted pins end above the roof. The extra clearance below
+            // the block belongs to the sling, never to a direct roof pickup.
+            bool direct=house || RoofApproach;
+            var inset=direct ? Vector3.up*.08f : Vector3.zero;
+            if(Obstructed(Roof+shift+Vector3.up*.48f+inset,envelope-inset,turn,rise)) return "Frame clearance";
+            if(house) return RoomBlocked(Roof+shift,turn,rise) ? "Greenhouse clearance" : null;
+            if(RoofApproach) return null;
             var top=Touch(next);
             if(!loaded)
                 return Obstructed(top+Vector3.up*.04f,new(.045f,.04f,.045f),turn,rise) ? "Ground clearance" : null;
@@ -293,7 +344,7 @@ namespace Heliopause
                 // The interlock includes one metre. Square up on the last free
                 // step above that boundary before attempting to cross it.
                 float raised=Home(lines);
-                if(raised>1) next.Drop=raised;
+                if(raised>1 || house && was.Drop>0) next.Drop=raised;
                 else if(was.Turn!=0 || !was.At.Equals(Vector2.zero))
                 {
                     next.Turn=Home(slew);
@@ -343,6 +394,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            if(house) Object.Destroy(house.gameObject);
             if(cradle) Object.Destroy(cradle.gameObject);
             if(straps) Object.Destroy(straps.gameObject);
             sling.Dispose();

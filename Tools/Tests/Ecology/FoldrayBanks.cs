@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 using static Heliopause.FoldrayFlight;
@@ -8,93 +7,29 @@ namespace Heliopause
 {
     public sealed partial class FloraField
     {
-        internal void FoldrayBank(int bank,double e,double n,double now)
+        RaySurvey RayRoutes(double e,double n,double now)
+        {
+            var survey=new RaySurvey();
+            using var search=SurveyRays(e,n,now,survey);
+            while(search.MoveNext()) {}
+            return survey;
+        }
+
+        internal void FoldrayBank(int bank,double e,double n,double now,bool paid=false)
         {
             float h=IntactHeight(e,n);
             var day=WorldClimate.DayAt(0,e/Radius,n/Radius,h,now);
             double dawn=now+day.Sunrise;
-            Debug.Log($"LOOK bank {bank} lip {e:R} {n:R} h={h} seed={Seed(0)} now={now:R} dawn={dawn:R} day={day.Length:R} rock={OverlapsRock(e,n,.2f)}");
-            var seen=new HashSet<(int,int,int)>();
+            Debug.Log($"LOOK bank {bank} terrain={ReliefMap.Revision} lip {e:R} {n:R} h={h} seed={Seed(0)} now={now:R} dawn={dawn:R} day={day.Length:R} rock={OverlapsRock(e,n,.2f)}");
             var host=new Knotbloom.Patch();
-            var trees=new List<(double e,double n)>();
-            foreach(var stand in layers[0].patches)
-                for(int k=0;k<stand.count;k++)
-                {
-                    var r=stand.plants[k].root;
-                    double x=stand.x*64d+r.x,z=stand.z*64d+r.z;
-                    if(!Fallen(stand,layers[0],stand.plants[k].site) && Math.Abs(x-e)<22 && Math.Abs(z-n)<22) trees.Add((x,z));
-                }
-            bool Route(double dx,double dz,double distance)
-            {
-                int steps=(int)Math.Ceiling(distance*4);
-                for(int j=0;j<=steps;j++)
-                {
-                    double x=e+dx*j/steps,z=n+dz*j/steps;
-                    if(OverlapsRock(x,z,.2f) || IntactHeight(x,z)<=0) return false;
-                    foreach(var tree in trees)
-                        if((tree.e-x)*(tree.e-x)+(tree.n-z)*(tree.n-z)<1) return false;
-                }
-                return true;
-            }
-            // Generous footprint: credit the entire paving clearance of each
-            // standing tuft as dense grass, including the gaps between tillers.
-            bool Covered(double x,double z)
-            {
-                for(int i=(int)Math.Floor((x-2)/GrassSide);i<=Math.Floor((x+2)/GrassSide);i++)
-                for(int j=(int)Math.Floor((z-2)/GrassSide);j<=Math.Floor((z+2)/GrassSide);j++)
-                {
-                    var patch=layers[3].At(i,j);
-                    if(patch.x!=i || patch.z!=j) continue;
-                    for(int k=0;k<patch.count;k++)
-                    {
-                        ref readonly var plant=ref patch.plants[k];
-                        if(plant.bloom || plant.buried || plant.harm.Dead || plant.scale<=0) continue;
-                        double dx=i*GrassSide+plant.root.x-x,dz=j*GrassSide+plant.root.z-z;
-                        double reach=.65*plant.scale;
-                        if(dx*dx+dz*dz<=reach*reach) return true;
-                    }
-                }
-                return false;
-            }
-            var routes=new List<(uint key,double dx,double dz,double d,float head)>();
-            int disc=0,clear=0,wick=0;
-            var pairs=new int[WickFlight.Slots];
-            foreach(var p in layers[3].patches)
-            {
-                if(p.count==0) continue;
-                Flowers(p.x,p.z,now,host);
-                int count=WickFlight.Pairs(host,pairs);
-                var claimed=new HashSet<int>();
-                for(int i=0;i<count;i++)
-                {
-                    claimed.Add(host.Flowers[pairs[i]].site);
-                    claimed.Add(host.Flowers[pairs[i]+1].site);
-                }
-                foreach(var f in host.Flowers)
-                {
-                    double dx=f.east-e,dz=f.north-n,d=Math.Sqrt(dx*dx+dz*dz);
-                    if(d>20 || !seen.Add((p.x,p.z,f.site))) continue;
-                    disc++;
-                    if(d<.5 || Math.Sqrt(d*d+(f.height-h)*(f.height-h))>20 || !Route(dx,dz,d)) continue;
-                    clear++;
-                    if(claimed.Contains(f.site)) { wick++; continue; }
-                    routes.Add((host.Key,dx,dz,d,WickFlight.Head(f,Vector3.zero).y-Knotbloom.Soil*f.scale));
-                }
-            }
-            // Reserve both landing sites of every prospective Wickwing pair
-            // even if dusk turns out too windy. Leave a fifth for wild seed.
-            static int Spare(int roots,int reserved) => Math.Max(0,roots-reserved-(roots+4)/5);
+            var survey=RayRoutes(e,n,now);
+            var routes=survey.routes;
+            int disc=survey.disc,clear=survey.clear,wick=survey.wick;
             if(Spare(56,5)!=39 || Spare(57,5)!=40 || Spare(0,0)!=0)
                 throw new InvalidOperationException($"Check Foldray food supply at {clear} reachable roots");
             int spare=Spare(clear,wick);
             void Report(string stage) => Debug.Log($"LOOK screen {bank} {stage} e={e:R} n={n:R} now={now:R} disc={disc} clear={clear} wick={wick} spare={spare} routes={routes.Count}");
             if(spare<40) { Report("roots"); return; }
-            routes.RemoveAll(r=>{
-                int steps=(int)Math.Ceiling(r.d*4);
-                for(int j=0;j<=steps;j++)
-                    if(!Covered(e+r.dx*j/steps,n+r.dz*j/steps)) return true;
-                return false;
-            });
             if(routes.Count<40) { Report("grass"); return; }
 
             // Check whether the lip has a downhill outlet over the first metre.
@@ -125,6 +60,7 @@ namespace Heliopause
             }
             int[] deliveries=new int[2], daylight=new int[2];
             double[] airborne=new double[2];
+            uint[] pollen=new uint[4];
             bool warm=true,breathable=true;
             double last=-1,first=-1;
             var point=Point(e/Radius,n/Radius);
@@ -149,7 +85,9 @@ namespace Heliopause
                     if(!lit) { run=0; continue; }
                     daylight[cycle]++;
                     float temp=weather.At(s);
-                    if(temp<10 || temp>28 || Squall.NearGroundWind(air.Wind,.075f,true).magnitude>2)
+                    // WickFlight.Clear owns the descending sun from .32 down.
+                    bool dusk=paid && weather.Sun(s)<=.32f && weather.Sun(s+1)<weather.Sun(s);
+                    if(dusk || temp<10 || temp>28 || Squall.NearGroundWind(air.Wind,.075f,true).magnitude>2)
                     { run=0; continue; }
                     // Four staggered fliers. Test a full 360 s window at the lip.
                     if(++run<361 || s<next || trips>=SipsPerRoot*spare) continue;
@@ -160,22 +98,22 @@ namespace Heliopause
                         if(uses[i]>=SipsPerRoot || LifeClock.Season(r.key,launch,out _) is not (LifeSeason.Birth or LifeSeason.Plenty)
                             || LifeClock.Season(r.key,start+s,out _) is not (LifeSeason.Birth or LifeSeason.Plenty)) continue;
                         // Ground-following circuit at 1 m/s, then rest at home.
-                        int steps=(int)Math.Ceiling(r.d*4);
-                        int j=0;
-                        for(;j<=2*steps;j++)
+                        if(!FoldrayFamily.Safe(e,n,r,launch)) continue;
+                        if(paid)
                         {
-                            double u=1-Math.Abs(j-steps)/(double)steps;
-                            var at=Point((e+u*r.dx)/Radius,(n+u*r.dz)/Radius);
-                            var gust=Squall.Sample(at,(float)(launch+j*r.d/steps),out _).Wind;
-                            if(Squall.NearGroundWind(gust,j==steps?r.head:.075f,true).magnitude>2) break;
+                            double landing=launch+r.d;
+                            Flowers(r.x,r.z,landing,host);
+                            int index=0;
+                            while(index<host.Flowers.Count && host.Flowers[index].site!=r.site) index++;
+                            if(!host.Sip(index,landing,ref pollen[trips%4])) continue;
                         }
-                        if(j<=2*steps) continue;
                         airborne[cycle]+=2*r.d; // Seconds at 1 m/s.
                         uses[i]++;
                         trips++;
                         next=s+90;
-                        if(cycle==0) last=start+s;
-                        else if(first<0) first=start+s;
+                        double returned=paid?launch+2*r.d:start+s;
+                        if(cycle==0) last=returned;
+                        else if(first<0) first=returned;
                         break;
                     }
                 }
@@ -184,6 +122,20 @@ namespace Heliopause
             double gap=first>=0 && last>=0?first-last:2*day.Length;
             int pearls=0;
             while(pearls<=FoldrayNest.Hollows && HomePearls.Balance(pearls,gap)<0) pearls++;
+
+            if(paid)
+            {
+                if(!new HomePearls(7).BroodPaused(250620) || new HomePearls(8).BroodPaused(250620))
+                    throw new InvalidOperationException("Seven pearls must fall short and eight cover the 722 gap");
+                if(pearls>0 && pearls<=FoldrayNest.Hollows)
+                {
+                    var full=new HomePearls(pearls);
+                    var shortDay=new HomePearls(pearls-1);
+                    if(full.BroodPaused(gap) || !shortDay.BroodPaused(gap))
+                        throw new InvalidOperationException("Foldray brood ignored the measured overnight reserve");
+                    Debug.Log($"LOOK overnight {bank} gap={gap:F2} reserve={pearls} remainderJ={HomePearls.Balance(pearls,gap):F2} shortDay={shortDay.Count} paused={shortDay.BroodPaused(gap)} balanceJ={HomePearls.Balance(shortDay.Count,gap):F2}");
+                }
+            }
 
             // hp-zlp5c. Scale the 371 mg trial by induced power at fixed area
             // and density. Charge both legs as loaded, handling as nest work.
