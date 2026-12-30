@@ -2,6 +2,7 @@
 // JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs. Controller: HandsDisplay.cs,
 // Rumble.cs, HandsFeel.cs, TrikeAudio.cs and SettingsTable.cs (Comfort). Pictures: Snapshots.cs, HandsPad.cs, ShotReview.cs.
 import { omitted } from "../../lib/game";
+import { photos } from "../../lib/home";
 import { deeds, limits, suits } from "../../lib/start";
 
 const field = suits.find((s) => s.name === "Field suit");
@@ -21,7 +22,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0313",
+  changed: "0318",
   related: [
     "swift",
     "vesper",
@@ -153,10 +154,17 @@ export default {
       },
     },
     {
-      // Runtime/CrewHomes.cs (ServerWorld, Socket), CrewServer.cs (Awake, Listen), CrewMenu.cs, CrewCells.cs (Allowed), FuelCells.cs.
-      heading: "Swap fuel cells on a local crew server",
-      keywords: ["Join a session", "vehicle bay", "ship dock"],
-      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. In Dray’s hold, press E to release a charged cell from the wall dock. Aim at a parked vehicle’s cell and check its charge on the “Swap for fuel cell” prompt. Press E to take that cell in exchange. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
+      // Runtime/CrewHomes.cs (ServerWorld, Socket), CrewServer.cs (Awake, Listen), CrewMenu.cs.
+      heading: "Start a local crew server",
+      keywords: ["Join a session"],
+      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
+      picture: photos.weld,
+    },
+    {
+      // Runtime/CrewCells.cs (Joined, Left, Allowed), FuelCells.cs (Aim). Tools/Tests/Crew/TwoPilots.cs checks both guests’ docks.
+      heading: "Swap and dock fuel cells on a local crew server",
+      keywords: ["vehicle bay", "ship dock", "lost connection", "reconnect"],
+      body: "In Dray’s hold, press E to release a charged cell from the wall dock. Aim at a parked vehicle’s cell and check its charge on the “Swap for fuel cell” prompt. Press E to swap. If you reconnect while the server still holds your seat, the same cell stays in your hands. Aim at an empty wall slot and press E when you see “Dock fuel cell”.",
       picture: {
         src: "/dray-vehicles.webp",
         alt: "The fuel cell dock hangs on the wall between a strapped-down Drover and a cargo trike in Dray’s hold.",
