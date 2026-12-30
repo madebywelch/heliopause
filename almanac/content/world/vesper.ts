@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0330",
+  changed: "0331",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -81,6 +81,15 @@ export default {
       picture: {
         src: "/0330-snow.webp",
         alt: "Through the windscreen, pale stripes cross the valley floor between patches of bare rock on both slopes.",
+      },
+    },
+    {
+      // Shaders/FarLand.hlsl (FarGround), Shore/Highland.hlsl (HighlandGround).
+      heading: "Snow from orbit",
+      body: "Look through a gap in the clouds over Vesper’s ridges. Snow fills the gullies, forking around steep faces of bare rock.",
+      picture: {
+        src: "/0331-ridges.webp",
+        alt: "Dark fingers of rock divide the white slopes below Vesper’s curved blue horizon.",
       },
     },
     {

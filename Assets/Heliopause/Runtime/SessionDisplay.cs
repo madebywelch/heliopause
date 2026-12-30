@@ -204,7 +204,9 @@ namespace Heliopause
 
             float first=saved?top-78:top;
             string problem=string.IsNullOrEmpty(game.JourneyError) && !saved ? Journey.Summary : game.JourneyError;
-            TitleDetail(x,first-37,problem,CabinLight.Flare,MenuWidth);
+            if(string.IsNullOrEmpty(problem))
+                TitleDetail(x,first-37,"New flights get new land. Saves keep theirs.",muted,MenuWidth);
+            else TitleDetail(x,first-37,problem,CabinLight.Flare,MenuWidth);
             Fill(x,first-1,MenuWidth,1,CabinLight.Alpha(muted,.30f));
             if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
             if(SessionItem(x,top,"New journey",!saved,"Begin with little and make the rest")) { RequestNew(true); return; }

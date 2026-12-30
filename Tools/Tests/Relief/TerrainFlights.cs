@@ -66,13 +66,12 @@ namespace Heliopause
                 {
                     Expect(game.Hull==ShipType.Dray && !OceanWorld.Highland(0),"The old flight resumed in Dray on the old terrain");
                     game.OpenTitle();
-                    ReliefMap.NewFlight=2;
                     game.NewJourney();
                     return;
                 }
                 if(step==3)
                 {
-                    Expect(record.Terrain==2,"The trial flight saved revision 2");
+                    Expect(record.Terrain==2,"The new flight saved revision 2 by default");
                     ReliefMap.NewFlight=1;
                     exploration=LandingSite.Current;
                     Expect(game.Hull==ShipType.Swift && OceanWorld.Highland(0) && exploration.Valid,"Opening exploration replaced the old terrain");

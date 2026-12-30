@@ -1,3 +1,6 @@
+0334
+- New flights get Vesper's new ridges, coast and lava tube
+
 0333
 - The Soil Hose stutters less when you start digging
 
