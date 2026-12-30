@@ -216,7 +216,10 @@ namespace Heliopause
             {
                 if(old.reserveWh>0 && plug.reserveWh<=0) game.CrewNotice(KeeperCase.Status(plug));
                 else if(old.reserveWh>5 && plug.reserveWh<=5 || old.reserveWh>20 && plug.reserveWh<=20)
+                {
                     game.CrewNotice(plug.Name+"     "+KeeperCase.Status(plug));
+                    if(game.sounds) game.sounds.ReserveWarning(plug.reserveWh<=KeeperCase.HoldW/4);
+                }
             }
             if(game.Crew?.Active==true && game.Crew.IsHost) game.Crew.Get<CrewPlants>().MeterChanged(plug);
         }

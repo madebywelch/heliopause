@@ -668,7 +668,7 @@ namespace Heliopause
                 HomeAction.Lift=>Lift(site,edit,world),
                 HomeAction.Expand=>Expand(site,edit,world,ref left,ref bars),
                 HomeAction.Oil=>Oil(site,edit,world,pack),
-                HomeAction.ShipOrder=>ShipOrder(site,edit,world),
+                HomeAction.ShipOrder=>ShipOrder(site,edit,world,ref bars),
                 HomeAction.Print=>Print(site,edit,world,ref bars),
                 HomeAction.Frame=>Order(site,edit,world,ref left,ref bars),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),

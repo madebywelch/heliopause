@@ -103,6 +103,12 @@ namespace Heliopause
             fabric=Voice();
             relay=Voice();
             cruise=Voice();
+            for(int i=0;i<reserve.Length;i++)
+            {
+                reserve[i]=Voice();
+                reserve[i].priority=40;
+                reserve[i].bypassListenerEffects=true;
+            }
             door=Voice(on:hatch);
             starter=Voice(on:hull);
             crank=Voice(on:hull);
@@ -248,6 +254,31 @@ namespace Heliopause
         }
         AudioSource refusal;
         float again, spoken;
+        // Private meter notice, audible even in vacuum. Cases sharing a lead can
+        // cross together. Play one pattern, letting critical replace low.
+        readonly AudioSource[] reserve=new AudioSource[3];
+        double reserveUntil;
+        bool reserveCritical;
+
+        internal void ReserveWarning(bool critical)
+        {
+            if(!Listening || game.AtTitle || game.Settings.warnings<=0) return;
+            double now=AudioSettings.dspTime;
+            if(now<reserveUntil && (!critical || reserveCritical)) return;
+            reserveCritical=critical;
+            reserveUntil=now+(critical?1.5:.4);
+            for(int i=0;i<(critical?3:2);i++)
+            {
+                var voice=reserve[i];
+                voice.Stop();
+                voice.clip=critical?lockerClose.Next():pressed.Next();
+                if(!voice.clip) continue;
+                voice.volume=game.Settings.warnings;
+                if(i==0) voice.Play();
+                else voice.PlayScheduled(now+i*(critical?.48:.17));
+            }
+        }
+
         internal void GearWarning() => Cue(cruise,panelOff,.70f);
         // One dry click says that cruise has been accepted, a lower one that it ended.
         public void Cruise(bool set) => Cue(cruise,panelOff,set?1.08f:.88f);
@@ -800,6 +831,8 @@ namespace Heliopause
             relay.volume=Answer*settings.cabin*cabin;
             // His click, as loud as on the day he asked for it.
             cruise.volume=settings.cabin*cabin;
+            if(AudioSettings.dspTime<reserveUntil)
+                foreach(var voice in reserve) voice.volume=settings.warnings;
             if(refusal)
             {
                 refusal.volume=relay.volume;
@@ -855,6 +888,8 @@ namespace Heliopause
             if(chuck) chuck.Stop();
             if(socket) socket.Stop();
             if(!music) return;
+            foreach(var voice in reserve) voice.Stop();
+            reserveUntil=0;
             tripod.Stop();
             if(vent) vent.volume=0;
             foreach(var voice in vehicles.Values) voice.Stop();

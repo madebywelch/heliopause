@@ -10,6 +10,7 @@ namespace Heliopause
         internal const int Ration=30;
         const int Measure=10;
         internal static int Skins(HomeFitting bed) => (bed.State>>1)&31;
+        internal static void SetSkins(ref HomeFitting bed,int grams) => bed.State=(byte)((bed.State&~62)|(grams<<1));
         static int Water(HomeFitting bed) => (bed.State>>6)*Measure;
 
         internal static void Read(HomeSite site,ushort mouth,ref KeeperNursery.Readings bed)
@@ -53,7 +54,7 @@ namespace Heliopause
                 else left-=store.Put(Tool.PaneSkin,left,-1);
                 if(left==0) break;
             }
-            bed.State=(byte)((bed.State&~62)|((grams+amount)<<1));
+            SetSkins(ref bed,grams+amount);
             return HomeRefusal.None;
         }
 
@@ -86,6 +87,22 @@ namespace Heliopause
 
     internal sealed partial class HomeLedger
     {
+        // Only loose skins can return to lockers. Once mixed into the covered
+        // starter, the ration travels with the case through sleep and relocation.
+        internal bool FeedStarter(HomeSite site,ref FounderCargo cargo)
+        {
+            if(!cargo.Awake || cargo.site!=site.Id || cargo.feedSeconds!=0 ||
+               !site.Fittings.TryGetValue(cargo.fitting,out var mouth) || mouth.Kind!=HomeKind.SandBed ||
+               KeeperSupply.Skins(mouth)!=KeeperSupply.Ration) return false;
+            KeeperSupply.SetSkins(ref mouth,0);
+            site.Fittings[mouth.Id]=mouth;
+            cargo.feedSeconds=FounderCargo.RationSeconds;
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.SetState, Kind=HomeKind.SandBed,
+                Fitting=mouth.Id, State=mouth.State });
+            return true;
+        }
+
         internal void CollectRain(HomeSite site,float rain,float outside,float seconds,ref float runoff)
         {
             if(!KeeperSupply.Catch(site,rain,outside,seconds,ref runoff)) return;

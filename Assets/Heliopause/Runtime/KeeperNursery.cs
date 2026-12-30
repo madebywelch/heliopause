@@ -11,6 +11,7 @@ namespace Heliopause
             public double? SandC, SandWater, TraySandC, TraySandWater, MouthLight, StarterC, StarterWater;
             public bool? Drained, Day, DrinkingWater, Covered;
             public int? SkinGrams;
+            public bool StarterFed;
         }
 
         static string Band(string name,double? value,double low,double high,string unit)
@@ -86,7 +87,7 @@ namespace Heliopause
             string needs=bed.Day is not bool day?"Mouth light needs a day or night reading":
                 Band("Mouth light",bed.MouthLight,day?.05:0,day?.30:.05,"");
             needs??=bed.DrinkingWater==true?null:"Needs drinking water";
-            needs??=bed.SkinGrams>=KeeperSupply.Ration?null:$"Panewort skins {bed.SkinGrams?.ToString() ?? "unknown"}, needs {KeeperSupply.Ration} g";
+            needs??=bed.StarterFed || bed.SkinGrams>=KeeperSupply.Ration?null:$"Panewort skins {bed.SkinGrams?.ToString() ?? "unknown"}, needs {KeeperSupply.Ration} g";
             if((issue!=null || needs!=null) && pair==Condition.Fine) pair=Condition.Copes;
             return (pair,starter,issue ?? starter ?? needs);
         }

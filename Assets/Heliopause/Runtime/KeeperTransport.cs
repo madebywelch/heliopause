@@ -41,6 +41,10 @@ namespace Heliopause
         // Old cases have no tray. Only a released pair owns a second fitting.
         public ushort tray;
         public double exposure;
+        // One pair's 30 g delivery lasts one Ochre day of attended growth.
+        internal const double RationSeconds=49.7*3600;
+        public double feedSeconds;
+        [NonSerialized] internal bool growing;
         internal bool Awake => tray!=0;
         internal const double Limit=4*3600;
         [NonSerialized] internal Condition state;
@@ -85,6 +89,7 @@ namespace Heliopause
                     var restored=cargo;
                     restored.CleanTags();
                     if(!(cargo.spentWh is >=0 and <=FounderCargo.CapacityWh)) restored.spentWh=FounderCargo.CapacityWh;
+                    if(!(cargo.feedSeconds is >=0 and <=FounderCargo.RationSeconds)) restored.feedSeconds=0;
                     restored.attended=false;
                     FounderCases.TryAdd(restored.bed.id,restored);
                 }
@@ -107,7 +112,10 @@ namespace Heliopause
             cargo.suppliedW=(float)(wh/hours);
             FounderCases[cargo.bed.id]=cargo;
             if(before>0 && cargo.Reserve==0 || before>10 && cargo.Reserve<=10 || before>40 && cargo.Reserve<=40)
+            {
                 CrewNotice("Cellarers     "+cargo.Meter);
+                if(sounds && cargo.Reserve>0) sounds.ReserveWarning(cargo.Reserve<=FounderCargo.HoldW/4);
+            }
         }
 
         internal bool CanTag => Crew is not {Active:true,IsHost:false} && Crew?.Visiting!=true;
@@ -215,7 +223,9 @@ namespace Heliopause
                 if(pan.Kind!=HomeKind.SandBed || pan.Id==bed.Id || cargo.Awake && pan.Id!=cargo.tray ||
                     !HomeShape.Host(pan,out var tray) || !CellarerRoom.Joined(site,mouth,tray) ||
                     FoundersAt(site.Id,pan.Id) is string owner && owner!=cargo.bed.id) continue;
-                var reading=KeeperNursery.Read(site,mouth,tray,KeeperNursery.Measure(site,bed,pan));
+                var readings=KeeperNursery.Measure(site,bed,pan);
+                readings.StarterFed=cargo.feedSeconds>0;
+                var reading=KeeperNursery.Read(site,mouth,tray,readings);
                 result=(reading.Pair,reading.Issue);
                 if(reading.Issue!=null) continue;
                 trayId=pan.Id;
@@ -298,18 +308,33 @@ namespace Heliopause
                 var prior=cargo;
                 float step=Mathf.Min(dt,.1f);
                 cargo.sample-=step;
-                if(!cargo.attended || cargo.sample<=0)
+                if(!cargo.attended || cargo.sample<=0 || cargo.growing && cargo.feedSeconds==0)
                 {
+                    // Heat can ruin the crop even while the pair shelters.
+                    // The isolated pellet survives to start a fresh ration.
+                    if(cargo.feedSeconds>0 && here.Beds.TryGetValue(cargo.tray,out var pan) && pan.Room!=null && pan.TrayC>=38)
+                    {
+                        cargo.feedSeconds=0;
+                        CrewNotice("Cellarbread overheated    Cool the tray and supply fresh skins",6);
+                    }
                     var reading=InspectFounders(here,cargo,out _);
-                    if(!cargo.attended || reading.Pair!=cargo.state)
+                    bool growing=reading.Pair==Condition.Fine && reading.Issue==null;
+                    if(growing && cargo.feedSeconds==0)
+                    {
+                        growing=Home.Ledger.FeedStarter(here,ref cargo);
+                        if(growing) CrewNotice($"Cellarers fed {KeeperSupply.Ration} g of skins to the starter");
+                    }
+                    if(!cargo.attended || reading.Pair!=cargo.state || cargo.growing && !growing)
                     {
                         if(reading.Issue!=null)
                             CrewNotice("Cellarers    "+reading.Issue+(!cargo.attended?"    5 min to repair":"    Ctrl+E for cold sleep"),6);
                         else if(cargo.exposure>0) CrewNotice("Cellarers recovering");
                     }
+                    cargo.growing=growing;
                     cargo.state=reading.Pair;
                     cargo.sample=.5;
                 }
+                if(cargo.growing) cargo.feedSeconds=Math.Max(0,cargo.feedSeconds-step);
                 cargo.Attend(true,step,cargo.state);
                 if(cargo.exposure>=FounderCargo.Limit)
                 {
@@ -322,9 +347,10 @@ namespace Heliopause
                     if(prior.exposure<7200 && cargo.exposure>=7200) CrewNotice("Cellarers critical    Ctrl+E for cold sleep",7);
                     if(prior.exposure>0 && cargo.exposure==0) CrewNotice("Both Cellarers recovered");
                 }
-                if(prior.state!=cargo.state || (int)prior.exposure!=(int)cargo.exposure || prior.exposure>0 && cargo.exposure==0)
+                bool feedChanged=(int)Math.Ceiling(prior.feedSeconds/60)!=(int)Math.Ceiling(cargo.feedSeconds/60);
+                if(feedChanged || prior.state!=cargo.state || (int)prior.exposure!=(int)cargo.exposure || prior.exposure>0 && cargo.exposure==0)
                     Crew?.Get<CrewTrays>()?.PublishCase(cargo);
-                if((int)(prior.exposure/60)!=(int)(cargo.exposure/60) || prior.exposure>0 && cargo.exposure==0) Home.Touch();
+                if(feedChanged || (int)(prior.exposure/60)!=(int)(cargo.exposure/60) || prior.exposure>0 && cargo.exposure==0) Home.Touch();
             }
         }
 
@@ -345,7 +371,10 @@ namespace Heliopause
                 };
                 if(cargo.exposure>0 || reading.Pair==Condition.Suffers)
                     status+=$"   {Math.Ceiling((FounderCargo.Limit-cargo.exposure)/60)} min left";
-                return (host?"Ctrl+E   Cold sleep    ":"")+status+"    "+(reading.Issue??"")+"    ";
+                int minutes=(int)Math.Ceiling(cargo.feedSeconds/60);
+                string garden=reading.Issue!=null?"Starter paused    "+reading.Issue:
+                    minutes>0?$"Starter fed    {minutes/60} h {minutes%60:00} min left":"Starter ready";
+                return (host?"Ctrl+E   Cold sleep    ":"")+status+"    "+garden+"    ";
             }
             return move+"    ";
         }

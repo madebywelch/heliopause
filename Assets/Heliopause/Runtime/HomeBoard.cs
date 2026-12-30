@@ -714,7 +714,7 @@ namespace Heliopause
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing):
                         !view.Site.Lockers[fitting].Empty?"E   Collect returns":
-                        view.Site.DrayBerth(thing)?"E   Order a Dray    F   Plan a Turnstone (construction unavailable)":HomeLedger.Explain(HomeRefusal.ShipBerth),
+                        view.Site.DrayBerth(thing)?$"E   Order a Dray    F   Plan a Turnstone for {CourierManifest.TurnstoneBars} hard alloy bars (construction unavailable)":HomeLedger.Explain(HomeRefusal.ShipBerth),
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
                     HomeKind.Furnace=>((Full || Home.Carried!=null?"Hands full     ":"E   Open the furnace     ")+HomeField.Fire(view.Site,fitting)).TrimEnd(),

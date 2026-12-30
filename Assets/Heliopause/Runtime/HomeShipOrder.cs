@@ -120,19 +120,41 @@ namespace Heliopause
             (Tool.Aluminium,"aluminium",40000), (Tool.Circuits,"circuits",12000),
             (Tool.Canister,"oil",400*Pool.Density(Pool.Oil))
         };
-        static readonly (Tool item,string name,int grams)[] dray=Bill(1000000,250000), turnstone=Bill(750000,180000);
+        static readonly (Tool item,string name,int grams)[] dray=Bill(1000000,250000), legacyTurnstone=Bill(750000,180000);
+        static readonly (Tool item,string name,int grams)[] turnstone=TurnstoneBill();
+
+        static (Tool item,string name,int grams)[] TurnstoneBill()
+        {
+            var rows=legacyTurnstone;
+            Array.Resize(ref rows,rows.Length+1);
+            rows[^1]=(Tool.Alloy,"hard alloy",CourierManifest.TurnstoneBars*1000);
+            return rows;
+        }
         readonly (Tool item,string name,int grams)[] bill;
         readonly int earth;
         readonly int[] given;
         internal readonly ShipType Hull;
 
-        internal HomeShipOrder(ShipType hull)
+        HomeShipOrder(ShipType hull,bool legacy=false)
         {
             Hull=hull;
-            bill=hull==ShipType.Turnstone?turnstone:dray;
+            bill=hull==ShipType.Dray?dray:legacy?legacyTurnstone:turnstone;
             given=new int[bill.Length+1];
             earth=(int)hull.DryKg*1000;
             foreach(var row in bill) earth-=row.grams;
+        }
+
+        internal static HomeShipOrder Start(ShipType hull)
+        {
+            var order=new HomeShipOrder(hull);
+            if(hull==ShipType.Turnstone)
+            {
+                var bars=ItemStack.Of(Tool.Alloy,CourierManifest.TurnstoneBars);
+                // Returns unload last in first out, so the deposit stays until the order closes.
+                order.cargo.Add(bars);
+                order.given[turnstone.Length-1]=Grams(bars);
+            }
+            return order;
         }
 
         static ShipType HullFor(int id) => id==ShipType.Dray.Id?ShipType.Dray:id==ShipType.Turnstone.Id?ShipType.Turnstone:null;
@@ -292,13 +314,16 @@ namespace Heliopause
 
         static bool Bind(HomeSite site,int id,HomeShipOrder order) =>
             id is >0 and <=ushort.MaxValue && site.Fittings.TryGetValue((ushort)id,out var f) &&
+            (order.bill!=turnstone || order.given[turnstone.Length-1]==turnstone[^1].grams) &&
             (order.Stage==Step.Plan || order.Stage<=Step.Complete && order.Supplied) &&
             f.Kind==HomeKind.DrayOutline && site.Ships.TryAdd((ushort)id,order);
 
         internal static bool Restore(HomeSite site,Record row)
         {
             if(HullFor(row.Hull) is not ShipType hull || row.Cargo==null) return false;
-            var order=new HomeShipOrder(hull) { Stage=row.Stage, Returning=row.Returning, Receipt=row.Receipt };
+            // Earlier Turnstone plans had no deposit and their last total is entirely earth.
+            bool legacy=hull==ShipType.Turnstone && row.Grams?.Length==legacyTurnstone.Length+1;
+            var order=new HomeShipOrder(hull,legacy) { Stage=row.Stage, Returning=row.Returning, Receipt=row.Receipt };
             var bill=order.bill;
             if(row.Grams?.Length!=order.given.Length) return false;
             int kg=row.Grams[bill.Length];
@@ -325,6 +350,7 @@ namespace Heliopause
             {
                 w.Write(id);
                 w.Write((byte)order.Hull.Id);
+                if(order.Hull==ShipType.Turnstone) w.Write(order.bill==legacyTurnstone);
                 w.Write(order.Returning);
                 w.Write((byte)order.Stage);
                 w.Write(order.Carrier);
@@ -345,7 +371,8 @@ namespace Heliopause
                 if(r.BaseStream.Length-r.BaseStream.Position<9) return false;
                 ushort id=r.ReadUInt16();
                 if(HullFor(r.ReadByte()) is not ShipType hull) return false;
-                var order=new HomeShipOrder(hull) { Returning=r.ReadBoolean(), Stage=(Step)r.ReadByte(), Carrier=r.ReadInt32() };
+                if(hull==ShipType.Turnstone && r.BaseStream.Length-r.BaseStream.Position<7) return false;
+                var order=new HomeShipOrder(hull,hull==ShipType.Turnstone && r.ReadBoolean()) { Returning=r.ReadBoolean(), Stage=(Step)r.ReadByte(), Carrier=r.ReadInt32() };
                 if(r.BaseStream.Length-r.BaseStream.Position<4*order.given.Length) return false;
                 if(order.Carrier< -1 || order.Carrier>=0 && order.Stage!=Step.Wiring) return false;
                 for(int i=0;i<order.given.Length;i++)
@@ -392,7 +419,7 @@ namespace Heliopause
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.ShipOrder, Fitting=id });
         }
 
-        HomeRefusal ShipOrder(HomeSite site,in HomeEdit edit,IHomeWorld world)
+        HomeRefusal ShipOrder(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeCost? bars)
         {
             ushort id=edit.Fitting;
             if(site.Revision!=edit.Revision || !site.Fittings.TryGetValue(id,out var f) || f.Kind!=HomeKind.DrayOutline ||
@@ -432,7 +459,12 @@ namespace Heliopause
                 case HomeShipOrder.Request.Start or HomeShipOrder.Request.StartTurnstone when order==null && tray.Empty:
                     if(!site.DrayBerth(f)) return HomeRefusal.ShipBerth;
                     var hull=request==HomeShipOrder.Request.StartTurnstone?ShipType.Turnstone:ShipType.Dray;
-                    site.Ships.Add(id,new HomeShipOrder(hull));
+                    if(hull==ShipType.Turnstone)
+                    {
+                        if(bars is not HomeCost have || have.Alloy<CourierManifest.TurnstoneBars) return HomeRefusal.Alloy;
+                        bars=have-new HomeCost(0,alloy:CourierManifest.TurnstoneBars);
+                    }
+                    site.Ships.Add(id,HomeShipOrder.Start(hull));
                     break;
                 case HomeShipOrder.Request.Give when order is { Returning:false }:
                     int kg=Math.Min(order.MissingKg,Within(edit.Peer,site,world));
