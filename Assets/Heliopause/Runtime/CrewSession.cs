@@ -16,6 +16,8 @@ namespace Heliopause
         CrewHost core;
         readonly UTF8Encoding Utf8=new(false,true);
         readonly Expedition game;
+        internal readonly FloraHistory Flora;
+        internal FloraField LocalFlora => game?.weather?.GetComponent<FloraField>();
         readonly CrewWire wire=CrewWire.Writer(512),reader=new();
         readonly List<CrewSnapshots.Update> news=new();
         CrewProbe probe=new();
@@ -63,6 +65,7 @@ namespace Heliopause
         internal CrewSession(Expedition game)
         {
             this.game=game;
+            Flora=game?.Flora ?? new FloraHistory();
             core=new CrewHost(this);
             // Earlier builds showed this to every crewmate. It proves nothing.
             PlayerPrefs.DeleteKey(Prefs+"Identity");

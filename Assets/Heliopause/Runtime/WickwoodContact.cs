@@ -12,7 +12,7 @@ namespace Heliopause
 
         // One bit per stem. Like the fallen trunks, these outlive the ring
         // of loaded trees. A frost never takes away wood or shrinks a root.
-        readonly Dictionary<(uint seed,int x,int z),byte> stripped=new();
+        Dictionary<(uint seed,int x,int z),byte> stripped => history.stripped;
 
         (uint,int,int) WickSite(Patch patch,int site) =>
             (seed,patch.x*TreeRows+site%TreeRows,patch.z*TreeRows+site/TreeRows);

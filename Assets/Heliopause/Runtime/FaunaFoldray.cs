@@ -29,7 +29,8 @@ namespace Heliopause
         {
             internal readonly List<RayRoute> routes=new();
             internal int disc,clear,wick;
-            internal bool Funded => routes.Count>=40 && Spare(clear,wick)>=40;
+            internal int Rations => Math.Min(routes.Count,Spare(clear,wick))/40;
+            internal bool Funded => Rations>0;
         }
 
         // Several hundred paths sampled every 25 cm. Spread the work over
@@ -114,12 +115,16 @@ namespace Heliopause
         }
     }
 
-    // One established family on the only bank that covered two days of paid
-    // flights. Terrain 2 at the same coordinates fell short on both days.
+    // Each terrain revision has its own lip with two days of funded flights.
     internal sealed class FoldrayFamily
     {
-        internal const double East=7960.6219379901886,North=-76664.856123924255;
-        internal static bool Here => World==0 && ReliefMap.Revision==1 && Seed(0)==DefaultSeed(0);
+        internal static readonly (int id,double east,double north) Bank821=(821,7960.6219379901886,-76664.856123924255);
+        internal static (int id,double east,double north) Bank => ReliefMap.Revision==2
+            ? (72,6950.9311468338283,-76674.8454062497)
+            : Bank821;
+        internal static double East => Bank.east;
+        internal static double North => Bank.north;
+        internal static bool Here => World==0 && ReliefMap.Revision is 1 or 2 && Seed(0)==DefaultSeed(0);
         const double Slot=360;
         internal const int Reserve=9; // 297.2 ks to the next reliable return, 22 mW.
         internal int pearls,youngMg,flier,upkeep=200;
@@ -131,29 +136,107 @@ namespace Heliopause
         internal bool Paused => pearls<Reserve;
         internal bool Flying => distance>0 && age<2*distance;
 
+        // One wild departure per bank. The first five grow here, the sixth
+        // must leave a different breeding pair. Never reuse a departed id.
+        int lineage;
+        int helpers,rounds,today,stores,mate;
+        bool departed;
+        internal FoldrayFamily(int lineage=821) => this.lineage=lineage;
+
+        internal readonly struct Departure
+        {
+            internal readonly int home,mate,pearls;
+            internal Departure(int home,int mate,int pearls) =>
+                (this.home,this.mate,this.pearls)=(home,mate,pearls);
+            internal uint Occupant(int index) => index switch {
+                >=0 and <5 => 0x80000000u+(uint)(home*10+index),
+                5 => 0x80000000u+(uint)(mate*10),
+                _ => throw new ArgumentOutOfRangeException(nameof(index))
+            };
+        }
+
+        // Both banks must have a current two-ration survey. The caller
+        // verifies the route between them before moving the donor's only young.
+        internal bool JoinMate(FoldrayFamily donor,FloraField.RaySurvey local,FloraField.RaySurvey other)
+        {
+            if(local is not {Rations:>=2} || other is not {Rations:>=2} || local==other ||
+                helpers!=5 || mate!=0 || Flying || Paused || stores<Reserve ||
+                donor==null || donor.lineage==lineage || donor.helpers!=1 ||
+                donor.youngMg!=0 || donor.Flying || donor.Paused) return false;
+            donor.helpers=0;
+            donor.departed=true;
+            mate=donor.lineage;
+            return true;
+        }
+
+        internal bool DepartureGroup(double parentGap,double founderGap,bool take,out Departure group)
+        {
+            group=default;
+            if(mate==0 || Paused || Flying || stores<Reserve || !(parentGap>0 && founderGap>0) ||
+                HomePearls.Balance(pearls,parentGap)<0 || HomePearls.Balance(stores,founderGap)<0) return false;
+            group=new Departure(lineage,mate,stores);
+            if(take)
+            {
+                departed=true;
+                helpers=mate=stores=0;
+            }
+            return true;
+        }
+
+        int Extra => helpers+(mate==0?0:1);
+        internal void Night()
+        {
+            upkeep=200+Extra*34;
+            today=0;
+        }
+
+        void Grow()
+        {
+            // A full second cup covers all six even before the first
+            // helper grows up. Old pollen carries over, never old round credit.
+            if(helpers==5 || stores<Reserve || today>=200) return;
+            if(today==0) rounds=Math.Min(4,rounds+1);
+            today+=PollenMg;
+            youngMg=Math.Min(800,youngMg+PollenMg);
+            if(youngMg<800 || rounds<4) return;
+            helpers++;
+            youngMg=rounds=0;
+            today=200; // next clutch waits for another dawn
+        }
+
         // Gross J of sugar and usable J remaining in the last opened pearl.
         // Only attended time reaches this method. No catch-up on stream or load.
         internal void Work(double seconds,bool day,double flight)
         {
-            double need=seconds*(day?.034:.022)+flight*(.032583-.005);
+            double need=seconds*((day?.034:.022)+Extra*(day?.005:.003))+flight*(.032583-.005);
             double used=Math.Min(sugar,need/.8);
             sugar-=used;
             need-=used*.8;
-            while(need>opened+1e-9 && pearls>0) { pearls--; opened+=740; }
+            while(need>opened+1e-9 && (pearls>0 || stores>0))
+            {
+                if(pearls>Reserve || stores==0) pearls--;
+                else stores--;
+                opened+=740;
+            }
             opened=Math.Max(0,opened-need);
         }
 
-        internal void Return()
+        internal void Return(bool funded=false)
         {
             if(!paid) return;
             paid=false;
             // There is room for ten solid pearls and one batch being made.
             sugar+=16*SugarMg;
             if(sugar>=1600 && pearls<FoldrayNest.Hollows) { sugar-=1600; pearls++; }
+            else if(sugar>=1600 && funded && !departed && stores<FoldrayNest.Hollows)
+            {
+                sugar-=1600;
+                stores++;
+            }
             sugar=Math.Min(1600,sugar);
             // Repair, skins and waste have first call on each day's pollen.
             if(upkeep>0) upkeep-=PollenMg;
-            else if(!Paused) youngMg=Math.Min(800,youngMg+PollenMg);
+            else if(funded && !departed && !Paused) Grow();
         }
 
         internal static bool Safe(double east,double north,in FloraField.RayRoute r,double launch)
@@ -206,7 +289,7 @@ namespace Heliopause
             return i;
         }
 
-        internal void Advance(FloraField field,Knotbloom.Patch patch,double now,double dt,bool day)
+        internal void Advance(FloraField field,Knotbloom.Patch patch,double now,double dt,bool day,bool funded=false)
         {
             wait=Math.Max(0,wait-dt);
             double before=age;
@@ -217,7 +300,7 @@ namespace Heliopause
                 field.Flowers(x,z,now,patch);
                 paid=patch.Sip(Index(patch,site),now,ref dust[flier]);
             }
-            if(before<2*distance && age>=2*distance) Return();
+            if(before<2*distance && age>=2*distance) Return(funded);
         }
 
         internal void Draw(Vector3 lip,Quaternion turn,FoldrayNest stone,FaunaModels models,FoldrayAudio rays,Camera eyes,float seconds)
@@ -265,9 +348,11 @@ namespace Heliopause
             w.Write(distance); w.Write(dx); w.Write(dz); w.Write(head);
             w.Write(x); w.Write(z); w.Write(site); w.Write(paid);
             foreach(uint pollen in dust) w.Write(pollen);
+            w.Write(lineage); w.Write(helpers); w.Write(rounds); w.Write(today);
+            w.Write(stores); w.Write(mate); w.Write(departed);
         }
 
-        internal static FoldrayFamily Read(BinaryReader b)
+        internal static FoldrayFamily Read(BinaryReader b,bool legacy=false)
         {
             var f=new FoldrayFamily {
                 upkeep=b.ReadInt32(),pearls=b.ReadInt32(),youngMg=b.ReadInt32(),flier=b.ReadInt32(),
@@ -276,7 +361,17 @@ namespace Heliopause
                 x=b.ReadInt32(),z=b.ReadInt32(),site=b.ReadInt32(),paid=b.ReadBoolean()
             };
             for(int i=0;i<4;i++) f.dust[i]=b.ReadUInt32();
-            return f.upkeep is >=0 and <=200 && f.pearls is >=0 and <=FoldrayNest.Hollows && f.youngMg is >=0 and <=800 && f.flier is >=0 and <4 &&
+            if(!legacy)
+            {
+                f.lineage=b.ReadInt32(); f.helpers=b.ReadInt32(); f.rounds=b.ReadInt32(); f.today=b.ReadInt32();
+                f.stores=b.ReadInt32(); f.mate=b.ReadInt32(); f.departed=b.ReadBoolean();
+                if(f.lineage is <=0 or >200000000 || f.helpers is <0 or >5 || f.rounds is <0 or >4 ||
+                    f.today is <0 or >200 || f.stores is <0 or >FoldrayNest.Hollows ||
+                    f.mate is <0 or >200000000 || f.mate==f.lineage || f.mate!=0 && f.helpers!=5 ||
+                    (f.departed || f.helpers==5) && (f.youngMg!=0 || f.rounds!=0) ||
+                    f.departed && f.helpers!=0) return null;
+            }
+            return f.upkeep is >=0 and <=404 && f.pearls is >=0 and <=FoldrayNest.Hollows && f.youngMg is >=0 and <=800 && f.flier is >=0 and <4 &&
                 f.sugar is >=0 and <=1e10 && f.opened is >=0 and <=740 && f.wait is >=0 and <=90 && f.age is >=0 and <=90 &&
                 f.distance is >=0 and <=20 && Math.Abs(f.dx*f.dx+f.dz*f.dz-f.distance*f.distance)<1e-5 &&
                 f.head is >=-1 and <=2 && (!f.paid || f.Flying && f.age>=f.distance) ? f:null;
@@ -317,10 +412,25 @@ namespace Heliopause
         FoldrayAudio rays;
         GameObject raySounds;
         double surveyRays,tryRay;
-        bool rayDay;
+        bool rayDay,twoRations;
+
+        // Homes previews with take=false. Commit only after the Hand case
+        // can accept the same six and the exact number of whole pearls.
+        internal bool WildDeparture(double parentGap,double founderGap,bool take,out FoldrayFamily.Departure group)
+        {
+            group=default;
+            var family=LifeLedger.Foldrays;
+            if(!twoRations || DistanceSq(eyeX-FoldrayFamily.East,eyeZ-FoldrayFamily.North)>32*32 ||
+                !FoldrayFamily.Here || !MeadowPair.Arrived || BinarySystem.Time>=surveyRays ||
+                game.Crew?.Active==true && !game.Crew.IsHost || family==null ||
+                !family.DepartureGroup(parentGap,founderGap,take,out group)) return false;
+            if(take) game.Crew?.Get<CrewFoldray>()?.Share();
+            return true;
+        }
 
         void LeaveRays()
         {
+            twoRations=false;
             rayRoutes=null;
             raySearch?.Dispose();
             raySearch=null;
@@ -335,7 +445,7 @@ namespace Heliopause
 
         void Foldrays(float dt,bool draw)
         {
-            const double e=FoldrayFamily.East,n=FoldrayFamily.North;
+            var (_,e,n)=FoldrayFamily.Bank;
             if(!FoldrayFamily.Here || !MeadowPair.Arrived || flora==null || DistanceSq(eyeX-e,eyeZ-n)>32*32)
             {
                 if(stone!=null || rayRoutes!=null || raySearch!=null) LeaveRays();
@@ -362,6 +472,7 @@ namespace Heliopause
                     {
                         raySearch.Dispose();
                         raySearch=null;
+                        twoRations=pendingRays.Rations>=2;
                         rayRoutes=pendingRays.routes;
                         if(!pendingRays.Funded) rayRoutes.Clear();
                         pendingRays=null;
@@ -378,11 +489,11 @@ namespace Heliopause
                     var day=WorldClimate.DayAt(WorldClimate.Way(0,now),0,e/Radius,n/Radius,h);
                     rayDay=day.Sun()>0;
                     tryRay=now+1;
-                    if(!rayDay) family.upkeep=200;
+                    if(!rayDay) family.Night();
                     if(family.wait<=0 && rayDay && rayRoutes is {Count:>0} && FoldrayFamily.Window(day,now))
                         changed|=family.Launch(flora,rayRoutes,rayPatch,now);
                 }
-                family.Advance(flora,rayPatch,now,dt,rayDay);
+                family.Advance(flora,rayPatch,now,dt,rayDay,twoRations && now<surveyRays);
                 if(old<family.pearls) rays?.Drop(inverse*Relative(e,n,h+FoldrayNest.Lip.y)+inverse*(FoldrayNest.Hollow(family.pearls-1)-FoldrayNest.Lip));
                 if(changed || loaded!=family.paid || old!=family.pearls)
                     game.Crew?.Get<CrewFoldray>()?.Share();

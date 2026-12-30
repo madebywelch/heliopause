@@ -75,7 +75,7 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
-        internal readonly FloraTread tread=new();
+        internal FloraTread tread => history.tread;
         readonly FloraBody[] bodies=new FloraBody[LineCount];
         readonly FloraShreds shreds=new();
         readonly FloraPassage path=new(), mark=new();
@@ -330,7 +330,14 @@ namespace Heliopause
 
         const int SavedBytes=128*1024;
 
-        internal void Capture(JourneyRecord state)
+        internal static string[] CaptureTread(FloraTread tread,int now)
+        {
+            var records=new List<byte[]>();
+            tread.Write(records,now,SavedBytes);
+            return records.ConvertAll(Convert.ToBase64String).ToArray();
+        }
+
+        internal void Capture(JourneyRecord state,string[] trodden=null)
         {
             if(game.Crew?.Active!=true || game.Crew.IsHost)
             {
@@ -339,9 +346,7 @@ namespace Heliopause
                 state.SpentThimbleBanks=new long[spentBanks.Count];
                 spentBanks.CopyTo(state.SpentThimbleBanks);
             }
-            var records=new List<byte[]>();
-            tread.Write(records,FloraTread.Tick(game.EcologyTime),SavedBytes);
-            state.Trodden=records.ConvertAll(Convert.ToBase64String).ToArray();
+            state.Trodden=trodden??CaptureTread(tread,FloraTread.Tick(game.EcologyTime));
         }
 
         internal void Restore(JourneyRecord state)
@@ -361,17 +366,15 @@ namespace Heliopause
         }
 
         // A save or a host's ground arrives at once. Look at every patch again.
-        internal bool Regrown()
+        internal void Regrown()
         {
             foreach(var layer in layers)
                 foreach(var patch in layer.patches) patch.nextGrowth=0;
             foreach(var group in heath) if(group!=null) group.looked=float.NegativeInfinity;
-            return true;
         }
 
-        internal void Follow(FloraPassage passage)
+        internal void RefreshPassage(FloraPassage passage)
         {
-            passage.Lay(tread);
             if(passage.world!=world || passage.seed!=seed) return;
             int x=passage.east,z=passage.north,l=x,r=x,b=z,t=z,reach=0;
             for(int i=0;i<passage.count;i++)

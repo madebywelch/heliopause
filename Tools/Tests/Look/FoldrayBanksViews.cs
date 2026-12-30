@@ -10,10 +10,11 @@ namespace Heliopause
         static IEnumerator FoldrayPaid(Vector3 spot,Vector3 light)
         {
             deadline+=600;
-            const double east=FoldrayFamily.East,north=FoldrayFamily.North;
             RunChecks.Planting t=null;
+            // 821 sets the survey epoch. Meadow 72 is a spiral index, not a planting seed.
             foreach(var step in RunChecks.Plant(game,821,4,true,x=>t=x)) yield return step;
             if(t.fault!=null) throw new InvalidOperationException(t.fault);
+            var (bank,east,north)=FoldrayFamily.Bank;
             t.feetEast=east;
             t.feetNorth=north;
             for(int i=0;i<90;i++)
@@ -26,7 +27,7 @@ namespace Heliopause
             if(!game.weather.DebugPanel.Set(game,WeatherPreset.Live))
                 throw new InvalidOperationException("Cannot restore live weather");
             double start=BinarySystem.Time;
-            t.plants.FoldrayBank(821,east,north,start,true);
+            t.plants.FoldrayBank(bank,east,north,start,true);
             if(!FoldrayFamily.Here) yield break;
             t.plants.ClearHistory();
             LifeLedger.Clear();
@@ -67,7 +68,7 @@ namespace Heliopause
             // Compare the same stones surveyed in hp-i0y0a.
             foreach(var (seed,east,north) in new[]
             {
-                (821,FoldrayFamily.East,FoldrayFamily.North),
+                FoldrayFamily.Bank821,
                 (991,1516.0372157096863,-75416.563123226166),
                 (1047,17884.266324996948,-73725.99356508255),
                 (1002,-70540.4198770523,-42011.554539203644)

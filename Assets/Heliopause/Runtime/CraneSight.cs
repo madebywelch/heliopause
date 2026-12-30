@@ -228,7 +228,9 @@ namespace Heliopause
 
         void Aim(ICraneView crane,RenderTexture into,float dt)
         {
-            float half=.5f*Tall, side=half*into.width/into.height;
+            // Keep both ends of the six metre load in the lens at roof height.
+            float half=crane is HeronCrane && game.Cargo.House.State!=0 ? Tall : .5f*Tall;
+            float side=half*into.width/into.height;
             Rect room=crane.Room, reach=crane.Reach;
             float aft=Min(room.yMin,reach.yMin-.7f), fore=room.yMax;
             var hook=crane.Hook;
@@ -362,7 +364,16 @@ namespace Heliopause
             var ring=On(now.Loaded && !now.Roof ? sheet!=null ? hook : load.position+Vector3.up*.18f : hook);
             if(now.Target is Pose at)
             {
-                if(now.Roof) marks.Circle(On(at.position),90,14,tint);
+                if(now.Roof)
+                {
+                    marks.Circle(On(at.position),90,14,tint);
+                    if(now.Loaded)
+                    {
+                        foot=Greenhouse.Footprint*.5f;
+                        Box(at,0,-Greenhouse.Height,tint,18);
+                        Box(new Pose(hook,load.rotation),0,-Greenhouse.Height,Bright,10,.22f);
+                    }
+                }
                 else if(now.Loaded)
                 {
                     if(!now.Fits) Hatch(at,Amber);

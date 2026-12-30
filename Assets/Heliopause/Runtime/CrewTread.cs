@@ -15,6 +15,7 @@ namespace Heliopause
         internal const int Limit=192*1024;
         const float Batch=.2f, Reach=16, Fastest=14;
         readonly FloraField field;
+        readonly FloraTread tread;
         readonly FloraPassage[] outgoing={new(),new()};
         readonly FloraPassage incoming=new();
         // How far each pilot may still have driven and how many marks they may
@@ -28,9 +29,10 @@ namespace Heliopause
 
         internal CrewTread(CrewSession crew,Expedition game):base(crew,game)
         {
-            field=game.weather.GetComponent<FloraField>();
+            field=crew.LocalFlora;
+            tread=crew.Flora.tread;
             // A guest walks the host's ground, not the ground it left behind.
-            if(!crew.IsHost && field) field.tread.Clear();
+            if(!crew.IsHost) tread.Clear();
         }
 
         internal void Add(FloraPassage from,int index)
@@ -166,9 +168,8 @@ namespace Heliopause
         // Newest ground first. The rest has mostly grown over.
         internal override void Joined(int peer)
         {
-            if(!field) return;
             var records=new List<byte[]>();
-            field.tread.Write(records,FloraTread.Tick(game.EcologyTime),Limit);
+            tread.Write(records,FloraTread.Tick(BinarySystem.Time),Limit);
             foreach(var record in records)
             {
                 var payload=new byte[1+record.Length];
@@ -185,7 +186,7 @@ namespace Heliopause
             if(Pilot(source) is not CrewPilot pilot || Vessel(source) is not CrewPilot vessel) return false;
             var frame=vessel.Frame;
             if(frame.World!=p.world || frame.Orbit || frame.InTransfer || pilot.Frame.Lost) return false;
-            int now=FloraTread.Tick(game.EcologyTime);
+            int now=FloraTread.Tick(BinarySystem.Time);
             if(p.time>now+3*FloraTread.Ticks || p.time<now-15*FloraTread.Ticks) return false;
             bool Near(double x,double z,Vector3 local,float reach)
             {
@@ -237,12 +238,17 @@ namespace Heliopause
         {
             var stream=(MemoryStream)reader.BaseStream;
             int size=(int)(stream.Length-stream.Position);
-            if(size<2 || !field) return Verdict.Malformed;
+            if(size<2) return Verdict.Malformed;
             // The first packets can come before the field has seen the crew's clock.
-            field.tread.Follow(true,game.EcologyTime);
+            tread.Follow(true,BinarySystem.Time);
             int kind=reader.ReadByte();
             if(kind==Snapshot)
-                return !crew.IsHost && source==0 && field.tread.Read(reader.ReadBytes(size-1),FloraTread.Tick(game.EcologyTime)) && field.Regrown() ? Verdict.Applied : Verdict.Malformed;
+            {
+                if(crew.IsHost || source!=0 || !tread.Read(reader.ReadBytes(size-1),FloraTread.Tick(BinarySystem.Time)))
+                    return Verdict.Malformed;
+                field?.Regrown();
+                return Verdict.Applied;
+            }
             stream.Position--;
             if(!Read(reader,incoming)) return Verdict.Malformed;
             if(incoming.seed!=Seed(incoming.world)) return Verdict.Ignored;
@@ -257,7 +263,8 @@ namespace Heliopause
                 // newcomer gets to this part of the history.
                 foreach(var pilot in crew.Pilots) if(pilot.Peer>0 && pilot.Peer!=source) Send(payload,pilot.Peer);
             }
-            field.Follow(incoming);
+            incoming.Lay(tread);
+            field?.RefreshPassage(incoming);
             return Verdict.Applied;
         }
     }

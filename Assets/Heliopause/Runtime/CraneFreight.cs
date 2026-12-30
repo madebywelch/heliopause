@@ -463,7 +463,7 @@ namespace Heliopause
             if(craneFrame!=Time.frameCount) craneRemote?.Show(false);
             if(!shown || craneRemote==null || craneSight==null) { craneSight?.Close(); return; }
             // Over the open floor too he sees where the load would stand.
-            if(mine && craneMarks.Loaded && craneMarks.Vehicle==null && craneMarks.Target is Pose place) Likeness(place,craneMarks.Fits);
+            if(mine && craneMarks.Loaded && !craneMarks.Roof && craneMarks.Vehicle==null && craneMarks.Target is Pose place) Likeness(place,craneMarks.Fits);
             craneSight.Tick(crane,CraneDriving,craneRemote.Glass,CraneRemote.Extent,craneMarks,crane.Moving,dt);
         }
 

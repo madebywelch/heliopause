@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0290";
+        public const string BuildNumber="0291";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -91,11 +91,16 @@ namespace Heliopause
 
         void Strip(string text,float y, float w)
         {
+            StripRow(text,y,w,35);
+        }
+
+        void StripRow(string text,float y,float w,float height)
+        {
             face.fontSize=15;
             text=game.Hands.Say(text);
             float width=(Hands.Signed(text)?PadSigns.Measure(text,game.Hands.Sony,face):face.CalcSize(new GUIContent(text)).x)+38;
-            Fill((w-width)/2,y,width,35,panel);
-            Plain(0,y+3,text,15,frost,w,TextAnchor.MiddleCenter);
+            Fill((w-width)/2,y,width,height,panel);
+            Plain(0,y+(height-29)*.5f,text,15,frost,w,TextAnchor.MiddleCenter);
         }
 
         internal static readonly Color muted=CabinLight.Rain, water=CabinLight.Sounding;
@@ -365,7 +370,14 @@ namespace Heliopause
             else if (onFoot && !game.Pack.Scanner.Aiming && game.Prompt.Length>0)
             {
                 if(chosen.dot>0) Fill(w*.5f-2,h*.5f-2,4,4,amber);
-                Strip(game.Prompt,h-128,w);
+                int split=game.Prompt.IndexOf('\n');
+                if(split<0) Strip(game.Prompt,h-128,w);
+                else
+                {
+                    // Keep both readings between the founder names and the held item.
+                    StripRow(game.Prompt.Substring(0,split).TrimEnd(),h-130,w,20);
+                    StripRow(game.Prompt.Substring(split+1),h-110,w,20);
+                }
             }
             // Always there, or nobody learns that things can be aimed at.
             else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && (helm || onFoot))

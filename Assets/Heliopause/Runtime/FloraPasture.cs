@@ -11,7 +11,7 @@ namespace Heliopause
     public sealed partial class FloraField
     {
         internal const int MaxSedges=1024, RootSeconds=30;
-        internal readonly Dictionary<Site,Change> sedges=new();
+        internal Dictionary<Site,Change> sedges => history.sedges;
         internal readonly Dictionary<Site,Site> sedgeBeds=new();
         // Only grass beds participate in the herd's pasture search.
         readonly Dictionary<Site,Site> shrubBeds=new();
@@ -40,7 +40,11 @@ namespace Heliopause
             var (x,z,a)=site;
             bool shrub=a>=Change.ShrubTag;
             if(world==0 && layers[shrub?1:3].At(x,z) is Patch patch && patch.x==x && patch.z==z) patch.refill=true;
-            if(shrub) return;
+            if(shrub)
+            {
+                nutStands.Remove((x,z));
+                return;
+            }
             for(int i=occupied-1;i>=0;i--)
             {
                 ref var p=ref plots[i];
@@ -177,8 +181,8 @@ namespace Heliopause
                     else if(move.bloom && (!MeadowPair.Arrived ||
                         !Knotbloom.Family(SedgePoint(move.Donor,out _,out _)))) return false;
                     move.cuts=0;
-                    if(move.Shrub && !Liftable(move,now)) return false;
-                    move.bitten=move.Shrub?now:0;
+                    move.bitten=0;
+                    if(move.Shrub && !WildLift(ref move)) return false;
                     for(int i=0;!move.Shrub && i<occupied;i++)
                     {
                         ref var p=ref plots[i];
@@ -222,20 +226,25 @@ namespace Heliopause
             if(!Beds(site).TryGetValue(site,out var key)) return sedges.ContainsKey(site);
             var plug=sedges[key];
             if(plug.Sealed || shrub && !KeepnutPair.Arrived || !CachedFloor(e,n,out float y,out var normal)) return true;
-            var habitat=Habitat.Sample(e,n,y,normal);
             if(plug.bloom && !MeadowPair.Arrived) return true;
             patch.flowers|=plug.bloom;
-            int model=PlugModel(plug);
-            approaching[model]=true;
-            patch.plants[patch.count++]=new Specimen {
+            var plant=PlugPlant(plug,a,u,v,e,n,y,normal);
+            approaching[plant.Model]=true;
+            patch.plants[patch.count++]=plant;
+            return true;
+        }
+
+        static Specimen PlugPlant(Change plug,int a,float u,float v,double e,double n,float y,Vector3 normal)
+        {
+            var habitat=Habitat.Sample(e,n,y,normal);
+            return new Specimen {
                 rotation=Quaternion.FromToRotation(Vector3.up,normal),site=a,line=plug.line,bloom=plug.bloom,
-                shrub=shrub?(byte)(model-FirstKeepnut+1):(byte)0,lineageSite=SedgePoint(key,out _,out _),thaw=1,
+                shrub=plug.Shrub?(byte)(PlugModel(plug)-FirstKeepnut+1):(byte)0,lineageSite=SedgePoint(plug.Donor,out _,out _),thaw=1,
                 felt=double.NegativeInfinity,until=double.NegativeInfinity,
                 adultScale=plug.size,remaining=plug.clipped,water=habitat.Moisture,
                 humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
                 ground=y,root=new Vector3(u,y,v),transplanted=true
             };
-            return true;
         }
 
         // Does a wild tuft stand in this place, whole and in nobody's mouth? Blades are
@@ -362,7 +371,7 @@ namespace Heliopause
                 return false;
             }
             if(move.Shrub && move.carrier>=0 &&
-                !Liftable(move,move.caseId==0?game.EcologyTime:sedges[move.Donor].ShrubClock(game.EcologyTime)))
+                !(move.caseId==0?WildLift(ref move):Liftable(move,sedges[move.Donor].ShrubClock(game.EcologyTime))))
             {
                 prompt="Keepnut too large to lift     Choose one up to knee height";
                 return false;

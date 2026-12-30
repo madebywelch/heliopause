@@ -735,8 +735,8 @@ namespace Heliopause
                 yield return For(8,t=>Face(28*Mathf.Sin(t*.6f),50+12*Mathf.Sin(t*.25f)));
                 Leg("dig");
                 yield return Tap(Key.Digit7);
-                if(game.Pack.Held!=Inventory.Tool.Mover)
-                    throw new InvalidOperationException($"Dig expected the Soil Hose in slot 7, held {game.Pack.Held}");
+                if(game.Pack.Function!=Inventory.Tool.Mover)
+                    throw new InvalidOperationException($"Dig expected Mover in slot 7, got {game.Pack.Function}");
                 float before=game.Cutter.Hopper;
                 var mouse=InputSystem.AddDevice<Mouse>();
                 try
@@ -982,17 +982,19 @@ namespace Heliopause
             Leg("dig setup");
             Stand(Ground(new Vector3(18,0,4))+Vector3.up*.05f,0);
             yield return For(2,_=>Face(0,55));
-            IEnumerator Hold(Inventory.Tool tool)
+            // The tool ring selects a multi-tool mode or a separate tool on older belts.
+            IEnumerator Hold(Inventory.Tool tool,Vector2 direction)
             {
-                if(game.Pack.Held==tool) yield break;
-                for(int i=0;i<Inventory.BeltSize;i++)
-                    if(game.Pack[i]==tool)
-                    {
-                        yield return Tap((Key)((int)Key.Digit1+i));
-                        if(game.Pack.Held==tool) yield break;
-                        break;
-                    }
-                throw new InvalidOperationException("Could not equip "+tool);
+                if(game.Pack.Function==tool) yield break;
+                var mouse=Mouse.current;
+                InputSystem.QueueStateEvent(mouse,new MouseState { delta=direction*90 });
+                Press(Key.Backquote);
+                yield return null;
+                InputSystem.QueueStateEvent(mouse,new MouseState());
+                Press();
+                yield return null;
+                if(game.Pack.Function!=tool)
+                    throw new InvalidOperationException($"Could not equip {tool}, held {game.Pack.Held} with function {game.Pack.Function}");
             }
             IEnumerator Dig(bool ore)
             {
@@ -1005,7 +1007,7 @@ namespace Heliopause
                     mouse.MakeCurrent();
                     yield return null;
                     Leg(ore?"ore":"dig");
-                    yield return Hold(Inventory.Tool.Mover);
+                    yield return Hold(Inventory.Tool.Mover,Vector2.up);
                     float before=game.Cutter.Hopper;
                     digging=mouse;
                     InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
@@ -1026,7 +1028,7 @@ namespace Heliopause
             yield return Dig(false);
             Snapshot("ground");
             Leg("builder");
-            yield return Hold(Inventory.Tool.Builder);
+            yield return Hold(Inventory.Tool.Builder,Vector2.down);
             yield return For(2);
             Snapshot("builder");
             Leg("wheel");

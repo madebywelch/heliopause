@@ -13,7 +13,8 @@ namespace Heliopause
         static IEnumerator HeronJog()
         {
             if(game.Model.Works is not HeronModel heron) throw new System.InvalidOperationException("Select Heron for the hoist check");
-            bool greenhouse=System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="greenhouse";
+            bool delivery=System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="delivery";
+            bool greenhouse=delivery || System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="greenhouse";
             bool film=greenhouse || System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="1";
             var rig=heron.Rig;
             var deck=game.Hull.Deck;
@@ -67,7 +68,20 @@ namespace Heliopause
             OceanWorld.World=2;
             game.Local.Park(LandingSite.Find(1));
             game.StopTurn(LandingSite.Current.Pose);
-            if(greenhouse)
+            if(delivery)
+            {
+                float best=0;
+                double day=0;
+                for(int i=0;i<120;i++)
+                {
+                    double time=i*SolarSystem.DayOf(OceanWorld.World)/120;
+                    var sun=SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,time);
+                    float light=sun.Visibility*Vector3.Dot(sun.Direction,game.Rotation*new Vector3(.55f,.55f,-.63f));
+                    if(sun.Direction.y>.2f && light>best) (day,best)=(time,light);
+                }
+                BinarySystem.Reset(day);
+            }
+            else if(greenhouse)
                 for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/2000)
                 {
                     var sun=SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,t);
@@ -79,6 +93,68 @@ namespace Heliopause
             if(!Good(game.FreightLanded && heron.Parked && game.Power.Live && !game.EngineOn,"initial state")) yield break;
             yield return Approach(true);
             if(!Good(game.CraneDriving && game.CraneSeen && game.Hands.Context==Ctx.Crane,"taking crane control")) yield break;
+            if(delivery)
+            {
+                var frame=(HeronCrane)game.Cargo.Controller;
+                float emptyMass=game.Mass.CargoKg;
+                var anchor=new HomeAnchor { World=OceanWorld.World, Heading=game.Rotation.eulerAngles.y,
+                    East=game.Latitude*OceanWorld.Radius, North=game.SurfaceAngle*OceanWorld.Radius, Level=game.Local.Position.y };
+                game.Cargo.House=new RoofLoad { Site=1, Anchor=anchor, State=Greenhouse.Closed };
+                yield return Frames(60);
+                // The aft pins almost meet, but the far pair miss until he turns.
+                anchor.Heading=Mathf.Repeat(game.Rotation.eulerAngles.y+.49f,360);
+                var offset=game.Rotation*(frame.RoofCentre-Vector3.right*.025f)+Vector3.up*(.42f-heron.Plan.load.roof.y)
+                    -Quaternion.Euler(0,anchor.Heading,0)*new Vector3(3,0,1.5f);
+                anchor.East=game.Latitude*OceanWorld.Radius+offset.x;
+                anchor.North=game.SurfaceAngle*OceanWorld.Radius+offset.z;
+                anchor.Level=game.Local.Position.y+offset.y;
+                var home=new HomeSite { Id=2,Owner=game.FreightPeer,Revision=1,Anchor=anchor };
+                void Add(ushort key,HomeKind kind) => home.Parts.Add(key,new HomePart(key,kind));
+                HomeShape.Next(HomeShape.Origin,0,out var north);
+                foreach(var cell in new[]{HomeShape.Origin,north})
+                {
+                    Add(cell,HomeKind.Deck);
+                    Add((ushort)(cell+(1<<10)),HomeKind.Roof);
+                    foreach(int side in new[]{1,3,cell==north?0:2}) Add(HomeShape.Edge(cell,side,HomeShape.Ground),HomeKind.Wall);
+                }
+                var homes=game.Home.Ledger;
+                homes.Adopt(home,game.Home);
+                yield return Frames(40);
+                Debug.Log($"LOOK delivery {game.Prompt} roof {frame.RoofCentre:F3} local {game.Home.Into(home,frame.RoofCentre):F4}");
+                yield return Drive(.5f,Key.F);
+                if(!Good(home.Revision==1 && rig["jaws"]==0 && rig["pins"]==1 && game.Prompt.Contains("Align"),"skewed delivery")) yield break;
+                yield return Drive(.35f,Key.RightArrow);
+                Debug.Log($"LOOK turned {game.Prompt}, yaw {frame.Pose.Turn}, local {game.Home.Into(home,frame.RoofCentre):F4}");
+                var blocker=new GameObject("Occupied footprint");
+                blocker.transform.position=frame.RoofCentre-Vector3.up*2;
+                blocker.AddComponent<BoxCollider>();
+                Physics.SyncTransforms();
+                yield return Drive(.5f,Key.F);
+                UnityEngine.Object.DestroyImmediate(blocker);
+                if(!Good(home.Revision==1 && rig["jaws"]==0 && rig["pins"]==1 && game.Prompt.Contains("Clear the footprint") && game.Mass.CargoKg==emptyMass+5000,"occupied delivery")) yield break;
+                yield return Frames(3);
+                Debug.Log($"LOOK corrected {game.Prompt} turn {frame.Pose.Turn}");
+                if(!Good(game.Prompt.Contains("Set down"),"manual alignment")) yield break;
+                yield return FilmLift(true,true);
+                var doors=game.Home.Of(home).Doors;
+                if(!Good(home.Revision==2 && home.Stock==75 && home.Parts.Count==18 && home.Rooms.Count==2 &&
+                    doors.Count==1 && game.Mass.CargoKg==emptyMass && rig["pins"]==0,"touchdown")) yield break;
+                var door=doors[0];
+                home.Air.Set(door.Inner,100,90);
+                home.Air.Set(door.Outer,20,10);
+                if(!Good(door.Inner!=door.Outer && door.Inner!=HomeAir.Outdoors && door.Outer!=HomeAir.Outdoors &&
+                    homes.Commit(new HomeEdit { Site=home.Id,Peer=home.Owner,Key=door.Key,Action=HomeAction.SetState,
+                        Revision=home.Revision,State=HomePart.Open },game.Home,out _)==HomeRefusal.None,"interior door")) yield break;
+                yield return Drive(6,Key.Space);
+                if(!Good(door.Aperture==1 && home.Air.Of(door.Outer).Pressure>20 && heron.Parked,"open passage and stow")) yield break;
+                var copy=new HomeLedger();
+                HomeRecord.Restore(HomeRecord.Capture(homes,home.Owner),copy,home.Owner,game.Home);
+                var restored=copy.Find(home.Id);
+                if(!Good(restored!=null && restored.Rooms.Count==2 && restored.Parts.Count==18 &&
+                    restored.Parts[door.Key].Is(HomePart.Open) && restored.Stock==75,"reload delivery")) yield break;
+                Debug.Log("LOOK delivery refused skew and obstacle, joined, 5000 kg off, 75 kg returned, open passage, stowed, restored");
+                yield break;
+            }
             yield return Drive(.25f,Key.LeftArrow);
             if(!Good(heron.Parked,"stowed slew interlock")) yield break;
             yield return Drive(.6f,Key.LeftCtrl);
@@ -272,7 +348,7 @@ namespace Heliopause
             Debug.Log($"LOOK Heron jog OK, {down:F2} m payout, trolley {x:F2} / {z:F2} m, {yaw:F1} degrees, ignition and gear blocked, stowed flight {game.Local.Clearance:F1} m");
         }
 
-        static IEnumerator FilmLift(bool roof=false)
+        static IEnumerator FilmLift(bool roof=false,bool delivery=false)
         {
             float dt=Time.captureDeltaTime, volume=AudioListener.volume;
             Time.captureDeltaTime=1f/30;
@@ -285,7 +361,7 @@ namespace Heliopause
             try
             {
                 Debug.Log($"LOOK lift audio {AudioSettings.outputSampleRate}");
-                for(int i=0;i<(roof?315:103);i++)
+                for(int i=0;i<(delivery?165:roof?315:103);i++)
                 {
                     Press(Key.F);
                     yield return Frames(1);
@@ -301,8 +377,8 @@ namespace Heliopause
                     {
                         var lens=game.eyes;
                         var prior=(lens.transform.position,lens.transform.rotation,lens.fieldOfView,lens.cullingMask,lens.nearClipPlane,RenderTexture.active);
-                        var eye=new Vector3(4.1f,1.18f,-9.4f);
-                        lens.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(new Vector3(0,2.44f,-2.1f)-eye));
+                        var eye=delivery?new Vector3(4.4f,1.4f,-11.2f):new Vector3(4.1f,1.18f,-9.4f);
+                        lens.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(new Vector3(delivery?-1.5f:0,2.44f,-2.1f)-eye));
                         lens.fieldOfView=43;
                         lens.nearClipPlane=1.25f;
                         lens.cullingMask=Physics.DefaultRaycastLayers & ~(1<<5);

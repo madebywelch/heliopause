@@ -7,43 +7,89 @@ using Change=Heliopause.CrewPlants.Change;
 
 namespace Heliopause
 {
-    public sealed partial class FloraField
+    public sealed partial class Expedition
     {
-        // The same oldest-first order drives solo saves and host replay.
-        // Repeated brushes on a root only extend its mask, never its lifetime.
-        internal const int MaxLogs=1024;
-        internal readonly Queue<Change> Timber=new();
-        readonly Queue<(uint seed,int x,int z)> shedRoots=new();
+        internal readonly FloraHistory Flora=new();
+    }
 
-        internal bool ApplyStrip(ref Change c)
+    // Solo play, host replay and saves share the same oldest-first records.
+    internal sealed class FloraHistory
+    {
+        internal readonly FloraTread tread=new();
+        internal readonly Queue<Change> Timber=new();
+        internal readonly Dictionary<(int,uint,int,int),Change> confirmed=new();
+        internal readonly Queue<(uint seed,int x,int z)> shedRoots=new();
+        internal readonly Dictionary<(uint seed,int x,int z),byte> stripped=new();
+        internal readonly Dictionary<(int,int,int),Change> sedges=new(),takes=new();
+
+        internal bool Remember(in Change cut,out Change expired)
         {
-            var key=(c.seed,c.x,c.z);
-            if(!stripped.TryGetValue(key,out byte previous))
+            expired=default;
+            if(!confirmed.TryAdd(cut.Key,cut)) return false;
+            if(Timber.Count==FloraField.MaxLogs)
             {
-                if(shedRoots.Count==MaxLogs) RegrowPlumes(shedRoots.Dequeue());
-                shedRoots.Enqueue(key);
+                expired=Timber.Dequeue();
+                confirmed.Remove(expired.Key);
             }
-            c.mask|=previous;
-            if(c.mask==previous) return false;
-            stripped[key]=c.mask;
-            RefreshTree(c);
+            Timber.Enqueue(cut);
             return true;
         }
 
-        void RegrowPlumes((uint seed,int x,int z) key)
+        // Repeated brushes extend the mask without extending its lifetime.
+        internal bool Strip(ref Change c,out Change expired)
         {
-            stripped.Remove(key);
-            RefreshTree(Plume(key));
+            expired=default;
+            var key=(c.seed,c.x,c.z);
+            stripped.TryGetValue(key,out byte previous);
+            c.mask|=previous;
+            if(c.mask==previous) return false;
+            if(previous==0)
+            {
+                if(shedRoots.Count==FloraField.MaxLogs) expired=RemovePlume();
+                shedRoots.Enqueue(key);
+            }
+            stripped[key]=c.mask;
+            return true;
         }
 
-        Change Plume((uint seed,int x,int z) key) => new()
+        internal Change RemovePlume()
+        {
+            var key=shedRoots.Dequeue();
+            stripped.Remove(key);
+            return Plume(key);
+        }
+
+        internal Change Plume((uint seed,int x,int z) key) => new()
         {
             kind=1,planet=2,seed=key.seed,x=key.x,z=key.z,mask=stripped.GetValueOrDefault(key)
         };
 
-        internal void CollectPlumes(List<Change> snapshot)
+        internal List<Change> Snapshot()
         {
+            var snapshot=new List<Change>(Timber);
             foreach(var key in shedRoots) snapshot.Add(Plume(key));
+            return snapshot;
+        }
+    }
+
+    public sealed partial class FloraField
+    {
+        internal const int MaxLogs=1024;
+        FloraHistory history => game.Flora;
+        internal Queue<Change> Timber => history.Timber;
+        Queue<(uint seed,int x,int z)> shedRoots => history.shedRoots;
+
+        internal bool ApplyStrip(ref Change c)
+        {
+            if(!history.Strip(ref c,out var expired)) return false;
+            ShowStrip(c,expired);
+            return true;
+        }
+
+        internal void ShowStrip(in Change c,in Change expired)
+        {
+            if(expired.kind==1) RefreshTree(expired);
+            RefreshTree(c);
         }
 
         // Version one wrote zero in the existing time slot for every log.
@@ -75,7 +121,7 @@ namespace Heliopause
                 if(rest.planet!=0) rest.time=0;
                 rest.Write(writer);
             }
-            foreach(var key in shedRoots) Plume(key).Write(writer);
+            foreach(var key in shedRoots) history.Plume(key).Write(writer);
             foreach(var plug in sedges.Values)
             {
                 // A guest number can belong to someone else next flight.
@@ -105,7 +151,8 @@ namespace Heliopause
             reedBeds.Clear();
             ClearSedge();
             while(Timber.TryDequeue(out var tree)) Forget(tree);
-            while(shedRoots.TryDequeue(out var key)) RegrowPlumes(key);
+            history.confirmed.Clear();
+            while(shedRoots.Count>0) RefreshTree(history.RemovePlume());
         }
 
         internal void RestoreDamage(string data)

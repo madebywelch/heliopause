@@ -12,7 +12,7 @@ namespace Heliopause
             {
                 if(!ok) throw new InvalidOperationException("Foldray "+what);
             }
-            const double e=FoldrayFamily.East,n=FoldrayFamily.North;
+            var (_,e,n)=FoldrayFamily.Bank;
             Check(FoldrayFamily.Here,"wrong terrain");
             var survey=RayRoutes(e,n,start);
             var routes=survey.routes;

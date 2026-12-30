@@ -1,3 +1,10 @@
+0291
+- Friends who join later see felled trees and trampled ground
+- Swift saves faster on landing after long surface trips
+- In solo play, use Heron to join a greenhouse to your home
+- Foldrays now nest among the Knotbloom on Vesper's new terrain
+- Sand beds show supplies and the full warning on a second line
+
 0290
 - Learn multi-tool controls at your first ore and shelter
 - Carry sealed Cellarers home on the Drover to a sand bed

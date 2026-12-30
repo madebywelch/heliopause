@@ -1479,6 +1479,64 @@ namespace Heliopause
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.SetState, Key=key, State=part.State });
         }
 
+        // One long side meets two decks. The short-end door trades places with
+        // the first side window. Keep the second shared panel in the home.
+        internal HomeRefusal GreenhouseEdge(HomeSite site,ushort aft,int forward,int across,byte state,
+            IHomeWorld world,HomePart[] faces)
+        {
+            int level=HomeShape.Storey(aft);
+            if(level+1>=HomeShape.Storeys || !HomeShape.Next(aft,forward,out var fore)) return HomeRefusal.Loose;
+            if(site.Parts.Count+8>HomeShape.Parts) return HomeRefusal.PartsFull;
+            HomePart Face(ushort cell,int side,HomeKind kind) =>
+                new(HomeShape.Edge(cell,side,level),kind,(byte)(side<2?HomePart.Flipped:0));
+            faces[0]=new(aft,HomeKind.Deck);
+            faces[1]=new(fore,HomeKind.Deck);
+            faces[2]=new((ushort)(aft+(1<<10)),HomeKind.Roof);
+            faces[3]=new((ushort)(fore+(1<<10)),HomeKind.Roof);
+            faces[4]=Face(aft,forward^2,HomeKind.Window);
+            faces[5]=Face(fore,forward,HomeKind.Window);
+            faces[6]=Face(aft,across^2,HomeKind.Window);
+            faces[7]=Face(fore,across^2,HomeKind.Window);
+            faces[8]=Face(aft,across,HomeKind.Door);
+            if(state==Greenhouse.Open) faces[8].State|=HomePart.Open;
+            for(int i=0;i<2;i++)
+            {
+                ushort cell=faces[i].Key, seam=HomeShape.Edge(cell,across,level);
+                if(!HomeShape.Next(cell,across,out var inside) || !site.Cells.ContainsKey(inside) ||
+                    !site.Parts.TryGetValue(inside,out var floor) || floor.Kind!=HomeKind.Deck || floor.Framed ||
+                    !site.Parts.TryGetValue(seam,out var panel) || panel.Framed || panel.Condition!=PanelCondition.Intact ||
+                    panel.Kind!=HomeKind.Wall && (i==0 || panel.Kind!=HomeKind.Window)) return HomeRefusal.Loose;
+                if(Hung(site,seam)) return HomeRefusal.Hung;
+                var at=HomeShape.Centre(cell);
+                for(int s=0;s<HomeShape.Storeys;s++)
+                    if(site.Parts.ContainsKey(HomeShape.Key(HomeShape.X(cell),HomeShape.Z(cell),s,HomeShape.Floor))) return HomeRefusal.Room;
+                if(Over(site,at) || Paved(site,at) || Beside(site,cell)!=HomeRefusal.None) return HomeRefusal.Room;
+                if(!Grounded(site,cell,world) || !Relief(site,cell,world,out float low,out float high) ||
+                    low<.25f || high>site.Anchor.Level+at.y-.10f) return HomeRefusal.Steep;
+            }
+            if(site.Parts.ContainsKey(HomeShape.Edge(aft,forward,level))) return HomeRefusal.Room;
+            foreach(var face in faces)
+            {
+                if(face.Kind!=HomeKind.Door && site.Parts.ContainsKey(face.Key)) return HomeRefusal.Room;
+                foreach(var f in site.Fittings.Values)
+                    if(HomeShape.Cuts(f,face.Key,face.Kind) is var cut && cut!=HomeRefusal.None) return cut;
+            }
+            return site.Stock>1000000-SparePanels?HomeRefusal.Stock:HomeRefusal.None;
+        }
+
+        static int SparePanels => HomeShape.Kg(HomeKind.Wall)+HomeShape.Kg(HomeKind.Window);
+
+        // Called synchronously after the same frame's clearance and pin checks.
+        internal void JoinGreenhouse(HomeSite site,HomePart[] faces,IHomeWorld world)
+        {
+            foreach(var part in faces) site.Parts[part.Key]=part;
+            site.Stock+=SparePanels;
+            Bear(site,world);
+            Settle(site);
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.Set, Kind=HomeKind.Greenhouse, Key=faces[0].Key });
+        }
+
         internal void TransferGreenhouse(HomeSite site,HomeFitting house,bool take)
         {
             if(take) site.Fittings.Remove(house.Id);

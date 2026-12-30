@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -291,6 +292,26 @@ namespace Heliopause
         {
             // A strap that has just come off is in the pack before either is written down.
             game.Straps.Settle();
+            var flora=game.weather.GetComponent<FloraField>();
+            // Compress a full bundle or more alongside the other records. Only
+            // this worker touches the tread until we join it, even on failure.
+            Task<string[]> tread=null;
+            if(flora!=null && flora.tread.Count>=FloraTread.Bundle)
+            {
+                int now=FloraTread.Tick(game.EcologyTime);
+                var marks=flora.tread;
+                tread=Task.Run(()=>FloraField.CaptureTread(marks,now));
+            }
+            JourneyRecord state;
+            string[] trodden;
+            try { state=CaptureFlightState(game); }
+            finally { trodden=tread?.GetAwaiter().GetResult(); }
+            flora?.Capture(state,trodden);
+            return state;
+        }
+
+        static JourneyRecord CaptureFlightState(Expedition game)
+        {
             var core=game.Power.Reactor;
             var ship=game.Hull;
             var state=new JourneyRecord
@@ -322,7 +343,6 @@ namespace Heliopause
             game.damage.Capture(state);
             state.Foam=game.Foam.Capture();
             state.Vessel=VesselRecord.Capture(game);
-            game.weather.GetComponent<FloraField>()?.Capture(state);
             return state;
         }
     }

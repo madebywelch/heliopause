@@ -140,7 +140,7 @@ namespace Heliopause
                 foreach(var m in Of<List<GroundStroke>>(surface,"marks"))
                     scars.Add(FormattableString.Invariant($"{m.east:R} {m.north:R} {m.depth:R} {m.radius:R} {m.length:R} {OceanWorld.Height(m.east,m.north):F3}"));
             yield return "craters "+Sum(scars);
-            yield return "trees "+Sum(from object key in Of<IDictionary>(Crew.Get<CrewPlants>(),"confirmed").Keys orderby key.ToString() select key.ToString());
+            yield return "trees "+Sum(from key in Crew.Flora.confirmed.Keys orderby key.ToString() select key.ToString());
             yield return "deaths "+Sum(from d in LifeLedger.All let line=$"{d.world} {d.seed} {d.herd} {d.seat} {d.born}" orderby line select line);
             yield return "cells "+Sum(from c in Game.Cells.Ledger.All orderby c.Id select $"{c.Id} {c.Home} {c.Ship} {c.Place} {c.Slot} {c.Revision}");
             yield return "homes "+Sum(from s in Game.Home.Ledger.Sites orderby s.Id select FormattableString.Invariant($"{s.Id} {s.Name} {s.Owner} {s.Stock} {s.Anchor.World} {s.Anchor.East:R} {s.Anchor.North:R} ")+

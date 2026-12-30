@@ -1773,8 +1773,8 @@ namespace Heliopause
             var near=order[0];
             bool still=near.Root!=null;
             foreach(var v in order) still&=v.Root && !v.Stale && !v.Lively && v.Rising.Count==0;
-            var now=(eye.position,eye.forward,game.eyes.fieldOfView,near.Root?near.Root.position:default,near.Root?near.Root.rotation:default,edition,order.Count);
-            if(!still || now.Item6!=shown.Item6 || now.Item7!=shown.Item7 || now.Item4!=shown.Item4 || now.Item5!=shown.Item5 || Abs(now.Item3-shown.Item3)>.5f ||
+            var now=(eye.position,eye.forward,game.eyes.fieldOfView,near.Root?near.Root.position:default,near.Root?near.Root.rotation:default,edition,order.Count,heron:game.CraneDriving && game.Cargo.Controller is HeronCrane);
+            if(!still || now.heron!=shown.heron || now.Item6!=shown.Item6 || now.Item7!=shown.Item7 || now.Item4!=shown.Item4 || now.Item5!=shown.Item5 || Abs(now.Item3-shown.Item3)>.5f ||
                 (now.Item1-shown.Item1).sqrMagnitude>.25f*.25f || Vector3.Dot(now.Item2,shown.Item2)<.992f)
             {
                 shown=now;
@@ -1806,7 +1806,7 @@ namespace Heliopause
             Moving();
         }
 
-        (Vector3,Vector3,float,Vector3,Quaternion,int,int) shown;
+        (Vector3,Vector3,float,Vector3,Quaternion,int,int,bool heron) shown;
         int edition;
 
         void Sort()
@@ -1848,7 +1848,9 @@ namespace Heliopause
                     // Wide enough for the turn of the head that is allowed before the next sorting.
                     bool visible=true;
                     for(int i=0;i<4 && visible;i++) visible=frustum[i].GetDistanceToPoint(centre)>-piece.Radius-.5f-.14f*distance;
-                    if(!visible) continue;
+                    // The pilot faces the bow while the crane looks down behind
+                    // the cabin. Keep the parts under its lens in the draw list.
+                    if(!visible && !(shown.heron && distance<24)) continue;
                     int level=seen<13?0:seen<46?1:2;
                     var item=piece;
                     if(glass) item.Room.z=piece.NearLamp?Lerp(.11f*amber,.34f,InverseLerp(60,90,distance)):0;

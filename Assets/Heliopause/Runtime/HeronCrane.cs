@@ -31,7 +31,7 @@ namespace Heliopause
         };
 
         bool Valid(in CranePose at) => at.Valid && InReach(Roof+Shift(at)) && at.Drop<=lines.max &&
-            at.Turn>=slew.min && at.Turn<=slew.max && (at.Turn==0 || at.Drop>1) && at.Swing.sqrMagnitude==0;
+            at.Turn>=slew.min && at.Turn<=slew.max && (Abs(at.Turn)<.5f || at.Drop>1) && at.Swing.sqrMagnitude==0;
 
         bool received;
         internal void Follow(CranePose target,float dt,bool captain)
@@ -244,15 +244,15 @@ namespace Heliopause
             straps=sling.Instance(frame);
         }
 
-        bool Blocked(int count)
+        bool Blocked(int count,Collider seam=null)
         {
             if(count==nearby.Length) return true;
             for(int i=0;i<count;i++)
-                if(!nearby[i].transform.IsChildOf(block)) return true;
+                if(nearby[i]!=seam && !nearby[i].transform.IsChildOf(block)) return true;
             return false;
         }
 
-        bool Obstructed(Vector3 at,Vector3 half,Quaternion turn,float rise)
+        bool Obstructed(Vector3 at,Vector3 half,Quaternion turn,float rise,Collider seam=null)
         {
             // On the way straight up only the top face enters new ground. This
             // lets the feet leave a bed they already touch, even on a slope.
@@ -263,21 +263,26 @@ namespace Heliopause
                 half.y=entry;
             }
             return Blocked(Physics.OverlapBoxNonAlloc(Deck.TransformPoint(at),half,nearby,Deck.rotation*turn,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore));
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),seam);
         }
 
         internal bool RoofApproach;
-        internal bool RoomBlocked(Vector3 roof,Quaternion turn,float rise=0)
+        internal bool RoomBlocked(Vector3 roof,Quaternion turn,float rise=0,Collider seam=null)
         {
             var half=new Vector3(Greenhouse.Footprint.x,Greenhouse.Height-.06f,Greenhouse.Footprint.y)*.5f;
-            return Obstructed(roof-turn*Vector3.up*half.y,half,turn,rise);
+            var at=roof-turn*Vector3.up*half.y;
+            if(Obstructed(at,half,turn,rise,seam)) return true;
+            // Only the wall skins and their corner returns may enter the load.
+            // Check the full volume against everything else, including freight.
+            half.x-=.11f;
+            return seam && Obstructed(at,half,turn,rise);
         }
 
         // Empty rigging can clear an obstruction that would foul a corner line.
         // Check all four legs before joining the load to the ledger.
         internal string Contact => Obstacle(Pose,0,true);
 
-        string Obstacle(in CranePose next,float rise,bool loaded)
+        string Obstacle(in CranePose next,float rise,bool loaded,Collider seam=null)
         {
             var shift=Shift(next);
             var turn=Facing(next);
@@ -286,7 +291,7 @@ namespace Heliopause
             bool direct=house || RoofApproach;
             var inset=direct ? Vector3.up*.08f : Vector3.zero;
             if(Obstructed(Roof+shift+Vector3.up*.48f+inset,envelope-inset,turn,rise)) return "Frame clearance";
-            if(house) return RoomBlocked(Roof+shift,turn,rise) ? "Greenhouse clearance" : null;
+            if(house) return RoomBlocked(Roof+shift,turn,rise,seam) ? "Greenhouse clearance" : null;
             if(RoofApproach) return null;
             var top=Touch(next);
             if(!loaded)
@@ -321,7 +326,7 @@ namespace Heliopause
 
         // Positive X is starboard and positive Z is ahead in the overhead view.
         // No queued order runs on after control is released or power is lost.
-        internal void Drive(Vector3 haul,float turn,float dt)
+        internal void Drive(Vector3 haul,float turn,float dt,Collider seam=null)
         {
             Refusal=null;
             if(!float.IsFinite(dt) || dt<=0 || !float.IsFinite(haul.sqrMagnitude) || !float.IsFinite(turn)) return;
@@ -344,7 +349,9 @@ namespace Heliopause
                 // The interlock includes one metre. Square up on the last free
                 // step above that boundary before attempting to cross it.
                 float raised=Home(lines);
-                if(raised>1 || house && was.Drop>0) next.Drop=raised;
+                // A released frame must also clear the roof before sliding
+                // sideways, even on the first movement after loading a save.
+                if(raised>1 || was.Drop>0 && (house || !slung && Abs(was.Turn)<.5f)) next.Drop=raised;
                 else if(was.Turn!=0 || !was.At.Equals(Vector2.zero))
                 {
                     next.Turn=Home(slew);
@@ -360,9 +367,11 @@ namespace Heliopause
             }
             else
             {
-                if(turn!=0 && was.Drop<=1) { Refusal="Lower past one metre to rotate"; return; }
+                if(turn!=0 && was.Drop<=1 && !house) { Refusal="Lower past one metre to rotate"; return; }
                 next.At=new(Next(across,haul.x),Next(along,haul.z));
+                // The jaw interlock allows less than half a degree of trim.
                 next.Turn=Next(slew,-Clamp(turn,-1,1));
+                if(house && was.Drop<=1) next.Turn=Clamp(next.Turn,-.49f,.49f);
             }
 
             if(grip!=rig[jaws.name])
@@ -382,7 +391,7 @@ namespace Heliopause
             string Hold(ChannelPlan.Channel c,float value) => rig[c.name]==value ? null : rig.Refusal(c.name,value);
             string lockout=Hold(across,next.At.x) ?? Hold(along,next.At.y) ?? Hold(slew,next.Turn) ?? Hold(lines,next.Drop);
             if(lockout!=null) { Refusal="Check "+lockout; return; }
-            Refusal=Obstacle(next,was.Drop-next.Drop,slung);
+            Refusal=Obstacle(next,was.Drop-next.Drop,slung,seam);
             if(Refusal!=null) return;
             rig[across.name]=next.At.x;
             rig[along.name]=next.At.y;

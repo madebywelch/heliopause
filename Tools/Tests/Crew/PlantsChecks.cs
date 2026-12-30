@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -12,6 +13,35 @@ namespace Heliopause
             var cuts=new CrewPlants.Change[2];
             var wood=new CrewPlants.Change {planet=2,seed=OceanWorld.Seed(2),x=-78,z=56,time=5,
                 log=new TreeFall(Vector3.right,Quaternion.identity,1.21f,new Vector3(0,-.2f,3),.7f,2,1){Scale=1.18f}};
+            // Neither side has a field. The address travels with each record.
+            var host=new FloraHistory();
+            var guest=new FloraHistory();
+            if(!host.Remember(wood,out _) || host.Remember(wood,out _))
+                throw new InvalidOperationException("Duplicate timber accepted");
+            var snapshot=host.Snapshot();
+            using(var bytes=new MemoryStream())
+            {
+                using var writer=new BinaryWriter(bytes);
+                writer.Write((byte)snapshot.Count);
+                foreach(var change in snapshot) change.Write(writer);
+                bytes.Position=0;
+                using var reader=new BinaryReader(bytes);
+                if(CrewPlants.Decode(reader,cuts)!=1 || !guest.Remember(cuts[0],out _) ||
+                    !guest.confirmed.ContainsKey(wood.Key))
+                    throw new InvalidOperationException("Lost timber in late join");
+            }
+            var mark=new FloraPassage();
+            mark.Begin(FloraPassage.Kind.Marks,wood.planet,wood.seed,32,-32,20);
+            mark.steps[mark.count++]=new FloraPassage.Step {radius=8,press=FloraTread.Full};
+            mark.Lay(host.tread);
+            var records=new List<byte[]>();
+            host.tread.Write(records,24,CrewTread.Limit);
+            foreach(var record in records)
+                if(!guest.tread.Read(record,24)) throw new InvalidOperationException("Invalid ground replay");
+            if(!guest.tread.Look(wood.planet,wood.seed,1,-1,0).Live ||
+                guest.tread.Look(0,OceanWorld.Seed(0),1,-1,0).Live)
+                throw new InvalidOperationException("Ground mark missing or on the wrong planet");
+
             bool Read(CrewPlants.Change grass,bool trailing=false)
             {
                 using var stream=new MemoryStream();

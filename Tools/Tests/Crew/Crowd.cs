@@ -207,7 +207,7 @@ namespace Heliopause
                 crew.Authority(Named(3).Peer,CrewWildlife.AuthorityRadius)==Named(2).Peer &&
                 (!third || crew.Get<CrewWildlife>().Following),10);
 
-            var plants=(ICollection)typeof(CrewPlants).GetField("confirmed",Hidden).GetValue(crew.Get<CrewPlants>());
+            var plants=crew.Flora.confirmed;
             int felled=plants.Count;
             yield return Together("counted"+at);
             if(third)

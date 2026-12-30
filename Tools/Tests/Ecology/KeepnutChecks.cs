@@ -8,18 +8,33 @@ namespace Heliopause
 {
     public sealed partial class FloraField
     {
-        // Start at the wild view's mature shrub and wait for its next seedling.
+        // An adult never cycles back to a seedling. Look in the founding cohort.
         internal (double e,double n,float ground) CheckKeepnutMove(double e,double n)
         {
             if(AimSedge(e,n,out var lift,out string hint) || !lift.Shrub || hint==null || !hint.Contains("too large"))
                 throw new InvalidOperationException("Adult Keepnut offered for lifting");
             lift.carrier=3;
             if(AcceptSedge(ref lift,3)) throw new InvalidOperationException("Host accepted an adult");
-            int index=ShootAt(lift.Bed,out var patch);
-            var original=patch.plants[index];
-            BinarySystem.Advance((1.02-original.ecology.Age)*original.ecology.LifetimeSeconds);
-            Nourish(patch,1);
-            if(!AimSedge(e,n,out lift,out _) || !lift.Shrub) throw new InvalidOperationException("No seedling");
+            BinarySystem.Reset(0);
+            Patch patch=null;
+            Specimen original=default;
+            foreach(var candidate in layers[1].patches)
+            {
+                if(candidate.x==int.MinValue) continue;
+                Grow(candidate,candidate.x,candidate.z,1,layers[1]);
+                for(int i=0;i<candidate.count;i++)
+                {
+                    var plant=candidate.plants[i];
+                    if(plant.shrub==0) continue;
+                    NutPoint((candidate.x,candidate.z,plant.site),out e,out n);
+                    if(!AimSedge(e,n,out lift,out _) || !lift.Shrub) continue;
+                    original=plant;
+                    patch=candidate;
+                    break;
+                }
+                if(patch!=null) break;
+            }
+            if(patch==null) throw new InvalidOperationException("No seedling");
             lift.carrier=3;
             if(!AcceptSedge(ref lift,3)) throw new InvalidOperationException("Guest lift");
             Grow(patch,patch.x,patch.z,1,layers[1]);
@@ -89,7 +104,8 @@ namespace Heliopause
                 buried+=crop.buried.Count;
                 foreach(var cache in crop.buried)
                 {
-                    if(double.IsPositiveInfinity(cache.recovered)) first??=cache;
+                    if(double.IsPositiveInfinity(cache.recovered) && (NutPoint(cache.final,out _,out _)&3)!=0)
+                        first??=cache;
                 }
             }
             string totals=$"{mature} mature, {rich} full patches, {lean} lean, {free} gaps, {buried} buried";
@@ -114,8 +130,52 @@ namespace Heliopause
             if(NutAge(found.final,year)!=-1 || NutAge(found.final,year+1)!=0)
                 throw new InvalidOperationException($"Greenup at {found.final}");
             RestoreDamage(CaptureDamage());
-            return NutAge(found.final,year+2)==1 && NutAge(found.final,year+3)==2 &&
-                NutAge(root,year+3)>=5 && takes.ContainsKey(root);
+            if(NutAge(found.final,year+2)!=1 || NutAge(found.final,year+3)!=2 ||
+                NutAge(root,year+3)<5 || !takes.ContainsKey(root)) return false;
+
+            BinarySystem.Reset(LifeClock.At(0,year+1.68));
+            var (x0,z0,a)=found.final;
+            var donor=Nuts(x0,z0,year+1).plants[found.final];
+            var move=new Change{kind=Change.Sedge,seed=seed,x=x0,z=z0,site=a+Change.ShrubTag,
+                bedX=x0,bedZ=z0,bedSite=a+Change.ShrubTag,carrier=3,suitable=true,
+                size=1,line=LinesPerSpecies,clipped=1};
+            var repeat=move;
+            if(!AcceptSedge(ref move,3) || AcceptSedge(ref repeat,3) || move.line!=donor.line ||
+                move.size!=donor.adultScale || NutAge(found.final,year+1)!=-1 ||
+                Nuts(x0,z0,year+1).gaps.Contains(found.final))
+                throw new InvalidOperationException("Distant cache lift or donor reservation");
+            RestoreDamage(CaptureDamage());
+            BinarySystem.Advance(90);
+            var held=sedges[move.Donor];
+            if(held.carrier!=Change.Parked || held.ShrubClock(LifeClock.Now)!=move.bitten ||
+                !Liftable(held,held.bitten)) throw new InvalidOperationException("Paused seedling after reload");
+            held.carrier=3;
+            if(!AcceptSedge(ref held,3)) throw new InvalidOperationException("Guest case recovery");
+            for(int z=102;z<=122;z++)
+            for(int x=-565;x<=-545;x++)
+            {
+                if((x,z)==(x0,z0) || layers[1].At(x,z).x==x && layers[1].At(x,z).z==z) continue;
+                var stand=Nuts(x,z,year+1);
+                if(stand.gaps.Count==0) continue;
+                var bed=stand.gaps[0];
+                held.bedX=x;
+                held.bedZ=z;
+                held.bedSite=bed.Item3+Change.ShrubTag;
+                held.carrier=-1;
+                if(!AcceptSedge(ref held,3)) throw new InvalidOperationException("Distant set");
+                held.carrier=-2;
+                if(!AcceptSedge(ref held,3) || Nuts(x,z,year+1).gaps.Contains(bed) ||
+                    NutAge(bed,year+1)!=-1 || NutAge(found.final,year+1)!=-1)
+                    throw new InvalidOperationException("Distant press or reserved sites");
+                var harvest=new Change{kind=Change.Nuts,seed=seed,x=x,z=z,site=bed.Item3,time=year+1};
+                if(Pick(harvest,out _)) throw new InvalidOperationException("Picked young transplant");
+                RestoreDamage(CaptureDamage());
+                BinarySystem.Advance(RootSeconds+FloraEcology.At(in lines[held.line],donor.lineageSite,1,0,0).LifetimeSeconds*.20);
+                held.carrier=3;
+                if(AcceptSedge(ref held,3)) throw new InvalidOperationException("Lifted mature transplant");
+                return Pick(harvest,out int nuts) && nuts==Keepnut.Half(seed,year+1) && !Pick(harvest,out _);
+            }
+            throw new InvalidOperationException("No distant vacant bed");
         }
 
         internal bool CanGather(Change take,double year) => Available(take,year);

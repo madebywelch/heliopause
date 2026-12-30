@@ -19,7 +19,7 @@ namespace Heliopause
         // Store only the current harvest. Seed and lattice address reconstruct
         // the original lineage even when a patch has been compacted or unloaded.
         internal const int MaxTakes=4096;
-        internal readonly Dictionary<(int,int,int),Change> takes=new();
+        internal Dictionary<(int,int,int),Change> takes => history.takes;
         int harvestYear;
 
         internal static uint NutPoint((int x,int z,int site) root,out double east,out double north)
@@ -36,15 +36,31 @@ namespace Heliopause
         static float ShrubScale(in FloraEcology life) =>
             SmoothStep(.13f+1.5f*life.Age,life.Scale,InverseLerp(.06f,.16f,life.Age));
 
-        static bool Liftable(Change plug,double clock)
+        static bool Liftable(in FloraEcology life,float size) =>
+            life.Stage is FloraStage.Sprout or FloraStage.Juvenile &&
+            ShrubScale(life)*size*Keepnut.Height(Keepnut.Grown)<=Keepnut.Height(0);
+
+        bool Liftable(Change plug,double clock) =>
+            Liftable(FloraEcology.At(in lines[plug.line],SedgePoint(plug.Donor,out _,out _),0,0,0,clock),plug.size);
+
+        bool WildLift(ref Change plug)
         {
-            uint family=SedgePoint(plug.Donor,out _,out _);
-            if((family&3)!=0) return false;
-            var line=FloraLineage.FromSeed(0,plug.seed,1,
-                plug.line%LinesPerSpecies/FloraLineage.Populations,plug.line%FloraLineage.Populations);
-            var life=FloraEcology.At(line,family,0,0,0,clock);
-            return life.Stage is FloraStage.Sprout or FloraStage.Juvenile &&
-                ShrubScale(life)*plug.size*Keepnut.Height(Keepnut.Grown)<=Keepnut.Height(0);
+            var root=(plug.x,plug.z,plug.site-Change.ShrubTag);
+            int year=NutYear,age=NutAge(root,year);
+            if(age<0 || age>=2) return false;
+            var plant=Nuts(plug.x,plug.z,year).plants[root];
+            var initial=FloraEcology.At(in lines[plant.line],plant.lineageSite,1,plant.water,plant.humus);
+            plant.ecology=new FloraEcology(initial,age);
+            if(!Liftable(plant.ecology,plant.adultScale)) return false;
+            Injure(ref plant,new Patch{x=plug.x,z=plug.z},ShrubSide,1,LifeClock.Now);
+            if(plant.harm.Dead) return false;
+
+            // Translate the annual age into the donor's cycling clock once.
+            // Start just past the wrap so rounding cannot produce an old stem.
+            plug.bitten=(1d+plant.ecology.Age-initial.Age+1e-12)*initial.LifetimeSeconds;
+            plug.line=plant.line;
+            plug.size=plant.adultScale;
+            return true;
         }
 
         // One feeding area is one fern patch. Only the clock and root addresses
@@ -85,8 +101,7 @@ namespace Heliopause
         static int NutYear => (int)System.Math.Floor(LifeClock.Year(0,LifeClock.Now));
         readonly Dictionary<(int,int),NutStand> nutStands=new();
 
-        // As for the pasture probe, a planted bed may write into the spare
-        // patch during the census. It owns its site but is not a wild root.
+        // Keep census scratch state separate from the visible ring.
         Patch nutProbe;
         NutStand Nuts(int x,int z,int year)
         {
@@ -156,10 +171,25 @@ namespace Heliopause
             }
             else
             {
-                var stand=Nuts(request.x,request.z,(int)request.time);
-                if(stand.Age(request.Donor)<2) return false;
-                var plant=stand.plants[request.Donor];
-                plant.ecology=FloraEcology.At(in lines[plant.line],plant.lineageSite,1,plant.water,plant.humus);
+                Specimen plant;
+                if(shrubBeds.TryGetValue((request.x,request.z,request.site+Change.ShrubTag),out var donor))
+                {
+                    var plug=sedges[donor];
+                    NutPoint(request.Donor,out double e,out double n);
+                    if(!plug.Rooted(LifeClock.Now) || !NutGround(e,n,out float y,out var normal)) return false;
+                    plant=PlugPlant(plug,request.site,(float)(e-request.x*(double)ShrubSide),
+                        (float)(n-request.z*(double)ShrubSide),e,n,y,normal);
+                    plant.ecology=FloraEcology.At(in lines[plant.line],plant.lineageSite,1,plant.water,plant.humus,
+                        plug.ShrubClock(LifeClock.Now));
+                    if(!Bearing(plant)) return false;
+                }
+                else
+                {
+                    var stand=Nuts(request.x,request.z,(int)request.time);
+                    if(stand.Age(request.Donor)<2) return false;
+                    plant=stand.plants[request.Donor];
+                    plant.ecology=FloraEcology.At(in lines[plant.line],plant.lineageSite,1,plant.water,plant.humus);
+                }
                 Injure(ref plant,new Patch{x=request.x,z=request.z},ShrubSide,1,LifeClock.Now);
                 if(plant.harm.Dead) return false;
             }

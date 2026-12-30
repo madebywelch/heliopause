@@ -27,7 +27,8 @@ namespace Heliopause
         internal const int Plate=250, Buried=255;
         // A load up to this is no more than a boot.
         internal const int Tread=90;
-        const int Bundle=64, Record=15000;
+        internal const int Bundle=64;
+        const int Record=15000;
 
         internal struct Mark
         {
