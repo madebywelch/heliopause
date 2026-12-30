@@ -8,16 +8,22 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("knotbloom-patch")]
-        static IEnumerator MeadowPatch(Vector3 spot,Vector3 light) => WildFlowers(false);
+        static IEnumerator MeadowPatch(Vector3 spot,Vector3 light) => WildFlowers(MeadowView.Patch);
 
         [LookView("knotbloom-cost")]
-        static IEnumerator MeadowCost(Vector3 spot,Vector3 light) => WildFlowers(true);
+        static IEnumerator MeadowCost(Vector3 spot,Vector3 light) => WildFlowers(MeadowView.Cost);
 
         [LookView("wick-flight")]
-        static IEnumerator WickFlightView(Vector3 spot,Vector3 light) => WildFlowers(false,true);
+        static IEnumerator WickFlightView(Vector3 spot,Vector3 light) => WildFlowers(MeadowView.Film);
 
-        static IEnumerator WildFlowers(bool cost,bool flight=false)
+        [LookView("meadow-pair")]
+        static IEnumerator MeadowPairView(Vector3 spot,Vector3 light) => WildFlowers(MeadowView.Probe);
+
+        enum MeadowView { Patch, Cost, Film, Probe }
+
+        static IEnumerator WildFlowers(MeadowView view)
         {
+            bool cost=view==MeadowView.Cost;
             deadline+=600;
             Helmet(false);
             game.Pack.Stow();
@@ -38,11 +44,15 @@ namespace Heliopause
             }
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             game.weather.Simulate(game,1f/60);
-            field.SowMeadow(true);
+            Debug.Log($"LOOK meadow seed {seed} herd {t.Herd()}");
             try
             {
                 var f=field.CheckMeadow(t);
-                if(flight) { yield return WickFilm(field,f); yield break; }
+                if(view!=MeadowView.Patch)
+                {
+                    yield return WickFilm(field,f,view!=MeadowView.Film);
+                    if(!cost) yield break;
+                }
                 var inv=Quaternion.Inverse(game.Rotation);
                 var ahead=Quaternion.AngleAxis(120,up)*Vector3.ProjectOnPlane(inv*game.Sun.Direction,up).normalized;
                 var at=inv*new Vector3((float)(f.east-game.Latitude*OceanWorld.Radius),f.height-game.Local.Position.y,
@@ -72,7 +82,9 @@ namespace Heliopause
                         FrameTimingManager.CaptureFrameTimings();
                         watch.Restart();
                         field.MeadowFrame();
+                        game.Fauna.Tick(0);
                         watch.Stop();
+                        if(i==47) Debug.Log($"LOOK meadow block {block} flights {game.Fauna.WickEyes.Count}");
                         yield return Frames(1);
                         if(i<16) continue;
                         cpu[arm].Add(watch.Elapsed.TotalMilliseconds);
@@ -82,12 +94,12 @@ namespace Heliopause
                 }
                 double Median(List<double> list) { list.Sort(); return list.Count==0?double.NaN:list[list.Count/2]; }
                 for(int i=0;i<2;i++)
-                    Debug.Log($"LOOK meadow on={i} flora CPU {Median(cpu[i]):F3} ms frame GPU {Median(gpu[i]):F3} ms n={gpu[i].Count}");
+                    Debug.Log($"LOOK meadow on={i} flora and fauna CPU {Median(cpu[i]):F3} ms frame GPU {Median(gpu[i]):F3} ms n={gpu[i].Count}");
             }
             finally
             {
                 field.enabled=true;
-                field.SowMeadow(false);
+                if(!MeadowPair.Arrived) field.SowMeadow(true);
             }
         }
     }

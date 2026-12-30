@@ -73,6 +73,9 @@ namespace Heliopause
         // first exchange.
         static int Identify(int home,int n) => home*8+n+1;
 
+        // Home can change on departure. The issue number never does.
+        internal static int Issuer(int id) => id>=Fleet ? (id-Fleet)/(Garage*Bays) : (id-1)/8;
+
         internal void Clear() => cells.Clear();
 
         // A vehicle comes with a cell in each bay, once. Host and owner name

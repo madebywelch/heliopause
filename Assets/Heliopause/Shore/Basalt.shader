@@ -243,7 +243,7 @@ Shader "Heliopause/Wet Basalt"
                     scene.ao = ao.indirectAmbientOcclusion;
                     scene.scar = scar;
                     scene.tread = tread;
-                    sandColor = DuneSurface(dune,seaUV,arcX,arcY,scene,p,i.normal,screenUV)*OpenSky(i.ground);
+                    sandColor = DuneSurface(dune,seaUV,arcX,arcY,scene,p,i.normal,screenUV,OpenSky(i.ground));
                     if (dune.share>=1) return half4(DigLight(sandColor,p,dist),1);
                 }
 

@@ -110,19 +110,19 @@ namespace Heliopause
         static readonly Color WheelPlate=CabinLight.Alpha(CabinLight.Hull,.985f);
         Texture2D sector, sectorEdge;
 
-        // One eighth of the ring, pointing up. The others are the same one turned.
-        static Texture2D Sector(bool edge)
+        // One piece of the ring, pointing up. The others are the same one turned.
+        static Texture2D Sector(bool edge,int places=HomeWheel.Places)
         {
             const int w=512, h=512;
             var pixels=new Color32[w*h];
-            float unit=2*WheelRim*.42f/w;
+            float unit=(places==4?2*(WheelRim+3):2*WheelRim*.42f)/w;
             for(int i=0;i<pixels.Length;i++)
             {
                 // From the middle of the wheel, in units of the screen.
                 var p=new Vector2((i%w+.5f-w/2f)*unit,WheelRim+3-(h-1-i/w+.5f)*unit);
                 float r=p.magnitude;
                 // Straight gaps of the same width from the hub to the rim.
-                float side=Abs(p.x)*Cos(PI/HomeWheel.Places)-p.y*Sin(PI/HomeWheel.Places)+3.2f;
+                float side=Abs(p.x)*Cos(PI/places)-p.y*Sin(PI/places)+3.2f;
                 const float round=9;
                 var d=new Vector2(Max(r-WheelRim,WheelHub-r)+round,side+round);
                 float gap=Vector2.Max(d,Vector2.zero).magnitude+Min(0,Max(d.x,d.y))-round;

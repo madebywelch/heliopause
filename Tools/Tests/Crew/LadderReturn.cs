@@ -54,6 +54,12 @@ namespace Heliopause
                         yield return Wait("both ships have cells",()=>ledger.At(CellPlace.Bay,guest,0)!=null && ledger.At(CellPlace.Bay,host,0)!=null);
                         var cell=ledger.At(CellPlace.Bay,host,0);
                         Verify(cell.Id==1 && cell.Home==host && CellLedger.Valid(ledger.All),"one captain's cell in the first trike bay");
+                        var trike=ledger.At(CellPlace.Bay,guest,0);
+                        var drover=ledger.At(CellPlace.Bay,guest,CellLedger.Bays);
+                        Verify(cell.Charge==2 && ledger.All.Count==12 && trike.Id==9 && trike.Home==guest && trike.Charge==1 &&
+                            drover?.Id==CellLedger.Fleet+CellLedger.Garage*CellLedger.Bays+CellLedger.Bays &&
+                            drover.Home==guest && drover.Charge==3,"both ships kept their original cells and charges");
+                        Debug.Log($"CREW READ returned cell {trike.Id} charge={trike.Charge} Drover={drover.Id} charge={drover.Charge} count={ledger.All.Count}");
                         Debug.Log($"CREW READ returned cell {cell.Id} charge={cell.Charge} count={ledger.All.Count}");
                     }
                     Verify(Loads(LoadKind)==0 && (!IsHost || Strapped(guest)==null),"no second load on the guest");
@@ -65,6 +71,18 @@ namespace Heliopause
                 yield break;
             }
             yield return Wait("both landed",()=>Find(host).Frame.Landed && Find(guest).Frame.Landed);
+            if(LoadKind=="cell")
+            {
+                var ledger=game.Cells.Ledger;
+                yield return Wait("both garages issued",()=>ledger.All.Count==12);
+                if(!IsHost)
+                {
+                    ledger.At(CellPlace.Bay,guest,0).Charge=1;
+                    ledger.At(CellPlace.Bay,guest,CellLedger.Bays).Charge=3;
+                }
+                else yield return Wait("guest meters both vehicles",()=>ledger.At(CellPlace.Bay,guest,0)?.Charge==1 &&
+                    ledger.At(CellPlace.Bay,guest,CellLedger.Bays)?.Charge==3);
+            }
             if(IsHost) Act(CrewAction.Invite,guest);
             else
             {

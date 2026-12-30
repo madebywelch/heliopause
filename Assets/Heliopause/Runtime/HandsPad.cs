@@ -118,6 +118,7 @@ namespace Heliopause
             Sticks(game,live);
             if(live) Press(game,blurred);
             else Array.Clear(fingers,0,Count);
+            ChooseTool(awake && !blurred && !Vanished);
             ReadWalk(awake);
             blurred=!awake;
             Latch(game,live);

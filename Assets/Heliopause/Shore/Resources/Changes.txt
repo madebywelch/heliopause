@@ -1,3 +1,12 @@
+0254
+- Guest fuel cells keep their charge when the host resumes
+- Wickwings visit Knotbloom at dusk in Vesper's meadows
+- Fly through dark rain clouds on Vesper and wet the windshield
+- Far clouds on Vesper no longer vanish at the Low setting
+- Lamps and Paneworts now light the sand under roofs on Ochre
+- Whole Panewort beds flower the first evening after rain
+- Land closer to iron in Vesper's western bay
+
 0253
 - Watch oil climb a clear hose from the seep into your canister
 - Hear the tripod unfold, the rod click in and the legs fold up

@@ -36,8 +36,9 @@ namespace Heliopause
             foreach(var town in chimneys)
             {
                 if(!town.Alive) continue;
-                if(!swarms.TryGetValue(town.Seed,out var swarm) || swarm.Town!=town) swarms[town.Seed]=swarm=new DuskflakeSwarm(town);
-                if(!swarm.Evening(now) || !swarm.Scan(6) || swarm.Count==0) continue;
+                if(!swarms.TryGetValue(town.Seed,out var swarm) || swarm.Town!=town)
+                    swarms[town.Seed]=swarm=new DuskflakeSwarm(town,game.weather.GetComponent<FloraField>().tread);
+                if(!swarm.Evening(now,game.weather.Airflow.SeaTime) || !swarm.Scan(6) || swarm.Count==0) continue;
                 swarm.Look(Gone);
                 var blow=game.weather.Airflow.Front(town.East/Radius,town.North/Radius).SurfaceWind;
                 var wind=new Vector2(blow.x,blow.z);

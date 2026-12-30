@@ -91,6 +91,87 @@ namespace Heliopause
             UnityEngine.Object.Destroy(image);
         }
 
+        [LookView("rain-heads")]
+        static IEnumerator RainHeads(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            game.enabled=false;
+            Set("InOrbit",false);
+            Set("Exterior",false);
+            BinarySystem.Reset(0);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            var air=game.weather.Airflow;
+            const float clock=8952, height=1500;
+            air.Seek(clock,height,OceanWorld.Point(0,0));
+            // Count separate crossings, including a mixed crossing as wet.
+            int clouds=0, showers=0, dry=0, wet=0;
+            (double lat,double lon,float bearing) white=default, dark=default;
+            bool fair=false, storm=false;
+            for(int row=0;row<48;row++)
+            {
+                double lat=(row-24)*4800/OceanWorld.Radius;
+                bool inside=false, raining=false;
+                for(int x=-120000;x<120000;x+=150)
+                {
+                    double lon=x/OceanWorld.Radius;
+                    var a=air.FrontOn(0,lat,lon,0,height);
+                    var ground=air.FrontOn(0,lat,lon);
+                    if(a.Rain!=ground.Rain || a.Rain>.05f && a.Heap<.9f)
+                        throw new InvalidOperationException($"Rain column mismatch at {row} {x}");
+                    if(a.Heap<.5f) { inside=raining=false; continue; }
+                    if(!inside) clouds++;
+                    inside=true;
+                    if(a.Rain>.05f && !raining) { raining=true; showers++; }
+                    if(a.Rain==0) dry++;
+                    if(a.Rain>.05f) wet++;
+                    bool sunny=!fair && a.Rain==0 && a.Storm<.25f && a.Heap>.95f;
+                    bool pours=!storm && a.Rain>.55f;
+                    if(!sunny && !pours || Height(lat,lon)>height-250) continue;
+                    if(pours && WorldClimate.Celsius(0,lat,lon,Height(lat,lon),height,BinarySystem.Time)<4) continue;
+                    for(int j=0;j<8;j++)
+                    {
+                        float bearing=j*Mathf.PI/4;
+                        int range=sunny ? 2500 : 10000;
+                        bool clear=true;
+                        for(int d=range;d>=1500;d-=500)
+                        {
+                            var q=Along(lat,lon,bearing,-d);
+                            var b=air.FrontOn(0,q.latitude,q.angle,0,height);
+                            if(b.Heap>.05f || b.Rain>.005f || Height(q.latitude,q.angle)>height-300)
+                            { clear=false; break; }
+                        }
+                        if(!clear) continue;
+                        if(sunny) { fair=true; white=(lat,lon,bearing); }
+                        else { storm=true; dark=(lat,lon,bearing); }
+                        break;
+                    }
+                }
+            }
+            Debug.Log($"LOOK rain-heads {showers}/{clouds} wet crossings, {dry} zero rain samples, {wet} raining inside and below");
+            if(!fair || !storm || showers*2>=clouds) throw new InvalidOperationException($"Rain targets fair {fair} storm {storm}");
+            var eye=game.Hull.Deck.Helm+game.Hull.Deck.Eye;
+            game.eyes.fieldOfView=60;
+            foreach(var view in new[]{"white","approach","inside"})
+            {
+                var target=view=="white" ? white : dark;
+                var p=Along(target.lat,target.lon,target.bearing,view=="white" ? -2500 : view=="approach" ? -10000 : 0);
+                var pose=Quaternion.Euler(0,target.bearing*Mathf.Rad2Deg,0);
+                game.Local.ManualEntry(p.latitude,p.angle,height,pose*Vector3.forward*150);
+                game.StopTurn(pose);
+                air.Seek(clock-3,height,OceanWorld.Point(p.latitude,p.angle));
+                for(int i=0;i<180;i++)
+                {
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.identity);
+                    game.weather.Simulate(game,1f/60);
+                    yield return Frames(1);
+                }
+                Debug.Log($"LOOK rain-heads {view} {p} depth {air.CloudDepth} water {air.Rain}");
+                Save("rain-heads-"+view);
+            }
+            game.enabled=true;
+        }
+
         // Thirty six seconds at 150 m/s and thirty pictures a second.
         // HELIOPAUSE_LOOK_FLIGHT=stills keeps one picture in ninety.
         [LookView("heap-flight")]

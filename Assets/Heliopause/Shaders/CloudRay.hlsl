@@ -240,12 +240,14 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
                 // It changes over kilometres, and a stride inside a heap is thirty metres.
                 if (abs(t-asked)>250) { heaps = HeapsShare(p); asked = t; }
                 // Where the air holds none for kilometres the map of their share says so.
+                // The deck gap also bounds the way to the next shower.
+                // Even where no fair heap grows a rain head can stand.
                 room = 2600;
-                [branch] if (heaps>0)
+                [branch] if (heaps>0 || free<=t)
                 {
                     Heap h;
                     CloudColumn b = HeapColumn(p,heaps,max(.15,sqrt(saturate(1-rise*rise))),h);
-                    room = max(h.clear,fine*.5);
+                    room = b.rain>0 ? fine : max(h.clear,fine*.5);
                     heaped = h.mass>-.5 && h.hn>0;
                     if (heaped)
                     {

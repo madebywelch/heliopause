@@ -18,6 +18,7 @@ namespace Heliopause
         readonly StormFront fronts=new();
         const float Shower=19, Span=40;
         Vector3 rained;
+        float drain;
         bool onFoot;
         internal Snowfall Snow { get; private set; }
         public Squall LocalAir => onFoot ? walkingAir : Airflow;
@@ -116,8 +117,12 @@ namespace Heliopause
             // Flakes that melt on the panes go through the same beads as rain.
             float melt = Snow.Melt;
             bool wet = amount + melt > .005f;
-            if (shower.gameObject.activeSelf != wet) shower.gameObject.SetActive(wet);
-            if (!wet) return;
+            // Cut emission at the edge, but let the glass and plating drain.
+            drain = wet && OceanWorld.World==0 ? 3 : Mathf.Max(0,drain-dt);
+            bool active = wet || drain>0;
+            if (shower.gameObject.activeSelf != active) shower.gameObject.SetActive(active);
+            if (!active) return;
+            if (!wet) amount=melt=0;
             // Aim the emitter upwind.
             var incoming=relativeWind+Vector3.down*Squall.RainSpeed;
             // The same overhead rain drives both the visible streaks and suit exposure.
@@ -142,8 +147,8 @@ namespace Heliopause
             // Drops per square metre and second, over a square around the eye.
             float flux = Mathf.Min(12.53f, .526f * rate);
             emission.rateOverTime = flux * amount * Span * Span;
-            Contact.Flakes = melt/(amount+melt);
-            Contact.SetFlow(inverse*Vector3.down,velocity,Airflow.Rain,flux*(amount+melt));
+            Contact.Flakes = wet ? melt/(amount+melt) : 0;
+            Contact.SetFlow(inverse*Vector3.down,velocity,wet ? Airflow.Rain : 0,flux*(amount+melt),inverse*relativeWind,wet ? 1 : Mathf.Min(1,drain));
         }
 
         // What the way in counts and hurries along.

@@ -557,6 +557,17 @@ namespace Heliopause
             // A solo flight waits for a controller that went away.
             if(k.Vanished && !AtTitle && !Lost && !Halted && Crew?.Active!=true) Halt();
             if(!k.Any) k=null;
+            if(hands.ToolInput)
+            {
+                if(Build.Active) Build.Drop();
+                closer=default;
+                Pack.View(this,ViewAngle,false);
+                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,ViewAngle,1-Mathf.Exp(-16*Time.deltaTime));
+                if(hands.Selection is ToolMode mode && ChangeToolMode?.Invoke(mode)==true) sounds?.ToolLatch();
+                StandStill();
+                Simulate(null,Time.deltaTime);
+                return;
+            }
             if(k?.Down(Act.Window)==true)
             {
                 ReturnToWindow();

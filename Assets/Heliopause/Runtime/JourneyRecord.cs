@@ -125,8 +125,9 @@ namespace Heliopause
         // 20: ships left at home. Empty flights keep their earlier format.
         // 21: charge of the host ship’s cells across a crew restart, with or without parked ships.
         // 22: parked ships retain their cabin, stores, printer and garage.
+        // 23: guest issue numbers and charges kept by the host.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, LatestSchema=ParkedShips, Sized=5;
+            ParkedShips=22, GuestCharge=23, LatestSchema=GuestCharge, Sized=5;
         internal const int ParkedLimit=8;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
@@ -458,8 +459,9 @@ namespace Heliopause
         {
             if(Version>LatestSchema || Version<1) return -1;
             int schema=Stay.Present && Version>=CrewShares ? CrewShares : Schema;
-            if(schema==CrewShares && Cells?.Length>0) schema=CrewCharge;
-            if(Parked?.Length>0) schema=ParkedShips;
+            if(schema==CrewShares && Stay.GuestCells?.Length>0) schema=GuestCharge;
+            else if(Parked?.Length>0) schema=ParkedShips;
+            else if(schema==CrewShares && Cells?.Length>0) schema=CrewCharge;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
@@ -542,6 +544,16 @@ namespace Heliopause
             if(!Drift.Valid) Drift=default; // Nor does snow
             var hull=Hull;
             if(hull==null || Sounder || !Wells.Valid(hull)) return false;
+            if(Stay.GuestCells is { Length:>0 } readings)
+            {
+                var ids=new HashSet<int>();
+                foreach(var reading in readings)
+                {
+                    int peer=CellLedger.Issuer(reading.Id);
+                    if(!Stay.Present || reading.Id<=0 || peer<=0 || peer>(Stay.PilotHashes?.Length??0) ||
+                        !ids.Add(reading.Id) || !(reading.Charge is >=0 and <=FuelCell.Capacity)) return false;
+                }
+            }
             if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
             if(Version<1 || Version>LatestSchema || SchemaForOrders()!=Math.Max(Version,Schema) || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) ||

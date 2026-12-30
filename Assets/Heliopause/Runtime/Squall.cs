@@ -10,7 +10,8 @@ namespace Heliopause
         public Vector3 SurfaceWind => Conditions.SurfaceWind;
         public Vector3 Drift { get; private set; }
         public float Density => Conditions.Density;
-        // What reaches the ground as water. Snowfall holds the rest.
+        // Normalized immersion and liquid water for the listener.
+        public float CloudDepth => Conditions.CloudDepth;
         public float Rain => Conditions.Rain * (1 - Frozen);
         internal float Frozen { get; set; }
         public float Storm => Conditions.Storm;
@@ -185,6 +186,7 @@ namespace Heliopause
             public readonly float Severity, Visibility, Downburst;
             public readonly OchreStorms.Reading Hazard;
             internal readonly float extinction, SnowCover;
+            public readonly float CloudDepth;
             public readonly float Heap; // how deep inside one of the low clouds
 
             // What a pilot meets first on the way up.
@@ -214,7 +216,13 @@ namespace Heliopause
                 CloudBase = surface.CloudBase;
                 CloudTop = surface.CloudTop;
                 Density = DensityFor(world, altitude);
-                Rain = surface.Rain * (1 - Fade(CloudBase, CloudBase + 540, altitude));
+                // A shower grows a low head from its existing footprint. Keep the
+                // ground climate intact and taper water inside that head, below its skin.
+                float wet = world == 0 ? Mathf.Sqrt(surface.Rain) : 0;
+                float depth = 1100 + 1250 * wet;
+                float rise = altitude - Heaps.Foot;
+                Rain = surface.Rain * (world == 0 ? 1 - Fade(.48f * depth, .80f * depth, rise)
+                    : 1 - Fade(CloudBase, CloudBase + 540, altitude));
                 Hazard = world == OchreStorms.World
                     ? field.AtHeight(altitude, CloudBase, CloudTop, Rain, Storm) : default;
                 float shear = Fade(CloudBase, CloudTop, altitude);
@@ -240,7 +248,13 @@ namespace Heliopause
                     (1 - Fade(CloudTop - 220, CloudTop + 100, altitude));
                 Heap = world == 0 && altitude > Heaps.Foot && altitude < Heaps.Lid
                     ? HeapAt(point, seconds, altitude, Storm) : 0;
-                heaped = world == 0 && HeapsNear(point, seconds, Storm);
+                if (wet > 0)
+                {
+                    float head = Fade(0, .20f, wet) * Fade(0, 60, rise) * (1 - Fade(.7f * depth, depth, rise));
+                    Heap = Mathf.Max(Heap, head);
+                }
+                CloudDepth = Mathf.Max(Heap, cloud);
+                heaped = world == 0 && (wet > .1f || HeapsNear(point, seconds, Storm));
                 extinction = Density * (aerosol + spray / (1 + altitude / 26 + altitude * altitude / 2600)
                     + veil + cloud * (.003f + .012f * Storm) + .0118f * Heap);
                 Visibility = extinction > 0 ? 1.9778835f / extinction : float.PositiveInfinity;

@@ -58,7 +58,8 @@ namespace Heliopause
         int openings;
         Material water;
         HatchRain hatch, stern;
-        float rainAmount;
+        float rainAmount, paneWater=1;
+        Vector3 paneWind;
         Vector3 down = Vector3.down, wind;
         public int IngressCount => (hatch?.IngressCount ?? 0)+(stern?.IngressCount ?? 0);
         public int SillDrips => (hatch?.SillDrips ?? 0)+(stern?.SillDrips ?? 0);
@@ -283,12 +284,16 @@ namespace Heliopause
         }
 
         // The flux is the visible rain, in drops per square metre and second.
-        public void SetFlow(Vector3 gravityDirection,Vector3 rainVelocity,float amount=1,float dropFlux=0)
+        public void SetFlow(Vector3 gravityDirection,Vector3 rainVelocity,float amount=1,float dropFlux=0,
+            Vector3? airflow=null,float remaining=1)
         {
             rainAmount = amount;
             flux = dropFlux;
             down = gravityDirection;
             wind = rainVelocity - down*Squall.RainSpeed;
+            // The particle emitter caps speed to keep collisions local.
+            paneWind = airflow ?? wind;
+            paneWater = remaining;
             streaks.velocityScale = Mathf.Min(.016f,.42f/Mathf.Max(1,rainVelocity.magnitude));
             SyncSkin();
             // Prewarm only after the rain catchment is active and in position.
@@ -615,6 +620,7 @@ namespace Heliopause
             glass.SetPixelData(map,0);
             glass.Apply(false,false);
             Shader.SetGlobalTexture(GlassMap,glass);
+            Shader.SetGlobalFloat("_PaneWet",beadCount>0 ? 1 : 0);
         }
 
         void WetGlass(float dt)
@@ -647,12 +653,12 @@ namespace Heliopause
                 {
                     // Surface tension pins the smallest beads. Heavier water
                     // releases into the tangent plane and follows a bank.
-                    var drive=Vector3.ProjectOnPlane(.42f*down+.009f*wind,b.normal);
+                    var drive=Vector3.ProjectOnPlane(.42f*down+.009f*paneWind,b.normal);
                     b.velocity=Vector3.Lerp(b.velocity,drive,1-Mathf.Exp(-4*dt));
                     var next=b.point+b.velocity*dt;
                     b.ray=Cast(next+b.normal*.022f,next-b.normal*.032f);
                 }
-                float size=b.radius*Mathf.Clamp01(b.life*2)/.004f;
+                float size=paneWater*b.radius*Mathf.Clamp01(b.life*2)/.004f;
                 // Duplicate the centre across an edge when the tail spans
                 // two cells, so motion never clips to the atlas grid.
                 float margin=track>0 ? .20f : .05f;

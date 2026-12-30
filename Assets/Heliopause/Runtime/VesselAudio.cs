@@ -256,6 +256,9 @@ namespace Heliopause
 
         internal AudioClip Leaf(bool opening) => (opening?leafOpen:leafClose).Next();
 
+        // The grip is audible outdoors, where the cabin relay is muted.
+        internal void ToolLatch() => Handle(relays.Next());
+
         // Drawers, lockers and cargo are wood and steel, not a relay.
         internal void Locker(bool opening) => Handle((opening?lockerOpen:lockerClose).Next());
         internal void Partition(bool opening) => Handle(Leaf(opening));

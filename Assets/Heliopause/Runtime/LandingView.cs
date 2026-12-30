@@ -18,6 +18,21 @@ namespace Heliopause
         static readonly float[] Ranges = { 60, 120, 240, 420, 700, 1100, 1700, 2600, 4000, 6500, 10000, 16000, 25000, 40000 };
         const int Bank = 3, Haze = 11; // where a view begins, and where the air hides it
 
+        // The west end of this bay has no exposed iron in scanner range.
+        // Survey the opposite shore offline (ReliefChecks.Landings) so launch
+        // only needs to check that the selected clearing still fits the ship.
+        static LandingSite StarterShore(LandingSite coast, uint sessionSeed)
+        {
+            if (Math.Abs(coast.East + 17000) > 500 || Math.Abs(coast.North - 3100) > 500) return coast;
+            var (x, z) = (sessionSeed % 3) switch
+            {
+                0 => (-15144, 3636),
+                1 => (-15164, 3532),
+                _ => (-15188, 3620)
+            };
+            return Appraise(x, z, out var site, out _) ? site : coast;
+        }
+
         static LandingSite SurveyCoast(uint sessionSeed)
         {
             var low = new List<(int x, int z, float y)>();

@@ -8,7 +8,7 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
-        static IEnumerator WickFilm(FloraField field,Knotbloom.Flower centre)
+        static IEnumerator WickFilm(FloraField field,Knotbloom.Flower centre,bool probe)
         {
             static void Check(bool ok,string what)
             {
@@ -48,7 +48,15 @@ namespace Heliopause
             var home=root+a.rotation*new Vector3(.032f,Knotbloom.Soil*a.scale+.044f,0);
             var first=WickFlight.Head(a,root);
             var second=WickFlight.Head(b,WickFlight.Root(b,east,north,height));
-            var wind=game.weather.Airflow.SurfaceWind;
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            var air=game.weather.Airflow;
+            double lat=(x+.5)*FloraField.GrassSide/OceanWorld.Radius,lon=(z+.5)*FloraField.GrassSide/OceanWorld.Radius;
+            float Wind(int dt) => air.Forecast(lat,lon,dt).Wind.magnitude;
+            int wait=0;
+            while(wait<86400 && (Wind(wait)>6 || Wind(wait+6)>6 || Wind(wait+12)>6)) wait+=15;
+            Check(wait<86400,"no calm interval");
+            air.Seek(air.Seconds+wait,height,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            var wind=air.Forecast(lat,lon).Wind;
             var inv=Quaternion.Inverse(game.Rotation);
             var up=inv*Vector3.up;
             var ahead=Vector3.Cross(inv*(second-first),up).normalized;
@@ -76,7 +84,16 @@ namespace Heliopause
             Check(Replay(patch,12,true,out int stored).fold==1 && stored==100,"return");
             Debug.Log($"LOOK Wickwing checks passed, patch {x},{z}, pair {pair}/{count}, wind {wind}, audio {AudioSettings.outputSampleRate} Hz");
 
-            using var models=new WickwingModels();
+            if(probe)
+            {
+                BinarySystem.Advance(6);
+                game.eyes.transform.position=inv*first+up;
+                game.weather.Simulate(game,6);
+                game.Fauna.Tick(0);
+                Debug.Log($"LOOK meadow live flights {game.Fauna.WickEyes.Count}, wait {wait}, position {first}");
+                Check(game.Fauna.WickEyes.Count>0,"no live flights");
+                yield break;
+            }
             using var film=File.Create(Path.Combine(Folder,"wick-flight.txt"));
             using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"wick-audio.txt")));
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
@@ -97,9 +114,11 @@ namespace Heliopause
                     var target=p.at-up*.009f;
                     var eye=target-ahead*.19f+up*.065f;
                     game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
-                    game.weather.Simulate(game,1f/30);
-                    models.Draw(p,game.eyes);
-                    models.Flush();
+                    double step=start+time-BinarySystem.Time;
+                    BinarySystem.Advance(step);
+                    if(step>0) game.weather.Simulate(game,(float)step);
+                    game.Fauna.Tick(0);
+                    if(frame==150) Check(game.Fauna.WickEyes.Exists(w=>Vector3.Distance(w.at,p.at)<.01f),"live flight");
                     yield return Frames(1);
                     if(recording)
                     {

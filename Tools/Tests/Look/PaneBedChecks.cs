@@ -7,6 +7,21 @@ namespace Heliopause
 {
     public sealed partial class FloraField
     {
+        internal void CheckFlowers(DuskflakeSwarm guest,in WorldClimate.Day day,bool rain)
+        {
+            var bed=beds[0];
+            int evening=bed.town.PaneDay(day);
+            var sites=new HashSet<uint>();
+            foreach(var f in guest.Flowers) sites.Add(f.Site);
+            foreach(var root in bed.roots)
+                if(PanewortPlant.Blooms(root.site,evening,rain)!=sites.Remove(root.site))
+                    throw new InvalidOperationException($"Flower mismatch at {root.site}");
+            if(sites.Count!=0 || guest.EveningNumber!=evening || guest.Count>DuskflakeSwarm.Most ||
+                PanewortPlant.Opening((day.Length-day.Sunrise)/3600)<1)
+                throw new InvalidOperationException("Wrong evening, flower count or swarm");
+            Debug.Log($"LOOK evening {evening} epoch {day.Epoch:F0} weather {game.weather.Airflow.SeaTime:F0} rain {rain} flowers {guest.Flowers.Count}/{bed.roots.Count} wings {guest.Count}");
+        }
+
         internal void CheckBed()
         {
             if(beds.Count!=1) throw new InvalidOperationException($"Expected one bed, saw {beds.Count} world {world} observer {east} {north} {height} towns {bedTowns.Count}");

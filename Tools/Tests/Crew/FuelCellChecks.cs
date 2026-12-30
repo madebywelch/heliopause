@@ -213,10 +213,13 @@ namespace Heliopause
                 return cells.Receive(source,r)!=Verdict.Malformed && r.BaseStream.Position==r.BaseStream.Length;
             }
             Verify(ledger.All.Count==4 && ledger.Count(CellPlace.Bay,1)==2,"a guest names its own cells before the first exchange");
-            ledger.At(CellPlace.Bay,1,0).Charge=2;
+            host.At(CellPlace.Bay,1,0).Charge=2;
             Verify(!Hear(2,CrewCells.Kind.All,host.Snapshot()) && ledger.All.Count==4,"only the host describes the cells");
             Verify(Hear(0,CrewCells.Kind.All,host.Snapshot()) && ledger.All.Count==8 && ledger.At(CellPlace.Bay,1,0).Charge==2 &&
-                ledger.Count(CellPlace.Bay,0)==2,"late join adds the other ship's cells and keeps the guest's own meter");
+                ledger.Count(CellPlace.Bay,0)==2,"first sync takes the host's reading");
+            ledger.At(CellPlace.Bay,1,0).Charge=1;
+            Verify(Hear(0,CrewCells.Kind.All,host.Snapshot()) && ledger.At(CellPlace.Bay,1,0).Charge==1,
+                "later sync keeps the guest's own meter");
             var docked=host.At(CellPlace.Dock,1,0);
             Verify(host.Take(docked.Id,docked.Revision,0) && Hear(0,CrewCells.Kind.State,docked.Copy()) &&
                 ledger.Held(0)?.Id==docked.Id && ledger.At(CellPlace.Dock,1,0)==null && ledger.All.Count==8,
@@ -268,8 +271,8 @@ namespace Heliopause
                 var ledger=game.Cells.Ledger;
                 cells.Joined(1);
                 cells.Joined(2);
-                Verify(ledger.All.Count==8 && ledger.Count(CellPlace.Dock,1)==2 && ledger.Count(CellPlace.Dock,2)==0,
-                    "each Dray brings its own four cells and a Kestrel brings none");
+                Verify(ledger.All.Count==10 && ledger.Count(CellPlace.Dock,1)==2 && ledger.Count(CellPlace.Dock,2)==0,
+                    "the arriving Dray brings six cells and a Kestrel brings none");
                 bool Ask(CrewPilot who,CellRequest q)
                 {
                     int revision=ledger.Find(q.Id).Revision;
@@ -335,7 +338,7 @@ namespace Heliopause
                 cells.Tick(.1f,true);
                 Set(session,"Pilots",new[]{me,first});
                 cells.Left(2);
-                Verify(flat.Place==CellPlace.Dock && flat.Ship==0 && ledger.All.Count==8,"disconnecting while carrying leaves the cell in the host's dock");
+                Verify(flat.Place==CellPlace.Dock && flat.Ship==0 && ledger.All.Count==10,"disconnecting while carrying leaves the cell in the host's dock");
                 Set(session,"Pilots",new[]{me});
                 cells.Left(1);
                 Verify(ledger.All.Count==5 && other.Place==CellPlace.Lost && spare.Place==CellPlace.Lost && ledger.Missing(0)!=null && flat.Home==0,

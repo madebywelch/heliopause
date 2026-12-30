@@ -9,6 +9,78 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("panewort-rain")]
+        static IEnumerator BedRain(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            World=Ochre;
+            var sites=new List<LifeTown>();
+            while(!LifeTown.Around(-1170155,2025325,80,sites)) yield return Frames(1);
+            var town=sites[0];
+            double x=town.East,z=town.North,lat=x/Radius,lon=z/Radius;
+            float y=town.Height;
+            WorldClimate.Day Read(double t) => WorldClimate.DayAt(World,lat,lon,y,t);
+            var days=new WorldClimate.Day[3];
+            double noon=Read(0).Sunrise+Read(0).Length*1.25;
+            for(int i=0;i<days.Length;i++)
+            {
+                double sunset=noon+Read(noon).Sunset;
+                var sky=Read(sunset);
+                sunset+=sky.Sunset-(sky.Sunlit?0:sky.Length);
+                days[i]=Read(sunset+2400);
+                noon=sunset+sky.Length*.75;
+            }
+            // Keep one offset between the weather and solar clocks for all three shots.
+            double lead=0;
+            while(town.Rained(days[0],lead) || !town.Rained(days[1],lead) || town.Rained(days[2],lead))
+            {
+                lead+=SolarSystem.DayOf(Ochre);
+                if(lead>5e8) throw new InvalidOperationException("No isolated rain at the bed");
+            }
+            game.Local.ManualEntry((x+44)/Radius,lon,y+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var field=game.weather.GetComponent<FloraField>();
+            field.enabled=false;
+            var lamp=UnityEngine.Object.Instantiate(Part<Light>(game.Tools,"beam"),game.eyes.transform);
+            lamp.transform.localPosition=new Vector3(.10f,-.04f,.04f);
+            lamp.transform.localRotation=Quaternion.identity;
+            lamp.enabled=true;
+            lamp.gameObject.SetActive(true);
+            lamp.intensity=25;
+            var turn=Quaternion.Inverse(game.Rotation);
+            var target=Place(x,z,y);
+            var eye=target+turn*new Vector3(0,1.55f,-2.4f);
+            game.eyes.fieldOfView=49;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,turn*Vector3.up));
+            for(int i=0;i<days.Length;i++)
+            {
+                var day=days[i];
+                BinarySystem.Reset(day.Epoch);
+                Set("Sun",SolarSystem.Observe(game));
+                game.weather.Airflow.Seek((float)(day.Epoch+lead),y,Point(lat,lon));
+                for(int k=0;k<240 || UnityEditor.ShaderUtil.anythingCompiling;k++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    field.Refresh(true);
+                    yield return Frames(1);
+                }
+                var late=Read(day.Epoch+1800);
+                var morning=Read(day.Epoch+day.Sunrise+3600);
+                if(town.Rained(late,lead)!=(i==1) || PanewortPlant.Opening((morning.Length-morning.Sunrise)/3600)>0)
+                    throw new InvalidOperationException("Late arrival or morning bloom mismatch");
+                var guest=new DuskflakeSwarm(town,field.tread);
+                guest.Evening(late.Epoch,late.Epoch+lead);
+                while(!guest.Scan(1000)) { }
+                field.CheckFlowers(guest,day,i==1);
+                Save(i==0?"panewort-1-dry":i==1?"panewort-2-rain":"panewort-3-dry");
+            }
+            UnityEngine.Object.Destroy(lamp.gameObject);
+            field.enabled=true;
+            game.enabled=true;
+        }
+
         [LookView("panewort-bed")]
         static IEnumerator BedNear(Vector3 spot,Vector3 light) => BedSite(0,"",false);
 

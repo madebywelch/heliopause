@@ -1,0 +1,185 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static UnityEngine.Mathf;
+
+namespace Heliopause
+{
+    internal enum ToolMode { Dig, Scan, Build, Look }
+
+    public sealed partial class Expedition
+    {
+        // Bound only while the multi-tool is available. Return true on a mode change.
+        internal Func<ToolMode,bool> ChangeToolMode { get; set; }
+    }
+
+    public sealed partial class Hands
+    {
+        internal bool ToolRing { get; private set; }
+        internal bool ToolInput { get; private set; }
+        internal ToolMode? Selection { get; private set; }
+        internal int Candidate { get; private set; }
+        Vector2 push;
+        bool centreStick;
+        readonly bool[] waiting=new bool[Acts];
+        static readonly Act[] strokes={ Act.Click,Act.Grab,Act.Place,Act.Dig,Act.Pour,Act.Inspect,
+            Act.TakeDown,Act.TakeBack,Act.Parts,Act.Use };
+
+        void ChooseTool(bool awake)
+        {
+            ToolInput=false;
+            Selection=null;
+            foreach(var act in strokes)
+                if(waiting[(int)act] && awake && !Pressed(act)) waiting[(int)act]=false;
+
+            if(game.ChangeToolMode==null)
+            {
+                ToolRing=false;
+                return;
+            }
+            if(!ToolRing && !Down(Act.Tools)) return;
+            if(!awake || (Context&Ctx.Feet)==0 || Covering || game.Writing || !game.Pack.CanDraw(game) ||
+                game.Build.Choosing || game.Stowing || game.Feet.OnRungs)
+            {
+                ToolRing=false;
+                return;
+            }
+            if(!ToolRing)
+            {
+                if(Held(Act.Parts) && Context==Ctx.Build) return;
+                ToolRing=true;
+                push=Vector2.zero;
+                centreStick=right!=Vector2.zero;
+            }
+            bool cancel=Down(Act.Menu) || pad!=null && Control(pad,game.Settings.Physical(Context,Btn.Circle)).wasPressedThisFrame;
+            bool held=Held(Act.Tools);
+            ToolInput=true;
+            // A short L2 press would otherwise become Take Back on release.
+            var selector=game.Settings.Physical(Context,Btn.Down);
+            for(var b=Btn.Cross;b<=Btn.Touch;b++)
+                if(b!=selector && fingers[(int)b].Down) fingers[(int)b].Spent=true;
+            foreach(var act in strokes) waiting[(int)act]=Pressed(act);
+            Array.Clear(fired,0,Acts);
+
+            var thumb=Borrow();
+            if(thumb==Vector2.zero) centreStick=false;
+            if(OnPad) push=centreStick?Vector2.zero:thumb;
+            else push=Vector2.ClampMagnitude(push+Swing/90,1);
+            float x=Abs(push.x), y=Abs(push.y);
+            Candidate=push.magnitude<.5f || Abs(x-y)<.1f ? -1 :
+                y>x ? push.y>0?0:2 : push.x>0?1:3;
+            if(held && !cancel) return;
+            ToolRing=false;
+            if(!cancel && Candidate>=0) Selection=(ToolMode)Candidate;
+        }
+    }
+
+    public sealed partial class Instruments
+    {
+        Texture2D toolSector,toolEdge;
+
+        Texture2D[] modeSigns;
+        static readonly string[] ModeNames=Enum.GetNames(typeof(ToolMode));
+
+        static Texture2D Printed(Color32[] pixels,int n)
+        {
+            var texture=new Texture2D(n,n,TextureFormat.RGBA32,true) { filterMode=FilterMode.Trilinear, wrapMode=TextureWrapMode.Clamp };
+            texture.SetPixels32(pixels);
+            texture.Apply(true,true);
+            return texture;
+        }
+
+        // Lines of one width on a field from -1 to 1, Y up.
+        static Texture2D ModeSign(int which)
+        {
+            const int n=96;
+            var lines=new System.Collections.Generic.List<Vector2[]>();
+            Vector2[] Arc(Vector2 c,float r,float from,float to)
+            {
+                var p=new Vector2[33];
+                for(int i=0;i<33;i++) { float a=Lerp(from,to,i/32f)*Deg2Rad; p[i]=c+new Vector2(Sin(a),Cos(a))*r; }
+                return p;
+            }
+            Vector2 V(float x,float y) => new(x,y);
+            float dot=0;
+            var at=Vector2.zero;
+            if(which==0)
+            {
+                // A spade.
+                lines.Add(new[]{ V(-.24f,.82f),V(.24f,.82f) });
+                lines.Add(new[]{ V(0,.82f),V(0,.02f) });
+                lines.Add(new[]{ V(-.38f,.02f),V(.38f,.02f),V(.38f,-.42f),V(.22f,-.7f),V(0,-.86f),V(-.22f,-.7f),V(-.38f,-.42f),V(-.38f,.02f) });
+            }
+            else if(which==1)
+            {
+                // Waves that go out from a point.
+                at=V(0,-.62f); dot=.13f;
+                for(int i=1;i<=3;i++) lines.Add(Arc(at,.14f+.42f*i,-44,44));
+            }
+            else if(which==2) lines.Add(new[]{ V(-.62f,-.7f),V(.62f,-.7f),V(.62f,.14f),V(0,.72f),V(-.62f,.14f),V(-.62f,-.7f) });
+            else
+            {
+                // An eye.
+                dot=.24f;
+                lines.Add(Arc(V(0,-.62f),1.06f,-54,54));
+                lines.Add(Arc(V(0,.62f),1.06f,126,234));
+            }
+            var pixels=new Color32[n*n];
+            for(int i=0;i<pixels.Length;i++)
+            {
+                var p=new Vector2((i%n+.5f)/n*2-1,(i/n+.5f)/n*2-1);
+                float d=dot>0?(p-at).magnitude-dot:9;
+                foreach(var l in lines)
+                for(int k=1;k<l.Length;k++)
+                {
+                    Vector2 a=l[k-1], b=l[k]-a;
+                    d=Min(d,(p-a-b*Clamp01(Vector2.Dot(p-a,b)/b.sqrMagnitude)).magnitude-.065f);
+                }
+                pixels[i]=new Color(1,1,1,Clamp01(.5f-d*n*.5f));
+            }
+            return Printed(pixels,n);
+        }
+
+        void DrawToolRing(float w,float h)
+        {
+            if(!toolSector) toolSector=Sector(false,4);
+            if(!toolEdge) toolEdge=Sector(true,4);
+            modeSigns??=new[]{ ModeSign(0),ModeSign(1),ModeSign(2),ModeSign(3) };
+            var hands=game.Hands;
+            int chosen=hands.Candidate;
+            var middle=new Vector2(w*.5f,h*.5f-24);
+            var plain=GUI.matrix;
+            var box=new Rect(middle.x-WheelRim-3,middle.y-WheelRim-3,2*WheelRim+6,2*WheelRim+6);
+            Fill(0,0,w,h,new Color(0,0,0,.26f));
+            for(int i=0;i<4;i++)
+            {
+                GUI.matrix=plain*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*90),Vector3.one)*Matrix4x4.Translate(-middle);
+                GUI.color=i==chosen?Burnished:WheelPlate;
+                GUI.DrawTexture(box,toolSector);
+                GUI.color=i==chosen?Brass:CabinLight.Alpha(SteelText,.55f);
+                GUI.DrawTexture(box,toolEdge);
+            }
+            GUI.color=Color.white;
+            GUI.matrix=plain;
+            Plate(new Rect(middle.x-WheelHub+9,middle.y-WheelHub+9,2*WheelHub-18,2*WheelHub-18),WheelPlate,WheelHub-9);
+            for(int i=0;i<4;i++)
+            {
+                var way=WheelWay(i*2);
+                var at=middle+way*180;
+                GUI.color=i==chosen?Brass:Ivory;
+                GUI.DrawTexture(new Rect(at.x-34,at.y-50,68,68),modeSigns[i]);
+                GUI.color=Color.white;
+                Text(at.x-80,at.y+24,ModeNames[i],18,i==chosen?Color.white:Ivory,160,true);
+                if(i!=chosen) continue;
+                var tip=middle+way*(WheelHub-20);
+                Plate(new Rect(tip.x-5,tip.y-5,10,10),Brass,5);
+            }
+            Text(middle.x-80,middle.y-18,chosen<0?"Cancel":ModeNames[chosen],20,Ivory,160,true);
+            string hint=hands.OnPad ?
+                $"{Hands.Sign(Btn.RS)}   Point       Release {Hands.Sign(game.Settings.Physical(hands.Context,Btn.Down))} to select       {Hands.Sign(game.Settings.Physical(hands.Context,Btn.Circle))}   Cancel" :
+                $"Move mouse       Release {KeyMap.Now(KeyMap.Place.Foot,Key.Backquote)} to select       Esc   Cancel";
+            Plate(new Rect(middle.x-250,middle.y+WheelRim+8,500,32),WheelPlate);
+            Text(middle.x-250,middle.y+WheelRim+8,hint,15,Ivory,500,true);
+        }
+    }
+}

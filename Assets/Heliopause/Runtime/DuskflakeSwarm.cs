@@ -72,7 +72,12 @@ namespace Heliopause
         double asked=double.NegativeInfinity;
         int cursor,looked;
 
-        internal DuskflakeSwarm(LifeTown town) => Town=town;
+        readonly FloraTread tread;
+        bool rain;
+
+        internal DuskflakeSwarm(LifeTown town,FloraTread tread=null) => (Town,this.tread)=(town,tread);
+
+        bool Cracked(double x,double z,uint site) => tread!=null && PanewortPlant.Cracked(tread,x,z,site);
 
         internal static int Fed(int flowers) => FloorToInt(flowers*(Sugar*Share/Ration)+.001f);
 
@@ -81,10 +86,10 @@ namespace Heliopause
         {
             while(!Ready && flowers>0)
             {
-                if(!Town.Root(cursor++,out double dx,out double dz,out uint site) || !PanewortPlant.Blooms(site,EveningNumber)) continue;
+                if(!Town.Root(cursor++,out double dx,out double dz,out uint site) || !PanewortPlant.Blooms(site,EveningNumber,rain)) continue;
                 flowers--;
                 double x=Town.East+dx,z=ImpactField.Wrap(Ochre,Town.North+dz);
-                if(!Town.Grows(x,z) || !TryLand(Ochre,x,z,out float deck,out var normal)) continue;
+                if(Cracked(x,z,site) || !Town.Grows(x,z) || !TryLand(Ochre,x,z,out float deck,out var normal)) continue;
                 var turn=PanewortPlant.Turn(site,normal);
                 var foot=new Vector3((float)dx,deck+LandingGear.Feet[0].y-Town.Height,(float)dz);
                 Flowers.Add(new Flower {Site=site,East=x,North=z,Turn=turn,Heart=foot+turn*
@@ -96,7 +101,7 @@ namespace Heliopause
 
         // Whether anybody may be out. The evening is asked for once and refined at
         // its own beginning, so whoever comes late gets the same second.
-        internal bool Evening(double now)
+        internal bool Evening(double now,double weather=0)
         {
             if(now>=Dusk && now<Home) return true;
             if(Math.Abs(now-asked)<20) return false;
@@ -109,6 +114,7 @@ namespace Heliopause
             if(evening!=EveningNumber)
             {
                 EveningNumber=evening;
+                rain=weather>0 && Town.PaneRain(evening,day,weather);
                 cursor=looked=Count=0;
                 Flowers.Clear();
                 Visited.Clear();
@@ -133,7 +139,7 @@ namespace Heliopause
             if(!Ready || Flowers.Count==0) return;
             looked=(looked+1)%Flowers.Count;
             var flower=Flowers[looked];
-            flower.Gone=gone(flower.East,flower.North);
+            flower.Gone=gone(flower.East,flower.North) || Cracked(flower.East,flower.North,flower.Site);
             Flowers[looked]=flower;
         }
 

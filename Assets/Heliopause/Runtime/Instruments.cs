@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0253";
+        public const string BuildNumber="0254";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -330,6 +330,12 @@ namespace Heliopause
             bool onFoot=Inventory.OnFoot(game), airless=false;
             // The wheel owns the digits and the aim. At large type sizes its
             // footer meets the belt, but a low air warning still has priority.
+            if(onFoot && game.Hands.ToolRing)
+            {
+                DrawToolRing(w,h);
+                Dangers(w,helm,panels);
+                return;
+            }
             if(onFoot && game.Build is { Choosing:true } build && build.Wheel.Seen>0)
             {
                 DrawWheel(build.Wheel,w,h);

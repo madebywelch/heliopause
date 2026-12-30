@@ -40,6 +40,7 @@ namespace Heliopause
             new(Place.Foot,"foot.hose","Charger and air, builder: color, soil hose: level",Key.R),
             new(Place.Foot,"foot.lash","Lash down, undo the strap",Key.L),
             new(Place.Foot,"foot.pack","Inventory",Key.Tab),
+            new(Place.Foot,"foot.tools","Hold to choose a multi-tool mode",Key.Backquote),
             new(Place.Foot,"foot.parts","Builder: all parts",Key.Q),
             new(Place.Foot,"foot.next","Builder: next place, foam: change colour",Key.T),
             new(Place.Foot,"foot.takeBack","Builder: take back, send the ship on",Key.Z),
@@ -163,7 +164,7 @@ namespace Heliopause
         {
             var keys=Normals();
             // Came later than the list of some pilots, who may have given the key away.
-            var late=new[]{ Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode"),Array.FindIndex(Deeds,d=>d.Id=="foot.lash") };
+            var late=new[]{ Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode"),Array.FindIndex(Deeds,d=>d.Id=="foot.lash"),Array.FindIndex(Deeds,d=>d.Id=="foot.tools") };
             foreach(int deed in late) keys[deed]=Key.None;
             foreach(var part in (text??"").Split(';'))
             {

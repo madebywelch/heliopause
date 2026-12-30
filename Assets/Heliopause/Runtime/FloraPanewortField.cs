@@ -20,6 +20,50 @@ namespace Heliopause
             }
             return (int)Math.Round(day.Epoch/SolarSystem.DayOf(Ochre)+day.Sunrise/day.Length-dawnPhase.Value);
         }
+
+        int rainEvening=int.MinValue;
+        bool rain;
+
+        internal bool PaneRain(int evening,in WorldClimate.Day day,double weather)
+        {
+            if(evening!=rainEvening)
+            {
+                rain=Rained(day,weather-day.Epoch);
+                rainEvening=evening;
+            }
+            return rain;
+        }
+
+        // Refine both local openings, since the forecast rate changes over a turn.
+        // A shower after opening belongs to tomorrow, even for a late arrival.
+        internal bool Rained(in WorldClimate.Day day,double lead)
+        {
+            double lat=East/RadiusOf(Ochre),lon=North/RadiusOf(Ochre);
+            double OpeningAt(double t)
+            {
+                for(int i=0;i<3 && t>0;i++)
+                {
+                    var d=WorldClimate.DayAt(Ochre,lat,lon,Height,t);
+                    t+=d.Sunrise-d.Length+PanewortPlant.FirstHour*3600;
+                }
+                return Math.Max(0,t);
+            }
+            double end=OpeningAt(day.Epoch);
+            if(end+lead<=0) return false;
+            double start=OpeningAt(end-day.Length);
+            var point=PointOn(Ochre,lat,lon);
+            // Fixed storm-clock samples, with the same liquid cutoff as StormExposure.
+            const int step=10*60;
+            const float wet=.005f;
+            for(double t=Math.Max(0,Math.Ceiling((start+lead)/step)*step);t<end+lead;t+=step)
+            {
+                var front=new Squall.FrontReading(Ochre,point,(float)t,Height,natural:true);
+                if(front.Rain<=wet) continue;
+                float air=SnowReading.Temperature(Ochre,East,North,Height,Height,t-lead);
+                if(front.Rain*SnowReading.Rise(.3f,2.8f,air)>wet) return true;
+            }
+            return false;
+        }
     }
 
     public sealed partial class FloraField
@@ -154,6 +198,7 @@ namespace Heliopause
                 int evening=town.PaneDay(day);
                 double hours=(day.Length-day.Sunrise)/3600;
                 float opening=PanewortPlant.Opening(hours);
+                bool rain=opening>0 && town.PaneRain(evening,day,game.weather.Airflow.SeaTime);
                 game.Fauna.Colonies.TrySwarm(town,out var swarm);
                 float fruit=swarm!=null && swarm.EveningNumber==evening-1
                     ? Mathf.SmoothStep(0,1,(float)Math.Min(hours*2,22-hours)) : 0;
@@ -182,11 +227,11 @@ namespace Heliopause
                         continue;
                     }
                     var turn=inv*root.turn;
-                    bool cracked=FloraHarm.Cracked(tread.Look(Ochre,seed,root.x,root.z,0),root.site+7);
+                    bool cracked=PanewortPlant.Cracked(tread,root.x,root.z,root.site);
                     int index=root.form+(distance>3+3*root.lod?2*PaneForms:0);
                     var pose=Matrix4x4.TRS(inv*at,turn,Vector3.one);
                     panePoses[index].Add(pose);
-                    if(opening>0 && PanewortPlant.Blooms(root.site,evening) ||
+                    if(opening>0 && !cracked && PanewortPlant.Blooms(root.site,evening,rain) ||
                        fruit>0 && swarm.Visited.Contains(root.site))
                     {
                         var stem=inv*at+turn*PanewortPlant.StalkOffset(root.form);

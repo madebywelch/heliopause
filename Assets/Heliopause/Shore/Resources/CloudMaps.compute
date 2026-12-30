@@ -54,6 +54,19 @@ float4 FrontAt(uint3 id, float size)
     wet = BankMoisture(wet,world,front.w);
     float edge = .36+.30*(.5-sin(asin(1-2*saturate(cover))/3));
     if (texel>600 || cyclone.reach>0 || cyclone.test>0) wet = cover<=0 ? min(wet,.36) : cover>=1 ? max(wet,.66) : edge;
+    // Vesper has no cyclone anvils. Use positive alpha for the water
+    // under each rain head instead. Negative values still skip empty air.
+    if (world==0)
+    {
+        float cell = Field(layer*.00022+front.y*.81);
+        float mass = wet-.46*(front.w-.5)+_VesperBanks.y;
+        float shower = smoothstep(.43,.71,cell)*smoothstep(_VesperBanks.z,_VesperBanks.w,mass);
+        float veer = Field(layer*.0011+float3(.045*_AirMass.z,0,0));
+        float gust = Field(q*.0038+float3(0,.16*_AirMass.z,0));
+        float water = smoothstep(.60,.84,cover)*smoothstep(.20,.80,front.w+.38*(veer-.5))
+                    * (.56+.44*gust)*lerp(shower,1,cyclone.test);
+        return float4(saturate(wet),front.w,vigour,water);
+    }
     // A hurricane draws its ice out along the arms, veils the gaps between them
     // and keeps its eye open.
     float arms = saturate(1.1*cyclone.band+.46*cyclone.reach-.06)*smoothstep(0,.35,cyclone.reach);

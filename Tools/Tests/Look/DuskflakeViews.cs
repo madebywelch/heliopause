@@ -218,7 +218,8 @@ namespace Heliopause
                 if(label=="seed" && (!swarm.Visited.Contains(flower.Site) || town.PaneDay(sky)!=plan.EveningNumber+1))
                     throw new InvalidOperationException("Morning without yesterday's visit");
                 if(label=="next" && (swarm.EveningNumber!=plan.EveningNumber+1 ||
-                    swarm.Flowers.Exists(f=>PanewortPlant.Blooms(f.Site,plan.EveningNumber))))
+                    !town.PaneRain(swarm.EveningNumber,sky,air.SeaTime) &&
+                    swarm.Flowers.Exists(f=>PanewortPlant.Blooms(f.Site,plan.EveningNumber,false))))
                     throw new InvalidOperationException("Repeat flower on the next evening");
                 if(film)
                 {

@@ -21,6 +21,8 @@ namespace Heliopause
         readonly List<FuelCell> batch=new();
         // What each pilot brought and left, by the number they keep if they return.
         readonly Dictionary<int,(IReadOnlyList<int> brought,IReadOnlyList<FuelCell> left)> guests=new();
+        readonly Dictionary<int,double> pending=new();
+        bool receivedLedger;
         readonly Func<FuelCell,bool> attended;
         float meterAt, waiting;
         bool reaching;
@@ -151,6 +153,7 @@ namespace Heliopause
 
         void Meter()
         {
+            if(!receivedLedger) return;
             batch.Clear();
             foreach(var cell in Ledger.All)
                 if(cell.Mounted && cell.Ship==crew.LocalPeer &&
@@ -168,13 +171,45 @@ namespace Heliopause
             Send(bytes.ToArray(),0);
         }
 
+        // Only the host opens these readings. Keep absent ships off the live
+        // ledger until their pilots reclaim their numbers.
+        internal void Resume(GuestReading[] readings)
+        {
+            if(readings==null) return;
+            foreach(var reading in readings) pending.Add(reading.Id,reading.Charge);
+        }
+
+        internal GuestReading[] Readings()
+        {
+            var charges=new Dictionary<int,double>(pending);
+            foreach(var guest in guests.Values)
+                foreach(var cell in guest.left) RememberCharge(cell);
+            foreach(var cell in Ledger.All) RememberCharge(cell);
+            if(charges.Count==0) return null;
+            var readings=new GuestReading[charges.Count];
+            int i=0;
+            foreach(var pair in charges) readings[i++]=new GuestReading { Id=pair.Key, Charge=pair.Value };
+            return readings;
+
+            void RememberCharge(FuelCell cell)
+            {
+                if(CellLedger.Issuer(cell.Id)>0) charges[cell.Id]=cell.Charge;
+            }
+        }
+
         internal override void Joined(int peer)
         {
             // A returning pilot gets their own cells back instead of four more.
             if(Pilot(peer) is { Trike:true } pilot)
             {
                 if(guests.TryGetValue(pilot.Peer,out var known)) Ledger.Return(peer,known.brought,known.left);
-                else Ledger.Issue(peer);
+                else
+                {
+                    Ledger.Issue(peer);
+                    Ledger.Equip(peer,1);
+                    foreach(var cell in Ledger.All)
+                        if(cell.Home==peer && pending.Remove(cell.Id,out double charge)) cell.Charge=charge;
+                }
                 Remember(pilot,Array.Empty<FuelCell>());
             }
             Send(Encode(Kind.All,Ledger.All),peer);
@@ -242,7 +277,8 @@ namespace Heliopause
             if(kind==Kind.All ? !CellLedger.Valid(batch) : batch.Count==0) return Verdict.Malformed;
             if(kind==Kind.All) Ledger.Retain(batch);
             // Our own meter is ahead of the copy that has been to the host.
-            foreach(var cell in batch) if(!Ledger.Follow(cell,cell.Ship==crew.LocalPeer)) return Verdict.Malformed;
+            foreach(var cell in batch) if(!Ledger.Follow(cell,receivedLedger && cell.Ship==crew.LocalPeer)) return Verdict.Malformed;
+            if(kind==Kind.All) receivedLedger=true;
             waiting=0;
             return Verdict.Applied;
         }

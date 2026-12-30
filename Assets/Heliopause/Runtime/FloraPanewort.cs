@@ -242,7 +242,10 @@ namespace Heliopause
         internal static int Form(uint site) => OceanWorld.Hash(site+4)<.02f?Largest:Min(9,(int)(OceanWorld.Hash(site+5)*10));
         internal static Vector3 StalkOffset(int form) => right*(.0025f*(form-Largest));
         internal static readonly Vector3 Heart=new(.066f,.066f,0);
-        internal static bool Blooms(uint site,int evening) =>
+        internal const double FirstHour=22.3;
+        internal static bool Cracked(FloraTread tread,double x,double z,uint site) =>
+            FloraHarm.Cracked(tread.Look(OceanWorld.Ochre,OceanWorld.Seed(OceanWorld.Ochre),x,z,0),site+7);
+        internal static bool Blooms(uint site,int evening,bool rain) => rain ||
             Min(49,(int)(OceanWorld.Hash(site+8)*50))==(evening%50+50)%50;
         internal static Quaternion Turn(uint site,Vector3 normal) =>
             Quaternion.FromToRotation(up,normal)*Quaternion.AngleAxis(360*OceanWorld.Hash(site+3),up);
@@ -278,7 +281,7 @@ namespace Heliopause
             new Vector2(SmoothStep(0,1,InverseLerp(46,44,ground)),SmoothStep(0,1,InverseLerp(0,-1,ground)));
 
         internal static float Opening(double hours) =>
-            SmoothStep(0,1,3*Min((float)hours-22.3f,31-(float)hours));
+            SmoothStep(0,1,3*Min((float)hours-(float)FirstHour,31-(float)hours));
 
         // A repeating 64 mm patch of cemented grains. RG stores facet tilt,
         // B the resin seams, A the colour variation. Mips average distant grains.

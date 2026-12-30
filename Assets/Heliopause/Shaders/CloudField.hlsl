@@ -8,7 +8,7 @@
 // What stands in the air at one point. CloudMaps.compute samples the same
 // fields as Squall into _CloudMap, so rain, gaps and storms are drawn where
 // the forecast has them. Everything here only gives them a form.
-TEXTURE2D_ARRAY(_CloudMap);  // moisture, storm, vigour, anvil, or below nought the metres to the next tall cloud
+TEXTURE2D_ARRAY(_CloudMap);  // moisture, storm, vigour, anvil or Vesper water, or below nought the metres to the next tall cloud
 TEXTURE3D(_CloudShape);      // heaped masses, lobes, slow noise, small lobes
 TEXTURE3D(_CloudDetail);     // coarse and fine wisps, coarse and fine heads
 float4 _CloudCentre;         // datum under the eye in the planet frame, world drawn or -1
@@ -291,11 +291,9 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     c.rain = max(smoothstep(.45,.95,c.moist)*smoothstep(.20,.80,c.storm)*(1-.62*calm),core);
     if (_CloudCentre.w==0)
     {
-        // Recover Squall's local mass from the bank map before drawing rain shafts.
-        float mass = map.r-.46*(c.storm-.5)+_VesperBanks.y;
-        float shower = smoothstep(_VesperBanks.z,_VesperBanks.w,mass);
-        float placed = _TestSite.w==1 ? 1-smoothstep(5000,16000,length(p.surface-_TestSite.xyz)) : 0;
-        c.rain *= lerp(shower,1,max(placed,core));
+        // The shower belongs to the low head directly overhead, not
+        // the leaning upper deck or the centre of a regional storm.
+        c.rain = p.y<HeapFoot+250 ? max(0,CloudMap(p.surface,p.see,0).a) : 0;
     }
     c.sheet = smoothstep(.55,.88,c.cover)*smoothstep(.16,.40,c.storm)*(1-c.deep)*.6;
     // A cloud is tallest over its middle, and every tower stops at its own height.
@@ -313,7 +311,7 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     // Most of a sightline runs through empty air, which needs no heads.
     c.shape = 0;
     [branch] if (c.cover>=.01 && p.y>c.base && p.y<c.base+1.2*c.depth) c.shape = CloudHeads(p.air,p.y,c.deep,p.see,c.broad);
-    c.anvil = max(0,map.a);
+    c.anvil = _CloudCentre.w==0 ? 0 : max(0,map.a);
     [branch] if (Least(c.storms.away)<100) c.anvil = max(c.anvil,StormIce(c.storms,float2(35,9),(c.broad.r-.5)*17));
     return c;
 }
@@ -469,6 +467,7 @@ float CloudCirrus(float3 surface, float3 air, float see, float3 up)
 // denser in its middle, with finer strands within.
 float CloudRain(CloudColumn c, CloudPlace p)
 {
+    if (_CloudCentre.w==0) c.base = HeapFoot;
     float fall = max(0,c.base-p.y);
     if (c.rain<.02 || p.y>c.base+250) return 0;
     float3 post = p.air+_CloudLee.xyz*(fall*.55);
@@ -630,6 +629,18 @@ CloudColumn HeapColumn(CloudPlace p, float share, float level, out Heap h)
     CloudColumn c = (CloudColumn)0;
     h = HeapAt(p.surface+_Weather[0].xyz,p.up,p.y,share,level);
     c.cover = .62; c.moist = .75; c.full = .82; c.broad = .5;
+    // Match FrontReading. The crown rises with the water in the column.
+    // Merge into the fair heaps wherever a shower grows through them.
+    float water = max(0,CloudMap(p.surface,p.see,0).a);
+    float wet = sqrt(water), depth = 1100+1250*wet;
+    float hn = (p.y-HeapFoot)/depth;
+    float head = .85*smoothstep(0,.20,wet)-.22-.68*hn*hn;
+    if (water>0 && head>h.mass)
+    {
+        h.mass = head; h.depth = depth; h.hn = hn;
+        c.rain = water; c.deep = smoothstep(0,.45,wet);
+        c.cover += .35*c.deep;
+    }
     c.base = HeapFoot; c.depth = h.depth;
     c.lid = HeapLid; c.trunk = 1e5;
     [branch] if (h.mass>-.5 && h.hn>0) c.shape = CloudShape(p.air-_CloudLee.xyz*(p.y*.12),3100,p.see);

@@ -20,7 +20,7 @@ namespace Heliopause
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal, Distance,
         Dig, Pour, Even, Wider, Narrower,
-        Grab, FoamColour, ScanMode, Lash, Almanac
+        Grab, FoamColour, ScanMode, Lash, Almanac, Tools
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -70,7 +70,10 @@ namespace Heliopause
             new(Act.Map,Ctx.World|Ctx.Map,Btn.Touch,"Map",Tap),
             new(Act.Almanac,Ctx.Any,Btn.Touch,"Almanac",Quick),
             new(Act.Picture,Ctx.Any&~(Ctx.Card|Ctx.Typing),Btn.Create,"Take a picture"),
-            new(Act.More,Ctx.Listed,Btn.Down,"More"),
+            new(Act.More,Ctx.Listed&~Ctx.Feet,Btn.Down,"More"),
+            new(Act.More,Ctx.Feet,Btn.Down,"More",when:g=>g.ChangeToolMode==null),
+            new(Act.More,Ctx.Feet,Btn.Down,"More",Tap,g=>g.ChangeToolMode!=null),
+            new(Act.Tools,Ctx.Feet,Btn.Down,"Choose mode",Quick,g=>g.ChangeToolMode!=null),
             new(Act.Move,Ctx.World&~Ctx.Space,Btn.LS,"Move"),
             new(Act.Look,Ctx.World,Btn.RS,"Look"),
             // Menus and the map
@@ -239,7 +242,7 @@ namespace Heliopause
             (Act.Run,new[]{Key.LeftShift,Key.RightShift}), (Act.Jump,new[]{Key.Space}), (Act.Crouch,new[]{Key.LeftCtrl,Key.RightCtrl}),
             (Act.Stir,new[]{Key.W,Key.S,Key.A,Key.D}), (Act.Use,new[]{Key.E}), (Act.Mount,new[]{Key.F}), (Act.Steps,new[]{Key.B}),
             (Act.View,new[]{Key.V}), (Act.Survey,new[]{Key.O}), (Act.Pack,new[]{Key.Tab}), (Act.Service,new[]{Key.R}), (Act.Lash,new[]{Key.L}),
-            (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.FoamColour,new[]{Key.T}), (Act.Parts,new[]{Key.Q}),
+            (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.FoamColour,new[]{Key.T}), (Act.Parts,new[]{Key.Q}), (Act.Tools,new[]{Key.Backquote}),
             (Act.Colour,new[]{Key.R}), (Act.Copy,new[]{Key.C}), (Act.Free,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.RollLeft,new[]{Key.Q}), (Act.RollRight,new[]{Key.E}), (Act.Rise,new[]{Key.Space}), (Act.Sink,new[]{Key.C,Key.LeftCtrl}),
             (Act.Boost,new[]{Key.LeftShift}), (Act.Brake,new[]{Key.X}), (Act.Hover,new[]{Key.H}), (Act.Cruise,new[]{Key.Z}),
@@ -281,6 +284,7 @@ namespace Heliopause
 
         public bool Down(Act act)
         {
+            if(ToolInput || waiting[(int)act]) return false;
             // The keyboard and mouse also serve tools that poll outside the pilot's update.
             if(Context==Ctx.Entry && act is not (Act.Menu or Act.Enter or Act.Window or Act.Picture)) return false;
             if(act==Act.ScanMode && Context!=Ctx.Flight) return false;
@@ -292,7 +296,9 @@ namespace Heliopause
             return false;
         }
 
-        public bool Held(Act act)
+        public bool Held(Act act) => !ToolInput && !waiting[(int)act] && Pressed(act);
+
+        bool Pressed(Act act)
         {
             if(Context==Ctx.Entry || act==Act.ScanMode && Context!=Ctx.Flight) return false;
             if(kept[(int)act]) return true;
@@ -302,7 +308,7 @@ namespace Heliopause
             return false;
         }
 
-        public bool Up(Act act) => freed[(int)act] || MouseButton(act)?.wasReleasedThisFrame==true;
+        public bool Up(Act act) => !ToolInput && !waiting[(int)act] && (freed[(int)act] || MouseButton(act)?.wasReleasedThisFrame==true);
 
         // The digit along the top row or on the number pad, or -1.
         public static int Digit(int count)

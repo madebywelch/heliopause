@@ -4,6 +4,13 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    [Serializable]
+    internal struct GuestReading
+    {
+        public int Id;
+        public double Charge;
+    }
+
     // Kept with a flight in a crew. Aboard is the pilot in whose ship they were, or -1 in their own.
     [Serializable]
     internal struct StayRecord
@@ -15,6 +22,7 @@ namespace Heliopause
         public string Receipts;
         public string[] PilotHashes;
         public int[] Climbers;
+        public GuestReading[] GuestCells;
         public CrewSession.CrewShare[] Unpaid,WorkProof;
     }
 
@@ -82,6 +90,7 @@ namespace Heliopause
             if(coming.Stay.Unpaid!=null) unpaid.AddRange(coming.Stay.Unpaid);
             flight=coming.Now.At(FlightRecord.Now);
             Begin(0,0,Math.Max(flight.Course.Epoch,coming.Epoch),0,null);
+            Get<CrewCells>().Resume(coming?.Stay.GuestCells);
             // CrewCells has issued the trike cells. Include the Drover before
             // the first guest sees the ledger. Old flights have no readings.
             if(Me.Trike && coming?.Cells is { Length:>0 } cells)
@@ -200,6 +209,7 @@ namespace Heliopause
                         if(game.Cells.Ledger.Find(cell.Id) is FuelCell live) cell.Charge=live.Charge;
                     own.Cells=mounts.Snapshot();
                 }
+                own.Stay.GuestCells=Get<CrewCells>().Readings();
                 own.Stay.PilotHashes=new string[issued];
                 foreach(var pair in known) own.Stay.PilotHashes[pair.Value-1]=pair.Key;
                 own.Stay.WorkProof=workProof.ToArray();

@@ -255,11 +255,15 @@ namespace Heliopause
                 var bed=Habitat.Sample(x,z,deck+LandingGear.Feet[0].y,normal);
                 if(bed.Suitable(0) && bed.Abundance(0)>.5f) woods++;
             }
-            int iron=0,views=0,herds=0;
+            int views=0,herds=0,all=0;
+            var ores=new[]{Matter.Iron,Matter.Copper,Matter.Quartz,Matter.Graphite};
+            var hits=new int[ores.Length];
             var bodies=new System.Collections.Generic.List<Lode>();
             for(uint seed=1;seed<=20;seed++)
             {
+                var launch=System.Diagnostics.Stopwatch.StartNew();
                 var site=LandingSite.Find(seed);
+                launch.Stop();
                 double x=site.East,z=site.North;
                 var oil=Drilling.Starter(site);
                 if(!site.Valid || site.Normal.y<.94f || !TryGround(x,z,out float y) || y<=0 ||
@@ -269,17 +273,22 @@ namespace Heliopause
                 if(view) views++;
                 if(herd) herds++;
                 PulseVeins.Search(0,x,z,4200,bodies);
-                double distance=double.PositiveInfinity;
+                var distances=new double[ores.Length];
+                Array.Fill(distances,double.PositiveInfinity);
                 foreach(var body in bodies)
                 {
-                    if(body.ore!=Matter.Iron || !PulseVeins.Outcrop(0,body,out double e,out double n) || IntactHeight(e,n)<=0) continue;
+                    int k=Array.IndexOf(ores,body.ore);
+                    if(k<0 || !PulseVeins.Outcrop(0,body,out double e,out double n) || IntactHeight(e,n)<=0) continue;
                     double dx=e-x,dz=n-z;
-                    distance=Math.Min(distance,Math.Sqrt(dx*dx+dz*dz));
+                    distances[k]=Math.Min(distances[k],Math.Sqrt(dx*dx+dz*dz));
                 }
-                if(distance<=4200) iron++;
-                Debug.Log($"RELIEF v{ReliefMap.Revision} seed {seed} {x},{z} ground {y:F2} slope {Vector3.Angle(site.Normal,Vector3.up):F2} vent {vent:F2} view {view} herd {herd} iron {distance:F0} m");
+                for(int k=0;k<ores.Length;k++) if(distances[k]<=4200) hits[k]++;
+                if(Array.TrueForAll(distances,d=>d<=4200)) all++;
+                Debug.Log($"RELIEF v{ReliefMap.Revision} seed {seed} {x},{z} ground {y:F2} slope {Vector3.Angle(site.Normal,Vector3.up):F2} vent {vent:F2} view {view} herd {herd} iron {distances[0]:F0} copper {distances[1]:F0} quartz {distances[2]:F0} graphite {distances[3]:F0} m launch {launch.Elapsed.TotalMilliseconds:F1} ms");
             }
-            Debug.Log($"RELIEF v{ReliefMap.Revision} land {land}/{count} woods {woods}/{land} shelf <=0.8m {shallow} sea >=100m {deep} view {views}/20 herd {herds}/20 iron {iron}/20");
+            if(ReliefMap.Revision==2)
+                Check(all>=18 && views==20 && herds>=19,$"Vesper starts with four dry ores within 4200 m: {all}/20, views {views}/20, herds {herds}/20");
+            Debug.Log($"RELIEF v{ReliefMap.Revision} land {land}/{count} woods {woods}/{land} shelf <=0.8m {shallow} sea >=100m {deep} view {views}/20 herd {herds}/20 iron {hits[0]}/20 copper {hits[1]}/20 quartz {hits[2]}/20 graphite {hits[3]}/20 all {all}/20");
         }
 
         static void Profile()

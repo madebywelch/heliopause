@@ -291,7 +291,6 @@ namespace Heliopause
             var flatSun=Vector3.ProjectOnPlane(toSun,up).normalized;
             var bloom=tops[0];
             var models=new WickwingModels();
-            MeadowPair.Arrived=true;
             var air=new List<WickwingModels.Pose>();
             WickwingModels.Pose Fly(Vector3 at,Vector3 nose,float beat,float seed) => new() {
                 at=at,scale=1,turn=Quaternion.LookRotation(nose.normalized,up),beat=beat,stroke=1,lift=.75f,pollen=.4f+.6f*seed,seed=seed };
@@ -394,7 +393,6 @@ namespace Heliopause
                 Debug.Log("LOOK wickwing "+line);
                 System.IO.File.AppendAllText(System.IO.Path.Combine(Folder,"wickwing.txt"),line+"\n");
             }
-            MeadowPair.Arrived=false;
             models.Dispose();
             foreach(var g in made) UnityEngine.Object.Destroy(g);
         }

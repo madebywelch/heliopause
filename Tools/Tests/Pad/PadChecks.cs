@@ -1468,6 +1468,13 @@ namespace Heliopause
             }
             Require(ready && game.Build.Kind==HomeWheel.Room,"the builder in hand finds clear ground, with a room to draw");
             if(!ready) yield break;
+            int sitesBefore=ledger.Sites.Count;
+            bool selected=false;
+            game.ChangeToolMode=mode=>selected=true;
+            yield return Keep(Btn.Down);
+            game.ChangeToolMode=null;
+            Require(!selected && reached.Contains(Act.Tools) && game.Pack.Held==Inventory.Tool.Builder &&
+                !game.Hands.Covering && ledger.Sites.Count==sitesBefore,"release at centre keeps the Builder and sets nothing");
             yield return Shot("18-builder");
             Require(!game.Hands.Say(game.Build.Keys).Contains("Click") && Hands.Signed(game.Hands.Say(game.Build.Keys)),"its hints show buttons");
             yield return Tap(Btn.Right);
