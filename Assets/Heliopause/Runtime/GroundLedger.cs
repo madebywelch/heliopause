@@ -691,6 +691,15 @@ namespace Heliopause
             var world=Make(OceanWorld.World);
             int i=Cell(x,Spacing), j=Cell(z,Spacing);
             const int reach=7;
+            // Pay the first Mono calls into the block and column dictionaries
+            // on the walk in. A scratch world keeps the preview and log untouched.
+            if(world.warmed==3 && world.blocks.Count==0)
+            {
+                var scratch=new World();
+                Open(scratch,default);
+                scratch.index.Add(default);
+                Refresh(scratch,0,0);
+            }
             for(int n=0;n<3;n++)
             {
                 int side=2*reach+1, at=world.warmed++%(side*side);

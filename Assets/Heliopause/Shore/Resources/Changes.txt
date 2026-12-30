@@ -1,3 +1,6 @@
+0333
+- The Soil Hose stutters less when you start digging
+
 0332
 - Switching to Build takes less time to check the first room preview
 
