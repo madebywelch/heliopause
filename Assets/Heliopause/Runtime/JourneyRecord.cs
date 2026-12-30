@@ -129,8 +129,9 @@ namespace Heliopause
         // 23: guest issue numbers and charges kept by the host.
         // 24: a multi-tool with its mode and Level setting.
         // 25: a greenhouse belongs to the lifting frame instead of its home.
+        // 26: independently orbiting relays, including the time of loss.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, LatestSchema=RoofFreight, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, LatestSchema=Relays, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -148,6 +149,7 @@ namespace Heliopause
         // ship. Older saves have neither. They come back in the field suit.
         public int Worn;
         public HomeRecord Homes;
+        public SatelliteRecord[] Satellites;
         public int Selected;
         public double Suit, Oxygen;
         public int Target;
@@ -478,6 +480,13 @@ namespace Heliopause
                 Parked!=null && Array.Exists(Parked,p=>Grip(p?.Stores) || Grip(p?.Closet))) schema=Grips;
             if(Vessel.Greenhouse.State!=0 || Parked!=null && Array.Exists(Parked,p=>p!=null && p.Vessel.Greenhouse.State!=0))
                 schema=RoofFreight;
+            if(Satellites?.Length>0)
+            {
+                var relays=new HashSet<int>();
+                foreach(var s in Satellites)
+                    if(!s.Valid || s.Epoch>Epoch || !relays.Add(s.Id)) return -1;
+                schema=Relays;
+            }
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)

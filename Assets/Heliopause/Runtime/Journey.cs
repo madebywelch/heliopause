@@ -138,6 +138,7 @@ namespace Heliopause
         {
             if(!Solo(game)) return;
             game.ClearScan();
+            game.RestoreSatellites(null);
             LifeLedger.Clear();
             game.Dung.Clear();
             game.Trays.Clear();
@@ -318,6 +319,7 @@ namespace Heliopause
             {
                 Version=JourneyRecord.Schema, Terrain=ReliefMap.Revision, Seed=seed, Port=port,
                 Parked=game.Crew?.Active==true ? null : parked,
+                Satellites=game.Satellites.ConvertAll(s=>s.Capture()).ToArray(),
                 Ship=ship.Id, Ground=GroundLog.Capture(), Tripod=game.Cutter.SaveTripod(),
                 Credits=game.Manifest.Credits,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
@@ -397,6 +399,7 @@ namespace Heliopause
         {
             bool here=flight.Present && !ashore;
             ClearScan();
+            RestoreSatellites(state.Satellites);
             GroundLog.Restore(state.Ground);
             RestoreDung(state.Dung);
             RestoreTrays(state.Trays);

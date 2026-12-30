@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Heliopause
+{
+    [Serializable]
+    internal struct SatelliteRecord
+    {
+        public int Id, World;
+        public byte Home;
+        public double Epoch, Charge;
+        public double3 Position, Velocity;
+        public Vector3 Normal;
+        public bool Open, Lost;
+
+        internal bool Valid => Id>0 && (uint)World<OceanWorld.WorldCount &&
+            Epoch is >=0 and <=1e10 && Charge is >=0 and <=Satellite.Capacity &&
+            math.lengthsq(Position) is >0 and <1e40 && math.lengthsq(Velocity)<1e20 &&
+            Normal.sqrMagnitude is >.999f and <1.001f;
+    }
+
+    internal sealed class Satellite
+    {
+        // Joules. 12 Wh runs the 12 W radio for 60 minutes. At Vesper a
+        // face-on pair gives 36 W, replacing a 47 minute shadow in 23.5 min.
+        internal const double Capacity=12*3600;
+        const double Radio=12, Leaves=36;
+        internal readonly int Id;
+        internal readonly byte Home;
+        internal readonly Orbit Path;
+        internal Vector3 Normal; // Front of both leaves, fixed in inertial axes.
+        internal bool Open;
+        internal double Charge { get; private set; }
+        internal bool Lost { get; private set; }
+        internal bool Transmitting => !Lost && Charge>0;
+
+        internal Satellite(int id,byte home,Orbit release,Vector3 normal,bool open)
+        {
+            (Id,Home,Path,Normal,Open,Charge)=(id,home,release.Preview(),normal.normalized,open,Capacity);
+            Lost=Contact();
+        }
+
+        internal Satellite(SatelliteRecord s)
+        {
+            Path=new Orbit(s.World,s.Position,s.Velocity,s.Epoch);
+            (Id,Home,Normal,Open,Charge,Lost)=(s.Id,s.Home,s.Normal,s.Open,s.Charge,s.Lost);
+        }
+
+        internal SatelliteRecord Capture() => new() {
+            Id=Id, Home=Home, World=Path.World, Epoch=Path.Epoch,
+            Position=Path.RelativePosition, Velocity=Path.RelativeVelocity,
+            Normal=Normal, Open=Open, Charge=Charge, Lost=Lost
+        };
+
+        bool Contact()
+        {
+            int world=Path.World;
+            if(OceanWorld.HasAir(world)) return Path.Altitude<=Squall.TopFor(world);
+            if(Path.Altitude>OceanWorld.Shape(world).Summit) return false;
+            double radius=OceanWorld.RadiusOf(world);
+            return Path.Altitude<=OceanWorld.IntactHeight(world,Path.Latitude*radius,Path.Angle*radius,0);
+        }
+
+        // Whole seconds from release keep integration independent of frame
+        // boundaries and saves. A lost path stops at the first contact epoch.
+        internal int Advance(double until,int budget)
+        {
+            int used=0;
+            while(!Lost && used<budget && Path.Epoch+1<=until)
+            {
+                used++;
+                Path.Propagate(1,.5);
+                if(Contact()) { Lost=true; break; }
+                var sun=SolarSystem.At(Path.BarycentricPosition,Path.Epoch);
+                double incidence=Open?Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection)):0;
+                Charge=Math.Clamp(Charge+Leaves*incidence*sun.Irradiance*sun.Visibility-Radio,0,Capacity);
+            }
+            return used;
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        internal readonly List<Satellite> Satellites=new();
+        int nextSatellite;
+
+        internal void RestoreSatellites(SatelliteRecord[] records)
+        {
+            Satellites.Clear();
+            nextSatellite=0;
+            if(records==null) return;
+            foreach(var record in records) Satellites.Add(new Satellite(record));
+        }
+
+        void AdvanceSatellites()
+        {
+            int budget=128;
+            for(int i=0;i<Satellites.Count && budget>0;i++)
+            {
+                if(nextSatellite>=Satellites.Count) nextSatellite=0;
+                budget-=Satellites[nextSatellite++].Advance(BinarySystem.Time,budget);
+            }
+        }
+    }
+}

@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using math=Unity.Mathematics.math;
+using float3=Unity.Mathematics.float3;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -322,7 +324,8 @@ namespace Heliopause
             game=Object.FindAnyObjectByType<Expedition>();
             yield return Frames(20);
             yield return Stage("menu",Begin());
-            yield return Stage("numbers",Numbers());
+            if(Part=="satellite") yield return Stage("satellite",SatelliteOrbits());
+            else yield return Stage("numbers",Numbers());
             if(Part=="worlds") yield return Stage("worlds",Worlds());
             else if(Part=="last") { yield return Stage("warp",Warp()); yield return Stage("heat",Hot()); yield return Stage("worlds",Worlds()); }
             else if(Part=="final") { yield return Stage("map",Map()); yield return Stage("heat",Hot()); yield return Stage("warp",Warp()); yield return Stage("worlds",Worlds()); }
@@ -335,7 +338,7 @@ namespace Heliopause
             else if(Part=="lanes") yield return Stage("lanes",Lanes());
             else if(Part=="wheel") { yield return Stage("wheel",ByWheel()); }
             else if(Part=="pad") yield return Stage("pad",ByStick());
-            else yield return Stage("map",Map());
+            else if(Part!="satellite") yield return Stage("map",Map());
             Say($"{faults} faults");
             Debug.Log("PASS completed");
             EditorApplication.Exit(0);
@@ -355,6 +358,64 @@ namespace Heliopause
         }
 
         static string C(FormattableString s) => FormattableString.Invariant(s);
+
+        IEnumerator SatelliteOrbits()
+        {
+            var sun=math.normalize(SolarSystem.Centre(0)-BinarySystem.Centre(0,0));
+            var tangent=math.normalize(math.cross(BinarySystem.Pole,sun));
+            var face=(Vector3)(float3)sun;
+            foreach(int height in new[]{145000,1000000})
+            {
+                double radius=OceanWorld.RadiusOf(0)+height;
+                double speed=Math.Sqrt(BinarySystem.Mu(0)/radius);
+                int period=(int)Math.Round(2*Math.PI*radius/speed);
+                var release=new Orbit(0,sun*radius,tangent*speed,0);
+                var slow=new Satellite(1,2,release,face,true);
+                var fast=new Satellite(1,2,release,face,true);
+                var edge=new Satellite(2,2,release,(Vector3)(float3)math.cross(sun,tangent),true);
+                int shadows=0,dark=0;
+                bool inside=false;
+                double low=Satellite.Capacity;
+                for(int t=1;t<=period;t++)
+                {
+                    slow.Advance(t+.25,1);
+                    var light=SolarSystem.At(slow.Path.BarycentricPosition,t);
+                    if(light.Visibility<.5f)
+                    {
+                        if(!inside) shadows++;
+                        dark++;
+                    }
+                    inside=light.Visibility<.5f;
+                    low=Math.Min(low,slow.Charge);
+                }
+                // A stationary sun and circular orbit give the central shadow.
+                // Allow two minutes for the moving star and the other worlds.
+                double expected=period*Math.Asin(OceanWorld.RadiusOf(0)/radius)/Math.PI;
+                Must(shadows==1 && Math.Abs(dark-expected)<120 && low>0,
+                    $"{height/1000} km: {shadows} shadow, {dark} s of {period}, minimum {low:F0} J");
+                Must(fast.Advance(period,17)==17 && fast.Path.Epoch==17,"catch-up respects the frame budget");
+                var save=new JourneyRecord { Version=JourneyRecord.Schema, Epoch=period, Satellites=new[]{fast.Capture()} };
+                var read=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(save));
+                Must(read.SchemaForOrders()==JourneyRecord.Relays && read.Satellites[0].Home==2,"relay survives journey JSON");
+                fast=new Satellite(read.Satellites[0]);
+                fast.Advance(period,period);
+                Must(math.distance(slow.Path.RelativePosition,fast.Path.RelativePosition)<.001 &&
+                    math.distance(slow.Path.RelativeVelocity,fast.Path.RelativeVelocity)<1e-6 &&
+                    Math.Abs(slow.Charge-fast.Charge)<.01 && fast.Path.Epoch==period && release.Epoch==0,
+                    "saved catch-up agrees within 1 mm, 1 micrometre/s and .01 J, leaving the ship alone");
+                edge.Advance(period,period);
+                Must(!edge.Transmitting && edge.Charge==0,"edge-on leaves drain the battery");
+                edge.Normal=face;
+                edge.Advance(period+1,1);
+                Must(edge.Transmitting,"sun on the leaves wakes the radio");
+                yield return null;
+            }
+            var fall=new Orbit(0,sun*(OceanWorld.RadiusOf(0)+Squall.TopFor(0)+5),-10*sun,0);
+            var lost=new Satellite(3,2,fall,face,false);
+            lost.Advance(10,10);
+            lost=new Satellite(lost.Capture());
+            Must(lost.Lost && !lost.Transmitting && lost.Advance(20,10)==0 && lost.Path.Epoch==1,"air entry freezes the loss epoch");
+        }
 
         IEnumerator Numbers()
         {

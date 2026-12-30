@@ -469,6 +469,7 @@ namespace Heliopause
         void LateUpdate()
         {
             Crew?.Present(Time.unscaledDeltaTime);
+            if(!AtTitle) AdvanceSatellites();
             if(!AtTitle) Cells?.Draw(Time.deltaTime);
             Home?.Draw();
             Board?.Draw();
