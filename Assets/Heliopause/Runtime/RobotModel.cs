@@ -91,6 +91,15 @@ namespace Heliopause
 
         internal static RobotModel Build(Transform parent,Expedition game=null) => new(parent,game);
 
+        // Metal needs the skinning kernel and the lamp and hull draws. Each
+        // level of running gear has its own renderer, so show them together.
+        internal void Rehearse()
+        {
+            detail.enabled=false;
+            foreach(var gear in Root.GetComponentsInChildren<SkinnedMeshRenderer>()) gear.enabled=true;
+            Show(new RobotState { Position=new(0,-.6f,3),Heading=90 },1f/60);
+        }
+
         RobotModel(Transform parent,Expedition game)
         {
             RobotKit.Load();

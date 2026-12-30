@@ -239,7 +239,9 @@ def keep_builder(found, first):
     }
     for entry in first["m_VariantInfoMap"]:
         v = entry["second"]
-        if v["shaderName"] == "Heliopause/Tyre tread":
+        # RobotFire.Feel loads Jet dust on first ground contact, even
+        # without a visible puff. Swift can miss the single-shadow variant.
+        if v["shaderName"] in ("Heliopause/Tyre tread", "Heliopause/Jet dust"):
             states = v["graphicsStateInfoSet"]
         elif entry["first"]["Hash"] in settlement:
             layout = settlement[entry["first"]["Hash"]]

@@ -163,24 +163,6 @@ namespace Heliopause
             mesh.UploadMeshData(true);
         }
 
-        // Unity turns the running gear on the GPU with a compute kernel that no list of
-        // pipeline states can hold. Metal built it for 28 ms at the first robot, so
-        // hang the gear before the covered eyes, all its bones in one place.
-        internal static GameObject Rehearse(Transform eyes)
-        {
-            Load();
-            var gear=new GameObject("Robot rehearsal").AddComponent<SkinnedMeshRenderer>();
-            gear.transform.SetParent(eyes,false);
-            gear.transform.localPosition=3*Vector3.forward;
-            var bones=new Transform[Bones.Length];
-            Array.Fill(bones,gear.transform);
-            (gear.bones,gear.rootBone,gear.quality)=(bones,gear.transform,SkinQuality.Bone1);
-            gear.sharedMesh=Shape(null,0);
-            gear.sharedMaterials=Coats(null,0);
-            gear.localBounds=new Bounds(default,2*Vector3.one);
-            return gear.gameObject;
-        }
-
         // No part means the joined running gear.
         internal static Mesh Shape(Part? part,int level) => meshes[(int?)part??Gear,level];
 

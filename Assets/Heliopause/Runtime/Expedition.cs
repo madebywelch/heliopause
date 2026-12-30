@@ -486,6 +486,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            EndRobotRehearsal();
             if(Model) KestrelHelm.Unmount();
             cases?.Dispose();
             ForgetCrane();

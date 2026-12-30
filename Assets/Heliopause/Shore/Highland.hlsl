@@ -93,7 +93,7 @@ float WoodShare(float3 q, Slope s, float4 region, float2 bands, float footprint)
 
 // Slopes from afar, with the woods painted on. near is the share of them that
 // the caller draws itself.
-float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4 kind, out float2 climate, out float wood, out float3 cover)
+float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4 kind, out float2 climate, out float wood, out float3 cover, float snowHold = 1)
 {
     float3 climateField = Climate(q,0);
     kind = BiomeWeights(q,s.rise,footprint,climateField,0);
@@ -109,7 +109,9 @@ float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4
     [branch] if (footprint<14) crown = lerp(Field(q*.09),.5,smoothstep(3,14,footprint));
     float stand = .5;
     [branch] if (footprint<70) stand = lerp(Field(q*.021),.5,smoothstep(18,70,footprint));
-    return lerp(OpenSlope(q,s,footprint,kind,climate,cover),lerp(float3(.021,.043,.022),float3(.044,.066,.024),stand)*(.45+1.1*crown),wood);
+    // Thin both the frost tint and the snow above it without changing the woods.
+    float2 surface = float2(climate.x*snowHold,climate.y);
+    return lerp(OpenSlope(q,s,footprint,kind,surface,cover),lerp(float3(.021,.043,.022),float3(.044,.066,.024),stand)*(.45+1.1*crown),wood);
 }
 
 // Broken ground between a texel of the maps and a pixel, as an extra slope.
@@ -148,10 +150,10 @@ float3 HighlandNormal(float3 n, Upland u)
     return normalize(n-u.slope.x*cross(n,north)-u.slope.y*north);
 }
 
-float3 HighlandDisc(float3 n, float3 q, Upland u, float footprint)
+float3 HighlandDisc(float3 n, float3 q, Upland u, float footprint, float snowHold = 1)
 {
     float4 kind; float2 climate; float wood; float3 cover;
     Slope s = SlopeOf(u,normalize(float3(-u.slope.x,1,-u.slope.y)));
-    return HighlandGround(q,s,footprint,0,kind,climate,wood,cover);
+    return HighlandGround(q,s,footprint,0,kind,climate,wood,cover,snowHold);
 }
 #endif

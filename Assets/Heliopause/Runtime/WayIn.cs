@@ -212,9 +212,22 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         WayIn way;
-        GameObject rehearsal;
+        RobotModel rehearsal;
+        RenderTexture robotTarget;
         CameraResponse iris;
         HelmetMirror dome;
+
+        void EndRobotRehearsal()
+        {
+            if(robotTarget)
+            {
+                if(eyes && eyes.targetTexture==robotTarget) eyes.targetTexture=null;
+                RenderTexture.ReleaseTemporary(robotTarget);
+                robotTarget=null;
+            }
+            rehearsal?.Dispose();
+            rehearsal=null;
+        }
 
         // The player has asked for a flight and does not see it yet.
         public bool Boarding => way!=null;
@@ -394,6 +407,7 @@ namespace Heliopause
         internal void LeaveWay()
         {
             if(!Boarding) return;
+            EndRobotRehearsal();
             var left=way;
             left.Close();
             if(view) view.Back();
@@ -417,6 +431,7 @@ namespace Heliopause
         bool AdvanceWay()
         {
             if(way==null) return false;
+            if(way.Fault!=null) EndRobotRehearsal();
             if(way.Left) return true;
             float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
             bool cut=view && view.Cutting;
@@ -562,8 +577,19 @@ namespace Heliopause
             Simulate(null,Time.deltaTime);
             if(!held && Seat==Station.Walking && way.Floor is { } floor) StandAtHome(floor.site,floor.feet);
             if(held && turning) eyes.transform.rotation*=Quaternion.Euler(0,90*way.Frames,0);
-            if(turning && way.Frames==2 && TitleView.Covers) rehearsal=RobotKit.Rehearse(eyes.transform);
-            else if(!turning && rehearsal) Destroy(rehearsal);
+            // Give Metal one covered frame in each camera format. The
+            // offscreen sRGB pass compiles separately from the display.
+            if(turning && TitleView.Covers && way.Frames==2)
+            {
+                rehearsal=RobotModel.Build(eyes.transform);
+                rehearsal.Rehearse();
+            }
+            else if(turning && TitleView.Covers && way.Frames==3 && rehearsal!=null && !eyes.targetTexture)
+            {
+                robotTarget=RenderTexture.GetTemporary(1280,800,24,RenderTextureFormat.ARGB32);
+                eyes.targetTexture=robotTarget;
+            }
+            else if(rehearsal!=null) EndRobotRehearsal();
             // The first outside view can stall on Metal. Draw the glass once under cover.
             // From inside it only casts a shadow, so the colour pass stays cold.
             if(turning && way.Frames==turn && TitleView.Covers && BubbleHelmet.Worn.Count!=0)
@@ -617,6 +643,7 @@ namespace Heliopause
         // The screen is dark. What follows belongs to the player.
         void Arrive()
         {
+            EndRobotRehearsal();
             var done=way;
             // A subsequent Continue needs a fresh owner for the saved flight.
             // A crew can still be building its site while BeginSession runs.

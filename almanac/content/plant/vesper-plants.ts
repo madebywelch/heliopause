@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0324",
+  changed: "0329",
   related: [
     "vesper",
     "wickwing",
@@ -77,8 +77,17 @@ export default {
       },
     },
     {
+      // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow).
       heading: "Tidewillow",
-      body: "The only tree here. Look between the curtains of fronds for bare stretches of wood on the lower boughs. Look for it on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges it grows short fronds to one side. Old trees lose their fronds but stay standing.",
+      body: "Vesper’s only tree has long, hanging fronds. Compare neighbouring trees. One may have a long branch low on one side while the next spreads like an umbrella high above a bare trunk.",
+      picture: {
+        src: "/0329-tidewillows.webp",
+        alt: "A narrow Tidewillow stands beside two trees with long, arching branches that overlap.",
+      },
+    },
+    {
+      heading: "Where Tidewillows grow",
+      body: "Look for Tidewillows on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges they grow short fronds to one side. Old trees lose their fronds but stay standing.",
       picture: {
         src: "/tidewillow-bare.webp",
         alt: "A bare Tidewillow stands between green trees with long, trailing fronds.",

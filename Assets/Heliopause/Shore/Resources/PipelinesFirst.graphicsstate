@@ -10381,6 +10381,41 @@
                     }
                 ]
             }
+        },
+        {
+            "first": {
+                "serializedVersion": "2",
+                "Hash": "e7f37f2a516472b2cc4033db86a06151"
+            },
+            "second": {
+                "shaderName": "Heliopause/Jet dust",
+                "shaderAssetGUID": "7f1909afc3364e79ae0e1a6cc4dfd25a",
+                "shaderAssetLocalIdentifierInFile": 4800000,
+                "keywordNames": "_MAIN_LIGHT_SHADOWS",
+                "subShaderIndex": 0,
+                "passIndex": 0,
+                "graphicsStateInfoSet": [
+                    {
+                        "vertexLayout": 11876421558531108630,
+                        "renderPass": 2976619084253659105,
+                        "renderState": 2874810695172648804,
+                        "subPassIndex": 0,
+                        "topology": 0,
+                        "forceCullMode": -1,
+                        "shadingRateCombinerPrimitive": 0,
+                        "shadingRateCombinerFragment": 0,
+                        "baseShadingRate": 0,
+                        "depthBias": 0.0,
+                        "slopeDepthBias": 0.0,
+                        "userBackface": false,
+                        "appBackface": false,
+                        "wireframe": false,
+                        "invertProjectionMatrix": true,
+                        "unfilterableTextureBindings": 0,
+                        "nonfilteringSamplerBindings": 0
+                    }
+                ]
+            }
         }
     ],
     "m_VertexLayoutInfoMap": [

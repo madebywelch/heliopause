@@ -129,19 +129,31 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
     float ice = SeaIce(world,ClimateLatitude(n,world),LandWarmth(q,Climate(q,world),see))*(.80+.16*smoothstep(.2,.6,strata));
     water = lerp(water,IceTint*(.86+.3*detail),ice);
 
+    float relief = smoothstep(130,300,see)*(1-smoothstep(900,2600,see));
     float3 rock = 0;
     [branch] if (land>.004)
     {
         // The mean height of the part that is dry. A share that was only spread
         // for the eye must not grow mountains.
         float swell = .8*min(loose,42), dry = .5*(ground+sqrt(ground*ground+swell*swell));
-        [branch] if (highland) rock = HighlandDisc(n,q,upland,see);
+        float snowHold = 1;
+        [branch] if (highland)
+        {
+            // Coarse gradients average steep faces with the terraces below.
+            // Keep snow in gullies and expose the ribs in both snow layers.
+            float grade = length(upland.slope)+.08*upland.cut;
+            snowHold -= relief*smoothstep(.055,.18,grade);
+            rock = HighlandDisc(n,q,upland,see,snowHold);
+        }
         else
         {
             rock = RegionalPalette(q,TerrainPalette(mass,dry,detail,world),dry,world,district)*(.56+.35*detail);
             rock = FarPlants(q,dry,spread,detail,world,see,rock);
         }
-        rock = SnowOver(rock,ReadSnow(n,world),SnowWarmer(q,dry,float3(0,1,0),0,0,see,float3(0,1,0)),1,strata);
+        float warm = SnowWarmer(q,dry,float3(0,1,0),0,0,see,float3(0,1,0));
+        SnowLayer snow = GroundSnow(ReadSnow(n,world),warm,1,strata);
+        snow.cover *= snowHold;
+        rock = SnowOver(rock,snow,1,strata);
         if (!highland) rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(n,world)+(strata-.5)*.11)*(1-Biome(world)));
     }
 
@@ -155,7 +167,6 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
         // Two coarse height texels can span both sides of a crest. Give the
         // surviving gradient more weight in the light alone, easing off on
         // steep faces and before whole ranges shrink into a pixel.
-        float relief = smoothstep(130,300,see)*(1-smoothstep(900,2600,see));
         upland.slope *= 1+3.5*relief/(1+16*dot(upland.slope,upland.slope));
         float slope = dot(HighlandNormal(n,upland),axis);
         float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),up,slope,dust);
