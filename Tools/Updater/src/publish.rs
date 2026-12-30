@@ -31,7 +31,10 @@ fn main() {
         "look" => look(word(1), word(2), word(3)),
         "check" => check(Path::new(word(1)), word(2)),
         "icons" => icons(Path::new(word(1))),
+        #[cfg(feature = "launcher")]
         "pictures" => pictures(Path::new(word(1))),
+        #[cfg(not(feature = "launcher"))]
+        "pictures" => stop("Build with the launcher feature to draw pictures."),
         _ => stop("Use: publish new-key | public | feed | check | look | icons | pictures. See Tools/Launcher/README.md"),
     };
     if let Err(fault) = result { eprintln!("Stopped: {fault}"); exit(1); }
@@ -516,6 +519,7 @@ fn icons(out: &Path) -> Done<()> {
     Ok(fs::write(out.join("heliopause.ico"), ico)?)
 }
 
+#[cfg(feature = "launcher")]
 fn pictures(out: &Path) -> Done<()> {
     use launcher::{draw::*, trouble::{Kind, Trouble}, view::{Action, Deck, Phase, View}};
     fs::create_dir_all(out)?;

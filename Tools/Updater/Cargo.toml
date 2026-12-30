@@ -13,6 +13,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "Heliopause"
 path = "src/main.rs"
+required-features = ["launcher"]
 
 [[bin]]
 name = "publish"
@@ -20,13 +21,15 @@ path = "src/publish.rs"
 required-features = ["publish"]
 
 [features]
-# The tool that writes a feed. Only ever built on the Mac that publishes.
+default = ["launcher"]
+launcher = ["dep:ab_glyph", "dep:softbuffer", "dep:tiny-skia", "dep:winit", "dep:zune-jpeg"]
+# On Linux build just the feed tool with --no-default-features --features publish --bin publish.
 publish = ["dep:zstd", "dep:getrandom", "dep:sha2"]
 # For tests and pictures only: address, key and folder from the environment, and http to this machine.
 sample = []
 
 [dependencies]
-ab_glyph = "0.2"
+ab_glyph = { version = "0.2", optional = true }
 base64 = "0.22"
 blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
@@ -34,10 +37,10 @@ flate2 = "1"
 ruzstd = { version = "0.8", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-softbuffer = { version = "0.4", default-features = false }
-tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
-winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
-zune-jpeg = "0.4"
+softbuffer = { optional = true, version = "0.4", default-features = false }
+tiny-skia = { optional = true, version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
+winit = { optional = true, version = "0.30", default-features = false, features = ["rwh_06"] }
+zune-jpeg = { version = "0.4", optional = true }
 getrandom = { version = "0.3", optional = true }
 sha2 = { version = "0.10", default-features = false, optional = true }
 zstd = { version = "0.13", optional = true, default-features = false }

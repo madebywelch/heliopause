@@ -31,6 +31,16 @@ If several identities match, use the full certificate name in `SIGN_AS`. The app
 
 The default client reads the Windows feed at `https://dl.playheliopause.com` and asks `https://heliopause-dl.madebywelch.com` when that does not answer. Both lead to the same bucket. Launchers 1 to 3 know only the second one, so it stays up. The published feed names no `place`, so each launcher loads from the address it asked. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
 
+## Build the Windows feed publisher on Linux
+
+From `Tools/Updater`, with Rust, a C compiler, pkg-config and OpenSSL development headers installed, run
+
+```sh
+cargo build --release --locked --no-default-features --features publish --bin publish
+```
+
+This builds `target/release/publish` without a window system. Mac app verification and packaging still require Apple's tools. The default build includes the launcher and the publisher's `pictures` command when `publish` is enabled.
+
 ## Refresh the launcher artwork
 
 From `Tools/Updater` on a Mac, render the shared [mark and lettering](../Mark/) in sRGB. The game UI uses linear colours.

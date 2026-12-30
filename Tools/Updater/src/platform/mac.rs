@@ -3,16 +3,11 @@ use std::{ffi::CString, fs, io, os::unix::{ffi::{OsStrExt, OsStringExt}, fs::Per
 
 const BUNDLE: &str = "Heliopause Launcher.app";
 
-pub fn plain(path: PathBuf) -> PathBuf { path }
 fn home() -> PathBuf { std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/".into()) }
 pub fn root() -> PathBuf { super::sandbox().unwrap_or_else(|| home().join("Library/Application Support/HeliopauseLauncher")) }
 pub fn desktop() -> PathBuf { super::sandbox().unwrap_or_else(home).join("Desktop") }
 fn applications() -> PathBuf { super::sandbox().unwrap_or_else(home).join("Applications") }
 
-pub fn free(path: &Path) -> u64 {
-    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else { return u64::MAX };
-    unsafe { let mut s: libc::statvfs = std::mem::zeroed(); if libc::statvfs(path.as_ptr(), &mut s) == 0 { s.f_bavail as u64 * s.f_frsize as u64 } else { u64::MAX } }
-}
 pub fn link(target: &str, path: &Path) -> Result<(), Trouble> {
     if fs::read_link(path).is_ok_and(|t| t == Path::new(target)) { return Ok(()); }
     if fs::symlink_metadata(path).is_ok() { fs::remove_file(path).map_err(|e| Trouble::at(path, e))?; }

@@ -1,18 +1,18 @@
 //! The launcher of Heliopause: one source for Windows and Mac.
-pub mod download;
-pub mod draw;
-pub mod engine;
+#[cfg(feature = "launcher")] pub mod download;
+#[cfg(feature = "launcher")] pub mod draw;
+#[cfg(feature = "launcher")] pub mod engine;
 pub mod feed;
-mod install;
+#[cfg(feature = "launcher")] mod install;
 pub mod net;
 pub mod platform;
 pub mod report;
 #[cfg(all(unix, feature = "publish"))]
 pub mod shelf;
-pub mod starter;
+#[cfg(feature = "launcher")] pub mod starter;
 pub mod store;
 pub mod trouble;
-pub mod view;
+#[cfg(feature = "launcher")] pub mod view;
 
 /// The number of this launcher, the first number in Cargo.toml.
 pub const LAUNCHER: u32 = {
