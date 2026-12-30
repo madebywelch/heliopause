@@ -54,7 +54,7 @@ namespace Heliopause
                 AimPair(ray,out var hint);
                 throw new InvalidOperationException("Cannot claim adult "+hint);
             }
-            Keep(reachPair,0);
+            game.eyes.transform.rotation=Quaternion.LookRotation(ray.direction,inverse*Vector3.up);
         }
     }
 

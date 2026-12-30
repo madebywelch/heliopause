@@ -11,10 +11,10 @@ namespace Heliopause
     // The shell with a full wet plug is the heaviest rated hand load.
     internal readonly struct PairLoad
     {
-        internal readonly int species,grams;
+        internal readonly int species,grams,count;
         internal readonly uint first,second;
-        internal PairLoad(int species,int grams,uint first,uint second) =>
-            (this.species,this.grams,this.first,this.second)=(species,grams,first,second);
+        internal PairLoad(int species,int grams,uint first,uint second,int count=2) =>
+            (this.species,this.grams,this.first,this.second,this.count)=(species,grams,first,second,count);
         internal bool Freight => grams>KeeperCase.HandGrams;
 
         // Before claims were saved, a full case belonged to the host.
@@ -27,7 +27,7 @@ namespace Heliopause
     // Both shells keep the same channel order across sleep and recovery.
     internal sealed class CaseSleepers
     {
-        readonly MeshRenderer[] bodies=new MeshRenderer[2];
+        readonly MeshRenderer[] bodies=new MeshRenderer[6];
         FaunaRig rig;
         PairLoad shown;
 
@@ -35,16 +35,17 @@ namespace Heliopause
         {
             if(rig==null) return;
             rig=null;
-            foreach(var body in bodies) body.enabled=false;
+            foreach(var body in bodies) if(body) body.enabled=false;
         }
 
         internal void Show(Transform parent,FaunaRig model,PairLoad load)
         {
             if(rig==model && shown.species==load.species && shown.first==load.first &&
-                shown.second==load.second && shown.Freight==load.Freight) return;
+                shown.second==load.second && shown.count==load.count && shown.Freight==load.Freight) return;
+            Clear();
             (rig,shown)=(model,load);
             var build=FaunaModels.Build(load.species);
-            for(int seat=0;seat<2;seat++)
+            for(int seat=0;seat<load.count;seat++)
             {
                 if(!bodies[seat])
                 {
@@ -52,14 +53,16 @@ namespace Heliopause
                     body.transform.SetParent(parent,false);
                     bodies[seat]=body.GetComponent<MeshRenderer>();
                 }
-                int side=2*seat-1;
+                int side=2*(seat%2)-1;
+                int columns=(load.count+1)/2;
+                float across=(seat/2-(columns-1)*.5f)*.12f;
                 var bed=bodies[seat].transform;
-                bed.localPosition=load.Freight?new Vector3(0,BedFloor,side*BedChannel):new Vector3(0,side*.046f,-.025f);
+                bed.localPosition=load.Freight?new Vector3(0,BedFloor,side*BedChannel):new Vector3(across,side*.046f,-.025f);
                 bed.localRotation=load.Freight?Quaternion.LookRotation(Vector3.right*side,Vector3.up):
                     Quaternion.LookRotation(Vector3.left*side,Vector3.back);
                 bed.localScale=Vector3.one*build.Size;
                 bodies[seat].enabled=true;
-                rig.Resting(bodies[seat],seat==0?load.first:load.second);
+                rig.Resting(bodies[seat],seat==0?load.first:unchecked(load.second+(uint)seat-1));
             }
         }
     }

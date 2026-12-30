@@ -163,8 +163,10 @@ namespace Heliopause
         {
             reading=default;
             bank=default;
+            bool family=flora.Sleepers.Family;
+            float water=0,rain=0;
             if(!flora.Foraging || !TryFloor(x,z,out float y) ||
-                !flora.PairShelter(x,z,out float water,out float rain,out bank)) return false;
+                !family && !flora.PairShelter(x,z,out water,out rain,out bank)) return false;
             var air=WorldAtmosphere.Sample(0,y,game.weather.Airflow.PressureSeverity);
             var day=WorldClimate.DayAt(0,x/Radius,z/Radius,y,LifeClock.Now);
             float roof=water>0?1:0;
@@ -173,6 +175,12 @@ namespace Heliopause
             bankHeat.Check(ref reading,"Heat",heat,game.Settings.celsius);
             bankPressure.Check(ref reading,"Air",air.PressureKPa,unit:" kPa");
             bankOxygen.Check(ref reading,"Oxygen",air.OxygenKPa,unit:" kPa");
+            if(family)
+            {
+                if(reading.Suitable && Habitat.Sample(0,x,z,y,Vector3.up).BiomeName!="Meadow")
+                    reading=new KeeperReading(Condition.Copes,"Needs a meadow with Knotbloom");
+                return true;
+            }
             fernWater.Check(ref reading,"Fern water",water);
             bankMean.Check(ref reading,"Mean",mean,game.Settings.celsius);
             bankRain.Check(ref reading,"Rain",rain);
@@ -195,13 +203,18 @@ namespace Heliopause
                     Physics.Linecast(ray.origin,lip,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
                 if(along>0 && (ray.GetPoint(along)-lip).sqrMagnitude<=.32f*.32f)
                 {
+                    if(pair.Family && FoldrayFamily.Saved(pair.Origin)?.Flying==true)
+                    {
+                        hint="Foldrays     Wait for the family to return";
+                        return true;
+                    }
                     next=pair;
                     next.awake=false;
                     bool measured=ReadBank(pair.bedEast,pair.bedNorth,out var bed,out _);
                     string status=measured?
                         bed.Status(pair.exposure)+(bed.Issue==null?"":"    "+bed.Issue):"Checking bank";
-                    hint=$"Hold E   Rewrap both     {status}";
-                    if(measured && bed.Suitable)
+                    hint=pair.Family?$"Hold E   Foldray family into cold sleep     {status}":$"Hold E   Rewrap both     {status}";
+                    if(!pair.Family && measured && bed.Suitable)
                         hint+=$"    Stay nearby for pellets   {pair.PelletMinutes} min";
                     return true;
                 }
@@ -218,6 +231,12 @@ namespace Heliopause
             }
             if(!TryFloor(x,z,out float level) || level+OpenOcean.Draft<Waterline(x,z)+.1f || OverlapsRock(x,z,.2f) ||
                 !ReadBank(x,z,out var reading,out var bank)) return false;
+            if(pair.Family && FamilyNearby(x,z))
+            {
+                hint="Foldrays already live here";
+                return true;
+            }
+            if(pair.Family && pair.awake && FoldrayFamily.Saved(pair.Origin)?.Flying==true) return false;
             for(int i=0;i<banks;i++)
                 if(!flora.EmptyBank(seed,nests[i].key) && (nests[i].key==bank.key || DistanceSq(nests[i].east-x,nests[i].north-z)<.36f))
                 {
@@ -237,6 +256,8 @@ namespace Heliopause
             next.heading=Mathf.Atan2(toward.x,toward.z);
             hint=pair.awake?"Hold E   Move both awake to this bank":
                 "Hold E   Wake both     "+(reading.Suitable?"Good bank":(reading.Suffers?"Danger   ":"Coping   ")+reading.Issue);
+            if(pair.Family) hint=pair.awake?"Hold E   Move Foldray family awake":
+                "Hold E   Wake Foldray family     "+(reading.Suitable?"Meadow":(reading.Suffers?"Danger   ":"Coping   ")+reading.Issue);
             return true;
         }
 
@@ -272,18 +293,19 @@ namespace Heliopause
                 net.Climate(pair.key,reading.Suffers,reading.Suitable);
                 return;
             }
-            const string rescue="Rewrap both";
+            string rescue=pair.Family?"Cold sleep":"Rewrap both";
             if(flora.Keeper==0 && (!visit.present || visit.state!=reading.Pair) &&
-                reading.Warning("Thimblebacks",rescue,!visit.present,pair.exposure) is string warning)
+                reading.Warning(pair.Name,rescue,!visit.present,pair.exposure) is string warning)
                 game.CrewNotice(warning,6);
             double prior=pair.exposure;
             dt=Mathf.Min(.1f,dt);
             visit.Attend(ref pair.exposure,dt,reading.Pair);
             int minutes=pair.PelletMinutes;
-            if(reading.Suitable) pair.Feed(dt,game,game.Crew);
-            if(prior==pair.exposure && !reading.Suitable) return;
+            bool feeding=!pair.Family && reading.Suitable;
+            if(feeding) pair.Feed(dt,game,game.Crew);
+            if(prior==pair.exposure && !feeding) return;
             if(flora.Keeper==0 || pair.exposure>=SleepingPair.Limit)
-                KeeperVisit.Notify(game,"Thimblebacks",rescue,prior,pair.exposure);
+                KeeperVisit.Notify(game,pair.Name,rescue,prior,pair.exposure);
             flora.SetSleepers(pair,flora.Keeper);
             if(pair.exposure>=SleepingPair.Limit) net?.ReportLoss(pair);
             else if(minutes!=pair.PelletMinutes || (int)prior!=(int)pair.exposure || prior>0 && pair.exposure==0) net?.Report();
@@ -294,7 +316,7 @@ namespace Heliopause
             if(World!=0 || !flora) return;
             var pair=flora.Sleepers;
             double x=pair.bedEast,z=pair.bedNorth;
-            if(!pair.awake || pair.seed!=seed || DistanceSq(x-eyeX,z-eyeZ)>16*16 ||
+            if(pair.Family || !pair.awake || pair.seed!=seed || DistanceSq(x-eyeX,z-eyeZ)>16*16 ||
                 pair.exposure>=SleepingPair.Limit || !ReadBank(x,z,out var reading,out _)) return;
             var forward=new Vector3(Mathf.Sin(pair.heading),0,Mathf.Cos(pair.heading));
             for(int seat=0;seat<2;seat++)

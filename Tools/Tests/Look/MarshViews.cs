@@ -1,4 +1,6 @@
 using System;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,6 +12,17 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        static bool CheckingKeepers => Environment.GetEnvironmentVariable("KEEPER_CHECK")=="1";
+
+        // These outdoor views step wildlife themselves while the pilot is paused.
+        // Let the input system and the pilot's actual focus decide each hold.
+        static void KeeperInput(bool use,float dt)
+        {
+            Press(use?new[]{Key.E}:Array.Empty<Key>());
+            Call(game,"Focus");
+            game.Fauna.HoldPair(Get(game,"focus").ToString()=="Sleep" && game.Hands.Held(Act.Use),dt);
+        }
+
         [LookView("marsh-sneak")]
         static IEnumerator MarshSneak(Vector3 spot,Vector3 light)
         {
@@ -49,11 +62,11 @@ namespace Heliopause
             Call(game,"SetStation",Expedition.Station.Walking);
             typeof(Footing).GetField("stance",Instance).SetValue(game.Feet,1f);
             const float dt=1f/30;
-            BinarySystem.Reset(start-2);
+            BinarySystem.Reset(start+nest.interval+3.25);
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
             using var film=File.Create(Path.Combine(Folder,"sneak-film.txt"));
             using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"sneak-audio.txt")));
-            using var notes=new StreamWriter(Path.Combine(Folder,"sneak.txt"));
+            using var notes=new StreamWriter(Path.Combine(Folder,"sneak.txt")){AutoFlush=true};
             notes.WriteLine($"{nest.key} at {nest.east},{nest.north} start {start} audio {AudioSettings.outputSampleRate}");
             void Note(int frame)
             {
@@ -64,36 +77,49 @@ namespace Heliopause
             }
             float prior=Time.captureDeltaTime,volume=AudioListener.volume;
             Time.captureDeltaTime=dt;
-            bool recording=AudioRenderer.Start();
+            var pad=InputSystem.AddDevice<Gamepad>();
+            bool recording=!CheckingKeepers && AudioRenderer.Start();
             AudioListener.volume=game.Settings.volume;
             try
             {
-                for(int frame=-60;frame<225;frame++)
+                // Approach after the flank glance, then walk round to the next spot.
+                for(int frame=-60;frame<395;frame++)
                 {
-                    // Try again on the next trip, starting the hold while
-                    // both noses face out, a second earlier than before.
-                    if(frame==105) BinarySystem.Reset(start+nest.interval-1.3);
                     BinarySystem.Advance(dt);
-                    float t=Mathf.Clamp01((frame+50)*dt/1.5f);
+                    float t=Mathf.Clamp01((frame-30)*dt/.65f);
                     var offset=(-way*.79f+side*.613f)*(1.78f-.55f*t);
+                    if(frame>=125) offset=Vector2.Lerp(offset,way*.68f+side*.7f,Mathf.SmoothStep(0,1,(frame-125)/30f));
+                    if(frame>=305) offset=Vector2.Lerp(offset,way*.7f-side*.74f,Mathf.SmoothStep(0,1,(frame-305)/18f));
                     double e=nest.east+offset.x,n=nest.north+offset.y;
                     OceanWorld.TryFloor(e,n,out float floor);
                     OceanWorld.TryFloor(nest.east,nest.north,out float lip);
                     game.transform.position=Place(e,n,floor);
                     var eye=Place(e,n,floor+1.05f);
-                    var target=Place(nest.east,nest.north,lip+.05f);
-                    float lift=Mathf.SmoothStep(0,1,(frame-174)/16f);
-                    game.eyes.fieldOfView=Mathf.Lerp(20,59,lift);
+                    Vector3 Target(Vector2 shift) => Place(nest.east+shift.x,nest.north+shift.y,lip+.04f);
+                    var target=Target(frame is >=155 and <305?new Vector2(.38f,0):Vector2.zero);
+                    game.eyes.fieldOfView=Mathf.Lerp(25,36,Mathf.SmoothStep(0,1,(frame-120)/20f));
                     game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
                     game.weather.Simulate(game,dt);
                     plants.Refresh(false);
                     game.Fauna.Tick(dt);
-                    var ray=new Ray(eye,game.eyes.transform.forward);
-                    bool aim=game.Fauna.AimPair(ray,out var hint);
-                    game.Fauna.HoldPair((frame>=0 && frame<100 || frame>=111) && aim,dt);
+                    bool key=frame>=51 && frame<122 || frame>=157 && frame<228;
+                    bool button=frame>=235 && frame<304 || frame>=325 && frame<390;
+                    InputSystem.QueueStateEvent(pad,button?new GamepadState().WithButton(GamepadButton.West):new GamepadState());
+                    KeeperInput(key,dt);
                     game.Tools.Tick(dt);
-                    if(frame%15==0) notes.WriteLine($"{hint} feet {game.Feet.Momentum} outside {game.Outside} brood {nest.brood}");
+                    if(frame%15==0) notes.WriteLine($"{game.Prompt} awake {plants.Sleepers.awake}");
                     Note(frame);
+                    if(frame==121 && !plants.Sleepers.awake) throw new InvalidOperationException("Claim failed");
+                    if(frame==227 && (!plants.Sleepers.awake || plants.Sleepers.bedEast==nest.east && plants.Sleepers.bedNorth==nest.north))
+                        throw new InvalidOperationException("Move failed");
+                    if(frame==304)
+                    {
+                        var save=new JourneyRecord();
+                        plants.Capture(save);
+                        plants.Restore(JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(save)));
+                        if(!plants.PairInHand) throw new InvalidOperationException("Carry failed");
+                        notes.WriteLine($"reload in hand {plants.PairInHand} {plants.Sleepers.claim.first}");
+                    }
                     yield return Frames(1);
                     if(recording)
                     {
@@ -102,7 +128,7 @@ namespace Heliopause
                         if(count>0 && AudioRenderer.Render(buffer) && frame>=0)
                             foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
                     }
-                    if(frame<0) continue;
+                    if(CheckingKeepers || frame<0) continue;
                     Grab(image);
                     var jpg=image.EncodeToJPG(92);
                     film.Write(jpg,0,jpg.Length);
@@ -129,8 +155,7 @@ namespace Heliopause
                     }
                     CheckDonor();
                     if(plants.PairInHand || !plants.Sleepers.awake || !pair.claim.Held || plants.Sleepers.tips!=pair.tips ||
-                        !plants.Sleepers.claim.Equals(pair.claim) || plants.Sleepers.bedEast!=plants.Sleepers.east ||
-                        plants.Sleepers.bedNorth!=plants.Sleepers.north ||
+                        !plants.Sleepers.claim.Equals(pair.claim) ||
                         plants.Sleepers.Id(0)!=LifeHash.Of(nest.key,0) || plants.Sleepers.Id(1)!=LifeHash.Of(nest.key,1))
                         throw new InvalidOperationException("Awake pair changed on reload");
                     notes.WriteLine($"Guest replay and reload passed. Empty donor. {pair.Id(0)} {pair.Id(1)} tips {pair.tips}");
@@ -139,6 +164,7 @@ namespace Heliopause
             }
             finally
             {
+                InputSystem.RemoveDevice(pad);
                 if(recording) AudioRenderer.Stop();
                 Time.captureDeltaTime=prior;
                 AudioListener.volume=volume;

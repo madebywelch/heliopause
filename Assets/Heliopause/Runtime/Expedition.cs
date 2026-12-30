@@ -804,7 +804,7 @@ namespace Heliopause
             if(!weatherInput) PlantCaseInput(k);
             if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && Pack.Held==Inventory.Tool.None &&
                 weather.TryGetComponent<FloraField>(out var field) && field.PairInHand)
-                Prompt=$"Two Thimblebacks in cold sleep     {field.Sleepers.tips} sedge tips";
+                Prompt=field.Sleepers.Cargo;
             Uproot(!weatherInput && (k.Held(Act.Use) || k.Held(Act.Click)),dt);
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);

@@ -47,9 +47,14 @@ namespace Heliopause
                 !FindAnyObjectByType<KestrelModel>(FindObjectsInactive.Include),"server has no camera, expedition or ship");
             crew=server.Session;
             yield return Wait("empty listener",()=>crew.IsHost && crew.Me==null && crew.Pilots.Length==0);
+            if(Part=="keepers") PreparePasture();
             File.WriteAllText(Path.Combine(Run,"listening"),"");
             yield return Wait("guest 1 gear received",()=>Find(1)!=null && crew.Get<CrewGear>().For(1).Pack!=null,60);
-            if(Part=="sedge")
+            if(Part=="keepers")
+            {
+                yield return Wait("both keepers left",()=>crew.Pilots.Length==0,180);
+            }
+            else if(Part=="sedge")
             {
                 yield return SedgePair();
                 yield return Wait("both gardeners left",()=>crew.Pilots.Length==0,60);
@@ -94,7 +99,8 @@ namespace Heliopause
 
         IEnumerator ServerGuest()
         {
-            if(Part=="sedge") yield return SedgePair();
+            if(Part=="keepers") yield return KeeperPair();
+            else if(Part=="sedge") yield return SedgePair();
             else if(Part=="server2")
             {
                 yield return Wait("second Dray landed",()=>!game.Boarding && crew.LocalPeer==2 && game.FreightLanded);

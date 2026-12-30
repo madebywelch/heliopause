@@ -1,3 +1,7 @@
+0372
+- Claim a Foldray family and carry it home in the cold sleep case
+- Your awake Thimblebacks stay yours when you leave and rejoin
+
 0371
 - Point at an item with mouse or pad to see its use and weight
 - Furnaces explain ship power before placement and name their output

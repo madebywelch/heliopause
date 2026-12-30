@@ -104,9 +104,12 @@ namespace Heliopause
             yield return Settle();
             if(founders)
             {
-                var feet=At(pan+outwards*.87f,.01f);
+                game.Pack.Stow();
+                Call(game,"SetStation",Expedition.Station.Walking);
+                foreach(var part in game.GetComponentsInChildren<Renderer>()) part.enabled=false;
+                var feet=At(pan+outwards*.78f,.01f);
                 game.transform.position=feet;
-                eye=At(pan+outwards*.86f+pan*.58f,.43f);
+                eye=At(pan+outwards*.78f,.99f);
                 game.eyes.fieldOfView=40;
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(At(pan+outwards*.09f,.045f)-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
                 game.Fauna.Cellars(.1f);
@@ -118,7 +121,7 @@ namespace Heliopause
                     {
                         BinarySystem.Reset(time+=.1);
                         game.Fauna.Cellars(.1f);
-                        game.Fauna.HoldPair(hold,.1f);
+                        KeeperInput(hold,.1f);
                         yield return Frames(1);
                     }
                 }
@@ -173,7 +176,7 @@ namespace Heliopause
                 notes.WriteLine($"stereo s16le {AudioSettings.outputSampleRate} Hz, town {town.Seed} door {door}, dry {dry.Epoch:R} wet {wet.Epoch:R} lead {lead:R} sand {wet.Now:F1}");
                 float prior=Time.captureDeltaTime,volume=AudioListener.volume;
                 Time.captureDeltaTime=dt;
-                bool recording=AudioRenderer.Start();
+                bool recording=!CheckingKeepers && AudioRenderer.Start();
                 AudioListener.volume=game.Settings.volume;
                 try
                 {
@@ -192,7 +195,7 @@ namespace Heliopause
                             if(!game.Fauna.Colonies.TrayTarget(mouth.East+pan.x,mouth.North+pan.y,out _,out _,out var action,out _) ||
                                 action!=expected) throw new InvalidOperationException($"Tray at frame {frame}: {action}, expected {expected}");
                         }
-                        game.Fauna.HoldPair(frame<240 || frame>=322 && frame<350 || frame>=360,dt);
+                        KeeperInput(frame>=322 && frame<350 || frame>=360,dt);
                         if(frame%30==0) notes.WriteLine($"{frame} departing {game.Trays[town.Seed].founders.departing} ready {ready} held {game.Fauna.SleepProgress}");
                         if(frame<240 && (ready || game.Fauna.SleepProgress>0) || frame==359 && (game.Fauna.SleepProgress!=0 ||
                             game.Trays[town.Seed].founders.claim.Held)) throw new InvalidOperationException("Early claim");
@@ -204,6 +207,7 @@ namespace Heliopause
                             if(count>0 && AudioRenderer.Render(buffer))
                                 foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
                         }
+                        if(CheckingKeepers) continue;
                         if(frame==345) Save("cellarer-founders");
                         if(frame==445) Save("cellarer-bed");
                         Grab(image);
@@ -227,6 +231,19 @@ namespace Heliopause
                     restored.founders.claim.second!=tray.founders.Animal(town.Seed,1))
                     throw new InvalidOperationException("Awake founders changed on reload");
                 Use(KeeperTray.Action.Recover,false);
+                if(CheckingKeepers)
+                {
+                    for(int i=0;i<26;i++)
+                    {
+                        BinarySystem.Advance(.1f);
+                        game.Fauna.Cellars(.1f);
+                        KeeperInput(i>0,.1f);
+                        yield return Frames(1);
+                    }
+                    Press();
+                    if(!game.Trays[town.Seed].founders.sealedBed) throw new InvalidOperationException("Did not seal "+game.Prompt);
+                    File.WriteAllText(Path.Combine(Folder,"pair.json"),JsonUtility.ToJson(new JourneyRecord {Trays=game.SaveTrays()}));
+                }
                 notes.WriteLine("Both visits, wet departure, interrupted hold, awake claim and reload passed");
                 game.enabled=true;
                 yield break;

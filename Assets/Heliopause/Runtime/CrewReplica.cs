@@ -118,7 +118,7 @@ namespace Heliopause
             new("Hose",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewHose(c,g),80),
             new("Parked",Flow.State,Writer.Host,2,(c,g)=>new CrewParked(c,g)),
             new("Trays",Flow.Log,Writer.Host,8,(c,g)=>new CrewTrays(c,g)),
-            new("Sleep",Flow.Log,Writer.Host,8,(c,g)=>new CrewSleep(c,g)),
+            new("Sleep",Flow.Log,Writer.Host,9,(c,g)=>new CrewSleep(c,g)),
             new("Foldray",Flow.Log,Writer.Host,4,(c,g)=>new CrewFoldray(c,g)),
             new("Satellites",Flow.Log,Writer.Host,6,(c,g)=>new CrewSatellites(c,g),needsScene:true)
         };

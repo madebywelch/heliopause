@@ -24,8 +24,17 @@ namespace Heliopause
             var face=new Vector2(-side.y,side.x);
             var from=side*4+face*.6f;
             (t.feetEast,t.feetNorth)=(t.east+from.x,t.north+from.y);
+            Call(game,"SetStation",Expedition.Station.Walking);
             t.Stand(true);
             game.Fauna.SettleHart(t,face);
+            for(int tick=0;tick<25;tick++)
+            {
+                KeeperInput(true,.1f);
+                if(tick==0) Debug.Log("LOOK "+game.Prompt);
+                yield return Frames(1);
+            }
+            Press();
+            if(!t.plants.pairs.hart.claim.Held) throw new InvalidOperationException("Hart not claimed");
             var field=t.plants;
             var kept=field.pairs.hart;
             var state=new JourneyRecord();
@@ -38,6 +47,8 @@ namespace Heliopause
                 throw new InvalidOperationException("Guest claim changed");
             field.Restore(JsonUtility.FromJson<JourneyRecord>(saved));
             if(!field.pairs.hart.claim.Equals(kept.claim) || field.pairs.hart.Bed!=kept.Bed) throw new InvalidOperationException("Reload changed claim");
+            Debug.Log("LOOK Reedhart claimed and reloaded");
+            if(CheckingKeepers) yield break;
             using var notes=new StreamWriter(Path.Combine(Folder,"hart.txt")){AutoFlush=true};
             notes.WriteLine($"audio {AudioSettings.outputSampleRate} guest and save OK {kept.claim.first}");
             const float dt=1f/30;

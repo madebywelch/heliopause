@@ -127,10 +127,23 @@ namespace Heliopause
         internal static bool Here => World==0 && ReliefMap.Revision is 1 or 2 && Seed(0)==DefaultSeed(0);
         internal static readonly (int x,int z) OldBank=(int.MinValue,0);
         internal (int x,int z) cell=OldBank;
+        internal static (int x,int z) Cell(double e,double n)
+        {
+            int side=FloraField.RaySide;
+            int i=(int)Math.Floor(e/side),j=(int)Math.Floor(n/side);
+            return e==(i+.5)*side && n==(j+.5)*side?(i,j):OldBank;
+        }
+
+        internal static uint Identity((int x,int z) cell,int seat) =>
+            unchecked((uint)(cell.x*73856093^cell.z*19349663)+8210u+(uint)seat);
+        internal static uint Key((int x,int z) cell) => LifeHash.Seeded(821,(uint)cell.x,(uint)cell.z)|1u;
+        internal static FoldrayFamily Saved((int x,int z) origin) => origin==OldBank?LifeLedger.Foldrays:
+            LifeLedger.Meadows.TryGetValue(origin,out var saved)?saved:null;
         internal int size=6;
         internal bool Legacy => cell==OldBank;
-        internal double E => Legacy?East:(cell.x+.5)*FloraField.RaySide;
-        internal double N => Legacy?North:(cell.z+.5)*FloraField.RaySide;
+        internal (double e,double n)? bed;
+        internal double E => bed?.e ?? (Legacy?East:(cell.x+.5)*FloraField.RaySide);
+        internal double N => bed?.n ?? (Legacy?North:(cell.z+.5)*FloraField.RaySide);
         const double Slot=360;
         internal const int Reserve=9; // 297.2 ks to the next reliable return, 22 mW.
         internal int pearls,youngMg,flier,upkeep=200;
@@ -278,7 +291,7 @@ namespace Heliopause
             for(int i=0;i<size;i++)
             {
                 var (bed,q)=FoldrayNest.Bed(i);
-                var a=new FaunaContact { Species=FaunaKinds.Foldray,Id=unchecked((uint)(cell.x*73856093^cell.z*19349663)+8210u+(uint)i),Scale=scale,FullScale=scale,
+                var a=new FaunaContact { Species=FaunaKinds.Foldray,Id=Identity(cell,i),Scale=scale,FullScale=scale,
                     Position=home.MultiplyPoint3x4(bed),Forward=turn*q*Vector3.forward,Normal=turn*q*Vector3.up,
                     Up=up,Travel=Vector2.up,Maturity=1,Vitality=1,Rest=1 };
                 if(i==flier && distance>0 && age<2*distance+3)
@@ -413,7 +426,36 @@ namespace Heliopause
         // A 32 m view can touch only the current 40 m square and its neighbours.
         // Cache empty squares too. Only a flight makes a new entry in the save.
         readonly RayHome[] rayHomes=new RayHome[9];
-        RayHome oldHome;
+        const int RayBank=-4;
+        RayHome oldHome,keptHome;
+
+        bool AtFamily(Ray ray,Vector3 feet,out FoldrayFamily family)
+        {
+            bool Aimed(FoldrayFamily f)
+            {
+                if(f==null || flora.pairs.Spent(seed,FoldrayFamily.Key(f.cell)) ||
+                    DistanceSq(f.E-eyeX,f.N-eyeZ)>9 || !TryGround(f.E,f.N,out float h)) return false;
+                var lip=inverse*Relative(f.E,f.N,h+FoldrayNest.Lip.y);
+                float along=Vector3.Dot(lip-ray.origin,ray.direction);
+                return along>0 && (feet-lip).sqrMagnitude<=2.25f && (ray.GetPoint(along)-lip).sqrMagnitude<=.14f*.14f &&
+                    !Physics.Linecast(ray.origin,lip,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            }
+            family=oldHome?.family;
+            if(Aimed(family)) return true;
+            foreach(var home in rayHomes)
+                if(Aimed(home?.family)) { family=home.family; return true; }
+            family=null;
+            return false;
+        }
+
+        bool FamilyNearby(double x,double z)
+        {
+            bool Near(FoldrayFamily f) => f!=null && f.cell!=flora.Sleepers.Origin &&
+                DistanceSq(f.E-x,f.N-z)<.36f;
+            if(Near(oldHome?.family)) return true;
+            foreach(var home in rayHomes) if(Near(home?.family)) return true;
+            return false;
+        }
         readonly Knotbloom.Patch rayPatch=new();
         FoldrayNest stone;
         FoldrayAudio rays;
@@ -425,6 +467,8 @@ namespace Heliopause
             Array.Clear(rayHomes,0,rayHomes.Length);
             oldHome?.search?.Dispose();
             oldHome=null;
+            keptHome?.search?.Dispose();
+            keptHome=null;
             stone?.Dispose();
             stone=null;
             if(raySounds!=null) UnityEngine.Object.Destroy(raySounds);
@@ -438,7 +482,27 @@ namespace Heliopause
             const int side=FloraField.RaySide;
             int x=(int)Math.Floor(eyeX/side),z=(int)Math.Floor(eyeZ/side);
             var old=FoldrayFamily.Here?LifeLedger.Foldrays:null;
-            if(old!=null && DistanceSq(eyeX-old.E,eyeZ-old.N)<=32*32)
+            var pair=flora.Sleepers;
+            bool Vacant((int x,int z) cell) => pair.Family && pair.Origin==cell ||
+                flora.pairs.Spent(seed,FoldrayFamily.Key(cell));
+            if(pair.Family && pair.awake && pair.seed==seed && DistanceSq(eyeX-pair.bedEast,eyeZ-pair.bedNorth)<=32*32)
+            {
+                var family=FoldrayFamily.Saved(pair.Origin);
+                if(family==null)
+                {
+                    family=new FoldrayFamily {cell=pair.Origin,size=pair.foldrays};
+                    LifeLedger.Remember(family);
+                }
+                // The donor cell stays the identity. Only the flight routes move.
+                if(keptHome?.family!=family || family.bed!=(pair.bedEast,pair.bedNorth))
+                {
+                    keptHome?.search?.Dispose();
+                    family.bed=(pair.bedEast,pair.bedNorth);
+                    keptHome=new RayHome {family=family};
+                }
+                Attend(keptHome,dt,draw);
+            }
+            if(old!=null && !Vacant(old.cell) && DistanceSq(eyeX-old.E,eyeZ-old.N)<=32*32)
             {
                 if(oldHome?.family!=old) oldHome=new RayHome {family=old};
                 Attend(oldHome,dt,draw);
@@ -450,7 +514,8 @@ namespace Heliopause
                 double e=(i+.5)*side,n=(j+.5)*side;
                 if(DistanceSq(eyeX-e,eyeZ-n)>32*32) continue;
                 // A saved stone has first claim on its whole feeding disc.
-                if(old!=null && DistanceSq(old.E-e,old.N-n)<40*40) continue;
+                if(old!=null && DistanceSq(FoldrayFamily.East-e,FoldrayFamily.North-n)<40*40) continue;
+                if(Vacant((i,j))) continue;
                 int slot=((i%3+3)%3)*3+(j%3+3)%3;
                 var home=rayHomes[slot];
                 LifeLedger.Meadows.TryGetValue((i,j),out var saved);

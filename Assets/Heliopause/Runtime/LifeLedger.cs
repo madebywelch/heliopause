@@ -18,6 +18,7 @@ namespace Heliopause
         // Old flights have one unaddressed family. Keep it outside the rolling
         // history of meadow flights so visiting new places cannot displace it.
         internal static FoldrayFamily Foldrays;
+        internal static (int,int)? keptMeadow;
         const int MeadowCap=512;
         internal static readonly Dictionary<(int x,int z),FoldrayFamily> Meadows=new();
         static readonly Queue<(int,int)> meadowOrder=new();
@@ -27,7 +28,11 @@ namespace Heliopause
             if(family.Legacy) { Foldrays=family; return; }
             if(!Meadows.ContainsKey(family.cell))
             {
-                if(Meadows.Count==MeadowCap) Meadows.Remove(meadowOrder.Dequeue());
+                if(Meadows.Count==MeadowCap)
+                {
+                    if(meadowOrder.Peek()==keptMeadow) meadowOrder.Enqueue(meadowOrder.Dequeue());
+                    Meadows.Remove(meadowOrder.Dequeue());
+                }
                 meadowOrder.Enqueue(family.cell);
             }
             Meadows[family.cell]=family;

@@ -16,6 +16,8 @@ import sys
 import tempfile
 import time
 
+TWO_GUESTS = ('serverpair', 'sedge', 'keepers')
+LISTENERS = ('server', *TWO_GUESTS)
 TEST = Path(__file__).resolve().parent
 ROOT = TEST.parents[2]
 sys.dont_write_bytecode = True
@@ -60,7 +62,7 @@ def build(work, logs):
             raise RuntimeError(f'Crew fixture would replace production script {source.name}')
         shutil.copyfile(source, destination)
 
-    verify.player_terrain(runtime, 'System.Environment.GetEnvironmentVariable("CREW_PART")=="wick" ? 1 : DefaultTerrain')
+    verify.player_terrain(runtime, 'System.Environment.GetEnvironmentVariable("CREW_PART") is "wick" or "keepers" ? 1 : DefaultTerrain')
     # Never bind the regular game port from an automated test.
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
@@ -107,7 +109,7 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
                HELIOPAUSE_SAVE_ROOT=str(saves or temp / 'saves'), **extra)
     # Pictures need a window on this Mac's desktop. Nothing else does.
     unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
-    if extra.get('CREW_PART') in ('server', 'serverpair', 'sedge') and role == 'host':
+    if extra.get('CREW_PART') in LISTENERS and role == 'host':
         unseen = ['-batchmode', '-nographics', '-crew-server']
     if extra.get('CREW_EARLYBOARD') or extra.get('CREW_FREIGHT'):
         unseen.append('-noaudio')
@@ -127,7 +129,7 @@ def hulls(part):
         return 'Turnstone', 'Kestrel'
     if part == 'parked':
         return 'Swift', 'Swift'
-    if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit', 'server', 'serverpair', 'sedge'):
+    if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit', *LISTENERS):
         return 'Dray', 'Dray'
     if part == 'homes' or os.getenv('CREW_LANDED') == '1' or os.getenv('CREW_PLANTS'):
         return 'Dray', 'Kestrel'
@@ -136,7 +138,7 @@ def hulls(part):
 
 def failure_logs(logs, part):
     # The release report outlives the Studio's temporary logs.
-    for role in (('host', 'first', 'guest') if part in ('serverpair', 'sedge') else ('host', 'guest')):
+    for role in (('host', 'first', 'guest') if part in TWO_GUESTS else ('host', 'guest')):
         path = logs / (role + '.log')
         try:
             lines = path.read_text(errors='replace').splitlines()
@@ -195,7 +197,7 @@ def pair(player, port, work, logs, part=''):
                 writer.kill()
                 writer.wait()
         host_saves = work / 'writer' / 'saves'
-    server_pair = part in ('serverpair', 'sedge')
+    server_pair = part in TWO_GUESTS
     spoilt = 'delay=.001' if part == 'serverpair' else os.environ.get('CREW_LINK')
     link = badlink.BadLink(('127.0.0.1', port), **badlink.settings(spoilt)) if spoilt else None
 
@@ -796,7 +798,7 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    modes = ('server', 'serverpair', 'sedge', 'pair', 'wells', *PARTS, *pairs,
+    modes = (*LISTENERS, 'pair', 'wells', *PARTS, *pairs,
              'earlyboard', 'heron', 'freightkeep', 'crowd', 'ten', 'slings', 'parked',
              'wick', 'cases', 'satellites', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'bread',
              'hose', 'seep', 'soak', 'movement')
@@ -855,11 +857,13 @@ if __name__ == '__main__':
                 elif kind == 'slings':
                     aboard(player, port, run, logs / kind, 'CREW_SLINGS', 'Swift')
                     print('PASS Two players at the slings')
-                elif kind in ('server', 'serverpair', 'sedge'):
+                elif kind in LISTENERS:
                     try:
                         pair(player, port, run, logs / kind, kind)
                     finally:
                         failure_logs(logs / kind, kind)
+                    if kind == 'keepers':
+                        print('PASS Two guests race for one pair, claim a Reedhart and return')
                     if kind == 'serverpair':
                         print('PASS Two guests on a pilotless server, shared cells and reconnect')
                 elif kind in ('cases', 'satellites'):

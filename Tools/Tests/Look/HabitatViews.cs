@@ -543,6 +543,12 @@ namespace Heliopause
                 Require(site.Facing(unit)?.Blocked==false,"the unit works on this wall");
                 Stand(World(site,new Vector3(1.6f,.05f,1.2f)));
             }
+            bool playBeds=only=="home-habitat-bread" && Environment.GetEnvironmentVariable("KEEPER_CHECK")=="1";
+            if(playBeds)
+            {
+                Fit(site,HomeKind.Locker,new Vector3(3,0,3),0,HomeMount.Floor);
+                Fit(site,HomeKind.Battery,new Vector3(7,0,-1.1f),0,HomeMount.Floor);
+            }
             Fill(site,9);
             for(int i=0;i<600;i++) site.Air.Step(.25,94,Array.Empty<HomeAir.Door>(),1);
             yield return Settle(120);
@@ -566,6 +572,7 @@ namespace Heliopause
                 yield return Settle(90);
                 if(founders)
                 {
+                    if(playBeds) { yield return PlayBeds(site); yield break; }
                     CheckFounders(site);
                     if(only=="home-habitat-bread")
                     {

@@ -3,7 +3,8 @@
 On macOS with Python 3.9+ and the Unity version in `ProjectSettings/ProjectVersion.txt`, run
 
 ```sh
-python3 Tools/Tests/Crew/run.py              # six independent host and guest pairs
+python3 Tools/Tests/Crew/run.py              # seven independent host and guest pairs
+python3 Tools/Tests/Crew/run.py keepers     # two guests claim animals on a headless listener and the keeper returns
 python3 Tools/Tests/Crew/run.py transit      # just warp and host loss
 python3 Tools/Tests/Crew/run.py crowd        # four players on bad links
 python3 Tools/Tests/Crew/run.py ten          # ten players at once
@@ -20,10 +21,11 @@ python3 Tools/Tests/Crew/run.py seep         # a guest fills an oil canister, sa
 python3 Tools/Tests/Crew/run.py hose         # needs CREW_SEE. The captain sees and hears the guest dig soil and rock and pour
 ```
 
-The default `pair` builds once and starts six pairs together. Each has its own loopback port, saves, barriers and player logs under `pair/<part>/`. The runner reports each result as it finishes and fails if any part fails. Pass a part name to run just that pair.
+The default `pair` builds once and starts seven pairs together. Each has its own loopback port, saves, barriers and player logs under `pair/<part>/`. The runner reports each result as it finishes and fails if any part fails. Pass a part name to run just that pair.
 
 | Part | Host, guest | Checks |
 | --- | --- | --- |
+| `nursery` | Kestrel, Kestrel | Two harvests, a repeated order and a contested portion. Continue restores both packs and the guest's animal claims. |
 | `homes` | Dray, Kestrel | Shared terrain, wildlife, vehicles, building, a refused crossing between two plans and world replay on rejoin |
 | `deck` | Kestrel, Kestrel | Chat, boarding, cabin systems, hatches, flight and returning to the parked ship |
 | `hold` | Dray, Dray | The same visit with the hold, its ramp and the vehicles |
