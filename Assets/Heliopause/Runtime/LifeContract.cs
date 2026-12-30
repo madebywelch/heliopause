@@ -7,14 +7,14 @@ namespace Heliopause
     public enum LifeStation:byte { None,Feed,Water,Bed,Lookout,Nursery,Display,Salt,Den,Crossing,Bask,Refuge }
     public enum LifeCause:byte { None,Young,Hunter,Hardship,Age,Fall,People }
     public enum LifeEventKind:byte { None,Birth,Contest,Hunt,Crossing }
-    public enum FaunaAct:byte { Free,Graze,Walk,Drink,Wade,Lick,Lie,Watch,Bask,Nurse,Nuzzle,Play,Display,Parallel,Clash,Shove,Court,Guard,Mark,Call,Stalk,Ambush,Drag,Carry,Stand,Limp,Rear,Ring,Freeze,Soar,Perch,Dig,Tamp,Sew }
+    public enum FaunaAct:byte { Free,Graze,Walk,Drink,Wade,Lick,Lie,Watch,Bask,Nurse,Nuzzle,Play,Display,Parallel,Clash,Shove,Court,Guard,Mark,Call,Stalk,Ambush,Drag,Carry,Stand,Limp,Rear,Ring,Freeze,Soar,Perch,Dig,Tamp,Sew,Roll }
     public enum FaunaCueKind:byte { Person,Trike,Ship,Tool,Hunter,Carcass,SkyAlarm,GroundAlarm,Kite }
 
     internal static class FaunaKinds
     {
         public const int Reedhart=0,Sailback=1,Tidecrown=2,Frostback=3,Riftstalker=4,Ledgehorn=5,Stonepip=6,Ferndiver=7,Galekite=8,Lowmane=9,Count=10;
         // Bodies only. No herd seats, ledger entries or network species yet.
-        public const int Mender=Count,Thimbleback=Count+1,Thatchcurl=Count+2,Longhand=Count+3,Hemling=Count+4,Dewneck=Count+5,Cellarer=Count+6,Pocketbill=Count+7,Stitchcase=Count+8;
+        public const int Mender=Count,Thimbleback=Count+1,Thatchcurl=Count+2,Longhand=Count+3,Hemling=Count+4,Dewneck=Count+5,Cellarer=Count+6,Pocketbill=Count+7,Stitchcase=Count+8,Foldray=Count+9;
     }
 
     // Metres, degrees and shares of 0 to 1. Water is height above the waterline

@@ -19,6 +19,12 @@ namespace Heliopause
         static readonly Vector3 pin=new(1.1f,.19f,.77f);
         internal const float LegLength=1.24f;
 
+        // Travel on the back with the mast along the hold. Upright the head hits the hatch.
+        // Origin at deck level under the centre of the load. Folded height is 2.866 m from base to head.
+        internal static readonly Vector3 CargoSize=new(2.56f,1.90f,2.88f);
+        internal static readonly Matrix4x4 CargoPose=Matrix4x4.TRS(new Vector3(0,CargoSize.y/2,-1.433f),
+            Quaternion.Euler(90,0,0),Vector3.one);
+
         // Share of the way at which each stage begins and ends. A stage waits for what is in its way:
         // the collar for the packs above it, the right wing for the left one that lies on it.
         static readonly (float from,float to) legs=(0,.09f), jacks=(.09f,.14f), mast=(.14f,.30f), collar=(.30f,.37f),

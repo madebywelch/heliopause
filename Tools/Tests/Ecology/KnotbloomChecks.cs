@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -10,6 +11,53 @@ namespace Heliopause
             MeadowPair.Arrived=enabled;
             foreach(var patch in layers[3].patches) patch.refill=true;
             Refresh(false);
+        }
+
+        internal List<Knotbloom.Flower> Blooms(double epoch)
+        {
+            var all=new List<Knotbloom.Flower>();
+            var patch=new Knotbloom.Patch();
+            foreach(var bed in layers[3].patches)
+            {
+                if(bed.count==0) continue;
+                Flowers(bed.x,bed.z,epoch,patch);
+                all.AddRange(patch.Flowers);
+            }
+            return all;
+        }
+
+        // Open ground among the flowers, away from everything taller than the sedge.
+        internal (double east,double north) Clearing(double east,double north,List<Knotbloom.Flower> blooms)
+        {
+            var tall=new List<(double e,double n,float room)>();
+            for(int species=0;species<layers.Length;species++)
+            {
+                if(species==3) continue;
+                foreach(var patch in layers[species].patches)
+                    for(int i=0;i<patch.count;i++)
+                    {
+                        double e=patch.x*(double)layers[species].side+patch.plants[i].root.x,n=patch.z*(double)layers[species].side+patch.plants[i].root.z;
+                        if(Math.Abs(e-east)<20 && Math.Abs(n-north)<20) tall.Add((e,n,species==0?5:species<3?1.6f:.9f));
+                    }
+            }
+            float best=float.MinValue;
+            var found=(east,north);
+            for(int i=-60;i<=60;i++)
+            for(int j=-60;j<=60;j++)
+            {
+                double e=east+.2*i,n=north+.2*j;
+                if(OceanWorld.OverlapsRock(e,n,.6f)) continue;
+                float score=0;
+                foreach(var p in tall) score-=2*Mathf.Max(0,p.room-(float)Math.Sqrt((p.e-e)*(p.e-e)+(p.n-n)*(p.n-n)));
+                foreach(var f in blooms)
+                {
+                    double far=Math.Sqrt((f.east-e)*(f.east-e)+(f.north-n)*(f.north-n));
+                    score+=far<.3?-.3f:far<.9?.25f:0;
+                }
+                if(score>best) (best,found)=(score,(e,n));
+            }
+            Debug.Log($"LOOK foldray clearing {best:F2} at {found}, {tall.Count} tall plants, {blooms.Count} flowers");
+            return found;
         }
 
         internal void MeadowFrame() => Refresh(true,game.eyes);

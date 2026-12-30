@@ -45,6 +45,7 @@ namespace Heliopause
         public int BodyPlan => FaunaPopulation.BodyPlan(Species);
         public bool Sentinel, Running, Watching, Regrouping, Feeding;
         internal bool CarryingFrost, Nut, Empty; // Nut: a Keepnut lies in the pouch. Empty: the larva has left its case
+        internal float Throat;       // How full of nectar, from 0 to 1
         public bool Dead;
         public float DeathTime, Clearance;
         public Vector2 Impact;
@@ -65,7 +66,7 @@ namespace Heliopause
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
             FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
-            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase=>"STITCHCASE",
+            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase=>"STITCHCASE",FaunaKinds.Foldray=>"FOLDRAY",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.

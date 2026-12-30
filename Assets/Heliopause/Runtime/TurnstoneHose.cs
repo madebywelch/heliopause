@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The hose between the drive and the fore side of the tower. It gives as the drive runs, so its bow is
+    // The hose between the drive and its post on the frame under the mast. It gives as the drive runs, so its bow is
     // drawn anew for every height, from the same points as in the drawing.
     sealed class TurnstoneHose : IDisposable
     {
-        const float Radius=.034f, Floor=1.22f, Well=2.35f, Slide=2.58f;
+        const float Radius=.034f, Floor=1.22f, Well=2.35f;
         const int Sides=12, Smooth=8, Pins=8, Rings=(Pins-1)*Smooth+1;
         readonly ChannelRig rig;
         readonly Mesh mesh=new(){name="Drive hose"};
@@ -37,7 +37,7 @@ namespace Heliopause
             mesh.bounds=new Bounds(new(-.25f,3.1f,Well+.45f),new(.7f,5.4f,.8f));
         }
 
-        // Middle of the hose in ship axes, from the drive to its clamp on the tower. t runs from 0 to 1.
+        // Middle of the hose in ship axes, from the drive to its clamp on the post. t runs from 0 to 1.
         internal Vector3 Along(float t)
         {
             float at=Mathf.Clamp01(t)*(Pins-1);
@@ -50,11 +50,10 @@ namespace Heliopause
         internal void Draw()
         {
             float up=rig["drive"]-Floor;
-            Vector3 a=new(-.345f,up+1.29f,Well+.35f), e=new(-.17f,4.85f-Floor-Slide*(1-rig["tower"]),Well+.545f);
-            // Both ends shake with the tower.
+            Vector3 a=new(-.345f,up+1.29f,Well+.35f), e=new(-.17f,4.85f-Floor,Well+.545f);
+            // Only the end at the drive shakes with the mast.
             var mast=rig.At("Drive").parent;
             a=mast.localRotation*a+mast.localPosition;
-            e=mast.localRotation*e+mast.localPosition;
             float dip=Mathf.Min(a.y,e.y)-.34f;
             pins[0]=a;
             pins[1]=a+new Vector3(-.03f,-.03f,.06f);

@@ -25,7 +25,10 @@ def squeeze(p, axis, k):
 
 def solve(st):
     s = dict(WORK, **st); T = Matrix.Translation; M = {}; mix = lambda a, b, t: a + (b - a) * t
-    M["Tower"] = T((0, 0, -F.UPPER["slide"] * (1 - s["tower"]))); M["Drive"] = T((0, 0, s["ql"] - F.DRIVE["low"])); M["Well"] = T((0, 0, F.WELL["up"] * s["well"]))
+    M["Tower"] = about((0, *F.MAST["pivot"]), (90 * (1 - s["tower"]), "X")); M["Drive"] = T((0, 0, s["ql"] - F.DRIVE["low"])); M["Well"] = T((0, 0, F.WELL["up"] * s["well"]))
+    # The rams follow the mast from one node of the table to the next
+    R = F.RAMS; at = F.ram_steps(); k = min(int(s["tower"] * R["steps"]), R["steps"] - 1); f = s["tower"] * R["steps"] - k; a, l = (mix(at[k][j], at[k + 1][j], f) for j in (1, 2)); d = V((0, R["eye"][0] - R["base"][0], R["eye"][1] - R["base"][1]))
+    for n, k in SIDES: M["Ram " + n] = about((k * R["x"], *R["base"]), (a, "X")); M["Ram rod " + n] = M["Ram " + n] @ T(d.normalized() * (l - d.length))
     for i in range(3): a = radians(120 * i + 90); M[f"Jaw {i + 1}"] = M["Well"] @ T(V((cos(a), sin(a), 0)) * F.JAW["open"] * s["jaws"])
     for n, k in (("Hatch fore", 1), ("Hatch aft", -1)): M[n] = T((0, k * F.BELLY["slide"] * s["hatch"], 0))
     # The chute hangs on two links, so it stays level while it swings up under the belly

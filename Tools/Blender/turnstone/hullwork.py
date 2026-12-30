@@ -135,6 +135,54 @@ def lid_ribs(p, c, r, z):
         p.loft([[c + u * q + w * s + Z * (top(q) + h) for q, s, h in ((.09, v, -.004), (r - .105, v, -.004), (r - .125, v * .6, g), (.10, v * .6, g))] for v, g in ((-.022, .014), (.022, .014))], "orange2")
 
 
+# ------------------------------------------------------------------------------------------------ mast
+def ring_frame(loft, y, f, bolts):
+    """A frame round the hull that hands the load of the mast to the keel: a foot on the skin and a capped web on it. It ends under the
+    plates of the deck and beside the belly doors, which slide past it."""
+    if kit.SLACK[0] > .07: return
+    keep = lambda X, Y, Z: hi(np.minimum(np.abs(X) - 1.98, Z - 2.6), np.minimum(np.abs(X) - .98, 2.0 - Z), np.minimum(Z - 1.6, 3.0 - Z))
+    for wide, high in ((.36, .020), (.21, .070))[kit.SLACK[0] > .03:]:                                              # from afar only the web shows
+        m = loft.surf(-high); m.cut(lambda X, Y, Z: wide / 2 - np.abs(np.asarray(Y) - y)); m.cut(keep); m.emit("dark2", "Hull", "Ring frame"); m.rim(high + .004, "dark2", "Hull", "Ring frame edge")
+    if close():
+        for s in (1, -1):
+            for e in (1, -1): bolts(f, [(s * (loft.half(y + e * .145, z) + .019), y + e * .145, z) for z in np.linspace(1.62, 2.98, 9)], X * s, .017)
+
+
+def cheek(b, f, n, bolts, s, y, z):
+    """One of the two cheeks: an open plate frame with a flange round its edge, ribs across both legs and a split bearing at its head."""
+    outer = [(2.06, 3.50), (2.06, 3.72), (y + .27, z - .05), (y + .24, z + .12), (y + .10, z + .26), (y - .10, z + .26), (y - .24, z + .12), (y - .28, z - .05), (.06, 3.72), (.06, 3.50)]
+    inner = [(.54, 3.50), (.60, 3.72), (1.29, 5.04), (1.47, 5.04), (1.62, 3.72), (1.64, 3.50)]
+    b.prism(outer + inner, "x", s * 1.375, s * 1.425, "teal2"); at = lambda p: V((s * 1.40, *p))
+    for ring in (outer, inner) if kit.SLACK[0] < .03 else ():
+        for p, q in zip(ring, ring[1:]):
+            d = (at(q) - at(p)).normalized(); b.beam(at(p) - d * .008, at(q) + d * .008, .13, .034, "teal2", d.cross(X))
+    # A rib across each leg, where the plate would buckle first
+    for v in (4.15, 4.65):
+        k = (v - 3.72) / (z - .05 - 3.72); a0, a1 = .06 + (y - .28 - .06) * k, .60 + (1.29 - .60) * (v - 3.72) / 1.32; c0, c1 = 1.62 - .15 * (v - 3.72) / 1.32, 2.06 + (y + .27 - 2.06) * k
+        for p, q in ((a0, a1), (c0, c1)): b.box((s * 1.40, (p + q) / 2, v), (.12, q - p, .028), "teal2")
+    o = V((s * 1.40, y, z)); f.lathe(o, X * s, [(.133, -.085), (.235, -.085), (.235, .080), (.21, .095), (.133, .095)], "cast", 48, True); f.lathe(o + X * s * .088, X * s, [(.02, 0), (.150, 0), (.150, .030), (.11, .048), (.02, .048)], "dark2", 40)
+    bolts(n, [o + X * s * .093 + V((0, .188 * cos(a * tau / 8 + pi / 8), .188 * sin(a * tau / 8 + pi / 8))) for a in range(8)], X * s, .018)
+    for e in (1, -1): f.box(o + Y * e * .245, (.12, .055, .15), "cast"); bolts(n, [o + V((v, e * .245, .075)) for v in (-.03, .03)], Z, .018)          # the ears that clamp the two halves
+
+
+def mast_ram(b, r, bolts, base, eye, d, P):
+    """Drawn with the mast upright, the rod all the way out. The barrel is hollow, and the rod keeps a hand's breadth of guide in it."""
+    side = X.cross(d); b.cyl(base - X * .10, base + X * .10, .128, "cast", 36); b.lathe(base, d, [(.02, .06), (.100, .06), (.100, .155), (.150, .205), (.150, .23), (.02, .23)], "cast", 40)
+    b.ring(base, d, .108, P["r"], .225, P["barrel"] - .15, "dark2", 40); b.ring(base, d, P["rod"] + .002, P["gland"], P["barrel"] - .17, P["barrel"], "orange2", 40)
+    for q in (.70, 1.30): b.ring(base, d, P["r"] - .004, P["r"] + .016, q - .03, q + .03, "dark2", 40)
+    bolts(b, [base + d * P["barrel"] + (X * cos(a * tau / 8) + side * sin(a * tau / 8)) * .140 for a in range(8)], d, .015)
+    # Oil goes in at the foot to push and at the gland to pull
+    for q in (.30, P["barrel"] - .23): b.cyl(base + d * q - side * .14, base + d * q - side * .182, .026, "bright", 14)
+    b.tube([base + d * .30 - side * .178, base + d * .42 - side * .174, base + d * (P["barrel"] - .35) - side * .174, base + d * (P["barrel"] - .23) - side * .178], .011, "bright", 10, 0)
+    l = (eye - base).length; r.cyl(eye - X * .10, eye + X * .10, .128, "cast", 36); r.lathe(eye, -d, [(.02, .06), (.10, .06), (.125, .14), (.125, .20), (.02, .20)], "cast", 40); r.lathe(eye, -d, [(.02, .19), (P["rod"], .19), (P["rod"], P["length"]), (.02, P["length"])], "chrome", 40)
+
+
+def rack(p, x, y, z0, z1, pitch=.055):
+    """Teeth of a rail that the drive climbs."""
+    if kit.SLACK[0] > .01: return
+    for i in range(int((z1 - z0) / pitch)): p.box((x, y, z0 + (i + .5) * pitch), (.05, .026, pitch * .52), "bright")
+
+
 # ------------------------------------------------------------------------------------------------ legs
 def leg_barrel(c, f, bolts, at, d, y, s, kb):
     """Guide keys that keep the foot from turning, flanges where the barrel is bolted together, and the pressure pipe to the lower gland."""

@@ -43,9 +43,9 @@ def solve(values):
 C = Matrix(((1, 0, 0, 0), (0, 0, 1, -F.F1), (0, 1, 0, 0), (0, 0, 0, 1))); game = lambda m: C @ m @ C.inverted()
 
 
-def hose(ql, tower):
+def hose(ql):
     """Pins of the drive's hose, from the design."""
-    y = F.YW; a = V((-.345, y + .35, ql + 1.29)); e = V((-.17, y + .545, 4.85 - F.UPPER["slide"] * (1 - tower))); dip = min(a.z, e.z) - .34; Z = V((0, 0, 1))
+    y = F.YW; a = V((-.345, y + .35, ql + 1.29)); e = V((F.HOSE[0], y + .545, F.HOSE[2])); dip = min(a.z, e.z) - .34; Z = V((0, 0, 1))
     return [a, a + V((-.03, .06, -.03)), V((-.39, y + .455, a.z - .14)), V((-.385, y + .465, max(dip + .16, a.z - .5))), V((-.28, y + .47, dip)), V((-.18, y + .48, dip + .15)), e - Z * .09, e]
 
 
@@ -62,8 +62,13 @@ def poses():
         for b in want:
             if b not in have: say(False, "motion.py lacks " + b); continue
             d = max(abs(want[b][i][j] - have[b][i][j]) for i in range(3) for j in range(4)); worst = max(worst, (d, f"{b} in {name}"), key=lambda q: q[0]); g = game(want[b]); bodies.append(dict(name=b, m=[r4(g[i][j]) for i in range(3) for j in range(4)]))
-        p = kit.curve(hose(st["drive"], st["tower"]), 8); rows.append(dict(name=name, values=[r4(st[c]) for c in M.CHANNELS], bodies=bodies, hose=[dict(zip("xyz", map(r4, C @ V(q)))) for q in p[::7]]))
+        p = kit.curve(hose(st["drive"]), 8); rows.append(dict(name=name, values=[r4(st[c]) for c in M.CHANNELS], bodies=bodies, hose=[dict(zip("xyz", map(r4, C @ V(q)))) for q in p[::7]]))
     say(worst[0] < 2e-5, f"motion.py moves {len(stance.solve({}))} bodies as stance.py does in {len(poses)} poses, worst {worst[0]:.1e} at {worst[1]}")
+    R = F.RAMS; miss = 0
+    for t in np.linspace(0, 1, 481):
+        m = solve(dict(M.STATES["work"], tower=t))
+        for n, k in M.SIDES: e = V((k * R["x"], *R["eye"])); miss = max(miss, (m["Tower"] @ e - m["Ram rod " + n] @ e).length)
+    say(miss < .001, f"both rams keep their eye on the pin of the mast, worst {1000 * miss:.2f} mm")
     OUT.mkdir(parents=True, exist_ok=True); (OUT / "poses.json").write_text(json.dumps(dict(poses=rows), separators=(",", ":")))
 
 
@@ -89,7 +94,7 @@ def moved(b, m):
 TOUCH = {frozenset(q) for q in [("Pinions", "Upper rack teeth"), ("Pinions", "Rack teeth"), ("Hatch fore", "Hatch rails"), ("Hatch aft", "Hatch rails"), ("Well stack", "Jaws"), ("Well fittings", "Jaws"), ("Chute", "Chute link 1"), ("Chute", "Chute link 2"), ("Chute link 1", "Chute brackets"), ("Chute link 2", "Chute brackets"), ("Flap skin", "Trims"), ("Flap edge", "Trims"),
         ("Stair", "Stair hinge"), ("Stair small", "Stair hinge"), ("Door skin", "Trims"), ("Door edge", "Trims"), ("Door inside", "Trims"), ("Boom", "Boom middle"), ("Boom middle", "Stern"), ("Boom", "Stern"), ("Bell starboard", "Engine rings"), ("Bell port", "Engine rings"), *[("Lift " + e["name"], "Engine rings") for e in F.LIFT], *[("Rail " + b, "Rungs") for b in ("starboard", "port")],
         *[p for L in F.LEGS for p in ((L["name"] + " piston", L["name"] + " foot"), (L["name"] + " foot", L["name"] + " screws"))], ("Arm starboard", "Arm hand starboard"), ("Arm port", "Arm hand port"),
-        ("Well hose", "Riser"), ("Well hose", "Well fittings"), ("Well hose stowed", "Aft bulkhead"), ("Ram rods", "Tower foot fittings"), ("Tank level 0", "Tank mark 0"), ("Tank level 1", "Tank mark 1"),
+        ("Well hose", "Riser"), ("Well hose", "Well fittings"), ("Well hose stowed", "Aft bulkhead"), *[q for n in ("starboard", "port") for q in (("Mast ram " + n, "Mast rod " + n), ("Mast ram " + n, "Mast cheek fittings"), ("Mast rod " + n, "Tower fittings"))], ("Tower", "Mast cheek fittings"), ("Tank level 0", "Tank mark 0"), ("Tank level 1", "Tank mark 1"),
         ("Arm masts", "Arm starboard"), ("Arm masts", "Arm port"), ("Spare drill head", "Arm hand port")]}                              # an arm on its bearing, a hand round what stands at its gate
 
 
@@ -207,7 +212,7 @@ def clear(solid, p, rad=R, low=None, tall=TALL):
 ROUTES = {"ground to ladder": [(4.9, 5.05), (4.3, 5.05), (3.525, 5.05)],
           "ladder to lock": [(2.27, 5.05), (1.3, 5.05)],
           "lock to the driller's stand": [(1.3, 5.05), (1.64, 4.6), (1.52, 3.80), (1.0, 3.60), (0, 3.68), (-1.0, 3.68), (-1.53, 3.60), (-1.53, 2.80)], "drill room, port side aft": [(-1.53, 2.80), (-1.535, 1.55), (-1.535, .95)], "drill room, starboard side aft": [(1.0, 3.66), (1.54, 3.3), (1.535, 1.55), (1.535, .95)],
-          "lock to workshop": [(1.3, 5.05), (1.0, 4.92), (-.3, 4.92), (-.9, 5.0), (-.45, 5.6)], "workshop to cab": [(-.9, 5.0), (-1.44, 5.2), (-1.44, 7.18), (-.9, 7.30), (-.7, 8.3)], "cab to stores": [(-.7, 8.3), (.2, 8.35), (1.08, 8.2), (1.09, 7.9), (1.09, 7.46)], "deck, starboard": [(1.76, 3.75), (1.76, .4), (1.79, -.2), (1.79, -.9)], "deck, port": [(-1.76, 3.75), (-1.76, .4), (-1.79, -.2), (-1.79, -.9)]}
+          "lock to workshop": [(1.3, 5.05), (1.0, 4.92), (-.3, 4.92), (-.9, 5.0), (-.45, 5.6)], "workshop to cab": [(-.9, 5.0), (-1.44, 5.2), (-1.44, 7.18), (-.9, 7.30), (-.7, 8.3)], "cab to stores": [(-.7, 8.3), (.2, 8.35), (1.08, 8.2), (1.09, 7.9), (1.09, 7.46)], "deck, starboard": [(1.785, 3.75), (1.785, 1.75), (2.1, 1.6), (2.33, 1.4), (2.33, .3), (1.79, -.2), (1.79, -.9)], "deck, port": [(-1.785, 3.75), (-1.785, 1.75), (-2.1, 1.6), (-2.33, 1.4), (-2.33, .3), (-1.79, -.2), (-1.79, -.9)]}
 START = {"ground": 0.0, "deck": 3.472, "drill": F.FP, "cab": F.F2}
 LOW = {"cab to the loft, crouching": [(-.7, 8.3), (-.19, 7.4), (-.19, 5.82)]}
 OPEN = {"crew door": 1, "pool door": 1, "shop door": 1, "toilet door": 1, F.STORE["name"].lower(): 1}
@@ -259,7 +264,7 @@ def paths():
     """Nothing solid stands where something moves. A stair that finds a box on its way takes it for the ground."""
     drawn(2); fixed = [s for s in S.SOLIDS if not s["body"]]; home = [w for w, s in zip(walls(M.STATES["work"]), S.SOLIDS) if not s["body"]]; bad = {}; n = 0
     # What a body runs in or hangs on
-    own = {**{L["name"] + t: ("Leg barrel " + L["name"], "Leg beam " + L["name"]) for L in F.LEGS for t in ("", " foot", " screws")}, "Tower": ("Tower leg", "Ram "), "Drill seat": ("Loft floor",), "Crew door": ("Side", "Crew door sill"), "Stair": ("Stair head", "Crew door sill", "Side"), "Well": ("Tower leg aft",),
+    own = {**{L["name"] + t: ("Leg barrel " + L["name"], "Leg beam " + L["name"]) for L in F.LEGS for t in ("", " foot", " screws")}, "Tower": ("Tower leg", "Mast ", "Ram "), **{q + a: ("Deck", "Ram ") for q in ("Ram ", "Ram rod ") for a in ("starboard", "port")}, "Drill seat": ("Loft floor",), "Crew door": ("Side", "Crew door sill"), "Stair": ("Stair head", "Crew door sill", "Side"), "Well": ("Tower leg aft",),
            **{"Bell " + a: ("Engine", "Bell") for a in ("starboard", "port")}, **{"Lift " + e["name"]: ("Lift engine", "Leg beam", "Engine") for e in F.LIFT}, **{"Arm hand " + a: ("Drum",) for a in ("starboard", "port")}, "Boom": ("Aft hull",), "Boom middle": ("Aft hull",), "Pool door": ("Bulkhead",), "Shop door": ("Lock wall",), "Toilet door": ("Toilet",), F.STORE["name"]: ("Stores case",), **{"Hose flap " + a: ("Locker", "Core") for a in ("starboard", "port")}, **{q + a: ("Deck", "Aft deck", "Side", "Aft hull", "Ladder hoop") for q in ("Rail ", "Ladder ") for a in ("starboard", "port")}, **{"Shutter " + a: ("Well",) for a in ("starboard", "port")}, "Chute": ("Drill room",), "Hatch fore": ("Drill room",), "Hatch aft": ("Drill room",), **{f"Tank {i} {q}": ("Tank",) for i in (1, 2) for q in ("level", "mark")}, **{"Drum " + a: ("Drum",) for a in ("starboard", "port")}}
     for b, q in M.BODIES.items():
         if b not in D: continue

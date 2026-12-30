@@ -6,6 +6,9 @@ it("puts every key of the game on the keyboard", () => {
   expect(shown).toHaveLength(deeds.filter((d) => d.place !== "Trike").length);
   expect(deeds.length).toBeGreaterThan(55);
 });
+it("prints Backquote as a backtick next to 1", () => {
+  expect(keyboard[1][0]).toMatchObject({ key: "Backquote", name: "`" });
+});
 it("draws rows of the same width", () => {
   for (const row of keyboard) expect(row.reduce((s, k) => s + k.width, 0)).toBe(60);
 });

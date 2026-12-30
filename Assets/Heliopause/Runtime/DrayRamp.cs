@@ -62,7 +62,8 @@ namespace Heliopause
         internal override Vector2 Foot => new(.18f,HalfWidth-.03f);
         internal override Vector3 Sill => rig.Plan.ramp.hinge;
         internal override float Switch => inside;
-        internal override Vector2 Portal => new(1.96f,2.83f);
+        internal static readonly Vector2 Opening=new(HalfWidth,High);
+        internal override Vector2 Portal => Opening;
         public override bool Walkable => Progress>=Flat;
         public override BoxCollider Interlock => Safe && contacts ? leaves[0] : null;
 

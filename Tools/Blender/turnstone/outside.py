@@ -214,7 +214,7 @@ def deck():
     (y0, z0), (y1, z1) = F.SLOPE; b.slab([(-x, y0, z0), (-x, y1, z1), (x, y1, z1), (x, y0, z0)], .022, "teal2")
     for s in (1, -1): b.prism([(y0, 3.43), (4.62, 3.43), (4.62, z1 + .012), (y1, z1 + .012), (y0, z0 + .012)], "x", s * 1.327, s * 1.352, "teal2")
     # Firm deck beside the tower and round the drums. Only the way of the arms stays open
-    D = F.DRUM; R = F.RAMS; keep = lambda X, Y, Z: lo(rect(X, Y, 0, 1.72, 1.29, 1.51, .08), -lo(1.0 - np.abs(X) - .09, Y - .98), -circ(np.abs(X), Y, D["x"], D["y"], .565), -circ(np.abs(X), Y, R["x"], R["y"], .10), -rect(X, Y, 0, F.YW, .885, 1.0, .05))
+    D = F.DRUM; keep = lambda X, Y, Z: lo(rect(X, Y, 0, 1.72, 1.29, 1.51, .08), -lo(1.0 - np.abs(X) - .09, Y - .98), -circ(np.abs(X), Y, D["x"], D["y"], .565), -rect(X, Y, 0, F.YW, .885, 1.0, .05))
     wall("z", 3.435, 3.465, (-1.32, 1.32), (.15, 3.30), [keep], ("dark2", "deckgrip"), name="Drum deck", step=.035)
     for s in (1, -1):
         b.box((s * 1.72, 2.55, 3.447), (.60, 2.7, .05), "deckgrip")
@@ -519,67 +519,121 @@ def lattice(p, corners, z0, z1, n, t, mat, faces, first=0):
             c, e = (A, B) if (i + first) % 2 else (B, A); p.beam(c + Z * (z0 + (z1 - z0) * i / n), e + Z * (z0 + (z1 - z0) * (i + 1) / n), t * .8, t * .8, mat, up)
 
 
-def tower():
-    """The aft legs stand on the floor. The fore legs end on the deck beams, so nothing stands between the door and the pipe."""
+def mast_frame():
+    """What stays on the ship under the mast: the aft legs the seal slides on, deck beams, pads for the fore posts, the lower rails of the drive and the post its hose hangs on."""
     FP = F.FP; w, f, k = Bit("Tower foot", .010, 2), Bit("Tower foot fittings", .004, 1), Bit("Rack teeth", 0); h, t, top = F.LOWER["half"], F.LOWER["tube"], F.LOWER["top"]; y = F.YW
-    C = [(h, y + h), (-h, y + h), (-h, y - h), (h, y - h)]
-    for c in C:
-        z0 = FP if c[1] < y else 3.33; w.box((*c, (z0 + top) / 2), (t, t, top - z0), "orange2")
-        if c[1] < y: f.box((*c, FP + .02), (.22, .22, .04), "dark2"); kit_bolts(f, [(c[0] + a * .085, c[1] + b * .085, FP + .04) for a in (1, -1) for b in (1, -1)], Z, .014)
-    lattice(w, C, 3.52, top - .04, 1, .07, "orange2", ((3, 0), (2, 1)))
-    ends = []; W.gussets(w, ends, C, (3.52, top - .04), ((3, 0), (2, 1)), .24, .024, .014, "orange2")
-    small = Bit("Tower foot bolts", 0)
-    for at, n in ends: kit_bolts(small, [at], n, .013)
-    w.beam((h, y + h, top - .05), (-h, y + h, top - .05), .09, .10, "orange2"); w.beam((h, y + h, 3.42), (-h, y + h, 3.42), .09, .13, "orange2")
+    small = Bit("Tower foot bolts", 0); py, pz = F.MAST["pad"]
+    w.beam((h, y + h, 3.42), (-h, y + h, 3.42), .09, .13, "orange2")
     for s in (1, -1):
-        w.beam((s * h, y - h - .055, top - .05), (s * h, y + h + .055, top - .05), .13, .12, "orange2")
+        w.box((s * h, y - h, (FP + top) / 2), (t, t, top - FP), "orange2"); f.box((s * h, y - h, FP + .02), (.22, .22, .04), "dark2")
+        kit_bolts(small, [(s * h + a * .085, y - h + b * .085, FP + .04) for a in (1, -1) for b in (1, -1)], Z, .014)
         w.beam((s * h, y + h, 3.36), (s * 1.34, y + h, 3.36), .12, .15, "orange2"); w.beam((s * h, y - h, 3.37), (s * 1.34, y - h, 3.37), .10, .12, "orange2")
         w.beam((s * h, y + h, 3.33), (s * h, 4.12, 3.33), .08, .10, "orange2"); w.beam((s * h, y - h, 3.37), (s * h, y + h, 3.37), .08, .10, "orange2")
-        for q in (y - h + .10, y + h - .10): f.box((s * (h - .073), q, top - .13), (.05, .09, .22), "bright")
-        # Lower rails for the drive: they stand free at the edge of the pool, and the upper tower steadies their heads
-        r = F.RAIL; q = y + r["low"]; w.box((s * r["x"], q, (FP + .10 + r["low_top"]) / 2), (.05, .085, r["low_top"] - FP - .10), "dark2"); w.box((s * .70, q, FP + .05), (.34, .16, .10), "dark2"); teeth(k, s * r["x"], q - .05, FP + .16, r["low_top"] - .03)
-        # Rams that lift the upper tower, beside the aft legs
-        R = F.RAMS; rt = Bit("Ram tubes", .003, 1); o_ = V((s * R["x"], R["y"], 0)); rt.ring(o_, Z, .040, R["r"], R["base"] + .02, R["top"], "dark2", 32); rt.ring(o_, Z, .038, .072, R["top"], R["top"] + .08, "orange2", 32); f.box(o_ + Z * (FP + .02), (.19, .17, .04), "dark2")
-        for z in (3.36,): w.box((s * (R["x"] - .10), (R["y"] + y - h) / 2 + .03, z), (.13, .10, .06), "orange2")
-    u, g, k = Bit("Tower", .008, 2, "Tower"), Bit("Tower fittings", .004, 1, "Tower"), Bit("Upper rack teeth", 0, 1, "Tower"); h, t, (z0, z1) = F.UPPER["half"], F.UPPER["tube"], F.UPPER["z"]
-    C = [(h, y + h), (-h, y + h), (-h, y - h), (h, y - h)]
-    for c in C: u.box((*c, (z0 + z1) / 2), (t, t, z1 - z0), "orange2"); g.box((*c, z0 + .02), (t + .024, t + .024, .06), "bright")
-    lattice(u, C, z0 + .06, z1 - .08, 4, .058, "orange2", ((3, 0), (2, 1)), 1); lattice(u, C, z0 + .06, z1 - .08, 4, .058, "orange2", ((0, 1),))
-    ends = []; W.gussets(u, ends, C, [z0 + .06 + (z1 - z0 - .14) * i / 4 for i in range(5)], ((3, 0), (2, 1), (0, 1)), .20, .019, .012, "orange2")
-    small = Bit("Tower bolts", 0, 1, "Tower")
-    for at, n in ends: kit_bolts(small, [at], n, .011)
-    # Four shoes transmit the load from the ram crosshead into the truss.
-    # Chamfer the hood above them, retaining a rain lip over the well.
-    corners = [(-.70, -.92), (.70, -.92), (.81, -.80), (.81, .72), (.69, .85), (-.69, .85), (-.81, .72), (-.81, -.80)]
-    u.prism([(x, y + v) for x, v in corners], "z", z1 - .055, z1 + .026, "dark2")
-    u.loft([[V((x * scale, y + v * scale, z1 + z)) for x, v in corners]
-            for scale, z in ((1, .020), (1, .079), (.88, .162), (.80, .174))], "orange2")
-    for x, v in C:
-        g.box((x, v, z1 - .108), (.106, .105, .126), "dark2")
-        for z in (z1 - .143, z1 - .094):
-            kit_bolts(g, [(x - .052 * x / h, v, z)], -X * (x / h), .015)
-    crosshead = [(-1.045, -.036), (-.82, -.046), (-.56, .102), (.56, .102), (.82, -.046), (1.045, -.036),
-                 (1.045, .128), (.84, .132), (.54, .248), (-.54, .248), (-.84, .132), (-1.045, .128)]
-    u.prism([(x, z1 + z) for x, z in crosshead], "y", F.RAMS["y"] - .106, F.RAMS["y"] + .106, "dark2")
+        # A fore post comes down on this block when the mast stands up. A bronze plate takes the wear
+        w.box((s * 1.0, py, 3.52), (.62, .21, .18), "dark2"); f.box((s * F.MAST["half"], py, (3.605 + pz) / 2), (.25, .18, pz - 3.605), "cast")
+        for e in (1, -1): f.prism([(py - .10, 3.42), (py - .10, 3.60), (py + .10, 3.60), (py + .10, 3.42)], "x", s * 1.0 + e * .27, s * 1.0 + e * .295, "dark2")
+        kit_bolts(small, [(s * v, py + e * .07, 3.61) for v in (1.04, 1.24) for e in (1, -1)], Z, .016)
+        # Lower rails for the drive. They stand free at the edge of the pool and are held once more at the deck
+        r = F.RAIL; q = y + r["low"]; w.box((s * r["x"], q, (FP + .10 + r["low_top"]) / 2), (.05, .085, r["low_top"] - FP - .10), "dark2"); w.box((s * .70, q, FP + .05), (.34, .16, .10), "dark2"); W.rack(k, s * r["x"], q - .05, FP + .16, r["low_top"] - .03)
+        w.box((s * .69, q, 3.37), (.17, .075, .10), "orange2")
+    x, yh, z = F.HOSE; p = Bit("Drive hose post", .003, 1); p.beam((x, y + h, 3.42), (x, 2.975, 3.42), .10, .10, "dark2"); p.box((x, 2.975, (3.38 + z + .06) / 2), (.06, .06, z + .06 - 3.38), "dark2"); p.box((x, yh, z), (.09, .11, .07), "dark2")
+
+
+def hinge():
+    """The cheeks that carry the mast, the girders and ring frames that take its load round the hull, the foot of each ram, and the rest at the stern where the mast lies in flight."""
+    b, f, n = Bit("Mast cheeks", .010, 2), Bit("Mast cheek fittings", .004, 1), Bit("Mast cheek bolts", .001, 1); (py, pz), P = F.MAST["pivot"], F.RAMS; (by, bz) = P["base"]
+    W.ring_frame(hull, .28, n, kit_bolts); W.ring_frame(hull, 3.31, n, kit_bolts)
     for s in (1, -1):
-        r = F.RAIL; u.box((s * r["x"], y + r["up"], (z0 + z1) / 2 + .01), (.05, .085, z1 - z0 - .06), "dark2"); teeth(k, s * r["x"], y + r["up"] + .05, z0 + .05, z1 - .10)
-        pin = V((s * F.RAMS["x"], F.RAMS["y"], z1))
-        g.lathe(pin, Z, [(.036, -.108), (.078, -.108), (.102, -.078), (.112, -.035), (.112, .132), (.081, .166), (.029, .166), (.029, .02), (.036, .02)], "orange2", 36, True)
-        g.ring(pin, Z, .0345, .067, -.132, -.106, "cast", 32)
-        g.cyl(pin + .12 * Z, pin + .196 * Z, .056, "bright", 6)
-        g.beam(pin + V((-s * .42, .01, .202)), (s * .53, y + .56, z1 + .178), .106, .081, "dark2")
-        kit_bolts(g, [(s * .53, y + .53, z1 + .217), (s * .53, y - .48, z1 + .24)], Z, .026)
-        for a in (1, -1):
-            kit_bolts(g, [pin + V((-s * .098, .104 * a, z)) for z in (.007, .080)], a * Y, .024)
-        Bit("Ram rods", .002, 1, "Tower").cyl((s * F.RAMS["x"], F.RAMS["y"], 4.02), (s * F.RAMS["x"], F.RAMS["y"], z1), .034, "chrome", 28); g.box((s * .40, y + (h - .17) * -1, z1 - .11), (.10, .10, .12), "dark2"); lamp(g, (s * .40, y - (h - .17), z1 - .22), (s * -.12, .30, -1), .075, "Tower", 260, 95)
-    # The beacon is mounted on the forward flange, above the rain lip.
-    g.cyl((.62, y + .66, z1 + .047), (.62, y + .66, z1 + .173), .076, "dark2", 24)
-    g.lathe((.62, y + .66, z1 + .167), Z, [(.06, 0), (.06, .04), (.045, .05), (.045, .087), (.002, .103)], "red", 20); LAMPS.append(dict(name="Beacon", body="Tower", at=V((.62, y + .66, z1 + .30)), d=V((0, 0, 1)), power=8, size=170, r=.05, col=(1, .15, .06)))
+        W.cheek(b, f, n, kit_bolts, s, py, pz)
+        b.box((s * 1.40, 1.77, 3.462), (.15, 3.24, .076), "dark2")                                                  # girder beside the hatch, from ring to ring. The rails fold down over it
+        for y in (.28, 3.31): b.box((s * 1.71, y, 3.455), (.74, .30, .064), "dark2")
+        # Foot of the ram: two lugs on a plate, the pin through them
+        c = V((s * P["x"], by, bz)); b.box((c.x, by, 3.462), (.44, .60, .050), "dark2")
+        for e in (1, -1):
+            b.prism([(by - .25, 3.47), (by + .25, 3.47), (by + .13, bz)] + [(by + .13 * cos(a), bz + .13 * sin(a)) for a in np.linspace(0, pi, 9)[1:]], "x", c.x + e * .118, c.x + e * .160, "dark2")
+            f.lathe(c + X * e * .160, X * e, [(.02, -.004), (.085, -.004), (.085, .016), (.055, .026), (.02, .026)], "cast", 28)
+        f.cyl(c - X * .165, c + X * .165, .055, "chrome", 28); kit_bolts(n, [(c.x + a * .17, by + d * .27, 3.487) for a in (1, -1) for d in (1, 0, -1)], Z, .018)
+    # The rest. Rubber takes the crown, horns keep it from sliding sideways
+    y, z = F.MAST["rest"]; r, h = Bit("Mast rest", .012, 2), F.MAST["half"]
+    r.box((0, y, z - .194), (2.30, .20, .18), "dark2")
+    for s in (1, -1):
+        r.beam((s * 1.55, y, 2.88), (s * 1.02, y, z - .24), .18, .18, "dark2", Y); r.box((s * 1.55, y, 2.915), (.42, .26, .05), "dark2"); kit_bolts(n, [(s * 1.55 + a * .16, y + e * .09, 2.94) for a in (1, -1) for e in (1, -1)], Z, .018)
+        for e in (1, -1): r.slab([(s * 1.11, y + e * .088, z - .54), (s * .60, y + e * .088, z - .28), (s * .60, y + e * .088, z - .12), (s * 1.13, y + e * .088, z - .12)], .010 * e * s, "dark2")
+        r.box((s * h, y, z - .050), (.34, .10, .10), "rubber"); r.box((s * h, y, z - .098), (.42, .16, .030), "dark2")
+        r.prism([(s * 1.00, z - .11), (s * 1.10, z - .11), (s * 1.10, z + .10), (s * 1.06, z + .14), (s * 1.00, z + .02)], "y", y - .05, y + .05, "dark2")
 
 
-def teeth(p, x, y, z0, z1, pitch=.055):
-    if kit.SLACK[0] > .01: return
-    for i in range(int((z1 - z0) / pitch)): p.box((x, y, z0 + (i + .5) * pitch), (.05, .026, pitch * .52), "bright")
+def tower():
+    """The mast, drawn upright. Two lengths of lattice bolted at the splice. Its aft side is open up to the fifth rung, so that it passes the arms and the drive when it lies down."""
+    mast_frame(); hinge()
+    M, y = F.MAST, F.YW; h, z0, z1, n = M["half"], M["foot"], M["top"], M["bays"]; (py, pz) = M["pivot"]
+    u, g, k, small = Bit("Tower", .008, 2, "Tower"), Bit("Tower fittings", .004, 1, "Tower"), Bit("Upper rack teeth", 0, 1, "Tower"), Bit("Tower bolts", 0, 1, "Tower")
+    C = [(h, y + h), (-h, y + h), (-h, y - h), (h, y - h)]; Z_ = [z0 + .06 + (z1 - z0 - .12) * i / n for i in range(n + 1)]; splice = (Z_[4] + Z_[5]) / 2
+    sides, aft = ((3, 0), (2, 1), (0, 1)), ((3, 2),); near = kit.SLACK[0] < .06                                    # in the last level only the outline counts
+    for i, c in enumerate(C):
+        u.box((*c, (z0 + z1) / 2), (M["post"], M["post"], z1 - z0), "orange2")
+        g.box((*c, splice), (.205, .205, .064), "dark2"); kit_bolts(small, [(c[0] + a * .088, c[1] + b * .088, splice + .032) for a in (1, -1) for b in (1, -1)], Z, .016)
+    for i, face in enumerate(sides): lattice(u, C, Z_[0], Z_[-1], n, .078, "orange2", (face,), i)
+    if near: lattice(u, C, Z_[5], Z_[-1], n - 5, .078, "orange2", aft)
+    ends = []
+    if kit.SLACK[0] < .03: W.gussets(u, ends, C, Z_, sides, .26, .063, .014, "orange2"); W.gussets(u, ends, C, Z_[5:], aft, .26, .063, .014, "orange2")
+    for at, d in ends: kit_bolts(small, [at], d, .014)
+    for s in (1, -1):
+        # The aft posts carry the hinge and the push of the rams: doubled over their lower half, tapered where the doubler ends
+        u.loft([[(s * h + a * q, y - h - .02 + b * v, z) for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))] for z, q, v in ((3.70, .084, .084), (3.92, .12, .10), (7.98, .12, .10), (8.24, .084, .084))], "orange2")
+        u.box((s * h, y + h, 3.70), (.30, .30, .12), "dark2")                                             # shoe of a fore post, over its pad
+        if near: u.cyl((s * .72, py, pz), (s * 1.315, py, pz), .13, "chrome", 40); g.ring((s * .94, py, pz), X * s, .125, .235, -.01, .075, "dark2", 40); kit_bolts(small, [(s * 1.014, py + .185 * cos(a * tau / 8), pz + .185 * sin(a * tau / 8)) for a in range(8)], X * s, .020)
+        # Eye of the ram, out on a box bracket beside the post
+        ey, ez = F.RAMS["eye"]; x = F.RAMS["x"]
+        for e in (1, -1): u.prism([(s * .90, ez - .42), (s * .90, ez + .42), (s * 1.63, ez + .095), (s * 1.63, ez - .095)], "y", ey + e * .052, ey + e * .078, "orange2")
+        for e in (1, -1) if near else (): u.beam((s * .92, ey, ez + e * .405), (s * 1.62, ey, ez + e * .085), .16, .022, "orange2", Z)
+        g.cyl((s * .72, ey, ez), (s * 1.70, ey, ez), .085, "dark2", 32); g.cyl((s * 1.69, ey, ez), (s * 1.965, ey, ez), .055, "chrome", 28); g.lathe((s * (x + .115), ey, ez), X * s, [(.05, 0), (.095, 0), (.095, .022), (.07, .034), (.02, .034)], "cast", 28)
+        r = F.RAIL
+        for e, v in ((r["up"], .05), (r["low"], -.05)) if near else ():
+            u.box((s * r["x"], y + e, (r["mast"] + z1 - .10) / 2), (.05, .085, z1 - .10 - r["mast"]), "dark2"); W.rack(k, s * r["x"], y + e + v, r["mast"] + .01, r["teeth"])
+            for z in Z_[1:-1]: u.box((s * .70, y + e, z), (.19, .070, .062), "orange2")
+        v = V((s * .55, y - .5, z1 - .30)); g.box(v + V((s * .13, 0, .10)), (.34, .05, .05), "dark2"); g.box(v + V((s * .275, 0, .21)), (.05, .05, .26), "dark2"); lamp(g, v, (s * -.10, .1, -1), .10, "Tower", 420, 80)
+        v = V((s * .98, y + .60, 9.40)); g.box(v + V((s * -.07, .09, .09)), (.14, .20, .05), "dark2"); lamp(g, v, (s * .5, .5, -1), .08, "Tower", 200, 90)
+    crown(u, g, small, z1, h, y)
+    # The rams: a barrel that turns about its foot, and a rod that slides out of it with its eye on the mast
+    b, e = V((0, *F.RAMS["base"])), V((0, *F.RAMS["eye"])); d = (e - b).normalized()
+    for name, s in (("starboard", 1), ("port", -1)):
+        x = X * s * F.RAMS["x"]; W.mast_ram(Bit("Mast ram " + name, .004, 2, "Ram " + name), Bit("Mast rod " + name, .004, 1, "Ram rod " + name), kit_bolts, b + x, e + x, d, F.RAMS)
+
+
+def crown(u, g, small, z, h, y):
+    """Frame at the head, three wheels on one shaft in deep cheeks, the falls of rope down to the hoist block and the winch that pulls them."""
+    o = h + .035; m = z + .06
+    for s in (1, -1): u.box((s * o, y, m), (.17, 2 * o + .17, .14), "dark2"); u.box((0, y + s * o, m), (2 * o - .16, .17, .14), "dark2"); u.box((s * .40, y, m), (.10, 2 * o - .16, .13), "dark2")
+    top = z + .56
+    for s in (1, -1):
+        u.prism([(y - .78, z + .10), (y + .78, z + .10), (y + .40, z + .80), (y + .30, z + .86), (y - .30, z + .86), (y - .40, z + .80)], "x", s * .375, s * .420, "orange2")
+        for e in (1, -1): u.beam((s * .405, y + e * .76, z + .13), (s * .405, y + e * .37, z + .80), .11, .030, "orange2", X.cross(V((0, e * -.39, .67))))
+        g.lathe((s * .418, y, top), X * s, [(.02, 0), (.17, 0), (.17, .038), (.158, .050), (.098, .050), (.098, .078), (.088, .088), (.02, .088)], "cast", 40); kit_bolts(small, [(s * .467, y + .13 * cos(a * tau / 6), top + .13 * sin(a * tau / 6)) for a in range(6)], X * s, .014)
+    g.cyl((-.40, y, top), (.40, y, top), .06, "chrome", 28)
+    wheel = [(.058, -.045), (.345, -.045), (.352, -.034), (.325, 0), (.352, .034), (.345, .045), (.058, .045)]           # solid discs: a web with a rim makes a hollow between two of them
+    block = 8.96; q = Bit("Hoist lines", 0, 1, "Tower"); R = .338
+    for x in (-.2, 0, .2):
+        for c in (top, block): g.lathe((x, y, c), X, wheel, "cast", 48, True)
+        for c in (top, block): g.cyl((x * .22, y, c), (x * .78, y, c), .15, "dark2", 32) if x else None
+        for e in (1, -1):
+            if x < .1 or e < 0: q.cyl((x, y + e * R, block), (x, y + e * R, top), .012, "bright", 8)
+    g.cyl((.62, y + .70, z + .12), (.62, y + .70, z + .27), .07, "dark2", 24); g.lathe((.62, y + .70, z + .265), Z, [(.06, 0), (.06, .04), (.045, .05), (.045, .087), (.002, .103)], "red", 20)
+    LAMPS.append(dict(name="Beacon", body="Tower", at=V((.62, y + .70, z + .40)), d=V((0, 0, 1)), power=8, size=170, r=.05, col=(1, .15, .06)))
+    if kit.SLACK[0] > .06: return                                         # from so far nobody sees into the lattice
+    # The hoist block runs between the rails of the drive and hangs parked above it
+    for s in (1, -1):
+        u.prism([(y - .30, block - .20), (y + .30, block - .20), (y + .30, block + .16), (y + .16, block + .30), (y - .16, block + .30), (y - .30, block + .16)], "x", s * .275, s * .315, "orange2")
+        for e in (F.RAIL["up"], F.RAIL["low"]): g.box((s * .43, y + e * .93, block - .10), (.25, .10, .16), "dark2")
+        g.cyl((s * .31, y, block), (s * .345, y, block), .085, "bright", 6)
+    u.box((0, y, block - .235 - .16), (.66, .34, .09), "dark2"); g.cyl((-.30, y, block), (.30, y, block), .056, "chrome", 24)
+    for s in (1, -1): u.box((s * .295, y, block - .27), (.045, .32, .18), "dark2")
+    # Winch between the fore posts. The last fall runs onto its drum
+    wy, wz = y + .585, 7.90; g.cyl((-.42, wy, wz), (.42, wy, wz), .10, "bright", 32)
+    for s in (1, -1): g.cyl((s * .40, wy, wz), (s * .435, wy, wz), .165, "dark2", 40); u.box((s * .468, y + .66, wz + .03), (.076, .30, .30), "dark2"); u.beam((s * .47, y + h, wz + .30), (s * .47, y + h - .10, wz + .02), .06, .14, "dark2")
+    for i in range(9): g.lathe((-.02 + i * .042, wy, wz), X, [(.095, -.019), (.119, -.012), (.119, .012), (.095, .019)], "bright", 32, True)
+    g.cyl((-.50, wy, wz), (-.68, wy, wz), .115, "orange2", 32); g.cyl((-.68, wy, wz), (-.70, wy, wz), .085, "dark2", 32); u.beam((-.75, y + h, wz + .32), (.75, y + h, wz + .32), .078, .09, "orange2")
+    q.cyl((.2, y + R, top), (.2, wy + .10, wz), .012, "bright", 8)
 
 
 def drive():
@@ -603,7 +657,6 @@ def drive():
         kit_bolts(f, [face + n * .025 + .152 * (X * cos(i * pi / 4) + Z * sin(i * pi / 4)) for i in range(8)], n, .013)
     f.lathe((0, y, 0), Z, [(.02, z1 - .02), (.12, z1 - .02), (.12, z1 + .04), (.07, z1 + .07), (.07, z1 + .12), (.02, z1 + .12)], "bright", 32); f.tube([(0, y, z1 + .06), (0, y, z1 + .15), (-.12, y + .08, z1 + .21), (-.32, y + .32, z1 + .20)], .040, "bright", 14, 5)
     f.lathe((-.31, y + .31, z1 + .20), (-.55, .75, -.25), [(.052, 0), (.052, .05), (.03, .05), (.03, 0)], "orange2", 20, True)
-    Bit("Drive hose clamp", .003, 1, "Tower").box(V((-.17, y + .59, 4.85)), (.09, .11, .07), "dark2")
 
 
 def pipe(p, x, y, z, seg=20):
@@ -785,7 +838,7 @@ def ladder():
             for z in (1.66, 1.90): x = s * hull.half(y, z); f.box(((x - s * .02 + xl - s * .0185) / 2, y + e * .235, z), (abs(xl - x) + .0015, .018, .05), "dark2")
             f.tube([(s * 2.36, y + e * .32, 3.33), (s * 2.36, y + e * .32, 4.10), (s * 2.32, y + e * .32, 4.18), (s * 2.18, y + e * .32, 4.18), (s * 2.12, y + e * .32, 4.10), (s * 2.12, y + e * .32, 3.38)], .018, "bright", 12, 4)
         for z in K["drop"]: b.cyl((xl, y - .235, z), (xl, y + .235, z), .013, "bright", 14)
-        x, z, a, c, zf = 2.14, 3.53, 1.45, 3.45, 3.38; g = Bit("Rail " + nm, .003, 1, "Rail " + nm); k = 4
+        x, z, a, c, zf = 2.14, 3.53, 2.15, 3.45, 3.38; g = Bit("Rail " + nm, .003, 1, "Rail " + nm); k = 3
         for i in range(k): yy = a + (c - a) * i / (k - 1); g.cyl((s * x, yy, z), (s * x, yy, z + .75), .016, "bright", 14); f.box((s * (x + .035), yy, (zf + z + .02) / 2), (.035, .07, z + .02 - zf), "dark2"); f.cyl((s * (x + .055), yy, z), (s * (x - .010), yy, z), .010, "bright", 12)
         for h in (.40, .75): g.tube([(s * x, a, z + h), (s * x, c, z + h)], .016 if h > .5 else .010, "bright", 14, 0)
 

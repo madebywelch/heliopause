@@ -23,7 +23,12 @@ def squeeze(ch, axis, pivot, least, most, a=0.0, b=1.0): return dict(kind="squee
 
 
 D, A = F.DRIVE, F.ARM
-channel("tower", 0, 1, 1, 7); body("Tower", slide("tower", Z, -F.UPPER["slide"], 0))
+channel("tower", 0, 1, 1, 7); body("Tower", turn("tower", X, (0, *F.MAST["pivot"]), 90, 0))
+# A ram has to point at its eye while that goes round the hinge. No single joint does this, so many short ones follow each other
+P = F.RAMS; way = (P["eye"][0] - P["base"][0], P["eye"][1] - P["base"][1]); way = (0, *(c / sqrt(way[0] ** 2 + way[1] ** 2) for c in way)); pieces = list(zip(F.ram_steps(), F.ram_steps()[1:]))
+for n, s in SIDES:
+    body("Ram " + n, *(turn("tower", X, (s * P["x"], *P["base"]), q[1] - r[1], 0, q[0], r[0]) for q, r in pieces))
+    body("Ram rod " + n, *(slide("tower", way, q[2] - r[2], 0, q[0], r[0]) for q, r in pieces), parent="Ram " + n)
 channel("drive", D["low"], D["high"], 3.0, 1.35, "m"); body("Drive", slide("drive", Z, 0, D["high"] - D["low"], D["low"], D["high"]))
 # What hangs in the hole. It is drawn with its upper end at the lowest place of the drive, goes with the drive while that holds it and stays when the jaws do
 channel("string", D["low"], D["high"], 3.0, 1.35, "m"); channel("string turn", 0, 360, 0, .5, "degrees")

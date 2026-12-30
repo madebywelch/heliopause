@@ -1,3 +1,6 @@
+0258
+- Two rams raise Turnstone's mast when you start drilling
+
 0257
 - You hear a soft pull as your glove lifts dung for compost
 - Sign out of the mega server from Multiplayer, even offline

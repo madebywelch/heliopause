@@ -95,6 +95,7 @@ namespace Heliopause
         internal void Stow() => this=new WellState { Kind=Kind, Grams=Grams };
 
         internal const float Step=.25f;
+        internal readonly float ClockSpeed => Phase==Pump.Lifting && Clock>Raise ? 2 : 1;
         internal void Advance(PoolStore field,bool fixedDown,bool live)
         {
             if(!Attached) return;
@@ -109,7 +110,7 @@ namespace Heliopause
             {
                 Drilled=Math.Max(Drilled,Depth);
                 Front=Math.Max(0,Front-Step/Prime);
-                Clock=Math.Max(0,Clock-Step*(Clock>Raise?2:1));
+                Clock=Math.Max(0,Clock-Step*ClockSpeed);
                 if(Clock==0) Stow();
                 return;
             }

@@ -122,12 +122,22 @@ def rooms():
 def well():
     """Machines in the drill room. The arms, the drive and the pipe are never solid: the guards along the kerb keep people out of their way."""
     D, p, y = F.DRUM, F.POOL["half"], F.YW
-    for s, t in ((1, "starboard"), (-1, "port")): capsule("Drum " + t, (s * D["x"], D["y"], FP - .18), (s * D["x"], D["y"], D["z"][1] + .4), D["r"], room="Well"); capsule("Ram " + t, (s * F.RAMS["x"], F.RAMS["y"], FP - .05), (s * F.RAMS["x"], F.RAMS["y"], F.RAMS["top"]), .06, room="Well")
-    h, t = F.LOWER["half"], F.LOWER["tube"] / 2; both("Tower leg aft", h - t, h + t, y - h - t, y - h + t, FP, 3.44); both("Tower leg fore", h - t, h + t, y + h - t, y + h + t, 3.33, F.LOWER["top"]); both("Tower leg aft top", h - t, h + t, y - h - t, y - h + t, 3.44, F.LOWER["top"])
+    for s, t in ((1, "starboard"), (-1, "port")): capsule("Drum " + t, (s * D["x"], D["y"], FP - .18), (s * D["x"], D["y"], D["z"][1] + .4), D["r"], room="Well")
+    h, t = F.LOWER["half"], F.LOWER["tube"] / 2; both("Tower leg aft", h - t, h + t, y - h - t, y - h + t, FP, F.LOWER["top"])
     box("Drum post", -.10, .10, .20, .40, FP, 5.4, room="Well"); c = F.STAND[1]; box("Drill console", -1.17, -.86, c - .37, c + .37, FP, FP + 1.0, room="Well"); capsule("Riser", (1.045, 2.03, FP - .1), (1.045, 2.03, 3.2), .13, room="Well")
     both("Kerb", p + .02, p + .08, y - h, y + p + .08, FP, FP + .07, room="Well"); box("Kerb fore", -p - .08, p + .08, y + p + .02, y + p + .08, FP, FP + .07, room="Well")
     both("Well guard", p + .03, p + .07, y - h + .13, y + p + .08, FP + .07, FP + 1.9, use="guard", room="Well"); box("Well guard fore", -p - .08, p + .08, y + p + .03, y + p + .07, FP + .07, FP + 1.9, "guard", room="Well")
     x0, x1 = F.CHUTE["x"]; z = F.CHUTE["z"]; box("Chute", 1.0, x1 + .09, y - .12, y + .12, z - .26, z + .12, body="Chute")
+
+
+def mast():
+    """What stands on the deck for the mast, up to where a head can reach. The mast itself is never solid, as the arms are not."""
+    y, z = F.MAST["pivot"]; P = F.RAMS; (by, bz), (ey, ez) = P["base"], P["eye"]; l = hypot(ey - by, ez - bz); at = lambda q, s: (s * P["x"], by + (ey - by) * q / l, bz + (ez - bz) * q / l)
+    both("Mast girder", 1.33, 1.47, .15, 3.39, 3.42, 3.50); both("Mast cheek head", 1.33, 1.47, y - .28, y + .27, 5.04, z + .26); both("Mast pad", .69, 1.30, 3.0, 3.22, 3.44, 3.634)
+    for name, y0, y1, tilt in (("aft", .33, .99, 27), ("fore", 1.85, 1.62, -8)): both("Mast cheek " + name, 1.33, 1.47, (y0 + y1) / 2 - .20, (y0 + y1) / 2 + .20, 3.50, 5.14, turn=(-tilt, (1, 0, 0)))
+    for s, t in ((1, "starboard"), (-1, "port")):
+        box("Ram foot " + t, *sorted((s * (P["x"] - .19), s * (P["x"] + .19))), by - .25, by + .25, 3.44, bz + .10); capsule("Ram " + t, at(-.10, s), at(P["barrel"], s), .18, body="Ram " + t)
+    ry, rz = F.MAST["rest"]; box("Mast rest", -1.15, 1.15, ry - .10, ry + .10, rz - .29, rz); both("Mast rest leg", .95, 1.68, ry - .09, ry + .09, 2.86, rz - .25)
 
 
 def deck():
@@ -137,7 +147,7 @@ def deck():
     for q in T["saddles"]: box("Tank saddle", -1.98, 1.98, y1 - q - .08, y1 - q + .08, 2.82, 3.42)
     box("Pipe bridge", -.18, .18, -6.97, -.87, F.BRIDGE - .07, F.BRIDGE + .35)
     a, b = F.SEP["y"]; r = F.SEP["r"]; box("Separator", -r, r, b + .1, a - .1, 3.2, F.SEP["z"] + r * .8)
-    for s, t in ((1, "starboard"), (-1, "port")): box(f"Rail {t}", *sorted((s * 2.12, s * 2.16)), 1.43, 3.47, 3.53, 4.30, body=f"Rail {t}")
+    for s, t in ((1, "starboard"), (-1, "port")): box(f"Rail {t}", *sorted((s * 2.12, s * 2.16)), 2.13, 3.47, 3.53, 4.30, body=f"Rail {t}")
     y, x = F.LADDER["y"], 2.64 + .175
     for s, t in ((1, "starboard"), (-1, "port")):
         box("Ladder " + t, *sorted((s * (x - .02), s * (x + .02))), y - .25, y + .25, .22, 1.98, body="Ladder " + t)
@@ -170,7 +180,7 @@ def outside():
     both("Bell", P["x"] - .6, P["x"] + .6, F.BELL["mouth"], y0 + .3, P["z"] - .6, P["z"] + .6)
 
 
-for f in (hull, floors, rooms, well, deck, outside): f()
+for f in (hull, floors, rooms, well, mast, deck, outside): f()
 
 
 # What the ground, the sea and other ships meet, legs and stair left out. Plain boxes round the outer shape as it flies
@@ -194,4 +204,6 @@ for s in (1, -1):
         swept("Leg beam", *sorted((s * 2.5, s * 4.85)), y - .39, y + .39, 2.0, 3.35 if y > 0 else 2.98)
     swept("Fore lift engine", *sorted((s * 2.83, s * 3.87)), 6.88, 7.92, 1.58, 2.80); swept("Aft lift engine", *sorted((s * 4.0, s * 4.9)), -5.5, -4.6, 2.16, 2.84)
     UNDER.append(dict(name="Lift engine underside", shape="box", center=(s * 3.35, 7.4, 1.605), size=(.7, .7, .05), turn=(0, (1, 0, 0)), use="underside", body="", room=""))
-swept("Tanks", -2.0, 2.0, -6.4, -1.44, 2.82, 4.75); swept("Pipe bridge", -.25, .25, -7.4, -.6, 4.4, 5.09); swept("Separator", -.82, .82, -9.5, -6.7, 2.9, 4.9); swept("Pumps", -1.45, 1.45, -1.1, 0, 2.9, 4.4); swept("Drums", -1.26, 1.26, .2, 1.36, 3.4, 5.5); swept("Tower", -1.0, 1.0, 1.36, 3.3, 3.4, 4.95); swept("Scanner", -.68, .68, -11.1, -9.4, 2.85, 3.6)
+swept("Tanks", -2.0, 2.0, -6.4, -1.44, 2.82, 4.75); swept("Pipe bridge", -.25, .25, -7.4, -.6, 4.4, 5.09); swept("Separator", -.82, .82, -9.5, -6.7, 2.9, 4.9); swept("Pumps", -1.45, 1.45, -1.1, 0, 2.9, 4.4); swept("Drums", -1.26, 1.26, .2, 1.36, 3.4, 5.5); swept("Drive and arms", -1.0, 1.0, 1.36, 3.3, 3.4, 4.95); swept("Hinge", -1.56, 1.56, .05, 2.08, 3.4, 6.17)
+for s in (1, -1): swept("Ram", *sorted((s * 1.63, s * 2.01)), -.50, .95, 3.4, 6.12)
+swept("Mast", -1.0, 1.0, -7.0, 3.78, F.MAST["rest"][1], 7.72); swept("Mast crown", -.50, .50, -7.50, -7.0, 5.95, 7.60); swept("Mast rest", -1.7, 1.7, -6.68, -6.44, 2.86, 5.9); swept("Scanner", -.68, .68, -11.1, -9.4, 2.85, 3.6)

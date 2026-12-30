@@ -7,6 +7,7 @@ Shader "Heliopause/Fauna rig"
         [NoScaleOffset] _Hide ("Pigment, and hair to horn", 2D) = "white" {}
         [NoScaleOffset] _Form ("Normal, sky and thickness", 2D) = "bump" {}
         [ToggleUI] _Nacre ("Pearl plates", Float) = 0
+        [ToggleUI] _Folds ("Skin that folds in on itself is dark", Float) = 0
         _Cover ("Scales over hair", Range(0,1)) = 0
         _Lay ("Limb hair starts, ends (up)", Vector) = (.80,.66,0,0)
         _Ribs ("Ribs: ahead, spread, from, to (up)", Vector) = (.02,.34,.72,.86)
@@ -41,6 +42,7 @@ Shader "Heliopause/Fauna rig"
         UNITY_INSTANCING_BUFFER_END(Herd)
         StructuredBuffer<float4> _FaunaBones; // Three rows for each bone
         CBUFFER_START(UnityPerMaterial)
+            float _Folds;
             float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark,_Dye;
             float _Cover,_Fleece,_Nacre,_Shoal;
         CBUFFER_END
@@ -375,6 +377,8 @@ Shader "Heliopause/Fauna rig"
                 AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(screenUV,false);
                 HideSurface surface=PrepareHide(c.albedo,n,v,c.smoothness,c.f0,c.wrap,c.fur);
                 float shade=c.shade*ao.indirectAmbientOcclusion;
+                // A crease turned inside out would mirror the sky.
+                if(_Folds>0) shade*=lerp(.12,1,smoothstep(-.30,.02,dot(SafeNormalize(i.n),v)));
                 float3 color=c.albedo*HideAmbient(n,up,bounce)*lerp(shade,1,.25*shade*c.albedo);
                 color+=c.albedo*c.fur*Pow4(1-surface.nv)*GroundLight()*.35*shade;
                 float mirror=c.f0+(max(1-surface.roughness,c.f0)-c.f0)*Pow4(1-surface.nv)*(1-surface.nv);

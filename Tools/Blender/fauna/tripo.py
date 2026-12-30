@@ -98,7 +98,7 @@ def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel
     order = np.argsort(-w, axis=1)[:, :4]
     build.attach(low, order, np.take_along_axis(w, order, axis=1))
     build.SIZE = 1024
-    maps = build.bake(high, low, texture)
+    maps = heal(build.bake(high, low, texture))
     build.save(build.MODELS / f'Fauna/{name}Hide.png', np.dstack((build.srgb(maps['paint'][..., :3]), maps['code'][..., 0])))
     build.save(build.MODELS / f'Fauna/{name}Form.png', np.dstack((maps['normal'][..., :2], maps['sky'][..., 0], maps['flesh'][..., 0])))
     levels = []
@@ -111,6 +111,20 @@ def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel
         mesh["p"] *= scale
         levels.append(mesh)
     build.write(Skeleton(name, joints), levels)
+
+
+def heal(maps):
+    """Where the remesh closed a narrow crease no ray finds the source and the texel stays empty.
+    Give it the colours of its neighbours and a plain normal."""
+    empty = maps['code'][..., 0] < .2
+    maps['normal'][empty, :3] = .5, .5, 1
+    for _ in range(160):
+        for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            near = empty & ~np.roll(empty, step, axis)
+            for name in ('paint', 'code', 'sky', 'flesh'):
+                maps[name][near] = np.roll(maps[name], step, axis)[near]
+            empty &= ~near
+    return maps
 
 
 class Skeleton:

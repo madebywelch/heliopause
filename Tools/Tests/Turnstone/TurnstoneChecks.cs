@@ -105,6 +105,25 @@ namespace Heliopause
                 !host.See(1).Attached,$"malformed and unseated wishes leave the well untouched");
             pilot.Frame.Seated=true;
             Require(Hear(host,1,start)==Verdict.Applied,$"a seated guest may start a drill on its own bed");
+            for(int i=0;i<54;i++) host.Tick(WellState.Step,false);
+            Require(Hear(host,1,(byte)WellOrder.Halt)==Verdict.Applied,$"pilot stops the mast halfway");
+            host.Tick(1,false);
+            var halfway=host.See(1);
+            Require(halfway.Clock==13.5f && Hear(guest,0,CrewWells.Encode(1,halfway))==Verdict.Applied,
+                $"guest receives the stopped clock");
+            using var motion=new WellMotion();
+            var ship=game.Model.Rig;
+            motion.Show(ship,null,guest.See(1),0);
+            Require(ship.Works["tower"]==.5f,$"guest sees the mast at 45 degrees");
+            Require(Hear(host,1,(byte)WellOrder.Resume)==Verdict.Applied,$"pilot continues from halfway");
+            host.Tick(WellState.Step,false);
+            Require(host.See(1).Clock==13.75f,$"mast continues without starting over");
+            Require(Hear(host,1,(byte)WellOrder.Pull)==Verdict.Applied,$"pilot reverses from halfway");
+            for(int i=0;i<55;i++) host.Tick(WellState.Step,false);
+            motion.Show(ship,null,host.See(1),0);
+            Require(!host.See(1).Attached && ship.Works["tower"]==0,$"mast folds flat again");
+            game.Drill.Own=snapshot.Own;
+            Require(Hear(host,1,start)==Verdict.Applied,$"pilot starts again");
             for(int i=0;i<100;i++) host.Tick(1,false);
             var loaded=host.See(1);
             var bytes=CrewWells.Encode(1,loaded);
@@ -113,6 +132,16 @@ namespace Heliopause
             Require(loaded.Grams>0 && Hear(guest,1,bytes)==Verdict.Malformed && game.Drill.Store.Used(loaded.Bed)==0 &&
                 Hear(guest,0,bytes)==Verdict.Applied && guest.See(1).Grams==loaded.Grams &&
                 loaded.Grams==game.Drill.Store.Used(loaded.Bed),$"only the host can deliver the load {loaded.Grams} g");
+            // Build 0255 well record, two pipes out and the third stroke underway.
+            var saved=JsonUtility.FromJson<WellRecord>(
+                @"{""Own"":{""Bed"":{""Kind"":2,""Seep"":true},""Clock"":50.25,""Phase"":1}}");
+            var reopened=new Drilling();
+            reopened.Open(default,saved);
+            motion.Show(ship,null,reopened.Own,0);
+            Require(saved.Valid(ShipType.Turnstone) && reopened.Own.Phase==Pump.Stopped && reopened.Own.Stock==74 &&
+                reopened.Own.Depth==saved.Own.Depth &&
+                ship.Works["tower"]==1,$"saved pipes reopen at depth with the mast upright");
+            motion.Show(ship,null,snapshot.Own,0);
             host.Left(1);
             host.Joined(1);
             var restored=host.See(1);

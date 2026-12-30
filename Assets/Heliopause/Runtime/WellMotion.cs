@@ -148,9 +148,8 @@ namespace Heliopause
         }
 
         // Hard ground makes the bit chatter and bounce (Shuter and Teasdale, USGS TWRI
-        // 2-F1, 1989). Tower, drive and string lean as one piece, so every joint stays
-        // in line. They turn about the guides of the upper tower, where nothing has
-        // room to give. At 3 mrad the head still clears the open jaws.
+        // 2-F1, 1989). Drive and string lean together about the guides. The tower
+        // stays pinned to both rams. At 3 mrad the head clears the open jaws.
         void Shake(ChannelRig rig,float share,float edge,float dt,bool cutting)
         {
             const float Guides=3.08f, Lean=.003f, Hop=.003f;
@@ -164,7 +163,7 @@ namespace Heliopause
                     var frame=mast;
                     mast=new GameObject("Mast").transform;
                     mast.SetParent(frame,false);
-                    foreach(string body in new[]{"Tower","Drive","String"}) rig.At(body).SetParent(mast,false);
+                    foreach(string body in new[]{"Drive","String"}) rig.At(body).SetParent(mast,false);
                 }
             }
             float force=shake*edge;
@@ -191,7 +190,7 @@ namespace Heliopause
             rig["tank 1"]=rig["tank 2"]=fill;
             if(!well.Attached && clock==0 && stock>=0 && Ground==null) { rig.Pose(); return; }
             clock=!well.Running || Mathf.Abs(clock-well.Clock)>1 ? well.Clock :
-                Mathf.MoveTowards(clock,well.Clock,dt*(well.Phase==Pump.Lifting?2:1));
+                Mathf.MoveTowards(clock,well.Clock,dt*well.ClockSpeed);
             if(well.Phase==Pump.Sinking && well.Depth>0 && frame is CrewFrame pose &&
                 pose.World==well.Bed.World && CrewCoordinates.Valid(pose))
                 Cut(ship.Root,pose,well);
@@ -200,7 +199,7 @@ namespace Heliopause
             // can the chute clear, the hose seat and the drill descend.
             rig["screws"]=1-Share(clock,0,5);
             rig["slats"]=1-Share(clock,5,4);
-            rig["tower"]=Share(clock,10,7);
+            rig["tower"]=Ease(clock,10,7);
             rig["belly doors"]=Share(clock,17,3);
             rig["well"]=1-Share(clock,21,4);
             rig["chute"]=1-Share(clock,25,3);

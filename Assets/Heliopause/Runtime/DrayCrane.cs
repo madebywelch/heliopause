@@ -29,9 +29,9 @@ namespace Heliopause
         const float Travel=1.15f, Cross=.75f, Hoist=.85f, Link=.06f;
         // Where the model has the hook, starboard and ahead, and the height of its seat.
         static readonly Vector2 Parked=new(.95f,3.87f);
-        const float Seat=2.032f;
+        internal const float Seat=2.032f;
         // The end stops. Past the sill there is a deck to reach only when the ramp lies on the ground.
-        static readonly Vector2 Least=new(-1.45f,-11.4f), Most=new(1.42f,3.87f);
+        internal static readonly Vector2 Least=new(-1.45f,-11.4f), Most=new(1.42f,3.87f);
         const float Sill=-8.25f, Aboard=1.80f, Lowest=2.65f;
         // Past here the trolley is off the girder that the model has.
         const float Girder=-.30f;

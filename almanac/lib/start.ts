@@ -28,7 +28,7 @@ export const suits =
 
 // KeyMap.cs: everything a key does before the player moves it.
 export type Place = "Foot" | "Helm" | "Trike" | "Everywhere";
-export const deeds =
+const bindings =
   readGame("keyboard actions", () => {
     const deeds = [
       ...text("KeyMap").matchAll(/new\(Place\.(\w+),"([\w.]+)","([^"]+)",Key\.(\w+)\)/g),
@@ -38,6 +38,9 @@ export const deeds =
     // In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
     return deeds.filter((d) => d.id !== "foot.tools");
   }) ?? [];
+// In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
+export const deeds = bindings.filter((d) => d.id !== "foot.tools");
+
 // What fits on a key cap.
 const short: Record<string, string> = {
   "foot.ahead": "Walk",
@@ -96,6 +99,7 @@ const cap = (d: (typeof deeds)[number]) => {
   return { place: d.place, word: short[d.id] ?? d.title };
 };
 const printed: Record<string, string> = {
+  Backquote: "`",
   LeftShift: "Shift",
   LeftCtrl: "Ctrl",
   LeftAlt: "Alt",
@@ -112,7 +116,7 @@ const rows: (string | [string, number])[][] = [
     ["Escape", 6],
     ..."F1 F2 F3 F4 F5 F6 F7 F8 F9".split(" ").map((k) => [k, 6] as [string, number]),
   ],
-  ["`", ..."1234567890-=", ["Back", 8]],
+  ["Backquote", ..."1234567890-=", ["Back", 8]],
   [["Tab", 6], ..."QWERTYUIOP[]", ["\\", 6]],
   [["Caps", 7], ..."ASDFGHJKL;'", ["Enter", 9]],
   [["LeftShift", 9], ..."ZXCVBNM,./", ["Shift ", 11]],
@@ -137,4 +141,4 @@ export const keyboard = rows.map((row) =>
   }),
 );
 const drawn = new Set(keyboard.flat().map((k) => k.key));
-for (const d of deeds) if (!drawn.has(d.key)) changed(`${d.key} is not on the keyboard`);
+for (const d of bindings) if (!drawn.has(d.key)) changed(`${d.key} is not on the keyboard`);

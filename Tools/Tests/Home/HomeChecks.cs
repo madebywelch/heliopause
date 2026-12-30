@@ -73,9 +73,41 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers);
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
+        }
+
+        static void ArrayCargo()
+        {
+            HomeParts.Load();
+            var parts=new List<(HomeParts.Part part,Matrix4x4 pose)>();
+            HomeArray.Pose(0,0,0,default,parts);
+            var size=HomeArray.CargoSize;
+            var load=new Bounds(Vector3.up*(size.y/2),size);
+            var measured=new Bounds(load.center,Vector3.zero);
+            foreach(var (part,pose) in parts)
+                for(int level=0;level<HomeParts.Levels;level++)
+                {
+                    var box=HomeParts.Of(part,level).bounds;
+                    var travel=HomeArray.CargoPose*pose;
+                    for(int i=0;i<8;i++)
+                    {
+                        var corner=new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1);
+                        measured.Encapsulate(travel.MultiplyPoint3x4(box.center+Vector3.Scale(box.extents,corner)));
+                    }
+                }
+            Debug.Log($"HOME folded array in hold axes {measured.min:F4} to {measured.max:F4}");
+            Quiet(measured.size.sqrMagnitude>0 && load.Contains(measured.min) && load.Contains(measured.max),"folded array inside cargo bounds");
+            var hold=ShipType.Dray.Garage;
+            // Centreline lift over the bridge plate, allowing 6 cm for a lifting eye and 6 cm under the load.
+            float top=size.y+.06f;
+            Quiet(top+.06f<=DrayCrane.Seat && top<DrayRamp.Opening.y && load.extents.x<DrayRamp.Opening.x,
+                "array clears the open stern below the hook");
+            Quiet(DrayCrane.Least.y+load.extents.z<hold.Hinge.z && DrayCrane.Least.y-load.extents.z>hold.Tip(1,0).z,
+                "array fits on the level ramp under the hook");
+            Check(hold.Room.Contains(load.min) && hold.Room.Contains(load.max) && ShipType.Dray.LoadKg>=900,
+                "empty Dray holds one folded 900 kg array at deck centre");
         }
 
         static void Addresses()

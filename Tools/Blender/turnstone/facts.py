@@ -46,12 +46,13 @@ DRILLSEAT, DRILLEYE = (0.0, 5.62), (0.0, 5.50, F3 + 1.17)                  # at 
 SEATREST = dict(x=.47, turn=-65.0)
 STAND = (-1.53, 2.80)                                                      # where the driller stands
 
-# Tower: a fixed lower part and an upper part that slides down inside it
-LOWER = dict(half=.80, tube=.11, top=4.50)
-UPPER = dict(half=.64, tube=.09, z=(4.05, 7.15), slide=2.58)               # the aft side stays open for the arms
-WHEEL = 7.42
-RAIL = dict(x=.585, up=.28, low=-.28, low_top=4.35)
-RAMS = dict(x=.985, y=1.715, base=FP + .02, top=4.22, r=.060)              # beside the aft tower legs, out of sight from the door
+# The mast stands on a hinge above the deck and lies aft over the tanks in flight. LOWER is the frame under it, which stays: the
+# seal slides on its aft legs. Drawn upright. pivot, base, eye and rest are (y, z)
+LOWER = dict(half=.80, tube=.11, top=3.50)
+MAST = dict(half=.82, post=.15, foot=3.66, top=13.90, bays=9, pivot=(1.50, 5.90), pad=(3.11, 3.634), rest=(-6.56, 5.804))      # its aft side stays open for the arms and the drive, up to the fifth rung
+RAIL = dict(x=.585, up=.28, low=-.28, low_top=4.12, mast=4.15, teeth=7.0)  # the drive climbs from the rails of the frame onto those of the mast
+RAMS = dict(x=1.82, base=(.70, 3.83), eye=(1.53, 7.70), r=.15, rod=.099, gland=.177, barrel=2.06, length=2.08, steps=24)      # barrel and length are measured from the pin at the foot and from the eye
+HOSE = (-.17, YW + .59, 4.85)                                              # clamp of the drive's hose, on a post of the frame
 DRIVE = dict(low=1.62, high=5.46, stow=2.95, body=(.28, 1.10), top=1.22, x=.50, y=.30)   # travel of the lower tip of the quill
 PIPE = dict(l=3.60, r=.0445, bore=.0375, kg=5.5)                           # flush joints: 89 mm outside, 75 mm clear inside
 HEAD = dict(r=.055, kg=160)                                                # drill head: cutter, pump and motor in one piece, as long as a pipe
@@ -87,9 +88,26 @@ PIPES = 2 * sum(k for _, k in DRUM["rings"]) - 2                           # one
 STRING = (PIPES + 1) * PIPE["l"]                                           # all pipes and one head
 
 MASS = [("Hull, frames, engine bay", 4970, .60, 2.2), ("House, cab and glass", 2950, 7.80, 3.5), ("Lower rooms", 850, 4.60, 2.3), ("Batteries, water and air under the cab", 1750, 8.40, 1.8),
-        ("Tower, drive, rams and two arms", 1900, 2.30, 4.6), ("Pipe, 76 lengths", 1505, .78, 3.4), ("Drill heads, two", 320, .90, 3.4), ("Clamp, seal, belly doors and side plates", 640, YW, 1.4), ("Transfer pumps", 600, -.55, 3.6), ("Hoses and lockers", 230, -.95, 1.6), ("Two tanks, empty", 1050, -3.90, 4.0),
+        ("Mast", 1000, YW, 8.74), ("Mast rams", 200, 1.115, 5.765), ("Hinge frame, drive and two arms", 700, 2.30, 4.0), ("Pipe, 76 lengths", 1505, .78, 3.4), ("Drill heads, two", 320, .90, 3.4), ("Clamp, seal, belly doors and side plates", 640, YW, 1.4), ("Transfer pumps", 600, -.55, 3.6), ("Hoses and lockers", 230, -.95, 1.6), ("Two tanks, empty", 1050, -3.90, 4.0),
         ("Separator and piping", 850, -7.80, 4.0), ("Two main engines", 2900, -6.60, 3.6), ("Reactor and shield", 1650, -6.40, 2.0), ("Fore legs and beams", 1160, 7.10, 1.8), ("Aft legs and beams", 1090, -3.10, 1.7),
         ("Lift engines", 330, -.40, 2.3), ("Scanner boom and stern", 255, -9.70, 2.9)]
+
+
+def swung(y, z, up):
+    """Where a point of the upright mast is when it stands up by this share. 0 lies aft, 1 stands."""
+    (py, pz), a = MAST["pivot"], radians(90 * (1 - up)); y, z = y - py, z - pz
+    return py + y * cos(a) - z * sin(a), pz + y * sin(a) + z * cos(a)
+
+
+def ram(up):
+    """How the two rams stand by then: degrees from the way they are drawn, and metres from pin to pin."""
+    (by, bz), e = RAMS["base"], RAMS["eye"]; lean = lambda p: (degrees(atan2(p[1] - bz, p[0] - by)), hypot(p[0] - by, p[1] - bz))
+    a, l = lean(swung(*e, up)); return a - lean(e)[0], l
+
+
+def ram_steps():
+    """The swing in short straight pieces, so that plain joints of the table can follow it: (share, degrees, metres)"""
+    n = RAMS["steps"]; return [(k / n, *ram(k / n)) for k in range(n + 1)]
 
 
 def middle(rows):
@@ -97,13 +115,15 @@ def middle(rows):
     return dict(kg=m, y=sum(r[1] * r[2] for r in rows) / m, z=sum(r[1] * r[3] for r in rows) / m)
 
 
+def lying(rows):
+    """The same lumps in flight: mast down, seal up."""
+    at = {"Mast": swung(YW, 8.74, 0), "Mast rams": (.20, 4.88), "Hinge frame, drive and two arms": (2.30, 3.6)}
+    return [(n, m, *at.get(n, (y, z + 1.0 if n.startswith("Clamp") else z))) for n, m, y, z in rows]
+
+
 def balance(state="empty"):
-    rows = list(MASS)
-    if state == "flight":                       # tower down, seal up
-        rows = [(n, m, y, z - (1.35 if n.startswith("Tower") else -1.0 if n.startswith("Clamp") else 0)) for n, m, y, z in rows]
-    if state in ("full", "full flight"):
-        if state == "full flight": rows = [(n, m, y, z - (1.35 if n.startswith("Tower") else -1.0 if n.startswith("Clamp") else 0)) for n, m, y, z in rows]
-        rows += [("Liquid", TANKS["tonnes"] * 1000, sum(TANKS["y"]) / 2, TANKS["z"])]
+    rows = lying(MASS) if state in ("flight", "full flight") else list(MASS)
+    if state in ("full", "full flight"): rows += [("Liquid", TANKS["tonnes"] * 1000, sum(TANKS["y"]) / 2, TANKS["z"])]
     if state == "string down":                  # the pipe leaves the drums and hangs on the drive, at the well
         rows = [r for r in rows if not r[0].startswith("Pipe,")] + [("Pipe on the drive", 1505, YW, 5.6)]
     b = middle(rows)
