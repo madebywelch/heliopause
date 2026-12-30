@@ -164,6 +164,7 @@ namespace Heliopause
             foreach(var patch in layers[species].patches)
             {
                 if(patch.x==int.MinValue || patch.count==0) continue;
+                if(species==1 && world==0 && KeepnutPair.Arrived && !PocketbillFood.Ready(patch.x,patch.z)) continue;
                 Nourish(patch,species);
                 if(species==0) Record(patch,true);
             }

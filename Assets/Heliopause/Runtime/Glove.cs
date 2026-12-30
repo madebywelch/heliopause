@@ -40,7 +40,7 @@ namespace Heliopause
             if(!asset) throw new FileNotFoundException("Missing Resources/Glove.bytes. Run Tools/Blender/glove.py");
             using var packed=new MemoryStream(asset.bytes,false);
             using var gzip=new GZipStream(packed,CompressionMode.Decompress);
-            using var input=new BinaryReader(gzip);
+            using var input=new BinaryReader(new BufferedStream(gzip,1<<16));
             Vector3 Point() => new(input.ReadSingle(),input.ReadSingle(),input.ReadSingle());
             Quaternion Turn() => new(input.ReadSingle(),input.ReadSingle(),input.ReadSingle(),input.ReadSingle());
             if(input.ReadUInt32()!=0x31564c47) throw new InvalidDataException("Expected GLV1 glove");

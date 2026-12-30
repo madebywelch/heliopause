@@ -1617,7 +1617,18 @@ namespace Heliopause
             // Limit catch-up after a large clock jump, independently of
             // the terrain-streaming budget and camera visibility.
             int queued=0,refreshes=4;
-            int greenup=species==1 && world==0 && KeepnutPair.Arrived?NutYear:0;
+            bool nuts=species==1 && world==0 && KeepnutPair.Arrived;
+            int greenup=nuts?NutYear:0;
+            // Only a local landing waits for surveys. Forecast patches can lie
+            // outside the nine squares WarmLanding surveys around the observer.
+            bool Deferred(int i,int j)
+            {
+                if(!nuts || PocketbillFood.Ready(i,j)) return false;
+                layer.bare++;
+                if(!waitingForHunts && Nursed && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<LocalRange)
+                    waitingForHunts=true;
+                return true;
+            }
             layer.settled=layer.bare=0;
             for(int dz=-radius;dz<=radius;dz++)
             for(int dx=-radius;dx<=radius;dx++)
@@ -1626,11 +1637,13 @@ namespace Heliopause
                 var patch=layer.At(i,j);
                 if(patch.x==i && patch.z==j)
                 {
-                    layer.settled++;
+                    bool renew=nuts && patch.nutYear!=greenup && refreshes>0;
+                    if((patch.refill || renew) && Deferred(i,j)) continue;
                     // A dig can undermine a wide skirt without touching its
                     // centre. Recheck the same rim as a newly arrived visitor.
-                    if(patch.refill || patch.disturbed && world==2 && species==1) Grow(patch,i,j,species,layer);
-                    else if(greenup!=0 && patch.nutYear!=greenup && refreshes>0)
+                    if(patch.refill || patch.disturbed && world==2 && species==1)
+                        Grow(patch,i,j,species,layer);
+                    else if(renew)
                     {
                         Grow(patch,i,j,species,layer);
                         refreshes--;
@@ -1641,10 +1654,12 @@ namespace Heliopause
                     if(refreshes>0 && patch.count>0 &&
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
                     {
+                        if(Deferred(i,j)) continue;
                         Nourish(patch,species);
                         if(species==0) Record(patch,true);
                         refreshes--;
                     }
+                    layer.settled++;
                     continue;
                 }
                 if(patch.x!=int.MinValue)
@@ -1665,6 +1680,7 @@ namespace Heliopause
                 if(!TryFloor(e,b,out float floor) || floor<floorLimit ||
                     !TryFloor(e-r,b-r,out _) || !TryFloor(e+r,b-r,out _)
                     || !TryFloor(e-r,b+r,out _) || !TryFloor(e+r,b+r,out _)) continue;
+                if(Deferred(i,j)) continue;
                 layer.bare++;
                 int at=Math.Min(queued,budget-1);
                 while(at>0 && score<pending[at-1].score)
@@ -1760,6 +1776,7 @@ namespace Heliopause
             Shader.SetGlobalInteger(PaneCount,0);
             if(!forest) Initialise();
             GrownPatches=0;
+            waitingForHunts=false;
             foreach(var layer in layers) layer.visible=layer.crossing=0;
             height=game.InOrbit?game.Altitude:game.Local.Position.y;
             var velocity=game.Local.Velocity;

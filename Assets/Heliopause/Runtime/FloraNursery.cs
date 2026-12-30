@@ -12,11 +12,12 @@ namespace Heliopause
     {
         readonly Task<FloraGeometry>[] seedlings=new Task<FloraGeometry>[(LineCount+LinesPerSpecies)*3];
         int waiting;
+        bool waitingForHunts;
 
         bool Nursed => game.AtTitle || game.Boarding;
         // Meshes and patches, together, since the one brings the other.
         internal (int ready,int all) Raised { get; private set; }
-        internal bool Growing => !forest || GrownPatches>0 || waiting>0;
+        internal bool Growing => !forest || GrownPatches>0 || waiting>0 || waitingForHunts;
 
         void Raise(double until)
         {
