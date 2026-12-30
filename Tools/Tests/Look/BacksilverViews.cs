@@ -39,6 +39,9 @@ namespace Heliopause
             yield return Run(200);
             game.transform.position=Place(sx,sz,OceanWorld.Height(sx,sz)+1);
             if(!OceanWorld.TryFloor(x,z,out float ground)) throw new InvalidOperationException("Bed did not stream");
+            var plants=game.weather.GetComponent<FloraField>();
+            if(!(ground< -OpenOcean.Draft) || plants.silver.Count==0)
+                throw new InvalidOperationException($"Missing Backsilver creek on Vesper {ReliefMap.Revision}, bed {ground}");
             Log($"Backsilver seed {OceanWorld.Seed(0)} at {x:F3},{z:F3} depth {-ground-OpenOcean.Draft:F3} fetch {OceanWorld.Coast(x,z).y:F3} out {away}");
             Vector3 At(float outwards,float side,float up) =>
                 Place(x+outwards*away.x+side*along.x,z+outwards*away.y+side*along.y,ground+up);
@@ -53,7 +56,6 @@ namespace Heliopause
             float side=OceanWorld.OverlapsRock(x+along.x*2,z+along.y*2,.45f)?-1:1;
             yield return Aim(At(-.65f,side*2.1f,1.4f),At(.32f,0,.15f),55);
             Save("backsilver-crescent");
-            var plants=game.weather.GetComponent<FloraField>();
             int named=0;
             foreach(var plant in plants.silver)
             {

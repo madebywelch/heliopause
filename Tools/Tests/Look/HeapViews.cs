@@ -183,8 +183,10 @@ namespace Heliopause
             Set("InOrbit",false);
             Set("Exterior",false);
             BinarySystem.Reset(0);
-            string[] asked=(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_ROUTE")??"78452,115261,119.3,1500,8952").Split(',');
-            float[] route=asked.Select(s=>float.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            OceanWorld.World=0;
+            float[] route=Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_ROUTE") is { Length:>0 } asked
+                ? asked.Split(',').Select(s=>float.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+                : FlightSight.HeapRoute();
             double latitude=route[0]/OceanWorld.Radius, angle=route[1]/OceanWorld.Radius;
             float heading=route[2]*Mathf.Deg2Rad, height=route[3], speed=150;
             bool stills=Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_FLIGHT")=="stills";

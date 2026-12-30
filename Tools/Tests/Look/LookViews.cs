@@ -45,18 +45,57 @@ namespace Heliopause
         static double deadline;
         static bool failed;
 
-        // A batch shares one flight. Keep the recorded ground unless the caller
-        // explicitly requests a comparison with legacy: or relief:.
         static bool RecordedUplands(string name) => name is "shot-154" or "shot-156" or "outside-cost";
+
+        // Each editor run starts one flight. Select the recorded ground before
+        // Expedition chooses its berth, even for a comma-separated set of views.
+        static int? RecordedLand(string name)
+        {
+            if(name is "contacts-outrun" or "dry" or "dry-shots" or "far" or "shade" ||
+                name.StartsWith("shade-",StringComparison.Ordinal) ||
+                name=="contacts" && Setting("PLACES",0)==0 ||
+                name.StartsWith("snow-road",StringComparison.Ordinal) ||
+                name.StartsWith("holes",StringComparison.Ordinal)) return 0;
+            if(name.StartsWith("crash-",StringComparison.Ordinal))
+            {
+                var words=name.Split('-');
+                if(Array.IndexOf(words,"owner")>=0) return 0;
+                if(Array.IndexOf(words,"coastsave")>=0) return 1;
+            }
+            return name switch
+            {
+                _ when RecordedUplands(name) => 1,
+                "home-blade" or "home-blade-grass" or "home-strip-grade" or "home-edge-grade" or
+                "home-grade-pairs" or "ridge-flight" => 1,
+                // Recorded pastures, bank surveys and the Tidewillow edge.
+                "bank-gusts" or "foldray" or "foldray-return" or "foldray-cost" or "foldray-keeper" or
+                "foldray-shutter" or "foldray-range" or "foldray-banks" or "wickwing" or "wickwing-cost" or
+                "wick-flight" or "meadow-pair" or "wick-nest" or "pasture-rest" or "pasture-bite" or
+                "pasture-nitrogen" or "pocketbill-wild" or "sand-plug" or "marsh-wake" or "marsh-sneak" or
+                "marsh-hunt" => 1,
+                _ when name.StartsWith("hollowheath",StringComparison.Ordinal) ||
+                    name.StartsWith("knotbloom",StringComparison.Ordinal) => 1,
+                // The staged creek predates the live outlet at FloraField.ReedEast.
+                "backsilver" or "backsilver-marsh" or "pipereed" or "pipereed-cut" or "pipereed-walk" or
+                "pipereed-cost" or "stitchcase-wader" or "stitchcase-near" or "stitchcase-cost" or
+                "stitchcase-emerge" or "stitchcase-leaves" or "stitchcase-wings" => 1,
+                "stitchcase-bed" or "vesper-landings" or "pasture-glove" or "foldray-paid" or "heap-flight" => ReliefMap.Current,
+                _ when name.StartsWith("cave-",StringComparison.Ordinal) => ReliefMap.Current,
+                _ => null
+            };
+        }
 
         static LookViews()
         {
             if(string.IsNullOrEmpty(Folder)) return;
             if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
-            else if(Requested is "vesper-landings" or "stitchcase-bed" || Requested.StartsWith("relief:",StringComparison.Ordinal)
-                || Requested.StartsWith("cave-",StringComparison.Ordinal))
-                ReliefMap.NewFlight=ReliefMap.Current;
-            else if(Only.Split(',').All(RecordedUplands)) ReliefMap.NewFlight=1;
+            else if(Requested.StartsWith("relief:",StringComparison.Ordinal)) ReliefMap.NewFlight=ReliefMap.Current;
+            else
+            {
+                var lands=Only.Split(',').Select(RecordedLand).Where(r=>r.HasValue).Distinct().ToArray();
+                if(lands.Length>1) throw new InvalidOperationException($"Run views from different Vesper revisions separately: {Only}");
+                if(lands.Length==1) ReliefMap.NewFlight=lands[0].Value;
+            }
             EditorApplication.playModeStateChanged+=state=>{
                 if(state!=PlayModeStateChange.EnteredPlayMode) return;
                 // A machine that has not seen this ground shader yet compiles it for ten minutes.
@@ -4076,9 +4115,9 @@ namespace Heliopause
             }
             if(Wanted("sea") || Wanted("sea-window") || Wanted("sea-low") || Wanted("sea-under"))
             {
-                // Afloat over the shelf south of the site. The canopy, the open
+                // Afloat over deep water. The canopy, the open
                 // air and the water itself each show the surface another way.
-                game.Local.ManualEntry(0,2800/OceanWorld.Radius,2,Vector3.zero);
+                game.Local.ManualEntry(0,DryChecks.SeaStation(),2,Vector3.zero);
                 game.StopTurn(Quaternion.identity);
                 yield return Frames(240);
                 yield return Shot("sea-window",new(0,1.7f,5),new(3,.2f,20),62);

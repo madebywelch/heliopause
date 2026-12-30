@@ -59,6 +59,19 @@ namespace Heliopause
             Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_"+name) is {Length:>0} value ? value : fallback;
         static bool Wants(string leg) => Array.IndexOf(Setting("LEGS","cabin,foot,climb").Split(','),leg)>=0;
 
+        static bool RecordedSettlement => Setting("SAVE","")=="" &&
+            Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED")=="2698193129";
+
+        // The isolated player reads this before Expedition selects a berth.
+        internal static int Terrain(int current)
+        {
+            if(Wants("settle")) return RecordedSettlement ? 1 : current;
+            if(!Wants("afloat") && !Wants("sky") && !Wants("cost")) return current;
+            if(Wants("skid") || Wants("present") || Wants("keep"))
+                throw new InvalidOperationException("Run the original sky and sea shots separately from current terrain legs.");
+            return 0;
+        }
+
         readonly Row[] rows=new Row[Limit];
         readonly long[][] spans=new long[Markers.Length][];
         readonly ProfilerRecorder[] recorders=new ProfilerRecorder[Markers.Length];
@@ -440,9 +453,11 @@ namespace Heliopause
         IEnumerator Afloat()
         {
             game.enabled=false;
+            const double latitude=.03275443585050203, longitude=.029323724859500962;
+            float bed=OceanWorld.ChartHeight(latitude*OceanWorld.Radius,longitude*OceanWorld.Radius);
+            if(!(bed<-.68f-OpenOcean.Draft)) throw new InvalidOperationException($"Shot 12 bed {bed} on Vesper {ReliefMap.Revision}");
             void Lie(float t)
             {
-                const double latitude=.03275443585050203, longitude=.029323724859500962;
                 game.Local.ManualEntry(latitude,longitude,-.38+.3*Math.Sin(t*.9),Vector3.zero);
                 game.StopTurn(Quaternion.Euler(3*Mathf.Sin(t*.7f),0,7*Mathf.Sin(t)));
                 game.weather.Airflow.Follow(82902.6+t,0,OceanWorld.Point(latitude,longitude));
@@ -954,6 +969,14 @@ namespace Heliopause
             }
             if(game.AtTitle || game.InOrbit) throw new InvalidOperationException("Expected a surface flight");
             keys.MakeCurrent();
+            if(RecordedSettlement)
+            {
+                var berth=LandingSite.Current;
+                if(ReliefMap.Revision!=1 || !LandingSite.Survey(0,(int)berth.East,(int)berth.North,OceanWorld.Height(berth.East,berth.North),out var fit,out _) ||
+                    Vector3.Angle(fit.Normal,berth.Normal)>.05f)
+                    throw new InvalidOperationException($"Missing settlement slope at {berth.East},{berth.North} on Vesper {ReliefMap.Revision}");
+                Debug.Log($"PERF settle at {berth.East},{berth.North} slope {Vector3.Angle(fit.Normal,Vector3.up):F3} degrees");
+            }
             Leg("lift");
             Sit(Expedition.Station.Helm);
             if(!game.EngineOn) game.HelmAction("Engine");
@@ -2103,9 +2126,30 @@ namespace Heliopause
         // from the same place, after one slide of each that nobody counts.
         IEnumerator Skid()
         {
-            const double east=-54772, north=-24608;
             current=this;
             OceanWorld.World=0;
+            ImpactField.Reset();
+            // Sample the shoes and belly along the slide once, before comparing cuts.
+            bool Soft(double x,double z)
+            {
+                for(int along=-12;along<=36;along+=6)
+                for(int side=-6;side<=6;side+=6)
+                {
+                    double e=x+side,n=z+along;
+                    if(!OceanWorld.TryLand(e,n,out float y,out var up) || y<3 || up.y<.995f ||
+                        GroundMatter.Sandy(0,e,n) || GroundMatter.Bedrock(0,e,n,y,up)>.2f) return false;
+                }
+                return true;
+            }
+            var survey=new System.Random(17);
+            double east=-54772,north=-24608;
+            for(int i=0;!Soft(east,north);i++)
+            {
+                if(i==10000) throw new InvalidOperationException($"No soft skid lane on Vesper {ReliefMap.Revision}");
+                east=survey.Next(-90000,90000);
+                north=survey.Next(-90000,90000);
+            }
+            Debug.Log($"PERF skid Vesper {ReliefMap.Revision} lane {east},{north}");
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             Sit(Expedition.Station.Helm);
             bool sync=Setting("SYNC","0")=="1";
@@ -2117,7 +2161,8 @@ namespace Heliopause
                 game.damage.Service();
                 ImpactField.Reset();
                 if(!game.EngineOn) game.HelmAction("Engine");
-                OceanWorld.TryLand(east,north,out float deck,out _);
+                if(!OceanWorld.TryLand(east,north,out float deck,out _))
+                    throw new InvalidOperationException($"Skid lane lost at {east},{north}");
                 void Enter(Vector3 velocity)
                 {
                     QualitySettings.vSyncCount=sync ? 1 : 0;
@@ -2142,6 +2187,8 @@ namespace Heliopause
                     top=Mathf.Max(top,game.Local.Furrowing);
                 });
                 int strokes=ImpactField.Count;
+                if(!(top>0) || !plain && strokes==0)
+                    throw new InvalidOperationException($"Skid {round} {mode} at {east},{north} furrowing {top}, strokes {strokes}");
                 Leg(mode+" after");
                 yield return For(2,_=>Press(Key.C));
                 Press();

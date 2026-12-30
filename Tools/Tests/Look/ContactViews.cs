@@ -33,6 +33,8 @@ namespace Heliopause
             yield return Tap(Key.I);
             yield return Frames(100);
             double peakEast=Setting("PEAK",46892),peakNorth=Setting("PEAKNORTH",52198);
+            if(!(OceanWorld.ChartHeight(55680,49850)<-OpenOcean.Draft && OceanWorld.ChartHeight(peakEast,peakNorth)>0))
+                throw new InvalidOperationException($"Missing sea or target peak on Vesper {ReliefMap.Revision}");
             Time.captureDeltaTime=1/Setting("RATE",30);
             foreach(float speed in Settings("SPEED",300,1000,2700))
             foreach(float height in Settings("HEIGHT",40))

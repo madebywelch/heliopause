@@ -17,8 +17,7 @@ namespace Heliopause
         internal const int DriveEast=-17768, DriveNorth=2716;
 
         // Stream the recorded clearing from startup, before the springs settle.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void DriveStart()
+        internal static void DriveStart()
         {
             Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",First.ToString());
             if(VehicleChecks.FirstDrive) return;

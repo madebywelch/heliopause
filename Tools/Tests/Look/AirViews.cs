@@ -220,7 +220,7 @@ namespace Heliopause
             }
             Climb(ground);
             // The sea. The head goes under, not only the boots.
-            game.Local.ManualEntry(0,2800/OceanWorld.Radius,2,Vector3.zero);
+            game.Local.ManualEntry(0,DryChecks.SeaStation(),2,Vector3.zero);
             game.StopTurn(Quaternion.identity);
             foreach(var (depth,dry) in new[]{(.9f,true),(1.6f,false),(3f,false)})
             {

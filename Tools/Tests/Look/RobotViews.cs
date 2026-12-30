@@ -543,6 +543,7 @@ namespace Heliopause
             yield return Aim(At(2,2));
             Require(grade.Selected && !grade.Booked,"a fresh section is highlighted");
             Debug.Log($"LOOK grade first {b.Card} / {b.Note} / {b.Keys}, level {grade.Level:F3}");
+            Require(Mathf.Abs(grade.Rise-.307f)<.01f,$"recorded 30.7 cm rise, measured {grade.Rise*100:F1} cm");
             Require(grade.Surface==HomeRefusal.Steep && !b.Keys.Contains("Click to order"),$"the single bed needs work, rise {grade.Rise:F4}, high {grade.High}, low {grade.Low}");
             int records=GroundLedger.Count;
             float held=game.Cutter.Hopper;

@@ -43,6 +43,8 @@ namespace Heliopause
                 // Same lips and dawn clock as hp-t8ble, research commit 1847f5066.
                 double lat = e / Radius, lon = n / Radius, now = BinarySystem.Time;
                 float h = IntactHeight(e, n);
+                if (!(h > 0) || Math.Abs(site.east-e)>10 || Math.Abs(site.north-n)>10)
+                    throw new InvalidOperationException($"Missing dry bank {seed} at {e},{n} on Vesper {ReliefMap.Revision}");
                 var point = Point(lat, lon);
                 var day = WorldClimate.DayAt(0, lat, lon, h, now);
                 double dawn = now + day.Sunrise;

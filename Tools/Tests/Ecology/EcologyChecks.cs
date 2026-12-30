@@ -47,6 +47,10 @@ namespace Heliopause
         {
             if(!Application.isBatchMode || Application.productName!="Heliopause-check-ecology")
                 throw new InvalidOperationException("Use Tools/Tests/Ecology/verify.py");
+            // A dedicated replay uses the recorded edge. In the full suite
+            // DistantHarvest searches for a usable buried cache on today's land.
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_ECOLOGY")==nameof(KeepnutHarvest))
+                ReliefMap.NewFlight=1;
             // Exercise active wild animals at startup when possible. Herd ranges can change.
             Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED","160");
             Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Application.dataPath,"..","EcologyProfile"));

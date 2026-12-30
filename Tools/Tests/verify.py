@@ -35,6 +35,16 @@ LANES = ("quick", "kestrel", "dray")
 STOP = threading.Event()
 
 
+def player_terrain(runtime, expression):
+    """Select recorded ground before startup in a disposable player build."""
+    relief = runtime / "ReliefMap.cs"
+    source = relief.read_text()
+    getter = "internal static int NewFlight => DefaultTerrain;"
+    if source.count(getter) != 1:
+        raise RuntimeError("Cannot select recorded Vesper terrain in the temporary player")
+    relief.write_text(source.replace(getter, f"internal static int NewFlight => {expression};"))
+
+
 def inventory(root):
     files = {}
     for folder in INPUTS:

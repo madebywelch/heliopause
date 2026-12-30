@@ -55,6 +55,13 @@ namespace Heliopause
             Debug.Log("PASS "+check);
         }
 
+        // Look imports our helpers too. Only the drive runner owns this berth.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void PrepareDrive()
+        {
+            if(SessionState.GetBool(Running,false)) LandingSite.DriveStart();
+        }
+
         internal static bool FirstDrive => Environment.GetEnvironmentVariable("HELIOPAUSE_FIRST_DRIVE")=="1";
 
         static IEnumerator Run()

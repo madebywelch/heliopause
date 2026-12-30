@@ -215,7 +215,7 @@ namespace Heliopause
             Set(game,"InOrbit",false);
             OceanWorld.World=0;
             game.Atmosphere.Reset(101,100);
-            game.Local.ManualEntry(0,2800/OceanWorld.Radius,2,Vector3.zero);
+            game.Local.ManualEntry(0,DryChecks.SeaStation(),2,Vector3.zero);
             game.StopTurn(Quaternion.identity);
             Set(game,"EngineOn",false);
             yield return Frames(240);
@@ -579,7 +579,7 @@ namespace Heliopause
 
                 yield return Back();
                 AtDoor();
-                game.Local.ManualEntry(0,2800/OceanWorld.Radius,2,Vector3.zero);
+                game.Local.ManualEntry(0,DryChecks.SeaStation(),2,Vector3.zero);
                 game.StopTurn(Quaternion.identity);
                 Set(game,"EngineOn",false);
                 yield return Frames(240);

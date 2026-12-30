@@ -489,7 +489,7 @@ namespace Heliopause
             OceanWorld.World=0;
             const double e=451669.7218,n=2760166.5798;
             game.enabled=false;
-            Bare(e,n,out float ground);
+            if(!Bare(e,n,out float ground)) throw new InvalidOperationException("Recorded sand plug is underwater");
             game.Local.ManualEntry((e+6)/OceanWorld.Radius,n/OceanWorld.Radius,ground+2,Vector3.zero);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             for(int i=0;i<150;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }

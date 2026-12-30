@@ -22,10 +22,15 @@ namespace Heliopause
         {
             World=0;
             ReliefMap.Use(ReliefMap.Current);
+            HeapRoute();
+        }
+
+        internal static float[] HeapRoute()
+        {
             var air=new Squall();
             // The relief map loads on the first question, which only this thread may ask.
             IntactHeight(0,0); air.FrontOn(0,0,0); SolarSystem.Surface(0,0,0,0,0);
-            var found=new System.Collections.Concurrent.ConcurrentBag<(float score,string line)>();
+            var found=new System.Collections.Concurrent.ConcurrentBag<(float score,int index,float[] route,string line)>();
             Parallel.For(0,6000,n=>
             {
                 float Dice(int k)=>SiteSeed(0,n,500+k)/4294967296f;
@@ -42,9 +47,10 @@ namespace Heliopause
                 int stays=0,inside=0; bool within=false;
                 for(int t=0;t<=72;t++)
                 {
-                    double e=x+75*t*Math.Sin(way),m=z+75*t*Math.Cos(way);
-                    if(IntactHeight(e,m)>height-250) return;
-                    var a=air.FrontOn(0,e/Radius,m/Radius,clock+.5f*t,height+45*Mathf.Sin(.5f*t*.21f));
+                    double e=x+75*t*Math.Sin(way),m=z+75*t*Math.Cos(way)/Math.Cos(x/Radius);
+                    float altitude=height+45*Mathf.Sin(.5f*t*.21f);
+                    if(IntactHeight(e,m)>altitude-250) return;
+                    var a=air.FrontOn(0,e/Radius,m/Radius,clock+.5f*t,altitude);
                     if(a.Rain>.01f) return;
                     bool now=a.Heap>.5f;
                     if(now && (t<8 || t>66)) return;
@@ -53,9 +59,12 @@ namespace Heliopause
                     within=now;
                 }
                 if(stays<2 || inside<16 || inside>36) return;
-                found.Add((ahead+150*stays,FormattableString.Invariant($"{x:F0},{z:F0},{way*Mathf.Rad2Deg:F1},{height:F0},{clock:F0} stays {stays} inside {inside*.5f} s land ahead {ahead:F0} m sun {sun:F2}")));
+                found.Add((ahead+150*stays,n,new[]{(float)x,(float)z,way*Mathf.Rad2Deg,height,clock},FormattableString.Invariant($"{x:F0},{z:F0},{way*Mathf.Rad2Deg:F1},{height:F0},{clock:F0} stays {stays} inside {inside*.5f} s land ahead {ahead:F0} m sun {sun:F2}")));
             });
-            foreach(var (_,line) in found.OrderByDescending(f=>f.score).Take(8)) Debug.Log("SIGHT route "+line);
+            var routes=found.OrderByDescending(f=>f.score).ThenBy(f=>f.index).Take(8).ToArray();
+            if(routes.Length==0) throw new InvalidOperationException($"No clear heap flight on Vesper {ReliefMap.Revision}");
+            foreach(var candidate in routes) Debug.Log("SIGHT route "+candidate.line);
+            return routes[0].route;
         }
 
         // Straight and level at a usual 120 m/s over the uplands around the homes,

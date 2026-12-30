@@ -1125,13 +1125,24 @@ namespace Heliopause
         static IEnumerator Sea()
         {
             game.StopTurn(Quaternion.identity);
-            game.Local.ManualEntry(0,2800/OceanWorld.Radius,1,Vector3.down);
+            OceanWorld.World=0;
+            var survey=new System.Random(17);
+            int north=2800;
+            for(int i=0;;i++)
+            {
+                if(OceanWorld.ChartHeight(0,north)<-35 && OceanWorld.ChartHeight(0,north-18)<-35 &&
+                    OceanWorld.ChartHeight(0,north+18)<-35) break;
+                if(i==40000) throw new InvalidOperationException($"No deep channel on Vesper {ReliefMap.Revision}");
+                north=survey.Next(1,2000000);
+            }
+            Debug.Log($"DRAY sea north {north}, bed {OceanWorld.ChartHeight(0,north):F1} m");
+            game.Local.ManualEntry(0,north/OceanWorld.Radius,1,Vector3.down);
             yield return Wait(14);
             Require(game.Afloat && !game.Lost,"it floats");
             Require(Mathf.Abs(game.Local.Position.y-game.Local.WaveHeight)<.6f && (game.Rotation*Vector3.up).y>.94f,$"upright, its deck {game.Local.Position.y-game.Local.WaveHeight:F2} m off the waves");
             Require(game.damage.Integrity==100 && game.damage.LegsIntact==4,"without a scratch");
             Capture("afloat");
-            game.Local.ManualEntry(0,2800/OceanWorld.Radius,32,Vector3.down*24);
+            game.Local.ManualEntry(0,north/OceanWorld.Radius,32,Vector3.down*24);
             float gap=float.PositiveInfinity;
             for(float t=0;t<14;t+=Frame)
             {

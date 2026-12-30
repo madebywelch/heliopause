@@ -97,7 +97,7 @@ namespace Heliopause
             int before=GroundLog.Order.Count;
             Board(Vector3.zero,0,0);
             OceanWorld.World=0;
-            game.Local.ManualEntry(0,2800/OceanWorld.Radius,2,Vector3.zero);
+            game.Local.ManualEntry(0,DryChecks.SeaStation(),2,Vector3.zero);
             game.StopTurn(Quaternion.identity);
             yield return Frames(240);
             Board(Quaternion.Inverse(game.Rotation)*new Vector3(12,.55f,0),270,20);

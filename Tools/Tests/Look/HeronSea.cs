@@ -13,12 +13,12 @@ namespace Heliopause
             OceanWorld.World=0;
             if(game.EngineOn) game.HelmAction("Engine");
             var flight=game.Local;
-            // Vesper's deep channel, away from the shelf that could stop a dive.
+            double angle=DryChecks.SeaStation(1000);
             void Ditch(ShipMass mass,int hz,bool inverted)
             {
                 game.damage.Service();
                 game.StopTurn(inverted ? Quaternion.Euler(0,0,180) : Quaternion.identity);
-                flight.ManualEntry(0,1000/OceanWorld.Radius,32,Vector3.down*100);
+                flight.ManualEntry(0,angle,32,Vector3.down*100);
                 float dt=1f/hz;
                 game.weather.Simulate(game,dt);
                 float plunge=0,settled=-1,water=0,spray=0;

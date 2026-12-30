@@ -27,6 +27,8 @@ namespace Heliopause
 
         public static void Start()
         {
+            string only=Environment.GetEnvironmentVariable("HELIOPAUSE_WALK_PART");
+            if(string.IsNullOrEmpty(only) || only==nameof(OnFoot)) ReliefMap.NewFlight=1;
             SessionState.SetBool(Running,true);
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
             ShaderUtil.allowAsyncCompilation=false;

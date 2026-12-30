@@ -17,6 +17,25 @@ namespace Heliopause
         static Action<string> save;
         static string only;
 
+        // Keep the familiar station when the bed clears both ends of the
+        // hull and the swimmer off the beam. Survey before the first drop.
+        internal static double SeaStation(int preferred=2800)
+        {
+            OceanWorld.World=0;
+            var survey=new System.Random(17);
+            for(int i=0;i<40000;i++)
+            {
+                int north=i==0 ? preferred : survey.Next(1,2000000);
+                if(OceanWorld.ChartHeight(0,north)<-35 && OceanWorld.ChartHeight(0,north-18)<-35 &&
+                    OceanWorld.ChartHeight(0,north+18)<-35 && OceanWorld.ChartHeight(30,north)<-6)
+                {
+                    Debug.Log($"LOOK Vesper {ReliefMap.Revision} sea north {north}, bed {OceanWorld.ChartHeight(0,north):F1} m");
+                    return north/OceanWorld.Radius;
+                }
+            }
+            throw new InvalidOperationException($"No deep channel on Vesper {ReliefMap.Revision}");
+        }
+
         struct Stance
         {
             internal string name;
@@ -83,6 +102,9 @@ namespace Heliopause
             const float Lead=6, Step=1/30f;
             foreach(var shot in Shots)
             {
+                float bed=OceanWorld.ChartHeight(shot.latitude*OceanWorld.Radius,shot.longitude*OceanWorld.Radius);
+                if(!(bed<shot.height-OpenOcean.Draft))
+                    throw new InvalidOperationException($"Shot {shot.name} over bed {bed} on Vesper {ReliefMap.Revision}");
                 game.eyes.transform.SetPositionAndRotation(shot.eye,shot.look);
                 game.eyes.fieldOfView=64;
                 for(int i=Mathf.RoundToInt(Lead/Step);i>=0;i--)

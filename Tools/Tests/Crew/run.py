@@ -60,6 +60,7 @@ def build(work, logs):
             raise RuntimeError(f'Crew fixture would replace production script {source.name}')
         shutil.copyfile(source, destination)
 
+    verify.player_terrain(runtime, 'System.Environment.GetEnvironmentVariable("CREW_PART")=="wick" ? 1 : DefaultTerrain')
     # Never bind the regular game port from an automated test.
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))

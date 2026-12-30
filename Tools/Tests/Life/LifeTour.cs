@@ -147,7 +147,8 @@ namespace Heliopause
                     }
                     Debug.Log($"PILOT Pocketbill year {year} survey {slices} slices total {survey:F2}ms peak {longest:F2}ms");
                     Debug.Log($"PILOT Pocketbill seed {seed} year {year} half {Keepnut.Half(seed,year)} 441 patches mature {mature} 4+ {full} 7+ {lean} birds {birds} buried {buried} NutCrop total {total:F2}ms peak {peak:F2}ms at {worst}");
-                    if(mature==0) throw new Exception("Missing Tidewillow census");
+                    if(mature==0 || birds==0 || buried==0)
+                        throw new Exception($"Missing Tidewillow census on Vesper {ReliefMap.Revision} in {year}, mature {mature}, birds {birds}, stores {buried}");
                 }
             }
             finally
@@ -310,7 +311,8 @@ namespace Heliopause
         [InitializeOnLoadMethod]
         static void Register()
         {
-            if(!Nuts && Part is ("host" or "guest")) ReliefMap.NewFlight=2;
+            if(Part=="nut-cost") ReliefMap.NewFlight=1;
+            else if(Part is "host" or "guest") ReliefMap.NewFlight=Nuts ? 1 : 2;
             EditorApplication.playModeStateChanged+=state=>
             {
                 if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running,false)) return;

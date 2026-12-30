@@ -43,6 +43,8 @@ namespace Heliopause
             }
             plants.Refresh(true);
             var crop=Crop(plants,x,z,year);
+            if(crop==null || Birds(crop)==0 || crop.buried.Count==0)
+                throw new InvalidOperationException($"No funded flock and stores at {x},{z} on Vesper {ReliefMap.Revision}");
             Debug.Log($"LOOK wild flock {Birds(crop)} birds, {crop.buried.Count} stores, sun {SolarSystem.Observe(game).Direction}");
             FaunaContact AtTime(double time,Vector3 target)
             {

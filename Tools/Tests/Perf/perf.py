@@ -86,6 +86,7 @@ def build(source, cache, app):
         subprocess.run(["rsync", "-a", "--delete", f"{source / part}/", f"{cache / part}/"], check=True)
     shutil.copy(HERE / "PerfBuilder.cs", cache / "Assets/Heliopause/Editor/")
     shutil.copy(HERE / "PerfRoute.cs", cache / "Assets/Heliopause/Runtime/")
+    verify.player_terrain(cache / "Assets/Heliopause/Runtime", "PerfRoute.Terrain(DefaultTerrain)")
     # The skid leg has to be able to leave the ruts out.
     furrow = cache / "Assets/Heliopause/Runtime/Furrow.cs"
     furrow.write_text(furrow.read_text().replace("ImpactField.Lay(", "PerfRoute.Cut("))
