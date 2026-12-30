@@ -216,7 +216,8 @@ namespace Heliopause
             float manage=top+212+Mathf.Clamp(h*.04f,18,42);
             Fill(x,manage-1,MenuWidth,1,CabinLight.Alpha(muted,.30f));
             if(SessionItem(x,manage,"Controls & settings")) { OpenTitleSettings(); return; }
-            if(SessionItem(x,manage+56,"Quit")) { Quit(); return; }
+            if(SessionItem(x,manage+56,"F1   Almanac")) { game.OpenBook(); return; }
+            if(SessionItem(x,manage+112,"Quit")) { Quit(); return; }
         }
 
         void Quit()

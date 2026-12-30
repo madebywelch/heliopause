@@ -814,10 +814,13 @@ namespace Heliopause
         readonly System.Collections.Generic.List<(string text,int size,float offset,Color color)> cardLines=new();
         (Inventory.Tool item,bool pad,bool sony,int revision) wrappedCard;
         float cardHeight;
+        internal Inventory.Tool CardItem { get; private set; }
 
         void DrawCard(float w,float h)
         {
-            if(card.item==Inventory.Tool.None || game.Pack.Dragging>=0 || Event.current.type!=EventType.Repaint) return;
+            if(Event.current.type!=EventType.Repaint) return;
+            CardItem=game.Pack.Dragging<0?card.item:Inventory.Tool.None;
+            if(CardItem==Inventory.Tool.None) return;
             ref readonly var info=ref Items.Of(card.item);
             const float width=374, inner=width-32, gap=10;
             var slot=card.slot;
@@ -836,7 +839,7 @@ namespace Heliopause
                 Wrap(info.Purpose,16,Ivory);
                 Wrap(Items.Detail(card.item),15,water);
             }
-            float height=cardHeight+46;
+            float height=cardHeight+72;
             float y=Mathf.Clamp(pointerY-25,gap,h-height-gap);
             var box=new Rect(x,y,width,height);
             Plate(box,Inset,8);
@@ -848,6 +851,8 @@ namespace Heliopause
             float kg=card.kg;
             string weight=kg>0 && kg<.001f?$"{kg*1000000:0} mg":kg>0 && kg<1?$"{kg*1000:0.#} g":$"{kg:0.##} kg";
             Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null?"":"     /     "+card.note),16,SteelText,inner);
+
+            Text(x+16,top+36,"F1  More about this",16,Brass,inner);
 
             void Wrap(string words,int size,Color color)
             {

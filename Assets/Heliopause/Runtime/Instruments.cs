@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0373";
+        public const string BuildNumber="0374";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -302,6 +302,21 @@ namespace Heliopause
             if(rate || testing) DrawWeatherDebug(w);
         }
 
+        readonly System.Collections.Generic.HashSet<Almanac.Entry> introduced=new();
+        Almanac.Entry introducing;
+        float hintUntil;
+
+        bool Introduce(Almanac.Entry page)
+        {
+            if(page==null) return false;
+            if(introduced.Add(page))
+            {
+                introducing=page;
+                hintUntil=Time.unscaledTime+6;
+            }
+            return page==introducing && Time.unscaledTime<hintUntil;
+        }
+
         void DrawHud(float w,float h,float scale)
         {
             if (game.Paused && !shots.Framing) { SettingsPanel(w,h); return; }
@@ -334,7 +349,13 @@ namespace Heliopause
                 Dangers(w,false,false);
                 return;
             }
-            if(game.Pack.Scanner.Operating && !game.Exterior) DrawScanner(w,h);
+            if(game.Pack.Scanner.Operating && !game.Exterior)
+            {
+                DrawScanner(w,h);
+                var scan=game.Pack.Scanner;
+                if(chosen.hints && scan.Aiming && scan.Name!=null && game.Book.Named(scan.Name) is {kind:"Animal"} animal && Introduce(animal))
+                    Strip(scan.Name+"      F1   Almanac",h-128,w);
+            }
             if(helm) DriveDisplay(w,h);
             else if(game.Behind) RideDisplay(w,h);
             if(chosen.markers) DrawPins(w,h,scale);
@@ -384,13 +405,16 @@ namespace Heliopause
             else if (onFoot && !game.Pack.Scanner.Aiming && game.Prompt.Length>0)
             {
                 if(chosen.dot>0) Fill(w*.5f-2,h*.5f-2,4,4,amber);
-                int split=game.Prompt.IndexOf('\n');
-                if(split<0) Strip(game.Prompt,h-128,w);
+                string prompt=game.Prompt;
+                if(chosen.hints && Introduce(game.PromptPage))
+                    prompt+=(prompt.Contains('\n')?"      ":"\n")+"F1   Almanac";
+                int split=prompt.IndexOf('\n');
+                if(split<0) Strip(prompt,h-128,w);
                 else
                 {
                     // Keep both readings between the founder names and the held item.
-                    StripRow(game.Prompt.Substring(0,split).TrimEnd(),h-130,w,20);
-                    StripRow(game.Prompt.Substring(split+1),h-110,w,20);
+                    StripRow(prompt.Substring(0,split).TrimEnd(),h-130,w,20);
+                    StripRow(prompt.Substring(split+1),h-110,w,20);
                 }
             }
             // Always there, or nobody learns that things can be aimed at.

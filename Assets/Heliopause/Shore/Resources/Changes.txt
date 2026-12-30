@@ -1,3 +1,6 @@
+0374
+- Open the Almanac from menus, item cards or what you look at
+
 0373
 - Icons fit inside the printer, furnace and builder wheel
 - Low on blocks? The builder shows SITE distance and crate prices

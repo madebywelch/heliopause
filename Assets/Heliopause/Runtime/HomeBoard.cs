@@ -732,12 +732,14 @@ namespace Heliopause
             // What has no switch still says how it is doing.
             if(prompt==null && fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var dumb) && (Status(view,dumb) ?? Home.About(view,dumb)) is string state)
             {
+                promptMachine=dumb.Kind;
                 Prompt=HomeShape.Name(dumb.Kind)+"    "+state;
                 if(dumb.Solo && view.Site.Crews.TryGetValue(fitting,out var paving) && paving.Pad!=0)
                     Prompt+="    After paving, press E here to add a second robot";
                 return true;
             }
             if(prompt==null) return false;
+            if(fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var machine)) promptMachine=machine.Kind;
             homeView=view;
             homeKey=key;
             homeFitting=fitting;

@@ -308,6 +308,14 @@ namespace Heliopause
             if(gone || !game.AtTitle)
             {
                 var place=new Rect(40,64,RowsLeft+RowsWidth-40,42);
+                if(!gone && !Capturing)
+                {
+                    place.width-=200;
+                    var book=new Rect(place.xMax+8,60,192,40);
+                    Fill(book.x,book.y,book.width,book.height,game.Hands.On(book)?CabinLight.Focus:dim);
+                    Text(book.x,book.y+5,"F1   Almanac",16,water,book.width,true);
+                    if(GUI.Button(book,GUIContent.none,GUIStyle.none)) game.OpenBook();
+                }
                 string say=gone?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":game.Hands.Say(FlightHint());
                 if(gone) wrapped.normal.textColor=wrapped.hover.textColor=amber;
                 if(Hands.Signed(say)) PadSigns.Write(place,say,game.Hands.Sony,muted,wrapped);

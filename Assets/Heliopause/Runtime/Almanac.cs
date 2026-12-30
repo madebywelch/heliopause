@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using static Heliopause.CabinLight;
+using Tool=Heliopause.Inventory.Tool;
 using Step=Heliopause.Instruments.MenuStep;
 
 namespace Heliopause
@@ -55,6 +56,17 @@ namespace Heliopause
                     e.Search=string.Join(" ",new[]{e.name,e.kind,e.summary,e.action}.Concat(e.names)
                         .Concat(e.facts.SelectMany(f=>f)).Concat(e.sections.Select(s=>s.heading)));
                 }
+                // The field guide covers printing within Furnace. Give it its own
+                // destination in game until the guide supplies a dedicated page.
+                var furnace=index.Values.FirstOrDefault(e=>e.name=="Furnace");
+                if(furnace!=null && !index.Values.Any(e=>e.name is "Printer" or "Large printer"))
+                    index.TryAdd("printer",new Entry {
+                        id="printer",kind="Machine",name="Printer",
+                        summary="A printer turns bars into tools and equipment.",
+                        action="Choose a recipe to see the materials it needs. Select Print, then Take when the job finishes.",
+                        sections=furnace.sections.Where(s=>s.heading.Contains("print",StringComparison.OrdinalIgnoreCase)).ToArray(),
+                        links=new[]{furnace.id},Search="Printer Large printer Machine"
+                    });
                 foreach(var e in index.Values)
                     e.Related=e.links.Where(index.ContainsKey).Select(id=>index[id]).ToArray();
                 entries.AddRange(index.Values.OrderBy(e=>e.kind).ThenBy(e=>e.name));
@@ -105,12 +117,48 @@ namespace Heliopause
         internal Entry Scan(HandheldScanner scan)
         {
             if(scan.Name==null) return null;
+            if(scan.Assay.HasValue && Named("Ores") is {sections:{Length:>0}})
+                for(int i=0;i<Stuff.Ores;i++)
+                {
+                    var item=(Tool)(Stuff.FirstOre+i);
+                    if(Items.Known(item) && Items.Of(item).Name==scan.Name) return Item(item);
+                }
             return Named(scan.Name) ?? (scan.Assay.HasValue ? Named("Ores") :
                 scan.Plant.HasValue ? Named(OceanWorld.World switch {
                     0=>"Plants of Vesper",2=>"Plants of Lumen",_=>null }) : null);
         }
 
-        internal Entry Machine(HomeKind kind) => Named(kind==HomeKind.Charger?"Robot charger":HomeShape.Name(kind));
+        internal Entry Machine(HomeKind kind) => HomeShape.Fabric(kind) ? Named("Folding shelter") :
+            Named(kind==HomeKind.Charger?"Robot charger":HomeShape.Name(kind)) ?? (kind==HomeKind.Printer ? Named("Printer") : null);
+
+        readonly Dictionary<Tool,Entry> itemPages=new();
+
+        internal Entry Item(Tool item)
+        {
+            if(itemPages.TryGetValue(item,out var page)) return page;
+            ref readonly var info=ref Items.Of(item);
+            bool stock=item==Tool.Kit, ore=Stuff.IsOre(item);
+            string name=stock?"Building stock":info.Name;
+            page=Named(name) ?? Named(info.Name);
+            if(page==null)
+            {
+                var related=stock ? new[]{"Soil press","Folding shelter","First home"} :
+                    ore || Stuff.IsMaterial(item) ? new[]{"Furnace","Ores","Printer"} : new[]{"Printer","Multi-tool"};
+                page=new Entry {
+                    id="item-"+(int)item,name=name,kind=ore || stock || Stuff.IsMaterial(item)?"Material":"Item",
+                    summary=info.Purpose,action=Items.Detail(item),
+                    facts=new[]{new[]{"Unit weight",info.Kg>=1?$"{info.Kg:0.##} kg":$"{info.Kg*1000:0.##} g"}},
+                    Related=related.Select(Named).Where(e=>e!=null).ToArray()
+                };
+                if(stock && Named("Soil press") is Entry press)
+                    page.sections=new[]{new Section {heading=press.name,text=press.summary+" "+press.action}};
+                if(ore && Named("Ores") is Entry ores)
+                    page.sections=ores.sections.Select(s=>new Section {heading=s.heading,
+                        text=string.Join("\n",s.text.Split('\n').Where(line=>line.Contains(name,StringComparison.OrdinalIgnoreCase)))})
+                        .Where(s=>s.text.Length>0).ToArray();
+            }
+            return itemPages[item]=page;
+        }
 
         internal void Follow(Entry sight)
         {
@@ -383,7 +431,7 @@ namespace Heliopause
                 face.fontSize=16;
                 face.wordWrap=false;
                 face.normal.textColor=Rain;
-                PadSigns.Write(new Rect(26,648,1026,34),hint,k.Sony,Rain,face);
+                PadSigns.Write(new Rect(26,648,1026,34),k.OnPad?hint:KeyMap.Tell(hint),k.Sony,Rain,face);
             }
             GUI.EndGroup();
         }

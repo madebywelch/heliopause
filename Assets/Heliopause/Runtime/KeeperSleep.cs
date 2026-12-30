@@ -200,11 +200,14 @@ namespace Heliopause
         Vector3 stopped;
         int lastHold=-1;
 
-        internal bool AimPair(Ray ray,out string hint)
+        internal bool AimPair(Ray ray,out string hint) => AimPair(ray,out hint,out _);
+
+        internal bool AimPair(Ray ray,out string hint,out string animal)
         {
+            animal="Thimbleback";
             hint=null;
             if(world!=0 || !flora || flora.InHand(out _) || flora.CarriedSedge(0,out _)) return false;
-            if(AtHart(ray,game.transform.position,game.Crew?.Active==true?game.Crew.LocalPeer:0,out _,out hint)) return true;
+            if(AtHart(ray,game.transform.position,game.Crew?.Active==true?game.Crew.LocalPeer:0,out _,out hint)) { animal="Reedhart"; return true; }
             if(flora.Sleepers.key!=0)
                 return AimKept(ray,game.transform.position,game.Crew?.Active==true?game.Crew.LocalPeer:0,out _,out hint);
             if(AtFamily(ray,game.transform.position,out var family))

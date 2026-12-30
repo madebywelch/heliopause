@@ -89,7 +89,7 @@ namespace Heliopause
             if(list>=0) { Browse(); return; }
             if(!OnPad || pad==null) return;
             if((Context & (Ctx.Map|Ctx.Card))!=0) { Roam(); return; }
-            if(ByLine || (Context & Ctx.Focus)==0 && !panel) return;
+            if(Reading || ByLine || (Context & Ctx.Focus)==0 && !panel) return;
             press=fired[(int)Act.Click] || fired[(int)Act.Equip];
             if(spots.Count==0 || Time.frameCount-painted>4) return;
             int at=Under(cursor);

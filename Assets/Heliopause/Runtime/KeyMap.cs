@@ -108,6 +108,10 @@ namespace Heliopause
         static Key[] Normals() => Array.ConvertAll(Deeds,d=>d.Normal);
         internal static Key Bound(int deed) => bound[deed];
 
+        // Menus read physical keys. In flight Rewrite already routes this to F1.
+        internal static Key AlmanacKey => here==Place.Off && Changed
+            ? bound[Array.FindIndex(Deeds,d=>d.Normal==Key.F1)] : Key.F1;
+
         // Escape always leads out, Enter and the arrows work the menus and the
         // numbers belong to the hotbar.
         internal static bool Allowed(Key key) => key is not (Key.None or Key.Escape or Key.Enter or Key.NumpadEnter or

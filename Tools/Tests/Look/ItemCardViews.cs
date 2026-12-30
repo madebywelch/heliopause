@@ -28,6 +28,19 @@ namespace Heliopause
                 if(Smelt.Uses(ore)) Check(Stuff.Item(ore));
             }
             Debug.Log("LOOK item names and purposes passed");
+            var book=game.Book;
+            foreach(var (kind,name) in new[]{(HomeKind.Furnace,"Furnace"),(HomeKind.PowerPost,"Power post"),
+                (HomeKind.Press,"Soil press"),(HomeKind.FieldDoor,"Folding shelter"),(HomeKind.Printer,"Printer")})
+                if(book.Machine(kind)?.name!=name) throw new InvalidOperationException("Almanac "+kind);
+            foreach(var ore in new[]{Matter.Iron,Matter.Copper})
+            {
+                var scan=new HandheldScanner();
+                typeof(HandheldScanner).GetProperty("Name").SetValue(scan,Ore.Of(ore).Name);
+                typeof(HandheldScanner).GetProperty("Assay").SetValue(scan,.75f);
+                if(book.Scan(scan)!=book.Item(Stuff.Item(ore)) || book.Scan(scan).name!=scan.Name)
+                    throw new InvalidOperationException("Almanac "+ore);
+            }
+            Debug.Log("LOOK Almanac machines, shelter, iron and copper passed");
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
             typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
@@ -56,6 +69,15 @@ namespace Heliopause
                 yield return Frames(8);
                 if(pack.Hover!=slot) throw new InvalidOperationException($"{label} hover {pack.Hover}, wanted {slot}");
                 Save(label);
+                if(slot==4)
+                {
+                    yield return Tap(Key.F1);
+                    if(!game.Reading || book.Page?.name!="Building stock") throw new InvalidOperationException("Almanac building stock");
+                    yield return Tap(Key.F1);
+                    yield return Frames(3);
+                    if(game.Reading || !pack.Open || pack.Hover!=slot) throw new InvalidOperationException("Almanac lost pack slot");
+                    Debug.Log("LOOK Almanac F1 building stock and return passed");
+                }
                 pack.Close(game);
                 yield return Frames(3);
             }

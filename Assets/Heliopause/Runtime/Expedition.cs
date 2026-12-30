@@ -543,10 +543,30 @@ namespace Heliopause
         internal bool Reading => Book?.Open==true;
         bool pointerBeforeBook;
 
+        internal void OpenBook()
+        {
+            pointerBeforeBook=Cursor.lockState==CursorLockMode.None;
+            if(Pack.Open)
+            {
+                var item=GetComponent<Instruments>().CardItem;
+                if(item!=Inventory.Tool.None && Pack.Dragging<0) Book.Follow(Book.Item(item));
+            }
+            else if(!AtTitle && !Paused && !Lost && !Writing && !Exterior && Lookout!=null)
+                Book.Follow(UnderSight());
+            Book.Input(hands);
+            SetPointer(true);
+        }
+
+        HomeKind promptMachine;
+        string promptAnimal;
+        internal Almanac.Entry PromptPage => focus==Use.Printer ? Book.Machine(HomeKind.Printer) :
+            promptMachine!=HomeKind.None ? Book.Machine(promptMachine) : Book.Named(promptAnimal);
+
         Almanac.Entry UnderSight()
         {
             var scan=Pack.Scanner;
             if(scan.Name!=null) return Book.Scan(scan);
+            if(PromptPage is Almanac.Entry page) return page;
             var ray=new Ray(eyes.transform.position,eyes.transform.forward);
             var sight=Lookout.Look(ray,HandheldScanner.Range);
             if(Outside && Home!=null)
@@ -554,7 +574,11 @@ namespace Heliopause
                 HomeField.View view=null;
                 ushort fitting=0;
                 if(Physics.Raycast(ray,out var hit,sight.Distance+.01f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                    Home.Struck(hit,out view,out _,out fitting);
+                {
+                    Home.Struck(hit,out view,out var key,out fitting);
+                    if(fitting==0 && view!=null && view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Fabric(part.Kind))
+                        return Book.Machine(part.Kind);
+                }
                 Build.Small(ray,sight.Distance,ref view,ref fitting);
                 if(view!=null && fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var machine))
                     return Book.Machine(machine.Kind);
@@ -596,16 +620,14 @@ namespace Heliopause
             }
             if(Halted && !AtTitle && !Crew.Active) Pipelines.Build(0);
             if(Lost) SetPointer(true);
-            if(Reading || Book!=null && k?.Down(Act.Almanac)==true && !GetComponent<Instruments>().Binding)
+            if(Reading || Book!=null && k?.Down(Act.Almanac)==true && !Writing && !GetComponent<Instruments>().Capturing)
             {
-                if(!Reading)
+                if(!Reading) OpenBook();
+                else
                 {
-                    pointerBeforeBook=Cursor.lockState==CursorLockMode.None;
-                    if(!AtTitle && !Paused && !Lost && !Writing && !Exterior && Lookout!=null)
-                        Book.Follow(UnderSight());
+                    Book.Input(hands);
+                    SetPointer(Reading || pointerBeforeBook);
                 }
-                Book.Input(hands);
-                SetPointer(Reading || pointerBeforeBook);
                 if(AtTitle) PrepareSite(Time.unscaledDeltaTime);
                 else if(!Lost && (!Halted || Crew.Active))
                 {
@@ -1015,6 +1037,8 @@ namespace Heliopause
         void Aim()
         {
             focus = Use.None;
+            promptMachine=HomeKind.None;
+            promptAnimal=null;
             Prompt = "";
             climbs=false;
             doorAimed=null;
@@ -1113,15 +1137,19 @@ namespace Heliopause
                     Prompt=drill;
                 }
                 else if(hit && AimTray(surface))
+                {
                     focus=trayAction==KeeperTray.Action.Sleep ? Use.Sleep : Use.Tray;
+                    promptAnimal="Cellarer";
+                }
                 else if(Outside && OceanWorld.World==0 && !Pack.Open && Pack.Held==Inventory.Tool.None && !Build.Active &&
-                    Home?.Carried==null && !CraneInHand && Fauna.AimPair(ray,out var sleepHint))
+                    Home?.Carried==null && !CraneInHand && Fauna.AimPair(ray,out var sleepHint,out var animal))
                 {
                     // A pellet pile at the nest takes precedence over moving the pair.
                     if(hit && AimDung(surface,pelletsOnly:true)) focus=Use.Dung;
                     else
                     {
                         focus=Use.Sleep;
+                        promptAnimal=animal;
                         Prompt=sleepHint;
                     }
                 }
