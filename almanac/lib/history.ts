@@ -36,7 +36,7 @@ const subjects: Record<string, RegExp> = {
   drilling: /Turnstone's tanks lie flat|(?<!tripod )\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
-  home: /\b(?:Sand beds collect rainwater|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  home: /\b(?:Wire the Dray|Sand beds collect rainwater|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
   pad: /\b(?:return a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
   room: /\b(?:Wall heaters glow|home doors stay open|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
@@ -45,7 +45,7 @@ const subjects: Record<string, RegExp> = {
   ores: /\b(?:hull plate|ore|banded iron|load of iron|reusable straps)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.
   robot:
-    /\b(?:crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
+    /\b(?:Wire the Dray|crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
   "sealing-foam": /\b(?:hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
   "soil-hose":
     /\b(?:Combine four tools in your pack|switch one claw|late pour|claw mode|Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,

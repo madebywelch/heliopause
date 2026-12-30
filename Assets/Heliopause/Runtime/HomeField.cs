@@ -831,6 +831,7 @@ namespace Heliopause
                     Gas=v.Site.Air.At(room);
                     break;
                 }
+            if(Host && game.FounderCases.Count!=0) game.AttendFounders(Here,dt);
             Unpulled();
             Land();
             ListenForLeaks();

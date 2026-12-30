@@ -16,6 +16,7 @@ namespace Heliopause
         Signal signal;
         int beat, count, phrase;
         float wait;
+        internal int HeatMouth { get; private set; }=-1;
 
         internal CellarerAudio(Transform parent)
         {
@@ -40,6 +41,7 @@ namespace Heliopause
 
         internal void Tick(Expedition game,float dt)
         {
+            HeatMouth=-1;
             if(mouths==null || game.Halted || AudioListener.pause) return;
             var weather=game.weather;
             if(weather.Surroundings==null || weather.StormSound==null || AudioListener.volume<=0)
@@ -70,6 +72,7 @@ namespace Heliopause
             voice.volume=nature*path*(reply?.5f:signal==Signal.Ship?.65f:.9f);
             voice.clip=taps.Next();
             voice.Play();
+            if(heat) HeatMouth=index;
             beat++;
             float interval=heat?1.32f:beat==phrase?.65f:signal==Signal.Ship?.10f:.17f;
             wait=interval+Mathf.Max(-.02f,wait);
@@ -80,6 +83,57 @@ namespace Heliopause
 
     internal sealed partial class ColonyField
     {
+        AudioSource gritVoice;
+        AudioLowPassFilter gritFilter;
+        Takes grit;
+        double gritTime=double.NaN,gritStart;
+
+        // A seek into a delivery skips the whole burst. Crew time can slew by 12%.
+        double GritInterval(double now,float dt)
+        {
+            double elapsed=now-gritTime;
+            gritTime=now;
+            if(elapsed==0) return 0;
+            if(elapsed>0 && elapsed<.14 && elapsed<=dt*1.12+.00001) return elapsed;
+            gritStart=now;
+            return 0;
+        }
+
+        void TickGrit(LifeTown town,Matrix4x4 heart,Vector3 eye,double now,double elapsed)
+        {
+            var at=heart.MultiplyPoint3x4(Vector3.up*.416f);
+            float d=Vector3.Distance(eye,at);
+            if(d>=8) return;
+            if(gritVoice) gritVoice.transform.position=at;
+            if(elapsed<=0 || game.Halted || AudioListener.pause || AudioListener.volume<=0) return;
+
+            // Each grain contacts the lip after its .30 s rise, even out of view.
+            double Age(double time) => ((time+town.Seed%30)%30+30)%30;
+            double age=Age(now);
+            if(age<.30 || age>=.72 || now-gritStart<age) return;
+            double contact=age>=.58?.58:age>=.44?.44:.30;
+            if(Age(now-elapsed)>=contact || town.Crumbs().Ore<Matter.Quartz) return;
+
+            var weather=game.weather;
+            if(weather.Surroundings==null || weather.StormSound==null) return;
+            float exposure=weather.StormSound.Exposure;
+            float gain=game.Settings.nature*Hearing.Level(weather.LocalAir.Density)*Mathf.Lerp(.08f,1,exposure)
+                *Mathf.SmoothStep(1,0,Mathf.InverseLerp(4,8,d));
+            if(gain<=0) return;
+            if(!gritVoice)
+            {
+                var child=new GameObject("Cellarer grit");
+                child.transform.SetParent(weather.transform,false);
+                gritVoice=child.AddComponent<AudioSource>();
+                gritFilter=child.AddComponent<AudioLowPassFilter>();
+                (gritVoice.playOnAwake,gritVoice.spatialBlend,gritVoice.dopplerLevel,gritVoice.minDistance)=(false,1,0,1);
+                grit=new Takes("Fauna/CellarerGrit",3);
+            }
+            gritVoice.transform.position=at;
+            gritFilter.cutoffFrequency=Hearing.Aperture(weather.Surroundings.Cutoff(d),exposure);
+            if(grit.Next() is {} clip) gritVoice.Strike(clip,gain);
+        }
+
         AudioSource trayVoice;
         AudioClip traySet,trayLift;
 

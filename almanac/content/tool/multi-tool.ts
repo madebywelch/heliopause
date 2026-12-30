@@ -17,7 +17,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0279",
+  changed: "0290",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary:
     "The multi-tool is a claw with four working ends. You start with all four in one belt slot in New journey and Free flight.",
@@ -41,6 +41,15 @@ export default {
       picture: {
         src: "/tool-four.webp",
         alt: "Above each tip, the screen shows soil volume for Dig, a sweep for Scan, building stock for Build or distance for Look.",
+      },
+    },
+    {
+      // Runtime/JourneyNext.cs (Ponder, FacingOre), JourneyRecord.cs (clues).
+      heading: "First ore and first shelter",
+      body: "In a solo New journey, face exposed ore before collecting any, or stand over an unfamiliar ore mark. Watch for the Dig hint. Hold backquote (`), move up and release. Near your first shelter, before you fit a furnace, a second hint points down to Build. Release the wheel before holding Q for parts. Each hint appears once.",
+      picture: {
+        src: "/tool-ring.webp",
+        alt: "The tool wheel highlights Dig at the top, opposite Build at the bottom.",
       },
     },
     {

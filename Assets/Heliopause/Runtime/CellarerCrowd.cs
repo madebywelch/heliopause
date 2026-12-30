@@ -337,7 +337,9 @@ namespace Heliopause
                 warm=Town.Awake(now);
                 // Less than an hour until the ground is at 60 C.
                 bool near=Town.Warming(now) && Town.Sand(now)<60 && Town.Sand(now+3600)>=60;
-                if(near && !soon && started) (Call,Caller)=(CellarerAudio.Signal.Heat,0);
+                // A listener arriving after the lids shut still hears the sentries below.
+                if(near && (!started || !soon)) (Call,Caller)=(CellarerAudio.Signal.Heat,0);
+                if(!near && Call==CellarerAudio.Signal.Heat) Call=null;
                 soon=near;
             }
             for(int i=0;i<Most;i++)

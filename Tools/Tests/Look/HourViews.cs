@@ -238,6 +238,90 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        [LookView("cellarer-signs")]
+        static IEnumerator CellarerSigns(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            OceanWorld.World=OceanWorld.Ochre;
+            var towns=new System.Collections.Generic.List<LifeTown>();
+            while(!LifeTown.Around(-1170155,2025325,80,towns)) yield return Frames(1);
+            var town=towns[0];
+            var day=WorldClimate.DayAt(OceanWorld.World,town.East/OceanWorld.Radius,town.North/OceanWorld.Radius,town.Height,0);
+            double start=day.Sunrise;
+            while(start<day.Sunrise+day.Length && town.Sand(start+3600)<60) start+=1;
+            if(start>=day.Sunrise+day.Length || town.Crumbs().Ore<Matter.Quartz) throw new InvalidOperationException("Missing hot ore town");
+            BinarySystem.Reset(start-2);
+            game.Local.ManualEntry((town.East+62)/OceanWorld.Radius,town.North/OceanWorld.Radius,town.Height+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            Set("Sun",SolarSystem.Observe(game));
+            var turn=Quaternion.Inverse(game.Rotation);
+            void Aim(int beat)
+            {
+                bool vent=beat==5;
+                var m=town.Mouths[beat*2%5*town.Mouths.Length/5];
+                double x=vent?town.East:m.East,z=vent?town.North:m.North;
+                if(!Bare(x,z,out float y)) throw new InvalidOperationException("Missing ground");
+                float a=vent?2*Mathf.PI*ColonyField.Roll(town.Seed,902,0):beat*.8f;
+                var target=Place(x,z,y+(vent?.29f:.044f));
+                var eye=target+turn*(new Vector3(Mathf.Sin(a),0,Mathf.Cos(a))*(vent?1.06f:.68f)+Vector3.up*(vent?.78f:.46f));
+                game.eyes.fieldOfView=vent?31:27;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,turn*Vector3.up));
+            }
+            Aim(0);
+            const float dt=1f/30;
+            for(int i=0;i<110 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+            {
+                game.weather.Simulate(game,dt);
+                game.Fauna.Cellars(dt);
+                yield return Frames(1);
+            }
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using var film=File.Create(Path.Combine(Folder,"signs-film.txt"));
+            using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"signs-audio.txt")));
+            using var notes=new StreamWriter(Path.Combine(Folder,"signs.txt")){AutoFlush=true};
+            notes.WriteLine($"{AudioSettings.outputSampleRate} Hz stereo, town {town.Seed} at {start:R}, {town.Sand(start)} C, ore {town.Crumbs().Ore}");
+            float prior=Time.captureDeltaTime,volume=AudioListener.volume;
+            Time.captureDeltaTime=dt;
+            bool recording=AudioRenderer.Start();
+            AudioListener.volume=game.Settings.volume;
+            try
+            {
+                for(int frame=0;frame<285;frame++)
+                {
+                    if(frame==21) BinarySystem.Reset(start+.1);
+                    if(frame==208) BinarySystem.Reset(start+30-(start+town.Seed%30)%30-.55);
+                    BinarySystem.Advance(dt);
+                    Aim(frame>=208?5:Mathf.Min(4,frame/40));
+                    game.weather.Simulate(game,dt);
+                    game.Fauna.Cellars(dt);
+                    var audio=Part<CellarerAudio>(game.Fauna.Colonies,"knocks");
+                    if(audio is {HeatMouth:>=0}) notes.WriteLine($"Frame {frame} mouth {audio.HeatMouth} clip {Part<AudioSource>(audio,"voice").clip.name}");
+                    yield return Frames(1);
+                    if(recording)
+                    {
+                        int count=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new NativeArray<float>(2*count,Allocator.Temp);
+                        if(count>0 && AudioRenderer.Render(buffer))
+                            foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                    }
+                    if(frame==238) Save("cellarer-signs");
+                    Grab(image);
+                    var jpg=image.EncodeToJPG(92);
+                    film.Write(jpg,0,jpg.Length);
+                }
+            }
+            finally
+            {
+                if(recording) AudioRenderer.Stop();
+                Time.captureDeltaTime=prior;
+                AudioListener.volume=volume;
+                UnityEngine.Object.Destroy(image);
+                game.enabled=true;
+            }
+        }
+
         [LookView("cellarer-town")]
         static IEnumerator CellarerTown(Vector3 spot,Vector3 light)
         {

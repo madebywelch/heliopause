@@ -55,15 +55,17 @@ namespace Heliopause
         Spoil? sample;
         internal Spoil Crumbs()
         {
-            if(sample is {} known) return known;
-            var layers=Strata.Layers(Home,East,North);
+            return sample??=GritAt(East,North);
+        }
+
+        internal static Spoil GritAt(double east,double north)
+        {
+            var layers=Strata.Layers(Home,east,north);
             var near=new List<Lode>();
-            Strata.Near(Home,East,North,1,near);
+            Strata.Near(Home,east,north,1,near);
             using var bodies=new NativeArray<Lode>(near.ToArray(),Allocator.Temp);
-            var spoil=new Spoil(East,North,layers.x,layers.y,Strata.Placer(Home,East,North,layers.x),
-                Strata.Sand(Home,East,North,layers.x),bodies);
-            sample=spoil;
-            return spoil;
+            return new Spoil(east,north,layers.x,layers.y,Strata.Placer(Home,east,north,layers.x),
+                Strata.Sand(Home,east,north,layers.x),bodies);
         }
     }
 
@@ -86,6 +88,8 @@ namespace Heliopause
         CellarerCrowd.Beam[] beams=new CellarerCrowd.Beam[4];
         CellarerCrowd sounding;
         int sounder,lamps;
+        int tapping;
+        float strike=1;
         CellarerAudio knocks;
         Mesh skin;
         MaterialPropertyBlock husk;
@@ -266,18 +270,25 @@ namespace Heliopause
             foreach(var crowd in crowds.Values)
             {
                 if(crowd.Call is not {} signal) continue;
-                crowd.Call=null;
+                // A foot alarm can occupy the voice when the heat warning falls due.
+                if(signal!=CellarerAudio.Signal.Heat) crowd.Call=null;
                 if(!cellars.Contains(crowd.Town)) continue;
                 knocks??=new CellarerAudio(game.weather.transform);
                 var before=(sounding,sounder);
                 (sounding,sounder)=(crowd,crowd.Caller);
                 Ring();
-                if(knocks.Call(signal,ring)) continue;
+                if(knocks.Call(signal,ring)) { crowd.Call=null; continue; }
                 (sounding,sounder)=before;
             }
             if(sounding!=null && !cellars.Contains(sounding.Town)) sounding=null;
             Ring();
             knocks?.Tick(game,dt);
+            strike+=dt;
+            if(knocks is {HeatMouth:>=0})
+            {
+                tapping=knocks.HeatMouth;
+                strike=0;
+            }
         }
 
         void Ring()
@@ -353,6 +364,7 @@ namespace Heliopause
             double now=game.EcologyTime;
             Alarms(dt,now);
             Knock(dt);
+            double elapsed=GritInterval(now,dt);
             if(cellars.Count==0) return;
             if(!rim) Shape();
             GeometryUtility.CalculateFrustumPlanes(game.eyes,frustum);
@@ -384,9 +396,12 @@ namespace Heliopause
                     if(home is {Displaced:true} && i!=0) { stopped[filled++]=frame; continue; }
                     var door=town.At(m,now);
                     float lid=home?.Lid(i)??0;
-                    if(door.Plug>0) stopped[filled++]=frame*Matrix4x4.Translate(Vector3.up*(door.Plug-.30f));
+                    // The sentry strikes from below without opening the seal.
+                    float lift=home!=null && home==sounding && i==tapping && strike<.18f?
+                        .012f*Sin(PI*strike/.18f):0;
+                    if(door.Plug>0) stopped[filled++]=frame*Matrix4x4.Translate(Vector3.up*(door.Plug-.30f+lift));
                     // It comes up to 2 cm below the edge out of the dark of the throat.
-                    else if(lid>0) lids[caps++]=frame*Matrix4x4.Translate(Vector3.up*Lerp(-.006f,.032f,lid));
+                    else if(lid>0) lids[caps++]=frame*Matrix4x4.Translate(Vector3.up*(Lerp(-.006f,.032f,lid)+lift));
                 }
                 if(mouths>0)
                 {
@@ -394,18 +409,39 @@ namespace Heliopause
                     if(caps>0) Graphics.RenderMeshInstanced(render,disc,0,lids,caps);
                     if(filled>0) Graphics.RenderMeshInstanced(render,sand,0,stopped,filled);
                 }
-                if(!Heart(town,out var heart) || !GeometryUtility.TestPlanesAABB(frustum,new Bounds(heart.GetPosition(),Vector3.one*1.6f))) continue;
+                if(!Heart(town,out var heart)) continue;
                 bool standing=town.Alive && !gardens[town.Seed].Lost(now);
+                if(standing) TickGrit(town,heart,eye,now,elapsed);
+                if(!GeometryUtility.TestPlanesAABB(frustum,new Bounds(heart.GetPosition(),Vector3.one*1.6f))) continue;
                 shown[0]=standing?heart:heart*Matrix4x4.Scale(Vector3.one*2.5f);
                 Graphics.RenderMeshInstanced(render,standing?vent:ruin,0,shown,1);
                 if(!standing || (heart.GetPosition()-eye).sqrMagnitude>20*20) continue;
                 var spoil=town.Crumbs();
                 if(spoil.Ore<Matter.Quartz) continue;
+                // A fresh load comes up through the throat and rolls down the slope.
+                // Keep the settled scatter identical for late visitors.
+                float delivery=(float)(((now+town.Seed%30)%30+30)%30);
                 for(int i=0;i<shown.Length;i++)
                 {
                     float r=.10f+.43f*Roll(town.Seed,901,(uint)i);
-                    var p=Bearing(Tau*Roll(town.Seed,902,(uint)i))*r;
-                    shown[i]=heart*Matrix4x4.TRS(new Vector3(p.x,Flank(r),p.y),Quaternion.identity,
+                    float height=Flank(r);
+                    var direction=Bearing(Tau*Roll(town.Seed,902,(uint)i));
+                    var turn=Quaternion.identity;
+                    if(i<3)
+                    {
+                        float age=delivery-i*.14f;
+                        if(delivery>29) height-=.05f*SmoothStep(0,1,delivery-29);
+                        else if(age<1)
+                        {
+                            float push=Clamp01(age/.3f),roll=Clamp01((age-.3f)/.7f);
+                            r=.07f*push+SmoothStep(0,r-.07f,roll);
+                            height=Lerp(.31f,.416f,push)+.022f*Sin(PI*push);
+                            if(roll>0) height=Min(.416f,Flank(r)+.016f*(1-roll));
+                            turn=Quaternion.AngleAxis(720*roll,new Vector3(direction.y,0,-direction.x));
+                        }
+                    }
+                    var p=direction*r;
+                    shown[i]=heart*Matrix4x4.TRS(new Vector3(p.x,height,p.y),turn,
                         Vector3.one*(.8f+.9f*Roll(town.Seed,903,(uint)i)));
                 }
                 var chips=render;

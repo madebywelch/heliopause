@@ -62,6 +62,9 @@ namespace Heliopause
             w.Write(cargo.fitting);
             w.Write(cargo.first??"");
             w.Write(cargo.second??"");
+            w.Write(cargo.tray);
+            w.Write(cargo.exposure);
+            w.Write((byte)cargo.state);
             Send(bytes.ToArray(),peer);
         }
 
@@ -146,15 +149,19 @@ namespace Heliopause
                 }
                 return Verdict.Applied;
             }
-            if(op==Op.Case && size>=10+FounderBed.Bytes && size<=10+FounderBed.Bytes+6*FounderCargo.Letters)
+            if(op==Op.Case && size>=21+FounderBed.Bytes && size<=21+FounderBed.Bytes+6*FounderCargo.Letters)
             {
                 var cargo=new FounderCargo {town=r.ReadUInt32(),bed=FounderBed.Read(r),site=r.ReadByte(),fitting=r.ReadUInt16()};
                 cargo.first=r.ReadString();
                 cargo.second=r.ReadString();
-                if(!cargo.Valid || r.BaseStream.Position!=r.BaseStream.Length ||
+                cargo.tray=r.ReadUInt16();
+                cargo.exposure=r.ReadDouble();
+                cargo.state=(CellarerRoom.Condition)r.ReadByte();
+                if(!cargo.Valid || cargo.state>CellarerRoom.Condition.Unsupported || r.BaseStream.Position!=r.BaseStream.Length ||
                     FounderCargo.Tag(cargo.first)!=cargo.first || FounderCargo.Tag(cargo.second)!=cargo.second)
                     return Verdict.Malformed;
-                game.FounderCases[cargo.bed.id]=cargo;
+                if(cargo.exposure>=FounderCargo.Limit) game.FounderCases.Remove(cargo.bed.id);
+                else game.FounderCases[cargo.bed.id]=cargo;
                 return Verdict.Applied;
             }
             if(op==Op.State && size==17+FounderBed.Bytes)

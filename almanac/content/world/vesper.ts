@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0270",
+  changed: "0290",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -96,7 +96,7 @@ export default {
     {
       // Runtime/LavaTube.cs (LavaDetail.Form), DugGround.cs and Shore/BasaltFrag.hlsl.
       heading: "Inside a lava tube",
-      body: "Just inside the tunnel, turn back toward the entrance. Frozen lava drips stand out against the sky. Glossy ridges along the walls mark the levels the lava once reached.",
+      body: "Just inside the tunnel, turn back toward the entrance. Frozen lava drips stand out against the sky. Glossy ridges along the walls mark the levels the lava once reached. Farther in, aim your work light across the wet floor. Pools stay dark enough to see the reflection of the opening overhead.",
       picture: {
         src: "/lava-drips.webp",
         alt: "Pointed drips hang above the tunnel mouth. Daylight catches the ridges on the right wall.",

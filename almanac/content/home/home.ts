@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0288",
+  changed: "0290",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -71,6 +71,16 @@ export default {
       },
     },
     {
+      // Runtime/HomeBoard.cs, HomePearls.cs (HomeRaySurvey.Read), FaunaFoldray.cs (RaySurvey, Spare).
+      heading: "Check a Foldray meadow",
+      keywords: ["Checking Knotbloom routes", "spare Knotbloom roots", "Meadow unavailable"],
+      body: "On Vesper, keep looking at the open shutter while it checks the meadow. Outdoor air pressure must be 80 to 105 kPa and oxygen pressure 15 to 22 kPa. Look for at least 40 sheltered routes and 40 spare Knotbloom roots after allowing for Wickwings and seed. When the shutter reports the route count without “/40”, this meadow passes both checks. The nest can still be empty.",
+      picture: {
+        src: "/wickwing.webp",
+        alt: "A gold-winged Wickwing feeds among the pink Knotbloom flowers that Foldrays also use.",
+      },
+    },
+    {
       heading: "Check the supply",
       body: "In daylight place Machines 3 outside in full sun. At night connect Swift through a power post (Machines 5). Stow the Builder. At the home panel, read supply on the left and demand on the right. Press E to check each source. A rising battery reading means you have power to spare.",
       picture: photos.board,
@@ -79,7 +89,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeFrames.cs and HomeOutline.cs.
       // Runtime/HomeShipOrder.cs (DrayBerth) and HomePad.cs.
       heading: "Order a Dray",
-      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. Once you’ve supplied everything, a charged builder robot assembles the hull. Follow its progress at the beacon. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
+      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. Once you’ve supplied everything, a charged builder robot assembles the hull. When the beacon reads “Hull complete”, press E by the port hatch to take the cable and E at the aft socket to connect it. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",
@@ -88,6 +98,8 @@ export default {
   ],
   drawing: flow,
   related: [
+    "wickwing",
+    "vesper-plants",
     "cellarer",
     "foldray",
     "dray",

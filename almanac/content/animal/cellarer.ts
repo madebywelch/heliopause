@@ -3,8 +3,8 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0289",
-  related: ["home", "ochre", "ores", "soil-hose"],
+  changed: "0290",
+  related: ["drover", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
   action: "Stop more than 25 m from the nearest hole to watch the workers cross the sand.",
@@ -80,6 +80,16 @@ export default {
       picture: {
         src: "/cellarer-bed.webp",
         alt: "A sealed white case with a metal rim stands beside the burrow where the tray was.",
+      },
+    },
+    {
+      // Runtime/KeeperTray.cs (AimTray), KeeperTransport.cs (DroverIssue, StowFounders, MoveFounders).
+      heading: "Take the sealed pair home",
+      keywords: ["Free both Drover straps", "Unload sealed pair", "cold sleep"],
+      body: "Park the empty Drover at least 25 m from every burrow opening. Walk back to the white case, staying within 60 m of the Drover. Make room in your pack for the tray and skins. Press E at the case to load both Cellarers. In a crew, the host moves the case. At home, park within 60 m, empty your hands and press Shift+E at a sand bed. The case rests on the sand in cold sleep. Repeat to load it again.",
+      picture: {
+        src: "/0290-home-habitat-beds.webp",
+        alt: "A white case with two dark lids and two green lights rests on the sand bed inside a home.",
       },
     },
     {

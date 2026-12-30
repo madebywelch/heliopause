@@ -1,0 +1,3 @@
+[
+  {"file": "Resources/Fauna/CellarerGrit.wav", "prompt": "Close dry macro foley. A single tiny quartz pebble ticks against a hard clay rim then tumbles a few centimetres over gritty packed sand. Immediate crisp delicate mineral tick with a faint rapidly dwindling granular skitter. Silence at the end. No room echo, metal, voices or music.", "seconds": 0.65, "channels": 1, "variants": 3, "take": [3, 1, 5], "lowCut": 420, "highCut": 10500, "decay": 0.16, "peakDb": -10, "loudDb": -34}
+]

@@ -309,6 +309,70 @@ namespace Heliopause
             }
         }
 
+        static void CheckFounders(HomeSite site)
+        {
+            var sand=site.Fittings.Values.Where(f=>f.Kind==HomeKind.SandBed).OrderBy(f=>f.Position.x).First();
+            var pair=new FounderBed {id=Guid.NewGuid().ToString("N"),visits=2,departing=true,sealedBed=true};
+            var cargo=new FounderCargo {town=97,bed=pair,site=site.Id,fitting=sand.Id,first="Flint",second="Saffron",spentWh=10};
+            game.FounderCases.Add(pair.id,cargo);
+            var gas=site.Beds[sand.Id].Room;
+            gas.Pressure=94;
+            gas.Oxygen=90;
+            gas.Celsius=26;
+            foreach(var pan in site.Beds.Values) pan.Restore(26,26,.18,.58);
+            foreach(var lamp in site.Fittings.Values.Where(f=>f.Kind==HomeKind.Lamp).ToArray())
+            {
+                var dark=lamp;
+                dark.State=0;
+                site.Fittings[lamp.Id]=dark;
+            }
+            double epoch=site.Epoch;
+            for(int i=0;i<24;i++)
+            {
+                site.Clock(i*SolarSystem.DayOf(site.Anchor.World)/24,0);
+                if(new HomeSky(HomePower.Spot(site),site.Epoch,0).Star.Direction.y<-.15f) break;
+            }
+            string issue=game.InspectFounders(site,cargo,out _).Issue;
+            Require(issue!=null && game.ChangeSleep(site,ref cargo)==issue && !cargo.Awake,"same refusal without supplies");
+            sand.State=(byte)(64+2*KeeperSupply.Ration);
+            site.Fittings[sand.Id]=sand;
+            double night=site.Epoch;
+            var stale=cargo;
+            string refusal=game.ChangeSleep(site,ref cargo);
+            Require(refusal==null && cargo.Awake && game.FoundersAt(site.Id,cargo.tray)==pair.id &&
+                game.ChangeSleep(site,ref stale)!=null,"one release over two pans: "+refusal);
+            cargo.Attend(true,330,CellarerRoom.Condition.Suffers);
+            Require(cargo.exposure==30,"five minutes to repair");
+            var cable=site.Cable;
+            foreach(int seconds in new[]{60,30*86400})
+            foreach(bool guest in new[]{false,true})
+            {
+                site.Cable.Ship=guest?0:-1;
+                site.Clock(epoch+seconds,seconds);
+                game.FounderCases[pair.id]=cargo;
+                // A guest running the yard still leaves the host's Here empty.
+                game.AttendFounders(null,seconds);
+                var saved=JsonUtility.ToJson(new JourneyRecord {FounderCases=game.SaveCases()});
+                game.RestoreCases(JsonUtility.FromJson<JourneyRecord>(saved).FounderCases);
+                var back=game.FounderCases[pair.id];
+                Require(back.first=="Flint" && back.second=="Saffron" && back.Reserve==310 &&
+                    !back.attended && back.exposure==30 && back.tray==cargo.tray && back.fitting==cargo.fitting &&
+                    back.bed.Animal(back.town,0)==pair.Animal(97,0) && back.bed.Animal(back.town,1)==pair.Animal(97,1),
+                    $"pair unchanged after {seconds}s, guest and cable {guest}");
+                back.Attend(true,300,CellarerRoom.Condition.Suffers);
+                Require(back.exposure==30,"return grace");
+                back.Attend(true,1,CellarerRoom.Condition.Suffers);
+                Require(back.exposure==31,"live exposure only");
+                back.Attend(true,31,CellarerRoom.Condition.Fine);
+                Require(back.exposure==0,"minute for minute recovery");
+            }
+            site.Cable=cable;
+            site.Clock(night,0);
+            Require(game.ChangeSleep(site,ref cargo)==null && !cargo.Awake && cargo.exposure==30,"sleep keeps exposure");
+            Require(game.ChangeSleep(site,ref cargo)==null,"wake the same pair again");
+            site.Clock(epoch,0);
+        }
+
         static IEnumerator Habitat()
         {
             bool cold=only=="home-habitat-cold",nest=only=="home-habitat-nest";
@@ -317,7 +381,8 @@ namespace Heliopause
             Ledger.Provision(0,50000);
             place(new Vector3(18,0,4),0);
             HomeSite site=null;
-            bool beds=only=="home-habitat-beds", cost=only=="home-habitat-cost", warm=cost || only=="home-habitat-warm", chill=only=="home-habitat-chill";
+            bool founders=only=="home-habitat-founders";
+            bool beds=only=="home-habitat-beds", cost=only=="home-habitat-cost", warm=founders || cost || only=="home-habitat-warm", chill=only=="home-habitat-chill";
             var anchor=Find(4,2,2.2f);
             if(beds || warm) anchor.Level+=1;
             // Living room, then a wall with a pane and a door, then the room with a climate of its own.
@@ -415,6 +480,13 @@ namespace Heliopause
             {
                 site.Facing(site.Fittings.Values.Single(f=>f.Kind==HomeKind.Thermometer)).Celsius=warm?26:8;
                 yield return Settle(90);
+                if(founders)
+                {
+                    CheckFounders(site);
+                    yield return View(only,site,new Vector3(5.74f,1.54f,1.29f),new Vector3(6,.99f,2.62f),36,false);
+                    game.FounderCases.Clear();
+                    yield break;
+                }
                 if(cost) { yield return ClimateCost(site); yield break; }
                 yield return View(only,site,new Vector3(3.55f,1.62f,2.3f),new Vector3(5.75f,1.5f,3.65f),56,false);
                 if(!chill) yield break;

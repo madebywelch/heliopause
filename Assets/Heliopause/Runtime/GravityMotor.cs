@@ -285,9 +285,19 @@ namespace Heliopause
             Slipping=false;
             // A centre ray can miss the tread beneath the rounded capsule on
             // a steep descent. Snap only grounded steps to reachable support.
-            if(Sweep(feet,vertical,falling ? Mathf.Max(stepHeight,dy) : dy,out var hit))
+            // An uphill stride can put the boots just inside a plate. Start
+            // above that overlap and keep the same reach below the feet.
+            float lift=falling && stepHeight>0 ? 2*Skin : 0;
+            float reach=falling ? Mathf.Max(stepHeight,dy) : dy;
+            if(Sweep(feet+Up*lift,vertical,reach+lift,out var hit))
             {
-                float contact=Mathf.Max(0,hit.distance-Skin);
+                float contact=hit.distance-lift-Skin;
+                if(contact<0)
+                {
+                    if(lift>0 && WalkableFace(hit) && !Sweep(feet,Up,-contact,out _))
+                        feet-=Up*contact;
+                    contact=0;
+                }
                 if(!falling) flags|=CollisionFlags.Above;
                 else if(Supported(feet+vertical*contact,hit,stepHeight)) flags|=CollisionFlags.Below;
                 float left=dy-contact;

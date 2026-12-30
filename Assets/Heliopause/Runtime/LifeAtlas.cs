@@ -16,7 +16,8 @@ namespace Heliopause
 
         internal sealed class Ground
         {
-            public readonly LifeSite[] sites=new LifeSite[Roles];
+            public readonly LifeSite[] sites;
+            public Ground(int extra=0) => sites=new LifeSite[Roles+extra];
             public Vector2 bulls; // Where the bachelors stand from the band. Zero keeps them in it
             public bool Has(int role) => sites[role].Kind!=LifeStation.None;
             uint direct; // Pairs of sites with a clear walk between them

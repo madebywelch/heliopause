@@ -43,6 +43,7 @@ namespace Heliopause
                 World=Ochre;
                 // CELLARER_PART=places, lives or flakes runs one part, so machines can share them.
                 string part=Environment.GetEnvironmentVariable("CELLARER_PART");
+                if(part=="signs") { Signs(); Debug.Log("PASS completed"); return; }
                 if(part=="garden") { Garden(LifeTown.Guest(-1170155,2025325)); Debug.Log("PASS completed"); return; }
                 if(part is not ("places" or "lives"))
                     foreach(var (east,north) in new[]{(-1170155,2025325),(-633424,1236345)}) Flakes(LifeTown.Guest(east,north));
@@ -54,6 +55,56 @@ namespace Heliopause
                 Debug.Log("PASS completed");
             }
             finally { World=original; GroundLedger.Release(); }
+        }
+
+        static void Signs()
+        {
+            var cut=typeof(Drilling).GetMethod("Cuttings",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+            void Compare(double x,double z)
+            {
+                var bore=new Place(Ochre,x,z,0);
+                var grit=LifeTown.GritAt(x,z);
+                bool pay=false,match=false;
+                for(int i=0;i<=8;i++)
+                {
+                    float depth=2+i*.25f;
+                    var ore=(Matter)cut.Invoke(null,new object[]{bore,depth});
+                    pay|=ore>=Matter.Quartz;
+                    match|=ore==grit.Ore && depth==grit.Depth;
+                }
+                Check(pay?match:grit.Ore==Matter.Air,$"Drill at {x:F2} {z:F2} grit {grit.Ore} depth {grit.Depth}");
+            }
+            foreach(var (east,north) in new[]{(-1170155,2025325),(-633424,1236345)})
+            {
+                var t=LifeTown.Guest(east,north);
+                Compare(t.East,t.North);
+                for(int i=0;i<4;i++) Compare(t.Mouths[i].East,t.Mouths[i].North);
+                var day=WorldClimate.DayAt(Ochre,t.East/Radius,t.North/Radius,t.Height,0);
+                var crowd=new CellarerCrowd(t);
+                double warning=double.NegativeInfinity;
+                int calls=0,crossings=0;
+                for(int i=0;i<day.Length;i+=10)
+                {
+                    double now=day.Sunrise+i;
+                    crowd.Step(now,10,default);
+                    if(crowd.Call==CellarerAudio.Signal.Heat)
+                    {
+                        warning=now;
+                        calls++;
+                        crowd.Call=null;
+                        var late=new CellarerCrowd(t);
+                        late.Step(now+30,.05f,default);
+                        Check(late.Call==CellarerAudio.Signal.Heat,$"Late arrival at {t.Sand(now+30):F2} C on {t.Seed}, epoch {now:R}");
+                    }
+                    if(t.Sand(now)>=60 && t.Sand(now-10)<60)
+                    {
+                        crossings++;
+                        Check(now-warning>=3590 && now-warning<=3610,$"Heat lead {now-warning} s");
+                    }
+                }
+                Check(calls==crossings,$"{t.Seed} over {day.Length/3600:F2} hours, {calls} warnings, {crossings} crossings");
+            }
+            Doors();
         }
 
         static void Garden(LifeTown town)

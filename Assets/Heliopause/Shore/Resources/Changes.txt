@@ -1,3 +1,10 @@
+0294
+- Ctrl+E at the sand bed wakes both Cellarers or tucks them in
+- Cellarers knock under sealed sand and push up ore-coloured grit
+- Lowmanes graze farther from bed and let pastures grow back
+- You can walk up tilted pad plates without falling through
+- Fresh ore ticks as it rolls down a nearby Cellarer chimney
+
 0293
 - Fit both Dray engines, then climb aboard to set the helm
 - Walking across snowy ground runs more smoothly

@@ -751,7 +751,7 @@ namespace Heliopause
             return true;
         }
 
-        static string Status(HomeField.View view,in HomeFitting f)
+        string Status(HomeField.View view,in HomeFitting f)
         {
             var power=view.Site.Power;
             bool hidden=(f.State&HomeFitting.Shade)!=0, stopped=(f.State&HomeFitting.Stopped)!=0;
@@ -759,7 +759,7 @@ namespace Heliopause
             float kw;
             switch(f.Kind)
             {
-                case HomeKind.SandBed: return "\n"+KeeperSupply.Prompt(f)+"    "+KeeperNursery.Preview(view.Site,f,view.Sky);
+                case HomeKind.SandBed: return "\n"+KeeperSupply.Prompt(f)+(FoundersAt(view.Site.Id,f.Id)==null?"    "+KeeperNursery.Preview(view.Site,f,view.Sky):"");
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
@@ -968,7 +968,8 @@ namespace Heliopause
             if(homeFitting!=0)
             {
                 if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
-                if(thing.Kind==HomeKind.SandBed && MoveFounders(site,thing)) return;
+                if(thing.Kind==HomeKind.SandBed && TendSand(site,thing)) return;
+                if(thing.Kind==HomeKind.SandBed && Hands.RunButtonHeld && MoveFounders(site,thing)) return;
                 if(thing.Kind==HomeKind.OilTank) { TransferOil(thing,false); return; }
                 if(thing.Kind==HomeKind.DrayOutline)
                 {

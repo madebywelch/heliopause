@@ -10,8 +10,8 @@ namespace Heliopause
 {
     internal static partial class LifeAtlas
     {
-        // One family per 33 square kilometres of cold rim. Most squares need
-        // no survey. The rest have to pay for all ten on the land they hold.
+        // At most one family per square, drawn at one per 33 square km
+        // of cold rim before checking the walks to feeding ground.
         static IEnumerable<int> RimHerd(Deme d)
         {
             if(!LifeNiche.Embodied(Lowmane)) yield break;
@@ -55,8 +55,56 @@ namespace Heliopause
                 if(!ground.Has(Bed)) continue;
                 foreach(var _ in Banks(ground,Bed,key)) yield return 0;
                 if(!ground.Has(HerdHome.Lookout)) continue;
-                d.herds.Add(new HerdHome{key=key,species=Lowmane,seats=row.Seats,summer=ground,winter=ground});
+                var range=new List<LifeSite>();
+                foreach(var _ in GrazingRange(ground,range)) yield return 0;
+                // Two stops in use and at least one recovering. Keep the
+                // family intact or leave the square vacant.
+                if(range.Count+(ground.Has(FeedB)?2:1)<3) yield break;
+                var extended=new Ground(range.Count);
+                ground.sites.CopyTo(extended.sites,0);
+                range.CopyTo(extended.sites,Roles);
+                d.herds.Add(new HerdHome{key=key,species=Lowmane,seats=row.Seats,summer=extended,winter=extended});
                 yield break;
+            }
+        }
+
+        // Keep the stand and the leader's 14 m search inside the family's
+        // square, including at the date line. At .8 m/s, 360 m each way
+        // leaves 660 s for grazing before the midday rest.
+        static IEnumerable<int> GrazingRange(Ground ground,List<LifeSite> range)
+        {
+            var bed=ground.sites[Bed];
+            var ways=Ways(Lowmane);
+            double margin=ways.Room+14;
+            var first=ground.sites[FeedA];
+            var second=ground.sites[FeedB];
+            var candidates=new List<LifeSite>();
+            for(int z=0;z<Inner;z++)
+            for(int x=0;x<Inner;x++)
+            {
+                var (e,n)=Spot((z+Rim)*Across+x+Rim);
+                if(Apart(e-bed.East,n-bed.North) is <30 or >360 ||
+                    !Within(e-margin,n-margin) || !Within(e+margin,n+margin)) continue;
+                if(Apart(e-first.East,n-first.North)<2*margin ||
+                    ground.Has(FeedB) && Apart(e-second.East,n-second.North)<2*margin) continue;
+                LifeLand.Sample(e,n,out var g);
+                yield return 0;
+                // Raintripe takes decades to replace. Seek the faster crop.
+                if(g.Cushion>0 && LifeNiche.Allowed(Lowmane,World,in g))
+                    candidates.Add(Site(0,LifeStation.Feed,e,n,g.Height,g.Cushion,ways.Room));
+            }
+            candidates.Sort((a,b)=>a.Score!=b.Score?b.Score.CompareTo(a.Score):
+                a.East!=b.East?a.East.CompareTo(b.East):a.North.CompareTo(b.North));
+            foreach(var candidate in candidates)
+            {
+                yield return 0;
+                if(!Clear(Lowmane,bed.East,bed.North,candidate.East,candidate.North)) continue;
+                yield return 0;
+                if(!Holds(Lowmane,candidate.East,candidate.North,ways.Room)) continue;
+                var site=candidate;
+                site.Index=(ushort)(Roles+range.Count);
+                range.Add(site);
+                if(range.Count==16) yield break;
             }
         }
 
@@ -91,7 +139,9 @@ namespace Heliopause
                 if(exposure>ground.sites[HerdHome.Lookout].Score && Fits(11))
                     ground.sites[HerdHome.Lookout]=Site(HerdHome.Lookout,LifeStation.Lookout,e,n,g.Height,exposure,11);
                 float food=ForageAt(in g);
-                if(food>.04f && food>ground.sites[FeedB].Score && Fits(ways.Room))
+                double margin=ways.Room+14;
+                if(food>.04f && food>ground.sites[FeedB].Score &&
+                    Within(e-margin,n-margin) && Within(e+margin,n+margin) && Fits(ways.Room))
                     ground.sites[FeedB]=Site(FeedB,LifeStation.Feed,e,n,g.Height,food,ways.Room);
 
                 bool Fits(float room) => Holds(Lowmane,e,n,room) && Clear(Lowmane,centre.East,centre.North,e,n);
@@ -206,9 +256,30 @@ namespace Heliopause
             if(stop==Bed) return StayAt(Bed,FaunaAct.Lie,start,end);
             bool hot=stop==HerdHome.Lookout;
             double year=LifeClock.Year(h.key,time);
-            bool alternate=ground.Has(FeedB) && !LifeLedger.Shunned(h.key,FeedB,year) &&
-                ((visit&1)==1 || LifeLedger.Shunned(h.key,FeedA,year));
-            int feed=hot?HerdHome.Lookout:alternate?FeedB:FeedA;
+            int feed=HerdHome.Lookout;
+            if(!hot)
+            {
+                // Keep the old station numbers for saved kills. Skip a
+                // shunned stop without changing any later round's choice.
+                int original=ground.Has(FeedB)?2:1;
+                int count=ground.sites.Length-Roles+original;
+                // Rest a quarter of the range for a full local day. Even
+                // the slowest cushion replaces .75 of a crown in that
+                // time (Regrow), more than a .72 cut. Raintripe remains
+                // subject to its own much longer recovery at the root.
+                int rest=(count+3)/4;
+                int active=count-rest;
+                int period=(int)Math.Ceiling(SolarSystem.DayOf(2)/duration);
+                int block=(int)Math.Floor(round/(double)period);
+                int first=(int)((h.key+(long)block*rest+count)%count);
+                for(int i=0;;i++)
+                {
+                    if(i==active) return StayAt(Bed,FaunaAct.Lie,start,end);
+                    int index=(first+(round+i+active)%active)%count;
+                    feed=index<original?FeedA+index:Roles+index-original;
+                    if(!LifeLedger.Shunned(h.key,feed,year)) break;
+                }
+            }
             double walk=Span2(in bed,in ground.sites[feed])/Pace(Lowmane);
             double back=end-(hot?0:night?90:240);
             double arrive=settled?start:start+walk,leave=staying?back:back-walk;

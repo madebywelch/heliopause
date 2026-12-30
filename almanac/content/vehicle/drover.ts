@@ -5,9 +5,9 @@ export default {
   name: "Drover",
   since: "0051",
   // Runtime/CrewStay.cs restores charge by cell ID, even for cells on loan.
-  changed: "0274",
+  changed: "0290",
   keywords: ["car", "rover", "buggy", "four-wheeler", "vehicle", "drive", "stuck", "rolled over"],
-  related: ["dray", "freight", "cell-dock"],
+  related: ["cellarer", "dray", "freight", "cell-dock"],
   summary:
     "The Drover is an open four-wheeler with one seat and a bed for two cases. It rides in Dray’s hold.",
   action: "Aim at it and press F to drive down the ramp and fetch what lies too far to walk.",
@@ -37,9 +37,9 @@ export default {
       },
     },
     {
-      // Runtime/CourierManifest.cs (AttachBed), VehicleBed.cs (Stow), ShipCargo.cs (Offer).
+      // Runtime/CourierManifest.cs (AttachBed), VehicleBed.cs (Stow), ShipCargo.cs (Offer), KeeperTray.cs and KeeperTransport.cs.
       heading: "Two small cases or one bed case",
-      body: "With a case in your hands, aim at the Drover and press E to strap it down. Repeat for a second small case. A wide bed case takes both straps and stays centred when Dray’s crane lifts the Drover. You can’t load a bed case by hand. A loaded Drover pulls away more slowly and swings wider in a corner.",
+      body: "With a case in your hands, aim at the Drover and press E to strap it down. Repeat for a second small case. A wide bed case takes both straps and stays centred when Dray’s crane lifts the Drover. For sealed Cellarers, free both straps and press E at the case by the burrow. At home, press Shift+E at a sand bed to unload. A loaded Drover pulls away more slowly and swings wider in a corner.",
       picture: {
         src: "/drover-bed.webp",
         alt: "Two cases strapped side by side on the bed behind the Drover’s roll bar.",
