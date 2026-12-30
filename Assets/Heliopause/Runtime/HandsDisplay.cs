@@ -192,8 +192,7 @@ namespace Heliopause
         }
 
         Ctx greeted;
-        float greetUntil;
-        int greetings;
+        readonly System.Collections.Generic.HashSet<Ctx> greetings=new();
 
         string Greeting(Ctx on) => on switch
         {
@@ -218,7 +217,9 @@ namespace Heliopause
             if(pad.Context!=greeted)
             {
                 greeted=pad.Context;
-                greetUntil=Greeting(greeted)!=null && greetings++<14?Time.unscaledTime+7:0;
+                var context=greeted;
+                if(!greetings.Contains(context) && Greeting(context) is string help)
+                    game.Suggest(help,()=>pad.OnPad && pad.Context==context,()=>greetings.Add(context));
             }
             var lines=pad.Lines;
             if(pad.Line>=0)
@@ -239,7 +240,6 @@ namespace Heliopause
                 Text(x+16,y+36+27*lines.Count,$"{Hands.Sign(Btn.Cross)}  Choose        {Hands.Sign(Btn.Circle)}  Close",13,muted,276);
             }
             else if(game.damage.Surveying && pad.Staying) Strip($"{Hands.Sign(Btn.Circle)}   Close the scan",h-57,w);
-            else if(Time.unscaledTime<greetUntil && !game.Exterior && !game.Pack.Scoped) Strip(Greeting(greeted),72,w);
             if(pad.Charging<0) return;
             var row=Hands.Rows[pad.Charging];
             string held=$"{Hands.Sign(game.Settings.Physical(pad.Context,row.Btn))}   {row.Label}";

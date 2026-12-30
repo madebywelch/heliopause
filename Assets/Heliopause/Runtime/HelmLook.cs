@@ -7,17 +7,24 @@ namespace Heliopause
     // closer, and the head comes back when the button is let go of.
     public sealed partial class Expedition
     {
-        const float HintTime=9, WheelLean=6;
-        float hintUntil, homing;
+        const float WheelLean=6;
+        float homing;
         bool looked, cruiseHeard;
 
         internal bool Peeking => Seat==Station.Helm && !Exterior && Zooming;
         // From the whole view to the closest one.
         internal float PeekZoom { get; private set; }
-        internal bool LookHint => Time.time<hintUntil;
 
         // Until the pilot has done it once.
-        void OfferLook() { if(!looked) hintUntil=Time.time+HintTime; }
+        void OfferLook()
+        {
+            if(looked) return;
+            const string look="Hold right click to look around   /   Hold Option for screens";
+            bool pad=Hands.OnPad;
+            Suggest(InOrbit?look:pad?look+"   /   D-pad down for Scanner mode and Scan pulse":
+                look+"   /   N for Wildlife or Ore   /   Tab to scan",
+                ()=>Seat==Station.Helm && !looked && !pointer.AirFocused && Hands.OnPad==pad);
+        }
 
         void Peek(Hands k)
         {
@@ -27,7 +34,6 @@ namespace Heliopause
             // A glance is enough to know the button.
             if(looked || new Vector2(Mathf.DeltaAngle(0,yaw),pitch-HelmPitch).sqrMagnitude<100) return;
             looked=true;
-            hintUntil=0;
         }
 
         // The head starts back slowly.

@@ -606,6 +606,7 @@ namespace Heliopause
             if (Hoist(body.TransformDirection(input),control,dt)) return;
             ref readonly var worn = ref Outfits.Of(game.Outfit);
             float walk = (outside ? 2.65f : 1.76f) * worn.Pace, sprint = fast ? (outside ? GroundSprint : DeckSprint) * worn.Pace : walk;
+            if (game.damage.Surveying) walk = sprint = Mathf.Min(walk,1.2f);
             // 24 kg on one arm still walks. It does not sprint.
             if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) sprint *= .72f;
             // The earth mover opens the way no faster than this, and leans on whoever holds it.

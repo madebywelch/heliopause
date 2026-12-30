@@ -70,7 +70,9 @@ namespace Heliopause
             public float marchEast,marchNorth; // Travel of a feeding line
         }
 
-        readonly Band[] bands=Array.ConvertAll(new Band[Capacity],_=>new Band());
+        // A frame can replace every single-animal band before Muster retires
+        // the old ones.
+        readonly Band[] bands=Array.ConvertAll(new Band[2*Capacity],_=>new Band());
         readonly int[] links=new int[Capacity];
         int bandCount;
         internal int First(int index) => bands[animals[index].band].first;

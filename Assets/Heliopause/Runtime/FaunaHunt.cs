@@ -498,7 +498,9 @@ namespace Heliopause
             Span<LifeSite> sites=stackalloc LifeSite[12];
             // Her own crossings, and the waters where the others must drink.
             int count=LifeAtlas.Sites(p.Herd,sites);
-            count+=LifeAtlas.Waters(LifeAtlas.DemeOf(p.Herd),sites[count..]);
+            // A placed hunter has no surveyed den. Search near her release point.
+            uint deme=a.placed?LifeAtlas.DemeAt(a.homeX,a.homeZ):LifeAtlas.DemeOf(p.Herd);
+            count+=LifeAtlas.Waters(deme,sites[count..]);
             int leg=(int)(h.bearing*3);
             var to=home+Bearing(h.bearing)*44;
             for(int k=0;k<count;k++)

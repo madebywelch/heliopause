@@ -38,7 +38,8 @@ namespace Heliopause
         internal float Haze => Mathf.InverseLerp(.3f,1,Body);
 
         float next, hush;
-        bool warned, yard;
+        bool yard;
+        internal string Warning { get; private set; }
 
         internal static float Work(Outfit worn,float celsius) => Mathf.Min(3,Mathf.Abs(Outfits.Beyond(worn,celsius))/Heater);
         // The suit cannot go on like this.
@@ -51,12 +52,12 @@ namespace Heliopause
             float push=Step(game.Outfit,Felt,dt);
             hush-=dt;
             bool bare=game.Outfit==Outfit.None;
-            if(push>0 && hush<=0 && !warned && (!bare || Body>.1f))
+            if(push<=0) Warning=null;
+            else if(hush<=0 && Warning==null && (!bare || Body>.1f))
             {
-                warned=true;
                 bool hot=Felt>Outfits.Of(game.Outfit).High;
-                if(!game.Forewarned) game.CrewNotice(bare ? hot?"You are getting too hot without a suit":"You are getting cold without a suit" :
-                    (hot?"The heat":"The cold")+" is more than the suit can take. "+(!game.Outside && !yard ? "Shut the ship" : hot?"Find shade or go inside":"Find shelter or go inside"));
+                if(!game.Forewarned) Warning=bare ? hot?"You are getting too hot without a suit":"You are getting cold without a suit" :
+                    (hot?"The heat":"The cold")+" is more than the suit can take. "+(!game.Outside && !yard ? "Shut the ship" : hot?"Find shade or go inside":"Find shelter or go inside");
             }
             if(Body>=1) game.Faint(Hot?"The heat was too much.":"The cold was too much.");
         }
@@ -69,7 +70,6 @@ namespace Heliopause
             push=bare ? Mathf.Abs(beyond)/Endurance : Mathf.Max(0,Strain-Limit)*Rate;
             if(push>0) Warmth=Mathf.Clamp(Warmth+Mathf.Sign(beyond)*push*dt,-1,1);
             else Warmth=Mathf.MoveTowards(Warmth,0,dt*Relief*(1-Strain/Limit));
-            if(push<=0 && Body<=.02f) warned=false;
             return push;
         }
 
@@ -80,6 +80,7 @@ namespace Heliopause
             next=0;
             // First he reads what happened.
             hush=6;
+            Warning=null;
         }
 
         void Look(Expedition game)

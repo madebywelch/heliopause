@@ -117,7 +117,7 @@ namespace Heliopause
             public Corridor path;
             public Vector2 plant,shove;
             public bool food,crop,down,wet; // At a plant, at the turf, wants to lie, stands in the shallows
-            public bool gathered,shipward;
+            public bool gathered,shipward,placed;
             public int band;
             public Will mind;
             public FaunaAct shown;          // What it can be seen to do on the way to what it is about
@@ -728,6 +728,7 @@ namespace Heliopause
         {
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
+            if(dt>0) MeasureFrame();
             Tend(dt,draw);
             Rim(draw);
             if(World==Ochre && draw && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<60)

@@ -330,12 +330,18 @@ namespace Heliopause
             if(Home.Fed(FreightPeer)!=null) { Notify("Unplug the ship from home first."); return; }
             var ship=Crew.AtParkedDoor(new Ray(eyes.transform.position,eyes.transform.forward));
             if(ship==null) { Notify("Move closer to the ship door."); return; }
+            bool nearby=Journey.PlacedPair(this,ship);
             foreach(var site in Home.Ledger.Sites)
             {
                 var home=site.Anchor;
                 if(!site.Standing && site.Pads.Count==0 || home.World!=ship.Port.World || !Home.ShipNear(FreightPeer,home.World,home.East,home.North) ||
                     FreightRoute.Offset(home.World,home.East/OceanWorld.Radius,home.North/OceanWorld.Radius,
                         ship.Port.East,ship.Port.North).magnitude>HomeLedger.Hose) continue;
+                nearby=true;
+                break;
+            }
+            if(nearby)
+            {
                 if(Crew.Active)
                 {
                     if(!Crew.BoardParked(ship)) Notify("Could not save both ships. Still flying "+Hull.Name+".");

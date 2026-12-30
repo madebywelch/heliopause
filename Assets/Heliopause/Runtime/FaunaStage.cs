@@ -99,9 +99,15 @@ namespace Heliopause
             // herds up in the middle of whatever they are doing.
             if(!(Math.Abs(now-staged)<=5)) seat=true;
             staged=now;
+            for(int i=Count-1;i>=0;i--)
+            {
+                ref var a=ref animals[i];
+                if(!a.placed) { if(seat) Remove(i); continue; }
+                if(Away(a.pose.East,a.pose.North)>Range || Fallen(in a.pose)) Remove(i);
+                else FaunaPopulation.Grow(ref a.pose,now);
+            }
             if(seat)
             {
-                while(Count>0) Remove(Count-1);
                 foreach(var b in troupes) { Array.Clear(b.shift,0,b.shift.Length); Array.Clear(b.firm,0,b.firm.Length); b.fright=b.slip=0; b.acts=b.known=b.hidden=false; }
                 for(int i=0;i<9;i++) Scout(i);
                 foreach(var b in troupes) if(b.distance<Range) Census(b,now);
@@ -606,6 +612,8 @@ namespace Heliopause
             p.Travel=Vector2.up;
             p.Scuffs=feet.offsets;
             animals[Count++]=new Animal {
+                // Crew handoffs reconstruct a placement from the same herd key.
+                placed=(p.Herd&PlacedSlot)==PlacedSlot,
                 pose=p,homeX=x,homeZ=z,ground=y,slope=up,heading=heading,
                 member=member,trail=trail,feet=feet
             };

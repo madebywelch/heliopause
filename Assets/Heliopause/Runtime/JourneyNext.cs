@@ -83,12 +83,14 @@ namespace Heliopause
             hungry+=dt;
             if(game.Settings.hints && hungry>2 && !v.WarnedFurnace && !game.Pack.Open && game.Message.Length==0)
             {
-                v.WarnedFurnace=true;
                 bool post=site.Find(HomeKind.PowerPost,out var at);
                 bool far=post && !Port(site,game.FreightPeer,out _);
-                game.CrewNotice("Almost no power. Your ship can feed it"+(!post?" through a power post.":far?$" from within {HomeCable.Length:0} m.":"."),9);
+                game.Suggest("Almost no power. Your ship can feed the furnace"+(!post?" through a power post.":far?$" from within {HomeCable.Length:0} m.":"."),
+                    ()=>starved==v && hungry>2 && !site.Cable.Plugged && site.Power.Now.Heat<Meagre &&
+                        post==site.Has(HomeKind.PowerPost) && (!post || far==!Port(site,game.FreightPeer,out _)),
+                    ()=>v.WarnedFurnace=true,3);
             }
-            Glow(v,v.WarnedFurnace && hungry>2);
+            Glow(v,game.Settings.hints && v.WarnedFurnace && hungry>2);
         }
 
         void Glow(View v,bool on)
@@ -175,87 +177,45 @@ namespace Heliopause
         internal int clues;
         float pondered, sunk;
 
-        int offered, offeredFrame, showing;
-        string suggestion;
         static int Bit(Clue clue) => 1<<(int)clue;
 
-        // An offer lasts one update. Only a free message strip on repaint spends it.
-        internal void ShowSuggestion()
+        bool InPit()
         {
-            if(offered==0 || offeredFrame!=Time.frameCount || Message.Length>0 || !Settings.hints) return;
-            Notify(suggestion,8);
-            showing=offered;
-            clues|=offered;
-            offered=0;
+            if(!Outside || Home.Indoors || Seat!=Station.Walking || Hovering || InOrbit || Cutter.Doing!=GroundTool.Work.None) return false;
+            var feet=Rotation*transform.position;
+            double east=Latitude*OceanWorld.Radius+feet.x, north=SurfaceAngle*OceanWorld.Radius+feet.z;
+            return OceanWorld.IntactHeight(east,north)-Local.Position.y-feet.y>2;
         }
 
         void Ponder(float dt)
         {
             if(!Poor || Crew?.Active==true || (pondered-=dt)>0) return;
             pondered=.5f;
-            // How long he has stood in a hole of his own without digging on.
-            var feet=Rotation*transform.position;
-            double east=Latitude*OceanWorld.Radius+feet.x, north=SurfaceAngle*OceanWorld.Radius+feet.z;
-            bool pit=Outside && !Home.Indoors && Seat==Station.Walking && !Hovering && !InOrbit && Cutter.Doing==GroundTool.Work.None &&
-                OceanWorld.IntactHeight(east,north)-Local.Position.y-feet.y>2;
-            sunk=pit?sunk+.5f:0;
-            bool field=Outside && Settled && !Home.Indoors && Inventory.OnFoot(this) && !Walk.Floating;
-            bool digging=Pack.Function==Tool.Mover;
-            if(Time.time>=until) showing=0;
-            if(showing!=0 && (!Settings.hints ||
-                (showing&Bit(Clue.Buried))!=0 && (!field || !AtUnknown) ||
-                (showing&Bit(Clue.Dig))!=0 && (digging || !field || Pack.GripIndex<0 ||
-                    (showing&Bit(Clue.Buried))==0 && !FacingOre())))
-            {
-                until=0;
-                showing=0;
-            }
-            if(!Settings.hints || !Settings.hud || AtTitle || Paused || Pack.Open || Message.Length>0 || Goods.Telling || Goods.Flight.Busy) return;
-            offered=0;
-            offeredFrame=Time.frameCount;
-            bool stands=false, idle=false, powered=false;
-            foreach(var site in Home.Ledger.Sites)
-            {
-                if(!site.Standing) continue;
-                stands=true;
-                powered|=site.Cable.Plugged && site.Has(HomeKind.Furnace);
-                foreach(var (id,store) in site.Lockers)
-                    idle|=site.Fittings.TryGetValue(id,out var f) && f.Kind==HomeKind.Furnace && store.Holds(Stuff.Item(Matter.Iron))>0 && store.Holds(Stuff.Item(Matter.Graphite))==0 && Furnaces.Of(site,id).Next(store)==0;
-            }
-            bool bars=false, ore=false;
-            foreach(var item in Goods.Held) { bars|=Stuff.IsMaterial(item); ore|=Stuff.IsOre(item); }
-            int stock=Home.BuildStock(null);
-            // Later hints take priority. Only the one actually shown belongs in the save.
-            if(ore && !stands && Pack.Store.Holds(Tool.Kit)>0 && Outside) Offer(Clue.Crate,"Your building crate unfolds into a shelter. Your furnace goes inside.");
-            else if(idle) Offer(Clue.Graphite,"Iron alone does not melt. It needs a little graphite.");
-            else if(bars) Offer(Clue.Printer,"The printer in your ship makes tools of it. It hangs beside the entry.");
-            else if(powered && stock<HomeShape.Kg(HomeKind.PowerPost)) Offer(Clue.Stock,StockHint);
-            if(Outside && Hands.CanChooseTool && !Hands.ToolRing)
-            {
-                bool grip=Pack.GripIndex>=0;
-                bool equip=grip && !digging && !ore && !Told(Clue.Dig);
-                const string select="Hold `, move the mouse up for Dig and release.";
-                if(grip && Pack.Function!=Tool.Builder && !Told(Clue.Build) && Home.NearestOwn(9) is { Standing:true } shelter && !shelter.Has(HomeKind.Furnace))
-                    Offer(Clue.Build,"Hold `, move the mouse down for Build. Release, then hold Q for the furnace.");
-                else if(field && AtUnknown)
-                {
-                    if(!Told(Clue.Buried))
-                    {
-                        Offer(Clue.Buried,equip?"Ore lies below. "+select:"The ore lies under the ground here. Dig down.");
-                        if(equip) offered|=Bit(Clue.Dig);
-                    }
-                }
-                else if(field && equip && FacingOre()) Offer(Clue.Dig,select);
-            }
-            if(sunk>5) Offer(Clue.Pit,"To dig a ramp, walk against the wall and look up while digging.");
-            if(Mass is var mass && mass.LoadKg>=.95f*mass.RatedKg) Offer(Clue.Full,"Your ship is at least 95% full. Unload before adding cargo.");
-
+            sunk=InPit()?sunk+.5f:0;
+            if(!Settings.hints || !Settings.hud || AtTitle || Paused || Pack.Open || Message.Length>0 || Goods.Flight.Busy) return;
             bool Told(Clue what) => (clues & Bit(what))!=0;
+            void Offer(int bits,string line,Func<bool> live) => Suggest(line,live,()=>clues|=bits,1);
 
-            void Offer(Clue what,string line)
+            if(sunk>5 && !Told(Clue.Pit))
             {
-                if(!Told(what)) (offered,suggestion)=(Bit(what),line);
+                Offer(Bit(Clue.Pit),"To dig a ramp, walk against the wall and look up while digging.",InPit);
+                return;
             }
+            bool CanChoose() => Outside && Hands.CanChooseTool && !Hands.ToolRing && Pack.GripIndex>=0;
+            if(!CanChoose()) return;
+            if(Pack.Function!=Tool.Builder && !Told(Clue.Build) && Home.NearestOwn(9) is { Standing:true } shelter && !shelter.Has(HomeKind.Furnace))
+            {
+                Offer(Bit(Clue.Build),"Hold `, move the mouse down for Build. Release, then hold Q for the furnace.",
+                    ()=>CanChoose() && Pack.Function!=Tool.Builder && Home.NearestOwn(9)==shelter && !shelter.Has(HomeKind.Furnace));
+                return;
+            }
+            bool CanDig() => CanChoose() && Settled && !Home.Indoors && Inventory.OnFoot(this) && !Walk.Floating && Pack.Function!=Tool.Mover;
+            if(!CanDig() || Told(Clue.Dig)) return;
+            foreach(var item in Goods.Held) if(Stuff.IsOre(item)) return;
+            bool unknown=AtUnknown;
+            if(unknown || FacingOre())
+                Offer(Bit(Clue.Dig) | (unknown?Bit(Clue.Buried):0),"Hold `, move the mouse up for Dig and release.",
+                    ()=>CanDig() && (unknown?AtUnknown:FacingOre()));
         }
 
         // The first iron outcrop has no map pin. Read the same exposed face as Scan.

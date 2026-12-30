@@ -127,13 +127,14 @@ namespace Heliopause
     public sealed partial class CrewSession
     {
         internal ShipRecord[] HostFleet => own?.Parked;
+        internal string HostPlacement => own?.Placement;
 
         internal bool ParkDelivery(ShipRecord[] fleet,string receipt)
         {
             if(!Keep(true)) return false;
             var next=own.Copy();
             next.Parked=fleet;
-            next.LastDelivery=receipt;
+            if(receipt!=null) next.LastDelivery=receipt;
             if(!notes.Write(next))
             {
                 game.CrewNotice(notes.Problem);

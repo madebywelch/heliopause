@@ -60,8 +60,8 @@ namespace Heliopause
             }
         }
 
-        bool surveyCamera;
-        float savedAzimuth, savedElevation;
+        Vector2 surveyAngles;
+        Station surveySeat;
         void Survey(bool held)
         {
             held &= !AtTitle && !Paused && !Lost && !Pack.Open && !Map.Open &&
@@ -70,27 +70,14 @@ namespace Heliopause
             damage.SetSurvey(this,held);
             if(damage.Surveying)
             {
-                surveyCamera=!Outside && !Exterior;
-                if(!surveyCamera) return;
-                pointer.Release();
-                savedAzimuth=azimuth;
-                savedElevation=elevation;
-                Exterior=true;
-                azimuth=-44;
-                elevation=19;
+                surveySeat=Seat;
+                surveyAngles=Exterior ? new(azimuth,elevation) : new(yaw,pitch);
             }
-            else if(surveyCamera)
+            else if(Seat==surveySeat && !ChangingSeat)
             {
-                surveyCamera=false;
-                Exterior=false;
-                azimuth=savedAzimuth;
-                elevation=savedElevation;
-                eyes.transform.localPosition=Seat switch
-                {
-                    Station.Helm or Station.Window=>HelmEye,
-                    _=>new(0,Height,.11f)
-                };
-                eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
+                // Walking turns the body itself. Only return a free camera.
+                if(Exterior) (azimuth,elevation)=(surveyAngles.x,surveyAngles.y);
+                else if(Seat is Station.Helm or Station.Window) (yaw,pitch)=(surveyAngles.x,surveyAngles.y);
             }
         }
     }

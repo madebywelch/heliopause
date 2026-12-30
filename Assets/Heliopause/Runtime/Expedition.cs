@@ -80,25 +80,18 @@ namespace Heliopause
         public bool GearDown {get;private set;}=true;
         const string GearStrain="Airflow can tear off the legs. Slow down or press L to retract them.";
         const string GearUp="Gear up. Press L to lower the legs.";
-        bool gearLoadWarned, gearApproachWarned;
+        bool gearApproachWarned;
         internal bool GearApproach => !GearDown && !GearBlocked && !InOrbit && Hovering && !WaterSite &&
             !Local.Lifting && !Local.HullRest && !Local.Tumbling && Local.Clearance<40 && VerticalSpeed<0;
 
         void GearWarnings()
         {
-            if(!gearLoadWarned && GearDown && damage.GearLoad>=Avionics.GearCaution)
-            {
-                gearLoadWarned=true;
-                Notify(GearStrain);
-            }
-
             // Braking to a hover or crossing a ridge is still the same approach.
             if(InOrbit || !Hovering || Local.Clearance>60) gearApproachWarned=false;
             if(!gearApproachWarned && GearApproach)
             {
                 gearApproachWarned=true;
                 sounds.GearWarning();
-                Notify(GearUp);
             }
         }
 
@@ -195,10 +188,6 @@ namespace Heliopause
             ? !Walk.Left && LineAirLow
             : scant && Pack.Reserve<=0);
 
-        const string LowAir="of suit air left";
-        // Conditions can change the regulator draw while the warning is up.
-        public string Message => Time.time>=until ? "" : notice!=LowAir ? notice :
-            OnSuit ? $"{Avionics.TimeLeft(Walk.AirLeft)} {LowAir}" : "";
         public Orbit Path { get; private set; } = new();
         public int Warp { get; private set; } = 1;
         public float Progress => Mathf.Clamp01(Altitude/ProximityFlight.OrbitHeight);
@@ -206,10 +195,9 @@ namespace Heliopause
         const float Height = 1.62f;
         CharacterController motor;
         Vector3 closed;
-        float yaw, pitch, slide, until;
+        float yaw, pitch, slide;
         bool open;
         bool doorsLocked;
-        string notice;
         PilotSeat pilotSeat;
         internal Transform DeskPilot => Model ? null : pilotSeat?.body;
         SuitSkin deskSkin;
@@ -302,8 +290,7 @@ namespace Heliopause
             Lookout=new Lookout(this);
             Tools=new HeldTools(this);
             Cutter=new GroundTool(this);
-            // What a new ore is good for is said once and stays to be read.
-            Cutter.Said+=text=> { if(!Goods.Telling) Notify(text); };
+            Cutter.Said+=text=>Notify(text);
             Foam=new FoamYard(this);
             if(Application.isEditor && Application.isBatchMode && !preview)
             {
@@ -387,13 +374,13 @@ namespace Heliopause
 
         const string ChooseWorld="OPTION + CLICK A WORLD   /   M MAP";
         // The request is out of date as soon as the pilot has answered it.
-        internal void CourseChosen() { if(notice==ChooseWorld) until=0; }
+        internal void CourseChosen() { if(notice==ChooseWorld) remaining=0; }
 
         // Waits for a quiet moment. A warning keeps the line.
         internal bool OfferWorlds()
         {
             if(Message.Length>0) return false;
-            Notify(ChooseWorld,9);
+            Suggest(ChooseWorld,()=>Seat==Station.Helm && !Route.DestinationSet && !pointer.AirFocused);
             return true;
         }
 
@@ -402,13 +389,6 @@ namespace Heliopause
         {
             Notify(text,duration);
             Refused();
-        }
-
-        void Notify(string text, float duration=3)
-        {
-            until = Time.time + duration;
-            showing=0;
-            notice = text;
         }
 
         public void SetPaused(bool value)
@@ -757,7 +737,7 @@ namespace Heliopause
                     azimuth+=look.x;
                     elevation=Mathf.Clamp(elevation-rise,-75,80);
                 }
-                else if(Steerable && (Settings.steer || k.OnPad) && !k.Held(Act.Inspect))
+                else if(!damage.Surveying && Steerable && (Settings.steer || k.OnPad) && !k.Held(Act.Inspect))
                 {
                     if(look.sqrMagnitude>.16f)
                     {
@@ -1317,8 +1297,8 @@ namespace Heliopause
                 hit.collider==seal) Tools.Touch.Begin(null,hit.point,hit.normal);
         }
 
-        internal bool HatchAnswerInPrompt => focus==Use.Hatch && Message==steps.HatchHint &&
-            Prompt.StartsWith(Message,System.StringComparison.Ordinal);
+        internal bool HatchAnswerInPrompt => focus==Use.Hatch && Answer==steps.HatchHint &&
+            Prompt.StartsWith(Answer,System.StringComparison.Ordinal);
 
         void ToggleHatch(bool guest=false)
         {
@@ -1382,13 +1362,13 @@ namespace Heliopause
             if(next!=Seat) sounds.Chair(!walking);
             bool slowing=Seat==Station.Helm && walking && Powered && (InOrbit ? !Path.OrbitSafe : Hovering) &&
                 !Cruising && !Holding && !Route.Active && !Route.Assisting && PilotSpeed>SlowestCruise;
+            ClearMessages();
             if(helm && Seat!=next) { OfferLook(); cruiseHeard=Cruising; }
             Seat = next;
             eyes.fieldOfView = ViewAngle;
             motor.enabled = walking && !Feet.GravityWalk;
             if (suit) suit.gameObject.SetActive(walking && !ChangingSeat);
-            until=0;
-            if(slowing && Settings.hints) Notify("THE SHIP IS NOT CRUISING. PRESS Z AT THE HELM TO KEEP GOING",5);
+            if(slowing) Suggest("THE SHIP IS NOT CRUISING. PRESS Z AT THE HELM TO KEEP GOING",()=>!Cruising && PilotSpeed>SlowestCruise);
             Focus();
         }
 
@@ -1485,9 +1465,7 @@ namespace Heliopause
                     Deny("NO LEG LEFT TO MOVE");
                     return;
                 }
-                if(notice is GearUp or GearStrain) until=0;
                 GearDown=!GearDown;
-                gearLoadWarned=false;
                 Jacking=!InOrbit && !Afloat && Local.Clearance<1.8f && !Local.Offshore;
                 return;
             }
@@ -1677,7 +1655,7 @@ namespace Heliopause
             if(axis<0 || braking || Route.Assisting || !Powered || !InOrbit && !Hovering || water) Cruising=false;
             if(translating || steering || braking) Warp=1;
             if(steering || !control || Route.Assisting) Leveling=false;
-            if(!control || pointer.Free || Exterior || Route.Assisting || Leveling) mouseAim=Vector2.zero;
+            if(!control || pointer.Free || Exterior || damage.Surveying || Route.Assisting || Leveling) mouseAim=Vector2.zero;
             float response=Settings.steering;
             // Heavy hulls neither gather a turn as fast nor turn as fast.
             float agility=response*Hull.Agility;
@@ -1993,10 +1971,13 @@ namespace Heliopause
                 }
                 float heave=Afloat ? Local.Position.y-OceanWorld.Waterline(Latitude*OceanWorld.Radius,SurfaceAngle*OceanWorld.Radius) : 0;
                 seaCameraOffset=Mathf.Lerp(seaCameraOffset,heave*.8f,1-Mathf.Exp(-6*dt));
-                var center=level*(Vector3.up*(1-seaCameraOffset+Local.SurfaceRise));
+                // The survey shader draws through soil. Keep the orbit on the
+                // hull instead of raising its target to the crater rim.
+                bool scan=damage.Surveying;
+                var center=level*(Vector3.up*(1-seaCameraOffset+(scan?0:Local.SurfaceRise)));
                 // Look across a deployed string, clear of the ground and the bore axis.
                 bool bore=damage.SurveyTip(out var tip);
-                var view=level*Quaternion.Euler(bore?Mathf.Clamp(elevation,12,65):elevation,azimuth,0);
+                var view=level*Quaternion.Euler(elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
                 float distance=Model ? ObservedHull.Size.z<15 ? 15 : Mathf.Max(30,1.1f*ObservedHull.Size.z) : 16;
                 if(bore)
@@ -2005,7 +1986,7 @@ namespace Heliopause
                     float span=Mathf.Max(Mathf.Abs(p.y),Mathf.Abs(p.x)/eyes.aspect);
                     distance=Mathf.Max(distance,span/(.88f*Mathf.Tan(ViewAngle*Mathf.Deg2Rad*.5f))-p.z);
                 }
-                if(!InOrbit && Altitude<OceanWorld.LocalRange)
+                if(!scan && !InOrbit && Altitude<OceanWorld.LocalRange)
                 {
                     // The terrain moves around the ship each tick. Test the whole
                     // near plane against the newly published pose before rendering.
@@ -2080,8 +2061,6 @@ namespace Heliopause
                 else if(!scant && left<Spacewalk.Recall(outfit) && !Walk.Floating && Pack.Reserve<=0)
                 {
                     scant=true;
-                    if(!outside && Thin && Atmosphere.Exposed(AirRoom)) Notify("Suit air low. Close the door and the air comes back.",6);
-                    else Notify(LowAir,5);
                 }
             }
             else if(RefillingSuit)

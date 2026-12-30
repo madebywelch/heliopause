@@ -2,6 +2,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using Unity.Collections;
+using UnityEngine.InputSystem;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -11,6 +14,78 @@ namespace Heliopause
     // HELIOPAUSE_SHIP=Turnstone HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_LOOK_SIZE=3456x2168 HELIOPAUSE_LOOK_VIEWS=survey-cost
     public static partial class LookViews
     {
+        [LookView("survey-eyes")]
+        static IEnumerator SurveyEyes(Vector3 spot,Vector3 light)
+        {
+            // Kestrel, first on her feet and then in the recorded crash crater.
+            game.Settings.hud=true;
+            game.Settings.music=0;
+            game.GetComponent<Instruments>().enabled=true;
+            Call(game,"SetStation",Expedition.Station.Helm);
+            game.damage.Contact(new(0,-.12f,13.35f),Vector3.back,34,0);
+            game.damage.Contact(new(4.34f,1.05f,-1.2f),Vector3.left,38,0);
+            yield return Frames(100);
+            IEnumerator Scan(string name)
+            {
+                Press(Key.O);
+                yield return Frames(16);
+                Debug.Log($"LOOK {name} scan {game.damage.Surveying} exterior {game.Exterior} eye {game.eyes.transform.position} ground rise {game.Local.SurfaceRise}");
+                Save(name);
+                Press();
+                yield return Frames(5);
+            }
+            yield return Scan("survey-helm");
+            Call(game,"SetStation",Expedition.Station.Walking);
+            yield return Frames(24);
+            var motor=game.GetComponent<CharacterController>();
+            motor.enabled=false;
+            game.transform.position=Kestrel.Spawn;
+            motor.enabled=true;
+            Face(177,7);
+            yield return Frames(32);
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using(var film=File.Create(Path.Combine(Folder,"survey-film.txt")))
+            using(var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"survey-audio.txt"))))
+            {
+                File.WriteAllText(Path.Combine(Folder,"survey-rate.txt"),AudioSettings.outputSampleRate.ToString());
+                if(!AudioRenderer.Start()) throw new InvalidOperationException("Missing audio renderer");
+                AudioListener.volume=game.Settings.volume;
+                try
+                {
+                    for(int i=0;i<165;i++)
+                    {
+                        if(i==30) Press(Key.O);
+                        if(i==50) Press(Key.O,Key.W);
+                        if(i==86) Press(Key.O);
+                        if(i==132) Press();
+                        Face(Mathf.SmoothStep(177,139,(i-39)/78f),7);
+                        yield return Frames(1);
+                        int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                        if(n>0 && AudioRenderer.Render(buffer))
+                            foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                        if(i==106) Save("survey-cabin");
+                        Grab(image);
+                        var jpg=image.EncodeToJPG(92);
+                        film.Write(jpg,0,jpg.Length);
+                    }
+                }
+                finally { AudioRenderer.Stop(); UnityEngine.Object.Destroy(image); }
+            }
+            Place(new(11,0,4),-126);
+            Face(-126,-6);
+            yield return Frames(30);
+            yield return Scan("survey-beside");
+            Call(game,"SetStation",Expedition.Station.Helm);
+            yield return CrashChecks.Owned(game);
+            yield return Scan("survey-buried-helm");
+            Set(game,"Exterior",true);
+            Set(game,"azimuth",-53f);
+            Set(game,"elevation",28f);
+            yield return Frames(10);
+            yield return Scan("survey-buried-outside");
+        }
+
         [LookView("survey-cost")]
         static IEnumerator SurveyCost(Vector3 spot,Vector3 light)
         {

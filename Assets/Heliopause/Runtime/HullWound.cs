@@ -13,10 +13,11 @@ namespace Heliopause
         internal readonly Vector3 point,inward,way;
         internal readonly float speed,wreck,radius,depth,drag,heat,seed;
         internal readonly Color32 dust;
-        internal readonly bool torn,mended,pane; // pane: it went through a window
+        internal readonly bool torn,mended,pane; // pane: it hit a window, and went through if torn
         internal readonly HullGash gash;         // of a torn one
 
         internal const float Belt=1.55f;
+        internal const float Crazing=5; // m/s at which a window cracks
         internal static float Station(Vector3 anchor,HullWalls walls) => Mathf.Clamp(anchor.z,walls.Aft,walls.Fore);
 
         // Crumpling at the contact starts above the 2 m/s elastic limit and is

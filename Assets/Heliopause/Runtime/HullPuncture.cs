@@ -31,6 +31,8 @@ namespace Heliopause
             float wide=.048f+.010f*size;
             return new(Course(inward,at)*(1.2f*wide),wide);
         }
+        // A blow that the glass held. Its cracks run out from a point.
+        internal static HullGash Star(Vector3 inward,Vector3 at) => new(Course(inward,at)*.036f,.03f);
         // The rubber of a door parts along the jamb.
         internal static HullGash Rim(Vector3 inward) => new(Vector3.ProjectOnPlane(Vector3.up,inward).normalized*.10f,.026f);
 
@@ -58,18 +60,21 @@ namespace Heliopause
         readonly HullGash gash;
         // At the rim of a door, where the leaf is cut together with its frame.
         internal readonly bool Gasket;
-        // Through a window. Shut, foam holds the shards and only the cracks show.
+        // Through a window. Shut, foam holds the shards or it never broke, and only the cracks show.
         internal readonly bool Pane,Shut;
-        internal int State => HashCode.Combine(at,axis,length,gash.Along,gash.Wide,Shut);
+        readonly float star; // how badly it cracked without a hole, 0 for one that has or had one
+        internal bool Whole => star>0;
+        internal int State => HashCode.Combine(at,axis,length,gash.Along,gash.Wide,Shut,star);
 
-        HullPuncture(Vector3 at,Vector3 inner,Vector3 inward,in HullGash gash,float seed,bool gasket,bool pane=false,bool shut=false)
+        HullPuncture(Vector3 at,Vector3 inner,Vector3 inward,in HullGash gash,float seed,bool gasket,bool pane=false,bool shut=false,float star=0)
         {
+            this.star=star;
             this.at=at;
             this.seed=seed;
             this.gash=gash;
             Gasket=gasket;
             Pane=pane;
-            Shut=shut;
+            Shut=shut || star>0;
             axis=inner-at;
             length=axis.magnitude;
             if(length>.04f && Vector3.Dot(axis,inward)>0) axis/=length;
@@ -122,7 +127,9 @@ namespace Heliopause
                 // The leak was measured when the blow fell, before any later one.
                 var outer=w.pane ? w.point : w.point+HullWound.Move(w.point,wounds.AsSpan(0,i+1),walls,out _);
                 var inner=walls.Inside(outer);
-                found.Add(new(outer,inner+HullBuckle.Move(inner,buckles,walls),w.inward,w.gash,w.seed,false,w.pane,w.mended));
+                found.Add(new(outer,inner+HullBuckle.Move(inner,buckles,walls),w.inward,w.gash,w.seed,false,w.pane,w.mended,
+                    // Where a window begins to break, its cracks are those of the smallest hole.
+                    w.torn ? 0 : Mathf.Lerp(.2f,.55f,Mathf.InverseLerp(HullWound.Crazing,13,w.speed))));
             }
             foreach(var hole in gaskets)
             {
@@ -131,7 +138,7 @@ namespace Heliopause
             }
             return found.ToArray();
         }
-        static bool Shows(HullWound w) => w.kind==HullWound.Kind.Blow && w.torn && (!w.mended || w.pane);
+        static bool Shows(HullWound w) => w.kind==HullWound.Kind.Blow && (w.pane || w.torn && !w.mended);
 
         internal bool Near(in Bounds b)
         {
@@ -142,7 +149,7 @@ namespace Heliopause
         // For the cracks round it: metres from the tear with its length pressed together,
         // so that they run out from the whole of it. The last two are the size and the harm.
         internal Vector2 Chart(Vector3 p) => new(Vector3.Dot(p-at,x)*Mathf.Max(.6f,1.35f*gash.Wide/right),Vector3.Dot(p-at,y));
-        internal Vector4 Fault => new(0,0,Shut ? .02f : 1.6f*gash.Wide,Mathf.Lerp(.55f,1,gash.Size));
+        internal Vector4 Fault => Whole ? new(0,0,0,star) : new(0,0,Shut ? .02f : 1.6f*gash.Wide,Mathf.Lerp(.55f,1,gash.Size));
         internal float Away(Vector3 p) => (p-at).sqrMagnitude;
         // Not the window across the room.
         internal bool Reaches(Vector3 p) => Mathf.Abs(Vector3.Dot(p-at,axis))<.9f;

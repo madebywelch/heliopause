@@ -84,6 +84,29 @@ namespace Heliopause
         [LookView("gash-foam")]
         static IEnumerator GashFoam(Vector3 spot,Vector3 light) => Gashes(true,"large","window");
 
+        // Blows that a window holds: cracks, and no air lost.
+        [LookView("gash-cracks")]
+        static IEnumerator GashCracks(Vector3 spot,Vector3 light)
+        {
+            deadline+=900;
+            yield return Frames(60);
+            Helmet(false);
+            var damage=game.damage;
+            var inward=new Vector3(0,-.45f,-.9f).normalized;
+            foreach(var (label,speed) in new[]{ ("light",5.5f),("hard",12f) })
+            {
+                damage.Service();
+                if(!damage.skin.Plating.Touch(new Vector3(.45f,1.45f,3.75f),inward,1.2f,out var at) ||
+                    !damage.skin.Plating.Glazed(at,inward,out var glass)) throw new InvalidOperationException("No window to strike");
+                damage.Contact(at,inward,speed,0);
+                while(!(bool)typeof(DentableHull).GetProperty("Settled",Instance).GetValue(damage.skin)) yield return Frames(1);
+                yield return Frames(30);
+                Expect(damage.LeakCount==0 && damage.skin.ContactGlass,"a window holds a blow of "+speed+" and cracks");
+                yield return Still("cracks-"+label+"-inside",glass+inward*.9f+Vector3.right*.12f,glass,55);
+                yield return Still("cracks-"+label+"-outside",glass-inward*1.6f+Vector3.right*.5f,glass,50);
+            }
+        }
+
         static IEnumerator Gashes(bool foam,params string[] wanted)
         {
             deadline+=900;

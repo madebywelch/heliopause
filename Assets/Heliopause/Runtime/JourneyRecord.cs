@@ -12,6 +12,8 @@ namespace Heliopause
         // Saves from before ship numbers have only the flag. It is still
         // written, so that the build before this one can open these two ships.
         public int Ship;
+        // Only a hull placed through F4 can be removed there. Older ships have no key.
+        public string Placement;
         public bool Sounder;
         public Shipment[] Cargo;
         public Mooring Port;
@@ -48,6 +50,7 @@ namespace Heliopause
         internal void CopyShipTo(ShipRecord target)
         {
             target.Ship=Ship;
+            target.Placement=Placement;
             target.Sounder=Sounder;
             target.Cargo=Cargo;
             target.Port=Port;

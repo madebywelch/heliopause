@@ -87,6 +87,24 @@ namespace Heliopause
                 DrawPin(w,h,scale,Quaternion.Inverse(game.Rotation)*at,belt.Beacon.HasValue?"RUBBLE BELT":"GREAT ROCK",amber,freight);
         }
 
+        void PinOutline(Vector2 pin,Vector2 direction,Color accent,bool edge,bool diamond)
+        {
+            var old=GUI.matrix;
+            float angle=edge?Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg:0;
+            GUI.matrix=old*Matrix4x4.TRS(pin,Quaternion.Euler(0,0,angle+45),Vector3.one);
+            for(int i=0;i<2 && (edge || diamond);i++)
+            {
+                float t=i==0?4:2;
+                Color ink=i==0?panel:accent;
+                Fill(-7,-7-t*.5f,14+t*.5f,t,ink);
+                Fill(7-t*.5f,-7,t,14,ink);
+                if(edge) continue;
+                Fill(-7-t*.5f,-7,t,14,ink);
+                Fill(-7-t*.5f,7-t*.5f,14+t*.5f,t,ink);
+            }
+            GUI.matrix=old;
+        }
+
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
             (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65)
         {
@@ -113,20 +131,7 @@ namespace Heliopause
                 area.Overlaps(navigation);
             var icon=new Rect(pin.x-14,pin.y-14,28,28);
             if(Obstructed(icon)) return default;
-            var old=GUI.matrix;
-            float angle=edge?Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg:0;
-            GUI.matrix=old*Matrix4x4.TRS(pin,Quaternion.Euler(0,0,angle+45),Vector3.one);
-            for(int i=0;i<2 && (edge || sign==null);i++)
-            {
-                float t=i==0?4:2;
-                Color ink=i==0?panel:accent;
-                Fill(-7,-7-t*.5f,14+t*.5f,t,ink);
-                Fill(7-t*.5f,-7,t,14,ink);
-                if(edge) continue;
-                Fill(-7-t*.5f,-7,t,14,ink);
-                Fill(-7-t*.5f,7-t*.5f,14+t*.5f,t,ink);
-            }
-            GUI.matrix=old;
+            PinOutline(pin,direction,accent,edge,sign==null);
             if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent);
             string distance=range<1000?$"{range:0} m":$"{range*.001f:N1} km";
             if(pilot && range>=1000) distance="Direct "+distance;

@@ -369,6 +369,7 @@ namespace Heliopause
             var site=LandingSite.Current;
             state.Seed=session;
             state.Parked=previous?.Parked;
+            state.Placement=previous?.Placement;
             state.LastDelivery=previous?.LastDelivery;
             state.Port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
             (state.Cells,state.Homes)=(null,null);

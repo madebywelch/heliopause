@@ -336,7 +336,8 @@ namespace Heliopause
         }
 
         // Reports where the skin was hit, in its new shape, and whether the
-        // pressure shell is open there. False means that nothing was struck.
+        // pressure shell is open there. A pane that is not open only cracked.
+        // False means that nothing was struck.
         internal bool Strike(in HullDamage.StrikeRecord hit,bool rupture,out Vector3 contact,out bool opened,out bool pane)
         {
             Loaded();
@@ -349,6 +350,8 @@ namespace Heliopause
             {
                 opened=rupture && Opens(point,inward,hit.Torn,out contact,out pane);
                 var hole=contact;
+                // Too weak to break the window, it leaves cracks where it fell.
+                if(!opened && !hit.Slap && speed>=HullWound.Crazing && Glazed(point,inward,out var glass)) (pane,contact)=(true,glass);
                 if(!pane && !Trace(point-inward*.42f,inward,.84f,false,out contact) && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact))
                 {
                     // The bare frame under the hold took it. The deck above still feels it.
@@ -357,7 +360,7 @@ namespace Heliopause
                 }
                 if(opened) contact=hole;
             }
-            var gash=opened ? HullGash.Of(hit) : default;
+            var gash=opened ? HullGash.Of(hit) : pane ? HullGash.Star(inward,contact) : default;
             if(opened && !pane) contact=BesideDoors(contact,inward,gash);
             var wound=hit.Slap ? HullWound.Slap(contact,inward,speed) :
                 HullWound.Blow(contact,inward,hit.Slide,speed,hit.Ground,opened,hit.Patched,gash,pane);
@@ -665,8 +668,9 @@ namespace Heliopause
         const int Marks=12;
         static Cut Glaze(Sheet sheet,int state,HullPuncture[] holes)
         {
-            var through=Array.FindAll(holes,h=>h.Pane && h.Near(sheet.reach));
-            if(through.Length>=Marks) through=through[^(Marks-1)..];
+            var through=new List<HullPuncture>(Array.FindAll(holes,h=>h.Pane && h.Near(sheet.reach)));
+            // Mere cracks make room first, a hole that leaks has to stay in sight.
+            while(through.Count>=Marks) through.RemoveAt(Mathf.Max(0,through.FindIndex(h=>h.Whole)));
             var stock=new Quartz(sheet.shape);
             var whole=new List<int>();
             foreach(var part in sheet.shape.faces) whole.AddRange(part);
@@ -677,13 +681,13 @@ namespace Heliopause
             var cut=new Cut { sheet=sheet,state=state,vertices=new(whole.Count),crazed=new(whole.Count),faults=new Vector4[Marks],
                 faces=new[]{ new List<int>(clear),shards },bounds=sheet.rest ? sheet.reach : default };
             shards=cut.faces[1]=new List<int>(shards.Count);
-            for(int j=0;j<through.Length;j++) cut.faults[j]=through[j].Fault;
+            for(int j=0;j<through.Count;j++) cut.faults[j]=through[j].Fault;
             var known=new Dictionary<(int corner,int mark),int>();
             for(int i=0;i<whole.Count;i+=3)
             {
                 var middle=(stock.p[whole[i]]+stock.p[whole[i+1]]+stock.p[whole[i+2]])/3;
                 int mark=0;
-                for(int j=1;j<through.Length;j++) if(through[j].Away(middle)<through[mark].Away(middle)) mark=j;
+                for(int j=1;j<through.Count;j++) if(through[j].Away(middle)<through[mark].Away(middle)) mark=j;
                 var chart=through[mark];
                 if(!chart.Reaches(middle)) mark=Marks-1;
                 for(int k=0;k<3;k++)

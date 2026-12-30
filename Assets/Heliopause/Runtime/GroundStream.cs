@@ -71,6 +71,7 @@ namespace Heliopause
         Mesh clod;
         ParticleSystem haze, sparks;
         Light glow;
+        OreAudio oreAudio;
         AudioSource hum, rush, pour;
         AudioLowPassFilter muffle;
         GroundHiss hiss;
@@ -187,6 +188,7 @@ namespace Heliopause
                 muffle=go.AddComponent<AudioLowPassFilter>();
                 return;
             }
+            oreAudio=new OreAudio(game,go.transform);
             // Keep the motor under the recorded tumble of soil.
             hum=Voice(CrashPlume.Synthesize("Soil hose motor",2,(_,t) =>
                 .30f*Mathf.Sin(2*Mathf.PI*92*t)+.16f*Mathf.Sin(2*Mathf.PI*184*t+.6f*Mathf.Sin(2*Mathf.PI*3*t))+.07f*Mathf.Sin(2*Mathf.PI*276.5f*t)));
@@ -231,6 +233,8 @@ namespace Heliopause
                 count=0;
                 hose.Doing=GroundTool.Work.None;
             }
+            // An accepted piece can arrive even when the soil stream is idle.
+            if(oreAudio!=null) tool.SoundOre(oreAudio);
             bool busy=hose.Doing!=GroundTool.Work.None;
             bool runs=own==null && GroundLedger.Current is { sliding: { Count: >0 } };
             if(!busy && !runs && count==0 && clouds==0 && work<=0 && !next.set && !now.set) { Still(); return; }

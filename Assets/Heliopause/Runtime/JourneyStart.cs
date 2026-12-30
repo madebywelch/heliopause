@@ -74,9 +74,9 @@ namespace Heliopause
         }
 
         // Said once, when he sees the cabin for the first time.
-        void Begin() => Notify(Poor && Map.SurfacePinCount(0)>0
+        void Begin() => Suggest(Poor && Map.SurfacePinCount(0)>0
             ? "The red rock ahead is iron. Press M and choose Find ore to follow another deposit."
-            : "Looking for ore? Press M and choose Find ore.",10);
+            : "Looking for ore? Press M and choose Find ore.",()=>!Outside && !InOrbit);
     }
 
     public readonly partial struct LandingSite

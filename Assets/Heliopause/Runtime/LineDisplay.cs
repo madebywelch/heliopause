@@ -45,11 +45,6 @@ namespace Heliopause
                 walk.Load>.6f*Spacewalk.Strength?amber:muted,105,true);
             if(walk.State==Spacewalk.Phase.Boarding) return;
 
-            if(walk.Returning) Strip(game.Route.Active?"Warp. The reel is bringing you in.":walk.AirLeft<Spacewalk.Recall(game.Outfit)?"Suit air low. The reel is bringing you in.":!game.InOrbit?"Ground below. The reel is bringing you in.":"Air ahead. The reel is bringing you in.",30,w);
-            else if(low) Strip($"{Avionics.TimeLeft(left)} of suit air left     Hold F to haul in",30,w);
-            else if(walk.ShipBraking) Strip(walk.WindPull?"Ship braking in thin air":"Ship braking",30,w);
-            else if(walk.WindPull) Strip("Air drag on the suit",30,w);
-            else if(walk.DrivePull) Strip("Ship holding altitude against gravity",30,w);
             string help=walk.Returning || walk.Hauling ? null :
                 !tied ? "Use the air jets to reach the hatch" :
                 walk.Gripping ? "W A S D   Climb        Space   Push off" :
@@ -75,13 +70,9 @@ namespace Heliopause
 
         // On the treads with the hook already on its rail. True once the air is
         // what matters, and then nothing else is said above.
-        bool LineClipped(float w,float h,bool free)
+        void LineClipped(float w,float h,bool free)
         {
-            float left=game.Walk.AirLeft;
-            bool low=game.LineAirLow;
-            if(low) Strip($"{Avionics.TimeLeft(left)} of suit air left     Step back inside",30,w);
-            if(game.Outside && !low && free) Strip("Line on        Space   Push off where you look",h-128,w);
-            return low;
+            if(game.Outside && !game.LineAirLow && free) Strip("Line on        Space   Push off where you look",h-128,w);
         }
     }
 }

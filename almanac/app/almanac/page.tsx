@@ -4,6 +4,15 @@ import Community from "../discord";
 import { ReadableOrbits } from "../drawings";
 import Fleet from "../fleet";
 export const metadata = { alternates: { canonical: "/almanac/" } };
+const topics = Array.from(
+  Map.groupBy(Object.entries(entries), ([, entry]) => entry.kind),
+  ([kind, cards]) => ({
+    id: `topic-${kind.toLowerCase()}`,
+    title: kind === "System" ? "Solar system" : `${kind}s`,
+    cards,
+  }),
+).sort((a, b) => a.title.localeCompare(b.title));
+
 export default function Home() {
   return (
     <>
@@ -25,21 +34,46 @@ export default function Home() {
           </a>
         </div>
       </section>
+      <nav id="topics" aria-labelledby="browse" className="mb-8 scroll-mt-4">
+        <h2 className="label font-sans" id="browse">
+          Browse by topic
+        </h2>
+        <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+          {topics.map(({ id, title }) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              className="grid min-h-11 place-items-center border border-(--rule) bg-[#101c25] text-center text-sm md:text-base hover:border-current"
+            >
+              {title}
+            </a>
+          ))}
+        </div>
+      </nav>
       <Community />
       <Fleet entries={entries} />
-      <div className="grid md:grid-cols-2 gap-8">
-        {Object.entries(entries).map(([id, e]) => (
-          <a key={id} href={`/almanac/${id}/`} className="story">
-            <img src={`/almanac${e.hero.src}`} alt={e.hero.alt} width="1440" height="810" />
-            <p className="label">{e.kind}</p>
-            <h2 className="flex items-center justify-between">
-              {e.name}
-              <span aria-hidden="true">↗</span>
-            </h2>
-            <p>{e.summary}</p>
-          </a>
-        ))}
-      </div>
+      {topics.map(({ id, title, cards }) => (
+        <section key={id} id={id} className="mb-8">
+          <div className="sticky top-0 flex items-center justify-between bg-[#0a131a] py-2">
+            <h2 className="label font-sans m-0">{title}</h2>
+            <a href="#topics" className="flex items-center min-h-11 text-(--gold)">
+              All topics ↑
+            </a>
+          </div>
+          <div className="grid md:grid-cols-2 gap-8">
+            {cards.map(([id, e]) => (
+              <a key={id} href={`/almanac/${id}/`} className="story scroll-mt-16">
+                <img src={`/almanac${e.hero.src}`} alt={e.hero.alt} width="1440" height="810" />
+                <h3 className="flex items-center justify-between">
+                  {e.name}
+                  <span aria-hidden="true">↗</span>
+                </h3>
+                <p>{e.summary}</p>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
       {system && (
         <figure className="system grid md:grid-cols-2 items-center gap-6">
           <figcaption>

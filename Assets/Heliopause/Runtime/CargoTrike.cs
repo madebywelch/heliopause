@@ -149,7 +149,7 @@ namespace Heliopause
             if(k!=null && ride.CanDrive && k.Down(Act.Dismount))
             {
                 if(!ride.TryLeave(motor,out string reason)) Notify(reason,1.7f);
-                else if(Vehicle.ExitRefusal(notice)) until=0;
+                else if(Vehicle.ExitRefusal(notice)) remaining=0;
             }
             // Behind the loading view the ground may still be on its way.
             if(!Boarding || GroundLaid)

@@ -126,7 +126,7 @@ namespace Heliopause
             Steps();
             // Buttons can change what a stick does, so this comes last.
             // A stick that looked around has to be let go of before it steers again.
-            bool looking=Context==Ctx.Flight && kept[(int)Act.Inspect];
+            bool looking=Context==Ctx.Flight && (kept[(int)Act.Inspect] || Held(Act.Survey));
             if(looking) looked=true;
             else if(right==Vector2.zero) looked=false;
             else if(looked) right=Vector2.zero;
@@ -319,6 +319,7 @@ namespace Heliopause
             if(fired[(int)Act.Pointer] && !game.pointer.AirFocused) point=!point;
             // Hands off from the moment the approach is asked for, not a frame later.
             if(fired[(int)Act.Warp]) { left=right=Vector2.zero; left2=right2=0; }
+            if(fired[(int)Act.Survey]) stay=Act.Survey;
             if(fired[(int)Act.More]) Open(game);
             if(fired[(int)Act.Crouch]) crouch=!crouch;
             if(fired[(int)Act.Run]) { run=!run; if(run) crouch=false; }

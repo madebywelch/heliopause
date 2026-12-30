@@ -233,13 +233,11 @@ namespace Heliopause
             Knock(f,End(f));
             if(f.Fixed!=null) return;
             var box=Find(f.Box);
-            string where;
-            // Somebody may have picked the box up under it.
-            if(box!=null && box.Take(f.What)>0) where=box.Filled>=Shipment.Most?"box is full, 200 kg":$"{box.Kilograms:0} kg in the box";
-            else if(game.Pack.Store.Add(f.What,Inventory.BeltSize)) where=$"{game.Pack.Store.Holds(f.What.Item)*Stuff.LumpKg:0} kg in the pack";
-            else { NoRoom(); return; }
+            // Credit only a successful landing, including a fallback from a moved box.
+            bool stored=box!=null && box.Take(f.What)>0;
+            if(!stored && !game.Pack.Store.Add(f.What,Inventory.BeltSize)) { NoRoom(); return; }
+            game.Collected(f.What.Item,stored?box.Id:null,stored && box.Filled>=Shipment.Most);
             Landed?.Invoke(f.What.Item);
-            if(!game.Goods.Telling) game.CrewNotice($"{Items.Of(f.What.Item).Name}    {Stuff.Word(Stuff.Grade(f.What)).ToLowerInvariant()} grade    {where}");
         }
 
         Vector3 End(in Lump f)

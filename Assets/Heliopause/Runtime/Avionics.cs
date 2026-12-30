@@ -1228,7 +1228,6 @@ namespace Heliopause
             bool urgent=(space || flying) && rate< -limit && clearance<=drop-rate*3;
             string cue;
             Color color=White;
-            string message=game.Message;
             if(game.damage.Integrity<=0)
             {
                 cue=StarMap.AtHelm(game) && StarMap.CanShow(game) && game.Manifest.CanRepair(game)==null ?
@@ -1283,7 +1282,13 @@ namespace Heliopause
                 color=Gold;
             }
             else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }
-            else if(!string.IsNullOrEmpty(message) && message.Length<=35) { cue=message.ToUpperInvariant(); color=Gold; }
+            // The visor owns automatic answers. Repeat only the live safety cue
+            // on the physical panel when the visor is switched off.
+            else if(!game.Settings.hud && game.Danger is string danger)
+            {
+                cue=game.Hands.Say(danger);
+                color=Red;
+            }
             else if(!engine) { cue=(Prone?"ON HER BELLY    /    ":"")+"I   START ENGINE"; color=Gold; }
             else if(game.Local.Embedded) { cue=game.Local.Opening?"BREAKING FREE":"BURIED    /    HOLD SPACE TO PULL FREE"; color=Gold; }
             else if(game.Route.Assisting)

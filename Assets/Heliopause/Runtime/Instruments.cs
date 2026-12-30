@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0377";
+        public const string BuildNumber="0378";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -136,6 +136,7 @@ namespace Heliopause
 
         string FlightHint()
         {
+            if(!game.Settings.hints || game.Danger!=null) return "";
             if(game.Seat==Expedition.Station.Riding) return "Park by the hold service port and dismount. Face the vehicle and press R to connect. Seal the hold to refill oxygen.";
             if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the hatch from the ledge.":"Face the open hatch and press Space to climb back inside.":
                 "Overturned. Look at an edge and press Space to climb. Use the hatch to escape or take the helm to recover the ship.";
@@ -253,9 +254,9 @@ namespace Heliopause
         {
             if(Snapshots.HidingText) return;
             if(KeyMap.ScreenEvent(Event.current)) { Event.current.Use(); return; }
-            if(game.Reading) { game.Book.Draw(game.Hands); return; }
+            if(game.Reading) { game.Book.Draw(game.Hands); WindowMessages(); return; }
             Hands.Begin();
-            if(game.Map.Open) { game.Map.Draw(game); return; }
+            if(game.Map.Open) { game.Map.Draw(game); WindowMessages(); return; }
             bool crew=game.Crew?.MenuOpen==true;
             if (Event.current.type!=EventType.Repaint && (!game.Paused || shots.Framing) && !crew) return;
             face ??= new GUIStyle(GUI.skin.label);
@@ -275,8 +276,13 @@ namespace Heliopause
                 if(game.TitleSettings) SettingsPanel(w,h);
                 else Title(w,h);
             }
-            else if (game.Pack.Open) { DrawInventory(w,h); return; }
-            else { DrawHud(w,h,scale); if(!game.Paused) DrawPad(w,h); }
+            else if (game.Pack.Open) { DrawInventory(w,h); WindowMessages(); return; }
+            else
+            {
+                DrawHud(w,h,scale);
+                if(!game.Paused) DrawPad(w,h);
+                if(!game.Lost && !shots.Framing) Present(w,h,false);
+            }
 
             if(Event.current.type!=EventType.Repaint || game.TitleSettings || game.AtTitle && presence<=0) return;
             if(!game.AtTitle && game.Paused) return;
@@ -304,17 +310,19 @@ namespace Heliopause
 
         readonly System.Collections.Generic.HashSet<Almanac.Entry> introduced=new();
         Almanac.Entry introducing;
-        float hintUntil;
+        float hintLeft;
 
         bool Introduce(Almanac.Entry page)
         {
-            if(page==null) return false;
+            if(page==null || TitleView.Covers || game.Danger!=null || game.Answer.Length>0) return false;
             if(introduced.Add(page))
             {
                 introducing=page;
-                hintUntil=Time.unscaledTime+6;
+                hintLeft=6;
             }
-            return page==introducing && Time.unscaledTime<hintUntil;
+            if(page!=introducing || hintLeft<=0) return false;
+            hintLeft-=Time.unscaledDeltaTime;
+            return true;
         }
 
         void DrawHud(float w,float h,float scale)
@@ -334,19 +342,16 @@ namespace Heliopause
             if(!game.Exterior) DrawBody(w,h);
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
-            bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");
             var chosen=game.Settings;
             if(game.Pack.Scoped && !game.Exterior) DrawMonocular(w,h);
             // Somebody drifting outside always sees the line and the air that is left.
             bool bare=!chosen.hud && !game.Walk.Floating;
             if(!bare || (game.OnSuit?game.Air:game.CabinOxygen)<25) LifeDisplay(h);
-            if(chosen.captions && game.Warning.Text.Length>0) Strip(game.Warning.Text,112,w);
-            if(bare) { Dangers(w,helm,panels); return; }
+            if(bare) return;
             if(game.CraneSeen)
             {
                 // Everything else on the screen belongs to a place that he does not look at.
                 Strip(game.Prompt,h-57,w);
-                Dangers(w,false,false);
                 return;
             }
             if(game.Pack.Scanner.Operating && !game.Exterior)
@@ -365,36 +370,26 @@ namespace Heliopause
             if(game.Walk.Floating)
             {
                 LineDisplay(w,h);
-                if(!game.Walk.Returning && !(game.SuitSeconds<Spacewalk.Caution(game.Outfit)) && game.Message.Length>0) Strip(game.Message,30,w);
                 return;
             }
-            bool onFoot=Inventory.OnFoot(game), airless=false;
+            bool onFoot=Inventory.OnFoot(game);
             // The wheel owns the digits and the aim. At large type sizes its
             // footer meets the belt, but a low air warning still has priority.
             if(onFoot && game.Hands.ToolRing)
             {
                 DrawToolRing(w,h);
-                Dangers(w,helm,panels);
                 return;
             }
             if(onFoot && game.Build is { Choosing:true } build && build.Wheel.Seen>0)
             {
                 DrawWheel(build.Wheel,w,h);
-                if(game.Walk.State!=Spacewalk.Phase.Clipped || !LineClipped(w,h,false)) Dangers(w,helm,panels);
                 return;
             }
             if(onFoot) { DrawHotbar(w,h); AimMode(w,h); }
             if(onFoot) DrawBuild(w,h);
             if(onFoot) HoldBar(w*.5f,h,Mathf.Max(game.Uprooting,game.Fauna.SleepProgress));
-            if(onFoot && game.Walk.State==Spacewalk.Phase.Clipped) airless=LineClipped(w,h,game.Target==null && game.Prompt.Length==0);
+            if(onFoot && game.Walk.State==Spacewalk.Phase.Clipped) LineClipped(w,h,game.Target==null && game.Prompt.Length==0);
             if(chosen.markers && helm && !game.pointer.MapFocused) NavMarker(scale);
-            if(helm && chosen.hints && game.LookHint && !game.pointer.AirFocused)
-            {
-                const string look="Hold right click to look around   /   Hold Option for screens";
-                Strip(game.InOrbit?look:game.Hands.OnPad?look+"   /   D-pad down for Scanner mode and Scan pulse":
-                    look+"   /   N for Wildlife or Ore   /   Tab to scan",30,w);
-            }
-            bool hatchAnswer=false;
             if ((helm || game.Seat==Expedition.Station.Riding) && game.pointer.Free) game.pointer.Draw(scale);
             else if (game.Target!=null && !game.Pack.Scanner.Aiming)
             {
@@ -406,7 +401,6 @@ namespace Heliopause
             else if (onFoot && !game.Pack.Scanner.Aiming && game.Prompt.Length>0)
             {
                 if(chosen.dot>0) Fill(w*.5f-2,h*.5f-2,4,4,amber);
-                hatchAnswer=game.HatchAnswerInPrompt;
                 string prompt=game.Prompt;
                 if(chosen.hints && Introduce(game.PromptPage))
                     prompt+=(prompt.Contains('\n')?"      ":"\n")+"F1   Almanac";
@@ -424,33 +418,82 @@ namespace Heliopause
                 Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,CabinLight.Alpha(frost,.62f));
             if(onFoot && !game.Pack.Scanner.Aiming && game.FounderLabel() is string tags)
                 FounderStrip(tags,h-166,w);
-            if(airless) return;
-            Dangers(w,helm,panels,hatchAnswer,allowSuggestion:true);
         }
 
-        // Shown whatever else is switched off.
-        void Dangers(float w,bool helm,bool panels,bool hatchAnswer=false,bool allowSuggestion=false)
+        void WindowMessages()
         {
-            if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
-                Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);
-            else if (!panels && game.damage.CanPatch)
-                Strip($"{game.damage.Fault}    /    F at hatch    {game.damage.PatchAction}    /    Hold O for repair options",30,w);
-            else if (!panels && !game.damage.CanSeal && !game.damage.Debris && !game.Outside)
-                Strip($"{game.damage.StrongestLeak.Fault}    /    Hold O for repair options",30,w);
-            else if (!game.Power.Live) Strip("Power depleted",30,w);
-            else if ((!helm || game.Greeted) && game.Settings.hud && game.Message.Length>0)
+            if(Event.current.type!=EventType.Repaint || game.AtTitle || game.Lost) return;
+            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            if(scale<=0) return;
+            face??=new GUIStyle(GUI.skin.label);
+            presence=1;
+            GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            Present(Screen.width/scale,Screen.height/scale,true);
+        }
+
+        void Present(float w,float h,bool window)
+        {
+            if(Event.current.type!=EventType.Repaint || TitleView.Covers) return;
+            string danger=game.Danger;
+            if(danger!=null) MessagePlate(danger,w*.5f,window?5:35,w,CabinLight.Flare);
+            if(game.Settings.captions && game.Warning.Text.Length>0 && danger!=game.Warning.Text)
+                Strip(game.Warning.Text,window?43:112,w);
+            if(window)
             {
-                // A blocked hatch can also have a repair action after the reason.
-                if(!hatchAnswer)
-                    Strip(game.Message,30,w);
+                string result=game.ReadRow(false);
+                if(!string.IsNullOrEmpty(result))
+                {
+                    var point=game.AnswerPoint/GUI.matrix.m00;
+                    float y=h-point.y;
+                    MessagePlate(result,point.x,y<148?y+46:y-80,w,water);
+                }
+                return;
             }
-            else if (!panels && !game.Outside && !game.OpenAir && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)
-                Strip("Cabin oxygen low    /    Turn on ventilation",30,w);
-            else if(allowSuggestion && !helm && game.Settings.hud && !TitleView.Covers)
+            var hands=game.Hands;
+            if(game.Paused || !game.Settings.hud || game.damage.Surveying || game.Pack.Scoped ||
+                hands.ToolRing || game.Build?.Choosing==true || hands.Line>=0 || game.Writing) return;
+            bool action=game.Target!=null || game.Prompt.Length>0 || game.Stuck.Length>0 || game.CraneSeen ||
+                game.Walk.State==Spacewalk.Phase.Clipped || game.Walk.Floating || game.Pack.Scanner.Aiming;
+            bool build=game.Build?.Active==true;
+            bool free=!action && !build && !game.Exterior && danger==null && !game.pointer.AirFocused;
+            bool answer=game.Answer.Length>0 && game.AnswerAt==Expedition.Surface.World;
+            // Some doors refuse with the prompt itself. Keep the sound and
+            // let the result take over if the player turns away.
+            bool onPrompt=answer && !game.Pack.Scanner.Aiming && !game.Exterior &&
+                (game.Target==game.Answer || game.Target==null && Inventory.OnFoot(game) &&
+                    (game.HatchAnswerInPrompt || game.Prompt==game.Answer));
+            string text=game.ReadRow(free);
+            if(string.IsNullOrEmpty(text) || onPrompt || text==danger) return;
+            float above=action?168:128;
+            if(Inventory.OnFoot(game) && !game.Walk.Floating)
             {
-                game.ShowSuggestion();
-                if(game.Message.Length>0) Strip(game.Message,30,w);
+                // Keep the two possible action lines and the preview readable.
+                string prompt=game.Target??game.Prompt;
+                if(prompt.Length>0) above=prompt.Contains('\n')?234:188;
+                if(game.FounderLabel()!=null) above=Mathf.Max(above,188)+39;
+                if(build) above=Mathf.Max(above,prompt.Length>0?268:222);
+                if(game.Stuck.Length>0) above=Mathf.Max(above,276);
             }
+            if(game.Walk.Floating && game.RelayHands!=null) above=175;
+            MessagePlate(text,w*.5f,h-above,w,answer?water:frost);
+        }
+
+        void MessagePlate(string text,float x,float y,float w,Color tint)
+        {
+            text=game.Hands.Say(text);
+            int size=15;
+            float width;
+            do
+            {
+                face.fontSize=size;
+                width=PadSigns.Measure(text,game.Hands.Sony,face)+38;
+                if(width<=w-48 || size<=11) break;
+                size--;
+            } while(true);
+            width=Mathf.Min(width,w-48);
+            float left=Mathf.Clamp(x-width/2,24,w-width-24);
+            Plate(new Rect(left,y,width,35),ink);
+            Plain(left,y+(21-size)*.5f,text,size,tint,width,TextAnchor.MiddleCenter);
         }
     }
 }

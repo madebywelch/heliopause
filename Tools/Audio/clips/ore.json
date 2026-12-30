@@ -1,0 +1,76 @@
+[
+  {
+    "file": "Resources/Suit/OrePulse.wav",
+    "prompt": "Single short warm magnetic laser pulse felt through a hand grip. Tight rounded resonant electronic thwup bending upward very quickly. Low midrange with a soft electric edge. Immediate dry isolated one shot, no echo or alarm.",
+    "seconds": 0.11,
+    "channels": 1,
+    "highCut": 3500,
+    "loudDb": -26.5,
+    "lowCut": 85,
+    "take": [
+      0
+    ]
+  },
+  {
+    "file": "Resources/Outdoors/OreBreak.wav",
+    "prompt": "One compact chunk of soft shale snapping free under pressure. A sudden crisp dry crunch with tiny grains breaking off together. Close natural studio foley, dead stop, no metal, no echo.",
+    "seconds": 0.13,
+    "channels": 1,
+    "spatial": true,
+    "highCut": 3200,
+    "loudDb": -25,
+    "variants": 3,
+    "lowCut": 85,
+    "take": [
+      0,
+      4,
+      5
+    ]
+  },
+  {
+    "file": "Resources/Outdoors/OreRing.wav",
+    "prompt": "A small solid steel ingot struck once with a steel hammer. Immediate bright metallic TING with a clear pitched ringing resonance dying away quickly. Single dry isolated anvil hit. Studio foley, no ambience.",
+    "seconds": 0.22,
+    "channels": 1,
+    "spatial": true,
+    "highCut": 6500,
+    "loudDb": -29,
+    "variants": 3,
+    "lowCut": 85,
+    "decay": 0.13,
+    "take": [
+      0,
+      1,
+      5
+    ]
+  },
+  {
+    "file": "Resources/Suit/OrePull.wav",
+    "prompt": "One short hollow suction sound, a cork sucked fast through a narrow rubber tube. Rounded resonant gulp sweeping up and away. Close dry mechanical foley, one quick slurp, no liquid, no voice.",
+    "seconds": 0.17,
+    "channels": 1,
+    "highCut": 4400,
+    "loudDb": -24.7,
+    "variants": 2,
+    "lowCut": 85,
+    "take": [
+      0,
+      1
+    ]
+  },
+  {
+    "file": "Resources/Suit/OrePack.wav",
+    "prompt": "Single close chunky clunk of a pebble dropped inside a small hard plastic canister lined with cloth. Punchy midrange knock with hollow body. Dry studio sound, no bounce, no echo.",
+    "seconds": 0.14,
+    "channels": 1,
+    "highCut": 3800,
+    "loudDb": -26,
+    "variants": 3,
+    "lowCut": 85,
+    "take": [
+      0,
+      1,
+      2
+    ]
+  }
+]

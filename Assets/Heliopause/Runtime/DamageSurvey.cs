@@ -355,12 +355,32 @@ namespace Heliopause
             {
                 var site=sites[index];
                 var p=camera.WorldToViewportPoint(site.Point);
-                if(p.z<=0 || p.x<0 || p.x>1 || p.y<0 || p.y>1) continue;
                 float x=p.x*w, y=(1-p.y)*h;
                 var tone=site.Critical?critical:amber;
-                float size=site.Critical?5:2;
-                Fill(x-size-1,y-size-1,size*2+2,size*2+2,ink);
-                Fill(x-size,y-size,size*2,size*2,tone);
+                if(p.z<=0 || x<0 || x>w || y<0 || y>h)
+                {
+                    // Projection mirrors points behind us. Take the bearing
+                    // before perspective division, including at the eye plane.
+                    var ray=camera.transform.InverseTransformPoint(site.Point);
+                    var direction=new Vector2(ray.x,-ray.y);
+                    if(direction.sqrMagnitude<1e-6f) direction=Vector2.right;
+                    var center=new Vector2(w*.5f,h*.5f);
+                    var pin=center+direction/Mathf.Max(Mathf.Abs(direction.x)/(center.x-36),
+                        Mathf.Abs(direction.y)/(center.y-36));
+                    if(pin.x<348 && pin.y<bottom+14)
+                    {
+                        if(pin.x<=37) pin.y=bottom+14;
+                        else pin.x=348;
+                    }
+                    PinOutline(pin,direction,tone,true,false);
+                    x=pin.x; y=pin.y;
+                }
+                else
+                {
+                    float size=site.Critical?5:2;
+                    Fill(x-size-1,y-size-1,size*2+2,size*2+2,ink);
+                    Fill(x-size,y-size,size*2,size*2,tone);
+                }
                 if(shown==labels.Length) continue;
                 face.fontSize=14;
                 float width=face.CalcSize(new GUIContent(site.Label)).x+22;

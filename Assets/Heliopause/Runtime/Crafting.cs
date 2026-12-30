@@ -18,11 +18,10 @@ namespace Heliopause
         // Everything this pilot has ever had in the pack, as numbers of Tool.
         internal IReadOnlyCollection<Tool> Held => held;
         int seen=-1;
-        float broken, quiet;
+        float broken;
 
         internal Crafting(Expedition game) => this.game=game;
 
-        internal bool Telling => Time.time<quiet;
 
         // -------------------------------------------------------------- ore
 
@@ -95,8 +94,9 @@ namespace Heliopause
             string use=game.Poor && Stuff.IsOre(item)?FirstUse(Stuff.Ore(item)):null;
             if(now.Count==0 && use==null) return;
             string name=Stuff.IsOre(item)?Plain(Stuff.Ore(item)):Items.Of(item).Name;
-            quiet=Time.time+7;
-            game.CrewNotice(use??$"{name}. You can now make {List(now)}.",7);
+            var at=game.transform.position;
+            game.Suggest(use??$"{name}. You can now make {List(now)}.",
+                ()=>game.Pack.Store.Holds(item)>0 && (game.transform.position-at).sqrMagnitude<100,priority:2);
         }
 
         static string FirstUse(Matter ore)
@@ -462,7 +462,7 @@ namespace Heliopause
         internal void Restore(JourneyRecord state)
         {
             held.Clear();
-            quiet=broken=0;
+            broken=0;
             flight?.Forget();
             seen=-1;
             if(state.Learned?.Length>0) { foreach(int item in state.Learned) if(item is >0 and <Stuff.Range && Items.Known((Tool)item)) held.Add((Tool)item); }

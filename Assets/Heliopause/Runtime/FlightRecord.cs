@@ -192,12 +192,8 @@ namespace Heliopause
         internal Quaternion Steering => Quaternion.Euler(Attitude.y,Attitude.x,Bank);
         // What the pilot is told once they see the flight again.
         string welcome;
-        // It is about the flight and not the panel, so the pilot reads it without looking down.
-        internal bool Greeted => greeting!=null && Message==greeting;
-        string greeting;
         void Greet()
         {
-            greeting=welcome;
             if(welcome!=null) Notify(welcome,8);
             welcome=null;
         }
@@ -237,7 +233,7 @@ namespace Heliopause
             var pilot=new PilotRecord
             {
                 Present=true, Seat=(int)Seat, Feet=Seat==Station.Window ? windowSeat : transform.position, Heading=yaw, Gaze=pitch, Crouched=Feet.Crouched, Ladder=Seat==Station.Walking ? Feet.Ladder : 0,
-                Exterior=Exterior && !damage.Surveying, Azimuth=azimuth, Elevation=elevation, Tether=Walk.Capture(), Overboard=Fall.Capture()
+                Exterior=Exterior, Azimuth=azimuth, Elevation=elevation, Tether=Walk.Capture(), Overboard=Fall.Capture()
             };
             (pilot.Hand,pilot.Idle)=Pack.Grip;
             pilot.Cable=Home.Carried?.Id??0;
@@ -347,7 +343,8 @@ namespace Heliopause
         {
             GearDown=flight.Gear;
             damage.skin.GetComponent<LandingGear>().Restore(GearDown);
-            gearLoadWarned=gearApproachWarned=false;
+            gearApproachWarned=false;
+            ClearMessages();
             doorsLocked=flight.Locked;
             Closers=flight.Closers&(1<<Doors)-1;
             open=flight.Hatch;

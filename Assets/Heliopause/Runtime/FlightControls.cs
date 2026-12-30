@@ -98,7 +98,7 @@ namespace Heliopause
         {
             float before=idleBoost;
             idleBoost=idle ? idleBoost+dt : 0;
-            if(Settings.hints && before<.5f && idleBoost>=.5f) Notify("HOLD W TO GO. SHIFT ONLY BOOSTS",2.5f);
+            if(Settings.hints && before<.5f && idleBoost>=.5f) Suggest("HOLD W TO GO. SHIFT ONLY BOOSTS",()=>idleBoost>=.5f);
         }
 
         // Power follows demand. Idle carries the lift field, a steady W only

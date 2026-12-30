@@ -264,7 +264,6 @@ namespace Heliopause
             if(b!=Btn.Cross) return;
             var act=Rows[lines[list]].Act;
             fired[(int)act]=true;
-            if(act==Act.Survey) stay=act;
             // The limit is wound a few steps at a time.
             if(act is not (Act.LimitUp or Act.LimitDown)) list=-1;
         }

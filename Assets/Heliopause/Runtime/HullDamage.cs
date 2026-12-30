@@ -512,7 +512,8 @@ namespace Heliopause
                 else if(skin.ContactPoint is Vector3 dent)
                 {
                     bearing=dent;
-                    Mark(dent,speed<10?"Plate dented":speed<22?"Plates buckled":"Plates torn",.36f+force+.5f*HullWound.Wreck(speed));
+                    if(skin.ContactGlass) Mark(dent,"Glass fracture",.57f);
+                    else Mark(dent,speed<10?"Plate dented":speed<22?"Plates buckled":"Plates torn",.36f+force+.5f*HullWound.Wreck(speed));
                 }
                 // A rigid fairing or a fully crushed sheet still transmits a
                 // load. A missed sweep beyond all bearing surfaces does not.

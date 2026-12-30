@@ -604,7 +604,7 @@ namespace Heliopause
 
         // The ship that the owner drove into the ground, in his own hole. Another
         // ship is hit where her own skin lies nearest.
-        static IEnumerator Owned(Expedition e)
+        internal static IEnumerator Owned(Expedition e)
         {
             const double x=28257.337,z=-10451.4907;
             ImpactField.Reset();
