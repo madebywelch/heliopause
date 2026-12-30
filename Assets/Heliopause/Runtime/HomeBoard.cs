@@ -722,7 +722,7 @@ namespace Heliopause
             else if(view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind) && !part.Framed)
             {
                 prompt=part.Is(HomePart.Open)?"E   Close door":"E   Open door";
-                if(!Build.Active) prompt+=part.Is(HomePart.AutoClose)?"     F   Close behind me":"     F   Stay open";
+                if(!Build.Active) prompt+=part.Is(HomePart.AutoClose)?"     F   Stay open":"     F   Close behind me";
                 if(!warnedAboutAir && view.Doors.Exists(d=>d.Key==key && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)))
                 {
                     warnedAboutAir=true;

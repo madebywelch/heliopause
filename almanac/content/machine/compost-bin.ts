@@ -8,7 +8,7 @@ export default {
   since: "0244",
   changed: "0369",
   summary:
-    "A compost bin turns grazer dung mixed with dry cuttings or Cellarbread into compost on Vesper.",
+    "A compost bin turns dung and either dry cuttings or Cellarbread into compost on Vesper.",
   action: "With the Builder, hold Q, choose Yard 5 and place the bin on a clear patch of deck.",
   facts: [
     weight("Building blocks", ["Compost"]),
@@ -29,6 +29,15 @@ export default {
       picture: {
         src: "/pasture-rest-2.webp",
         alt: "Strands of chewed sedge stick out of a dark heap of fresh dung.",
+      },
+    },
+    {
+      // Runtime/KeeperWake.cs (AttendPair), KeeperSleep.cs (Feed), FaunaDung.cs (TakePat), HomeCompost.cs (Available).
+      heading: "Use Thimbleback pellets as dung",
+      body: "Keep a pair awake on a good bank. For every 2 hours you spend outside within 16 m as their keeper, they leave one pile. With empty hands, press E over fresh or dry pellets in front of the pair. One pile supplies 5 g of dung, enough to mix with 5 g of dry cuttings or five portions of Cellarbread.",
+      picture: {
+        src: "/0369-pellets.webp",
+        alt: "Thimblebacks among the sedge. The diagram shows a 5 g pile of pellets 45 cm ahead of the pair.",
       },
     },
     {

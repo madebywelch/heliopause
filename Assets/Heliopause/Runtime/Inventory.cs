@@ -679,6 +679,13 @@ namespace Heliopause
             return game.Hands.Push(r);
         }
 
+        // Leave a tenth of the shorter side clear, including room for the portrait shadow.
+        static Rect RowIcon(Rect slot)
+        {
+            float pad=.1f*Mathf.Min(slot.width,slot.height);
+            return new Rect(slot.x+pad,slot.y+pad,slot.width-2*pad,slot.height-2*pad);
+        }
+
         void KitImage(Inventory.Tool item,Rect r) => KitImage(ItemStack.Of(item),r);
 
         void KitImage(ItemStack stack,Rect r)
@@ -760,7 +767,8 @@ namespace Heliopause
                 }
                 return;
             }
-            KitImage(stack,belt?new Rect(x+8,y+12,70,64):i>=Inventory.StripStart?new Rect(x+6,y+3,60,46):new Rect(x+5*size,y+6*size,74*size,71*size));
+            KitImage(stack,kit.Oven!=null && i>=Inventory.SlotCount && i<Inventory.StripStart?RowIcon(r):
+                belt?new Rect(x+8,y+12,70,64):i>=Inventory.StripStart?new Rect(x+6,y+3,60,46):new Rect(x+5*size,y+6*size,74*size,71*size));
             // No pocket any more. It can only be taken out.
             if(shut) Plate(r,CabinLight.Alpha(Inset,.55f));
             if(held) Fill(x+31,y+2,22,3,Brass);

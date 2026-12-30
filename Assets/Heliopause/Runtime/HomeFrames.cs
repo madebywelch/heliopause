@@ -261,7 +261,8 @@ namespace Heliopause
             barless=false;
             int n=closing.Waiting(out _);
             var lacks=Missing(closing);
-            game.CrewNotice($"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(Distant(closing,lacks)?". Your ship is too far away":"")}");
+            bool far=Distant(closing,lacks);
+            game.CrewNotice(lacks.Blocks>0 && !far?game.StockHint:$"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(far?". Your ship is too far away":"")}");
         }
         const float Deciding=.6f;
 
@@ -569,7 +570,8 @@ namespace Heliopause
                 Drawing && Why is HomeRefusal.Stock or HomeRefusal.Steel?Sketch():
                 Why==HomeRefusal.Far?$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m":
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?$"Take the {thing} down first":
-                Why is HomeRefusal.Stock or HomeRefusal.Steel or HomeRefusal.Glass or HomeRefusal.Aluminium or HomeRefusal.Wire or HomeRefusal.Cells && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?"Your ship is too far away to give its stock":
+                Why==HomeRefusal.Stock?StockShort:
+                Why is HomeRefusal.Steel or HomeRefusal.Glass or HomeRefusal.Aluminium or HomeRefusal.Wire or HomeRefusal.Cells && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?"Your ship is too far away to give its stock":
                 Why!=HomeRefusal.None?HomeLedger.Explain(Why):
                 Drawing && !rectangle && wait>0?Waiting(near,wait):
                 Drawing?Sketch():
@@ -634,6 +636,7 @@ namespace Heliopause
             rectangle && grown!=HomeRefusal.None?"It ends here. "+HomeLedger.Explain(grown):
             rectangle && beyond?$"{Side} by {Side} cells in one go. Add the next one beside it":
             rectangle && gone>0?$"{gone} steel wall{(gone==1?"":"s")} inside {(gone==1?"goes":"go")} away":
+            Whole.Blocks>Stock && !Distant(site,new HomeCost(Whole.Blocks-Stock))?game.StockHint:
             Whole.Beyond(new HomeCost(Stock)+Bars) is { Kg:>0 } lacks?$"{lacks.Words} missing. {(Distant(site,lacks)?"Your ship is too far away to help":"The frame stands and waits for you")}":
             joining && !rectangle?Joined:
             $"Stands as a frame for {Price.Words}";

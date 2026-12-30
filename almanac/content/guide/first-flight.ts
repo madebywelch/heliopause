@@ -25,6 +25,7 @@ export default {
   changed: "0338",
   related: [
     "swift",
+    "soil-press",
     "vesper",
     "sealing-foam",
     "shelter",
@@ -77,6 +78,12 @@ export default {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
       },
+    },
+    {
+      heading: "Buy building stock",
+      keywords: ["blocks", "building crates", "SITE", "soil press"],
+      body: "Stock is building blocks. Each block weighs 1 kg. A new journey starts at SITE with 180 kg aboard. After you unfold your shelter crate, building a furnace and a power post leaves just 10 kg. At the helm, press M, choose Ship, select +10 crates and confirm. You get 300 kg for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
+      picture: photos.shelter,
     },
     {
       // Shore/BasaltFrag.hlsl starts at age zero. Shore/Resources/GroundKeep.shader

@@ -7,6 +7,23 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    public sealed partial class Expedition
+    {
+        // SITE serves the ship. Walking there with the pack does not move the racks.
+        internal string StockOffer()
+        {
+            var site=LandingSite.Current;
+            string range=site.Valid?StarMap.Range(FreightRoute.Offset(this,site.East,site.North).magnitude):
+                site.Normal.y>0?OceanWorld.Name(site.World):"unavailable";
+            string action=Crew?.Active==true && !Crew.IsHost?"Host buys at":
+                Manifest.Credits<CourierManifest.StockPrice?$"Only {Manifest.Credits} cr.":
+                FreightDepot.Attending(this)?"Buy at":$"Land within {CourierManifest.Reach} m of";
+            return $"{action} SITE ({range})  {CourierManifest.StockKg} kg for {CourierManifest.StockPrice} cr";
+        }
+
+        internal string StockHint => "Stock = building blocks. "+StockOffer()+"  Helm > Map > Ship";
+    }
+
     // In a journey the builder's wheel and the printer show the next useful thing first, and what
     // it still needs. No list of tasks, only an answer where somebody asks the machine.
     internal sealed partial class HomeField
@@ -25,46 +42,53 @@ namespace Heliopause
                 if(!stands) line="Unfold your building crate first. A furnace needs a floor";
                 return HomeKind.None;
             }
-            var next=!site.Has(HomeKind.Furnace)?HomeKind.Furnace:!site.Has(HomeKind.PowerPost)?HomeKind.PowerPost:HomeKind.None;
+            var next=!site.Has(HomeKind.Furnace)?HomeKind.Furnace:
+                !site.Has(HomeKind.PowerPost) && Cold(site)?HomeKind.PowerPost:HomeKind.None;
             if(next==HomeKind.None) return next;
-            int lacks=HomeShape.Kg(next)-BuildStock(site);
-            line=lacks>0?$"{HomeShape.Name(next)} next. {lacks} kg of stock missing":
+            int lacks=HomeCost.Of(next).Blocks-BuildStock(site);
+            line=lacks>0?$"{HomeShape.Name(next)} short {lacks} kg. "+game.StockHint:
                 next==HomeKind.Furnace?HomeWheel.FurnaceTip:HomeWheel.PostTip;
             return next;
         }
 
-        // Somebody whose furnace gets next to nothing never gets on. He is told once, and the plug
-        // of the ship cable glows until it sits in the ship.
+        // Only one plug glows at a time. Each home remembers its warning across
+        // brief recoveries, but a pending warning needs a continuous shortage.
         const float Meagre=3; // kW
         float hungry;
-        bool told;
-        byte starved;
+        View starved;
         GameObject beacon;
         Light shine;
         Material ember;
         Mesh halo;
 
+        void ClearHunger(View v)
+        {
+            if(starved!=v) return;
+            Glow(v,false);
+            hungry=0;
+            starved=null;
+        }
+
         void Hunger(View v,float dt)
         {
             var site=v.Site;
-            // The home was taken down meanwhile.
-            if(starved!=0 && Ledger.Find(starved)==null) { hungry=0; starved=0; told=false; }
-            if(starved!=0 && starved!=site.Id) return;
+            if(v.WarnedFurnace && (site.Cable.Plugged || !site.Has(HomeKind.Furnace))) v.WarnedFurnace=false;
+            if(starved!=null && starved!=v) return;
             bool want=false;
-            if(Host && !site.Cable.Plugged && v.Distance<60)
+            if(Host && !site.Cable.Plugged && v.Distance<60 && site.Power.Now.Heat<Meagre)
                 foreach(var f in site.Fittings.Values)
                     want|=f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Furnaces.Of(site,f.Id).Busy(store,true);
-            want&=site.Power.Now.Heat<Meagre;
-            if(want) { hungry+=dt; starved=site.Id; }
-            else if(site.Cable.Plugged || !site.Has(HomeKind.Furnace)) { hungry=0; starved=0; told=false; }
-            if(hungry>2 && !told && !game.Pack.Open && game.Message.Length==0)
+            if(!want) { ClearHunger(v); return; }
+            starved=v;
+            hungry+=dt;
+            if(hungry>2 && !v.WarnedFurnace && !game.Pack.Open && game.Message.Length==0)
             {
-                told=true;
+                v.WarnedFurnace=true;
                 bool post=site.Find(HomeKind.PowerPost,out var at);
                 bool far=post && !Port(site,game.FreightPeer,out _);
                 game.CrewNotice("Almost no power. Your ship can feed it"+(!post?" through a power post.":far?$" from within {HomeCable.Length:0} m.":"."),9);
             }
-            Glow(v,told && starved==site.Id);
+            Glow(v,v.WarnedFurnace && hungry>2);
         }
 
         void Glow(View v,bool on)
@@ -180,7 +204,7 @@ namespace Heliopause
             if(ore && !stands && Pack.Store.Holds(Tool.Kit)>0 && Outside) Offer(Clue.Crate,"Your building crate unfolds into a shelter. Your furnace goes inside.");
             else if(idle) Offer(Clue.Graphite,"Iron alone does not melt. It needs a little graphite.");
             else if(bars) Offer(Clue.Printer,"The printer in your ship makes tools of it. It hangs beside the entry.");
-            else if(powered && stock<HomeShape.Kg(HomeKind.PowerPost)) Offer(Clue.Stock,$"{stock} kg of building stock left. Buy more at SITE under Ship on the map.");
+            else if(powered && stock<HomeShape.Kg(HomeKind.PowerPost)) Offer(Clue.Stock,StockHint);
             bool unknown=Outside && AtUnknown;
             if(unknown) Offer(Clue.Buried,"The ore lies under the ground here. Dig down.");
             if(Outside && Pack.GripIndex>=0 && Hands.CanChooseTool && !Hands.ToolRing)
@@ -295,7 +319,7 @@ namespace Heliopause
                 if(tray>0) collect??=Items.Of(Stuff.Item(what)).Name.ToLowerInvariant();
                 float top=y+step/2-15;
                 CardAt(new Rect(624,top,126,28),Stuff.Item(what),count,"Per print");
-                KitImage(Stuff.Item(what),new Rect(624,top,38,28));
+                KitImage(Stuff.Item(what),RowIcon(new Rect(624,y,41,step)));
                 Text(665,top,Items.Of(Stuff.Item(what)).Name,15,Ivory,90);
                 Text(750,top,need>0?need.ToString():"Ready",16,need>0?Brass:water,70,true);
                 var recipe=goods.Melt(what);
@@ -430,6 +454,13 @@ namespace Heliopause
                         KeyMap.Now(KeyMap.Place.Foot,"Q");
                     how=KeyMap.Told+$"{tool}     /     Hold {parts}     /     {HomeWheel.Pages[page].name}     /     {HomeWheel.Name(part)}";
                     if(!oven && !power) transfer="Connect a power post. Load ore above, take bars below.";
+                    int lacks=HomeCost.Of(part).Blocks-game.Home.BuildStock(home);
+                    if(lacks>0)
+                    {
+                        next=$"{HomeWheel.Name(part)} needs {lacks} kg more stock (building blocks).";
+                        how=game.StockOffer();
+                        transfer="At the helm, open Map > Ship and buy building crates.";
+                    }
                 }
                 else if(!power && !home.Cable.Plugged) next="Plug the power post cable into the ship.";
                 else if(!power && home.Cable.Lever!=HomeLever.FromShip) next="Set the power post to charge your home.";

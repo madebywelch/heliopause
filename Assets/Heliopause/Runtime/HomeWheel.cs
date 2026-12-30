@@ -190,7 +190,7 @@ namespace Heliopause
                 if(game.Tools.Sketch(parts[i]) is Texture2D picture)
                 {
                     GUI.color=new Color(1,1,1,seen);
-                    GUI.DrawTexture(new Rect(at.x-54,at.y-58,108,76-lift),picture,ScaleMode.ScaleToFit);
+                    GUI.DrawTexture(RowIcon(new Rect(at.x-54,at.y-58,108,70-lift)),picture,ScaleMode.ScaleToFit);
                     GUI.color=Color.white;
                 }
                 if(!game.Hands.OnPad)
@@ -247,10 +247,16 @@ namespace Heliopause
                 HomeKind.PowerPost=>HomeWheel.PostTip,
                 _=>wheel.Line
             };
+            if(wheel.Choice is not (HomeKind.None or HomeWheel.Room))
+            {
+                int blocks=wheel.Choice==HomeKind.Pad?PadWork.Plates*Items.KitKg:HomeCost.Of(wheel.Choice).Blocks;
+                if(blocks>game.Build.Stock) caption=game.Build.StockShort;
+            }
             if(caption.Length>0)
             {
-                Plate(new Rect(left,y-33,width,32),WheelPlate);
-                Text(left,y-33,caption,15,Brass,width,true);
+                float span=Max(width,Measured(caption,14)+32);
+                Plate(new Rect(middle.x-span/2,y-33,span,32),WheelPlate);
+                Text(middle.x-span/2,y-33,caption,14,Brass,span,true);
             }
         }
     }

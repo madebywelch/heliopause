@@ -350,10 +350,14 @@ namespace Heliopause
             HomeKind.FieldFloor=>HomeKind.Deck, HomeKind.FieldWall=>HomeKind.Wall, HomeKind.FieldRoof=>HomeKind.Roof, HomeKind.FieldDoor=>HomeKind.Door, _=>kind
         };
 
+        internal string StockShort => purse!=null && Distant(purse,new HomeCost(1))
+            ?$"Stock = blocks. Park within {HomeLedger.Hose} m. "+game.StockOffer()+"  Helm > Map > Ship"
+            :game.StockHint;
+
         void Refuse(HomeRefusal no)
         {
             Last=no;
-            if(no!=HomeRefusal.None) game.CrewNotice(HomeLedger.Explain(no));
+            if(no!=HomeRefusal.None) game.CrewNotice(no==HomeRefusal.Stock?StockShort:HomeLedger.Explain(no));
         }
 
         // The host has turned something down. While frames close, a friend may have been

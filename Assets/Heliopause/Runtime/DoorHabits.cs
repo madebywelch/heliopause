@@ -22,7 +22,7 @@ namespace Heliopause
         string Habit(Control door)
         {
             doorAimed=door;
-            return ClosesBehind(door) ? "     F   Close behind me" : "     F   Stay open";
+            return ClosesBehind(door) ? "     F   Stay open" : "     F   Close behind me";
         }
 
         void TurnHabit(Control door)

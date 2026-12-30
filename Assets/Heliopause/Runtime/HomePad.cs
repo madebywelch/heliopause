@@ -320,6 +320,7 @@ namespace Heliopause
                 int crates=Stock/Items.KitKg;
                 return crates<PadWork.Plates?$"{crates} of {PadWork.Plates} crates are here. Work can start anyway":Served(site,spot,out _,out _)?"Let go, and work begins":"No robot here yet. Let go to leave the outline";
             }
+            if(Why==HomeRefusal.Stock) return StockShort;
             if(Why==HomeRefusal.Far) return "More than 60 m from your home";
             if(Why==HomeRefusal.Steep) return "Needs a level place";
             if(Why!=HomeRefusal.None) return HomeLedger.Explain(Why);

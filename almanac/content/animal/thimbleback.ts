@@ -22,6 +22,9 @@ export default {
     // Runtime/KeeperWake.cs (AttendPair), KeeperSleep.cs (Limit).
     ["Exposure until critical", "2", "hours"],
     ["Exposure until both die", "4", "hours"],
+    // Runtime/KeeperSleep.cs (Feed, FeedingTime), KeeperWake.cs (AttendPair), FaunaDung.cs (Grams).
+    ["Pellets per pair", "5", "g every 2 hours"],
+    ["Keeper must be within", "16", "m"],
     ["Nest can be seen from", "16", "m"],
   ],
   hero: {
@@ -77,12 +80,13 @@ export default {
       },
     },
     {
-      // Runtime/KeeperSleep.cs (Feed), KeeperWake.cs (AttendPair), FaunaDung.cs (Grams).
-      heading: "Pellets for compost",
-      body: "Keep the pair awake on a good bank. As keeper, stay outside within 16 m. Aim at the nest for “Stay nearby for pellets”. The countdown pauses when you leave. After 2 hours of feeding, look by the entrance for 5 g of pellets. Press E with empty hands to collect them for the compost bin.",
+      // Runtime/KeeperWake.cs (AimKept, AttendPair), KeeperSleep.cs (Feed), FaunaDung.cs (AimDung, TakePat).
+      heading: "Collect pellets for compost",
+      keywords: ["Stay nearby for pellets", "fresh pellets", "dry pellets"],
+      body: "Aim at the nest to see how many minutes are left under “Stay nearby for pellets”. Time counts only while the pair is awake on a good bank and their keeper is outside within 16 m. You can leave and come back without losing progress. After 2 hours of feeding, look for 5 g of pellets 45 cm in front of the pair. With empty hands, aim at the pile and press E. The pellets go into your pack as dung.",
       picture: {
-        src: "/compost-steam.webp",
-        alt: "Steam rises from an orange-rimmed compost bin on a deck in a meadow.",
+        src: "/0369-pellets.webp",
+        alt: "Thimblebacks among the sedge. The diagram shows a 5 g pile of pellets 45 cm ahead of the pair.",
       },
     },
     {

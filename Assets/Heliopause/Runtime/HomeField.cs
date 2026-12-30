@@ -133,7 +133,7 @@ namespace Heliopause
             internal Vector3 Middle;
             internal float Reach, Distance=float.PositiveInfinity, Asleep;
             internal bool Awake, Stale=true, Hardening, Lively;
-            internal bool WarnedParts, WarnedFittings;
+            internal bool WarnedParts, WarnedFittings, WarnedFurnace;
             internal bool StruckByTornado;
             internal float StormCheck;
             internal readonly HomeHearing Hearing=new();
@@ -309,6 +309,7 @@ namespace Heliopause
         {
             // Continue can replace a site between Tick and Draw. Do not let
             // a paused frame rebuild the old view with its disposed meshes.
+            ClearHunger(v);
             order.Remove(v);
             if(covered==v)
             {
@@ -818,6 +819,7 @@ namespace Heliopause
                 bool wake=v.Distance<Solid;
                 if(wake!=v.Awake)
                 {
+                    if(!wake) ClearHunger(v);
                     if(!wake && Host) Depart(v);
                     v.Awake=wake;
                     if(wake) { v.Stale=true; v.Site.Unsettled=true; }

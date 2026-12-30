@@ -33,8 +33,9 @@ namespace Heliopause
             }
             if(made!=Tool.None)
             {
-                CardAt(new Rect(x+8,y+12,78,58),made,1,"Per bar");
-                KitImage(made,new Rect(x+8,y+12,78,58));
+                var icon=RowIcon(new Rect(x,y,94,high));
+                CardAt(icon,made,1,"Per bar");
+                KitImage(made,icon);
                 Text(x+98,y+10,name,Measured(name,19)>128?15:19,Ivory,128);
                 Text(x+226,y+12,$"{100*state.Done:0}%",17,state.Running?water:SteelText,64,true);
                 Fill(x+98,y+44,190,6,Lip);
@@ -92,19 +93,20 @@ namespace Heliopause
             if(prints.Count>0) first=prints.Contains(chosenPrint)?chosenPrint:prints[0];
             chosenPrint=busy>=0?busy:first;
             float step=Mathf.Min(75,480f/Mathf.Max(1,prints.Count));
+            bool compact=step<56;
             foreach(int i in prints)
             {
                 ref readonly var row=ref Print.Table[i];
-                var r=new Rect(36,104+n++*step,540,step-6);
+                var r=new Rect(36,104+n++*step,540,step-(compact?3:6));
                 bool over=game.Hands.On(r), on=i==chosenPrint;
                 game.Hands.Offer(r,on);
                 CardAt(r,row.Makes);
                 Plate(r,on?CabinLight.Selected:over?Burnished:CabinLight.Raised,7);
                 Plate(r,on?Brass:over?SteelText:Lip,7,on?2:1);
-                GUI.DrawTexture(new Rect(r.x+10,r.center.y-27,76,54),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
-                Text(r.x+100,r.center.y-28,Items.Of(row.Makes).Name,18,Ivory,300);
-                if(i==next) Text(r.xMax-92,r.y+10,"Next",15,Brass,80,true);
-                Cost(goods,row,r.x+100,r.center.y-3,i==busy && !state.Waiting,r);
+                GUI.DrawTexture(RowIcon(new Rect(r.x,r.y,96,r.height)),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
+                Text(r.x+100,r.center.y-(compact?22:28),Items.Of(row.Makes).Name,compact?15:18,Ivory,300);
+                if(i==next) Text(r.xMax-92,r.center.y-15,"Next",15,Brass,80,true);
+                Cost(goods,row,r.x+100,r.center.y-(compact?6:3),i==busy && !state.Waiting,r,compact?13:15);
                 if(game.Hands.Push(r) && busy<0) { chosenPrint=i; game.SwitchSound(true); }
             }
             if(n==0)
@@ -132,14 +134,14 @@ namespace Heliopause
         }
 
         // Ivory is there, brass is missing.
-        void Cost(Crafting goods,in Print row,float x,float y,bool paid,Rect? recipe=null)
+        void Cost(Crafting goods,in Print row,float x,float y,bool paid,Rect? recipe=null,int size=15)
         {
             foreach(var (what,count) in row.Cost)
             {
                 bool there=paid || goods.Has(what)>=count;
                 string text=$"{count} {Items.Of(Stuff.Item(what)).Name.ToLowerInvariant()}";
-                Text(x,y,text,15,there?Ivory:Brass,140);
-                float width=Measured(text,15);
+                Text(x,y,text,size,there?Ivory:Brass,140);
+                float width=Measured(text,size);
                 // A pad focuses the entire recipe. With a mouse, pointing
                 // at a cost explains that ingredient beside the same row.
                 var cost=new Rect(x,y,width,24);
@@ -147,7 +149,7 @@ namespace Heliopause
                     CardAt(recipe??cost,Stuff.Item(what),count,"Per print");
                 x+=14+width;
             }
-            if(row.OilGrams>0) Text(x,y,$"{row.OilGrams} g oil",15,paid || goods.MissingOil(row)==0?Ivory:Brass,140);
+            if(row.OilGrams>0) Text(x,y,$"{row.OilGrams} g oil",size,paid || goods.MissingOil(row)==0?Ivory:Brass,140);
         }
         float Measured(string text,int size)
         {
@@ -170,7 +172,7 @@ namespace Heliopause
                 Plate(slot,Inset,5);
                 var was=GUI.color;
                 if(count==0) GUI.color=new Color(1,1,1,.28f);
-                GUI.DrawTexture(new Rect(x+4,590,56,42),game.Tools.Portrait(Stuff.Item(s)),ScaleMode.ScaleToFit);
+                GUI.DrawTexture(RowIcon(new Rect(x,588,64,44)),game.Tools.Portrait(Stuff.Item(s)),ScaleMode.ScaleToFit);
                 GUI.color=was;
                 Text(x,630,count.ToString(),14,count>0?Ivory:SteelText,64,true);
             }

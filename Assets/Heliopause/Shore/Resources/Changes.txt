@@ -1,3 +1,9 @@
+0373
+- Icons fit inside the printer, furnace and builder wheel
+- Low on blocks? The builder shows SITE distance and crate prices
+- No late furnace warnings after power returns or work stops
+- Door and Swift roof prompts now show what pressing F will do
+
 0372
 - Claim a Foldray family and carry it home in the cold sleep case
 - Your awake Thimblebacks stay yours when you leave and rejoin
