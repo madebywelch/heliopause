@@ -322,6 +322,11 @@ namespace Heliopause
         public bool Ground(int world,double east,double north,out float height)
         {
             if(world==OceanWorld.World) return OceanWorld.TryGround(east,north,out height);
+            return TerrainHeight(world,east,north,out height);
+        }
+
+        internal static bool TerrainHeight(int world,double east,double north,out float height)
+        {
             height=0;
             if(!OceanWorld.TryLand(world,east,north,out float deck,out _)) return false;
             height=deck+LandingGear.Feet[0].y;
@@ -338,7 +343,7 @@ namespace Heliopause
             return peer==game.FreightPeer && world==OceanWorld.World && Lying(game) && FreightRoute.Offset(game,east,north).magnitude<=HomeLedger.Hose;
         }
 
-        public bool TransferArray(HomeSite site,in HomeFitting array,bool pack)
+        public bool TransferArray(int peer,HomeSite site,in HomeFitting array,bool pack)
         {
             // The captain owns the load even when a guest works the yard.
             site.Plan(array.Position,out double e,out double n);
@@ -412,18 +417,21 @@ namespace Heliopause
 
         // Hull, side stairs and stern ramp of every ship standing here, with
         // room to walk round them.
-        bool NearShip(Vector3 deck,float heading)
+        internal static bool Over(ShipType ship,Vector3 p,float r=2.1f)
         {
             // A small ship has only her legs and her steps to walk round.
             static bool Small(ShipType ship,Vector3 p,float r) => Abs(p.x)<=.5f*ship.Size.x+.2f+r && Abs(p.z)<=.5f*ship.Size.z+.2f+r ||
                 p.x*ship.Entry.Out is >=0 and var x && x<=ship.Entry.Seal+1.2f+r && Abs(p.z-ship.Entry.Z)<=1.2f+r;
-            static bool Over(ShipType ship,Vector3 p,float r) => ship.Size.z is >0 and <15 ? Small(ship,p,r) : Abs(p.x)<=7.3f+r && p.z>=-18-r && p.z<=(ship.Plan!=null?17.2f:15.5f)+r ||
+            return ship.Size.z is >0 and <15 ? Small(ship,p,r) : Abs(p.x)<=7.3f+r && p.z>=-18-r && p.z<=(ship.Plan!=null?17.2f:15.5f)+r ||
                 Abs(p.x)<=2.6f+r && p.z>=-25.5f-r && p.z<=-12+r || p.x>=0 && p.x<=10+r && Abs(p.z+4.1f)<=1.6f+r;
-            const float room=2.1f;
-            if(Lying(game) && Over(game.Hull,deck,room)) return true;
+        }
+
+        bool NearShip(Vector3 deck,float heading)
+        {
+            if(Lying(game) && Over(game.Hull,deck)) return true;
             if(game.Crew?.Active!=true) return false;
             foreach(var pilot in game.Crew.Pilots)
-                if(pilot.Peer!=game.Crew.LocalPeer && game.Crew.DeckPose(pilot.Peer,out var at,out var turn) && Over(pilot.Hull,Quaternion.Inverse(turn)*(deck-at),room)) return true;
+                if(pilot.Peer!=game.Crew.LocalPeer && game.Crew.DeckPose(pilot.Peer,out var at,out var turn) && Over(pilot.Hull,Quaternion.Inverse(turn)*(deck-at))) return true;
             return false;
         }
 

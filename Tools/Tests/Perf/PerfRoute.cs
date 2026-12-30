@@ -917,6 +917,8 @@ namespace Heliopause
             public bool ShipNear(int peer,int world,double east,double north) => true;
             public bool MayBuild(int peer,int owner) => true;
             public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => home.Standing(site,spot);
+            // Keep scripted pad placement independent of nearby scenery.
+            public HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad) => HomeRefusal.None;
             public bool Celled(int slot) => home.Celled(slot);
             public HomeRefusal AtPort(int peer,int ship,HomeSite site) => home.AtPort(peer,ship,site);
             public bool Trodden(HomeSite site,in HomeFitting spot) => false;

@@ -305,6 +305,8 @@ namespace Heliopause
         readonly List<Change> outgoing=new();
         readonly Change[] incoming=new Change[Batch];
         readonly FloraField field;
+        readonly ReedSurvey survey=new();
+        readonly List<Change> powered=new();
         readonly HashSet<int> absent=new();
         readonly HashSet<(int,int,int)> meters=new();
         bool? attending;
@@ -368,6 +370,48 @@ namespace Heliopause
             }
         }
 
+        bool Attending(int peer) => Keeping(peer) && Pilot(peer) is { Heard:true, Away:false } pilot && !pilot.Frame.Lost;
+
+        bool OnDeck(in Change plug) => field ? field.OnDeck(plug) :
+            Attending(plug.keeper) && Pilot(plug.keeper) is {} pilot && !pilot.Frame.Outside && pilot.Aboard==plug.spot.deck;
+
+        void UpdateMeter(in Change old,in Change plug)
+        {
+            if(field) field.UpdateMeter(old,plug);
+            else
+            {
+                history.sedges[plug.Donor]=plug;
+                MeterChanged(plug);
+            }
+        }
+
+        bool ParkedCase(int id,out Change plug)
+        {
+            if(field) return field.ParkedCase(id,out plug);
+            foreach(var item in history.sedges.Values)
+                if(item.carrier==Change.Parked && item.caseId==id) { plug=item; return true; }
+            plug=default;
+            return false;
+        }
+
+        void ServerCases(double seconds)
+        {
+            powered.Clear();
+            foreach(var plug in history.sedges.Values)
+                if(plug.carrier>=0 && Attending(plug.carrier) || plug.carrier==Change.Parked && plug.spot.deck>=0)
+                    powered.Add(plug);
+            foreach(var plug in powered)
+            {
+                if(plug.carrier==Change.Parked) Drain(plug,seconds);
+                else if(plug.reserveWh>0)
+                {
+                    var next=plug;
+                    next.reserveWh=Math.Max(0,plug.reserveWh-KeeperCase.HoldW*seconds/3600);
+                    UpdateMeter(plug,next);
+                }
+            }
+        }
+
         // The host spends reserve immediately. Keep only two seconds of
         // attended time open for receipts, including hold at an empty shell.
         const double WindowHours=2d/3600;
@@ -375,7 +419,7 @@ namespace Heliopause
         {
             var lead=Lead(plug);
             var old=plug;
-            if(field.OnDeck(plug))
+            if(OnDeck(plug))
             {
                 double hold=KeeperCase.HoldW*seconds/3600;
                 lead.Unpaid=Math.Clamp(lead.Unpaid+hold-plug.reserveWh,0,KeeperCase.HoldW*WindowHours);
@@ -389,7 +433,7 @@ namespace Heliopause
                 lead.Window=lead.Unpaid=0;
                 plug.suppliedW=0;
             }
-            if(plug.reserveWh!=old.reserveWh || plug.suppliedW!=old.suppliedW) field.UpdateMeter(old,plug);
+            if(plug.reserveWh!=old.reserveWh || plug.suppliedW!=old.suppliedW) UpdateMeter(old,plug);
         }
 
         Verdict Book(int source,BinaryReader r)
@@ -397,7 +441,7 @@ namespace Heliopause
             int id=r.ReadInt32(),revision=r.ReadInt32();
             double given=r.ReadDouble(),hours=r.ReadDouble();
             if(!(hours>0 && double.IsFinite(hours) && given>=0 && double.IsFinite(given))) return Verdict.Malformed;
-            if(!field.ParkedCase(id,out var plug) || plug.spot.deck!=source || plug.revision!=revision ||
+            if(!ParkedCase(id,out var plug) || plug.spot.deck!=source || plug.revision!=revision ||
                 !leads.TryGetValue(id,out var lead) || hours<=lead.Hours || given<lead.GivenWh) return Verdict.Ignored;
             double elapsed=hours-lead.Hours;
             double booked=Math.Min(elapsed,lead.Window);
@@ -406,13 +450,13 @@ namespace Heliopause
             lead.GivenWh=given;
             lead.Window=Math.Max(0,lead.Window-elapsed);
             lead.Silence=0;
-            if(!field.OnDeck(plug)) return Verdict.Ignored;
+            if(!OnDeck(plug)) return Verdict.Ignored;
             var old=plug;
             plug.suppliedW=(float)(wh/elapsed);
             double hold=Math.Min(lead.Unpaid,KeeperCase.HoldW*booked);
             lead.Unpaid-=hold;
             plug.reserveWh=Math.Min(KeeperCase.CapacityWh,plug.reserveWh+Math.Max(0,wh-hold));
-            field.UpdateMeter(old,plug);
+            UpdateMeter(old,plug);
             return Verdict.Applied;
         }
 
@@ -518,17 +562,17 @@ namespace Heliopause
         {
             if(!crew.IsHost) return;
             absent.Remove(peer);
-            if(!field) return;
-            field.ReturnRunners(peer,outgoing);
+            ReturnRunners(history,peer,outgoing);
             var lost=new List<Change>();
-            foreach(var plug in field.sedges.Values)
+            foreach(var plug in history.sedges.Values)
                 if(plug.Sealed && (plug.keeper==peer || plug.carrier==peer || plug.carrier==Change.Parked && plug.spot.deck==peer)) lost.Add(plug);
             foreach(var item in lost)
             {
                 var plug=item;
                 if(plug.carrier==peer || plug.spot.deck==peer) plug.RecoverCase();
                 else { plug.keeper=-1; plug.suppliedW=0; }
-                field.PutSedge(plug);
+                if(field) field.PutSedge(plug);
+                else history.sedges[plug.Donor]=plug;
                 outgoing.Add(plug);
             }
         }
@@ -597,7 +641,7 @@ namespace Heliopause
                 snapshot.AddRange(field.drinks.Values);
             }
             snapshot.AddRange(history.takes.Values);
-            if(field) snapshot.AddRange(field.reedBeds.Values);
+            snapshot.AddRange(history.reedBeds.Values);
             // Zero cannot be a batch. Follow it with the little-endian count
             // of durable entries. Browse and live events queue behind them.
             Send(new byte[]{0,(byte)snapshot.Count,(byte)(snapshot.Count>>8)},peer);
@@ -621,9 +665,10 @@ namespace Heliopause
             }
             if(crew.IsHost && meterTime>=1)
             {
+                if(!field) ServerCases(meterTime);
                 meterTime=0;
                 foreach(var donor in meters)
-                    if(field.sedges.TryGetValue(donor,out var current) && current.Sealed) outgoing.Add(current);
+                    if(history.sedges.TryGetValue(donor,out var current) && current.Sealed) outgoing.Add(current);
                 meters.Clear();
             }
             // Guest collisions release their collider immediately. Retire a
@@ -685,7 +730,6 @@ namespace Heliopause
             }
             if(crew.IsHost && reader.ReadByte()==0)
             {
-                if(!field) return Verdict.Ignored;
                 if(reader.BaseStream.Length==26 && reader.ReadByte()==Receipt) return Book(source,reader);
                 reader.BaseStream.Position=1;
                 var move=Change.Read(reader);
@@ -694,7 +738,9 @@ namespace Heliopause
                     if(!move.Valid() || reader.BaseStream.Length-reader.BaseStream.Position!=1) return Verdict.Malformed;
                     var action=(ReedAction)reader.ReadByte();
                     if(Vessel(source) is not {} boat || Pilot(source) is not {} gardener ||
-                        !field.AcceptReed(ref move,action,source,boat.Frame,gardener.Frame)) return Verdict.Ignored;
+                        move.seed!=Seed(0) || !(field ? field.AcceptReed(ref move,action,source,boat.Frame,gardener.Frame) :
+                            AcceptReed(ref move,action,source,boat.Frame,gardener.Frame,Seed(0),BinarySystem.Time,history,survey.Roots())))
+                        return Verdict.Ignored;
                     outgoing.Add(move);
                     if(Harvest(action)) Send(new byte[]{3},source);
                     return Verdict.Applied;
@@ -702,16 +748,18 @@ namespace Heliopause
                 bool spread=reader.BaseStream.Position<reader.BaseStream.Length;
                 if(spread && reader.ReadByte()!=1) return Verdict.Malformed;
                 if(reader.BaseStream.Position!=reader.BaseStream.Length || !move.Valid() || move.kind!=Change.Sedge) return Verdict.Malformed;
-                bool reachable=field && move.carrier==source && Vessel(source) is {} ship && Pilot(source) is {} hand &&
+                bool reachable=move.carrier==source && Vessel(source) is {} ship && Pilot(source) is {} hand &&
                     move.WithinReach(ship.Frame,hand.Frame) && Math.Abs(BinarySystem.Time-move.time)<=15;
+                bool accepted=reachable && (field ?
+                    (spread?field.Spread(move,false,out _):field.Cut(move,out _)) :
+                    TendGarden(move,0,Seed(0),BinarySystem.Time,history,spread,out _));
+                if(accepted) outgoing.Add(history.sedges[move.Donor]);
                 if(spread)
                 {
-                    if(reachable && field.Spread(move,false,out var fed)) outgoing.Add(fed);
-                    else Send(new byte[]{1},source);
+                    if(!accepted) Send(new byte[]{1},source);
                     return Verdict.Applied;
                 }
-                if(!reachable || !field.Cut(move,out _)) return Verdict.Ignored;
-                outgoing.Add(field.sedges[move.Donor]);
+                if(!accepted) return Verdict.Ignored;
                 Send(new byte[]{move.bloom?(byte)2:(byte)0},source);
                 return Verdict.Applied;
             }
@@ -769,8 +817,9 @@ namespace Heliopause
                 if(change.kind==Change.Sedge)
                 {
                     if(!crew.IsHost) field.PutSedge(change,live:true);
-                    else if(field && change.time<=now+3 && change.time>=now-15 && field.TransferReach(change,vessel.Frame,pilot.Frame,pilot.Aboard) &&
-                        field.AcceptSedge(ref change,source)) outgoing.Add(change);
+                    else if(change.time<=now+3 && change.time>=now-15 &&
+                        TransferReach(change,vessel.Frame,pilot.Frame,pilot.Aboard,history) &&
+                        AcceptSedge(ref change,source,0,Seed(0),now,history,field)) outgoing.Add(change);
                     continue;
                 }
                 if(crew.IsHost)
@@ -791,7 +840,12 @@ namespace Heliopause
                 {
                     if(!Strip(ref change)) continue;
                 }
-                else if(!field || !field.ApplyBrowse(change,now)) continue;
+                else if(!field)
+                {
+                    if(ServerBite(change,history,out var grazed)) outgoing.Add(grazed);
+                    continue;
+                }
+                else if(!field.ApplyBrowse(change,now)) continue;
                 if(crew.IsHost) outgoing.Add(Authoritative(change));
             }
             return Verdict.Applied;

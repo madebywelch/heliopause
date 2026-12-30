@@ -49,6 +49,13 @@ namespace Heliopause
         }
 
         internal static Vector2 Span(byte shape) => new(shape==0?Half:Half/2,shape==Corner?Half/2:Half);
+        // Probe the centre of each ninth of the actual section, including narrow edges.
+        internal static Vector3 Probe(in HomeFitting spot,int i)
+        {
+            var half=Span(spot.State);
+            return spot.Position+spot.Rotation*new Vector3((i%3-1)*half.x*2/3,0,(i/3-1)*half.y*2/3);
+        }
+
         internal int Count { get { int n=0; for(int bits=Laid;bits!=0;bits&=bits-1) n++; return n; } }
         internal bool Has(int plate) => (Laid>>plate&1)!=0;
 

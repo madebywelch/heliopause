@@ -33,10 +33,12 @@ namespace Heliopause
         double Weather => game.weather.Airflow.Seconds;
 
         // Fittings and doors by the number of their socket, for the cell ledger.
-        internal bool Seat(int slot,out HomeSite site,out Pose seat)
+        internal bool Seat(int slot,out HomeSite site,out Pose seat) => Seat(Ledger,slot,out site,out seat);
+
+        internal static bool Seat(HomeLedger ledger,int slot,out HomeSite site,out Pose seat)
         {
             seat=default;
-            site=Ledger.Find(HomeSite.SiteOf(slot));
+            site=ledger.Find(HomeSite.SiteOf(slot));
             if(site==null) return false;
             int number=slot&15;
             foreach(var f in site.Fittings.Values)
@@ -267,7 +269,8 @@ namespace Heliopause
                     pilot.Frame.Outside && Feet(pilot.Peer,site,out var feet) && feet.sqrMagnitude<Working*Working)) return true;
             return false;
         }
-        internal bool Nearby(CrewPilot pilot,HomeSite site,float range) => game.Crew.Pilot(pilot.Aboard) is CrewPilot deck && !deck.Frame.Orbit &&
+        internal bool Nearby(CrewPilot pilot,HomeSite site,float range) => Nearby(game.Crew,pilot,site,range);
+        internal static bool Nearby(CrewSession crew,CrewPilot pilot,HomeSite site,float range) => crew.Pilot(pilot.Aboard) is CrewPilot deck && !deck.Frame.Orbit &&
             deck.Frame.World==site.Anchor.World && FreightRoute.Offset(site.Anchor.World,deck.Frame.Latitude,deck.Frame.Longitude,site.Anchor.East,site.Anchor.North).magnitude<range;
 
         // Air units work harder while a room fills. People breathe, suits drink.
@@ -330,7 +333,7 @@ namespace Heliopause
             if(!Ported(ship) || !site.Find(HomeKind.PowerPost,out var post) || !Aboard(ship,site,Socket(ship).Contact,out local)) return HomeRefusal.Reach;
             return (local-Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
         }
-        static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.505f,.09f);
+        internal static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.505f,.09f);
 
         public HomeRefusal AtPort(int peer,int ship,HomeSite site)
         {

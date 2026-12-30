@@ -350,13 +350,13 @@ namespace Heliopause
             parked.Clear();
         }
 
-        internal bool TransferReach(in Change move,in CrewFrame ship,in CrewFrame pilot,int aboard)
+        internal static bool TransferReach(in Change move,in CrewFrame ship,in CrewFrame pilot,int aboard,FloraHistory history)
         {
             if(pilot.Lost) return false;
             var spot=move.spot;
             if(move.carrier!=Change.Parked)
             {
-                if(!sedges.TryGetValue(move.Donor,out var old) || old.carrier!=Change.Parked)
+                if(!history.sedges.TryGetValue(move.Donor,out var old) || old.carrier!=Change.Parked)
                     return move.WithinReach(ship,pilot);
                 spot=old.spot;
                 if(spot.deck==KeeperCase.Spot.Bed) return old.WithinReach(ship,pilot);
@@ -370,14 +370,16 @@ namespace Heliopause
         internal bool CaseRoom(KeeperCase.Spot spot)
         {
             foreach(var other in parked.Values)
-            {
-                var at=other.spot;
-                if(at.deck!=spot.deck || at.point.World!=spot.point.World) continue;
-                double dx=at.point.East-spot.point.East,dz=at.point.North-spot.point.North;
-                if(at.deck<0) dz=System.Math.IEEERemainder(dz,2*System.Math.PI*OceanWorld.RadiusOf(at.point.World));
-                if(dx*dx+dz*dz<.59*.59 && Mathf.Abs(at.point.Level-spot.point.Level)<.28f) return false;
-            }
+                if(OverlapsCase(spot,other.spot)) return false;
             return true;
+        }
+
+        static bool OverlapsCase(KeeperCase.Spot spot,KeeperCase.Spot at)
+        {
+            if(at.deck!=spot.deck || at.point.World!=spot.point.World) return false;
+            double dx=at.point.East-spot.point.East,dz=at.point.North-spot.point.North;
+            if(at.deck<0) dz=System.Math.IEEERemainder(dz,2*System.Math.PI*OceanWorld.RadiusOf(at.point.World));
+            return dx*dx+dz*dz<.59*.59 && Mathf.Abs(at.point.Level-spot.point.Level)<.28f;
         }
 
         bool LocateCase(in Change plug,out Pose pose)

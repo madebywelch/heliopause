@@ -350,7 +350,7 @@ namespace Heliopause
         // goes through freight recovery, back to the ship that lent it. What
         // stands on the ground or in a home passes to the heir's ship. Returns the cells
         // that left the session, as they were.
-        internal List<FuelCell> Depart(int peer,int aboard=-1,int heir=-1)
+        internal List<FuelCell> Depart(int peer,int aboard=-1,int heir=-1,bool keepSockets=false)
         {
             var gone=new List<FuelCell>(Issued);
             for(int i=cells.Count-1;i>=0;i--)
@@ -364,6 +364,8 @@ namespace Heliopause
                     else Move(cell,CellPlace.Lost,-1,0);
                 }
                 if(cell.Home!=peer) continue;
+                // The listener and its sockets outlive the last ship.
+                if(keepSockets && heir<0 && cell.Place==CellPlace.Home) continue;
                 // Whoever has it now keeps it.
                 if(cell.Ship>=0 || cell.Place is CellPlace.Ground or CellPlace.Home && heir>=0)
                 {

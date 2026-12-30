@@ -1,3 +1,9 @@
+0307
+- Build shelters and swap door cells on the local crew server
+- You can plant and harvest sedge on the local crew server
+- Late arrivals see how much oil is left in the starter seep
+- Parked ships block new landing pads on the local crew server
+
 0306
 - Both Cellarers step down ramps from their case into the sand
 - Stock both sand beds to raise one young Cellarer underground

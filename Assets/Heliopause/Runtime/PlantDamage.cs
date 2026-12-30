@@ -20,6 +20,7 @@ namespace Heliopause
         internal readonly Dictionary<(int,uint,int,int),Change> confirmed=new();
         internal readonly Queue<(uint seed,int x,int z)> shedRoots=new();
         internal readonly Dictionary<(uint seed,int x,int z),byte> stripped=new();
+        internal readonly Dictionary<int,Change> reedBeds=new();
         internal readonly Dictionary<(int,int,int),Change> sedges=new(),takes=new();
 
         internal bool Remember(in Change cut,out Change expired)

@@ -244,7 +244,7 @@ namespace Heliopause
             var half=PadWork.Span(spot.State);
             for(int i=0;i<9;i++)
             {
-                site.Plan(spot.Position+spot.Rotation*new Vector3((i%3-1)*half.x*2/3,0,(i/3-1)*half.y*2/3),out double e,out double n);
+                site.Plan(PadWork.Probe(spot,i),out double e,out double n);
                 if(OceanWorld.OverlapsRock(e,n,1.3f)) return HomeRefusal.Rock;
             }
             var middle=at+facing*(spot.Position+Vector3.up*(pad.Lift*.001f+.62f));

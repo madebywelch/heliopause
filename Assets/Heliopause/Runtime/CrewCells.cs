@@ -221,7 +221,7 @@ namespace Heliopause
             if(!crew.IsHost) return;
             int heir=-1;
             foreach(var pilot in crew.Pilots) if(pilot.Peer!=peer && pilot.Trike) { heir=pilot.Peer; break; }
-            var left=Ledger.Depart(peer,decks.TryGetValue(peer,out int deck) && Pilot(deck)?.Trike==true ? deck : -1,heir);
+            var left=Ledger.Depart(peer,decks.TryGetValue(peer,out int deck) && Pilot(deck)?.Trike==true ? deck : -1,heir,keepSockets:game==null);
             decks.Remove(peer);
             if(guests.TryGetValue(peer,out var known)) guests[peer]=(known.brought,left);
         }
@@ -306,8 +306,7 @@ namespace Heliopause
                 return Near(actor,deck,cell)?CellRefusal.None:CellRefusal.Reach;
             }
             if(q.Action==CellAction.Fit && q.Place==CellPlace.Home)
-                return game==null || !game.Home.Seat(q.Slot,out var site,out var seat)?CellRefusal.Moved:
-                    game.Home.Beside(actor.Peer,site,seat.position,Reach)?CellRefusal.None:CellRefusal.Reach;
+                return crew.Get<CrewHomes>().Socket(actor.Peer,q.Slot,Reach);
             if(q.Action==CellAction.Fit)
             {
                 if(Pilot(q.Ship) is not CrewPilot ship || !ship.Trike) return CellRefusal.Room;
@@ -325,7 +324,7 @@ namespace Heliopause
         bool Near(CrewPilot actor,CrewPilot deck,FuelCell at)
         {
             Vector3 p;
-            if(at.Place==CellPlace.Home) return game!=null && game.Home.Seat(at.Slot,out var site,out var seat) && game.Home.Beside(actor.Peer,site,seat.position,Reach);
+            if(at.Place==CellPlace.Home) return crew.Get<CrewHomes>().Socket(actor.Peer,at.Slot,Reach)==CellRefusal.None;
             if(at.Place==CellPlace.Ground)
             {
                 ref var f=ref deck.Frame;

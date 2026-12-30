@@ -290,6 +290,9 @@ namespace Heliopause
                     View(p,-1,p.Running?1:p.Vigilance*.5f,false,w,h);
                 }
             if(!sea && game.Fauna!=null)
+                foreach(var bird in game.Fauna.PocketbillEyes)
+                    View(bird,-1,bird.Alarm,false,w,h);
+            if(!sea && game.Fauna!=null)
                 foreach(var wing in game.Fauna.WickEyes)
                 {
                     Vector3 Edge(float angle) => wing.at+wing.turn*Quaternion.Euler(0,angle,0)*Vector3.forward*WickFlight.Sight;
@@ -392,7 +395,9 @@ namespace Heliopause
             var head=(p.Direction*build.Nape.z+p.Gaze.Facing*(build.Head.z-build.Nape.z))*p.Scale;
             var tint=Tint(mood);
             bool low=false;
-            float range=index<0?ThimbleNest.Reach*FaunaSight.Clear(in p):4.5f, flight=0, clear=Mathf.Max(.01f,FaunaSight.Clear(in p));
+            float clear=Mathf.Max(.01f,FaunaSight.Clear(in p)), flight=0;
+            float reach=p.Species==FaunaKinds.Pocketbill?FaunaTemper.Of(p.Species).Look:ThimbleNest.Reach;
+            float range=index<0?reach*clear:4.5f;
             float strong=(whole ? .17f : .5f)*Mathf.Lerp(.4f,1,Daylight);
             int rings=whole ? Rings : 1, skip=whole ? 1 : 2, width=rings+1;
             if(whole)

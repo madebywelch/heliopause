@@ -29,9 +29,10 @@ namespace Heliopause
             public bool MayBuild(int peer,int owner) => Friends || peer==owner;
             internal SolarPallet Load;
             internal bool BlockedRamp;
-            public bool TransferArray(HomeSite site,in HomeFitting array,bool pack)
+            internal int RampPeer;
+            public bool TransferArray(int peer,HomeSite site,in HomeFitting array,bool pack)
             {
-                if(BlockedRamp || Load.Where!=(pack?SolarPallet.Place.None:SolarPallet.Place.Ramp)) return false;
+                if(BlockedRamp || peer!=RampPeer || Load.Where!=(pack?SolarPallet.Place.None:SolarPallet.Place.Ramp)) return false;
                 Load=pack?new SolarPallet { Where=SolarPallet.Place.Ramp, Foot=new(0,0,-11.4f) }:default;
                 return true;
             }
@@ -157,6 +158,9 @@ namespace Heliopause
             Quiet(Ask(Guest(HomeAction.PackArray))==HomeRefusal.Changed,"extended array stays");
             Quiet(Do(ledger,hill,site,HomeKind.None,0,action:HomeAction.SetState,fitting:1)==HomeRefusal.None,"fold array");
             var load=Guest(HomeAction.PackArray);
+            hill.RampPeer=3;
+            Quiet(Ask(load)==HomeRefusal.SolarRamp && site.Fittings[1].Folded,"cannot pack onto a different ramp");
+            hill.RampPeer=2;
             hill.BlockedRamp=true;
             Quiet(Ask(load)==HomeRefusal.SolarRamp && site.Fittings[1].Folded,"occupied ramp");
             Mass("blocked");
@@ -175,6 +179,9 @@ namespace Heliopause
             Mass("restore");
             hill.Load=new SolarPallet { Where=SolarPallet.Place.Ramp, Foot=new(0,0,-11.4f) };
             var deploy=Guest(HomeAction.DeployArray);
+            hill.RampPeer=3;
+            Quiet(Ask(deploy)==HomeRefusal.SolarRamp && hill.Load.Where==SolarPallet.Place.Ramp,"cannot deploy from a different ramp");
+            hill.RampPeer=2;
             hill.Boots=spot.Position;
             Quiet(Ask(deploy)==HomeRefusal.Occupied && hill.Load.Where==SolarPallet.Place.Ramp,"blocked delivery");
             hill.Boots=null;

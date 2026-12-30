@@ -81,7 +81,7 @@ namespace Heliopause
 
         bool Sight(in Animal a,in FaunaContact prey,float floor,float distance)
         {
-            bool small=prey.Species==FaunaKinds.Thimbleback;
+            bool small=prey.Species is FaunaKinds.Thimbleback or FaunaKinds.Pocketbill;
             float y=a.ground+.82f*a.pose.Scale, end=floor+(small?FaunaSight.Eye(in prey):.77f*prey.Scale);
             int n=small?CeilToInt(distance/.12f):Min(24,CeilToInt(distance/1.6f));
             for(int i=1;i<n;i++)

@@ -182,6 +182,11 @@ namespace Heliopause
                 yield return Wait("the guest is back",()=>crew.Pilots.Length==2 && InBooks>=0,60);
             }
             yield return Settle("rejoined",start,books,books+830);
+            if(!IsHost)
+            {
+                yield return Wait("the rejoined survey is complete",()=>game.Drill.Store.SurveyReady);
+                Verify(Lost==start+InCan,$"replayed seep lost {Lost-start} g and the can holds {InCan} g");
+            }
 
             // A thousand grams are left. First the guest takes them all, then the captain is a stroke ahead of him.
             yield return Wait("landed again",()=>Find(guest).Frame.Landed && !game.Boarding && game.Hands.Context!=Ctx.Entry,90);

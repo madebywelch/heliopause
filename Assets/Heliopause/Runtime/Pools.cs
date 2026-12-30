@@ -35,7 +35,16 @@ namespace Heliopause
         // A saved bore or drawdown is evidence even where today's survey
         // predicts nothing. Keep its address until the expedition changes.
         readonly Dictionary<(int,int,int),Pool> known=new();
-        internal IEnumerable<Pool> Known => known.Values;
+        // Reset gives a joining pilot the first seep's address, but only
+        // the bed report carries what a canister has already taken.
+        internal IEnumerable<Pool> Known
+        {
+            get
+            {
+                if(seep.Seep) yield return seep;
+                foreach(var bed in known.Values) yield return bed;
+            }
+        }
 
         internal void Remember(Pool bed)
         {

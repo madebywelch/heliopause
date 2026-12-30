@@ -7,13 +7,14 @@ namespace Heliopause
     // the filled hole, or the first sight of danger. No calls while fleeing.
     internal sealed class PocketbillAudio
     {
+        internal const float CallRange=12;
         readonly Cue crack, tamp, alarm;
 
         internal PocketbillAudio(Transform parent)
         {
             crack=new(parent,"PocketbillCrack",5);
             tamp=new(parent,"PocketbillTamp",2);
-            alarm=new(parent,"PocketbillAlarm",12);
+            alarm=new(parent,"PocketbillAlarm",CallRange);
         }
 
         internal void Crack(Expedition game,Vector3 stone) => crack.Play(game,stone);

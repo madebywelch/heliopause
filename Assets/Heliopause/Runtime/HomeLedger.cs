@@ -79,7 +79,7 @@ namespace Heliopause
         bool Beside(int peer,HomeSite site,Vector3 local,float reach) => Reaches(peer,site,local);
         // The asker's own ship, landed within the length of a stock hose.
         bool ShipNear(int peer,int world,double east,double north);
-        bool TransferArray(HomeSite site,in HomeFitting array,bool pack) => false;
+        bool TransferArray(int peer,HomeSite site,in HomeFitting array,bool pack) => false;
         bool MayBuild(int peer,int owner);
         bool HasFounders(byte site,ushort fitting) => false;
         // Rocks, trees and ships in the way of a part in the yard.
@@ -104,7 +104,19 @@ namespace Heliopause
             return HomeRefusal.Lane;
         }
         // Trees, rocks, ships and whatever else is solid over a pad.
-        HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad) => HomeRefusal.None;
+        HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad)
+        {
+            // Without a physics scene, ask the yard about the edges too. A ship
+            // can cover the outer plates while leaving the centre clear.
+            var sample=spot;
+            for(int i=0;i<9;i++)
+            {
+                sample.Set(PadWork.Probe(spot,i),spot.Yaw*HomeFitting.Turn);
+                var no=Standing(site,sample);
+                if(no!=HomeRefusal.None) return no;
+            }
+            return HomeRefusal.None;
+        }
     }
 
     internal sealed partial class HomeSite
@@ -1325,7 +1337,7 @@ namespace Heliopause
             if(edit.Action==HomeAction.DeployArray)
             {
                 // All placement checks have passed. Never fall back to buying parts.
-                if(!world.TransferArray(site,spot,false)) return HomeRefusal.SolarRamp;
+                if(!world.TransferArray(edit.Peer,site,spot,false)) return HomeRefusal.SolarRamp;
                 change.Action=HomeAction.Place;
             }
             else
@@ -1432,7 +1444,7 @@ namespace Heliopause
             if(edit.Action==HomeAction.PackArray)
             {
                 if(!fitting.Folded) return HomeRefusal.Changed;
-                if(!world.TransferArray(site,fitting,true)) return HomeRefusal.SolarRamp;
+                if(!world.TransferArray(edit.Peer,site,fitting,true)) return HomeRefusal.SolarRamp;
                 site.Fittings.Remove(fitting.Id);
                 change.Action=HomeAction.Remove;
                 change.Kind=fitting.Kind;

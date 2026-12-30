@@ -492,7 +492,12 @@ namespace Heliopause
         int Line(int species,int variant,Vector3 point,float individual)
         {
             int family=species*FloraLineage.Varieties+variant;
-            float basin=Noise(RotateBand(point)*.009f+basins[family]);
+            return Population(family,point,individual,basins[family]);
+        }
+
+        static int Population(int family,Vector3 point,float individual,Vector3 offset)
+        {
+            float basin=Noise(RotateBand(point)*.009f+offset);
             int population=basin+.16f*(individual-.5f)<.5f?0:1;
             return family*FloraLineage.Populations+population;
         }
@@ -873,6 +878,23 @@ namespace Heliopause
             return math.lengthsq(p-way*along)<clearance*clearance;
         }
 
+        static bool GrassPocket(int world,Vector3 point,in Habitat habitat,uint lineageSite,uint state,
+            bool meadow,bool flowers,ref float scale,out bool bloom)
+        {
+            bloom=false;
+            // Sedge spreads through damp pockets. A few short tillers
+            // precede the closed stand. Both scales follow the sphere
+            // across patch seams and survive every camera or origin shift.
+            float pocket=.54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f)
+                +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
+            if(meadow && OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f,.61f,pocket)) return false;
+            bloom=flowers && Knotbloom.Site(world,habitat.BiomeName,
+                habitat.Zone.Celsius,habitat.Soil,habitat.Abundance(0),pocket,lineageSite);
+            if(bloom) scale=.84f+.32f*Hash01(state);
+            else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
+            return true;
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer,int only=-1,NutStand census=null)
         {
             bool lichen=world==2 && species==2;
@@ -947,16 +969,7 @@ namespace Heliopause
                 bool bloom=false;
                 if(meadow || flowers)
                 {
-                    // Sedge spreads through damp pockets. A few short tillers
-                    // precede the closed stand. Both scales follow the sphere
-                    // across patch seams and survive every camera or origin shift.
-                    float pocket=.54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f)
-                        +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
-                    if(meadow && OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f,.61f,pocket)) continue;
-                    bloom=flowers && Knotbloom.Site(world,habitat.BiomeName,
-                        habitat.Zone.Celsius,habitat.Soil,habitat.Abundance(0),pocket,lineageSite);
-                    if(bloom) scale=.84f+.32f*Hash01(state);
-                    else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
+                    if(!GrassPocket(world,point,habitat,lineageSite,state,meadow,flowers,ref scale,out bloom)) continue;
                 }
                 else if(fern && habitat.Region.Meadow>0)
                 {

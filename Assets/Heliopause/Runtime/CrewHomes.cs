@@ -74,10 +74,142 @@ namespace Heliopause
         readonly HashSet<(byte site,int peer)> nigh=new();
         readonly Dictionary<(byte site,int peer),(float at,byte[] record)> flows=new();
         float waiting;
-        HomeLedger Ledger => game.Home.Ledger;
+        readonly HomeLedger Ledger;
+        readonly IHomeWorld world;
+
+        // A listener has no local deck. Resolve each request against the latest
+        // pilot and deck frames, in the flat metres used by HomeSite.Plan.
+        sealed class ServerWorld : IHomeWorld
+        {
+            readonly CrewSession crew;
+            internal ServerWorld(CrewSession crew) => this.crew=crew;
+
+            public bool Ground(int world,double east,double north,out float height) =>
+                HomeField.TerrainHeight(world,east,north,out height);
+            public bool MayBuild(int peer,int owner) => crew.Pilot(peer)!=null;
+            public bool Celled(int slot) => crew.Get<CrewCells>().Ledger.At(CellPlace.Home,-1,slot)!=null;
+
+            static bool Here(in CrewFrame f,int world) =>
+                f.World==world && !f.Orbit && !f.Lost && CrewCoordinates.Valid(f);
+
+            static Vector3 Local(HomeSite site,in CrewFrame deck,Vector3 point)
+            {
+                var p=deck.Rotation.normalized*point;
+                var origin=Place.Of(deck);
+                var flat=site.Local(origin.East+p.x,origin.North+p.z);
+                return new Vector3(flat.x,(float)(origin.Level+p.y-site.Anchor.Level),flat.y);
+            }
+
+            bool Feet(int peer,HomeSite site,out Vector3 feet)
+            {
+                feet=default;
+                if(crew.Pilot(peer) is not CrewPilot pilot || pilot.Frame.Lost ||
+                    crew.Pilot(pilot.Aboard) is not CrewPilot deck || !Here(deck.Frame,site.Anchor.World)) return false;
+                feet=Local(site,deck.Frame,pilot.Frame.Feet);
+                return true;
+            }
+
+            public bool Reaches(int peer,HomeSite site,Vector3 local) =>
+                Feet(peer,site,out var feet) && (local+Vector3.up*1.2f-feet).sqrMagnitude<=15.5f*15.5f;
+            public bool Beside(int peer,HomeSite site,Vector3 local,float reach) =>
+                Feet(peer,site,out var feet) && (feet+Vector3.up*.9f-local).sqrMagnitude<=reach*reach;
+            public bool Present(int peer,HomeSite site) => Feet(peer,site,out var feet) && feet.sqrMagnitude<120*120;
+            public bool ShipNear(int peer,int world,double east,double north) =>
+                crew.Pilot(peer) is CrewPilot ship && Here(ship.Frame,world) && ship.FreightLanded &&
+                FreightRoute.Offset(world,ship.Frame.Latitude,ship.Frame.Longitude,east,north).magnitude<=HomeLedger.Hose;
+
+            bool NearShip(HomeSite site,Vector3 point)
+            {
+                site.Plan(point,out double east,out double north);
+                foreach(var ship in crew.Pilots)
+                {
+                    ref var f=ref ship.Frame;
+                    if(!f.Landed || !Here(f,site.Anchor.World)) continue;
+                    var offset=FreightRoute.Offset(f.World,f.Latitude,f.Longitude,east,north);
+                    var delta=new Vector3(offset.x,(float)(site.Anchor.Level+point.y-f.Altitude),offset.y);
+                    if(HomeField.Over(ship.Hull,Quaternion.Inverse(f.Rotation.normalized)*delta)) return true;
+                }
+                return false;
+            }
+
+            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind)
+            {
+                var block=HomeField.Bounds(key,kind);
+                bool floor=HomeShape.Slot(key)==HomeShape.Floor;
+                if(floor && HomeShape.Storey(key)<=HomeShape.Ground+1 && NearShip(site,block.Centre)) return HomeRefusal.Ship;
+                if((!floor || block.Centre.y>.3f) && Occupied(site,block.Centre-Vector3.up*block.Half.y,
+                    block.Turn,new Vector3(block.Half.x,block.Half.y*2,block.Half.z))) return HomeRefusal.Occupied;
+                return HomeRefusal.None;
+            }
+
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) =>
+                NearShip(site,spot.Position)?HomeRefusal.Ship:HomeRefusal.None;
+
+            public bool Trodden(HomeSite site,in HomeFitting spot) =>
+                Occupied(site,HomeShape.Bed(spot.Kind)?new Vector3(spot.Position.x,HomeShape.Low(spot),spot.Position.z):spot.Position,
+                    spot.Rotation,HomeShape.Bulk(spot.Kind)*(HomeShape.Bed(spot.Kind)?1:.92f));
+
+            bool Occupied(HomeSite site,Vector3 at,Quaternion turn,Vector3 bulk)
+            {
+                foreach(var pilot in crew.Pilots)
+                {
+                    if(!pilot.Frame.Outside || !Feet(pilot.Peer,site,out var feet)) continue;
+                    var p=Quaternion.Inverse(turn)*(feet-at);
+                    if(p.y<bulk.y && p.y>-1.8f && Mathf.Abs(p.x)<bulk.x+.3f && Mathf.Abs(p.z)<bulk.z+.3f) return true;
+                }
+                return false;
+            }
+
+            HomeRefusal Port(int ship,HomeSite site,out Vector3 port)
+            {
+                port=default;
+                if(crew.Pilot(ship) is not CrewPilot pilot || !Here(pilot.Frame,site.Anchor.World) ||
+                    !pilot.Frame.Landed || pilot.Frame.Afloat || pilot.Frame.Velocity.sqrMagnitude>.09f) return HomeRefusal.Unsettled;
+                if(!site.Find(HomeKind.PowerPost,out var post)) return HomeRefusal.Reach;
+                port=Local(site,pilot.Frame,pilot.Hull.Port.Contact);
+                return (port-HomeField.Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
+            }
+
+            public HomeRefusal AtPort(int peer,int ship,HomeSite site)
+            {
+                var why=Port(ship,site,out var port);
+                if(why!=HomeRefusal.None) return why;
+                return Beside(peer,site,port,PowerPort.Reach+1.2f)?HomeRefusal.None:HomeRefusal.Reach;
+            }
+
+            internal void Watch(HomeLedger ledger,HomeSite site)
+            {
+                ref var cable=ref site.Cable;
+                if(cable.Plugged)
+                {
+                    if(Port(cable.Ship,site,out var port)==HomeRefusal.None) cable.Spot=port;
+                    else ledger.Release(site,CableEnd.Left);
+                }
+                else if(cable.Carrier>=0)
+                {
+                    if(crew.Pilot(cable.Carrier)?.Frame is { Outside:true, Seated:false } &&
+                        Feet(cable.Carrier,site,out var feet) && site.Find(HomeKind.PowerPost,out var post) &&
+                        (feet+Vector3.up-HomeField.Outlet(post)).magnitude<=HomeCable.Length+2.5f) cable.Spot=feet;
+                    else ledger.Release(site,CableEnd.Stretched);
+                }
+            }
+        }
+
+        internal CellRefusal Socket(int peer,int slot,float reach)
+        {
+            if(!HomeField.Seat(Ledger,slot,out var site,out var seat)) return CellRefusal.Moved;
+            return world.Beside(peer,site,seat.position,reach)?CellRefusal.None:CellRefusal.Reach;
+        }
 
         internal CrewHomes(CrewSession crew,Expedition game):base(crew,game)
         {
+            Ledger=game?.Home.Ledger??new HomeLedger();
+            world=game==null?new ServerWorld(crew):game.Home;
+            if(game==null)
+            {
+                Ledger.Changed+=Note;
+                return;
+            }
             Ledger.Clear();
             Ledger.Provision(crew.LocalPeer);
             if(!crew.IsHost) return;
@@ -106,7 +238,7 @@ namespace Heliopause
             if(!crew.IsHost) return;
             Ledger.Changed-=Note;
             foreach(int peer in guests.Keys) Remember(peer);
-            Journey.KeepHomes(game,false);
+            if(game!=null) Journey.KeepHomes(game,false);
         }
 
         // One line for whoever picks up the builder.
@@ -160,7 +292,7 @@ namespace Heliopause
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
         {
-            if(crew.IsHost) return Ledger.Commit(edit,game.Home,out _);
+            if(crew.IsHost) return Ledger.Commit(edit,world,out _);
             if(Busy) return HomeRefusal.None;
             if(Numbered(edit))
             {
@@ -200,7 +332,7 @@ namespace Heliopause
             edit.Peer=source;
             var before=HomeLedger.Bars(pack,null);
             var no=ByHand(edit.Action) && !gear.CanBuild ? HomeRefusal.Changed :
-                Ledger.Commit(edit,game.Home,out _,pack,carry:false);
+                Ledger.Commit(edit,world,out _,pack,carry:false);
             var delta=HomeLedger.Bars(pack,null)-before;
             pack.Slots.CopyTo(gear.Pack,0);
             var reply=Pack(w=>
@@ -379,6 +511,7 @@ namespace Heliopause
             }
             foreach(var site in Ledger.Sites)
             {
+                if(world is ServerWorld server) server.Watch(Ledger,site);
                 bool known=told.TryGetValue(site.Id,out var last);
                 if(!known) told[site.Id]=last=new Told();
                 // A press fills the yard kilogram by kilogram. Now and then is enough.
@@ -407,7 +540,7 @@ namespace Heliopause
                 foreach(var pilot in crew.Pilots)
                 {
                     if(site.Crews.Count==0 || pilot.Peer==crew.LocalPeer) continue;
-                    if(!game.Home.Nearby(pilot,site,Range)) { nigh.Remove((site.Id,pilot.Peer)); continue; }
+                    if(!HomeField.Nearby(crew,pilot,site,Range)) { nigh.Remove((site.Id,pilot.Peer)); continue; }
                     // Whoever comes near hears where all of them are.
                     bool new_=nigh.Add((site.Id,pilot.Peer));
                     foreach(var robots in site.Crews.Values)
@@ -426,7 +559,7 @@ namespace Heliopause
             gone.Clear();
             foreach(var id in told.Keys) if(Ledger.Find(id)==null) gone.Add(id);
             foreach(var id in gone) { told.Remove(id); razed.Add(id); Send(new[]{(byte)Kind.Gone,id}); }
-            if(Time.unscaledTime-kept>Keep)
+            if(game!=null && Time.unscaledTime-kept>Keep)
             {
                 if(kept>0) Journey.KeepHomes(game,true);
                 kept=Time.unscaledTime;
@@ -581,7 +714,8 @@ namespace Heliopause
             Remember(peer);
             if(Ledger.Provisioned(peer)) parted[peer]=Ledger.Stock(peer);
             guests.Remove(peer);
-            Ledger.Depart(peer,crew.LocalPeer);
+            // A listener has no captain. Keep the returning builder's peer number.
+            Ledger.Depart(peer,game==null?peer:crew.LocalPeer);
             foreach(var site in Ledger.Sites) { flows.Remove((site.Id,peer)); nigh.Remove((site.Id,peer)); }
         }
 
@@ -645,7 +779,7 @@ namespace Heliopause
                     var key=(site.Id,pilot.Peer);
                     bool known=flows.TryGetValue(key,out var last);
                     if(known && Time.unscaledTime-last.at<Every) continue;
-                    if(!game.Home.Nearby(pilot,site,Range)) { flows.Remove(key); continue; }
+                    if(!HomeField.Nearby(crew,pilot,site,Range)) { flows.Remove(key); continue; }
                     if(record==null)
                     {
                         if(remote && site.Power.Out>0) { link.Sent+=site.Power.Out; site.Power.Collect(site.Power.Out); }
@@ -676,7 +810,7 @@ namespace Heliopause
                 var key=(site.Id,machine,pilot.Peer);
                 bool known=fires.TryGetValue(key,out var last);
                 if(known && (Time.unscaledTime-last.at<Every || last.state.Same(state))) continue;
-                if(!game.Home.Nearby(pilot,site,Range)) { fires.Remove(key); continue; }
+                if(!HomeField.Nearby(crew,pilot,site,Range)) { fires.Remove(key); continue; }
                 fires[key]=(Time.unscaledTime,state);
                 byte id=site.Id;
                 Send(Pack(w=> { w.Write((byte)Kind.Fire); w.Write(id); w.Write(machine); state.Write(w); }),pilot.Peer);
@@ -804,7 +938,7 @@ namespace Heliopause
             var site=Ledger.Find(id);
             ItemStore store=null;
             bool open=site!=null && site.Lockers.TryGetValue(locker,out store) && site.Fittings.TryGetValue(locker,out var thing) &&
-                game.Home.Reaches(source,site,thing.Position);
+                world.Reaches(source,site,thing.Position);
             if(put)
             {
                 if(open && !Benches.State(site,locker).Running && store.Slots[slot].Empty && store.Takes(slot,stack.Item)) { store.Slots[slot]=stack; store.Revision++; }
@@ -843,7 +977,7 @@ namespace Heliopause
                 bool kit=edit.Action==HomeAction.Bundle && Holds(source,out spent);
                 // The charge of the kit that the host sees in that pack counts.
                 if(kit) edit.Amount=edit.Amount&15|Math.Max(edit.Amount>>4,(int)Math.Ceiling(spent*100))<<4;
-                var no=edit.Action==HomeAction.Bundle && !kit?HomeRefusal.Stock:Ledger.Commit(edit,game.Home,out _);
+                var no=edit.Action==HomeAction.Bundle && !kit?HomeRefusal.Stock:Ledger.Commit(edit,world,out _);
                 Send(no==HomeRefusal.None?new[]{(byte)Kind.Done,(byte)edit.Action,(byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None)}:new[]{(byte)Kind.Refused,(byte)no},source);
                 return true;
             }

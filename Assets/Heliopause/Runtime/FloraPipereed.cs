@@ -346,17 +346,18 @@ namespace Heliopause
         // MouthChecks.Season measured eight wet contact vertices with no
         // breakers. The coarser shore lattice misses the first two. Only
         // these two are fresh enough for eggs, so use the contact bed here.
-        void SurveyReeds()
+        static List<PipereedBed.Clump> SurveyReeds(out List<int2> reedChannel,out float[] reedHeights)
         {
+            reedHeights=null;
             reedChannel=ReliefOutlet.Trace();
-            if(reedChannel==null) return;
+            if(reedChannel==null) return null;
             int egg=reedChannel.FindIndex(p=>ReliefOutlet.Depth(p)>0);
             int last=egg+7;
             bool connected=reedChannel.Count==67 && egg>=1 && last<reedChannel.Count &&
                 reedChannel[egg].Equals(new int2(ReedEast,ReedNorth)) &&
                 reedChannel[egg+2].Equals(new int2(69612,-1045368)) &&
                 reedChannel[last].Equals(new int2(69604,-1045380));
-            if(!connected) return;
+            if(!connected) return null;
 
             reedHeights=new float[reedChannel.Count];
             for(int i=0;i<reedChannel.Count;i++)
@@ -376,20 +377,57 @@ namespace Heliopause
                 bool site=Pipereed.Site(World,ReliefMap.Revision,connected,Waterline(p.x,p.y)-OpenOcean.Draft-bed,mean,
                     ReliefOutlet.ColdWater(p),flow.low,salt,breakers:false);
                 if(i==egg) (eggSite,eggSalt)=(site,salt);
-                if(!site || (i>=egg+2 && !StitchcaseBed.Supports(eggSite,site,i>egg,eggSalt,salt))) return;
+                if(!site || (i>=egg+2 && !StitchcaseBed.Supports(eggSite,site,i>egg,eggSalt,salt))) return null;
             }
 
-            reeds=new PipereedBed(ReedEast,ReedNorth);
+            var roots=new List<PipereedBed.Clump>(ReedSlots);
             // Six contiguous clumps. Keep the two deeper vertices as downstream controls.
             for(int i=egg;i<egg+6;i++)
             {
                 var p=reedChannel[i];
                 uint state=SiteSeed(0,p.x,p.y)|1;
                 var at=new Vector3(p.x-ReedEast,reedHeights[i],p.y-ReedNorth);
-                reeds.clumps.Add(new PipereedBed.Clump(at,360*Draw(ref state),.78f+.40f*Draw(ref state),
+                roots.Add(new PipereedBed.Clump(at,360*Draw(ref state),.78f+.40f*Draw(ref state),
                     (int)(Draw(ref state)*Pipereed.Forms)));
             }
+            return roots;
+        }
+
+        void SurveyReeds()
+        {
+            var roots=SurveyReeds(out reedChannel,out reedHeights);
+            if(roots==null) return;
+            reeds=new PipereedBed(ReedEast,ReedNorth);
+            reeds.clumps.AddRange(roots);
             stitchcase=new StitchcaseBed(reeds.clumps.Count,ReedEast,ReedNorth);
+        }
+
+        static bool FlowIntact(List<int2> reedChannel,float[] reedHeights)
+        {
+            // At a contact vertex this is OceanWorld.Height with the intact
+            // term cached. It also works for a host far outside streaming range.
+            if(GroundLedger.Current!=null || ImpactField.Count!=0)
+                for(int i=0;i<reedChannel.Count;i++)
+                {
+                    var p=reedChannel[i];
+                    float ground=reedHeights[i]+ImpactField.Sample(p.x,p.y);
+                    if(GroundLedger.Top(p.x,p.y,ground)!=reedHeights[i]) return false;
+                }
+            return true;
+        }
+
+        internal sealed class ReedSurvey
+        {
+            List<int2> channel;
+            float[] heights;
+            List<PipereedBed.Clump> roots;
+
+            internal IReadOnlyList<PipereedBed.Clump> Roots()
+            {
+                if(!PipereedPair.Arrived || World!=0 || ReliefMap.Revision!=2 || !ReliefMap.Covers(0)) return null;
+                if(channel==null) roots=SurveyReeds(out channel,out heights);
+                return roots!=null && FlowIntact(channel,heights)?roots:null;
+            }
         }
 
         // Stable donor address: ReliefOutlet.Edge and zero-based slot from
@@ -403,15 +441,7 @@ namespace Heliopause
             if(!PipereedPair.Arrived || World!=0 || ReliefMap.Revision!=2 || !ReliefMap.Covers(0)) return null;
             if(reedChannel==null) SurveyReeds();
             if(reeds==null) return null;
-            // At a contact vertex this is OceanWorld.Height with the intact
-            // term cached. It also works for a host far outside streaming range.
-            if(GroundLedger.Current!=null || ImpactField.Count!=0)
-                for(int i=0;i<reedChannel.Count;i++)
-                {
-                    var p=reedChannel[i];
-                    float ground=reedHeights[i]+ImpactField.Sample(p.x,p.y);
-                    if(GroundLedger.Top(p.x,p.y,ground)!=reedHeights[i]) return null;
-                }
+            if(!FlowIntact(reedChannel,reedHeights)) return null;
 
             // The census is identical each orbit. At resets cumulative
             // feeding at local midnight, including after a clock jump.

@@ -1645,6 +1645,12 @@ namespace Heliopause
                 File.WriteAllText(Path.Combine(Run,"listening"),"");
                 yield return Wait("guest 1 gear received",()=>Find(1)!=null && crew.Get<CrewGear>().For(1).Pack!=null,60);
                 yield return Wait("guest departed",()=>crew.Pilots.Length==0,60);
+                var sockets=crew.Get<CrewHomes>();
+                Verify(crew.Get<CrewCells>().Ledger.Count(CellPlace.Home,-1)==1,"empty server kept the shelter cell");
+                foreach(var cell in crew.Get<CrewCells>().Ledger.All)
+                    if(cell.Place==CellPlace.Home)
+                        Verify(sockets.Socket(1,cell.Slot,3)==CellRefusal.Reach && sockets.Socket(1,cell.Slot^1,3)==CellRefusal.Moved,
+                            "server distinguishes an absent pilot from a missing socket");
                 double left=BinarySystem.Time;
                 yield return Wait("server still ticking empty",()=>BinarySystem.Time>left+1);
                 Verify(crew.IsHost && crew.Me==null && crew.Pilots.Length==0,"empty listener survived departure");
@@ -1701,6 +1707,7 @@ namespace Heliopause
                 cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Dock,Ship=1,Slot=0 });
                 yield return Wait("server docked the same spare",()=>cells.Ledger.At(CellPlace.Dock,1,0)?.Id==id &&
                     cells.Ledger.Find(id).Revision==revision+2 && cells.Ledger.Held(1)==null);
+                yield return ServerShelter(cells,id,revision+2);
                 crew.Disconnect();
                 finished=true;
                 Debug.Log("CREW DONE guest");

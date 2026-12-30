@@ -44,6 +44,22 @@ namespace Heliopause
             return ((n>>16)/65535f-.5f)*76;
         }
 
+        static float Sweep(float age,float dig,float tamp) =>
+            dig*13*Sin(age*2.2f*PI)+tamp*9*Sin(age*1.5f*PI);
+
+        // Publish the same neck turn to the rig and the sight test, including
+        // the sideways stroke while the bill is down.
+        internal static void Look(ref FaunaContact a,float seconds)
+        {
+            bool dig=a.Act==FaunaAct.Dig, tamp=a.Act==FaunaAct.Tamp;
+            float yaw=dig || tamp?Sweep(a.ActAge,dig?1:0,tamp?1:0):
+                a.Speed>.01f?0:Glance(a.Id,seconds);
+            a.Gaze.Turn=yaw;
+            a.Gaze.Bow=dig || tamp?1:0;
+            float angle=yaw*Deg2Rad;
+            a.Gaze.Facing=a.Direction*Cos(angle)+new Vector2(a.Direction.y,-a.Direction.x)*Sin(angle);
+        }
+
         public void Advance(in FaunaContact a,float seconds)
         {
             float dt=begun?Max(0,seconds-Seconds):100;
@@ -105,8 +121,9 @@ namespace Heliopause
             float bow=Rad2Deg*(Asin(Clamp(drop/arm.magnitude,-1,1))-Atan2(-arm.y,arm.z));
             float level=-pitch*.85f-3*alert+4*crouch;
             // Rake soil from either side, then pat along the filled hole.
-            float sweep=dig*13*Sin(stroke*.5f)+tamp*9*Sin(pat*.25f);
-            var head=root*Turn(bones[Head].Pivot,Quaternion.Euler(Lerp(level,bow-pitch,work),(1-work)*yaw+sweep,(1-work)*tilt),Vector3.zero);
+            float turn=animal.Gaze.Facing!=Vector2.zero?animal.Gaze.Turn:
+                (1-work)*yaw+Sweep(animal.ActAge,dig,tamp);
+            var head=root*Turn(bones[Head].Pivot,Quaternion.Euler(Lerp(level,bow-pitch,work),turn,(1-work)*tilt),Vector3.zero);
             Put(rows,Head,head);
             var jaw=head*Turn(bones[Jaw].Pivot,Quaternion.Euler(Lerp(Shut,Around,gape)+(1-gape)*dig*5*(1+Cos(stroke)),0,0),Vector3.zero);
             Put(rows,Jaw,jaw);

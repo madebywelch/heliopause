@@ -64,6 +64,28 @@ namespace Heliopause
             Place(at+turn*local);
         }
 
+        IEnumerator ServerShelter(CrewCells cells,int id,int revision)
+        {
+            cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision });
+            yield return Wait("guest carries spare to shelter",()=>cells.Ledger.Held(1)?.Id==id);
+            var plot=Plot(37);
+            StandBy(plot,new Vector3(0,0,4));
+            yield return new WaitForSecondsRealtime(.5f);
+            game.Home.Submit(new HomeEdit { Action=HomeAction.Bundle,Kind=HomeKind.FieldFloor,Key=HomeShape.Origin,Anchor=plot,Amount=2 });
+            yield return Wait("server accepted shelter",()=>Land.Sites.Count==1 && Land.Sites[0].Parts.Count==6);
+            var site=Land.Sites[0];
+            int slot=site.Slot(HomeShape.Socket(site.Parts.Values.Single(p=>p.Kind==HomeKind.FieldDoor).State));
+            Verify(game.Home.Seat(slot,out _,out _),"shelter door has a socket");
+            StandBy(plot,Vector3.zero);
+            yield return new WaitForSecondsRealtime(.5f);
+            cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Home,Ship=-1,Slot=slot });
+            yield return Wait("server fitted spare into shelter door",()=>cells.Ledger.At(CellPlace.Home,-1,slot)?.Id==id);
+            cells.Request(new CellRequest { Action=CellAction.Take,Id=id,Revision=revision+2 });
+            yield return Wait("server returned spare from shelter door",()=>cells.Ledger.Held(1)?.Id==id && cells.Ledger.Find(id).Revision==revision+3);
+            cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+3,Place=CellPlace.Home,Ship=-1,Slot=slot });
+            yield return Wait("guest left spare in shelter",()=>cells.Ledger.At(CellPlace.Home,-1,slot)?.Id==id);
+        }
+
         void DrawBuilder()
         {
             var pack=game.Pack;

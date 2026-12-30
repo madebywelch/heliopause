@@ -54,7 +54,9 @@ namespace Heliopause
             public bool Reaches(int peer,HomeSite site,Vector3 local) => Near;
             public bool ShipNear(int peer,int world,double east,double north) => true;
             public bool MayBuild(int peer,int owner) => peer==owner;
-            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
+            internal Vector3? Ship;
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) =>
+                Ship is Vector3 at && (spot.Position-at).sqrMagnitude<.01f?HomeRefusal.Ship:HomeRefusal.None;
             public bool Celled(int slot) => false;
             public HomeRefusal AtPort(int peer,int ship,HomeSite site) => HomeRefusal.Reach;
             public bool Trodden(HomeSite site,in HomeFitting spot) => false;

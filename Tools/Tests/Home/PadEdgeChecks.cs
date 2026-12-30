@@ -35,6 +35,15 @@ namespace Heliopause
 
         public static void PadEdges()
         {
+            var yard=new BuilderYard { Ship=new Vector3(2,0,-1) };
+            var plan=new HomeLedger();
+            var home=plan.Create(Anchor(20),0);
+            var edge=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground, State=PadWork.Edge };
+            edge.Set(Vector3.zero,90);
+            Check(plan.TestFit(home,edge,0,yard)==HomeRefusal.Ship,"a ship covers the end of a turned half pad without a scene");
+            yard.Ship=new Vector3(2,0,-4);
+            Check(plan.TestFit(home,edge,0,yard)==HomeRefusal.None,"moving the ship clear frees the same half pad");
+
             var hill=new Hill { Drop=.08f };
             var ledger=Paved(hill,0,out var site);
             var edit=JoinPad(site,hill,new(6.65f,.4f),false);
