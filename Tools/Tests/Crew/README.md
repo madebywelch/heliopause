@@ -39,6 +39,7 @@ Only ships with the same plan share a deck, so every part that boards flies two 
 | `CREW_LINK=delay=.1,jitter=.02,loss=.01` | Put the two-player check behind [a bad link](badlink.py). Seconds, each way. `rate` caps bytes per second. |
 | `CREW_TRIP=200` | Round trip for the crowd in milliseconds |
 | `CREW_SEE=/path` | Run the crowd in four windows, or the host and two walkers of the ten player check, and save their crew lists and views there. Needs a logged-in desktop. |
+| `CREW_CLAW=1` | In the hose check with `CREW_SEE`, have the guest switch the multi-tool from Scan to Dig and check the flow and fill on the captain’s screen. Omit for the loose hose. |
 | `CREW_CACHE=/path` | Keep the disposable project between runs, so shaders are not compiled again |
 | `CREW_TMP=/path` | Use a scratch folder other than `/tmp`. Keep it short. |
 | `CREW_WAIT=600` | Seconds to wait for a free Unity slot on a shared machine |

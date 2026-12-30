@@ -192,20 +192,21 @@ namespace Heliopause
             }
         }
 
-        static IEnumerator ArrayFilm()
+        static IEnumerator ArrayFilm(string name="array",int count=168,Action<int> stepFrame=null)
         {
             float step=Time.captureDeltaTime, volume=AudioListener.volume;
             Time.captureDeltaTime=1f/24;
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
-            using var movie=File.Create(Path.Combine(folder,"array.mjpeg"));
-            using var sound=new BinaryWriter(File.Create(Path.Combine(folder,"array.pcm")));
+            using var movie=File.Create(Path.Combine(folder,name+".mjpeg"));
+            using var sound=new BinaryWriter(File.Create(Path.Combine(folder,name+".pcm")));
             bool recording=AudioRenderer.Start();
             AudioListener.volume=game.Settings.volume;
             float peak=0;
             try
             {
-                for(int i=0;i<168;i++)
+                for(int i=0;i<count;i++)
                 {
+                    stepFrame?.Invoke(i);
                     yield return frames(1);
                     if(recording)
                     {
@@ -227,7 +228,7 @@ namespace Heliopause
                     RenderTexture.ReleaseTemporary(copy);
                     movie.Write(image.EncodeToJPG(90));
                 }
-                Debug.Log($"LOOK array {AudioSettings.outputSampleRate} Hz peak {peak}");
+                Debug.Log($"LOOK array {name} {AudioSettings.outputSampleRate} Hz peak {peak}");
             }
             finally
             {

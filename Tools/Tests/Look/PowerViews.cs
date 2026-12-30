@@ -47,9 +47,9 @@ namespace Heliopause
 
         // Two by two cells with air, light, a panel, two batteries and a dock,
         // on the port's side of the ship and within reach of its cable.
-        static HomeSite Powered(float heading)
+        static HomeSite Powered(float heading,bool clear=true)
         {
-            Clear();
+            if(clear) Clear();
             HomeAnchor anchor=default;
             float best=float.PositiveInfinity;
             for(int turn=0;turn<6;turn++)

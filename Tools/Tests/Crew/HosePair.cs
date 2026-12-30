@@ -14,6 +14,7 @@ namespace Heliopause
     public sealed partial class TwoPilots
     {
         static bool Hosing=>Environment.GetEnvironmentVariable("CREW_HOSE")=="1";
+        static readonly bool WithClaw=Environment.GetEnvironmentVariable("CREW_CLAW")=="1";
         const BindingFlags Inside=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
         static T Field<T>(object of,string name) => (T)of.GetType().GetField(name,Inside).GetValue(of);
 
@@ -61,6 +62,8 @@ namespace Heliopause
             // Behind the loading view the game runs without hands.
             yield return Wait("the loading view is gone",()=>!game.Boarding && game.Hands.Context!=Ctx.Entry,90);
             if(game.Seat!=Expedition.Station.Walking) yield return Wait("on his feet",()=>{ if(game.Seat!=Expedition.Station.Walking && !game.ChangingSeat) Hand("Interact"); return game.Seat==Expedition.Station.Walking && !game.ChangingSeat; });
+            // Landing is replicated before the guest finishes loading the terrain.
+            yield return Sync("hose-loaded",120);
             int world=OceanWorld.World;
             double x=0,z=0,rx=0,rz=0;
             // Thin soil on level ground. The second place is laid bare down to the rock.
@@ -84,10 +87,12 @@ namespace Heliopause
             yield return Wait("the bare rock on both machines",()=>GroundLedger.Count>=3);
             if(!IsHost)
             {
+                var tool=WithClaw?Inventory.Tool.Grip:Inventory.Tool.Mover;
                 var slots=game.Pack.Store.Slots;
-                int at=Array.FindIndex(slots,s=>s.Item==Inventory.Tool.Mover);
-                if(at<0) slots[0]=ItemStack.Of(Inventory.Tool.Mover); else (slots[0],slots[at])=(slots[at],slots[0]);
-                typeof(Inventory).GetField("equipped",Inside).SetValue(game.Pack,Inventory.Tool.Mover);
+                int at=Array.FindIndex(slots,s=>s.Item==tool);
+                if(at<0) slots[0]=ItemStack.Of(tool); else (slots[0],slots[at])=(slots[at],slots[0]);
+                game.Pack.Store.Revision++;
+                if(!WithClaw) typeof(Inventory).GetField("equipped",Inside).SetValue(game.Pack,tool);
             }
             yield return Dig("soil",x,z,false);
             yield return Dig("rock",rx,rz,false);
@@ -97,6 +102,19 @@ namespace Heliopause
             Application.Quit(0);
         }
 
+        IEnumerator Choose(Inventory.Tool tool,HeldTools.ClawMode mode)
+        {
+            if(!IsHost) typeof(Expedition).GetMethod("DrawChoice",Inside).Invoke(game,new object[]{tool});
+            var hoses=Field<IDictionary>(crew.Get<CrewHose>(),"hoses");
+            yield return Wait("both see the guest switch to "+mode,()=>
+            {
+                var claw=IsHost ? (hoses.Contains(guest)?Field<HeldTools.ClawRig>(hoses[guest],"claw"):null) : game.Tools.InHand;
+                return claw?.Mode==mode && claw.Root.gameObject.activeInHierarchy &&
+                    (mode!=HeldTools.ClawMode.Dig || claw.Open>=50);
+            });
+            yield return Sync("claw-"+mode);
+        }
+
         IEnumerator Dig(string what,double x,double z,bool pour)
         {
             double Level() => GroundLedger.Top(x,z,OceanWorld.IntactHeight(x,z))-OceanWorld.Height(x,z);
@@ -104,6 +122,11 @@ namespace Heliopause
             if(IsHost) yield return StandAt(x-1.7,z-1.5); else yield return StandAt(x,z-1.9);
             LookAt(Spot(x,z,(float)Level()));
             yield return new WaitForSeconds(2);
+            if(WithClaw && what=="soil")
+            {
+                yield return Choose(Inventory.Tool.Detector,HeldTools.ClawMode.Scan);
+                yield return Choose(Inventory.Tool.Mover,HeldTools.ClawMode.Dig);
+            }
             float4 sum=0;
             if(!IsHost)
             {
@@ -135,20 +158,25 @@ namespace Heliopause
             var stream=Field<GroundStream>(hose,"stream");
             yield return Sync(what+"-ready");
             int most=0, frames=0;
-            float motor=0, sand=0, far=0;
+            float motor=0, sand=0, far=0, pressure=0;
             bool pictured=false;
             var rig=Field<MoverRig>(hose,"rig");
-            var lamps=Field<MeshRenderer[]>(rig,"lamps");
+            var claw=Field<HeldTools.ClawRig>(hose,"claw");
+            float Fill() => WithClaw?Field<float>(claw,"level"):Field<float>(rig,"shown");
+            var lamps=WithClaw?Array.Empty<MeshRenderer>():Field<MeshRenderer[]>(rig,"lamps");
             int Lit() { int n=0; foreach(var lamp in lamps) if(lamp.sharedMaterial.name=="Lamp, lit") n++; return n; }
-            float before=Field<float>(rig,"shown");
+            float before=Fill();
             var ran=new HashSet<int>();
             double began=now;
-            while(Said(what,false)==null && now<began+15)
+            string report;
+            while((report=Said(what,false))==null)
             {
+                if(now-began>60) throw new TimeoutException($"No guest {what} report after 60 s, saw {frames} active frames and up to {most} grains");
                 yield return new WaitForEndOfFrame();
                 most=Mathf.Max(most,stream.Count);
                 if(!Field<bool>(hose,"on")) continue;
                 frames++;
+                if(WithClaw) pressure=Mathf.Max(pressure,Field<float>(claw,"pressure"));
                 for(int i=0;i<lamps.Length;i++) if(lamps[i].sharedMaterial.name=="Lamp, lit") ran.Add(i);
                 if(frames==5) LookAt(Vector3.Lerp(Field<Vector3>(hose,"mouth"),game.Cutter.Seen(Field<double3>(hose,"at")),.3f));
                 sum+=pour?stream.Load:Field<float4>(hose,"stuff");
@@ -162,14 +190,15 @@ namespace Heliopause
                 Destroy(image);
             }
             sum/=Mathf.Max(1e-4f,math.csum(sum));
-            var his=Numbers(Said(what,false));
+            var his=Numbers(report);
             var said=new float4((float)his[0],(float)his[1],(float)his[2],(float)his[3]);
             Verify(frames>20 && most>10,$"the captain sees {what} fly, {most} grains in {frames} frames, at most {far:F1} m from nozzle to ground");
             Verify(motor>.005f,$"and hears it, motor {motor:F4}, earth {sand:F4}");
             Verify(math.cmax(math.abs(sum-said))<.25f && Most(sum)==Most(said),$"the same ground on both machines, {sum} here and {said} there");
-            float full=Field<float>(rig,"shown");
+            float full=Fill();
             Verify(Mathf.Abs(full-(float)his[4])<.04f && (pour?full<before:full>before),$"his canister went from {before:F3} to {full:F3} in the eyes of the captain, and holds {his[4]:F3}");
-            Verify(ran.Count==lamps.Length,$"{ran.Count} of {lamps.Length} lamps ran round, {Lit()} stay lit");
+            if(WithClaw) Verify(pressure>0,$"the claw hose pulsed under pressure {pressure:F2}");
+            else Verify(ran.Count==lamps.Length,$"{ran.Count} of {lamps.Length} lamps ran round, {Lit()} stay lit");
             yield return Wait("still again once he lets go",()=>stream.Count==0 && !Field<AudioSource>(stream,"hum").isPlaying,5);
             yield return Sync(what+"-seen");
         }

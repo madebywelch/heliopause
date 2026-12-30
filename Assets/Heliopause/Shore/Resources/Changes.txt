@@ -1,3 +1,6 @@
+0281
+- Repairs that you will not notice
+
 0280
 - Recharge plant cases on the host ship or a powered home floor
 - Cool a room through an outside wall and see frost on nearby glass
