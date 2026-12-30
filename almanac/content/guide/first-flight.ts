@@ -20,11 +20,11 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0243",
-  related: ["swift", "vesper"],
+  changed: "0245",
+  related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
-    "To take off, press I to start the engines. When you see Lift off, hold Space to rise above the trees.",
+    "To take off, press I to start the engines. When you see Lift off, hold Space to rise above the trees. Release to coast. Press X or H to brake and hold, or Circle on a controller.",
   facts: [
     ["Needs", "Windows 10 or 11", "(64-bit)"],
     // Runtime/FlightOptions.cs, KeyMap.cs and SettingsMenu.cs (ToggleScreen).
@@ -97,6 +97,15 @@ export default {
       picture: {
         src: "/heron-lock.webp",
         alt: "Heron’s green inner door stands open beside the closed outer hatch.",
+      },
+    },
+    {
+      // Runtime/ShipAir.cs (Step, Condition), CabinSystems.cs (Thermostat).
+      heading: "A cold cabin",
+      body: "Without power each compartment drifts toward the outside temperature. An open hatch or a hole speeds up heat loss even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam. Restore power and switch on Ventilation to bring the room back toward 21 °C. Switch on Heater to warm it faster.",
+      picture: {
+        src: "/cabin.webp",
+        alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",
       },
     },
     {

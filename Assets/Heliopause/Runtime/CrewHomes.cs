@@ -729,7 +729,7 @@ namespace Heliopause
             int own=put?from:to, slot=(put?to:from)-Inventory.SlotCount;
             var there=pack.Beside.Slots[slot];
             var stack=pack.Store.Slots[own];
-            if(put ? stack.Empty || !there.Empty || !pack.Beside.Takes(slot,stack.Item) : there.Empty || !stack.Empty) return false;
+            if(put ? stack.Empty || pack.Store.Reserved==own || !there.Empty || !pack.Beside.Takes(slot,stack.Item) : there.Empty || !stack.Empty) return false;
             waiting=Time.unscaledTime+Patience;
             if(put) { pack.Store.Slots[own]=default; pack.Store.Revision++; }
             Ask(pack.LockerSite.Id,pack.Locker,pack.Beside.Revision,slot,own,put,stack);

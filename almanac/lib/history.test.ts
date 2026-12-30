@@ -93,3 +93,23 @@ it("links hose sounds and borrowed cells without confusing the tripod with Turns
   expect(build.changes[1].ids.sort()).toEqual(["drover", "first-flight", "trike"]);
   expect(build.changes[2].ids).not.toContain("drilling");
 });
+
+it("connects the 0244 recipe and heat loss to their instructions", () => {
+  const [build] = history(
+    "0244\n- Build a bin to turn grazer dung and cut sedge into compost\n- Cabins lose heat without power, faster through holes and open doors",
+    "",
+    entries,
+  );
+  expect(build.changes[0].ids.sort()).toEqual(["compost-bin", "vesper", "vesper-plants"]);
+  expect(build.changes[1].ids).toEqual(["first-flight"]);
+});
+
+it("keeps the two 0246 drills separate from each other and from home rooms", () => {
+  const [build] = history(
+    "0246\n- Turnstone's drill room has closed sides and more room to walk\n- Print and unfold a tripod drill, fit rods and place an ore box",
+    "",
+    entries,
+  );
+  expect(build.changes[0].ids.sort()).toEqual(["drilling", "turnstone"]);
+  expect(build.changes[1].ids.sort()).toEqual(["ores", "tripod-drill"]);
+});

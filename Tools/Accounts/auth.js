@@ -2,7 +2,9 @@ import { oauthProvider } from "@better-auth/oauth-provider"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 
-const host = "account.playheliopause.com"
+import account from "../../Assets/Heliopause/Resources/CrewIssuer.json" with { type: "json" }
+
+const { host } = account
 const lifetimeMinutes = 5
 export const issuer = `https://${host}`
 

@@ -756,7 +756,7 @@ namespace Heliopause
             }
             bool followed=dt>0 && game.Crew?.Get<CrewWildlife>()?.Follow(this,dt)==true;
             if(dt>0) { ObserveCrew(); Listen(dt); for(int i=0;i<cries.Length;i++) cries[i].age+=dt; }
-            Gather(x,z,followed);
+            Gather(x,z,followed || dt<=0);
             if(dt>0 && !followed)
             {
                 Stage(dt);

@@ -13,7 +13,8 @@ namespace Heliopause
         internal struct State
         {
             public ItemStack[] Pack;
-            internal int Building;
+            // The orders that the host has still to settle in this pack, or zero.
+            internal int Building, Dipping;
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
@@ -169,6 +170,7 @@ namespace Heliopause
             if(kind==Kind.Update)
             {
                 writer.Write(state.Building);
+                writer.Write(state.Dipping);
                 writer.Write((ushort)overflow.kg);
                 if(overflow.kg>0) writer.Write(overflow.order);
             }
@@ -183,9 +185,10 @@ namespace Heliopause
             if(!state.Valid) return;
             var homes=crew.Get<CrewHomes>();
             state.Building=homes.Building;
+            state.Dipping=crew.Get<CrewWells>().Dipping;
             active[crew.LocalPeer]=state;
             double now=UnityEngine.Time.unscaledTimeAsDouble;
-            if(state.Building==told.Building && !state.News(told,now-toldAt)) return;
+            if(state.Building==told.Building && state.Dipping==told.Dipping && !state.News(told,now-toldAt)) return;
             state.Filling=state.Suit>told.Suit;
             told=state;
             toldAt=now;
@@ -222,12 +225,14 @@ namespace Heliopause
                 return Verdict.Applied;
             }
             if(kind!=Kind.Update || source==crew.LocalPeer) return Verdict.Malformed;
-            int number=reader.ReadInt32(), kg=reader.ReadUInt16();
+            int number=reader.ReadInt32(), dip=reader.ReadInt32(), kg=reader.ReadUInt16();
             int order=kg>0?reader.ReadInt32():0;
             if(!State.Read(reader,out var state)) return Verdict.Malformed;
             // A reconnect can replay the pack from before the receipt reached its pilot.
             if(crew.IsHost && number!=0 && crew.Get<CrewHomes>().Settled(source,number)) return Verdict.Ignored;
+            if(crew.IsHost && dip!=0 && crew.Get<CrewWells>().Settled(source,dip)) return Verdict.Ignored;
             state.Building=number;
+            state.Dipping=dip;
             var pilot=Pilot(source);
             if(pilot==null) return Verdict.Ignored;
             // Spare air refills with the suit, so only where the suit is not in use.

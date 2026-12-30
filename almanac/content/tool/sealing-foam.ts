@@ -17,7 +17,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0238",
+  changed: "0247",
   related: ["soil-hose", "ores", "swift", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -37,9 +37,9 @@ export default {
   },
   sections: [
     {
-      // Runtime/HullDamage.cs (UpdateVent), DamageSurvey.cs, FieldCasting.cs and HeldTools.cs.
+      // Runtime/HullPuncture.cs, HullDamage.cs (UpdateVent), DamageSurvey.cs, FieldCasting.cs and HeldTools.cs.
       heading: "A silent hole in the hull",
-      body: "On Vesper a hole goes quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Spray the hole and check that the count drops.",
+      body: "Look for daylight through torn metal. On Vesper a hole goes quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Spray the hole and check that the count drops.",
       picture: {
         src: "/tool-foam.webp",
         alt: "A gloved hand holds the foam gun with its blue gauge facing the pilot.",

@@ -10,7 +10,7 @@ namespace Heliopause
     internal sealed class CrewWells : CrewReplica
     {
         // Host records are distinct from every one-byte pilot order.
-        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow }
+        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled }
         sealed class Rig
         {
             internal string Pilot;
@@ -20,6 +20,24 @@ namespace Heliopause
         readonly Dictionary<int,Rig> ships=new();
         readonly Dictionary<string,int> captains=new();
         float waiting;
+
+        // A guest's canister. He says which one and for how many strokes he held it.
+        // The host pours into the pack he keeps for that guest and answers in grams,
+        // so a request that is said twice pours once.
+        const byte Dip=64;
+        internal const int Most=10; // Strokes in one request, a second of holding.
+        const float Reach=3.25f, Again=1.5f; // The arm's 2.5 m and a step on the line.
+        enum Word : byte { Fine, Later, Reach, Dry }
+        readonly Dictionary<int,(int number,byte[] reply)> settled=new();
+        readonly Dictionary<int,(float left,float at)> pace=new();
+        int dips=System.Environment.TickCount;
+        byte[] asked;
+        float again;
+        Word word;
+        internal int Dipping {get;private set;}
+        internal string Refusal => word==Word.Reach?"Step closer to the seep":word==Word.Dry?"The seep is dry":null;
+        internal bool Settled(int peer,int number) => settled.TryGetValue(peer,out var last) && last.number==number;
+
         internal bool Awaiting => waiting>Time.unscaledTime;
         internal bool Taken {get;private set;}
         internal CrewWells(CrewSession crew,Expedition game):base(crew,game)
@@ -39,7 +57,11 @@ namespace Heliopause
         public override void Dispose()
         {
             if(crew.IsHost) game.Drill.Store.Availability-=ChangedBed;
-            else game.Drill.Store.Survey=PoolStore.Replay.Local;
+            else
+            {
+                game.Drill.Store.Survey=PoolStore.Replay.Local;
+                game.Pack.Store.Reserved=-1;
+            }
         }
 
         void ChangedBed(Pool bed,int used) => Send(BedReport(bed,used));
@@ -140,6 +162,90 @@ namespace Heliopause
             return true;
         }
 
+        internal bool Fill(int slot,int strokes,double east,double north)
+        {
+            if(crew.IsHost || Dipping!=0 || crew.Returning || crew.Get<CrewHomes>().Building!=0) return false;
+            word=Word.Fine;
+            Dipping=++dips;
+            if(Dipping==0) Dipping=++dips;
+            using var stream=new MemoryStream(23);
+            using var w=new BinaryWriter(stream);
+            w.Write(Dip); w.Write(Dipping); w.Write((byte)slot); w.Write((byte)System.Math.Min(strokes,Most));
+            w.Write(east); w.Write(north);
+            asked=stream.ToArray();
+            game.Pack.Store.Reserved=slot;
+            // The pack goes ahead of the request, so the host pours into this very canister.
+            crew.Get<CrewGear>().Tick(0,true);
+            Ask();
+            return true;
+        }
+
+        void Ask()
+        {
+            again=Time.unscaledTime+Again;
+            Send(asked,0);
+        }
+
+        Verdict Pour(int source,BinaryReader r)
+        {
+            int number=r.ReadInt32(), slot=r.ReadByte(), strokes=r.ReadByte();
+            double east=r.ReadDouble(), north=r.ReadDouble();
+            if(number==0 || slot>=Inventory.BeltSize || strokes is 0 or >Most || !double.IsFinite(east) || !double.IsFinite(north) ||
+                r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+            if(!Settled(source,number))
+            {
+                int grams=0;
+                var said=Judge(source,number,slot,strokes,east,north,ref grams);
+                using var stream=new MemoryStream(10);
+                using var w=new BinaryWriter(stream);
+                w.Write((byte)Report.Filled); w.Write(number); w.Write(grams); w.Write((byte)said);
+                settled[source]=(number,stream.ToArray());
+            }
+            Send(settled[source].reply,source);
+            return Verdict.Applied;
+        }
+
+        Word Judge(int source,int number,int slot,int strokes,double east,double north,ref int grams)
+        {
+            var gear=crew.Get<CrewGear>().For(source);
+            if(gear.Dipping!=number || gear.Held!=Inventory.Tool.Canister || gear[slot]!=Inventory.Tool.Canister) return Word.Later;
+            if(Pilot(source) is not CrewPilot pilot) return Word.Reach;
+            var f=pilot.Frame;
+            if(!pilot.Heard || pilot.Away || !f.Outside || !f.Grounded || f.Lost) return Word.Reach;
+            float x=(float)(f.Spot.East-east), z=(float)ImpactField.Wrap(f.Spot.North-north);
+            var bed=game.Drill.Finder.First;
+            if(bed.Seep && game.Drill.Store.Used(bed)>=bed.Stock) return Word.Dry;
+            if(!(x*x+z*z<=Reach*Reach) || !Drilling.Wet(game.Drill.Seep(f.Spot.World,east,north))) return Word.Reach;
+            // No faster than a captain fills his own, whatever a guest claims to have held.
+            float now=Time.unscaledTime;
+            float left=pace.TryGetValue(source,out var last)?Mathf.Min(Most,last.left+(now-last.at)*10):Most;
+            int due=Mathf.Min(strokes,(int)(left+.01f));
+            grams=game.Drill.Store.Fill(bed,due*Drilling.Dip,ref gear.Pack[slot]);
+            pace[source]=(left-(float)grams/Drilling.Dip,now);
+            return Word.Fine;
+        }
+
+        bool Filled(BinaryReader r)
+        {
+            int number=r.ReadInt32(), grams=r.ReadInt32();
+            var said=(Word)r.ReadByte();
+            if(grams<0 || said>Word.Dry) return false;
+            if(number!=Dipping) return true;
+            var store=game.Pack.Store;
+            int slot=store.Reserved;
+            if((uint)slot<(uint)store.Slots.Length && store.Slots[slot].Item==Inventory.Tool.Canister)
+            {
+                if(grams>ItemStack.OilCapacity-store.Slots[slot].Charge) return false;
+                store.Slots[slot].Charge+=grams;
+                store.Revision++;
+            }
+            store.Reserved=-1;
+            Dipping=0;
+            asked=null;
+            word=said;
+            return true;
+        }
+
         internal override void Joined(int peer)
         {
             if(!crew.IsHost) return;
@@ -174,6 +280,8 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
+            settled.Remove(peer);
+            pace.Remove(peer);
             if(ships.Remove(peer,out var rig) && rig.Pilot!=null)
             {
                 captains.Remove(rig.Pilot);
@@ -194,7 +302,12 @@ namespace Heliopause
 
         internal override void Tick(float dt,bool publish)
         {
-            if(!crew.IsHost) return;
+            if(!crew.IsHost)
+            {
+                if(crew.Returning) again=Time.unscaledTime+.5f;
+                else if(Dipping!=0 && publish && Time.unscaledTime>=again) Ask();
+                return;
+            }
             if(publish) Pillow();
             if(crew.Visiting && game.Drill.Own.Running) game.Drill.Own.Phase=Pump.Stopped;
             foreach(var pair in ships)
@@ -245,7 +358,9 @@ namespace Heliopause
         {
             if(crew.IsHost)
             {
-                var order=(WellOrder)r.ReadByte();
+                byte wish=r.ReadByte();
+                if(wish==Dip) return Pour(source,r);
+                var order=(WellOrder)wish;
                 if(order>WellOrder.Return || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
                 if(!ships.TryGetValue(source,out var rig) || Pilot(source) is not CrewPilot p ||
                     p.Hull!=ShipType.Turnstone || p.Away || p.Aboard!=source) return Verdict.Ignored;
@@ -285,6 +400,8 @@ namespace Heliopause
                     if(game.Drill.Store.Survey==PoolStore.Replay.Receiving) game.Drill.Finder.Remember(bed);
                     game.Drill.Store.SetUsed(bed,used);
                     return Verdict.Applied;
+                case Report.Filled when r.BaseStream.Length==10:
+                    return Filled(r) ? Verdict.Applied : Verdict.Malformed;
                 case Report.Rig: break;
                 default: return Verdict.Malformed;
             }

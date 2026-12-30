@@ -22,6 +22,8 @@ def run():
         check = "WetChecks"
     if sys.argv[1:] == ["--hoarbroom"]:
         check = "HoarbroomChecks"
+    if sys.argv[1:] == ["--mouths"]:
+        check = "MouthChecks"
     source = HERE
     if sys.argv[1:] == ["--dawnflush"]:
         check = "DawnflushChecks"

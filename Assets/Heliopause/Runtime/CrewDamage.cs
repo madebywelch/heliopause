@@ -12,6 +12,7 @@ namespace Heliopause
     // strikes actually penetrated and which fixtures were knocked out.
     internal sealed class CrewDamage : CrewReplica
     {
+        const int OuterDoorFlag=1<<7;
         const int FinishSize=sizeof(int)+sizeof(ushort)+sizeof(byte)+sizeof(uint);
         internal sealed class Snapshot
         {
@@ -87,7 +88,7 @@ namespace Heliopause
                     var b=previous.Strikes[i];
                     if(a.Speed!=b.Speed || !a.Point.Equals(b.Point) || !a.Normal.Equals(b.Normal) ||
                         a.Direct!=b.Direct || a.Patched!=b.Patched || a.Slap!=b.Slap || a.Ground!=b.Ground ||
-                        !a.Slide.Equals(b.Slide)) return 0;
+                        a.OuterDoor!=b.OuterDoor || !a.Slide.Equals(b.Slide)) return 0;
                 }
                 if(previous.Frames.Length>Frames.Length) return 0;
                 for(int i=0;i<previous.Frames.Length;i++) if(!previous.Frames[i].Equals(Frames[i])) return 0;
@@ -114,7 +115,8 @@ namespace Heliopause
                 Point(hit.Point);
                 Point(hit.Normal);
                 wire.Write(hit.Speed);
-                wire.Write((byte)((hit.Direct?1:0)|(hit.Patched?2:0)|(hit.Slap?4:0)|hit.Ground<<3));
+                wire.Write((byte)((hit.Direct?1:0)|(hit.Patched?2:0)|(hit.Slap?4:0)|
+                    hit.Ground<<3|(hit.OuterDoor?OuterDoorFlag:0)));
                 for(int i=0;i<3;i++) wire.Write((short)Mathf.RoundToInt(hit.Slide[i]*100));
             }
             wire.Write((byte)state.Holes.Length);
@@ -161,7 +163,8 @@ namespace Heliopause
                 hit.Direct=(flags&1)!=0;
                 hit.Patched=(flags&2)!=0;
                 hit.Slap=(flags&4)!=0;
-                hit.Ground=flags>>3;
+                hit.OuterDoor=(flags&OuterDoorFlag)!=0;
+                hit.Ground=(flags&~OuterDoorFlag)>>3;
                 hit.Slide=new Vector3(wire.ReadInt16(),wire.ReadInt16(),wire.ReadInt16())/100;
                 if(!hit.Valid || hit.Speed>1e7f) return null;
                 state.Strikes[i]=hit;
@@ -352,7 +355,8 @@ namespace Heliopause
                 var p=hit.Point;
                 var n=hit.Normal;
                 float force=HullWound.Dent(hit.Speed);
-                if(hit.Direct)
+                bool hullHit=hit.Direct && !hit.OuterDoor;
+                if(hullHit)
                 {
                     bool Glass(PressurePane pane)
                     {
@@ -365,7 +369,7 @@ namespace Heliopause
                     if(Glass(left) || Glass(right)) continue;
                     if(walls!=null && walls.Seal(p,n,hit.Speed,true,out _)) continue;
                 }
-                bool rupture=hit.Direct && hit.Speed>=30 &&
+                bool rupture=hullHit && hit.Speed>=30 &&
                     (walls!=null?walls.Loads(p,n):LoadsLiner(p,n));
                 shell.Dent(hit,rupture,out _);
                 if(hit.Direct) Jar(hit,left,right);

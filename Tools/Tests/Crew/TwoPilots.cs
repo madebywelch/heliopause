@@ -1541,6 +1541,7 @@ namespace Heliopause
             if(Laddering) { yield return PairOnLadder(); yield break; }
             if(LadderRestart) { yield return LadderReturn(); yield break; }
             if(Hosing) { yield return PairOfHoses(); yield break; }
+            if(Dipping) { yield return PairAtSeep(); yield break; }
             if(Slinging) { yield return PairOfSlings(); yield break; }
             if(LandedTest)
             {

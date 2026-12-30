@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // RFC 8252 sections 7.3 and 8.1. Only the title menu owns this grant.
+    internal sealed class CrewAccount
+    {
+        const string Hint="Sign in through your browser.";
+        CancellationTokenSource attempt;
+        string access,refresh;
+        internal bool SignedIn => access!=null && refresh!=null;
+        internal bool Waiting => attempt!=null;
+        internal string Note { get; private set; }=Hint;
+
+        internal void Cancel()
+        {
+            var old=attempt;
+            attempt=null;
+            Note=Hint;
+            old?.Cancel();
+        }
+
+        static string Issuer()
+        {
+            string local=Environment.GetEnvironmentVariable("HELIOPAUSE_ACCOUNT_ISSUER");
+            if(string.IsNullOrEmpty(local))
+                return "https://"+JObject.Parse(Resources.Load<TextAsset>("CrewIssuer").text)["host"];
+            var uri=new Uri(local);
+            if(uri.Scheme!="http" || uri.Host!="127.0.0.1" || uri.Port==0 || local!=uri.GetLeftPart(UriPartial.Authority))
+                throw new InvalidOperationException();
+            return local;
+        }
+
+        static string Encode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
+        static string RandomValue()
+        {
+            using var random=RandomNumberGenerator.Create();
+            var bytes=new byte[32];
+            random.GetBytes(bytes);
+            return Encode(bytes);
+        }
+
+        internal async void Start()
+        {
+            if(Waiting || SignedIn) return;
+            using var current=new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            attempt=current;
+            Note="Finish signing in through your browser.";
+            try
+            {
+                string endpoint=Issuer()+"/api/auth/oauth2/";
+                string state=RandomValue(),verifier=RandomValue();
+                using var hash=SHA256.Create();
+                string challenge=Encode(hash.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
+                var listener=new TcpListener(IPAddress.Loopback,0);
+                string redirect,code;
+                try
+                {
+                    listener.Start();
+                    redirect=$"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/callback";
+                    using var stop=current.Token.Register(listener.Stop);
+                    Application.OpenURL(endpoint+"authorize?client_id=heliopause&response_type=code&scope=offline_access"+
+                        "&redirect_uri="+Uri.EscapeDataString(redirect)+"&state="+state+
+                        "&code_challenge_method=S256&code_challenge="+challenge);
+                    code=await Task.Run(()=>Receive(listener,state,current.Token));
+                }
+                finally { listener.Stop(); }
+                current.Token.ThrowIfCancellationRequested();
+                if(code==null) { Note="Sign-in cancelled. Try again."; return; }
+                Note="Checking sign-in…";
+                using var http=new HttpClient(new HttpClientHandler { AllowAutoRedirect=false,UseCookies=false })
+                    { MaxResponseContentBufferSize=16384,Timeout=TimeSpan.FromSeconds(15) };
+                using var form=new FormUrlEncodedContent(new Dictionary<string,string>
+                {
+                    ["client_id"]="heliopause",["grant_type"]="authorization_code",["code"]=code,
+                    ["redirect_uri"]=redirect,["code_verifier"]=verifier
+                });
+                using var response=await http.PostAsync(endpoint+"token",form,current.Token);
+                response.EnsureSuccessStatusCode();
+                var result=JObject.Parse(await response.Content.ReadAsStringAsync());
+                string a=(string)result["access_token"],r=(string)result["refresh_token"];
+                if(string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(r)) throw new InvalidDataException();
+                current.Token.ThrowIfCancellationRequested();
+                (access,refresh)=(a,r);
+                ReturnToGame();
+            }
+            catch(Exception)
+            {
+                // Neither HTTP exceptions nor callback data belong in game logs.
+                if(attempt==current && !SignedIn) Note=current.IsCancellationRequested?"Sign-in timed out. Try again.":
+                    "Sign-in failed. Check your connection and try again.";
+            }
+            finally { if(attempt==current) attempt=null; }
+        }
+
+        // The OS can decline activation. The browser also tells the pilot where to return.
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        const string ObjC="/usr/lib/libobjc.A.dylib";
+        [DllImport(ObjC)] static extern IntPtr objc_getClass(string name);
+        [DllImport(ObjC)] static extern IntPtr sel_registerName(string name);
+        [DllImport(ObjC,EntryPoint="objc_msgSend")] static extern IntPtr SharedApplication(IntPtr type,IntPtr selector);
+        [DllImport(ObjC,EntryPoint="objc_msgSend")] static extern void Activate(IntPtr app,IntPtr selector,byte flag);
+#elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+#endif
+        static void ReturnToGame()
+        {
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            var app=SharedApplication(objc_getClass("NSApplication"),sel_registerName("sharedApplication"));
+            Activate(app,sel_registerName("activateIgnoringOtherApps:"),1);
+#elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            using var process=System.Diagnostics.Process.GetCurrentProcess();
+            SetForegroundWindow(process.MainWindowHandle);
+#endif
+        }
+
+        static string Receive(TcpListener listener,string state,CancellationToken token)
+        {
+            var buffer=new byte[8192];
+            while(true)
+            {
+                token.ThrowIfCancellationRequested();
+                using var client=listener.AcceptTcpClient();
+                using var close=token.Register(client.Close);
+                try
+                {
+                    client.ReceiveTimeout=client.SendTimeout=2000;
+                    using var stream=client.GetStream();
+                    int used=0;
+                    string request="";
+                    while(used<buffer.Length && !request.Contains("\r\n\r\n"))
+                    {
+                        int n=stream.Read(buffer,used,buffer.Length-used);
+                        if(n==0) break;
+                        used+=n;
+                        request=Encoding.ASCII.GetString(buffer,0,used);
+                    }
+                    if(!request.Contains("\r\n\r\n")) continue;
+                    bool valid=Callback(request.Split('\r')[0],state,out string code);
+                    string status=valid?"200 OK":"400 Bad Request";
+                    string message=!valid?"Invalid request.":code==null?"Sign-in cancelled.":"Return to Heliopause to finish signing in.";
+                    var reply=Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{message}");
+                    try { stream.Write(reply,0,reply.Length); }
+                    catch(IOException) { } // The tab can close as soon as it redirects.
+                    if(valid) return code;
+                }
+                catch(IOException) { } // A browser can open a spare connection and leave it idle.
+            }
+        }
+
+        static bool Callback(string line,string state,out string code)
+        {
+            code=null;
+            var parts=line.Split(' ');
+            if(parts.Length!=3 || parts[0]!="GET" || !parts[1].StartsWith("/callback?",StringComparison.Ordinal)) return false;
+            var query=new Dictionary<string,string>();
+            foreach(string field in parts[1].Substring(10).Split('&'))
+            {
+                int split=field.IndexOf('=');
+                if(split<1) return false;
+                string key=WebUtility.UrlDecode(field.Substring(0,split));
+                if(query.ContainsKey(key)) return false;
+                query.Add(key,WebUtility.UrlDecode(field.Substring(split+1)));
+            }
+            if(!query.TryGetValue("state",out string returned) || returned!=state) return false;
+            if(query.ContainsKey("error")) return !query.ContainsKey("code");
+            return query.TryGetValue("code",out code) && !string.IsNullOrWhiteSpace(code);
+        }
+    }
+}

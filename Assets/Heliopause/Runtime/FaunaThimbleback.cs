@@ -274,6 +274,13 @@ namespace Heliopause
             if(under>0) return true;
             a.Direction=forward;
             a.Exposed=along*trail.magnitude>.12f;
+            if(!walking && along==0 && t>2*Walk+Pivot+3)
+            {
+                // Look out over the opposite flanks in turn. Leave a quiet
+                // interval between glances for a crouched approach.
+                float phase=(float)(((warned?reaction:now)+LifeHash.Unit(key,19)*8)%8)-2-4*seat;
+                a.Gaze.Turn=sign*65*SmoothStep(0,1,1-Abs(phase));
+            }
             if(warned)
             {
                 a.Rest=a.Graze=a.BladeAhead=0;
@@ -284,7 +291,8 @@ namespace Heliopause
                 a.Act=a.Running?FaunaAct.Walk:a.Alarm>0?FaunaAct.Call:FaunaAct.Watch;
                 a.ActAge=age;
                 a.Phase+=run*FaunaModels.Pace(a)*2*PI/a.Stride;
-                if(first) a.Gaze.Turn=Clamp(Vector2.SignedAngle(alarm.danger,forward),-50,50)*look;
+                float toward=first?Clamp(Vector2.SignedAngle(alarm.danger,forward),-65,65):0;
+                a.Gaze.Turn=Lerp(a.Gaze.Turn,toward*look,age/.15f);
             }
             a.Gaze.Bow=a.Graze;
             float angle=a.Gaze.Turn*Deg2Rad;
@@ -310,7 +318,7 @@ namespace Heliopause
         internal Vector3 BankPosition(in FaunaContact p) => inverse*Relative(p.East,p.North,p.Position.y);
 
         // Survey before decisions, even with the nest behind the camera.
-        void Gather(double x,double z,bool followed)
+        void Gather(double x,double z,bool poseOnly)
         {
             if(World!=0 || !flora || !flora.Foraging) { banks=0; return; }
             double now=LifeClock.Now;
@@ -344,9 +352,10 @@ namespace Heliopause
                     }
                 }
                 PosePair(k,now,alarm);
-                if(followed) continue;
+                if(poseOnly) continue;
                 if(alarm.caller==0)
                 {
+                    if(SpotsKeeper(in left) || SpotsKeeper(in right)) continue;
                     for(int i=0;i<Count;i++)
                     {
                         ref readonly var hunter=ref animals[i];
@@ -389,6 +398,35 @@ namespace Heliopause
                 if(lost && caught==seat || !nest.Pose(now,seat,out p,alarm)) p=default;
                 if(lost) p.Exposed=false; // Preserve the last adult.
             }
+        }
+
+        bool SpotsKeeper(in FaunaContact p)
+        {
+            if(p.Gaze.Facing==Vector2.zero) return false;
+            for(int c=0;c<cueCount;c++)
+            {
+                ref readonly var cue=ref cues[c];
+                if(cue.Kind!=FaunaCueKind.Person) continue;
+                var to=To(in p,cue.East,cue.North);
+                if(to.sqrMagnitude>=ThimbleNest.Reach*ThimbleNest.Reach) continue;
+                ref readonly var step=ref bearers[c];
+                float distance=to.magnitude;
+                float above=cue.Height-(step.low?1:1.5f)-p.Position.y;
+                float ear=step.low?1:3;
+                bool moving=step.stir>.02f;
+                bool heard=moving && to.sqrMagnitude+above*above<ear*ear;
+                if(!heard)
+                {
+                    float eye=FaunaSight.See(in p,to,step.stir);
+                    // Within cradle reach even peripheral movement gives away a boot.
+                    if(eye<=0 || distance>=ThimbleNest.Reach*step.reach*eye && !(moving && distance<=1.5f)) continue;
+                    var watcher=new Animal{pose=p,ground=p.Position.y};
+                    if(!InView(in watcher,in cue,distance)) continue;
+                }
+                warnings[p.Herd]=new ThimbleNest.Alarm{seen=LifeClock.Now,caller=p.Id,danger=to};
+                return true;
+            }
+            return false;
         }
 
         bool Spots(in FaunaContact p,in Animal hunter)

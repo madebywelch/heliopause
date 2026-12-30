@@ -33,7 +33,7 @@ namespace Heliopause
             Fill(0,0,w,h,CabinLight.Alpha(CabinLight.Recess,game.AtTitle?.32f:.61f));
             if(game.AtTitle)
             {
-                GUI.BeginGroup(new Rect(w*.063f,(h-592)*.5f,510,592));
+                GUI.BeginGroup(new Rect(w*.063f,(h-668)*.5f,510,668));
                 CrewSetup(crew);
             }
             else
@@ -123,7 +123,7 @@ namespace Heliopause
 
         void CrewSetup(CrewSession crew)
         {
-            Fill(0,0,510,592,ink);
+            Fill(0,0,510,668,ink);
             Fill(0,0,510,2,line);
             Fill(0,0,96,2,water);
             if(!emblem) emblem=Insignia();
@@ -172,6 +172,19 @@ namespace Heliopause
             CrewNote(new Rect(34,439,442,54),!string.IsNullOrWhiteSpace(note)?note:
                 pending?"Waiting for a response.":"Use F2 for invitations and boarding in flight. Only play with people you trust.",
                 pending?water:string.IsNullOrWhiteSpace(note)?muted:amber);
+            Fill(34,580,442,1,line);
+            var account=crew.Account;
+            if(account.SignedIn) Text(34,604,"Mega server     /     Signed in",17,water,442);
+            else if(!pending)
+            {
+                if(Button(new Rect(34,598,204,46),account.Waiting?"Cancel sign-in":"Join mega server"))
+                {
+                    GUI.FocusControl(null);
+                    if(account.Waiting) account.Cancel();
+                    else account.Start();
+                }
+                CrewNote(new Rect(254,594,222,54),account.Note,account.Waiting?water:muted);
+            }
             if(Button(new Rect(34,514,128,46),pending?"Cancel":"Back"))
             {
                 GUI.FocusControl(null);

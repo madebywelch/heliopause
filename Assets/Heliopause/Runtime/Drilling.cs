@@ -30,6 +30,8 @@ namespace Heliopause
 
     internal sealed class Drilling
     {
+        // Grams in half a litre of oil, one stroke of a canister.
+        internal static int Dip => Pool.Density(Pool.Oil)/2;
         internal readonly Pools Finder=new();
         internal readonly PoolStore Store=new();
         internal readonly Dictionary<string,WellState> Visitors=new();
@@ -63,6 +65,9 @@ namespace Heliopause
             float left=(bed.Stock-Store.Used(bed))/(float)bed.Stock;
             return new Vector4(x,z,3*Mathf.Sqrt(left),1);
         }
+
+        // Inside the ragged wet edge in SeepFilm.
+        internal static bool Wet(in Vector4 vent) => vent.z>0 && vent.x*vent.x+vent.y*vent.y<=vent.z*vent.z*.75f;
 
         // Distance from the vent as SeepFilm in Lodes.hlsl bends it, with the
         // two noise bands that break up the outline.

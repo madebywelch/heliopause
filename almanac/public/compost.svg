@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 156">
+  <rect width="320" height="156" rx="12" fill="#162827"/>
+  <g fill="none" stroke="#9dc2ad" stroke-width="2">
+    <path d="M78 64v18h164V64M160 82v19m-6-6 6 6 6-6"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="16" text-anchor="middle" fill="#fff">
+    <rect x="8" y="12" width="140" height="52" rx="6" fill="#764e33"/>
+    <rect x="172" y="12" width="140" height="52" rx="6" fill="#52632d"/>
+    <text x="78" y="44">5 g dung</text>
+    <text x="160" y="44">+</text>
+    <text x="242" y="44">5 g dry sedge</text>
+    <rect x="56" y="106" width="208" height="40" rx="6" fill="#f5cd90"/>
+    <text x="160" y="132" fill="#302114" font-weight="600">6 g cured compost</text>
+  </g>
+</svg>

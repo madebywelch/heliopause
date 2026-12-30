@@ -12,7 +12,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0241",
+  changed: "0245",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
@@ -35,7 +35,7 @@ export default {
     },
     {
       heading: "Choose a long clearing",
-      body: "Use the Builder’s free Dray outline to check how much space the ship needs. Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Hold C until the flight display reads LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
+      body: "Use the Builder’s free Dray outline to check how much space the ship needs. Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Tap C to descend. A loaded Dray takes longer to stop. Brake early with X or H and watch for LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
       picture: { src: "/dray.webp", alt: "Dray’s long hull rests on its landing legs." },
     },
     // Runtime/CrewSystems.cs, Engineering.cs, DrayPanel.cs, TouchBoard.cs and Expedition.cs.
@@ -47,7 +47,8 @@ export default {
     // Runtime/DrayWalls.cs, DrayRamp.cs, VehicleDrive.cs and Expedition.cs (ToggleCargoRamp).
     {
       heading: "Keep rain out of the hold",
-      body: "Reverse the Drover down the ramp and drive it back up nose first. Wind can drive rain up the open stern ramp. Clear the ramp and press E at the wall control beside it to close it.",
+      // Runtime/DrayRamp.cs (Bed).
+      body: "Reverse the Drover down the ramp and drive it back up nose first. A loaded vehicle presses the foot of the ramp deeper into soft ground. Wind can drive rain up the open stern ramp. Clear the ramp and press E at the wall control beside it to close it.",
       picture: {
         src: "/dray-ramp.webp",
         alt: "The open stern ramp seen from inside Dray’s hold.",

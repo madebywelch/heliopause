@@ -20,6 +20,9 @@ namespace Heliopause
             Lamp, Locker, AirUnit, Panel, Pane, LeafGlass, FieldGlow, Lens,
             Solar, SolarFace, Turbine, Rotor, Battery, Light, PowerPost, Lever, Plug, Dock,
             Press, Ram, Bale, Bunk, Table, Chair, Shelf, Eave, EaveCorner, Downpipe, Cowl, Hatch,
+            // The large solar array, in the order of HomeArray.
+            ArrayBase, ArrayMid, ArrayInner, ArrayHead, ArrayCollar, ArrayStay, ArrayRod, ArrayLeg, ArrayJack,
+            ArrayHalf, ArrayRow, ArrayNear, ArrayOver, ArrayOuter, ArraySpar, ArrayTip,
             // Light steel, made by HomeSteel when the parts are loaded.
             FrameDeck, FrameWall, FrameWindow, FrameDoor, FrameRoof, FrameRim,
             // Its likeness, for the wheel and the place it is to stand on.
@@ -31,7 +34,7 @@ namespace Heliopause
             // Its outline alone, for the preview.
             Robot, Bin, Litter, Humus, Rip
         }
-        internal const int Count=(int)Part.Rip+1, Sculpted=(int)Part.Hatch+1, Levels=3;
+        internal const int Count=(int)Part.Rip+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
         const int Glow=10, Glass=11, Finishes=14;
         internal static readonly Color Warm=new(1,.81f,.58f);

@@ -55,7 +55,7 @@ namespace Heliopause
         {
             if(from==null || to==null || from.Revision!=seenFrom || to.Revision!=seenTo ||
                 (uint)slot>=(uint)from.Slots.Length || (uint)target>=(uint)to.Slots.Length ||
-                from==to && slot==target || count<=0) return false;
+                from==to && slot==target || count<=0 || from.Reserved==slot || to.Reserved==target) return false;
             ref var a=ref from.Slots[slot];
             ref var b=ref to.Slots[target];
             if(a.Empty || !to.Takes(target,a.Item) || !b.Empty && b.Item!=a.Item && !from.Takes(slot,b.Item)) return false;
@@ -136,6 +136,8 @@ namespace Heliopause
         internal bool Bin;
         // One bit for every place that takes something. A pack has as many as the suit has pockets.
         internal uint Open=uint.MaxValue;
+        // The host is filling the canister in this place. It stays there until he answers.
+        internal int Reserved=-1;
 
         internal ItemStore(int size,int hangers=0) => (Slots,Hangers)=(new ItemStack[size],hangers);
         internal static ItemStore Closet() => new(Locker,3);

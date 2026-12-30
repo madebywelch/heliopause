@@ -102,6 +102,10 @@ namespace Heliopause
             wire[4]=0;
             wire[5]=HullDamage.Limit+1;
             Expect(Read(wire)==null,"oversized scrape");
+            state.Strikes[0].OuterDoor=true;
+            var door=Read(CrewDamage.Encode(state));
+            Expect(door!=null && door.Strikes[0].Equals(state.Strikes[0]) && door.CommonPrefix(copy)==0 &&
+                door.CommonPrefix(state)==1,"door dent retains its rest point and replaces a matching hull strike");
             state.Strikes[0].Speed=float.NaN;
             Expect(Read(CrewDamage.Encode(state))==null,"invalid impact");
             state.Strikes[0]=impact;

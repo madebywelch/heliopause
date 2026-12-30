@@ -10,16 +10,18 @@ const subjects: Record<string, RegExp> = {
   system:
     /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
   "first-flight":
-    /\b(?:Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
+    /\b(?:Let go to coast|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
   freight:
     /\b(?:oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace: /\b(?:large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
-    /\b(?:lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
+    /\b(?:cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
   vesper: /\b(?:Grazer dung|footsteps again once thunder fades|oil seep)\b/i,
+  "tripod-drill": /\bPower the tripod\b/i,
+  "compost-bin": /\b(?:into compost|Spread compost|Grazer dung is a heap)\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
   cellarer: /\bDuskflakes?\b/i,
@@ -34,9 +36,9 @@ const subjects: Record<string, RegExp> = {
   ores: /\b(?:hull plate|ore|banded iron|load of iron|reusable straps)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.
   robot: /\b(?:robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
-  "sealing-foam": /\b(?:foam|hull holes)\b/i,
+  "sealing-foam": /\b(?:puncture|foam|hull holes)\b/i,
   "soil-hose":
-    /\b(?:earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
+    /\b(?:Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
   wells: /\bwell screen\b|\bWELL\b/,
   dray: ladderCargo,
   turnstone: ladderCargo,
@@ -64,7 +66,10 @@ export function history(
   const names = Object.entries(entries).map(([id, entry]) => ({
     id,
     since: entry.since,
-    pattern: new RegExp(`\\b${entry.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i"),
+    pattern:
+      id === "room"
+        ? /(?<!drill |more )\brooms?\b/i
+        : new RegExp(`\\b${entry.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i"),
   }));
   for (const raw of notes.split("\n")) {
     const line = raw.trim();

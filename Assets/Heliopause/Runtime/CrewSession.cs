@@ -143,6 +143,8 @@ namespace Heliopause
             foreach(char c in s) if(!char.IsLetterOrDigit(c) && c!=' ' && c!='-') return false;
             return true;
         }
+        internal readonly CrewAccount Account=new();
+
         public void OpenMenu()
         {
             if(!Active && !game.AtTitle) return;
@@ -152,6 +154,7 @@ namespace Heliopause
         }
         public void CloseMenu()
         {
+            Account.Cancel();
             if(Connecting) Dispose();
             MenuOpen=false;
             game.CrewPointer(false);
@@ -162,6 +165,7 @@ namespace Heliopause
         void Connect(bool host)
         {
             if(link!=null || !game.AtTitle) return;
+            Account.Cancel();
             Name=Name?.Trim();
             Address=Address?.Trim();
             if(!ValidName(Name)) { Status="Use 1 to 20 letters, digits, spaces or hyphens."; return; }
@@ -809,6 +813,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            Account.Cancel();
             if(link!=null) Application.runInBackground=wasRunning;
             foreach(var member in members.Values) Epitaph(member,link.Traffic(member.Socket),"Session ended.");
             EndReplicas();

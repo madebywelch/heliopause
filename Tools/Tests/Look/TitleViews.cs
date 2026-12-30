@@ -58,6 +58,13 @@ namespace Heliopause
                     finally { view.Choose(home); }
                     yield return Wait(1);
                 }
+                else if(part=="crew")
+                {
+                    hud.enabled=true;
+                    game.OpenCrew();
+                    yield return Settle("title-crew");
+                    game.Crew.CloseMenu();
+                }
                 else if(part=="scale") yield return TitleScale(view);
                 else if(part=="tour") yield return Tour(view,hud);
                 else if(part=="still")

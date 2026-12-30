@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuel_cell  # noqa: E402
 import trike  # noqa: E402
 from trike_geometry import (  # noqa: E402
-    bar, bend, box, cap, flat, forward, hose, panel, profile, right, rod, round_, screw, skin, slot, spin, sweep, up)
+    bar, bend, box, cap, fillet, flat, forward, hose, panel, profile, right, rod, round_, screw, skin, slot, spin, sweep, up)
 
 DEST = trike.DEST.with_name("Home.bytes")
 # HomeParts.cs names these finishes in this order.
@@ -710,11 +710,8 @@ def solar_stand():
             cap(steel, (104 * cos(t), 140, 104 * sin(t)), up, 9, 10)
 
 
-def solar_face():
-    """Dark matte cells behind dusty glass in a worn frame. The lower edge lies at zero."""
-    w, h = 2500, 1800
-    m = h / 2
-    first = len(trike.verts)
+def leaf_face(w, h, m):
+    """Frame, backsheet and cells of one leaf. The face of the frame lies at 14, its back at -34."""
     for y in (22, h - 22):
         block(alloy, (-w / 2, w / 2), (y - 22, y + 22), (-34, 14), 7, 4)
     for x in (-w / 2 + 20, 0, w / 2 - 20):
@@ -731,6 +728,14 @@ def solar_face():
         for i in range(cols):
             for j in range(rows):
                 bar(cells, (c + (i - (cols - 1) / 2) * sx, m + (j - (rows - 1) / 2) * sy, 1), (sx - 9, sy - 9, 9), right, up)
+
+
+def solar_face():
+    """Dark matte cells behind dusty glass in a worn frame. The lower edge lies at zero."""
+    w, h = 2500, 1800
+    m = h / 2
+    first = len(trike.verts)
+    leaf_face(w, h, m)
     if level < 2:
         tracker(w, h, m)
     # The tube is the hinge. The glass lies a hand's width in front of it.
@@ -1199,12 +1204,355 @@ def hatch():
         slab(steel, (728, 792), (-4, 52), (z - 14, z + 14), 6, 3)
 
 
+# The large array
+
+# Twenty leaves on one mast. HomeArray.cs moves these parts and has the same measures. Two halves turn
+# on one torque tube. Each carries an inner row and, on a hinge behind it, an outer row. In each row two
+# leaves fold over the middle one from either side, 52 a leaf, so every hinge stands off by half of what
+# lies between its leaves. No sheet is thinner or shorter than on the small panel.
+WIDE, TALL, EDGE = 2500, 1800, 1265
+LOW, NECK, BACK = 16, 68, -36        # Height of the hinges above the cells: right wing, left wing, outer leaves
+RAILS = (780, -660)                  # Uneven, so the arms of the other half pass between
+SPAR, SPARS = -69, (450, 1350)       # Locking spars run out behind the right and the left wing
+SWING = Vector((1100, 0, 770))       # Pivots of the four legs
+
+
+def round_count(*n):
+    return n[level]
+
+
+def pipe(mat, a, axis, length, outer, inner, n):
+    """An open tube, so that the next one runs in it."""
+    spin(mat, a, axis, [(0, outer), (length, outer), (length, inner), (0, inner)], n, True)
+
+
+def shift(first, y, z):
+    for i in range(first, len(trike.verts)):
+        a, c, b = trike.verts[i]
+        trike.verts[i] = (a, c + z * .001, b + y * .001)
+
+
+def ear(s, z, reach, mate=False):
+    """Two hinge ears on the edge of a leaf. The mating ears sit right beside them."""
+    if level == 2:
+        return
+    for k in sides:
+        y = TALL / 2 + k * (reach - (56 if mate else 0))
+        lo, hi = min(-32, z - 8), max(-20, z + 8)
+        block(steel, sorted((s * (WIDE / 2 + 3), s * (WIDE / 2 + 11))), (y - 24, y + 24), (lo, hi), 4, 2)
+        # The foot grips the frame below its face.
+        block(steel, sorted((s * (WIDE / 2 - 6), s * (WIDE / 2 + 6))), (y - 24, y + 24), (-30, 8), 4, 2)
+        rod(steel, (s * EDGE, y - 25, z), (s * EDGE, y + 25, z), 10, 1.5, 12 if level == 0 else 6)
+
+
+def ribs():
+    """Stiffeners in the hollow back of a leaf, and the shoes that a spar bears on."""
+    if level == 2:
+        return
+    for x in (-937, -312, 312, 937):
+        block(alloy, (x - 18, x + 18), (46, TALL - 46), (-31, -11), 5, 2)
+    if level == 0:
+        for x in (-650, 650):
+            block(rubber, (x - 60, x + 60), (SPARS[0] - 34, SPARS[0] + 34), (-33, -11), 8, 2)
+        block(dark, (-120, -40), (TALL / 2 - 70, TALL / 2 + 70), (-32, -11), 8, 3)
+
+
+def array_near():
+    """Leaf beside the middle one, right wing."""
+    leaf_face(WIDE, TALL, TALL / 2)
+    ribs()
+    ear(-1, LOW, 600, True)
+    ear(1, BACK, 300)
+
+
+def array_over():
+    """Leaf beside the middle one, left wing. It folds over the right wing, so its hinge stands higher."""
+    leaf_face(WIDE, TALL, TALL / 2)
+    ribs()
+    ear(1, NECK, 600, True)
+    ear(-1, BACK, 300)
+
+
+def array_outer():
+    """Last leaf of a wing. Half a turn makes the one of the other side."""
+    leaf_face(WIDE, TALL, TALL / 2)
+    ribs()
+    ear(-1, BACK, 300, True)
+
+
+def row_frame(lo, hi, braces):
+    """Middle leaf with its hinges on two rails, and the housings of two locking spars."""
+    leaf_face(WIDE, TALL, TALL / 2)
+    ear(1, LOW, 600)
+    ear(-1, NECK, 600)
+    n = round_count(16, 8, 5)
+    for x in RAILS:
+        # The housings run through, so a rail is three lengths between them.
+        for a, b in ((lo, SPARS[0] - 28.5), (SPARS[0] + 28.5, SPARS[1] - 28.5), (SPARS[1] + 28.5, hi)):
+            block(steel, (x - 35, x + 35), (a, b), (-104, -33), 8, 4)
+        if level == 0:
+            for y in (330, 590, 760, 1040, 1210, 1540):
+                block(dark, (x - 36.5, x + 36.5), (y - 45, y + 45), (-86, -52), 12, 1)
+    for y in braces:
+        block(alloy, (-1225, 1225), (y - 24, y + 24), (-92, -32), 6, 3)
+    for y, s in zip(SPARS, (1, -1)):
+        pipe(alloy, (-1215 * s, y, SPAR), right * s, 2450, 31, 27, n)
+        if level < 2:
+            pipe(orange, (1195 * s, y, SPAR), right * s, 44, 33.5, 27, n)
+            for x in RAILS:
+                pipe(steel, (x - 46, y, SPAR), right, 92, 34.5, 28, n)
+    if level == 0:
+        for x in RAILS:
+            for y in braces:
+                for k in sides:
+                    cap(steel, (x + k * 48, y, -91.5), front, 5, 8)
+        block(dark, (-330, -90), (560, 740), (-88, -33), 14, 5)
+        block(orange, (-250, -170), (640, 664), (-91, -86), 4, 2)
+        hose(rubber, bend([Vector(p) for p in ((-320, 690, -60), (-460, 690, -60), (-460, 610, -60), (-630, 610, -60))], 30, 30), 9, 8)
+
+
+def array_half():
+    """Inner row on two arms that ride on the torque tube. Zero is the tube, up runs outwards, the cells look forward."""
+    first = len(trike.verts)
+    axis = TALL + 75
+    row_frame(6, axis - 50, (70, 900, 1720))
+    n = round_count(20, 10, 6)
+    for x in RAILS:
+        for s in sides:
+            # Cheeks of the hinge that carries the outer row.
+            bar(steel, (x + s * 27, axis - 25, -104), (70, 62, 13), up, forward)
+            rod(steel, (x + s * 20.5, axis, -109), (x + s * 34, axis, -109), 32, 2, n)
+        rod(alloy, (x - 42, axis, -109), (x + 42, axis, -109), 11, 2, 10 if level == 0 else 6)
+    # One shaft turns both hinges, so the row cannot rack.
+    rod(steel, (RAILS[1] + 34, axis, -109), (RAILS[0] - 34, axis, -109), 13, 2, 10 if level == 0 else 5)
+    if level < 2:
+        rod(enamel, (-150, axis, -109), (90, axis, -109), 31, 5, n)
+        rod(orange, (-172, axis, -109), (-150, axis, -109), 26, 3, n)
+        bar(steel, (-30, axis - 60, -72), (90, 110, 10), right, up)
+    shift(first, 15, 720)
+    for x in RAILS:
+        outline = fillet([(-112, -132), (112, -132), (156, -60), (156, 90), (110, 240), (110, 662), (16, 662), (16, 604), (-110, 604), (-110, 240), (-156, 90), (-156, -60)],
+                         34 if level < 2 else 0, None, 4 if level == 0 else 2)
+        holes = [round_(0, 0, 113, round_count(32, 16, 8))]
+        if level < 2:
+            holes.append(slot(0, 400, 270, 110, 90, 6 if level == 0 else 3))
+        skin(alloy, flat((x + 25, 0, 0), up, forward, right), outline, holes, thick=50, roll=3 if level == 0 else 0)
+        if level < 2:
+            pipe(steel, (x - 31, 0, 0), right, 62, 142, 113, round_count(32, 16, 8))
+        if level == 0:
+            for i in range(10):
+                t = i * tau / 10
+                for s in sides:
+                    cap(steel, (x + s * 31, 128 * cos(t), 128 * sin(t)), right * s, 6, 8)
+
+
+def array_row():
+    """Outer row. Zero is its hinge, up runs outwards."""
+    first = len(trike.verts)
+    row_frame(117, TALL - 40, (180, 900, 1720))
+    n = round_count(20, 10, 6)
+    for x in RAILS:
+        # Tongue between the two cheeks.
+        pipe(steel, (x - 17, 45, -109), right, 34, 32, 13, n)
+        bar(steel, (x, 88, -84), (62, 46, 33), up, forward)
+    shift(first, -45, 109)
+
+
+def array_spar():
+    """First tube of a locking spar, out towards the right."""
+    n = round_count(14, 8, 5)
+    pipe(steel, (0, 0, 0), right, 2350, 25, 21, n)
+    if level == 0:
+        pipe(dark, (2310, 0, 0), right, 34, 25.8, 21, n)
+
+
+def array_tip():
+    n = round_count(14, 8, 5)
+    rod(alloy, (0, 0, 0), (2262, 0, 0), 18, 2, n)
+    rod(orange, (2255, 0, 0), (2300, 0, 0), 19.5, 4, n)
+
+
+def array_head():
+    """Slew drive, yoke and torque tube. Zero is the middle of the tube."""
+    n = round_count(36, 18, 8)
+    spin(steel, (0, -408, 0), up, [(0, 176), (6, 190), (40, 190), (46, 184)], n)
+    spin(dark, (0, -362, 0), up, [(0, 172), (10, 172)], n)
+    spin(enamel, (0, -352, 0), up, [(0, 184), (8, 194), (70, 194), (96, 176), (150, 150), (270, 140)], n)
+    # Housing of the tilt drive.
+    rod(enamel, (-290, 0, 0), (290, 0, 0), 196, 26, n)
+    rod(steel, (-905, 0, 0), (905, 0, 0), 107, 6, n)
+    for s in sides:
+        rod(steel, (s * 286, 0, 0), (s * 322, 0, 0), 164, 5, n)
+        rod(orange, (s * 556, 0, 0), (s * 590, 0, 0), 150, 5, n)
+        rod(alloy, (s * 842, 0, 0), (s * 900, 0, 0), 140, 8, n)
+        if level == 0:
+            for i in range(12):
+                t = i * tau / 12
+                cap(steel, (s * 322, 142 * cos(t), 142 * sin(t)), right * s, 8, 8)
+            for i in range(8):
+                t = i * tau / 8
+                cap(steel, (s * 900, 110 * cos(t), 110 * sin(t)), right * s, 8, 8)
+    if level == 2:
+        return
+    # Drive motor along the housing and an eye for the crane. All of it stays within 270 of the tube,
+    # where the folded rows pass.
+    rod(dark, (10, 212, 0), (236, 212, 0), 52, 8, 20 if level == 0 else 10)
+    rod(orange, (236, 212, 0), (258, 212, 0), 42, 6, 20 if level == 0 else 10)
+    block(enamel, (-20, 200), (150, 212), (-80, 80), 16, 6)
+    block(steel, (-190, -90), (170, 206), (-60, 60), 10, 4)
+    pipe(steel, (-152, 222, 0), right, 24, 44, 22, 20 if level == 0 else 10)
+
+
+def array_mid():
+    """Second tube of the mast. Its foot is at zero."""
+    n = round_count(36, 18, 8)
+    pipe(alloy, (0, 0, 0), up, 1812, 178, 160, n)
+    pipe(steel, (0, 1800, 0), up, 34, 194, 160, n)
+    if level < 2:
+        pipe(orange, (0, 700, 0), up, 26, 179, 170, n)
+
+
+def array_inner():
+    """Third tube, up to the slew drive. Its foot is at zero."""
+    n = round_count(36, 18, 8)
+    spin(steel, (0, 0, 0), up, [(0, 146), (6, 154), (1780, 154)], n)
+
+
+def array_collar():
+    """Slides up the mast and spreads the four stays. Zero is the line of their pins."""
+    n = round_count(36, 18, 8)
+    pipe(enamel, (0, -58, 0), up, 116, 236, 204, n)
+    for s in sides:
+        pipe(steel, (0, s * 58 - 8, 0), up, 16, 246, 204, n)
+    for x in sides:
+        for z in sides:
+            d = Vector((x * SWING.x, 0, z * SWING.z)).normalized()
+            w = d.cross(up)
+            for s in sides:
+                bar(steel, d * 274 + w * s * 25, (100, 62, 12), d, up)
+            rod(alloy, d * 300 - w * 36, d * 300 + w * 36, 10, 2, 10 if level == 0 else 5)
+
+
+def array_stay():
+    """Outer tube of a stay, from the pin at zero forward."""
+    n = round_count(18, 9, 6)
+    pipe(steel, (-17, 0, 0), right, 34, 30, 12, n)
+    spin(steel, (0, 0, 24), forward, [(0, 17), (26, 17), (44, 33), (52, 33)], n)
+    pipe(alloy, (0, 0, 74), forward, 906, 34, 27, n)
+    pipe(orange, (0, 0, 940), forward, 44, 38, 27, n)
+
+
+def array_rod():
+    """Inner tube of a stay, from the pin on the collar forward."""
+    n = round_count(18, 9, 6)
+    pipe(steel, (-17, 0, 0), right, 34, 30, 12, n)
+    spin(steel, (0, 0, 24), forward, [(0, 17), (26, 17), (34, 23), (930, 23)], n)
+
+
+def array_leg():
+    """Swings out from the pallet on the pin at zero. The nut at its end lifts and levels."""
+    n = round_count(24, 12, 7)
+    pipe(steel, (0, -66, 0), up, 132, 68, 24, n)
+    block(alloy, (-54, 54), (-62, 62), (50, 1185), 14, 6)
+    pipe(steel, (0, -72, 1240), up, 144, 74, 27, n)
+    if level < 2:
+        for y in (-66, 66):
+            slab(steel, (-46, 46), (y - 5, y + 5), (56, 420), 10, 2)
+        block(orange, (-55.5, 55.5), (-40, 40), (900, 960), 6, 2)
+        pipe(orange, (0, 70, 1240), up, 40, 62, 27, n)
+    if level == 0:
+        for z in (110, 200, 290, 380):
+            for x in (-30, 30):
+                cap(steel, (x, 71, z), up, 6, 8)
+        for s in sides:
+            for z in (520, 700):
+                block(dark, sorted((s * 53, s * 55)), (-34, 34), (z - 60, z + 60), 14, .8)
+
+
+def array_jack():
+    """Screw on a broad shoe. The sole is at zero."""
+    n = round_count(28, 14, 8)
+    spin(alloy, (0, 0, 0), up, [(0, 150), (0, 164), (16, 166), (28, 146), (44, 66), (80, 42), (92, 24)], n)
+    rings = []
+    count = round_count(20, 7, 1)
+    for i in range(count):
+        a, b = i / count, (i + .5) / count
+        rings += [(86 + a * 480, 22), (86 + b * 480, 22 if level == 2 else 18.5)]
+    spin(steel, (0, 0, 0), up, rings + [(566, 22), (574, 14)], round_count(16, 8, 5))
+    if level < 2:
+        spin(rubber, (0, -10, 0), up, [(0, 146), (0, 158), (12, 160)], n)
+
+
+def array_base():
+    """The pallet that it travels on is the foot that it stands on. Forks go in from the front and the back."""
+    n = round_count(36, 18, 8)
+    lx, lz = 895, 575
+    for z in (-430, 0, 430):
+        slab(alloy, (-lx, lx), (0, 104), (z - 60, z + 60), 14, 6)
+    # A beam all round, a deck of tread plate between.
+    for s in sides:
+        slab(enamel, (-lx, lx), (98, 286), sorted((s * lz, s * (lz - 120))), 20, 9)
+        slab(enamel, sorted((s * lx, s * (lx - 120))), (98, 286), (-lz + 110, lz - 110), 20, 9)
+    slab(tread, (-lx + 100, lx - 100), (150, 276), (-lz + 100, lz - 100), 6, 3)
+    for x in sides:
+        for z in sides:
+            pin = Vector((x * SWING.x, 0, z * SWING.z))
+            mid = Vector((x * 960, 0, z * 640))
+            d = (pin - mid).normalized()
+            for y in (106, 282):
+                bar(steel, mid + up * y, ((pin - mid).length * 2, 130, 14), d, up.cross(d))
+                rod(steel, pin + up * (y - 7), pin + up * (y + 7), 72, 2, round_count(20, 10, 6))
+            rod(alloy, pin + up * 99, pin + up * 298, 20, 3, 12 if level == 0 else 6)
+            # Fork of the stay above the leg.
+            d = pin.normalized()
+            w = d.cross(up)
+            for s in sides:
+                bar(steel, pin + up * 322 + w * s * 25, (66, 90, 12), d, up)
+            rod(alloy, pin + up * 340 - w * 36, pin + up * 340 + w * 36, 10, 2, 10 if level == 0 else 5)
+    # Mast foot and the outer tube.
+    spin(steel, (0, 270, 0), up, [(0, 268), (14, 272), (22, 262), (24, 226), (52, 200)], n)
+    pipe(alloy, (0, 280, 0), up, 1846, 200, 182, n)
+    pipe(steel, (0, 2064, 0), up, 62, 218, 182, n)
+    # Saddles that the folded halves rest on.
+    for s in sides:
+        slab(alloy, (-110, 110), (270, 630), sorted((s * 415, s * 535)), 16, 6)
+        slab(rubber, (-130, 130), (625, 652), sorted((s * 405, s * 545)), 12, 5)
+    # Drive case with its display, and the winch of the mast.
+    block(enamel, (500, 880), (284, 1120), (-185, 185), 30, 10)
+    block(dark, (510, 870), (270, 300), (-178, 178), 14, 4)
+    if level < 2:
+        for s in sides:
+            z = sorted((s * 183, s * 196))
+            block(alloy, (536, 844), (800, 1060), z, 20, 4)
+            z = sorted((s * 194, s * 199))
+            block(screen, (560, 820), (824, 1036), z, 10, 1)
+            block(orange, (640, 740), (700, 730), sorted((s * 183, s * 203)), 8, 3)
+        rod(dark, (-720, 392, -150), (-720, 392, 150), 104, 8, n)
+        for s in sides:
+            rod(enamel, (-720, 392, s * 150), (-720, 392, s * 178), 118, 6, n)
+        block(steel, (-820, -620), (270, 330), (-170, 170), 12, 4)
+        hose(rubber, bend([Vector(p) for p in ((520, 420, 60), (400, 420, 60), (330, 320, 40), (240, 300, 20))], 60, 30), 20, 10 if level == 0 else 6)
+        for s in sides:
+            for x in (-360, 360):
+                block(dark, (x - 120, x + 120), (132, 236), sorted((s * (lz - 4), s * (lz + 2.5))), 16, 1)
+            block(orange, (-90, 90), (170, 206), sorted((s * (lz - 4), s * (lz + 4))), 8, 1.5)
+    if level == 0:
+        for i in range(12):
+            t = i * tau / 12
+            cap(steel, (246 * cos(t), 292, 246 * sin(t)), up, 9, 10)
+        for s in sides:
+            for x in (-820, -600, 600, 820):
+                cap(steel, (x, 192, s * lz), forward * s, 10, 10)
+
+
 # HomeParts.cs reads the parts in this order, three levels of detail each.
 PARTS = (deck, wall, window, door, leaf, roof, field_floor, field_wall, field_roof, field_door, field_leaf,
          rim, node, post, field_rim, field_post, leg, pad, step, stringer, handrail, stanchion,
          lamp, locker, air_unit, plate, pane, leaf_glass, field_glow, lens,
          solar_stand, solar_face, turbine, rotor, battery, light, power_post, lever, plug, cell_dock,
-         press, ram, bale, bunk, table, chair, shelf, eave, eave_corner, downpipe, cowl, hatch)
+         press, ram, bale, bunk, table, chair, shelf, eave, eave_corner, downpipe, cowl, hatch,
+         array_base, array_mid, array_inner, array_head, array_collar, array_stay, array_rod, array_leg, array_jack,
+         array_half, array_row, array_near, array_over, array_outer, array_spar, array_tip)
 BUDGET = (24000, 9000, 2000)
 
 

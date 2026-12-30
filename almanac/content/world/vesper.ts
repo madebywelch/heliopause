@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0240",
+  changed: "0246",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -23,8 +23,9 @@ export default {
   },
   sections: [
     {
+      // Runtime/Journey.cs (Terrain), ReliefMap.cs (Use).
       heading: "The iron trail",
-      body: "On a new flight, look across the landing clearing for a herd within walking distance. Look ahead of Swift for rust-red rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "Existing flights keep their original terrain. On a new flight, look across the landing clearing for a herd within walking distance. Look ahead of Swift for rust-red rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
         src: "/reef.webp",
         alt: "Red rock breaks through the soil in a line between the trees.",
@@ -40,12 +41,12 @@ export default {
       },
     },
     {
-      // Runtime/FaunaDung.cs (Eaten, AimDung, Weather), Wares.cs (GrazerDung).
+      // Runtime/FaunaDung.cs (Eaten, AimDung, Weather), Wares.cs (GrazerDung), DungForm.cs, Shore/Resources/Dung.shader.
       heading: "Collect dung before it rains",
-      body: "Where Reedharts, Frostbacks, Ledgehorns or Ferndivers rest after feeding, look for a ragged brown pat flecked with chewed sedge. Aim at it with empty hands. The prompt shows its weight and whether it’s fresh or dry. Press E to pick it up. Sunshine dries it and rain washes it away.",
+      body: "Where Reedharts, Frostbacks, Ledgehorns or Ferndivers rest after feeding, look for a heap of chewed sedge. Fresh dung is dark brown. Dry dung is pale. Aim at it with empty hands. The prompt shows its weight and whether it’s fresh or dry. Press E to pick it up. Sunshine dries it and rain washes it away. Mix it with dry Ribbon Sedge in a compost bin.",
       picture: {
         src: "/pasture-rest-2.webp",
-        alt: "Pale strands of sedge stick out of a brown pat on bare soil between green blades of grass.",
+        alt: "Pale fibres stick out of a dark heap of dung beside the grass.",
       },
     },
     {
@@ -66,12 +67,12 @@ export default {
       },
     },
     {
-      // Shaders/FarLand.hlsl (FarGround, HighlandRadiance).
+      // Shaders/CloudHeaps.hlsl, CloudRay.hlsl.
       heading: "Above the ridges",
-      body: "Fly below the cloud banks to see distant ridges with one slope in sunlight and the other in shade. Along the coast, bright cloud banks with dark edges stretch about 45 km across near the first landing.",
+      body: "Vesper has no rings. Near the first landing, cloud banks stretch about 45 km across. Fly through a single cloud or steer between the sunlit towers to keep the ridges in sight.",
       picture: {
-        src: "/vesper-ridges.webp",
-        alt: "Pale ridges run inland from Vesper’s blue coast beneath a break in the clouds.",
+        src: "/vesper-clouds.webp",
+        alt: "From Swift’s cockpit, separate white clouds rise above the ridges with clear sky between them.",
       },
     },
     {

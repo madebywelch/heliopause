@@ -11,8 +11,8 @@ export default {
   keywords: ["sand planet", "hottest world", "Panewort", "Cellarer chimney"],
   order: 1,
   since: "0008",
-  changed: "0242",
-  related: ["cellarer", "ores", "system", "vesper", "lumen", "rime"],
+  changed: "0246",
+  related: ["cellarer", "soil-hose", "ores", "system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
   facts: facts("ochre"),
@@ -21,6 +21,15 @@ export default {
     alt: "A white ship stands with its lights on among orange dunes on Ochre, a mesa behind them.",
   },
   sections: [
+    {
+      // Runtime/FloraPaneShaft.cs (PaneShaft, Bored).
+      heading: "Under a Panewort disc",
+      body: "Aim the soil hose beside the disc. Let the sand fall away to expose a silver shaft 45 to 60 cm long with a green cup at its foot. Dig straight through the plant and you’ll cut the shaft.",
+      picture: {
+        src: "/panewort-shaft.webp",
+        alt: "A cut in the sand reveals slender silver shafts with dark green cups at the bottom.",
+      },
+    },
     // Runtime/ColonyCellarer.cs (Crumbs, Chimney), HandheldScanner.cs, CellarerCrowd.cs.
     {
       heading: "Cellarer towns",

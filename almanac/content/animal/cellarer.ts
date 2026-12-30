@@ -3,8 +3,8 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0242",
-  related: ["ochre", "ores"],
+  changed: "0246",
+  related: ["ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
   action: "Stop more than 25 m from the nearest hole to watch the workers cross the sand.",
@@ -43,6 +43,15 @@ export default {
       picture: {
         src: "/cellarer-shut.webp",
         alt: "A round lid sits just below the dark rim of a hole in the sand.",
+      },
+    },
+    {
+      // Runtime/ColonyCellarbread.cs (Garden, Loaf, town.Alive).
+      heading: "Cellarbread under the chimney",
+      body: "Watch for workers to confirm the town is alive. Dig beside the central chimney with the soil hose. About 1.5 to 2 m down, look for pale, lobed loaves in the sand. This fungus is Cellarbread.",
+      picture: {
+        src: "/cellarbread.webp",
+        alt: "A cluster of cream and tan loaves with deep seams lies exposed in orange sand.",
       },
     },
   ],

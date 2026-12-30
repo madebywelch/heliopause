@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees"],
   since: "0008",
-  changed: "0243",
+  changed: "0252",
   related: ["vesper", "reedhart", "lumen-plants", "soil-hose"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
@@ -73,8 +73,9 @@ export default {
     },
     {
       // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
+      // Runtime/FloraPasture.cs (CanCut, Bundle), Substance.cs (Cuttings).
       heading: "Replant Ribbon Sedge",
-      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Listen for the roots tearing free. Your crew can see you carrying it. Look for damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to set it down. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds. Step away so a wild Reedhart can feed.",
+      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. The tuft lifts into a windowed case. Look for damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to open the case and plant it. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds. Grazers eat the same blades you cut. At Cut dry sedge, press F for 5 g. The roots stay in place.",
       picture: {
         src: "/sedge-ring.webp",
         alt: "A green ring marks a spot where the tuft in your hand will take root.",

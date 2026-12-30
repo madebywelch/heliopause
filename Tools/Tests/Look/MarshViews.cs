@@ -3,11 +3,105 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using Unity.Collections;
+using System.IO;
 
 namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("marsh-sneak")]
+        static IEnumerator MarshSneak(Vector3 spot,Vector3 light)
+        {
+            OceanWorld.World=0;
+            Helmet(false);
+            LifeAtlas.Forget();
+            LifeAtlas.Survey(LifeAtlas.DemeOf(719617728));
+            const double x=518733.5,z=2811592.8;
+            float y=OceanWorld.IntactHeight(x,z);
+            yield return Attend(new Watch{home=LifeAtlas.Home(719617728),time=540,east=x,north=z,
+                toEast=x+1,toNorth=z,ground=y,aim=y},1);
+            var plants=game.weather.GetComponent<FloraField>();
+            ThimbleNest nest=default;
+            double start=0;
+            for(int i=-3;i<=3;i++)
+            for(int j=-3;j<=3;j++)
+            {
+                if(!plants.Bank((int)(x/FloraField.GrassSide)+i,(int)(z/FloraField.GrassSide)+j,out var bank)) continue;
+                double time=bank.Departure(540)+27;
+                time+=8-(time+LifeHash.Unit(bank.key,19)*8)%8;
+                if(!bank.Outing(time,out _,out _) || start!=0 && (bank.brood || !nest.brood)) continue;
+                (nest,start)=(bank,time);
+            }
+            if(start==0) throw new InvalidOperationException("No active fern bank");
+            var way=nest.path.normalized;
+            var side=new Vector2(way.y,-way.x);
+            var suit=game.GetComponentsInChildren<Renderer>().Where(r=>r.enabled).ToArray();
+            foreach(var part in suit) part.enabled=false;
+            Call(game,"SetStation",Expedition.Station.Walking);
+            typeof(Footing).GetField("stance",Instance).SetValue(game.Feet,1f);
+            const float dt=1f/30;
+            BinarySystem.Reset(start-2);
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using var film=File.Create(Path.Combine(Folder,"sneak-film.txt"));
+            using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"sneak-audio.txt")));
+            using var notes=new StreamWriter(Path.Combine(Folder,"sneak.txt"));
+            notes.WriteLine($"{nest.key} at {nest.east},{nest.north} start {start} audio {AudioSettings.outputSampleRate}");
+            void Note(int frame)
+            {
+                notes.Write(frame);
+                foreach(ref readonly var a in game.Fauna.Foragers)
+                    if(a.Id!=0 && a.Herd==nest.key) notes.Write($" | {a.Seat} {a.Gaze.Turn:F1} {a.Act} {a.Vigilance:F2}");
+                notes.WriteLine();
+            }
+            float prior=Time.captureDeltaTime,volume=AudioListener.volume;
+            Time.captureDeltaTime=dt;
+            bool recording=AudioRenderer.Start();
+            AudioListener.volume=game.Settings.volume;
+            try
+            {
+                for(int frame=-60;frame<105;frame++)
+                {
+                    BinarySystem.Advance(dt);
+                    float t=Mathf.Clamp01(frame*dt/2);
+                    var offset=(-way*.67f+side*.74f)*(1.78f-.53f*t);
+                    double e=nest.east+offset.x,n=nest.north+offset.y;
+                    OceanWorld.TryFloor(e,n,out float floor);
+                    OceanWorld.TryFloor(nest.east,nest.north,out float lip);
+                    game.transform.position=Place(e,n,floor);
+                    var eye=Place(e,n,floor+1.05f);
+                    var target=Place(nest.east,nest.north,lip+.05f);
+                    game.eyes.fieldOfView=21;
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
+                    game.weather.Simulate(game,dt);
+                    plants.Refresh(false);
+                    game.Fauna.Tick(dt);
+                    Note(frame);
+                    yield return Frames(1);
+                    if(recording)
+                    {
+                        int count=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new NativeArray<float>(2*count,Allocator.Temp);
+                        if(count>0 && AudioRenderer.Render(buffer) && frame>=0)
+                            foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                    }
+                    if(frame<0) continue;
+                    Grab(image);
+                    var jpg=image.EncodeToJPG(92);
+                    film.Write(jpg,0,jpg.Length);
+                }
+            }
+            finally
+            {
+                if(recording) AudioRenderer.Stop();
+                Time.captureDeltaTime=prior;
+                AudioListener.volume=volume;
+                UnityEngine.Object.Destroy(image);
+                foreach(var part in suit) if(part) part.enabled=true;
+                game.enabled=true;
+            }
+        }
+
         // A wild Riftstalker on her own round comes past foraging Thimblebacks. Nobody is
         // placed. First somebody stands fifteen metres off for a quarter of an hour, and
         // marsh-hunt.txt gets a line for every twentieth of a second of each hunt: who looks

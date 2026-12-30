@@ -137,7 +137,7 @@ namespace Heliopause
             {
                 carrier=new KeeperCase(mount);
                 carrier.Frame.localRotation=Quaternion.Inverse(Glove);
-                carrier.Frame.localPosition=carrier.Frame.localRotation*new Vector3(0,.135f,.06f);
+                carrier.Frame.localPosition=carrier.Frame.localRotation*(-KeeperCase.HandleCentre);
                 sod=Child(carrier.Frame,"Ribbon Sedge with roots");
                 clod=Sod.InHand();
                 sod.gameObject.AddComponent<MeshFilter>().sharedMesh=clod;
@@ -204,7 +204,7 @@ namespace Heliopause
             sedge.Show(field,plug);
             raiseSedge=MoveTowards(raiseSedge,1,dt/.36f);
             float up=SmoothStep(0,1,raiseSedge);
-            mount.localPosition=new Vector3(.205f,-.30f-.28f*(1-up),.63f)+.024f*game.Feet.Heave;
+            mount.localPosition=new Vector3(.205f,-.325f-.28f*(1-up),.63f)+.024f*game.Feet.Heave;
             mount.localRotation=SedgeModel.Hold;
             mount.localScale=Vector3.one*.9f;
             hand.Pose(1,up,.9f,.35f);
