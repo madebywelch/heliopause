@@ -439,6 +439,7 @@ namespace Heliopause
             foreach(var layer in layers) layer.settled=layer.bare=0;
             ClearBrooms();
             ClearBeds();
+            ClearReeds();
             silverEast=double.NaN;
             ClearHeath();
             world=World;
@@ -1711,6 +1712,7 @@ namespace Heliopause
                 for(int i=0;i<layers.Length;i++) soils[i].Submit(this,layers[i],i);
                 Mouths(camera,inv,game.EcologyTime);
                 DrawSilver(camera,inv);
+                if(world==0 && !hidden) DrawReeds(camera,inv);
                 DrawHeath(camera,inv);
                 if(world==0 && sedges.Count>0 && !hidden) DrawPasture(camera,inv);
                 if(world==0 && !hidden) DrawBedMark(inv);
@@ -1763,6 +1765,7 @@ namespace Heliopause
             shreds.Clear();
             ForgetDoors();
             DisposeLee();
+            ClearReeds();
             ClearBrooms();
             ClearBeds();
             foreach(var mesh in silverFans) if(mesh) Destroy(mesh);

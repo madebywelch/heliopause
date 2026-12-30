@@ -66,9 +66,10 @@ namespace Heliopause
             }
 
             // A ground lens, so wide, from where it sits to its crown.
-            void Dome(Vector3 at,Quaternion q,float wide,float from,float rise)
+            void Dome(Vector3 at,Quaternion q,float wide,float from,float rise) => Dome(Lens,at,q,wide,from,rise,8);
+
+            void Dome(int mat,Vector3 at,Quaternion q,float wide,float from,float rise,int cuts)
             {
-                const int cuts=8;
                 float ball=(wide*wide+rise*rise)/(2*rise), open=Asin(wide/ball);
                 var arc=new Vector3[cuts+1];
                 for(int i=0;i<=cuts;i++)
@@ -76,7 +77,7 @@ namespace Heliopause
                     float a=open*(cuts-i)/cuts;
                     arc[i]=new Vector3(Sin(a)*ball,from+rise-ball*(1-Cos(a)),ball);
                 }
-                Turned(Lens,at,q,arc);
+                Turned(mat,at,q,arc);
             }
 
             // A monocular whose prisms float in a gimbal, so that six times stays still in the

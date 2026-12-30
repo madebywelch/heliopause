@@ -236,9 +236,10 @@ namespace Heliopause
             {
                 ref var can=ref game.Pack.Store.Slots[requested.State];
                 if(can.Item!=Inventory.Tool.Canister) return false;
+                double before=can.Charge;
                 can.Charge=oil;
                 game.Pack.Store.Revision++;
-                if(requested.Amount>0) game.ShowOil(requested);
+                game.ShowOil(requested,before);
                 return true;
             }
             Overflow=(number,HomeLedger.Shift(game.Pack.Store,null,delta));

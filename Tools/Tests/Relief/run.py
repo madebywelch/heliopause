@@ -15,6 +15,7 @@ def run():
     files, digest = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     flights = sys.argv[1:] == ["--flights"]
+    traffic = sys.argv[1:] == ["--cave-traffic"]
     check = "TerrainFlights" if flights else "ReliefChecks"
     if sys.argv[1:] == ["--damp"]:
         check = "DampChecks"
@@ -31,6 +32,10 @@ def run():
     if sys.argv[1:] == ["--cellarer"]:
         check = "CellarerChecks"
         source = HERE.parent / "Life"
+    if traffic:
+        check = "CaveTraffic"
+        source = HERE.parent / "Ground"
+        files[Path("Assets/Heliopause/Runtime/CaveChecks.cs")] = (source / "CaveChecks.cs").read_bytes()
     if sys.argv[1:] == ["--caves"]:
         check = "CaveChecks"
         source = HERE.parent / "Ground"
@@ -51,11 +56,20 @@ def run():
         if flights:
             (root / "disposable").touch()
             shutil.copyfile(HERE.parent / "Journey/Saves/Sounder.sav", root / "Journey.sav")
-        else:
+        elif not traffic:
             cmd.append("-quit")
-        env = dict(os.environ, HELIOPAUSE_SHIP="Swift" if flights else "Kestrel", HELIOPAUSE_SITE_SEED="1",
+        env = dict(os.environ, HELIOPAUSE_SHIP="Swift" if flights else "Dray" if traffic else "Kestrel", HELIOPAUSE_SITE_SEED="1",
                    HELIOPAUSE_SAVE_ROOT=str(root), HELIOPAUSE_OLD_SAVES=str(HERE.parent / "Journey/Saves"))
-        code = verify.unity(cmd, env, int(os.getenv("UNITY_TIMEOUT", "600")))
+        try:
+            code = verify.unity(cmd, env, int(os.getenv("UNITY_TIMEOUT", "600")))
+        except RuntimeError:
+            if log.exists():
+                lines = log.read_text(errors="replace").splitlines()
+                for line in lines:
+                    if line.startswith(("PASS ", "FAIL ", "RELIEF ")):
+                        print(line)
+                print("\n".join(lines[-30:]))
+            raise
         for line in log.read_text(errors="replace").splitlines():
             if "Leak Detected : Persistent" in line:
                 raise RuntimeError(f"Native memory still in use after survey shutdown ({log}). {line}")

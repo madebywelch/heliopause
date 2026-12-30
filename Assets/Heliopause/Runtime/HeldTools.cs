@@ -229,6 +229,7 @@ namespace Heliopause
             Touch.Dispose();
             wipe.Dispose();
             mover.Dispose();
+            claw?.Dispose();
             hand.Dispose();
             cells.Dispose();
             display.Dispose();
@@ -669,7 +670,7 @@ namespace Heliopause
         void Letters()
         {
             var type=game.avionics.Typeface;
-            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789° /.%,-",64);
+            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789°³ /.%,-",64);
             ink.mainTexture=type.material.mainTexture;
         }
 

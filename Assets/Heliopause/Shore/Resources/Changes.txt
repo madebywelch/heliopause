@@ -1,3 +1,7 @@
+0265
+- Hear a quiet gulp as you draw oil from a home tank
+- Sign-in appears only when you choose Join mega server
+
 0264
 - Guests rejoin automatically when the host changes ships at home
 

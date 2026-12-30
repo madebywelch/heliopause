@@ -13,7 +13,7 @@ namespace Heliopause
         // Seven decibels below the first gulp.
         const float Sunk=.45f;
         readonly Expedition game;
-        readonly AudioSource voice;
+        readonly AudioSource voice, draw;
         float level, age, gap=Same, at;
         bool was;
 
@@ -23,12 +23,30 @@ namespace Heliopause
             // Not on the canister, which is switched off the moment it is put away.
             var go=new GameObject("Canister mouth");
             go.transform.SetParent(game.eyes.transform,false);
-            voice=go.AddComponent<AudioSource>();
+            voice=Mouth(go,"CanFill");
+            // First gulp of CanFill at half gain (-33 LUFS), with the flow faded out.
+            // ffmpeg -i CanFill.wav -af "atrim=end=0.33,afade=t=out:st=0.21:d=0.12,volume=0.5" CanDraw.wav
+            draw=Mouth(go,"CanDraw");
+        }
+
+        static AudioSource Mouth(GameObject go,string clip)
+        {
+            var voice=go.AddComponent<AudioSource>();
             (voice.playOnAwake,voice.spatialBlend,voice.dopplerLevel,voice.volume)=(false,1,0,0);
             // An arm's length away. It only gives the direction.
             voice.rolloffMode=AudioRolloffMode.Linear;
             (voice.minDistance,voice.maxDistance,voice.spread)=(1000,1001,60);
-            voice.clip=Resources.Load<AudioClip>("Outdoors/CanFill");
+            voice.clip=Resources.Load<AudioClip>("Outdoors/"+clip);
+            return voice;
+        }
+
+        // A tank draw is instantaneous. Keep its single gulp independent of the dip fade.
+        internal void Draw()
+        {
+            if(!draw.clip || game.Tools.CanMouth is not {} mouth) return;
+            draw.transform.position=mouth;
+            draw.volume=Gain();
+            draw.Play();
         }
 
         internal void Tick(bool filling,float dt)
@@ -65,8 +83,13 @@ namespace Heliopause
             }
             was=filling;
             if(level<=0) return;
+            voice.volume=level*Mathf.Lerp(1,Sunk,Mathf.SmoothStep(0,1,(age-.5f)/1.2f))*Gain();
+        }
+
+        float Gain()
+        {
             var sky=game.weather.Surroundings;
-            voice.volume=level*Mathf.Lerp(1,Sunk,Mathf.SmoothStep(0,1,(age-.5f)/1.2f))*game.Settings.nature*
+            return game.Settings.nature*
                 (game.sounds?game.sounds.Others:1)*Hearing.Level(game.weather.LocalAir.Density)*(sky==null?1:1-sky.Here.Submerged);
         }
 

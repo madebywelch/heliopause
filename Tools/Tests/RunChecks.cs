@@ -528,8 +528,12 @@ namespace Heliopause
             // A control answers when the hand touches it, not when the key goes down.
             // The hand counts no more than .05 s a frame and stands still in a pause.
             var hand=UnityEngine.Object.FindAnyObjectByType<Expedition>()?.Tools?.Touch;
-            for(float reach=0;key==Key.E && hand?.Active==true && Time.timeScale>0 && reach<.2f;reach+=Mathf.Min(Time.deltaTime,.05f))
+            // TouchHand ticks in LateUpdate. Count the frame we yield, not the next one.
+            for(float reach=0;key==Key.E && hand?.Active==true && Time.timeScale>0 && reach<.2f;)
+            {
+                reach+=Mathf.Min(Time.deltaTime,.05f);
                 yield return null;
+            }
         }
 
         static void Station(Expedition e, Expedition.Station seat) =>
@@ -3953,9 +3957,10 @@ namespace Heliopause
             damage.Service();
             float height=e.Local.Position.y;
             var initialUp=Quaternion.Inverse(e.Rotation)*Vector3.up;
-            float limit=Time.maximumDeltaTime;
-            Time.maximumDeltaTime=.08f;
-            Time.timeScale=6;
+            // Bed locks the tilt when the load stops descending. Give it the
+            // same 60 Hz samples on every run, including the repairs between legs.
+            float before=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/60;
             for(int i=0;i<4;i++)
             {
                 var corner=LandingGear.Feet[i];
@@ -3975,8 +3980,8 @@ namespace Heliopause
                 float drop=height-e.Local.Position.y-Vector3.Dot(upChange,middle);
                 // The struts on the other corners extend as they are relieved,
                 // so the middle of the ship may hardly move.
-                Check(drop-tilt>.25f && drop>-.03f && tilt<-.1f && damage.CanSeal,
-                    $"leg {i} failure dropped its corner {drop-tilt:F3} m, the hull {drop:F3} m");
+                Check(e.Local.Bedded && drop-tilt>.25f && drop>-.03f && tilt<-.1f && damage.CanSeal,
+                    $"leg {i} failure dropped its corner {drop-tilt:F3} m, the hull {drop:F3} m, bedded={e.Local.Bedded}");
                 damage.Service();
                 yield return new WaitForSeconds(4);
                 Check(Shader.GetGlobalVectorArray("_FloraSupports")[2*i].w==1,
@@ -3984,8 +3989,7 @@ namespace Heliopause
                 Check(damage.LegsIntact==4 && damage.LegIntact(i) && Mathf.Abs(e.Local.Position.y-height)<.01f &&
                     Array.TrueForAll(pieces,t=>t.gameObject.activeSelf),$"leg {i} restored and hull supported");
             }
-            Time.timeScale=1;
-            Time.maximumDeltaTime=limit;
+            Time.captureDeltaTime=before;
         }
 
         static IEnumerator CheckFallback(Expedition e)

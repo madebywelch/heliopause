@@ -138,7 +138,7 @@ def play(app, out, patience=0, timeout=1500):
     with slot(patience):
         subprocess.run([str(binary), "-logFile", str(out / "player.log"), "-screen-fullscreen", "0",
                         "-screen-width", width, "-screen-height", height, *(["-deepprofiling"] if env.get("HELIOPAUSE_PERF_DEEP") == "1" else [])], env=env, timeout=timeout, check=True)
-    report(out)
+    report(out, f"{width}x{height}")
 
 
 def record(app, out, ship, legs):
@@ -332,9 +332,22 @@ def spread(values):
     return pick(.5), pick(.95), pick(.99), values[-1]
 
 
-def report(out):
+def report(out, requested=None):
     log = (out / "player.log").read_text(errors="replace")
     print(f"{log.count('Exception:')} exceptions")
+    # Cached players only logged screen and camera. Never infer the request from the screen.
+    size = re.search(r"^PERF .*?(?:requested (\d+x\d+) screen )?\d+x\d+ camera (\d+x\d+) focused ", log, re.M)
+    if not size:
+        sys.exit("Perf camera size missing from player.log")
+    requested = requested or size[1]
+    if not requested:
+        print("PERF requested size unknown, native resolution unverified")
+    elif requested != size[2]:
+        message = f"PERF camera mismatch: requested {requested}, camera {size[2]}. No timings."
+        if "PERF recording True" in log:
+            print(message)
+            return
+        sys.exit(message)
     for line in log.splitlines():
         if line.startswith(("PERF", "Built")) and " | " not in line:
             print(line)

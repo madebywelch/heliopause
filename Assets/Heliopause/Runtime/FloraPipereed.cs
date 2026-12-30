@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using int2=Unity.Mathematics.int2;
 using UnityEngine;
+using static Heliopause.OceanWorld;
 using UnityEngine.Rendering;
 using static UnityEngine.Mathf;
 
@@ -285,6 +287,135 @@ namespace Heliopause
                 mesh.bounds=new Bounds(new Vector3(0,1,0),new Vector3(3,2.8f,3));
                 return mesh;
             }
+        }
+    }
+
+    public sealed partial class FloraField
+    {
+        internal const int ReedEast=69612, ReedNorth=-1045360;
+        PipereedBed reeds;
+        List<int2> reedChannel;
+        float[] reedHeights;
+        StitchcaseBed stitchcase;
+        double reedTime=double.NaN;
+        (int larvae,int empty,long eatenMg) reedCases;
+        long reedLitter;
+
+        internal static float ReedDry
+        {
+            get
+            {
+                var season=LifeClock.Season(0,BinarySystem.Time,out float through);
+                return season switch
+                {
+                    LifeSeason.Thinning => SmoothStep(0,1,through),
+                    LifeSeason.Hard => 1,
+                    LifeSeason.Greenup => SmoothStep(1,0,through),
+                    _ => 0
+                };
+            }
+        }
+
+        // hp-qklul, MouthChecks.Season: zero breakers in 512 samples on
+        // these six vertices of the revision 2 channel. The first two wet
+        // vertices above them disagree with the shore lattice. Never extend
+        // this survey to another reach or infer shelter from unloaded tiles.
+        void SurveyReeds()
+        {
+            reedChannel=ReliefOutlet.Trace();
+            if(reedChannel==null) return;
+            int wet=reedChannel.FindIndex(p=>ReliefOutlet.Depth(p)>0);
+            int egg=wet+2, last=wet+7;
+            bool connected=reedChannel.Count==67 && wet>=1 && last<reedChannel.Count &&
+                reedChannel[egg].Equals(new int2(ReedEast,ReedNorth)) &&
+                reedChannel[egg+2].Equals(new int2(69612,-1045368)) &&
+                reedChannel[last].Equals(new int2(69604,-1045380));
+            if(!connected) return;
+
+            reedHeights=new float[reedChannel.Count];
+            for(int i=0;i<reedChannel.Count;i++)
+            {
+                var p=reedChannel[i];
+                reedHeights[i]=IntactHeight(p.x,p.y);
+            }
+            var flow=ReliefOutlet.Budget(reedChannel[0]);
+            double eggSalt=0;
+            bool eggSite=false;
+            for(int i=egg;i<=last;i++)
+            {
+                var p=reedChannel[i];
+                float bed=reedHeights[i];
+                float mean=Habitat.Sample(p.x,p.y,bed,Vector3.up).Zone.Celsius;
+                double salt=ReliefOutlet.SaltFraction(reedChannel,i,flow.low);
+                bool site=Pipereed.Site(World,ReliefMap.Revision,connected,Waterline(p.x,p.y)-OpenOcean.Draft-bed,mean,
+                    ReliefOutlet.ColdWater(p),flow.low,salt,breakers:false);
+                if(i==egg) (eggSite,eggSalt)=(site,salt);
+                if(!site || (i>=egg+2 && !StitchcaseBed.Supports(eggSite,site,i>egg,eggSalt,salt))) return;
+            }
+
+            reeds=new PipereedBed(ReedEast,ReedNorth);
+            for(int i=egg;i<=last;i++)
+            {
+                var p=reedChannel[i];
+                uint state=SiteSeed(0,p.x,p.y)|1;
+                var at=new Vector3(p.x-ReedEast,reedHeights[i],p.y-ReedNorth);
+                reeds.clumps.Add(new PipereedBed.Clump(at,360*Draw(ref state),.78f+.40f*Draw(ref state),
+                    (int)(Draw(ref state)*Pipereed.Forms)));
+            }
+            stitchcase=new StitchcaseBed(reeds.clumps.Count,ReedEast,ReedNorth);
+        }
+
+        // Stable donor address: ReliefOutlet.Edge and zero-based slot from
+        // the egg station. At.y is absolute bed height. The surveyed census
+        // stays fixed. A cut or impact invalidates the surveyed flow itself.
+        internal IReadOnlyList<PipereedBed.Clump> ReedRoots(
+            out (int larvae,int empty,long eatenMg) cases,out long litterMg)
+        {
+            cases=default;
+            litterMg=0;
+            if(!PipereedPair.Arrived || World!=0 || ReliefMap.Revision!=2 || !ReliefMap.Covers(0)) return null;
+            if(reedChannel==null) SurveyReeds();
+            if(reeds==null) return null;
+            // At a contact vertex this is OceanWorld.Height with the intact
+            // term cached. It also works for a host far outside streaming range.
+            if(GroundLedger.Current!=null || ImpactField.Count!=0)
+                for(int i=0;i<reedChannel.Count;i++)
+                {
+                    var p=reedChannel[i];
+                    float ground=reedHeights[i]+ImpactField.Sample(p.x,p.y);
+                    if(GroundLedger.Top(p.x,p.y,ground)!=reedHeights[i]) return null;
+                }
+
+            // The census is identical each orbit. At resets cumulative
+            // feeding at local midnight, including after a clock jump.
+            double now=BinarySystem.Time;
+            if(now!=reedTime)
+            {
+                reedTime=now;
+                reedCases=stitchcase.At(now);
+                reedLitter=Pipereed.LitterMg(reeds.clumps.Count,reedCases.eatenMg);
+            }
+            cases=reedCases;
+            litterMg=reedLitter;
+            return reeds.clumps;
+        }
+
+        void DrawReeds(Vector3 camera,Quaternion inv)
+        {
+            const float range=PipereedBed.Gone+24;
+            if(!PipereedPair.Arrived || Math.Abs(east+camera.x-ReedEast)>range ||
+                Math.Abs(north+camera.z-ReedNorth)>range || Abs(height+camera.y)>range ||
+                ReedRoots(out _,out _)==null) return;
+            reeds.Draw(camera,game.Rotation*game.eyes.transform.forward,inv,east,north,height,ReedDry);
+        }
+
+        void ClearReeds()
+        {
+            reeds?.Dispose();
+            reeds=null;
+            reedChannel=null;
+            reedTime=double.NaN;
+            reedHeights=null;
         }
     }
 

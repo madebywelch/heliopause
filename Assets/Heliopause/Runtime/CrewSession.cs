@@ -145,6 +145,20 @@ namespace Heliopause
         }
         internal readonly CrewAccount Account=new();
 
+        internal bool MegaOpen { get; private set; }
+
+        internal void OpenMega()
+        {
+            MegaOpen=true;
+            if(!Account.SignedIn) Account.Start();
+        }
+
+        internal void CloseMega()
+        {
+            MegaOpen=false;
+            Account.Cancel();
+        }
+
         public void OpenMenu()
         {
             if(!Active && !game.AtTitle) return;
@@ -154,7 +168,7 @@ namespace Heliopause
         }
         public void CloseMenu()
         {
-            Account.Cancel();
+            CloseMega();
             if(Connecting) Dispose();
             MenuOpen=false;
             game.CrewPointer(false);
@@ -165,7 +179,7 @@ namespace Heliopause
         void Connect(bool host)
         {
             if(link!=null || !game.AtTitle) return;
-            Account.Cancel();
+            CloseMega();
             Name=Name?.Trim();
             Address=Address?.Trim();
             if(!ValidName(Name)) { Status="Use 1 to 20 letters, digits, spaces or hyphens."; return; }
@@ -834,7 +848,7 @@ namespace Heliopause
 
         public void Dispose()
         {
-            Account.Cancel();
+            CloseMega();
             if(link!=null) Application.runInBackground=wasRunning;
             foreach(var member in members.Values) Epitaph(member,link.Traffic(member.Socket),"Session ended.");
             EndReplicas();

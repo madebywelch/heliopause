@@ -1,7 +1,7 @@
 using System; using System.IO; using System.IO.Compression; using System.Linq; using System.Collections.Generic; using System.Threading.Tasks; using UnityEngine; using Heliopause;
 static partial class View {
  // colour linear, metal, smooth
- static readonly (uint hex,float m,float s)[] F={(0x262729,.04f,.28f),(0x535757,.66f,.48f),(0xe2dac4,.1f,.46f),(0xeb8725,.16f,.41f),(0xbac2c3,.78f,.64f),(0x062127,.08f,.22f),(0x2985a3,.22f,.48f),(0x164967,.44f,.94f),(0xb9ab88,0,.16f),(0xfff1d2,0,.8f),(0x8a8f96,0,.2f),(0x51605a,0,.23f),(0xb0641c,0,.2f),(0x6b5c45,0,.05f)};
+ static readonly (uint hex,float m,float s)[] F={(0x262729,.04f,.28f),(0x535757,.66f,.48f),(0xe2dac4,.1f,.46f),(0xeb8725,.16f,.41f),(0xbac2c3,.78f,.64f),(0x062127,.08f,.22f),(0x2985a3,.22f,.48f),(0x164967,.44f,.94f),(0xb9ab88,0,.16f),(0xfff1d2,0,.8f),(0x8a8f96,0,.2f),(0x51605a,0,.23f),(0xb0641c,0,.2f),(0x6b5c45,0,.05f),(0x3a4a50,0,.9f),(0x59e6d9,0,.8f)};
  static float Lin(int c)=>MathF.Pow(c/255f,2.2f);
  static Vector3 Sky(Vector3 d,float rough){ float h=d.y; float k=Math.Clamp(h/(.15f+rough)+.5f,0,1); var g=new Vector3(.16f,.15f,.12f); var s=new Vector3(.55f,.68f,.85f)*(1.15f-.35f*Math.Clamp(h,0,1)); return g*(1-k)+s*k; }
  static readonly Vector3 Sun=new Vector3(-.5f,.75f,-.35f).normalized;
@@ -40,7 +40,7 @@ static partial class View {
  // Inside test of the glove by winding number, for the points of the tool and the reverse.
  static float Wind(Vector3 p,Vector3[] v,int[] t){double s=0;for(int i=0;i<t.Length;i+=3){var a=v[t[i]]-p;var b=v[t[i+1]]-p;var c=v[t[i+2]]-p;float la=a.magnitude,lb=b.magnitude,lc=c.magnitude;s+=2*Math.Atan2(Vector3.Dot(a,Vector3.Cross(b,c)),la*lb*lc+Vector3.Dot(a,b)*lc+Vector3.Dot(b,c)*la+Vector3.Dot(c,a)*lb);}return (float)(s/(4*Math.PI));}
  static void Main(string[] a){ string o=a[0]; if(a.Length>2&&a[2]=="ground"){Kit(o);return;} var gl=Glove(a[1]); bool all=a.Length<3;
-  foreach(string nm in all?new[]{"builder","hose","monocular","scanner","foam","lamp","air","kit","box"}:a.Skip(2)){ bool hose=nm=="hose"; var ms=Enumerable.Range(0,13).Select(i=>new Material{id=i}).ToArray(); var sw=System.Diagnostics.Stopwatch.StartNew(); var mesh=HeldTools.Make(nm,ms,out var used); Console.WriteLine($"drawn in {sw.Elapsed.TotalMilliseconds:F0} ms");
+  foreach(string nm in all?new[]{"builder","hose","monocular","scanner","foam","lamp","air","kit","box"}:a.Skip(2)){ bool hose=nm=="hose"; var ms=Enumerable.Range(0,16).Select(i=>new Material{id=i}).ToArray(); var sw=System.Diagnostics.Stopwatch.StartNew(); var mesh=HeldTools.Make(nm,ms,out var used); Console.WriteLine($"drawn in {sw.Elapsed.TotalMilliseconds:F0} ms");
    var subs=mesh.t.Select((t,i)=>(t,used[i].id)).ToList(); int bad=0; foreach(var (t,_) in subs) for(int i=0;i<t.Length;i+=3){var A=mesh.v[t[i]];var B=mesh.v[t[i+1]];var C=mesh.v[t[i+2]];var fn=Vector3.Cross(B-A,C-A);if(fn.magnitude>2e-7f&&Vector3.Dot(fn.normalized,(mesh.n[t[i]]+mesh.n[t[i+1]]+mesh.n[t[i+2]]).normalized)<-.2f)bad++;}
    Vector3 lo=new(9,9,9),hi=new(-9,-9,-9); foreach(var v in mesh.v){lo=new(MathF.Min(lo.x,v.x),MathF.Min(lo.y,v.y),MathF.Min(lo.z,v.z));hi=new(MathF.Max(hi.x,v.x),MathF.Max(hi.y,v.y),MathF.Max(hi.z,v.z));}
    Console.WriteLine($"{nm} triangles {mesh.t.Sum(t=>t.Length/3)} vertices {mesh.v.Length} finishes {used.Length} backward {bad} box {lo.x*1000:F0} {lo.y*1000:F0} {lo.z*1000:F0} .. {hi.x*1000:F0} {hi.y*1000:F0} {hi.z*1000:F0}");

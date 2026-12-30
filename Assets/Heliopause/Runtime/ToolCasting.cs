@@ -379,7 +379,12 @@ namespace Heliopause
                     Turned(Lens,at,Quaternion.identity,new(7.5f,116.5f),new(4,118,3),new(0,118.4f));
                 }
 
-                // The readout in its frame, on a gasket that keeps the hammering out of it.
+                Readout();
+            }
+
+            // The readout in its frame, on a gasket that keeps the hammering out of it.
+            void Readout()
+            {
                 Vector3[] face={new(-52,-32,10),new(52,-32,10),new(52,32,10),new(-52,32,10)};
                 Loft(Rubber,new(0,122,0),Back,Round(outline,true,new Vector3[]{new(-34,-21,14),new(34,-21,14),new(34,33,14),new(-34,33,14)}),false,new(0,34),new(0,37,1),new(-3,39.5f,2),new(0,42,1),new(0,46));
                 Loft(Alloy,new(0,136,0),Back,Round(outline,true,face),true,new(-9,43),new(-6,43,1),new(5,49,3),new(6.5f,58,1.6f),new(3.4f,59.6f,.8f),new(1.6f,56.4f),new(1,55));

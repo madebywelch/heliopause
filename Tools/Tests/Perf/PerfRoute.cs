@@ -583,18 +583,31 @@ namespace Heliopause
             // The editor and a small display both change the size asked for.
             game=FindAnyObjectByType<Expedition>();
             var size=Setting("SIZE","2974x1466").Split('x');
-            if(Screen.width!=int.Parse(size[0])) Screen.SetResolution(int.Parse(size[0]),int.Parse(size[1]),FullScreenMode.Windowed);
+            int width=int.Parse(size[0]), height=int.Parse(size[1]);
+            if(Screen.width!=width || Screen.height!=height)
+            {
+                Screen.SetResolution(width,height,FullScreenMode.Windowed);
+                yield return null;
+            }
             while(!game || !game.eyes || !game.AtTitle)
             {
                 yield return null;
                 game=FindAnyObjectByType<Expedition>();
+            }
+            int cameraWidth=game.eyes.pixelWidth, cameraHeight=game.eyes.pixelHeight;
+            string dimensions=$"requested {width}x{height} screen {Screen.width}x{Screen.height} camera {cameraWidth}x{cameraHeight}";
+            Debug.Log($"PERF {SystemInfo.graphicsDeviceName} {dimensions} focused {Application.isFocused} ship {game.Hull.Name}");
+            if(cameraWidth!=width || cameraHeight!=height)
+            {
+                // Shader collection can run on a smaller display, but its timings are unusable.
+                if(!states) throw new InvalidOperationException($"PERF FAIL camera mismatch: {dimensions}");
+                Debug.Log("PERF camera mismatch, shader recording only");
             }
             Leg("title");
             // As long as a player takes to read the menu once it is drawn.
             for(int i=0;i<4;i++) yield return null;
             Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));
             yield return For(5);
-            Debug.Log($"PERF {SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height} camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} focused {Application.isFocused} ship {game.Hull.Name}");
             if(Wants("settle"))
             {
                 yield return Settle();

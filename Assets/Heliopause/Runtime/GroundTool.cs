@@ -52,6 +52,8 @@ namespace Heliopause
             can=new CanSound(game);
         }
 
+        internal void DrawOil() => can.Draw();
+
         public void Dispose()
         {
             pumpView?.Dispose();

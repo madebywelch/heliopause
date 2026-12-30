@@ -619,11 +619,17 @@ namespace Heliopause
             var edit=new HomeEdit { Action=HomeAction.Oil, Site=homeView.Site.Id, Fitting=tank.Id, State=(byte)slot, Amount=amount };
             var no=Home.Submit(edit);
             if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
-            else if(!draw && (Crew?.Active!=true || Crew.IsHost)) ShowOil(edit);
+            else if(Crew?.Active!=true || Crew.IsHost) ShowOil(edit,grams);
         }
 
-        internal void ShowOil(in HomeEdit edit)
+        internal void ShowOil(in HomeEdit edit,double before)
         {
+            if(edit.Amount<0)
+            {
+                if(Pack.Holding(edit.State) && Pack.Store.Slots[edit.State].Charge>before)
+                    Cutter.DrawOil();
+                return;
+            }
             if(Pack.CanisterSlot==edit.State && Home.Of(Home.Ledger.Find(edit.Site)) is HomeField.View view &&
                 view.Site.Fittings.TryGetValue(edit.Fitting,out var tank) && tank.Kind==HomeKind.OilTank)
                 Tools.TipOil(view.Root,tank.Inlet);
