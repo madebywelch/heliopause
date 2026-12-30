@@ -116,7 +116,7 @@ namespace Heliopause
 
         static string Plural(Tool item) => item switch
         {
-            Tool.Tripod=>"tripod drills", Tool.Canister=>"oil canisters", Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills", Tool.Strap=>"cargo straps",
+            Tool.Tripod=>"tripod drills", Tool.Canister=>"oil canisters", Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Satellite=>"satellites", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills", Tool.Strap=>"cargo straps",
             Tool.HullPlate=>"hull plates", Tool.FieldSuit=>"field suits", Tool.ColdSuit=>"deep cold suits",
             _=>Items.Of(item).Name.ToLowerInvariant()
         };
@@ -214,7 +214,7 @@ namespace Heliopause
             ref readonly var row=ref Print.Table[index];
             if(Yard is HomeSite site) return Begin(site,index);
             if(row.Home) return false;
-            if(Guest && row.Makes==Tool.Box) { game.CrewNotice("Only the captain can print a box"); return false; }
+            if(Guest && row.Makes is Tool.Box or Tool.Satellite) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
             drained=0;
@@ -336,7 +336,8 @@ namespace Heliopause
         {
             var state=State;
             if(!state.Finished) return false;
-            if(Print.Table[state.Recipe-1].Makes==Tool.Box) return TakeBox();
+            var makes=Print.Table[state.Recipe-1].Makes;
+            if(makes is Tool.Box or Tool.Satellite) return TakeBox(makes);
             var thing=Print.Table[state.Recipe-1].Thing;
             if(game.Pack.Store.Room(thing.Item)<0) { game.CrewNotice("No room in the pack"); return false; }
             if(Guest) { if(Remote==null || Remote.Asking) return false; Remote.Ask(CrewMakers.Fetch); return true; }
@@ -345,12 +346,12 @@ namespace Heliopause
             return true;
         }
         // A box is too large for the pack and comes into the hands.
-        bool TakeBox()
+        bool TakeBox(Tool makes)
         {
             if(Guest) { game.CrewNotice("Only the captain can take the box"); return false; }
             if(game.Cells.Held!=null || game.Manifest.CarriedBy(game.FreightPeer)!=null) { game.CrewNotice("Hands full"); return false; }
-            if(!game.Manifest.Box(game.FreightPeer)) { game.CrewNotice("No more boxes can be kept"); return false; }
-            held.Add(Tool.Box);
+            if(!game.Manifest.Box(game.FreightPeer,makes==Tool.Satellite)) { game.CrewNotice("No more boxes can be kept"); return false; }
+            held.Add(makes);
             own=new MakerState { Kind=MakerState.Printer };
             // A save must never contain both a finished printer and its box.
             game.Manifest.Persist(game);

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // Stored in the solo ledger and exchanged with the crew. Append only.
-    public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife, Ore, Pillow, BedCase }
+    public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife, Ore, Pillow, BedCase, Satellite }
     // Secured stands anywhere in the ship, Hoisted hangs on her crane. Deck is only
     // read from saves of build 0074, which told a case on the floor from one on a stand.
     // Slung hangs below a ship that has slings, or is on its way there or back.
@@ -58,8 +58,11 @@ namespace Heliopause
         internal bool Bridge => Kind==FreightKind.BedCase;
         internal const string BedCase="Bed case";
         internal bool Occupies(int receiver) => Bed==receiver || Bridge && Bed+1==receiver;
-        public float Kilograms => Bridge ? Grams/1000f : 5 + Filled*Stuff.LumpKg;
-        public string Contents => Bridge ? $"{BedCase}   {Kilograms:0.#} kg" : Filled==0?"Empty ore box":$"Ore box   {Kilograms:0} kg";
+        internal bool Relay => Kind==FreightKind.Satellite;
+        internal Vector3 CaseSize => Relay ? new(.51f,.36f,.31f) : FreightCase.Size;
+        internal Transform CaseBody(Transform parent) => Relay ? new SatelliteModel(parent).Case : FreightCase.Build(parent);
+        public float Kilograms => Relay ? 20 : Bridge ? Grams/1000f : 5 + Filled*Stuff.LumpKg;
+        public string Contents => Relay ? "Satellite   20 kg" : Bridge ? $"{BedCase}   {Kilograms:0.#} kg" : Filled==0?"Empty ore box":$"Ore box   {Kilograms:0} kg";
         internal static int Batch(FreightKind kind) => kind switch
         {
             FreightKind.Medicinal=>40, FreightKind.Wildlife=>4, FreightKind.Premium=>100, _=>1

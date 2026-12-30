@@ -45,6 +45,10 @@ namespace Heliopause
         static double deadline;
         static bool failed;
 
+        // A batch shares one flight. Keep the recorded ground unless the caller
+        // explicitly requests a comparison with legacy: or relief:.
+        static bool RecordedUplands(string name) => name is "shot-154" or "shot-156" or "outside-cost";
+
         static LookViews()
         {
             if(string.IsNullOrEmpty(Folder)) return;
@@ -52,6 +56,7 @@ namespace Heliopause
             else if(Requested is "vesper-landings" or "stitchcase-bed" || Requested.StartsWith("relief:",StringComparison.Ordinal)
                 || Requested.StartsWith("cave-",StringComparison.Ordinal))
                 ReliefMap.NewFlight=ReliefMap.Current;
+            else if(Only.Split(',').All(RecordedUplands)) ReliefMap.NewFlight=1;
             EditorApplication.playModeStateChanged+=state=>{
                 if(state!=PlayModeStateChange.EnteredPlayMode) return;
                 // A machine that has not seen this ground shader yet compiles it for ten minutes.
@@ -3435,6 +3440,8 @@ namespace Heliopause
             Time.captureDeltaTime=1f/30;
             SetResolution();
             yield return Frames(30);
+            if(Requested==Wished && Only.Split(',').Any(RecordedUplands) && ReliefMap.Revision!=1)
+                throw new InvalidOperationException("Run shot-154, shot-156 and outside-cost separately from new terrain views, or specify relief: for a comparison.");
             var sky=Enum.Parse<WeatherPreset>(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_WEATHER")??"Clear");
             if(!game.weather.DebugPanel.Set(game,sky)) throw new InvalidOperationException(sky+" weather unavailable");
             game.GetComponent<Instruments>().enabled=false;

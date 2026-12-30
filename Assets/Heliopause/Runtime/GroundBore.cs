@@ -86,7 +86,7 @@ namespace Heliopause
             if(buried) return State.Buried;
             if(tilted) return State.Tilted;
             if(!(oilMl>=WellState.Step)) return State.Dry;
-            if(box is not { Own:true, Stage:FreightStage.Ground } || box.Filled>=Shipment.Most) return State.Box;
+            if(box is not { Kind:FreightKind.Ore, Stage:FreightStage.Ground } || box.Filled>=Shipment.Most) return State.Box;
             var ore=Ready();
             if(ore!=Matter.Air)
             {

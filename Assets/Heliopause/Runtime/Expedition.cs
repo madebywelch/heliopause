@@ -470,6 +470,7 @@ namespace Heliopause
         {
             Crew?.Present(Time.unscaledDeltaTime);
             if(!AtTitle) AdvanceSatellites();
+            DrawSatellites();
             if(!AtTitle) Cells?.Draw(Time.deltaTime);
             Home?.Draw();
             Board?.Draw();
@@ -490,6 +491,7 @@ namespace Heliopause
             EndRobotRehearsal();
             retiredRobot?.Dispose();
             if(Model) KestrelHelm.Unmount();
+            foreach(var relay in nearbyRelays) Destroy(relay.Case.gameObject);
             cases?.Dispose();
             ForgetCrane();
             Cargo.Dispose();
@@ -962,6 +964,7 @@ namespace Heliopause
             }
             Home.Tick(calm);
             weather.Crash.FlyStones(calm);
+            WorkSatellite(k,calm);
             TickFreight(calm);
             Pack.Tick(this,dt);
             Goods.Tick(calm);

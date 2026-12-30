@@ -480,6 +480,9 @@ namespace Heliopause
                 Parked!=null && Array.Exists(Parked,p=>Grip(p?.Stores) || Grip(p?.Closet))) schema=Grips;
             if(Vessel.Greenhouse.State!=0 || Parked!=null && Array.Exists(Parked,p=>p!=null && p.Vessel.Greenhouse.State!=0))
                 schema=RoofFreight;
+            static bool HasKit(ShipRecord ship) => ship?.Printing==(int)Inventory.Tool.Satellite ||
+                ship?.Cargo!=null && Array.Exists(ship.Cargo,job=>job?.Relay==true);
+            if(HasKit(this) || Parked!=null && Array.Exists(Parked,HasKit)) schema=Relays;
             if(Satellites?.Length>0)
             {
                 var relays=new HashSet<int>();

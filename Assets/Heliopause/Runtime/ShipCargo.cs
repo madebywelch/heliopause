@@ -270,12 +270,12 @@ namespace Heliopause
 
         Item Make(Shipment job)
         {
-            var item=new Item { Id=job.Id, Root=FreightCase.Build(frame) };
+            var item=new Item { Id=job.Id, Root=job.CaseBody(frame) };
             item.Root.name="Case "+job.Name;
             item.Root.SetLocalPositionAndRotation(job.Rest,job.Turn);
             if(!owner) return item;
             item.Shape=item.Root.gameObject.AddComponent<BoxCollider>();
-            item.Shape.size=FreightCase.Size;
+            item.Shape.size=job.CaseSize;
             // The solver holds a box by two points and lets each take the whole load, so
             // this is half of what the feet have: Expedition.Grip.
             if(!rubber) rubber=new PhysicsMaterial("Case feet") { dynamicFriction=.5f*Expedition.Grip, staticFriction=.5f*Expedition.Grip+.02f, bounciness=.12f, frictionCombine=PhysicsMaterialCombine.Minimum };
@@ -460,7 +460,7 @@ namespace Heliopause
             // It stands on its own feet, also on the ceiling of a ship that lies on her back.
             var up=turn*Vector3.up;
             // Just clear of the floor it stands on and of the wall it is pushed against.
-            int n=Physics.OverlapBoxNonAlloc(at+up*.012f,FreightCase.Size*.5f-new Vector3(.008f,.012f,.008f),touched,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            int n=Physics.OverlapBoxNonAlloc(at+up*.012f,(but?.CaseSize??FreightCase.Size)*.5f-new Vector3(.008f,.012f,.008f),touched,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<n;i++) if(Solid(touched[i],self)) return false;
             n=Physics.BoxCastNonAlloc(at,new Vector3(FreightCase.Size.x*.42f,.01f,FreightCase.Size.z*.42f),-up,below,turn,8,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<n;i++)
@@ -520,7 +520,7 @@ namespace Heliopause
 
         // Where the case in hand would stand: on the floor or the case that is looked
         // at, a little nearer if something is in the way. False if no floor is in reach.
-        internal bool Stand(Ray ray,float turn,out Pose pose,out bool fits)
+        internal bool Stand(Ray ray,float turn,out Pose pose,out bool fits,Shipment held=null)
         {
             pose=default;
             fits=false;
@@ -547,7 +547,7 @@ namespace Heliopause
                     if(!Floor(p+up*.05f,up,out var here) || Abs(Vector3.Dot(here-floor,up))>.03f) continue;
                     var at=new Pose(frame.InverseTransformPoint(here)+lift*(Feet+.003f),facing);
                     if(i==0) pose=at;
-                    if(Away(at.position) || !Fits(at,null,out _) || !Stands(at,null)) continue;
+                    if(Away(at.position) || !Fits(at,held,out _) || !Stands(at,null)) continue;
                     pose=at;
                     return fits=true;
                 }
@@ -557,7 +557,7 @@ namespace Heliopause
             var along=lower.Root.localRotation;
             if(Quaternion.Angle(along,facing)>90) along*=Quaternion.Euler(0,180,0);
             var top=new Pose(lower.Root.localPosition+lift*(FreightCase.Size.y+.003f),along);
-            if(Fits(top,null,out _) && Stands(top,null)) (pose,fits)=(top,true);
+            if(Fits(top,held,out _) && Stands(top,null)) (pose,fits)=(top,true);
             return true;
         }
 
@@ -845,7 +845,7 @@ namespace Heliopause
         // The case in hand and the floor of the ship in front of it.
         bool AimDeck(Ray ray,Shipment held)
         {
-            if(Outside || !Model || !Cargo.Stand(ray,caseTurn,out freightStand,out bool fits)) return false;
+            if(Outside || !Model || !Cargo.Stand(ray,caseTurn,out freightStand,out bool fits,held)) return false;
             Stowing=true;
             if(turned!=held.Id) (turned,caseTurn)=(held.Id,0);
             Likeness(freightStand,fits);

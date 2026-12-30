@@ -6,6 +6,14 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
+    // Compile beside JourneyStart.cs, as for the relief checks. Keep each
+    // departure with its own ore marks when the set of first landings changes.
+    public readonly partial struct LandingSite
+    {
+        internal static (int x,int z,(string name,int east,int north)[] marks)[] SightRoutes() =>
+            Starts.Select(site=>(site.East,site.North,site.Marks)).ToArray();
+    }
+
     public static class FlightSight
     {
         // A route for the heap-flight picture: through two or three heaps in 36 seconds,
@@ -16,7 +24,7 @@ namespace Heliopause
             ReliefMap.Use(ReliefMap.Current);
             var air=new Squall();
             // The relief map loads on the first question, which only this thread may ask.
-            IntactHeight(-20640,-64364); air.FrontOn(0,0,0); SolarSystem.Surface(0,0,0,0,0);
+            IntactHeight(0,0); air.FrontOn(0,0,0); SolarSystem.Surface(0,0,0,0,0);
             var found=new System.Collections.Concurrent.ConcurrentBag<(float score,string line)>();
             Parallel.For(0,6000,n=>
             {
@@ -61,7 +69,7 @@ namespace Heliopause
             var air=new Squall();
             const float speed=120, step=.5f;
             const int count=1500;
-            var sites=new (int x,int z)[]{(-20640,-64364),(7460,46996),(-35940,-44488),(-26059,-62492),(-11000,-47000)};
+            var sites=LandingSite.SightRoutes();
             Parallel.ForEach(new[]{500,1000,1300,1500,2000,2500,3000,5000,6500},height=>
             {
                 var fair=new System.Collections.Generic.List<float>();
@@ -70,7 +78,7 @@ namespace Heliopause
                 for(int i=0;i<sites.Length;i++)
                 for(int j=0;j<24;j++)
                 {
-                    float from=SiteSeed(0,j+1,97)%86400, way=2*Mathf.PI*(j*.618f+i*.2f);
+                    float from=SiteSeed(0,j+1,97)%86400, way=2*Mathf.PI*(j*.618f+(float)i/sites.Length);
                     float run=0; bool wet=false;
                     for(int t=0;t<count;t++)
                     {
@@ -99,8 +107,7 @@ namespace Heliopause
         {
             World=0;
             ReliefMap.Use(ReliefMap.Current);
-            var sites=new (int x,int z)[]{(-20640,-64364),(7460,46996),(-35940,-44488)};
-            var marks=LandingSite.Showings(null).ToArray();
+            var sites=LandingSite.SightRoutes();
             var heights=new[]{200,500,1000,2000,3000,5000};
             var blind=new int[heights.Length];
             var poor=new int[heights.Length];
@@ -123,7 +130,7 @@ namespace Heliopause
             float peak=0,high=0;
             for(int i=0;i<sites.Length;i++)
             {
-                var (x,z)=sites[i];
+                var (x,z,marks)=sites[i];
                 var spot=new HomeSpot(0,x,z,Mathf.Max(0,IntactHeight(x,z)));
                 // Cross the peak shower of the day at frame cadence.
                 float strongest=0;
@@ -151,13 +158,13 @@ namespace Heliopause
                     prev=a;
                 }
                 Debug.Log($"SIGHT peak={strongest} at {when} max steps rain={rainStep} cover={coverStep} base={baseStep}");
-                Debug.Log($"SIGHT home{i} ground={spot.Height} wind={wind/8640:F5} sun={sun/8640:F5}");
-                foreach(var mark in marks.Skip(3*i).Take(3))
+                Debug.Log($"SIGHT home{i} at {x},{z} ground={spot.Height} wind={wind/8640:F5} sun={sun/8640:F5}");
+                foreach(var mark in marks)
                 for(int t=0;t<1200;t+=2)
                 {
                     double fraction=Math.Min(1,t/240d);
-                    double east=x+(mark.latitude*Radius-x)*fraction;
-                    double north=z+(mark.longitude*Radius-z)*fraction;
+                    double east=x+mark.east*fraction;
+                    double north=z+mark.north*fraction;
                     float ground=Mathf.Max(0,IntactHeight(east,north));
                     high=Math.Max(ground,high);
                     for(int j=0;j<24;j++)

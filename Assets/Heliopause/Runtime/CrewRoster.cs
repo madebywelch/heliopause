@@ -59,7 +59,7 @@ namespace Heliopause
                 public int Slot,Revision,Carrier,Bed,BedGrams;
                 public FreightStage Stage;
                 public float Haul,Condition;
-                public bool Leaving,Afield,Lashed;
+                public bool Leaving,Afield,Lashed,Satellite;
                 public Perch Spot;
                 public Vector3 Rest;
                 public Quaternion Turn;
@@ -69,14 +69,14 @@ namespace Heliopause
                 {
                     Id=job.Id; Slot=job.Slot; Revision=job.Revision; Carrier=job.Carrier; Bed=job.Bed; BedGrams=job.Bridge?job.Grams:0;
                     Stage=job.Stage; Haul=job.Haul; Condition=job.Condition;
-                    Leaving=job.Leaving; Afield=job.Afield; Lashed=job.Lashed;
+                    Satellite=job.Relay; Leaving=job.Leaving; Afield=job.Afield; Lashed=job.Lashed;
                     Spot=job.Spot; Rest=job.Rest; Turn=job.Turn; Lumps=job.Lumps;
                 }
 
                 internal Shipment Unpack() => new()
                 {
-                    Kind=BedGrams==0?FreightKind.Ore:FreightKind.BedCase,Grams=BedGrams,
-                    Name=BedGrams==0?Shipment.OreBox:Shipment.BedCase,Origin=-1,Destination=-1,LoadedOnce=true,
+                    Kind=Satellite?FreightKind.Satellite:BedGrams==0?FreightKind.Ore:FreightKind.BedCase,Grams=BedGrams,
+                    Name=Satellite?"Satellite":BedGrams==0?Shipment.OreBox:Shipment.BedCase,Origin=-1,Destination=-1,LoadedOnce=true,
                     Id=Id,Slot=Slot,Revision=Revision,Carrier=Carrier,Bed=Bed,Stage=Stage,
                     Haul=Haul,Condition=Condition,Leaving=Leaving,Afield=Afield,Lashed=Lashed,
                     Spot=Spot,Rest=Rest,Turn=Turn,Lumps=Lumps

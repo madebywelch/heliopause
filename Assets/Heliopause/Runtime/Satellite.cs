@@ -25,13 +25,16 @@ namespace Heliopause
         public double Epoch, Charge, SilentSeconds;
         public double3 Position, Velocity;
         public Vector3 Normal;
+        public Vector3 Across, Panels;
         public bool Open, Lost;
         public HomePacket Packet;
 
         internal bool Valid => Id>0 && (uint)World<OceanWorld.WorldCount &&
             Epoch is >=0 and <=1e10 && Charge is >=0 and <=Satellite.Capacity &&
             SilentSeconds is >=0 and <=1e10 && math.lengthsq(Position) is >0 and <1e40 && math.lengthsq(Velocity)<1e20 &&
-            Normal.sqrMagnitude is >.999f and <1.001f;
+            Normal.sqrMagnitude is >.999f and <1.001f &&
+            (Across==Vector3.zero || Across.sqrMagnitude is >.999f and <1.001f) &&
+            Panels.x is >=0 and <=1 && Panels.y is >=0 and <=1 && Panels.z is >=-90 and <=90;
     }
 
     internal sealed class Satellite
@@ -39,11 +42,15 @@ namespace Heliopause
         // Joules. 12 Wh runs the 12 W radio for 60 minutes. At Vesper a
         // face-on pair gives 36 W, replacing a 47 minute shadow in 23.5 min.
         internal const double Capacity=12*3600;
-        const double Radio=12, Leaves=36;
+        internal const double Radio=12;
+        internal static double Output(double incidence,SolarLight sun) => 36*incidence*sun.Irradiance*sun.Visibility;
         internal readonly int Id;
         internal readonly byte Home;
         internal readonly Orbit Path;
         internal Vector3 Normal; // Front of both leaves, fixed in inertial axes.
+        // Long axis in inertial coordinates and the left, right and tilt stops.
+        // Old saves only know Normal and Open and have no long axis.
+        internal Vector3 Across, Panels;
         internal bool Open;
         internal double Charge { get; private set; }
         double silentSeconds;
@@ -74,6 +81,7 @@ namespace Heliopause
 
         internal Satellite(SatelliteRecord s)
         {
+            (Across,Panels)=(s.Across,s.Panels);
             silentSeconds=s.SilentSeconds;
             Packet=s.Packet;
             Path=new Orbit(s.World,s.Position,s.Velocity,s.Epoch);
@@ -81,7 +89,7 @@ namespace Heliopause
         }
 
         internal SatelliteRecord Capture() => new() {
-            Id=Id, Home=Home, World=Path.World, Epoch=Path.Epoch,
+            Across=Across, Panels=Panels, Id=Id, Home=Home, World=Path.World, Epoch=Path.Epoch,
             Position=Path.RelativePosition, Velocity=Path.RelativeVelocity,
             Normal=Normal, Open=Open, Charge=Charge, Lost=Lost, SilentSeconds=silentSeconds, Packet=Packet
         };
@@ -108,7 +116,7 @@ namespace Heliopause
                 if(Contact(Path)) { Lost=true; break; }
                 var sun=SolarSystem.At(Path.BarycentricPosition,Path.Epoch);
                 double incidence=Open?Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection)):0;
-                Charge=Math.Clamp(Charge+Leaves*incidence*sun.Irradiance*sun.Visibility-Radio,0,Capacity);
+                Charge=Math.Clamp(Charge+Output(incidence,sun)-Radio,0,Capacity);
                 silentSeconds=Charge>0?0:silentSeconds+1;
                 if(Transmitting && site is { Standing:true } && site.Anchor.World==Path.World &&
                     (!Packet.Matches(site) || Path.Epoch-Packet.Epoch>=60))

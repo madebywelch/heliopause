@@ -17,6 +17,7 @@ namespace Heliopause
             (game.Pack.LadderTool!=Tool.None || game.Cells.Held!=null || game.Freight?.CarriedBy(game.FreightPeer)!=null);
         readonly ToolGrip hand;
         Transform cargo;
+        SatelliteModel relay;
         GroundDrill folded;
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
         readonly Transform[] items=new Transform[Stuff.Range];
@@ -324,7 +325,7 @@ namespace Heliopause
             Tool.Builder=>Quaternion.Euler(-14,118,8),
             Tool.Foam=>Quaternion.Euler(-14,122,4),
             Tool.Kit=>Quaternion.Euler(-14,32,-8),
-            Tool.Box=>Quaternion.Euler(-30,32,0),
+            Tool.Box or Tool.Satellite=>Quaternion.Euler(-30,32,0),
             Tool.Mover=>Quaternion.Euler(-14,118,6),
             Tool.Lamp=>Quaternion.Euler(-14,150,6),
             Tool.Canister=>Quaternion.Euler(-16,-38,0),
@@ -500,7 +501,28 @@ namespace Heliopause
             var heave=game.Feet.Heave;
             grip+=new Vector3(heave.x-.6f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.045f*give);
             var attitude=Quaternion.Euler(-7+7*give*heave.z,-16-6*give*game.Feet.Trail,2.5f*sway*Cos(phase)-7*give*heave.x);
-            Retract(eye,grip,attitude,FreightCase.Size*.5f,FreightCase.Handle,scale,dt);
+            if(job?.Relay==true && game.RelayHands is SatelliteHands work)
+            {
+                mount.localPosition=work.Grip;
+                mount.localRotation=FreightCase.Glove;
+                mount.localScale=Vector3.one*SatelliteHands.Scale;
+                hand.Pose(1,raised,SatelliteHands.Scale,placed:true);
+                relay.SetLeaves(work.Left,work.Right,work.Tilt);
+                FreightCase.Grip(cargo,work.Lit?1:2);
+                if(work.Reach>0)
+                {
+                    var hinge=new Vector3(work.LeftHand?-.246f:.246f,-.02f,-.15f);
+                    cells.Left().Bring(game.transform,cargo.TransformPoint(hinge),cargo.rotation*CellHands.Hand.GloveFor(-1),
+                        work.Reach,.25f,SatelliteHands.Scale);
+                }
+                return;
+            }
+            if(relay!=null)
+            {
+                relay.SetLeaves(0,0,0);
+                FreightCase.Grip(cargo,0);
+            }
+            Retract(eye,grip,attitude,(job?.CaseSize??FreightCase.Size)*.5f,FreightCase.Handle,scale,dt);
             grip*=clearance;
             MeetHandle(ref grip,ref attitude);
             mount.localPosition=grip;
@@ -560,6 +582,13 @@ namespace Heliopause
             }
             if(Touch.Side>0 && (desired!=Tool.None || laden || job!=null)) Touch.End();
             if(desired!=Tool.Mover && Current==Tool.Mover) cells.Left().Lent=false;
+            if(job!=null && cargo && job.Relay!=(relay!=null))
+            {
+                cargo.gameObject.SetActive(false);
+                Object.Destroy(cargo.gameObject);
+                cargo=null;
+                relay=null;
+            }
             if(desired!=Current || Carrying!=(job!=null) || laden!=hauling)
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
@@ -576,7 +605,8 @@ namespace Heliopause
                 if(!Visible && job==null && !laden) hand.Pose(0,0,1);
                 if(job!=null && !cargo)
                 {
-                    cargo=FreightCase.Build(mount);
+                    if(job.Relay) relay=new SatelliteModel(mount);
+                    cargo=relay?.Case??FreightCase.Build(mount);
                     cargo.localRotation=Quaternion.Inverse(FreightCase.Glove);
                     cargo.localPosition=-(cargo.localRotation*FreightCase.Handle);
                     foreach(var renderer in cargo.GetComponentsInChildren<MeshRenderer>(true))
@@ -1001,7 +1031,7 @@ namespace Heliopause
             {
                 // Nobody holds a box or a can up like a tool.
                 if(tool==Tool.Tripod) DrillHead();
-                else if(tool==Tool.Box) OreCrate();
+                else if(tool is Tool.Box or Tool.Satellite) OreCrate();
                 else if(tool!=Tool.Canister)
                 {
                     Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);

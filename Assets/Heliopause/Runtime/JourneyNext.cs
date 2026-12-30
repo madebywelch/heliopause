@@ -269,7 +269,7 @@ namespace Heliopause
         bool Owns(Tool item)
         {
             if(item!=Tool.Box) return game.Pack.Store.Owns(item) || game.Stores.Owns(item);
-            for(int i=0;i<game.Manifest.Capacity;i++) if(game.Manifest[i] is { Own:true }) return true;
+            for(int i=0;i<game.Manifest.Capacity;i++) if(game.Manifest[i] is { Kind:FreightKind.Ore }) return true;
             return false;
         }
 

@@ -142,7 +142,7 @@ namespace Heliopause
             if(manifest==null) return null;
             for(int i=0;i<manifest.Capacity;i++)
             {
-                if(manifest[i] is not { Own:true, Stage:FreightStage.Ground } box || box.Spot.World!=Site.World || box.Spot.Sunk) continue;
+                if(manifest[i] is not { Kind:FreightKind.Ore, Stage:FreightStage.Ground } box || box.Spot.World!=Site.World || box.Spot.Sunk) continue;
                 var offset=Local(box.Spot)-GroundKit.BoxSpot;
                 var delta=Quaternion.Inverse(box.Spot.Pose)*Site.Pose*offset;
                 if(Mathf.Abs(delta.x)<.20f && Mathf.Abs(delta.z)<.11f && Mathf.Abs(delta.y)<.17f) return box;

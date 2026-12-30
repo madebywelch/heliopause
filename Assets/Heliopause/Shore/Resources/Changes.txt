@@ -1,3 +1,6 @@
+0342
+- Print a satellite and launch it by hand from the safety line
+
 0341
 - Repairs that you will not notice
 

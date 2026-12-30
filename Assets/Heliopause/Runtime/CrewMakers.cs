@@ -110,7 +110,7 @@ namespace Heliopause
             mine.Peer=source;
             mine.Answered=r.Number;
             int recipe=r.Wish==Fetch?game.Goods.Own.Recipe:r.Wish;
-            mine.Granted=aboard && (r.Wish!=Fetch || r.Tray==recipe) && recipe!=Print.Row(Inventory.Tool.Box) &&
+            mine.Granted=aboard && (r.Wish!=Fetch || r.Tray==recipe) && recipe!=Print.Row(Inventory.Tool.Box) && recipe!=Print.Row(Inventory.Tool.Satellite) &&
                 (r.Wish==Fetch?game.Goods.Clear(out _):game.Goods.Start(r.Wish,r.Can));
         }
 

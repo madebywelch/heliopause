@@ -47,6 +47,7 @@ namespace Heliopause
             Row(Tool.FieldSuit,"Field suit","For long walks where it is mild. Takes two places.","10 minutes   /   -25 to 50 °C",1,14);
             Row(Tool.ColdSuit,"Deep cold suit","For nights on ice and for open space. Heavy, slow and full of pockets. Takes two places.","20 minutes   /   -130 to 45 °C",1,31);
             Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Same battery as the tools",1,.7f);
+            Row(Tool.Satellite,"Satellite","Take it out on the safety line in orbit. Open both leaves and turn them to the sun before pushing off.","20 kg   /   One hour on battery",1,20);
             Row(Tool.Box,"Ore box","Set it down where you dig and the lumps go in. Beside a furnace it empties in one go.","200 kg when full   /   Carried like a case",1,5);
             Row(Tool.Canister,"Oil canister","Aim at the wet centre of an oil seep and hold left click to fill. Carry it back to your ship.","20 L   /   Light oil",1,3);
             Row(Tool.Tripod,"Tripod drill","E on ground to unfold. Fit rods at the head. Stand an ore box under the chute. Aim at the base to fold.","40 × 1 m rods   /   Needs 31 kW and oil",1,18);
@@ -191,7 +192,8 @@ namespace Heliopause
             new(Tool.ColdSuit,.50f,(Substance.Carbon,14),(Substance.Alloy,8),(Substance.Aluminium,3),(Substance.Glass,2),(Substance.Wire,4)),
             new(Tool.Canister,.10f,(Substance.Steel,3)),
             new(Tool.Tripod,.5f,(Substance.Steel,15),(Substance.Circuits,2),(Substance.Wire,1)),
-            new(Tool.HullPlate,.10f,(Substance.Steel,4))
+            new(Tool.HullPlate,.10f,(Substance.Steel,4)),
+            new(Tool.Satellite,.75f,(Substance.Aluminium,8),(Substance.Glass,4),(Substance.Cells,4),(Substance.Circuits,2),(Substance.Wire,2))
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.

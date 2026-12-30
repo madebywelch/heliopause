@@ -66,6 +66,14 @@ namespace Heliopause
             return (hinge,cells.Instance(hinge));
         }
 
+        // The right hinge also draws out the aerial on the hand-deployed kit.
+        internal void SetLeaves(float a,float b,float angle)
+        {
+            if(left==a && right==b && tilt==angle && aerial==b) return;
+            (left,right,tilt,aerial)=(a,b,angle,b);
+            Pose();
+        }
+
         void Pose()
         {
             // Both swing outward past the ends of the case. The left one is the same part upside down.

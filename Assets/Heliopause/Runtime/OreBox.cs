@@ -15,7 +15,7 @@ namespace Heliopause
         const int Kinds=8;
         // Lumps by ore, up to twenty to an entry, as in a pack.
         [SerializeField] internal ItemStack[] Lumps;
-        internal bool Own => Kind==FreightKind.Ore || Bridge;
+        internal bool Own => Kind==FreightKind.Ore || Bridge || Relay;
 
         internal static Shipment EmptyBox() => new() { Id=Guid.NewGuid().ToString("N"), Name=OreBox, Kind=FreightKind.Ore,
             Origin=-1, Destination=-1, Stage=FreightStage.Secured, LoadedOnce=true, Condition=0 };
@@ -53,6 +53,7 @@ namespace Heliopause
             get
             {
                 if(Origin!=-1 || Destination!=-1 || Fee!=0 || Cost!=0 || !LoadedOnce || Stage==FreightStage.Pickup || Lumps?.Length>Kinds) return false;
+                if(Relay) return Lumps is not { Length:>0 };
                 if(Bridge) return Stage==FreightStage.Strapped && Bed==VehicleBed.Receivers &&
                     Grams is >=12000 and <=40000 && Lumps is not { Length:>0 } && !Lashed;
                 if(Lumps!=null) foreach(var s in Lumps) if(s.Empty || !s.Valid || !Stuff.IsOre(s.Item)) return false;
@@ -95,10 +96,11 @@ namespace Heliopause
     public sealed partial class CourierManifest
     {
         // Fresh from the printer, into the hands of whoever takes it.
-        internal bool Box(int peer)
+        internal bool Box(int peer,bool satellite=false)
         {
             if(Count>=Capacity || CarriedBy(peer)!=null) return false;
             var box=Shipment.EmptyBox();
+            if(satellite) (box.Kind,box.Name,box.Condition)=(FreightKind.Satellite,"Satellite",1);
             (box.Stage,box.Carrier)=(FreightStage.Carried,peer);
             while(slots[box.Slot]!=null) box.Slot++;
             slots[box.Slot]=box;
@@ -315,7 +317,7 @@ namespace Heliopause
         const float Tipping=2.6f;
 
         // In the middle of a line, after what the hands do with it.
-        static string Called(Shipment job) => job.Filled==0 ? "the empty ore box" : $"the ore box   {job.Kilograms:0} kg";
+        static string Called(Shipment job) => job.Relay ? "the satellite   20 kg" : job.Filled==0 ? "the empty ore box" : $"the ore box   {job.Kilograms:0} kg";
         static string Tag(Shipment job) => Called(job);
 
         bool PackHasOre
@@ -330,7 +332,7 @@ namespace Heliopause
         // After the prompt for hands. F puts in what the pack has.
         void OfferOre(Shipment job)
         {
-            if(!job.Own || Crew?.Visiting==true || job.Filled>=Shipment.Most || !PackHasOre) return;
+            if(job.Kind!=FreightKind.Ore || Crew?.Visiting==true || job.Filled>=Shipment.Most || !PackHasOre) return;
             boxAimed=job;
             Prompt+="     F   Put your ore in";
         }

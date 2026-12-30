@@ -152,7 +152,7 @@ namespace Heliopause
                 var job=manifest[i];
                 if(job?.OnGround!=true || !job.Spot.Locate(game,out var at) ||
                     (at.position-game.eyes.transform.position).sqrMagnitude>Sight*Sight) continue;
-                if(!views.TryGetValue(job.Id,out var view)) views[job.Id]=view=new View { Root=FreightCase.Build(game.weather.transform) };
+                if(!views.TryGetValue(job.Id,out var view)) views[job.Id]=view=new View { Root=job.CaseBody(game.weather.transform) };
                 view.Used=true;
                 view.Root.SetPositionAndRotation(at.position,at.rotation);
                 if(view.Condition==job.Condition) continue;
@@ -307,7 +307,7 @@ namespace Heliopause
             if(AimDeck(ray,held)) return;
             if(!Outside || !FreightLanded || !Cases.Floor(ray,out freightSpot)) return;
             (focus,freightSlot,freightAction)=(Use.Freight,held.Slot,FreightAction.SetDown);
-            bool chute=held.Own && (Crew?.Visiting!=true || Crew.Me.Aboard==0) && Cutter.Tripod?.Align(ref freightSpot)==true;
+            bool chute=held.Kind==FreightKind.Ore && (Crew?.Visiting!=true || Crew.Me.Aboard==0) && Cutter.Tripod?.Align(ref freightSpot)==true;
             freightBed=chute?1:0;
             bool under=Cargo.Controller is HeronCrane frame && freightSpot.Locate(this,out var at) &&
                 frame.InReach(at.position) && (at.rotation*Vector3.up).y>=FrameLevel;
