@@ -21,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0262",
+  changed: "0265",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -101,13 +101,23 @@ export default {
       },
     },
     {
-      // Runtime/CrewMenu.cs and CrewAccount.cs (CrewMacRefreshStore, CrewMemoryRefreshStore, Exchange, SignOut).
-      heading: "Rejoin the mega server or sign out",
-      keywords: ["log out", "logout", "switch account"],
-      body: "Open Multiplayer and choose Join mega server. Sign in through your browser the first time. Rejoin without the browser while the game is open and your sign-in is valid. On Mac, your sign-in also survives restarts and game updates. To switch accounts, choose Sign out beside Signed in, even offline. Join again to open the browser.",
+      // Runtime/CrewMenu.cs, CrewSession.cs (OpenMega) and CrewAccount.cs (CrewMacRefreshStore, CrewWindowsRefreshStore, CrewMemoryRefreshStore, Exchange, SignOut).
+      heading: "Sign in to the mega server",
+      keywords: ["log out", "logout", "switch account", "sign out"],
+      body: "Host or join a session without signing in. Only Join mega server at the bottom of Multiplayer opens sign-in. The first time, finish in your browser. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. Choose Sign in to open the browser again.",
       picture: {
-        src: "/sign-out.webp",
-        alt: "The Sign out button sits to the right of Signed in at the bottom of Multiplayer.",
+        src: "/join-mega-server.webp",
+        alt: "Join mega server sits below Back and Start hosting in Multiplayer.",
+      },
+    },
+    {
+      // Runtime/WayIn.cs (BoardParked), HomeLedger.cs (Hose), Expedition.cs, CrewParked.cs, CrewSession.cs.
+      heading: "Change ships at home with a crew",
+      keywords: ["switch ships", "guest aboard", "rejoining crew"],
+      body: "Only the host can change ships. Park both ships within 60 m of the same home on dry ground. Stop the engines, unplug your ship from home and put down anything you’re carrying. Wait for guests to leave your ship. Walk up to the other ship’s door and press E when Board appears. Guests see “The host is changing ships. Rejoining crew.” and rejoin automatically in their own ships.",
+      picture: {
+        src: "/swift.webp",
+        alt: "Swift’s side door sits above two folding steps just behind the cockpit.",
       },
     },
     {

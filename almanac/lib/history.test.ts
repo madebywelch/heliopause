@@ -122,3 +122,13 @@ it("links resuming tripod drilling to the tripod and box handling", () => {
   );
   expect(build.changes[0].ids.sort()).toEqual(["freight", "ores", "tripod-drill"]);
 });
+
+it("links the 0263 berth and power plug to their instructions", () => {
+  const [build] = history(
+    "0263\n- Dray outlines stand on sloped pads and flag gaps in the berth\n- Hear the tripod power plug latch and click free",
+    "",
+    entries,
+  );
+  expect(build.changes[0].ids.sort()).toEqual(["dray", "home", "pad"]);
+  expect(build.changes[1].ids).toEqual(["tripod-drill"]);
+});

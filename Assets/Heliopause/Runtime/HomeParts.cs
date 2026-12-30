@@ -67,7 +67,7 @@ namespace Heliopause
             HomeKind.Deck=>Part.Deck, HomeKind.Wall=>Part.Wall, HomeKind.Window=>Part.Window, HomeKind.Door=>Part.Door,
             HomeKind.Roof=>Part.Roof, HomeKind.Steps=>Part.Step, HomeKind.FieldFloor=>Part.FieldFloor, HomeKind.FieldWall=>Part.FieldWall,
             HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
-            HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel or HomeKind.Heater=>Part.Panel,
+            HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel or HomeKind.Heater or HomeKind.Thermometer=>Part.Panel,
             HomeKind.SolarArray=>Part.ArrayBase, HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
             HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Printer=>Part.Printer, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Pad=>Part.Slab,

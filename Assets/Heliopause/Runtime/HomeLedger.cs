@@ -1184,7 +1184,7 @@ namespace Heliopause
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
             if(spot.Kind==HomeKind.DrayOutline && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
-            if(spot.Kind==HomeKind.Heater && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
+            if(spot.Kind is HomeKind.Heater or HomeKind.Thermometer && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)

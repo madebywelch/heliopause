@@ -96,7 +96,7 @@ namespace Heliopause
         internal bool Ripe((int x,int z,int site) bed,(int,int,int) donor,out Forage.Root root)
         {
             root=default;
-            if(!sedges.TryGetValue(donor,out var plug) || plug.seed!=seed || !plug.Rooted(game.EcologyTime) || plug.Blades(game.EcologyTime)<.9f) return false;
+            if(!sedges.TryGetValue(donor,out var plug) || plug.bloom || plug.seed!=seed || !plug.Rooted(game.EcologyTime) || plug.Blades(game.EcologyTime)<.9f) return false;
             root=new Forage.Root {kind=3,x=bed.x,z=bed.z,site=bed.site,index=-1,name=lines[plug.line].SpeciesName};
             SedgePoint(bed,out root.east,out root.north);
             return true;

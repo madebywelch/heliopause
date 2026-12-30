@@ -12,7 +12,7 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0261",
+  changed: "0263",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: shipFacts("Turnstone"),
@@ -49,10 +49,19 @@ export default {
     },
     {
       heading: "Watch the load",
-      body: "On Vesper, listen for oil rising in the sight glass before the tanks start to fill. Read the long glass along each horizontal tank. As the tanks fill, the stern sinks lower. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full. Choose RECOVER. The sound fades as the glass drains. Wait for the drill to retract before lifting off.",
+      body: "On Vesper, listen for oil rising in the sight glass before the tanks start to fill. Read the long glass along each horizontal tank. As the tanks fill, the stern sinks lower. The tanks take one liquid at a time. Brine reaches the weight limit before the tanks look full.",
       picture: {
         src: "/tanks.webp",
         alt: "A bright strip runs the length of a white tank on Turnstone’s rear deck.",
+      },
+    },
+    {
+      // Runtime/WellState.cs, RigSound.cs (SeatedMast) and ShipAcoustics.cs.
+      heading: "Stow the mast",
+      body: "Choose RECOVER. The pumping sound fades as the glass drains. Listen for the hum as the mast lowers and a clunk as it settles over the tanks. Wait for the rig to stow before lifting off.",
+      picture: {
+        src: "/mast.webp",
+        alt: "A shiny ram supports Turnstone’s orange mast halfway down over the white tanks.",
       },
     },
   ],

@@ -121,6 +121,7 @@ namespace Heliopause
             if(only=="home-survey") yield return SurveyPad();
             if(only=="home-grade") yield return RoughPad();
             if(only is "home-blade" or "home-blade-grass") yield return BladePad();
+            if(only=="home-thermometer") { yield return Thermometer(); yield break; }
             if(Wanted("home-play")) yield return Play();
             if(Wanted("home-robots")) yield return Robots();
             if(Wanted("home-mishaps")) yield return Mishaps();
@@ -568,6 +569,49 @@ namespace Heliopause
                 }
             }
             yield return shot(label,from,World(site,target),fov);
+        }
+
+        static IEnumerator Thermometer()
+        {
+            Clear();
+            HomeSite site=null;
+            var anchor=Find(2,1,1.5f,heading:25);
+            var door=K(0,0,0,2);
+            Room(ref site,anchor,0,0,0,0,new Dictionary<ushort,HomeKind> { [door]=HomeKind.Door });
+            var at=new Vector3(1.45f,1.65f,-.7f);
+            Fit(site,HomeKind.Thermometer,at,270,HomeMount.Wall);
+            Fit(site,HomeKind.Thermometer,at+Vector3.right*.1f,90,HomeMount.Wall);
+            var plates=site.Fittings.Values.OrderBy(f=>f.X).ToArray();
+            HomeAir.Gas Read(HomeSite home,int side) => home.Facing(home.Fittings[plates[side].Id]);
+            Require(Read(site,0)!=null && Read(site,1)==null,"outer face has no room");
+            Room(ref site,anchor,1,1,0,0);
+            Fit(site,HomeKind.AirUnit,new Vector3(-1,0,1),0,HomeMount.Floor);
+            Fit(site,HomeKind.Lamp,new Vector3(1.45f,2.35f,-.7f),270,HomeMount.Wall);
+            Fit(site,HomeKind.Battery,new Vector3(.6f,0,1),180,HomeMount.Floor);
+            Fill(site,9);
+            Stand(World(site,new Vector3(0,.05f,0)));
+            yield return Settle(90);
+            game.enabled=false;
+            site.Air.Of(K(0,0)).Celsius=20;
+            site.Air.Of(K(1,0)).Celsius=8;
+            HomeLedger.Settle(site);
+            Require(Read(site,0).Celsius==20 && Read(site,1).Celsius==8,"opposite rooms after rebuild");
+            var restored=new HomeLedger();
+            HomeRecord.Restore(HomeRecord.Capture(Ledger,0),restored,0,Free);
+            var back=restored.Sites.Single();
+            Require(Read(back,0).Celsius==20 && Read(back,1).Celsius==8,"both thermometers after Continue");
+            var open=new[]{new HomeAir.Door { A=site.Side(door,0), B=site.Side(door,1), Aperture=1 }};
+            float start=Time.time;
+            do
+            {
+                site.Air.Step(Time.deltaTime,94,open,1);
+                site.Air.Condition(Time.deltaTime,-15,1);
+                yield return frames(1);
+            } while(Time.time-start<2.5f);
+            Require(Read(site,0).Exposed && Read(site,0).Celsius<19 && !Read(site,1).Exposed,"cold air through the outside door");
+            yield return View("home-thermometer",site,new Vector3(.75f,1.7f,-.96f),at,42,false);
+            game.enabled=true;
+            Clear();
         }
 
         static IEnumerator OilTank()

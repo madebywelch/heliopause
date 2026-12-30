@@ -11,7 +11,9 @@ namespace Heliopause
         // at .61, where even the last sedge tiller is admitted (FloraField.Grow).
         internal static bool Site(int planet,string biome,float mean,float soil,float trees,float pocket,uint site) =>
             MeadowPair.Arrived && planet==0 && biome=="Meadow" && mean>3 && soil>.4f &&
-            trees<.30f && pocket<.61f && FloraLineage.Branch(site,17)%5==0;
+            trees<.30f && pocket<.61f && Family(site);
+
+        internal static bool Family(uint site) => FloraLineage.Branch(site,17)%5==0;
 
         internal struct Flower
         {
@@ -101,6 +103,7 @@ namespace Heliopause
             foreach(ref readonly var p in patch.plants[..patch.count])
             {
                 if(!p.bloom || p.buried || p.harm.Dead || p.scale<=0) continue;
+                if(p.transplanted && (!sedgeBeds.TryGetValue((x,z,p.site),out var donor) || !sedges[donor].Rooted(epoch))) continue;
                 result.Add(new Knotbloom.Flower {
                     site=p.site,form=p.Model-KnotFirst,family=p.lineageSite,
                     east=x*(double)GrassSide+p.root.x,north=z*(double)GrassSide+p.root.z,

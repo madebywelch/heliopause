@@ -50,6 +50,30 @@ namespace Heliopause
 
         internal static Mesh Build(int form,int detail) => new Body(form,detail).Finish();
 
+        // One green stem of a clump near by, for whatever climbs it. Metres of an unscaled
+        // clump, counted along the stem from the bed.
+        internal sealed class Stalk
+        {
+            readonly Vector3[] line,axis;
+            readonly float girth;
+            internal readonly float Length,Phase;
+            internal Stalk(Vector3[] line,Vector3[] axis,float length,float girth,float phase) =>
+                (this.line,this.axis,Length,this.girth,Phase)=(line,axis,length-Buried,girth,phase);
+            internal Vector3 Foot => new(line[0].x,0,line[0].z);
+            internal float Radius(float along) => girth*Lerp(1,.50f,(along+Buried)/(Length+Buried));
+            internal void At(float along,out Vector3 point,out Vector3 way)
+            {
+                float x=Clamp((along+Buried)/(Length+Buried),0,.999f)*Curve;
+                int i=(int)x;
+                point=Vector3.Lerp(line[i],line[i+1],x-i);
+                way=Vector3.Lerp(axis[i],axis[i+1],x-i).normalized;
+            }
+        }
+
+        const float Buried=.06f;
+        static readonly Stalk[][] stalks=new Stalk[Forms][];
+        internal static Stalk[] Stalks(int form) => stalks[form]??=new Body(form,0).stalks.ToArray();
+
         internal static Material Skin() =>
             new(Resources.Load<Shader>("Pipereed")) {name="Pipereed",enableInstancing=true,hideFlags=HideFlags.DontSave};
 
@@ -61,6 +85,7 @@ namespace Heliopause
             readonly List<Color> tints=new();
             readonly List<Vector4> blades=new(), stems=new(), sides=new();
             readonly List<int> faces=new();
+            internal readonly List<Stalk> stalks=new();
             readonly System.Random random;
             readonly string name;
 
@@ -117,7 +142,7 @@ namespace Heliopause
                 // The middle line, first the stem, then the head that hangs over.
                 var line=new Vector3[2*Curve+1];
                 var axis=new Vector3[2*Curve+1];
-                line[0]=foot+Vector3.down*.06f;
+                line[0]=foot+Vector3.down*Buried;
                 for(int i=0;i<=2*Curve;i++)
                 {
                     float s=Min(1,i/(float)Curve), h=Max(0,i/(float)Curve-1);
@@ -125,6 +150,7 @@ namespace Heliopause
                     axis[i]=Vector3.up*Cos(a)+way*Sin(a);
                     if(i<2*Curve) line[i+1]=line[i]+axis[i]*((i<Curve ? length : head)/Curve);
                 }
+                stalks.Add(new Stalk(line,axis,length,girth,phase));
                 void At(float t,out Vector3 p,out Vector3 d)
                 {
                     float x=Clamp(t,0,2)*Curve;

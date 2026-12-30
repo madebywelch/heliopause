@@ -42,6 +42,7 @@ namespace Heliopause
         internal readonly int Stock => 76-Math.Max(0,Rod-(FeedTime>=.24f?0:1));
         internal readonly float StrokeShare => Math.Clamp((FeedTime-Joint)/(Feed-Joint),0,1);
         internal readonly float Depth => Math.Clamp((Rod+StrokeShare)*Stroke-1.62f,0,Bed.Depth);
+        internal readonly float Deepest => Math.Max(Drilled,Depth);
         internal readonly float Bottom
         {
             get
@@ -108,7 +109,7 @@ namespace Heliopause
             }
             if(Phase==Pump.Lifting)
             {
-                Drilled=Math.Max(Drilled,Depth);
+                Drilled=Deepest;
                 Front=Math.Max(0,Front-Step/Prime);
                 Clock=Math.Max(0,Clock-Step*ClockSpeed);
                 if(Clock==0) Stow();

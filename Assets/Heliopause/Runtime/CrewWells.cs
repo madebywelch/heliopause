@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using PumpAction=Heliopause.GroundTool.PumpAction;
 
 namespace Heliopause
 {
@@ -10,7 +11,7 @@ namespace Heliopause
     internal sealed class CrewWells : CrewReplica
     {
         // Host records are distinct from every one-byte pilot order.
-        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled, Tripod }
+        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled, Tripod, Receipt }
         sealed class Rig
         {
             internal string Pilot;
@@ -19,6 +20,10 @@ namespace Heliopause
         }
         readonly Dictionary<int,Rig> ships=new();
         readonly Dictionary<string,int> captains=new();
+        // One outstanding action per guest. Replay its receipt before Ready
+        // if the cable broke after the pillow was debited.
+        readonly Dictionary<int,byte[]> receipts=new();
+        int sequence,pending;
         float waiting;
 
         // A guest's canister. He says which one and for how many strokes he held it.
@@ -39,6 +44,7 @@ namespace Heliopause
         internal bool Settled(int peer,int number) => settled.TryGetValue(peer,out var last) && last.number==number;
 
         internal bool Awaiting => waiting>Time.unscaledTime;
+        internal bool Operating => pending!=0;
         internal bool Taken {get;private set;}
         internal CrewWells(CrewSession crew,Expedition game):base(crew,game)
         {
@@ -170,6 +176,96 @@ namespace Heliopause
             return Verdict.Applied;
         }
 
+        internal void Operate(PumpAction action,Perch site,Vector3 mouth,int slot)
+        {
+            if(crew.IsHost || !game.Drill.Store.SurveyReady || crew.Returning || crew.Pilots.Length<2 || Operating || Dipping!=0) return;
+            crew.Get<CrewGear>().Tick(0,true);
+            pending=++sequence;
+            if(pending==0) pending=++sequence;
+            if(action==PumpAction.Fill) game.Pack.Store.Reserved=slot;
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)action);
+            w.Write(pending);
+            w.Write(site.East); w.Write(site.North); w.Write(site.Level);
+            w.Write(site.Pose.x); w.Write(site.Pose.y); w.Write(site.Pose.z); w.Write(site.Pose.w);
+            w.Write(mouth.x); w.Write(mouth.z);
+            w.Write((byte)slot);
+            Send(stream.ToArray(),0);
+        }
+
+        Verdict Operate(int source,PumpAction action,BinaryReader r)
+        {
+            if(r.BaseStream.Length!=50) return Verdict.Malformed;
+            int number=r.ReadInt32();
+            var site=new Perch { Radius=OceanWorld.RadiusOf(0),East=r.ReadDouble(),North=r.ReadDouble(),Level=r.ReadSingle(),
+                Pose=new Quaternion(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
+            var mouth=new Vector3(r.ReadSingle(),0,r.ReadSingle());
+            int slot=r.ReadByte();
+            if(number==0 || !site.Valid || site.Sunk || !(mouth.sqrMagnitude<=64) || slot>=Inventory.BeltSize) return Verdict.Malformed;
+            var gear=crew.Get<CrewGear>().For(source);
+            string Apply()
+            {
+                if(Pilot(source) is not { Heard:true,Away:false } pilot || pilot.Aboard!=source ||
+                    !pilot.Frame.Outside || pilot.Frame.Floating || pilot.Frame.Lost || pilot.Frame.InTransfer ||
+                    !site.Locate(pilot.Frame,out var pose) || !site.Locate(game,out var local))
+                    return "Stand outside beside the pump";
+                if(gear.Held!=Inventory.Tool.Canister || gear[slot]!=Inventory.Tool.Canister)
+                    return "Hold the canister and try again";
+                var target=action switch
+                {
+                    PumpAction.Fill=>GroundPumpView.Tank,
+                    PumpAction.Plug or PumpAction.Lower=>mouth,
+                    _=>Vector3.zero
+                };
+                var eye=pilot.Frame.Feet+Vector3.up*1.6f;
+                if((pose.position+pose.rotation*target-eye).sqrMagnitude>6*6) return "Move closer to the pump";
+                if(action==PumpAction.Set)
+                {
+                    var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+                    if((site.Pose*Vector3.up-Vector3.up).sqrMagnitude>.0001f ||
+                        !Physics.Raycast(local.position+up*.4f,-up,out var hit,.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                        !GroundBed.Terrain(hit.collider) || Vector3.Dot(up,hit.normal)<.95f)
+                        return "Set the pump on level ground near the host";
+                }
+                return game.Cutter.ApplyPump(action,site,mouth,ref gear.Pack[slot]);
+            }
+            double before=gear[slot]==Inventory.Tool.Canister?gear.Pack[slot].Charge:0;
+            string result=Apply();
+            Pillow();
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)Report.Receipt);
+            w.Write(number);
+            w.Write((byte)slot);
+            w.Write(gear[slot]==Inventory.Tool.Canister && gear.Pack[slot].Charge>before?(int)(gear.Pack[slot].Charge-before):0);
+            w.Write(result);
+            receipts[source]=stream.ToArray();
+            Send(receipts[source],source);
+            return Verdict.Applied;
+        }
+
+        Verdict Receipt(BinaryReader r)
+        {
+            if(r.BaseStream.Length>256) return Verdict.Malformed;
+            int number=r.ReadInt32(),slot=r.ReadByte(),charge=r.ReadInt32();
+            string notice=r.ReadString();
+            if(slot>=Inventory.BeltSize || charge<0 || charge>ItemStack.OilCapacity ||
+                r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+            if(number!=pending || pending==0) return Verdict.Ignored;
+            if(charge>0 && (slot!=game.Pack.Store.Reserved || game.Pack[slot]!=Inventory.Tool.Canister ||
+                game.Pack.Store.Slots[slot].Charge+charge>ItemStack.OilCapacity)) return Verdict.Malformed;
+            pending=0;
+            game.Pack.Store.Reserved=-1;
+            if(charge>0)
+            {
+                game.Pack.Store.Slots[slot].Charge+=charge;
+                game.Pack.Store.Revision++;
+            }
+            game.CrewNotice(notice);
+            return Verdict.Applied;
+        }
+
         internal WellState See(int peer) => peer==crew.LocalPeer ? game.Drill.Own :
             ships.TryGetValue(peer,out var rig) ? rig.State : default;
 
@@ -183,7 +279,7 @@ namespace Heliopause
 
         internal bool Fill(int slot,int strokes,double east,double north)
         {
-            if(crew.IsHost || Dipping!=0 || crew.Returning || crew.Get<CrewHomes>().Building!=0) return false;
+            if(crew.IsHost || Operating || Dipping!=0 || crew.Returning || crew.Get<CrewHomes>().Building!=0) return false;
             word=Word.Fine;
             Dipping=++dips;
             if(Dipping==0) Dipping=++dips;
@@ -293,6 +389,7 @@ namespace Heliopause
             }
             foreach(var pair in ships) Tell(pair.Key,peer);
             Pillow(peer);
+            if(receipts.TryGetValue(peer,out var receipt)) Send(receipt,peer);
             // History can take several frames to deliver. An empty bed list
             // is authoritative only after the last record has arrived.
             Send(new[]{(byte)Report.Ready},peer);
@@ -300,6 +397,7 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
+            receipts.Remove(peer);
             settled.Remove(peer);
             pace.Remove(peer);
             if(ships.Remove(peer,out var rig) && rig.Pilot!=null)
@@ -398,9 +496,10 @@ namespace Heliopause
         {
             if(crew.IsHost)
             {
-                byte wish=r.ReadByte();
-                if(wish==Dip) return Pour(source,r);
-                var order=(WellOrder)wish;
+                var command=r.ReadByte();
+                if((PumpAction)command is >=PumpAction.Set and <=PumpAction.Fill) return Operate(source,(PumpAction)command,r);
+                if(command==Dip) return Pour(source,r);
+                var order=(WellOrder)command;
                 if(order>WellOrder.Return || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
                 if(!ships.TryGetValue(source,out var rig) || Pilot(source) is not CrewPilot p ||
                     p.Hull!=ShipType.Turnstone || p.Away || p.Aboard!=source) return Verdict.Ignored;
@@ -416,6 +515,7 @@ namespace Heliopause
             if(source!=0) return Verdict.Malformed;
             switch((Report)r.ReadByte())
             {
+                case Report.Receipt: return Receipt(r);
                 case Report.Pillow: return ReadPillow(r);
                 case Report.Taken when r.BaseStream.Length==1:
                     Taken=true;
@@ -429,6 +529,8 @@ namespace Heliopause
                     game.Drill.Store.Survey=PoolStore.Replay.Receiving;
                     return Verdict.Applied;
                 case Report.Ready when r.BaseStream.Length==1 && game.Drill.Store.Survey==PoolStore.Replay.Receiving:
+                    pending=0;
+                    if(Dipping==0) game.Pack.Store.Reserved=-1;
                     game.Drill.Store.Survey=PoolStore.Replay.Complete;
                     return Verdict.Applied;
                 case Report.Bed when r.BaseStream.Length==15:

@@ -629,6 +629,12 @@ namespace Heliopause
             foreach(var p in Box(2,2)) if(!site.Parts.ContainsKey(p.Key)) Do(ledger,hill,site,p.Value.Kind,p.Key);
             ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=HomeKind.Locker, Spot=new HomeFitting { Mount=HomeMount.Floor } },hill,out _);
             ledger.Commit(new HomeEdit { Action=HomeAction.Name, Site=site.Id, Name="Low Harbour" },hill,out _);
+            foreach(var kind in new[]{HomeKind.Heater,HomeKind.Thermometer})
+            {
+                var spot=new HomeFitting { Kind=kind, Mount=HomeMount.Wall };
+                spot.Set(new Vector3(-1.45f,1.5f,kind==HomeKind.Heater?0:1),90);
+                Check(ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=kind, Spot=spot },hill,out _)==HomeRefusal.None,$"mount {kind}");
+            }
             ledger.Commit(new HomeEdit { Action=HomeAction.Haul, Site=site.Id, Amount=250 },hill,out _);
             site.Lockers[1].Add(Tool.Kit);
             site.Lockers[1].Add(Tool.Monocular);
@@ -640,6 +646,8 @@ namespace Heliopause
             var back=copy.Sites[0];
             Check(copy.Stock(0)==ledger.Stock(0) && back.Name=="Low Harbour" && back.Parts.Count==site.Parts.Count && back.StandingKg==site.StandingKg &&
                 back.Bearing.Count==site.Bearing.Count && back.Rooms.Count==1 && back.Lockers[1].Holds(Tool.Monocular)==1 && back.Anchor.Equals(site.Anchor),"a home comes back as it was");
+            Check((byte)back.Fittings[2].Kind==36 && back.Fittings[2].Kind==HomeKind.Heater && back.Fittings[2].State==26 &&
+                (byte)back.Fittings[3].Kind==37 && back.Fittings[3].Kind==HomeKind.Thermometer,"Continue keeps the wall heater and thermometer distinct");
             Check(back.Stock==250+Items.KitKg && back.Lockers[1].Holds(Tool.Kit)==0,"a locker crate joins home stock on load");
             Check(Math.Abs(back.Air.Rooms[0].Oxygen-88.25)<.001 && Math.Abs(back.Air.Rooms[0].Pressure-99.5)<.001,"with the air in its rooms");
             Check(record.Sites[0].Panels.Length<=(site.Parts.Count*4+2)/3*4,"a panel takes four bytes");

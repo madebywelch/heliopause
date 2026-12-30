@@ -795,7 +795,7 @@ namespace Heliopause
             if(focus==Use.Return && k.Down(Act.Use) && Fall.AtDoor(out var step)) Alight(step,yaw,pitch);
             else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
             if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
-            if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && SedgeInHand) Prompt="Ribbon Sedge in cold sleep     Look at a gap in the grass to set it";
+            if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && SedgeInHand(out var sod)) Prompt=sod.Name+" in cold sleep     Look at a gap in the grass to set it";
             Uproot(!weatherInput && (k.Held(Act.Use) || k.Held(Act.Click)),dt);
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);

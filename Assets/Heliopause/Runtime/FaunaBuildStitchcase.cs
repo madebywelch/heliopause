@@ -26,10 +26,11 @@ namespace Heliopause
         // One strip, from the ground to the rim. FaunaAct.Sew lasts this long.
         internal const float Sewing=Tight+.8f;
         const float Held=.8f, Cut=3.5f, Laid=4.8f, Tight=8.2f;
+        const float Gape=30; // Degrees that each half of a torn case leans out
         const float Stuck=.45f, Duty=.62f; // Shares of a pull: the case lies still, a foot stands
         const float Deep=.8f, Rest=.1f, Mouth=-.13f; // How far it draws back, how far it sits in at ease, and where the case opens
-        // stitchcase.py writes the joints in this order.
-        const int Root=0,Head=1,Jaw=2,Plume=4,Tail=6,Case=8,Strip=9,Silk=10,Legs=11;
+        // stitchcase.py writes the joints in this order, stitchcase_split.py the last three.
+        const int Root=0,Head=1,Jaw=2,Plume=4,Tail=6,Case=8,Strip=9,Silk=10,Legs=11,Halves=29,Reed=31;
         static readonly Vector3 Lips=new(0,.105f,.41f);
         static readonly Vector3[] Homes={new(.32f,0,.50f),new(.46f,0,.22f),new(.46f,0,.02f)};
         static readonly Vector3[] Tucks={new(.10f,.07f,.42f),new(.15f,.05f,.26f),new(.15f,.05f,.08f)};
@@ -70,6 +71,14 @@ namespace Heliopause
             for(int i=0;i<3;i++) rows[3*index+i]=matrix.GetRow(i);
         }
 
+        // What the shader needs to sway with a stem. Holds runs from 1 to 0 as it lets go.
+        internal static void Tie(Span<Vector4> rows,int joint,in FaunaContact a,float holds)
+        {
+            rows[3*joint]=new Vector4(a.Reed.x,a.Reed.y,a.Reed.z,holds);
+            rows[3*joint+1]=new Vector4(a.Reed.w,0,0,0);
+            rows[3*joint+2]=default;
+        }
+
         static float Step(float from,float to,float t) => SmoothStep(0,1,(t-from)/(to-from));
 
         public void Write(Span<Vector4> rows)
@@ -81,10 +90,15 @@ namespace Heliopause
             // The mouth lifts off the bed while the case slides on its tail.
             var shell=Turn(bones[Case].Pivot,Quaternion.Euler(-3.5f*pull*Sin(PI*drag),0,2*pull*Sin(2*PI*u)),new Vector3(0,0,behind));
             Put(rows,Case,shell);
+            for(int i=0;i<2;i++) Put(rows,Halves+i,shell);
+            Tie(rows,Reed,in animal,0);
             if(animal.Empty)
             {
                 var gone=Matrix4x4.TRS(new Vector3(0,.15f,-1),Quaternion.identity,Vector3.zero);
-                for(int i=0;i<bones.Length;i++) if(i!=Case) Put(rows,i,gone);
+                for(int i=0;i<Halves;i++) if(i!=Case) Put(rows,i,gone);
+                for(int i=0;i<2;i++)
+                    Put(rows,Halves+i,shell*Turn(bones[Halves+i].Pivot,Quaternion.Euler(0,0,(1-2*i)*Gape*animal.Split),Vector3.zero));
+                Tie(rows,Reed,in animal,animal.Grip>0?1:0);
                 return;
             }
 

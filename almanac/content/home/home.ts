@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0252",
+  changed: "0263",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
@@ -52,8 +52,9 @@ export default {
     },
     {
       // Runtime/HomeWheel.cs, HomeFrames.cs and HomeOutline.cs.
+      // Runtime/HomeShipOrder.cs (DrayBerth) and HomePad.cs.
       heading: "Order a Dray",
-      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground. Walk through the full-size green outline to check the clearance around your home. The outline is free. Press E at the beacon to order, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. At Supplied, construction stops before the first rib. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
+      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. At Supplied, construction stops before the first rib. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",

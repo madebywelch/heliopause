@@ -226,7 +226,7 @@ namespace Heliopause
             for(int i=0;i<4000;i++)
             {
                 double a=i*2.4,r=1.5+.3*Math.Sqrt(i);
-                if(t.plants.AimSedge(t.east+r*Math.Cos(a),t.north+r*Math.Sin(a),out var found,out _) && found.size>Mathf.Max(.6f,lift.size) && found.clipped>=1) lift=found;
+                if(t.plants.AimSedge(t.east+r*Math.Cos(a),t.north+r*Math.Sin(a),out var found,out _) && !found.bloom && found.size>Mathf.Max(.6f,lift.size) && found.clipped>=1) lift=found;
             }
             if(lift.kind==0) { t.fault="no sedge grows here"; yield break; }
             t.plants.MoveSedge(lift);

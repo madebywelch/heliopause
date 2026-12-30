@@ -33,18 +33,88 @@ namespace Heliopause
             Font.textureRebuilt+=Rebuilt;
         }
 
+        sealed class Thermometer
+        {
+            internal Panel Face;
+            internal HomeAir.Gas Room;
+            internal double Sample;
+            internal float Since;
+            internal int Readings;
+            internal string Trend, Reading;
+            internal bool Celsius;
+        }
+
+        readonly List<Thermometer> meters=new();
+
         void Rebuilt(Font font)
         {
             if(font!=type) return;
             shown=null;
             // The atlas moved. Every mesh using the old glyph positions is stale.
             foreach(var dial in heaters) dial.Stale=true;
+            foreach(var meter in meters) meter.Reading=null;
+        }
+
+        Panel NewFace(string name)
+        {
+            var mount=new GameObject(name).transform;
+            mount.SetParent(game.weather.transform.parent,false);
+            return new Panel(mount,type,ink);
+        }
+
+        static void Place(Panel panel,HomeField.View view,in HomeFitting plate)
+        {
+            if(!panel.Mount.gameObject.activeSelf) panel.Mount.gameObject.SetActive(true);
+            var turn=view.Root.rotation*plate.Rotation;
+            panel.Mount.SetPositionAndRotation(view.Root.TransformPoint(plate.Position)+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
+        }
+
+        string Heat(HomeAir.Gas room) => game.Settings.Heat((float)room.Celsius*1.8f+32);
+
+        void Read(int index,HomeField.View view,in HomeFitting plate)
+        {
+            if(index==meters.Count) meters.Add(new Thermometer { Face=NewFace("Room thermometer") });
+            var meter=meters[index];
+            var display=meter.Face;
+            Place(display,view,plate);
+            var room=view.Site.Facing(plate);
+            bool fresh=room!=null && room.Readings!=meter.Readings && Time.time-meter.Since>=1;
+            if(room==meter.Room && !fresh && meter.Reading!=null && meter.Celsius==game.Settings.celsius) return;
+            meter.Celsius=game.Settings.celsius;
+            // A new plan replaces the gas. Never compare temperatures across rooms.
+            if(room!=meter.Room || fresh)
+            {
+                double change=(room?.Celsius??0)-meter.Sample;
+                // Crew snapshots resolve hundredths of a degree. Ignore a single rounding step.
+                meter.Trend=room!=meter.Room?null:change<-.015?"FALLING":change>.015?"RISING":"STEADY";
+                meter.Room=room;
+                meter.Sample=room?.Celsius??0;
+                meter.Readings=room?.Readings??0;
+                meter.Since=Time.time;
+            }
+            string reading=room==null?"OPEN":Heat(room);
+            string key=reading+meter.Trend;
+            if(key==meter.Reading) return;
+            meter.Reading=key;
+            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 °-",64);
+            ink.mainTexture=type.material.mainTexture;
+            display.Text(0,67,"ROOM TEMPERATURE",24,Soft,true,300);
+            display.Text(0,-28,reading,92,room==null?Warn:Pale,true,302);
+            display.Bar(-140,-52,280,2,Rule);
+            display.Text(0,-94,meter.Trend??(room==null?"NO ENCLOSED ROOM":"MEASURING"),32,
+                meter.Trend=="FALLING"?Good:meter.Trend=="RISING"?Warn:Soft,true,302);
+            display.Present();
         }
 
         public void Dispose()
         {
             Font.textureRebuilt-=Rebuilt;
             StopTyping();
+            foreach(var meter in meters)
+            {
+                meter.Face.Dispose();
+                if(meter.Face.Mount) UnityEngine.Object.Destroy(meter.Face.Mount.gameObject);
+            }
             foreach(var dial in heaters)
             {
                 dial.Face.Dispose();
@@ -66,7 +136,7 @@ namespace Heliopause
         }
         readonly List<Dial> heaters=new();
 
-        void Thermometers()
+        void Heaters()
         {
             int used=0;
             foreach(var v in game.Home.Near)
@@ -136,27 +206,32 @@ namespace Heliopause
         // One panel stands in every home, so one face serves the nearest.
         internal void Draw()
         {
-            Thermometers();
+            Heaters();
             HomeField.View near=null;
             HomeFitting plate=default;
+            int count=0;
             foreach(var v in game.Home.Near)
             {
                 if(!v.Awake || v.Distance>70) break;
                 foreach(var f in v.Site.Fittings.Values)
-                    if(f.Kind==HomeKind.Panel && (v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude<14*14) { near=v; plate=f; break; }
-                if(near!=null) break;
+                {
+                    if(f.Kind is not (HomeKind.Panel or HomeKind.Thermometer)) continue;
+                    if((v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude>=14*14) continue;
+                    if(f.Kind==HomeKind.Thermometer) Read(count++,v,f);
+                    else if(near==null) { near=v; plate=f; }
+                }
+            }
+            for(int i=count;i<meters.Count;i++)
+            {
+                var meter=meters[i];
+                if(!meter.Face.Mount.gameObject.activeSelf) break;
+                meter.Face.Mount.gameObject.SetActive(false);
+                meter.Room=null;
+                meter.Trend=meter.Reading=null;
             }
             if(near==null) { forecast=null; if(face!=null && face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(false); return; }
-            if(face==null)
-            {
-                var mount=new GameObject("Home panel text").transform;
-                mount.SetParent(game.weather.transform.parent,false);
-                face=new Panel(mount,type,ink);
-            }
-            if(!face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(true);
-            // The text faces the reader, and a panel is read along its own forward.
-            var turn=near.Root.rotation*plate.Rotation;
-            face.Mount.SetPositionAndRotation(near.Root.TransformPoint(plate.Position)+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
+            face??=NewFace("Home panel text");
+            Place(face,near,plate);
             if(Page==3)
             {
                 if(forecast==null || site!=near.Site || revision!=near.Site.Revision || Time.time-started>60)
@@ -173,7 +248,7 @@ namespace Heliopause
                 }
             }
             site=near.Site;
-            var room=site.Air.At(site.RoomAt(plate.Position+plate.Rotation*Vector3.forward*.3f));
+            var room=site.Facing(plate);
             string state=State(room,site.Power.Share,near.Open.Good,out string figures,out var tint);
             // An open room most often waits for somebody to close its frames.
             if(room==null && site.Waiting(out _) is >0 and int frames) figures=$"{frames} frame{(frames==1?" waits":"s wait")}      {site.Owed.Words} to close";
@@ -181,7 +256,7 @@ namespace Heliopause
             var power=site.Power;
             bool cabled=site.Cable.Plugged;
             Line=power.Sentence(site.Cable.Lever,cabled);
-            string air=room==null?"AIR":"AIR   "+game.Settings.Heat((float)room.Celsius*1.8f+32);
+            string air=room==null?"AIR":"AIR   "+Heat(room);
             string key=FormattableString.Invariant($"{air}{Page}{name}{state}{figures}{Line}{power.Percent}{power.Stored:0.0}{Sum(power.Now)}{(int)site.Cable.Lever}{cabled}");
             if(Page>0) key+=$"{near.Sky.Speed:0}{Time.time:0}";
             if(key==shown) return;

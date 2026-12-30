@@ -145,12 +145,17 @@ namespace Heliopause
                     int index=ShootAt(move.Bed,out var patch);
                     if(patch!=null)
                     {
-                        if(index<0 || patch.plants[index].bloom) return false;
+                        if(index<0 || patch.plants[index].harm.Dead || patch.plants[index].buried) return false;
                         ref var plant=ref patch.plants[index];
+                        move.bloom=plant.bloom;
                         move.size=plant.adultScale;
                         move.line=plant.line;
                         move.clipped=plant.remaining;
                     }
+                    else if(move.bloom && (!MeadowPair.Arrived ||
+                        !Knotbloom.Family(SedgePoint(move.Donor,out _,out _)))) return false;
+                    move.cuts=0;
+                    move.bitten=0;
                     for(int i=0;i<occupied;i++)
                     {
                         ref var p=ref plots[i];
@@ -177,7 +182,7 @@ namespace Heliopause
             }
             move.revision++;
             move.composted=false;
-            move.bitten=0;
+            if(!move.bloom) move.bitten=0;
             move.time=now;
             PutSedge(move,live:true);
             return true;
@@ -190,9 +195,11 @@ namespace Heliopause
             var plug=sedges[key];
             if(plug.Sealed || !CachedFloor(e,n,out float y,out var normal)) return true;
             var habitat=Habitat.Sample(e,n,y,normal);
-            approaching[plug.line]=true;
+            if(plug.bloom && !MeadowPair.Arrived) return true;
+            patch.flowers|=plug.bloom;
+            approaching[PlugModel(plug)]=true;
             patch.plants[patch.count++]=new Specimen {
-                rotation=Quaternion.FromToRotation(Vector3.up,normal),site=a,line=plug.line,lineageSite=SedgePoint(key,out _,out _),thaw=1,
+                rotation=Quaternion.FromToRotation(Vector3.up,normal),site=a,line=plug.line,bloom=plug.bloom,lineageSite=SedgePoint(key,out _,out _),thaw=1,
                 felt=double.NegativeInfinity,until=double.NegativeInfinity,
                 adultScale=plug.size,remaining=plug.clipped,water=habitat.Moisture,
                 humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
@@ -223,7 +230,7 @@ namespace Heliopause
         {
             if(kind!=3 || world!=0 || sedges.Count==0) return true;
             var at=(x,z,site);
-            return sedgeBeds.TryGetValue(at,out var key)?sedges[key].Rooted(game.EcologyTime):!sedges.ContainsKey(at);
+            return sedgeBeds.TryGetValue(at,out var key)?!sedges[key].bloom && sedges[key].Rooted(game.EcologyTime):!sedges.ContainsKey(at);
         }
 
         // One fifth of a ripe crop per unit. Ten unreturned crops pale the
@@ -242,6 +249,7 @@ namespace Heliopause
                 foreach(ref readonly var p in patch.plants[..patch.count])
                 {
                     if(!p.bloom || p.buried || p.harm.Dead || p.scale<=0) continue;
+                    if(p.transplanted && (!sedgeBeds.TryGetValue((x,z,p.site),out var donor) || !sedges[donor].Rooted(game.EcologyTime))) continue;
                     double dx=x*(double)GrassSide+p.root.x-e,dz=z*(double)GrassSide+p.root.z-n;
                     if(dx*dx+dz*dz<=reach*reach) return true;
                 }
@@ -254,7 +262,7 @@ namespace Heliopause
             var at=(x,z,site);
             if(!sedgeBeds.TryGetValue(at,out var key)) return !sedges.ContainsKey(at);
             var plug=sedges[key];
-            if(!plug.Rooted(when) || when<plug.bitten || when==plug.bitten && remaining>=plug.clipped) return false;
+            if(plug.bloom || !plug.Rooted(when) || when<plug.bitten || when==plug.bitten && remaining>=plug.clipped) return false;
             // One dose lasts for one recovery. A grazer takes several pulls.
             if(plug.Blades(when)>=.9f)
             {
@@ -307,7 +315,7 @@ namespace Heliopause
             bool setting=CarriedSedge(Gardener,out var held);
             if(game.Drill.Barren(0,east,north))
             {
-                if(setting) prompt="Ribbon Sedge in cold sleep     Nothing grows on oil";
+                if(setting) prompt=held.Name+" in cold sleep     Nothing grows on oil";
                 return false;
             }
             double best=setting?.42*.42:.29*.29;
@@ -335,7 +343,7 @@ namespace Heliopause
                 {
                     if(index<0) continue;
                     ref var plant=ref patch.plants[index];
-                    if(plant.bloom || plant.harm.Dead || plant.buried) continue;
+                    if(plant.harm.Dead || plant.buried) continue;
                     if(sedgeBeds.TryGetValue(site,out var key))
                     {
                         move=sedges[key];
@@ -347,7 +355,7 @@ namespace Heliopause
                     {
                         if(sedges.Count>=MaxSedges || sedges.ContainsKey(site)) continue;
                         move=new Change {kind=Change.Sedge,seed=seed,x=x,z=z,site=a,bedX=x,bedZ=z,bedSite=a,
-                            line=plant.line,size=plant.adultScale,clipped=plant.remaining,carrier=Gardener,suitable=true};
+                            line=plant.line,bloom=plant.bloom,size=plant.adultScale,clipped=plant.remaining,carrier=Gardener,suitable=true};
                     }
                 }
                 best=d;
@@ -357,14 +365,17 @@ namespace Heliopause
             {
                 string reading=BedReading(move.Bed,out move.suitable);
                 if(reading==null) return false;
-                prompt="E   Open case and set Ribbon Sedge     It "+reading;
+                prompt="E   Open case and set "+move.Name+"     It "+reading;
             }
-            else if(move.carrier==-2) prompt="E   Press soil around Ribbon Sedge";
+            else if(move.carrier==-2) prompt="E   Press soil around "+move.Name;
             else
             {
-                prompt="Hold E   Lift Ribbon Sedge into cold sleep case";
+                prompt="Hold E   Lift "+move.Name+" into cold sleep case";
                 if(sedges.TryGetValue(move.Donor,out var plug))
+                {
                     prompt+=plug.composted?"     Composted":!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
+                    if(plug.bloom && plug.CutsThisSeason(game.EcologyTime)>=2) prompt+="     Leave for Wickwings until next season";
+                }
             }
             move.time=game.EcologyTime;
             return true;
@@ -379,14 +390,26 @@ namespace Heliopause
         internal static float SedgeStock(float left,double light) =>
             Mathf.Min(1,left+(float)(light/86400*GramsPerDay/(5*Bundle)*(.9f-Stubble)));
 
-        internal bool CanCut(in Change move) => move.carrier>=0 && sedges.TryGetValue(move.Donor,out var plug) &&
-            plug.Bed==move.Bed && Ripe(move.Bed,move.Donor,out _);
+        internal bool CanCut(in Change move)
+        {
+            if(move.carrier<0 || !sedges.TryGetValue(move.Donor,out var plug) || plug.Bed!=move.Bed ||
+                plug.bloom!=move.bloom || plug.seed!=seed || world!=0) return false;
+            if(!plug.bloom) return Ripe(move.Bed,move.Donor,out _);
+            double now=game.EcologyTime;
+            if(!MeadowPair.Arrived || !plug.Rooted(now) || plug.CutsThisSeason(now)>=2 || plug.Blades(now)<.9f) return false;
+            int index=ShootAt(plug.Bed,out var patch);
+            // The guest can tend a bed beyond the host's streamed grass.
+            if(patch==null) return Knotbloom.Leaves(FlowerDay(plug.bedX,plug.bedZ,now).Low)>0;
+            if(index<0) return false;
+            ref var flower=ref patch.plants[index];
+            return flower.bloom && !flower.harm.Dead && !flower.buried && flower.warmth>0;
+        }
 
         internal bool CanSpread(in Change move,out Change plug)
         {
             double now=game.EcologyTime;
             if(!sedges.TryGetValue(move.Donor,out plug) || world!=0 || move.seed!=seed || plug.seed!=seed ||
-                move.carrier<0 || plug.Bed!=move.Bed || plug.composted || !plug.Rooted(now) ||
+                move.carrier<0 || plug.Bed!=move.Bed || plug.bloom || plug.composted || !plug.Rooted(now) ||
                 plug.Blades(now)>=.9f || OnOil(plug.Bed)) return false;
             int index=ShootAt(plug.Bed,out var patch);
             if(index<0) return false;
@@ -414,6 +437,18 @@ namespace Heliopause
             cut=default;
             if(!CanCut(move)) return false;
             var plug=sedges[move.Donor];
+            if(plug.bloom)
+            {
+                // Replicate the whole sod so a guest gets the seasonal count
+                // even if the bed leaves view before the cut arrives.
+                double now=game.EcologyTime;
+                plug.cuts=(byte)(plug.CutsThisSeason(now)+1);
+                plug.bitten=now;
+                plug.clipped=1f/3;
+                PutSedge(plug);
+                cut=plug;
+                return true;
+            }
             cut=new Change {kind=3,seed=plug.seed,x=plug.bedX,z=plug.bedZ,site=plug.bedSite,
                 clipped=Stubble,renewal=plug.renewal>0?plug.renewal:.5f,time=game.EcologyTime};
             return ApplyBrowse(cut,cut.time);
@@ -448,7 +483,7 @@ namespace Heliopause
             }
             sedgeHit=hit;
             Prompt=hint;
-            if(field.CanCut(sedgeMove)) Prompt+="     F   Cut dry sedge";
+            if(field.CanCut(sedgeMove)) Prompt+=sedgeMove.bloom?"     F   Cut rich hay, leave a third":"     F   Cut dry sedge";
             else if(Pack.Store.Holds(Inventory.Tool.Compost)>0 && field.CanSpread(sedgeMove,out _))
                 Prompt+="     F   Spread 6 g of compost";
             if(sedgeMove.carrier!=-2) field.MarkBed(sedgeMove.Bed,
@@ -456,8 +491,12 @@ namespace Heliopause
             return true;
         }
 
-        bool SedgeInHand => Outside && World==0 && Pack.Held==Inventory.Tool.None && !Pack.Open &&
-            weather.GetComponent<FloraField>().InHand(out _);
+        bool SedgeInHand(out Change plug)
+        {
+            plug=default;
+            return Outside && World==0 && Pack.Held==Inventory.Tool.None && !Pack.Open &&
+                weather.GetComponent<FloraField>().InHand(out plug);
+        }
 
         // How far the held key has loosened the roots, 0 when nobody digs.
         internal float Uprooting { get; private set; }
@@ -473,10 +512,10 @@ namespace Heliopause
             Tools.Touch.Begin(sedgeHit);
             Tools.Touch.Then(()=>
             {
-                if(!spread && Pack.Store.Fits(Inventory.Tool.Cuttings)<FloraField.Bundle) { Notify("Pack full"); return; }
+                if(!spread && Pack.Store.Fits(move.Harvest)<FloraField.Bundle) { Notify("Pack full"); return; }
                 if(Crew?.Get<CrewPlants>() is {} net) net.TendSedge(move,spread);
                 else if(spread) field.Spread(move,true,out _);
-                else if(field.Cut(move,out _)) Pack.Store.Put(Inventory.Tool.Cuttings,FloraField.Bundle,-1,Inventory.BeltSize);
+                else if(field.Cut(move,out _)) Pack.Store.Put(move.Harvest,FloraField.Bundle,-1,Inventory.BeltSize);
             });
         }
 
@@ -494,7 +533,7 @@ namespace Heliopause
             if(move.carrier==-1 && !move.suitable && Time.time>wiltTold+25)
             {
                 wiltTold=Time.time;
-                Notify("Ribbon Sedge "+weather.GetComponent<FloraField>().Reading(move.Bed)+".   E again to set it anyway",6);
+                Notify(move.Name+" "+weather.GetComponent<FloraField>().Reading(move.Bed)+".   E again to set it anyway",6);
                 return;
             }
             // Quick presses must not run past the warning before it is read.

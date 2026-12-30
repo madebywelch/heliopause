@@ -164,6 +164,151 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // An adult leaves its case at dusk and climbs a stem of Pipereed (StitchcaseEmergence).
+        // Stills of ten moments, then the way out under water, then wings and flight in the air.
+        [LookView("stitchcase-emerge")]
+        static IEnumerator StitchcaseMoments(Vector3 spot,Vector3 light) => StitchcaseDusk(0);
+
+        [LookView("stitchcase-leaves")]
+        static IEnumerator StitchcaseLeaves(Vector3 spot,Vector3 light) => StitchcaseDusk(1);
+
+        [LookView("stitchcase-wings")]
+        static IEnumerator StitchcaseWings(Vector3 spot,Vector3 light) => StitchcaseDusk(2);
+
+        static IEnumerator StitchcaseDusk(int part)
+        {
+            deadline+=900;
+            Helmet(false);
+            game.enabled=false;
+            Time.captureDeltaTime=1f/30;
+            OceanWorld.World=0;
+            double globe=OceanWorld.Radius;
+            const double x=-25620.423,z=-13885.022;
+            var along=new Vector2(-.45f,.89f).normalized;
+            var away=new Vector2(-along.y,along.x);
+            BinarySystem.Reset(Hour(new Strand{East=x,North=z,Out=away},.10f,.24f,.25f));
+            double sx=x-70*along.x-60*away.x,sz=z-70*along.y-60*away.y;
+            game.Local.ManualEntry(sx/globe,sz/globe,Mathf.Max(0,OceanWorld.Height(sx,sz))+3,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var bed=new PipereedBed(x,z);
+            IEnumerator Run(int frames)
+            {
+                for(int i=0;i<frames || UnityEditor.ShaderUtil.anythingCompiling;i++) { Reeds(); yield return Frames(1); }
+            }
+            void Reeds()
+            {
+                game.weather.Simulate(game,1f/30);
+                bed.Draw(game.Rotation*game.eyes.transform.position,game.Rotation*game.eyes.transform.forward,Quaternion.Inverse(game.Rotation),
+                    game.Latitude*globe,game.SurfaceAngle*globe,game.Local.Position.y,0);
+            }
+            yield return Run(200);
+            HideShip(true);
+
+            float Bed(double e,double n) => OceanWorld.TryFloor(e,n,out float y) ? y : OceanWorld.Height(e,n);
+            float Water(double e,double n) => OceanWorld.Waterline(e,n)-OpenOcean.Draft;
+            var random=new System.Random(41);
+            float Unit() => (float)random.NextDouble();
+            // A loose stand, and in it the clump nearest to a hand's depth of water.
+            int chosen=-1;
+            float best=float.PositiveInfinity;
+            for(float s=-7;s<7;s+=.9f)
+            for(float o=-22;o<22;o+=.9f)
+            {
+                float a=s+.5f*(Unit()-.5f),b=o+.5f*(Unit()-.5f),yaw=360*Unit(),size=.9f+.25f*Unit(),keep=Unit();
+                int form=random.Next(Pipereed.Forms);
+                double e=x+a*along.x+b*away.x,n=z+a*along.y+b*away.y;
+                float floor=Bed(e,n),depth=Water(e,n)-floor;
+                if(depth is <.05f or >.6f || keep>.6f || OceanWorld.OverlapsRock(e,n,.25f)) continue;
+                float score=Mathf.Abs(depth-.24f)+.02f*Mathf.Abs(s);
+                if(score<best) (best,chosen)=(score,bed.clumps.Count);
+                bed.clumps.Add(new PipereedBed.Clump(new Vector3((float)(e-x),floor,(float)(n-z)),yaw,size,form));
+            }
+            if(chosen<0) throw new InvalidOperationException("No shallow water for the reed");
+            var c=bed.clumps[chosen];
+            var upright=Quaternion.Inverse(game.Rotation);
+            double ce=x+c.At.x,cn=z+c.At.z;
+            const uint id=5;
+            var turn=upright*Quaternion.Euler(0,c.Turn,0);
+            var stem=new StitchcaseStem(c.Form,StitchcaseStem.Pick(id),Place(ce,cn,c.At.y),turn,c.Scale,0);
+            var foot=game.Rotation*(stem.Foot-Place(ce,cn,c.At.y));
+            double fe=ce+foot.x,fn=cn+foot.z;
+            float ground=Bed(fe,fn),deep=Water(fe,fn)-ground;
+            stem=new StitchcaseStem(c.Form,StitchcaseStem.Pick(id),Place(ce,cn,c.At.y),turn,c.Scale,ground-c.At.y);
+            var dusk=new StitchcaseEmergence(stem,deep,0,id);
+            Log($"stitchcase-dusk {bed.clumps.Count} clumps, water {deep:F3} m, perch {dusk.Perch:F3} m, out {dusk.Out:F1}, sits {dusk.Sits:F1}, filled {dusk.Filled:F1}, off {dusk.Off:F1}, gone {dusk.Gone:F1} s");
+            // Neighbours that would stand before the lens.
+            stem.At(dusk.Perch,0,out var perch,out _,out var face);
+            bed.clumps.RemoveAll(k=>{
+                var d=Place(x+k.At.x,z+k.At.z,k.At.y)-stem.Foot;
+                float ahead=Vector3.Dot(d,face);
+                return ahead>.1f && ahead<1.6f && (d-face*ahead).magnitude<.9f;
+            });
+            var models=new FaunaModels();
+            var a5=default(FaunaContact);
+            // Metres before the stem, along it from the point looked at, and to the side.
+            void Show(float t,float along_,float back,float aside,float high,float fov)
+            {
+                stem.At(along_,0,out var mark,out var way,out var out_);
+                var eye=mark+out_*back+Vector3.Cross(way,out_)*aside+Plumb*high;
+                // Once it flies the lens stays and turns after it.
+                if(t>dusk.Off && dusk.Pose(t,out _,out var flying)) mark=Vector3.Lerp(mark,flying.Position,Mathf.SmoothStep(0,1,(t-dusk.Off)*2.5f));
+                game.eyes.nearClipPlane=.02f;
+                game.eyes.fieldOfView=fov;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(mark+out_*.006f-eye,Plumb));
+                Force(Sea,"Eye",Submerged(eye));
+                Reeds();
+                models.Look(game.eyes);
+                if(dusk.Pose(t,out var shell,out a5)) models.Draw(in a5,true,20+t);
+                models.Draw(in shell,true,20+t);
+                models.Flush();
+            }
+            float Where(float t) => dusk.Pose(t,out _,out var b)?t<dusk.Off?Vector3.Dot(b.Position-stem.Foot,Plumb):dusk.Perch:.075f;
+            if(part==0)
+            {
+                foreach(var (label,t,back,aside,high,fov) in new[]{
+                    ("closed",2f,.19f,.05f,.05f,25f),("torn",19.5f,.19f,.05f,.06f,25f),("halfway",28f,.19f,.08f,.05f,25f),("climbs",dusk.Out+5.2f,.17f,.12f,.03f,25f),
+                    ("fills",dusk.Sits+StitchcaseEmergence.Settles+26,.15f,.12f,.02f,24f),
+                    ("dry",dusk.Filled+20,.15f,.12f,.02f,24f),("side",dusk.Filled+24,.06f,.18f,.01f,24f),("warm",dusk.Off-.6f,.17f,.10f,.03f,26f),("off",dusk.Off+.45f,.36f,.13f,.05f,34f),
+                    ("empty",dusk.Gone,.19f,.05f,.06f,25f)})
+                {
+                    for(int i=0;i<12;i++) { Show(t,Where(t),back,aside,high,fov); yield return Frames(1); }
+                    Save("stitchcase-emerge-"+label);
+                }
+            }
+            else
+            {
+                var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+                string label=part==1?"stitchcase-leaves-film":"stitchcase-wings-film";
+                using var film=File.Create(Path.Combine(Folder,label+".txt"));
+                // From, to, how much faster than life, and the camera.
+                var cuts=part==1
+                    ? new[]{(6f,21f,2.5f,.19f,.05f,.06f,25f),(21f,dusk.Out+3,2f,.19f,.08f,.05f,27f),(dusk.Out+3,dusk.Sits+1.5f,4f,.19f,.13f,.03f,27f)}
+                    : new[]{(dusk.Sits+1,dusk.Filled+4,8f,.15f,.12f,.02f,24f),(dusk.Filled+20,dusk.Filled+24,1f,.06f,.18f,.02f,24f),
+                        (dusk.Off-2.6f,dusk.Off+2.2f,1f,.36f,.13f,.05f,34f),(dusk.Gone,dusk.Gone+3,1f,.19f,.05f,.06f,25f)};
+                foreach(var (from,to,rate,back,aside,high,fov) in cuts)
+                {
+                    float held=Where(from);
+                    for(int i=-24;from+i*rate/30<to;i++)
+                    {
+                        float t=from+Mathf.Max(0,i)*rate/30;
+                        held=Mathf.Lerp(held,Where(t),i<0?1:.08f*rate);
+                        Show(t,held,back,aside,high,fov);
+                        yield return Frames(1);
+                        if(i<0) continue;
+                        Grab(image);
+                        var frame=image.EncodeToJPG(93);
+                        film.Write(frame,0,frame.Length);
+                    }
+                }
+                UnityEngine.Object.Destroy(image);
+            }
+            models.Dispose();
+            bed.Dispose();
+            Time.captureDeltaTime=0;
+            game.enabled=true;
+        }
+
         // Thirty around a wader's boots, then the same thirty from ten metres.
         static IEnumerator StitchcaseBill(FaunaModels models,FaunaContact a,Func<float,float,Vector3> On,Func<float,float,Vector3> Lie,Action<Vector3,Vector3,float> See)
         {

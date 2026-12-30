@@ -125,7 +125,7 @@ namespace Heliopause
                 bool filling=game.Cutter.FillingOil && !game.Paused;
                 float level=game.Pack.Store.Slots[game.Pack.CanisterSlot].OilLevel;
                 Hang(level,dt);
-                Suck(filling,dt);
+                Suck(filling,dt,game.Cutter.Sip,game.Cutter.SipUp);
                 Read(level);
             }
 
@@ -166,7 +166,13 @@ namespace Heliopause
                 tools.hand.Pose((int)Tool.Canister,raised,scale,.3f,placed:pouring);
             }
 
-            void Suck(bool filling,float dt)
+            internal void Stow()
+            {
+                reach=front=tail=stir=0;
+                pool.gameObject.SetActive(false);
+            }
+
+            internal void Suck(bool filling,float dt,Vector3 sip,Vector3 normal)
             {
                 reach=MoveTowards(reach,filling?1:0,dt*(filling?6:3.2f));
                 float size=item.lossyScale.x;
@@ -175,8 +181,8 @@ namespace Heliopause
                     // It is dragged after the eye, not nailed to it.
                     bool fresh=lying==Vector3.zero || stir<=0;
                     float pull=fresh?1:1-Exp(-9*dt);
-                    lying=Vector3.Lerp(lying,game.Cutter.Sip,pull);
-                    lyingUp=Vector3.Slerp(lyingUp,game.Cutter.SipUp,pull).normalized;
+                    lying=Vector3.Lerp(lying,sip,pull);
+                    lyingUp=Vector3.Slerp(lyingUp,normal,pull).normalized;
                 }
                 bool sunk=filling && reach>=1;
                 stir=MoveTowards(stir,sunk?1:0,dt*(sunk?5:1.6f));

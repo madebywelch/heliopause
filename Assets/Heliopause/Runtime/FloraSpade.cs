@@ -114,6 +114,8 @@ namespace Heliopause
             return mesh;
         }
 
+        internal static int PlugModel(CrewPlants.Change plug) => plug.bloom
+            ? KnotFirst+(int)(SedgePoint(plug.Donor,out _,out _)%Knotbloom.Forms) : plug.line;
         internal Mesh SedgeMesh(int line) => Build(line,0);
         internal static float PlugSoil(int model) =>
             model>=KnotFirst && model<FirstKeepnut ? Knotbloom.Soil : 0;
@@ -166,10 +168,11 @@ namespace Heliopause
 
             internal void Show(FloraField field,CrewPlants.Change plug)
             {
-                if(sedgeLine!=plug.line)
+                int model=FloraField.PlugModel(plug);
+                if(sedgeLine!=model)
                 {
                     if(blades) Object.Destroy(blades);
-                    tuft.sharedMesh=blades=field.SedgeMesh(sedgeLine=plug.line);
+                    tuft.sharedMesh=blades=field.SedgeMesh(sedgeLine=model);
                 }
                 carrier.Frame.gameObject.SetActive(true);
                 // Gather the blades along the long axis without trimming the saved cut.

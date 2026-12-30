@@ -82,9 +82,11 @@ namespace Heliopause
             Material[] palette;
             switch(item)
             {
+                case Tool.Hay:
                 case Tool.Cuttings:
                     for(int i=0;i<28;i++)
                         c.Body(i%2,new(9*(i%7-3),8*(i/7),0),7,5,132+i%5*9,2,1,Quaternion.Euler(i%9-4,i%13-6,i*37));
+                    if(item==Tool.Hay) return c.Finish("Rich hay",new[]{finish(0x9aab52,0,.1f),finish(0xd38b72,0,.1f)},out used);
                     return c.Finish("Dry sedge",new[]{finish(0xb49b54,0,.1f),finish(0x817436,0,.1f)},out used);
                 case Tool.Compost:
                     for(int i=0;i<48;i++)

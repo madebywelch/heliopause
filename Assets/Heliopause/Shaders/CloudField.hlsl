@@ -632,8 +632,22 @@ CloudColumn HeapColumn(CloudPlace p, float share, float level, out Heap h)
     // Anchor rain at the foot, then lean the crown downwind. Match
     // FrontReading's depth, but let weak fringes fall away before the core.
     float rise = max(0,p.y-HeapFoot);
-    float3 drift = _CloudLee.xyz*(.24*rise*smoothstep(0,900,rise));
-    float water = max(0,CloudMap(p.surface-drift,p.see,0).a);
+    // CloudRain ends 250 m above the foot. Only spread and lean above it.
+    float shoulder = smoothstep(250,850,rise);
+    float3 foot = p.surface-_CloudLee.xyz*(.24*rise*shoulder);
+    float water = max(0,CloudMap(foot,p.see,0).a);
+    // Clamp each neighbour before averaging. In a coarse mip a single
+    // negative clear-air distance can cancel all the surrounding water.
+    [branch] if (shoulder>0 && water<shoulder)
+    {
+        float3 east = _CloudEast.xyz*(320*shoulder);
+        float3 north = _CloudNorth.xyz*(320*shoulder);
+        float nearby = max(0,CloudMap(foot+east,p.see,0).a)
+                     + max(0,CloudMap(foot-east,p.see,0).a)
+                     + max(0,CloudMap(foot+north,p.see,0).a)
+                     + max(0,CloudMap(foot-north,p.see,0).a);
+        water = max(water,.25*shoulder*nearby);
+    }
     float wet = sqrt(water), depth = 1100+1250*wet;
     float hn = (p.y-HeapFoot)/depth;
     float head = .52*smoothstep(0,.22,wet)+.34*wet-.18-.72*hn*hn;

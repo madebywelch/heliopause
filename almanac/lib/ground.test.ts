@@ -20,6 +20,7 @@ it("reads wells and their tank", () => {
   expect(wells.brine.flow).toBeCloseTo(41.7, 1);
   expect(wells.brine).toMatchObject({ depth: 15, litres: 10000, kg: 12000 });
   expect(wells.first).toBe(18);
+  expect(wells.prospect).toBe(90);
   expect(wells.time(18)).toBeCloseTo(74.6, 0);
 });
 it("reads foam and the edges of the plants", () => {

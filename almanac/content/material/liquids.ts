@@ -8,14 +8,15 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0258",
+  changed: "0266",
   related: ["turnstone", "wells", "tripod-drill", "sealing-foam", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action:
     "Fill a canister at the seep, pump shallow oil into a pillow tank or drill for either liquid in Turnstone.",
   facts: wells
     ? [
-        ["Oil, depth in reach", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
+        ["Shallow oil", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
+        ["Deep oil near the seep on new flights", String(wells.prospect), "m"],
         ["Brine, depth", String(wells.brine.depth), "m"],
         ["Oil, first flow", round(wells.oil.flow), "L/s"],
         ["Brine, first flow", round(wells.brine.flow), "L/s"],
@@ -88,9 +89,9 @@ export default {
       },
     },
     {
-      // Runtime/HomeBoard.cs (OilPrompt), HomeShape.cs (OilLimit).
+      // Runtime/HomeBoard.cs (OilPrompt, ShowOil), CanSound.cs (Draw), HomeShape.cs (OilLimit).
       heading: "Store oil at home",
-      body: "Build a 50 L oil tank with the Builder under Yard 6. Hold a canister at the tank. Press E to pour oil in or F to draw it out. Use the oil to run the tripod drill, print foam refills or supply a Dray order.",
+      body: "Build a 50 L oil tank with the Builder under Yard 6. Hold a canister at the tank. Press E to pour oil in or F to draw it out. A quiet gulp tells you oil reached the canister. Use the oil to run the tripod drill, print foam refills or supply a Dray order.",
       picture: {
         src: "/oil-tank.webp",
         alt: "A pilot tips a white canister over the red inlet of a floor tank.",

@@ -341,6 +341,8 @@ namespace Heliopause
             bool surface=abs(depth)<.012f && s.touch>.02f;
             if(surface) { normal=up; depth=0; }
             var inside=field.Evaluate(ex-normal.x*.05,ey-normal.y*.05f,ez-normal.z*.05,c);
+            // Poured ground has no vegetation. Use its cover channel for the cuttings.
+            if(inside.spoil) cover=(float4)field.ops[inside.fill-1].tint;
             float sky=Light(local+normal*.3f)*(.72f+.28f*normal.y);
             // Negative loose thickness marks the ice face for Strata.hlsl.
             bool ice=field.pit.active && (normal.y<.3f || ey>field.pit.low+RimePit.Landing+.2f) && !inside.spoil && abs(field.pit.Cut(ex,ey,ez,c.height))<.12f;

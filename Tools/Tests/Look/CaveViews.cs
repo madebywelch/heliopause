@@ -168,6 +168,22 @@ namespace Heliopause
         [LookView("cave-tube")]
         static IEnumerator CaveTube(Vector3 spot,Vector3 light) => CaveVisit(false);
 
+        [LookView("cave-reflection")]
+        static IEnumerator CaveReflection(Vector3 spot,Vector3 light)
+        {
+            CaveQuiet();
+            var tube=CaveOf(1,out _);
+            yield return CaveArrive(tube,true);
+            yield return CavePicture("cave-ten-out",CaveIn(tube,10,.3f,1.65f),CaveIn(tube,1,0,1.5f),68,120);
+            yield return CaveArrive(tube,false);
+            // Stand back from the heap. Keep the reflected shaft to one
+            // side of the centre of the automatic work light.
+            float approach=tube.length-16;
+            var eye=CaveIn(tube,approach,-.9f,1.65f);
+            yield return CavePicture("cave-reflection",eye,CaveIn(tube,approach+3,0,.15f),45,240);
+            game.enabled=true;
+        }
+
         [LookView("cave-light")]
         static IEnumerator CaveLight(Vector3 spot,Vector3 light) => CaveVisit(true);
 

@@ -176,7 +176,7 @@ namespace Heliopause
             while(pending>=WellState.Step)
             {
                 pending-=WellState.Step;
-                float drilled=well.Drilled;
+                float drilled=well.Deepest;
                 well.Advance(Store,fixedDown,ship.Power>1 || well.Phase==Pump.Lifting && ship.Power>0);
                 if(!well.Attached)
                 {
@@ -187,8 +187,12 @@ namespace Heliopause
             }
         }
 
+        internal static readonly Vector3 MouthFromAxis=new(2.17f,-.72f,0);
         internal static Place Chute(in CrewFrame ship) =>
-            Axis(ship).Offset(ship.Rotation*new Vector3(2.17f,-.72f,0));
+            Axis(ship).Offset(ship.Rotation*MouthFromAxis);
+
+        // A 110 mm bore, with 60 percent more volume once the rock breaks up.
+        internal static float HeapVolume(float depth) => Mathf.PI*.055f*.055f*1.6f*depth;
 
         // Sample the last layer at the bit, not the ground under the chute.
         static Matter Cuttings(in Place bore,float depth)
@@ -207,14 +211,14 @@ namespace Heliopause
         }
 
         // The host records one fill on recovery, even for an unwatched guest rig.
-        // A ledger fill is located at its crest. Broken rock expands by 60 percent.
+        // A ledger fill is located at its crest.
         static void LeaveHeap(in CrewFrame ship,float depth,uint time)
         {
             var at=Chute(ship);
             int world=at.World;
             double x=at.East,z=at.North;
             float floor=GroundLedger.Top(world,x,z,Strata.Layers(world,x,z).x);
-            float volume=Mathf.PI*.055f*.055f*1.6f*depth;
+            float volume=HeapVolume(depth);
             float slope=Mathf.Tan(GroundField.Heap);
             float radius=Mathf.Pow(3*volume/(Mathf.PI*slope),1/3f);
             if(radius<.05f) return;

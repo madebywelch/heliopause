@@ -182,7 +182,7 @@ namespace Heliopause
         {
             if(!game.Model || game.Lost || game.Crew?.Visiting==true || !HomeField.Lying(game) || game.PilotSpeed>.3f)
                 return "Land the ship first";
-            if(game.Home.Fed(game.FreightPeer)!=null) return "Ship port in use";
+            if(game.Drill.Portable.Plugged || game.Home.Fed(game.FreightPeer)!=null) return "Ship port in use";
             if(!Site.Locate(game,out var pose) ||
                 Vector3.Distance(pose.position+pose.rotation*GroundKit.Socket.At,game.Hull.Port.Contact)>HomeCable.Length)
                 return $"Ship port beyond {HomeCable.Length} m";

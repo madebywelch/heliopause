@@ -133,7 +133,7 @@ def well():
 def mast():
     """What stands on the deck for the mast, up to where a head can reach. The mast itself is never solid, as the arms are not."""
     y, z = F.MAST["pivot"]; P = F.RAMS; (by, bz), (ey, ez) = P["base"], P["eye"]; l = hypot(ey - by, ez - bz); at = lambda q, s: (s * P["x"], by + (ey - by) * q / l, bz + (ez - bz) * q / l)
-    both("Mast girder", 1.33, 1.47, .15, 3.39, 3.42, 3.50); both("Mast cheek head", 1.33, 1.47, y - .28, y + .27, 5.04, z + .26); both("Mast pad", .69, 1.30, 3.0, 3.22, 3.44, 3.634)
+    both("Mast girder", 1.33, 1.47, .15, 3.39, 3.42, 3.50); both("Mast cheek head", 1.33, 1.47, y - .28, y + .27, 5.04, z + .26); both("Well coaming", 1.23, 1.28, F.HOOD["y"][0], 4.62, 3.44, 3.665); both("Mast pad", .69, 1.30, 3.0, 3.22, 3.44, 3.634)
     for name, y0, y1, tilt in (("aft", .33, .99, 27), ("fore", 1.85, 1.62, -8)): both("Mast cheek " + name, 1.33, 1.47, (y0 + y1) / 2 - .20, (y0 + y1) / 2 + .20, 3.50, 5.14, turn=(-tilt, (1, 0, 0)))
     for s, t in ((1, "starboard"), (-1, "port")):
         box("Ram foot " + t, *sorted((s * (P["x"] - .19), s * (P["x"] + .19))), by - .25, by + .25, 3.44, bz + .10); capsule("Ram " + t, at(-.10, s), at(P["barrel"], s), .18, body="Ram " + t)
@@ -204,6 +204,6 @@ for s in (1, -1):
         swept("Leg beam", *sorted((s * 2.5, s * 4.85)), y - .39, y + .39, 2.0, 3.35 if y > 0 else 2.98)
     swept("Fore lift engine", *sorted((s * 2.83, s * 3.87)), 6.88, 7.92, 1.58, 2.80); swept("Aft lift engine", *sorted((s * 4.0, s * 4.9)), -5.5, -4.6, 2.16, 2.84)
     UNDER.append(dict(name="Lift engine underside", shape="box", center=(s * 3.35, 7.4, 1.605), size=(.7, .7, .05), turn=(0, (1, 0, 0)), use="underside", body="", room=""))
-swept("Tanks", -2.0, 2.0, -6.4, -1.44, 2.82, 4.75); swept("Pipe bridge", -.25, .25, -7.4, -.6, 4.4, 5.09); swept("Separator", -.82, .82, -9.5, -6.7, 2.9, 4.9); swept("Pumps", -1.45, 1.45, -1.1, 0, 2.9, 4.4); swept("Drums", -1.26, 1.26, .2, 1.36, 3.4, 5.5); swept("Drive and arms", -1.0, 1.0, 1.36, 3.3, 3.4, 4.95); swept("Hinge", -1.56, 1.56, .05, 2.08, 3.4, 6.17)
+swept("Tanks", -2.0, 2.0, -6.4, -1.44, 2.82, 4.75); swept("Pipe bridge", -.25, .25, -7.4, -.6, 4.4, 5.09); swept("Separator", -.82, .82, -9.5, -6.7, 2.9, 4.9); swept("Pumps", -1.45, 1.45, -1.1, 0, 2.9, 4.4); swept("Drums", -1.26, 1.26, .2, 1.36, 3.4, 5.5); swept("Well hood", -1.3, 1.3, F.HOOD["y"][0], 4.65, 3.4, F.HOOD["crown"] + .02); swept("Hinge", -1.56, 1.56, .05, 2.08, 3.4, 6.17)
 for s in (1, -1): swept("Ram", *sorted((s * 1.63, s * 2.01)), -.50, .95, 3.4, 6.12)
 swept("Mast", -1.0, 1.0, -7.0, 3.78, F.MAST["rest"][1], 7.72); swept("Mast crown", -.50, .50, -7.50, -7.0, 5.95, 7.60); swept("Mast rest", -1.7, 1.7, -6.68, -6.44, 2.86, 5.9); swept("Scanner", -.68, .68, -11.1, -9.4, 2.85, 3.6)

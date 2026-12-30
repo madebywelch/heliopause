@@ -12,13 +12,13 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0252",
+  changed: "0263",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
     "Use the crane to lift cases and vehicles, or haul banded iron to Lumen for building crates.",
   facts: shipFacts("Dray"),
-  related: ["freight", "lumen", "ores", "drover", "kestrel", "home", "turnstone"],
+  related: ["freight", "lumen", "ores", "drover", "kestrel", "home", "pad", "turnstone"],
   hero: {
     src: "/dray.webp",
     alt: "Dray at low sun with an orange frame around the hold and a white cab out front.",
@@ -34,8 +34,17 @@ export default {
       },
     },
     {
+      // Runtime/HomeShipOrder.cs (DrayBerth) and HomeBoard.cs.
+      heading: "Check the berth at home",
+      body: "Centre the Builder’s free Dray outline on a finished deck 36 m long and 18 m wide. A slope is fine if it runs evenly across the whole deck. Even one missing plate blocks the order. Press E at the beacon when Order a Dray appears. You can supply the order, but construction stops before the first rib.",
+      picture: {
+        src: "/home-dray-yard.webp",
+        alt: "Dray’s green outline stands on a sloping pad beside a small room.",
+      },
+    },
+    {
       heading: "Choose a long clearing",
-      body: "Place the Builder’s free Dray outline at home to check clearance. Press E at the beacon to order. You can supply the order, but construction stops before the first rib. Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. If the gear is up, press L to lower it. Tap C to descend. A loaded Dray takes longer to stop. Brake early with X or H and watch for LANDED. Check for GEAR 4/4. Press L to fold the legs before a fast descent. Wind can tear them off.",
+      body: "Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. If the gear is up, press L to lower it. Tap C to descend. A loaded Dray takes longer to stop. Brake early with X or H and watch for LANDED. Check for GEAR 4/4. Press L to fold the legs before a fast descent. Wind can tear them off.",
       picture: { src: "/dray.webp", alt: "Dray’s long hull rests on its landing legs." },
     },
     // Runtime/CrewSystems.cs, Engineering.cs, DrayPanel.cs, TouchBoard.cs and Expedition.cs.

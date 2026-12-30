@@ -250,7 +250,7 @@ namespace Heliopause
                 var local=new Ray(v.Root.InverseTransformPoint(ray.origin),v.Root.InverseTransformDirection(ray.direction));
                 foreach(var f in v.Site.Fittings.Values)
                 {
-                    if(f.Kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Heater or HomeKind.Shelf or HomeKind.Solar or HomeKind.Turbine or HomeKind.DrayOutline)) continue;
+                    if(f.Kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Heater or HomeKind.Thermometer or HomeKind.Shelf or HomeKind.Solar or HomeKind.Turbine or HomeKind.DrayOutline)) continue;
                     if(HomeShape.Skyward(f.Kind))
                     {
                         // The face and the rotor move, so they are met as a whole.
@@ -392,7 +392,7 @@ namespace Heliopause
             if(HomeShape.Fitted(kind))
             {
                 // Nothing hangs on an open frame. What stands is set through it.
-                hinders=kind is HomeKind.Lamp or HomeKind.Panel or HomeKind.Heater or HomeKind.Shelf && view!=null && view.Site.Parts.TryGetValue(struck,out var bare) && bare.Framed;
+                hinders=kind is HomeKind.Lamp or HomeKind.Panel or HomeKind.Heater or HomeKind.Thermometer or HomeKind.Shelf && view!=null && view.Site.Parts.TryGetValue(struck,out var bare) && bare.Framed;
                 if(!hinders) Fit(ray,hit,solid,option);
                 return;
             }
@@ -576,7 +576,7 @@ namespace Heliopause
             var mount=ground?HomeMount.Ground:n.y>.7f?HomeMount.Floor:n.y<-.7f?HomeMount.Ceiling:HomeMount.Wall;
             bool heavy=Kind is HomeKind.Compost or HomeKind.Locker or HomeKind.AirUnit or HomeKind.Battery or HomeKind.Dock or HomeKind.Bunk or HomeKind.Table or HomeKind.Closet or HomeKind.Furnace or HomeKind.Printer or HomeKind.OilTank;
             if(HomeShape.Yard(Kind) && mount is HomeMount.Wall or HomeMount.Ceiling) return;
-            if(heavy && mount is HomeMount.Wall or HomeMount.Ceiling || Kind is HomeKind.Panel or HomeKind.Heater or HomeKind.Shelf && mount!=HomeMount.Wall || Kind==HomeKind.Chair && mount is HomeMount.Wall or HomeMount.Ceiling)
+            if(heavy && mount is HomeMount.Wall or HomeMount.Ceiling || Kind is HomeKind.Panel or HomeKind.Heater or HomeKind.Thermometer or HomeKind.Shelf && mount!=HomeMount.Wall || Kind==HomeKind.Chair && mount is HomeMount.Wall or HomeMount.Ceiling)
             {
                 // Aiming at the wall behind the spot means the floor in front of it.
                 if(!heavy || mount!=HomeMount.Wall || !HomeShape.CellAt(p+n*.4f+Vector3.up*.2f,out var cell)) return;

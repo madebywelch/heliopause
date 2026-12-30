@@ -13,7 +13,8 @@ namespace Heliopause
     {
         internal HeldTools Tools;
         internal HeldTools.ClawMode Mode;
-        void LateUpdate() => Tools.StageClaw(Mode);
+        internal bool Film;
+        void LateUpdate() => Tools.StageClaw(Mode,Film);
     }
 
     public sealed partial class HeldTools
@@ -24,20 +25,20 @@ namespace Heliopause
 
         internal static Tool Stand(ClawMode mode) => mode switch { ClawMode.Dig=>Tool.Mover, ClawMode.Scan=>Tool.Detector, ClawMode.Look=>Tool.Monocular, _=>Tool.Builder };
 
-        internal void StageClaw(ClawMode mode)
+        internal void StageClaw(ClawMode mode,bool film)
         {
-            if(Current!=Stand(mode) || !mount.gameObject.activeSelf) return;
+            if(Current!=(film?Tool.Mover:Stand(mode)) || !mount.gameObject.activeSelf) return;
             if(staged==null)
             {
-                staged=TakeClaw(mount);
+                staged=ChangeClaw(mode,0);
                 letters=new Panel(staged.Screen,game.avionics.Typeface,ink);
                 // The earth flies to the nose that one sees.
                 mover.Mouth.SetParent(staged.Mouth,false);
                 mover.Mouth.localPosition=Vector3.zero;
             }
             items[(int)Current].localScale=Vector3.zero;
-            staged.Rest(mode);
-            staged.Fill(mode==ClawMode.Dig?Max(.35f,game.Cutter.Level):.6f);
+            ChangeClaw(mode,Time.deltaTime);
+            staged.Fill(film?.35f:mode==ClawMode.Dig?Max(.35f,game.Cutter.Level):.6f);
             var at=game.Cutter.Place;
             staged.Tint(CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,at.x,at.y,0)));
             HoldClaw(1,Time.deltaTime);
@@ -49,7 +50,8 @@ namespace Heliopause
             if(mode!=ClawMode.Dig) hanging=System.Array.ConvertAll(arm,t=>new Pose(t.localPosition,t.localRotation));
             else if(hanging!=null) for(int i=0;i<3;i++) { arm[i].SetLocalPositionAndRotation(hanging[i].position,hanging[i].rotation); arm[i].localScale=Vector3.one; }
             Letters();
-            if(mode==ClawMode.Dig) Draw(letters,game.Cutter);
+            if(film && mode!=ClawMode.Dig) Sample(letters,mode);
+            else if(mode==ClawMode.Dig) Draw(letters,game.Cutter);
             else if(mode==ClawMode.Build)
             {
                 card.Mount.SetParent(mount,false);

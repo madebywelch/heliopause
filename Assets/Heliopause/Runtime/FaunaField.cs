@@ -46,6 +46,9 @@ namespace Heliopause
         public bool Sentinel, Running, Watching, Regrouping, Feeding;
         internal bool CarryingFrost, Nut, Empty; // Nut: a Keepnut lies in the pouch. Empty: the larva has left its case
         internal float Throat;       // How full of nectar, from 0 to 1
+        internal float Split;        // How far an empty case has torn open along its back, from 0 to 1
+        internal float Grip;         // Radius of the stem it clings to, in metres
+        internal Vector4 Reed;       // Foot of that stem in the world, and the phase it sways with (ReedSway.hlsl)
         public bool Dead;
         public float DeathTime, Clearance;
         public Vector2 Impact;
@@ -66,7 +69,7 @@ namespace Heliopause
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
             FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
-            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase=>"STITCHCASE",FaunaKinds.Foldray=>"FOLDRAY",
+            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase or FaunaKinds.StitchcaseAdult=>"STITCHCASE",FaunaKinds.Foldray=>"FOLDRAY",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.

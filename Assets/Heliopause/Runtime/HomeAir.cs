@@ -13,7 +13,16 @@ namespace Heliopause
 
         internal sealed class Gas
         {
-            internal double Pressure, Oxygen, Celsius;
+            internal double Pressure, Oxygen;
+            // Both conditioning and crew snapshots supply readings. A paused feed
+            // is different from a fresh reading at the same temperature.
+            double celsius;
+            internal int Readings { get; private set; }
+            internal double Celsius
+            {
+                get => celsius;
+                set { celsius=value; Readings++; }
+            }
             internal HomeShape.Room Room;
             internal ushort Heater;
             internal int Target;

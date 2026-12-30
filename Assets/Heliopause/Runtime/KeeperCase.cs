@@ -246,7 +246,7 @@ namespace Heliopause
             {
                 if(!field.AimCase(ray,hit?surface.distance:reach,out caseMove)) return false;
                 focus=Use.Keeper;
-                Prompt="E   Pick up sealed Ribbon Sedge case";
+                Prompt="E   Pick up sealed "+caseMove.Name+" case";
                 return true;
             }
             if(!hit || Vector3.Dot(surface.normal,transform.up)<.9f) return false;
@@ -275,7 +275,7 @@ namespace Heliopause
             caseMove.spot=spot;
             caseMove.time=EcologyTime;
             focus=Use.Keeper;
-            Prompt="E   Set down sealed Ribbon Sedge case";
+            Prompt="E   Set down sealed "+plug.Name+" case";
             return true;
         }
     }

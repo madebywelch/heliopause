@@ -16,6 +16,33 @@ namespace Heliopause
         [LookView("oil-canister")]
         static IEnumerator OilCanister(Vector3 spot,Vector3 light) => OilTrip(false);
 
+        [LookView("oil-crew")]
+        static IEnumerator OilCrew(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            var vent=game.Drill.Seep(OceanWorld.World,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
+            var at=Quaternion.Inverse(game.Rotation)*new Vector3(vent.x,0,vent.y);
+            var flat=Daylight();
+            Place(at-flat*Vector3.forward*4,flat.eulerAngles.y);
+            yield return Frames(60);
+            var facing=flat*Quaternion.Euler(0,135,0);
+            var stand=Ground(at-facing*new Vector3(.35f,0,1.15f));
+            using var crew=new CrewSuit(game,3);
+            for(int i=0;i<12;i++)
+            {
+                crew.Show(stand,facing,48,Vector3.zero,false,false,1/30f,outside:true);
+                crew.CarryLoad(null,null,false);
+                yield return Frames(1);
+            }
+            Call(crew,"Hold",Tool.Canister,false);
+            if(!Physics.Raycast(at+Vector3.up*5,Vector3.down,out var hit,12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                throw new InvalidOperationException("No ground at the seep");
+            for(int i=0;i<45;i++) crew.Can.Suck(true,1/30f,hit.point,hit.normal);
+            var middle=Vector3.Lerp(stand,hit.point,.5f)+Vector3.up*.56f;
+            yield return Still("oil-crew",middle+facing*new Vector3(1.55f,.77f,1.05f),middle,Vector3.up,46);
+        }
+
         [LookView("oil-pour")]
         static IEnumerator OilPour(Vector3 spot,Vector3 light) => OilTrip(true);
 

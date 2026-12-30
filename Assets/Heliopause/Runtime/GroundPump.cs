@@ -73,7 +73,7 @@ namespace Heliopause
         {
             end=default;
             if(!game.Model || game.Lost || !HomeField.Lying(game) || game.PilotSpeed>.3f ||
-                game.Home.Fed(game.FreightPeer)!=null || !PumpKit.Site.Locate(game,out var pose)) return false;
+                Tripod?.Connected==true || game.Home.Fed(game.FreightPeer)!=null || !PumpKit.Site.Locate(game,out var pose)) return false;
             end=Quaternion.Inverse(pose.rotation)*(game.Hull.Port.Contact-pose.position);
             return end.magnitude<=HomeCable.Length;
         }
@@ -117,10 +117,22 @@ namespace Heliopause
                 !game.Outside || !Inventory.OnFoot(game) || game.Pack.Open || game.Paused || game.InOrbit ||
                 game.Exterior || game.Walk?.Floating==true || game.Prompt.Length!=0 || OceanWorld.World!=0) return;
             var eye=game.eyes.transform;
-            bool use=host && hands.Down(Act.Use);
+            bool use=hands.Down(Act.Use);
+            void Operate(PumpAction action,Perch site,Vector3 mouth=default)
+            {
+                int slot=game.Pack.CanisterSlot;
+                if(slot<0) return;
+                if(!host)
+                {
+                    game.Crew.Get<CrewWells>().Operate(action,site,mouth,slot);
+                    return;
+                }
+                game.CrewNotice(ApplyPump(action,site,mouth,ref game.Pack.Store.Slots[slot]));
+                if(action==PumpAction.Fill) game.Pack.Store.Revision++;
+            }
             if(!kit.Set)
             {
-                if(!host || !Physics.Raycast(eye.position,eye.forward,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                if(!Physics.Raycast(eye.position,eye.forward,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                     || !GroundBed.Terrain(hit.collider) || (game.Rotation*hit.normal).y<.95f) return;
                 TreePrompt="E   Set oil pump and pillow tank";
                 if(!use) return;
@@ -128,8 +140,7 @@ namespace Heliopause
                 if(forward.sqrMagnitude<.001f) forward=Vector3.forward;
                 var site=Perch.Capture(game,hit.point,Quaternion.Inverse(game.Rotation)*Quaternion.LookRotation(forward));
                 if(!site.Valid || site.Sunk) return;
-                kit=new GroundPump { Set=true,Site=site };
-                game.CrewNotice("Pump set. Aim at a hole and press E to lower the hose");
+                Operate(PumpAction.Set,site);
                 return;
             }
             if(!kit.Site.Locate(game,out var at)) return;
@@ -138,7 +149,8 @@ namespace Heliopause
             bool tank=new Bounds(GroundPumpView.Tank,new Vector3(1.9f,.85f,2.85f)).IntersectRay(ray,out float d) && d<3;
             bool pump=new Bounds(Vector3.up*.18f,new Vector3(.62f,.45f,.5f)).IntersectRay(ray,out d) && d<3;
             string load=$"{kit.Grams/(float)Pool.Density(Pool.Oil):0.0} L";
-            if(!host) { if(tank || pump) TreePrompt="Pillow tank   "+load; return; }
+            string status=host?pumpStatus:!kit.Laid?"Aim hose at a hole":game.Drill.Shake?"Too deep":
+                game.Drill.Store.Used(kit.Bed)>=kit.Bed.Stock?"Bed dry":kit.Plugged?"Connected":"Hose lowered";
             if(tank)
             {
                 int slot=game.Pack.CanisterSlot;
@@ -146,63 +158,91 @@ namespace Heliopause
                 ref var can=ref game.Pack.Store.Slots[slot];
                 int grams=Math.Min(kit.Grams,ItemStack.OilCapacity-(int)can.Charge);
                 TreePrompt=$"Pillow   {load}   "+(grams>0?"E   Fill canister":kit.Grams==0?"Empty":"Canister full");
-                if(!use || grams<=0) return;
-                can.Charge+=grams;
-                kit.Grams-=grams;
-                game.Pack.Store.Revision++;
-                game.CrewNotice($"Took {grams} g of light oil");
+                if(use && grams>0) Operate(PumpAction.Fill,kit.Site);
             }
             else if(pump)
             {
-                string action=kit.Plugged?"Unplug":kit.Laid?"Lift hose":kit.Grams==0?"Pack pump":"Empty pillow first";
-                TreePrompt=$"{pumpStatus}   {load}   "+(!kit.Laid && kit.Grams>0?action:"E   "+action);
-                if(!use) return;
-                if(kit.Plugged) { kit.Plugged=false; PumpStep(0); }
-                else if(kit.Laid) kit.Bed=default;
-                else if(kit.Grams==0) kit=default;
-                else return;
-                game.CrewNotice(!kit.Set?"Pump packed":kit.Laid?"Pump unplugged":"Hose recovered");
+                var action=kit.Plugged?PumpAction.Unplug:kit.Laid?PumpAction.Lift:PumpAction.Pack;
+                string label=action==PumpAction.Unplug?"Unplug":action==PumpAction.Lift?"Lift hose":"Pack pump";
+                bool blocked=!kit.Laid && kit.Grams>0;
+                TreePrompt=$"{status}   {load}   "+(blocked?"Empty pillow first":"E   "+label);
+                if(use && !blocked) Operate(action,kit.Site);
             }
             else if(!kit.Plugged && ray.direction.y<-.05f)
             {
                 float distance=-ray.origin.y/ray.direction.y;
                 var mouth=ray.GetPoint(distance);
                 if(distance is <0 or >4 || mouth.sqrMagnitude is <.36f or >64) return;
-                if(kit.Laid)
-                {
-                    if((mouth-kit.Intake).sqrMagnitude>1) return;
-                    TreePrompt="E   Plug pump into ship   "+pumpStatus;
-                    if(!use) return;
-                    if(!Cable(out _)) { game.CrewNotice("Need a parked ship with a free port within 30 m"); return; }
+                if(kit.Laid && (mouth-kit.Intake).sqrMagnitude>1) return;
+                TreePrompt=kit.Laid?(host?"E   Plug pump into ship   ":"E   Plug pump into host ship   ")+status:"E   Lower hose into hole";
+                if(use) Operate(kit.Laid?PumpAction.Plug:PumpAction.Lower,kit.Site,mouth);
+            }
+        }
+
+        internal enum PumpAction : byte { Set=32, Lower, Plug, Unplug, Lift, Pack, Fill }
+
+        // Never reinterpret a late unplug as a request to lift or pack.
+        internal string ApplyPump(PumpAction action,Perch site,Vector3 mouth,ref ItemStack can)
+        {
+            ref var kit=ref PumpKit;
+            const string changed="Pump changed. Aim again";
+            if(action==PumpAction.Set && !kit.Set)
+            {
+                kit=new GroundPump { Set=true,Site=site };
+                PumpStep(0);
+                return "Pump set. Aim at a hole and press E to lower the hose";
+            }
+            if(!kit.Set || !kit.Site.Same(site)) return changed;
+            switch(action)
+            {
+                case PumpAction.Fill:
+                    int grams=Math.Min(kit.Grams,ItemStack.OilCapacity-(int)can.Charge);
+                    if(grams<=0) return kit.Grams==0?"Pillow empty":"Canister full";
+                    can.Charge+=grams;
+                    kit.Grams-=grams;
+                    return $"Took {grams} g of light oil";
+                case PumpAction.Unplug when kit.Plugged:
+                    kit.Plugged=false;
+                    PumpStep(0);
+                    return "Pump unplugged";
+                case PumpAction.Lift when kit.Laid && !kit.Plugged:
+                    kit.Bed=default;
+                    PumpStep(0);
+                    return "Hose recovered";
+                case PumpAction.Pack when !kit.Laid && kit.Grams==0:
+                    kit=default;
+                    return "Pump packed";
+                case PumpAction.Plug when kit.Laid && !kit.Plugged && (mouth-kit.Intake).sqrMagnitude<=1:
+                    if(!Cable(out _)) return "Need a parked ship with a free port within 30 m";
                     kit.Plugged=true;
                     PumpStep(0);
-                    game.CrewNotice(pumpStatus);
-                    return;
-                }
-                TreePrompt="E   Lower hose into hole";
-                if(!use) return;
-                // A rod leaves a narrow opening. Centre the strainer on the
-                // closest vertical cut under the cursor, then test the void.
-                var offsetOnWorld=kit.Site.Pose*mouth;
-                double x=kit.Site.East+offsetOnWorld.x,z=kit.Site.North+offsetOnWorld.z;
-                float nearest=.32f*.32f;
-                foreach(var cut in GroundLedger.Bores(x,z,.32f))
-                {
-                    if(cut.run.y>=0 || cut.run.x!=0 || cut.run.z!=0) continue;
-                    var delta=new Vector3((float)(cut.x-x),0,(float)Math.IEEERemainder(cut.z-z,2*Math.PI*OceanWorld.Radius));
-                    if(delta.sqrMagnitude>=nearest) continue;
-                    nearest=delta.sqrMagnitude;
-                    mouth=Quaternion.Inverse(kit.Site.Pose)*(offsetOnWorld+delta);
-                }
-                if(mouth.sqrMagnitude is <.36f or >64) return;
-                kit.Intake=mouth;
-                var point=new Heliopause.Place(0,kit.East,kit.North,0);
-                if(!game.Drill.Finder.Near(point,out var bed,out var offset) || offset.magnitude>bed.Radius)
-                { game.CrewNotice("No oil under this hole"); return; }
-                kit.Bed=bed;
-                PumpStep(0);
-                game.CrewNotice(pumpStatus+"   E at hose to plug in");
+                    return pumpStatus;
+                case PumpAction.Lower when !kit.Laid: break;
+                default: return changed;
             }
+            // A rod leaves a narrow opening. Centre the strainer on the
+            // closest vertical cut under the cursor, then test the void.
+            var offsetOnWorld=kit.Site.Pose*mouth;
+            double x=kit.Site.East+offsetOnWorld.x,z=kit.Site.North+offsetOnWorld.z;
+            float nearest=.32f*.32f;
+            foreach(var cut in GroundLedger.Bores(x,z,.32f))
+            {
+                if(cut.run.y>=0 || cut.run.x!=0 || cut.run.z!=0) continue;
+                var delta=new Vector3((float)(cut.x-x),0,(float)Math.IEEERemainder(cut.z-z,2*Math.PI*OceanWorld.Radius));
+                if(delta.sqrMagnitude>=nearest) continue;
+                nearest=delta.sqrMagnitude;
+                mouth=Quaternion.Inverse(kit.Site.Pose)*(offsetOnWorld+delta);
+            }
+            if(mouth.sqrMagnitude is <.36f or >64) return "Aim at a hole beside the pump";
+            var next=kit;
+            next.Intake=mouth;
+            var point=new Heliopause.Place(0,next.East,next.North,0);
+            if(!game.Drill.Finder.Near(point,out var bed,out var offset) || offset.magnitude>bed.Radius)
+                return "No oil under this hole";
+            kit.Intake=mouth;
+            kit.Bed=bed;
+            PumpStep(0);
+            return pumpStatus+"   E at hose to plug in";
         }
 
         internal void PumpStep(int steps)

@@ -1,3 +1,14 @@
+0268
+- Both pilots can run the oil pump and fill their canisters
+- Turnstone's heap keeps the colour of the deepest cut
+- See oil flow up a crewmate's hose as they fill a canister
+- A folding hood covers Turnstone's well when her mast lies flat
+- Wall thermometers show room temperature and its trend
+- Transplant Knotbloom and cut rich hay twice a season
+- More daylight slips past the broken rim of the lava tube roof
+- The claw folds and clicks into place when you change modes
+- Vesper's shower clouds spread out above the rain
+
 0267
 - The oil canister and the foam refill look like real gear
 - Home builders stop before steep lava tube walls

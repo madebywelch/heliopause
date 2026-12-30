@@ -72,6 +72,9 @@ namespace Heliopause
             return Color.Lerp(loose,new Color(.20f,.21f,.215f),rock);
         }
 
+        internal static Color CutTint(int world,double east,double north,Matter matter) =>
+            matter>=Matter.Quartz ? OreEye.Tint(matter).linear : Tint(world,east,north,matter==Matter.Rock?1:0);
+
         // Lumps and heaps are lit without the bounce of the ground around them.
         internal static Color Lit(Color tint) => Color.Lerp(tint,Color.white*tint.grayscale,.25f)*1.4f;
 

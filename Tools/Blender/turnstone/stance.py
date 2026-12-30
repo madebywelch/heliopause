@@ -4,9 +4,9 @@ from mathutils import Matrix, Vector as V
 import facts as F
 
 WAIT, REST = 55.0, 118.0                        # where an arm waits with the next pipe; where it rests when the seal or the tower moves
-WORK = dict(tower=1.0, ql=3.0, well=0.0, jaws=0.0, hatch=1.0, arm=(REST, REST), reach=(0, 0), lift=(0, 0), chute=0.0, slats=0.0, flap=(0, 0), ladder=0.0, rail=0.0, thump=0.0,
+WORK = dict(tower=1.0, ql=3.0, well=0.0, jaws=0.0, hatch=1.0, arm=(REST, REST), reach=(0, 0), lift=(0, 0), chute=0.0, hood=0.0, flap=(0, 0), ladder=0.0, rail=0.0, thump=0.0,
             seat=0.0, gear=(0, 0, 0, 0), screw=0.0, stair=0.0, door=0.0, bell=(0, 0), nozzle=0.0, stick=(0, 0), throttle=0.0, boom=0.0, spin=(0, 0), rooms={})
-PARKED = dict(WORK, tower=0.0, ql=F.DRIVE["stow"], well=1.0, hatch=0.0, chute=1.0, slats=1.0, rail=1.0, screw=1.0)
+PARKED = dict(WORK, tower=0.0, ql=F.DRIVE["stow"], well=1.0, hatch=0.0, chute=1.0, hood=1.0, rail=1.0, screw=1.0)
 FLIGHT = dict(PARKED, gear=(1, 1, 1, 1), stair=1.0, ladder=1.0)
 SEARCH = dict(FLIGHT, boom=1.0)                 # low and slow over the ground, scanner out
 SIDES = (("starboard", 1), ("port", -1))
@@ -19,7 +19,7 @@ def about(p, *r):
 
 
 def squeeze(p, axis, k):
-    """Slats that roll up: the curtain keeps one edge at p and gets shorter along an axis."""
+    """A bellows: it keeps one edge at p and gets shorter along an axis."""
     return Matrix.Translation(p) @ Matrix.Scale(max(k, .001), 4, V(axis)) @ Matrix.Translation(-V(p))
 
 
@@ -40,7 +40,7 @@ def solve(st):
         M["Hose flap " + n] = about((k * 2.668, F.LOCKER["y"], F.LOCKER["z"] + F.LOCKER["hz"] - .018), (-k * 86 * s["flap"][i], "Y"))
         M["Ladder " + n] = T((0, 0, F.LADDER["up"] * s["ladder"]))
         M["Rail " + n] = about((k * 2.14, 0, 3.53), (-k * 90 * s["rail"], "Y"))
-    M["Slats"] = squeeze((0, F.SLATS["y"][0], 0), (0, 1, 0), mix(.10, 1, s["slats"]))
+    M["Hood"] = squeeze((0, F.HOOD["y"][1], 0), (0, 1, 0), mix(F.HOOD["packed"], 1, s["hood"]))
     (fx, fz) = F.LEG["foot"]
     for i, L in enumerate(F.LEGS):
         hx, hz = L["hip"]; a = V((L["s"] * fx, L["y"], fz)); d = (a - V((L["s"] * hx, L["y"], hz))).normalized(); g = s["gear"][i]; m = T(d * (-F.LEG["up"] * g)) if g >= 0 else T(d * -g)

@@ -38,6 +38,8 @@ namespace Heliopause
         HeldTools.SedgeModel sedge;
         readonly Transform[] tools=new Transform[Stuff.Range];
         MoverRig mover;
+        HeldTools.OilCan can;
+        internal HeldTools.OilCan Can => held==Tool.Canister?can:null;
         Tool held;
         // A crew member outside in orbit, on the same line their own machine
         // pulls on. Only its rail and length arrive. The rest is worked out.
@@ -537,6 +539,7 @@ namespace Heliopause
         {
             if(item!=held)
             {
+                Can?.Stow();
                 if(held!=Tool.None) tools[(int)held].gameObject.SetActive(false);
                 held=item;
                 if(!instruments)
@@ -549,7 +552,7 @@ namespace Heliopause
                 {
                     ref var model=ref tools[(int)item];
                     if(!model) model=item==CraneRemote.Held?CraneRemote.Copy(instruments):game.Tools.Remote(item,instruments);
-                    if(item==Tool.Canister) model.localRotation=Quaternion.Inverse(HeldTools.OilCan.Glove);
+                    if(item==Tool.Canister) can??=new HeldTools.OilCan(game.Tools,model);
                     if(item==Tool.Mover) mover??=new MoverRig(game,model);
                     model.gameObject.SetActive(true);
                 }
@@ -597,6 +600,7 @@ namespace Heliopause
 
         public void Hide()
         {
+            Can?.Stow();
             back.Reset();
             line?.Unclip();
             LetGo();
@@ -610,6 +614,7 @@ namespace Heliopause
             sedge?.Dispose();
             line?.Dispose();
             mover?.Dispose();
+            can?.Dispose();
             if(glove) Object.Destroy(glove);
             if(body) Object.Destroy(body.gameObject);
         }

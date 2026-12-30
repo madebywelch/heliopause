@@ -24,8 +24,14 @@ namespace Heliopause
             Verify(CrewHose.Record.Decode(bytes,out var got) && got.Doing==sent.Doing && Heliopause.Place.Distance(got.At,sent.At)<.002f && got.Drop==.5f && Mathf.Abs(got.Brush-.8f)<1e-5f && got.Load.Equals(sent.Load),
                 $"a pour survives the wire in {bytes.Length} bytes");
             Verify(!CrewHose.Record.Decode(bytes[..^1],out _) && !CrewHose.Record.Decode(new byte[bytes.Length+1],out _),"reject a cut and a padded pour");
+            var oil=new CrewHose.Record { Oil=true,At=sent.At,Outward=new Vector3(.28f,.96f,0) };
+            bytes=CrewHose.Record.Encode(oil);
+            Verify(!CrewHose.Record.Decode(bytes[..^1],out _),"reject a cut oil intake");
+            Verify(CrewHose.Record.Decode(bytes,out got) && got.Oil && got.Doing==GroundTool.Work.None &&
+                Heliopause.Place.Distance(got.At,oil.At)<.002f && Vector3.Distance(got.Outward,oil.Outward)<.01f,
+                "oil intake keeps its place and slope without running the soil hose");
             var idle=CrewHose.Record.Encode(new CrewHose.Record { Level=.75f });
-            Verify(CrewHose.Record.Decode(idle,out got) && got.Doing==GroundTool.Work.None && got.Level==.75f,$"letting go says how full it is in {idle.Length} byte");
+            Verify(CrewHose.Record.Decode(idle,out got) && !got.Active && got.Level==.75f,$"letting go says how full it is in {idle.Length} byte");
             sent.Outward=Vector3.zero;
             Verify(!CrewHose.Record.Decode(CrewHose.Record.Encode(sent),out _),"reject ground that faces nowhere");
             sent.Outward=Vector3.up;

@@ -27,6 +27,8 @@ Shader "Heliopause/Fauna rig"
         _Bark ("Horn, dark", Vector) = (.045,.036,.030,1)
         _Dye ("Coat, for an animal that differs by world", Vector) = (1,1,1,1)
         _Shoal ("Depth drawn nearer, per metre of distance", Float) = 0
+        [Toggle(_REED)] _OnReed ("Sways with a stem of Pipereed", Float) = 0
+        _Reed ("Joint whose rows hold that stem", Float) = 0
     }
     SubShader
     {
@@ -35,6 +37,10 @@ Shader "Heliopause/Fauna rig"
         #define FOG_EXP2 1 // Weather.cs never switches the fog off, so no variant without it
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #ifdef _REED
+            #include "../../Shaders/MarineSky.hlsl"
+            #include "../ReedSway.hlsl"
+        #endif
         UNITY_INSTANCING_BUFFER_START(Herd)
             UNITY_DEFINE_INSTANCED_PROP(float,_FaunaRow)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaCoat) // two seeds, breath, raised crest
@@ -44,7 +50,7 @@ Shader "Heliopause/Fauna rig"
         CBUFFER_START(UnityPerMaterial)
             float _Folds;
             float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark,_Dye;
-            float _Cover,_Fleece,_Nacre,_Shoal;
+            float _Cover,_Fleece,_Nacre,_Shoal,_OnReed,_Reed;
         CBUFFER_END
 
         struct Skin
@@ -110,6 +116,12 @@ Shader "Heliopause/Fauna rig"
                 p.y=max(p.y,min(.006+.022*v.part.z,p.y+.3+.1*_Fleece));
             }
             o.p=TransformObjectToWorld(p);
+            #ifdef _REED
+                // Foot of the stem in the world and how firmly the body holds on, then its phase.
+                float4 stem=_FaunaBones[row+3*(uint)_Reed];
+                if(stem.w>0)
+                    o.p+=stem.w*ReedCarries(stem.xyz,max(0,dot(o.p-stem.xyz,_FloraUp.xyz)),_FaunaBones[row+3*(uint)_Reed+1].x);
+            #endif
             o.positionCS=TransformWorldToHClip(o.p);
             if(_Shoal>0)
             {
@@ -162,6 +174,7 @@ Shader "Heliopause/Fauna rig"
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex Pose
+            #pragma shader_feature_local_vertex _REED
             #pragma fragment Pigment
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
@@ -436,6 +449,7 @@ Shader "Heliopause/Fauna rig"
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex Shadow
+            #pragma shader_feature_local_vertex _REED
             #pragma fragment Depth
             #pragma multi_compile_instancing
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
@@ -462,6 +476,7 @@ Shader "Heliopause/Fauna rig"
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex Pose
+            #pragma shader_feature_local_vertex _REED
             #pragma fragment Depth
             #pragma multi_compile_instancing
             ENDHLSL
@@ -474,6 +489,7 @@ Shader "Heliopause/Fauna rig"
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex Pose
+            #pragma shader_feature_local_vertex _REED
             #pragma fragment Normals
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"

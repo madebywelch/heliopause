@@ -20,7 +20,10 @@ POOLROOM = dict(y=(.20, 4.10))
 POOL = dict(half=.74, belly=1.23)                                          # square opening through the floor
 HATCH = dict(x=1.30, y=(.18, 4.62))                                        # opening in the deck above it
 SLOPE = ((4.10, 3.44), (4.60, 3.60))                                       # roof from the front of the hatch up to the window of the loft
-SLATS = dict(y=(3.30, 4.07), z=3.505, x=1.24)                              # roof over the front of that opening, rolls up against the tower
+# Bellows over the well for flight and rain, from the house aft to the pipe drums. Drawn shut. Before the mast stands up it packs against
+# the house: there it stays out of the arc of the mast's foot, and the driller looks through its arch. Under the crown the hose post needs
+# 4.91, above it the mast lies at 5.81. foot: lower edge, on the coaming. packed: share of its length
+HOOD = dict(y=(1.33, 4.54), x=1.28, foot=3.675, shoulder=4.66, r=.30, crown=5.07, fold=.07, pleats=13, packed=.075)
 LOCK = dict(x=(.33, 2.51), y=(4.18, 6.66))
 SHOP = dict(x=(-2.51, .27), y=(4.18, 6.66))
 STAIRS = dict(x=(-1.86, -1.02), y=5.70, run=.25, n=6)

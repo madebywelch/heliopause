@@ -22,6 +22,47 @@ namespace Heliopause
             return (Quaternion.Euler(0,yaw,0),yaw);
         }
 
+        [LookView("claw-turn")]
+        static IEnumerator ClawTurn(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            game.Pack.Reset();
+            Helmet(false);
+            var (flat,yaw)=ClawLight();
+            Place(spot-flat*Vector3.forward*5,yaw);
+            yield return Frames(60);
+            var stage=game.gameObject.AddComponent<ClawStage>();
+            stage.Tools=game.Tools;
+            stage.Film=true;
+            yield return Grip(Tool.Mover);
+            Face(yaw,28);
+            yield return Frames(40);
+            float step=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/30;
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using(var film=System.IO.File.Create(System.IO.Path.Combine(Folder,"claw-film.txt")))
+                yield return Minute("claw",6,t=>
+                {
+                    // Reverse on the way back from Look, then hold Dig through opening.
+                    stage.Mode=t switch { <.6f=>Mode.Dig, <1.7f=>Mode.Scan, <2.8f=>Mode.Build,
+                        <3.8f=>Mode.Look, <3.94f=>Mode.Scan, <4.5f=>Mode.Look, _=>Mode.Dig };
+                    Face(yaw,28);
+                    Squeeze(t>=4.5f?MouseButton.Left:null);
+                    Press();
+                    if(t>=4.5f && !game.Tools.MouthOpen)
+                        Expect(game.Cutter.Doing==GroundTool.Work.None,"no earth through closed blades");
+                    if(t>5.5f) Expect(game.Tools.MouthOpen,"Dig opens after reversal");
+                    Grab(image);
+                    var frame=image.EncodeToJPG(92);
+                    film.Write(frame,0,frame.Length);
+                });
+            Squeeze(null);
+            Press();
+            Time.captureDeltaTime=step;
+            UnityEngine.Object.Destroy(image);
+            UnityEngine.Object.Destroy(stage);
+        }
+
         [LookView("claw-hand")]
         static IEnumerator ClawHand(Vector3 spot,Vector3 light)
         {

@@ -87,24 +87,25 @@ namespace Heliopause
             return Lode.At(x,y,z,surface,rockTop,filled,placer,lodes,out _,sand);
         }
 
-        Color Tint(Matter matter) => matter>=Matter.Quartz ? OreEye.Tint(matter).linear :
-            CrashPlume.Tint(bore.World,bore.East,bore.North,matter==Matter.Rock?1:0);
+        Color Tint(Matter matter) => CrashPlume.CutTint(bore.World,bore.East,bore.North,matter);
 
         // The ground round the hole, after Show. A well that was drilled before this
         // session, or out of sight, has the same heap as one that was watched.
         internal void Outside(Expedition game,in WellState well,in CrewFrame frame,float dt)
         {
-            if(well.Attached && well.Depth>0 && !frame.Orbit && frame.World==well.Bed.World && CrewCoordinates.Valid(frame))
+            float depth=well.Deepest;
+            if(!well.Attached) spoil.Recover();
+            else if(depth>0 && !frame.Orbit && frame.World==well.Bed.World && CrewCoordinates.Valid(frame))
             {
                 var axis=Drilling.Axis(frame);
                 bool alone=!lodes.IsCreated;
-                if(well.Depth>spoil.Depth || !spoil.At(axis))
+                if(depth>spoil.Depth || !spoil.At(axis))
                 {
                     if(alone) Survey(axis);
-                    spoil.Begin(axis,frame.Rotation*(WellSpoil.Mouth-new Vector3(0,0,2.35f)),CrashPlume.Tint(bore.World,bore.East,bore.North,0));
-                    while(spoil.Depth<well.Depth)
+                    spoil.Begin(axis,frame.Rotation*Drilling.MouthFromAxis,CrashPlume.Tint(bore.World,bore.East,bore.North,0));
+                    while(spoil.Depth<depth)
                     {
-                        float next=Mathf.Min(well.Depth,spoil.Depth+.25f);
+                        float next=Mathf.Min(depth,spoil.Depth+.25f);
                         spoil.Add(next,Tint(Meet(next,out _)));
                     }
                     if(alone && well.Phase!=Pump.Sinking) ClearBore();
@@ -198,7 +199,7 @@ namespace Heliopause
             // The foot screws hold before the seal comes down. Only then
             // can the chute clear, the hose seat and the drill descend.
             rig["screws"]=1-Share(clock,0,5);
-            rig["slats"]=1-Share(clock,5,4);
+            rig["hood"]=1-Share(clock,5,4);
             rig["tower"]=Ease(clock,10,7);
             rig["belly doors"]=Share(clock,17,3);
             rig["well"]=1-Share(clock,21,4);

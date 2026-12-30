@@ -29,7 +29,12 @@ namespace Heliopause
                 revision++;
             }
             internal int bedX,bedZ,bedSite,carrier,line;
-            internal bool suitable,composted;
+            internal bool suitable,composted,bloom;
+            internal byte cuts;
+            internal string Name => bloom?"Knotbloom":"Ribbon Sedge";
+            internal Inventory.Tool Harvest => bloom?Inventory.Tool.Hay:Inventory.Tool.Cuttings;
+            internal int CutsThisSeason(double now) =>
+                Math.Floor(6*LifeClock.Year(0,now))==Math.Floor(6*LifeClock.Year(0,bitten))?cuts:0;
             // The 22 by 22 bed lattice fits below bit 10. Shipped beds
             // have zero deficit in the upper six bits of the bed site.
             const int BedBits=10;
@@ -61,6 +66,8 @@ namespace Heliopause
                 double light=day.Sunlit
                     ? Math.Min(elapsed,day.Length-day.Sunrise)+Math.Max(0,elapsed-sinceSunset)
                     : Math.Min(day.Length*.5,Math.Max(0,elapsed-sinceSunset));
+                // A third of a season of daylight restores a cut flower.
+                if(bloom) return Mathf.Lerp(clipped,1,(float)(light*3/LifeClock.SeasonSeconds));
                 if(!visible) return SedgeStock(clipped,light);
                 // Moved roots feed fewer shoots than a wild stand. A bite stays to
                 // be seen for a quarter of an hour of daylight.
@@ -83,7 +90,7 @@ namespace Heliopause
                 if(!(time is >=0 and <=1e10) || (uint)kind>Sedge || kind==Cushion && planet!=2) return false;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
-                if(kind==Sedge) return (uint)deficit<=PaleAt && (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
+                if(kind==Sedge) return (uint)deficit<=PaleAt && (!bloom || !composted && cuts<=2) && (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
                     Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=Parked &&
                     caseId>=0 && revision is >=0 and <int.MaxValue &&
                     (carrier!=Parked || caseId>0 && spot.Valid) &&
@@ -140,10 +147,12 @@ namespace Heliopause
                     if(kind==Sedge)
                     {
                         writer.Write(bedX); writer.Write(bedZ); writer.Write((ushort)(bedSite | (deficit<<BedBits)));
-                        writer.Write(carrier); writer.Write((byte)line); writer.Write(size);
+                        writer.Write(carrier);
+                        // Older sedge lines have the high bit clear.
+                        writer.Write((byte)(line | (bloom?128:0))); writer.Write(size);
                         // The original suitability byte was always zero or one.
                         writer.Write(bitten);
-                        writer.Write((byte)(composted?3 | (shoots<<2):suitable?1:0));
+                        writer.Write((byte)(bloom?(cuts<<2) | (suitable?1:0):composted?3 | (shoots<<2):suitable?1:0));
                         writer.Write(caseId);
                         writer.Write(revision);
                         spot.Write(writer);
@@ -179,12 +188,25 @@ namespace Heliopause
                         int packed=r.ReadUInt16();
                         c.bedSite=packed&((1<<BedBits)-1);
                         c.deficit=packed>>BedBits;
-                        c.carrier=r.ReadInt32(); c.line=r.ReadByte(); c.size=r.ReadSingle();
+                        c.carrier=r.ReadInt32();
+                        int tag=r.ReadByte();
+                        c.bloom=(tag&128)!=0;
+                        c.line=tag&127;
+                        c.size=r.ReadSingle();
                         c.bitten=r.ReadDouble();
                         byte soil=r.ReadByte();
-                        c.suitable=soil==1 || (soil&3)==3;
-                        c.shoots=(byte)(soil>>2);
-                        c.composted=soil>1;
+                        if(c.bloom)
+                        {
+                            c.suitable=(soil&1)!=0;
+                            c.cuts=(byte)(soil>>2);
+                            c.composted=(soil&2)!=0;
+                        }
+                        else
+                        {
+                            c.suitable=soil==1 || (soil&3)==3;
+                            c.shoots=(byte)(soil>>2);
+                            c.composted=soil>1;
+                        }
                         if(cases)
                         {
                             c.caseId=r.ReadInt32();
@@ -261,13 +283,13 @@ namespace Heliopause
             else if(field.Cut(move,out _))
             {
                 outgoing.Add(field.sedges[move.Donor]);
-                Gather();
+                Gather(move.Harvest);
             }
         }
 
-        void Gather()
+        void Gather(Inventory.Tool item)
         {
-            if(game.Pack.Store.Put(Inventory.Tool.Cuttings,Bundle,-1,Inventory.BeltSize)<Bundle) game.CrewNotice("Pack full");
+            if(game.Pack.Store.Put(item,Bundle,-1,Inventory.BeltSize)<Bundle) game.CrewNotice("Pack full");
         }
 
         internal override void Left(int peer)
@@ -386,7 +408,8 @@ namespace Heliopause
             if(!crew.IsHost && reader.BaseStream.Length==1)
             {
                 byte reply=reader.ReadByte();
-                if(reply==0) Gather();
+                if(reply==0) Gather(Inventory.Tool.Cuttings);
+                else if(reply==2) Gather(Inventory.Tool.Hay);
                 else if(reply==1)
                 {
                     if(game.Pack.Store.Put(Inventory.Tool.Compost,1,-1,Inventory.BeltSize)==0) game.CrewNotice("Pack full");
@@ -411,7 +434,7 @@ namespace Heliopause
                 }
                 if(!reachable || !field.Cut(move,out _)) return Verdict.Ignored;
                 outgoing.Add(field.sedges[move.Donor]);
-                Send(new byte[]{0},source);
+                Send(new byte[]{move.bloom?(byte)2:(byte)0},source);
                 return Verdict.Applied;
             }
             if(crew.IsHost) reader.BaseStream.Position=0;

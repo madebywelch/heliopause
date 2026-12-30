@@ -12,6 +12,7 @@ export const wells = readGame("wells", () => {
   const [brineFlow, oilFlow] = find(pools, /Rate => Kind==Brine \? (\d+) : (\d+)/).map(number);
   const [oilDensity, brineDensity] = find(pools, /kind==Oil \? (\d+) : (\d+)/).map(number);
   const [deep, shallow, spread] = find(pools, /Seed%5==0 \? (\d+) : (\d+)\+Seed%(\d+)/).map(number);
+  const [first, prospect] = find(pools, /Seep \? (\d+) : Deep \? (\d+) : Seed%5/).map(number);
   const tank = one(well, /Litres=(\d+)/);
   const load = one(well, /Load=(\d+)/) / 1000;
   const liquid = (density: number, flow: number) => {
@@ -24,7 +25,8 @@ export const wells = readGame("wells", () => {
       ...liquid(brineDensity, brineFlow),
       depth: one(pools, /Kind==Brine \? (\d+) : Seep/),
     },
-    first: one(pools, /Seep \? (\d+) : Seed%5/),
+    first,
+    prospect,
     reach: one(well, /Reach=(\d+)/),
     // Seconds from DRILL to the first liquid. WellState.cs, Bottom.
     time: (depth: number) => {

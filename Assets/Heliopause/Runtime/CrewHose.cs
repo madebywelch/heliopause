@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // What another pilot's Soil Hose is doing, said over and over while it works.
+    // What another pilot's soil or oil hose is doing, said over and over while it works.
     // The ground at the nozzle is not sent. Everybody has the same log, so each
     // machine names it for itself. Only the canister has a past that a late
     // onlooker has not seen, so a pour says what it is made of.
@@ -16,6 +16,8 @@ namespace Heliopause
             // A block of ore stands this far out of the ground at most.
             internal const float Block=4;
             internal GroundTool.Work Doing;
+            internal bool Oil;
+            internal bool Active => Oil || Doing!=GroundTool.Work.None;
             // Where the sight line ends, and how far below it the tool takes hold.
             internal Place At;
             internal float Drop;
@@ -26,15 +28,18 @@ namespace Heliopause
 
             internal static void Walk(CrewWire w,ref Record r)
             {
-                int doing=(int)r.Doing;
-                w.Int(ref doing,0,(int)GroundTool.Work.Level);
-                r.Doing=(GroundTool.Work)doing;
+                const int oil=(int)GroundTool.Work.Level+1;
+                int doing=r.Oil?oil:(int)r.Doing;
+                w.Int(ref doing,0,oil);
+                r.Oil=doing==oil;
+                r.Doing=r.Oil?GroundTool.Work.None:(GroundTool.Work)doing;
                 // Also said when he lets go, since the canister stays in sight.
                 w.Fraction(ref r.Level,5);
-                if(!w.Ok || r.Doing==GroundTool.Work.None) return;
+                if(!w.Ok || !r.Active) return;
                 Place.Walk(w,ref r.At);
-                w.Step(ref r.Drop,0,Block,1d/16);
+                if(!r.Oil) w.Step(ref r.Drop,0,Block,1d/16);
                 w.Vector(ref r.Outward,1,1d/128);
+                if(r.Oil) return;
                 w.Step(ref r.Brush,GroundTool.Least,GroundTool.Most,.1);
                 if(r.Doing!=GroundTool.Work.Give) return;
                 for(int i=0;i<4;i++)
@@ -57,7 +62,7 @@ namespace Heliopause
                 r=default;
                 var w=new CrewWire().Read(bytes);
                 Walk(w,ref r);
-                return w.Finished && (r.Doing==GroundTool.Work.None || r.Outward.sqrMagnitude is >.9f and <1.1f &&
+                return w.Finished && (!r.Active || r.Outward.sqrMagnitude is >.9f and <1.1f &&
                     (r.Doing!=GroundTool.Work.Give || math.csum(r.Load) is >.8f and <1.2f));
             }
         }
@@ -97,6 +102,18 @@ namespace Heliopause
             (hose.rig,hose.mouth,hose.way,hose.held)=(rig,rig.Mouth.position,rig.Mouth.forward,Time.frameCount);
         }
 
+        internal void Fill(int peer,HeldTools.OilCan can,float dt)
+        {
+            if(hoses.TryGetValue(peer,out var hose) && hose.said.Oil && Time.unscaledTimeAsDouble-hose.since<Stale &&
+                hose.said.At.World==OceanWorld.World && !game.InOrbit)
+            {
+                var at=hose.said.At;
+                var sip=game.Cutter.Seen(new double3(at.East,at.Level,at.North));
+                can.Suck(true,dt,sip,(Quaternion.Inverse(game.Rotation)*hose.said.Outward).normalized);
+            }
+            else can.Suck(false,dt,default,default);
+        }
+
         internal override void Tick(float dt,bool publish)
         {
             dt=Mathf.Min(dt,.1f);
@@ -107,7 +124,7 @@ namespace Heliopause
         void Say()
         {
             var now=game.Cutter.Told;
-            bool works=now.Doing!=GroundTool.Work.None;
+            bool works=now.Active;
             if(!works && !told) return;
             var bytes=Record.Encode(now);
             if(bytes==null) return;
@@ -162,6 +179,7 @@ namespace Heliopause
             var pilot=Pilot(source);
             if(pilot==null) return Verdict.Ignored;
             // From the feet, with what he has walked since. In an open hatch he stands on a deck.
+            if(said.Oil && (!pilot.Frame.Grounded || Place.Distance(pilot.Frame.Spot,said.At)>4)) return Verdict.Ignored;
             if(said.Doing!=GroundTool.Work.None && pilot.Frame.Grounded && Place.Distance(pilot.Frame.Spot,said.At)>GroundTool.Range+4) return Verdict.Ignored;
             var hose=Of(source);
             (hose.said,hose.since)=(said,Time.unscaledTimeAsDouble);

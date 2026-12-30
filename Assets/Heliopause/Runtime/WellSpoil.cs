@@ -8,12 +8,10 @@ namespace Heliopause
     // and not to the ship, so everything is kept in metres east, up and north of the hole.
     internal sealed class WellSpoil : System.IDisposable
     {
-        // The head cuts 110 mm. Broken rock fills more room than it did in the ground
-        // and lies at 33 degrees, but never up to the mouth of the chute.
-        const float Bore=.055f, Swell=1.6f, Slope=.65f, Tallest=.42f, Reach=130;
+        // Keep the loose heap below the mouth until the chute folds away.
+        const float Tallest=.42f, Reach=130;
         const float Cell=.5f, Grass=.015f;
         const int Side=15, Around=48, HeapRings=18, PanRings=26, Most=48, Falling=36, Stones=70;
-        internal static readonly Vector3 Mouth=new(2.17f,-.72f,2.35f);
 
         struct Puff { internal Vector3 p,v; internal float age,life,size,load,seed; }
 
@@ -25,7 +23,7 @@ namespace Heliopause
         readonly Vector3[] rest=new Vector3[Stones];
         Place hole;
         Vector3 chute;
-        bool here,surveyed;
+        bool here,surveyed,recovered;
         float shownHeap,shownPan,retry,owed,clock,crest;
         int count;
         Color cover;
@@ -36,7 +34,7 @@ namespace Heliopause
         // Metres drilled that the heap already holds.
         internal float Depth { get; private set; }
 
-        internal bool At(in Place spot) => here && spot.World==hole.World &&
+        internal bool At(in Place spot) => here && !recovered && spot.World==hole.World &&
             System.Math.Abs(spot.East-hole.East)<1 && System.Math.Abs(spot.North-hole.North)<1;
 
         internal void Begin(in Place at,Vector3 mouth,Color ground)
@@ -44,6 +42,7 @@ namespace Heliopause
             if(At(at)) return;
             pans.Remove(this);
             (hole,chute,cover,here,surveyed)=(at,mouth,ground,true,false);
+            recovered=false;
             Depth=shownHeap=shownPan=retry=0;
             count=0;
             if(!heap)
@@ -111,12 +110,13 @@ namespace Heliopause
 
         static float Noise(float x,float z,float seed) => 2*Mathf.PerlinNoise(x+seed+97,z+61)-1;
 
-        static float Volume(float depth) => Mathf.PI*Bore*Bore*Swell*depth;
+        // The terrain takes over the heap. The seal still left its mark.
+        internal void Recover() => recovered=true;
 
         void Heap()
         {
-            float volume=Volume(Depth);
-            float tall=Mathf.Min(Tallest,Mathf.Pow(3*Slope*Slope*volume/Mathf.PI,1/3f));
+            float volume=Drilling.HeapVolume(Depth), slope=Mathf.Tan(GroundField.Heap);
+            float tall=Mathf.Min(Tallest,Mathf.Pow(3*slope*slope*volume/Mathf.PI,1/3f));
             float radius=Mathf.Sqrt(3*volume/(Mathf.PI*tall));
             float High(float x,float z)
             {
@@ -212,14 +212,20 @@ namespace Heliopause
                 if(!surveyed) return;
             }
             if(Depth<=0) return;
-            // A centimetre of new hole does not move the heap by what an eye can see.
-            if(shownHeap==0 || Depth-shownHeap>.04f) Heap();
             if(shownPan==0 || Depth-shownPan>.1f && shownPan<12) Pan();
+            var place=Matrix4x4.TRS(origin,turn,Vector3.one);
+            Graphics.RenderMesh(new RenderParams(mud) { receiveShadows=true },pan,0,place);
+            if(!recovered) ShowHeap(game,clod,place,cutting,dt);
+            Drift(game,cutting,hard,dt);
+            Dust(origin,turn);
+        }
+
+        void ShowHeap(Expedition game,Mesh clod,Matrix4x4 place,bool cutting,float dt)
+        {
+            if(shownHeap==0 || Depth-shownHeap>.04f) Heap();
             var lit=CrashPlume.Lit(cover);
             rock.SetVector("_Tint",lit);
             chips.SetVector("_Tint",lit);
-            var place=Matrix4x4.TRS(origin,turn,Vector3.one);
-            Graphics.RenderMesh(new RenderParams(mud) { receiveShadows=true },pan,0,place);
             Graphics.RenderMesh(new RenderParams(rock) { receiveShadows=true },heap,0,place);
             var loose=new RenderParams(chips) { shadowCastingMode=ShadowCastingMode.Off };
             for(int i=0;i<Stones;i++)
@@ -237,8 +243,6 @@ namespace Heliopause
                 }
                 Graphics.RenderMeshInstanced(loose,clod,0,fall);
             }
-            Drift(game,cutting,hard,dt);
-            Dust(origin,turn);
         }
 
         void Drift(Expedition game,bool cutting,float hard,float dt)

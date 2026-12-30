@@ -219,13 +219,6 @@ def deck():
     for s in (1, -1):
         b.box((s * 1.72, 2.55, 3.447), (.60, 2.7, .05), "deckgrip")
         for y, z in ((-.50, 3.275), (-.92, 3.085)): b.box((s * 1.79, y, z), (.52, .32, .035), "deckgrip"); b.box((s * 1.79, y, z - .10), (.40, .22, .18), "dark2"); f.box((s * 1.79, y - .155, z + .004), (.50, .02, .04), "orange2")
-    # Slats that roof the front bay for flight and rain. They roll up against the tower
-    S = F.SLATS; (y0, y1), x = S["y"], S["x"]; q = Bit("Roof slats", .003, 1, "Slats"); n = 11 if kit.SLACK[0] < .01 else 1
-    for i in range(n): q.box((0, y0 + (y1 - y0) * (i + .5) / n, S["z"]), (2 * x, (y1 - y0) / n - .006, .018), "bright")
-    q.box((0, (y0 + y1) / 2, S["z"] - .0095), (2 * x - .01, y1 - y0 - .01, .004), "rubber")                          # the slats hang on a sheet of rubber, which keeps the rain out between them
-    q.box((0, y1 - .012, S["z"] + .002), (2 * x, .03, .034), "orange2")
-    for s in (1, -1): f.box((s * (x + .022), (y0 + y1) / 2 - .02, S["z"] - .005), (.035, y1 - y0 + .10, .05), "dark2")
-    f.box((0, 3.32, 3.553), (2 * x + .10, .17, .018), "orange2"); f.box((0, 3.238, 3.50), (2 * x + .10, .018, .11), "orange2")
     # Taper the lamp nacelle into the crown of the cabin. The two spread
     # beams sit in a common dark reflector tray, below the top rain lip.
     z = house.top(7.6)
@@ -240,6 +233,36 @@ def deck():
             f.beam((s * .766, y, z + .016), (s * .766, y + .066, z + .16), .045, .032, "dark2", X)
     nose = max(q for q in np.linspace(9.5, 10.6, 500) if hull.inside(np.array([1.05]), np.array([q]), np.array([1.90]))[0] > 0)
     for s in (1, -1): lamp(f, (s * 1.05, nose + .045, 1.90), (s * .12, 1, -.06), .11, "Nose", 320, 55)
+
+
+def hood_arch(d, n=7):
+    """The arch of the hood in x and z, port foot to starboard foot. d goes inward from its outer edge."""
+    H = F.HOOD; r, x = H["r"] - d, H["x"] - H["r"]; k = 3 if kit.SLACK[0] > .01 else n
+    side = [(x + r * cos(a), H["shoulder"] + r * sin(a)) for a in np.linspace(0, radians(84), k)]
+    right = [(H["x"] - d, H["foot"])] + side; return [(-u, v) for u, v in right] + [(0, H["crown"] - d)] + right[::-1]
+
+
+def hood():
+    """Bellows over the well: coated cloth in pleats on steel hoops, open below and towards the drums. It runs on a coaming round the hatch and ends in a collar on the house."""
+    H = F.HOOD; (y0, y1), n, e = H["y"], H["pleats"], kit.SLACK[0]
+    band = lambda y, a, b: [V((x, y, z)) for x, z in hood_arch(a) + hood_arch(b)[::-1]]
+    c, h, l = Bit("Hood cloth", 0, 1, "Hood"), Bit("Hood hoops", .003, 1, "Hood"), Bit("Hood bow", .006, 2, "Hood"); at = lambda i: y0 + .03 + (y1 - y0 - .03) * i / (2 * n)
+    fold = [H["fold"] * (i % 2) for i in range(2 * n + 1)] if e < .02 else [.02, .02]; m = len(fold) - 1
+    c.loft([band(at(i * 2 * n / m), .010 + d, .024 + d) for i, d in enumerate(fold)], "rubber")
+    if e > .06: return                                                       # from so far only the cloth counts
+    if e < .02:
+        for i in range(2, 2 * n, 2): h.loft([band(at(i) + v, 0, .034) for v in (-.011, .011)], "bright")
+    l.loft([band(y, -.004, .055) for y in (y0, y0 + .05)], "orange2")                                         # the bow that leads
+    b, f, a = Bit("Hood collar", .006, 2), Bit("Hood runners", .002, 1), hood_arch(-.018)
+    b.loft([band(y, -.018, .110) for y in (y1 + .004, 4.666)], "teal2")
+    # The crown of the collar runs out on the roof of the house, so that water from there goes over the hood. It lies proud of the roof all the way:
+    # where it dived under the skin the two met at so flat an angle that the edge looked torn
+    X_ = np.linspace(-1.2, 1.2, 25 if e < .01 else 9); top = [float(np.interp(x, [p[0] for p in a[1:-1]], [p[1] for p in a[1:-1]])) for x in X_]; loops = []
+    for y in np.linspace(4.660, 5.16, 13 if e < .01 else 5):
+        k = (y - 4.660) / .5; roof = [house.top(y, x) for x in X_]
+        loops.append([V((x, y, max(t + (r + .014 - t) * k, r + .014))) for x, t, r in zip(X_, top, roof)] + [V((x, y, r - .045)) for x, r in list(zip(X_, roof))[::-1]])
+    b.loft(loops, "teal2")
+    for s in (1, -1): b.box((s * (H["x"] - .025), (y0 + 4.62) / 2, 3.552), (.05, 4.62 - y0, .224), "dark2"); f.box((s * (H["x"] - .027), (y0 + y1) / 2, 3.667), (.030, y1 - y0 - .02, .012), "bright")
 
 
 def skin_at(y, z, s=1): return V((s * hull.half(y, z), y, z))
@@ -723,7 +746,7 @@ def drums(left=F.PIPES):
     b = Bit("Drum feet", .008, 2)
     for s in (1, -1): b.box((s * D["x"], D["y"], F.FP + .051), (.66, .30, .102), "dark2"); b.beam((0, .30, z1 + .035), (s * .34, .52, z1 + .035), .12, .08, "orange2")
     b.box((0, .30, (F.FP + z1 + .10) / 2), (.13, .13, z1 + .10 - F.FP), "orange2"); b.box((0, .30, F.FP + .02), (.24, .20, .04), "dark2"); b.box((0, .20, 3.38), (.13, .16, .12), "orange2")     # one post between the drums carries their heads and both arms
-    b.prism([(-.42, .34), (.42, .34), (.34, 1.20), (-.34, 1.20)], "z", z1 + .055, z1 + .085, "orange2")               # roof between the two heads
+    b.prism([(-.42, .34), (.42, .34), (.34, 1.20), (.40, 1.38), (-.40, 1.38), (-.34, 1.20)], "z", z1 + .055, z1 + .085, "orange2")   # roof between the two heads, out over the end of the hood
 
 
 def arms():
@@ -862,4 +885,4 @@ def stair():
 
 def all_of():
     """Everything outside. The drums hold no pipe, the hole has none, and the hose of the drive is missing: the game draws those as the work goes on."""
-    skins(); deck(); stern(); legs(); engines(); tanks(); separator(); pumps(); tower(); drive(); drums(0); arms(); well(); stowed_hose(); chute(); belly_doors(); lockers(); ladder(); stair()
+    skins(); deck(); hood(); stern(); legs(); engines(); tanks(); separator(); pumps(); tower(); drive(); drums(0); arms(); well(); stowed_hose(); chute(); belly_doors(); lockers(); ladder(); stair()

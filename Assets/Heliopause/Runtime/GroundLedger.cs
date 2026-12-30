@@ -367,6 +367,11 @@ namespace Heliopause
         {
             var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
                 kind=change.Kind, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest };
+            if(change.Kind==GroundKind.Fill && change.Added!=Matter.Spoil)
+            {
+                var tint=CrashPlume.CutTint(planet,change.X,change.Z,change.Added);
+                op.tint=(half4)new float4(tint.r,tint.g,tint.b,1);
+            }
             if(op.fine)
             {
                 Bounds(ref op);

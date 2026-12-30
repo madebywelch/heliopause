@@ -56,6 +56,7 @@
                 float3 normal : TEXCOORD1;
                 float4 weather : TEXCOORD2;
                 half4 cover : TEXCOORD3;
+                half4 cuttings : TEXCOORD7;
                 float4 ground : TEXCOORD4;
                 nointerpolation float4 ore : TEXCOORD5;   // Grade, ore and the folded normal of its bands
                 nointerpolation uint near : TEXCOORD6;    // Bodies of ore that can reach this ground
@@ -65,7 +66,10 @@
                         float4 ore : TEXCOORD0, float4 cover : TEXCOORD1, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3)
             {
                 Vertex o;
-                o.cover = cover;
+                // Separate the heap colour before interpolation at the edge of a fill.
+                bool poured = Dug(ground) && ground.w>0;
+                o.cuttings = poured ? cover : 0;
+                o.cover = poured ? half4(0,0,0,1) : cover;
                 o.ground = ground;
                 // Dug ground has no ore channel and would get another one in its place.
                 o.ore = Dug(ground) ? 0 : ore;
@@ -610,7 +614,7 @@
                 float open = OpenSky(i.ground);
                 [branch] if (cutShare>0)
                 {
-                    CutGround cut = FindCut(stroke,local,i.ground,n,texel,dist);
+                    CutGround cut = FindCut(stroke,local,i.ground,n,texel,dist,i.cuttings);
                     n = normalize(n+cut.bump*cutShare);
                     albedo = lerp(albedo,cut.albedo*litter.tone,cutShare);
                     gloss = lerp(gloss,cut.gloss,cutShare);

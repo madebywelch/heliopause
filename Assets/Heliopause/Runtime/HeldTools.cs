@@ -230,6 +230,7 @@ namespace Heliopause
             Touch.Dispose();
             wipe.Dispose();
             mover.Dispose();
+            nose?.Rig.Dispose();
             claw?.Dispose();
             hand.Dispose();
             cells.Dispose();

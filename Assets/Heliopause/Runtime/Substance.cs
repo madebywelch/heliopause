@@ -27,7 +27,7 @@ namespace Heliopause
         internal static bool IsMaterial(Tool item) => item is >=Tool.Steel and <=Tool.Alloy;
         internal static bool IsOre(Tool item) => (int)item>=FirstOre && (int)item<FirstOre+Ores;
         // Goods are carried and worked, but no hand holds them up like a tool.
-        internal static bool Loose(Tool item) => IsMaterial(item) || IsOre(item) || item is Tool.Strap or Tool.Dung or Tool.HullPlate or Tool.Cuttings or Tool.Compost or Tool.PaneSkin;
+        internal static bool Loose(Tool item) => IsMaterial(item) || IsOre(item) || item is Tool.Strap or Tool.Dung or Tool.HullPlate or Tool.Cuttings or Tool.Compost or Tool.PaneSkin or Tool.Hay;
         internal static Tool Item(Matter ore) => (Tool)(FirstOre+(int)ore-(int)Matter.Quartz);
         internal static Matter Ore(Tool item) => IsOre(item)?(Matter)((int)item-FirstOre+(int)Matter.Quartz):Matter.Air;
 
@@ -55,6 +55,7 @@ namespace Heliopause
             Row(Tool.PaneSkin,"Shed Panewort skin","Leave it in a tray beside a Cellarer mouth. Bring one aluminium to fold the tray.","Dry husk   /   1 g",30,.001f);
             Row(Tool.Dung,"Grazer dung","Mix with spent sedge for compost. Keep out of water.","Dry weight   /   5 g",100,DungPat.Grams*.001f);
             Row(Tool.Cuttings,"Dry sedge","Mix with an equal weight of grazer dung in a compost bin.","Dry weight   /   5 g",100,.005f);
+            Row(Tool.Hay,"Rich hay","Knotbloom cut above the crown. A third stays in flower for Wickwings.","Dry weight   /   5 g",100,.005f);
             Row(Tool.Compost,"Cured compost","Dark crumbs for the roots of Ribbon Sedge.","Dry weight   /   6 g",100,.006f);
             Row(Tool.Steel,"Steel","For bottles, housings and anything that has to hold.","Iron melted with a little graphite",Bars,1);
             Row(Tool.Glass,"Glass","For lamps, lenses and windows.","Molten quartz",Bars,1);

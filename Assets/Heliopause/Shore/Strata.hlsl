@@ -13,7 +13,9 @@ float ThroughRoof(float3 q, float3 ray)
     float2 slope = ray.xz/max(.04,ray.y);
     float2 lower = q.xz-q.y*slope;
     float2 upper = lower+_TubeThickness*slope;
-    float edge = max(length(lower*float2(1,.86)),length(upper*float2(1,.86)));
+    // Shaft flares below the surface. At vault height its extra radius
+    // is 1.1 * smoothstep(1.5,-1.2,0). The outer rim stays narrow.
+    float edge = max(length(lower*float2(1,.86))-.642,length(upper*float2(1,.86)));
     return smoothstep(.04,.18,ray.y)*(1-smoothstep(_TubeOpening.w-.35,_TubeOpening.w+.15,edge));
 }
 
@@ -74,7 +76,7 @@ float4 CutGrain(float3 p, float cell, float footprint)
 }
 
 // Soil by depth, then the rock with its beds and joints, then what is wet.
-CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, float dist)
+CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, float dist, half4 cuttings)
 {
     CutGround o;
     o.bump = 0;
@@ -151,7 +153,9 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     o.gloss = lerp(o.gloss,.7,fleck);
 
     // Poured ground is a mixture of all that came out of the hole.
-    float3 mixed = lerp(earth,clay,middle.r)*tone*.92;
+    float3 mixed = lerp(earth,clay,middle.r)*.92;
+    // RGB is premultiplied by the share of coloured fill at this pixel.
+    mixed = (mixed*(1-cuttings.a)+cuttings.rgb)*tone;
     mixed = lerp(mixed*rubble.shade,slate*rubble.tone,rubble.stone);
     o.albedo = lerp(o.albedo,mixed,ground.w);
 

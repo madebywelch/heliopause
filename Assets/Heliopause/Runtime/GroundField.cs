@@ -16,6 +16,7 @@ namespace Heliopause
         // far to the side and between these heights. Zero where rock holds.
         public float side, loose, top;
         public GroundKind kind;
+        public half4 tint;
         public bool level;
         // Of the terrain tool, and whether the hand is still on it.
         public bool fine, live, sand;
@@ -97,7 +98,9 @@ namespace Heliopause
         internal struct Sample
         {
             public float distance, touch;   // To the ground, and to the nearest cut
-            public bool spoil;
+            // One plus the operation index that filled empty space here.
+            public int fill;
+            public readonly bool spoil => fill!=0;
         }
 
         // The same diagonal as the terrain triangles. A smooth height would
@@ -494,18 +497,18 @@ namespace Heliopause
                     if(op.fine && d<Swell)
                     {
                         float now=Pour(d,s.distance);
-                        s.spoil|=now<=0 && s.distance>0;
+                        if(now<=0 && s.distance>0) s.fill=ids[i]+1;
                         s.distance=now;
                         continue;
                     }
                     if(d>=s.distance) continue;
-                    s.spoil|=d<=0 && s.distance>0;
+                    if(d<=0 && s.distance>0) s.fill=ids[i]+1;
                     s.distance=d;
                     continue;
                 }
                 float cut=bound>.6f?bound:Cut(p,op,east,y,north,c,s.spoil,ref grain);
                 s.touch=min(s.touch,cut);
-                if(-cut>s.distance) s.spoil&=cut>=0;
+                if(-cut>s.distance && cut<0) s.fill=0;
                 s.distance=AfterCut(s.distance,cut,op.fine);
             }
             return s;

@@ -1613,6 +1613,7 @@ namespace Heliopause
                 yield return LandedHost();
                 yield break;
             }
+            if(Part=="wells") { yield return SharedPump(); yield break; }
             if(Part is "" or "homes") PacketChecks();
             yield return Connect();
             if(Part=="openings") { yield return OpeningPair(); yield break; }

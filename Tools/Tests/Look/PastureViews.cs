@@ -113,10 +113,20 @@ namespace Heliopause
         [LookView("vesper-pasture")]
         static IEnumerator Pasture(Vector3 spot,Vector3 light) => ShowPasture(light,false);
 
+        [LookView("knotbloom-carry")]
+        static IEnumerator FlowerCase(Vector3 spot,Vector3 light)
+        {
+            deadline+=600;
+            RunChecks.Planting t=null;
+            foreach(var step in RunChecks.Plant(game,722,4,true,x=>t=x)) yield return step;
+            if(t.fault!=null) throw new InvalidOperationException(t.fault);
+            yield return ShowPasture(game.Sun.Direction,false,flower:true);
+        }
+
         [LookView("pasture-compost")]
         static IEnumerator Compost(Vector3 spot,Vector3 light) => ShowPasture(light,false,true);
 
-        static IEnumerator ShowPasture(Vector3 light,bool crew,bool compare=false)
+        static IEnumerator ShowPasture(Vector3 light,bool crew,bool compare=false,bool flower=false)
         {
             Helmet(false);
             var field=game.weather.GetComponent<FloraField>();
@@ -132,10 +142,10 @@ namespace Heliopause
             for(int i=-40;i<=40;i++)
             for(int j=-40;j<=40;j++)
             {
-                if(!field.AimSedge(east+.38*i,north+.38*j,out var candidate,out _) || candidate.size<=lift.size) continue;
+                if(!field.AimSedge(east+.38*i,north+.38*j,out var candidate,out _) || candidate.bloom!=flower || candidate.size<=lift.size) continue;
                 lift=candidate;
             }
-            if(lift.kind==0) throw new InvalidOperationException("No Ribbon Sedge in walking range");
+            if(lift.kind==0) throw new InvalidOperationException("No donor in walking range");
             Vector3 At((int,int,int) site)
             {
                 FloraField.SedgePoint(site,out double e,out double n);
@@ -236,7 +246,7 @@ namespace Heliopause
             if(!field.InHand(out var packed)) throw new InvalidOperationException("No lifted root");
             field.RestoreDamage(field.CaptureDamage());
             if(!field.InHand(out var loaded) || loaded.Donor!=packed.Donor || loaded.Bed!=packed.Bed ||
-                loaded.line!=packed.line || loaded.size!=packed.size || loaded.Blades(loaded.time+86400)!=packed.clipped)
+                loaded.bloom!=flower || loaded.line!=packed.line || loaded.size!=packed.size || loaded.Blades(loaded.time+86400)!=packed.clipped)
                 throw new InvalidOperationException("Cold sleep changed the lifted plug");
             yield return Frames(12);
             if(compare)
@@ -244,7 +254,7 @@ namespace Heliopause
                 yield return CompareBeds(lift);
                 yield break;
             }
-            yield return Still("pasture-gap",source+up*.77f-ahead*.69f,source+up*.035f,up,48);
+            if(!flower) yield return Still("pasture-gap",source+up*.77f-ahead*.69f,source+up*.035f,up,48);
             var eye=game.eyes.transform;
             // Planting can leave the eyes at kneeling height with the suit facing elsewhere.
             // Let the walking controller settle both in the same daylight as the case.
@@ -279,7 +289,7 @@ namespace Heliopause
                 throw new InvalidOperationException("Expected a standing carry in daylight");
             if(!Part<Transform>(Part<HeldTools.SedgeModel>(game.Tools,"sedge"),"sod").gameObject.activeInHierarchy)
                 throw new InvalidOperationException("The plug is missing from the glove");
-            Save("pasture-carry");
+            Save(flower?"knotbloom-carry":"pasture-carry");
             float cargo=game.Mass.CargoKg;
             var park=loaded;
             park.carrier=CrewPlants.Change.Parked;
@@ -333,6 +343,21 @@ namespace Heliopause
             if(field.InHand(out _) || !field.sedges.TryGetValue(packed.Donor,out var rooted) ||
                 rooted.clipped!=packed.clipped || rooted.Bed!=set.Bed || rooted.Bed==packed.Bed || !rooted.Rooted(rooted.time+FloraField.RootSeconds))
                 throw new InvalidOperationException("Plug failed to root at the second bank");
+            if(flower)
+            {
+                BinarySystem.Advance(FloraField.RootSeconds+1);
+                field.Refresh(false);
+                field.RegrowAtOnce();
+                rooted.carrier=0;
+                if(!field.Cut(rooted,out var hay) || hay.Harvest!=Inventory.Tool.Hay || hay.clipped!=1f/3 ||
+                    field.Cut(rooted,out _)) throw new InvalidOperationException("Knotbloom cut");
+                field.RestoreDamage(field.CaptureDamage());
+                var saved=field.sedges[packed.Donor];
+                if(!saved.bloom || saved.CutsThisSeason(hay.bitten)!=1 || saved.CutsThisSeason(hay.bitten+LifeClock.SeasonSeconds)!=0)
+                    throw new InvalidOperationException("Knotbloom harvest history");
+                game.enabled=true;
+                yield break;
+            }
             var bed=At(set.Bed);
             yield return Still("pasture-set",bed+up*.49f-ahead*.87f+side*.16f,bed+up*.19f,up,43);
             game.enabled=true;

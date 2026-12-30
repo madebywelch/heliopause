@@ -153,6 +153,8 @@ namespace Heliopause
             get
             {
                 float level=Mathf.Clamp01(Held/Full);
+                if(FillingOil && dipped==Time.frameCount && !game.InOrbit && !game.Paused)
+                    return new CrewHose.Record { Oil=true,At=new Place(World,sip.x,sip.z,sip.y),Outward=game.Rotation*SipUp,Level=level };
                 if(flowing==Work.None || flowed!=Time.frameCount || game.InOrbit) return new CrewHose.Record { Level=level };
                 double top=Planet(aim).y;
                 return new CrewHose.Record { Doing=flowing,At=new Place(World,spotAt.x,spotAt.z,top),Outward=(Vector3)up,Brush=Brush,Level=level,
@@ -244,7 +246,7 @@ namespace Heliopause
             }
             TreePrompt=null;
             PumpTick(hands,dt);
-            bool free=Free;
+            bool free=Free && game.Tools.MouthOpen;
             if(!free) cutting=null;
             if(!free) { if(grading!=null) plane=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;

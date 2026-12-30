@@ -125,12 +125,12 @@ namespace Heliopause
             Box(-1.5f,1.5f,1.3f,3.1f,9.6f,10.7f)
         };
 
-        // The drill room: the well below the drill and, above the slats, the gap
+        // The drill room: the well below the drill and, above it, the gap
         // between the decks.
         internal override Bounds[] Yards => yards;
         static readonly Bounds[] yards={ Box(-2.63f,2.63f,.06f,2.36f,.16f,4.14f) };
 
-        // The slats close the roof between the two decks once the tower is down.
+        // The hood closes the well between house and drums once the mast is down.
         internal override Bounds[] Roofs => roofs;
         // The shoulders of lock, workshop and cab lean, and under the bays of the drill
         // room there is no floor. Without these the ground stood in all of them.
