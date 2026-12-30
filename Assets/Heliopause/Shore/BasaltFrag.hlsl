@@ -4,6 +4,11 @@
 // form lays the water of this moment over it. MARK leaves a pixel to the plain one,
 // which _GroundRest draws there and nowhere else. Whatever is new in the light of
 // this file and missing under GROUND_KEPT needs a MARK.
+            // The plain pass carries ExteriorAir twice, for dunes and rock.
+            // Keep the sample loops compact in both forward variants on Metal.
+            #if defined(SHADER_API_METAL) && !defined(GROUND_PAINT)
+            #define AIR_SAMPLE_LOOP [loop]
+            #endif
             #define FOG_EXP2 1 // Weather.cs never switches the fog off, so no variant without it
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"

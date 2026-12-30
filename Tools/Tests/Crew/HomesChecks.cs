@@ -14,7 +14,8 @@ namespace Heliopause
         // The captain has a solo flight with a home on another planet.
         internal sealed class Flat : IHomeWorld
         {
-            public bool Ground(int world,double east,double north,out float height) { height=5; return true; }
+            internal float Level=5;
+            public bool Ground(int world,double east,double north,out float height) { height=Level; return true; }
             public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => HomeRefusal.None;
             public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
             public bool ShipNear(int peer,int world,double east,double north) => true;

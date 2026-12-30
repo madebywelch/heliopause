@@ -116,9 +116,9 @@ namespace Heliopause
             if(installed || Role is not ("host" or "guest" or "first")) return;
             installed=true;
             // A fresh crew inherits its terrain from the captain's solo shelf.
-            if(IsHost && CavePhase=="save") SaveFlight(2);
+            if(IsHost && (CavePhase=="save" || BreadPhase=="save")) SaveFlight(2);
             else if(LandedTest) SaveFlight(IsHost ? 2 : 1);
-            else if(IsHost && !ServerRun && Part!="wick" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && HeronRun==null) SaveFlight();
+            else if(IsHost && !ServerRun && Part!="wick" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && !BreadRun && HeronRun==null) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -482,7 +482,7 @@ namespace Heliopause
         // Every return to the title loads a new Expedition, which starts with clean air.
         void SpoilAir()
         {
-            if(Part!="sedge" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun) FoulAir.Set(game,true);
+            if(Part!="sedge" && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && !BreadRun) FoulAir.Set(game,true);
         }
 
         IEnumerator Title(bool hostLost=false)
@@ -603,6 +603,7 @@ namespace Heliopause
             if(PlantRun) { yield return PlantReturn(); yield break; }
             if(Touching) { yield return PairOfHands(); yield break; }
             if(Laddering) { yield return PairOnLadder(); yield break; }
+            if(BreadRun) { yield return BreadReturn(); yield break; }
             if(CaveRun) { yield return CaveReturn(); yield break; }
             if(LadderRestart) { yield return LadderReturn(); yield break; }
             if(Hosing) { yield return PairOfHoses(); yield break; }

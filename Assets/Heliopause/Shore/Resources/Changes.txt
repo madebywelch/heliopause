@@ -1,3 +1,7 @@
+0370
+- Windows warns about old Intel drivers and offers help after crashes
+- Shorter pauses on Mac when loading ground shaders for the first time
+
 0369
 - Kept Thimblebacks leave pellets for compost while you're nearby
 

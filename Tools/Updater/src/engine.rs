@@ -70,6 +70,9 @@ impl Engine {
         let (now, old) = (self.store.current(), self.store.previous());
         self.set(|d| {
             d.installed = now.as_ref().map(|b| b.release.build);
+            if matches!(d.trouble.as_ref().map(|t| t.kind), Some(Kind::Graphics(build)) if Some(build) != d.installed) {
+                d.trouble = None;
+            }
             d.previous = old.map(|b| b.release.build);
             if let Some(b) = now { d.notes = Some((b.release.build, b.release.notes)); }
         });
@@ -347,6 +350,9 @@ impl Engine {
                 let end = child.wait();
                 let elapsed = started.elapsed();
                 self.log(format!("build {:04} ended after {} s: {end:?}", build.release.build, elapsed.as_secs()));
+                #[cfg(windows)]
+                let trouble = self.store.windows_ended(&build, elapsed, end.ok().and_then(|e| e.code()), || platform::active_cards().join(", "));
+                #[cfg(not(windows))]
                 let trouble = self.store.ended(&build, elapsed, end.is_ok_and(|e| e.success()));
                 for _ in 0..20 { self.watch(); if !self.deck.lock().unwrap().running { break; } std::thread::sleep(Duration::from_millis(100)); }
                 if let Some(t) = trouble {

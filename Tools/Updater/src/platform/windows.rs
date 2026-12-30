@@ -226,6 +226,19 @@ fn registry(root: HKEY, path: &str, name: &str) -> Option<String> {
         Some(String::from_utf16_lossy(&wide).trim().to_string())
     }
 }
+pub fn active_cards() -> Vec<String> {
+    let mut cards = Vec::new();
+    unsafe {
+        for i in 0..16 {
+            let mut device = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+            if !EnumDisplayDevicesW(None, i, &mut device, 0).as_bool() { break; }
+            let end = device.DeviceString.iter().position(|&c| c == 0).unwrap_or(0);
+            let card = String::from_utf16_lossy(&device.DeviceString[..end]);
+            if device.StateFlags.contains(DISPLAY_DEVICE_ACTIVE) && !card.is_empty() && !cards.contains(&card) { cards.push(card); }
+        }
+    }
+    cards
+}
 pub fn facts() -> Vec<(&'static str, String)> {
     const VERSION: &str = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
     let ask = |name| registry(HKEY_LOCAL_MACHINE, VERSION, name).unwrap_or_default();
@@ -239,16 +252,12 @@ pub fn facts() -> Vec<(&'static str, String)> {
             cards.push(format!("{card} (driver {})", registry(HKEY_LOCAL_MACHINE, &path, "DriverVersion").unwrap_or_default()));
         }
     }
+    for card in active_cards() {
+        if !cards.iter().any(|c| c.starts_with(&card)) { cards.push(card); }
+    }
     let mut memory = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     let screen = unsafe {
         let _ = GlobalMemoryStatusEx(&mut memory);
-        for i in 0..16 {
-            let mut device = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
-            if !EnumDisplayDevicesW(None, i, &mut device, 0).as_bool() { break; }
-            let end = device.DeviceString.iter().position(|&c| c == 0).unwrap_or(0);
-            let card = String::from_utf16_lossy(&device.DeviceString[..end]);
-            if device.StateFlags.contains(DISPLAY_DEVICE_ACTIVE) && !cards.iter().any(|c| c.starts_with(&card)) { cards.push(card); }
-        }
         format!("{} x {}", GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN))
     };
     vec![

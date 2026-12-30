@@ -2,7 +2,7 @@
 use std::{fmt::Display, io};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind { Offline, NoAnswer, Login, Gone, Clock, DiskFull, Held, NoWrite, Damaged, Spoiled, Unsigned, Running, Blocked, Refused, Closed, TrialClosed(u32), NoGame, Stopped, Other }
+pub enum Kind { Offline, NoAnswer, Login, Gone, Clock, DiskFull, Held, NoWrite, Damaged, Spoiled, Unsigned, Running, Blocked, Refused, Closed, TrialClosed(u32), Graphics(u32), NoGame, Stopped, Other }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Help { TryAgain, LogIn, SetClock, MakeRoom, Repair, ShowGame, Report }
@@ -16,15 +16,19 @@ pub struct Trouble {
     pub wait: u64,
     /// The settings that help were opened. What helps now is another try.
     pub asked: bool,
+    pub card: String,
     /// For the launcher's own log, never for the window.
     pub detail: String,
 }
 
 impl Trouble {
-    pub fn new(kind: Kind, detail: impl Display) -> Self { Trouble { kind, missing: 0, wait: 0, asked: false, detail: detail.to_string() } }
+    pub fn new(kind: Kind, detail: impl Display) -> Self { Trouble { kind, missing: 0, wait: 0, asked: false, card: String::new(), detail: detail.to_string() } }
+    pub fn graphics(build: u32, card: String) -> Self {
+        Self { card, ..Self::new(Kind::Graphics(build), "three short runs ended with errors") }
+    }
     pub fn unsigned(detail: impl Display) -> Self { Self::new(Kind::Unsigned, detail) }
     pub fn spoiled(detail: impl Display) -> Self { Self::new(Kind::Spoiled, detail) }
-    pub fn room(missing: u64) -> Self { Trouble { kind: Kind::DiskFull, missing, wait: 0, asked: false, detail: format!("{missing} bytes missing") } }
+    pub fn room(missing: u64) -> Self { Trouble { kind: Kind::DiskFull, missing, wait: 0, asked: false, card: String::new(), detail: format!("{missing} bytes missing") } }
 
     pub fn at(path: &std::path::Path, error: io::Error) -> Self {
         let mut trouble = Self::from(error);
@@ -51,6 +55,10 @@ impl Trouble {
             Kind::Blocked => "The virus scanner of this computer blocked the game.".into(),
             Kind::Refused => "Windows does not let the game start, because it does not know it yet.".into(),
             Kind::TrialClosed(build) => format!("Build {build:04} closed."),
+            Kind::Graphics(_) => {
+                let card = if self.card.is_empty() { "your graphics card" } else { &self.card };
+                format!("The graphics driver is the likely cause. Update the driver for {card}, then restart your PC.")
+            }
             Kind::Closed => "The game closed right after it started.".into(),
             Kind::NoGame => "There is no game for this kind of computer yet.".into(),
             Kind::Stopped => format!("The download was stopped.{play}"),
@@ -66,6 +74,7 @@ impl Trouble {
             Kind::DiskFull => (Help::MakeRoom, "Make room"),
             Kind::Damaged | Kind::Blocked => (Help::Repair, "Repair"),
             Kind::Running => (Help::ShowGame, "Show the game"),
+            Kind::Graphics(_) => (Help::Report, "Report a problem"),
             Kind::Closed | Kind::TrialClosed(_) | Kind::Refused => (Help::Report, "Make a report"),
             _ => (Help::TryAgain, "Try again"),
         }

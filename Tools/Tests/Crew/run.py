@@ -798,7 +798,7 @@ if __name__ == '__main__':
     wanted = sys.argv[1:] or ['pair']
     modes = ('server', 'serverpair', 'sedge', 'pair', 'wells', *PARTS, *pairs,
              'earlyboard', 'heron', 'freightkeep', 'crowd', 'ten', 'slings', 'parked',
-             'wick', 'cases', 'satellites', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave',
+             'wick', 'cases', 'satellites', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'bread',
              'hose', 'seep', 'soak', 'movement')
     if set(wanted) - set(modes):
         sys.exit('usage: run.py ' + ' '.join(f'[{mode}]' for mode in modes))
@@ -886,6 +886,9 @@ if __name__ == '__main__':
                 elif kind == 'ladder':
                     aboard(player, port, run, logs / kind, 'CREW_LADDER', 'Dray', seen=False)
                     print('PASS The captain sees what his guest carries up the ladder')
+                elif kind == 'bread':
+                    restart(player, port, run, logs / kind, 'CREW_BREAD')
+                    print('PASS One Cellarbread per crop and the same animals and packs after rejoin and restart')
                 elif kind == 'cave':
                     restart(player, port, run, logs / kind, 'CREW_CAVE')
                     print('PASS Both pilots resume under the lava tube roof and agree on the floor')

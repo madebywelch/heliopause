@@ -116,11 +116,21 @@ impl View {
                 } else if wrong.is_none() { view.line = "One moment".into(); }
             }
         }
+        let report = |label: &str| (if deck.reporting { "Collecting the report" } else { label }.into(), Action::Report);
+        let mut report_label = "Something is wrong";
         if let Some(trouble) = wrong {
             let (help, label) = trouble.help();
             view.line = trouble.sentence(deck.installed.is_some());
             view.worry = true;
             if trouble.passes() && matches!(deck.phase, Phase::Loading { .. }) { view.line += " It goes on by itself."; }
+            if matches!(trouble.kind, crate::trouble::Kind::Graphics(_)) {
+                view.heading = "The game closed three times".into();
+                report_label = label;
+                if view.small.is_none() {
+                    view.second = Some(report(label));
+                    return view;
+                }
+            }
             if help == Help::Repair { view.heading = "Heliopause needs a repair".into(); }
             let button = Some((label.to_string(), Action::Help(help)));
             // A damaged or blocked game cannot be played, so there the help is the large button.
@@ -142,7 +152,7 @@ impl View {
             Phase::Loading { .. } => view.links.push(("Pause".into(), Action::Pause)),
             _ => {}
         }
-        view.links.push((if deck.reporting { "Collecting the report" } else { "Something is wrong" }.into(), Action::Report));
+        view.links.push(report(report_label));
         view
     }
 

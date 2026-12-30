@@ -83,6 +83,29 @@ impl Store {
     pub fn current(&self) -> Option<Build> { let s = self.state().ok()?; s.current.and_then(|id| self.build(&id)).or_else(|| s.previous.and_then(|id| self.build(&id))) }
     pub fn previous(&self) -> Option<Build> { let s = self.state().ok()?; let now = self.current()?; s.previous.filter(|id| *id != now.id).and_then(|id| self.build(&id)) }
 
+    /// One streak across launcher restarts. A different build, clean exit or longer run breaks it.
+    pub fn windows_ended(&self, build: &Build, elapsed: Duration, code: Option<i32>, cards: impl FnOnce() -> String) -> Option<Trouble> {
+        let path = self.root.join("early-exits");
+        let last = fs::read_to_string(&path).unwrap_or_default();
+        let count = if matches!(code, None | Some(0)) || elapsed >= Duration::from_secs(120) {
+            0
+        } else {
+            match last.split_once(' ') {
+                Some((id, "1")) if id == build.id => 2,
+                Some((id, "2" | "3")) if id == build.id => 3,
+                _ => 1,
+            }
+        };
+        let next = if count == 0 { String::new() } else { format!("{} {count}", build.id) };
+        if last != next {
+            if let Err(e) = write_whole(&path, next.as_bytes()) {
+                crate::report::note(&self.root, &format!("Cannot remember early exits: {e:?}"));
+            }
+        }
+        if count == 3 { Some(Trouble::graphics(build.release.build, cards())) }
+        else { self.ended(build, elapsed, code == Some(0)) }
+    }
+
     /// Keep trial results beside the signed lists so a game exit cannot overwrite a concurrent update to state.json.
     pub fn ended(&self, build: &Build, elapsed: Duration, success: bool) -> Option<Trouble> {
         let played = self.builds().join(format!("{}.played", build.id));

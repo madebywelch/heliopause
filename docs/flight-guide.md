@@ -733,7 +733,7 @@ Rejoin a running session from the same installation and host address to get your
 
 [Download for Windows](https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe)
 
-You need 64-bit Windows 10 or 11, a graphics card that supports Direct3D 12 feature level 12.1 or Vulkan, and internet access for the first download.
+You need 64-bit Windows 10 or 11, a graphics card that supports Direct3D 12 feature level 12.1 or Vulkan with an up-to-date driver, and internet access for the first download.
 
 1. **Open the file**. In Downloads, double-click **HeliopauseSetup.exe**.
 2. **Check the blue window**. You may see **Windows protected your PC**. This is expected because Heliopause is new and the installer is unsigned.

@@ -409,3 +409,33 @@ fn first_run_failure_offers_the_previous_build() {
     assert!(b.store.ended(&b.store.current().unwrap(), Duration::from_secs(60), false).is_none());
     assert_eq!(view(3, false).main.unwrap().1, Action::Play);
 }
+
+#[test]
+fn three_short_errors_suggest_the_driver() {
+    use launcher::view::{Action, Deck, View};
+    let b = Bench::new("driver");
+    b.publish(72, &[("Game.exe", vec![72])]);
+    b.go().unwrap();
+    let old = b.store.current().unwrap();
+    b.publish(73, &[("Game.exe", vec![73])]);
+    b.go().unwrap();
+    let build = b.store.current().unwrap();
+    let crash = Some(3221225477u32 as i32);
+    let ended = |seconds, code| b.store.windows_ended(&build, Duration::from_secs(seconds), code, || "Intel Iris Xe".into());
+    let warning = |seconds, code| ended(seconds, code).is_some_and(|t| t.kind == Kind::Graphics(73));
+    b.store.windows_ended(&old, Duration::from_secs(40), crash, || unreachable!());
+    assert!(!warning(59, Some(1)));
+    assert!(!warning(32, crash));
+    let view = View::of(&Deck { installed: Some(73), previous: Some(72), trouble: ended(44, crash), ..Deck::default() });
+    assert!(view.line.contains("Intel Iris Xe") && view.line.contains("driver"));
+    assert_eq!(view.main.unwrap().1, Action::Play);
+    assert_eq!(view.second, Some(("Report a problem".into(), Action::Report)));
+    assert!(view.links.is_empty());
+    assert!(warning(119, crash));
+    for reset in [(120, crash), (40, Some(0)), (30, None)] {
+        assert!(!warning(reset.0, reset.1));
+        assert!(!warning(40, crash));
+        assert!(!warning(40, crash));
+        assert!(warning(40, crash));
+    }
+}

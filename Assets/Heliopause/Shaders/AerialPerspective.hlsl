@@ -2,6 +2,10 @@
 #define HELIOPAUSE_AERIAL_PERSPECTIVE
 #include "MarineSky.hlsl"
 
+#ifndef AIR_SAMPLE_LOOP
+#define AIR_SAMPLE_LOOP [unroll]
+#endif
+
 float4 _FlightRotation, _WaterPlane;
 float4 _FrontRain;  // precipitation, severity, indoor extinction, fall speed
 float4 _SnowCoat;   // z: flakes in the air, the rest in Snow.hlsl
@@ -53,8 +57,7 @@ float3 ScatterLayer(float3 color, float3 origin, float3 direction, float rayY,
     // window glass. Distant taps use wider cells than near-camera wisps.
     float transmittance = 1;
     float3 scattered = 0;
-    [unroll]
-    for (int i=0;i<3;i++)
+    AIR_SAMPLE_LOOP for (int i=0;i<3;i++)
     {
         float t = (i+.5)/3;
         float distanceAlong = 8+reach*t*t;
@@ -162,7 +165,7 @@ float3 PanFog(float3 color,float3 ray,float reach)
         // short ones come first, from above all are alike.
         float inside = saturate(1-from/50);
         float a = from;
-        [unroll] for (int i=1;i<=6;i++)
+        AIR_SAMPLE_LOOP for (int i=1;i<=6;i++)
         {
             float b = lerp(from,to,i/6.0*lerp(1,i/6.0,inside)), mid = .5*(a+b);
             float2 xz = eye.xz+ray.xz*mid;
