@@ -1,3 +1,6 @@
+0322
+- Thimbleback keepers can no longer carry sedge at the same time
+
 0321
 - Repairs that you will not notice
 

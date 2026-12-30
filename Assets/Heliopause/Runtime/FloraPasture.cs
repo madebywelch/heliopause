@@ -262,7 +262,8 @@ namespace Heliopause
         internal bool AcceptSedge(ref Change move,int peer) =>
             AcceptSedge(ref move,peer,0,Seed(0),game.EcologyTime,history,this);
 
-        internal static bool AcceptSedge(ref Change move,int peer,int planet,uint terrain,double now,FloraHistory history,FloraField field=null)
+        internal static bool AcceptSedge(ref Change move,int peer,int planet,uint terrain,double now,FloraHistory history,
+            FloraField field=null,CrewSleep sleep=null)
         {
             // Habitat uses the active terrain profile. The listener stays on Vesper.
             if(planet!=0 || !field && World!=planet || terrain!=Seed(planet) ||
@@ -273,7 +274,8 @@ namespace Heliopause
 
             bool known=sedges.TryGetValue(move.Donor,out var old);
             if(known && (old.caseId!=move.caseId || move.carrier!=-2 && old.revision!=move.revision)) return false;
-            bool CanCarry() => field ? !field.hands.ContainsKey(peer) && !field.CaseBusy(peer) : !Carrying(history,peer);
+            bool CanCarry() => field ? !field.hands.ContainsKey(peer) && !field.CaseBusy(peer) :
+                sleep?.CaseBusy(peer)!=true && !Carrying(history,peer);
             bool Occupied(Site bed,Site donor)
             {
                 if(field) return field.Beds(bed).TryGetValue(bed,out var other) && other!=donor;

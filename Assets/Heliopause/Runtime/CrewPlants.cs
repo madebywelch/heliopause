@@ -819,7 +819,8 @@ namespace Heliopause
                     if(!crew.IsHost) field.PutSedge(change,live:true);
                     else if(change.time<=now+3 && change.time>=now-15 &&
                         TransferReach(change,vessel.Frame,pilot.Frame,pilot.Aboard,history) &&
-                        AcceptSedge(ref change,source,0,Seed(0),now,history,field)) outgoing.Add(change);
+                        AcceptSedge(ref change,source,0,Seed(0),now,history,field,
+                            field?null:crew.Get<CrewSleep>())) outgoing.Add(change);
                     continue;
                 }
                 if(crew.IsHost)

@@ -31,6 +31,9 @@ namespace Heliopause
         static long Donor(uint seed,uint key) => ((long)seed<<32)|key;
         internal bool EmptyBank(uint seed,uint key) => Sleepers.From(seed,key) || spentBanks.Contains(Donor(seed,key));
 
+        // Keep the host's hand free to recover a guest's case on departure.
+        internal bool CaseBusy(int peer) => Sleepers.key!=0 && (peer==0 || Keeper==peer);
+
         // Old journeys and live host updates can both contain the fatal reading.
         internal void SetSleepers(SleepingPair pair,int peer)
         {
@@ -54,8 +57,7 @@ namespace Heliopause
         internal static bool HasSedge(FloraHistory history,int peer) => Carrying(history,peer);
         internal bool CarryingPair(int peer) => Sleepers.key!=0 && !Sleepers.awake && Keeper==peer;
         internal bool PairInHand => CarryingPair(Gardener);
-        // Keep the host's hand free to recover a guest's case on departure.
-        bool CaseBusy(int peer) => Sleepers.key!=0 && (peer==0 || Keeper==peer) ||
+        bool CaseBusy(int peer) => pairs.CaseBusy(peer) ||
             peer==0 && LifeLedger.Foldrays is {Cased:true};
     }
 
@@ -359,6 +361,7 @@ namespace Heliopause
         }
 
         internal void Report(int peer=-1) => Send(Packet(field.Sleepers,field.Keeper),peer);
+        internal bool CaseBusy(int peer) => field.CaseBusy(peer);
         internal bool Reaching(int peer,uint key) => target==key && keeper==peer;
 
         // Replay history only on join. The ordered log carries subsequent deaths
