@@ -5,6 +5,8 @@ using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using Rail=Heliopause.Lifeline.Rail;
 using Phase=Heliopause.Spacewalk.Phase;
 
@@ -65,12 +67,16 @@ namespace Heliopause
                 }
                 var pack=g.Pack.Store;
                 while(pack.Free(Inventory.Tool.Cartridge)>=0) pack.Add(Inventory.Tool.Cartridge);
-                Cross(g,Rail.Hatch);
+                InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                var keys=InputSystem.AddDevice<Keyboard>();
+                keys.MakeCurrent();
+                Cross(g,Rail.Hatch,keys);
                 if(g.CargoRamp!=null)
                 {
                     g.Walk.Release();
                     g.Alight(g.Hull.Aft.Landing,180,0);
-                    Cross(g,Rail.Stern);
+                    Cross(g,Rail.Stern,keys);
                 }
                 Debug.Log("PASS completed");
                 EditorApplication.Exit(0);
@@ -78,10 +84,17 @@ namespace Heliopause
             catch(Exception e) { Debug.LogError("FAIL "+e); EditorApplication.Exit(1); }
         }
 
-        static void Cross(Expedition g,Rail rail)
+        static void Cross(Expedition g,Rail rail,Keyboard keys)
         {
             var exit=g.Hull.Way(rail);
             var walk=g.Walk;
+            var hands=g.Hands;
+            typeof(Hands).GetProperty("Context",Any).SetValue(hands,Ctx.Space);
+            void Reel(bool held)
+            {
+                InputState.Change(keys,held ? new KeyboardState(UnityEngine.InputSystem.Key.F) : new KeyboardState());
+                if(hands.Held(Act.Reel)!=held) throw new Exception($"Reel input mismatch in {hands.Context}, F={keys.fKey.isPressed}");
+            }
             var mind=typeof(Expedition).GetMethod("Mind",Any);
             bool hatch=rail==Rail.Hatch;
             void Field(string name,object value)=>typeof(Expedition).GetField(name,Any).SetValue(g,value);
@@ -119,7 +132,7 @@ namespace Heliopause
                         g.Feet.Walk(Vector3.forward,false,false,false,Dt,true);
                         walk.Depart(false);
                     }
-                    else walk.Steer(Vector3.zero,hauling:left);
+                    else walk.Steer(hands,false);
                     mind.Invoke(g,null);
                     walk.Tick(Dt);
                     Physics.SyncTransforms();
@@ -128,8 +141,18 @@ namespace Heliopause
                         Debug.Log($"WALK {rail} {i} {before} -> {after} {walk.State} outside {g.Outside} air {g.UntilAir} returning {walk.Returning}");
                     if(walk.Returning || g.Recovery>0 || !left && (walk.State==Phase.Boarding || Vector3.Dot(after-before,exit.Out)<-.01f))
                         throw new Exception($"{rail} pushed back {pass} at {before} -> {after} {walk.State} {walk.Velocity} air {g.UntilAir}");
-                    if(walk.State==Phase.Adrift && walk.Holds(rail) && Vector3.Dot(walk.Position-exit.Doorway,exit.Out)>1) left=true;
-                    if(left && !walk.Floating && !g.Outside) break;
+                    if(!left && walk.Hauling) throw new Exception($"{rail} reeled without input on trip {pass+1}");
+                    if(!left && walk.State==Phase.Adrift && walk.Holds(rail) && Vector3.Dot(walk.Position-exit.Doorway,exit.Out)>1)
+                    {
+                        left=true;
+                        Reel(true);
+                    }
+                    // Release on deck, where the player no longer steers the suit.
+                    if(left && !walk.Floating && !g.Outside)
+                    {
+                        Reel(false);
+                        break;
+                    }
                     if(i==1799) throw new Exception($"{rail} stuck {pass} at {before} {walk.State}");
                 }
             }

@@ -416,6 +416,7 @@ namespace Heliopause
                 {
                     entrance=ColonyField.Mound();
                     earth=new Material(Resources.Load<Shader>("Burrow")) {hideFlags=HideFlags.HideAndDontSave};
+                    earth.SetVector("_Soil",FloraField.Loam);
                 }
                 Graphics.RenderMesh(new RenderParams(earth){layer=FloraField.Scenery},entrance,0,
                     Matrix4x4.TRS(p,inverse,Vector3.one*ThimbleNest.Mouth));

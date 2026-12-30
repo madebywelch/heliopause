@@ -655,7 +655,7 @@ namespace Heliopause
         };
         static readonly int DyeId=Shader.PropertyToID("_Dye"),SoilId=Shader.PropertyToID("_Soil");
         static Vector4 Earth(int world) => world switch {
-            0=>new(.235f,.175f,.120f,1),1=>new(.50f,.31f,.165f,1),2=>new(.235f,.195f,.145f,1),_=>new(.40f,.41f,.42f,1)
+            0=>FloraField.Loam,Ochre=>new(.30f,.17f,.072f,1),2=>new(.235f,.195f,.145f,1),_=>new(.40f,.41f,.42f,1)
         };
 
         void PrepareSoil()

@@ -485,7 +485,7 @@ namespace Heliopause
             game.StopTurn(Quaternion.Euler(0,35,0));
             Live(game,1);
             after=game.Rotation*game.transform.position+game.Local.Position;
-            Expect(((after-before).magnitude)<.4f && Vector3.Angle(way,game.Rotation*game.transform.forward)<3,$"the ship turns over their head and they stand still, {(after-before).magnitude:F2} m, {Vector3.Angle(way,game.Rotation*game.transform.forward):F1} degrees");
+            Expect(game.Fall.Afoot && (after-before).magnitude<.4f && Vector3.Angle(way,game.Rotation*game.transform.forward)<3,$"the ship turns over their head and they stand still, {game.Fall.State}, {(after-before).magnitude:F2} m, {Vector3.Angle(way,game.Rotation*game.transform.forward):F1} degrees");
             Call(game,"Focus");
             Expect(game.Prompt.Length>0,"there is always a way back, \""+game.Prompt+"\"");
             var saved=Kept(game);

@@ -109,22 +109,16 @@ Shader "Heliopause/Burrow"
                 HideSurface surface=PrepareHide(albedo,n,view,lerp(.12,.5,wet),.03,0,0);
                 float3 color=albedo*HideAmbient(n,up,GroundBounce(up))*open*(1-i.crust.w)*(.55+.45*heap)*ao.indirectAmbientOcclusion;
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p,false),i.p,half4(1,1,1,1),true,false);
-                // Burrows never had the sun: without the cluster keyword its strength came
-                // from here, which nobody fills. Their colours were chosen that way.
-                if(_Relief<=0) sun.distanceAttenuation=unity_LightData.z;
                 color+=HideLight(sun,surface,n,view)*open*open;
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
-                [branch] if(_Relief>0)
-                {
-                    InputData inputData=(InputData)0;
-                    inputData.positionWS=i.p;
-                    inputData.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(i.positionCS);
-                    uint lightCount=GetAdditionalLightsCount();
-                    LIGHT_LOOP_BEGIN(lightCount)
-                        Light lamp=GetAdditionalLight(lightIndex,i.p,half4(1,1,1,1),true);
-                        color+=HideLight(lamp,surface,n,view)*open*open;
-                    LIGHT_LOOP_END
-                }
+                InputData inputData=(InputData)0;
+                inputData.positionWS=i.p;
+                inputData.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(i.positionCS);
+                uint lightCount=GetAdditionalLightsCount();
+                LIGHT_LOOP_BEGIN(lightCount)
+                    Light lamp=GetAdditionalLight(lightIndex,i.p,half4(1,1,1,1),true);
+                    color+=HideLight(lamp,surface,n,view)*open*open;
+                LIGHT_LOOP_END
                 #endif
                 if(_MarineFog.w<=0) return half4(color,1);
                 float3 lit=BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);

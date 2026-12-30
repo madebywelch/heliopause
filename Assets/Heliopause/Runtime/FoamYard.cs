@@ -467,13 +467,20 @@ namespace Heliopause
         static bool Same(in FoamSeal a,in FoamSeal b) => a.Any && b.Any && (a.Hole.Point-b.Hole.Point).sqrMagnitude<1e-4f;
 
         // The hole is shut. The lumps on both sides now belong to it.
-        internal void Set(in FoamSeal seal)
+        internal void Set(in FoamSeal seal,bool plate=false)
         {
             Wire?.Flush();
             var tint=selected;
             foreach(bool outer in new[]{ false,true })
             {
                 var at=outer?seal.Hole.Point:seal.Inner;
+                if(plate)
+                {
+                    var weld=new FoamClump { At=at, Outer=outer, Tint=tint, Seal=seal, Age=FoamClump.Dry, Stitched=true };
+                    Keep(weld);
+                    Wire?.Tell(weld);
+                    continue;
+                }
                 FoamClump best=null;
                 float near=.45f;
                 foreach(var c in clumps)
@@ -488,6 +495,7 @@ namespace Heliopause
                 best.Seal=seal;
                 Wire?.Tell(best);
             }
+            if(plate) return;
             squelch.transform.position=seal.Inner;
             squelch.pitch=.8f+.25f*(float)random.NextDouble();
             squelch.volume=.5f*game.Settings.cues;

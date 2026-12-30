@@ -22,10 +22,12 @@ namespace Heliopause
         readonly Expedition game;
         readonly VesselAudio owner;
         readonly Takes[] inhales=new Takes[4], exhales=new Takes[4];
-        readonly Takes pantIn=new("Suit/PantIn",8), pantOut=new("Suit/PantOut",8);
-        readonly Takes raggedIn=new("Suit/RaggedIn",38), raggedOut=new("Suit/RaggedOut",38);
-        readonly Takes shudder=new("Suit/Shudder",10), teeth=new("Suit/Teeth",9);
+        readonly Takes pantIn=new("Suit/PantIn",9), pantOut=new("Suit/PantOut",9);
+        readonly Takes raggedIn=new("Suit/RaggedIn",32), raggedOut=new("Suit/RaggedOut",32);
+        readonly Takes shudder=new("Suit/Shudder",11), teeth=new("Suit/Teeth",8);
         readonly Takes cough=new("Suit/Cough",8), gasp=new("Suit/LastGasp",3);
+        readonly Takes catchBreath=new("Suit/Catch",6), swallow=new("Suit/Swallow",6);
+        readonly Takes groan=new("Suit/Groan",7), pulse=new("Suit/Pulse",15);
         readonly Takes cloth=new("Suit/Fabric",4);
         // Up: a catch lets go and the shell slides back. Down: it lands on the seal.
         readonly Takes catches=new("Ship/Release",3), slides=new("Flight/CellSlide",3), seals=new("Ship/LockerClose",3);
@@ -35,7 +37,9 @@ namespace Heliopause
         readonly AudioSource valve, fabric, webbing, hinge, seal;
         float volume=-1, flow, effort, visor, alarm, hiss, sway, facing, fright, said, told;
         int active, frame=-2, breaths;
-        bool inhaling, crouched, held, panting, bareVoice, chatter=true;
+        bool inhaling, crouched, held, panting, bareVoice, closed, skip;
+        int fit;
+        float nextBeat, nextCatch=3, nextSwallow=7;
         float nextShiver, nextCough, bareGain;
 
         internal float Breath => Mathf.Max(Level(0),Level(1));
@@ -170,55 +174,116 @@ namespace Heliopause
             voice.Play();
         }
 
-        // Follow the same chest turns as the visible mist. A cough or a
-        // shudder takes the place of an exhale so the pilot never doubles up.
+        // A reshuffle can bring back the last few breaths immediately.
+        // Search through the next full bag, then leave a gap if all are recent.
+        readonly System.Collections.Generic.Dictionary<AudioClip,float> heard=new();
+        bool Body(Takes takes,float gain,float pitch=1)
+        {
+            for(int i=0;i<2*takes.Count;i++)
+            {
+                var clip=takes.Next();
+                if(heard.TryGetValue(clip,out float last) && Time.time-last<60) continue;
+                heard[clip]=Time.time;
+                Speak(clip,pitch,true);
+                bareGain=gain;
+                return true;
+            }
+            return false;
+        }
+
+        // No further airflow. The throat closes between beats and even the
+        // pulse disappears before sight goes completely black.
+        void Vacuum(float dt)
+        {
+            if(!held)
+            {
+                held=true;
+                closed=false;
+                nextBeat=.92f;
+                bareGain=0;
+                Body(gasp,.83f);
+                return;
+            }
+            if(game.Breath<.19f) { bareGain=0; return; }
+            if((nextBeat-=dt)>0) return;
+            if(!closed && game.Grey>.18f)
+            {
+                closed=true;
+                Body(swallow,.49f);
+                nextBeat=.52f;
+                return;
+            }
+            float rush=Mathf.InverseLerp(0,.55f,game.Grey);
+            float fade=Mathf.InverseLerp(.2f,.48f,game.Breath);
+            Body(pulse,Mathf.Lerp(.29f,.55f,rush)*fade);
+            nextBeat=Mathf.Lerp(.82f,.56f,rush)+.4f*(1-fade);
+        }
+
+        // Keep the mouth on the visible chest turns. A catch, swallow or
+        // shiver replaces a half breath. Late in hypoxia whole turns go missing.
         void Exposure(bool bare,float dt)
         {
             bool vacuum=game.Outfit==Outfit.None && game.Breathless && !(game.Outside && game.Waters.Head>0);
             bool thin=bare && game.Pant>0;
             bool cold=bare && !game.Breathless && game.Warmth<-.02f && game.Mist>0;
-            if(!cold) { nextShiver=0; chatter=true; }
-            if(!thin) nextCough=0;
-            if(bare && vacuum && !held)
-            {
-                inhaling=true;
-                Speak(gasp.Next(),1,true);
-                bareGain=.68f;
-            }
-            held=vacuum;
-            if(!bare || !(vacuum || thin || cold)) bareGain=0;
-            if(thin || cold)
-            {
-                bool drawing=game.Visor.Lungs.Flow<=0;
-                nextShiver-=dt;
-                nextCough-=dt;
-                if(thin && !panting || drawing!=inhaling)
-                {
-                    inhaling=drawing;
-                    bool ragged=game.Grey>=.34f || game.Breath<.85f;
-                    Takes take=null;
-                    if(!drawing && thin && OceanWorld.World==OceanWorld.Ochre && nextCough<=0)
-                    {
-                        take=cough;
-                        nextCough=8;
-                        bareGain=.56f;
-                    }
-                    else if(!drawing && cold && nextShiver<=0)
-                    {
-                        take=thin && !chatter?shudder:teeth;
-                        chatter=!chatter;
-                        nextShiver=Mathf.Lerp(10,7,-game.Warmth);
-                        bareGain=take==shudder?.48f:.36f;
-                    }
-                    else if(thin)
-                    {
-                        take=drawing?(ragged?raggedIn:pantIn):(ragged?raggedOut:pantOut);
-                        bareGain=(drawing?.43f:.32f)*Mathf.Lerp(1,1.45f,game.Grey);
-                    }
-                    if(take!=null) Speak(take.Next(),1,true);
-                }
-            }
+            if(!cold) { nextShiver=0; fit=0; }
+            if(!thin) { nextCough=0; nextCatch=3; nextSwallow=7; }
+            bool first=thin && !panting;
             panting=thin;
+            if(vacuum)
+            {
+                // Looking away must not give him a second lungful on return.
+                if(bare) Vacuum(dt);
+                else { held=true; closed=true; bareGain=0; }
+                return;
+            }
+            if(held || !(thin || cold)) bareGain=0;
+            held=false;
+            if(!(thin || cold)) return;
+
+            nextShiver-=dt;
+            nextCough-=dt;
+            nextCatch-=dt;
+            nextSwallow-=dt;
+            bool drawing=game.Visor.Lungs.Flow<=0;
+            if(!first && drawing==inhaling) return;
+            inhaling=drawing;
+            float weak=Mathf.InverseLerp(.42f,.04f,game.Breath);
+            float strength=1-.78f*weak;
+            if(drawing || first) skip=weak>.25f && !skip && !first;
+            if(skip) return;
+            if(!drawing && thin && OceanWorld.World==OceanWorld.Ochre && nextCough<=0)
+            {
+                nextCough=8;
+                if(Body(cough,.56f*strength)) return;
+            }
+            if(!drawing && cold && nextShiver<=0)
+            {
+                float chill=-game.Warmth;
+                fit++;
+                nextShiver=Mathf.Lerp(fit%2==1?2.4f:4.5f,1.4f,chill);
+                var take=fit%3==2?teeth:fit%3==0 && chill>.09f?groan:shudder;
+                float gain=take==teeth?.36f:take==groan?.44f:.62f;
+                if(Body(take,gain*strength*(1+.38f*chill))) return;
+            }
+            if(!thin) return;
+            if(drawing && nextCatch<=0)
+            {
+                nextCatch=Mathf.Lerp(10,6,game.Grey);
+                if(Body(catchBreath,.72f*strength)) return;
+            }
+            if(!drawing && nextSwallow<=0)
+            {
+                nextSwallow=13;
+                if(Body(swallow,.43f*strength)) return;
+            }
+            bool longBreath=game.Grey>.15f || game.Breath<.85f;
+            var shortTake=drawing?pantIn:pantOut;
+            var longTake=drawing?raggedIn:raggedOut;
+            float level=(drawing?.54f:.41f)*Mathf.Lerp(1,1.45f,game.Grey)*strength;
+            float pitch=1-.12f*weak;
+            if(!Body(longBreath?longTake:shortTake,level,pitch))
+                Body(longBreath?shortTake:longTake,level,pitch);
         }
 
         internal void Tick(float dt)
@@ -317,7 +382,10 @@ namespace Heliopause
             if(seal) seal.Stop();
             hiss=levels[0]=levels[1]=0;
             volume=-1;
-            held=panting=bareVoice=false;
+            held=panting=bareVoice=skip=false;
+            fit=0;
+            nextCatch=3;
+            nextSwallow=7;
             bareGain=nextShiver=nextCough=0;
         }
     }

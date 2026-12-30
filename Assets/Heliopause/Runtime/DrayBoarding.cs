@@ -10,7 +10,7 @@ namespace Heliopause
     {
         const float PlugOut=.135f, PlugAft=1.24f;
         // Seconds for the rails, the ladder, and for a ladder that something has hit.
-        const float RailTime=.45f, DropTime=1.1f, Spring=.35f, Shy=1.5f;
+        const float RailTime=.45f, LeafTime=1.5f, DropTime=1.1f, Spring=.35f, Shy=1.5f;
         ShipRig hoist;
         BoardingLadder ladder;
         BoxCollider plugLeaf;
@@ -141,11 +141,13 @@ namespace Heliopause
             Fallback=Grounded && !ladder.CanLand(depth);
             bool room=struck<=0 && ladder.Room(depth);
             // Slide the grips home during the last part of the lift, before the plug seals.
-            bool grips=open || ladder.Out*DropTime>RailTime;
-            float rails=Mathf.MoveTowards(ladder.Rails,grips ? 1 : 0,dt/RailTime);
+            // Kestrel's leaf shares this stroke and closes after them.
+            float stroke=Kestrel ? LeafTime : RailTime;
+            bool grips=open || ladder.Out*DropTime>(Kestrel ? (1-BoardingLadder.Leaf)*LeafTime : RailTime);
+            float rails=Mathf.MoveTowards(ladder.Rails,grips ? 1 : 0,dt/stroke);
             // Heron's plug travels across the forward grip. Only draw it out once the leaf clears the jamb.
             if(game.Hull==ShipType.Heron) rails=Mathf.Min(rails,Mathf.InverseLerp(.98f,1,game.HatchAperture));
-            float way=Mathf.MoveTowards(ladder.Out,open && room && ladder.Rails>.6f ? 1 : 0,dt/(open && !room ? Spring : DropTime));
+            float way=Mathf.MoveTowards(ladder.Out,open && room && ladder.Rails>(Kestrel ? .99f : .6f) ? 1 : 0,dt/(open && !room ? Spring : DropTime));
             // It gives way to the ground at once and follows it down at its own pace.
             float most=Mathf.Clamp(depth-BoardingLadder.Length,0,ladder.Full);
             float reach=way<1 || most<ladder.Reach ? most : Mathf.MoveTowards(ladder.Reach,most,1.3f*dt);

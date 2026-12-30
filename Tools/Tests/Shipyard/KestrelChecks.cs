@@ -86,7 +86,7 @@ namespace Heliopause
         static void Boarding(string directory,string name,Transform rig,KestrelModel model)
         {
             var entry=BoardingSteps.BuildKestrelEntry(rig,rig,model,part=>part.Transform);
-            var shutter=BoardingSteps.BuildShutter(rig,model,part=>part.Transform);
+            var side=new BoardingSteps.SideDoor(rig,model,part=>part.Transform);
             void Pressure(float aperture)
             {
                 BoardingSteps.Slide(entry.aft,entry.fore,entry.seal,aperture);
@@ -97,22 +97,14 @@ namespace Heliopause
                 if(aperture<1) Require(blocked && hit.collider==entry.seal,name+" seal blocks transit");
                 else Require(!blocked,$"{name} open passage blocked by {hit.collider?.name}");
             }
-            for(int i=0;i<=20;i++)
-            {
-                float t=i/20f;
-                BoardingSteps.OpenShutter(shutter,t);
-                if(t<.18f) continue;
-                foreach(var blade in shutter)
-                    foreach(var renderer in blade.GetComponentsInChildren<MeshRenderer>())
-                        Require(renderer.bounds.max.z<KestrelWalk.Entrance-.98f ||
-                            renderer.bounds.min.z>KestrelWalk.Entrance+.98f,
-                            $"{name} {renderer.name} intrudes into porch at {t:P0}");
-            }
+            side.Open(1);
+            foreach(var renderer in rig.Find("Side door").GetComponentsInChildren<MeshRenderer>())
+                Require(renderer.bounds.min.z>KestrelWalk.Entrance+.56f,$"{name} {renderer.name} stands before the opening");
             Pressure(0);
             Pressure(.75f);
             Pressure(1);
             Pressure(0);
-            Debug.Log($"PASS {name} shutter travel, pressure seal and standing clearance");
+            Debug.Log($"PASS {name} side door, pressure seal and standing clearance");
             if(string.IsNullOrEmpty(directory)) return;
             Directory.CreateDirectory(directory);
             RenderSettings.ambientMode=AmbientMode.Flat;
@@ -185,7 +177,7 @@ namespace Heliopause
             Capture("open",new(.66f,1.39f,-4.10f),new(2.68f,1.016f,-4.1f),63);
             Pressure(0);
             ladder.Pose(0,0,ladder.Full);
-            BoardingSteps.OpenShutter(shutter,0);
+            side.Open(0);
             Capture("flight",new(28,8,33),new(0,.66f,4.36f),20.5f);
             Starboard("shutter");
             Capture("quarter",new(7.45f,2.35f,-.5f),new(4.5f,.46f,-4.1f),56);

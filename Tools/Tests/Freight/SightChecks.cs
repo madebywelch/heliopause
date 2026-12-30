@@ -188,12 +188,12 @@ namespace Heliopause
                 }
 
             var open=views[0,3].Find(Empty);
-            // The closed wind shutters are visible through the pressure door's pane.
+            // The shut side door is visible through the pressure door's pane.
             var cover=Drawn(HatchView,cache,out _,out _);
-            Require(cover!=null && cover.Parent.StartsWith("Wind shutter ",StringComparison.Ordinal),
-                $"the closed hatch looks onto a wind shutter, saw {cover?.Name}");
+            Require(cover!=null && cover.Parent=="Side door",
+                $"the closed hatch looks onto the side door, saw {cover?.Name}");
             decoy.Stand(HatchView,60);
-            Require(Scan(HatchView).State==HandheldScanner.Verdict.Blocked,"the wind shutter blocks scanning through the pane");
+            Require(Scan(HatchView).State==HandheldScanner.Verdict.Blocked,"the side door blocks scanning through the pane");
             var solid=new Ray(HatchView.origin,new Vector3(1.18f,-.55f,0).normalized);
             decoy.Stand(solid,6);
             Require(Scan(solid).State==HandheldScanner.Verdict.Blocked,"the door below its glass blocks");

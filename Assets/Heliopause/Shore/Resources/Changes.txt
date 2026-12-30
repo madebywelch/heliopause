@@ -1,3 +1,13 @@
+0248
+- Getting up after Continue is smoother on Mac
+- Kestrel's side door is now one smooth panel that glides forward
+- Sunlight and lamps now reach burrows and shy plant openings
+- Aim at a hull tear and press F to fit one printed steel plate
+- Your lifeline brings you home from under the Dray's open ramp
+- You shiver in the cold, gasp in thin air and hear your pulse fade
+- You stay on the ground when your ship turns overhead
+- Kestrel no longer reels you back in on your next spacewalk
+
 0247
 - Print a foam refill with 2 carbon bars and 1 litre of oil
 - Seep bubbles go quiet while oil flows into your canister

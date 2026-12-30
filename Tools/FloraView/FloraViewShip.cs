@@ -11,7 +11,7 @@ namespace Heliopause
         readonly KestrelModel ship;
         readonly Texture2D shell;
         readonly BoardingLadder ladder;
-        readonly Transform[] shutter;
+        readonly BoardingSteps.SideDoor sideDoor;
 
         public Bounds Bounds { get; }
         public int Triangles { get; }
@@ -31,7 +31,7 @@ namespace Heliopause
                 throw new InvalidOperationException($"Incomplete {ship.name} display, {panes} panes, {bounds.size} m");
             Bounds=bounds;
             ladder=new BoardingLadder(ship.transform,ship.Type);
-            shutter=BoardingSteps.BuildShutter(ship.transform,ship,p=>p.Transform);
+            sideDoor=new(ship.transform,ship,p=>p.Transform);
             foreach(var mesh in ship.GetComponentsInChildren<MeshFilter>())
                 Triangles+=(int)mesh.sharedMesh.GetIndexCount(0)/3;
             shell=WeatherShell.Build(ship);
@@ -40,7 +40,7 @@ namespace Heliopause
 
         public void Pose(float stairs)
         {
-            BoardingSteps.OpenShutter(shutter,stairs);
+            sideDoor.Open(stairs);
             ladder.Pose(Mathf.Clamp01(stairs*3),Mathf.InverseLerp(.2f,1,stairs),ladder.Full);
         }
 

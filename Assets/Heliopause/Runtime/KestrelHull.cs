@@ -91,7 +91,8 @@ namespace Heliopause
             Box(3.69f,4.65f,.985f,1.94f,-13.47f,-12.51f)
         };
 
-        // Retain the open stair recess on starboard.
+        // Leave the porch behind the starboard door open, where the safety line hooks on,
+        // and the narrower way out through the skin.
         static readonly Bounds[] cutterFairings=Shoulders();
         static Bounds[] Shoulders()
         {
@@ -101,8 +102,13 @@ namespace Heliopause
                 result.Add(new Bounds(Vector3.Reflect(result[i].center,Vector3.right),result[i].size));
             result.Add(Box(-4.35f,-2.52f,-.82f,2.31f,-5.31f,-2.87f));
             result.Add(Box(2.52f,2.68f,-1.18f,2.12f,-5.31f,-2.87f));
-            result.Add(Box(2.66f,4.35f,1.96f,2.31f,-5.31f,-2.87f));
-            result.Add(Box(2.66f,4.30f,-1.16f,.02f,-5.29f,-2.90f));
+            result.Add(Box(2.52f,4.35f,2.09f,2.31f,-5.31f,-2.87f));
+            result.Add(Box(2.52f,4.35f,-.82f,-.02f,-5.31f,-2.87f));
+            // Whole on the outside. A line that bends round them must not find a joint.
+            result.Add(Box(3.86f,4.35f,-.82f,2.31f,-5.31f,-4.66f));
+            result.Add(Box(3.86f,4.35f,-.82f,2.31f,-3.54f,-2.87f));
+            result.Add(Box(2.60f,3.90f,-.82f,2.31f,-5.31f,-5.06f));
+            result.Add(Box(2.60f,3.90f,-.82f,2.31f,-3.14f,-2.87f));
             return result.ToArray();
         }
 
@@ -114,7 +120,6 @@ namespace Heliopause
             Box(-1.26f,1.26f,-.93f,-.88f,8.68f,10.87f),
             Box(-1.45f,1.45f,-.54f,-.49f,10.83f,12.19f),
             Box(-1.66f,1.66f,-1.232f,-1.18f,-5.51f,-.80f),
-            Box(1.58f,3.66f,-1.22f,-1.17f,-5.30f,-2.86f),
             Box(-1.69f,1.69f,-1.054f,-1f,-7.72f,-5.49f),
             Box(-1.85f,1.85f,-.86f,-.81f,-9.77f,-7.68f),
             Box(-2.8f,2.8f,-.48f,-.43f,-10.92f,-9.74f),

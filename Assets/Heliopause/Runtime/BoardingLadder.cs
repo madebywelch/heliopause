@@ -34,9 +34,14 @@ namespace Heliopause
         static readonly Seat dray=new(2.80f,2.48f,-.225f,2.52f,0,2.57f), turnstone=new(2.955f,2.51f,-.022f,2.78f,0,2.51f);
         static readonly Seat heron=new(2.18f,1.82f,2.40f,1.95f,HeronWalls.Deck,1.95f);
 
-        // The cutter has a deep porch. The guides reach over the shutter track and hang
-        // the stack clear of the hull plates under the sill.
-        static readonly Seat cutter=new(4.80f,4.40f,-.025f,4.42f,0,4.42f);
+        // The hull of the cutter falls away below the sill. The guides run in the slot that
+        // SLOT in Tools/Blender/Kestrel/Game/flank.py cuts, whose lid drops out of the way.
+        static readonly Seat cutter=new(4.28f,3.85f,-.055f,4.12f,0,4.12f);
+        // Her grips wait behind the jambs. The first part of their travel belongs to the
+        // leaf, which has to be clear of them: out, and forward along the hull.
+        internal const float Leaf=.6f;
+        const float Aside=.13f, Withdrawn=.17f;
+        bool Jambs => ship.Plan==null;
         readonly ShipType ship;
         readonly Seat seat;
         readonly Transform frame, slide, swing;
@@ -137,10 +142,10 @@ namespace Heliopause
                 rails[i]=new GameObject("Ladder rail").transform;
                 rails[i].SetParent(frame,false);
                 // The grab bars draw straight out of the jambs on two short stems.
-                float stem=depth+(i==0 ? 0 : Lap*1000);
+                float stem=(Jambs ? 230 : depth)+(i==0 ? 0 : Lap*1000);
                 c=new FreightCasting();
                 // Stems land outside the opening. Return to the narrower glove spacing.
-                float offset=(i==0 ? 1 : -1)*(ship.Plan==null ? 460 : ship==ShipType.Heron ? 30 : ship==ShipType.Turnstone ? 60 : 110);
+                float offset=(i==0 ? 1 : -1)*(Jambs ? 100 : ship==ShipType.Heron ? 30 : ship==ShipType.Turnstone ? 60 : 110);
                 foreach(float y in new[]{0,high*1000})
                 {
                     c.Body(Body,new(offset,y,-stem*.5f),30,30,stem+16,10,2);
@@ -191,9 +196,12 @@ namespace Heliopause
             for(int i=0;i<rails.Length;i++)
             {
                 var rail=rails[i];
-                rail.gameObject.SetActive(rise>0);
-                float z=Lerp(seat.Wall-seat.Hinge-.02f,i==0 ? 0 : Lap,SmoothStep(0,1,rise));
-                rail.localPosition=new(i==0 ? Rail : -Rail,.065f,z);
+                float drawn=Jambs ? InverseLerp(Leaf,1,rise) : rise;
+                rail.gameObject.SetActive(drawn>0);
+                drawn=SmoothStep(0,1,drawn);
+                float z=Lerp(Jambs ? -Withdrawn : seat.Wall-seat.Hinge-.02f,i==0 ? 0 : Lap,drawn);
+                float x=Rail+(Jambs ? Aside*(1-drawn) : 0);
+                rail.localPosition=new(i==0 ? x : -x,.065f,z);
             }
             slide.gameObject.SetActive(way>0);
             slide.localPosition=new(0,0,-(Drawer+seat.Hinge-seat.Wall)*(1-Part(way,0,.36f)));

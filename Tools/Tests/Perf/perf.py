@@ -212,6 +212,12 @@ def keep_builder(found, first):
         return (v["shaderAssetGUID"], v["shaderAssetLocalIdentifierInFile"],
                 v["subShaderIndex"], v["passIndex"], keywords)
 
+    # Continue draws Maker and Foam into RG11B10Float when leaving the cabin.
+    # The Swift walk only records their RGBA16Float single-color pass.
+    cabin_exit = {
+        "cb5274008f180e243f9ff7a511497613": 15356609372436288381,  # Maker
+        "2f62cb78541c777d86187bf73a911d5a": 235578897188125187,    # Foam
+    }
     variants = found["m_VariantInfoMap"]
     current = {e["first"]["Hash"]: e["second"] for e in variants}
     drawn = {(key(v), json.dumps(s, sort_keys=True)) for v in current.values() for s in v["graphicsStateInfoSet"]}
@@ -232,6 +238,10 @@ def keep_builder(found, first):
         elif (v["shaderName"] in ("Heliopause/Hull surface", "Universal Render Pipeline/Lit")
               and (v["passIndex"] == 1 or "_CASTING_PUNCTUAL_LIGHT_SHADOW" in v["keywordNames"].split())):
             states = [s for s in v["graphicsStateInfoSet"] if (key(v), json.dumps(s, sort_keys=True)) in drawn]
+        elif entry["first"]["Hash"] in cabin_exit:
+            layout = cabin_exit[entry["first"]["Hash"]]
+            states = [s for s in v["graphicsStateInfoSet"] if s["vertexLayout"] == layout
+                      and s["renderPass"] == 15945554207292896147 and s["subPassIndex"] == 0]
         else:
             continue
         if not states:

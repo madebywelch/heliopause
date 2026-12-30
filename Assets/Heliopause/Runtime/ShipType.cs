@@ -258,7 +258,7 @@ namespace Heliopause
         public Layout Deck {get;private set;}
         internal bool UtilityRoom => this==Surveyor || Deck==Layout.Cutter || Plumbing==Pipes.Basin;
         internal Doorway Entry {get;private set;}
-        internal Exit Side {get;private set;}=new(BoardingSteps.SafetyRail,new(4.05f,1.08f,-4.10f),new(1.62f,.05f,-4.10f),new(4.5f,.05f,KestrelWalk.Entrance),Vector3.right);
+        internal Exit Side {get;private set;}=new(BoardingSteps.SafetyRail,new(3.8f,1.08f,-4.10f),new(1.62f,.05f,-4.10f),new(3.96f,.05f,KestrelWalk.Entrance),Vector3.right);
         internal Exit Aft {get;private set;}
         internal Exit Way(Lifeline.Rail rail) => rail==Lifeline.Rail.Stern ? Aft : Side;
         // The ground power socket, on an upright face that a person can reach.
@@ -375,7 +375,7 @@ namespace Heliopause
         // From gear.py.
         static readonly Tread cutterShoe=new(new(.446f,.7245f),.163f,.0175f);
         static readonly Vector3 cutterFloor=new(.9f,.18f,-4.75f);
-        static readonly Doorway cutterEntry=new(1,KestrelWalk.Seal,KestrelWalk.Entrance,1.15f,2.1f,5.5f);
+        static readonly Doorway cutterEntry=new(1,KestrelWalk.Seal,KestrelWalk.Entrance,1.15f,2.1f,5.0f);
 
         public static readonly ShipType Surveyor=new()
         {

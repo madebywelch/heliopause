@@ -189,7 +189,44 @@ namespace Heliopause
             Close(hit);
         }
 
-        void Close(Mouth m)
+        // A long scrape can evict a contact. Only offer a mend we can replay.
+        static bool Tore(in StrikeRecord hit,in Opening hole) =>
+            hit.Direct && hit.Speed>=30 && hit.Point==hole.Source;
+
+        bool CanPlate(Mouth m) => !m.Hole.Hatch && m.Hole.Pane==Pane.None &&
+            strikes.Exists(h=>!h.Patched && Tore(h,m.Hole));
+
+        internal Mouth PlateTarget(Ray ray)
+        {
+            if(guestHull || game.Crew.Visiting || Debris || CanSeal) return null;
+            Mouth target=null;
+            float nearest=2.45f;
+            foreach(var m in Mouths)
+            {
+                var offset=(game.Outside ? m.Hole.Point : m.Inner)-ray.origin;
+                float d=Vector3.Dot(offset,ray.direction);
+                if(d<=0 || d>nearest || (offset-ray.direction*d).magnitude>m.Wide+.08f) continue;
+                // The walking shell can stand well ahead of a crushed plate, as for foam.
+                if(!CanPlate(m)) continue;
+                if(d>.15f && Physics.Raycast(ray,out var wall,d-.15f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                    !(game.Outside && wall.collider.name==WalkHull.Plating && d-wall.distance<=.9f)) continue;
+                target=m;
+                nearest=d;
+            }
+            return target;
+        }
+
+        internal bool FitPlate(Mouth m)
+        {
+            if(guestHull || game.Crew.Visiting || Debris || m==null || !mouths.Contains(m) ||
+                !openings.Exists(o=>Same(o,m.Hole)) || !CanPlate(m) ||
+                !game.Pack.Store.Take(Inventory.Tool.HullPlate)) return false;
+            Close(m,true);
+            Restitch();
+            return true;
+        }
+
+        void Close(Mouth m,bool plate=false)
         {
             openings.RemoveAll(o=>Same(o,m.Hole));
             var source=m.Hole.Source;
@@ -197,13 +234,14 @@ namespace Heliopause
             for(int i=0;i<strikes.Count;i++)
             {
                 var hit=strikes[i];
-                if(hit.Patched || !Caused(hit,m.Hole) || openings.Exists(o=>Caused(hit,o))) continue;
+                if(hit.Patched) continue;
+                if(plate ? !Tore(hit,m.Hole) : !Caused(hit,m.Hole) || openings.Exists(o=>Caused(hit,o))) continue;
                 hit.Patched=true;
                 strikes[i]=hit;
             }
             Revision++;
             Recount();
-            game.Foam.Set(new FoamSeal { Any=true, Source=source, Hole=m.Hole, Along=m.Along, Wide=m.Wide, Inner=m.Inner, Into=m.Into, Front=m.Front });
+            game.Foam.Set(new FoamSeal { Any=true, Source=source, Hole=m.Hole, Along=m.Along, Wide=m.Wide, Inner=m.Inner, Into=m.Into, Front=m.Front },plate);
             m.Probe?.Dispose();
             mouths.Remove(m);
         }

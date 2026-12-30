@@ -77,9 +77,6 @@ namespace Heliopause
                     foreach(var b in ship.Form.Hull) Add(b);
                     foreach(var b in ship.Form.Fairings) Add(b);
                     foreach(var b in KestrelWalk.Flanks()) Add(b);
-                    // The thick jambs of the boarding recess, which hold the rail.
-                    Add(new(2.75f,-1.22f,-3.19f),new(4.35f,2.18f,-2.90f));
-                    Add(new(2.75f,-1.22f,-5.30f),new(4.35f,2.18f,-5.01f));
                 }
                 fixedParts=solids.Count;
             }
@@ -96,6 +93,11 @@ namespace Heliopause
                 float run=Mathf.Lerp(2.83f,5.8f,Mathf.SmoothStep(0,1,gate*2-1));
                 var fall=Quaternion.Euler(-102*Mathf.SmoothStep(0,1,gate),0,0);
                 solids.Add(new(ship.Aft.Sill+fall*new Vector3(0,run*.5f,-thick),new(1.96f,run*.5f,thick),fall));
+                // The slit between a lowered leaf and the cheeks beside it takes a line but no
+                // suit. Upright the strip would stand in front of the hook.
+                if(gate<=.5f) return;
+                foreach(int side in new[]{-1,1})
+                    solids.Add(new(ship.Aft.Sill+fall*new Vector3(side*2.04f,1.72f,-thick),new(.09f,1.72f,thick),fall));
                 return;
             }
         }

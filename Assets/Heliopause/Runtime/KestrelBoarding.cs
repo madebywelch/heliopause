@@ -7,18 +7,20 @@ namespace Heliopause
     {
         const float EntryZ=-4.10f, SealX=2.6815f, ClearHalf=.816f;
         static readonly Vector3 SealCenter=new(SealX,1.016f,EntryZ);
-        static readonly Bounds Threshold=new(new(3.625f,-.62f,EntryZ),new(2.07f,1.24f,1.85f));
+        // The floor between the pressure door and the skin of the hull.
+        static readonly Bounds Threshold=new(new(3.35f,-.12f,EntryZ),new(1.52f,.24f,1.85f));
         Transform leadingSeal;
-        Transform[] shutter;
+        SideDoor sideDoor;
         // On the fore jamb of the hatch, and on the wall of the porch before it.
         internal static ShipPlan.Panel[] HatchPanels => hatchPanels;
         static readonly ShipPlan.Panel[] hatchPanels={ new(){position=new(2.466f,1.2f,EntryZ+1.025f),normal=Vector3.left}, new(){position=new(3.15f,1.3f,EntryZ+.914f),normal=Vector3.back} };
 
         public bool Kestrel => leadingSeal;
-        // The porch and the hull under it fill the space of the first few old treads.
+        // Until build 0237 the porch and the hull under it reached 0.56 m further out. Who
+        // was saved there, on it or in the space of the first few old treads, stands inside.
         internal Vector3 ResumePorch(Vector3 feet) =>
-            Kestrel && feet.x>=3.79f && feet.y<0 && Threshold.Contains(feet)
-                ? new(4.02f,.035f,EntryZ) : feet;
+            Kestrel && feet.x is >=3.79f and <=4.66f && feet.y is >-1.24f and <.3f && (feet.y<0 || feet.x>4.05f) &&
+                Mathf.Abs(feet.z-EntryZ)<Threshold.extents.z ? new(3.60f,.035f,EntryZ) : feet;
 
         // Between the pressure door and the outer cover, which close together.
         internal bool OnPorch(Vector3 feet) => Kestrel && feet.y>-.3f && feet.y<2.2f &&
@@ -42,9 +44,9 @@ namespace Heliopause
             // Open or shut. From the ground the pressure door is out of reach.
             // The ladder hangs before the opening and is no obstacle to the hand.
             if(!Kestrel || !outside ||
-               ray.direction.x>-.25f || ray.origin.x<4.60f) return false;
-            // Shut, the hull under the sill takes the hand too. Its face stands at 4.66.
-            var cover=new Bounds(new(game.SideHatchOpen ? 4.80f : 4.65f,.46f,EntryZ),new(.11f,3.16f,1.95f));
+               ray.direction.x>-.25f || ray.origin.x<4.40f) return false;
+            // Just before the bulge of the hull. The plates under the sill take the hand too.
+            var cover=new Bounds(new(4.32f,.46f,EntryZ),new(.10f,3.16f,1.4f));
             return cover.IntersectRay(ray,out float d) && d>0 && d<clear;
         }
 
@@ -57,7 +59,7 @@ namespace Heliopause
             game.hatch=rig.aft;
             leadingSeal=rig.fore;
             game.seal=rig.seal;
-            shutter=BuildShutter(model.transform,model,part=>part.Transform);
+            sideDoor=new SideDoor(model.transform,model,part=>part.Transform,true);
             panel=new TouchPlate(model.transform,hatchPanels,Sign.Door);
             InitializeLadder(model.transform);
         }
@@ -77,7 +79,6 @@ namespace Heliopause
             foreach(var part in model.Parts)
             {
                 if(!part.Path.StartsWith("Kestrel/Boarding",StringComparison.Ordinal)) continue;
-                if(part.Parent.StartsWith("Wind shutter ",StringComparison.Ordinal)) continue;
                 var item=partTransform(part);
                 Transform pivot;
                 switch(part.Parent)
@@ -109,43 +110,18 @@ namespace Heliopause
             var (aft,leadingSeal)=EntryJoints(frame,model,partTransform);
             var seal=Wall("Pressure seal",SealCenter,new(.073f,2.032f,2*ClearHalf));
             Wall("Hatch lintel",new(2.66f,2.10f,EntryZ),new(.18f,.14f,2.24f));
-            Wall("Vestibule overhead",new(3.545f,2.145f,EntryZ),new(1.59f,.14f,2.3f));
+            Wall("Vestibule overhead",new(3.31f,2.175f,EntryZ),new(1.12f,.14f,2.3f));
+            // The narrow way through the hull.
+            Wall("Door head",new(4.02f,2.13f,EntryZ),new(.36f,.16f,2.3f));
             Wall("Threshold",Threshold.center,Threshold.size);
             for(int side=-1;side<=1;side+=2)
             {
                 Wall("Pressure jamb",new(2.67f,1,EntryZ+side*1.008f),new(.16f,2.06f,.384f));
-                Wall("Entry reveal",new(3.685f,.48f,EntryZ+side*1.055f),new(1.87f,3.4f,.29f));
+                Wall("Entry reveal",new(3.31f,1.04f,EntryZ+side*1.055f),new(1.12f,2.3f,.2f));
+                Wall("Door jamb",new(4.05f,1.04f,EntryZ+side*.855f),new(.42f,2.3f,.65f));
                 Wall("Entry handhold",new(3.196f,.875f,EntryZ+side*.856f),new(.16f,.496f,.102f));
             }
             return (aft,leadingSeal,seal);
-        }
-
-        internal static Transform[] BuildShutter(Transform frame,KestrelModel model,
-            Func<KestrelModel.Part,Transform> partTransform)
-        {
-            var blades=new Transform[4];
-            foreach(var part in model.Parts)
-            {
-                if(!part.Parent.StartsWith("Wind shutter ",StringComparison.Ordinal)) continue;
-                int index=part.Parent switch
-                {
-                    "Wind shutter Aft 0" => 0,
-                    "Wind shutter Aft 1" => 1,
-                    "Wind shutter Fore 0" => 2,
-                    "Wind shutter Fore 1" => 3,
-                    _ => throw new InvalidOperationException(
-                        $"Unexpected wind shutter part '{part.Parent}'. Rebuild Kestrel.bytes with Game/boarding.py.")
-                };
-                if(!blades[index])
-                {
-                    blades[index]=new GameObject(part.Parent).transform;
-                    blades[index].SetParent(frame,false);
-                }
-                partTransform(part).SetParent(blades[index],true);
-            }
-            if(Array.Exists(blades,x=>!x))
-                throw new InvalidOperationException("Missing wind shutter blade. Rebuild Kestrel.bytes with Game/boarding.py.");
-            return blades;
         }
 
         public void Slide(float t)
@@ -158,7 +134,7 @@ namespace Heliopause
         {
             float aperture=Mathf.SmoothStep(0,1,t);
             Slide(game.hatch,leadingSeal,game.seal,aperture);
-            OpenShutter(shutter,aperture,ladder);
+            sideDoor.Open(aperture,ladder);
             panel?.Show(t,Deployment is >0 and <1);
         }
 
@@ -171,14 +147,54 @@ namespace Heliopause
             seal.enabled=t<Mathf.SmoothStep(0,1,.98f);
         }
 
-        internal static void OpenShutter(Transform[] shutter,float aperture,BoardingLadder ladder=null)
+        // The leaf in the skin of the hull with the two bodies that carry it, and the lid
+        // over the slot of the ladder. check_boarding.py repeats these strokes.
+        internal sealed class SideDoor
         {
-            // The nested wind cover must be parked at the jambs before
-            // the ladder guides slide out through the opening.
-            if(ladder!=null) aperture=Mathf.Max(aperture,Mathf.Max(ladder.Rails,ladder.Out));
-            float open=Mathf.SmoothStep(0,1,aperture/.18f);
-            for(int i=0;i<shutter.Length;i++)
-                shutter[i].localPosition=Vector3.forward*((i<2 ? -1 : 1)*open*(i%2==0 ? .991f : .526f));
+            const float Lift=.15f, Run=1.27f, Beam=.60f;
+            static readonly string[] bodies={ "Side door","Side door beam","Side door carrier","Ladder lid" };
+            readonly Transform[] parts=new Transform[bodies.Length];
+            readonly BoxCollider plate;
+
+            internal SideDoor(Transform frame,KestrelModel model,Func<KestrelModel.Part,Transform> partTransform,bool solid=false)
+            {
+                foreach(var part in model.Parts)
+                {
+                    int i=Array.IndexOf(bodies,part.Parent);
+                    if(i<0) continue;
+                    if(!parts[i])
+                    {
+                        parts[i]=new GameObject(bodies[i]).transform;
+                        parts[i].SetParent(frame,false);
+                    }
+                    partTransform(part).SetParent(parts[i],true);
+                }
+                if(Array.Exists(parts,x=>!x))
+                    throw new InvalidOperationException("Missing side door. Rebuild Kestrel.bytes with Game/boarding.py.");
+                if(!solid) return;
+                plate=parts[0].gameObject.AddComponent<BoxCollider>();
+                plate.center=new(4.26f,1.035f,EntryZ);
+                plate.size=new(.20f,2.06f,1.10f);
+                plate.enabled=false;
+            }
+
+            static float Part(float t,float from,float to) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(from,to,t));
+
+            // It stays out of the way until the ladder and its grips are home.
+            internal void Open(float aperture,BoardingLadder ladder=null)
+            {
+                if(ladder!=null) aperture=Mathf.Max(aperture,Mathf.Clamp01(ladder.Rails/BoardingLadder.Leaf));
+                float lift=Lift*Part(aperture,0,.2f), run=Part(aperture,.18f,1);
+                parts[0].localPosition=new(lift,0,Run*run);
+                parts[1].localPosition=new(lift,0,Beam*run);
+                parts[2].localPosition=new(lift,0,0);
+                // Solid only where it comes to rest, so that it never pushes anybody.
+                if(plate) plate.enabled=run==1;
+                // The lid gives way before the ladder comes, straight in and then down behind the plates.
+                float lid=ladder!=null ? Mathf.InverseLerp(0,.18f,ladder.Out) : aperture;
+                float sink=Part(lid,.25f,1);
+                parts[3].localPosition=new(-.035f*Part(lid,0,.25f)-.150f*sink,-.185f*sink,0);
+            }
         }
     }
 }

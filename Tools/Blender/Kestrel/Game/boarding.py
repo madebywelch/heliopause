@@ -1,17 +1,22 @@
 """Articulate the photographed Kestrel entry. Runs in a temporary export scene."""
 
+from math import cos,pi
+from pathlib import Path
+import runpy
+
 import bpy
+from mathutils import Vector
 import boarding as source
 
 
 # Coordinates as in Source/boarding.py, measured from centre of the hatch.
 D=source.DECK
-# The hull closes the entry below the deck. Its outer face is level with the
-# covers beside it. The ladder leaves through a slot in the sill, the wind
-# shutters run in a track across it.
-FACE=4.659
-SLOT,THROAT=.275,2.095
-TRACK=2.247
+flank=runpy.run_path(str(Path(__file__).with_name('flank.py')))
+skin,outline,HALF,SILL,HEAD,GAP,SLOT=(flank[k] for k in ('skin','outline','HALF','SILL','HEAD','GAP','SLOT'))
+ROOM,END=.957,3.86       # half width of the porch and where its outer wall stands
+STEP=.030                # the stop that the leaf seals on, inside the opening
+BACK=.071                # inner face of the leaf below the skin
+RAILS=1.02,1.74          # height of the two rails that carry the leaf
 
 
 def cut(w,b,t,chamfer,foot=None):
@@ -151,19 +156,17 @@ def doors(col,mats):
     frame.box('Baffle feed','graphite',-.36,.36,2.15,2.606,4.319,4.357,.006)
     frame.box('Track header','graphite',-1.212,1.38,2.575,2.77,4.297,4.39,.006)
     frame.box('Aft header','graphite',1.115,1.45,2.39,2.763,4.297,4.389,.005)
-    frame.box('Sill backing','graphite',-1.247,1.247,2.523,4.343,1.024,1.132,.008)
-    frame.box('Inboard jamb','graphite',-1.18,-.94,2.632,2.738,1.107,4.357,.006)
-    frame.box('Aft sill','graphite',.93,1.215,2.632,2.738,1.107,2.239,.006)
+    frame.box('Sill backing','graphite',-1.247,1.247,2.523,2.80,1.50,2.232,.008)
+    frame.box('Inboard jamb','graphite',-1.18,-.94,2.632,2.738,1.50,4.357,.006)
+    frame.box('Aft sill','graphite',.93,1.215,2.632,2.738,1.50,2.239,.006)
     # The boot drawers occupy the forward pocket. The full panel travels aft.
     leaf=source.Parts(col,mats,'Aft leaf',(0,2.6815,3.266))
     stile=source.Parts(col,mats,'Fore leaf',(0,2.6815,3.266))
     for sign in (1,-1):
         def span(a,b):
             return sorted((sign*a,sign*b))
-        outline=[(sign*x,y) for x,y in ((1.20,2.724),(1.20,4.35),(1.087,4.35),
-                 (1.024,4.196),(.963,3.61),(.957,2.724))]
-        frame.prism('Splayed reveal','petrol',outline,1.03,4.44,bevel=.015)
-        frame.box('Inner reveal','petrol',*span(.957,1.20),2.60,2.639,1.03,4.44,.006)
+        frame.box('Porch wall','petrol',*span(ROOM,1.20),2.724,END+.02,2.05,4.40,.006)
+        frame.box('Inner reveal','petrol',*span(ROOM,1.20),2.60,2.639,1.50,4.44,.006)
         if sign<0:
             frame.box('Strike plate','liner',*span(.846,.953),2.640,2.723,2.254,4.286,.004)
             frame.box('Compression seal','rubber',*span(.837,.846),2.650,2.713,2.254,4.286,.002)
@@ -178,218 +181,176 @@ def doors(col,mats):
     frame.link()
 
 
-def sill(col,mats):
-    pan=source.Parts(col,mats,'Sill recess')
-    # Fixed landing behind the wind cover. Leave a slot under the nosing
-    # for the guides that carry the ladder out through the hull.
-    pan.box('Landing case','graphite',-.949,.949,3.61,4.41,1.026,2.086,.012)
-    pan.box('Guide slot','rubber',-.265,.265,4.39,4.407,2.085,2.204,.003)
-    pan.box('Landing bed','liner',-1.085,1.085,2.768,4.408,2.202,2.228,.004)
-    pan.box('Landing grip','grip',-.75,.75,2.907,4.392,2.228,2.25,.005)
-    pan.box('Threshold nosing','edge',-.75,.75,4.392,4.420,2.22,2.25,.005)
+def strips(part,name,mat,toward,*rings,lower=None):
+    """Smooth bands between closed rings, facing the way toward(middle) tells. The
+    points of a ring that lie at its bottom can take a finish of their own."""
+    for a,b in zip(rings,rings[1:]):
+        n=len(a)
+        assert len(b)==n
+        faces={}
+        for i in range(n):
+            j=(i+1)%n
+            p,q,r,s=(Vector(v) for v in (a[i],a[j],b[j],b[i]))
+            normal=(r-p).cross(s-q)
+            if normal.length<1e-9: continue
+            face=(i,j,j+n,i+n)
+            if normal.dot(toward((p+q+r+s)/4))<0: face=face[::-1]
+            faces.setdefault(lower if lower and 66<=i<78 else mat,[]).append(face)
+        for finish,polys in faces.items():
+            part.add((name,finish,0),[*a,*b],polys,len(polys))
+
+
+def inward(p):
+    # Towards the middle of the opening.
+    return Vector((-p.x,0,D+1-p.z))
+
+
+def porch(col,mats):
+    """The room between the doors, as wide as the pressure door, and its narrow way out."""
+    part=source.Parts(col,mats,'Porch')
+    half,low,high=SLOT
+    # Beams on both sides of the ladder slot carry the floor.
+    part.box('Landing bed','liner',-1.085,1.085,2.768,END+.02,2.232,2.242)
+    part.box('Landing grip','grip',-.75,.75,2.907,END,2.242,2.25,.003)
+    part.box('Floor beam','graphite',-1.085,1.085,2.768,3.40,2.06,2.232,.004)
     for sign in (-1,1):
-        a,b=sorted((sign*.75,sign*.948))
-        span=lambda lo,hi: sorted((sign*lo,sign*hi))
-        pan.box('Side tread','graphite',a,b,2.906,4.408,2.228,2.247,.005)
+        span=lambda a,b: sorted((sign*a,sign*b))
+        part.box('Floor beam','graphite',*span(.285,1.085),3.395,END+.02,2.06,2.232,.004)
+        part.box('Side tread','graphite',*span(.75,ROOM),2.906,END,2.242,2.247)
         for k in range(11):
-            a,b=sorted((sign*.869,sign*.931))
-            pan.box('Scuppers','rubber',a,b,3.02+.052*k,3.038+.052*k,2.247,2.249,.0008)
-        pan.box('Guide cheek','liner',*span(.265,.948),3.615,4.407,2.084,2.204,.004)
-        pan.box('Grip socket','graphite',*span(.91,.955),4.33,4.42,2.247,3.104,.004)
-    pan.link()
+            part.box('Scuppers','rubber',*span(.869,.931),3.02+.052*k,3.038+.052*k,2.247,2.249,.0008)
+    top=HEAD+.045+D
+    part.box('Weather head','graphite',-1.19,1.19,2.704,END+.02,top,top+.05,.006)
+    part.box('Ceiling tray','liner',-.936,.936,2.76,END,top-.012,top)
+    for s in (2.919,3.62):
+        part.box('Glare baffle','graphite',-.765,.765,s-.052,s+.052,top-.026,top-.012,.004)
+        part.box('Recess lighting','flood',-.71,.71,s-.022,s+.022,top-.030,top-.026,.0015)
+
+    # The outer wall, then the jamb with a step that the leaf seals on.
+    wide=outline(HALF,SILL,HEAD,.24,.07)
+    tight=outline(HALF-STEP,0,HEAD-STEP,.21,.04)
+    def flat(ring,y): return [(x,y,z+D) for x,z in ring]
+    def on(ring,off): return [skin(x,z,off) for x,z in ring]
+    def edge(p):
+        x,z=p[0],p[1]-1.06
+        k=1/max(abs(x)/(ROOM+.03),abs(z)/1.10)
+        return x*k,z*k+1.06
+    strips(part,'Outer wall','petrol',lambda p: Vector((0,-1,0)),flat([edge(p) for p in tight],END),flat(tight,END))
+    lip=[Vector((p.x,p.y-BACK-.011,p.z)) for p in on(tight,0)]
+    seat=[Vector((p.x,p.y-BACK-.011,p.z)) for p in on(wide,0)]
+    strips(part,'Door jamb','graphite',inward,flat(tight,END),lip,lower='edge')
+    strips(part,'Door stop','liner',lambda p: Vector((0,1,0)),lip,seat)
+    strips(part,'Door jamb','graphite',inward,seat,on(wide,.002),lower='edge')
+    # Bulb seal on the stop, just clear of the shut leaf.
+    def bulb(inset,rise):
+        ring=outline(HALF-inset,SILL+inset*.45,HEAD-inset,.24-inset,.065-inset)
+        return [Vector((p.x,p.y-BACK-.011+rise,p.z)) for p in on(ring,0)]
+    strips(part,'Door seal','rubber',lambda p: Vector((0,1,0)),bulb(.013,0),bulb(.016,.009),bulb(.022,.009),bulb(.025,0))
+
+    # A flush doubler round the opening. It thins out over the ladder slot.
+    def doubler(d,off):
+        n=len(wide);ring=[]
+        for i,(x,z) in enumerate(wide):
+            tx,tz=wide[(i+1)%n][0]-wide[i-1][0],wide[(i+1)%n][1]-wide[i-1][1]
+            k=(tx*tx+tz*tz)**.5
+            out=Vector((tz/k,-tx/k))
+            grow=d*(1-.85*max(0,-out.y)**2)
+            ring.append(skin(x+out.x*grow,z+out.y*grow,off))
+        return ring
+    away=lambda p: Vector((0,1,0))
+    strips(part,'Door doubler','liner',inward,doubler(0,-.004),doubler(0,.022))
+    strips(part,'Door doubler','liner',away,doubler(0,.022),doubler(.003,.025))
+    strips(part,'Door doubler','liner',away,doubler(.003,.025),doubler(.041,.025))
+    strips(part,'Door doubler','liner',away,doubler(.041,.025),doubler(.045,.021))
+    strips(part,'Door doubler','liner',lambda p: -inward(p),doubler(.045,.021),doubler(.045,-.004))
+    under,over=doubler(.022,.024),doubler(.022,.028)
+    for i in (5,14,18,27,36,42,48,54,90,96,102,108):
+        part.rod('Doubler studs','graphite',under[i],over[i],.008,6)
+
+    for z in RAILS:
+        part.box('Carrier housing','liner',-.531,-.462,END+.004,skin(0,z).y-BACK-.202,D+z-.030,D+z+.030,.006)
+
+    # The slot of the ladder below the sill. Its lid drops into a pocket behind the skin.
+    mouth=outline(half,low,high,.02,.02)
+    middle=(low+high)/2
+    into=lambda p: Vector((-p.x*.2,0,D+middle-p.z))
+    deep=flat(mouth,3.45)
+    strips(part,'Guide slot','graphite',into,deep,[Vector((p.x,p.y-.112,p.z)) for p in on(mouth,0)])
+    strips(part,'Guide slot','rubber',lambda p: Vector((0,1,0)),deep,[Vector((0,3.45,D+middle))]*len(deep))
+    around=outline(half+.03,low-.24,high+.006,.02,.02)
+    def sunk(ring,d): return [Vector((p.x,p.y-d,p.z)) for p in on(ring,0)]
+    strips(part,'Lid pocket','rubber',lambda p: Vector((-p.x*.4,0,D+low-.12-p.z)),sunk(around,.003),sunk(around,.115))
+    strips(part,'Lid pocket','rubber',away,sunk(mouth,.112),sunk(around,.115))
+    part.link()
+    return part.parent
 
 
-def apron(col,mats):
-    """Hull plates under the sill, where the ship is closed for good."""
-    part=source.Parts(col,mats,'Entry apron')
-    def notched(w,b,t):
-        return [(-w,b),(w,b),(w,t),(SLOT,t),(SLOT,THROAT),(-SLOT,THROAT),(-SLOT,t),(-w,t)]
-    def slab(name,mat,points,lo,hi,r=0):
-        part.prism(name,mat,[(z,x) for x,z in points],lo,hi,axis=1,bevel=r)
-
-    # The sill beam carries the porch across the opening. It also closes the
-    # bottom of the joint round the skin, which ends 12 mm short of the case.
-    slab('Sill beam','graphite',notched(1.03,1.012,2.2445),4.405,4.650)
-    slab('Apron skin','belly',notched(1.014,1.012,2.2445),4.645,FACE,.003)
-    for a,b in ((4.419,4.535),(4.605,FACE)):
-        part.box('Sill plate','edge',-1.026,1.026,a,b,2.2445,D,.0015)
-    part.box('Shutter track','graphite',-1.578,1.578,4.533,4.607,2.2445,TRACK)
-    slab('Stripe','stripe',[(-1.014,1.470),(1.014,1.470),(1.014,1.746),(-1.014,1.746)],FACE,FACE+.003,.001)
-    slab('Slot rim','liner',[(-.303,2.187),(-.303,THROAT-.028),(.303,THROAT-.028),(.303,2.187),
-         (SLOT,2.187),(SLOT,THROAT),(-SLOT,THROAT),(-SLOT,2.187)],FACE-.003,FACE+.008,.002)
-    for sign in (-1,1):
-        part.box('Track bed','graphite',*sorted((sign*1.03,sign*1.578)),4.533,4.607,2.20,2.2445)
-        # Bolted covers like those over the shutter pockets, clear of the stripe.
-        for lo,hi,near in ((1.085,1.430,.020),(1.800,2.135,.345)):
-            l,r,c=near,.972,.045
-            slab('Apron cover','belly',[(sign*x,z) for x,z in ((l+c,lo),(r-c,lo),(r,lo+c),(r,hi-c),
-                 (r-c,hi),(l+c,hi),(l,hi-c),(l,lo+c))],FACE-.003,FACE+.011,.004)
-            for x in (l+.050,r-.050):
-                for z in (lo+.050,hi-.050):
-                    part.rod('Cover screws','graphite',(sign*x,FACE+.010,z),(sign*x,FACE+.013,z),.011,12)
+def leaf(col,mats):
+    """One leaf of hull plate. It comes out of the jamb and glides forward."""
+    part=source.Parts(col,mats,'Side door',(0,4.2,D+1))
+    ring=outline(HALF-GAP,SILL+GAP,HEAD-GAP,.23,.06)
+    def deep(ring,off,back=0): return [skin(x,z,off)-Vector((0,back,0)) for x,z in ring]
+    away=lambda p: -inward(p)
+    strips(part,'Leaf rim','rubber',away,deep(ring,.0115),deep(ring,-.018))
+    strips(part,'Leaf rim','liner',away,deep(ring,-.018),deep(ring,0,BACK))
+    # The back in rows, so that it follows the curve.
+    n=40;low,high=SILL+GAP+.0004,HEAD-GAP-.0004;points=[];faces=[]
+    for i in range(n+1):
+        z=low+(high-low)*(.5-.5*cos(pi*i/n))
+        xs=[ax+(bx-ax)*(z-az)/(bz-az) for (ax,az),(bx,bz) in zip(ring,ring[1:]+ring[:1]) if az!=bz and min(az,bz)<=z<=max(az,bz)]
+        for k in range(7):
+            points.append(skin(min(xs)+(max(xs)-min(xs))*k/6,z)-Vector((0,BACK,0)))
+    for i in range(n):
+        for k in range(6):
+            a=i*7+k
+            faces.append((a,a+7,a+8,a+1))
+    p,q,r=(points[i] for i in faces[60][:3])
+    if (q-p).cross(r-p).y>0: faces=[f[::-1] for f in faces]
+    part.add(('Leaf lining','liner',0),points,faces,len(faces))
+    # A pressed bead stiffens the lining. The carriers run on the rails.
+    def bead(inset): return outline(HALF-inset,SILL+inset,HEAD-inset,.24-inset,.24-inset)
+    strips(part,'Leaf bead','liner',lambda p: Vector((0,-1,0)),deep(bead(.090),0,BACK),deep(bead(.099),0,BACK+.004),
+           deep(bead(.126),0,BACK+.004),deep(bead(.135),0,BACK))
+    for z in RAILS:
+        y=skin(0,z).y-BACK
+        for k in (-.022,.022):
+            part.box('Leaf rail','edge',-.52,.52,y-.010,y+.012,D+z+k-.004,D+z+k+.004,.001)
     part.link()
 
+    # Beam and carrier. The beam runs half as far and always bridges both.
+    beam=source.Parts(col,mats,'Side door beam',(0,4.2,D+1))
+    carrier=source.Parts(col,mats,'Side door carrier',(0,4.2,D+1))
+    for z in RAILS:
+        y=skin(0,z).y-BACK-.012
+        beam.box('Door beam','rail',-.52,.14,y-.034,y,D+z-.016,D+z+.016,.003)
+        for x in (-.47,-.33,-.19):
+            beam.rod('Beam rollers','graphite',(x,y-.004,D+z),(x,y+.004,D+z),.015,16)
+        carrier.box('Door carrier','graphite',-.525,-.460,y-.075,y-.035,D+z-.034,D+z+.034,.004)
+        # A lip above the upper beam and below the lower one. Between them the tie runs through.
+        k=.027 if z==RAILS[1] else -.027
+        carrier.box('Door carrier','graphite',-.525,-.460,y-.040,y-.002,D+z+k-.008,D+z+k+.008,.002)
+        carrier.rod('Carrier ram','rail',(-.492,y-.28,D+z),(-.492,y-.07,D+z),.013,16)
+    # One body each: a tie between the upper and the lower one, hidden behind the leaf.
+    low,high=((skin(0,z).y-BACK-.012,D+z) for z in RAILS)
+    def tie(on,mat,a,b,outer,inner):
+        on.prism('Tie',mat,[(low[0]-outer,low[1]),(high[0]-outer,high[1]),(high[0]-inner,high[1]),(low[0]-inner,low[1])],a,b,axis=0,bevel=.002)
+    tie(beam,'rail',-.44,-.40,.002,.020)
+    tie(carrier,'graphite',-.525,-.500,.050,.074)
+    beam.link()
+    carrier.link()
 
-def approach_lights(case):
-    # Move the complete fixtures off the swept hull (aft slider) and
-    # forward shoulder (freighter brace). These are the original mounting
-    # planes in the source .blend. Both new pads share the same flat skin.
-    from mathutils import Matrix
-    for side,num,centre,axes in (
-            (-1,'006',(1.9748956,-4.299962,4.0628467),
-             ((.976506,-.101594,.190038),(.116441,.990823,-.068637),(-.181321,.089152,.979375))),
-            (1,'007',(5.6804237,-4.4705663,3.9357612),
-             ((.887595,-.406810,-.216059),(.412022,.910897,-.022467),(.205947,-.069080,.976122)))):
-        pad=Matrix.Translation(source.point((side*1.318,4.663,3.64)))
-        rotation=Matrix(axes).to_4x4()
-        move=pad @ rotation @ Matrix.Translation(tuple(-n for n in centre))
-        for part in ('Marker bed','Optical well','Refractor','Marker bed • seal','Optical well • seal'):
-            light=bpy.data.objects[part+'.'+num]
-            fitted=move @ light.matrix_world
-            light.parent=case
-            light.matrix_basis=case.matrix_basis.inverted() @ fitted
-
-
-def shutter(col,mats):
-    # Each half has two telescoping armoured skins. The aft rail follows
-    # the hull flare. Neither skin needs an outward stroke to clear it.
-    frame=source.Parts(col,mats,'Shutter case')
-    approach_lights(frame.parent)
-    # The shutter runners bear on the tracks all the way to the centre seam.
-    frame.box('Keel rail','belly',-1.27,1.27,4.324,4.595,1.003,1.029,.006)
-    frame.box('Keel rail','graphite',-1.57,1.57,4.411,4.595,1.021,1.040,.002)
-
-    frame.box('Crown rail','graphite',-1.083,1.083,4.391,4.621,4.302,4.342,.006)
-    # The crown follows the shell curved deck and thins into the side
-    # caps. Keep its underside above the runners.
-    crown=[(4.290,4.342),(4.618,4.342),(4.618,4.446),(4.411,4.477),(4.290,4.482)]
-    frame.prism('Crown return','shell',crown,-1.158,1.158,axis=0,bevel=.008)
-    for sign,label in ((1,'Aft'),(-1,'Fore')):
-        def patch(part,name,material,points,d,t,r=.002):
-            part.prism(name,material,[(z,sign*x) for x,z in points],d,d+t,axis=1,bevel=r)
-
-        def shell(name,material,points,d,t,r=.002):
-            patch(frame,name,material,points,d,t,r)
-
-        points=[(sign*x,y,z) for x,profile in (
-                (1.158,crown),(1.590,[(4.290,4.342),(4.618,4.342),(4.618,4.371),
-                                      (4.411,4.427),(4.290,4.475)])) for y,z in profile]
-        faces=[(i,(i+1)%5,(i+1)%5+5,i+5) for i in range(5)]
-        faces.extend((tuple(reversed(range(5))),tuple(range(5,10))))
-        if sign<0: faces=[tuple(reversed(f)) for f in faces]
-        frame.add(('Crown shoulder','shell',.006),points,faces)
-
-        # Carry the lower corner armour on the outer sliders.
-        shell('Pressure rim','rubber',[(.001,4.345),(.679,4.345),(.989,4.035),
-              (.989,2.25),(1.550,2.25),(1.550,3.878),(1.005,4.428),
-              (.001,4.428)],4.605,.013,.004)
-        shell('Crown chine','shell',[(.001,4.378),(.683,4.378),(1.026,4.035),
-              (1.026,3.165),(1.590,3.165),(1.590,4.371),
-              (1.158,4.45),(.001,4.45)],4.618,.041,.012)
-        shell('Chine return','belly',[(1.026,1.023),(1.590,1.023),
-              (1.590,3.165),(1.026,3.165)],4.618,.041,.012)
-        frame.box('Heel roller bed','belly',*sorted((sign*1.026,sign*1.59)),
-                  4.325,4.659,1.010,1.028,.006)
-        shell('Crown bead','liner',[(.001,4.345),(.679,4.345),(.989,4.035),
-              (.989,2.25),(1.012,2.25),(1.012,4.044),(.689,4.368),
-              (.001,4.368)],4.618,.016,.005)
-        shell('Entry spine','graphite',[(1.066,1.137),(1.186,1.137),(1.186,4.318),
-              (1.066,4.318)],4.383,.139,.012)
-        shell('Rail seal','rubber',[(1.084,1.151),(1.160,1.151),(1.160,4.302),
-              (1.084,4.302)],4.522,.01,.003)
-        # Return the jamb to the cast reveal. The motion envelope of the
-        # retracted telescopic leaf starts at 4.540 m.
-        side=lambda lo,hi:sorted((sign*lo,sign*hi))
-        frame.box('Jamb return','graphite',*side(1.027,1.10),4.372,4.536,1.033,4.307,.004)
-        frame.box('Pocket wiper','rubber',*side(1.027,1.053),4.536,4.53998,1.041,4.307)
-        frame.box('Pocket sole','belly',*side(1.13,1.601),4.199,4.437,1.034,1.227,.01)
-        frame.box('Cassette web','graphite',*side(1.19,1.59),4.334,4.515,1.081,4.348,.007)
-        # Close the outboard end of the rail beyond both fully retracted
-        # panels. Otherwise the slot opens down the length of the pocket.
-        frame.box('Pocket stop','rubber',*side(1.579,1.601),4.483,4.628,1.019,4.321,.004)
-        frame.box('Approach light base','graphite',*side(1.165,1.471),4.650,4.668,3.61,3.67,.006)
-        # A hard return behind the pocket must clear all four skins to
-        # x=1.576. The fore and aft livery have different heights where
-        # they wrap onto the hull. Carry each stripe through the bevels.
-        fore=sign<0
-        outer=1.914 if fore else 1.871
-        outline=[(1.586,4.609),(1.586,4.250),(outer,4.250),
-                 (outer-.005,4.342 if fore else 4.56),
-                 (1.679,4.631),(1.611,4.654),(1.589,4.658)]
-        def fillet(mat,low,high):
-            n=len(outline)
-            points=[(sign*x,y,z) for h in (low,high)
-                    for (x,y),z in zip(outline,h)]
-            faces=[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
-            faces.extend((tuple(reversed(range(n))),tuple(range(n,n*2))))
-            if sign<0: faces=[tuple(reversed(f)) for f in faces]
-            frame.add(('Pocket return',mat,.003),points,faces)
-
-        low=[1.044,1.047,1.329,1.361,1.138,1.057,1.052]
-        high=[4.371,4.475,4.268,4.266,4.345,4.362,4.371]
-        if fore:
-            edge=[1.663,1.705,1.887,1.877,1.707,1.666,1.663]
-            rim =[1.905,1.960,2.167,2.153,1.965,1.908,1.905]
-        else:
-            edge=[1.547,1.544,1.648,1.646,1.575,1.550,1.547]
-            rim =[1.717,1.712,1.813,1.811,1.745,1.720,1.717]
-        fillet('belly',low,edge)
-        fillet('stripe',edge,rim)
-        fillet('belly',rim,[3.165]*7)
-        fillet('shell',[3.165]*7,high)
-        # The stripe runs level below the door and rises on the fixed
-        # coaming. The final turn meets the painted return at the bevel.
-        def sweep(a,b):
-            top,bottom=[],[]
-            for j in range(17):
-                x=a+(b-a)*j/16
-                if x<1.225:
-                    lo,hi=1.470,1.746
-                else:
-                    t=((x-1.225)/.365)**2
-                    lo=1.470+(edge[-1]-1.470)*t
-                    hi=1.746+(rim[-1]-1.746)*t
-                bottom.append((x,lo))
-                top.append((x,hi))
-            return bottom+top[::-1]
-        shell('Sweep return','stripe',sweep(1.026,1.590),4.659,.003,.001)
-
-        for i in range(2):
-            inner=i==0
-            d=4.540 if inner else 4.576
-            leaf=source.Parts(col,mats,f'Wind shutter {label} {i}',(0,d,D))
-            def skin(name,material,profile,v=0,t=.006,bevel=.0018):
-                patch(leaf,name,material,profile,d+v,t,bevel)
-            l,r=(.001,.584) if inner else (.462,1.05)
-            skin('Honeycomb','graphite',[(l,2.280),(r,2.280),(r,4.294),(l,4.294)],0,.012,.003)
-            leaf.box('Lower wiper','graphite',*side(l,r),d+.001,d+.011,TRACK+.0002,2.283)
-            for z in (TRACK,4.281):
-                leaf.box('Runner','liner',*side(l,r),d+.001,d+.011,z,z+.027,.001)
-            if inner:
-                # Weatherstrips follow the moving skins, with a running
-                # clearance at the meeting edge and sliding lap.
-                leaf.box('Centre gasket','rubber',*side(.00002,.008),d+.002,d+.01,TRACK+.0002,4.301)
-                leaf.box('Sliding gasket','rubber',*side(.555,.565),d+.006,4.57598,TRACK+.0002,4.301)
-                skin('Crown','shell',[(.015,3.164),(.584,3.164),(.584,4.294),
-                      (.195,4.294),(.015,4.114)],.012,.014,.005)
-                skin('Pressing','belly',[(.015,2.714),(.189,2.540),(.584,2.540),
-                      (.584,3.164),(.015,3.164)],.012,.014,.005)
-                skin('Skid','belly',[(.015,2.280),(.584,2.280),(.584,2.526),
-                      (.183,2.526),(.015,2.694)],.012,.014,.005)
-                skin('Centre edge','liner',[(.003,2.280),(.015,2.280),(.015,4.104),
-                      (.003,4.116)],.012,.019)
-            else:
-                leaf.box('Jamb gasket','rubber',*side(1.030,1.049),d+.006,4.60498,TRACK+.0002,4.298)
-                skin('Crown','shell',[(.467,3.164),(.867,3.164),(1.05,3.347),
-                      (1.05,4.290),(.467,4.290),(.467,4.063),(.507,4.023),
-                      (.507,3.823),(.467,3.783)],.012,.009,.003)
-                skin('Pressing','belly',[(.468,2.540),(1.05,2.540),(1.05,3.332),(.882,3.155),(.468,3.155)],.012,.009,.003)
-                skin('Skid','belly',[(.468,2.280),(1.05,2.280),(1.05,2.526),
-                      (.468,2.526)],.012,.009,.003)
-                skin('Shear rib','liner',[(.466,2.545),(.482,2.561),(.482,3.519),
-                      (.466,3.535)],.021,.004)
-            leaf.link()
-    frame.link()
+    lid=source.Parts(col,mats,'Ladder lid',(0,4.03,D-.10))
+    half,low,high=SLOT
+    flange=outline(half+.014,low-.014,high+.004,.02,.02)
+    def back(off): return [skin(x,z)-Vector((0,off,0)) for x,z in flange]
+    plug=outline(half-.005,low+.005,high-.005,.015,.015)
+    face=lambda p: Vector((0,1,0))
+    strips(lid,'Lid flange','rubber',face,back(.004),deep(plug,0,.004))
+    strips(lid,'Lid flange','rubber',lambda p: Vector((p.x,0,p.z-D+.105)),deep(plug,0,.004),deep(plug,.005))
+    strips(lid,'Lid flange','liner',lambda p: Vector((p.x,0,p.z-D+.105)),back(.004),back(.024))
+    middle=[Vector((0,skin(0,(low+high)/2).y-.024,D+(low+high)/2))]*len(flange)
+    strips(lid,'Lid flange','liner',lambda p: Vector((0,-1,0)),back(.024),middle)
+    lid.link()
 
 
 def prepare():
@@ -398,18 +359,15 @@ def prepare():
          pearl='Pearlescent ceramic',petrol='Enamel',liner='Titanium lining',edge='Nickel edge guard',
          rail='Brushed rail',graphite='Anodized frame',grip='Carborundum tread',rubber='Weather seal',
          brass='Bronze bearing',lamp='Diffused tread marker').items()}
-    for key,name in [('stripe','deep ocean enamel'),('shell','opaline titanium'),('belly','ablation shield')]:
-        mats[key]=bpy.data.materials['K / '+name]
     mats['glass']=bpy.data.materials['Kestrel  /  Low iron privacy screen']
     mats['flood']=bpy.data.materials['Entry  /  Vestibule lens']
-    replaced={'Seating flange','Seal lip','Stowed stair well','Landing bed','Landing grip','Threshold nosing','Threshold guide','Side tread','Scuppers',
-              'Pocket return','Door stile','Bulb seal','Pressure collar','Guide fillet','Door reveal'}
-    for ob in list(col.objects):
-        if ob.parent and (ob.parent.name.endswith('boarding stair pivot') or
-                          ob.name.removeprefix('Entry  /  ') in replaced):
+    # Kept of the design: the inner sill and what stands along the walls of the porch.
+    kept={'Inner sill','Draught breaks','Light jamb','Jamb insert','Vertical diffuser','Cover fixings',
+          'Assist lugs','Assist necks','Door grip','Grip ferrules'}
+    for ob in [*col.objects,*bpy.data.collections['Entry roof'].objects]:
+        if ob.type=='MESH' and ob.name.removeprefix('Entry  /  ').split('.')[0] not in kept:
             bpy.data.objects.remove(ob,do_unlink=True)
-    # The jamb ends bear directly on the shoulder fairings. Carry the
-    # inner sill down onto the landing case.
+    # The jamb ends bear directly on the floor beams.
     for ob in col.objects:
         if ob.name=='Entry  /  Light jamb':
             for v in ob.data.vertices:
@@ -421,6 +379,12 @@ def prepare():
                 if v.co.z<-.02:
                     v.co.z-=.026
     doors(col,mats)
-    sill(col,mats)
-    apron(col,mats)
-    shutter(col,mats)
+    # What stays hangs on the new walls.
+    hall=porch(col,mats)
+    bpy.context.view_layer.update()
+    for ob in col.objects:
+        if ob.type=='MESH' and ob.parent and ob.parent.name=='Entry  /  pressure threshold':
+            place=ob.matrix_world.copy()
+            ob.parent=hall
+            ob.matrix_world=place
+    leaf(col,mats)

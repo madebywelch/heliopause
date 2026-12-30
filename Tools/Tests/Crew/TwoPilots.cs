@@ -41,7 +41,7 @@ namespace Heliopause
         internal void CutGuest() => link.Disconnect(members[1].Socket);
         internal bool MissingFoot => parked.Count==1 && parked[0].View is CrewShip view && !view.Shoe(0) && view.Shoe(1);
 
-        internal string FreightLink(int peer) => link!=null && members.TryGetValue(peer,out var member)
+        internal string DepartureLink(int peer) => link!=null && members.TryGetValue(peer,out var member)
             ? link.PendingDeparture(member.Socket,(byte)Kind.Bye)
             : $"active={Active} returning={Returning} absent={Absent(peer)} no member";
     }
@@ -116,8 +116,8 @@ namespace Heliopause
         {
             if(finished) return;
             finished=true;
-            if(Part=="freight" && crew!=null)
-                Debug.Log($"CREW LINK {Role} {crew.FreightLink(Other)}");
+            if(crew!=null)
+                Debug.Log($"CREW LINK {Role} {crew.DepartureLink(Other)}");
             Debug.Log("CREW FAIL "+Role+" at "+stage+" "+reason+" "+(crew?.Status??""));
             Application.Quit(1);
         }
@@ -637,7 +637,7 @@ namespace Heliopause
             }
             else if(Helper)
             {
-                Debug.Log($"CREW LINK {Role} leaving {crew.FreightLink(Owner)}");
+                Debug.Log($"CREW LINK {Role} leaving {crew.DepartureLink(Owner)}");
                 crew.Disconnect();
                 yield return Title();
             }
@@ -1619,6 +1619,7 @@ namespace Heliopause
                 Verify(game.OnSuit && game.SuitSeconds<110 && game.HatchRequested && game.HatchAperture==1,
                     $"captain alone keeps the hatch open with {game.SuitSeconds:F1} s left");
             }
+            if(Part=="walks" && !IsHost) Debug.Log($"CREW LINK {Role} quitting {crew.DepartureLink(Other)}");
             finished=true;
             Debug.Log("CREW DONE "+Role);
             Application.Quit(0);
@@ -1851,6 +1852,7 @@ namespace Heliopause
             }
             else
             {
+                Debug.Log($"CREW LINK {Role} leaving {crew.DepartureLink(Other)}");
                 crew.Disconnect();
                 yield return Title();
             }

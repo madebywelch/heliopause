@@ -833,7 +833,17 @@ namespace Heliopause
             OfferCrane();
             if(Seat==Station.Window && !weatherInput && !Exterior && !ChangingSeat && !Crew.Visiting &&
                 Model && Model.Works is HeronModel heron) Target??=heron.Jog(k,dt);
-            if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
+            if(!weatherInput && !Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
+                focus==Use.None && Target==null && damage.PlateTarget(new Ray(eyes.transform.position,eyes.transform.forward)) is HullDamage.Mouth tear)
+            {
+                Target=Pack.Store.Holds(Inventory.Tool.HullPlate)>0 ? "F   Fit hull plate" : "Hull tear    /    Carry a hull plate or seal with foam";
+                if(k.Down(Act.Mount) && damage.FitPlate(tear))
+                {
+                    Journey.Save(this);
+                    Notify("Hull plate fitted");
+                }
+            }
+            else if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
             else if(!Exterior && !ChangingSeat && Seat==Station.Walking && Lashing && k.Down(Act.Lash)) Lash();
             else if(!Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount) && HandleBox()) { }
@@ -1994,10 +2004,12 @@ namespace Heliopause
             // The deck can be many metres above a dry valley, and its
             // up axis tilts with the landed ship. A suit may walk the
             // sea bed. Only the abyss, or a fall through it, is too far.
-            var offset=Rotation*transform.position;
-            var altitude=Local.Position.y+offset.y;
-            double east=Latitude*OceanWorld.Radius+offset.x;
-            double north=SurfaceAngle*OceanWorld.Radius+offset.z;
+            // Flight has moved the ship, but Fall.Tick has yet to place the feet in its new frame.
+            var ship=Underfoot;
+            var offset=ship.turn*transform.position;
+            var altitude=ship.height+offset.y;
+            double east=ship.latitude*OceanWorld.Radius+offset.x;
+            double north=ship.angle*OceanWorld.Radius+offset.z;
             float bed=OceanWorld.TryFloor(east,north,out float found) ? found : OceanWorld.ChartHeight(east,north);
             // Somebody in a tunnel has not fallen through its roof.
             bed=GroundLedger.Floor(east,altitude+.5f,north,bed);

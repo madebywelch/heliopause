@@ -272,7 +272,7 @@ namespace Heliopause
                 // Her ladder stays in its drawer in orbit, so the deck ends at the sill.
                 return p.x*Ship.Entry.Out<Ship.Entry.Seal+.15f ? .02f : float.NegativeInfinity;
             }
-            return p.x<4.66f ? .02f : float.NegativeInfinity;
+            return p.x<4.12f ? .02f : float.NegativeInfinity;
         }
 
         // Without slack there is only one shape left.

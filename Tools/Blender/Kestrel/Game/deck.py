@@ -2,6 +2,8 @@
 import bpy
 from bisect import bisect_right
 from math import copysign, sin
+from pathlib import Path
+import runpy
 from interior import DECK, Fixture, M, V, width
 from mathutils.bvhtree import BVHTree
 
@@ -288,6 +290,7 @@ def torque_spacers():
 
 def prepare():
     port_lift()
+    runpy.run_path(str(Path(__file__).with_name('flank.py')))['mirror']()
     torque_spacers()
     lift_flange()
     retainers()

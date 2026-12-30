@@ -7,7 +7,12 @@ const guide = readFileSync("../docs/flight-guide.md", "utf8");
 it("reads every ore, recipe and print of the game", () => {
   expect(ores).toHaveLength(19);
   expect(recipes).toHaveLength(9);
-  expect(prints).toHaveLength(13);
+  expect(prints).toHaveLength(14);
+  expect(prints.find((p) => p.name === "Tripod drill")?.cost).toEqual([
+    ["Steel", 15],
+    ["Circuits", 2],
+    ["Wire", 1],
+  ]);
   expect(prints.find((p) => p.name === "Hull plate")?.cost).toEqual([["Steel", 4]]);
   expect(prints.find((p) => p.name === "Oil canister")?.cost).toEqual([["Steel", 3]]);
   expect(prints.find((p) => p.name === "Foam refill")).toMatchObject({

@@ -15,7 +15,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0242",
+  changed: "0246",
   related: ["soil-hose", "dray", "freight", "liquids", "swift", "vesper", "ochre", "lumen", "rime"],
   summary: "Ores are the rocks you dig up and melt into steel, glass, wire and more.",
   action:

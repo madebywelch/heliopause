@@ -25,9 +25,13 @@ DROP = 6.0875, 6.14375  # stations between which the crown falls to the wing roo
 
 
 def P(x, u, side):
-    """The skin as built. The loft jumps by up to 53 mm where the crown leaves
+    """The skin as built, the port curve on both sides (flank.py). The loft jumps by up to 53 mm where the crown leaves
     the window cap and by up to 130 mm at the wing root. One strip of the crown
     fairing spans each jump."""
+    if side < 0:
+        p = P(x, u, 1)
+        p.y = -p.y
+        return p
     a, b = DROP
     if u > 2 and a < x < b:
         return P(a, u, side).lerp(P(b, u, side), (x-a)/(b-a))
@@ -351,16 +355,10 @@ def cladding(skin, keel):
                  h=INLAY if i in (9, 10) else PLATE)
         flank = [level(-1.2)]+[seam(x, lean, 1, 2) for x, lean in waist]+[level(12.55)]
         for i, (a, b) in enumerate(zip(flank, flank[1:])):
-            # The boarding case stands between these two stations.
-            if side < 0 and i in (1, 2, 3):
-                continue
             cell(crown, upper, side, a, b, level(1), level(2), h=INLAY)
         for i, (a, b) in enumerate(zip(frames, frames[1:])):
             near = [w for w in WELLS if a(.5)-1 < w[0] < b(.5)+1]
             cell(belly, lower, side, a, b, level(0), shield, near)
-            # The boarding case fills this side between the wing and the lounge.
-            if side < 0 and i in (6, 7):
-                continue
             h = PLATE if i < 2 else INLAY
             cell(belly, lower, side, a, b, shield, level(.66), near, h)
             cell(belly, lower, side, a, b, level(.66), level(1), near, h)
@@ -498,29 +496,9 @@ class Fitted(source.Parts):
         self.parent = body
 
 
-def entry(mats):
-    """Coaming around the wind shutters and screwed covers over their pockets."""
-    case = Fitted('Shutter case', mats)
-    for sign in (-1, 1):
-        def panel(name, finish, points, lo, hi, bevel):
-            case.prism(name, finish, [(z, sign*x) for x, z in points], lo, hi, axis=1, bevel=bevel)
-        panel('Entry coaming', 'liner', [(.001, 4.385), (.689, 4.385), (1.034, 4.040), (1.034, 2.250),
-              (.275, 2.250), (.275, 2.185), (1.104, 2.185), (1.104, 4.069), (.733, 4.440), (.001, 4.440)], 4.656, 4.682, .006)
-        for x, z in ((.33, 2.2175), (.70, 2.2175), (1.069, 2.2175), (1.069, 2.86), (1.069, 3.43), (1.069, 3.93)):
-            case.rod('Coaming studs', 'graphite', (sign*x, 4.680, z), (sign*x, 4.686, z), .012, 6, .001)
-        panel('Livery lap', 'rubber', [(1.103, 3.157), (1.586, 3.157), (1.586, 3.173), (1.103, 3.173)],
-              4.656, 4.6645, .001)
-        for finish, lo, hi in (('belly', 1.085, 1.430), ('belly', 2.030, 3.125), ('shell', 3.205, 3.535),
-                               ('shell', 3.755, 4.310)):
-            l, r, c = 1.138, 1.556, .045
-            panel('Pocket cover', finish, [(l+c, lo), (r-c, lo), (r, lo+c), (r, hi-c), (r-c, hi),
-                  (l+c, hi), (l, hi-c), (l, lo+c)], 4.656, 4.670, .004)
-            for x in (l+.050, r-.050):
-                for z in (lo+.050, hi-.050):
-                    case.rod('Cover screws', 'graphite', (sign*x, 4.669, z), (sign*x, 4.672, z), .011, 12)
-    case.link()
-    # The curtain of the door pocket ends 22 mm below its track. Its lip closes
-    # the line of sight from the lobby into the wing.
+def pocket(mats):
+    """The curtain of the door pocket ends 22 mm below its track. This lip closes
+    the line of sight from the lobby into the wing."""
     tracks = Fitted('Pressure tracks', mats)
     tracks.box('Pocket lip', 'rubber', .956, 2.604, 2.6372, 2.6408, 4.268, 4.300)
     tracks.link()
@@ -568,9 +546,7 @@ def nacelles(group):
 
 
 def prepare():
-    mats = {k: finish('Entry  /  '+v) for k, v in dict(liner='Titanium lining', edge='Nickel edge guard',
-            rail='Brushed rail', graphite='Anodized frame', rubber='Weather seal').items()}
-    mats.update(shell=finish('K / opaline titanium'), belly=finish('K / ablation shield'))
+    mats = dict(rubber=finish('Entry  /  Weather seal'))
     skin, keel, glazing, cowls = (bpy.data.collections[k] for k in (
         'Upper aeroshell', 'Lower monocoque', 'Observation glazing', 'Engine cowls'))
     stock = {ob.name for c in (skin, glazing) for ob in c.objects}
@@ -581,5 +557,7 @@ def prepare():
     helm = runpy.run_path(str(Path(__file__).with_name('helm.py')))
     helm['fair']([ob for c in (skin, glazing) for ob in c.objects if ob.name not in stock])
     seats(skin, keel)
-    entry(mats)
+    pocket(mats)
+    bpy.context.view_layer.update()
+    runpy.run_path(str(Path(__file__).with_name('flank.py')))['openings']()
     nacelles(cowls)

@@ -152,8 +152,8 @@ namespace Heliopause
                 var shader=Resources.Load<Shader>("Burrow");
                 earth=new Material(shader){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
                 horn=new Material(shader){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
-                earth.SetVector("_Soil",new Vector4(.215f,.152f,.096f,1));
-                horn.SetVector("_Soil",new Vector4(.330f,.290f,.120f,1));
+                earth.SetVector("_Soil",Loam);
+                horn.SetVector("_Soil",new Vector4(.085f,.075f,.031f,1));
             }
             var draw=new RenderParams(earth){layer=Scenery,receiveShadows=true,shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off,
                 worldBounds=new Bounds(inverse*camera,Vector3.one*(2*Doors+4))};

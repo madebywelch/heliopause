@@ -626,11 +626,16 @@ namespace Heliopause
         void Haul(float h)
         {
             var aim=Line.Last;
-            float left=Line.Way;
+            float left=Line.Way, look=1.3f;
             // Line up with the doorway as soon as it is in the open. The cord may
             // lie on the frame, but following it there would hit the frame.
             if(Line.Way<9 && Aside(out var clear,out float ahead)>Threshold && ahead>-.6f &&
-                (Line.Corners==0 || !hull.Crosses(at,clear,Radius*.6f,out _,out _))) aim=clear;
+                (Line.Corners==0 || !hull.Crosses(at,clear,Radius*.6f,out _,out _)))
+            {
+                aim=clear;
+                // What hangs beyond the doorway is not in the way of someone who stops there.
+                look=Min(look,(aim-at).magnitude);
+            }
             // Round a corner the hands lead over the edge, not into it.
             else if(Line.Corners>0 && (aim-at).sqrMagnitude<1)
                 aim+=Line.Lean*.75f+(Line.Before-aim).normalized*.6f;
@@ -640,10 +645,13 @@ namespace Heliopause
             // The hauler's nacelles and arms overhang the way, so there it counts all along it.
             for(int part=0;part<3 && (Line.Corners==0 || Line.Ship.Plan!=null);part++)
             {
-                if(!hull.Crosses(Ball(part),Ball(part)+way*1.3f,Radius*.6f,out var edge,out var over)) continue;
+                if(!hull.Crosses(Ball(part),Ball(part)+way*look,Radius*.6f,out var edge,out var over)) continue;
                 var cord=Line.Last-at;
                 var room=at+cord*Clamp01(Vector3.Dot(edge-at,cord)/Max(.01f,cord.sqrMagnitude))-edge;
-                way=(way+(room.sqrMagnitude>.0004f?room.normalized:over)*1.4f).normalized;
+                // Close to a bend the cord already lies on that edge, and beside it is where
+                // the suit is stuck. There the way is over the edge.
+                bool bend=Line.Corners>0 && cord.sqrMagnitude<2.5f*2.5f;
+                way=(way+(!bend && room.sqrMagnitude>.0004f?room.normalized:over)*1.4f).normalized;
                 break;
             }
             // Caught on a step in the hull. Lean out until clear of it, then pull on,
@@ -887,6 +895,8 @@ namespace Heliopause
             // The stern takes longer to shut.
             aboard=stern?8:3;
             Returning=false;
+            // The next departure can drift before the suit reads fresh input.
+            Rest();
             Rope.Rest();
             game.Feet.Bare();
             game.Alight(deck-Vector3.up*Waist,yaw,pitch);

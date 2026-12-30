@@ -144,6 +144,15 @@ namespace Heliopause
                 game.Pack.Unlock(game,goods);
                 yield return frames(10);
                 yield return hold("craft-plate");
+                var hull=game.damage;
+                hull.Contact(new Vector3(4.34f,1.05f,-1.2f),Vector3.left,32,0);
+                hull.Contact(new Vector3(-4.2f,1,-2.6f),Vector3.right,32,0);
+                yield return frames(30);
+                Require(hull.LeakCount==2,"two separate hull tears");
+                var tear=hull.Mouths[0];
+                var other=hull.Leaks[1].Source;
+                float integrity=hull.Integrity;
+                Require(!hull.FitPlate(tear) && hull.LeakCount==2,"plate still in tray cannot mend a tear");
                 Require(goods.Take() && !goods.Take() && pack.Holds(Tool.HullPlate)==1,"take one plate");
                 var saved=new JourneyRecord();
                 game.Pack.Capture(saved);
@@ -151,6 +160,24 @@ namespace Heliopause
                 var restored=new Inventory();
                 restored.Restore(saved);
                 Require(Inventory.ValidPack(saved) && restored.Store.Holds(Tool.HullPlate)==1 && saved.Printing==0,"reload one plate with empty tray");
+                var normal=game.Outside ? -tear.Hole.Normal : tear.Into;
+                var eye=(game.Outside ? tear.Hole.Point : tear.Inner)+normal*.8f;
+                Require(!hull.FitPlate(hull.PlateTarget(new Ray(eye,normal))) && pack.Holds(Tool.HullPlate)==1,"miss keeps the plate");
+                var aim=new Ray(eye,-normal);
+                Physics.Raycast(aim,out var surface,2);
+                Tell($"outside {game.Outside}, tear {tear.Hole.Point}, eye {eye}, surface {surface.collider} at {surface.distance}");
+                Require(hull.PlateTarget(aim)==tear,"target the torn section");
+                Require(hull.FitPlate(tear) && pack.Holds(Tool.HullPlate)==0,"fit the carried plate");
+                Require(hull.LeakCount==1 && hull.Leaks[0].Source==other && hull.Integrity==integrity,"other tear and frame unchanged");
+                var back=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(Journey.Portrait(game)));
+                pack.Add(Tool.HullPlate);
+                Require(!hull.FitPlate(tear) && pack.Holds(Tool.HullPlate)==1,"repeat keeps the next plate");
+                hull.Service();
+                hull.Restore(back);
+                game.Foam.Restore(back.Foam);
+                restored.Restore(back);
+                Require(restored.Store.Holds(Tool.HullPlate)==0 && hull.LeakCount==1 && hull.Leaks[0].Source==other &&
+                    game.Foam.All.Count(c=>c.Seal.Any && !c.Foamy)==2,"reload debit, both weld faces and remaining tear");
                 yield break;
             }
             if(only=="power-craft-hose")

@@ -121,7 +121,7 @@ def hulls(part):
     return 'Kestrel', 'Kestrel'
 
 
-def freight_logs(logs):
+def failure_logs(logs, part):
     # The release report outlives the Studio's temporary logs.
     for role in ('host', 'guest'):
         path = logs / (role + '.log')
@@ -131,7 +131,7 @@ def freight_logs(logs):
             links = [line for line in lines if line.startswith(('CREW LINK ', 'Crew link closed.', 'Crew line restored'))]
             print(f'{role} last steps', *stages[-6:], *links[-3:], sep='\n', flush=True)
             if os.getenv('OUT'):
-                shutil.copyfile(path, Path(os.environ['OUT']) / f'freight-{role}.log')
+                shutil.copyfile(path, Path(os.environ['OUT']) / f'{part}-{role}.log')
         except OSError as error:
             print(f'Could not retain {role} log: {error}', flush=True)
 
@@ -160,8 +160,7 @@ def parallel_pair(player, work, logs, parts):
             except Exception as error:
                 failures.append(part)
                 print(f'FAIL {part} ({elapsed:.1f}s) {error}', flush=True)
-                if part == 'freight':
-                    freight_logs(logs / part)
+                failure_logs(logs / part, part)
             else:
                 print(f'PASS {part} ({elapsed:.1f}s)', flush=True)
     if failures:

@@ -57,7 +57,7 @@ namespace Heliopause
         sealed class KestrelPeer : HullPeer
         {
             readonly Transform trim;
-            readonly Transform[] shutter;
+            readonly BoardingSteps.SideDoor sideDoor;
             Transform cabin;
             readonly ShipCargo cargo;
             Collider[] cabinContacts;
@@ -101,7 +101,7 @@ namespace Heliopause
                 Ladder=new(owner.root,model.Type);
                 Transform Moving(KestrelModel.Part part) => Skin(part,owner.root).transform;
                 entry=BoardingSteps.BuildKestrelEntry(owner.root,owner.contacts,model,Moving);
-                shutter=BoardingSteps.BuildShutter(owner.root,model,Moving);
+                sideDoor=new(owner.root,model,Moving);
             }
 
             internal override bool Shines(Renderer part)
@@ -250,7 +250,7 @@ namespace Heliopause
                     lastDoor=door;
                 }
                 PoseLadder(deployment,pitch,extension);
-                BoardingSteps.OpenShutter(shutter,door,Ladder);
+                sideDoor.Open(door,Ladder);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
                 for(int i=0;i<gear.Length;i++)

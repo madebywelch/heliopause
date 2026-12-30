@@ -228,8 +228,8 @@ namespace Heliopause
                 Box("Cabin overhead",-2.12f,2.12f,1.98f,2.3f,aft,-5.3f);
                 // Return the shell to the pressure collar on each side of
                 // the cutout. The porch begins at x 2.59.
-                Box("Aft reveal",2.55f,4.34f,-1.19f,2.19f,-5.39f,-5.30f);
-                Box("Forward reveal",2.55f,4.34f,-1.19f,2.19f,-2.9f,-2.81f);
+                Box("Aft reveal",2.55f,4.20f,0,2.19f,-5.39f,-5.30f);
+                Box("Forward reveal",2.55f,4.20f,0,2.19f,-2.9f,-2.81f);
                 Box("Lobby wall",3.588f,4.21f,0,2.06f,-2.9f,-1.36f);
                 Box("Port lining",-4.16f,-3.597f,0,2.06f,-5.43f,-1.36f);
             }
