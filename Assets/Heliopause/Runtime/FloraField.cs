@@ -1585,8 +1585,17 @@ namespace Heliopause
             var layer=layers[species];
             int side=layer.side, radius=layer.width/2;
             float reach=Meadow(species)?SedgeOuter:layer.far;
-            // Keep the ring with the rider when the chase camera crosses a patch edge.
-            // Use only the spare width beyond the full view. Priority still follows the eye.
+            // A save can open on foot beside the ship. Keep the undergrowth
+            // already grown for the helm while the walker is close, then
+            // hand the ring back gradually. Priority still follows the eye.
+            // The seat can change after Weather sampled the walking eye
+            // but before LateUpdate. Keep that last offset through boarding.
+            if(species>=2 && game.Seat is Expedition.Station.Walking or Expedition.Station.Helm)
+            {
+                var observer=game.weather.GroundObserver;
+                trail=observer*Mathf.Clamp01(2-observer.magnitude/BedSide);
+            }
+            // As with a rider's chase camera, only use spare width beyond the full view.
             float spare=radius*side-reach;
             int x=(int)Math.Floor((targetX-Mathf.Clamp(trail.x,-spare,spare))/side);
             int z=(int)Math.Floor((targetZ-Mathf.Clamp(trail.y,-spare,spare))/side);

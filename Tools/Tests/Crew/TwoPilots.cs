@@ -1645,6 +1645,14 @@ namespace Heliopause
                 yield return Wait("empty listener",()=>crew.IsHost && crew.Me==null && crew.Pilots.Length==0);
                 File.WriteAllText(Path.Combine(Run,"listening"),"");
                 yield return Wait("guest 1 gear received",()=>Find(1)!=null && crew.Get<CrewGear>().For(1).Pack!=null,60);
+                var crane=crew.Get<CrewCrane>();
+                Verify(!crane.TransferArray(1,true),"closed ramp refuses the pallet");
+                yield return Sync("open-ramp");
+                yield return Wait("server packs one array",()=>crane.TransferArray(1,true));
+                Verify(!crane.TransferArray(1,true) && !crane.TransferArray(1,false),"one transfer per ramp report");
+                yield return Sync("packed");
+                yield return Wait("server takes the released array",()=>crane.TransferArray(1,false));
+                Verify(!crane.TransferArray(1,false),"empty ramp refuses a second deployment");
                 yield return Sync("shelter-powered");
                 var sockets=crew.Get<CrewHomes>();
                 sockets.PrepareServerPrint();
@@ -1714,6 +1722,11 @@ namespace Heliopause
                 cells.Request(new CellRequest { Action=CellAction.Fit,Id=id,Revision=revision+1,Place=CellPlace.Dock,Ship=1,Slot=0 });
                 yield return Wait("server docked the same spare",()=>cells.Ledger.At(CellPlace.Dock,1,0)?.Id==id &&
                     cells.Ledger.Find(id).Revision==revision+2 && cells.Ledger.Held(1)==null);
+                yield return Sync("open-ramp");
+                Verify(game.ToggleCargoRamp(true),"lower the guest Dray ramp");
+                yield return Wait("captain sees packed pallet",()=>game.Cargo.Solar.Where==SolarPallet.Place.Ramp);
+                yield return Sync("packed");
+                yield return Wait("captain sees empty ramp",()=>game.Cargo.Solar.Where==SolarPallet.Place.None);
                 yield return ServerShelter(cells,id,revision+2);
                 // Only send the impact. The sole way it can appear here is replay.
                 var foam=crew.Get<CrewFoam>();

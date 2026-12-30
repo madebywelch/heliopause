@@ -108,7 +108,7 @@ namespace Heliopause
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
             new("Homes",Flow.Log,Writer.Host,17,(c,g)=>new CrewHomes(c,g)),
             new("Chat",Flow.Log,Writer.Host,1,(c,g)=>new CrewChat(c,g)),
-            new("Crane",Flow.State,Writer.Owner,3,(c,g)=>new CrewCrane(c,g),250),
+            new("Crane",Flow.State,Writer.Owner,4,(c,g)=>new CrewCrane(c,g),250),
             new("Foam",Flow.Log,Writer.Owner,2,(c,g)=>new CrewFoam(c,g)),
             new("Makers",Flow.State,Writer.Owner,2,(c,g)=>new CrewMakers(c,g),250),
             new("Closets",Flow.Log,Writer.Owner,1,(c,g)=>new CrewClosets(c,g)),

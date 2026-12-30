@@ -1,3 +1,7 @@
+0315
+- The local server tracks one folded solar array per guest Dray
+- Taking off after continuing a save beside your ship is smoother
+
 0314
 - The first switch to Build from the tool ring is smoother
 

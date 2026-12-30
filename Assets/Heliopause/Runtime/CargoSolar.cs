@@ -67,18 +67,29 @@ namespace Heliopause
         internal bool TryTakeSolar() => Transfer(false);
         bool Transfer(bool put)
         {
-            if(!Decides || !frame || !frame.gameObject.activeInHierarchy || game.Lost || game.AtTitle ||
-                game.Crew.Connecting || game.Crew.Active && !game.Crew.IsHost ||
-                !game.FreightLanded || !game.RampRequested || game.CargoRamp is not DrayRamp { Open:true } ramp ||
-                Crane is not DrayCrane crane || crane.Carried!=null || game.Freight?.Hoisted!=null ||
-                Solar.Where!=(put ? SolarPallet.Place.None : SolarPallet.Place.Ramp)) return false;
-            var load=RampLoad(ramp);
-            var hook=Quaternion.Inverse(load.Pose.rotation)*(crane.Hook-load.Foot);
-            if(put && Mathf.Abs(hook.x)<half.x+.06f && Mathf.Abs(hook.z)<half.z+.06f && hook.y<2*half.y+.04f) return false;
-            if(!Clear(load.Pose)) return false;
+            if(game==null || game.Crew.Active && !game.Crew.IsHost || !SolarClear(put,out var load)) return false;
             Solar=put ? load : default;
             ShowArray(Solar);
             return true;
+        }
+
+        // The listener has no scene. Its captain samples the same clearance
+        // as a player host, without permission to add or remove a pallet.
+        internal bool SolarClear(bool put,out SolarPallet load)
+        {
+            load=default;
+            if(!Decides || !frame || !frame.gameObject.activeInHierarchy || game.Lost || game.AtTitle ||
+                game.Crew.Connecting ||
+                !game.FreightLanded || !game.RampRequested || game.CargoRamp is not DrayRamp { Open:true } ramp ||
+                Crane is not DrayCrane crane || crane.Carried!=null || game.Freight?.Hoisted!=null ||
+                Solar.Where!=(put ? SolarPallet.Place.None : SolarPallet.Place.Ramp)) return false;
+            load=RampLoad(ramp);
+            var hook=Quaternion.Inverse(load.Pose.rotation)*(crane.Hook-load.Foot);
+            if(put && Mathf.Abs(hook.x)<half.x+.06f && Mathf.Abs(hook.z)<half.z+.06f && hook.y<2*half.y+.04f) return false;
+            bool prior=Crowded;
+            bool clear=load.Valid && Clear(load.Pose);
+            Crowded=prior;
+            return clear;
         }
 
         // The trolley stops over the eye. The foot is farther forward on

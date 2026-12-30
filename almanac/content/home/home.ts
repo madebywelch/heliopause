@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0308",
+  changed: "0311",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -32,12 +32,21 @@ export default {
   ],
   sections: [
     {
-      // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs, CrewGear.cs (CanBuild), CrewHomes.cs (Build), Groundwork.cs (GeneratedOverlap).
+      // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs, CrewGear.cs (CanBuild), CrewHomes.cs (Build).
       heading: "Draw one square with the Builder",
-      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. If a rock blocks the site, crush it or mine it away and try again. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Stay in Build until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
+      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Stay in Build until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
       picture: {
         src: "/tool-builder.webp",
         alt: "A gloved hand holds the Builder. It has a short forked tip, a white case and four buttons on top.",
+      },
+    },
+    {
+      // Runtime/CrewHomes.cs (ServerWorld), HomeLedger.cs (TestFit), Groundwork.cs (GeneratedOverlap).
+      heading: "Rock in the way",
+      body: "On Vesper, rocks can block a ground-floor deck, a fitting placed on the ground or a landing pad, even on a local crew server. Move the outline or crush the rock. You can also mine it away with the soil hose. Try placing the part again once the rock is gone. A deck one storey up clears the rock.",
+      picture: {
+        src: "/hose-iron.webp",
+        alt: "The soil hose draws red and grey chips from a striped boulder on Vesper.",
       },
     },
     {
@@ -127,6 +136,7 @@ export default {
     "dray",
     "turnstone",
     "soil-hose",
+    "pad",
     "room",
     "shelter",
     "air-unit",

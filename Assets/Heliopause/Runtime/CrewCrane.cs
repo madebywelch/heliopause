@@ -13,17 +13,27 @@ namespace Heliopause
             internal int Ship, Driver; // Nobody is -1.
             internal CranePose Pose;
             // Only the captain samples the wheels and checks the people under them.
-            internal SolarPallet Solar;
+            internal SolarPallet Solar,Clear;
+            internal uint Revision;
             internal int Vehicle;
             internal float? Floor;
             internal float Ground;
             internal bool Fits,Crowded;
             internal readonly bool Same(in State o) => Ship==o.Ship && Driver==o.Driver && Pose.Same(o.Pose) &&
                 Solar.Where==o.Solar.Where && Solar.Foot==o.Solar.Foot && Solar.Pitch==o.Solar.Pitch &&
+                Revision==o.Revision && Clear.Where==o.Clear.Where && Clear.Pitch==o.Clear.Pitch && Clear.Foot==o.Clear.Foot &&
                 Vehicle==o.Vehicle && Floor==o.Floor && Ground==o.Ground && Fits==o.Fits && Crowded==o.Crowded;
         }
         readonly Dictionary<int,State> states=new();
         State sent=new(){ Ship=-1, Driver=-1 };
+
+        // A pilot number survives a lost seat. Keep the paid load even after
+        // Left removes the pilot's controls and the nearby presentation.
+        readonly Dictionary<int,(uint revision,SolarPallet load)> pallets=new();
+        readonly Dictionary<int,double> measured=new();
+        uint revision;
+        double refresh;
+        SolarPallet? correction;
 
         internal CrewCrane(CrewSession crew,Expedition game):base(crew,game) {}
 
@@ -79,8 +89,53 @@ namespace Heliopause
             (fits,crowded)=(state.Fits,state.Crowded);
         }
 
+        // Only the listener issues revisions. A new connection invalidates
+        // the owner's automatic replay, including old clearance measurements.
+        internal override void Joined(int peer)
+        {
+            if(game!=null || Pilot(peer)?.Hull!=ShipType.Dray) return;
+            pallets.TryGetValue(peer,out var prior);
+            var state=new State { Ship=peer,Driver=-1,Solar=prior.load,Revision=prior.revision+1 };
+            pallets[peer]=(state.Revision,state.Solar);
+            measured.Remove(peer);
+            Replay(peer,Encode(state),peer);
+        }
+
+        // The yard has already checked reach, stock and the edit revision.
+        // Consume the clearance with the load so even the reverse operation
+        // needs a fresh observation of the committed ramp.
+        internal bool TransferArray(int peer,bool pack)
+        {
+            if(game!=null || !crew.IsHost || crew.Absent(peer) ||
+                Pilot(peer) is not { Heard:true,Away:false,FreightLanded:true } pilot ||
+                pilot.Hull!=ShipType.Dray || pilot.Aboard!=peer || pilot.Mirror?.Hoisted!=null ||
+                pilot.Frame is not { Landed:true,Orbit:false,InTransfer:false,Lost:false,RampRequested:true,RampProgress:1 } ||
+                !states.TryGetValue(peer,out var state) || state.Ship!=peer || state.Vehicle!=0 ||
+                !pallets.TryGetValue(peer,out var paid) || state.Revision!=paid.revision ||
+                paid.load.Where!=(pack ? SolarPallet.Place.None : SolarPallet.Place.Ramp) ||
+                state.Clear.Where!=SolarPallet.Place.Ramp || Mathf.Abs(state.Clear.Pitch+pilot.Frame.RampSlope)>.003f ||
+                !measured.TryGetValue(peer,out double at) || Time.unscaledTimeAsDouble-at>1) return false;
+
+            state.Solar=pack ? state.Clear : default;
+            state.Clear=default;
+            state.Revision++;
+            measured.Remove(peer);
+            pallets[peer]=(state.Revision,state.Solar);
+            states[peer]=state;
+            var packet=Encode(state);
+            crew.Publish(this,peer,packet,-1);
+            Replay(peer,packet,peer);
+            return true;
+        }
+
         internal override void Tick(float dt,bool publish)
         {
+            if(correction is SolarPallet load)
+            {
+                game.Cargo.Solar=load;
+                crew.FreightChanged();
+                correction=null;
+            }
             if(!publish) return;
             var next=new State { Ship=-1,Driver=-1,Pose=sent.Pose };
             if(game.Cargo.Controller is { } crane)
@@ -96,10 +151,21 @@ namespace Heliopause
                 next.Fits=game.Cargo.Rests;
                 next.Crowded=game.Cargo.Crowded;
             }
+            next.Revision=revision;
+            if(revision!=0 && next.Ship==crew.LocalPeer && !crew.Returning &&
+                game.Cargo.SolarClear(next.Solar.Where==SolarPallet.Place.None,out var clear))
+                next.Clear=clear;
+            bool due=next.Clear.Where!=SolarPallet.Place.None && Time.unscaledTimeAsDouble>=refresh;
             // The four-line frame locks on exact stops. The chain's dead band
             // could strand a remote frame just shy of zero on the last packet.
-            if(next.Same(sent) && (game.Cargo.Controller is not HeronCrane || SameFrame(next.Pose,sent.Pose))) return;
+            if(!due && next.Same(sent) && (game.Cargo.Controller is not HeronCrane || SameFrame(next.Pose,sent.Pose))) return;
             sent=next;
+            refresh=Time.unscaledTimeAsDouble+.5;
+            Send(Encode(next));
+        }
+
+        static byte[] Encode(in State next)
+        {
             using var stream=new MemoryStream(40);
             using var w=new BinaryWriter(stream);
             w.Write(next.Ship); w.Write(next.Driver);
@@ -118,7 +184,13 @@ namespace Heliopause
                 if(next.Floor.HasValue) w.Write(next.Floor.Value);
                 w.Write(next.Ground); w.Write(next.Fits); w.Write(next.Crowded);
             }
-            Send(stream.ToArray());
+            w.Write(next.Revision);
+            w.Write(next.Clear.Where==SolarPallet.Place.Ramp);
+            if(next.Clear.Where==SolarPallet.Place.Ramp)
+            {
+                w.Write(next.Clear.Foot.y); w.Write(next.Clear.Foot.z); w.Write(next.Clear.Pitch);
+            }
+            return stream.ToArray();
         }
 
         internal override Verdict Receive(int source,BinaryReader r)
@@ -142,11 +214,41 @@ namespace Heliopause
                 state.Ground=r.ReadSingle(); state.Fits=r.ReadBoolean(); state.Crowded=r.ReadBoolean();
                 if(!float.IsFinite(state.Ground) || state.Floor is float floor && !float.IsFinite(floor)) return Verdict.Malformed;
             }
-            if(source==crew.LocalPeer) return Verdict.Ignored;
+            state.Revision=r.ReadUInt32();
+            if(r.ReadBoolean())
+            {
+                state.Clear=new SolarPallet { Where=SolarPallet.Place.Ramp,Foot=new(0,r.ReadSingle(),r.ReadSingle()),Pitch=r.ReadSingle() };
+                if(!state.Clear.Valid || state.Ship!=source || state.Vehicle!=0 ||
+                    state.Solar.Where is not (SolarPallet.Place.None or SolarPallet.Place.Ramp)) return Verdict.Malformed;
+            }
+            if(r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+            if(source==crew.LocalPeer)
+            {
+                if(state.Revision<=revision || state.Ship!=source || crew.Me.Hull!=ShipType.Dray) return Verdict.Ignored;
+                revision=state.Revision;
+                correction=state.Solar;
+                return Verdict.Applied;
+            }
+            if(game==null && Pilot(source)?.Hull==ShipType.Dray)
+            {
+                if(!pallets.TryGetValue(source,out var paid) || state.Revision!=paid.revision) return Verdict.Ignored;
+                if(state.Ship==source)
+                {
+                    // A captain may move the paid pallet, never mint or erase it.
+                    if((state.Solar.Where==SolarPallet.Place.None)!=(paid.load.Where==SolarPallet.Place.None)) return Verdict.Ignored;
+                    pallets[source]=(paid.revision,state.Solar);
+                }
+                if(state.Clear.Where==SolarPallet.Place.Ramp) measured[source]=Time.unscaledTimeAsDouble;
+                else measured.Remove(source);
+            }
             states[source]=state;
             return Verdict.Applied;
         }
 
-        internal override void Left(int peer) => states.Remove(peer);
+        internal override void Left(int peer)
+        {
+            states.Remove(peer);
+            measured.Remove(peer);
+        }
     }
 }

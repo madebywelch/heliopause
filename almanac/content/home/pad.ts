@@ -5,7 +5,7 @@ export default {
   name: "Landing pad",
   keywords: ["landing platform", "parking"],
   since: "0111",
-  changed: "0301",
+  changed: "0311",
   hero: photos.pad,
   summary: "A landing pad gives ships and vehicles a smooth steel surface.",
   action: "Place a robot first, then choose Robots 1 and drag a square near its charger.",
@@ -31,8 +31,9 @@ export default {
   ],
   sections: [
     {
+      // Runtime/CrewHomes.cs (ServerWorld.Paves), RobotPlan.cs (PadWork.Probe).
       heading: "Follow the plates",
-      body: "The robot brings one crate per plate and welds the seams. The plates cover small stones, leaving the surface clear. If it parks short of the last row, bring more stock. Wait for it to drive clear before landing. Hold X with the Builder to recover the crates.",
+      body: "On Vesper, a local crew server checks nine spots across each section for rocks. If you see “Rock in the way”, clear the whole section or move the outline. The robot brings one crate per plate and welds the seams. The plates cover small stones. If it parks short of the last row, bring more stock. Wait for it to drive clear before landing. Hold X with the Builder to recover the crates.",
       picture: photos.weld,
     },
     {

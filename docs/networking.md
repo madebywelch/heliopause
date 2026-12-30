@@ -20,7 +20,11 @@ Set `PLAYER` to the executable inside the app. Wait for `Crew server listening o
 
 One process hosts a fresh world in memory on loopback. It keeps time and accepts guests after everyone leaves. Stop the process to discard the world. No account or host save is involved. The server owns admissions, the seed, landing sites on Vesper, the shared clock and the ordered histories. Guests fly their own ships and draw the scene. This uses the existing protocol and adds zero bytes per update. With no guests there is no game traffic.
 
-Run `python3 -B Tools/Tests/Crew/run.py server` on a Studio. It builds once, picks an isolated loopback port, starts the empty server, joins with an ordinary muted player, checks gear and clock exchange and leaves the server running empty for another second.
+On the local server a Dray starts empty. The server keeps one solar pallet slot per pilot for the life of the world. Only a yard transfer changes occupancy. The captain moves an existing load and checks the hook, people and colliders in the local scene. The listener checks the captain, landing, ramp stroke and slope, released load and a clearance sample less than a second old. It trusts the captain for scene physics. A transfer or reconnect advances the slot revision and sends the result directly to the captain. Nearby observers get the latest retained crane state within 250 m. Nothing is inferred from seed or clock.
+
+Crane v4 adds a four-byte revision and one clearance flag per report. A clear ramp adds 12 bytes for the measured foot and pitch. While clear and otherwise idle the captain refreshes twice per second, 122 bytes/s empty or 154 bytes/s loaded including replica headers, excluding transport. A closed idle ramp sends nothing.
+
+Run `python3 -B Tools/Tests/Crew/run.py server` on a Studio. It builds once, picks an isolated loopback port, starts the empty server, joins with an ordinary muted player, checks gear, clock exchange and solar pallet transfers and leaves the server running empty for another second.
 
 ## Before adding a shared feature
 
