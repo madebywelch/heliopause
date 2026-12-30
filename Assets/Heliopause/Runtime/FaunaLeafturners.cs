@@ -66,6 +66,7 @@ namespace Heliopause
             internal uint id;
             internal float offset;
             internal float previous;
+            internal LeafturnerAudio.Motion motion;
         }
 
         internal readonly Place[] sites=new Place[20];
@@ -172,8 +173,6 @@ namespace Heliopause
                 site.previous=t;
                 if(continuous && before==0 && hiding==0)
                 {
-                    if(was<1.5f && age>=1.5f) audio.Lift(at);
-                    if(was<2.7f && age>=2.7f) audio.Shred(at);
                     if(was<5.3f && age>=5.3f) audio.Fall(at);
                     if(i%3==0 && was<7 && age>=7) audio.Shells(at);
                 }
@@ -181,10 +180,7 @@ namespace Heliopause
                 float bite=SmoothStep(0,1,(age-2.7f)/2.6f);
                 if(age is >=1.5f and <=9 || was is >=1.5f and <=9 || !continuous)
                     scraps.Bend(i,in site,lift*(1-hiding),bite,age);
-                // Keep audible neighbours on schedule without posing 28 legs
-                // outside the lens. Include the full run back into cover.
-                if(hiding>=1 || distance>3.5f*3.5f ||
-                    !GeometryUtility.TestPlanesAABB(planes,new Bounds(at,Vector3.one*.11f))) continue;
+                if(distance>3.5f*3.5f) continue;
                 var turn=inverse*site.turn;
                 float path=Min(0,Min(t-walk,back-t));
                 float along=Lerp(Max(-walk,path)*LeafturnerMotion.Pace,-.037f,hiding);
@@ -196,7 +192,10 @@ namespace Heliopause
                     Speed=moving?LeafturnerMotion.Pace:0,Phase=2*PI*along/(LeafturnerMotion.Stride*size),
                     Alarm=hiding,Act=working?FaunaAct.Shove:FaunaAct.Free,ActAge=working?age:0
                 };
-                models.Draw(in a,true);
+                // Prime silently after a gap. Off-camera neighbours still sound.
+                site.motion.Tick(continuous && before==0?audio:null,in a);
+                if(hiding<1 && GeometryUtility.TestPlanesAABB(planes,new Bounds(at,Vector3.one*.11f)))
+                    models.Draw(in a,true);
             }
             if(flee && continuous) audio.Scurry(call);
             if(before<.65f && hiding>=.65f && continuous) audio.Fall(call);

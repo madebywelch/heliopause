@@ -48,7 +48,7 @@ namespace Heliopause
                     float phase=animal.Phase/(2*Mathf.PI);
                     if(!lastPhase.HasValue || Mathf.Abs(phase-lastPhase.Value)>=2)
                     {
-                        audio.Play(audio.walk,animal.Position,.5f);
+                        audio?.Play(audio.walk,animal.Position,.5f);
                         lastPhase=phase;
                     }
                 }
@@ -58,14 +58,12 @@ namespace Heliopause
                 int cue=age<1.5f || age>=5.3f?0:age<2.7f?1:2+Mathf.FloorToInt((age-2.7f)/.52f);
                 if(cue==feeding) return;
                 feeding=cue;
-                if(cue==1) audio.Lift(animal.Position);
-                if(cue>=2) audio.Shred(animal.Position);
+                if(cue==1) audio?.Play(audio.lift,animal.Position);
+                if(cue>=2) audio?.Play(audio.shred,animal.Position,.65f);
             }
         }
 
-        internal void Lift(Vector3 at) => Play(lift,at);
         internal void Fall(Vector3 at) => Play(fall,at);
-        internal void Shred(Vector3 at) => Play(shred,at);
         internal void Scurry(Vector3 at) => Play(scurry,at);
         internal void Shells(Vector3 at) => Play(shells,at);
 
@@ -78,8 +76,12 @@ namespace Heliopause
             float gain=game.Settings.nature*Hearing.Level(game.weather.LocalAir.Density)
                 *(game.sounds ? game.sounds.Others*game.sounds.Yield : 1);
             if(sky==null || gain<=0) return;
-            foreach(var (source,filter) in voices)
+            // Repeated taps and bites share one voice. Leave the other
+            // free for the peel or a sudden retreat.
+            bool detail=takes==walk || takes==shred;
+            for(int i=detail?1:0;i<voices.Length;i++)
             {
+                var (source,filter)=voices[i];
                 if(source.isPlaying) continue;
                 source.transform.position=at;
                 filter.cutoffFrequency=sky.Cutoff(distance);

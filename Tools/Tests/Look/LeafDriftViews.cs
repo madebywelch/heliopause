@@ -22,8 +22,15 @@ namespace Heliopause
             game.Pack.Stow();
             foreach(var part in game.GetComponentsInChildren<Renderer>()) part.enabled=false;
             var flora=game.weather.GetComponent<FloraField>();
-            if(!flora.WillowDrift(tube.x+tube.hole.x,tube.z+tube.hole.z,out var bed,out float radius))
-                throw new InvalidOperationException("Missing wet willow leaves");
+            Unity.Mathematics.double3 bed;
+            float radius;
+            int frames=0;
+            while(!flora.WillowDrift(tube.x+tube.hole.x,tube.z+tube.hole.z,out bed,out radius))
+            {
+                if(++frames>=120) throw new InvalidOperationException("Missing wet willow leaves after 120 frames");
+                CaveTick();
+                yield return Frames(1);
+            }
             var centre=Place(bed.x,bed.z,(float)bed.y);
             var inv=Quaternion.Inverse(game.Rotation);
             var up=inv*Vector3.up;
