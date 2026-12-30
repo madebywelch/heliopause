@@ -1,3 +1,8 @@
+0296
+- Plug the Drover into the Dray to recharge the sealed Cellarer bed
+- Board your finished Dray at the port door on your home platform
+- Lowmane herds return to their old grazing grounds on Lumen
+
 0295
 - Ground refreshes within four frames as you walk or turn
 

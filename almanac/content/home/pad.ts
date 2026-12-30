@@ -5,7 +5,7 @@ export default {
   name: "Landing pad",
   keywords: ["landing platform", "parking"],
   since: "0111",
-  changed: "0288",
+  changed: "0294",
   hero: photos.pad,
   summary: "A landing pad gives ships and vehicles a smooth steel surface.",
   action: "Place a robot first, then choose Robots 1 and drag a square near its charger.",
@@ -37,14 +37,14 @@ export default {
     },
     {
       heading: "On uneven ground",
-      body: "For a strip two pads long, select Pad and tap T for a larger survey. Click a green section to order it. If you see Grade and pave, Shift-click and leave turning space for the blade. Hold X on the ordered section to cancel grading.",
+      body: "You can walk up tilted plates once they’re in place. For a strip two pads long, select Pad and tap T for a larger survey. Click a green section to order it. If you see Grade and pave, Shift-click and leave turning space for the blade. Hold X on the ordered section to cancel grading.",
       picture: photos.strip,
     },
     {
       // Runtime/HomeWheel.cs, HomeLedger.cs (TestFit, Remove), RobotCrew.cs (Shipyard), HomeBoard.cs.
       heading: "Order a greenhouse",
       keywords: ["Habitat", "Greenhouse frame", "Place a builder at this home"],
-      body: "Reserve half a finished pad, clear of any Dray berth. With the Builder, hold Q, turn to Habitat and press 6. Release Q and click the paving. The greenhouse locks the plates beneath it in place. Keep the doorway clear for a charged robot to weld the frame. Once the windows appear, stow the Builder and press E at the door to open or close it. In solo play, Heron can lift the greenhouse and return it to the same spot.",
+      body: "Reserve half a finished pad, clear of any Dray berth. With the Builder, hold Q, turn to Habitat and press 6. Release Q and click the paving. The greenhouse locks the plates beneath it in place. Keep the doorway clear for a charged robot to weld the frame. Once the windows appear, stow the Builder and press E at the door to open or close it. In solo play, Heron can lift the greenhouse and either join it to your home or return it to the same spot.",
       picture: {
         src: "/home-greenhouse.webp",
         alt: "A greenhouse occupies the left half of a steel pad. Its open door faces the short end, with two large windows along the side.",

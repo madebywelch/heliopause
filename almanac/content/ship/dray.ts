@@ -13,7 +13,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0290",
+  changed: "0293",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
@@ -48,17 +48,26 @@ export default {
     {
       // Runtime/HomeShipOrder.cs (DrayBerth) and HomeBoard.cs.
       heading: "Check the berth at home",
-      body: "Centre the Builder’s free Dray outline on a finished deck 36 m long and 18 m wide. A slope is fine if it runs evenly across the whole deck. Even one missing plate blocks the order. Press E at the beacon when Order a Dray appears. Supply the order at the beacon. One builder robot lays the keel and landing legs, raises the ribs and fits the decks, tanks and outer skin. Hull complete means the ship still needs wiring and engines.",
+      body: "Centre the Builder’s free Dray outline on a finished deck 36 m long and 18 m wide. A slope is fine if it runs evenly across the whole deck. Even one missing plate blocks the order. Press E at the beacon when Order a Dray appears. Supply the order at the beacon. One builder robot lays the keel and landing legs, raises the ribs and fits the decks, tanks and outer skin. Hull complete means the ship still needs wiring, engines and a helm.",
       picture: photos.keel,
     },
     {
       // Runtime/HomeBoard.cs, HomeShipOrder.cs (Feed, Aft, Carrier), HomeYard.cs (Run).
       heading: "Wire the hull by hand",
-      keywords: ["port hatch", "aft socket", "Ready for engines"],
-      body: "Face the nose and go to the left side. Free your hands and press E at the loose plug by the port hatch. Walk about 7 m toward the stern along the same side. Aim at the aft socket and press E. Look for “Ready for engines”. The ship can’t fly yet. If you stray more than 10 m from the hatch or resume before connecting, pick up the plug at the hatch again.",
+      keywords: ["port hatch", "aft socket", "aft orange ring"],
+      body: "Face the nose and go to the left side. Free your hands and press E at the loose plug by the port hatch. Walk about 7 m toward the stern along the same side. Aim at the aft socket and press E. If you stray more than 10 m from the hatch or resume before connecting, pick up the plug at the hatch again.",
       picture: {
         src: "/0290-home-dray-wire.webp",
         alt: "A black cable runs from the open socket cover along the orange rail below Dray’s hull panels.",
+      },
+    },
+    {
+      // Runtime/HomeShipOrder.cs (Stations, Next), HomeBoard.cs (AimMount).
+      heading: "Fit the engines and helm",
+      body: "After wiring, look under the aft orange ring on the port side. With free hands, aim at the mount and press E to fit the engines. Repeat on the starboard side. Climb the port steps into the cab and press E at the helm mount. Look for “Dray complete”.",
+      picture: {
+        src: "/dray-skin.webp",
+        alt: "The empty orange engine rings sit behind the dark side panels of a partly built Dray.",
       },
     },
     {

@@ -102,12 +102,14 @@ namespace Heliopause
             (Request.Helm,Step.Helm,new(new(0,2.69f,14),new(.84f,.12f,.98f)),"helm")
         };
 
+        internal string DeliveryStatus, Receipt;
+
         internal string Next => Stage switch
         {
             Step.Engines=>"Fit the port engines under the aft orange ring",
             Step.Starboard=>"Fit the starboard engines under the aft orange ring",
             Step.Helm=>"Set the helm in the cab via the port steps",
-            Step.Complete=>"Dray complete",
+            Step.Complete=>DeliveryStatus??"Dray complete. Step off the ship to board at the door.",
             _=>"Connect the Dray wiring first"
         };
 
@@ -261,6 +263,7 @@ namespace Heliopause
         {
             public int Fitting, Hull;
             public Step Stage;
+            public string Receipt;
             public bool Returning;
             public int[] Grams;
             public ItemStack[] Cargo;
@@ -271,7 +274,7 @@ namespace Heliopause
             var rows=new Record[site.Ships.Count];
             int n=0;
             foreach(var (id,order) in site.Ships)
-                rows[n++]=new Record { Fitting=id, Hull=ShipType.Dray.Id, Stage=order.Stage, Returning=order.Returning,
+                rows[n++]=new Record { Fitting=id, Hull=ShipType.Dray.Id, Stage=order.Stage, Returning=order.Returning, Receipt=order.Receipt,
                     Grams=(int[])order.given.Clone(), Cargo=order.cargo.ToArray() };
             return rows;
         }
@@ -284,7 +287,7 @@ namespace Heliopause
         internal static bool Restore(HomeSite site,Record row)
         {
             if(row.Hull!=ShipType.Dray.Id || row.Grams?.Length!=bill.Length+1 || row.Cargo==null) return false;
-            var order=new HomeShipOrder { Stage=row.Stage, Returning=row.Returning };
+            var order=new HomeShipOrder { Stage=row.Stage, Returning=row.Returning, Receipt=row.Receipt };
             int kg=row.Grams[bill.Length];
             if(kg<0 || kg>earth || kg%1000!=0 || row.Returning && (kg!=0 || row.Cargo.Length==0)) return false;
             order.given[bill.Length]=kg;
@@ -357,6 +360,12 @@ namespace Heliopause
                 foreach(var ship in site.Ships.Values) if(ship.Carrier==peer) return true;
             }
             return false;
+        }
+
+        internal void Delivered(HomeSite site,ushort id)
+        {
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.ShipOrder, Fitting=id });
         }
 
         internal void ReleaseWire(HomeSite site,ushort id)

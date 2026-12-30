@@ -305,7 +305,7 @@ namespace Heliopause
                     }
                 if(!Crew.IsHost) { Notify("Only the host can change ships."); return; }
             }
-            if(!CanChangeShip || !Crew.Active && !Poor || TestFlight) { Notify("Wait until your journey resumes."); return; }
+            if(!CanChangeShip || TestFlight) { Notify("Wait until your journey resumes."); return; }
             if(!FreightLanded) { Notify("Land on dry ground before changing ships."); return; }
             if(EngineOn || EngineSpool>0) { Notify("Stop the engines before changing ships."); return; }
             if(Full || Home.Carried!=null) { Notify("Put down what you are carrying first."); return; }
@@ -315,7 +315,7 @@ namespace Heliopause
             foreach(var site in Home.Ledger.Sites)
             {
                 var home=site.Anchor;
-                if(!site.Standing || home.World!=ship.Port.World || !Home.ShipNear(FreightPeer,home.World,home.East,home.North) ||
+                if(!site.Standing && site.Pads.Count==0 || home.World!=ship.Port.World || !Home.ShipNear(FreightPeer,home.World,home.East,home.North) ||
                     FreightRoute.Offset(home.World,home.East/OceanWorld.Radius,home.North/OceanWorld.Radius,
                         ship.Port.East,ship.Port.North).magnitude>HomeLedger.Hose) continue;
                 if(Crew.Active)

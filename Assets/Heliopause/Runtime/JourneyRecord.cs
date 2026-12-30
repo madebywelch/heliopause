@@ -132,6 +132,7 @@ namespace Heliopause
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
             ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, LatestSchema=RoofFreight, Sized=5;
         internal const int ParkedLimit=8;
+        public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
         public int Version;
@@ -1099,6 +1100,7 @@ namespace Heliopause
                     Debug.LogWarning($"Home {saved.Id} could not be read. It stays in the save.");
                     continue;
                 }
+                if(world is HomeField yard) yard.RecoverDelivery(site);
                 ledger.Adopt(site,world);
                 HomeCode.Air(site,Convert.FromBase64String(saved.Air??""));
                 HomeCode.Temperatures(site,Convert.FromBase64String(saved.Temperatures??""));

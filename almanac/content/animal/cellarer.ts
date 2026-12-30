@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0290",
+  changed: "0294",
   related: ["drover", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -36,10 +36,10 @@ export default {
   },
   sections: [
     {
-      // Runtime/HomeBoard.cs (Status), CellarerRoom.cs (Read), KeeperNursery.cs (Preview, Measure), KeeperSupply.cs (Catch, Stock), FloraStarterTray.cs (Advance, Prompt).
+      // Runtime/HomeBoard.cs (Status), Instruments.cs (StripRow), CellarerRoom.cs (Read), KeeperNursery.cs (Preview, Measure), KeeperSupply.cs (Catch, Stock), FloraStarterTray.cs (Advance, Prompt).
       heading: "Check a pair’s sand beds at home",
       keywords: ["Habitat", "Starter moisture", "Join two sand beds", "wick", "tray moisture"],
-      body: "Stow the Builder and aim at the entrance bed. The nursery checks its sand and the sand under the neighbouring tray. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Put Panewort skins in home lockers. Press F at the entrance bed to reserve 30 g or return them.",
+      body: "Stow the Builder and aim at the entrance bed. The first line shows sand and covered tray readings. The second shows rainwater, skins and the full nursery warning. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Put Panewort skins in home lockers. Press F at the entrance bed to reserve 30 g or return them.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "The pale bed in front holds sand. The dark peat bed by the windows cannot serve as the second sand bed.",
@@ -86,7 +86,16 @@ export default {
       // Runtime/KeeperTray.cs (AimTray), KeeperTransport.cs (DroverIssue, StowFounders, MoveFounders).
       heading: "Take the sealed pair home",
       keywords: ["Free both Drover straps", "Unload sealed pair", "cold sleep"],
-      body: "Park the empty Drover at least 25 m from every burrow opening. Walk back to the white case, staying within 60 m of the Drover. Make room in your pack for the tray and skins. Press E at the case to load both Cellarers. In a crew, the host moves the case. At home, park within 60 m, empty your hands and press Shift+E at a sand bed. The case rests on the sand in cold sleep. Repeat to load it again.",
+      body: "Park the empty Drover at least 25 m from every burrow opening. Walk back to the white case, staying within 60 m of the Drover. Make room in your pack for the tray and skins. Press E at the case to load both Cellarers. In a crew, the host moves the case. At home, park within 60 m, empty your hands and press Shift+E at a sand bed. The case rests on the sand in cold sleep. Use Shift+E again while the pair sleeps to reload it.",
+      picture: {
+        src: "/drover.webp",
+        alt: "The four-wheeled Drover stands beside a trike on the sand of Ochre.",
+      },
+    },
+    {
+      // Runtime/HomeBoard.cs (StartTags, Handle), KeeperTransport.cs (TendFounders, AttendFounders).
+      heading: "Name and wake both Cellarers",
+      body: "Inside the home, point at the sand bed holding the case. In a crew, the host does this. Press Shift+F, type up to 20 characters for A and press Enter. Name B and press Enter to save both names. Esc cancels both. Clear any nursery warning until you see “Wake both”. Press Ctrl+E to wake the pair. If conditions turn dangerous, press Ctrl+E again to put both back in cold sleep.",
       picture: {
         src: "/0290-home-habitat-beds.webp",
         alt: "A white case with two dark lids and two green lights rests on the sand bed inside a home.",
@@ -112,9 +121,9 @@ export default {
       },
     },
     {
-      // Runtime/ColonyCellarbread.cs (Garden, Loaf, town.Alive).
+      // Runtime/ColonyCellarer.cs, CellarerAudio.cs (TickGrit), ColonyCellarbread.cs (Garden, Loaf, town.Alive).
       heading: "Cellarbread under the chimney",
-      body: "Watch for workers to confirm the town is alive. Dig beside the central chimney with the soil hose. About 1.5 to 2 m down, look for pale, lobed loaves in the sand. This fungus is Cellarbread. Workers can seal a small opening in the chimney after 10 minutes. Leave the garden itself exposed for an hour and it dies. The colony leaves at dusk.",
+      body: "Even with the lids shut, listen for knocks under the sand. Watch for ore-coloured grit rising from the chimney. Stand within 8 m to hear fresh ore tick as it rolls down the rim. Dig beside the central chimney with the soil hose. About 1.5 to 2 m down, look for pale, lobed loaves in the sand. This fungus is Cellarbread. Workers can seal a small opening in the chimney after 10 minutes. Leave the garden itself exposed for an hour and it dies. The colony leaves at dusk.",
       picture: {
         src: "/cellarbread.webp",
         alt: "A cluster of cream and tan loaves with deep seams lies exposed in orange sand.",

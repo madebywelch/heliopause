@@ -309,6 +309,58 @@ namespace Heliopause
             }
         }
 
+        // HELIOPAUSE_SHIP=Dray, home-habitat-trip. Start just after pickup.
+        static IEnumerator FounderTrip(FounderBed pair)
+        {
+            var rover=game.Drover;
+            var ledger=game.Manifest;
+            var field=game.weather.GetComponent<FloraField>();
+            Stand(new Vector3(.85f,.05f,-2.5f));
+            yield return Settle(30);
+            Require(game.Hull==ShipType.Dray && rover.Docked && ledger.AttachBed(game,pair.id,FounderCargo.Grams),
+                "sealed pair and starter on Drover");
+            game.FounderCases.Add(pair.id,new FounderCargo {town=97,bed=pair,first="Flint",second="Saffron"});
+            FounderCargo Bed() => game.FounderCases[pair.id];
+            double bus=game.Power.ServiceBudget;
+            field.TickCases(3600);
+            Require(Math.Abs(Bed().Reserve-280)<.001 && bus==game.Power.ServiceBudget,"unplugged hour costs 40 Wh from reserve alone");
+            float kg=FounderCargo.Grams/1000f;
+            var parked=game.Cargo.Crane.Pose;
+            var ring=rover.Root.TransformPoint(rover.Ring);
+            game.Cargo.Crane.Settle(new CranePose {At=new Vector2(ring.x,ring.z),Drop=.10f});
+            Require(game.Cargo.Hook(rover) && game.Cargo.Crane is DrayCrane crane &&
+                Mathf.Abs(crane.Load-rover.Kilograms-kg)<.001f && !ledger.DetachBed(game,pair.id),
+                "crane lifts the Drover and 12.846 kg once");
+            yield return frames(30);
+            var at=rover.Root.position;
+            yield return shot("cellarer-lift",at+new Vector3(2.45f,1.65f,-1.85f),at+Vector3.up*.95f,55);
+            rover.Return();
+            game.Cargo.Crane.Settle(parked);
+            yield return frames(30);
+            rover.ToggleService();
+            Require(rover.Servicing,"service reel connected");
+            bus=game.Power.ServiceBudget;
+            field.TickCases(600);
+            Require(Math.Abs((bus-game.Power.ServiceBudget)*1000-100d/6)<.001 && Math.Abs(Bed().Reserve-290)<.1,
+                "100 W cable holds at 40 W and restores 10 Wh in ten minutes");
+            var saved=JsonUtility.ToJson(new JourneyRecord {FounderCases=game.SaveCases(),Cargo=ledger.Snapshot().Where(x=>x!=null).ToArray()});
+            var record=JsonUtility.FromJson<JourneyRecord>(saved);
+            game.RestoreCases(record.FounderCases);
+            Require(ledger.Restore(record.Cargo,0) && ledger.StrappedTo(2)==ledger.StrappedTo(3) &&
+                ledger.StrappedTo(2)?.Id==pair.id && Math.Abs(Bed().Reserve-290)<.1,"one saved charge across both straps");
+            field.TickCases(3600);
+            bus=game.Power.ServiceBudget;
+            field.TickCases(3600);
+            Require(Math.Abs((bus-game.Power.ServiceBudget)*1000-40)<.001 && Bed().Reserve==320 &&
+                Bed().suppliedW==40,"charged bed draws exactly 40 Wh in an hour");
+            yield return frames(20);
+            var mount=rover.Frame.Mounts;
+            var centre=(mount[0].position+mount[1].position)*.5f;
+            yield return shot("cellarer-cable",centre+new Vector3(1.25f,.78f,-.84f),centre+new Vector3(0,.13f,.4f),55);
+            rover.DisconnectService();
+            field.TickCases(900);
+        }
+
         static void CheckFounders(HomeSite site)
         {
             var sand=site.Fittings.Values.Where(f=>f.Kind==HomeKind.SandBed).OrderBy(f=>f.Position.x).First();
@@ -382,8 +434,9 @@ namespace Heliopause
             place(new Vector3(18,0,4),0);
             HomeSite site=null;
             bool founders=only=="home-habitat-founders";
-            bool beds=only=="home-habitat-beds", cost=only=="home-habitat-cost", warm=founders || cost || only=="home-habitat-warm", chill=only=="home-habitat-chill";
-            var anchor=Find(4,2,2.2f);
+            bool trip=only=="home-habitat-trip";
+            bool beds=trip || only=="home-habitat-beds", cost=only=="home-habitat-cost", warm=founders || cost || only=="home-habitat-warm", chill=only=="home-habitat-chill";
+            var anchor=Find(4,2,2.2f,to:trip?43:58);
             if(beds || warm) anchor.Level+=1;
             // Living room, then a wall with a pane and a door, then the room with a climate of its own.
             Room(ref site,anchor,0,3,0,1,new Dictionary<ushort,HomeKind>
@@ -438,16 +491,27 @@ namespace Heliopause
                 FloraStarterTray.Step(site,600);
                 Require(restored.TrayWater is >=.50 and <=.65 && restored.SandWater is >=.10 and <=.25,"wick rewets only tray");
                 var pair=new FounderBed {id=Guid.NewGuid().ToString("N"),visits=2,departing=true,sealedBed=true};
-                var cargo=new FounderCargo {town=97,bed=pair,site=site.Id,fitting=pan.Key};
-                game.RestoreCases(new[]{cargo});
-                Require(game.FounderCases[pair.id].first=="" && game.FounderCases[pair.id].second=="","older cases keep both unnamed adults");
-                Require(FounderCargo.Tag("  Flint\u202e  ")=="Flint" && FounderCargo.Tag("<b>")=="<b>","chat rules leave literal text");
-                cargo.first="Flint";
-                cargo.second="Saffron";
-                game.FounderCases[pair.id]=cargo;
+                if(trip)
+                {
+                    yield return FounderTrip(pair);
+                    Stand(World(site,new Vector3(5,.05f,2)));
+                    Require(game.MoveFounders(site,site.Fittings[pan.Key]) && game.Manifest.StrappedTo(2)==null &&
+                        game.Manifest.StrappedTo(3)==null,"sealed unload releases both receivers");
+                }
+                else
+                {
+                    var cargo=new FounderCargo {town=97,bed=pair,site=site.Id,fitting=pan.Key};
+                    game.RestoreCases(new[]{cargo});
+                    Require(game.FounderCases[pair.id].first=="" && game.FounderCases[pair.id].second=="","older cases keep both unnamed adults");
+                    Require(FounderCargo.Tag("  Flint\u202e  ")=="Flint" && FounderCargo.Tag("<b>")=="<b>","chat rules leave literal text");
+                    cargo.first="Flint";
+                    cargo.second="Saffron";
+                    game.FounderCases[pair.id]=cargo;
+                }
                 var cases=JsonUtility.ToJson(new JourneyRecord {FounderCases=game.SaveCases()});
                 game.RestoreCases(JsonUtility.FromJson<JourneyRecord>(cases).FounderCases);
                 Require(game.FoundersAt(site.Id,pan.Key)==pair.id && game.FounderCases.TryGetValue(pair.id,out var kept) &&
+                    kept.bed.sealedBed && (!trip || Math.Abs(kept.Reserve-310)<.1) &&
                     kept.first=="Flint" && kept.second=="Saffron" && kept.bed.Animal(kept.town,0)==pair.Animal(97,0) && kept.bed.Animal(kept.town,1)==pair.Animal(97,1),
                     "both sealed channels at the same sand bed after Continue");
                 Stand(World(site,new Vector3(5.25f,.05f,1.14f)));

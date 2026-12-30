@@ -12,11 +12,11 @@ export default {
       "M0 8Q0 4 12 4H16L17 1H22L23 4H62L63 1H70L71 4H75Q82 4 87 8H92Q100 9 100 17L97 21H76L73 10H70V14H68V28L71 29V30H62V29L65 28V14H63V10H54V13H28V10H23V14H21V28L24 29V30H15V29L18 28V14H16V10H5Z M90 10H94Q98 11 98 17H90Z M63 1V0H70V1Z M17 1V0H22V1Z",
   },
   since: "0199",
-  changed: "0288",
+  changed: "0293",
   summary: "Heron is a base builder with a lifting frame under the long spine behind the cabin.",
   action: "Use the crane remote to lift an ore box, fly it to another site and set it down.",
   facts: shipFacts("Heron"),
-  related: ["first-flight", "dray", "freight", "pad", "sealing-foam"],
+  related: ["first-flight", "dray", "freight", "home", "pad", "sealing-foam"],
   hero: {
     src: "/heron.webp",
     alt: "Heron on Lumen, with a lifting frame between the landing legs and a vertical ladder below the open side hatch.",
@@ -106,10 +106,20 @@ export default {
     {
       // Runtime/CraneFreight.cs (RoofTarget call), CraneGreenhouse.cs (DriveRoof, RoofClear).
       heading: "Fly a greenhouse in solo play",
-      body: "Clear people and cargo from your finished greenhouse. Line up all four pins over the roof and hold F at Grab greenhouse. Raise the frame until pinned before flying. You can only return it to its original spot. Land there, line up over the same paving and hold F at Return greenhouse.",
+      body: "Clear people and cargo from your finished greenhouse. Line up all four pins over the roof and hold F at Grab greenhouse. Raise the frame until pinned before flying. Fly it to your home or line up over the original paving and hold F at Return greenhouse.",
       picture: {
         src: "/heron-return.webp",
         alt: "Heron’s lifting frame holds the greenhouse just above its glowing outline on the pad.",
+      },
+    },
+    {
+      // Runtime/CraneGreenhouse.cs (JoinTarget, DriveRoof), HomeLedger.cs (GreenhouseEdge), CraneSight.cs (Corner).
+      heading: "Join a greenhouse to your home",
+      keywords: ["Align both ends", "Clear the footprint", "Need a plain wall at the door"],
+      body: "In solo play, turn the long side parallel to two outside panels of your home. The door needs a plain wall. The other panel can be a wall or window. Remove anything hanging on either panel. Line up all four pins over the outline on firm, unpaved ground. In the last half metre, the crane camera picks the pin farthest from its socket. Centre the white dot in the ring. Amber turns teal when the frame fits. At Set down, hold F until the frame releases the roof.",
+      picture: {
+        src: "/0291-align.webp",
+        alt: "A green outline marks both ends of the room below the greenhouse hanging from Heron.",
       },
     },
     {

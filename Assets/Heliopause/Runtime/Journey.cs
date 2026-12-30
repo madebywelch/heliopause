@@ -123,7 +123,7 @@ namespace Heliopause
 
         internal static bool Board(Expedition game,ShipRecord ship)
         {
-            if(game!=owner || !game.Poor || !Solo(game) || parked==null) return false;
+            if(game!=owner || !Solo(game) || parked==null) return false;
             int index=Array.IndexOf(parked,ship);
             if(index<0) return false;
             // Flush any pending autosave first. Leave the outgoing flight in
@@ -191,7 +191,7 @@ namespace Heliopause
             seed=data.Seed;
             port=data.Port;
             parked=data.Parked;
-            if(data.Poor) game.Crew.SetParked(parked);
+            game.Crew.SetParked(parked);
             landed=game.FreightLanded;
             elapsed=0;
             Times.Resume(data,back);

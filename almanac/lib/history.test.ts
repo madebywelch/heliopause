@@ -232,3 +232,47 @@ it("corrects the skin ration and keeps unavailable Keepnuts out of planting advi
   expect(beds.changes[0].text).toContain("30 g");
   expect(beds.changes[0].ids.sort()).toEqual(["cellarer", "home", "ochre"]);
 });
+
+it("links each 0291 change to the relevant instructions", () => {
+  const [build] = history(
+    `0291
+- Friends who join later see felled trees and trampled ground
+- Swift saves faster on landing after long surface trips
+- In solo play, use Heron to join a greenhouse to your home
+- Foldrays now nest among the Knotbloom on Vesper's new terrain
+- Sand beds show supplies and the full warning on a second line`,
+    "",
+    entries,
+  );
+  expect(build.changes.map((line) => line.ids.sort())).toEqual([
+    ["first-flight"],
+    ["swift"],
+    ["heron", "home", "pad"],
+    ["foldray", "vesper", "vesper-plants"],
+    ["cellarer", "home"],
+  ]);
+});
+
+it("links new controls and crew changes through 0294", () => {
+  const builds = history(
+    `0294
+- Ctrl+E at the sand bed wakes both Cellarers or tucks them in
+- You can walk up tilted pad plates without falling through
+0293
+- Fit both Dray engines, then climb aboard to set the helm
+- Animal deaths are remembered even when the host is away
+0292
+- Press Shift+F at the sand bed to name both Cellarers
+- Check food for two Foldray families at the shutter`,
+    "",
+    entries,
+  );
+  expect(builds.flatMap((build) => build.changes.map((line) => line.ids.sort()))).toEqual([
+    ["cellarer", "home"],
+    ["pad"],
+    ["dray", "home"],
+    ["first-flight"],
+    ["cellarer", "home"],
+    ["foldray", "home"],
+  ]);
+});

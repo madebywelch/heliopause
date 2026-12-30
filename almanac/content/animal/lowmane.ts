@@ -9,7 +9,7 @@ export default {
   name: "Lowmane",
   keywords: ["shaggy herd"],
   since: "0142",
-  changed: "0277",
+  changed: "0294",
   related: ["swift", "lumen", "lumen-plants"],
   summary: "The Lowmane is a shaggy brown grazer that lives in family herds on Lumen.",
   action:
@@ -55,7 +55,8 @@ export default {
     },
     {
       heading: "A ring in the snow",
-      body: "No predator hunts Lowmanes on Lumen. In a storm, adults can turn outwards around the calves. Watch them spread out as the weather clears. They can graze at night while Rime is above the horizon and bed down when it sets. On a warm day they stop feeding, raise their heads and stand broadside to the wind with their mouths open.",
+      // Runtime/LowmaneHerd.cs (GrazingRange and daily rotation).
+      body: "Follow a herd up to 360 m from its bed to find fresh grazing. Each day the herd leaves at least a quarter of its feeding grounds to regrow. No predator hunts Lowmanes on Lumen. In a storm, adults can turn outwards around the calves. Watch them spread out as the weather clears. They can graze at night while Rime is above the horizon and bed down when it sets. On a warm day they stop feeding, raise their heads and stand broadside to the wind with their mouths open.",
       picture: {
         src: "/lowmane-ring.webp",
         alt: "Eight adults face out across the snow with two smaller Lowmanes in the middle.",

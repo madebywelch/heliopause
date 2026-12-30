@@ -2,16 +2,16 @@
 export default {
   name: "Foldray",
   since: "0288",
-  changed: "0288",
+  changed: "0292",
   related: ["vesper", "vesper-plants", "wickwing", "home"],
   keywords: ["pearls", "Knotbloom", "nectar"],
   summary: "The Foldray is a low-flying pollinator with dark wings edged in pale spots.",
-  action: "Follow one through Vesper’s meadow grass to a nest under a flat stone.",
+  action: "On Vesper, follow one back from the Knotbloom to a nest under a flat stone.",
   facts: [
-    ["Family size", "6", "Foldrays"],
+    ["Founding family", "6", "Foldrays"],
     ["Air temperature for flight", "10 to 28", "°C"],
     ["Maximum wind along the route", "2", "m/s"],
-    ["Nest capacity", "10", "pearls"],
+    ["Pearls per store", "10", "pearls"],
   ],
   hero: {
     src: "/foldray-wild-0.webp",
@@ -19,17 +19,26 @@ export default {
   },
   sections: [
     {
-      heading: "A store for the night",
-      body: "In calm daylight, watch for one Foldray at a time to leave the stone for an open Knotbloom. It brings nectar back to the family. Listen for a pearl rolling into a hollow as they store the surplus. When fresh sugar runs out, they open a pearl for food.",
+      // Runtime/FaunaFoldray.cs (Bank, Here, SurveyRays, Rations, Grow, Return).
+      heading: "Find the nest",
+      body: "On Vesper’s original and new terrain, look among the Knotbloom in the meadow. The family comes into view within 32 m of the nest.",
       picture: {
         src: "/foldray-wild-2.webp",
         alt: "A Foldray steps onto the stone lip beside a straw nest. The rest of the family lies together in the shade.",
       },
     },
     {
-      // Runtime/HomeBoard.cs (FoldrayShutter).
+      heading: "A store for the night",
+      picture: {
+        src: "/0291-nest.webp",
+        alt: "A Foldray returns to the woven nest where the family rests beneath a slab of stone.",
+      },
+      body: "In calm daylight, watch for one Foldray at a time to leave the stone for an open Knotbloom. It brings nectar back to the family. Listen for a pearl rolling into a hollow as they store the surplus. When fresh sugar runs out, they open a pearl for food. With enough flowers for two families, they can fill a second store and raise young.",
+    },
+    {
+      // Runtime/HomeBoard.cs (FoldrayShutter), HomePearls.cs (SplitFood).
       heading: "Check a shutter at home",
-      body: "A shutter you build starts empty. Stow the Builder and press E to inspect it. Look for “No family” and “0 pearls”. To watch a family bring nectar home, look for a wild nest instead.",
+      body: "A shutter you build starts empty. Stow the Builder and press E to inspect it. Look for “No family” and “0 pearls”. On Vesper, keep looking to check food for two families. The shutter compares its flowers with those around the nearest empty shutter at the same home. Each needs 40 full Knotbloom roots within reach. Look for 80 distinct roots between them. A flower both families can reach counts only once.",
       picture: {
         src: "/foldray-shutter-open.webp",
         alt: "An orange handle holds the shutter open over an empty stone shelter.",

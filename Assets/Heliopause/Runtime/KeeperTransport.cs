@@ -15,7 +15,9 @@ namespace Heliopause
         internal const double HoldW=40, CapacityWh=320;
         // Missing in older saves means a full reserve. Only the host meters it.
         public double spentWh;
+        [NonSerialized] internal float suppliedW;
         internal double Reserve => CapacityWh-spentWh;
+        internal string Meter => KeeperCase.Status(Reserve,suppliedW,HoldW);
         public uint town;
         public FounderBed bed;
         public byte site;
@@ -93,6 +95,19 @@ namespace Heliopause
             foreach(var cargo in FounderCases.Values)
                 if(cargo.fitting!=0 && cargo.site==site && (cargo.fitting==fitting || cargo.Awake && cargo.tray==fitting)) return cargo.bed.id;
             return null;
+        }
+
+        internal bool TendingBeds => Keeping && Crew is not {Active:true,IsHost:false} &&
+            Crew?.Visiting!=true && Crew?.Returning!=true;
+
+        internal void MeterBed(FounderCargo cargo,double hours,double wh)
+        {
+            double before=cargo.Reserve;
+            cargo.spentWh=Math.Clamp(cargo.spentWh+FounderCargo.HoldW*hours-wh,0,FounderCargo.CapacityWh);
+            cargo.suppliedW=(float)(wh/hours);
+            FounderCases[cargo.bed.id]=cargo;
+            if(before>0 && cargo.Reserve==0 || before>10 && cargo.Reserve<=10 || before>40 && cargo.Reserve<=40)
+                CrewNotice("Cellarers     "+cargo.Meter);
         }
 
         internal bool CanTag => Crew is not {Active:true,IsHost:false} && Crew?.Visiting!=true;
@@ -317,6 +332,7 @@ namespace Heliopause
         {
             string move=FounderAction(site,fitting,out var cargo);
             if(move==null) return "";
+            if(!cargo.Awake && TendingBeds) move=cargo.Meter+"    "+move;
             if(cargo.fitting!=0)
             {
                 var reading=InspectFounders(site,cargo,out _);
@@ -363,6 +379,7 @@ namespace Heliopause
                 CrewNotice("Check the sand bed and both Drover straps");
                 return true;
             }
+            cargo.suppliedW=0;
             cargo.site=loading?(byte)0:site.Id;
             cargo.fitting=loading?(ushort)0:sand.Id;
             FounderCases[cargo.bed.id]=cargo;

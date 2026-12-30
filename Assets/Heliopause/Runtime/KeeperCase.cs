@@ -13,13 +13,15 @@ namespace Heliopause
         internal const double CapacityWh=200-40, HoldW=20;
         internal const float LeadW=100;
 
-        internal static string Status(in Change plug)
+        internal static string Status(in Change plug) => Status(plug.reserveWh,plug.suppliedW,HoldW);
+
+        internal static string Status(double reserveWh,float suppliedW,double watts)
         {
-            if(plug.reserveWh<=0) return plug.suppliedW>0
-                ? $"Sealed     Lead connected     Need over {HoldW} W to recharge"
+            if(reserveWh<=0) return suppliedW>0
+                ? $"Sealed     Lead connected     Need over {watts} W to recharge"
                 : "Sealed     Connect power to recover";
-            int minutes=(int)System.Math.Ceiling(plug.reserveWh*60/HoldW);
-            string lead=plug.suppliedW>0?$"Lead {plug.suppliedW:0} W":"Reserve";
+            int minutes=(int)System.Math.Ceiling(reserveWh*60/watts);
+            string lead=suppliedW>0?$"Lead {suppliedW:0} W":"Reserve";
             return $"{lead}     {minutes/60} h {minutes%60:00} min"+(minutes<=15?"     Critical":minutes<=60?"     Low":"");
         }
 
@@ -27,12 +29,15 @@ namespace Heliopause
         internal sealed class Circuit
         {
             readonly List<Change> cases=new();
+            readonly List<FounderCargo> beds=new();
             double hours,chargeWh;
-            internal double DemandKWh => (cases.Count*HoldW*hours+chargeWh)/1000;
+            double HoldingWh => (cases.Count*HoldW+beds.Count*FounderCargo.HoldW)*hours;
+            internal double DemandKWh => (HoldingWh+chargeWh)/1000;
 
             internal void Begin(double seconds)
             {
                 cases.Clear();
+                beds.Clear();
                 hours=seconds/3600;
                 chargeWh=0;
             }
@@ -45,12 +50,23 @@ namespace Heliopause
                 chargeWh+=Room(plug);
             }
 
+            double Room(in FounderCargo bed) => System.Math.Min(bed.spentWh,(LeadW-FounderCargo.HoldW)*hours);
+
+            internal void Add(in FounderCargo bed)
+            {
+                beds.Add(bed);
+                chargeWh+=Room(bed);
+            }
+
             internal void Deliver(FloraField field,double kWh,CrewPlants guest=null)
             {
-                if(cases.Count==0 || !(hours>0)) return;
+                if(!(HoldingWh>0)) return;
                 double wh=kWh*1000,hold=HoldW*hours;
-                double paid=System.Math.Min(hold,wh/cases.Count);
-                double fraction=chargeWh>0?System.Math.Clamp((wh-hold*cases.Count)/chargeWh,0,1):0;
+                double share=System.Math.Min(1,wh/HoldingWh);
+                double paid=hold*share;
+                double fraction=chargeWh>0?System.Math.Clamp((wh-HoldingWh)/chargeWh,0,1):0;
+                foreach(var bed in beds)
+                    field.game.MeterBed(bed,hours,FounderCargo.HoldW*hours*share+Room(bed)*fraction);
                 foreach(var old in cases)
                 {
                     var plug=old;
@@ -255,6 +271,16 @@ namespace Heliopause
             guestDecks.Clear();
             portable.Begin(seconds);
             deckPower.Begin(seconds);
+            // A single manifest entry spans both receivers. Only the Drover's
+            // connected service reel feeds it, even when both cells are full.
+            if(game.TendingBeds && game.FounderCases.Count!=0 && game.Drover is {Available:true} rover &&
+                (game.Outside ? (rover.Root.position-game.transform.position).sqrMagnitude<=12*12 : rover.Aboard) &&
+                game.Manifest.StrappedTo(VehicleBed.Receivers) is {Bridge:true} job &&
+                game.FounderCases.TryGetValue(job.Id,out var bed) && bed.fitting==0)
+            {
+                bool connected=game.Hull==ShipType.Dray && rover.Docked && rover.Servicing;
+                (connected?deckPower:portable).Add(bed);
+            }
             foreach(var pair in hands)
                 if(Attending(pair.Key,out _)) portable.Add(sedges[pair.Value]);
             foreach(var plug in parked.Values)
@@ -285,13 +311,18 @@ namespace Heliopause
                     Mathf.Abs(local.y-HomeShape.Centre(cell).y-KeeperCase.Half.y)<.2f &&
                     game.Home.Beside(plug.keeper,site,local,12)) floorPower.Add(plug);
             }
+            if(game.TendingBeds && game.Outside)
+                foreach(var bed in game.FounderCases.Values)
+                    if(!bed.Awake && bed.fitting!=0 && bed.site==site.Id && site.Fittings.TryGetValue(bed.fitting,out var sand) &&
+                        sand.Kind==HomeKind.SandBed && game.Home.Beside(Gardener,site,sand.Position,12))
+                        floorPower.Add(bed);
             return floorPower;
         }
 
         readonly Dictionary<int,Change> parked=new();
         readonly Dictionary<int,HeldTools.SedgeModel> caseModels=new();
 
-        internal bool HasCases => parked.Count!=0 || hands.Count!=0 || Sleepers.key!=0;
+        internal bool HasCases => game.FounderCases.Count!=0 || parked.Count!=0 || hands.Count!=0 || Sleepers.key!=0;
         internal Dictionary<int,Change>.ValueCollection ParkedCases => parked.Values;
         internal Dictionary<int,(int,int,int)>.KeyCollection CaseCarriers => hands.Keys;
 

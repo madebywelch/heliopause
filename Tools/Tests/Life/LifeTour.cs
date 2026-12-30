@@ -44,6 +44,13 @@ namespace Heliopause
         public static void StartTests()
         {
             if(!Application.isBatchMode || string.IsNullOrEmpty(Output)) throw new InvalidOperationException("Run through Tools/Tests/Pilot/run.py.");
+            if(Part=="lowmane")
+            {
+                LowmaneCensus();
+                Debug.Log("PASS completed Lowmane census");
+                EditorApplication.Exit(0);
+                return;
+            }
             if(Part=="pocketbill")
             {
                 PocketbillProof();
@@ -627,6 +634,45 @@ namespace Heliopause
             if(game.EngineOn) game.IsolateDrive();
             Sit(Expedition.Station.Walking);
             yield return Settle(site);
+        }
+
+        // Build 0293 (10d5d60c2), three 21 by 21 squares of Lumen per seed.
+        // Pin the old beds and FeedB coordinates as well as family and seat counts.
+        static void LowmaneCensus()
+        {
+            ReliefMap.Use(ReliefMap.NewFlight);
+            OceanWorld.World=2;
+            Check(1282841323,47,"5730233e38508a26c7a2b0bc534d83bb23c8a85dd1bf5c811e04e3a9cda13cfa");
+            Check(17,0,"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+            Check(83,22,"cadceb8599909a5da66edacc7621cc1dfb626ef087aa77aea5c877e326299b67");
+
+            void Check(uint seed,int families,string expected)
+            {
+                OceanWorld.SetPreviewSeed(2,seed);
+                var rows=new List<string>();
+                int seats=0;
+                foreach(uint centre in new uint[]{463751136,3668717792,1322541024})
+                for(int x=-10;x<=10;x++)
+                for(int z=-10;z<=10;z++)
+                {
+                    uint deme=(uint)(LifeAtlas.DemeOf(centre)+128*x+524288*z);
+                    LifeAtlas.Survey(deme);
+                    foreach(var h in LifeAtlas.Herds(deme))
+                    {
+                        if(h.species!=FaunaKinds.Lowmane) continue;
+                        var bed=h.summer.sites[HerdHome.Bed];
+                        var second=h.summer.sites[HerdHome.FeedB];
+                        seats+=h.seats;
+                        rows.Add(FormattableString.Invariant($"{h.key} {h.seats} {bed.East:R} {bed.North:R} {second.East:R} {second.North:R}"));
+                    }
+                }
+                using var sha=System.Security.Cryptography.SHA256.Create();
+                var bytes=System.Text.Encoding.UTF8.GetBytes(string.Join("\n",rows));
+                string actual=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+                if(rows.Count!=families || seats!=10*families || actual!=expected)
+                    throw new Exception($"Lowmane seed {seed} expected {families} families of ten, got {rows.Count} with {seats} seats, census {actual}\n{string.Join("\n",rows)}");
+                Debug.Log($"PASS Lowmane seed {seed} matched 0293 with {rows.Count} families and {seats} seats");
+            }
         }
 
         // New landings on Vesper beside a herd, and a crew that finds its old one again.

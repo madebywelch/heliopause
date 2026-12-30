@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0290",
+  changed: "0292",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -94,9 +94,18 @@ export default {
       },
     },
     {
+      // Runtime/FaunaFoldray.cs (Bank, Here, Draw).
+      heading: "Among the Knotbloom",
+      body: "On a calm day, watch for a dark, spotted Foldray skimming the meadow. Follow it from an open flower to a flat stone. The nest lies in a different meadow on the new terrain. Older flights keep the original site.",
+      picture: {
+        src: "/foldray-wild-0.webp",
+        alt: "A dark Foldray with pale spots along its wings flies low between the grass stems.",
+      },
+    },
+    {
       // Runtime/LavaTube.cs (LavaDetail.Form), DugGround.cs and Shore/BasaltFrag.hlsl.
       heading: "Inside a lava tube",
-      body: "Just inside the tunnel, turn back toward the entrance. Frozen lava drips stand out against the sky. Glossy ridges along the walls mark the levels the lava once reached. Farther in, aim your work light across the wet floor. Pools stay dark enough to see the reflection of the opening overhead.",
+      body: "Just inside the tunnel, turn back toward the entrance. Frozen lava drips stand out against the sky. Glossy ridges along the walls mark the levels the lava once reached. Farther in, aim your work light across the wet floor. Look down into a pool to trace the outline of the roof opening in the reflection.",
       picture: {
         src: "/lava-drips.webp",
         alt: "Pointed drips hang above the tunnel mouth. Daylight catches the ridges on the right wall.",

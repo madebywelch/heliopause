@@ -158,7 +158,7 @@ namespace Heliopause
         {
             if(Me==null || coming!=null || notes==null || game.Boarding || game.Lost || game.AtTitle) return false;
             noted=Time.unscaledTime;
-            if(!Visiting) own=Journey.CrewPortrait(game,seed,IsHost,own?.Parked);
+            if(!Visiting) own=Journey.CrewPortrait(game,seed,IsHost,own);
             else if(own==null) return false;
             else
             {
@@ -361,12 +361,13 @@ namespace Heliopause
 
         // The booking captain owns the cases, including those strapped to a
         // vehicle. Cells and homes belong to the session. Only the host keeps ground.
-        internal static JourneyRecord CrewPortrait(Expedition game,uint session,bool host,ShipRecord[] parked)
+        internal static JourneyRecord CrewPortrait(Expedition game,uint session,bool host,JourneyRecord previous)
         {
             var state=Portrait(game);
             var site=LandingSite.Current;
             state.Seed=session;
-            state.Parked=parked;
+            state.Parked=previous?.Parked;
+            state.LastDelivery=previous?.LastDelivery;
             state.Port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
             (state.Cells,state.Homes)=(null,null);
             if(!host)

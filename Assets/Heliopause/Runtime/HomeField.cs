@@ -551,6 +551,8 @@ namespace Heliopause
                 else if(slip && site.Ships.TryGetValue(change.Fitting,out var ship))
                 {
                     slip.Fit(ship.Stage,true);
+                    if(ship.Stage==HomeShipOrder.Step.Complete && change.State==(byte)HomeShipOrder.Request.Helm)
+                        game.CrewNotice(ship.Next);
                     foreach(var station in HomeShipOrder.Stations)
                         if((byte)station.request==change.State)
                             Cue(setting.Next(),slip.transform.TransformPoint(station.mount.center-HomeWiring.Floor),VesselAudio.Answer);
@@ -759,6 +761,7 @@ namespace Heliopause
         {
             // A long absence at several yards shares one catch-up budget.
             workSeconds=30;
+            if(Host && !game.AtTitle && !game.TestFlight) DeliverShips();
             bool here=!game.InOrbit && game.Altitude<OceanWorld.LocalRange;
             var feet=game.transform.position;
             var eye=game.eyes.transform.position;
@@ -1282,7 +1285,7 @@ namespace Heliopause
                         slip.Fit(site.Ships[f.Id].Stage,false);
                         if(stage==DraySlip.States && !v.Wiring.ContainsKey(f.Id))
                             v.Wiring.Add(f.Id,new HomeWiring(slip.transform));
-                        slip.transform.SetLocalPositionAndRotation(deck+heading*(Vector3.up*1.25f),heading);
+                        slip.transform.SetLocalPositionAndRotation(deck+heading*HomeWiring.Floor,heading);
                     }
                     bounds.Encapsulate(new Bounds(f.Position,Vector3.one*38));
                     continue;

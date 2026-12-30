@@ -205,7 +205,7 @@ namespace Heliopause
             if(action==CrewAction.Hatch) { RequestControl(CrewAsk.Hatch); return; }
             // A board request can switch decks synchronously. Park the latest
             // local ship first, even if its first autosave has yet to run.
-            if(action==CrewAction.Board && notes!=null) own=Journey.CrewPortrait(game,seed,IsHost,own?.Parked);
+            if(action==CrewAction.Board && notes!=null) own=Journey.CrewPortrait(game,seed,IsHost,own);
             Ask(new CrewRequest { What=CrewAsk.Party,Ship=LocalPeer,Action=action,Target=peer });
         }
 

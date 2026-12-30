@@ -13,8 +13,9 @@ namespace Heliopause
         static IEnumerator HeronJog()
         {
             if(game.Model.Works is not HeronModel heron) throw new System.InvalidOperationException("Select Heron for the hoist check");
-            bool delivery=System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="delivery";
-            bool greenhouse=delivery || System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="greenhouse";
+            var mode=System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM");
+            bool trip=mode=="trip", delivery=mode=="delivery";
+            bool greenhouse=delivery || trip || mode=="greenhouse";
             bool film=greenhouse || System.Environment.GetEnvironmentVariable("HELIOPAUSE_LIFT_FILM")=="1";
             var rig=heron.Rig;
             var deck=game.Hull.Deck;
@@ -65,6 +66,20 @@ namespace Heliopause
                 yield return Frames(2);
             }
 
+            HomeSite Destination(HomeAnchor anchor)
+            {
+                var home=new HomeSite { Id=2,Owner=game.FreightPeer,Revision=1,Anchor=anchor };
+                void Add(ushort key,HomeKind kind) => home.Parts.Add(key,new HomePart(key,kind));
+                HomeShape.Next(HomeShape.Origin,0,out var north);
+                foreach(var cell in new[]{HomeShape.Origin,north})
+                {
+                    Add(cell,HomeKind.Deck);
+                    Add((ushort)(cell+(1<<10)),HomeKind.Roof);
+                    foreach(int side in new[]{1,3,cell==north?0:2}) Add(HomeShape.Edge(cell,side,HomeShape.Ground),HomeKind.Wall);
+                }
+                return home;
+            }
+
             OceanWorld.World=2;
             game.Local.Park(LandingSite.Find(1));
             game.StopTurn(LandingSite.Current.Pose);
@@ -108,15 +123,7 @@ namespace Heliopause
                 anchor.East=game.Latitude*OceanWorld.Radius+offset.x;
                 anchor.North=game.SurfaceAngle*OceanWorld.Radius+offset.z;
                 anchor.Level=game.Local.Position.y+offset.y;
-                var home=new HomeSite { Id=2,Owner=game.FreightPeer,Revision=1,Anchor=anchor };
-                void Add(ushort key,HomeKind kind) => home.Parts.Add(key,new HomePart(key,kind));
-                HomeShape.Next(HomeShape.Origin,0,out var north);
-                foreach(var cell in new[]{HomeShape.Origin,north})
-                {
-                    Add(cell,HomeKind.Deck);
-                    Add((ushort)(cell+(1<<10)),HomeKind.Roof);
-                    foreach(int side in new[]{1,3,cell==north?0:2}) Add(HomeShape.Edge(cell,side,HomeShape.Ground),HomeKind.Wall);
-                }
+                var home=Destination(anchor);
                 var homes=game.Home.Ledger;
                 homes.Adopt(home,game.Home);
                 yield return Frames(40);
@@ -156,6 +163,134 @@ namespace Heliopause
                 if(!Good(restored!=null && restored.Rooms.Count==2 && restored.Parts.Count==18 &&
                     restored.Parts[door.Key].Is(HomePart.Open) && restored.Stock==75,"reload delivery")) yield break;
                 Debug.Log("LOOK delivery refused skew and obstacle, joined, 5000 kg off, 75 kg returned, open passage, stowed, restored");
+                yield break;
+            }
+            var crane=(HeronCrane)game.Cargo.Controller;
+            int peer=game.FreightPeer;
+            HomeSite Source()
+            {
+                var padAt=game.Rotation*(crane.RoofCentre+new Vector3(1.6f,-heron.Plan.load.roof.y,0));
+                var site=new HomeSite { Id=1, Owner=peer, Revision=1, Anchor=new HomeAnchor {
+                    World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+padAt.x,
+                    North=game.SurfaceAngle*OceanWorld.Radius+padAt.z, Level=game.Local.Position.y+padAt.y,
+                    Heading=game.Rotation.eulerAngles.y } };
+                site.Fittings.Add(1,new HomeFitting { Id=1,Kind=HomeKind.Pad,Mount=HomeMount.Ground });
+                site.Pads.Add(1,new PadWork { Lift=100,Laid=ushort.MaxValue });
+                var house=new HomeFitting { Id=2,Kind=HomeKind.Greenhouse,Mount=HomeMount.Ground,State=Greenhouse.Closed };
+                house.Set(new(-1.5f,.1f,0),0);
+                site.Fittings.Add(2,house);
+                game.Home.Ledger.Adopt(site,game.Home);
+                return site;
+            }
+
+            IEnumerator Trip()
+            {
+                var source=Source();
+                var start=LandingSite.Current;
+                // Pick level ground ahead, beyond the source's last visible tile.
+                LandingSite field=default;
+                for(int z=2140;z<5000 && !field.Valid;z+=8)
+                for(int x=-240;x<=240;x+=8)
+                {
+                    int e=(int)start.East+x,n=(int)start.North+z;
+                    float y=OceanWorld.Height(e,n);
+                    if(y<3 || !LandingSite.Survey(OceanWorld.World,e,n,y,out var land,out float relief) ||
+                        land.Normal.y<.99996f || relief>.09f) continue;
+                    field=land;
+                    break;
+                }
+                if(!Good(field.Valid,"no level field")) yield break;
+                var roof=crane.RoofCentre;
+                var home=Destination(new HomeAnchor { World=OceanWorld.World, East=field.East+roof.x-3,
+                    North=field.North+roof.z-1.5f, Level=field.Deck+.42f });
+                game.Home.Ledger.Adopt(home,game.Home);
+                yield return Frames(60);
+                float tare=game.Mass.CargoKg;
+                yield return Drive(16,Key.F);
+                yield return Drive(9,Key.Space);
+                var load=game.Cargo.House;
+                bool Loaded() => load.Equals(game.Cargo.House) && source.Fittings.Count==1 && source.Fittings.ContainsKey(1)
+                    && game.Mass.CargoKg==tare+Greenhouse.LoadKg && rig["pins"]==1;
+                Debug.Log($"LOOK trip pickup {source.Id} to {home.Id}, mass {tare} to {game.Mass.CargoKg}, field {field.East},{field.North} deck {field.Deck}");
+                if(!Good(load.Site==source.Id && load.State==Greenhouse.Closed && Loaded() && heron.Parked,"pickup")) yield break;
+                yield return Tap(Key.E);
+                yield return Frames(18);
+                yield return Approach(false);
+                yield return Tap(Key.I);
+                yield return Frames(90);
+                if(!Good(game.EngineOn,"start")) yield break;
+                Vector2 Gap() => FreightRoute.Offset(game,field.East,field.North);
+                for(int i=0;i<450 && game.Local.Clearance<100;i++)
+                {
+                    Press(Key.Space);
+                    yield return Frames(1);
+                }
+                Press();
+                if(!Good(game.Hovering && Loaded(),"takeoff")) yield break;
+                // Use the helm speed dial and pulse the translation keys near the edge.
+                game.SetLimiter(Expedition.LimiterAt(90));
+                // Finish the long slide before running up to cruise speed.
+                for(int i=0;i<450 && Mathf.Abs(Gap().x)>25;i++)
+                {
+                    Press(Gap().x>0?Key.D:Key.A);
+                    yield return Frames(1);
+                }
+                for(int i=0;i<3600 && game.Hovering;i++)
+                {
+                    var d=Gap();
+                    var v=game.Local.Velocity;
+                    float h=game.Local.Position.y-field.Deck;
+                    if(i%150==0) Debug.Log($"LOOK trip gap {d:F2} height {h:F2} velocity {v:F2} heading {game.Rotation.eulerAngles:F2}");
+                    if(!Good(Loaded(),"lost load in flight")) yield break;
+                    if(d.y<170 && game.Limiter>0) game.SetLimiter(0);
+                    var aim=d-new Vector2(v.x,v.z)*.32f;
+                    float sink=Mathf.Clamp(h*.7f,1,16);
+                    if(d.magnitude>150 && game.Local.Clearance<60) Press(Key.Space);
+                    else if(d.y>18) Press(Key.W);
+                    else if(Mathf.Abs(aim.x)>.08f) Press(aim.x>0?Key.D:Key.A);
+                    else if(Mathf.Abs(aim.y)>.08f) Press(aim.y>0?Key.W:Key.S);
+                    else if(v.y > -sink && Mathf.Abs(v.x)+Mathf.Abs(v.z)<.35f) Press(Key.C);
+                    else Press();
+                    yield return Frames(1);
+                }
+                Press();
+                yield return Frames(60);
+                Debug.Log($"LOOK trip landing gap {Gap():F3}, near {game.Home.Near.Count}, roof {game.Home.Into(home,crane.RoofCentre):F3}, landed {game.FreightLanded}, mass {game.Mass.CargoKg}");
+                if(!Good(game.FreightLanded && Loaded() && game.Home.Near.Count==1 && game.Home.Near[0].Site==home,"landing")) yield break;
+                if(game.EngineOn) yield return Tap(Key.I);
+                yield return Frames(60);
+                yield return Tap(Key.F);
+                yield return Frames(25);
+                yield return Approach(true);
+                if(!Good(game.CraneDriving && Loaded(),"return to crane")) yield break;
+                for(int i=0;i<450 && !game.Prompt.Contains("Set down");i++)
+                {
+                    var d=game.Home.Into(home,crane.RoofCentre)-new Vector3(3,0,1.5f);
+                    if(Mathf.Abs(d.x)<.005f && Mathf.Abs(d.z)<.005f) break;
+                    Press(Mathf.Abs(d.x)>Mathf.Abs(d.z)?(d.x>0?Key.A:Key.D):(d.z>0?Key.S:Key.W));
+                    yield return Frames(1);
+                }
+                Press();
+                yield return Frames(4);
+                Debug.Log($"LOOK trip {game.Prompt} local {game.Home.Into(home,crane.RoofCentre):F3} source target {crane.RoofApproach}");
+                if(!Good(!crane.RoofApproach && game.Prompt.Contains("Set down"),"destination pins")) yield break;
+                yield return Drive(9,Key.F);
+                var doors=game.Home.Of(home).Doors;
+                if(!Good(home.Revision==2 && home.Rooms.Count==2 && home.Parts.Count==18 && home.Stock==75 &&
+                    doors.Count==1 && source.Fittings.Count==1 && game.Cargo.House.State==0 &&
+                    game.Mass.CargoKg==tare && rig["pins"]==0,"join")) yield break;
+                var door=doors[0];
+                if(!Good(door.Inner!=door.Outer && door.Inner!=HomeAir.Outdoors && door.Outer!=HomeAir.Outdoors &&
+                    game.Home.Ledger.Commit(new HomeEdit { Site=home.Id,Peer=peer,Key=door.Key,Action=HomeAction.SetState,
+                        Revision=home.Revision,State=HomePart.Open },game.Home,out _)==HomeRefusal.None,"door use")) yield break;
+                yield return Drive(6,Key.Space);
+                if(!Good(door.Aperture==1 && heron.Parked,"open passage")) yield break;
+                Debug.Log($"LOOK trip OK pad only, {home.Rooms.Count} rooms, {home.Stock} kg returned, tare {tare}, door open");
+            }
+
+            if(trip)
+            {
+                yield return Trip();
                 yield break;
             }
             yield return Drive(.25f,Key.LeftArrow);
@@ -233,22 +368,11 @@ namespace Heliopause
             yield return Approach(true);
             yield return Drive(8f,Key.Space);
             if(!Good(heron.Parked && rig["pins"]==0,"stow")) yield break;
-            var crane=(HeronCrane)game.Cargo.Controller;
             var ledger=game.Manifest;
-            int peer=game.FreightPeer;
             if(greenhouse)
             {
-                var padAt=game.Rotation*(crane.RoofCentre+new Vector3(1.6f,-heron.Plan.load.roof.y,0));
-                var site=new HomeSite { Id=1, Owner=peer, Revision=1, Anchor=new HomeAnchor {
-                    World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+padAt.x,
-                    North=game.SurfaceAngle*OceanWorld.Radius+padAt.z, Level=game.Local.Position.y+padAt.y,
-                    Heading=game.Rotation.eulerAngles.y } };
-                site.Fittings.Add(1,new HomeFitting { Id=1,Kind=HomeKind.Pad,Mount=HomeMount.Ground });
-                site.Pads.Add(1,new PadWork { Lift=100,Laid=ushort.MaxValue });
-                var house=new HomeFitting { Id=2,Kind=HomeKind.Greenhouse,Mount=HomeMount.Ground,State=Greenhouse.Closed };
-                house.Set(new(-1.5f,.1f,0),0);
-                site.Fittings.Add(2,house);
-                game.Home.Ledger.Adopt(site,game.Home);
+                var site=Source();
+                var house=site.Fittings[2];
                 yield return Frames(60);
                 float tare=game.Mass.CargoKg;
                 game.Home.Locate(site,out var origin,out var heading);

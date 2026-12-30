@@ -57,13 +57,15 @@ namespace Heliopause
                 if(!ground.Has(HerdHome.Lookout)) continue;
                 var range=new List<LifeSite>();
                 foreach(var _ in GrazingRange(ground,range)) yield return 0;
-                // Two stops in use and at least one recovering. Keep the
-                // family intact or leave the square vacant.
-                if(range.Count+(ground.Has(FeedB)?2:1)<3) yield break;
-                var extended=new Ground(range.Count);
-                ground.sites.CopyTo(extended.sites,0);
-                range.CopyTo(extended.sites,Roles);
-                d.herds.Add(new HerdHome{key=key,species=Lowmane,seats=row.Seats,summer=extended,winter=extended});
+                // Keep the original route until there are enough stops to rest one.
+                if(range.Count+(ground.Has(FeedB)?2:1)>=3)
+                {
+                    var extended=new Ground(range.Count);
+                    ground.sites.CopyTo(extended.sites,0);
+                    range.CopyTo(extended.sites,Roles);
+                    ground=extended;
+                }
+                d.herds.Add(new HerdHome{key=key,species=Lowmane,seats=row.Seats,summer=ground,winter=ground});
                 yield break;
             }
         }
@@ -139,9 +141,8 @@ namespace Heliopause
                 if(exposure>ground.sites[HerdHome.Lookout].Score && Fits(11))
                     ground.sites[HerdHome.Lookout]=Site(HerdHome.Lookout,LifeStation.Lookout,e,n,g.Height,exposure,11);
                 float food=ForageAt(in g);
-                double margin=ways.Room+14;
-                if(food>.04f && food>ground.sites[FeedB].Score &&
-                    Within(e-margin,n-margin) && Within(e+margin,n+margin) && Fits(ways.Room))
+                // Saved kills refer to FeedB. Only new stops need the wider margin.
+                if(food>.04f && food>ground.sites[FeedB].Score && Fits(ways.Room))
                     ground.sites[FeedB]=Site(FeedB,LifeStation.Feed,e,n,g.Height,food,ways.Room);
 
                 bool Fits(float room) => Holds(Lowmane,e,n,room) && Clear(Lowmane,centre.East,centre.North,e,n);
@@ -257,7 +258,13 @@ namespace Heliopause
             bool hot=stop==HerdHome.Lookout;
             double year=LifeClock.Year(h.key,time);
             int feed=HerdHome.Lookout;
-            if(!hot)
+            if(!hot && ground.sites.Length==Roles)
+            {
+                bool alternate=ground.Has(FeedB) && !LifeLedger.Shunned(h.key,FeedB,year) &&
+                    ((visit&1)==1 || LifeLedger.Shunned(h.key,FeedA,year));
+                feed=alternate?FeedB:FeedA;
+            }
+            else if(!hot)
             {
                 // Keep the old station numbers for saved kills. Skip a
                 // shunned stop without changing any later round's choice.

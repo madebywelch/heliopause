@@ -88,6 +88,20 @@ namespace Heliopause
                 {
                     var offset=port.Pose*foot;
                     var p=site.Local(port.East+offset.x,port.North+offset.z);
+                    bool paved=false;
+                    foreach(var (id,pad) in site.Pads)
+                    {
+                        if(!pad.Full || pad.Grading) continue;
+                        var fitting=site.Fittings[id];
+                        var relative=pad.In(fitting,p);
+                        var half=PadWork.Span(pad.Shape);
+                        if(Mathf.Abs(relative.x)>half.x+.002f || Mathf.Abs(relative.y)>half.y+.002f) continue;
+                        float travel=port.Deck+offset.y-site.Anchor.Level-pad.Face(fitting,p);
+                        if(travel<LandingGear.LoadedStop || travel>LandingGear.UnloadedTravel) continue;
+                        paved=true;
+                        break;
+                    }
+                    if(paved) { count++; continue; }
                     foreach(var part in site.Parts.Values)
                     {
                         if(part.Framed || !HomeShape.Level(part.Kind)) continue;

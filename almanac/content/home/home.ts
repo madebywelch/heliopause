@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0290",
+  changed: "0294",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -54,7 +54,7 @@ export default {
     {
       // Runtime/HomeWheel.cs, HomeBuild.cs and HomeLedger.cs (TestFit, BedPit).
       heading: "Choose an animal bed",
-      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat. For a Cellarer pair, place two sand beds side by side. Stow the Builder and point at either bed to read what the pair needs.",
+      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat. For a Cellarer pair, place two sand beds side by side. Stow the Builder and point at either bed. Read moisture on the first line and supplies and any nursery warning on the second. At the bed holding the case, the host can press Shift+F to name the pair. Once the nursery is ready, Ctrl+E wakes both Cellarers or returns them to cold sleep.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A sunlit sand bed fills the near square of the room. Dark peat fills the square by the windows.",
@@ -71,10 +71,19 @@ export default {
       },
     },
     {
+      // Runtime/HomeLedger.cs (GreenhouseEdge, SparePanels, JoinGreenhouse), Tools/Tests/Look/HeronJog.cs.
+      heading: "Add a greenhouse from the pad",
+      body: "In solo play, leave two squares of firm ground clear along an outside wall. Use Heron to lower the greenhouse beside it. A door replaces one wall panel and opens into the new room. Look for four windows and 75 kg of spare material back in home stock.",
+      picture: {
+        src: "/0291-greenhouse.webp",
+        alt: "Heron’s frame lifts clear of the new room. The connecting door is visible through the end window.",
+      },
+    },
+    {
       // Runtime/HomeBoard.cs, HomePearls.cs (HomeRaySurvey.Read), FaunaFoldray.cs (RaySurvey, Spare).
       heading: "Check a Foldray meadow",
       keywords: ["Checking Knotbloom routes", "spare Knotbloom roots", "Meadow unavailable"],
-      body: "On Vesper, keep looking at the open shutter while it checks the meadow. Outdoor air pressure must be 80 to 105 kPa and oxygen pressure 15 to 22 kPa. Look for at least 40 sheltered routes and 40 spare Knotbloom roots after allowing for Wickwings and seed. When the shutter reports the route count without “/40”, this meadow passes both checks. The nest can still be empty.",
+      body: "On Vesper, keep looking at the open shutter while it checks the meadow. Outdoor air pressure must be 80 to 105 kPa and oxygen pressure 15 to 22 kPa. Look for at least 40 sheltered routes and 40 spare Knotbloom roots after allowing for Wickwings and seed. For two families, place a second shutter. Each needs 40 full roots and the two together need 80 distinct full roots. A passing count tells you there’s food, even if the nests are empty.",
       picture: {
         src: "/wickwing.webp",
         alt: "A gold-winged Wickwing feeds among the pink Knotbloom flowers that Foldrays also use.",
@@ -89,7 +98,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeFrames.cs and HomeOutline.cs.
       // Runtime/HomeShipOrder.cs (DrayBerth) and HomePad.cs.
       heading: "Order a Dray",
-      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. Once you’ve supplied everything, a charged builder robot assembles the hull. When the beacon reads “Hull complete”, press E by the port hatch to take the cable and E at the aft socket to connect it. Press Shift+F to cancel for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
+      body: "Hold Q with the Builder, turn to Robots and choose Dray outline. Release Q and click on open ground to try the free outline. Walk through it to check clearance. To order, centre the outline on a finished deck 36 m long and 18 m wide with one continuous slope. Press E at the beacon, then E to open the tray. You and your friends can load supplies. Press F to give the tray contents and earth from stock. Check Missing for what’s left. Once you’ve supplied everything, a charged builder robot assembles the hull. When the beacon reads “Hull complete”, press E by the port hatch to take the cable and E at the aft socket to connect it. Fit the port engines, then the starboard engines and finally the helm. While the beacon offers Cancel, press Shift+F for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",
@@ -101,6 +110,7 @@ export default {
     "wickwing",
     "vesper-plants",
     "cellarer",
+    "heron",
     "foldray",
     "dray",
     "soil-hose",

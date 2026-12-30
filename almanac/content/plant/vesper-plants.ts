@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0288",
+  changed: "0291",
   related: [
     "vesper",
     "wickwing",
@@ -103,7 +103,7 @@ export default {
       // Runtime/FloraFlowers.cs (Spend), FaunaBuildFoldray.cs (SipsPerRoot).
       heading: "Ribbon Sedge",
       // Runtime/FloraFlowers.cs (Spend), FaunaWickFlight.cs (Trip).
-      body: "Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Watch for Wickwings carrying pollen from another plant. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
+      body: "Reedharts graze this grass. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Look for Wickwings carrying pollen between flowers and Foldrays taking nectar back to a stone nest in the meadow. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
       picture: {
         src: "/plants-sedge.webp",
         alt: "Long blades of Ribbon Sedge seen from close to the ground.",

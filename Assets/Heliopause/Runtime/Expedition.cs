@@ -1009,7 +1009,7 @@ namespace Heliopause
             else
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
-                if(Outside && !TestFlight && (Poor || Crew.Active) && Crew.AtParkedDoor(ray) is ShipRecord ship)
+                if(Outside && !TestFlight && Crew.AtParkedDoor(ray) is ShipRecord ship)
                 {
                     focus=Use.Parked;
                     Prompt="E   Board "+ShipType.Find(ship.Ship).Name;

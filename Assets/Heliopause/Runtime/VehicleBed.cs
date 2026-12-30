@@ -157,7 +157,15 @@ namespace Heliopause
                 }
                 freightBed=bed.Number(receiver);
                 var job=held??Freight.StrappedTo(freightBed);
-                if(job==null || job.Bridge) return false;
+                if(job==null) return false;
+                if(job.Bridge)
+                {
+                    if(guest || !TendingBeds || !FounderCases.TryGetValue(job.Id,out var cargo)) return false;
+                    reeled=drive;
+                    focus=Use.Vehicle;
+                    Prompt="Sealed Cellarers     "+cargo.Meter+"     "+drive?.ServicePrompt;
+                    return true;
+                }
                 freightSlot=FreightLanded?job.Slot:-1;
                 freightAction=held!=null?FreightAction.Strap:FreightAction.Unstrap;
                 focus=Use.Freight;
