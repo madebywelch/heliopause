@@ -14,8 +14,24 @@ namespace Heliopause
     {
         internal const int Cap=4096;
         internal const byte Nowhere=255;
-        internal const byte Version=6;
+        internal const byte Version=7;
+        // Old flights have one unaddressed family. Keep it outside the rolling
+        // history of meadow flights so visiting new places cannot displace it.
         internal static FoldrayFamily Foldrays;
+        const int MeadowCap=512;
+        internal static readonly Dictionary<(int x,int z),FoldrayFamily> Meadows=new();
+        static readonly Queue<(int,int)> meadowOrder=new();
+
+        internal static void Remember(FoldrayFamily family)
+        {
+            if(family.Legacy) { Foldrays=family; return; }
+            if(!Meadows.ContainsKey(family.cell))
+            {
+                if(Meadows.Count==MeadowCap) Meadows.Remove(meadowOrder.Dequeue());
+                meadowOrder.Enqueue(family.cell);
+            }
+            Meadows[family.cell]=family;
+        }
 
         internal struct Record
         {
@@ -172,8 +188,7 @@ namespace Heliopause
 
         internal static void Clear()
         {
-            Foldrays=null;
-            sifted.Clear();
+            Foldrays=null; Meadows.Clear(); meadowOrder.Clear(); sifted.Clear();
             deaths.Clear(); order.Clear(); trust.Clear();
             Count=0;
             Epoch++;
@@ -205,18 +220,23 @@ namespace Heliopause
         {
             Forgive();
             PruneDrifts();
-            if(Count+trust.Count+sifted.Count==0 && Foldrays==null) return null;
+            int families=Meadows.Count+(Foldrays==null?0:1);
+            if(Count+trust.Count+sifted.Count==0 && families==0) return null;
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream);
-            w.Write(sifted.Count>0?Version:Foldrays==null?(byte)1:(byte)5);
+            w.Write(families==0 && sifted.Count==0?(byte)1:Version);
             w.Write((ushort)Count);
             foreach(var o in order)
                 if(deaths.TryGetValue((o.world,o.seed,o.herd),out var list)) foreach(var r in list) if(r.seat==o.seat && r.born==o.born) Write(w,in r);
             w.Write((ushort)trust.Count);
             foreach(var ((world,seed,herd),t) in trust) { w.Write((byte)world); w.Write(seed); w.Write(herd); w.Write(t.value); w.Write(t.when); }
-            if(sifted.Count>0) w.Write(Foldrays!=null);
-            Foldrays?.Write(w);
-            if(sifted.Count>0) WriteDrifts(w);
+            if(families>0 || sifted.Count>0)
+            {
+                w.Write((ushort)families);
+                Foldrays?.Write(w);
+                foreach(var cell in meadowOrder) Meadows[cell].Write(w);
+                WriteDrifts(w);
+            }
             return Convert.ToBase64String(stream.ToArray());
         }
 
@@ -235,7 +255,7 @@ namespace Heliopause
             {
                 using var b=new BinaryReader(new MemoryStream(bytes,0,size,false));
                 byte version=b.ReadByte();
-                if(version is not (1 or 2 or 3 or 4 or 5 or Version)) return false;
+                if(version is <1 or >Version) return false;
                 int n=b.ReadUInt16();
                 if(n>Cap) return false;
                 for(int i=0;i<n;i++) { if(!Read(b,out var r)) return false; records.Add(r); }
@@ -250,11 +270,24 @@ namespace Heliopause
                     if(!(t.when is >=0 and <=1e10)) return false;
                     trusted.Add((key,t));
                 }
-                bool hasFamily=version!=1 && (version<6 || b.ReadBoolean());
-                var family=hasFamily?FoldrayFamily.Read(b,version):null;
-                if(hasFamily && family==null) return false;
+                int count=version switch {
+                    1 => 0,
+                    6 => b.ReadBoolean()?1:0, // Shell drifts followed an optional bank.
+                    >=7 => b.ReadUInt16(),
+                    _ => 1
+                };
+                if(count>MeadowCap+1) return false;
+                var families=new List<FoldrayFamily>(count);
+                var cells=new HashSet<(int,int)>();
+                for(int i=0;i<count;i++)
+                {
+                    var family=FoldrayFamily.Read(b,version);
+                    if(family==null || !cells.Add(family.cell)) return false;
+                    families.Add(family);
+                }
+                if(count>MeadowCap && !cells.Contains(FoldrayFamily.OldBank)) return false;
                 if(version>=6 ? !ReadDrifts(b) : b.BaseStream.Position!=size) return false;
-                Foldrays=family;
+                foreach(var family in families) Remember(family);
             }
             catch(EndOfStreamException) { return false; }
             foreach(var r in records) Add(r);

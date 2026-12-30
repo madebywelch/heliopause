@@ -123,7 +123,7 @@ namespace Heliopause
                     float nearest=25;
                     foreach(var (site,key) in flora.sedgeBeds)
                     {
-                        if(!flora.sedges.TryGetValue(key,out var plug) || plug.bloom || plug.seed!=seed || !plug.Rooted(game.EcologyTime)) continue;
+                        if(!flora.sedges.TryGetValue(key,out var plug) || plug.bloom || plug.seed!=seed || plug.carrier!=-2 || !plug.suitable) continue;
                         FloraField.SedgePoint(site,out double e,out double n);
                         var to=To(in p,e,n);
                         if(to.sqrMagnitude>=nearest || to.sqrMagnitude<.25f) continue;
@@ -133,6 +133,11 @@ namespace Heliopause
                             !Forage.Level(reach,root-y,slope) || Blocked(e-reach.x,n-reach.y,y,p.Scale)) continue;
                         var step=to-reach;
                         if(step.sqrMagnitude>1 && !Passage(in p,step*.5f,float.MaxValue)) continue;
+                        if(!plug.Rooted(game.EcologyTime))
+                        {
+                            if(home.claim.first==0) hint="Reedhart     Sedge taking root";
+                            continue;
+                        }
                         nearest=to.sqrMagnitude;
                         home=new PastureHart{seed=seed,herd=p.Herd,heading=Mathf.Atan2(face.x,face.y),scale=p.Scale,male=p.Male};
                         (home.x,home.z,home.site)=site;

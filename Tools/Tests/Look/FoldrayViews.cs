@@ -20,6 +20,27 @@ namespace Heliopause
         [LookView("foldray-cost")]
         static IEnumerator FoldrayCost(Vector3 spot,Vector3 light) => FoldrayHome(true);
 
+        static void ClearNest(FloraField field,double east,double north,Vector3 face,List<Knotbloom.Flower> blooms)
+        {
+            // Sedge makes room for the stone, for the eye and for the way home.
+            field.Refresh(true);
+            for(int i=-14;i<=14;i++)
+            for(int j=-14;j<=14;j++)
+            {
+                if(!field.AimSedge(east+.12*i,north+.12*j,out var c,out _) || c.size<=0) continue;
+                FloraField.SedgePoint(c.Bed,out double se,out double sn);
+                var d=new Vector3((float)(se-east),0,(float)(sn-north));
+                float f=Vector3.Dot(d,face),b=(d-face*f).magnitude;
+                bool bloom=blooms.Exists(k=>Math.Abs(k.east-se)<.05 && Math.Abs(k.north-sn)<.05);
+                if(!(d.magnitude<(bloom?.24f:.42f) || f>0 && f<1.5f && b<(bloom?.14f:.34f+.12f*f))) continue;
+                c.bedX+=4000; c.carrier=-1; c.time=game.EcologyTime;
+                field.PutSedge(c);
+            }
+            field.Refresh(true);
+            field.sedges.Clear();
+            field.sedgeBeds.Clear();
+        }
+
         static IEnumerator FoldrayHome(bool cost,bool wild=false)
         {
             deadline+=600;
@@ -79,24 +100,7 @@ namespace Heliopause
                 var blooms=field.Blooms(BinarySystem.Time);
                 var (east,north)=wild?(FoldrayFamily.East-FoldrayNest.Lip.x,FoldrayFamily.North-FoldrayNest.Lip.z):
                     field.Clearing(t.east,t.north,blooms);
-                var face=game.Rotation*facing;
-                // Sedge makes room for the stone, for the eye and for the way home.
-                field.Refresh(true);
-                for(int i=-14;i<=14;i++)
-                for(int j=-14;j<=14;j++)
-                {
-                    if(!field.AimSedge(east+.12*i,north+.12*j,out var c,out _) || c.size<=0) continue;
-                    FloraField.SedgePoint(c.Bed,out double se,out double sn);
-                    var d=new Vector3((float)(se-east),0,(float)(sn-north));
-                    float f=Vector3.Dot(d,face),b=(d-face*f).magnitude;
-                    bool bloom=blooms.Exists(k=>Math.Abs(k.east-se)<.05 && Math.Abs(k.north-sn)<.05);
-                    if(!(d.magnitude<(bloom?.24f:.42f) || f>0 && f<1.5f && b<(bloom?.14f:.34f+.12f*f))) continue;
-                    c.bedX+=4000; c.carrier=-1; c.time=game.EcologyTime;
-                    field.PutSedge(c);
-                }
-                field.Refresh(true);
-                field.sedges.Clear();
-                field.sedgeBeds.Clear();
+                ClearNest(field,east,north,game.Rotation*facing,blooms);
 
                 models=new FaunaModels();
                 nest=new FoldrayNest(game.weather.Rock);

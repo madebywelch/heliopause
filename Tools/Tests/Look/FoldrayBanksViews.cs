@@ -6,6 +6,82 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("foldray-meadow")]
+        static IEnumerator FoldrayMeadow(Vector3 spot,Vector3 light) => Neighbours(false);
+
+        [LookView("foldray-neighbours")]
+        static IEnumerator FoldrayNeighbours(Vector3 spot,Vector3 light) => Neighbours(true);
+
+        static IEnumerator Neighbours(bool cost)
+        {
+            deadline+=600;
+            Helmet(false);
+            game.Pack.Stow();
+            foreach(var part in game.GetComponentsInChildren<Renderer>()) part.enabled=false;
+            RunChecks.Planting t=null;
+            foreach(var step in RunChecks.Plant(game,722,4,true,x=>t=x)) yield return step;
+            if(t.fault!=null) throw new InvalidOperationException(t.fault);
+            // First pair logged by LifeTour.FoldrayMeadows on the first landing.
+            const int e=-50300,n=37780;
+            const float dt=1f/60;
+            OceanWorld.TryLand(e+60,n,out float deck,out _);
+            game.Local.ManualEntry((e+60)/OceanWorld.Radius,n/OceanWorld.Radius,deck+1.4f,Vector3.zero);
+            (t.east,t.north)=(e,n-20);
+            (t.feetEast,t.feetNorth)=(e+21,n-20);
+            for(double d=0;d<SolarSystem.DayOf(0)*1.2;d+=300)
+                if(SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+d).Direction.y>.36f)
+                { BinarySystem.Advance(d); break; }
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            t.plants.SowMeadow(true);
+            LifeLedger.Clear();
+            var eyes=game.eyes;
+            var inv=Quaternion.Inverse(game.Rotation);
+            var up=inv*Vector3.up;
+            void Frame(bool close)
+            {
+                BinarySystem.Advance(dt);
+                t.Stand(true);
+                game.weather.Simulate(game,dt);
+                var origin=t.At(e,n,0);
+                var from=close?origin+inv*new Vector3(-.014f,.035f,.17f):t.At(e+21,n-20,6);
+                var to=close?origin+inv*new Vector3(-.030f,.014f,-.098f):t.At(e,n-20,0);
+                eyes.fieldOfView=close?20:68;
+                eyes.nearClipPlane=.015f;
+                eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(to-from,up));
+                t.plants.Refresh(true);
+                game.Fauna.Tick(dt);
+            }
+            for(int i=0;i<150 || UnityEditor.ShaderUtil.anythingCompiling;i++) { Frame(false); yield return Frames(1); }
+            var first=game.Fauna.MeadowFamily(e,n);
+            var second=game.Fauna.MeadowFamily(e,n-40);
+            t.plants.CheckNeighbours(first,second);
+            if(cost)
+            {
+                var cpu=new System.Collections.Generic.List<double>();
+                var gpu=new System.Collections.Generic.List<double>();
+                var watch=new System.Diagnostics.Stopwatch();
+                var timing=new FrameTiming[1];
+                for(int i=0;i<300;i++)
+                {
+                    FrameTimingManager.CaptureFrameTimings();
+                    watch.Restart();
+                    Frame(false);
+                    watch.Stop();
+                    cpu.Add(watch.Elapsed.TotalMilliseconds);
+                    yield return Frames(1);
+                    if(FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0) gpu.Add(timing[0].gpuFrameTime);
+                }
+                cpu.Sort(); gpu.Sort();
+                Debug.Log($"LOOK Foldray pair 300 frames weather, plants and fauna CPU median {cpu[150]:F3} p95 {cpu[285]:F3} ms, GPU {gpu.Count} samples median {(gpu.Count==0?double.NaN:gpu[gpu.Count/2]):F3} ms");
+                yield break;
+            }
+            (t.feetEast,t.feetNorth)=(e,n+.5);
+            for(int i=0;i<90 || UnityEditor.ShaderUtil.anythingCompiling;i++) { Frame(true); yield return Frames(1); }
+            ClearNest(t.plants,e-FoldrayNest.Lip.x,n-FoldrayNest.Lip.z,Vector3.forward,t.plants.Blooms(BinarySystem.Time));
+            for(int i=0;i<6;i++) { Frame(true); yield return Frames(1); }
+            Save("foldray-meadow");
+        }
+
         [LookView("foldray-paid")]
         static IEnumerator FoldrayPaid(Vector3 spot,Vector3 light)
         {
@@ -31,10 +107,7 @@ namespace Heliopause
             if(!FoldrayFamily.Here) yield break;
             t.plants.ClearHistory();
             LifeLedger.Clear();
-            // Use the actual field tick to settle, leave mid-return, stream the
-            // grass out and back, then finish the delivery with no away debt.
-            for(int i=0;i<400 && LifeLedger.Foldrays==null;i++) game.Fauna.Tick(.02f,false);
-            if(LifeLedger.Foldrays==null) throw new InvalidOperationException("No family at the funded bank");
+            // Only an old flight has a family at the fixed bank.
             var family=t.plants.CheckReturn(start);
             double age=family.age;
             t.feetEast+=200;

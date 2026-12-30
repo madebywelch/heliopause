@@ -1,3 +1,7 @@
+0368
+- Foldray families now nest in Knotbloom meadows across Vesper
+- A trusted Reedhart now tells you when sedge is taking root
+
 0367
 - The star map shows each satellite's low and high points
 

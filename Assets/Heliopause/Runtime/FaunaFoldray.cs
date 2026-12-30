@@ -125,6 +125,12 @@ namespace Heliopause
         internal static double East => Bank.east;
         internal static double North => Bank.north;
         internal static bool Here => World==0 && ReliefMap.Revision is 1 or 2 && Seed(0)==DefaultSeed(0);
+        internal static readonly (int x,int z) OldBank=(int.MinValue,0);
+        internal (int x,int z) cell=OldBank;
+        internal int size=6;
+        internal bool Legacy => cell==OldBank;
+        internal double E => Legacy?East:(cell.x+.5)*FloraField.RaySide;
+        internal double N => Legacy?North:(cell.z+.5)*FloraField.RaySide;
         const double Slot=360;
         internal const int Reserve=9; // 297.2 ks to the next reliable return, 22 mW.
         internal int pearls,youngMg,flier,upkeep=200;
@@ -210,13 +216,13 @@ namespace Heliopause
             return true;
         }
 
-        internal static bool Window(in WorldClimate.Day day,double now)
+        internal static bool Window(in WorldClimate.Day day,double now,double east,double north)
         {
             for(int i=0;i<=Slot;i+=10)
             {
                 float sun=day.Sun(i);
                 if(sun<=0 || sun<=.32f && day.Sun(i+1)<sun || day.At(i) is <10 or >28) return false;
-                var gust=Squall.Sample(Point(East/Radius,North/Radius),(float)(now+i),out _).Wind;
+                var gust=Squall.Sample(Point(east/Radius,north/Radius),(float)(now+i),out _).Wind;
                 if(!(Squall.NearGroundWind(gust,.075f,true).magnitude<=2)) return false;
             }
             return true;
@@ -230,11 +236,11 @@ namespace Heliopause
                     LifeClock.Season(r.key,now+Slot,out _) is not (LifeSeason.Birth or LifeSeason.Plenty)) continue;
                 field.Flowers(r.x,r.z,now,patch);
                 int i=Index(patch,r.site);
-                if(patch.Sips(i)==0 || patch.Opening<.5f || !Safe(East,North,r,now)) continue;
+                if(patch.Sips(i)==0 || patch.Opening<.5f || !Safe(E,N,r,now)) continue;
                 (x,z,site,dx,dz,distance,head)=(r.x,r.z,r.site,r.dx,r.dz,r.d,r.head);
                 age=0;
                 wait=Slot/4;
-                flier=(flier+1)%4;
+                flier=(flier+1)%Math.Min(size,4);
                 return true;
             }
             return false;
@@ -267,12 +273,12 @@ namespace Heliopause
         {
             var home=Matrix4x4.TRS(lip-turn*FoldrayNest.Lip,turn,Vector3.one);
             stone.Draw(home,pearls);
-            float size=FaunaModels.Build(FaunaKinds.Foldray).Size;
+            float scale=FaunaModels.Build(FaunaKinds.Foldray).Size;
             var up=turn*Vector3.up;
-            for(int i=0;i<6;i++)
+            for(int i=0;i<size;i++)
             {
                 var (bed,q)=FoldrayNest.Bed(i);
-                var a=new FaunaContact { Species=FaunaKinds.Foldray,Id=(uint)(8210+i),Scale=size,FullScale=size,
+                var a=new FaunaContact { Species=FaunaKinds.Foldray,Id=unchecked((uint)(cell.x*73856093^cell.z*19349663)+8210u+(uint)i),Scale=scale,FullScale=scale,
                     Position=home.MultiplyPoint3x4(bed),Forward=turn*q*Vector3.forward,Normal=turn*q*Vector3.up,
                     Up=up,Travel=Vector2.up,Maturity=1,Vitality=1,Rest=1 };
                 if(i==flier && distance>0 && age<2*distance+3)
@@ -285,7 +291,7 @@ namespace Heliopause
                     FoldrayFlight.Home(ref a,lip,way,up,left,0);
                     if(!back) a.Forward=-a.Forward;
                     float u=Mathf.Clamp01(Distance(left)/Distance((float)distance));
-                    float rise=IntactHeight(East+dx*u,North+dz*u)-IntactHeight(East,North);
+                    float rise=IntactHeight(E+dx*u,N+dz*u)-IntactHeight(E,N);
                     var aim=lip+way*(float)(u*distance)+up*(rise+Mathf.Lerp(.075f,head,Mathf.InverseLerp(.9f,1,u))-FoldrayNest.Lip.y);
                     a.Position=Vector3.Lerp(a.Position,aim,Mathf.Clamp01(left/.4f));
                     if(!Flying)
@@ -303,6 +309,7 @@ namespace Heliopause
 
         internal void Write(BinaryWriter w)
         {
+            w.Write(cell.x); w.Write(cell.z); w.Write((byte)size);
             w.Write(upkeep); w.Write(pearls); w.Write(youngMg); w.Write(flier);
             w.Write(sugar); w.Write(opened); w.Write(wait); w.Write(age);
             w.Write(distance); w.Write(dx); w.Write(dz); w.Write(head);
@@ -314,11 +321,15 @@ namespace Heliopause
         internal static FoldrayFamily Read(BinaryReader b,int version=LifeLedger.Version)
         {
             var f=new FoldrayFamily {
+                cell=version>=7?(b.ReadInt32(),b.ReadInt32()):OldBank,
+                size=version>=7?b.ReadByte():6,
                 upkeep=b.ReadInt32(),pearls=b.ReadInt32(),youngMg=b.ReadInt32(),flier=b.ReadInt32(),
                 sugar=b.ReadDouble(),opened=b.ReadDouble(),wait=b.ReadDouble(),age=b.ReadDouble(),
                 distance=b.ReadDouble(),dx=b.ReadDouble(),dz=b.ReadDouble(),head=b.ReadSingle(),
                 x=b.ReadInt32(),z=b.ReadInt32(),site=b.ReadInt32(),paid=b.ReadBoolean()
             };
+            if(f.size is <2 or >6 || f.flier>=f.size || (f.Legacy?f.size!=6:
+                Math.Abs((long)f.cell.x)>int.MaxValue/FloraField.RaySide || Math.Abs((long)f.cell.z)>int.MaxValue/FloraField.RaySide)) return null;
             for(int i=0;i<4;i++) f.dust[i]=b.ReadUInt32();
             if(version>=3)
             {
@@ -362,13 +373,18 @@ namespace Heliopause
     internal sealed class CrewFoldray : CrewReplica
     {
         internal CrewFoldray(CrewSession crew,Expedition game):base(crew,game) {}
-        internal override void Joined(int peer) => Share(peer);
-        internal void Share(int target=-1)
+        internal override void Joined(int peer)
         {
-            if(!crew.IsHost || LifeLedger.Foldrays==null) return;
+            if(LifeLedger.Foldrays!=null) Share(LifeLedger.Foldrays,peer);
+            foreach(var family in LifeLedger.Meadows.Values) Share(family,peer);
+        }
+
+        internal void Share(FoldrayFamily family,int target=-1)
+        {
+            if(!crew.IsHost) return;
             using var bytes=new MemoryStream();
             using var writer=new BinaryWriter(bytes);
-            LifeLedger.Foldrays.Write(writer);
+            family.Write(writer);
             Send(bytes.ToArray(),target);
         }
 
@@ -377,31 +393,38 @@ namespace Heliopause
             if(crew.IsHost || source!=0) return Verdict.Malformed;
             var family=FoldrayFamily.Read(reader);
             if(family==null || reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
-            LifeLedger.Foldrays=family;
+            LifeLedger.Remember(family);
             return Verdict.Applied;
         }
     }
 
     public sealed partial class FaunaField
     {
-        List<FloraField.RayRoute> rayRoutes;
-        FloraField.RaySurvey pendingRays;
-        IEnumerator<int> raySearch;
+        sealed class RayHome
+        {
+            internal (int x,int z) cell;
+            internal FoldrayFamily family;
+            internal FloraField.RaySurvey survey,pending;
+            internal IEnumerator<int> search;
+            internal double nextSurvey,attempt;
+            internal bool day;
+        }
+
+        // A 32 m view can touch only the current 40 m square and its neighbours.
+        // Cache empty squares too. Only a flight makes a new entry in the save.
+        readonly RayHome[] rayHomes=new RayHome[9];
+        RayHome oldHome;
         readonly Knotbloom.Patch rayPatch=new();
         FoldrayNest stone;
         FoldrayAudio rays;
         GameObject raySounds;
-        double surveyRays,tryRay;
-        bool rayDay,twoRations;
 
         void LeaveRays()
         {
-            twoRations=false;
-            rayRoutes=null;
-            raySearch?.Dispose();
-            raySearch=null;
-            pendingRays=null;
-            surveyRays=tryRay=0;
+            foreach(var home in rayHomes) home?.search?.Dispose();
+            Array.Clear(rayHomes,0,rayHomes.Length);
+            oldHome?.search?.Dispose();
+            oldHome=null;
             stone?.Dispose();
             stone=null;
             if(raySounds!=null) UnityEngine.Object.Destroy(raySounds);
@@ -411,60 +434,90 @@ namespace Heliopause
 
         void Foldrays(float dt,bool draw)
         {
-            var (_,e,n)=FoldrayFamily.Bank;
-            if(!FoldrayFamily.Here || !MeadowPair.Arrived || flora==null || DistanceSq(eyeX-e,eyeZ-n)>32*32)
+            if(World!=0 || !MeadowPair.Arrived || flora==null) return;
+            const int side=FloraField.RaySide;
+            int x=(int)Math.Floor(eyeX/side),z=(int)Math.Floor(eyeZ/side);
+            var old=FoldrayFamily.Here?LifeLedger.Foldrays:null;
+            if(old!=null && DistanceSq(eyeX-old.E,eyeZ-old.N)<=32*32)
             {
-                if(stone!=null || rayRoutes!=null || raySearch!=null) LeaveRays();
-                return;
+                if(oldHome?.family!=old) oldHome=new RayHome {family=old};
+                Attend(oldHome,dt,draw);
             }
-            double now=BinarySystem.Time;
-            float h=IntactHeight(e,n);
-            var family=LifeLedger.Foldrays;
+            bool sampled=false;
+            for(int i=x-1;i<=x+1;i++)
+            for(int j=z-1;j<=z+1;j++)
+            {
+                double e=(i+.5)*side,n=(j+.5)*side;
+                if(DistanceSq(eyeX-e,eyeZ-n)>32*32) continue;
+                // A saved stone has first claim on its whole feeding disc.
+                if(old!=null && DistanceSq(old.E-e,old.N-n)<40*40) continue;
+                int slot=((i%3+3)%3)*3+(j%3+3)%3;
+                var home=rayHomes[slot];
+                LifeLedger.Meadows.TryGetValue((i,j),out var saved);
+                if(home==null || home.cell!=(i,j))
+                {
+                    if(saved==null && sampled) continue;
+                    home?.search?.Dispose();
+                    rayHomes[slot]=home=new RayHome {cell=(i,j)};
+                    if(saved==null)
+                    {
+                        sampled=true;
+                        int size=FloraField.FoldrayMeadow(i,j).size;
+                        if(size>0) home.family=new FoldrayFamily {cell=(i,j),size=size};
+                    }
+                }
+                if(saved!=null) home.family=saved;
+                if(home.family!=null) Attend(home,dt,draw);
+            }
+            if(draw) rays?.Tick(game,dt);
+        }
+
+        void Attend(RayHome home,float dt,bool draw)
+        {
+            var family=home.family;
+            double e=family.E,n=family.N,now=BinarySystem.Time;
+            if(!TryGround(e,n,out float h)) return;
             if(game.Crew?.Active==true && !game.Crew.IsHost)
-            {
-                if(family==null) return;
                 family.age=Math.Min(90,family.age+dt);
-            }
             else if(dt>0)
             {
-                if(now>=surveyRays)
+                if(now>=home.nextSurvey)
                 {
-                    if(raySearch==null)
+                    if(home.search==null)
                     {
-                        pendingRays=new FloraField.RaySurvey();
-                        raySearch=flora.SurveyRays(e,n,now,pendingRays);
+                        home.pending=new FloraField.RaySurvey();
+                        home.search=flora.SurveyRays(e,n,now,home.pending);
                     }
-                    if(!raySearch.MoveNext())
+                    if(!home.search.MoveNext())
                     {
-                        raySearch.Dispose();
-                        raySearch=null;
-                        twoRations=pendingRays.Rations>=2;
-                        rayRoutes=pendingRays.routes;
-                        if(!pendingRays.Funded) rayRoutes.Clear();
-                        pendingRays=null;
-                        surveyRays=now+(rayRoutes.Count==0?30:300);
+                        home.search.Dispose();
+                        home.search=null;
+                        home.survey=home.pending;
+                        home.pending=null;
+                        home.nextSurvey=now+(home.survey.routes.Count==0?30:300);
                     }
                 }
-                if(family==null && rayRoutes is not {Count:>0}) return;
-                bool changed=family==null;
-                family=LifeLedger.Foldrays??=new FoldrayFamily();
                 int old=family.pearls;
-                bool loaded=family.paid;
-                if(now>=tryRay)
+                bool loaded=family.paid,changed=false;
+                if(now>=home.attempt)
                 {
                     var day=WorldClimate.DayAt(WorldClimate.Way(0,now),0,e/Radius,n/Radius,h);
-                    rayDay=day.Sun()>0;
-                    tryRay=now+1;
-                    if(!rayDay) family.Night();
-                    if(family.wait<=0 && rayDay && rayRoutes is {Count:>0} && FoldrayFamily.Window(day,now))
-                        changed|=family.Launch(flora,rayRoutes,rayPatch,now);
+                    home.day=day.Sun()>0;
+                    home.attempt=now+1;
+                    if(!home.day) family.Night();
+                    if(family.wait<=0 && home.day && home.survey?.routes.Count>0 &&
+                        FoldrayFamily.Window(day,now,e,n))
+                        changed=family.Launch(flora,home.survey.routes,rayPatch,now);
                 }
-                changed|=family.Advance(flora,rayPatch,now,dt,rayDay,twoRations && now<surveyRays);
+                changed|=family.Advance(flora,rayPatch,now,dt,home.day,home.survey?.Rations>=2 && now<home.nextSurvey);
                 if(old<family.pearls) rays?.Drop(inverse*Relative(e,n,h+FoldrayNest.Lip.y)+inverse*(FoldrayNest.Hollow(family.pearls-1)-FoldrayNest.Lip));
                 if(changed || loaded!=family.paid || old!=family.pearls)
-                    game.Crew?.Get<CrewFoldray>()?.Share();
+                {
+                    LifeLedger.Remember(family);
+                    game.Crew?.Get<CrewFoldray>()?.Share(family);
+                }
             }
-            if(!draw || family==null) return;
+            if(!draw) return;
             if(stone==null)
             {
                 stone=new FoldrayNest(game.weather.Rock);
@@ -473,7 +526,6 @@ namespace Heliopause
             }
             var lip=inverse*Relative(e,n,h+FoldrayNest.Lip.y);
             family.Draw(lip,inverse,stone,models,rays,game.eyes,(float)(now%4096));
-            rays.Tick(game,dt);
         }
     }
 }

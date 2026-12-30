@@ -4,8 +4,57 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    public sealed partial class FaunaField
+    {
+        internal FoldrayFamily MeadowFamily(int east,int north)
+        {
+            foreach(var home in rayHomes)
+                if(home?.family?.E==east && home.family.N==north)
+                {
+                    Debug.Log($"LOOK Foldray {east},{north} size {home.family.size}, routes {home.survey?.routes.Count}, clear {home.survey?.clear}");
+                    return home.family;
+                }
+            throw new InvalidOperationException($"No family at {east},{north}, observer {eyeX},{eyeZ}");
+        }
+    }
+
     public sealed partial class FloraField
     {
+        internal void CheckNeighbours(FoldrayFamily first,FoldrayFamily second)
+        {
+            LifeLedger.Clear();
+            // Shipped v6 has a returning bank family and one sifted shell drift.
+            const string bankAndDrift="BgAAAAABAAAAAAkAAACQAQAAAgAAAAAAAAAAAEBAAAAAAAAAMkAAAAAAAIBVQAAAAAAAABBAAAAAAAAAEEAAAAAAAAAAAAAAAAAAABBAAACAPgwAAAAPAAAABwAAAAEAAAAAAAAAAHsAAAAAAAAAAgAAAAIAAADIAAAACQAAAAEAAAAAAAAAAAAAAAAAZc3NQQ==";
+            if(!LifeLedger.Load(bankAndDrift) || LifeLedger.Foldrays is not {Legacy:true,paid:true,pearls:9} ||
+                LifeLedger.HasShells((0,0),LifeClock.Now)) throw new InvalidOperationException("Foldray v6 bank and shells");
+            LifeLedger.Remember(first);
+            LifeLedger.Remember(second);
+            first.pearls=3;
+            second.pearls=7;
+            var saved=LifeLedger.Save();
+            if(LifeLedger.Load(saved[..^4]) || LifeLedger.Meadows.Count!=0 ||
+                !LifeLedger.Load(saved) || LifeLedger.Meadows.Count!=2 ||
+                LifeLedger.Foldrays is not {Legacy:true,paid:true,pearls:9} || LifeLedger.HasShells((0,0),LifeClock.Now) ||
+                LifeLedger.Meadows[first.cell].pearls!=3 || LifeLedger.Meadows[second.cell].pearls!=7)
+                throw new InvalidOperationException("Foldray meadow save");
+            LifeLedger.Clear();
+            using var replica=new CrewFoldray(game.Crew,game);
+            foreach(var family in new[]{second,first})
+            {
+                using var bytes=new MemoryStream();
+                using var writer=new BinaryWriter(bytes);
+                family.Write(writer);
+                bytes.Position=0;
+                using var reader=new BinaryReader(bytes);
+                if(replica.Receive(0,reader)!=Verdict.Applied) throw new InvalidOperationException("Foldray meadow guest");
+            }
+            if(LifeLedger.Meadows[first.cell].pearls!=3 || LifeLedger.Meadows[second.cell].pearls!=7)
+                throw new InvalidOperationException("Foldray neighbour replaced");
+            LifeLedger.Clear();
+            first.pearls=second.pearls=0;
+            Debug.Log("LOOK Foldray meadow save, truncation and guest passed");
+        }
+
         internal FoldrayFamily CheckReturn(double start)
         {
             static void Check(bool ok,string what)
@@ -28,7 +77,7 @@ namespace Heliopause
             {
                 if(day.Sun(now-start)<.32f) continue;
                 var sky=WorldClimate.DayAt(WorldClimate.Way(0,now),0,e/OceanWorld.Radius,n/OceanWorld.Radius,h);
-                if(FoldrayFamily.Window(sky,now) && f.Launch(this,routes,patch,now)) break;
+                if(FoldrayFamily.Window(sky,now,e,n) && f.Launch(this,routes,patch,now)) break;
             }
             Check(f.Flying && !f.paid,"no departure");
             now+=f.distance;

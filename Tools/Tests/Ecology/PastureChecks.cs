@@ -33,6 +33,22 @@ namespace Heliopause
             if(ReachPair(0,ray,feet,0,out _)) throw new InvalidOperationException("Untrusted claim");
             LifeLedger.Judge(p.Herd,.4f);
             p.Trust=LifeLedger.Trust(p.Herd);
+            void CheckHint(string expected,uint claim)
+            {
+                foreach(int peer in new[]{0,1})
+                    if(!AtHart(ray,feet,peer,out var home,out var shown) || shown!=expected || home.claim.first!=claim)
+                        throw new InvalidOperationException($"Peer {peer} expected {expected} ({claim}), got {shown} ({home.claim.first})");
+            }
+            var plug=t.Plug;
+            flora.sedgeBeds.Remove(plug.Bed);
+            CheckHint("Reedhart     Plant sedge within 5 m",0);
+            flora.sedgeBeds.Add(plug.Bed,t.donor);
+            var fresh=plug;
+            fresh.time=game.EcologyTime;
+            flora.sedges[t.donor]=fresh;
+            CheckHint("Reedhart     Sedge taking root",0);
+            flora.sedges[t.donor]=plug;
+            CheckHint("Hold E   Claim Reedhart here",p.Id);
             if(!ReachPair(0,ray,feet,0,out var reachPair) || reachPair.key!=p.Id)
             {
                 AimPair(ray,out var hint);

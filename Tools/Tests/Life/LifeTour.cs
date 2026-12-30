@@ -854,6 +854,8 @@ namespace Heliopause
                 var site=LandingSite.Find(seed);
                 int x=(int)Math.Floor(site.East/side),z=(int)Math.Floor(site.North/side);
                 int[] sizes=new int[7];
+                var occupied=new HashSet<(int,int)>();
+                bool pair=false;
                 double best=double.PositiveInfinity;
                 for(int i=x-reach/side;i<=x+reach/side;i++)
                 for(int j=z-reach/side;j<=z+reach/side;j++)
@@ -867,6 +869,12 @@ namespace Heliopause
                     if(home.size==0) continue;
                     if(home.size<2 || home.size*40>home.roots*6 || home!=FloraField.FoldrayMeadow(i,j))
                         throw new Exception($"Invalid Foldray family at {i},{j}");
+                    occupied.Add((i,j));
+                    if(!pair && (occupied.Contains((i-1,j)) || occupied.Contains((i,j-1))))
+                    {
+                        pair=true;
+                        Debug.Log($"PILOT Foldray neighbours at {home.east},{home.north} toward {(occupied.Contains((i-1,j))?"west":"south")}, size {home.size}");
+                    }
                     best=Math.Min(best,distance);
                 }
                 if(best<=reach) near++;
