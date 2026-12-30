@@ -163,6 +163,8 @@ namespace Heliopause
     // remembered, so whoever knows the hour of landing sees the same flight.
     internal static class FoldrayFlight
     {
+        // One Knotbloom ration shared with Wickwing. Nectar is 25% sugar by mass.
+        internal const int SugarMg=10, NectarMg=4*SugarMg, SipsPerRoot=50/SugarMg, PollenMg=10/SipsPerRoot;
         internal const float Cruise=1.15f; // Metres a second
         const float Brake=.75f, Low=.075f; // Seconds of slowing down, and metres over the ground
 

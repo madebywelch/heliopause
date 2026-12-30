@@ -1,3 +1,6 @@
+0269
+- Startled Ledgehorns turn back when a slope leads off the cliff
+
 0268
 - Both pilots can run the oil pump and fill their canisters
 - Turnstone's heap keeps the colour of the deepest cut

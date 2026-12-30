@@ -733,7 +733,7 @@ namespace Heliopause
                         if(dry)
                         {
                             land++;
-                            consistent&=Mathf.Abs(deck-h-1.096f)<.001f && Mathf.Abs(normal.sqrMagnitude-1)<.001f;
+                            consistent&=Mathf.Abs(deck+LandingGear.Feet[0].y-h)<.001f && Mathf.Abs(normal.sqrMagnitude-1)<.001f;
                             var bed=OceanWorld.Substrate(world,x,z,h,normal);
                             var site=Habitat.Sample(x,z,h,normal);
                             var mix=site.Region;

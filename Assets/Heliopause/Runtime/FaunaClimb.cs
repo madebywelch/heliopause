@@ -403,7 +403,10 @@ namespace Heliopause
                 if((c.look-=dt)<=0 && climbSearches<2)
                 {
                     c.look=.15f;
-                    var brow=c.flight==2?Vector2.zero:Edge(p.East,p.North);
+                    var brow=Edge(p.East,p.North);
+                    // A rising shelf can lead away from the drop long before it levels out.
+                    if(c.flight==2 && brow.sqrMagnitude>4*4 &&
+                        TryFloor(p.East+brow.x,p.North+brow.y,out float lip) && lip<a.ground) c.flight=3;
                     // From the open it makes for the cliff it came down from.
                     if(c.flight<2) (c.flight,home)=((byte)(brow!=Vector2.zero || home.sqrMagnitude<9?2:1),Cliffward(in p,home));
                     float from=a.ground;

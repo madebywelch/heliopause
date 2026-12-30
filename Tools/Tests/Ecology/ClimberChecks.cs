@@ -238,85 +238,97 @@ namespace Heliopause
         [EcologyCheck]
         static IEnumerator ClimberBand(Expedition game)
         {
-            foreach(int world in new[]{0,3})
+            // Only Vesper has Ledgehorns. Leaps still tests leaps under Rime gravity.
+            const int world=0;
+            bool running=game.enabled;
+            game.enabled=false;
+            double latitude=game.Latitude,angle=game.SurfaceAngle,altitude=game.Altitude;
+            int original=OceanWorld.World;
+            using(var bare=new Bare())
+            using(var field=new FaunaField(game))
             {
-                bool running=game.enabled;
-                game.enabled=false;
-                double latitude=game.Latitude,angle=game.SurfaceAngle,altitude=game.Altitude;
-                int original=OceanWorld.World;
-                using(var bare=new Bare())
-                using(var field=new FaunaField(game))
+                OceanWorld.World=world;
+                var (x,z)=Crag(world,3);
+                OceanWorld.TryFloor(x,z,out float ground);
+                game.Local.ManualEntry((x+70)/OceanWorld.Radius,z/OceanWorld.Radius,ground+90,Vector3.zero);
+                // Their year is in the rut, when the rams have more to do.
+                while(LifeClock.Season(21,BinarySystem.Time,out float through)!=LifeSeason.Rut || through>.3f) BinarySystem.Advance(60);
+                field.Climbers(x,z,9,21);
+                int start=field.Count,leaps=0,rests=0,clashes=0;
+                var steep=new Dictionary<(int,int),bool>();
+                // Metres to the nearest ground over 40 degrees, on a 2 m grid.
+                float Away(double e,double n)
                 {
-                    OceanWorld.World=world;
-                    var (x,z)=Crag(world,3);
-                    OceanWorld.TryFloor(x,z,out float ground);
-                    game.Local.ManualEntry((x+70)/OceanWorld.Radius,z/OceanWorld.Radius,ground+90,Vector3.zero);
-                    // Their year is in the rut, when the rams have more to do.
-                    while(LifeClock.Season(21,BinarySystem.Time,out float through)!=LifeSeason.Rut || through>.3f) BinarySystem.Advance(60);
-                    field.Climbers(x,z,9,21);
-                    int start=field.Count,leaps=0,rests=0,clashes=0;
-                    var steep=new Dictionary<(int,int),bool>();
-                    // Metres to the nearest ground over 40 degrees, on a 2 m grid.
-                    float Away(double e,double n)
+                    int cx=(int)Math.Floor(e/2),cz=(int)Math.Floor(n/2);
+                    for(int ring=0;ring<=32;ring++)
+                    for(int i=-ring;i<=ring;i++)
+                    for(int j=-ring;j<=ring;j++)
                     {
-                        int cx=(int)Math.Floor(e/2),cz=(int)Math.Floor(n/2);
-                        for(int ring=0;ring<=32;ring++)
-                        for(int i=-ring;i<=ring;i++)
-                        for(int j=-ring;j<=ring;j++)
-                        {
-                            if(Math.Max(Math.Abs(i),Math.Abs(j))!=ring) continue;
-                            if(!steep.TryGetValue((cx+i,cz+j),out bool cliff)) steep[(cx+i,cz+j)]=cliff=FaunaField.Steepness((cx+i)*2+1,(cz+j)*2+1)>40;
-                            if(cliff) return ring*2;
-                        }
-                        return 99;
+                        if(Math.Max(Math.Abs(i),Math.Abs(j))!=ring) continue;
+                        if(!steep.TryGetValue((cx+i,cz+j),out bool cliff)) steep[(cx+i,cz+j)]=cliff=FaunaField.Steepness((cx+i)*2+1,(cz+j)*2+1)>40;
+                        if(cliff) return ring*2;
                     }
-                    float farthest=0,jump=0,sink=0,before=0,after=0,safest=0;
-                    var last=new Dictionary<uint,(double e,double n,float y,bool air)>();
-                    var clock=System.Diagnostics.Stopwatch.StartNew();
-                    long spent=0;
-                    for(int tick=0;tick<12000;tick++)
-                    {
-                        if(tick is >=6000 and <6040) field.Startle(new Vector2(.6f,.8f));
-                        if(tick==5999) for(int i=0;i<field.Count;i++) before+=field.GroundOf(i)/field.Count;
-                        long mark=clock.ElapsedTicks;
-                        Advance(field);
-                        spent+=clock.ElapsedTicks-mark;
-                        // The families that belong here are not part of this.
-                        for(int i=field.Count-1;i>=0;i--) if(field[i].Species!=FaunaKinds.Ledgehorn) field.Dismiss(i);
-                        if(tick==6500) for(int i=0;i<field.Count;i++) after+=field.GroundOf(i)/field.Count;
-                        for(int i=0;i<field.Count;i++)
-                        {
-                            var p=field[i];
-                            float y=field.GroundOf(i);
-                            bool air=field.Flying(i);
-                            if(!float.IsFinite(y)) throw new InvalidOperationException("A climber left the world");
-                            if(!air && (!FaunaField.Ledge(p.East,p.North,out float floor,out _) || Mathf.Abs(floor-y)>.03f || Boulder(p.East,p.North,.3f)))
-                                throw new InvalidOperationException($"{p.Id} stands in the air, water or rock at tick {tick}: {y:F2} over {floor:F2}, act {p.Act}");
-                            if(last.TryGetValue(p.Id,out var was))
-                            {
-                                float d=(float)Math.Sqrt((p.East-was.e)*(p.East-was.e)+(p.North-was.n)*(p.North-was.n));
-                                jump=Mathf.Max(jump,d);
-                                if(air && !was.air) leaps++;
-                            }
-                            last[p.Id]=(p.East,p.North,y,air);
-                            sink=Mathf.Max(sink,p.Air.z);
-                            if(p.Rest>.9f) rests++;
-                            if(p.Act==FaunaAct.Clash && p.ActAge<.04f) clashes++;
-                            if(tick%10==0) farthest=Mathf.Max(farthest,Away(p.East,p.North));
-                            if(tick==6500) safest=Mathf.Max(safest,Away(p.East,p.North));
-                        }
-                        if(tick%600==0) yield return null;
-                    }
-                    double cost=spent*1000.0/System.Diagnostics.Stopwatch.Frequency/12000;
-                    Check(start>=7 && field.Count==start && farthest<=60 && jump<.55f && leaps>10 && sink<=.4f && rests>0 && (clashes>0 || world==3),
-                        $"{start} climbers on {OceanWorld.Name(world)} make {leaps} leaps in ten minutes, never step more than {jump*100:F0} cm in a tick, sink {sink*100:F0} cm at most, stay within {farthest:F0} m of ground over 40 degrees, rest {rests/20f:F0} animal seconds and meet horn on horn {clashes} times. The field takes {cost:F2} ms a tick");
-                    Check(after>before && safest<=8,$"a fright sends the band {after-before:F1} m up, to within {safest:F0} m of the cliff");
+                    return 99;
                 }
-                OceanWorld.World=original;
-                game.Local.ManualEntry(latitude,angle,altitude,Vector3.zero);
-                game.enabled=running;
-                yield return null;
+                // GroundOf follows the body through a leap. Measure the terrain beneath it.
+                float MeanGround()
+                {
+                    float sum=0;
+                    for(int i=0;i<field.Count;i++)
+                    {
+                        var p=field[i];
+                        if(!OceanWorld.TryFloor(p.East,p.North,out float y)) throw new InvalidOperationException($"No ground below {p.Id}");
+                        sum+=y;
+                    }
+                    return sum/field.Count;
+                }
+                float farthest=0,jump=0,sink=0,before=0,peak=float.NegativeInfinity,safest=0;
+                var last=new Dictionary<uint,(double e,double n,float y,bool air)>();
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                long spent=0;
+                for(int tick=0;tick<12000;tick++)
+                {
+                    if(tick is >=6000 and <6040) field.Startle(new Vector2(.6f,.8f));
+                    if(tick==6000) before=MeanGround();
+                    long mark=clock.ElapsedTicks;
+                    Advance(field);
+                    spent+=clock.ElapsedTicks-mark;
+                    // The families that belong here are not part of this.
+                    for(int i=field.Count-1;i>=0;i--) if(field[i].Species!=FaunaKinds.Ledgehorn) field.Dismiss(i);
+                    // The band can climb over a shelf and descend to the cliff on its far side.
+                    if(tick is >=6000 and <6500) peak=Mathf.Max(peak,MeanGround());
+                    for(int i=0;i<field.Count;i++)
+                    {
+                        var p=field[i];
+                        float y=field.GroundOf(i);
+                        bool air=field.Flying(i);
+                        if(!float.IsFinite(y)) throw new InvalidOperationException("A climber left the world");
+                        if(!air && (!FaunaField.Ledge(p.East,p.North,out float floor,out _) || Mathf.Abs(floor-y)>.03f || Boulder(p.East,p.North,.3f)))
+                            throw new InvalidOperationException($"{p.Id} stands in the air, water or rock at tick {tick}: {y:F2} over {floor:F2}, act {p.Act}");
+                        if(last.TryGetValue(p.Id,out var was))
+                        {
+                            float d=(float)Math.Sqrt((p.East-was.e)*(p.East-was.e)+(p.North-was.n)*(p.North-was.n));
+                            jump=Mathf.Max(jump,d);
+                            if(air && !was.air) leaps++;
+                        }
+                        last[p.Id]=(p.East,p.North,y,air);
+                        sink=Mathf.Max(sink,p.Air.z);
+                        if(p.Rest>.9f) rests++;
+                        if(p.Act==FaunaAct.Clash && p.ActAge<.04f) clashes++;
+                        if(tick%10==0) farthest=Mathf.Max(farthest,Away(p.East,p.North));
+                        if(tick==6499) safest=Mathf.Max(safest,Away(p.East,p.North));
+                    }
+                    if(tick%600==0) yield return null;
+                }
+                double cost=spent*1000.0/System.Diagnostics.Stopwatch.Frequency/12000;
+                Check(start>=7 && field.Count==start && farthest<=60 && jump<.55f && leaps>10 && sink<=.4f && rests>0 && clashes>0,
+                    $"{start} climbers on {OceanWorld.Name(world)} make {leaps} leaps in ten minutes, never step more than {jump*100:F0} cm in a tick, sink {sink*100:F0} cm at most, stay within {farthest:F0} m of ground over 40 degrees, rest {rests/20f:F0} animal seconds and meet horn on horn {clashes} times. The field takes {cost:F2} ms a tick");
+                Check(peak>before && safest<=8,$"after a fright the band climbs {peak-before:F1} m and is within {safest:F0} m of the cliff at 25 s");
             }
+            OceanWorld.World=original;
+            game.Local.ManualEntry(latitude,angle,altitude,Vector3.zero);
+            game.enabled=running;
+            yield return null;
         }
 
         // Fourteen climbers on a cliff against fourteen Reedharts on a lawn, minds,

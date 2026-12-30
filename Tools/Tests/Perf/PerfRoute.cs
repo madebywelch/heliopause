@@ -714,6 +714,15 @@ namespace Heliopause
                     Debug.Log(FormattableString.Invariant($"PERF walked {(game.transform.position-from).magnitude:F0} m, {game.GetComponent<Footprints>()?.Count} prints"));
                 }
                 Press();
+                if(Wants("keep"))
+                {
+                    // Look back along the return tracks. A turn over 40 degrees
+                    // invalidates history, so let the new view draw before marking it.
+                    Face(bearing,65);
+                    yield return null;
+                    yield return null;
+                    yield return CheckRefresh("prints");
+                }
             }
             if(Wants("trike")) yield return Ride();
             if(Wants("ships")) yield return Ships();
@@ -745,6 +754,7 @@ namespace Heliopause
                 Debug.Log($"PERF dig hopper {before} to {game.Cutter.Hopper}, held {game.Pack.Held}");
                 Leg("beside a pit");
                 Shot("pit");
+                if(Wants("keep")) yield return CheckRefresh("pit");
                 yield return For(8,t=>Face(28*Mathf.Sin(t*.6f),30+12*Mathf.Sin(t*.25f)));
             }
             if(Wants("dunes"))
@@ -792,6 +802,7 @@ namespace Heliopause
             if(Wants("skid")) yield return Skid();
             if(Wants("yard")) yield return Yard();
             if(Wants("woods")) yield return Woods();
+            if(Wants("keep")) yield return CheckGround();
             yield return null;
         }
 
@@ -1242,6 +1253,76 @@ namespace Heliopause
                 Leg("woods "+course);
                 yield return For(9,Fly);
                 Shot("woods-"+course);
+            }
+        }
+
+        // Dye the ground colour after presentation. Only successful reprojection
+        // can carry it forward. This leg blocks for GPU readback, never time it.
+        IEnumerator CheckRefresh(string name,Action<int> move=null)
+        {
+            var end=new WaitForEndOfFrame();
+            var keep=typeof(Weather).GetField("keep",Hidden).GetValue(game.weather);
+            if(keep==null) throw new InvalidOperationException("GroundKeep unavailable on "+SystemInfo.graphicsDeviceType);
+            var images=(RTHandle[])typeof(GroundKeep).GetField("images",Hidden).GetValue(keep);
+            RenderTexture Current(int target)
+            {
+                int drawn=(int)typeof(GroundKeep).GetField("drawn",Hidden).GetValue(keep);
+                if(drawn!=Time.frameCount) throw new InvalidOperationException($"Ground skipped at {Time.frameCount}, last {drawn}, outside {game.Outside}, corners {game.Settings.corners}");
+                int frame=(int)typeof(GroundKeep).GetField("frame",Hidden).GetValue(keep);
+                return images[5*((frame-1)&1)+target].rt;
+            }
+            yield return end;
+            var far=Current(4);
+            var read=AsyncGPUReadback.Request(far,0,TextureFormat.RFloat);
+            read.WaitForCompletion();
+            int plain=0,marked=0;
+            foreach(float value in read.GetData<float>())
+                if(value>0) plain++; else if(value<0) marked++;
+            Debug.Log($"PERF ground {name} {SystemInfo.graphicsDeviceType} {far.width}x{far.height} plain {plain} marked {marked}");
+            if(plain+marked==0) throw new InvalidOperationException("No ground in "+name);
+            var previous=RenderTexture.active;
+            RenderTexture.active=Current(0);
+            GL.Clear(false,true,Color.magenta);
+            RenderTexture.active=previous;
+            for(int i=1;i<=4;i++)
+            {
+                yield return null;
+                move?.Invoke(i);
+                yield return end;
+                var copy=AsyncGPUReadback.Request(Current(0),0,TextureFormat.RGBA32);
+                copy.WaitForCompletion();
+                int reused=0;
+                foreach(var c in copy.GetData<Color32>())
+                    if(c.r==255 && c.g==0 && c.b==255) reused++;
+                Debug.Log($"PERF ground {name} frame {i} reused {reused}");
+                if((i==1 && plain>1000 && reused==0) || (move==null && !game.enabled && i==4 && reused>0))
+                    throw new InvalidOperationException("Ground refresh failed in "+name);
+            }
+            yield return null;
+        }
+
+        IEnumerator CheckGround()
+        {
+            game.enabled=false;
+            foreach(var (world,revision) in new[]{(0,1),(0,2),(1,2),(2,2)})
+            {
+                OceanWorld.World=world;
+                game.SelectTerrain(revision);
+                var site=SurveyLanding(world);
+                string name=OceanWorld.Name(world)+" "+revision;
+                Leg("ground "+name);
+                game.Local.Park(site);
+                game.StopTurn(Quaternion.identity);
+                Stand(new Vector3(16,0,0),0);
+                game.eyes.transform.SetPositionAndRotation(new Vector3(16,0,0),Quaternion.Euler(65,0,0));
+                void Move(float metres)
+                {
+                    game.Local.ManualEntry(site.Latitude+metres/OceanWorld.Radius,site.Longitude,site.Deck+20,Vector3.right*30);
+                    game.weather.Simulate(game,1f/60);
+                }
+                yield return For(2,_=>Move(0));
+                yield return CheckRefresh(name+" still");
+                yield return CheckRefresh(name+" moving",i=>Move(.5f*i));
             }
         }
 

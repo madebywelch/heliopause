@@ -17,6 +17,11 @@ last run). HELIOPAUSE_PERF_RELEASE=1 builds a release player, which times
 scripts honestly but names no markers. HELIOPAUSE_PERF_DEEP=1 for build, play and
 explain names every C# call in the first second of each leg. Its times are inflated and
 buffer writes add 300 ms and more to random calls, so look at frames by number.
+HELIOPAUSE_PERF_LEGS=keep checks ground reuse over both Vespers, Ochre and Lumen.
+Use foot,dig,keep to include prints and a pit. Ignore timings with keep enabled.
+It dyes the cache magenta and reads it back after each frame. PERF ground logs
+count intact magenta pixels, a lower bound after filtering. Expect zero by frame
+four at rest. The moving probe shifts the origin half a metre per frame.
 For settle use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=2698193129 HELIOPAUSE_PERF_SYNC=0.
 Legs settle,short stop after the pad, before its weld and the ore.
 Set HELIOPAUSE_PERF_SAVE to a journey file for Continue. HELIOPAUSE_PERF_RECORD=1
