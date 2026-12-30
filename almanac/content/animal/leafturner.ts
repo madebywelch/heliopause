@@ -4,12 +4,18 @@
 export default {
   name: "Leafturner",
   since: "0358",
-  changed: "0360",
-  related: ["vesper", "vesper-plants"],
+  changed: "0365",
+  related: ["vesper", "vesper-plants", "freight"],
   keywords: ["lava tube", "cave", "wet leaves", "shredding", "footsteps", "tapping", "bites"],
   summary: "The Leafturner is a pale crawler that shreds wet Tidewillow leaves in Vesper’s caves.",
   action: "Crouch beside the fallen leaves and aim your light to one side to watch it feed.",
   facts: [
+    // Runtime/Substance.cs (LeafturnerShell), FaunaShells.cs (Sift, HasShells), LifeClock.cs (RoundSeconds).
+    ["Shells per pinch", "50", "mg"],
+    ["Time for shells to return", "15.5", "min"],
+    // Runtime/Inventory.cs (Sew), Substance.cs (ThreadLife).
+    ["Plain spool", "2", "straps"],
+    ["Shell-coated spool", "4", "straps"],
     ["Legs", "28", "per animal"],
     ["Feeding cycle", "24", "s"],
     ["You can hear them within", "2.2", "m"],
@@ -28,6 +34,16 @@ export default {
       picture: {
         src: "/0354-drift.webp",
         alt: "A pool of light reveals yellow leaves scattered between dark rocks on the cave floor.",
+      },
+    },
+    {
+      // Runtime/FaunaShells.cs (AimShells, BagShells, AwardShells), FaunaLeafturners.cs (Draw).
+      heading: "Sift Leafturner shells",
+      keywords: ["No shed shells left", "pack full", "lava tube"],
+      body: "Empty your hands and aim at the wet leaves. Press E to sift. The shed shells disappear and one pinch goes into your pack. Use it to coat sedge thread before you sew cargo straps. Each lava tube has one pinch for the whole crew. At “No shed shells left”, try another tube or come back in 15 minutes and 30 seconds.",
+      picture: {
+        src: "/0363-shells.webp",
+        alt: "Two ribbed amber strips lie on a wet leaf. After sifting, the same leaf is bare.",
       },
     },
     {

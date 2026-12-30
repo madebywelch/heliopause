@@ -53,6 +53,17 @@ namespace Heliopause
             if(Local) Submit(Op.Drop,pat);
         }
 
+        // The keeper clock runs on the host, even on a headless listener
+        // where the observer sending weather is a guest.
+        internal bool LeavePellets(DungPat pat)
+        {
+            if(!crew.IsHost) return false;
+            pat.id=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0);
+            if(!Apply(Op.Drop,pat,-1)) return false;
+            Publish(Op.Drop,pat);
+            return true;
+        }
+
         internal void Expose(DungPat pat) => Submit(Op.Weather,pat);
         internal void Pick(DungPat pat) => Submit(Op.Pick,pat,crew.LocalPeer);
 

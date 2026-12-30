@@ -6,7 +6,7 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0262",
+  changed: "0365",
   summary: "Ship services show your load, repair bill and building supplies.",
   action: "At the helm, press M and choose Ship. Follow the bearing to SITE for more crates.",
   related: [
@@ -19,6 +19,8 @@ export default {
     "lumen",
     "home",
     "tripod-drill",
+    "leafturner",
+    "vesper-plants",
   ],
   hero: {
     src: "/dray-deck.webp",
@@ -99,6 +101,16 @@ export default {
       picture: {
         src: "/craft-strap.webp",
         alt: "The ship printer shows a rolled orange cargo strap with a silver ratchet and the Print button below.",
+      },
+    },
+    {
+      // Runtime/FloraPasture.cs (CanCut), Inventory.cs (DrawThread, Sew), Substance.cs (ThreadLife, Print.Table).
+      heading: "Sew a cargo strap without a printer",
+      keywords: ["Sedge thread", "Coated thread", "Straps left", "dry cuttings"],
+      body: "At “Cut dry sedge”, press F with empty hands beside rooted Ribbon Sedge. Open your pack with Tab, select Dry cuttings and spin one cutting into thread. One spool makes two straps. For four, choose “Coat with 1 pinch of shells” before you sew. Leafturner shells double only the straps left, so one remaining becomes two. Each time you choose “Sew cargo strap”, you spend 1 steel and 1 carbon.",
+      picture: {
+        src: "/0365-thread.webp",
+        alt: "The pack shows one strap left on a spool of sedge thread and offers to coat it with one pinch of shells.",
       },
     },
     {

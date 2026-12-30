@@ -15,7 +15,7 @@ namespace Heliopause
         public double east,north;
         public int units;
         public float dry,rain;
-        public bool pellets; // Of a Stonepip. Older saves know only pats
+        public bool pellets; // Older saves know only pats
 
         internal bool Valid => id!=0 && Place.Valid(0,east,north) && units is >0 and <=100 &&
             dry is >=0 and <=1 && rain is >=0 and <1;
@@ -81,7 +81,7 @@ namespace Heliopause
             return true;
         }
 
-        bool AimDung(RaycastHit hit)
+        bool AimDung(RaycastHit hit,bool pelletsOnly=false)
         {
             if(Dung.Count==0 || World!=0 || !Outside || Pack.Held!=Tool.None || Pack.Open || Home?.Carried!=null ||
                 !GroundBed.Terrain(hit.collider) || weather.GetComponent<FloraField>().InHand(out _)) return false;
@@ -95,7 +95,7 @@ namespace Heliopause
                 best=d;
                 aimedPat=pat;
             }
-            if(aimedPat.id==0) return false;
+            if(aimedPat.id==0 || pelletsOnly && !aimedPat.pellets) return false;
             patHit=hit;
             Prompt=Pack.Store.Fits(Tool.Dung)<aimedPat.units?"Pack full":
                 $"E   Pick up {(aimedPat.dry>.7f?"dry":"fresh")} {(aimedPat.pellets?"pellets":"dung")}   /   {aimedPat.units*DungPat.Grams} g";

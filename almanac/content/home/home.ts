@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0358",
+  changed: "0366",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -74,10 +74,10 @@ export default {
     },
     {
       // Runtime/HomeWheel.cs, HomeBuild.cs and HomeLedger.cs (TestFit, BedPit).
-      // Runtime/HomeBoard.cs (NameHome), KeeperSupply.cs (Stock), KeeperTransport.cs (MoveFounders).
+      // Runtime/HomeBoard.cs (NameHome, BedRefused), CrewHomes.cs (TakeBread), KeeperSupply.cs (Stock), KeeperTransport.cs (MoveFounders).
       heading: "Choose an animal bed",
       // Runtime/KeeperFounders.cs (LocalFounders), KeeperTransport.cs (FounderPrompt).
-      body: "In a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for sand or 2 for peat. Release Q and click a clear deck square. Sand needs 1 m below deck. For Cellarers, join two sand beds. Stock home lockers with Panewort skins. Stow the Builder and press F at each empty bed to reserve 30 g. On Ochre, aim at a ready bed within 16 m of a claimed pair’s tray. Press Ctrl+E to settle both awake. In a crew, the host does this. At an occupied bed, use Shift+F to name the pair, Ctrl+E for sleep or waking and Shift+E to take Cellarbread.",
+      body: "In a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for sand or 2 for peat. Release Q and click a clear deck square. Sand needs 1 m below deck. For Cellarers, join two sand beds. Stock home lockers with Panewort skins. Stow the Builder and press F at each empty bed to reserve 30 g. On Ochre, aim at a ready bed within 16 m of a claimed pair’s tray. Press N to settle both awake. In a crew, the host settles the pair, names them with J and holds N for sleep or waking. Guests can also take Cellarbread with R. If a bed refuses skins, check the message for a shortage or a full locker.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A sunlit sand bed fills the near square of the room. Dark peat fills the square by the windows.",

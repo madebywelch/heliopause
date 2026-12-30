@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0361",
+  changed: "0366",
   related: ["compost-bin", "drover", "dray", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -44,10 +44,10 @@ export default {
   },
   sections: [
     {
-      // Runtime/HomeBoard.cs (Status), Instruments.cs (StripRow), CellarerRoom.cs (Read), KeeperNursery.cs (Preview, Measure), KeeperSupply.cs (Catch, Stock), FloraStarterTray.cs (Advance, Prompt).
+      // Runtime/HomeBoard.cs (Status, BedRefused), CrewHomes.cs (BedRefused), Instruments.cs (StripRow), CellarerRoom.cs (Read), KeeperNursery.cs (Preview, Measure), KeeperSupply.cs (Catch, Stock), FloraStarterTray.cs (Advance, Prompt).
       heading: "Check a pair’s sand beds at home",
       keywords: ["Habitat", "Starter moisture", "Join two sand beds", "wick", "tray moisture"],
-      body: "Stow the Builder and aim at the entrance bed. The bed and wake prompt use your chosen temperature units. The first line shows sand and covered tray readings. The second shows rainwater, skins and the full nursery warning. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Put Panewort skins in home lockers. Press F at the entrance bed to reserve 30 g or return unused skins.",
+      body: "Stow the Builder and aim at the entrance bed. The bed and wake prompt use your chosen temperature units. The first line shows sand and covered tray readings. The second shows rainwater, skins and the full nursery warning. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Press F at the entrance bed to reserve or return skins. Guests see the same warnings as the host. To reserve a ration, put 30 g of Panewort skins in home lockers. To return it, make room in a locker. If the bed changed, check it again.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "The pale bed in front holds sand. The dark peat bed by the windows cannot serve as the second sand bed.",
@@ -64,7 +64,7 @@ export default {
     {
       // Runtime/ColonyTray.cs (TrayTarget), CrewTrays.cs, KeeperTray.cs (Windrow, Change, Exchange, AimTray), CellarerAudio.cs (TapTray).
       heading: "Leave a tray of Panewort skins",
-      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather 15 skins. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. On a local crew server, everyone shares it. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before claiming a pair, you can recover the metal and remaining skins. Press Shift+E or hold Run and press Use on a controller.",
+      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather 15 skins. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. On a local crew server, everyone shares it. Listen for a soft tap when you set it down or lift it. Press E at the tray to add one skin at a time until it reads Full. Before claiming a pair, you can recover the metal and remaining skins. At “Take tray”, press F if you can still add skins, otherwise E.",
       picture: {
         src: "/cellarer-tray.webp",
         alt: "Three yellow skins lie in a shallow metal tray to the left of a Cellarer and its burrow.",
@@ -94,7 +94,7 @@ export default {
       // Runtime/KeeperFounders.cs (LocalFounders), KeeperTransport.cs (FounderPrompt, ChangeSleep).
       heading: "Settle nearby Cellarers awake",
       keywords: ["without cold sleep", "nearby tray"],
-      body: "On Ochre, prepare two adjoining sand beds with the entrance bed within 16 m of the tray. Leave the claimed pair awake with the last skin. Inside the home, aim at the empty entrance bed and press Ctrl+E. In a crew, the host does this. Clear any nursery warning and try again. The nearest eligible pair takes the last skin and brings the starter to the beds. The tray stays by the burrow.",
+      body: "On Ochre, prepare two adjoining sand beds with the entrance bed within 16 m of the tray. Leave the claimed pair awake with the last skin. Inside the home, aim at the empty entrance bed and press N. In a crew, the host does this. Clear any nursery warning and try again. The nearest eligible pair takes the last skin and brings the starter to the beds. The tray stays by the burrow.",
       picture: {
         src: "/0306-dig.webp",
         alt: "A newly settled Cellarer digs into the sand at the foot of a ramp.",
@@ -116,7 +116,7 @@ export default {
       // Runtime/KeeperTransport.cs (MeterBed), VesselAudio.cs (ReserveWarning).
       heading: "Recharge the sealed bed in Dray",
       keywords: ["Lead", "Reserve", "Connect power to recover"],
-      body: "Check the green bar on the case. Two clicks and a flashing amber bar mean 1 hour left. Three low knocks and a red bar mean 15 minutes. Guests see a dark gauge. Park near a hose reel in Dray’s hold. Aim at the bed and press R to connect. Check the watts beside “Lead”. The bed draws 40 W. Power above that refills the eight-hour reserve, even when the Drover’s cells are full. Press R again to disconnect. At home, park within 60 m, empty your hands and press Shift+E at a sand bed. Look down through the window on the sand bed to check both sleepers. Use Shift+E again while the pair sleeps to reload it.",
+      body: "Check the green bar on the case. Two clicks and a flashing amber bar mean 1 hour left. Three low knocks and a red bar mean 15 minutes. Guests see a dark gauge. Park near a hose reel in Dray’s hold. Aim at the bed and press R to connect. Check the watts beside “Lead”. The bed draws 40 W. Power above that refills the eight-hour reserve, even when the Drover’s cells are full. Press R again to disconnect. At home, park within 60 m, empty your hands and press R at a sand bed. Look down through the window on the sand bed to check both sleepers. Use R again while the pair sleeps to reload it.",
       picture: {
         src: "/0299-cellarer-low.webp",
         alt: "A short red bar on the case warns of low power. The orange lead runs to the Drover.",
@@ -125,7 +125,7 @@ export default {
     {
       // Runtime/HomeBoard.cs (StartTags, Handle), KeeperTransport.cs (TendFounders, AttendFounders).
       heading: "Name both Cellarers",
-      body: "Inside the home, point at the sand bed holding the case. In a crew, the host does this. Press Shift+F, type up to 20 characters for A and press Enter. Name B and press Enter to save both names. Esc cancels both.",
+      body: "Inside the home, point at the sand bed holding the case. In a crew, the host does this. Press J, type up to 20 characters for A and press Enter. Name B and press Enter to save both names. Esc cancels both.",
       picture: {
         src: "/0299-home-case.webp",
         alt: "Sunlight falls across the case on the sand bed. A pale back shows through the window above the green bar.",
@@ -135,7 +135,7 @@ export default {
       // Runtime/KeeperTransport.cs (InspectFounders, ChangeSleep, FounderPrompt, DrawFounders).
       heading: "Wake both Cellarers",
       keywords: ["Sealed pair", "Cold sleep"],
-      body: "Inside the home, aim at the sand bed holding the case. Clear any nursery warning. When “Wake Cellarers” appears, press Ctrl+E. The lid opens and the Cellarers walk down opposite ramps into the sand, one just behind the other. In a crew, only the host can wake them or put them back to sleep.",
+      body: "Inside the home, aim at the sand bed holding the case. Clear any nursery warning. When “Wake Cellarers” appears, hold N. The lid opens and the Cellarers walk down opposite ramps into the sand, one just behind the other. In a crew, only the host can wake them or put them back to sleep.",
       picture: {
         src: "/0306-ramp.webp",
         alt: "Two Cellarers descend the striped ramps on opposite sides of the open case.",
@@ -146,7 +146,7 @@ export default {
       // CellarerRoom.cs (Ceiling), KeeperTransport.cs (Shelter), CellarerAudio.cs (Call).
       heading: "Watch for two burrows",
       keywords: ["digging", "warm sand", "Suffering", "Sheltering", "Recovering"],
-      body: "Each Cellarer rakes the warm sand with its front legs. Look for two raised rims, one on each side of the open case. If you reload a save with the pair awake, the burrows are already there. Above 28 °C room temperature, both dive under the sand. Listen for five knocks from alternating lids. Cool the room to 22 to 28 °C. If the bed says “Suffering”, press Ctrl+E for cold sleep. Exposure pauses in cold sleep, while you’re away or while the pair shelters. In good conditions, the awake pair recovers one minute per minute you stay home.",
+      body: "Each Cellarer rakes the warm sand with its front legs. Look for two raised rims, one on each side of the open case. If you reload a save with the pair awake, the burrows are already there. Above 28 °C room temperature, both dive under the sand. Listen for five knocks from alternating lids. Cool the room to 22 to 28 °C. If the bed says “Suffering”, hold N for cold sleep. Exposure pauses in cold sleep, while you’re away or while the pair shelters. In good conditions, the awake pair recovers one minute per minute you stay home.",
       picture: {
         src: "/0306-dig.webp",
         alt: "A Cellarer digs a hole in the sand just beyond the foot of the ramp.",
@@ -173,9 +173,9 @@ export default {
       },
     },
     {
-      // Runtime/KeeperTransport.cs (FounderCargo.Tend, BreadMinutes, FounderPrompt, MoveFounders), Substance.cs (Cellarbread).
+      // Runtime/KeeperTransport.cs (FounderCargo.Tend, BreadMinutes, FounderPrompt, MoveFounders, BreadResult), CrewHomes.cs, HomeYard.cs (AtBed), Substance.cs (Cellarbread).
       heading: "Take Cellarbread at home",
-      body: "Stay home with the pair awake and both beds fed. Check the entrance bed for “Cellarbread in 60 min”. If the countdown pauses, check the second bed for skins and clear any nursery warning. At “Cellarbread ready”, empty your hands and press Shift+E at the entrance bed. In a crew, the host collects it. The next hour starts when you take the portion. Save five for the compost bin.",
+      body: "Stay home with the pair awake and both beds fed. Check the entrance bed for “Cellarbread in 60 min”. If the countdown pauses, check the second bed for skins and clear any nursery warning. Guests and hosts share one portion. Inside the home, empty your hands and aim at the entrance bed. At “Take Cellarbread”, press R. Look for “Took 1 Cellarbread”. If someone got there first, you’ll see “No surplus Cellarbread yet”. The next hour starts when you take the portion. Save five for the compost bin.",
       picture: {
         src: "/0356-bread.webp",
         alt: "Three adult Cellarers surround the open case. A pale portion of Cellarbread lies beside the nearest one.",

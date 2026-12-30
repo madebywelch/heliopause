@@ -197,9 +197,12 @@ namespace Heliopause
                 {
                     next=pair;
                     next.awake=false;
-                    string status=ReadBank(pair.bedEast,pair.bedNorth,out var bed,out _)?
+                    bool measured=ReadBank(pair.bedEast,pair.bedNorth,out var bed,out _);
+                    string status=measured?
                         bed.Status(pair.exposure)+(bed.Issue==null?"":"    "+bed.Issue):"Checking bank";
                     hint=$"Hold E   Rewrap both     {status}";
+                    if(measured && bed.Suitable)
+                        hint+=$"    Stay nearby for pellets   {pair.PelletMinutes} min";
                     return true;
                 }
             }
@@ -274,13 +277,16 @@ namespace Heliopause
                 reading.Warning("Thimblebacks",rescue,!visit.present,pair.exposure) is string warning)
                 game.CrewNotice(warning,6);
             double prior=pair.exposure;
-            visit.Attend(ref pair.exposure,Mathf.Min(.1f,dt),reading.Pair);
-            if(prior==pair.exposure) return;
+            dt=Mathf.Min(.1f,dt);
+            visit.Attend(ref pair.exposure,dt,reading.Pair);
+            int minutes=pair.PelletMinutes;
+            if(reading.Suitable) pair.Feed(dt,game,game.Crew);
+            if(prior==pair.exposure && !reading.Suitable) return;
             if(flora.Keeper==0 || pair.exposure>=SleepingPair.Limit)
                 KeeperVisit.Notify(game,"Thimblebacks",rescue,prior,pair.exposure);
             flora.SetSleepers(pair,flora.Keeper);
             if(pair.exposure>=SleepingPair.Limit) net?.ReportLoss(pair);
-            else if((int)prior!=(int)pair.exposure || pair.exposure==0) net?.Report();
+            else if(minutes!=pair.PelletMinutes || (int)prior!=(int)pair.exposure || prior>0 && pair.exposure==0) net?.Report();
         }
 
         void DrawKeptPair()

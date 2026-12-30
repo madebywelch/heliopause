@@ -13,7 +13,7 @@ const recipe = parts
 export default {
   name: "Satellite",
   since: "0337",
-  changed: "0362",
+  changed: "0363",
   keywords: [
     "satellites",
     "safety line",
@@ -33,6 +33,9 @@ export default {
     ["Print time at full power", "60", "s"],
     ["Print energy", "0.75", "kWh"],
     ["Nitrogen for pointing", "20", "g"],
+    // Runtime/FreightSatellite.cs (CatchTarget, WorkSatellite).
+    ["Maximum catch distance", "1.2", "m"],
+    ["Maximum relative speed to catch", "0.5", "m/s"],
     ["Radio draw", "12", "W"],
     ["Full battery in darkness", "60", "min"],
   ],
@@ -115,10 +118,10 @@ export default {
       },
     },
     {
-      // Runtime/FreightSatellite.cs (WorkSatellite, CatchTarget, Follow, ReleaseSatellite).
-      heading: "Catch a tumbling satellite",
+      // Runtime/FreightSatellite.cs (SatelliteHands.Tick, WorkSatellite, CatchTarget, Follow, ReleaseSatellite).
+      heading: "Catch and refill a satellite",
       keywords: ["Match satellite speed", "broken leaf"],
-      body: "In a crew, only the host can catch it. Drift on the safety line with empty hands, clear of the hull. Let go of the grip and stop hauling. Face the case within 1.2 m and match its speed to within 0.5 m/s. At “Catch satellite”, press G (R3) once to stop the spin. Check the forecast, then press G (R3) again to let go. The home link stays the same.",
+      body: "Catch a satellite if it tumbles or has used any gas. In a crew, only the host can do this. Drift clear of the hull on the safety line with empty hands. Stop gripping or hauling. Face the case and match its speed. At “Catch satellite”, press G (R3) to stop the spin. Open both panels if needed. Tap L (L3) to top up the nitrogen. Look for “Gas full”. Refilling leaves battery charge and panel damage unchanged. Check the forecast and press G (R3) to release. The home link stays the same.",
       picture: {
         src: "/0350-catch.webp",
         alt: "A satellite tumbles a metre away beside the open hatch. The prompt offers G to catch it.",

@@ -1117,8 +1117,13 @@ namespace Heliopause
                 else if(Outside && OceanWorld.World==0 && !Pack.Open && Pack.Held==Inventory.Tool.None && !Build.Active &&
                     Home?.Carried==null && !CraneInHand && Fauna.AimPair(ray,out var sleepHint))
                 {
-                    focus=Use.Sleep;
-                    Prompt=sleepHint;
+                    // A pellet pile at the nest takes precedence over moving the pair.
+                    if(hit && AimDung(surface,pelletsOnly:true)) focus=Use.Dung;
+                    else
+                    {
+                        focus=Use.Sleep;
+                        Prompt=sleepHint;
+                    }
                 }
                 else if(hit && AimShells(surface)) focus=Use.Shells;
                 else if(hit && AimDung(surface)) focus=Use.Dung;

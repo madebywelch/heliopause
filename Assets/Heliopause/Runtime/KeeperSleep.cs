@@ -70,11 +70,29 @@ namespace Heliopause
         public int tips;
         public double east,north;
         public bool awake;
-        public double bedEast,bedNorth,exposure;
+        public double bedEast,bedNorth,exposure,feedingSeconds;
         public float heading;
+
+        // A provisioned bank supplies 12 fallen tips an hour. About 20 g
+        // dry in 24 tips, with the undigested quarter all at one nest.
+        internal const int FeedingTime=2*3600;
+        internal readonly int PelletMinutes => (int)Math.Ceiling((FeedingTime-feedingSeconds)/60);
+
+        internal void Feed(double dt,Expedition game,CrewSession crew)
+        {
+            feedingSeconds+=dt;
+            if(feedingSeconds<FeedingTime) return;
+            var lip=new Place(0,bedEast+.45*Math.Sin(heading),bedNorth+.45*Math.Cos(heading),0);
+            var pat=new DungPat{east=lip.East,north=lip.North,units=1,pellets=true};
+            if(TryGround(lip.East,lip.North,out float y) && y+OpenOcean.Draft>Waterline(lip.East,lip.North) &&
+                (crew?.Get<CrewDung>() is {} net?net.LeavePellets(pat):game && game.LeaveDung(pat)))
+                feedingSeconds-=FeedingTime;
+            else feedingSeconds=FeedingTime-5;
+        }
+
         internal const int Limit=KeeperVisit.Limit;
         internal readonly bool Valid => key!=0 && claim.Matches(Id(0),Id(1)) && tips>=0 && Place.Valid(0,east,north,12) &&
-            exposure is >=0 and <=Limit && float.IsFinite(heading) && Place.Valid(0,bedEast,bedNorth,12);
+            feedingSeconds is >=0 and <FeedingTime && exposure is >=0 and <=Limit && float.IsFinite(heading) && Place.Valid(0,bedEast,bedNorth,12);
         internal readonly PairLoad Load => new(FaunaKinds.Thimbleback,KeeperCase.HandGrams,
             claim.Held?claim.first:Id(0),claim.Held?claim.second:Id(1));
         internal readonly bool InHand => key!=0 && !awake && !Load.Freight;
@@ -367,6 +385,7 @@ namespace Heliopause
             if(bank==Kept)
             {
                 destination.exposure=flora.Sleepers.exposure;
+                destination.feedingSeconds=flora.Sleepers.feedingSeconds;
                 flora.SetSleepers(destination,peer);
                 visit=new KeeperVisit {present=destination.awake};
                 game.Crew?.Get<CrewSleep>()?.Report();
@@ -429,6 +448,7 @@ namespace Heliopause
             w.Write(pair.bedNorth);
             w.Write(pair.heading);
             w.Write(pair.exposure);
+            w.Write(pair.feedingSeconds);
             pair.claim.Write(w);
             return bytes.ToArray();
         }
@@ -595,10 +615,12 @@ namespace Heliopause
             if(dt>2) { visit=default; return Verdict.Applied; }
             visit.Attend(ref pair.exposure,dt,climate==Action.Suffering?CellarerRoom.Condition.Suffers:
                 climate==Action.Good?CellarerRoom.Condition.Fine:CellarerRoom.Condition.Copes);
-            if(pair.exposure==field.Sleepers.exposure) return Verdict.Applied;
+            if(climate==Action.Good && dt>0) pair.Feed(dt,null,crew);
+            bool report=pair.PelletMinutes!=field.Sleepers.PelletMinutes || pair.exposure!=field.Sleepers.exposure;
+            if(!report && pair.feedingSeconds==field.Sleepers.feedingSeconds) return Verdict.Applied;
             field.SetSleepers(pair,peer);
             if(pair.exposure>=SleepingPair.Limit) ReportLoss(pair);
-            else Report();
+            else if(report) Report();
             return Verdict.Applied;
         }
 
@@ -684,7 +706,11 @@ namespace Heliopause
                         next.tips=nest.Reserve(LifeClock.Now,missed);
                         next.Claim(nest,crew,keeper);
                     }
-                    else next.exposure=field.Sleepers.exposure;
+                    else
+                    {
+                        next.exposure=field.Sleepers.exposure;
+                        next.feedingSeconds=field.Sleepers.feedingSeconds;
+                    }
                     lastReading=Time.time;
                     visit=new KeeperVisit {present=nest.key==0 && next.awake};
                     field.SetSleepers(next,keeper);
@@ -752,7 +778,7 @@ namespace Heliopause
                 else field.spentBanks.Add(donor);
                 return Verdict.Applied;
             }
-            if(r.BaseStream.Length!=61+PairClaim.Bytes) return Verdict.Malformed;
+            if(r.BaseStream.Length!=69+PairClaim.Bytes) return Verdict.Malformed;
             int peer=r.ReadInt32();
             var pair=new SleepingPair{seed=r.ReadUInt32(),key=r.ReadUInt32(),tips=r.ReadInt32(),east=r.ReadDouble(),north=r.ReadDouble()};
             byte awake=r.ReadByte();
@@ -761,6 +787,7 @@ namespace Heliopause
             pair.bedNorth=r.ReadDouble();
             pair.heading=r.ReadSingle();
             pair.exposure=r.ReadDouble();
+            pair.feedingSeconds=r.ReadDouble();
             pair.claim=PairClaim.Read(r);
             if(peer<0 || awake>1 || (pair.key!=0 || pair.awake) && !pair.Valid) return Verdict.Malformed;
             field.SetSleepers(pair,peer);

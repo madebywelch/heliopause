@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world", "cave"],
   order: 2,
   since: "0008",
-  changed: "0358",
+  changed: "0363",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -147,9 +147,9 @@ export default {
       },
     },
     {
-      // Runtime/FloraDrift.cs (WillowDrift), Shore/Resources/FaunaRig.shader.
+      // Runtime/FloraDrift.cs (WillowDrift), FaunaShells.cs (AimShells), Shore/Resources/FaunaRig.shader.
       heading: "Wet leaves under a cave opening",
-      body: "Look for a Tidewillow within 20 m of a gap in the roof. Below it, sweep your light across the shaded ground beside the fallen slabs. Wet leaves collect here. Crouch and turn the beam aside to see Leafturners shred them. Animals darken in the shade too.",
+      body: "Look for a Tidewillow within 20 m of a gap in the roof. Below it, sweep your light across the shaded ground beside the fallen slabs. Wet leaves collect here. Crouch and turn the beam aside to see Leafturners shred them. With empty hands, aim at the wet leaves and press E to sift out shed Leafturner shells.",
       picture: {
         src: "/0354-drift.webp",
         alt: "The work light picks out yellow fronds scattered among the rocks on the dark cave floor.",

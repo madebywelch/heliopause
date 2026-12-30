@@ -1,3 +1,6 @@
+0369
+- Kept Thimblebacks leave pellets for compost while you're nearby
+
 0368
 - Foldray families now nest in Knotbloom meadows across Vesper
 - A trusted Reedhart now tells you when sedge is taking root

@@ -60,6 +60,7 @@ const short: Record<string, string> = {
   "foot.copy": "Copy",
   "foot.lash": "Lash",
   "foot.plant": "Case",
+  "foot.pair": "Name",
   "ship.ahead": "Go",
   "ship.back": "Reverse",
   "ship.left": "Left",
