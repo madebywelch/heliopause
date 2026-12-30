@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0276",
+  changed: "0277",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
@@ -53,7 +53,7 @@ export default {
     {
       // Runtime/HomeWheel.cs, HomeBuild.cs and HomeLedger.cs (TestFit, BedPit).
       heading: "Choose an animal bed",
-      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat.",
+      body: "Inside a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for Sand bed or 2 for Peat bed. Release Q and click a clear deck square. The bed snaps to the centre. Sand needs 1 m of space below the deck. If the ground is too high, dig it out or choose peat. For a Cellarer pair, place two sand beds side by side. Stow the Builder and point at either bed to read what the pair needs.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A sunlit sand bed fills the near square of the room. Dark peat fills the square by the windows.",
@@ -87,6 +87,7 @@ export default {
   ],
   drawing: flow,
   related: [
+    "cellarer",
     "dray",
     "soil-hose",
     "room",

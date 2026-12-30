@@ -17,6 +17,10 @@ namespace Heliopause
             internal int Building, Dipping;
             // Last terrain request made before this selection, even if he switched back to Dig.
             internal uint BeforeSelection;
+            // Host only. Returning to Build cannot revive the same pending edit.
+            internal bool BuildCancelled;
+            internal readonly bool CanBuild => !BuildCancelled && !OnBack &&
+                (Held==Tool.Builder || Held==Tool.Grip && Selected<Inventory.BeltSize && this[Selected]==Tool.Grip && Mode==GripMode.Build);
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
@@ -263,9 +267,12 @@ namespace Heliopause
             state.Dipping=dip;
             var pilot=Pilot(source);
             if(pilot==null) return Verdict.Ignored;
-            // Spare air refills with the suit, so only where the suit is not in use.
-            if(crew.IsHost && active.TryGetValue(source,out var previous) && state.OnSuit && previous.OnSuit &&
-                state.Bottles<=previous.Bottles && state.Reserve>previous.Reserve) return Verdict.Ignored;
+            if(crew.IsHost && active.TryGetValue(source,out var previous))
+            {
+                // Spare air refills with the suit, so only where the suit is not in use.
+                if(state.OnSuit && previous.OnSuit && state.Bottles<=previous.Bottles && state.Reserve>previous.Reserve) return Verdict.Ignored;
+                if(number!=0 && previous.Building==number) state.BuildCancelled=!previous.CanBuild;
+            }
             if(crew.IsHost && kg>0) crew.Get<CrewHomes>().Overflowed(source,order,kg);
             active[source]=state;
             return Verdict.Applied;

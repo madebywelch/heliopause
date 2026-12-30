@@ -9,7 +9,7 @@ export default {
   name: "Lowmane",
   keywords: ["shaggy herd"],
   since: "0142",
-  changed: "0184",
+  changed: "0277",
   related: ["swift", "lumen", "lumen-plants"],
   summary: "The Lowmane is a shaggy brown grazer that lives in family herds on Lumen.",
   action:
@@ -27,6 +27,16 @@ export default {
     alt: "A Lowmane calf with pale spots stands beside a dark adult with a long fringe of hair.",
   },
   sections: [
+    {
+      // Runtime/FaunaField.cs and FaunaDung.cs (LowmaneFloor, LowmaneDung.Pat).
+      heading: "Frozen dung",
+      keywords: ["droppings", "heap"],
+      body: "Look behind a Lowmane when it stops after feeding. At 0 °C or colder, its dung freezes. A heap lasts 30 minutes in steady cold and 10 minutes above freezing. It flattens as it fades.",
+      picture: {
+        src: "/lowmane-dung.webp",
+        alt: "Fine fibres stick out of a dark heap of frozen Lowmane dung on blue-grey snow.",
+      },
+    },
     {
       heading: "Watch the brow",
       body: "A grazing Lowmane sweeps its brow from side to side. Aim your hand scanner low as it dips to feed. Scans and hits follow the lowered head. It sees well past its shoulders. Walk past and you can get twice as close as you would head-on. Crouch behind it and move quietly. Even in its blind spot, a heavy footfall can send it running. A trike doubles the distance at which it bolts.",

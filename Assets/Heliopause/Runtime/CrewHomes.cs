@@ -152,14 +152,16 @@ namespace Heliopause
         }
 
         internal bool Settled(int peer,int number) => receipts.TryGetValue(peer,out var last) && last.number==number;
-        static bool UsesBars(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or HomeAction.Frame or HomeAction.Print or HomeAction.Oil or HomeAction.PackArray or HomeAction.DeployArray;
+        static bool ByHand(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or
+            HomeAction.Frame or HomeAction.Move or HomeAction.Strip or HomeAction.Section or HomeAction.DeployArray;
+        static bool Numbered(HomeAction action) => ByHand(action) || action is HomeAction.Print or HomeAction.Oil or HomeAction.PackArray;
 
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
         {
             if(crew.IsHost) return Ledger.Commit(edit,game.Home,out _);
             if(Busy) return HomeRefusal.None;
-            if(UsesBars(edit.Action))
+            if(Numbered(edit.Action))
             {
                 if(order.open || crew.Returning || edit.Action==HomeAction.Oil && (crew.Get<CrewMakers>()?.Asking==true || crew.Get<CrewWells>().Dipping!=0)) return HomeRefusal.Busy;
                 Building=++orders;
@@ -189,22 +191,23 @@ namespace Heliopause
         {
             int number=r.ReadInt32();
             uint open=r.ReadUInt32();
-            if(number==0 || (Kind)r.ReadByte()!=Kind.Request || !Decode(r,out var edit) || !End(r) || !UsesBars(edit.Action)) return false;
+            if(number==0 || (Kind)r.ReadByte()!=Kind.Request || !Decode(r,out var edit) || !End(r) || !Numbered(edit.Action)) return false;
             if(Settled(source,number)) { Send(receipts[source].reply,source); return true; }
             var gear=crew.Get<CrewGear>().For(source);
             var pack=new ItemStore(ItemStore.Pack) { Open=open };
             if(gear.Building!=number || !pack.Load(gear.Pack)) return true;
             edit.Peer=source;
             var before=HomeLedger.Bars(pack,null);
-            var no=Ledger.Commit(edit,game.Home,out _,pack,carry:false);
+            var no=ByHand(edit.Action) && !gear.CanBuild ? HomeRefusal.Changed :
+                Ledger.Commit(edit,game.Home,out _,pack,carry:false);
             var delta=HomeLedger.Bars(pack,null)-before;
             pack.Slots.CopyTo(gear.Pack,0);
             var reply=Pack(w=>
             {
                 w.Write((byte)Kind.Receipt); w.Write(number); w.Write((byte)no); w.Write((byte)edit.Action);
-                w.Write((byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None));
+                w.Write((byte)(no==HomeRefusal.None && edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None));
                 w.Write(delta.Steel); w.Write(delta.Glass); w.Write(delta.Aluminium); w.Write(delta.Wire); w.Write(delta.Cells); w.Write(delta.Carbon); w.Write(delta.Alloy);
-                w.Write(Ledger.Spilled);
+                w.Write(no==HomeRefusal.None?Ledger.Spilled:0);
                 if(edit.Action==HomeAction.Oil && no==HomeRefusal.None) w.Write((int)pack.Slots[edit.State].Charge);
             });
             receipts[source]=(number,reply,delta.Beyond(default).Kg);
@@ -221,7 +224,7 @@ namespace Heliopause
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
-            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.SolarRamp || left>HomeRefusal.SolarRamp) return false;
+            if(!End(r) || number==0 || !Numbered(action) || no>HomeRefusal.SolarRamp || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
@@ -736,7 +739,7 @@ namespace Heliopause
             for(int i=0;i<v.Length;i++) { v[i]=r.ReadSingle(); if(!float.IsFinite(v[i])) return false; }
             if(!double.IsFinite(sent) || v[1] is <0 or >1 || v[2] is <0 or >1 || v[3] is <0 or >1) return false;
             int size=(int)(r.BaseStream.Length-r.BaseStream.Position);
-            if(size%4!=0 || size>HomeShape.Parts*4) return false;
+            if(size%4!=0 || size>HomeShape.Parts*4+HomeShape.Fittings*HomeCode.BedBytes) return false;
             if(site==null) return true;
             HomeCode.Temperatures(site,r.ReadBytes(size));
             var p=site.Power;
@@ -833,7 +836,7 @@ namespace Heliopause
                     return true;
                 }
                 if(kind==Kind.Build) return Build(source,r);
-                if(kind!=Kind.Request || !Decode(r,out var edit) || UsesBars(edit.Action)) return false;
+                if(kind!=Kind.Request || !Decode(r,out var edit) || Numbered(edit.Action)) return false;
                 edit.Peer=source;
                 double spent=0;
                 bool kit=edit.Action==HomeAction.Bundle && Holds(source,out spent);

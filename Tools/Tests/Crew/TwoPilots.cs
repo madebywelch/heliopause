@@ -766,6 +766,10 @@ namespace Heliopause
             }
             // Dray vents only her lock. Her captain keeps the air of the cab.
             yield return Wait("cabin vented with passenger inside",()=>game.HatchAperture>.96f && game.OnSuit==(Helper || !Hauls(game.ObservedHull)));
+            // Stay in reach until the hatch opens. In orbit the draught
+            // can pull a standing passenger out of the Kestrel's aft aisle.
+            var station=Freighter ? Forward(OwnerHull) : OwnerHull.Deck.Spawn;
+            if(Helper && !Freighter) Place(station);
             yield return Sync("vented");
             if(!Helper)
             {
@@ -779,6 +783,13 @@ namespace Heliopause
                 yield return ClickWorld(destination);
                 if(game.GearDown) yield return Tap(Key.L);
                 yield return Wait("orbital gear stowed",()=>!game.GearDown && Find(Owner).Frame.Orbit);
+                yield return Wait("captain sees the passenger clear of the hatch",()=>{
+                    var passenger=Find(Handler);
+                    return passenger.Aboard==Owner && passenger.Frame.Rail==0 &&
+                        Vector3.Distance(passenger.Frame.Feet,station)<1 && !game.CrewOutside;
+                });
+                Debug.Log($"CREW LINK J press outside={game.CrewOutside} "+string.Join("; ",Array.ConvertAll(crew.Pilots,
+                    p=>$"{p.Peer} aboard={p.Aboard} seated={p.Frame.Seated} outside={p.Frame.Outside} floating={p.Frame.Floating} rail={p.Frame.Rail} feet={p.Frame.Feet}")));
                 yield return Tap(Key.J);
                 Verify(game.Route.Assisting && game.Message=="HATCH OPEN" && game.SideHatchOpen,
                     "J says once that the hatch is open and turns to the course, "+game.Message);

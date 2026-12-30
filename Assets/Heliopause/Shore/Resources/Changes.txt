@@ -1,3 +1,8 @@
+0282
+- Wake both Thimblebacks and rewrap them if the bank is too dry
+- Check sand and tray moisture. Press E to start or stop the wick
+- Leaving Build stops delayed crew edits from spending materials
+
 0281
 - Repairs that you will not notice
 

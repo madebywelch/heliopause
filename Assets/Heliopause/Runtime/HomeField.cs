@@ -943,6 +943,7 @@ namespace Heliopause
             if(v.Asleep>0) Refresh(v,v.Asleep,v.Site.Power.Share);
             Openings(v);
             v.Site.Air.Step(dt,Ambient,openings,v.Site.Power.Share,v.Open.Fresh);
+            if(Host) FloraStarterTray.Step(v.Site,dt);
         }
 
         void Doors(View v,float dt)

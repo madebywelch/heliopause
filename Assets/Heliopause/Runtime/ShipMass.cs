@@ -142,7 +142,7 @@ namespace Heliopause
                             Weigh(KeeperCase.Kilograms,plug.spot.Local.position);
                         }
                     foreach(int peer in field.CaseCarriers) WeighCase(peer);
-                    if(field.Sleepers.key!=0) WeighCase(field.Keeper);
+                    if(field.CarryingPair(field.Keeper)) WeighCase(field.Keeper);
 
                     void WeighCase(int peer)
                     {

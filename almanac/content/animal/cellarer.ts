@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0263",
+  changed: "0277",
   related: ["ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -19,7 +19,23 @@ export default {
     src: "/cellarer-morning.webp",
     alt: "A Cellarer spreads its red legs on rippled sand. More pale, ridged backs dot the plain.",
   },
+  drawing: {
+    src: "/cellarer-beds.svg",
+    alt: "Two sand beds share an edge in one room. A wall along that edge separates them.",
+    caption:
+      "Put both sand beds in one closed room. They must share a side with no wall or doorway between them.",
+  },
   sections: [
+    {
+      // Runtime/HomeBoard.cs (Status), CellarerRoom.cs (Read), KeeperNursery.cs (Preview passes empty bed readings).
+      heading: "Check a pair’s sand beds at home",
+      keywords: ["Habitat", "Sand unknown", "Join two sand beds"],
+      body: "Stow the Builder and point at either sand bed. Check for 60 to 105 kPa of air pressure, 6 to 22 kPa of oxygen and a room temperature of 22 to 28 °C. Close any open path outside. Once the room passes, “Sand unknown” means the bed has no temperature reading. The sand needs 22 to 28 °C too.",
+      picture: {
+        src: "/home-habitat-beds.webp",
+        alt: "The pale bed in front holds sand. The dark peat bed by the windows cannot serve as the second sand bed.",
+      },
+    },
     {
       heading: "Morning and evening shifts",
       picture: {

@@ -142,3 +142,21 @@ it("limits 0276 to playable Habitat and guest actions", () => {
   expect(build.changes.map((change) => change.ids)).toEqual([["home"], ["first-flight"]]);
   expect(build.changes[1].text).toContain("without inviting the host");
 });
+
+it("links the ring, guest pours and sand bed checks in 0277", () => {
+  const [build] = history(
+    `0277
+- Use the ring to switch one claw between Dig, Scan, Build and Look
+- Switching modes stops a guest's late pour from spending soil
+- Point at a sand bed to see what a Cellarer pair still needs
+- Lowmane dung freezes and lasts longer in the cold on Lumen`,
+    "",
+    entries,
+  );
+  expect(build.changes.map(({ ids }) => ids.sort())).toEqual([
+    ["soil-hose"],
+    ["soil-hose"],
+    ["cellarer", "home"],
+    ["lowmane", "lumen"],
+  ]);
+});

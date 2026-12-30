@@ -64,6 +64,24 @@ namespace Heliopause
             Place(at+turn*local);
         }
 
+        void DrawBuilder()
+        {
+            var pack=game.Pack;
+            if(pack.Function!=Tool.Builder)
+            {
+                pack.Stow();
+                int slot=pack.GripIndex;
+                if(slot<0) slot=Array.FindIndex(pack.Store.Slots,s=>s.Item==Tool.Builder);
+                else
+                {
+                    pack.Store.Slots[slot].Mode=GripMode.Build;
+                    pack.Store.Revision++;
+                }
+                pack.Use(game,slot);
+            }
+            Verify(pack.Function==Tool.Builder,"the pilot holds the builder");
+        }
+
         IEnumerator SharedCompost(HomeSite site)
         {
             if(!IsHost) game.Home.Submit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Compost,
@@ -96,6 +114,7 @@ namespace Heliopause
                 Verify(pack.BeginDrag(Inventory.SlotCount+ready) && pack.Drop(slot),"guest claims compost");
                 yield return Wait("one stack reaches the guest",()=>pack.Store.Holds(Tool.Compost)==16);
                 pack.Close(game);
+                DrawBuilder();
                 pack.Store.Draw(slot,16);
             }
             yield return Wait("nothing left to claim",()=>bin.Empty);
@@ -120,8 +139,28 @@ namespace Heliopause
             HomeEdit Deck() => new() { Action=HomeAction.Place, Kind=HomeKind.Deck, Key=HomeShape.Origin, Anchor=plot };
             if(!IsHost)
             {
-                HomeLedger.Shift(game.Pack.Store,null,HomeCost.Frames(1));
+                var pack=game.Pack;
+                int toolSlot=pack.GripIndex;
+                if(toolSlot<0) toolSlot=Array.FindIndex(pack.Store.Slots,s=>s.Item==Tool.Builder);
+                var original=pack.Store.Slots[toolSlot];
+                pack.Stow();
+                pack.Store.Slots[toolSlot]=ItemStack.Of(Tool.Grip);
+                pack.Store.Slots[toolSlot].Mode=GripMode.Scan;
+                pack.Store.Revision++;
+                pack.Use(game,toolSlot);
+                HomeLedger.Shift(pack.Store,null,HomeCost.Frames(1));
+                var orders=crew.Get<CrewHomes>();
+                Verify(pack.Function==Tool.Detector && game.Home.Submit(Deck())==HomeRefusal.None && orders.Building!=0,"the deck request arrives in Scan");
+                yield return Wait("the late deck has a receipt",()=>!orders.Busy);
+                Verify(game.Build.Last==HomeRefusal.Changed && Land.Sites.Count==1 && Land.Stock(guest)==HomeLedger.Issued &&
+                    HomeLedger.Bars(pack.Store,null).Steel==HomeCost.Frames(1).Steel,"Scan leaves the plot, stock and steel untouched");
+                DrawBuilder();
                 game.Home.Submit(Deck());
+                yield return Wait("the guest has the deck receipt",()=>!orders.Busy);
+                pack.Stow();
+                pack.Store.Slots[toolSlot]=original;
+                pack.Store.Revision++;
+                DrawBuilder();
             }
             yield return Wait("the guest's deck stands on both machines",()=>Land.Sites.Count==2 && Land.Sites.Any(s=>s.Parts.Count==1 && s.Owner==guest) &&
                 Land.Stock(guest)==HomeLedger.Issued-55 && Land.Stock(host)==HomeLedger.Issued);
@@ -137,8 +176,7 @@ namespace Heliopause
                 Spot=new HomeFitting { Kind=HomeKind.Turbine, Mount=HomeMount.Floor } };
             if(!IsHost)
             {
-                // The deck can arrive before its receipt. A busy guest skips new requests.
-                yield return Wait("the guest has the deck receipt",()=>!homes.Busy);
+                yield return Wait("the guest has the compost bin refund",()=>!homes.Busy);
                 HomeLedger.Shift(game.Pack.Store,null,new HomeCost(0,steel:12));
                 Verify(game.Home.Submit(turbineAsk)==HomeRefusal.None && homes.Building!=0,"the guest asks without wire");
                 yield return Wait("the guest has the turbine reply",()=>!homes.Busy);
@@ -251,6 +289,7 @@ namespace Heliopause
                             run.Add(Want(key,key==door?HomeKind.Door:key==wall?HomeKind.Window:HomeKind.Wall));
                         }
                 foreach(ushort cell in new[]{first,second}) run.Add(Want((ushort)(cell+(1<<10)),HomeKind.Roof));
+                DrawBuilder();
                 HomeLedger.Shift(game.Pack.Store,null,HomeCost.Frames(run.Count));
                 game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Anchor=plot, Run=run.ToArray() });
             }
@@ -264,9 +303,15 @@ namespace Heliopause
                 if(!IsHost)
                 {
                     game.Pack.Stow();
-                    if(tool!=Tool.None) game.Pack.Use(game,Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==tool));
+                    if(tool==Tool.Builder) DrawBuilder();
+                    else if(tool!=Tool.None) game.Pack.Use(game,Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==tool));
                 }
-                yield return Wait($"the guest holds {tool} on both machines",()=>IsHost?crew.Get<CrewGear>().For(guest).Held==tool:game.Pack.Held==tool);
+                yield return Wait($"the guest holds {tool} on both machines",()=>
+                {
+                    if(!IsHost) return game.Pack.Function==tool;
+                    var gear=crew.Get<CrewGear>().For(guest);
+                    return tool==Tool.Builder?gear.CanBuild:gear.Held==tool;
+                });
                 // Long enough to be drawn in the glove of the other suit.
                 yield return new WaitForSeconds(.4f);
                 if(IsHost && tool!=Tool.None) Verify(GameObject.Find($"Crew {guest}/Tool grip") is { activeInHierarchy:true } grip && grip.GetComponentsInChildren<MeshRenderer>().Length>1,$"and the host sees {tool} in the glove");
@@ -274,6 +319,7 @@ namespace Heliopause
             }
             if(!IsHost)
             {
+                DrawBuilder();
                 void Set(params HomeWish[] run) => game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Site=room.Id, Revision=room.Revision, Run=run });
                 // Of the steel from the turbine, the locker and the battery took their price.
                 int left=HomeCost.Of(HomeKind.Turbine).Steel-HomeCost.Of(HomeKind.Locker).Steel-HomeCost.Of(HomeKind.Battery).Steel;
@@ -290,6 +336,7 @@ namespace Heliopause
             if(!IsHost) Verify(game.Home.Bars(room).Kg==0,"the guest spent ten glass");
             yield return Sync("frames-glazed");
             // The host takes one after another, the guest four at once, from the other end.
+            DrawBuilder();
             float until=Time.unscaledTime+25;
             int asks=0;
             while(room.Waiting(out _)>0 && Time.unscaledTime<until)
@@ -331,6 +378,7 @@ namespace Heliopause
         {
             if(!IsHost)
             {
+                DrawBuilder();
                 game.Home.Submit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Battery, Site=site.Id, Revision=site.Revision,
                     Spot=new HomeFitting { Kind=HomeKind.Battery, Mount=HomeMount.Floor, X=18, Z=-18 } });
                 yield return Wait("the guest's battery stands",()=>site.Has(HomeKind.Battery));
@@ -417,6 +465,7 @@ namespace Heliopause
             {
                 StandBy(site.Anchor,new Vector3(0,.35f,-3.4f));
                 yield return new WaitForSeconds(.5f);
+                DrawBuilder();
                 HomeLedger.Shift(game.Pack.Store,null,machine-new HomeCost(machine.Blocks));
                 var spot=new HomeFitting { Kind=HomeKind.Printer, Mount=HomeMount.Floor };
                 spot.Set(new Vector3(0,0,.95f),180);
@@ -457,6 +506,7 @@ namespace Heliopause
             if(!IsHost)
             {
                 yield return Wait("the line is free to pack up",()=>!homes.Busy);
+                DrawBuilder();
                 game.Home.Submit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=HomeKind.Printer });
             }
             yield return Wait("the printer is taken down again",()=>!site.Has(HomeKind.Printer) && Land.Stock(guest)==stock);

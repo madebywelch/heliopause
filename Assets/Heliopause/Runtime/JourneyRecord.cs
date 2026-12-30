@@ -1262,25 +1262,57 @@ namespace Heliopause
             return true;
         }
 
-        // Room key and hundredths of a degree, separate from the legacy air record.
+        // Room key and hundredths of a degree. Outdoors is never a room key.
+        // It marks a bed record after the rooms in saves and crew snapshots.
+        internal const int BedBytes=12;
         internal static byte[] Temperatures(HomeSite site)
         {
-            var bytes=new byte[site.Air.Rooms.Count*4];
+            var bytes=new byte[site.Air.Rooms.Count*4+site.Beds.Count*BedBytes];
             int i=0;
+            void Word(ushort value)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i),value);
+                i+=2;
+            }
+            void Heat(double c) => Word(unchecked((ushort)(short)Math.Clamp(Math.Round(c*100),short.MinValue,short.MaxValue)));
             foreach(var g in site.Air.Rooms)
             {
-                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i),g.Room.Id);
-                BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i+2),(short)Math.Clamp(Math.Round(g.Celsius*100),short.MinValue,short.MaxValue));
-                i+=4;
+                Word(g.Room.Id);
+                Heat(g.Celsius);
+            }
+            foreach(var pair in site.Beds)
+            {
+                Word(HomeAir.Outdoors);
+                Word(pair.Key);
+                var bed=pair.Value;
+                Heat(bed.SandC);
+                Heat(bed.TrayC);
+                Word((ushort)Math.Round(bed.SandWater*ushort.MaxValue));
+                Word((ushort)Math.Round(bed.TrayWater*ushort.MaxValue));
             }
             return bytes;
         }
 
         internal static void Temperatures(HomeSite site,ReadOnlySpan<byte> bytes)
         {
-            for(int i=0;i+4<=bytes.Length;i+=4)
-                if(site.Air.Of(BinaryPrimitives.ReadUInt16LittleEndian(bytes[i..])) is HomeAir.Gas gas)
-                    gas.Celsius=BinaryPrimitives.ReadInt16LittleEndian(bytes[(i+2)..])/100d;
+            static ushort Word(ReadOnlySpan<byte> data) => BinaryPrimitives.ReadUInt16LittleEndian(data);
+            static double Heat(ReadOnlySpan<byte> data) => BinaryPrimitives.ReadInt16LittleEndian(data)/100d;
+            while(bytes.Length>=4)
+            {
+                ushort id=Word(bytes);
+                if(id==HomeAir.Outdoors)
+                {
+                    if(bytes.Length<BedBytes) return;
+                    if(site.Beds.TryGetValue(Word(bytes[2..]),out var bed))
+                        bed.Restore(Heat(bytes[4..]),Heat(bytes[6..]),Word(bytes[8..])/(double)ushort.MaxValue,Word(bytes[10..])/(double)ushort.MaxValue);
+                    bytes=bytes[BedBytes..];
+                }
+                else
+                {
+                    if(site.Air.Of(id) is HomeAir.Gas gas) gas.Celsius=Heat(bytes[2..]);
+                    bytes=bytes[4..];
+                }
+            }
         }
 
         internal static byte[] Air(HomeSite site)

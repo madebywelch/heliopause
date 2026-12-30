@@ -3,7 +3,9 @@ import { omitted, readGame, SourceError, text } from "./game";
 const shape = readGame("building stock", () => text("HomeShape"));
 const costs = shape?.split("int Kg(HomeKind kind) => kind switch")[1]?.split("};")[0];
 function kg(part: string) {
-  const value = costs?.match(new RegExp(`HomeKind\\.${part}\\s*=>\\s*(\\d+)(?=\\s*,)`))?.[1];
+  const value = costs?.match(
+    new RegExp(`HomeKind\\.${part}(?: or HomeKind\\.\\w+)*\\s*=>\\s*(\\d+)(?=\\s*,)`),
+  )?.[1];
   if (!value) throw new SourceError(`Missing stock cost for ${part} in HomeShape.Kg`);
   return Number(value);
 }

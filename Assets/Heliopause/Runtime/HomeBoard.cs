@@ -602,6 +602,8 @@ namespace Heliopause
                     HomeKind.Heater or HomeKind.Cooler=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.FoldrayShutter=>thing.ShutterOpen?"No family    0 pearls    E   Close shutter":"E   Inspect Foldray shutter",
+                    HomeKind.SandBed when view.Site.Beds.TryGetValue(fitting,out var bed)=>
+                        bed.Prompt(thing,Settings)+(Status(view,thing) is string needs?"    "+needs:""),
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing):

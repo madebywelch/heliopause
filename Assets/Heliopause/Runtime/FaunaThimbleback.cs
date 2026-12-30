@@ -10,7 +10,7 @@ namespace Heliopause
     // thinning, exposed rock, landing clearances and disturbed ground.
     public sealed partial class FloraField
     {
-        internal bool Bank(int i,int j,out ThimbleNest nest)
+        internal bool Bank(int i,int j,out ThimbleNest nest,uint chosen=0)
         {
             nest=default;
             var sedge=layers[3].At(i,j);
@@ -22,7 +22,7 @@ namespace Heliopause
             {
                 ref var fern=ref ferns.plants[k];
                 if(fern.buried || fern.ground is <1.2f or >12 || fern.water<.52f ||
-                    LifeHash.Unit(fern.lineageSite,17)>.18f) continue;
+                    (chosen==0 ? LifeHash.Unit(fern.lineageSite,17)>.18f : fern.lineageSite!=chosen)) continue;
                 double e=ferns.x*ShrubSide+fern.root.x,n=ferns.z*ShrubSide+fern.root.z;
                 if(e<x || e>=x+GrassSide || n<z || n>=z+GrassSide) continue;
                 var habitat=Habitat.Sample(e,n,fern.ground,Vector3.up);
@@ -483,6 +483,7 @@ namespace Heliopause
 
         void DrawBanks()
         {
+            DrawKeptPair();
             for(int k=0;k<banks;k++)
             {
                 ref readonly var nest=ref nests[k];

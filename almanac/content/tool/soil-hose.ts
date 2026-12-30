@@ -10,7 +10,7 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0275",
+  changed: "0277",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -39,10 +39,19 @@ export default {
   sections: [
     {
       // Runtime/Hands.cs, HandsTools.cs (Candidate), Inventory.cs and VesselAudio.cs.
+      heading: "Switch tools with the ring",
+      keywords: ["multi-tool", "tool wheel", "claw", "cancel"],
+      body: "On foot, hold the backquote key (`) and move the mouse up for Dig, right for Scan, down for Build or left for Look. Release when the name appears in the centre. Press Esc to cancel. With a Multi-tool on your belt, the same claw changes mode.",
+      picture: {
+        src: "/tool-ring.webp",
+        alt: "Dig glows gold at the top of the ring. Scan, Build and Look run clockwise from the right.",
+      },
+    },
+    {
       // Peak in each 5 ms of Audio/Resources/Suit/Claw{Dig,Scan,Build,Look}.wav, scaled per clip.
-      heading: "Choose a claw mode",
-      keywords: ["multi-tool", "tool wheel", "click"],
-      body: "On foot, hold the backquote key (`) and move the mouse up for Dig, right for Scan, down for Build or left for Look. Release the key to switch. Each mode has its own click. Build makes the shortest sound. Look lasts the longest.",
+      heading: "Listen for the click",
+      keywords: ["claw mode", "click"],
+      body: "Each mode has its own click. Build makes the shortest sound. Look lasts the longest.",
       picture: {
         src: "/claw-clicks.webp",
         alt: "Four sound traces on the same time scale. Build ends first, then Scan, Dig and Look.",
@@ -83,10 +92,10 @@ export default {
       },
     },
     {
-      // Runtime/GroundLedger.cs (Retain).
+      // Runtime/GroundLedger.cs (Retain), CrewGear.cs (CanDig), CrewTerrain.cs.
       heading: "Pour and level",
       keywords: ["flatten terrain", "level ground", "bank soil", "floor lifts"],
-      body: "Pour under your own feet and the ground lifts you. To bank soil against a finished wall or window, aim at the ground outside and pour along the wall. Crossing under the deck can lift the floor. To level, press R and hold the left button. High spots come down and low ones fill to the height where you began. Start on a slope and it keeps the slope.",
+      body: "If you’re a guest, a pour that reaches the host after you leave Dig costs you no soil. Pour under your own feet and the ground lifts you. To bank soil against a finished wall or window, aim at the ground outside and pour along the wall. Crossing under the deck can lift the floor. To level, press R and hold the left button. High spots come down and low ones fill to the height where you began. Start on a slope and it keeps the slope.",
       picture: {
         src: "/dig-level.webp",
         alt: "A ship stands on the level floor of a wide pit cut into a hillside.",

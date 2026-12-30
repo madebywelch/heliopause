@@ -280,6 +280,16 @@ namespace Heliopause
             Fit(site,HomeKind.Bunk,new Vector3(0,0,4),180,HomeMount.Floor);
             if(beds)
             {
+                var pan=site.Beds.Single();
+                var bed=pan.Value;
+                bed.Room.Celsius=26;
+                FloraStarterTray.Step(site,7200);
+                Require(bed.SandC is >=22 and <=28 && bed.TrayC is >=25 and <=30 &&
+                    bed.SandWater is >=.10 and <=.25 && bed.TrayWater is >=.50 and <=.65,"dry plug and damp covered starter");
+                Require(Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
+                    Fitting=pan.Key, State=HomeFitting.On },Free,out _)==HomeRefusal.None,"stop wick");
+                FloraStarterTray.Step(site,900);
+                Require(bed.TrayWater<.25 && bed.SandWater is >=.10 and <=.25,"only tray dries out");
                 var saved=JsonUtility.ToJson(HomeRecord.Capture(Ledger,0));
                 Clear();
                 HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(saved),Ledger,0,game.Home);
@@ -287,6 +297,16 @@ namespace Heliopause
                 Require(site.Rooms.Count==2 && site.Find(HomeKind.SandBed,out var sand) && HomeShape.Host(sand,out var a) && a==K(2,1) &&
                     site.Find(HomeKind.PeatBed,out var peat) && HomeShape.Host(peat,out var b) && b==K(3,1) &&
                     site.Cells[a]==site.Cells[b] && site.Cells[a]!=site.Cells[K(1,1)],"Continue keeps both beds behind the glass");
+                var restored=site.Beds[pan.Key];
+                Require(restored.Room==site.Air.At(site.Cells[K(2,1)]) && Math.Abs(restored.TrayWater-bed.TrayWater)<.0001 &&
+                    Math.Abs(restored.SandWater-bed.SandWater)<.0001 && Math.Abs(restored.SandC-bed.SandC)<.01 &&
+                    Math.Abs(restored.TrayC-bed.TrayC)<.01,"Continue keeps the bed readings");
+                FloraStarterTray.Step(site,900);
+                Require(restored.TrayWater<.10,"wick stays stopped after Continue");
+                Require(Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
+                    Fitting=pan.Key, State=0 },Free,out _)==HomeRefusal.None,"restart wick");
+                FloraStarterTray.Step(site,600);
+                Require(restored.TrayWater is >=.50 and <=.65 && restored.SandWater is >=.10 and <=.25,"wick rewets only tray");
                 Stand(World(site,new Vector3(3,.05f,2.6f)));
             }
             Fill(site,9);

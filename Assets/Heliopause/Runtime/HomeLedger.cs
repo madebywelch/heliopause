@@ -116,6 +116,7 @@ namespace Heliopause
         internal bool Unsettled=true;
         internal readonly Dictionary<ushort,HomePart> Parts=new();
         internal readonly Dictionary<ushort,HomeFitting> Fittings=new();
+        internal readonly Dictionary<ushort,FloraStarterTray> Beds=new();
         internal readonly Dictionary<ushort,ItemStore> Lockers=new();
         // A furnace keeps ore and bars in a locker of its own, and its fire here.
         internal readonly Dictionary<ushort,Furnace> Furnaces=new();
@@ -487,6 +488,7 @@ namespace Heliopause
             HomeShape.Rooms(site.Parts,site.Rooms,site.Cells);
             site.Survey();
             site.Air.Follow(site.Rooms,OutsideAir.Fair(site.Anchor.World,site.Anchor.Level),HomePower.Outside(site,BinarySystem.Time));
+            FloraStarterTray.Follow(site);
             site.Number();
             site.Machines();
             site.ThermalPlan();
@@ -1453,9 +1455,9 @@ namespace Heliopause
             if(edit.Fitting!=0)
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) ||
-                    !((fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter) && edit.State<=HomeFitting.On || fitting.Kind is HomeKind.Heater or HomeKind.Cooler && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
+                    !((fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed) && edit.State<=HomeFitting.On || fitting.Kind is HomeKind.Heater or HomeKind.Cooler && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
-                fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.FoldrayShutter?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
+                fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
                 site.Fittings[edit.Fitting]=fitting;
                 return HomeRefusal.None;
             }
