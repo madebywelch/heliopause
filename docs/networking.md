@@ -184,7 +184,9 @@ Nobody stood still or jumped in more than 0.2% of the pictures, and nobody was m
 - From the fifth pilot on, each group of four new landings clears trees and rocks there, and every machine lays its plants out again once.
 - Weather noise takes a 32-bit time. It would move in visible steps after about two weeks of one session. A session starts at zero and ends with its host, so nothing reaches that yet.
 - Undocked vehicles still travel in their ship's frame and will move with it if it rocks.
-- The local server skips host actions that still require a scene. These include homes, wells, dung, trays and keeper sleep. Use a player host for those activities and home cell sockets. The local server judges other fuel cell moves from the pilot and vehicle frames and owns the ledger. The ship meters mounted charge. A request costs 25 bytes plus 72 for a placement or spill. A reply costs 2 bytes plus 72 per changed cell, before framing.
+- On the local server, players can drill wells and collect seep oil by hand. The portable pump needs a player host because its cable plugs into the host ship. Topping up the host's tripod also needs a player host.
+- Players can pick up dung, gather pane skins and set, fill or recover Cellarer trays on the local server. Keeper sleep still needs a player host. Only that host can tend founders.
+- Players can build homes and swap cells in home sockets on the local server. The server owns the fuel cell ledger and checks moves against pilot and vehicle frames and home socket positions. The ship meters mounted charge. A request costs 25 bytes plus 72 for a placement or spill. A reply costs 2 bytes plus 72 per changed cell, before framing.
 
 ## The route to many players
 
