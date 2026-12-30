@@ -26,6 +26,11 @@ namespace Heliopause
             internal HomeShape.Room Room;
             internal ushort Heater;
             internal int Target;
+            internal bool Cooling, Blocked;
+            internal const double COP=2;
+            // Signed heat into the room per electrical kW.
+            internal double HeatPerKW => Cooling?-COP:1;
+            internal double Exhaust(double kw) => Cooling?kw*(COP+1):0;
             internal bool Venting, ThroughDoor;
             internal Gas Forecast;
             internal Gas Copy() => (Gas)MemberwiseClone();
@@ -35,10 +40,12 @@ namespace Heliopause
             internal string HeatFault(double outside,float share)
             {
                 if(Target==0) return null;
+                if(Blocked) return "Outlet blocked";
                 if(Venting) return "Open to outside";
                 if(ThroughDoor) return "Leak via door";
                 if(share<.999f && Demand(outside,0)>0) return share<.01f?"No power":"Low power";
-                if(Loss*(Target-outside)>MaxKW) return "Heater too small";
+                if(Loss*(Target-outside)/HeatPerKW>MaxKW) return Cooling?"Cooler too small":"Heater too small";
+                if(Cooling) return null;
                 return Celsius<=Limit?"Room cold":null;
             }
 
@@ -46,7 +53,7 @@ namespace Heliopause
             // Match the unpowered shell's 60 second time constant.
             internal double Mass => .004*60*Cells; // kW seconds per degree
             internal double Demand(double outside,double seconds) =>
-                Target==0?0:Math.Clamp(Loss*(Target-outside)+Mass*(Target-Celsius)/Math.Max(10,seconds),0,MaxKW);
+                Target==0 || Blocked?0:Math.Clamp((Loss*(Target-outside)+Mass*(Target-Celsius)/Math.Max(10,seconds))/HeatPerKW,0,MaxKW);
 
             // Holding cost from sunset to sunrise, excluding initial warm-up.
             internal double Night(in WorldClimate.Day day)
@@ -56,7 +63,7 @@ namespace Heliopause
                 for(int i=0;i<samples;i++)
                 {
                     double outside=day.At(day.Sunset+(i+.5)*day.Length/(2*samples));
-                    sum+=Math.Clamp(Loss*(Target-outside),0,MaxKW);
+                    sum+=Math.Clamp(Loss*(Target-outside)/HeatPerKW,0,MaxKW);
                 }
                 return sum*hours/samples;
             }
@@ -121,6 +128,7 @@ namespace Heliopause
             foreach(var g in rooms)
             {
                 g.Heater=0;
+                g.Cooling=g.Blocked=false;
                 g.Target=0;
                 g.Venting=g.ThroughDoor=false;
                 g.Forecast=null;
@@ -194,7 +202,7 @@ namespace Heliopause
                     // Implicit heat loss keeps a long step away stable. At the
                     // target the delivered watts exactly replace the loss.
                     double kw=g.Demand(outside,seconds)*heaterShare;
-                    g.Celsius+=seconds*(kw+g.Loss*(outside-g.Celsius))/(g.Mass+seconds*g.Loss);
+                    g.Celsius+=seconds*(kw*g.HeatPerKW+g.Loss*(outside-g.Celsius))/(g.Mass+seconds*g.Loss);
                     continue;
                 }
                 double power=g.Units>0 && !g.Exposed?share:0;

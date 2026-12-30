@@ -2,6 +2,7 @@ Shader "Heliopause/Home glazing"
 {
     // Two flat panes. Light passes, the sky lies on them at a low angle and
     // rain runs down the outer one. From far off a lit room fills the pane.
+    Properties { _HomeFrost ("Frost", 2D) = "black" {} }
     SubShader
     {
         Tags { "Queue"="Transparent-12" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -20,6 +21,7 @@ Shader "Heliopause/Home glazing"
             UNITY_INSTANCING_BUFFER_START(Pane)
             UNITY_DEFINE_INSTANCED_PROP(float4,_HomeRoom)
             UNITY_INSTANCING_BUFFER_END(Pane)
+            TEXTURE2D(_HomeFrost); SAMPLER(sampler_HomeFrost);
             float _RainAmount, _Flight;
 
             struct Attributes { float3 position : POSITION; float3 normal : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -94,6 +96,13 @@ Shader "Heliopause/Home glazing"
                 room.z*=outside ? 1 : 0;
                 light+=room.z*half3(1.1,.54,.20);
                 alpha=saturate(alpha+room.z*1.7);
+                if(room.w<0)
+                {
+                    float2 uv=(i.local.xy-float2(0,1.5))/float2(2,1.1)+.5;
+                    half ice=SAMPLE_TEXTURE2D(_HomeFrost,sampler_HomeFrost,uv).a;
+                    light=lerp(light,half3(.54,.72,.89),ice);
+                    alpha=lerp(alpha,1,ice);
+                }
                 return half4(light,alpha);
             }
             ENDHLSL

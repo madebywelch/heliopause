@@ -19,6 +19,7 @@ namespace Heliopause
         static IEnumerator Solid()
         {
             for(int i=0;i<200 && !game.steps.Ready;i++) yield return null;
+            if(game.Hull==ShipType.Kestrel) BuckledYoke();
             Sweep("shut",Ship);
             // The old rig only flies in replays. Its scene keeps square corners.
             if(!game.Model) yield break;
@@ -44,6 +45,29 @@ namespace Heliopause
             }
             yield return SettleOn(2);
             yield return SettleOn(3);
+        }
+
+        static void BuckledYoke()
+        {
+            game.damage.RackHatch();
+            game.damage.skin.Pump(true);
+            var yoke=game.Model.Parts.First(p=>p.Mesh.name.EndsWith("Clamp yoke",StringComparison.Ordinal));
+            var bent=ShipDetail.PhysicalMesh(yoke.Renderer.GetComponent<MeshFilter>());
+            Require(bent!=yoke.Mesh && bent.isReadable,"torn hatch leaves a readable clamp yoke for rain");
+
+            // Rain colliders ignore boots. Lay the same mesh flat away from the ship
+            // and stand on the intact arm opposite the torn gasket.
+            var plate=new GameObject("Yoke underfoot").AddComponent<MeshCollider>();
+            plate.transform.SetPositionAndRotation(Vector3.up*50,Quaternion.Euler(0,0,90));
+            plate.sharedMesh=bent;
+            var pilot=new GameObject("Standing pilot").AddComponent<CharacterController>();
+            pilot.transform.position=plate.transform.TransformPoint(new(2.77f,1,-4.99f))+Vector3.up*(pilot.height*.5f+.2f);
+            Physics.SyncTransforms();
+            Require((pilot.Move(Vector3.down*.5f)&CollisionFlags.Below)!=0,"buckled clamp yoke supports the pilot");
+            Object.Destroy(pilot.gameObject);
+            Object.Destroy(plate.gameObject);
+            game.damage.Service();
+            game.damage.skin.Pump(true);
         }
 
         // Another crew's ship is built from the same models by other code.

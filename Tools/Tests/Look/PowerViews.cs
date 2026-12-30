@@ -185,6 +185,70 @@ namespace Heliopause
             yield return View("power-heater",site,new Vector3(-.68f,1.6f,-.36f),new Vector3(-1.45f,1.58f,-1.2f),44,false);
         }
 
+        static IEnumerator Cooler()
+        {
+            Clear();
+            HomeSite site=null;
+            var anchor=Find(2,1,2.4f,heading:25);
+            Room(ref site,anchor,0,1,0,0,new Dictionary<ushort,HomeKind>
+            {
+                [K(0,0,0,2)]=HomeKind.Window, [K(1,0,0,2)]=HomeKind.Door
+            });
+            Fit(site,HomeKind.Battery,new Vector3(3,0,1.2f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Lamp,new Vector3(0,2.75f,0),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Cooler,new Vector3(-1.45f,1.6f,-.85f),90,HomeMount.Wall);
+            var cooler=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Cooler);
+            var room=site.Facing(cooler);
+            Require(room.Cells==2 && room.Cooling && room.Target==8 && !room.Blocked,"two cells face a working cooler");
+
+            var copy=new HomeSite { Anchor=anchor };
+            foreach(var part in site.Parts) copy.Parts.Add(part.Key,part.Value);
+            Require(HomeCode.Fittings(copy,HomeCode.Fittings(site)),"guest reads the cooler");
+            void Add(ushort key,HomeKind kind) => copy.Parts.Add(key,new HomePart(key,kind));
+            Add(K(-1,0),HomeKind.Deck);
+            Add(K(-1,0,1),HomeKind.Roof);
+            Add(K(-1,0,0,1),HomeKind.Wall);
+            Add(K(-1,0,0,2),HomeKind.Wall);
+            Add(K(-1,1,0,2),HomeKind.Wall);
+            HomeLedger.Settle(copy);
+            var blocked=copy.Facing(cooler);
+            blocked.Celsius=8;
+            copy.Air.Condition(10,12,1,1);
+            Require(blocked.Blocked && blocked.Target==8 && blocked.Celsius>8 && copy.Air.Heating(10,12)==0,"enclosed outlet stops cooling and leaves passive gain");
+            copy.Parts.Remove(K(-1,0,1));
+            HomeLedger.Settle(copy);
+            Require(!copy.Facing(cooler).Blocked && copy.Air.Heating(10,12)>0,"opening the outlet restarts cooling");
+
+            room.Celsius=8;
+            Fill(site,0);
+            site.Power.Step(5,0,0,new HomePower.Load { Heating=site.Air.Heating(5,12) });
+            site.Air.Condition(5,12,0,site.Power.HeaterShare);
+            Require(site.Power.HeaterShare==0 && room.Celsius>8,"power loss stops cooling");
+            Fill(site,HomePower.Battery);
+            void Hold(float outside,int target)
+            {
+                room.Celsius=outside;
+                for(int i=0;i<30;i++) site.Air.Condition(10,outside,0,1);
+                double before=Charge(site);
+                site.Power.Step(600,0,0,new HomePower.Load { Heating=site.Air.Heating(600,outside) });
+                site.Air.Condition(600,outside,0,site.Power.HeaterShare);
+                double kw=(before-Charge(site))*6;
+                Require(Math.Abs(room.Celsius-target)<.001 && Math.Abs(kw-.01*(outside-target))<.0001 &&
+                    Math.Abs(room.Exhaust(kw)-3*kw)<.0001,"cooler holds target on battery and rejects the heat outside");
+                Debug.Log(FormattableString.Invariant($"LOOK cooler outside {outside:F3} C, room {room.Celsius:F3} C, draw {kw:F4} kW, exhaust {room.Exhaust(kw):F4} kW"));
+            }
+            Hold(12,8);
+            Require(Ledger.Commit(new HomeEdit { Site=site.Id, Revision=site.Revision, Action=HomeAction.SetState,
+                Fitting=cooler.Id, State=5 },Free,out _)==HomeRefusal.None,"set the cooler to 5 C");
+            var spot=HomePower.Spot(site);
+            var day=WorldClimate.DayAt(spot.World,spot.Latitude,spot.Longitude,spot.Height,BinarySystem.Time);
+            Hold(day.At(day.Sunrise+day.Length/4),5);
+            site.Clock(BinarySystem.Time,0);
+            Stand(World(site,new Vector3(.3f,.05f,.4f)));
+            yield return Settle(90);
+            yield return View("power-cooler",site,new Vector3(-.31f,1.54f,.03f),new Vector3(-1.02f,1.51f,-1.28f),51,false);
+        }
+
         static IEnumerator Power()
         {
             BinarySystem.Reset(0);
@@ -192,6 +256,7 @@ namespace Heliopause
             place(new Vector3(18,0,4),0);
             yield return frames(20);
             // It ends in the air, so it runs alone.
+            if(only=="power-cooler") { yield return Cooler(); yield break; }
             if(only=="power-heater") { yield return Heater(); yield break; }
             if(only=="power-play") { yield return PlugIn(); yield break; }
             if(only.StartsWith("power-craft")) { yield return Craft(); yield break; }

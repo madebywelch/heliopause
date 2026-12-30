@@ -27,7 +27,7 @@ namespace Heliopause
                 if(tray.Holds(Tool.Cuttings)==0)
                 {
                     if(tray.Empty) return "Add dung and dry cuttings";
-                    return PipereedPair.Arrived?"Cut Ribbon Sedge or dry Pipereed with F":"Cut rooted Ribbon Sedge with F";
+                    return "Cut rooted Ribbon Sedge with F";
                 }
                 return "Add grazer dung";
             }

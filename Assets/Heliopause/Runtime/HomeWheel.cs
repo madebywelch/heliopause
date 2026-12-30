@@ -20,7 +20,7 @@ namespace Heliopause
             ("Machines",new[]{ HomeKind.AirUnit, HomeKind.Battery, HomeKind.Solar, HomeKind.Turbine, HomeKind.PowerPost, HomeKind.Dock, HomeKind.Press, HomeKind.Panel }),
             ("Living",new[]{ HomeKind.Lamp, HomeKind.Locker, HomeKind.Bunk, HomeKind.Table, HomeKind.Chair, HomeKind.Shelf, HomeKind.Furnace, HomeKind.Closet }),
             ("Yard",new[]{ HomeKind.Pad, HomeKind.Charger, HomeKind.Printer, HomeKind.DrayOutline, HomeKind.Compost, HomeKind.OilTank, HomeKind.SolarArray, HomeKind.Thermometer }),
-            ("Habitat",new[]{ HomeKind.SandBed, HomeKind.PeatBed, HomeKind.FoldrayShutter, HomeKind.PearlMarker, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None })
+            ("Habitat",new[]{ HomeKind.SandBed, HomeKind.PeatBed, HomeKind.FoldrayShutter, HomeKind.PearlMarker, HomeKind.Cooler, HomeKind.None, HomeKind.None, HomeKind.None })
         };
 
         const float Show=.09f, Far=90, Least=42, Settled=.28f;

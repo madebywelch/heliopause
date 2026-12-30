@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace Heliopause
@@ -39,7 +40,12 @@ namespace Heliopause
         }
 
         [LookView("pocketbill")]
-        static IEnumerator Pocketbill(Vector3 spot,Vector3 light)
+        static IEnumerator Pocketbill(Vector3 spot,Vector3 light) => PocketbillScene(false);
+
+        [LookView("pocketbill-stone")]
+        static IEnumerator PocketbillStone(Vector3 spot,Vector3 light) => PocketbillScene(true);
+
+        static IEnumerator PocketbillScene(bool feeding)
         {
             deadline+=600;
             Helmet(false);
@@ -101,10 +107,49 @@ namespace Heliopause
             const float beat=PocketbillMotion.Period, pace=PocketbillMotion.Pace;
             // When each part begins: arrive, look, dig, pat, look up, duck, flee.
             const float look=4*beat, dig=look+.8f, pat=dig+2.27f, wary=pat+1.6f, duck=wary+.9f, flee=duck+.8f, end=flee+1.1f*beat;
+            const float step=1f/30;
             var models=new FaunaModels();
+            if(feeding)
+            {
+                // Replay a funded patch at the same saved clock, including a late guest.
+                int year=(int)LifeClock.Year(0,LifeClock.Now);
+                var sites=Enumerable.Range(0,64).Select(i=>((int)System.Math.Floor(x/32),(int)System.Math.Floor(z/32),i)).ToArray();
+                var roots=sites.Where(s=>s.Item3%8 is 2 or 5 && s.Item3/8 is 1 or 3 or 5 or 7).ToArray();
+                var crop=PocketbillFood.Reserve(year,roots,sites,t=>true);
+                var guest=PocketbillFood.Reserve(year,roots.Reverse(),sites.Reverse(),t=>true);
+                var stores=crop.buried.ToArray();
+                double now=crop.eaten[3].when;
+                if(stores.Length==0 || FeedingStone.Husks(crop,crop.eaten[0].when-.01)!=0 ||
+                    FeedingStone.Husks(crop,crop.eaten[2].when)!=3 || FeedingStone.Husks(crop,now)!=4 ||
+                    FeedingStone.Husks(crop,crop.eaten.Last().when+61)!=0 ||
+                    FeedingStone.Husks(guest,now)!=4 || FeedingStone.Husks(crop,now)!=4 ||
+                    !stores.SequenceEqual(crop.buried) || !stores.SequenceEqual(guest.buried))
+                    throw new System.Exception("Feeding stone replay or winter stores");
+                Debug.Log($"LOOK four split husks, {stores.Length} caches unchanged on replay and guest");
+                using var stone=new FeedingStone(game.weather.Rock);
+                var turn=Quaternion.LookRotation(-side);
+                var target=at+Vector3.up*.075f;
+                var eye=target+side*.63f+Vector3.up*.34f;
+                game.eyes.fieldOfView=23;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                a.Position=at+turn*new Vector3(.013f,FeedingStone.Top,.081f);
+                a.Forward=Quaternion.Euler(0,48,0)*side;
+                a.Nut=false;
+                models.Look(game.eyes);
+                for(int i=0;i<60;i++)
+                {
+                    stone.Draw(Matrix4x4.TRS(at,turn,Vector3.one),crop,now);
+                    models.Draw(in a,true,20+i*step);
+                    models.Flush();
+                    yield return Frames(1);
+                }
+                Save("pocketbill-stone");
+                models.Dispose();
+                game.enabled=true;
+                yield break;
+            }
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
             float walked=-pace*look;
-            const float step=1f/30;
             // Motion JPEG: ffmpeg -f mjpeg -framerate 30 -i pocketbill-film.txt. A picture run brings back only png, txt and wav.
             using var film=File.Create(Path.Combine(Folder,"pocketbill-film.txt"));
             for(int i=-60;i*step<end;i++)

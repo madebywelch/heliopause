@@ -23,12 +23,16 @@ namespace Heliopause
             // in cold sleep as a recovery point if a guest leaves.
             internal const int Parked=-3;
             internal bool Sealed => carrier>=0 || carrier==Parked;
-            internal int caseId,revision;
+            internal int caseId,revision,keeper;
+            internal double reserveWh;
+            internal float suppliedW;
             internal KeeperCase.Spot spot;
 
             internal void RecoverCase()
             {
                 carrier=Parked;
+                keeper=-1;
+                suppliedW=0;
                 spot=new KeeperCase.Spot {deck=KeeperCase.Spot.Bed};
                 revision++;
             }
@@ -99,6 +103,7 @@ namespace Heliopause
                 if(kind==Nuts) return planet==0 && (uint)site<ShrubRows*ShrubRows && time==Math.Floor(time) && time<=int.MaxValue;
                 if(kind==Sedge) return (uint)deficit<=PaleAt && (!bloom || !composted && cuts<=2) && (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
                     Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=Parked &&
+                    reserveWh is >=0 and <=KeeperCase.CapacityWh && suppliedW is >=0 and <=KeeperCase.LeadW &&
                     caseId>=0 && revision is >=0 and <int.MaxValue &&
                     (carrier!=Parked || caseId>0 && spot.Valid) &&
                     line>=3*LinesPerSpecies && line<4*LinesPerSpecies && size is >0 and <=6 &&
@@ -172,6 +177,9 @@ namespace Heliopause
                         writer.Write(caseId);
                         writer.Write(revision);
                         spot.Write(writer);
+                        writer.Write(reserveWh);
+                        writer.Write(keeper);
+                        writer.Write(suppliedW);
                     }
                     return;
                 }
@@ -183,7 +191,7 @@ namespace Heliopause
                 writer.Write(log.slideTime); writer.Write(log.spin); writer.Write(log.gravity); writer.Write(log.Scale);
             }
 
-            internal static Change Read(BinaryReader r,bool cases=true)
+            internal static Change Read(BinaryReader r,int format=FloraField.PlantFormat)
             {
                 var c=new Change {kind=r.ReadByte(),planet=r.ReadByte(),seed=r.ReadUInt32(),
                     x=r.ReadInt32(),z=r.ReadInt32(),time=r.ReadDouble()};
@@ -232,12 +240,19 @@ namespace Heliopause
                             c.shoots=(byte)(soil>>2);
                             c.composted=soil>1;
                         }
-                        if(cases)
+                        if(format>=4)
                         {
                             c.caseId=r.ReadInt32();
                             c.revision=r.ReadInt32();
                             c.spot=KeeperCase.Spot.Read(r);
                         }
+                        if(format>=7)
+                        {
+                            c.reserveWh=r.ReadDouble();
+                            c.keeper=r.ReadInt32();
+                            c.suppliedW=r.ReadSingle();
+                        }
+                        else if(c.Sealed) c.reserveWh=KeeperCase.CapacityWh;
                     }
                 }
                 return c;
@@ -250,6 +265,13 @@ namespace Heliopause
         readonly List<Change> outgoing=new();
         readonly Change[] incoming=new Change[Batch];
         readonly FloraField field;
+        readonly HashSet<int> absent=new();
+        readonly HashSet<(int,int,int)> meters=new();
+        bool? attending;
+        float meterTime;
+        internal bool Keeping(int peer) => !absent.Contains(peer);
+        internal void MeterChanged(in Change plug) => meters.Add(plug.Donor);
+
         int sample,received;
         Change[] replay;
 
@@ -331,13 +353,15 @@ namespace Heliopause
         internal override void Left(int peer)
         {
             if(!crew.IsHost) return;
+            absent.Remove(peer);
             var lost=new List<Change>();
             foreach(var plug in field.sedges.Values)
-                if(plug.carrier==peer || plug.carrier==Change.Parked && plug.spot.deck==peer) lost.Add(plug);
+                if(plug.Sealed && (plug.keeper==peer || plug.carrier==peer || plug.carrier==Change.Parked && plug.spot.deck==peer)) lost.Add(plug);
             foreach(var item in lost)
             {
                 var plug=item;
-                plug.RecoverCase();
+                if(plug.carrier==peer || plug.spot.deck==peer) plug.RecoverCase();
+                else { plug.keeper=-1; plug.suppliedW=0; }
                 field.PutSedge(plug);
                 outgoing.Add(plug);
             }
@@ -412,7 +436,20 @@ namespace Heliopause
 
         internal override void Tick(float dt,bool publish)
         {
+            meterTime+=dt;
             if(!publish) return;
+            if(!crew.IsHost && attending!=game.Keeping)
+            {
+                attending=game.Keeping;
+                Send(new byte[]{0,(byte)(game.Keeping?1:0)},0);
+            }
+            if(crew.IsHost && meterTime>=1)
+            {
+                meterTime=0;
+                foreach(var donor in meters)
+                    if(field.sedges.TryGetValue(donor,out var current) && current.Sealed) outgoing.Add(current);
+                meters.Clear();
+            }
             // Guest collisions release their collider immediately. Retire a
             // prediction if a transfer made its request stale at the host.
             while(predicted.TryPeek(out var cut) &&
@@ -457,6 +494,15 @@ namespace Heliopause
                     if(game.Pack.Store.Put(Inventory.Tool.Compost,1,-1,Inventory.BeltSize)==0) game.CrewNotice("Pack full");
                     else game.CrewNotice("Bed changed. Compost returned");
                 }
+                else return Verdict.Malformed;
+                return Verdict.Applied;
+            }
+            if(crew.IsHost && reader.BaseStream.Length==2)
+            {
+                if(reader.ReadByte()!=0) return Verdict.Malformed;
+                byte active=reader.ReadByte();
+                if(active==0) absent.Add(source);
+                else if(active==1) absent.Remove(source);
                 else return Verdict.Malformed;
                 return Verdict.Applied;
             }

@@ -203,7 +203,12 @@ namespace Heliopause
             var cable=site.Cable;
             var load=Loads(v);
             load.Heating=site.Air.Heating(gap,load.Outside);
+            // Only the current attended frame, even if the home clock skipped ahead.
+            if(!grass) grass=game.weather.GetComponent<FloraField>();
+            var cases=grass && grass.HasCases?grass.FloorCases(site,dt):null;
+            if(cases!=null) load.Cases=cases.DemandKWh*3600/gap;
             site.Power.Step(gap,sun,wind,load,cable.Plugged?cable.Lever:HomeLever.Off,cable.Plugged?ShipRoom(site):0);
+            cases?.Deliver(grass,site.Power.CaseKWh);
             site.Air.Condition(gap,load.Outside,site.Power.Share,site.Power.HeaterShare);
             Furnaces.Run(site,true,gap);
             if(HomeLedger.Yield(site)>0) v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;

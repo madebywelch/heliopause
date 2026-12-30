@@ -93,7 +93,8 @@ function table(kind: string) {
     substance.match(new RegExp(`${kind}\\[\\]\\s+Table\\s*=\\s*\\{([\\s\\S]*?)\\};`))?.[1] ?? "";
   return rows.replace(/\/\/.*/g, "").replace(/\s/g, "");
 }
-const smelts = table("Smelt");
+// Substance.cs uses Matter.Air for Keepnut charcoal, which has no ore input.
+const smelts = table("Smelt").replace(/new\(Substance\.Carbon,Matter\.Air,[^)]*\)/g, "");
 const printer = table("Print");
 
 // Stuff.Table uses explicit tools. Items.table uses the numeric slot in Inventory.Tool.

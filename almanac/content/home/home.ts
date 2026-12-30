@@ -1,6 +1,6 @@
 // Runtime/HomeBoard.cs, HomeFrames.cs, HomeShape.cs, HomeWheel.cs, HomeLedger.cs, JourneyStart.cs.
 import { flow, photos } from "../../lib/home";
-import { weight } from "../../lib/stock";
+import { fitting, weight } from "../../lib/stock";
 
 // Runtime/Substance.cs (Bars), CrewHomes.cs.
 const shell = ["Deck", "Roof", "Wall", "Wall", "Wall", "Door"];
@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0274",
+  changed: "0276",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
@@ -23,6 +23,8 @@ export default {
     ["Ship supply range", "60", "m"],
     // Runtime/HomeShape.cs (Kg and HomeCost.Of share the same cost for both beds).
     weight("Sand or peat bed", ["PeatBed"]),
+    fitting("FoldrayShutter", "Foldray shutter"),
+    fitting("PearlMarker", "Pearl marker"),
     weight("One cell with a door", shell),
     weight("With air, lamp, panel and battery", powered),
     weight("With a solar panel too", [...powered, "Solar"]),
@@ -55,6 +57,16 @@ export default {
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A sunlit sand bed fills the near square of the room. Dark peat fills the square by the windows.",
+      },
+    },
+    {
+      // Runtime/HomeWheel.cs, HomeBuild.cs (Fit), HomeBoard.cs and HomeField.cs.
+      heading: "Place a Foldray shutter and a pearl marker",
+      keywords: ["pearl path marker", "no family", "unlit"],
+      body: "On the Builder’s Habitat page, choose 3 for Foldray shutter or 4 for Pearl marker. Release Q and click bare ground near your home. Stow the Builder and press E at the shutter to look inside. The empty nest reads “No family” and “0 pearls”. Press E again to close it. The path marker reads “Unlit” and stays dark.",
+      picture: {
+        src: "/foldray-shutter-open.webp",
+        alt: "A raised shutter with an orange handle reveals an empty nest between stones. The dark pearl marker sits to the left.",
       },
     },
     {

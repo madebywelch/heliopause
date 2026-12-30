@@ -291,6 +291,19 @@ namespace Heliopause
                 throw new InvalidOperationException("The plug is missing from the glove");
             Save(flower?"knotbloom-carry":"pasture-carry");
             float cargo=game.Mass.CargoKg;
+            if(loaded.reserveWh!=160) throw new InvalidOperationException("Initial cooling budget");
+            field.TickCases(7*3600);
+            field.RestoreDamage(field.CaptureDamage());
+            if(!field.InHand(out loaded) || loaded.reserveWh!=20) throw new InvalidOperationException("Reserve after seven hours");
+            field.TickCases(2700);
+            if(!field.InHand(out loaded) || loaded.reserveWh!=5) throw new InvalidOperationException("Last quarter hour");
+            field.TickCases(900);
+            if(!field.InHand(out loaded) || loaded.reserveWh!=0) throw new InvalidOperationException("Empty reserve");
+            var forced=loaded;
+            forced.carrier=-1;
+            forced.reserveWh=160;
+            if(field.AcceptSedge(ref forced,0)) throw new InvalidOperationException("Opened a flat case");
+
             var park=loaded;
             park.carrier=CrewPlants.Change.Parked;
             park.spot=new KeeperCase.Spot {deck=0,point=new Perch {East=.5,Level=.13f,Pose=Quaternion.identity}};
@@ -300,6 +313,22 @@ namespace Heliopause
             if(take.caseId!=packed.caseId || take.spot.Local.position!=park.spot.Local.position ||
                 Mathf.Abs(game.Mass.CargoKg-cargo-KeeperCase.Kilograms)>.01f)
                 throw new InvalidOperationException("Deck load changed on restore");
+            field.TickCases(3600);
+            if(field.sedges[take.Donor].reserveWh!=0) throw new InvalidOperationException("Unattended deck charged");
+            var lead=new KeeperCase.Circuit();
+            lead.Begin(3600);
+            lead.Add(take);
+            lead.Deliver(field,.02);
+            take=field.sedges[take.Donor];
+            if(take.reserveWh!=0 || take.suppliedW!=20 || !KeeperCase.Status(take).Contains("Need over 20 W"))
+                throw new InvalidOperationException("Holding power alone cannot recover a flat case");
+            lead.Begin(3600);
+            lead.Add(take);
+            double before=game.Power.Room;
+            lead.Deliver(field,game.Power.Give(lead.DemandKWh));
+            take=field.sedges[take.Donor];
+            if(Math.Abs(game.Power.Room-before-.1)>1e-8 || take.reserveWh!=80)
+                throw new InvalidOperationException("Deck debit or recovery");
             take.carrier=3;
             var rival=take;
             rival.carrier=0;
@@ -310,7 +339,7 @@ namespace Heliopause
             field.RestoreDamage(snapshot);
             var recovered=field.sedges[packed.Donor];
             if(recovered.carrier!=CrewPlants.Change.Parked || recovered.spot.deck!=KeeperCase.Spot.Bed ||
-                recovered.caseId!=packed.caseId || recovered.clipped!=packed.clipped || field.CarriedSedge(3,out _))
+                recovered.reserveWh!=80 || recovered.caseId!=packed.caseId || recovered.clipped!=packed.clipped || field.CarriedSedge(3,out _))
                 throw new InvalidOperationException("Missing sealed guest case");
             game.Tools.Tick(1f/30);
             yield return Frames(5);
@@ -319,6 +348,26 @@ namespace Heliopause
             recovered.carrier=0;
             if(!field.AcceptSedge(ref recovered,0) || !field.InHand(out _) || game.Mass.CargoKg!=cargo)
                 throw new InvalidOperationException("Case recovery failed");
+            var floor=Perch.Capture(game,game.transform.position+up*.13f,Quaternion.identity);
+            var site=new HomeSite { Anchor=new HomeAnchor { World=floor.World, East=floor.East, North=floor.North, Level=floor.Level-.13f } };
+            site.Parts.Add(HomeShape.Origin,new HomePart(HomeShape.Origin,HomeKind.Deck));
+            recovered.spot=new KeeperCase.Spot {deck=KeeperCase.Spot.Home,point=floor};
+            recovered.carrier=CrewPlants.Change.Parked;
+            if(!field.AcceptSedge(ref recovered,0)) throw new InvalidOperationException("Floor rejected");
+            var floorLead=field.FloorCases(site,3600);
+            var load=new HomePower.Load {Air=.44,Lights=.015,Cases=floorLead.DemandKWh};
+            site.Power.Step(3600,.455,0,load);
+            floorLead.Deliver(field,site.Power.CaseKWh);
+            if(Math.Abs(field.sedges[recovered.Donor].reserveWh-60)>1e-8) throw new InvalidOperationException("Case stole lamp power");
+            floorLead=field.FloorCases(site,3600);
+            site.Power.Book(.1);
+            site.Power.Step(3600,.455,0,load);
+            floorLead.Deliver(field,site.Power.CaseKWh);
+            recovered=field.sedges[recovered.Donor];
+            if(Math.Abs(recovered.reserveWh-140)>1e-8 || Math.Abs(site.Power.Used-1.01)>1e-8 || site.Power.Line>1e-8)
+                throw new InvalidOperationException("Home line or reserve debit");
+            recovered.carrier=0;
+            if(!field.AcceptSedge(ref recovered,0)) throw new InvalidOperationException("Home pickup");
             FloraField.SedgePoint(lift.Bed,out double x,out double z);
             CrewPlants.Change set=default;
             for(int i=0;i<400;i++)

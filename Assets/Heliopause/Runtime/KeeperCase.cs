@@ -10,6 +10,58 @@ namespace Heliopause
     // The standard freight envelope on its side, with the window towards the keeper.
     internal sealed class KeeperCase
     {
+        internal const double CapacityWh=200-40, HoldW=20;
+        internal const float LeadW=100;
+
+        internal static string Status(in Change plug)
+        {
+            if(plug.reserveWh<=0) return plug.suppliedW>0
+                ? $"Sealed     Lead connected     Need over {HoldW} W to recharge"
+                : "Sealed     Connect power to recover";
+            int minutes=(int)System.Math.Ceiling(plug.reserveWh*60/HoldW);
+            string lead=plug.suppliedW>0?$"Lead {plug.suppliedW:0} W":"Reserve";
+            return $"{lead}     {minutes/60} h {minutes%60:00} min"+(minutes<=15?"     Critical":minutes<=60?"     Low":"");
+        }
+
+        // Share a constrained source across all holding loads before charging any shell.
+        internal sealed class Circuit
+        {
+            readonly List<Change> cases=new();
+            double hours,chargeWh;
+            internal double DemandKWh => (cases.Count*HoldW*hours+chargeWh)/1000;
+
+            internal void Begin(double seconds)
+            {
+                cases.Clear();
+                hours=seconds/3600;
+                chargeWh=0;
+            }
+
+            double Room(in Change plug) => System.Math.Min(CapacityWh-plug.reserveWh,(LeadW-HoldW)*hours);
+
+            internal void Add(in Change plug)
+            {
+                cases.Add(plug);
+                chargeWh+=Room(plug);
+            }
+
+            internal void Deliver(FloraField field,double kWh)
+            {
+                if(cases.Count==0 || !(hours>0)) return;
+                double wh=kWh*1000,hold=HoldW*hours;
+                double paid=System.Math.Min(hold,wh/cases.Count);
+                double fraction=chargeWh>0?System.Math.Clamp((wh-hold*cases.Count)/chargeWh,0,1):0;
+                foreach(var old in cases)
+                {
+                    var plug=old;
+                    double charge=Room(old)*fraction;
+                    plug.reserveWh=System.Math.Clamp(old.reserveWh-(hold-paid)+charge,0,CapacityWh);
+                    plug.suppliedW=(float)((paid+charge)/hours);
+                    if(plug.reserveWh!=old.reserveWh || plug.suppliedW!=old.suppliedW) field.UpdateMeter(old,plug);
+                }
+            }
+        }
+
         internal const float Kilograms=6+2.3f; // Shell and a wet 1.5 litre plug.
         internal static readonly Vector3 Half=new(.23f,.13f,.18f);
         // Local socket for the supply lead, on the right end behind the latch.
@@ -145,6 +197,70 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
+        readonly KeeperCase.Circuit deckPower=new(), portable=new(), floorPower=new();
+
+        internal void UpdateMeter(in Change old,in Change plug)
+        {
+            sedges[plug.Donor]=plug;
+            if(plug.carrier==Change.Parked) parked[plug.caseId]=plug;
+            if(plug.keeper==Gardener)
+            {
+                if(old.reserveWh>0 && plug.reserveWh<=0) game.CrewNotice(KeeperCase.Status(plug));
+                else if(old.reserveWh>5 && plug.reserveWh<=5 || old.reserveWh>20 && plug.reserveWh<=20)
+                    game.CrewNotice(plug.Name+"     "+KeeperCase.Status(plug));
+            }
+            if(game.Crew?.Active==true && game.Crew.IsHost) game.Crew.Get<CrewPlants>().MeterChanged(plug);
+        }
+
+        bool Attending(int peer,out int deck)
+        {
+            deck=-1;
+            if(peer<0) return false;
+            if(peer==Gardener)
+            {
+                if(!game.Outside) deck=game.Crew?.Visiting==true?game.Crew.Me.Aboard:peer;
+                return game.Keeping;
+            }
+            if(game.Crew?.Pilot(peer) is not { Heard:true, Away:false } pilot || pilot.Frame.Lost ||
+                !game.Crew.Get<CrewPlants>().Keeping(peer)) return false;
+            if(!pilot.Frame.Outside) deck=pilot.Aboard;
+            return true;
+        }
+
+        internal void TickCases(double seconds)
+        {
+            if(!HasCases || !(seconds>0) || game.Crew?.Active==true && !game.Crew.IsHost) return;
+            portable.Begin(seconds);
+            deckPower.Begin(seconds);
+            foreach(var pair in hands)
+                if(Attending(pair.Key,out _)) portable.Add(sedges[pair.Value]);
+            foreach(var plug in parked.Values)
+            {
+                if(plug.spot.deck<0 || !Attending(plug.keeper,out int aboard) || aboard!=plug.spot.deck) continue;
+                if(aboard==0) deckPower.Add(plug);
+                else portable.Add(plug);
+            }
+            portable.Deliver(this,0);
+            deckPower.Deliver(this,game.Power.Give(deckPower.DemandKWh));
+        }
+
+        internal KeeperCase.Circuit FloorCases(HomeSite site,double seconds)
+        {
+            floorPower.Begin(seconds);
+            foreach(var plug in parked.Values)
+            {
+                var p=plug.spot.point;
+                if(plug.spot.deck!=KeeperCase.Spot.Home || p.World!=site.Anchor.World ||
+                    !Attending(plug.keeper,out int deck) || deck>=0) continue;
+                var flat=site.Local(p.East,p.North);
+                var local=new Vector3(flat.x,p.Level-site.Anchor.Level,flat.y);
+                if(HomeShape.CellAt(local,out var cell) && site.Parts.ContainsKey(cell) &&
+                    Mathf.Abs(local.y-HomeShape.Centre(cell).y-KeeperCase.Half.y)<.2f &&
+                    game.Home.Beside(plug.keeper,site,local,12)) floorPower.Add(plug);
+            }
+            return floorPower;
+        }
+
         readonly Dictionary<int,Change> parked=new();
         readonly Dictionary<int,HeldTools.SedgeModel> caseModels=new();
 
@@ -265,6 +381,7 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
+        internal bool Keeping => !AtTitle && !Paused && !Lost && !Boarding;
         Change caseMove;
 
         bool AimKeeperCase(Ray ray)
@@ -277,7 +394,7 @@ namespace Heliopause
             {
                 if(!field.AimCase(ray,hit?surface.distance:reach,out caseMove)) return false;
                 focus=Use.Keeper;
-                Prompt="E   Pick up sealed "+caseMove.Name+" case";
+                Prompt="E   Pick up sealed "+caseMove.Name+" case     "+KeeperCase.Status(caseMove);
                 return true;
             }
             if(!hit || Vector3.Dot(surface.normal,transform.up)<.9f) return false;
@@ -306,7 +423,7 @@ namespace Heliopause
             caseMove.spot=spot;
             caseMove.time=EcologyTime;
             focus=Use.Keeper;
-            Prompt="E   Set down sealed "+plug.Name+" case";
+            Prompt="E   Set down sealed "+plug.Name+" case"+(spot.deck>0?"":" and connect power")+"     "+KeeperCase.Status(plug);
             return true;
         }
     }

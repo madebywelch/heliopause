@@ -132,3 +132,13 @@ it("links the 0263 berth and power plug to their instructions", () => {
   expect(build.changes[0].ids.sort()).toEqual(["dray", "home", "pad"]);
   expect(build.changes[1].ids).toEqual(["tripod-drill"]);
 });
+
+it("limits 0276 to playable Habitat and guest actions", () => {
+  const [build] = history(
+    "0276\n- Gather half the Keepnuts in Thinning. Pocketbills get the rest\n- Build a Foldray shutter and a pearl path marker at home\n- Guest pilots can form a crew without a host ship",
+    "",
+    entries,
+  );
+  expect(build.changes.map((change) => change.ids)).toEqual([["home"], ["first-flight"]]);
+  expect(build.changes[1].text).toContain("without inviting the host");
+});

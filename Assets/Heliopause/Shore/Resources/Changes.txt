@@ -1,3 +1,8 @@
+0280
+- Recharge plant cases on the host ship or a powered home floor
+- Cool a room through an outside wall and see frost on nearby glass
+- The compost bin points you to rooted Ribbon Sedge for cuttings
+
 0279
 - Combine four tools in your pack into one and free three slots
 - New flights start with one multi-tool and more free belt slots

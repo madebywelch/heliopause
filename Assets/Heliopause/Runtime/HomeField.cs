@@ -1264,6 +1264,11 @@ namespace Heliopause
                 // so each is a thing of its own.
                 if(f.Kind==HomeKind.SolarArray) bounds.Encapsulate(new Bounds(at+Vector3.up*4,Vector3.one*16));
                 else if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
+                if(f.Kind==HomeKind.Cooler)
+                {
+                    var outlet=f.Outlet;
+                    Add(Part.Panel,outlet.Position,outlet.Rotation,Vector3.one,room,0,f.Id);
+                }
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
                 if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
                 if(f.Kind==HomeKind.SolarArray)
@@ -1788,6 +1793,11 @@ namespace Heliopause
                     int level=seen<13?0:seen<46?1:2;
                     var item=piece;
                     if(glass) item.Room.z=piece.NearLamp?Lerp(.11f*amber,.34f,InverseLerp(60,90,distance)):0;
+                    if(piece.Part==Part.Pane && seen<20 && Frosted(v.Site,piece.Key))
+                    {
+                        HomeParts.PrepareFrost();
+                        item.Room.w=-1;
+                    }
                     if(piece.Dark) item.Room.w=2;
                     Push(solid,(int)piece.Part*HomeParts.Levels+level,pose,item);
                 }
@@ -1807,6 +1817,19 @@ namespace Heliopause
             amber=MoveTowards(amber,late,Time.deltaTime*1.5f);
             Shader.SetGlobalFloat("_HomeEvening",warmth);
             edition++;
+        }
+
+        static bool Frosted(HomeSite site,ushort key)
+        {
+            for(int side=0;side<2;side++)
+            {
+                if(!HomeShape.Beside(key,side,out var cell) || !site.Cells.TryGetValue(cell,out var room)) continue;
+                var gas=site.Air.At(room);
+                if(gas is not { Cooling:true, Blocked:false, Target:>0 and <=10, Celsius:<=10 }) continue;
+                var centre=HomeShape.Centre(key)+Vector3.up*1.5f;
+                if((site.Fittings[gas.Heater].Position-centre).sqrMagnitude<2.6f*2.6f) return true;
+            }
+            return false;
         }
 
         // Real lamps go out beyond ninety metres. The windows keep their light.

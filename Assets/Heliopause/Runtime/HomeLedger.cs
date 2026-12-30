@@ -288,18 +288,32 @@ namespace Heliopause
 
         internal HomeAir.Gas Facing(in HomeFitting f) => Air.At(RoomAt(f.Position+f.Rotation*Vector3.forward*.3f));
 
+        bool OutletBlocked(HomeFitting cooler)
+        {
+            var back=cooler.Rotation*Vector3.back;
+            if(RoomAt(cooler.Position+back*.3f)!=null) return true;
+            var outlet=cooler.Outlet;
+            foreach(var other in Fittings.Values)
+                if(other.Id!=cooler.Id && HomeShape.Meets(outlet,other)) return true;
+            return false;
+        }
+
         // Also used while nobody is here to animate the doors.
         internal void ThermalPlan()
         {
             Air.ResetHeat();
             foreach(var f in Fittings.Values)
             {
-                if(f.Kind!=HomeKind.Heater || Facing(f) is not HomeAir.Gas g) continue;
+                if(f.Kind is not (HomeKind.Heater or HomeKind.Cooler) || Facing(f) is not HomeAir.Gas g) continue;
                 // Taking out a partition can put two thermostats in one room.
                 if(g.Heater!=0 && g.Heater<f.Id) continue;
                 g.Heater=f.Id;
+                g.Cooling=f.Kind==HomeKind.Cooler;
+                g.Blocked=g.Cooling && OutletBlocked(f);
                 g.Target=Math.Min((int)f.State,HomeAir.MaxTarget);
             }
+            foreach(var g in Air.Rooms)
+                if(g.Cooling) g.Loss=.01*g.Cells;
             foreach(var p in Parts.Values)
             {
                 bool door=HomeShape.Doorway(p.Kind);
@@ -314,7 +328,8 @@ namespace Heliopause
                     continue;
                 }
                 var room=a??b;
-                room.Loss+=open?.08:door?.001:.002;
+                // The cold-room allowance already includes closed glazing and doors.
+                if(open || !room.Cooling) room.Loss+=open?.08:door?.001:.002;
                 room.Venting|=open;
             }
             Air.TraceLeaks();
@@ -1201,7 +1216,7 @@ namespace Heliopause
                     site.Anchor.Level+HomeShape.Low(spot)<high)) return HomeRefusal.BedPit;
             }
             if((spot.Kind==HomeKind.DrayOutline || HomeShape.Keeper(spot.Kind)) && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
-            if(spot.Kind is HomeKind.Heater or HomeKind.Thermometer && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
+            if(spot.Kind is HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
@@ -1266,7 +1281,7 @@ namespace Heliopause
             var spot=edit.Spot;
             spot.Kind=edit.Kind;
             spot.OilGrams=0;
-            spot.State=edit.Kind switch { HomeKind.Lamp or HomeKind.SolarArray=>HomeFitting.On, HomeKind.Heater=>26, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
+            spot.State=edit.Kind switch { HomeKind.Lamp or HomeKind.SolarArray=>HomeFitting.On, HomeKind.Heater=>26, HomeKind.Cooler=>8, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
             ushort id=1;
             while(site.Fittings.ContainsKey(id)) id++;
             spot.Id=id;
@@ -1438,7 +1453,7 @@ namespace Heliopause
             if(edit.Fitting!=0)
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) ||
-                    !((fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter) && edit.State<=HomeFitting.On || fitting.Kind==HomeKind.Heater && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
+                    !((fitting.Kind is HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter) && edit.State<=HomeFitting.On || fitting.Kind is HomeKind.Heater or HomeKind.Cooler && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
                 fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.FoldrayShutter?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
                 site.Fittings[edit.Fitting]=fitting;

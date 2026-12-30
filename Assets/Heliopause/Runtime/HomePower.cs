@@ -18,7 +18,7 @@ namespace Heliopause
         const double Rest=10, Wake=.05; // Seconds of a thin surplus, or kWh in store, before the lamps come back.
 
         internal struct Store { internal ushort Id; internal double Charge; }
-        internal struct Load { internal double Air, Heating, Lights, Press, Heat; internal float Outside; }
+        internal struct Load { internal double Air, Heating, Lights, Press, Heat, Cases; internal float Outside; }
         // What the last step did, for the panel and the crew.
         internal struct Flow { internal double Sun, Wind, Ship, Air, Lights, Charging, Draining, Press, Heat; }
 
@@ -201,9 +201,10 @@ namespace Heliopause
             if(!(dt>0) || !double.IsFinite(dt)) return 0;
             double h=dt/3600;
             double room=Room(Reserves,Reserve,double.PositiveInfinity)+(Room(Batteries,Battery,BatteryKW*h*Efficiency)+CellRoom(dt))/Efficiency;
-            return Math.Clamp((asked.Air+asked.Heating+asked.Lights+asked.Heat-made)*h+room-Line,0,CableKW*h);
+            return Math.Clamp((asked.Air+asked.Heating+asked.Lights+asked.Heat+asked.Cases-made)*h+room-Line,0,CableKW*h);
         }
 
+        internal double CaseKWh { get; private set; }
         Load asked;
         double made;
 
@@ -242,7 +243,10 @@ namespace Heliopause
             // left over. Without the pause they would flicker.
             if(supply+ready<air+lights-1e-12) { Dark=true; lit=0; }
             else if(Dark && ((lit+=dt)>Rest && supply>1.1*(air+lights) || lit>1 && (before>Wake || supply>2*(air+lights)))) Dark=false;
-            double need=air+(Dark?0:lights), left=need;
+            double need=air+(Dark?0:lights);
+            // Only the surplus after essential loads can reach the floor lead.
+            CaseKWh=Math.Min(load.Cases*h,Math.Max(0,supply+ready-need));
+            double left=need+CaseKWh;
             double direct=Math.Min(supply,left);
             supply-=direct;
             left-=direct;
@@ -257,7 +261,7 @@ namespace Heliopause
             // The room heater yields to breathing before the pumps slow.
             HeaterShare=heating>0?(float)Math.Clamp(1-left/heating,0,1):1;
             Share=air>heating?(float)Math.Clamp((air-left)/(air-heating),0,1):1;
-            Used+=need-left;
+            Used+=need+CaseKWh-left;
 
             // Furnaces take what the lamps leave and the bank down to a quarter, so
             // a melt never costs anybody the light or the air.

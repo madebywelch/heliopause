@@ -49,6 +49,73 @@ namespace Heliopause
         static Material[] finishes;
         internal static Material Solid { get; private set; }
         internal static Material Pane => finishes[Glass];
+        static Texture2D frost;
+        internal static void PrepareFrost()
+        {
+            if(frost) return;
+            frost=FrostPicture(1,11);
+            Pane.SetTexture("_HomeFrost",frost);
+        }
+
+        // Ferns of ice that grow in from the frame, and a breath of white between them.
+        internal static Texture2D FrostPicture(float cover,int seed)
+        {
+            const int n=1024;
+            var ice=new float[n*n];
+            var random=new System.Random(seed);
+            float R(float a,float b) => Mathf.Lerp(a,b,(float)random.NextDouble());
+            void Dab(float x,float y,float wide,float much)
+            {
+                int r=Mathf.CeilToInt(wide+1);
+                for(int j=-r;j<=r;j++) for(int i=-r;i<=r;i++)
+                {
+                    int u=(int)x+i,v=(int)y+j;
+                    if(u<0 || v<0 || u>=n || v>=n) continue;
+                    float d=new Vector2(u-x,v-y).magnitude;
+                    ice[v*n+u]=Mathf.Max(ice[v*n+u],much*Mathf.Clamp01(wide+.7f-d));
+                }
+            }
+            void Grow(Vector2 p,float a,float length,int order)
+            {
+                float next=R(4,12),bend=R(-.008f,.008f);
+                int hand=random.Next(2)*2-1;
+                for(float t=0;t<length;t+=1.5f)
+                {
+                    float left=1-t/length;
+                    a+=R(-.03f,.03f)+bend;
+                    p+=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*1.5f;
+                    Dab(p.x,p.y,.2f+1.1f*left/(order+1),.25f+.5f*left);
+                    if(order>=2 || t<next) continue;
+                    next=t+R(5,13)*(order==0?1.2f:.8f);
+                    hand=-hand;
+                    Grow(p,a+hand*R(.7f,1.15f),length*R(.18f,.42f)*left,order+1);
+                }
+            }
+            for(int i=0;i<150;i++)
+            {
+                float along=R(0,n);
+                int side=random.Next(4);
+                // More of it below, where the cold air lies.
+                if(side==1 && random.Next(3)>0) side=0;
+                var p=side switch {0=>new Vector2(along,0),1=>new(along,n),2=>new(0,along),_=>new(n,along)};
+                float a=side switch {0=>Mathf.PI/2,1=>-Mathf.PI/2,2=>0,_=>Mathf.PI}+R(-.6f,.6f);
+                // Thick in the corners, thin in the middle of each side.
+                float corner=Mathf.Abs(along/n*2-1);
+                Grow(p,a,R(60,330)*cover*(.22f+.95f*corner*corner),0);
+            }
+            var pixels=new Color32[n*n];
+            for(int y=0;y<n;y++) for(int x=0;x<n;x++)
+            {
+                float u=Mathf.Min(x,n-1-x)/(float)n,v=Mathf.Min(y*.8f,n-1-y)/n,edge=Mathf.Min(Mathf.Min(u,v)*2.6f,(u+v)*.62f);
+                float haze=Mathf.Clamp01(1-edge/(.20f*cover)+.8f*(Mathf.PerlinNoise(x*.012f,y*.012f)-.5f));
+                float a=Mathf.Clamp01(.40f*haze*haze+ice[y*n+x]*.8f);
+                pixels[y*n+x]=new Color32(232,243,250,(byte)(a*255));
+            }
+            var picture=new Texture2D(n,n,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,anisoLevel=4};
+            picture.SetPixels32(pixels);
+            picture.Apply(true,true);
+            return picture;
+        }
         internal static Material[] Finish => finishes;
         internal static Material Ghost { get; private set; }
         internal static Material Caster { get; private set; }
@@ -69,7 +136,7 @@ namespace Heliopause
             HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
             HomeKind.FoldrayShutter=>Part.Shutter, HomeKind.PearlMarker=>Part.Lamp,
             HomeKind.SandBed=>Part.SandBed, HomeKind.PeatBed=>Part.PeatBed,
-            HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel or HomeKind.Heater or HomeKind.Thermometer=>Part.Panel,
+            HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer=>Part.Panel,
             HomeKind.SolarArray=>Part.ArrayBase, HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
             HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Printer=>Part.Printer, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Pad=>Part.Slab,

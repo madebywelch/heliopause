@@ -59,6 +59,11 @@ namespace Heliopause
         {
             if(sedges.TryGetValue(plug.Donor,out var old))
             {
+                if(live && old.Sealed && old.revision==plug.revision && old.caseId==plug.caseId)
+                {
+                    UpdateMeter(old,plug);
+                    return;
+                }
                 if(old.carrier==Change.Parked) RemoveCase(old.caseId);
                 if(old.carrier==Change.Parked || old.carrier==plug.carrier && old.Bed==plug.Bed) live=false;
                 if(old.carrier>=0) hands.Remove(old.carrier);
@@ -164,10 +169,12 @@ namespace Heliopause
                             move.clipped=Mathf.Min(move.clipped,p.remaining);
                     }
                 }
+                // Each lift closes a fresh 200 Wh shell, paying for pull-down up front.
+                move.reserveWh=KeeperCase.CapacityWh;
             }
             else if(move.carrier==-1)
             {
-                if(!known || old.carrier!=peer || sedgeBeds.TryGetValue(move.Bed,out var other) && other!=move.Donor ||
+                if(!known || old.carrier!=peer || old.reserveWh<=0 || sedgeBeds.TryGetValue(move.Bed,out var other) && other!=move.Donor ||
                     ShootAt(move.Bed,out var bed)>=0 && move.Bed!=old.Bed) return false;
                 if(peer!=0 && bed!=null && BedReading(move.Bed,out bool suitable)!=null) move.suitable=suitable;
                 (old.bedX,old.bedZ,old.bedSite)=move.Bed;
@@ -181,6 +188,8 @@ namespace Heliopause
                 move=old;
                 move.carrier=-2;
             }
+            move.keeper=move.Sealed?peer:0;
+            move.suppliedW=0;
             move.revision++;
             move.composted=false;
             if(!move.bloom) move.bitten=0;
@@ -314,6 +323,7 @@ namespace Heliopause
             move=default;
             if(world!=0 || !Foraging || CaseBusy(Gardener)) return false;
             bool setting=CarriedSedge(Gardener,out var held);
+            if(setting && held.reserveWh<=0) { prompt=KeeperCase.Status(held); return false; }
             if(game.Drill.Barren(0,east,north))
             {
                 if(setting) prompt=held.Name+" in cold sleep     Nothing grows on oil";
@@ -366,7 +376,7 @@ namespace Heliopause
             {
                 string reading=BedReading(move.Bed,out move.suitable);
                 if(reading==null) return false;
-                prompt="E   Open case and set "+move.Name+"     It "+reading;
+                prompt="E   Open case and set "+move.Name+"     It "+reading+"     "+KeeperCase.Status(held);
             }
             else if(move.carrier==-2) prompt="E   Press soil around "+move.Name;
             else

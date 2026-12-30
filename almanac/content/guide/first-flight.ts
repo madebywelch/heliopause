@@ -21,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0267",
+  changed: "0276",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -109,6 +109,16 @@ export default {
       picture: {
         src: "/join-mega-server.webp",
         alt: "Join mega server sits below Back and Start hosting in Multiplayer.",
+      },
+    },
+    {
+      // Runtime/CrewStay.cs, CrewParty.cs (Invite, Accept, Board) and CrewMenu.cs (CrewRow).
+      heading: "Form a party with another guest",
+      keywords: ["guest pilots", "F2", "crew invitation", "boarding"],
+      body: "A private flight needs a host, but guests can form a party without the host’s ship. Press F2 and choose Invite beside a solo pilot. When they choose Accept, the Flight crew list shows you as Party leader. To ride together, land within 250 m of each other. Leave your ship empty of passengers and choose Board beside the other pilot.",
+      picture: {
+        src: "/kestrel-salon.webp",
+        alt: "A long cream sofa wraps around a low table in Kestrel’s passenger lounge.",
       },
     },
     {

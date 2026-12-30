@@ -456,7 +456,8 @@ namespace Heliopause
                 mesh.subMeshCount=1;
                 mesh.SetSubMesh(0,new SubMeshDescriptor(0,cut.faces.Count) { bounds=cut.bounds,vertexCount=count },quiet);
                 mesh.bounds=cut.bounds;
-                mesh.UploadMeshData(true);
+                // RainContact rebuilds its MeshCollider from the damaged lining.
+                mesh.UploadMeshData(false);
                 sheet.filter.sharedMesh=mesh;
             }
             if(prior) Object.Destroy(prior);

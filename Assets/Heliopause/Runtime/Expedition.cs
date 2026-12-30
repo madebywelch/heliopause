@@ -950,6 +950,7 @@ namespace Heliopause
             Marine.Tick(calm);
             Fauna.Tick(calm);
             Fauna.HoldPair(sleep,calm);
+            weather.GetComponent<FloraField>()?.TickCases(calm);
             Home.Tick(calm);
             weather.Crash.FlyStones(calm);
             TickFreight(calm);

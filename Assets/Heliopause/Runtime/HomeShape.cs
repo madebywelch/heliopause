@@ -8,7 +8,7 @@ namespace Heliopause
     internal enum HomeKind : byte
     {
         None, Deck, Wall, Window, Door, Roof, Steps, FieldFloor, FieldWall, FieldRoof, FieldDoor,
-        Lamp=32, Locker, AirUnit, Panel, Heater=36, Thermometer=37,
+        Lamp=32, Locker, AirUnit, Panel, Heater=36, Thermometer=37, Cooler=38,
         Solar=40, Turbine, Battery, PowerPost, Dock, Press, SolarArray=46,
         Bunk=48, Table, Chair, Shelf, Closet, SandBed, PeatBed,
         Furnace=56, Printer=57, Compost=58, OilTank=59,
@@ -83,6 +83,15 @@ namespace Heliopause
         }
         internal readonly Vector3 Position => new(X*Step,Y*Step,Z*Step);
         internal readonly Quaternion Rotation => Quaternion.Euler(0,Yaw*Turn,0);
+        internal readonly HomeFitting Outlet
+        {
+            get
+            {
+                var outlet=this;
+                outlet.Set(Position+Rotation*Vector3.back*(2*Step),Yaw*Turn+180);
+                return outlet;
+            }
+        }
         internal void Set(Vector3 p,float yaw)
         {
             X=(short)Mathf.RoundToInt(p.x/Step);
@@ -124,7 +133,7 @@ namespace Heliopause
         internal static bool Painted(HomeKind kind) => kind is HomeKind.Wall or HomeKind.Window or HomeKind.Door or HomeKind.Roof;
         internal static bool Keeper(HomeKind kind) => kind is HomeKind.FoldrayShutter or HomeKind.PearlMarker;
         internal static bool Bed(HomeKind kind) => kind is HomeKind.SandBed or HomeKind.PeatBed;
-        internal static bool Fitted(HomeKind kind) => Keeper(kind) || kind is >=HomeKind.Lamp and <=HomeKind.Thermometer or >=HomeKind.Solar and <=HomeKind.SolarArray or >=HomeKind.Bunk and <=HomeKind.PeatBed or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost or HomeKind.OilTank or HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline;
+        internal static bool Fitted(HomeKind kind) => Keeper(kind) || kind is >=HomeKind.Lamp and <=HomeKind.Cooler or >=HomeKind.Solar and <=HomeKind.SolarArray or >=HomeKind.Bunk and <=HomeKind.PeatBed or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost or HomeKind.OilTank or HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline;
         // What has slots behind its door.
         internal static bool Opens(HomeKind kind) => kind is HomeKind.Locker or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost;
         // What has places for things in it.
@@ -153,7 +162,7 @@ namespace Heliopause
         {
             HomeKind.Deck=>60, HomeKind.Wall=>35, HomeKind.Window=>40, HomeKind.Door=>45, HomeKind.Roof=>40, HomeKind.Steps=>25,
             HomeKind.FieldFloor=>6, HomeKind.FieldWall=>4, HomeKind.FieldRoof=>4, HomeKind.FieldDoor=>8,
-            HomeKind.Lamp=>3, HomeKind.Compost=>8, HomeKind.Locker=>15, HomeKind.AirUnit=>30, HomeKind.Panel=>5, HomeKind.Heater=>8, HomeKind.Thermometer=>3,
+            HomeKind.Lamp=>3, HomeKind.Compost=>8, HomeKind.Locker=>15, HomeKind.AirUnit=>30, HomeKind.Panel=>5, HomeKind.Heater or HomeKind.Cooler=>8, HomeKind.Thermometer=>3,
             HomeKind.SolarArray=>900, HomeKind.Solar=>40, HomeKind.Turbine=>70, HomeKind.Battery=>95, HomeKind.PowerPost=>60, HomeKind.Dock=>20,
             HomeKind.Press=>120, HomeKind.Bunk=>14, HomeKind.Table=>9, HomeKind.Chair=>4, HomeKind.Shelf=>6, HomeKind.Closet=>24, HomeKind.Furnace=>110, HomeKind.Printer=>80, HomeKind.OilTank=>18,
             HomeKind.FoldrayShutter=>4, HomeKind.PearlMarker=>2,
@@ -165,7 +174,7 @@ namespace Heliopause
             HomeKind.Deck=>"Deck", HomeKind.Wall=>"Wall", HomeKind.Window=>"Window", HomeKind.Door=>"Door", HomeKind.Roof=>"Roof",
             HomeKind.Steps=>"Steps", HomeKind.FieldFloor=>"Shelter floor", HomeKind.FieldWall=>"Shelter wall",
             HomeKind.FieldRoof=>"Shelter roof", HomeKind.FieldDoor=>"Shelter door", HomeKind.Lamp=>"Lamp",
-            HomeKind.Compost=>"Compost bin", HomeKind.Locker=>"Locker", HomeKind.AirUnit=>"Air unit", HomeKind.Panel=>"Home panel", HomeKind.Heater=>"Wall heater", HomeKind.Thermometer=>"Thermometer",
+            HomeKind.Compost=>"Compost bin", HomeKind.Locker=>"Locker", HomeKind.AirUnit=>"Air unit", HomeKind.Panel=>"Home panel", HomeKind.Heater=>"Wall heater", HomeKind.Cooler=>"Wall cooler", HomeKind.Thermometer=>"Thermometer",
             HomeKind.SolarArray=>"Solar array", HomeKind.Solar=>"Solar panel", HomeKind.Turbine=>"Wind turbine", HomeKind.Battery=>"Battery",
             HomeKind.PowerPost=>"Power post", HomeKind.Dock=>"Cell dock",
             HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace", HomeKind.Printer=>"Large printer", HomeKind.OilTank=>"Oil tank",
@@ -439,7 +448,7 @@ namespace Heliopause
             HomeKind.SandBed=>new(1.44f,1.9f,1.44f), HomeKind.PeatBed=>new(1.44f,.98f,1.44f),
             HomeKind.FoldrayShutter=>new(.19f,.14f,.22f), HomeKind.PearlMarker=>new(.07f,.06f,.05f),
             HomeKind.Compost=>new(.43f,.78f,.37f), HomeKind.Locker=>new(.45f,1.9f,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.29f),
-            HomeKind.Thermometer=>new(.205f,.31f,.045f), HomeKind.Panel or HomeKind.Heater=>new(.2f,.3f,.06f), HomeKind.Lamp=>new(.17f,.12f,.08f),
+            HomeKind.Thermometer=>new(.205f,.31f,.045f), HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler=>new(.2f,.3f,.06f), HomeKind.Lamp=>new(.17f,.12f,.08f),
             HomeKind.SolarArray=>new(HomeArray.Clearance,8.3f,HomeArray.Clearance),
             HomeKind.Solar=>new(1.28f,2.3f,1.28f), HomeKind.Turbine=>new(.95f,5.7f,.95f), HomeKind.Battery=>new(.45f,1.05f,.27f),
             HomeKind.PowerPost=>new(.3f,1.35f,.3f), HomeKind.Dock=>new(.45f,1.3f,.24f),
@@ -452,7 +461,7 @@ namespace Heliopause
             (f.Kind==HomeKind.SandBed?.92f:f.Mount is not (HomeMount.Wall or HomeMount.Ceiling)?0:f.Kind==HomeKind.Shelf?.06f:Bulk(f.Kind).y/2);
 
         // What stands in the way of a boot. Lamps, panels and shelves hang above it.
-        internal static bool Stands(HomeKind kind) => kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Heater or HomeKind.Thermometer or HomeKind.Shelf or HomeKind.Pad or HomeKind.DrayOutline);
+        internal static bool Stands(HomeKind kind) => kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer or HomeKind.Shelf or HomeKind.Pad or HomeKind.DrayOutline);
 
         // A fitting that a wall would cut, or that would stand in a doorway. The
         // wall that carries it does not count.
@@ -521,7 +530,7 @@ namespace Heliopause
                 HomeKind.FoldrayShutter=>new(0,steel:1),
                 HomeKind.PearlMarker=>new(0,steel:1,glass:1),
                 HomeKind.Panel or HomeKind.Thermometer=>new(0,glass:2,wire:1),
-                HomeKind.Heater=>new(0,steel:2,glass:1,wire:3),
+                HomeKind.Heater or HomeKind.Cooler=>new(0,steel:2,glass:1,wire:3),
                 HomeKind.AirUnit=>new(0,steel:5,wire:3),
                 HomeKind.Press=>new(0,steel:15,wire:5),
                 HomeKind.Printer=>new(0,steel:5,glass:2,wire:3),

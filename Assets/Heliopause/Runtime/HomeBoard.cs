@@ -131,7 +131,7 @@ namespace Heliopause
             internal HomeAir.Gas Room;
             internal double Last;
             internal float Next;
-            internal bool Stale;
+            internal bool Stale, Outside;
             internal string Trend;
         }
         readonly List<Dial> heaters=new();
@@ -189,21 +189,18 @@ namespace Heliopause
                 if(!v.Awake || v.Distance>70) break;
                 foreach(var f in v.Site.Fittings.Values)
                 {
-                    if(f.Kind!=HomeKind.Heater) continue;
+                    if(f.Kind is not (HomeKind.Heater or HomeKind.Cooler)) continue;
                     var at=v.Root.TransformPoint(f.Position);
                     if((at-game.eyes.transform.position).sqrMagnitude>14*14) continue;
-                    if(used==heaters.Count)
-                    {
-                        var mount=new GameObject("Wall heater").transform;
-                        mount.SetParent(game.weather.transform.parent,false);
-                        heaters.Add(new Dial { Face=new Panel(mount,type,ink) });
-                    }
+                    if(used==heaters.Count) heaters.Add(new Dial { Face=NewFace("Room climate") });
                     var dial=heaters[used++];
                     var panel=dial.Face;
-                    var turn=v.Root.rotation*f.Rotation;
-                    panel.Mount.SetPositionAndRotation(at+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
-                    if(!panel.Mount.gameObject.activeSelf) panel.Mount.gameObject.SetActive(true);
                     var room=v.Site.Facing(f);
+                    bool cooling=f.Kind==HomeKind.Cooler;
+                    bool outside=cooling && Vector3.Dot(game.eyes.transform.position-at,v.Root.rotation*f.Rotation*Vector3.forward)<0;
+                    Place(panel,v,outside?f.Outlet:f);
+                    dial.Stale|=dial.Outside!=outside;
+                    dial.Outside=outside;
                     if(dial.Room!=room || Time.unscaledTime>=dial.Next || dial.Trend==null)
                     {
                         double delta=room!=null && dial.Room==room?room.Celsius-dial.Last:0;
@@ -218,27 +215,29 @@ namespace Heliopause
                     dial.Stale=false;
                     var power=v.Site.Power;
                     bool active=room!=null && room.Heater==f.Id && room.Target>0;
-                    double outside=active?HomePower.Outside(v.Site,BinarySystem.Time):0;
-                    string fault=active?room.HeatFault(outside,power.HeaterShare):null;
-                    string state=room==null?"Close the room":room.Heater!=f.Id?"Second heater idle":
+                    double ambient=active?HomePower.Outside(v.Site,BinarySystem.Time):0;
+                    string fault=active?room.HeatFault(ambient,power.HeaterShare):null;
+                    string state=room==null?"Close the room":room.Heater!=f.Id?"Second unit idle":
                         room.Target==0?"Off":fault??dial.Trend;
                     bool warn=fault!=null || room==null && f.State!=0;
-                    panel.Text(-160,76,"WALL HEATER",17,Warn);
+                    var accent=cooling?Good:Warn;
+                    panel.Text(-160,76,outside?"HEAT OUTLET":cooling?"WALL COOLER":"WALL HEATER",17,accent);
                     panel.Text(86,76,state,16,warn?Bad:Pale,true,148);
-                    panel.Bar(-160,61,320,2,Warn);
+                    panel.Bar(-160,61,320,2,accent);
                     if(room!=null)
                     {
                         panel.Text(-160,-12,Heat(room.Celsius),68,Pale,false,186);
                         panel.Text(98,24,"TARGET",14,Soft,true);
-                        panel.Text(98,-12,room.Target==0?"Off":Heat(room.Target),31,Warn,true,112);
+                        panel.Text(98,-12,room.Target==0?"Off":Heat(room.Target),31,accent,true,112);
                         panel.Bar(-160,-35,320,1,Rule);
                         if(active)
                         {
                             var spot=HomePower.Spot(v.Site);
                             var day=WorldClimate.DayAt(spot.World,spot.Latitude,spot.Longitude,spot.Height,BinarySystem.Time);
                             double kw=room.Demand(day.Now,0)*power.HeaterShare;
-                            panel.Text(-160,-78,KW(kw)+" kW",23,Warn);
-                            if(warn) panel.Text(64,-78,Deadline(v.Site,room,outside),18,Bad,true,188);
+                            panel.Text(-160,-78,KW(kw)+" kW",23,accent);
+                            if(cooling) panel.Text(64,-78,$"Heat out {KW(room.Exhaust(kw))} kW",18,Pale,true,188);
+                            else if(warn) panel.Text(64,-78,Deadline(v.Site,room,ambient),18,Bad,true,188);
                             else panel.Text(64,-78,$"Night est. {room.Night(day):0.0} kWh",18,Pale,true,188);
                         }
                         else panel.Text(-160,-78,dial.Trend,21,Soft);
@@ -598,8 +597,9 @@ namespace Heliopause
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
                     HomeKind.SolarArray=>thing.Folded?"E   Unfold solar array     F   Pack onto Dray ramp":"E   Fold solar array    "+Status(view,thing),
-                    HomeKind.Heater when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Second heater idle. Use the first heater",
-                    HomeKind.Heater=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
+                    HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Second unit idle. Use the first thermostat",
+                    HomeKind.Cooler when view.Site.Facing(thing)?.Blocked==true=>"Outlet blocked. Clear the grille or move to an outside wall.",
+                    HomeKind.Heater or HomeKind.Cooler=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.FoldrayShutter=>thing.ShutterOpen?"No family    0 pearls    E   Close shutter":"E   Inspect Foldray shutter",
                     HomeKind.OilTank=>OilPrompt(view,thing),
@@ -782,7 +782,7 @@ namespace Heliopause
                     if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
                     return;
                 }
-                if(fitting.Kind==HomeKind.Heater) { HandleHome(cooler:true); return; }
+                if(fitting.Kind is HomeKind.Heater or HomeKind.Cooler) { HandleHome(cooler:true); return; }
                 if(fitting.Kind==HomeKind.OilTank) { TransferOil(fitting,true); return; }
             }
             if(homeView!=null && homeView.Site.Ships.TryGetValue(homeFitting,out var order))
@@ -856,7 +856,7 @@ namespace Heliopause
                     if(Pack.LockerSite!=null) Home.Lockers(true,homeView.Root.TransformPoint(thing.Position+Vector3.up));
                     return;
                 }
-                if(thing.Kind==HomeKind.Heater)
+                if(thing.Kind is HomeKind.Heater or HomeKind.Cooler)
                 {
                     if(site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id) return;
                     edit.State=(byte)Math.Clamp(thing.State+(cooler?-1:1),0,HomeAir.MaxTarget);

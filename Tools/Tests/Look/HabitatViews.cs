@@ -217,66 +217,6 @@ namespace Heliopause
             return lamp;
         }
 
-        // Ferns of ice that grow in from the frame, and a breath of white between them.
-        static Texture2D FrostPicture(float cover,int seed)
-        {
-            const int n=1024;
-            var ice=new float[n*n];
-            var random=new System.Random(seed);
-            float R(float a,float b) => Mathf.Lerp(a,b,(float)random.NextDouble());
-            void Dab(float x,float y,float wide,float much)
-            {
-                int r=Mathf.CeilToInt(wide+1);
-                for(int j=-r;j<=r;j++) for(int i=-r;i<=r;i++)
-                {
-                    int u=(int)x+i,v=(int)y+j;
-                    if(u<0 || v<0 || u>=n || v>=n) continue;
-                    float d=new Vector2(u-x,v-y).magnitude;
-                    ice[v*n+u]=Mathf.Max(ice[v*n+u],much*Mathf.Clamp01(wide+.7f-d));
-                }
-            }
-            void Grow(Vector2 p,float a,float length,int order)
-            {
-                float next=R(4,12),bend=R(-.008f,.008f);
-                int hand=random.Next(2)*2-1;
-                for(float t=0;t<length;t+=1.5f)
-                {
-                    float left=1-t/length;
-                    a+=R(-.03f,.03f)+bend;
-                    p+=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*1.5f;
-                    Dab(p.x,p.y,.2f+1.1f*left/(order+1),.25f+.5f*left);
-                    if(order>=2 || t<next) continue;
-                    next=t+R(5,13)*(order==0?1.2f:.8f);
-                    hand=-hand;
-                    Grow(p,a+hand*R(.7f,1.15f),length*R(.18f,.42f)*left,order+1);
-                }
-            }
-            for(int i=0;i<150;i++)
-            {
-                float along=R(0,n);
-                int side=random.Next(4);
-                // More of it below, where the cold air lies.
-                if(side==1 && random.Next(3)>0) side=0;
-                var p=side switch {0=>new Vector2(along,0),1=>new(along,n),2=>new(0,along),_=>new(n,along)};
-                float a=side switch {0=>Mathf.PI/2,1=>-Mathf.PI/2,2=>0,_=>Mathf.PI}+R(-.6f,.6f);
-                // Thick in the corners, thin in the middle of each side.
-                float corner=Mathf.Abs(along/n*2-1);
-                Grow(p,a,R(60,330)*cover*(.22f+.95f*corner*corner),0);
-            }
-            var pixels=new Color32[n*n];
-            for(int y=0;y<n;y++) for(int x=0;x<n;x++)
-            {
-                float u=Mathf.Min(x,n-1-x)/(float)n,v=Mathf.Min(y*.8f,n-1-y)/n,edge=Mathf.Min(Mathf.Min(u,v)*2.6f,(u+v)*.62f);
-                float haze=Mathf.Clamp01(1-edge/(.20f*cover)+.8f*(Mathf.PerlinNoise(x*.012f,y*.012f)-.5f));
-                float a=Mathf.Clamp01(.40f*haze*haze+ice[y*n+x]*.8f);
-                pixels[y*n+x]=new Color32(232,243,250,(byte)(a*255));
-            }
-            var picture=new Texture2D(n,n,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,anisoLevel=4};
-            picture.SetPixels32(pixels);
-            picture.Apply();
-            return picture;
-        }
-
         static Texture2D MistPicture()
         {
             const int n=128;
@@ -518,7 +458,7 @@ namespace Heliopause
                         draft.Rod(thatch[i%5==0?2:i%2],p-way,p+way,.0021f,4,.5f);
                     }
                 // The pane is coldest under the cooler, and the ice grows in from its frame.
-                draft.Sheet(Draft.Clear("Frost",Color.white,FrostPicture(1,11),.35f),new Vector3(4.56f,1.5f,3),Vector3.back*1.0f,Vector3.up*.55f);
+                draft.Sheet(Draft.Clear("Frost",Color.white,HomeParts.FrostPicture(1,11),.35f),new Vector3(4.56f,1.5f,3),Vector3.back*1.0f,Vector3.up*.55f);
             }
 
             if(only=="home-habitat-wake")
@@ -616,7 +556,7 @@ namespace Heliopause
             var pane=at+turn*(hinge+swing*new Vector3(w/2,.044f,0));
             Vector3 right=turn*swing*Vector3.right*(w/2-brim),ahead=turn*Vector3.forward*(l/2-brim);
             d.Sheet(Draft.Clear("Crate pane",new Color(.75f,.88f,.92f,.07f),null,.94f),pane,right,ahead);
-            d.Sheet(Draft.Clear("Crate frost",Color.white,FrostPicture(open?.75f:.62f,small?5:23),.3f),pane-up*.004f,right,ahead);
+            d.Sheet(Draft.Clear("Crate frost",Color.white,HomeParts.FrostPicture(open?.75f:.62f,small?5:23),.3f),pane-up*.004f,right,ahead);
             // Its reading on the long side that one looks at.
             var face=turn*Vector3.right;
             var middle=at+turn*new Vector3(w/2,.045f,0);
