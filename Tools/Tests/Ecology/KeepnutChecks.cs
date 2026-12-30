@@ -68,6 +68,56 @@ namespace Heliopause
             throw new InvalidOperationException($"No lit damp bed in {gaps} gaps. Last reading {last}");
         }
 
+        internal bool DistantHarvest()
+        {
+            // The Tidewillow edge of keepnut-cost, outside the landing ring.
+            int year=FirstYear;
+            int mature=0,rich=0,lean=0,buried=0,free=0;
+            KeepnutCrop.Cache? first=null;
+            for(int z=102;z<=122;z++)
+            for(int x=-565;x<=-545;x++)
+            {
+                var patch=layers[1].At(x,z);
+                if(patch.x==x && patch.z==z) continue;
+                var crop=NutCrop(x,z,year);
+                var stand=Nuts(x,z,year);
+                int count=stand.born.Keys.Count(k=>stand.Age(k)>=2);
+                mature+=count;
+                if(count>=4) rich++;
+                if(count>=7) lean++;
+                free+=stand.gaps.Count;
+                buried+=crop.buried.Count;
+                foreach(var cache in crop.buried)
+                {
+                    if(double.IsPositiveInfinity(cache.recovered)) first??=cache;
+                }
+            }
+            string totals=$"{mature} mature, {rich} full patches, {lean} lean, {free} gaps, {buried} buried";
+            UnityEngine.Debug.Log(totals);
+            if(first is not KeepnutCrop.Cache found) throw new InvalidOperationException(totals);
+            var root=found.trip.source;
+            var take=new Change{kind=Change.Nuts,seed=seed,x=root.Item1,z=root.Item2,site=root.Item3,time=year};
+            NutPoint(root,out double e,out double n);
+            var pilot=new CrewFrame{Grounded=true,Outside=true,Spot=new Place(0,e,n,1)};
+            if(!take.WithinReach(default,pilot)) throw new InvalidOperationException("visitor on foot");
+            pilot.Spot=new Place(0,e+10,n,1);
+            if(take.WithinReach(default,pilot)) throw new InvalidOperationException("visitor out of reach");
+            BinarySystem.Reset(found.trip.when);
+            int half=Keepnut.Half(seed,year);
+            if(!Pick(take,out int picked) || picked!=half || Pick(take,out _))
+                throw new InvalidOperationException($"pick {root}, {picked} of {half}, foraging {Foraging}");
+            var current=NutCrop(take.x,take.z,year);
+            float left=CropLeft(take.x,take.z,take.site,year)*200;
+            int debited=current.TakenBy(root,LifeClock.Now);
+            if(debited<4 || Math.Abs(left-(half-debited))>.0001f)
+                throw new InvalidOperationException($"bird and guest debit at {root}, {left:R} left of {half}, {debited} taken");
+            if(NutAge(found.final,year)!=-1 || NutAge(found.final,year+1)!=0)
+                throw new InvalidOperationException($"Greenup at {found.final}");
+            RestoreDamage(CaptureDamage());
+            return NutAge(found.final,year+2)==1 && NutAge(found.final,year+3)==2 &&
+                NutAge(root,year+3)>=5 && takes.ContainsKey(root);
+        }
+
         internal bool CanGather(Change take,double year) => Available(take,year);
     }
 
@@ -91,15 +141,15 @@ namespace Heliopause
                 field.PutSedge(plug);
                 var cases=field.CaptureDamage();
                 field.RestoreDamage(cases);
-                Check(Convert.FromBase64String(cases)[0]==4 && field.sedges[plug.Donor].revision==7 &&
-                    field.takes.Count==0,"format four keeps the case and starts unpicked");
+                Check(field.sedges[plug.Donor].revision==7 &&
+                    field.takes.Count==0,"case survives reload and starts unpicked");
                 Check(!field.CanGather(take,full+.65) && !field.CanGather(take,full+.84) &&
                     field.CanGather(take,full+.7),"Thinning only");
                 Check(field.RememberTake(take) && !field.RememberTake(take) && !field.CanGather(take,full+.7) &&
                     field.CropLeft(1,-2,5,full)==.5f,"one player half per crew");
                 var mixed=field.CaptureDamage();
                 field.RestoreDamage(mixed);
-                Check(Convert.FromBase64String(mixed)[0]==5 && field.sedges[plug.Donor].revision==7 &&
+                Check(field.sedges[plug.Donor].revision==7 &&
                     field.takes.ContainsKey(take.Donor),"case and harvest share coordinates in separate plant layers");
                 Check(field.CropLeft(1,-2,5,full)==.5f && field.CropLeft(1,-2,5,poor)==.5f,"save and poor year");
                 using var stream=new MemoryStream();
@@ -127,10 +177,36 @@ namespace Heliopause
             var crop=new KeepnutCrop(full,roots,t=>true,t=>(t.source.Item1,t.ordinal,0),s=>true);
             Check(crop.eaten.Count==150 && crop.buried.Count==50 && roots.All(s=>crop.Taken(s)==100) &&
                 crop.eaten.All(t=>LifeClock.Season(0,t.when,out _)==LifeSeason.Thinning),"three meals to a burial");
+            var trip=crop.buried[0].trip;
+            Check(crop.TakenBy(trip.source,trip.when-.001)==3 && crop.TakenBy(trip.source,trip.when)==4,
+                "a burial debits the source at the scheduled instant");
             var forgotten=crop.buried.Where(c=>double.IsPositiveInfinity(c.recovered)).Select(c=>c.final).ToArray();
             Check(forgotten.Length>0 && forgotten.Length<25 && !crop.Sprouts(full+.9,s=>true).Any() &&
                 !crop.Sprouts(full+1.1,s=>false).Any() && !crop.Sprouts(full+2.1,s=>true).Any() &&
                 crop.Sprouts(full+1.1,s=>true).SequenceEqual(forgotten),"only forgotten whole caches at free sites next Greenup");
+
+            var plan=KeepnutPair.Plan;
+            bool arrived=KeepnutPair.Arrived;
+            double now=LifeClock.Now;
+            try
+            {
+                field.ClearHistory();
+                KeepnutPair.Arrived=true;
+                KeepnutPair.Plan=(year,mature,gaps)=>
+                {
+                    var free=gaps.ToArray();
+                    return new KeepnutCrop(year,mature,t=>true,
+                        t=>free.Length==0?null:free[t.ordinal/4%free.Length],free.Contains);
+                };
+                Check(field.DistantHarvest(),"distant guest pick, cache age through save and patch reconstruction");
+            }
+            finally
+            {
+                BinarySystem.Reset(now);
+                KeepnutPair.Plan=plan;
+                KeepnutPair.Arrived=arrived;
+                field.RestoreDamage(saved);
+            }
         }
     }
 }

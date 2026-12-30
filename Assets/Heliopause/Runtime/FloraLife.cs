@@ -295,6 +295,7 @@ namespace Heliopause
                 else if(plant.shrub!=0)
                 {
                     double year=LifeClock.Year(0,LifeClock.Now);
+                    if(!plant.transplanted) plant.ecology=new FloraEcology(plant.ecology,NutAge((patch.x,patch.z,plant.site),(int)Math.Floor(year)));
                     plant.fruit=(float)(year-Math.Floor(year));
                     // Use the flower channel for nuts. A picked shrub keeps its crown.
                     plant.warmth=plant.ecology.Stage==FloraStage.Mature ?

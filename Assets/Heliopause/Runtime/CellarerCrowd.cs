@@ -200,7 +200,7 @@ namespace Heliopause
             Town.Grows(Town.East+at.x,Town.North+at.y);
 
         // Nose up out of the mouth. It looks about from there before it climbs out.
-        void Climb(ref Seat s,float t,Vector2 door,Vector2 way)
+        static void Climb(ref Seat s,float t,Vector2 door,Vector2 way)
         {
             float u=t<3.4f?0:SmoothStep(0,1,(t-3.4f)/(Rise-3.4f));
             // Upright its spine is behind the point it stands on.
@@ -210,6 +210,36 @@ namespace Heliopause
             s.Depth=t<1?Lerp(.45f,.15f,SmoothStep(0,1,t)):.15f*(1-u);
             s.Act=FaunaAct.Guard;
             s.Under=false;
+        }
+
+        // The first adult clears the throat and takes the far side of the pan.
+        // Both use the workers' climb and the same 20 cm stride, without taking a worker seat.
+        internal static Seat Founder(Vector2 pan,int seat,float age,bool departing)
+        {
+            float t=age-seat*(Rise+.5f);
+            if(departing && t<0) return new Seat { Under=true };
+            var side=pan.normalized;
+            var outward=new Vector2(-side.y,side.x);
+            var end=pan+side*(seat==0?.15f:-.15f)+outward*.17f;
+            if(!departing) return new Seat { At=end,Heading=Angle(pan-end),Act=FaunaAct.Lick,Age=age };
+            var way=end.normalized;
+            var s=new Seat();
+            Climb(ref s,t,Vector2.zero,way);
+            if(t<Rise) return s;
+            float distance=end.magnitude-Clear;
+            float walked=Min(distance,(t-Rise)*Walk);
+            s.At=way*(Clear+walked);
+            s.Phase=walked*(Tau/.20f);
+            if(walked<distance)
+            {
+                s.Act=FaunaAct.Walk;
+                s.Speed=Walk;
+                return s;
+            }
+            float turn=t-Rise-distance/Walk;
+            s.Heading=LerpAngle(s.Heading*Rad2Deg,Angle(pan-end)*Rad2Deg,SmoothStep(0,1,turn/.6f))*Deg2Rad;
+            if(turn>=.6f) (s.Act,s.Age)=(FaunaAct.Lick,turn-.6f);
+            return s;
         }
 
         // It stands with its nose to the mouth. Then it is gone.

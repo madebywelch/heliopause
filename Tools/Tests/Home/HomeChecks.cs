@@ -571,7 +571,7 @@ namespace Heliopause
             Quiet(Preview().Contains("16 °C, needs 22 to 28 °C"),"show measured room heat before missing sand");
             gas.Celsius=28;
             Quiet(Preview().Contains("Sand unknown"),"room air cannot stand in for sand");
-            var bed=new KeeperNursery.Readings { Drained=true, SandC=26, SandWater=.18, Day=false,
+            var bed=new KeeperNursery.Readings { Drained=true, SandC=26, SandWater=.18, TraySandC=26, TraySandWater=.18, Day=false,
                 MouthLight=0, DrinkingWater=true, SkinGrams=30, Covered=true, StarterC=15, StarterWater=.58 };
             var cold=KeeperNursery.Check(site,mouth,tray,bed);
             Quiet(cold.Pair==Condition.Fine && cold.Issue==cold.Starter && cold.Issue.Contains("25 to 30"),
@@ -627,13 +627,35 @@ namespace Heliopause
             bed.SandC=16;
             Quiet(KeeperNursery.Check(site,mouth,tray,bed).Pair==Condition.Suffers,"cold sand despite warm air");
             var wall=K(1,0,2,HomeShape.West);
+            site.Clock(double.NaN,0);
+            HomeLedger.Settle(site);
+            var firstPan=site.Beds[sand.Id];
+            var secondPan=site.Beds[second.Id];
+            firstPan.Restore(16,28,.18,.58);
+            Quiet(Preview().Contains("Sand 16"),"cold mouth sand in a warm room");
+            firstPan.Restore(26,15,.18,.1);
+            secondPan.Restore(26,26,.4,.58);
+            Quiet(Preview().Contains("Tray sand moisture 0.4"),"wet sand under the starter");
+            secondPan.Restore(16,26,.18,.58);
+            Quiet(Preview().Contains("Tray sand 16"),"cold sand under the starter");
             site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
             HomeLedger.Settle(site);
             Quiet(Preview().Contains(CellarerRoom.Space),"partition blocks bed preview");
             Quiet(Read()==(Condition.Unsupported,Fault.Space),"wall separates the starter from the mouth");
             site.Parts.Remove(wall);
             HomeLedger.Settle(site);
-            Check(Read()==(Condition.Fine,Fault.None) && Preview().Contains("Sand unknown"),"Cellarer pair reads the rejoined room");
+            Check(Read()==(Condition.Fine,Fault.None) && Preview().Contains("Tray sand 16"),"repair preserves the cold half");
+            secondPan.Restore(26,15,.18,.58);
+            Quiet(Preview().Contains("Starter 15"),"starter heat before missing light");
+            second.State=HomeFitting.On;
+            site.Fittings[second.Id]=second;
+            FloraStarterTray.Step(site,900);
+            Quiet(Preview().Contains("Starter moisture") && firstPan.SandWater==secondPan.SandWater,
+                "stopped wick dries only the covered tray");
+            second.State=0;
+            site.Fittings[second.Id]=second;
+            FloraStarterTray.Step(site,300);
+            Check(Preview().Contains("Mouth light"),"restored wick leaves both sands in range and light unknown");
             site.Fittings.Clear();
             site.Parts.Clear();
             foreach(var part in Box(2,2)) site.Parts.Add(part.Key,part.Value);

@@ -52,6 +52,16 @@ namespace Heliopause
             (Role,Stage,LightNeed,WaterNeed,NutrientNeed)=(role,stage,light,water,minerals);
         }
 
+        // Fern stems cycle in minutes. A Keepnut keeps the same root across
+        // harvests and reaches bearing size in its third Greenup.
+        internal FloraEcology(FloraEcology fern,int years)
+        {
+            this=fern;
+            Stage=years<1?FloraStage.Sprout:years<2?FloraStage.Juvenile:FloraStage.Mature;
+            Age=years<1?0:years<2?.10f:MatureAt;
+            Scale=Keepnut.Height(Math.Clamp(years,0,Keepnut.Grown))/Keepnut.Height(Keepnut.Grown);
+        }
+
         static float Unit(float x) => x>0 ? Math.Min(1,x) : 0;
 
         static float Smooth(float x)

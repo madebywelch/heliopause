@@ -47,7 +47,9 @@ namespace Heliopause
     internal sealed partial class ColonyField
     {
         int readyFrame=-2,visitFrame=-2;
-        string visiting;
+        string visiting,departing;
+        int departureFrame=-2;
+        double departureStart;
         float feeding;
         LifeTown readyTown;
         int readyDoor;
@@ -83,7 +85,7 @@ namespace Heliopause
                     if(visitor.walks && visitor.peer==0 && RangeSquared(visitor.east-x,visitor.north-z)<=4) nearby=true;
                 if(!nearby) return;
             }
-            if(!crowd.Open(i) || Tend(town,now).Lost(now) || !Dry(x,z,out float y,out var up)) return;
+            if(!crowd.Open(i) || Tend(town,now).Lost(now) || !Dry(x,z,out _,out _)) return;
 
             ref var bed=ref tray.founders;
             if(forecastTown!=town || now<forecastDay.Epoch || now-forecastDay.Epoch>=1)
@@ -123,20 +125,31 @@ namespace Heliopause
             }
             if(string.IsNullOrEmpty(bed.id) || tray.count==0 || bed.visits==2 && !bed.departing) return;
             bool both=bed.departing;
-            var frame=Surface(x,z,y,up,game);
-            var side=new Vector3(pan.x,0,pan.y).normalized;
-            var along=new Vector3(-side.z,0,side.x);
+            if(both)
+            {
+                // After a disturbance the pair must come out again before a new hold.
+                if(departing!=bed.id || departureFrame<Time.frameCount-1 || now<departureStart)
+                    departureStart=now;
+                (departing,departureFrame)=(bed.id,Time.frameCount);
+            }
             bool close=true;
             for(int seat=0;seat<2;seat++)
             {
                 if(!both && seat!=bed.visits) continue;
-                var offset=side*(seat==0?-.11f:.11f)+along*.19f;
-                var at=frame.MultiplyPoint3x4(offset);
+                var s=CellarerCrowd.Founder(pan,seat,both?(float)(now-departureStart):(float)(now%10),both);
+                if(s.Act!=FaunaAct.Lick) close=false;
+                if(s.Under) continue;
+                double e=mouth.East+s.At.x,n=mouth.North+s.At.y;
+                if(!Dry(e,n,out float ground,out var normal)) return;
+                var frame=Surface(e,n,ground+Lip(s.At.magnitude),normal,game);
+                var at=frame.MultiplyPoint3x4(Vector3.down*s.Depth);
+                var way=Bearing(s.Heading);
+                var turn=Quaternion.LookRotation(new Vector3(way.x,0,way.y))*Quaternion.Euler(-s.Pitch,0,0);
                 var pose=new FaunaContact {
                     Species=FaunaKinds.Cellarer,Herd=town.Seed,Id=bed.Animal(town.Seed,seat),
-                    Position=at,Normal=frame.MultiplyVector(Vector3.up),Forward=frame.MultiplyVector(-along),
+                    Position=at,Normal=frame.MultiplyVector(turn*Vector3.up),Forward=frame.MultiplyVector(turn*Vector3.forward),
                     Up=Quaternion.Inverse(game.Rotation)*Vector3.up,Scale=1,FullScale=1,Maturity=1,Vitality=1,
-                    Act=FaunaAct.Lick,ActAge=(float)(now%10)
+                    Act=s.Act,ActAge=s.Age,Speed=s.Speed,Phase=s.Phase
                 };
                 models.Draw(in pose,true);
                 if((at-game.transform.position).sqrMagnitude>1 ||

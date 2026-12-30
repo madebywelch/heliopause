@@ -120,6 +120,13 @@ namespace Heliopause
                             line="Hold E   Put both Cellarers and their starter into cold sleep";
                             return true;
                         }
+                        // An early press at the pan must not pack it up beneath the pair.
+                        if(tray.founders.departing && departing==tray.founders.id && departureFrame>=Time.frameCount-1)
+                        {
+                            line=game.Crew is {Active:true,IsHost:false}?"Host tends founders":
+                                "Stay still within 1 m of both Cellarers and aim at the tray";
+                            return true;
+                        }
                         bool fill=tray.count<KeeperTray.Full && game.Pack.Store.Holds(Inventory.Tool.PaneSkin)>0;
                         action=fill?Action.Fill:Action.Recover;
                         string amount=tray.count==0?"Empty":tray.count==KeeperTray.Full?"Full":$"{tray.count}/3 skins";

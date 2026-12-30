@@ -139,14 +139,21 @@ namespace Heliopause
                 double east,north;
                 if(kind==Nuts) NutPoint(Donor,out east,out north);
                 else SedgePoint(Bed,out east,out north);
-                return Reaches(vessel,pilot,east,north);
+                return Reaches(vessel,pilot,east,north,kind==Nuts && pilot.Grounded);
             }
 
-            internal static bool Reaches(in CrewFrame vessel,in CrewFrame pilot,double east,double north)
+            internal static bool Reaches(in CrewFrame vessel,in CrewFrame pilot,double east,double north,bool useSpot=false)
             {
                 if(vessel.World!=0 || vessel.Orbit || vessel.InTransfer || pilot.Lost || !pilot.Outside) return false;
-                var feet=vessel.Rotation*pilot.Feet;
                 double radius=RadiusOf(0);
+                // Grounded frames can arrive with deck-relative Feet zeroed.
+                if(useSpot)
+                {
+                    if(pilot.Spot.World!=0) return false;
+                    double e=east-pilot.Spot.East,n=Math.IEEERemainder(north-pilot.Spot.North,2*Math.PI*radius);
+                    return e*e+n*n<36;
+                }
+                var feet=vessel.Rotation*pilot.Feet;
                 double dx=east-vessel.Latitude*radius-feet.x;
                 double dz=Math.IEEERemainder(north-vessel.Longitude*radius-feet.z,2*Math.PI*radius);
                 return dx*dx+dz*dz<36;

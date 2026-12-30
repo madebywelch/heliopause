@@ -1,3 +1,7 @@
+0289
+- Cellarer nurseries check both sand beds and warn of a dry tray
+- After rain, both young Cellarers walk out to your tray
+
 0288
 - Wild Foldrays bring nectar home and store pearls for the night
 - Hang a thermometer beside a window and press E to read either room

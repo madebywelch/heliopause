@@ -10,6 +10,8 @@ namespace Heliopause
     internal static class KeepnutPair
     {
         internal static bool Arrived;
+        // Set to PocketbillFood.Plan at joint release, before streaming starts.
+        internal static System.Func<int,IEnumerable<RootSite>,IEnumerable<RootSite>,KeepnutCrop> Plan;
     }
 
     public sealed partial class FloraField
@@ -45,10 +47,80 @@ namespace Heliopause
                 ShrubScale(life)*plug.size*Keepnut.Height(Keepnut.Grown)<=Keepnut.Height(0);
         }
 
+        // One feeding area is one fern patch. Only the clock and root addresses
+        // survive streaming. Rebuild the same cohorts on Continue and late join.
+        sealed class NutStand
+        {
+            internal readonly Dictionary<RootSite,int> born=new();
+            internal readonly List<RootSite> gaps=new();
+            internal readonly Dictionary<RootSite,Specimen> plants=new();
+            internal KeepnutCrop crop;
+            internal int year;
+
+            internal int Age(RootSite root) => born.TryGetValue(root,out int first)?year-first:-1;
+
+            internal void Replay(int through)
+            {
+                var mature=new List<RootSite>();
+                for(year=FirstYear;year<=through;year++)
+                {
+                    if(gaps.Count==0 || born.Count==0 || KeepnutPair.Plan==null) year=through;
+                    mature.Clear();
+                    foreach(var root in born.Keys)
+                        if(Age(root)>=2) mature.Add(root);
+                    mature.Sort();
+                    if(year<through && mature.Count==0) continue;
+                    crop=KeepnutPair.Plan?.Invoke(year,mature,gaps) ??
+                        new KeepnutCrop(year,mature,t=>false,t=>null,s=>false);
+                    if(year==through) break;
+                    // Only a failed fern establishment can leave a gap. Remove
+                    // it at the first successful Greenup, even for later years.
+                    foreach(var root in crop.Sprouts(year+1d,gaps.Contains))
+                        if(gaps.Remove(root)) born.Add(root,year+1);
+                }
+            }
+        }
+
+        static int FirstYear => (int)System.Math.Floor(LifeClock.Year(0,0));
+        static int NutYear => (int)System.Math.Floor(LifeClock.Year(0,LifeClock.Now));
+        readonly Dictionary<(int,int),NutStand> nutStands=new();
+
+        // As for the pasture probe, a planted bed may write into the spare
+        // patch during the census. It owns its site but is not a wild root.
+        Patch nutProbe;
+        NutStand Nuts(int x,int z,int year)
+        {
+            if(nutStands.TryGetValue((x,z),out var stand) && stand.year==year) return stand;
+            // Bound distant fauna queries independently of the visible ring.
+            if(nutStands.Count>=2*layers[1].patches.Length) nutStands.Clear();
+            stand=new NutStand();
+            var layer=layers[1];
+            nutProbe??=new Patch{layer=layer,first=layer.patches.Length*ShrubRows*ShrubRows};
+            Grow(nutProbe,x,z,1,layer,census:stand);
+            stand.Replay(year);
+            nutStands[(x,z)]=stand;
+            return stand;
+        }
+
+        internal KeepnutCrop NutCrop(int x,int z,int year) =>
+            KeepnutPair.Arrived && world==0 && year>=FirstYear ? Nuts(x,z,year).crop : null;
+
+        internal int NutAge(RootSite root,int year) =>
+            KeepnutPair.Arrived && world==0 && year>=FirstYear ? Nuts(root.Item1,root.Item2,year).Age(root) : -1;
+
+        static bool NutGround(double east,double north,out float y,out Vector3 normal)
+        {
+            // TryLand uses the same triangle split outside the terrain ring.
+            bool land=OceanWorld.TryLand(east,north,out float deck,out normal);
+            y=deck+LandingGear.Feet[0].y;
+            return land && y>=-.03f && normal.y>.73f;
+        }
+
         internal float CropLeft(int x,int z,int site,int year)
         {
             int half=Keepnut.Half(seed,year);
-            return (harvestYear==year && takes.ContainsKey((x,z,site))?half:2*half)/200f;
+            int left=harvestYear==year && takes.ContainsKey((x,z,site))?half:2*half;
+            return (left-(NutCrop(x,z,year)?.TakenBy((x,z,site),LifeClock.Now)??0))/200f;
         }
 
         internal bool RememberTake(Change take)
@@ -75,17 +147,26 @@ namespace Heliopause
             if(!KeepnutPair.Arrived || !Foraging || world!=0 || request.seed!=seed || request.kind!=Change.Nuts ||
                 !Available(request,LifeClock.Year(0,LifeClock.Now))) return false;
             var patch=layers[1].At(request.x,request.z);
-            if(patch.x!=request.x || patch.z!=request.z) return false;
-            for(int i=0;i<patch.count;i++)
+            bool loaded=patch.x==request.x && patch.z==request.z;
+            if(loaded)
             {
-                ref var plant=ref patch.plants[i];
-                if(plant.site!=request.site || !Bearing(plant)) continue;
-                if(!RememberTake(request)) return false;
-                count=Keepnut.Half(seed,harvestYear);
-                patch.nextGrowth=0;
-                return true;
+                int i=0;
+                while(i<patch.count && patch.plants[i].site!=request.site) i++;
+                if(i==patch.count || !Bearing(patch.plants[i])) return false;
             }
-            return false;
+            else
+            {
+                var stand=Nuts(request.x,request.z,(int)request.time);
+                if(stand.Age(request.Donor)<2) return false;
+                var plant=stand.plants[request.Donor];
+                plant.ecology=FloraEcology.At(in lines[plant.line],plant.lineageSite,1,plant.water,plant.humus);
+                Injure(ref plant,new Patch{x=request.x,z=request.z},ShrubSide,1,LifeClock.Now);
+                if(plant.harm.Dead) return false;
+            }
+            if(!RememberTake(request)) return false;
+            count=Keepnut.Half(seed,harvestYear);
+            if(loaded) patch.nextGrowth=0;
+            return true;
         }
 
         internal bool AimNuts(double e,double n,out Change request,out string hint)
@@ -169,8 +250,14 @@ namespace Heliopause
 
         internal readonly List<Trip> eaten=new();
         internal readonly List<Cache> buried=new();
-        readonly Dictionary<RootSite,int> debits=new();
-        internal int Taken(RootSite site) => debits.TryGetValue(site,out int n)?n:0;
+        readonly Dictionary<RootSite,List<double>> debits=new();
+        internal int Taken(RootSite site) => debits.TryGetValue(site,out var times)?times.Count:0;
+        internal int TakenBy(RootSite site,double now)
+        {
+            if(!debits.TryGetValue(site,out var times)) return 0;
+            int at=times.BinarySearch(now);
+            return at<0?~at:at+1;
+        }
 
         // Three trips to eat before the fourth can bury. In a poor year
         // a shrub's last two nuts can join the next shrub's first two.
@@ -201,7 +288,8 @@ namespace Heliopause
                         !vacant(site) || !claimed.Add(site)) continue;
                     buried.Add(new Cache(trip,site));
                 }
-                debits[root]=Taken(root)+1;
+                if(!debits.TryGetValue(root,out var times)) debits[root]=times=new();
+                times.Add(when);
             }
         }
 
@@ -243,7 +331,9 @@ namespace Heliopause
         // Fringe is the sheltered outer band of Habitat's canopy. Leave
         // three of four fern sites there to keep the thicket mixed.
         internal static bool Site(int world,float soil,float mean,float fringe,uint site) =>
-            world==0 && soil>.45f && mean>4 && fringe>.25f && (site&3)==0;
+            world==0 && Edge(soil,mean,fringe) && (site&3)==0;
+
+        internal static bool Edge(float soil,float mean,float fringe) => soil>.45f && mean>4 && fringe>.25f;
 
         // Year is the fraction of LifeClock's year, crop the share of the pairs that
         // nobody has taken. Nuts swell from Birth on and split as Thinning begins.

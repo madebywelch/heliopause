@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.IO;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -123,22 +125,107 @@ namespace Heliopause
                 yield return Watch(165);
                 var tray=game.Trays[town.Seed];
                 if(tray.count!=1 || tray.founders.visits!=2) throw new InvalidOperationException($"Visits {tray.founders.visits}, skins {tray.count}");
-                // Stage the wet evening's departure in morning light for the camera.
-                tray.founders.departing=true;
-                game.Trays[town.Seed]=tray;
-                yield return Watch(10);
-                Save("cellarer-founders");
-                yield return Watch(10,true);
-                yield return Watch(1);
-                if(game.Fauna.SleepProgress!=0 || game.Trays[town.Seed].founders.sealedBed) throw new InvalidOperationException("Early seal");
-                yield return Watch(24,true);
+                // Keep one storm clock across a dry evening and the next wet one.
+                double lat=town.East/OceanWorld.Radius,lon=town.North/OceanWorld.Radius;
+                WorldClimate.Day Read(double t) => WorldClimate.DayAt(OceanWorld.World,lat,lon,town.Height,t);
+                WorldClimate.Day Evening(double noon)
+                {
+                    double sunset=noon+Read(noon).Sunset;
+                    var sky=Read(sunset);
+                    sunset+=sky.Sunset-(sky.Sunlit?0:sky.Length);
+                    for(int i=1;i<=30;i++)
+                    {
+                        double t=sunset+600*i;
+                        if(town.Awake(t) && town.Awake(t+30)) return Read(t);
+                    }
+                    throw new InvalidOperationException("No mild evening");
+                }
+                var dry=Evening(day.Sunrise+day.Length*1.25);
+                var wet=Evening(dry.Epoch+dry.Length*.75);
+                double lead=0;
+                while(town.Rained(dry,lead) || !town.Rained(wet,lead))
+                {
+                    lead+=SolarSystem.DayOf(OceanWorld.Ochre);
+                    if(lead>5e8) throw new InvalidOperationException("No wet evening");
+                }
+                void Visit(WorldClimate.Day sky)
+                {
+                    BinarySystem.Reset(time=sky.Epoch);
+                    Set("Sun",SolarSystem.Observe(game));
+                    game.weather.Airflow.Seek((float)(time+lead),town.Height,OceanWorld.Point(lat,lon));
+                }
+                Visit(dry);
+                yield return Watch(25,true);
+                if(game.Trays[town.Seed].founders.departing) throw new InvalidOperationException("Departed without rain");
+
+                Visit(wet);
+                var lamp=UnityEngine.Object.Instantiate(Part<Light>(game.Tools,"beam"),game.eyes.transform);
+                lamp.transform.localPosition=new Vector3(.10f,-.04f,.04f);
+                lamp.transform.localRotation=Quaternion.identity;
+                lamp.enabled=true;
+                lamp.intensity=3;
+                lamp.gameObject.SetActive(true);
+                const float dt=1f/30;
+                var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+                using var film=File.Create(Path.Combine(Folder,"founders-film.txt"));
+                using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"founders-audio.txt")));
+                using var notes=new StreamWriter(Path.Combine(Folder,"founders.txt")){AutoFlush=true};
+                notes.WriteLine($"stereo s16le {AudioSettings.outputSampleRate} Hz, town {town.Seed} door {door}, dry {dry.Epoch:R} wet {wet.Epoch:R} lead {lead:R} sand {wet.Now:F1}");
+                float prior=Time.captureDeltaTime,volume=AudioListener.volume;
+                Time.captureDeltaTime=dt;
+                bool recording=AudioRenderer.Start();
+                AudioListener.volume=game.Settings.volume;
+                try
+                {
+                    for(int frame=0;frame<450;frame++)
+                    {
+                        BinarySystem.Advance(dt);
+                        var target=At(Vector2.Lerp(pan*.55f,pan,Mathf.SmoothStep(0,1,(frame-210)/70f)),.075f);
+                        game.eyes.fieldOfView=Mathf.Lerp(42,52,Mathf.SmoothStep(0,1,(frame-360)/35f));
+                        game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
+                        game.weather.Simulate(game,dt);
+                        game.Fauna.Cellars(dt);
+                        bool ready=game.Fauna.Colonies.ReadyFounders(town,door);
+                        if(frame is 180 or 330)
+                        {
+                            var expected=frame==180?KeeperTray.Action.None:KeeperTray.Action.Sleep;
+                            if(!game.Fauna.Colonies.TrayTarget(mouth.East+pan.x,mouth.North+pan.y,out _,out _,out var action,out _) ||
+                                action!=expected) throw new InvalidOperationException($"Tray at frame {frame}: {action}, expected {expected}");
+                        }
+                        game.Fauna.HoldPair(frame<240 || frame>=322 && frame<350 || frame>=360,dt);
+                        if(frame%30==0) notes.WriteLine($"{frame} departing {game.Trays[town.Seed].founders.departing} ready {ready} held {game.Fauna.SleepProgress}");
+                        if(frame<240 && (ready || game.Fauna.SleepProgress>0) || frame==359 && (game.Fauna.SleepProgress!=0 ||
+                            game.Trays[town.Seed].founders.sealedBed)) throw new InvalidOperationException("Early seal");
+                        yield return Frames(1);
+                        if(recording)
+                        {
+                            int count=AudioRenderer.GetSampleCountForCaptureFrame();
+                            using var buffer=new NativeArray<float>(2*count,Allocator.Temp);
+                            if(count>0 && AudioRenderer.Render(buffer))
+                                foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                        }
+                        if(frame==345) Save("cellarer-founders");
+                        if(frame==445) Save("cellarer-bed");
+                        Grab(image);
+                        var jpg=image.EncodeToJPG(92);
+                        film.Write(jpg,0,jpg.Length);
+                    }
+                }
+                finally
+                {
+                    if(recording) AudioRenderer.Stop();
+                    Time.captureDeltaTime=prior;
+                    AudioListener.volume=volume;
+                    UnityEngine.Object.Destroy(image);
+                    UnityEngine.Object.Destroy(lamp.gameObject);
+                }
                 var record=JsonUtility.ToJson(new JourneyRecord {Trays=game.SaveTrays()});
                 game.RestoreTrays(JsonUtility.FromJson<JourneyRecord>(record).Trays);
                 var restored=game.Trays[town.Seed];
                 if(!restored.founders.sealedBed || restored.founders.id!=tray.founders.id || restored.count!=0)
                     throw new InvalidOperationException("Founder bed did not survive capture and reload");
                 Use(KeeperTray.Action.Recover,false);
-                Save("cellarer-bed");
+                notes.WriteLine("Both visits, wet departure, interrupted hold, seal and reload passed");
                 game.enabled=true;
                 yield break;
             }

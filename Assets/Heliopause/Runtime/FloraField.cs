@@ -82,7 +82,7 @@ namespace Heliopause
 
         sealed class Patch
         {
-            public int x=int.MinValue,z,count;
+            public int x=int.MinValue,z,count,nutYear;
             public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering,nursing,flowers,paintFlowers;
             public float born,cover,litter,low,high;
             public Vector2 dirtyMin,dirtyMax;
@@ -411,12 +411,13 @@ namespace Heliopause
             {
                 // Layer three reaches past the fungi to the four flower meshes.
                 int models=i switch { 1=>LinesPerSpecies+Keepnut.Forms, 3=>FirstKeepnut-3*LinesPerSpecies, 4=>3, _=>LinesPerSpecies };
-                layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i==3?1:0),layers[i].rows*layers[i].rows,models);
+                layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i is 1 or 3?1:0),layers[i].rows*layers[i].rows,models);
             }
         }
 
         void ResetSites()
         {
+            nutStands.Clear();
             reservationEpoch=LandingSite.ReservationEpoch;
             pressure.Reset();
             Array.Clear(crowns,0,crowns.Length);
@@ -615,6 +616,7 @@ namespace Heliopause
 
         void Disturb(double x,double z,float radius,bool refill,Vector2 run=default)
         {
+            nutStands.Clear();
             DisturbHeath(x,z,radius+run.magnitude);
             for(int species=refill?1:0;species<layers.Length;species++)
             {
@@ -871,12 +873,15 @@ namespace Heliopause
             return math.lengthsq(p-way*along)<clearance*clearance;
         }
 
-        void Grow(Patch patch,int i,int j,int species,Layer layer,int only=-1)
+        void Grow(Patch patch,int i,int j,int species,Layer layer,int only=-1,NutStand census=null)
         {
             bool lichen=world==2 && species==2;
             bool meadow=Meadow(species);
             bool flowers=MeadowPair.Arrived && world==0 && species==3;
             bool fern=species==1 && Highland(world);
+            bool nuts=fern && world==0 && KeepnutPair.Arrived;
+            patch.nutYear=nuts?NutYear:0;
+            var stand=nuts && census==null?Nuts(i,j,patch.nutYear):null;
             int n=layer.rows;
             float spacing=layer.side/(float)n;
             double x=i*(double)layer.side,z=j*(double)layer.side;
@@ -903,7 +908,8 @@ namespace Heliopause
                 if(world==0 && species==3 && sedgeBeds.Count!=0 && SedgeSite(patch,a,u,v,e,b)) continue;
                 if(world==2 && species==3 && game?.Fauna?.Hearths?.Worn(e,b)==true) continue;
                 float growth=Habitat.Regrowth(e,b,species);
-                if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out var y,out var normal)) continue;
+                if(growth<=.09f || Scoured(e,b)) continue;
+                if(census!=null ? !NutGround(e,b,out var y,out var normal) : !Ground(e,b,species,out y,out normal)) continue;
                 // Metal in the soil keeps most plants off the line of a vein.
                 float poison=lodes.Count>0?Strata.Outcrop(e,b,y,lodes):0;
                 if(poison>.12f+.8f*Hash01(state)) continue;
@@ -915,10 +921,12 @@ namespace Heliopause
                 var habitat=Habitat.Sample(e,b,y,normal);
                 int variant=species==4?habitat.ColonySize-1:habitat.Variety;
                 if(species==4 ? variant<0 : !habitat.Suitable(species)) continue;
+                bool vacant=false;
                 if(species<4)
                 {
                     uint selection=state^0x9e3779b9u;
-                    if(Draw(ref selection)>habitat.Abundance(species)) continue;
+                    vacant=Draw(ref selection)>habitat.Abundance(species);
+                    if(vacant && !nuts) continue;
                 }
                 if(species==0 && !VisibleRoot(e,b)) continue;
                 // The two millimetre sheet needs one unbroken rock face.
@@ -953,7 +961,8 @@ namespace Heliopause
                     float pocket=Noise(RotateBand(point)*.11f)
                         +.24f*(habitat.Moisture-.62f)-.18f*(habitat.Wind-.25f);
                     float density=Mathf.InverseLerp(.43f,.61f,pocket);
-                    if(OceanWorld.Hash(lineageSite)<open*(1-density)) continue;
+                    vacant|=OceanWorld.Hash(lineageSite)<open*(1-density);
+                    if(vacant && !nuts) continue;
                     scale*=Mathf.Lerp(1,.35f,open*(1-Mathf.InverseLerp(.43f,.78f,pocket)));
                 }
                 if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
@@ -999,8 +1008,26 @@ namespace Heliopause
                     }
                 }
                 byte shrub=0;
-                if(fern && KeepnutPair.Arrived && Keepnut.Site(world,habitat.Soil,habitat.Zone.Celsius,habitat.Fringe,lineageSite)
-                    && KeepnutClearOfTrees(e,b))
+                var address=(i,j,a);
+                if(census!=null)
+                {
+                    if(!Keepnut.Edge(habitat.Soil,habitat.Zone.Celsius,habitat.Fringe) ||
+                        !KeepnutClearOfTrees(e,b)) continue;
+                    if(vacant)
+                    {
+                        if(cave!=null && OnTubeApproach(in cave.tube,e,b,1.12f)) continue;
+                        census.gaps.Add(address);
+                    }
+                    else if(Keepnut.Site(world,habitat.Soil,habitat.Zone.Celsius,habitat.Fringe,lineageSite))
+                        census.born.Add(address,FirstYear-(int)(lineageSite>>29));
+                    else continue;
+                }
+                // The published ground can differ at a crease or rock. Never
+                // displace a standing fern with an analytically vacant site.
+                bool established=stand!=null && stand.born.TryGetValue(address,out int birth) &&
+                    vacant==(birth>FirstYear);
+                if(vacant && census==null && !established) continue;
+                if(census!=null || established)
                 {
                     shrub=(byte)(1+lineageSite%Keepnut.Forms);
                     scale=.85f+.27f*Hash01(state);
@@ -1009,7 +1036,7 @@ namespace Heliopause
                 patch.flowers|=bloom;
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
-                patch.plants[patch.count++]=new Specimen {
+                var specimen=new Specimen {
                     site=a, line=line, bloom=bloom, shrub=shrub, bank=bank, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
                     adultScale=RimScale(world,e,b,species,scale), remaining=1,
                     meltOnly=lichen && habitat.Zone.Celsius<=-3,
@@ -1017,9 +1044,15 @@ namespace Heliopause
                     ground=y, root=new Vector3(u,y,v),
                     rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
                 };
-                if(only<0) approaching[patch.plants[patch.count-1].Model]=true;
+                if(census!=null)
+                {
+                    census.plants.Add(address,specimen);
+                    continue;
+                }
+                patch.plants[patch.count++]=specimen;
+                if(only<0) approaching[specimen.Model]=true;
             }
-            if(patch.count==0 || only>=0) return;
+            if(census!=null || patch.count==0 || only>=0) return;
             if(cushion)
             {
                 var start=WorldClimate.DayAt(2,(x+layer.side*.5)/Radius,(z+layer.side*.5)/Radius,0,0);
@@ -1512,6 +1545,7 @@ namespace Heliopause
             // Limit catch-up after a large clock jump, independently of
             // the terrain-streaming budget and camera visibility.
             int queued=0,refreshes=4;
+            int greenup=species==1 && world==0 && KeepnutPair.Arrived?NutYear:0;
             layer.settled=layer.bare=0;
             for(int dz=-radius;dz<=radius;dz++)
             for(int dx=-radius;dx<=radius;dx++)
@@ -1524,6 +1558,11 @@ namespace Heliopause
                     // A dig can undermine a wide skirt without touching its
                     // centre. Recheck the same rim as a newly arrived visitor.
                     if(patch.refill || patch.disturbed && world==2 && species==1) Grow(patch,i,j,species,layer);
+                    else if(greenup!=0 && patch.nutYear!=greenup && refreshes>0)
+                    {
+                        Grow(patch,i,j,species,layer);
+                        refreshes--;
+                    }
                     else if(patch.disturbed) Reground(patch,layer,species);
                     // Stovecushions are solid and grow anew as a whole patch above.
                     if(species!=0 && !(world==2 && species==1) && (patch.covering || (pouring || muddy) && UnderCover(patch,layer))) Cover(patch,layer,species);

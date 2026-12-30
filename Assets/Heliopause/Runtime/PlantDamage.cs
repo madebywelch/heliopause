@@ -98,6 +98,7 @@ namespace Heliopause
 
         internal void ClearHistory()
         {
+            nutStands.Clear();
             takes.Clear();
             drinks.Clear();
             nextExpiry=double.PositiveInfinity;

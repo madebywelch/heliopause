@@ -8,7 +8,7 @@ namespace Heliopause
         // All fractions are measured at the bed. Zero light at night is a reading.
         internal struct Readings
         {
-            public double? SandC, SandWater, MouthLight, StarterC, StarterWater;
+            public double? SandC, SandWater, TraySandC, TraySandWater, MouthLight, StarterC, StarterWater;
             public bool? Drained, Day, DrinkingWater, Covered;
             public int? SkinGrams;
         }
@@ -80,13 +80,29 @@ namespace Heliopause
             }
             Physical("Sand",bed.SandC,22,28,5," °C");
             Physical("Sand moisture",bed.SandWater,.1,.25,.15,"");
+            Physical("Tray sand",bed.TraySandC,22,28,5," °C");
+            Physical("Tray sand moisture",bed.TraySandWater,.1,.25,.15,"");
             issue??=bed.Drained==true?null:"Needs drained sand";
-            issue??=bed.Day is not bool day?"Mouth light needs a day or night reading":
+            string needs=bed.Day is not bool day?"Mouth light needs a day or night reading":
                 Band("Mouth light",bed.MouthLight,day?.05:0,day?.30:.05,"");
-            issue??=bed.DrinkingWater==true?null:"Needs drinking water";
-            issue??=bed.SkinGrams>=KeeperSupply.Ration?null:$"Panewort skins {bed.SkinGrams?.ToString() ?? "unknown"}, needs {KeeperSupply.Ration} g";
-            if(issue!=null && pair==Condition.Fine) pair=Condition.Copes;
-            return (pair,starter,issue ?? starter);
+            needs??=bed.DrinkingWater==true?null:"Needs drinking water";
+            needs??=bed.SkinGrams>=KeeperSupply.Ration?null:$"Panewort skins {bed.SkinGrams?.ToString() ?? "unknown"}, needs {KeeperSupply.Ration} g";
+            if((issue!=null || needs!=null) && pair==Condition.Fine) pair=Condition.Copes;
+            return (pair,starter,issue ?? starter ?? needs);
+        }
+
+        // The gravel break drains each pan. Only the second pan holds the starter.
+        internal static Readings Measure(HomeSite site,in HomeFitting mouth,in HomeFitting tray)
+        {
+            FloraStarterTray Pan(HomeFitting fitting) =>
+                HomeShape.Host(fitting,out var cell) && site.Cells.TryGetValue(cell,out var room) &&
+                site.Beds.TryGetValue(fitting.Id,out var pan) && pan.Room!=null && pan.Room==site.Air.At(room)?pan:null;
+            var a=Pan(mouth);
+            var b=Pan(tray);
+            return new Readings {
+                SandC=a?.SandC, SandWater=a?.SandWater, TraySandC=b?.SandC, TraySandWater=b?.SandWater,
+                Drained=a!=null && b!=null, Covered=b!=null, StarterC=b?.TrayC, StarterWater=b?.TrayWater
+            };
         }
 
         // Preview an unassigned bed. Never substitute a nearby room for a missing half.
@@ -98,7 +114,8 @@ namespace Heliopause
             {
                 if(other.Kind!=HomeKind.SandBed || other.Id==bed.Id || !HomeShape.Host(other,out var tray)) continue;
                 if(!CellarerRoom.Joined(site,mouth,tray)) continue;
-                return title+Read(site,mouth,tray,default,sky).Issue;
+                var readings=Measure(site,bed,other);
+                return title+(Read(site,mouth,tray,readings,sky).Issue ?? "Needs a sealed founder case");
             }
             return title+CellarerRoom.Space;
         }
