@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0252",
+  changed: "0262",
   related: ["ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -29,6 +29,15 @@ export default {
       body: "Look among the glassy Panewort plants. In the morning, workers move from plant to plant, licking the skirts. In the evening they carry shed skins back to the holes.",
     },
     {
+      // Runtime/ColonyTray.cs (TrayTarget), KeeperTray.cs (Change, Exchange, AimTray).
+      heading: "Leave a tray of Panewort skins",
+      body: "With empty hands, aim at the loose skins beside a burrow. Press E to gather three. Aim at the hole and press E to fold one aluminium into a tray. Each town takes one tray. Press E at the tray to add one skin at a time until it reads Full. To recover the metal and remaining skins, press Shift+E or hold Run and press Use on a controller.",
+      picture: {
+        src: "/cellarer-tray.webp",
+        alt: "Three yellow skins lie in a shallow metal tray to the left of a Cellarer and its burrow.",
+      },
+    },
+    {
       // Runtime/ColonyDuskflake.cs and DuskflakeSwarm.cs (Evening, Calm, Bout).
       heading: "Duskflakes after sunset",
       body: "Watch the central chimney for a column of silver wings. Turn on your lamp and they circle it. Switch it off and follow one back to the flowers. It drinks at three or four Panewort flowers before returning to the chimney. Look while the ground is warmer than 12 °C and the wind is below 4 m/s.",
@@ -38,8 +47,10 @@ export default {
       },
     },
     {
+      // Runtime/CellarerCrowd.cs (Nearest, Shelter, Step). Heat kills after 900 s.
       heading: "Three knocks",
-      body: "A guard knocks three times with its brow. Workers run to the nearest hole and a round lid shuts over them. Stand still. If the sand is still mild, the lids open one by one.",
+      keywords: ["blocked burrow", "shade"],
+      body: "A guard knocks three times with its brow. Workers run to the nearest clear hole and the lid shuts. Stand still and the lids reopen in mild weather. Block every entrance and stranded workers seek shade. After 15 minutes in direct sun on sand hotter than 60 °C, they die. Clear one hole so they can get underground.",
       picture: {
         src: "/cellarer-shut.webp",
         alt: "A round lid sits just below the dark rim of a hole in the sand.",

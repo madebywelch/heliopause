@@ -296,6 +296,11 @@ namespace Heliopause
             var w=reader.Read(packet,1);
             CrewWelcome.Walk(w,ref welcome);
             if(!w.Finished) return false;
+            if(expectedSeed.HasValue && welcome.Seed!=expectedSeed)
+            {
+                Fail("The host started a different crew flight.");
+                return true;
+            }
             int previous=ReliefMap.Revision;
             // A reconnect keeps the running world. A first visit can change
             // the title's terrain, but never reinterpret a saved flight.

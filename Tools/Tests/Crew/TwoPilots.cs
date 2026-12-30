@@ -39,6 +39,14 @@ namespace Heliopause
         internal CrewMeter ParkedMeter => members.TryGetValue(IsHost?1:0,out var m)?m.Meter:null;
         internal int ParkedSlot => CrewMeter.Channels+Get<CrewParked>().Channel;
         internal void CutGuest() => link.Disconnect(members[1].Socket);
+        internal bool SavePair(ShipRecord dray)
+        {
+            if(!Keep(true)) return false;
+            own.Parked=new[]{dray};
+            SetParked(own.Parked);
+            return Keep(true);
+        }
+        internal bool ParkedSwift => parked.Count==1 && parked[0].Type==ShipType.Swift && parked[0].View!=null;
         internal bool MissingFoot => parked.Count==1 && parked[0].View is CrewShip view && !view.Shoe(0) && view.Shoe(1);
 
         internal string DepartureLink(int peer) => link!=null && members.TryGetValue(peer,out var member)
@@ -196,7 +204,7 @@ namespace Heliopause
             if(crew.MenuOpen) crew.CloseMenu();
             var seed=typeof(CrewSession).GetField("seed",BindingFlags.Instance|BindingFlags.NonPublic)?.GetValue(crew);
             Debug.Log($"CREW SESSION {Role} seed={seed} name={crew.Name} peer={crew.LocalPeer} terrain={ReliefMap.Revision}");
-            if(IsHost && Part=="parked")
+            if(IsHost && Part=="parked" && !continuing)
                 crew.SetParked(new[]{new ShipRecord { Ship=ShipType.Dray.Id,Port=TestPort(),LostGear=1 }});
             if(IsHost && announce) File.WriteAllText(Path.Combine(Run,"listening"),"");
         }
@@ -284,6 +292,62 @@ namespace Heliopause
             }
             if(IsHost) crew.SetParked(null);
             yield return Wait("empty list clears the Dray",()=>!GameObject.Find("Remote Dray") && Bytes()==95);
+            yield return Sync("empty");
+            if(game.Seat!=Expedition.Station.Walking) yield return Tap(Key.E);
+            yield return Wait("walking",()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat);
+            if(!IsHost) Place(new Vector3(12,0,0));
+            else
+            {
+                var port=game.CaptureFlight().Mark;
+                var home=new HomeAnchor { World=port.World,East=port.East,North=port.North+25,Level=5.2f };
+                Verify(Land.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor,
+                    Anchor=home,Amount=2 },new Flat(),out _)==HomeRefusal.None,"home beside Swift");
+                port.East+=26;
+                Verify(OceanWorld.TryLand(port.World,port.East,port.North,out float deck,out var normal),"dry Dray berth");
+                port.Deck=deck+LandingGear.Feet[0].y-ShipType.Dray.Gear.Feet[0].y;
+                port.Pose=Quaternion.FromToRotation(Vector3.up,normal);
+                Verify(crew.SavePair(new ShipRecord { Ship=ShipType.Dray.Id,Port=port,Integrity=100,Charge=900,Tanks=WaterState.Full,
+                    Cargo=Array.Empty<Shipment>(),Strikes=Array.Empty<HullDamage.StrikeRecord>() }),"saved Swift with parked Dray");
+            }
+            yield return Wait("guest on ground beside ship",()=>Find(guest)?.Frame.Grounded==true && GameObject.Find("Remote Dray"));
+            yield return Sync("at-home");
+            if(IsHost)
+            {
+                var root=GameObject.Find("Remote Dray").transform;
+                var entry=ShipType.Dray.Entry;
+                Place(root.TransformPoint(new Vector3(entry.Out*(entry.Seal+1.3f),ShipType.Dray.Gear.Feet[0].y,entry.Z)));
+                var door=root.TransformPoint(new Vector3(entry.Out*entry.Seal,1.2f,entry.Z));
+                LookAt(door);
+                yield return null;
+                LookAt(door);
+                yield return Wait("at Dray door",()=>game.Prompt=="E   Board Dray");
+                var visitor=Find(guest);
+                visitor.Aboard=host;
+                game.SendMessage("Interact");
+                Verify(game.Message.Contains("A guest is aboard") && crew.Active,"wait while a guest is aboard");
+                visitor.Aboard=guest;
+                yield return Tap(Key.E);
+                Verify(!crew.Active,"host changes hull at the door: "+game.Message);
+            }
+            yield return Wait("new flight scene",()=>!game,60);
+            yield return Swapped();
+            yield return Sync("changed");
+            if(IsHost) crew.Disconnect();
+            yield return Title();
+            yield return Sync("titles");
+            if(!IsHost) yield return Wait("host continued",()=>File.Exists(Path.Combine(Run,"continued")));
+            yield return Connect(continuing:IsHost,announce:false);
+            if(IsHost) File.WriteAllText(Path.Combine(Run,"continued"),"");
+            yield return Swapped();
+        }
+
+        IEnumerator Swapped()
+        {
+            yield return Wait("new crew ready",()=>FindAnyObjectByType<Expedition>() is { Crew: { Active:true }, Boarding:false },60);
+            game=FindAnyObjectByType<Expedition>();
+            crew=game.Crew;
+            yield return Wait("Dray active and Swift parked",()=>Find(0)?.Hull==ShipType.Dray && Find(1)?.Frame.Grounded==true &&
+                crew.ParkedSwift && GameObject.Find("Remote Swift") && (IsHost ? game.Hull==ShipType.Dray : GameObject.Find("Remote Dray")),60);
         }
 
         IEnumerator Roster()

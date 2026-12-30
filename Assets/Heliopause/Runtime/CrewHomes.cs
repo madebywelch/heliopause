@@ -83,12 +83,22 @@ namespace Heliopause
             if(!crew.IsHost) return;
             whole.Add(crew.LocalPeer);
             // Friends visit the host's own world, with the homes that stand in it.
-            if(Journey.Homes is { Present:true } saved)
+            if((crew.ChangingHomes??Journey.Homes) is { Present:true } saved)
             {
                 HomeRecord.Restore(saved,Ledger,crew.LocalPeer,game.Home);
                 game.Home.Rebase();
             }
             Ledger.Changed+=Note;
+        }
+
+        // With no matching solo world these homes live only in this session.
+        internal HomeRecord ForChange()
+        {
+            game.Home.Settle();
+            foreach(int peer in guests.Keys) Remember(peer);
+            var record=HomeRecord.Capture(Ledger,crew.LocalPeer,game.Home);
+            record.Stock=HomeRecord.Racks(record.Stock,HomeRecord.Kits(game.Pack.Store.Slots));
+            return record;
         }
 
         public override void Dispose()

@@ -12,11 +12,11 @@ export default {
       "M0 8Q0 4 12 4H16L17 1H22L23 4H62L63 1H70L71 4H75Q82 4 87 8H92Q100 9 100 17L97 21H76L73 10H70V14H68V28L71 29V30H62V29L65 28V14H63V10H54V13H28V10H23V14H21V28L24 29V30H15V29L18 28V14H16V10H5Z M90 10H94Q98 11 98 17H90Z M63 1V0H70V1Z M17 1V0H22V1Z",
   },
   since: "0199",
-  changed: "0253",
+  changed: "0262",
   summary: "Heron is a base builder with a lifting frame under the long spine behind the cabin.",
-  action: "Fly from the nose or sit facing aft to move the empty lifting frame.",
+  action: "Fly from the nose or take the crane remote to move the empty lifting frame.",
   facts: shipFacts("Heron"),
-  related: ["first-flight", "dray", "freight"],
+  related: ["first-flight", "dray", "freight", "sealing-foam"],
   hero: {
     src: "/heron.webp",
     alt: "Heron on Lumen, with a lifting frame between the landing legs and a vertical ladder below the open side hatch.",
@@ -50,6 +50,15 @@ export default {
       },
     },
     {
+      // Runtime/HeronModel.cs, MakerPlaces.cs and MakerPrinter.cs.
+      heading: "Find the printer",
+      body: "Face the helm. Follow the wooden bench on your right away from the bunk ladder. The shelf stops short of the printer pipes. Follow them to the bolted box on the wall. When you print a foam refill, look for the oil canister on the bench beside the printer.",
+      picture: {
+        src: "/heron-bench.webp",
+        alt: "A short shelf hangs above the workbench between the bunk ladder and the printer on the right.",
+      },
+    },
+    {
       heading: "Take the helm",
       keywords: ["ship float", "water landing"],
       body: "In solo play on a planet, press F4 and choose Heron for a test flight on Vesper. Face the seat by the front windows and press E at Take the helm. Press F to get up. On water the forward cabin keeps Heron afloat. The heavier the load, the lower she sits.",
@@ -59,9 +68,9 @@ export default {
       },
     },
     {
-      // Runtime/HeronModel.cs (Jog).
+      // Runtime/HeronModel.cs (Jog), HeronCrane.cs and CraneFreight.cs.
       heading: "Move the empty frame",
-      body: "Flying solo, settle on level ground with all legs down. Press L if the legs are up before landing. Stop the engines but leave power on. Press E at Sit at the crane in the back of the cabin. Hold Ctrl to lower the frame. Move with WASD. Once LINE reads at least 1 m, turn with the left and right arrows. Hold Space until FRAME reads STOWED. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Check LADDER for UP, DOWN or MOVING. Press E again to stand.",
+      body: "Flying solo, settle on level ground with all legs down. Press L if the legs are up before landing. Stop the engines but leave power on. Stand by the rear seat with free hands. Aim at the remote and press E at Take the crane control. V switches between walking and the overhead view. Hold Ctrl to lower the frame. Move with WASD. Once LINE reads at least 1 m, turn with the left and right arrows. Hold Space until FRAME reads STOWED. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Check LADDER for UP, DOWN or MOVING. Press E to put the remote back.",
       picture: {
         src: "/heron-crane.webp",
         alt: "Three screens around the rear window overlook the lifting frame.",

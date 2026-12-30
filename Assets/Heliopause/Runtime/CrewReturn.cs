@@ -131,12 +131,12 @@ namespace Heliopause
         }
 
         // Both sides. Say that this is meant, so nobody waits for a return.
-        void Farewell()
+        void Farewell(Kind reason=Kind.Bye)
         {
             if(link==null || retired) return;
             foreach(var member in members.Values)
             {
-                link.Send(member.Socket,new[]{(byte)Kind.Bye});
+                link.Send(member.Socket,new[]{(byte)reason});
                 Epitaph(member,link.Traffic(member.Socket),"Session ended.");
             }
             members.Clear();

@@ -50,7 +50,7 @@ namespace Heliopause
         readonly Dictionary<int,(int leader,int aboard)> slept=new();
 
         JourneyStore Notes(bool host) => Journey.Shelf(Shelf+(host ? "Host" : "Guest"));
-        JourneyRecord Saved(bool host) => (notes=Notes(host))?.Latest is { Stay: { Present:true }, Now: { Present:true } } data && data.Hull==game.Hull ? data : null;
+        JourneyRecord Saved(bool host) => (notes=Notes(host))?.Latest is { Stay: { Present:true }, Now: { Present:true } } data && (data.Hull==game.Hull || host && data.Parked?.Length>0 && data.Hull?.Model!=null) ? data : null;
 
         // Asked by the menu in every frame, so look at the disk only once for each ship.
         ShipType looked;
@@ -64,13 +64,22 @@ namespace Heliopause
                 return found=Saved(true)!=null;
             }
         }
-        internal void Continue() { continuing=true; Connect(true); }
+        internal void Continue()
+        {
+            if(Saved(true) is { } saved && saved.Hull!=game.Hull)
+            {
+                ReloadCrew(saved.Hull,saved.Seed,true);
+                return;
+            }
+            continuing=true;
+            Connect(true);
+        }
 
         // The session that this host left, or a new one.
         void Open()
         {
             coming=continuing ? Saved(true) : null;
-            if(continuing && coming==null) { Fail("The saved crew flight is no longer available."); return; }
+            if(continuing && (coming?.Hull!=game.Hull || expectedSeed.HasValue && coming.Seed!=expectedSeed)) { Fail("The saved crew flight is no longer available."); return; }
             continuing=false;
             // A new crew can share this pilot's solo homes. A returning one
             // must keep the terrain under its own landings and excavations.

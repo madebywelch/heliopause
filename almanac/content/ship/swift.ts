@@ -8,7 +8,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0256",
+  changed: "0262",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
@@ -41,7 +41,7 @@ export default {
       // Runtime/Expedition.cs (HelmAction), KeyMap.cs, HullSweep.cs (FindCrest).
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
-      body: "Brake with H and level with R. Press L or D-pad up to lower or raise the landing gear at any speed. Fast airflow can tear the legs off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. Fast airflow can tear the legs off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",

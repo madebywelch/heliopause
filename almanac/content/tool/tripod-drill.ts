@@ -3,7 +3,7 @@
 export default {
   name: "Tripod drill",
   since: "0246",
-  changed: "0253",
+  changed: "0262",
   keywords: ["Needs 31 kW", "ore box", "fit a rod"],
   summary: "The tripod drill is a folding rig for ore.",
   action: "As captain, land near the deposit. Leave the ship’s power port free for the drill.",
@@ -18,6 +18,10 @@ export default {
     ["Rods in the kit", "40", "of 1 m each"],
     ["Cable reach", "30", "m"],
     ["Power required", "31", "kW"],
+    // Runtime/TripodVoices.cs (Ground, Tick). Intervals vary by 10%.
+    ["Soil, dull thuds", "about 2", "per second"],
+    ["Rock, dry chatter", "about 8", "per second"],
+    ["Ore, ringing blows", "about 4", "per second"],
   ],
   sections: [
     {
@@ -33,8 +37,9 @@ export default {
         src: "/tripod-box.webp",
         alt: "The lip of the chute sits directly over the open ore box.",
       },
-      heading: "Load oil and collect ore",
-      body: "Carry your ore box to the chute. Press E at Set under chute. Equip an oil canister, step close and press E to pour. Stow the canister and watch the depth. Fit another rod at each metre. Aim low and press E to fold the rig.",
+      // Runtime/Journey.cs, GroundTripod.cs (Capture, Restore), CrewFreight.cs.
+      heading: "Listen for ore",
+      body: "Carry your ore box to the chute. Press E at Set under chute. Equip an oil canister, step close and press E to pour. Stow the canister and watch the depth. Even aboard ship you can hear the bit change from a fast chatter in rock to a steady ring in ore. Fit another rod at each metre. At Change box, you or a crewmate can swap the ore box under the chute. Leave the tripod standing to resume at the same depth when you reload. Aim low and press E to fold it.",
     },
   ],
 };

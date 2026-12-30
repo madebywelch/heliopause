@@ -7,11 +7,15 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction"],
   since: "0067",
-  changed: "0219",
+  changed: "0260",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
   facts: [
+    fitting("Heater", "Wall heater"),
+    // Runtime/HomeAir.cs (MaxKW, MaxTarget).
+    ["Heater power limit", "2", "kW"],
+    ["Highest target", "40", "°C"],
     ["Bare frame", "5", "kg steel"],
     ["Door beyond the frame", "10", "kg steel"],
     ["Window beyond the frame", "10", "kg glass"],
@@ -35,6 +39,15 @@ export default {
       heading: "Keep air inside",
       body: "Build an airlock with a small room at the entrance and a second door. Close all frames, then shut one door before opening the other. On Ochre, a tornado can tear an outside wall. Air leaks through the split even without power. Spray sealing foam at the centre from either side for about a second to stop the leak.",
       picture: photos.shelter,
+    },
+    {
+      // Runtime/HomeWheel.cs, HomeBoard.cs, HomeAir.cs (Night) and HomePower.cs.
+      heading: "Heat one room",
+      body: "Choose Wall heater under Shell and mount it inside a closed room. Stow the Builder. Face the dial and press E for warmer or F for cooler, down to Off. The left number shows room temperature. The target is on the right. Below, read current power in kW and the estimated energy in kWh to hold that temperature from sunset to sunrise. Allow extra for warming up. A second heater in the same room stays idle.",
+      picture: {
+        src: "/power-heater.webp",
+        alt: "The wall heater reads Steady with both temperatures at 79 °F and a night estimate of 6.3 kWh.",
+      },
     },
     {
       heading: "Fit out the floor",

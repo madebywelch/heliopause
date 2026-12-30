@@ -12,10 +12,11 @@ namespace Heliopause
 {
     public sealed partial class FloraField
     {
-        internal CrewPlants.Change[] NitrogenBeds(RunChecks.Planting t)
+        internal CrewPlants.Change[] NitrogenBeds(RunChecks.Planting t,Func<Vector3[],bool> clear)
         {
             // Look outward from a real flower for three level, empty sites.
             var beds=new CrewPlants.Change[3];
+            var roots=new Vector3[3];
             foreach(var patch in layers[3].patches)
             {
                 if(!patch.flowers) continue;
@@ -38,9 +39,10 @@ namespace Heliopause
                             var plug=t.rooted;
                             (plug.x,plug.z,plug.site)=site;
                             (plug.bedX,plug.bedZ,plug.bedSite)=site;
+                            roots[i]=t.At(e,n,0);
                             beds[count++]=plug;
                         }
-                        if(count!=3) continue;
+                        if(count!=3 || !clear(roots)) continue;
                         for(int i=0;i<3;i++)
                         {
                             PutSedge(beds[i]);
@@ -50,7 +52,7 @@ namespace Heliopause
                     }
                 }
             }
-            throw new InvalidOperationException("No three meadow beds");
+            throw new InvalidOperationException("No open sight line to three meadow beds");
         }
     }
 

@@ -12,7 +12,7 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0258",
+  changed: "0261",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: shipFacts("Turnstone"),
@@ -43,7 +43,8 @@ export default {
     {
       // Runtime/WellMotion.cs and Tools/Blender/turnstone/outside.py (tanks).
       heading: "Raise the mast",
-      body: "Select DRILL to start. Two rams lift the mast from above the tanks. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill runs quietly in soil. In rock you can hear it hammer from 8 m away. Outside, watch for dust and heaps of rock and mud. The rock stays solid when you return.",
+      // Runtime/ShipAcoustics.cs and RigSound.cs.
+      body: "Select DRILL to start. Listen for the strain of two rams lifting the mast above the tanks, then the click as it locks upright. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill rumbles steadily in soil. In rock you can hear it hammer from 8 m away. Outside, watch for dust and heaps of rock and mud. The rock stays solid when you return.",
       picture: { src: "/drill-head.webp", alt: "The drive grips a length of drill pipe." },
     },
     {

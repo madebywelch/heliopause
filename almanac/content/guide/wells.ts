@@ -5,7 +5,7 @@ export default {
   keywords: ["oil field", "brine deposit"],
   order: 11,
   since: "0119",
-  changed: "0258",
+  changed: "0261",
   summary: "A well taps a buried bed of light oil on Vesper or lithium brine on Ochre.",
   action: "Use Turnstone’s WELL display to find a bed within reach and centre the drill over it.",
   related: ["turnstone", "drilling", "vesper"],
@@ -28,9 +28,9 @@ export default {
       },
     },
     {
-      // Runtime/WellMotion.cs and WellState.cs.
+      // Runtime/WellMotion.cs, WellState.cs and ShipAcoustics.cs.
       heading: "Line up the drill",
-      body: "Read the sideways and forward distances from the drill. If the centre is left and aft, slide left and reverse. When ON TARGET appears, press L if the gear is up, then land. If the slope is too steep, move to flatter ground within the radius or level a pad. Once all four feet are down, select DRILL. Look for the mast rising behind the cab.",
+      body: "Read the sideways and forward distances from the drill. If the centre is left and aft, slide left and reverse. When ON TARGET appears, press L if the gear is up, then land. If the slope is too steep, move to flatter ground within the radius or level a pad. Once all four feet are down, select DRILL. Watch the mast rise behind the cab and listen for it to lock upright.",
       picture: {
         src: "/drill-room.webp",
         alt: "The drill passes through the floor of Turnstone’s drill room.",

@@ -18,7 +18,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0248",
+  changed: "0262",
   related: ["soil-hose", "ores", "swift", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -47,11 +47,29 @@ export default {
       },
     },
     {
+      // Runtime/Hands.cs and HandsTools.cs (DrawChoice, BeltTool).
       heading: "Fill and use a can",
-      body: "No oil? Print a full can from 1 steel and 2 carbon. Hold E at a foam socket at home or aboard to refill it. To top up the ship’s reserve, print a foam refill from 2 carbon and 830 g of oil (1 L). Fill a canister at the black seep and leave it in your pack or ship stores. A full canister makes 20 refills. Stow the gun and press E at the ship’s socket to insert the refill. Real polyurethane foam uses chemicals made from petroleum.",
+      body: "Print a full can from 1 steel and 2 carbon. Put it in Quick access. Hold Backquote and press E to draw it, or hold D-pad down and press Square. When it runs dry, equip it and hold E at a foam socket at home or aboard ship.",
       picture: {
         src: "/foam-spray.webp",
         alt: "A can sprays a red jet of foam at a cabin door with lumps in red, blue and green.",
+      },
+    },
+    {
+      // Runtime/Crafting.cs (CanisterOil), MakerPrinter.cs, MakerSound.cs (Pour), Substance.cs (FoamCharge).
+      heading: "Feed the printer with oil",
+      body: "Fill an oil canister at a black seep. At the ship printer, choose Foam refill. Each refill takes 2 carbon and 830 g of oil (1 L). The printer draws from your pack first, then ship stores. Guests must carry their own oil. Listen for the canister landing and oil trickling into the printer. Watch the level fall on the canister beside the printer. A full canister makes 20 refills.",
+      picture: {
+        src: "/printer-oil.webp",
+        alt: "A white oil canister stands beside the lit printer with a line running to its cap.",
+      },
+    },
+    {
+      heading: "Top up the ship’s reserve",
+      body: "Look for the blue refill with an orange band. Stow the foam gun and press E at the ship’s foam socket to insert the refill. Each one adds a full can to the ship’s supply.",
+      picture: {
+        src: "/foam-refill.webp",
+        alt: "A gloved hand holds a blue refill with an orange band in front of the printer.",
       },
     },
     {

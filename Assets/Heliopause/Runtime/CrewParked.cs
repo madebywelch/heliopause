@@ -53,6 +53,52 @@ namespace Heliopause
             Get<CrewParked>()?.Changed();
         }
 
+        // A pilot's hull is fixed for the lifetime of a roster and its replicas.
+        // Reopen both ends through the usual saved crew flight with fresh rosters.
+        static (string name,string address,string shelf,bool host,uint seed,HomeRecord homes)? reload;
+        internal HomeRecord ChangingHomes { get; private set; }
+        float rejoinUntil,retryJoin;
+        uint? expectedSeed;
+
+        internal bool BoardParked(ShipRecord ship)
+        {
+            if(!IsHost || Visiting || !Keep(true)) return false;
+            int index=own.Parked==null ? -1 : Array.IndexOf(own.Parked,ship);
+            if(index<0) return false;
+            var current=own.Copy();
+            current.Port=current.Now.Mark;
+            var next=current.Board(index);
+            if(!notes.Write(next)) return false;
+            Farewell(Kind.ChangeShip);
+            ReloadCrew(next.Hull,next.Seed,true);
+            return true;
+        }
+
+        void ReloadCrew(ShipType hull,uint session,bool host)
+        {
+            var homes=IsHost && Active && !Journey.Keeps ? Get<CrewHomes>().ForChange() : null;
+            reload=(Name,Address,Shelf,host,session,homes);
+            Dispose();
+            game.ReloadCrew(hull,session);
+        }
+
+        internal void OpenAfterLoad()
+        {
+            OpenMenu();
+            if(reload is not { } resume) return;
+            reload=null;
+            (Name,Address,Shelf)=(resume.name,resume.address,resume.shelf);
+            ChangingHomes=resume.homes;
+            expectedSeed=resume.seed;
+            continuing=resume.host;
+            Connect(resume.host);
+            if(!resume.host)
+            {
+                rejoinUntil=deadline=Time.unscaledTime+(float)Patience;
+                Status="The host is changing ships. Rejoining crew.";
+            }
+        }
+
         internal void ParkForCheck(int? hull,Place place=default)
         {
             if(hull==null) { SetParked(null); return; }

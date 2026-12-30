@@ -20,15 +20,45 @@ namespace Heliopause
             var field=t.plants;
             if(!MeadowPair.Arrived) field.SowMeadow(true);
             BinarySystem.Advance(FloraField.RootSeconds+1);
-            for(double d=0;d<SolarSystem.DayOf(0);d+=300)
+            // Pick the highest unobscured sun over the whole recovery interval.
+            double noon=0;
+            float best=0;
+            float Sun(double delay)
             {
-                if(SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+d).Direction.y<.38f) continue;
-                BinarySystem.Advance(d);
-                break;
+                var star=SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,game.Local.Position.y,BinarySystem.Time+delay);
+                return star.Direction.y*star.Visibility;
             }
+            const int recovery=540;
+            for(double d=0;d<SolarSystem.DayOf(0);d+=900)
+            {
+                float height=Mathf.Min(Sun(d),Sun(d+recovery));
+                if(height>best) (best,noon)=(height,d);
+            }
+            BinarySystem.Advance(noon);
             game.weather.Simulate(game,1f/60);
             field.RegrowAtOnce();
-            var beds=field.NitrogenBeds(t);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            Vector3 eye=default,middle=default;
+            bool Clear(Vector3[] roots)
+            {
+                middle=(roots[0]+roots[2])*.5f;
+                var across=Vector3.ProjectOnPlane(roots[2]-roots[0],up).normalized;
+                eye=middle+up*1.65f+Vector3.Cross(up,across)*.95f;
+                foreach(var root in roots)
+                {
+                    if(Occluded(root+up*.24f,-game.weather.daylight.transform.forward,16)) return false;
+                    for(int i=-1;i<=1;i++)
+                    {
+                        var to=root+up*.12f+across*(i*.14f)-eye;
+                        if(Occluded(eye,to.normalized,to.magnitude-.18f)) return false;
+                    }
+                }
+                return true;
+            }
+            bool Occluded(Vector3 from,Vector3 direction,float length) =>
+                field.Identify(new Ray(from,direction),length,out _,out _,out _);
+            field.Refresh(true); // Identify tests only submitted plants.
+            var beds=field.NitrogenBeds(t,Clear);
             yield return Frames(24);
             field.RegrowAtOnce();
             for(int crop=1;crop<=10;crop++)
@@ -49,21 +79,23 @@ namespace Heliopause
                 }
             }
             RunChecks.CheckNitrogen(field,beds);
-            Vector3 At(CrewPlants.Change bed)
-            {
-                FloraField.SedgePoint(bed.Bed,out double e,out double n);
-                return Place(e,n,OceanWorld.Height(e,n));
-            }
-            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            var middle=(At(beds[0])+At(beds[2]))*.5f;
-            var ahead=Vector3.Cross(At(beds[2])-At(beds[0]),up).normalized;
-            var eye=middle+up*1.05f-ahead*1.32f;
-            foreach(int seconds in new[]{0,540})
+            foreach(int seconds in new[]{0,recovery})
             {
                 BinarySystem.Advance(seconds);
-                game.weather.Simulate(game,1f/60);
-                yield return Frames(20);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(middle+up*.14f-eye,up));
+                game.eyes.fieldOfView=43;
+                for(int frame=0;frame<24;frame++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    field.Refresh(false);
+                    yield return Frames(1);
+                }
                 field.RegrowAtOnce();
+                var lamp=game.weather.daylight;
+                float elevation=Vector3.Dot(up,-lamp.transform.forward);
+                Debug.Log($"LOOK nitrogen {seconds}s sun {elevation:F3}, intensity {lamp.intensity:F3}");
+                if(elevation<.38f || lamp.intensity<=0)
+                    throw new InvalidOperationException("No direct daylight over the beds");
                 string Report(int i)
                 {
                     var plug=field.sedges[beds[i].Donor];

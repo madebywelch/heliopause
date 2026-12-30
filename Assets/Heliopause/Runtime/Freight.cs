@@ -151,7 +151,7 @@ namespace Heliopause
             else if(action==Departure.Resume) ContinueJourney();
             else if(action==Departure.Solo) NewJourney();
             else if(action==Departure.Settle) SettleOut();
-            else if(action==Departure.Crew) Crew.OpenMenu();
+            else if(action==Departure.Crew) Crew.OpenAfterLoad();
         }
     }
 }

@@ -16,7 +16,7 @@ namespace Heliopause
         readonly UTF8Encoding Utf8=new(false,true);
         // The first byte of every message. The three used before admission
         // keep their numbers for good. See CrewHello.
-        enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Replica=11, Bye, CircuitCheck, LegacySettlement }
+        enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Replica=11, Bye, CircuitCheck, LegacySettlement, ChangeShip }
 
         // Message 10 was the live share path. Never reuse it.
         const int CargoLayout=12;
@@ -189,6 +189,8 @@ namespace Heliopause
 
         void Begin(int number,int dock,double epoch,double lead,Vector2Int[] berths)
         {
+            expectedSeed=null;
+            rejoinUntil=0;
             var self=NewPilot(number,dock,Name);
             self.Frame=game.DepartWithCrew(seed,dock,epoch,(float)(epoch+lead),berths,IsHost ? coming?.Port : null);
             self.Frame.Deck=number;
@@ -201,6 +203,7 @@ namespace Heliopause
             Pilots=new[]{self};
             display=new CrewDisplay(game);
             StartReplicas();
+            ChangingHomes=null;
             if(IsHost) SetParked(coming?.Parked);
             Survey();
             PlayerPrefs.SetString(Prefs+"Name",Name);
@@ -598,6 +601,12 @@ namespace Heliopause
                         break;
                     }
                     if(!IsHost && e.Payload[0]==(byte)Kind.Refusal) { Refused(e.Payload); break; }
+                    if(!IsHost && Active && e.Payload[0]==(byte)Kind.ChangeShip && e.Payload.Length==1)
+                    {
+                        if(Keep(true)) ReloadCrew(game.Hull,seed,false);
+                        else Fail("Could not save before the host changed ships.");
+                        break;
+                    }
                     if(e.Payload[0]==(byte)Kind.Bye && e.Payload.Length==1)
                     {
                         if(!IsHost) { Fail("The host ended the session."); break; }
@@ -650,6 +659,13 @@ namespace Heliopause
                     break;
                 case CrewEventKind.Error:
                     if(Active && !IsHost) { Interrupted(e.Error,Time.unscaledTimeAsDouble); break; }
+                    if(e.Error=="Connection refused" && Time.unscaledTime<rejoinUntil)
+                    {
+                        link.Dispose();
+                        link=new CrewTransport();
+                        retryJoin=Time.unscaledTime+1;
+                        break;
+                    }
                     Fail(e.Error=="Connection refused"?"Connection refused. Check the host address and start hosting first.":
                         e.Error==CrewTransport.Declined?"The host runs a different build. Both pilots need the same download.":
                         e.Error??"Connection failed.");
@@ -699,6 +715,11 @@ namespace Heliopause
             double begun=CrewTransport.Now;
             try
             {
+                if(retryJoin>0 && Time.unscaledTime>=retryJoin)
+                {
+                    retryJoin=0;
+                    link.Join(Address,Port);
+                }
                 PairClocks();
                 if(Active) BinarySystem.Follow(sky,Time.unscaledTimeAsDouble);
                 // Read what has come. A flood gets two milliseconds of a frame
@@ -842,6 +863,9 @@ namespace Heliopause
             own=coming=null;
             looked=null;
             continuing=heard=false;
+            expectedSeed=null;
+            ChangingHomes=null;
+            retryJoin=rejoinUntil=0;
             lostAt=-1;
             calls=0;
             calling=false;

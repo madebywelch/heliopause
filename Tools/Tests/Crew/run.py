@@ -114,6 +114,8 @@ PARTS = ('homes', 'deck', 'hold', 'walks', 'freight', 'transit')
 
 def hulls(part):
     """The ships of host and guest. Only two of one plan can board each other."""
+    if part == 'parked':
+        return 'Swift', 'Swift'
     if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit'):
         return 'Dray', 'Dray'
     if part == 'homes' or os.getenv('CREW_LANDED') == '1' or os.getenv('CREW_PLANTS'):
@@ -826,7 +828,7 @@ if __name__ == '__main__':
                     print('PASS Two players at the slings')
                 elif kind == 'parked':
                     pair(player, port, run, logs / kind, kind)
-                    print('PASS Parked Dray on late join and reconnect, 83 bytes per connection and zero at rest')
+                    print('PASS Parked Dray on late join and reconnect, Swift and Dray swap for both pilots through Continue')
                 elif kind == 'openings':
                     pair(player, port, run, logs / kind, kind)
                     for role in ('host', 'guest'):

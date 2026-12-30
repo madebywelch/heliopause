@@ -21,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0257",
+  changed: "0262",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -48,7 +48,7 @@ export default {
     {
       // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.
       heading: "Coast, brake and land",
-      body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. Press R to level out. If the gear is up, press L or D-pad up to lower it. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake.",
+      body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. Fast airflow can tear the legs off. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake.",
       picture: {
         src: "/swift-frame.webp",
         alt: "Swift rests on its landing legs beside a stand of trees.",
@@ -101,10 +101,10 @@ export default {
       },
     },
     {
-      // Runtime/CrewMenu.cs and CrewAccount.cs (SignOut).
-      heading: "Sign out of the mega server",
+      // Runtime/CrewMenu.cs and CrewAccount.cs (CrewMacRefreshStore, CrewMemoryRefreshStore, Exchange, SignOut).
+      heading: "Rejoin the mega server or sign out",
       keywords: ["log out", "logout", "switch account"],
-      body: "Open Multiplayer. At the bottom, look for Signed in beside Mega server. Choose Sign out to clear your sign-in on this computer, even offline. Choose Join mega server to sign in again through your browser.",
+      body: "Open Multiplayer and choose Join mega server. Sign in through your browser the first time. Rejoin without the browser while the game is open and your sign-in is valid. On Mac, your sign-in also survives restarts and game updates. To switch accounts, choose Sign out beside Signed in, even offline. Join again to open the browser.",
       picture: {
         src: "/sign-out.webp",
         alt: "The Sign out button sits to the right of Signed in at the bottom of Multiplayer.",

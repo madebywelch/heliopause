@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0256",
+  changed: "0262",
   related: ["vesper", "reedhart", "lumen-plants", "soil-hose", "compost-bin"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
@@ -72,13 +72,22 @@ export default {
       },
     },
     {
-      // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
+      // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, KeeperCase.cs (AimKeeperCase), CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
       // Runtime/FloraPasture.cs (CanCut, Bundle, Spread), Substance.cs (Cuttings).
       heading: "Replant Ribbon Sedge",
-      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look through the lit case window for the tuft and its roots. Look for damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to open the case and plant it. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds. Grazers eat the same blades you cut. At Cut dry sedge, press F for 5 g. The roots stay in place. With compost in your pack and empty hands, press F at Spread 6 g of compost to speed up regrowth. New shoots stay in place.",
+      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look through the lit case window for the tuft and its roots. To store the sealed case, aim at a clear deck or home floor and press E. Press E again to pick it up. To plant, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to open the case and plant it. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds.",
       picture: {
         src: "/sedge-ring.webp",
         alt: "A green ring marks a spot where the tuft in your hand will take root.",
+      },
+    },
+    {
+      // Runtime/FloraPasture.cs (KnotRoots, BiteSedge, Spread, CanCut), FloraLife.cs.
+      heading: "Keep grazed sedge green",
+      body: "Repeated grazing turns replanted Ribbon Sedge yellow. Plant within 0.8 m of Knotbloom to slow the loss of colour. After grazing, carry compost in your pack and press F with empty hands at Spread 6 g of compost. One dose helps the blades grow back once. To collect dry blades for the compost bin, press F at Cut dry sedge. Each cut gives 5 g and leaves the roots in place.",
+      picture: {
+        src: "/sedge-pasture.webp",
+        alt: "Grazed blades are yellow on the left and green beside Knotbloom on the right.",
       },
     },
     {

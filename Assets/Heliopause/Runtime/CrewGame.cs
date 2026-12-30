@@ -63,6 +63,12 @@ namespace Heliopause
             SetPointer(free);
         }
 
+        internal void ReloadCrew(ShipType hull,uint seed)
+        {
+            Order(Departure.Crew,hull,seed);
+            SceneManager.LoadScene(gameObject.scene.buildIndex);
+        }
+
         internal void EndCrew(string reason)
         {
             if(Boarding) { way.Fail(reason); return; }

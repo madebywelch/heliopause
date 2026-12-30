@@ -277,8 +277,9 @@ namespace Heliopause
         }
 
         internal bool TestFlight { get; private set; }
-        internal bool CanTestShip => !AtTitle && !Boarding && !nextSite.HasValue && !Lost &&
-            !Route.Active && Crew is { Active:false, Connecting:false, Visiting:false, MenuOpen:false };
+        internal bool CanTestShip => CanChangeShip && !Crew.Active;
+        bool CanChangeShip => !AtTitle && !Boarding && !nextSite.HasValue && !Lost &&
+            !Route.Active && Crew is { Connecting:false, Visiting:false, MenuOpen:false };
 
         internal bool TestShip(ShipType ship)
         {
@@ -302,10 +303,9 @@ namespace Heliopause
                         Notify("A guest is aboard. Wait for them to leave before changing ships.");
                         return;
                     }
-                Notify("Change ships in your solo journey.");
-                return;
+                if(!Crew.IsHost) { Notify("Only the host can change ships."); return; }
             }
-            if(!CanTestShip || !Poor || TestFlight) { Notify("Wait until your journey resumes."); return; }
+            if(!CanChangeShip || !Crew.Active && !Poor || TestFlight) { Notify("Wait until your journey resumes."); return; }
             if(!FreightLanded) { Notify("Land on dry ground before changing ships."); return; }
             if(EngineOn || EngineSpool>0) { Notify("Stop the engines before changing ships."); return; }
             if(Full || Home.Carried!=null) { Notify("Put down what you are carrying first."); return; }
@@ -318,6 +318,11 @@ namespace Heliopause
                 if(!site.Standing || home.World!=ship.Port.World || !Home.ShipNear(FreightPeer,home.World,home.East,home.North) ||
                     FreightRoute.Offset(home.World,home.East/OceanWorld.Radius,home.North/OceanWorld.Radius,
                         ship.Port.East,ship.Port.North).magnitude>HomeLedger.Hose) continue;
+                if(Crew.Active)
+                {
+                    if(!Crew.BoardParked(ship)) Notify("Could not save both ships. Still flying "+Hull.Name+".");
+                    return;
+                }
                 if(!Journey.Board(this,ship)) { Notify("Could not save both ships. Still flying "+Hull.Name+"."); return; }
                 ChangeShip(Departure.Resume,Journey.SavedShip,Journey.Seed);
                 return;

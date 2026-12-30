@@ -1,3 +1,6 @@
+0264
+- Guests rejoin automatically when the host changes ships at home
+
 0263
 - Dray outlines stand on sloped pads and flag gaps in the berth
 - Turnstone's mast hums as it lowers and clunks into place
