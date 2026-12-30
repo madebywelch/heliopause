@@ -33,6 +33,8 @@ namespace Heliopause
         // Degrees, both leaves alike, positive lifts the cells towards the lid.
         internal float Tilt { get=>tilt; set { tilt=Clamp(value,-MostTilt,MostTilt); Pose(); } }
 
+        internal void BreakLeaf() => leftLeaf.gameObject.SetActive(false);
+
         // Where the cells of open leaves look, in the space the case stands in.
         internal Vector3 Normal => Case.rotation*new Vector3(0,Sin(tilt*Deg2Rad),-Cos(tilt*Deg2Rad));
 

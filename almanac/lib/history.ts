@@ -46,7 +46,7 @@ const subjects: Record<string, RegExp> = {
   "air-unit": /\bhomes lose air\b/i,
   "oil-tank": /\b(?:draw oil from a home tank|oil canister and the foam refill)\b/i,
   liquids: /\b(?:oil|brine|Seep bubbles|The pump knocks)\b/i,
-  ores: /\b(?:hull plate|ore|banded iron|load of iron|reusable straps)\b/i,
+  ores: /\b(?:hull plate|ore|banded iron|load of iron|reusable straps|print a satellite)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.
   robot:
     /\b(?:Wire the Dray|crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,

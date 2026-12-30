@@ -4,12 +4,6 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // A struck case has its own spinning model when the collision system is installed.
-    internal static class SatelliteDrawing
-    {
-        internal static bool DrawingStruck(this Expedition game,Satellite satellite) => false;
-    }
-
     public sealed partial class CourierManifest
     {
         internal bool Deploy(Shipment job,int peer)
@@ -140,7 +134,7 @@ namespace Heliopause
             int count=0;
             if(InOrbit && !AtTitle) foreach(var satellite in Satellites)
             {
-                if(satellite.Lost || satellite.Path.World!=Path.World || this.DrawingStruck(satellite)) continue;
+                if(satellite.Lost || satellite.Path.World!=Path.World || satellite.Spin>0) continue;
                 var at=Quaternion.Inverse(Rotation)*Path.Local(satellite.PositionNow-Path.RelativePosition);
                 if((at-eyes.transform.position).sqrMagnitude>500*500) continue;
                 if(count==nearbyRelays.Count) nearbyRelays.Add(new SatelliteModel(null));

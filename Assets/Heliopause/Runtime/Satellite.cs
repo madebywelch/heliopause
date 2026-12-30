@@ -20,6 +20,9 @@ namespace Heliopause
     [Serializable]
     internal struct SatelliteRecord
     {
+        public float Spin;
+        public double SpinStart;
+        public bool BrokenLeaf;
         public int Id, World;
         public byte Home;
         public double Epoch, Charge, SilentSeconds;
@@ -30,6 +33,7 @@ namespace Heliopause
         public HomePacket Packet;
 
         internal bool Valid => Id>0 && (uint)World<OceanWorld.WorldCount &&
+            Spin is >=0 and <=360 && SpinStart>=0 && SpinStart<=Epoch &&
             Epoch is >=0 and <=1e10 && Charge is >=0 and <=Satellite.Capacity &&
             SilentSeconds is >=0 and <=1e10 && math.lengthsq(Position) is >0 and <1e40 && math.lengthsq(Velocity)<1e20 &&
             Normal.sqrMagnitude is >.999f and <1.001f &&
@@ -37,7 +41,7 @@ namespace Heliopause
             Panels.x is >=0 and <=1 && Panels.y is >=0 and <=1 && Panels.z is >=-90 and <=90;
     }
 
-    internal sealed class Satellite
+    internal sealed partial class Satellite
     {
         // Joules. 12 Wh runs the 12 W radio for 60 minutes. At Vesper a
         // face-on pair gives 36 W, replacing a 47 minute shadow in 23.5 min.
@@ -61,14 +65,13 @@ namespace Heliopause
             : $"Satellite {Id}    Silent for {Avionics.TimeLeft((float)silentSeconds)}";
 
         // The radio ticks in whole seconds. Between ticks the ship keeps moving.
-        internal double3 PositionNow
+        internal double3 PositionNow => PositionAt(Math.Clamp(BinarySystem.Time,Path.Epoch,Path.Epoch+1));
+
+        double3 PositionAt(double time)
         {
-            get
-            {
-                double t=Math.Clamp(BinarySystem.Time-Path.Epoch,0,1);
-                return Path.RelativePosition+t*(Path.RelativeVelocity+.5*t*
-                    BinarySystem.Acceleration(Path.World,Path.RelativePosition,Path.Epoch,out _));
-            }
+            double t=time-Path.Epoch;
+            return Path.RelativePosition+t*(Path.RelativeVelocity+.5*t*
+                BinarySystem.Acceleration(Path.World,Path.RelativePosition,Path.Epoch,out _));
         }
 
         internal bool Lost { get; private set; }
@@ -85,6 +88,7 @@ namespace Heliopause
             (Across,Panels)=(s.Across,s.Panels);
             silentSeconds=s.SilentSeconds;
             Packet=s.Packet;
+            (Spin,SpinStart,BrokenLeaf)=(s.Spin,s.SpinStart,s.BrokenLeaf);
             Path=new Orbit(s.World,s.Position,s.Velocity,s.Epoch);
             (Id,Home,Normal,Open,Charge,Lost)=(s.Id,s.Home,s.Normal,s.Open,s.Charge,s.Lost);
         }
@@ -92,6 +96,7 @@ namespace Heliopause
         internal SatelliteRecord Capture() => new() {
             Across=Across, Panels=Panels, Id=Id, Home=Home, World=Path.World, Epoch=Path.Epoch,
             Position=Path.RelativePosition, Velocity=Path.RelativeVelocity,
+            Spin=Spin, SpinStart=SpinStart, BrokenLeaf=BrokenLeaf,
             Normal=Normal, Open=Open, Charge=Charge, Lost=Lost, SilentSeconds=silentSeconds, Packet=Packet
         };
 
@@ -104,7 +109,17 @@ namespace Heliopause
             return path.Altitude<=OceanWorld.IntactHeight(world,path.Latitude*radius,path.Angle*radius,0);
         }
 
-        // Whole seconds from release keep integration independent of frame
+        void Power(double seconds)
+        {
+            var sun=SolarSystem.At(Path.BarycentricPosition,Path.Epoch);
+            // Average over the tumble to avoid aliasing a full turn per radio tick.
+            double incidence=!Open ? 0 : Spin>0 ? .1 : Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection));
+            if(BrokenLeaf) incidence*=.5;
+            Charge=Math.Clamp(Charge+seconds*(Output(incidence,sun)-Radio),0,Capacity);
+            silentSeconds=Charge>0?0:silentSeconds+seconds;
+        }
+
+        // Whole seconds from release or impact keep integration independent of frame
         // boundaries and saves. A lost path stops at the first contact epoch.
         internal int Advance(double until,int budget,HomeField homes=null)
         {
@@ -115,10 +130,7 @@ namespace Heliopause
                 used++;
                 Path.Propagate(1,.5);
                 if(Contact(Path)) { Lost=true; break; }
-                var sun=SolarSystem.At(Path.BarycentricPosition,Path.Epoch);
-                double incidence=Open?Math.Max(0,Vector3.Dot(Normal,sun.PlanetDirection)):0;
-                Charge=Math.Clamp(Charge+Output(incidence,sun)-Radio,0,Capacity);
-                silentSeconds=Charge>0?0:silentSeconds+1;
+                Power(1);
                 if(Transmitting && site is { Standing:true } && site.Anchor.World==Path.World &&
                     (!Packet.Matches(site) || Path.Epoch-Packet.Epoch>=60))
                     Receive(homes,site);
@@ -158,6 +170,7 @@ namespace Heliopause
 
         internal void RestoreSatellites(SatelliteRecord[] records)
         {
+            foreach(var satellite in Satellites) satellite.Hide();
             Satellites.Clear();
             nextSatellite=0;
             if(records==null) return;
@@ -172,6 +185,7 @@ namespace Heliopause
                 if(nextSatellite>=Satellites.Count) nextSatellite=0;
                 budget-=Satellites[nextSatellite++].Advance(BinarySystem.Time,budget,Home);
             }
+            foreach(var satellite in Satellites) if(satellite.Spin>0) satellite.Draw(this);
         }
     }
 }

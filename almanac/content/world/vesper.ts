@@ -131,10 +131,10 @@ export default {
     {
       // Runtime/FaunaFoldray.cs (Bank, Here, Draw).
       heading: "Among the Knotbloom",
-      body: "On a calm day, watch for a dark, spotted Foldray skimming the meadow. Follow it from an open flower to a flat stone. The nest lies in a different meadow on the new terrain. Older flights keep the original site.",
+      body: "On a calm day, watch for a Foldray with long copper-brown wings skimming the meadow. Follow it from an open flower to a flat stone. The nest lies in a different meadow on the new terrain. Older flights keep the original site.",
       picture: {
         src: "/foldray-wild-0.webp",
-        alt: "A dark Foldray with pale spots along its wings flies low between the grass stems.",
+        alt: "A Foldray raises its wings among the grass stems, showing the pale ribs underneath.",
       },
     },
     {

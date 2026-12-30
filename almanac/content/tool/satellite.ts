@@ -1,0 +1,73 @@
+import { materials, prints } from "../../lib/ores";
+
+const parts = prints.find((row) => row.name === "Satellite")?.cost;
+const recipe = parts
+  ? new Intl.ListFormat("en").format(
+      parts.map(([id, count]) => `${count} ${materials[id].toLowerCase()}`),
+    )
+  : null;
+
+// Tracking shipped in 0337. Runtime/Substance.cs (Items, Print), Crafting.cs (TakeBox),
+// Spacewalk.cs (Line.Clip), FreightSatellite.cs (SatelliteHands, WorkSatellite, ReleaseSatellite),
+// SatelliteModel.cs (MostTilt), SatelliteForecast.cs (Finish), Satellite.cs (Capacity, Radio, Readout).
+export default {
+  name: "Satellite",
+  since: "0337",
+  changed: "0342",
+  keywords: ["satellites", "safety line", "spacewalk", "battery only", "misses home"],
+  related: ["places", "ores", "home", "heron", "furnace"],
+  summary: "A satellite is a solar-powered radio that reports on your home as it passes overhead.",
+  action: "Print one aboard your ship and launch it by hand from the safety line in orbit.",
+  facts: [
+    ["Mass", "20", "kg"],
+    ["Print time at full power", "60", "s"],
+    ["Print energy", "0.75", "kWh"],
+    ["Panel tilt either way", "90", "°"],
+    ["Radio draw", "12", "W"],
+    ["Full battery in darkness", "60", "min"],
+    ["Push speed", "0.25 to 3", "m/s"],
+  ],
+  hero: {
+    src: "/0342-satellite.webp",
+    alt: "Both solar panels spread out from the case in the pilot’s hand.",
+  },
+  sections: [
+    {
+      heading: "Take the case outside",
+      body: `At the ship printer, choose Satellite.${recipe ? ` Bring ${recipe}.` : ""} Only the captain can print, collect and launch it. Empty your hands to take the case. In orbit, step through the hatch. The line clips on automatically. Drift clear of the hull and stop gripping or hauling.`,
+      picture: {
+        src: "/heron-bench.webp",
+        alt: "Heron’s printer sits at the right end of the wooden bench beside the helm.",
+      },
+    },
+    {
+      heading: "Turn the panels to the sun",
+      body: "Hold L (L3) until the left panel opens. Release and hold again for the right. Hold again to tilt both toward the sun. Each new hold reverses the tilt. Aim for more than 12 W so the battery charges. Compare Longest darkness with the hour a full battery lasts.",
+      picture: {
+        src: "/0342-forecast.webp",
+        alt: "The panels supply 35 W against a 12 W draw. The longest stretch in shadow is 44.3 minutes.",
+      },
+    },
+    {
+      heading: "Launch over your world",
+      body: "Look where you want the case to go. Check the next two orbits for a pass over home. If you see “Misses home”, change your aim and check again. Hold G (R3) to build speed and release to launch. Look for the satellite number and charge.",
+      picture: {
+        src: "/0338-satellite.webp",
+        alt: "Satellite 1 circles Vesper at 145 km with a full battery.",
+      },
+    },
+    {
+      heading: "Check the first report",
+      body: "Press M and select the world to trace the dotted orbit. Point to your home in Places to read Last pass. If the forecast said “No home on this world”, the satellite went up without a link to a home.",
+      picture: {
+        src: "/0339-pass.webp",
+        alt: "The last pass over North Ridge shows the home’s stored energy and hall temperature.",
+      },
+    },
+  ],
+  drawing: {
+    src: "/satellite.svg",
+    alt: "Open the left panel, then the right, then tilt both before pushing the case away.",
+    caption: "Release L or L3 between holds. Both panels must open fully before they supply power.",
+  },
+};

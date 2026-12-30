@@ -2,10 +2,10 @@
 export default {
   name: "Foldray",
   since: "0288",
-  changed: "0302",
+  changed: "0343",
   related: ["vesper", "vesper-plants", "wickwing", "home"],
   keywords: ["pearls", "Knotbloom", "nectar"],
-  summary: "The Foldray is a low-flying pollinator with dark wings edged in pale spots.",
+  summary: "The Foldray is a low-flying pollinator with long copper-brown wings.",
   action: "On Vesper, follow one back from the Knotbloom to a nest under a flat stone.",
   facts: [
     // Runtime/HomePearls.cs (Pocket).
@@ -17,7 +17,7 @@ export default {
   ],
   hero: {
     src: "/foldray-wild-0.webp",
-    alt: "A Foldray skims between grass stems with its wide wings spread and a narrow tail trailing behind.",
+    alt: "A Foldray raises its wings among the grass stems, showing the pale ribs underneath.",
   },
   drawing: {
     // Runtime/HomePearls.cs (Drains, SplitFood).
@@ -33,7 +33,7 @@ export default {
       body: "On Vesper’s original and new terrain, look among the Knotbloom in the meadow. The family comes into view within 32 m of the nest.",
       picture: {
         src: "/foldray-wild-2.webp",
-        alt: "A Foldray steps onto the stone lip beside a straw nest. The rest of the family lies together in the shade.",
+        alt: "A Foldray glides over the stone lip toward a straw nest sheltered by a flat rock.",
       },
     },
     {
@@ -42,7 +42,7 @@ export default {
       keywords: ["Hand case", "cold sleep"],
       picture: {
         src: "/0291-nest.webp",
-        alt: "A Foldray returns to the woven nest where the family rests beneath a slab of stone.",
+        alt: "A Foldray stands on the stone with its wings folded beside the straw rim of the nest.",
       },
       body: "In calm daylight, watch for one Foldray at a time to leave the stone for an open Knotbloom. It brings nectar back to the family. Listen for a pearl rolling into a hollow as they store the surplus. When fresh sugar runs out, they open a pearl for food. The family stays at the wild nest. You can’t take Foldrays or their pearls home in a Hand case.",
     },

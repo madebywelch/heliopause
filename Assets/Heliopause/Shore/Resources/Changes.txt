@@ -1,3 +1,7 @@
+0345
+- Hit a satellite and it tumbles away. Hard hits break a solar leaf
+- The first step out of Swift on Vesper is smoother
+
 0344
 - Repairs that you will not notice
 

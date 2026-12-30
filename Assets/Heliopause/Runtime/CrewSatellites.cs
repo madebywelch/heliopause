@@ -57,6 +57,7 @@ namespace Heliopause
             w.Raw(ref s.Velocity.x); w.Raw(ref s.Velocity.y); w.Raw(ref s.Velocity.z);
             w.Raw(ref s.Normal.x); w.Raw(ref s.Normal.y); w.Raw(ref s.Normal.z);
             w.Flag(ref s.Open); w.Flag(ref s.Lost);
+            w.Raw(ref s.Spin); w.Raw(ref s.SpinStart); w.Flag(ref s.BrokenLeaf);
 
             ref var p=ref s.Packet;
             w.Flag(ref p.Received);
@@ -83,7 +84,7 @@ namespace Heliopause
         void Publish(Satellite body,int target)
         {
             var s=body.Capture();
-            var w=CrewWire.Writer(157).Write();
+            var w=CrewWire.Writer(169).Write();
             Walk(w,ref s);
             if(!w.Ok || !s.Valid) throw new System.InvalidOperationException($"Invalid satellite {body.Id}");
             Send(w.Written.ToArray(),target);
@@ -99,7 +100,11 @@ namespace Heliopause
             var bodies=game.Satellites;
             int at=bodies.FindIndex(body=>body.Id==s.Id);
             if(at<0) bodies.Add(new Satellite(s));
-            else bodies[at]=new Satellite(s);
+            else
+            {
+                bodies[at].Hide();
+                bodies[at]=new Satellite(s);
+            }
             return Verdict.Applied;
         }
     }

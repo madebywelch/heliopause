@@ -30,7 +30,7 @@ namespace Heliopause
             int slot=CrewMeter.Channels+channel.Channel;
             long Bytes()=>crew.ParkedMeter is CrewMeter m?(IsHost?m.Out:m.In)[slot]:0;
             yield return Wait("satellite on late join",()=>bodies.Count==1 && Bytes()>0 && bodies[0].Path.Epoch>=2,120);
-            using(var invalid=new BinaryReader(new MemoryStream(new byte[82])))
+            using(var invalid=new BinaryReader(new MemoryStream(new byte[94])))
                 Verify(channel.Receive(IsHost?1:0,invalid)==Verdict.Malformed && bodies.Count==1,
                     "invalid satellite refused");
             var first=bodies[0].Capture();
@@ -63,16 +63,26 @@ namespace Heliopause
                 bodies[1].Open=true;
             }
             yield return Wait("leaves turned",()=>bodies[1].Open && bodies[1].Normal.Equals(Vector3.right));
+            yield return Sync("turned");
+            if(IsHost)
+            {
+                bodies[1].Spin=288;
+                bodies[1].SpinStart=1.25;
+                bodies[1].BrokenLeaf=true;
+                channel.Changed(bodies[1]);
+            }
+            bool Struck()=>bodies[1].Spin==288 && bodies[1].SpinStart==1.25 && bodies[1].BrokenLeaf;
+            yield return Wait("impact replicated",Struck);
             double epoch=bodies[1].Path.Epoch;
             yield return Wait("orbit advances silently",()=>bodies[1].Path.Epoch>=epoch+2);
-            Verify(Bytes()==168+93+2*134,$"one record per change, {Bytes()} bytes");
+            Verify(Bytes()==180+105+3*146,$"one record per change, {Bytes()} bytes");
             var prior=crew.ParkedMeter;
             if(!IsHost) bodies.Clear();
             yield return Sync("cut");
             if(IsHost) crew.CutGuest();
-            yield return Wait("both satellites after reconnect",()=>crew.ParkedMeter!=prior && Bytes()==168+134 &&
+            yield return Wait("both satellites after reconnect",()=>crew.ParkedMeter!=prior && Bytes()==180+146 &&
                 bodies.Count==2 && bodies[0].Packet.Equals(first.Packet) && bodies[1].Packet.Received &&
-                bodies[0].Id==1 && bodies[1].Id==2 && bodies[1].Open,60);
+                bodies[0].Id==1 && bodies[1].Id==2 && bodies[1].Open && Struck(),60);
             yield return Sync("complete");
             finished=true;
             Debug.Log("CREW DONE "+Role);

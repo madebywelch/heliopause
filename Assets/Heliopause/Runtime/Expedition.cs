@@ -1716,6 +1716,8 @@ namespace Heliopause
             {
                 Translation=AtLimit ? new(side,lift,0) : input;
                 var coasting=Walk.Left || Minding && Walk.Floating ? Path.Preview() : null;
+                var start=Path.RelativePosition;
+                double since=Path.Epoch;
                 bool stationed=Debris.Station(this,input,SpeedCap,elapsed,mass,epoch,out float course);
                 if(!stationed) course=ProximityFlight.Fly(Path,Rotation,input,SpeedCap,Holding,elapsed,epoch:epoch,spool:EngineSpool,
                     accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift,minding:Minding);
@@ -1724,7 +1726,19 @@ namespace Heliopause
                     coasting.Propagate(elapsed,.5,epoch);
                     Walk.Leave(Path.LocalVelocity-coasting.LocalVelocity);
                 }
-                if(Path.World==OceanWorld.World) FollowCourse(course);
+                if(Path.World==OceanWorld.World)
+                {
+                    FollowCourse(course);
+                    if(Crew is not { Active:true, IsHost:false })
+                    {
+                        foreach(var satellite in Satellites)
+                        {
+                            if(!satellite.Sweep(Path,start,since,Rotation,mass.Kilograms,out var point,out var recoil)) continue;
+                            damage.Scrape(point,recoil,recoil.magnitude);
+                            Crew?.Get<CrewSatellites>()?.Changed(satellite);
+                        }
+                    }
+                }
                 if(Path.World!=OceanWorld.World)
                 {
                     StopTurn(Path.FrameChange*Rotation);

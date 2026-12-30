@@ -15,7 +15,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0294",
+  changed: "0342",
   related: [
     "cellarer",
     "soil-hose",
