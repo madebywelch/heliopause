@@ -54,7 +54,9 @@ namespace Heliopause
         static uint Join(uint h,uint k) => Stir(unchecked(h*747796405u+k+0x2f0b4c47u));
 
         internal static uint Of(uint herd,uint a,uint b=0,uint c=0) =>
-            Join(Join(Join(Join(OceanWorld.Seed(OceanWorld.World),herd),a),b),c);
+            Seeded(OceanWorld.Seed(OceanWorld.World),herd,a,b,c);
+        internal static uint Seeded(uint seed,uint herd,uint a,uint b=0,uint c=0) =>
+            Join(Join(Join(Join(seed,herd),a),b),c);
         internal static float Unit(uint herd,uint a,uint b=0,uint c=0) => (Of(herd,a,b,c)>>8)*(1f/16777216);
     }
 }

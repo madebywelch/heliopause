@@ -7,7 +7,7 @@ Shader "Heliopause/Packed soil"
     {
         _Tint ("Soil, linear", Vector) = (.108,.071,.043,1)
         _Slip ("Way of the hull through the soil, in its own axes", Vector) = (0,0,0,0)
-        _Pressed ("In a doorway 2, against glass 1, on the hull -1, on one of another class -2", Float) = 0
+        _Pressed ("In the claw 3, in a doorway 2, against glass 1, on the hull -1, on one of another class -2", Float) = 0
     }
     SubShader
     {
@@ -93,6 +93,12 @@ Shader "Heliopause/Packed soil"
                     // Packed snow has no stones and hardly a dark hollow. Light runs on inside it.
                     float snow = smoothstep(.45,.6,_Tint.b);
                     soil = lerp(soil,1.12*_Tint.rgb*(.86+.20*lumps.r+.42*(crumbs.g-.5)+.30*(grains.b-.5)+.24*(grit.b-.5)),snow);
+                    // Clumps passing under the small inspection lamp in the claw.
+                    if (_Pressed>2.5)
+                    {
+                        float clump = sin(i.local.z*314.159 + 3*crumbs.g + grains.r);
+                        soil *= 1 + _Slip.w*(.65 + 1.15*clump);
+                    }
                     n = normalize(lerp(n,front ? i.n : -i.n,.30*snow));
                 }
                 float3 light;

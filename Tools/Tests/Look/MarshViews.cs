@@ -14,24 +14,32 @@ namespace Heliopause
         static IEnumerator MarshSneak(Vector3 spot,Vector3 light)
         {
             OceanWorld.World=0;
+            deadline+=480;
             Helmet(false);
+            game.Pack.Stow();
             LifeAtlas.Forget();
             LifeAtlas.Survey(LifeAtlas.DemeOf(719617728));
-            const double x=518733.5,z=2811592.8;
-            float y=OceanWorld.IntactHeight(x,z);
-            yield return Attend(new Watch{home=LifeAtlas.Home(719617728),time=540,east=x,north=z,
-                toEast=x+1,toNorth=z,ground=y,aim=y},1);
             var plants=game.weather.GetComponent<FloraField>();
             ThimbleNest nest=default;
             double start=0;
-            for(int i=-3;i<=3;i++)
-            for(int j=-3;j<=3;j++)
+            for(int patch=0;patch<9 && start==0;patch++)
             {
-                if(!plants.Bank((int)(x/FloraField.GrassSide)+i,(int)(z/FloraField.GrassSide)+j,out var bank)) continue;
-                double time=bank.Departure(540)+27;
-                time+=8-(time+LifeHash.Unit(bank.key,19)*8)%8;
-                if(!bank.Outing(time,out _,out _) || start!=0 && (bank.brood || !nest.brood)) continue;
-                (nest,start)=(bank,time);
+                double x=518733.5+48*Math.Round(Math.Sin(patch*2.4)*Math.Sqrt(patch));
+                double z=2811592.8+48*Math.Round(Math.Cos(patch*2.4)*Math.Sqrt(patch));
+                float y=OceanWorld.IntactHeight(x,z);
+                yield return Attend(new Watch{home=LifeAtlas.Home(719617728),time=540,east=x,north=z,
+                    toEast=x+1,toNorth=z,ground=y,aim=y},1);
+                for(int ring=0;ring<=8 && start==0;ring++)
+                for(int i=-ring;i<=ring;i++)
+                for(int j=-ring;j<=ring;j++)
+                {
+                    if(Math.Max(Math.Abs(i),Math.Abs(j))!=ring ||
+                        !plants.Bank((int)(x/FloraField.GrassSide)+i,(int)(z/FloraField.GrassSide)+j,out var bank) || bank.brood) continue;
+                    double time=bank.Departure(540)+27;
+                    time+=8-(time+LifeHash.Unit(bank.key,19)*8)%8;
+                    if(!bank.Outing(time,out double open,out double shut) || time-42<open || time+bank.interval+6>shut) continue;
+                    (nest,start)=(bank,time);
+                }
             }
             if(start==0) throw new InvalidOperationException("No active fern bank");
             var way=nest.path.normalized;
@@ -49,7 +57,7 @@ namespace Heliopause
             notes.WriteLine($"{nest.key} at {nest.east},{nest.north} start {start} audio {AudioSettings.outputSampleRate}");
             void Note(int frame)
             {
-                notes.Write(frame);
+                notes.Write($"{frame} {game.Fauna.SleepProgress:F2} {plants.Sleepers.key}");
                 foreach(ref readonly var a in game.Fauna.Foragers)
                     if(a.Id!=0 && a.Herd==nest.key) notes.Write($" | {a.Seat} {a.Gaze.Turn:F1} {a.Act} {a.Vigilance:F2}");
                 notes.WriteLine();
@@ -60,22 +68,31 @@ namespace Heliopause
             AudioListener.volume=game.Settings.volume;
             try
             {
-                for(int frame=-60;frame<105;frame++)
+                for(int frame=-60;frame<225;frame++)
                 {
+                    // Try again on the next trip, starting the hold while
+                    // both noses face out, a second earlier than before.
+                    if(frame==105) BinarySystem.Reset(start+nest.interval-1.3);
                     BinarySystem.Advance(dt);
-                    float t=Mathf.Clamp01(frame*dt/2);
-                    var offset=(-way*.67f+side*.74f)*(1.78f-.53f*t);
+                    float t=Mathf.Clamp01((frame+50)*dt/1.5f);
+                    var offset=(-way*.79f+side*.613f)*(1.78f-.55f*t);
                     double e=nest.east+offset.x,n=nest.north+offset.y;
                     OceanWorld.TryFloor(e,n,out float floor);
                     OceanWorld.TryFloor(nest.east,nest.north,out float lip);
                     game.transform.position=Place(e,n,floor);
                     var eye=Place(e,n,floor+1.05f);
                     var target=Place(nest.east,nest.north,lip+.05f);
-                    game.eyes.fieldOfView=21;
+                    float lift=Mathf.SmoothStep(0,1,(frame-174)/16f);
+                    game.eyes.fieldOfView=Mathf.Lerp(20,59,lift);
                     game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
                     game.weather.Simulate(game,dt);
                     plants.Refresh(false);
                     game.Fauna.Tick(dt);
+                    var ray=new Ray(eye,game.eyes.transform.forward);
+                    bool aim=game.Fauna.AimPair(ray,out var hint);
+                    game.Fauna.HoldPair((frame>=0 && frame<100 || frame>=111) && aim,dt);
+                    game.Tools.Tick(dt);
+                    if(frame%15==0) notes.WriteLine($"{hint} feet {game.Feet.Momentum} outside {game.Outside} brood {nest.brood}");
                     Note(frame);
                     yield return Frames(1);
                     if(recording)
@@ -90,6 +107,33 @@ namespace Heliopause
                     var jpg=image.EncodeToJPG(92);
                     film.Write(jpg,0,jpg.Length);
                 }
+                var pair=plants.Sleepers;
+                if(pair.key==nest.key)
+                {
+                    var state=new JourneyRecord();
+                    plants.Capture(state);
+                    string json=JsonUtility.ToJson(state);
+                    plants.Restore(new JourneyRecord());
+                    if(plants.Sleepers.key!=0) throw new InvalidOperationException("Old save filled the case");
+                    var guest=new CrewSleep(game.Crew,game);
+                    using var packet=new BinaryReader(new MemoryStream(CrewSleep.Packet(pair,7)));
+                    if(guest.Receive(0,packet)!=Verdict.Applied || !plants.CarryingPair(7) ||
+                        !CrewSuit.SedgeFor(game,7).field || plants.Sleepers.tips!=pair.tips)
+                        throw new InvalidOperationException("Guest lost the pair");
+                    plants.Restore(JsonUtility.FromJson<JourneyRecord>(json));
+                    game.Fauna.Tick(dt,false);
+                    void CheckDonor()
+                    {
+                        foreach(ref readonly var p in game.Fauna.Foragers)
+                            if(p.Herd==pair.key) throw new InvalidOperationException("Donor refilled");
+                    }
+                    CheckDonor();
+                    if(!plants.PairInHand || plants.Sleepers.tips!=pair.tips ||
+                        plants.Sleepers.Id(0)!=LifeHash.Of(nest.key,0) || plants.Sleepers.Id(1)!=LifeHash.Of(nest.key,1))
+                        throw new InvalidOperationException("Case changed on reload");
+                    notes.WriteLine($"Guest replay and reload passed. Empty donor. {pair.Id(0)} {pair.Id(1)} tips {pair.tips}");
+                }
+                else notes.WriteLine("Pair did not seal");
             }
             finally
             {

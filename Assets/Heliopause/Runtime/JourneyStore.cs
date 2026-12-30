@@ -175,19 +175,31 @@ namespace Heliopause
             return true;
         }
 
+        // JsonUtility writes even the default fields of every empty locker slot.
+        // Older schemas have only Item, Count and Charge. Valid() rules out any
+        // grip data there, so omit the exact trailing defaults on those saves.
+        static string Json(JourneyRecord record,int schema)
+        {
+            string json=JsonUtility.ToJson(record);
+            return schema<JourneyRecord.Grips ? json.Replace(",\"Mode\":0,\"Level\":false}","}") : json;
+        }
+
         internal static bool RoomForOrders(JourneyRecord record,int bytes)
         {
-            if(record.SchemaForOrders()<0) return false;
-            return Encoding.UTF8.GetByteCount(JsonUtility.ToJson(record))+DigestSize+4*((bytes+2)/3)<=Limit;
+            int schema=record.SchemaForOrders();
+            if(schema<0) return false;
+            return Encoding.UTF8.GetByteCount(Json(record,schema))+DigestSize+4*((bytes+2)/3)<=Limit;
         }
 
         static byte[] Pack(JourneyRecord record)
         {
-            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips or JourneyRecord.CrewCharge or JourneyRecord.GuestCharge ||
+            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips or JourneyRecord.CrewCharge or JourneyRecord.GuestCharge or JourneyRecord.Grips ||
                 record.Version is >JourneyRecord.Schema and <JourneyRecord.ParkedShips && record.Parked?.Length>0)
                 record.Version=record.SchemaForOrders();
+            else if(record.Version is >JourneyRecord.Schema and <JourneyRecord.ParkedShips &&
+                record.SchemaForOrders()==JourneyRecord.Grips) record.Version=JourneyRecord.Grips;
             if(!record.Valid()) throw new InvalidDataException("Invalid flight state");
-            byte[] bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(record));
+            byte[] bytes=Encoding.UTF8.GetBytes(Json(record,record.Version));
             if(bytes.Length+DigestSize>Limit) throw new InvalidDataException("Flight exceeds storage limit");
             return bytes;
         }

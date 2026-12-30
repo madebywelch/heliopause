@@ -96,6 +96,8 @@ namespace Heliopause
         }
     }
 
+    internal enum GripMode { Dig, Scan, Build, Look }
+
     // A bottle holds this many seconds, because the suit counts in them. For
     // shelter kits it is the kWh that are missing from the whole stack, so a new
     // kit and one from an older save are full. For ore it is the sum of the grades.
@@ -105,6 +107,10 @@ namespace Heliopause
         public Tool Item;
         public byte Count;
         public double Charge;
+        public GripMode Mode;
+        public bool Level;
+
+        internal readonly bool HasGripData => Item==Tool.Grip || Mode!=default || Level;
 
         // Canisters hold whole grams. The drill meters its reservoir in millilitres.
         internal const int DrillMl=100;
@@ -112,7 +118,8 @@ namespace Heliopause
         internal readonly float OilLevel => (float)Charge/OilCapacity;
         internal readonly float Kg => Count*Items.Of(Item).Kg+(Item==Tool.Canister?(float)Charge*.001f:Item==Tool.Tripod?(float)Charge*Pool.Density(Pool.Oil)*1e-6f:0);
         internal readonly bool Empty => Item==Tool.None;
-        internal readonly bool Valid => Item==Tool.None ? Count==0 && Charge==0 :
+        internal readonly bool Valid => Item==Tool.None ? Count==0 && Charge==0 && !HasGripData :
+            (Item==Tool.Grip ? Mode is >=GripMode.Dig and <=GripMode.Look : !HasGripData) &&
             Items.Known(Item) && Count>0 && Count<=Items.Of(Item).Limit &&
             (Item switch
             {

@@ -778,8 +778,8 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'openings', 'touch', 'ladder', 'ladderkeep', 'hose', 'seep', 'movement'}:
-        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [openings] [touch] [ladder] [ladderkeep] [hose] [seep] [soak] [movement]')
+    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'hose', 'seep', 'movement'}:
+        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [openings] [touch] [ladder] [ladderkeep] [cave] [hose] [seep] [soak] [movement]')
     if 'wick' in wanted and not os.environ.get('CREW_SEE'):
         sys.exit('Wickwing drawing needs two windows. Set CREW_SEE')
     # One slot covers the build and the players, so a busy machine cannot
@@ -849,6 +849,9 @@ if __name__ == '__main__':
                 elif kind == 'ladder':
                     aboard(player, port, run, logs / kind, 'CREW_LADDER', 'Dray', seen=False)
                     print('PASS The captain sees what his guest carries up the ladder')
+                elif kind == 'cave':
+                    restart(player, port, run, logs / kind, 'CREW_CAVE')
+                    print('PASS Both pilots resume under the lava tube roof and agree on the floor')
                 elif kind == 'ladderkeep':
                     for load in ('box', 'cell', 'kit'):
                         (run / load).mkdir()

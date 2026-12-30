@@ -131,6 +131,50 @@ namespace Heliopause
             foreach(var key in keys) Published?.Invoke(key.world,0,0,float.PositiveInfinity);
         }
 
+        // Freeze one retaining face into a new mound. Only a line wholly
+        // outside a solid edge qualifies. Pouring under a deck can still lift it.
+        internal static GroundChange Retain(int world,in GroundChange change)
+        {
+            if(!change.Fine || change.Kind!=GroundKind.Fill || change.Form==GroundForm.Lump ||
+                change.Added!=Matter.Spoil || Homes.Ledger==null) return change;
+            var run=change.Run;
+            float half=HomeShape.Cell*.5f, best=float.PositiveInfinity;
+            float wide=change.Radius+change.Crest+.4f;
+            float bottom=change.Y+math.min(0,run.y)-change.Radius*math.tan(GroundField.Heap)-GroundField.Bury;
+            float top=change.Y+math.max(0,run.y)+GroundField.Swell;
+            var result=change;
+            foreach(var site in Homes.Ledger.Sites)
+            {
+                if(site.Anchor.World!=world) continue;
+                var a=site.Local(change.X,change.Z);
+                if(math.max(math.abs(a.x),math.abs(a.y))>HomeShape.Cell*HomeShape.Decks+wide+math.length(run.xz)) continue;
+                var b=site.Local(change.X+run.x,change.Z+run.z);
+                foreach(var panel in site.Parts.Values)
+                {
+                    if(panel.Kind is not (HomeKind.Wall or HomeKind.Window or HomeKind.FieldWall) ||
+                        panel.Framed || panel.Condition==PanelCondition.Torn) continue;
+                    var centre=HomeShape.Centre(panel.Key);
+                    float floor=site.Anchor.Level+centre.y;
+                    if(top<floor || bottom>floor+HomeShape.Pitch) continue;
+                    bool west=HomeShape.Slot(panel.Key)==HomeShape.West;
+                    float start=west?a.x-centre.x:a.y-centre.z, end=west?b.x-centre.x:b.y-centre.z;
+                    if(start*end<0 || math.min(math.abs(start),math.abs(end))>wide) continue;
+                    int outside=start+end>=0?0:1;
+                    if(!HomeShape.Beside(panel.Key,1-outside,out var inside) || !site.Parts.ContainsKey(inside) ||
+                        HomeShape.Beside(panel.Key,outside,out var other) && site.Parts.ContainsKey(other)) continue;
+                    float u=west?a.y-centre.z:a.x-centre.x, v=west?b.y-centre.z:b.x-centre.x;
+                    float gap=math.max(0,math.abs(u+v)*.5f-half);
+                    if(gap>wide+math.abs(u-v)*.5f) continue;
+                    float distance=math.abs(start+end)*.5f;
+                    float score=distance*distance+gap*gap;
+                    if(score>=best) continue;
+                    best=score;
+                    result=change.Against(site.Anchor.Heading+(west?90:0)+outside*180,distance);
+                }
+            }
+            return result;
+        }
+
         // The owner of the ground adds a stroke that has passed GroundJudge.
         // For anybody else it is a wish. It goes to the owner and returns as
         // part of the list, so a refused stroke never flickers into view.
@@ -139,7 +183,12 @@ namespace Heliopause
         {
             if(!change.On(world)) return false;
             if(GroundLog.Guest) return GroundLog.Network.Propose(world,change);
-            if(GroundLog.Full) return false;
+            return Commit(world,Retain(world,change));
+        }
+
+        internal static bool Commit(int world,in GroundChange change)
+        {
+            if(GroundLog.Full || GroundLog.Guest || !change.On(world)) return false;
             GroundLog.Take(new GroundRecord(world,change));
             return true;
         }
@@ -154,7 +203,7 @@ namespace Heliopause
             {
                 if(!world.live[i].Same(change)) continue;
                 // Sand has stood as long as the hand was on it. Now it runs.
-                if(i==0 && !change.Slides) { Keep(world,change); return; }
+                if(i==0 && !change.Slides && change.Wall==world.live[i].Wall) { Keep(world,change); return; }
                 Lift(world,i,false);
                 break;
             }
@@ -366,7 +415,7 @@ namespace Heliopause
         static GroundOp Shape(int planet,World world,in GroundChange change,int id,bool live=false)
         {
             var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
-                kind=change.Kind, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest };
+                kind=change.Kind, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest, wall=change.Plane };
             if(change.Kind==GroundKind.Fill && change.Added!=Matter.Spoil)
             {
                 var tint=CrashPlume.CutTint(planet,change.X,change.Z,change.Added);

@@ -88,24 +88,30 @@ namespace Heliopause
             mount.SetPositionAndRotation(Vector3.Lerp(mount.position,mouth-turn*OilCan.Filler,reach),
                 Quaternion.Slerp(mount.rotation,turn*OilCan.Glove,reach));
             if(!flowing) return false;
-            if(!oilStream)
+            FlowOil(ref oilStream,items[(int)Tool.Canister],mouth,lip,up);
+            return true;
+        }
+
+        internal void FlowOil(ref LineRenderer stream,Transform can,Vector3 mouth,Vector3 lip,Vector3 up)
+        {
+            if(!stream)
             {
-                oilStream=Child(items[(int)Tool.Canister],"Light oil").gameObject.AddComponent<LineRenderer>();
-                crude=new Material(finishes[Glass]);
+                stream=Child(can,"Light oil").gameObject.AddComponent<LineRenderer>();
+                if(!crude) crude=new Material(finishes[Glass]);
                 crude.SetColor("_BaseColor",new Color32(86,46,14,255));
                 crude.SetFloat("_Smoothness",.95f);
-                oilStream.sharedMaterial=crude;
-                oilStream.generateLightingData=true;
-                oilStream.positionCount=9;
-                oilStream.startWidth=.014f;
-                oilStream.endWidth=.009f;
+                stream.sharedMaterial=crude;
+                stream.generateLightingData=true;
+                stream.positionCount=9;
+                stream.startWidth=.014f;
+                stream.endWidth=.009f;
             }
+            stream.enabled=true;
             for(int i=0;i<=8;i++)
             {
                 float t=i/8f;
-                oilStream.SetPosition(i,Vector3.Lerp(mouth,lip,t)+up*(.08f*t*(1-t)));
+                stream.SetPosition(i,Vector3.Lerp(mouth,lip,t)+up*(.08f*t*(1-t)));
             }
-            return true;
         }
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
@@ -114,7 +120,8 @@ namespace Heliopause
         readonly CellHands cells;
         MoverRig mover;
         // Where the earth goes in and out, while the earth mover is in hand.
-        internal Transform Nozzle => Current==Tool.Mover && mount.gameObject.activeSelf?mover?.Mouth:null;
+        internal Transform Nozzle => nose!=null && nose.Rig.Root.gameObject.activeInHierarchy?nose.Rig.Mouth:
+            Current==Tool.Mover && mount.gameObject.activeSelf?mover?.Mouth:null;
         readonly VisorWipe wipe;
         internal readonly TouchHand Touch;
         internal void StopWipe() => wipe.End();

@@ -41,6 +41,7 @@ namespace Heliopause
             mount.localScale=Vector3.one*(scale*close);
             mount.localRotation=turn;
             hand.Pose(1,raised,scale,placed:true);
+            if(nose!=null && game.Feet.Spine) nose.Rig.Plumb(game.Feet.Spine);
         }
 
         // On its screen while it digs: what a stroke does, how wide, and how much is loaded.
@@ -70,7 +71,6 @@ namespace Heliopause
             internal Material Dark => finishes[Lens];
             internal Material Search => finishes[Casting.Teal];
             internal Material Rim => finishes[AmberSeal];
-            internal Material Earth => finishes[Casting.Earth];
 
             internal ClawStock(Material[] common)
             {
@@ -78,6 +78,8 @@ namespace Heliopause
                 common.CopyTo(finishes,0);
                 T Own<T>(T thing,string name) where T:Object { thing.name=name; made.Add(thing); return thing; }
                 finishes[Casting.Earth]=Own(new Material(Resources.Load<Shader>("PackedSoil")),"Earth in the multi-tool");
+                // Packed soil in local coordinates, lit behind glass.
+                finishes[Casting.Earth].SetFloat("_Pressed",3);
                 finishes[Casting.Pane]=Own(new Material(Resources.Load<Shader>("MoverGlass")),"Window of the multi-tool");
                 var teal=finishes[Casting.Teal]=Own(new Material(common[Shine]),"Search light");
                 teal.SetColor("_BaseColor",new Color(.35f,.9f,.85f));
@@ -92,8 +94,8 @@ namespace Heliopause
                 Eye=Cast("Eye",cast.Eye);
                 Halo=Cast("Halo",()=>cast.Halo(Casting.Teal));
                 Soil=Cast("Earth",cast.Soil);
-                // Out of sight behind the shoulder of its owner.
-                Hose=Cast("Hose",()=>cast.Hose(110,new(150,-60,-230),new(120,-330,-420),70,4,18));
+
+                Hose=Cast("Hose",()=>cast.PackHose(new(.52f,-.33f,-.23f),new(.12f,-.33f,-.42f)));
             }
 
             (Mesh,Material[]) Cast(string name,System.Action draw)
@@ -111,12 +113,8 @@ namespace Heliopause
                 return figure;
             }
 
-            // A hose to the pack of a pilot one sees from outside. The caller owns the mesh.
-            internal Mesh Pipe(Vector3 before,Vector3 end)
-            {
-                cast.Hose(300,before*1000,end*1000,44,3,10);
-                return cast.Finish("Multi-tool hose",finishes,out _);
-            }
+            internal void Bend(Mesh mesh,Vector3 slack,Vector3 end,float travel,float pressure) =>
+                cast.BendHose(mesh,slack,end,travel,pressure);
 
             public void Dispose()
             {
@@ -137,8 +135,11 @@ namespace Heliopause
             readonly MeshRenderer lamps, grate, halo, hose, earth;
             readonly Mesh soil;
             readonly Vector3[] full, cut;
-            Mesh pipe;
-            Vector3 plugged;
+            readonly Mesh pipe;
+            readonly MaterialPropertyBlock grain=new();
+            Vector3 plugged, bend;
+            float pressure, travel;
+            bool pulsing;
             float level=-1;
 
             internal Transform Root { get; }
@@ -174,6 +175,9 @@ namespace Heliopause
                 halo.transform.SetParent(eye,false);
                 driver=Part("Driver",stock.Bit).transform;
                 hose=Part("Hose",stock.Hose);
+                pipe=Object.Instantiate(stock.Hose.mesh);
+                pipe.MarkDynamic();
+                hose.GetComponent<MeshFilter>().sharedMesh=pipe;
                 earth=Part("Earth",stock.Soil);
                 soil=Object.Instantiate(stock.Soil.mesh);
                 soil.MarkDynamic();
@@ -228,19 +232,34 @@ namespace Heliopause
                 soil.SetVertices(cut);
             }
 
-            internal void Tint(Vector4 colour) => stock.Earth.SetVector("_Tint",colour);
-
-            // From outside one sees the whole hose. It swings out round the arm of its pilot,
-            // hangs below the elbow and ends in the side of the pack.
-            static readonly Vector3 Pack=new(.13f,1.12f,-.19f), Slack=new(.52f,.72f,0);
-            internal void Plumb(Transform pilot)
+            internal void Tint(Vector4 colour)
             {
-                var end=Root.InverseTransformPoint(pilot.TransformPoint(Pack));
-                if(pipe && (end-plugged).sqrMagnitude<.004f*.004f) return;
+                grain.SetVector("_Tint",colour);
+                earth.SetPropertyBlock(grain);
+            }
+
+            // The stream is visual only. GroundTool owns the load, including pending strokes.
+            internal void Flow(GroundTool.Work work,float load,float dt)
+            {
+                int direction=work==GroundTool.Work.Take?1:work==GroundTool.Work.Give?-1:0;
+                pressure=MoveTowards(pressure,Abs(direction),dt*7);
+                Fill(Max(load,.85f*pressure));
+                if(direction==0 && pressure==0 && !pulsing) return;
+                travel=Repeat(travel+direction*dt*2,10);
+                grain.SetVector("_Slip",new Vector4(0,0,travel*.1f,pressure));
+                earth.SetPropertyBlock(grain);
+            }
+
+            // Both ends follow the wearer, including the pack when the spine bows.
+            internal void Plumb(Transform spine)
+            {
+                var end=Root.InverseTransformPoint(spine.TransformPoint(new Vector3(.13f,.245f,-.19f)));
+                var slack=Root.InverseTransformPoint(spine.TransformPoint(new Vector3(.68f,-.20f,-.18f)));
+                if(pressure==0 && !pulsing && (end-plugged).sqrMagnitude<.000016f && (slack-bend).sqrMagnitude<.000016f) return;
                 plugged=end;
-                if(pipe) Object.Destroy(pipe);
-                pipe=stock.Pipe(Root.InverseTransformPoint(pilot.TransformPoint(Slack)),end);
-                hose.GetComponent<MeshFilter>().sharedMesh=pipe;
+                bend=slack;
+                pulsing=pressure>0;
+                stock.Bend(pipe,slack,end,travel,pressure);
             }
 
             public void Dispose()

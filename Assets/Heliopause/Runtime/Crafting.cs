@@ -185,7 +185,7 @@ namespace Heliopause
                 for(int i=0;i<store.Slots.Length;i++)
                 {
                     ref var can=ref store.Slots[i];
-                    if(can.Item!=Tool.Canister || !can.Valid || can.Charge==0) continue;
+                    if(store.Reserved==i || can.Item!=Tool.Canister || !can.Valid || can.Charge==0) continue;
                     grams+=(int)can.Charge;
                     if(draw==0) continue;
                     int take=Math.Min(draw,(int)can.Charge);

@@ -168,13 +168,21 @@ namespace Heliopause
 
             internal void Show(FloraField field,CrewPlants.Change plug)
             {
+                carrier.Frame.gameObject.SetActive(true);
+                bool plant=plug.kind==CrewPlants.Change.Sedge;
+                sod.gameObject.SetActive(plant);
+                if(!plant)
+                {
+                    field.game.Fauna.FillCase(carrier,field.Sleepers);
+                    return;
+                }
+                carrier.ClearPair();
                 int model=FloraField.PlugModel(plug);
                 if(sedgeLine!=model)
                 {
                     if(blades) Object.Destroy(blades);
                     tuft.sharedMesh=blades=field.SedgeMesh(sedgeLine=model);
                 }
-                carrier.Frame.gameObject.SetActive(true);
                 // Gather the blades along the long axis without trimming the saved cut.
                 var bounds=blades.bounds;
                 float scale=Clamp(plug.size,.6f,1.05f)*(.23f+.77f*plug.clipped);
@@ -203,19 +211,19 @@ namespace Heliopause
         bool CarrySedge(bool free,float dt)
         {
             if(!free || game.Pack.Held!=Inventory.Tool.None ||
-                !game.weather.TryGetComponent<FloraField>(out var field) || !field.InHand(out var plug))
+                !game.weather.TryGetComponent<FloraField>(out var field) || !field.InHand(out var plug) && !field.PairInHand)
             {
                 sedge?.Hide();
                 raiseSedge=0;
                 return false;
             }
             sedge??=new SedgeModel(mount,field);
-            sedge.Show(field,plug);
             raiseSedge=MoveTowards(raiseSedge,1,dt/.36f);
             float up=SmoothStep(0,1,raiseSedge);
             mount.localPosition=new Vector3(.205f,-.325f-.28f*(1-up),.63f)+.024f*game.Feet.Heave;
             mount.localRotation=SedgeModel.Hold;
             mount.localScale=Vector3.one*.9f;
+            sedge.Show(field,plug);
             hand.Pose(1,up,.9f,.35f);
             return true;
         }

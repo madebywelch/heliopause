@@ -41,6 +41,8 @@ namespace Heliopause
         HeldTools.OilCan can;
         internal HeldTools.OilCan Can => held==Tool.Canister?can:null;
         Tool held;
+        LineRenderer oilStream;
+        AudioSource glug;
         // A crew member outside in orbit, on the same line their own machine
         // pulls on. Only its rail and length arrive. The rest is worked out.
         internal struct Tie
@@ -443,7 +445,7 @@ namespace Heliopause
 
         internal static (FloraField field,CrewPlants.Change plug) SedgeFor(Expedition game,int peer)
         {
-            if(game.weather.TryGetComponent<FloraField>(out var field) && field.CarriedSedge(peer,out var plug))
+            if(game.weather.TryGetComponent<FloraField>(out var field) && (field.CarriedSedge(peer,out var plug) || field.CarryingPair(peer)))
                 return (field,plug);
             return default;
         }
@@ -474,9 +476,9 @@ namespace Heliopause
             }
             palm.enabled=false;
             plantGrip.gameObject.SetActive(true);
-            sedge.Show(plant.field,plant.plug);
             PlaceGrip(plantGrip,body.TransformPoint(new Vector3(.21f,1.26f-gait.Stance*.47f,.46f)),
                 body.rotation*HeldTools.SedgeModel.Hold,false);
+            sedge.Show(plant.field,plant.plug);
         }
 
         internal void Carry(Shipment job)
@@ -565,7 +567,39 @@ namespace Heliopause
                 var arm=hanging.parent.parent;
                 arm.rotation=Quaternion.Slerp(body.rotation,arm.rotation,.18f);
                 var hold=body.rotation*Quaternion.Euler(0,-90,0)*HeldTools.OilCan.Glove;
-                instruments.SetPositionAndRotation(hanging.position-hold*ToolGrip.Cuff,hold);
+                var drill=game.Cutter.Tripod;
+                float remaining=drill?.Remaining(peer)??0;
+                if(oilStream) oilStream.enabled=false;
+                var rest=hanging.position-hold*ToolGrip.Cuff;
+                bool near=remaining>0 && Vector3.Distance(body.position,drill.Lip)<=2.6f;
+                bool flowing=near && remaining>=.25f && remaining<=.75f;
+                if(!flowing && glug && glug.isPlaying) glug.Stop();
+                if(!near)
+                {
+                    instruments.SetPositionAndRotation(rest,hold);
+                    return;
+                }
+                var up=body.up;
+                var turn=body.rotation*Quaternion.Euler(0,32,112);
+                var mouth=drill.Lip+up*.175f-Vector3.ProjectOnPlane(turn*Vector3.up,up)*.11f;
+                float reach=SmoothStep(0,1,Min(remaining,1-remaining)*4);
+                PlaceGrip(instruments,Vector3.Lerp(rest,mouth-turn*HeldTools.OilCan.Filler,reach),
+                    Quaternion.Slerp(hold,turn*HeldTools.OilCan.Glove,reach),true);
+                if(flowing)
+                {
+                    var can=tools[(int)item];
+                    game.Tools.FlowOil(ref oilStream,can,can.TransformPoint(HeldTools.OilCan.Filler),drill.Lip,up);
+                    if(!glug)
+                    {
+                        glug=can.gameObject.AddComponent<AudioSource>();
+                        glug.playOnAwake=false;
+                        glug.loop=true;
+                        glug.spatialBlend=1;
+                        glug.clip=Resources.Load<AudioClip>("Ship/RigOil");
+                    }
+                    glug.volume=.42f*game.Settings.nature*(game.sounds?game.sounds.Others:1);
+                    if(!glug.isPlaying && glug.clip) glug.Play();
+                }
                 return;
             }
             // Align the optic to the eye or the reader below the sightline.

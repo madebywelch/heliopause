@@ -20,6 +20,7 @@ namespace Heliopause
     public sealed partial class HeldTools
     {
         ClawRig staged;
+        internal ClawRig InHand => staged;
         Panel letters;
         Pose[] hanging;
 
@@ -27,18 +28,14 @@ namespace Heliopause
 
         internal void StageClaw(ClawMode mode,bool film)
         {
-            if(Current!=(film?Tool.Mover:Stand(mode)) || !mount.gameObject.activeSelf) return;
+            if((Current!=Stand(mode) && !(film && Current==Tool.Mover)) || !mount.gameObject.activeSelf) return;
             if(staged==null)
             {
                 staged=ChangeClaw(mode,0);
                 letters=new Panel(staged.Screen,game.avionics.Typeface,ink);
-                // The earth flies to the nose that one sees.
-                mover.Mouth.SetParent(staged.Mouth,false);
-                mover.Mouth.localPosition=Vector3.zero;
             }
             items[(int)Current].localScale=Vector3.zero;
             ChangeClaw(mode,Time.deltaTime);
-            staged.Fill(film?.35f:mode==ClawMode.Dig?Max(.35f,game.Cutter.Level):.6f);
             var at=game.Cutter.Place;
             staged.Tint(CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,at.x,at.y,0)));
             HoldClaw(1,Time.deltaTime);
@@ -47,7 +44,7 @@ namespace Heliopause
             left.Lent=false;
             left.Grip.Pose(0,0,1);
             var arm=new[]{ left.Grip.Elbow.parent,left.Grip.Elbow,left.Grip.Wrist };
-            if(mode!=ClawMode.Dig) hanging=System.Array.ConvertAll(arm,t=>new Pose(t.localPosition,t.localRotation));
+            if(Current!=Tool.Mover) hanging=System.Array.ConvertAll(arm,t=>new Pose(t.localPosition,t.localRotation));
             else if(hanging!=null) for(int i=0;i<3;i++) { arm[i].SetLocalPositionAndRotation(hanging[i].position,hanging[i].rotation); arm[i].localScale=Vector3.one; }
             Letters();
             if(film && mode!=ClawMode.Dig) Sample(letters,mode);
@@ -59,7 +56,7 @@ namespace Heliopause
                 letters.Present();
             }
             else Sample(letters,mode);
-            if(mode!=ClawMode.Build) card.Mount.localScale=Vector3.zero; else card.Mount.localScale=Vector3.one;
+            card.Mount.localScale=mode==ClawMode.Build && !film?Vector3.one:Vector3.zero;
         }
 
         internal void Sample(Panel p,ClawMode mode)

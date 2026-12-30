@@ -141,16 +141,19 @@ namespace Heliopause
                             cargo+=KeeperCase.Kilograms;
                             Weigh(KeeperCase.Kilograms,plug.spot.Local.position);
                         }
-                    foreach(int peer in field.CaseCarriers)
+                    foreach(int peer in field.CaseCarriers) WeighCase(peer);
+                    if(field.Sleepers.key!=0) WeighCase(field.Keeper);
+
+                    void WeighCase(int peer)
                     {
                         if(peer==FreightPeer)
                         {
-                            if(Outside) continue;
+                            if(Outside) return;
                             Weigh(KeeperCase.Kilograms,transform.position);
                         }
                         else if(Crew?.Pilot(peer) is CrewPilot pilot && pilot.Aboard==owner && !pilot.Frame.Outside)
                             Weigh(KeeperCase.Kilograms,pilot.Frame.Feet);
-                        else continue;
+                        else return;
                         cargo+=KeeperCase.Kilograms;
                     }
                 }

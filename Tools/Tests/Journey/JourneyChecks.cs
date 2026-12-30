@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Unity.Mathematics;
 using UnityEngine;
+using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
@@ -63,6 +64,7 @@ namespace Heliopause
                 OldSaveChecks.Files(dir.FullName);
                 SounderTransfer(dir.CreateSubdirectory("Loaded").FullName);
                 ParkedShips(dir.CreateSubdirectory("Parked").FullName);
+                Grips(dir.CreateSubdirectory("Grips").FullName);
                 Exercise(dir.FullName);
             }
             finally { dir.Delete(true); }
@@ -99,6 +101,11 @@ namespace Heliopause
             Require(saved.Version==JourneyRecord.ParkedShips && saved.Parked.Length==2 &&
                 JsonUtility.ToJson(saved.Parked[0])==JsonUtility.ToJson(dray) &&
                 JsonUtility.ToJson(saved.Parked[1])==JsonUtility.ToJson(kestrel),"parked freight and damage survive restart");
+            dray.Stores=new ItemStack[ItemStore.Ship];
+            dray.Stores[0]=new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Scan, Level=true };
+            Require(store.Write(data) && new JourneyStore(root).Latest is { Version:JourneyRecord.Grips } parked &&
+                parked.Parked[0].Stores[0].Equals(dray.Stores[0]),"a parked multi-tool alone preserves its mode and Level");
+            dray.Stores=null;
             var swift=Sample();
             swift.Ship=ShipType.Swift.Id;
             swift.Poor=true;
@@ -129,6 +136,15 @@ namespace Heliopause
             Require(host.Latest is { Version:JourneyRecord.ParkedShips, Parked:{ Length:1 } } &&
                 host.Write(host.Latest) && File.Exists(file+".before"+JourneyRecord.ParkedShips) &&
                 new JourneyStore(crewRoot).Latest.Cells[0].Charge==1.25,"crew charge and parked ship survive upgrade together");
+            crew.Stay.PilotHashes=new[]{ "guest" };
+            crew.Stay.GuestCells=new[]{ new GuestReading { Id=9, Charge=1.5 } };
+            Require(host.Write(crew) && new JourneyStore(crewRoot).Latest.Version==JourneyRecord.GuestCharge,
+                "guest charge with parked ships stays on version 23");
+            crew.Stores=new ItemStack[ItemStore.Ship];
+            crew.Stores[0]=new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Build, Level=true };
+            Require(host.Write(crew) && new JourneyStore(crewRoot).Latest is { Version:JourneyRecord.Grips } mixed &&
+                mixed.Stores[0].Equals(crew.Stores[0]) && mixed.Stay.GuestCells[0].Charge==1.5 && mixed.Parked.Length==1,
+                "a multi-tool preserves guest charge and parked ships on upgrade");
             swift.Now=new FlightRecord {
                 Present=true, Gear=true, Hatch=true, State=(int)FlightRecord.Rest.Landed,
                 Course=new VesselCourse { Present=true, World=1, Position=new double3(0,OceanWorld.RadiusOf(1)+6,0), Pose=swift.Port.Pose }
@@ -256,6 +272,64 @@ namespace Heliopause
             public HomeRefusal AtPort(int peer,int ship,HomeSite site) => HomeRefusal.None;
             public bool Trodden(HomeSite site,in HomeFitting spot) => false;
             public bool Present(int peer,HomeSite site) => true;
+        }
+
+        static void Grips(string root)
+        {
+            var grip=ItemStack.Of(Tool.Grip);
+            Require(grip.Valid && grip.Mode==GripMode.Dig && !ItemStack.Of(Tool.Grip,2).Valid,
+                "a single multi-tool starts in Dig");
+            grip.Level=true;
+            foreach(var mode in new[]{GripMode.Dig,GripMode.Scan,GripMode.Build,GripMode.Look})
+            {
+                grip.Mode=mode;
+                Require(grip.Valid && Mathf.Approximately(grip.Kg,Items.Of(Tool.Builder).Kg+Items.Of(Tool.Mover).Kg+
+                    Items.Of(Tool.Detector).Kg+Items.Of(Tool.Monocular).Kg),"same mass in "+mode);
+            }
+            var world=new Flat();
+            var ledger=new HomeLedger();
+            ledger.Provision(0,HomeLedger.Issued);
+            Require(ledger.Commit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Deck, Key=HomeShape.Origin,
+                Anchor=new HomeAnchor { Level=5.4f } },world,out var site)==HomeRefusal.None &&
+                ledger.Commit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Locker, Site=site.Id, Revision=site.Revision,
+                    Spot=new HomeFitting { Mount=HomeMount.Floor } },world,out _)==HomeRefusal.None,"place a locker for the grip");
+            var pack=new Inventory();
+            var data=Sample();
+            var disk=new JourneyStore(root);
+            site.Lockers[1].Slots[10]=ItemStack.Of(Tool.Mover);
+            data.Homes=HomeRecord.Capture(ledger,0);
+            Require(disk.Write(data),"save a locker before the first multi-tool");
+            var bytes=File.ReadAllBytes(Path.Combine(root,"Journey.sav"));
+            string json=Encoding.UTF8.GetString(bytes,0,bytes.Length-32);
+            Require(data.Version<JourneyRecord.Grips && !json.Contains("\"Mode\":") && !json.Contains("\"Level\":false") &&
+                new JourneyStore(root).Latest.Homes.Sites[0].Lockers[0].Slots[10].Item==Tool.Mover,
+                "old locker slots keep their original fields and places");
+
+            var ship=new ItemStore(ItemStore.Ship);
+            var closet=ItemStore.Closet();
+            foreach(var store in new[]{pack.Store,ship,closet,site.Lockers[1]})
+            {
+                store.Slots[10]=ItemStack.Of(Tool.Mover);
+                store.Slots[11]=ItemStack.Of(Tool.Builder);
+                store.Slots[12]=grip;
+            }
+            pack.Store.Slots[7]=ItemStack.Of(Tool.Grip);
+            pack.Capture(data);
+            data.Stores=ship.Slots;
+            data.Closet=closet.Slots;
+            data.Homes=HomeRecord.Capture(ledger,0);
+            Require(disk.Write(data),"save grips and loose tools");
+            data.Homes.Sites[0].Lockers[0].Slots[12].Mode=(GripMode)99;
+            Require(!disk.Write(data),"a damaged locker cannot replace a good flight");
+            var saved=new JourneyStore(root).Latest;
+            pack.Restore(saved);
+            HomeRecord.Restore(saved.Homes,ledger,0,world);
+            Require(saved.Version==JourneyRecord.Grips && pack.Store.Slots[7].Equals(ItemStack.Of(Tool.Grip)) &&
+                pack[6]==Tool.Mover && pack[3]==Tool.Builder && ship.Load(saved.Stores) && closet.Load(saved.Closet),
+                "the belt keeps the loose pair and its own multi-tool");
+            foreach(var store in new[]{pack.Store,ship,closet,ledger.Sites[0].Lockers[1]})
+                Require(store.Slots[10].Equals(ItemStack.Of(Tool.Mover)) && store.Slots[11].Equals(ItemStack.Of(Tool.Builder)) &&
+                    store.Slots[12].Equals(grip),"loose tools, mode and Level return in place");
         }
 
         static void CheckHomes(JourneyStore store,string root,JourneyRecord former)

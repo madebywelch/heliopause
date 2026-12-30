@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using Unity.Collections;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using Tool=Heliopause.Inventory.Tool;
@@ -45,6 +46,53 @@ namespace Heliopause
 
         [LookView("oil-pour")]
         static IEnumerator OilPour(Vector3 spot,Vector3 light) => OilTrip(true);
+
+        [LookView("oil-crew-pour")]
+        static IEnumerator OilCrewPour(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            game.Pack.Reset();
+            var flat=Daylight();
+            Place(spot-flat*Vector3.forward*1.85f,flat.eulerAngles.y);
+            Face(flat.eulerAngles.y,8);
+            yield return Frames(60);
+            var facing=flat*Quaternion.Euler(0,120,0);
+            var stand=Ground(spot-facing*new Vector3(.23f,0,.35f));
+            game.Pack.Store.Slots[1]=ItemStack.Of(Tool.Tripod);
+            game.Cutter.Deploy(Perch.Capture(game,Ground(spot),facing));
+            using var crew=new CrewSuit(game,3);
+            Time.captureDeltaTime=1f/30;
+            using var film=System.IO.File.Create(System.IO.Path.Combine(Folder,"crew-pour.mjpeg.txt"));
+            using var sound=new System.IO.BinaryWriter(System.IO.File.Create(System.IO.Path.Combine(Folder,"crew-pour.pcm.txt")));
+            float volume=AudioListener.volume;
+            if(!AudioRenderer.Start()) throw new InvalidOperationException("No audio");
+            AudioListener.volume=game.Settings.volume;
+            try
+            {
+                for(int frame=-30;frame<90;frame++)
+                {
+                    if(frame==30) game.Cutter.Tripod.Watch(3);
+                    crew.Show(stand,facing,8,Vector3.zero,false,false,1/30f,outside:true);
+                    crew.CarryLoad(null,null,false);
+                    Call(crew,"Hold",Tool.Canister,false);
+                    yield return Frames(1);
+                    int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                    using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                    if(n==0 || !AudioRenderer.Render(buffer)) throw new InvalidOperationException("Missing audio");
+                    if(frame<0) continue;
+                    foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                    film.Write(Jpeg());
+                    if(frame==45) Save("oil-crew-pour");
+                }
+            }
+            finally
+            {
+                AudioRenderer.Stop();
+                AudioListener.volume=volume;
+                Time.captureDeltaTime=0;
+            }
+        }
 
         static IEnumerator OilTrip(bool pour)
         {

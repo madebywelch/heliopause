@@ -33,13 +33,14 @@ namespace Heliopause
             return (Seepage.East+v.x,Seepage.North+v.y);
         }
 
-        IEnumerator JoinSeep()
+        IEnumerator JoinSeep(bool resume=false)
         {
             crew.Shelf=Role+".";
             crew.OpenMenu();
             crew.Name=IsHost ? Captain : Visitor;
             crew.Address="127.0.0.1";
-            if(IsHost) crew.Host(); else crew.Join();
+            if(resume && IsHost) crew.Continue();
+            else if(IsHost) crew.Host(); else crew.Join();
             yield return Wait("connected",()=>crew.Active && !game.AtTitle && crew.Me!=null,60);
             if(crew.MenuOpen) crew.CloseMenu();
         }
@@ -218,9 +219,63 @@ namespace Heliopause
                 }
                 yield return Sync(step+"-over");
             }
+            yield return SharedTripod(east,north);
             finished=true;
             Debug.Log("CREW DONE "+Role);
             Application.Quit(0);
+        }
+
+        IEnumerator SharedTripod(double east,double north)
+        {
+            if(IsHost)
+            {
+                if(game.Seat!=Expedition.Station.Walking)
+                    yield return Wait("captain standing",()=>{ if(game.Seat!=Expedition.Station.Walking && !game.ChangingSeat) Hand("Interact"); return game.Seat==Expedition.Station.Walking && !game.ChangingSeat; });
+                yield return StandAt(east,north+1);
+                if(game.Paused) typeof(Expedition).GetMethod("SetPaused",Inside).Invoke(game,new object[]{false});
+                GiveCan(585);
+                game.Pack.Store.Slots[1]=ItemStack.Of(Tool.Tripod);
+                game.Cutter.Deploy(Perch.Capture(game,Spot(east,north),Quaternion.identity));
+            }
+            else GiveCan(23);
+            yield return Wait("tripod and can",()=>game.Cutter.Tripod!=null && game.Tools.Current==Tool.Canister);
+            var rig=game.Cutter.Tripod;
+            yield return null;
+            yield return AimControl(rig.Lip);
+            string Aim() => game.Cutter.AimDrill(new Ray(game.eyes.transform.position,(rig.Lip-game.eyes.transform.position).normalized));
+            Verify(Aim()?.Contains(IsHost?"83 g":"23 g")==true,"tripod prompt "+Aim());
+            yield return Sync("both-aimed");
+            if(!IsHost)
+            {
+                game.Cutter.UseDrill();
+                Verify(Wells.Dipping!=0,"can reserved for tripod");
+                typeof(CrewWells).GetMethod("Ask",Inside).Invoke(Wells,null);
+                yield return Wait("guest tipped once",()=>Wells.Dipping==0 && InCan==0 && rig.PourTime>0);
+            }
+            else
+            {
+                yield return Wait("captain sees guest tip",()=>rig.Remaining(guest)>0 && InBooks==0);
+                Verify(Aim()?.Contains("60 g")==true,"only 60 g fit after the guest, "+Aim());
+                game.Cutter.UseDrill();
+            }
+            yield return Wait("both see full sump",()=>rig.OilMl==100 && (IsHost || rig.Remaining(host)>0));
+            Verify(rig.PourTime>0 && crew.Keep(true),"write during pour");
+            var saved=Journey.Shelf(Role+(IsHost?".Host":".Guest"))?.Latest;
+            Verify(saved!=null && saved.Pack[0].Charge==(IsHost?525:0) &&
+                (!IsHost || saved.Tripod.Present && saved.Pack[saved.Tripod.Slot].Charge==100),
+                "disk holds 525 g captain, 0 g guest and 83 g in deployed drill");
+            yield return Sync("oil-written");
+            if(IsHost) yield return Wait("guest left drill",()=>crew.Pilots.Length==1,60);
+            crew.Disconnect();
+            yield return Title();
+            if(IsHost) yield return JoinSeep(resume:true);
+            yield return Sync("oil-reopened",60);
+            if(!IsHost) yield return JoinSeep();
+            yield return Wait("both return to full drill",()=>!game.Boarding && crew.Pilots.Length==2 &&
+                game.Pack.Store.Slots[0].Item==Tool.Canister && InCan==(IsHost?525:0) &&
+                game.Cutter.Tripod?.OilMl==100 && (!IsHost || InBooks==0),90);
+            Verify(game.Cutter.Tripod.PourTime==0,"reload retained 608 g without repeating the pour");
+            yield return Sync("oil-rejoined");
         }
     }
 }

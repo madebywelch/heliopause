@@ -414,6 +414,7 @@ namespace Heliopause
             public Vector3 hull,feet,velocity;
             public float avoid;
             public bool walking,crouched;
+            public int peer;
         }
 
         Observer[] observers=new Observer[8];
@@ -437,7 +438,7 @@ namespace Heliopause
                 if(visitors==observers.Length) Array.Resize(ref observers,2*visitors);
                 bool powered=frame.Output>.01f || frame.Velocity.sqrMagnitude>1;
                 observers[visitors++]=new Observer {
-                    hull=hull,walking=pilot.Frame.Outside,feet=hull+frame.Rotation*pilot.Frame.Feet,
+                    peer=pilot.Peer,hull=hull,walking=pilot.Frame.Outside,feet=hull+frame.Rotation*pilot.Frame.Feet,
                     crouched=pilot.Frame.Crouched,
                     velocity=frame.Velocity,avoid=powered?12+42*frame.Output+Min(22,frame.Velocity.magnitude):0
                 };

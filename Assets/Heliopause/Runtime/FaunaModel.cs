@@ -56,6 +56,8 @@ namespace Heliopause
             return true;
         }
 
+        internal FaunaRig Thimblebacks => rigs[FaunaKinds.Thimbleback];
+
         public Bounds RestBounds(int species)
         {
             rigs[species].MeshAt(0);

@@ -109,6 +109,7 @@ namespace Heliopause
             double now=game.EcologyTime;
             bool known=sedges.TryGetValue(move.Donor,out var old);
             if(known && (old.caseId!=move.caseId || move.carrier!=-2 && old.revision!=move.revision)) return false;
+            bool CanCarry() => !hands.ContainsKey(peer) && !CaseBusy(peer);
             if(move.carrier==Change.Parked)
             {
                 if(!known || old.carrier!=peer ||
@@ -119,7 +120,7 @@ namespace Heliopause
             }
             else if(known && old.carrier==Change.Parked)
             {
-                if(move.carrier!=peer || hands.ContainsKey(peer)) return false;
+                if(move.carrier!=peer || !CanCarry()) return false;
                 move=old;
                 move.carrier=peer;
                 move.spot=default;
@@ -127,7 +128,7 @@ namespace Heliopause
             else if(OnOil(move.Bed)) return false;
             else if(move.carrier>=0)
             {
-                if(peer!=move.carrier || hands.ContainsKey(peer)) return false;
+                if(move.carrier!=peer || !CanCarry()) return false;
                 if(known)
                 {
                     if(old.Bed!=move.Bed || old.carrier!=-2) return false;
@@ -311,7 +312,7 @@ namespace Heliopause
         {
             prompt=null;
             move=default;
-            if(world!=0 || !Foraging) return false;
+            if(world!=0 || !Foraging || CaseBusy(Gardener)) return false;
             bool setting=CarriedSedge(Gardener,out var held);
             if(game.Drill.Barren(0,east,north))
             {

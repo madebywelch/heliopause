@@ -203,7 +203,9 @@ namespace Heliopause
             if(game.sounds && Site.Locate(game,out var pose)) game.sounds.TripodPlug(pose,Connected);
         }
 
-        int RoomGrams => (int)Math.Floor((ItemStack.DrillMl-Kit.Charge)*Pool.Density(Pool.Oil)/1000+1e-9);
+        // The guest gauge rounds to float. Only the host computes the debit.
+        int RoomGrams => (int)Math.Floor((ItemStack.DrillMl-(Remote?remoteOil:Kit.Charge))*
+            Pool.Density(Pool.Oil)/1000+(Remote?1e-5:1e-9));
 
         int PourGrams()
         {
@@ -221,20 +223,44 @@ namespace Heliopause
         internal void StartPour()
         {
             if(PourTime>0 || !WithinReach || game.Tools.Current!=Tool.Canister || PourGrams()<=0) return;
-            // Both balances commit together. The motion never holds oil across a save.
+            if(Remote)
+            {
+                if(!game.Crew.Get<CrewWells>().TopUp(game.Pack.CanisterSlot,Site)) game.CrewNotice("Waiting for canister");
+                return;
+            }
             Pour();
-            PourTime=1;
         }
 
         internal void Pour()
         {
-            int grams=PourGrams();
-            if(grams<=0) return;
-            game.Pack.Store.Slots[game.Pack.CanisterSlot].Charge-=grams;
+            if(!InPack || PourGrams()<=0) return;
+            int grams=Accept(ref game.Pack.Store.Slots[game.Pack.CanisterSlot]);
+            Poured(grams);
+            if(game.Crew is { Active:true, IsHost:true } crew) crew.Get<CrewWells>().ShowPour(crew.LocalPeer);
+        }
+
+        // Both balances commit together. The motion never holds oil across a save.
+        internal int Accept(ref ItemStack can)
+        {
+            if(!InPack || can.Item!=Tool.Canister) return 0;
+            int grams=Math.Min((int)can.Charge,RoomGrams);
+            if(grams<=0) return 0;
+            can.Charge-=grams;
             Kit.Charge=Math.Min(ItemStack.DrillMl,Kit.Charge+grams*1000d/Pool.Density(Pool.Oil));
             game.Pack.Store.Revision++;
+            return grams;
+        }
+
+        internal void Poured(int grams)
+        {
+            if(WithinReach) PourTime=1;
             game.CrewNotice($"Added {grams} g of oil   {OilMl:0.0} mL in drill");
         }
+
+        readonly Dictionary<int,float> pours=new();
+        internal void Watch(int peer) => pours[peer]=Time.time+1;
+        internal float Remaining(int peer) => pours.TryGetValue(peer,out float end) && end>Time.time &&
+            model!=null && model.Root.gameObject.activeInHierarchy?end-Time.time:0;
 
         internal void Tick(float dt)
         {
@@ -343,10 +369,11 @@ namespace Heliopause
 
         internal string Prompt(Action aim)
         {
-            if(Remote) return $"Host tripod     {Bore.Depth+Bore.Feed:0.00} m   {OilMl:0.0} mL oil   {Bore.Contact}     {Status}";
+            if(Remote && aim!=Action.Pour) return $"Host tripod     {Bore.Depth+Bore.Feed:0.00} m   {OilMl:0.0} mL oil   {Bore.Contact}     {Status}";
             int grams=aim==Action.Pour?PourGrams():0;
             string action=aim switch
             {
+                Action.Pour when Remote && game.Crew.Get<CrewWells>().Dipping!=0=>"Waiting for canister",
                 Action.Pour when PourTime>0=>"Pouring oil",
                 Action.Pour when grams>0 && !WithinReach=>"Move closer to the oil inlet",
                 Action.Pour when RoomGrams==0=>"Oil full",
@@ -355,7 +382,7 @@ namespace Heliopause
                 Action.Fold=>"E   Fold tripod",
                 _=>Bore.Depth==Bore.Rods && Bore.Depth<GroundBore.Reach?"E   Fit 1 m rod":"Aim low to fold"
             };
-            string state=Status switch
+            string state=Remote?Status.ToString():Status switch
             {
                 State.Off=>Connected?"Needs 31 kW":"Aim at top to plug in", State.Dry=>"Equip oil canister", State.Box=>Catch()==null?"Box under chute":"Change box",
                 State.Blocked=>Bore.Trouble??"Waiting for ground", _=>Status.ToString()
@@ -408,6 +435,11 @@ namespace Heliopause
 
         internal void UseDrill()
         {
+            if(Tripod!=null && drillAction==GroundTripod.Action.Pour)
+            {
+                if(Tripod.Remote || Tripod.InPack) Tripod.StartPour();
+                return;
+            }
             if(GroundLog.Guest) return;
             if(Tripod==null)
             {
@@ -417,7 +449,6 @@ namespace Heliopause
                 game.CrewNotice("Tripod set down. Aim at the head to fit a rod.");
             }
             else if(!Tripod.InPack) return;
-            else if(drillAction==GroundTripod.Action.Pour) Tripod.StartPour();
             else if(drillAction==GroundTripod.Action.Cable) Tripod.Cable();
             else if(drillAction==GroundTripod.Action.Fold)
             {

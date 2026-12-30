@@ -372,6 +372,7 @@ namespace Heliopause
                 state.Trodden=null;
                 state.Dung=null;
                 state.Trays=null;
+                state.Thimblebacks=default;
                 state.Ground=state.Life=state.PlantDamage=null;
             }
             return state;

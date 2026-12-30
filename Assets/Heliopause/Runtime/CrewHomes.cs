@@ -161,7 +161,7 @@ namespace Heliopause
             if(Busy) return HomeRefusal.None;
             if(UsesBars(edit.Action))
             {
-                if(order.open || crew.Returning || edit.Action==HomeAction.Oil && crew.Get<CrewMakers>()?.Asking==true) return HomeRefusal.Busy;
+                if(order.open || crew.Returning || edit.Action==HomeAction.Oil && (crew.Get<CrewMakers>()?.Asking==true || crew.Get<CrewWells>().Dipping!=0)) return HomeRefusal.Busy;
                 Building=++orders;
                 if(Building==0) Building=++orders;
                 requested=edit;

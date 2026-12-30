@@ -11,7 +11,7 @@ namespace Heliopause
     internal sealed class CrewWells : CrewReplica
     {
         // Host records are distinct from every one-byte pilot order.
-        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled, Tripod, Receipt }
+        enum Report : byte { Taken=128, Reset, Bed, Rig, Ready, Pillow, Filled, Tripod, Receipt, Pouring }
         sealed class Rig
         {
             internal string Pilot;
@@ -32,7 +32,7 @@ namespace Heliopause
         const byte Dip=64;
         internal const int Most=10; // Strokes in one request, a second of holding.
         const float Reach=3.25f, Again=1.5f; // The arm's 2.5 m and a step on the line.
-        enum Word : byte { Fine, Later, Reach, Dry }
+        enum Word : byte { Fine, Later, Reach, Dry, Added, Full, Moved }
         readonly Dictionary<int,(int number,byte[] reply)> settled=new();
         readonly Dictionary<int,(float left,float at)> pace=new();
         int dips=System.Environment.TickCount;
@@ -277,9 +277,14 @@ namespace Heliopause
             return true;
         }
 
-        internal bool Fill(int slot,int strokes,double east,double north)
+        // Zero strokes reverses the transfer at the named tripod.
+        internal bool TopUp(int slot,in Perch site) => RequestOil(slot,0,site.East,site.North);
+        internal bool Fill(int slot,int strokes,double east,double north) => strokes>0 && RequestOil(slot,strokes,east,north);
+
+        bool RequestOil(int slot,int strokes,double east,double north)
         {
-            if(crew.IsHost || Operating || Dipping!=0 || crew.Returning || crew.Get<CrewHomes>().Building!=0) return false;
+            if(crew.IsHost || Operating || Dipping!=0 || crew.Returning || crew.Get<CrewHomes>().Building!=0 ||
+                game.Goods.OilReserved(slot)) return false;
             word=Word.Fine;
             Dipping=++dips;
             if(Dipping==0) Dipping=++dips;
@@ -305,7 +310,7 @@ namespace Heliopause
         {
             int number=r.ReadInt32(), slot=r.ReadByte(), strokes=r.ReadByte();
             double east=r.ReadDouble(), north=r.ReadDouble();
-            if(number==0 || slot>=Inventory.BeltSize || strokes is 0 or >Most || !double.IsFinite(east) || !double.IsFinite(north) ||
+            if(number==0 || slot>=Inventory.BeltSize || strokes>Most || !double.IsFinite(east) || !double.IsFinite(north) ||
                 r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
             if(!Settled(source,number))
             {
@@ -326,6 +331,21 @@ namespace Heliopause
             if(gear.Dipping!=number || gear.Held!=Inventory.Tool.Canister || gear[slot]!=Inventory.Tool.Canister) return Word.Later;
             if(Pilot(source) is not CrewPilot pilot) return Word.Reach;
             var f=pilot.Frame;
+            if(strokes==0)
+            {
+                var rig=game.Cutter.Tripod;
+                if(rig?.InPack!=true || rig.Site.East!=east || rig.Site.North!=north || rig.Site.World!=f.Spot.World ||
+                    !pilot.Heard || pilot.Away || !f.Outside || !f.Grounded || f.Lost) return Word.Moved;
+                // Perch uses the visitor's flat ground grid. Undo CrewFrame.Stand on that deck.
+                if(Pilot(pilot.Aboard) is not CrewPilot deck || !rig.Site.Locate(deck.Frame,out var pose) ||
+                    !CrewCoordinates.Relative(deck.Frame,f.Spot,out var feet,out var up)) return Word.Moved;
+                var eye=feet+up*Vector3.up*(f.Crouched?1.12f:1.59f);
+                if(Vector3.Distance(eye,pose.position+pose.rotation*GroundKit.OilLip)>GroundTripod.PourReach+.25f) return Word.Moved;
+                grams=rig.Accept(ref gear.Pack[slot]);
+                if(grams==0) return Word.Full;
+                ShowPour(source);
+                return Word.Added;
+            }
             if(!pilot.Heard || pilot.Away || !f.Outside || !f.Grounded || f.Lost) return Word.Reach;
             float x=(float)(f.Spot.East-east), z=(float)ImpactField.Wrap(f.Spot.North-north);
             var bed=game.Drill.Finder.First;
@@ -340,24 +360,35 @@ namespace Heliopause
             return Word.Fine;
         }
 
+        internal void ShowPour(int peer)
+        {
+            TellTripod();
+            if(peer!=crew.LocalPeer) game.Cutter.Tripod.Watch(peer);
+            Send(new[]{(byte)Report.Pouring,(byte)peer,(byte)(peer>>8)});
+        }
+
         bool Filled(BinaryReader r)
         {
             int number=r.ReadInt32(), grams=r.ReadInt32();
             var said=(Word)r.ReadByte();
-            if(grams<0 || said>Word.Dry) return false;
+            if(grams<0 || said>Word.Moved || said==Word.Added && grams==0 || said is not (Word.Added or Word.Fine) && grams!=0) return false;
             if(number!=Dipping) return true;
             var store=game.Pack.Store;
             int slot=store.Reserved;
             if((uint)slot<(uint)store.Slots.Length && store.Slots[slot].Item==Inventory.Tool.Canister)
             {
-                if(grams>ItemStack.OilCapacity-store.Slots[slot].Charge) return false;
-                store.Slots[slot].Charge+=grams;
+                double after=store.Slots[slot].Charge+(said==Word.Added?-grams:grams);
+                if(after<0 || after>ItemStack.OilCapacity) return false;
+                store.Slots[slot].Charge=after;
                 store.Revision++;
             }
             store.Reserved=-1;
             Dipping=0;
             asked=null;
             word=said;
+            if(said==Word.Added) game.Cutter.Tripod?.Poured(grams);
+            if(said==Word.Full) game.CrewNotice("Oil full");
+            if(said==Word.Moved) game.CrewNotice("Tripod out of reach");
             return true;
         }
 
@@ -539,6 +570,10 @@ namespace Heliopause
                     if(!bed.Valid || used<0 || used>bed.Stock) return Verdict.Malformed;
                     if(game.Drill.Store.Survey==PoolStore.Replay.Receiving) game.Drill.Finder.Remember(bed);
                     game.Drill.Store.SetUsed(bed,used);
+                    return Verdict.Applied;
+                case Report.Pouring when r.BaseStream.Length==3:
+                    int pouring=r.ReadUInt16();
+                    if(pouring!=crew.LocalPeer) game.Cutter.Tripod?.Watch(pouring);
                     return Verdict.Applied;
                 case Report.Tripod:
                     GroundTripod.Record tripod=default;

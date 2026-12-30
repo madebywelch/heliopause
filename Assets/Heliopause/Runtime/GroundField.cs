@@ -22,6 +22,9 @@ namespace Heliopause
         public bool fine, live, sand;
         public GroundForm form;
         public float crest;
+        public float3 wall;
+        public readonly float Behind(float3 p) => -dot(wall.xy,p.xz)-wall.z;
+        public readonly bool Retained => wall.x!=0 || wall.y!=0;
 
         public readonly bool Trench => fine && sand && form!=GroundForm.Round;
         public readonly float Roof => Trench ? (form==GroundForm.Plane?GroundField.Over:GroundField.Tall*radius) : .95f*radius;
@@ -263,10 +266,12 @@ namespace Heliopause
 
         // Poured earth runs out into the ground without a step. The rim that this
         // adds is earth too, so GroundJudge bills by the same shape.
-        internal static float Pour(float pile,float ground)
+        internal static float Pour(float pile,float ground,float3 p,in GroundOp op)
         {
             float near=max(0,Swell-abs(pile-ground))/Swell;
-            return min(pile,ground)-near*near*Swell*.25f*saturate(1-pile/Swell);
+            float next=min(pile,ground)-near*near*Swell*.25f*saturate(1-pile/Swell);
+            // Stop the rounded join too, without removing any earlier ground.
+            return op.Retained?min(ground,max(next,op.Behind(p))):next;
         }
 
         // Rise over run of the ends of a ramp or a sloping plane, in 30 steps, and how
@@ -402,7 +407,8 @@ namespace Heliopause
                 float aside=Beside(p,op,out float up,out float even);
                 float face=op.form==GroundForm.Pad ? max(up*even,max(0,aside-op.crest)*sine+up*cosine+rough*saturate((aside-op.crest)*4)) :
                     (sqrt(aside*aside+op.crest*op.crest)-op.crest)*sine+up*cosine+rough;
-                return max(face,-up-op.radius*(sine/cosine)-Bury);
+                float pile=max(face,-up-op.radius*(sine/cosine)-Bury);
+                return op.Retained?max(pile,op.Behind(p)):pile;
             }
             var q=p-op.run*Foot(p,op,-op.run.y,sine,cosine,0,1);
             float slope=sqrt(lengthsq(q.xz)+Blunt*op.radius*op.radius)*sine+q.y*cosine;
@@ -496,7 +502,7 @@ namespace Heliopause
                     s.touch=min(s.touch,d);
                     if(op.fine && d<Swell)
                     {
-                        float now=Pour(d,s.distance);
+                        float now=Pour(d,s.distance,p,op);
                         if(now<=0 && s.distance>0) s.fill=ids[i]+1;
                         s.distance=now;
                         continue;

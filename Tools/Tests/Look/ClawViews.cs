@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem.LowLevel;
+using Key=UnityEngine.InputSystem.Key;
 using Mode=Heliopause.HeldTools.ClawMode;
 using Tool=Heliopause.Inventory.Tool;
 
@@ -110,6 +111,152 @@ namespace Heliopause
             UnityEngine.Object.Destroy(stage);
         }
 
+        // Record real strokes once, then play the same stream back at the other glove.
+        // ffmpeg -f mjpeg -framerate 24 -i claw-silent.txt -pix_fmt yuv420p claw.mp4
+        [LookView("claw-film")]
+        static IEnumerator ClawFilm(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            game.Pack.Reset();
+            Helmet(false);
+            game.GetComponent<Instruments>().enabled=false;
+            var (flat,yaw)=ClawLight();
+            Place(spot-flat*Vector3.forward*5,yaw);
+            yield return Frames(60);
+            var stage=game.gameObject.AddComponent<ClawStage>();
+            stage.Tools=game.Tools;
+            stage.Film=true;
+            stage.Mode=Mode.Build;
+            var store=game.Pack.Store;
+            store.Clear();
+            store.Slots[0]=ItemStack.Of(Tool.Builder);
+            store.Slots[1]=ItemStack.Of(Tool.Mover);
+            store.Revision++;
+            yield return Grip(Tool.Builder);
+            yield return Grip(Tool.Mover);
+            var skin=new List<Vector3>();
+            IEnumerator Clearance(string name,HeldTools.ClawRig tool,Transform wrist,Transform spine,Action<float,bool> pose)
+            {
+                var pipe=tool.Root.Find("Hose").GetComponent<MeshFilter>();
+                foreach(bool low in new[]{false,true})
+                {
+                    float fore=10,upper=10,chest=10;
+                    foreach(float angle in new[]{-85f,-60,-30,0,30,45,55,60,65,70,75,80,85,89})
+                    {
+                        for(int i=0;i<28;i++) { pose(angle,low); yield return Frames(1); }
+                        // The view can resume after Footing poses the walking arm but before
+                        // LateUpdate fits the wrist to the tool. Measure the held pose.
+                        if(tool==game.Tools.InHand) game.Tools.HoldClaw(1,0);
+                        else tool.Plumb(spine);
+                        pipe.sharedMesh.GetVertices(skin);
+                        float Gap(Vector3 p,Transform a)
+                        {
+                            var line=a.parent.position-a.position;
+                            var off=p-a.position;
+                            return (off-line*Mathf.Clamp01(Vector3.Dot(off,line)/line.sqrMagnitude)).magnitude;
+                        }
+                        foreach(var v in skin)
+                        {
+                            var point=pipe.transform.TransformPoint(v);
+                            fore=Mathf.Min(fore,Gap(point,wrist));
+                            upper=Mathf.Min(upper,Gap(point,wrist.parent));
+                            var q=spine.InverseTransformPoint(point);
+                            if(q.y>0 && q.y<.55f) chest=Mathf.Min(chest,new Vector2(q.x,q.z).magnitude);
+                        }
+                    }
+                    string gap=$"LOOK claw {name} crouched {low} hose to bones fore {fore*1000:F0} mm upper {upper*1000:F0} mm spine {chest*1000:F0} mm";
+                    Debug.Log(gap);
+                    // Tools/Blender/suit.py sleeve, including the seams and shoulder binding.
+                    if(fore<.08f || upper<.1f || chest<.18f) throw new InvalidOperationException(gap);
+                }
+            }
+            yield return Clearance("hand",game.Tools.InHand,game.Feet.RightWrist,game.Feet.Spine,(angle,low)=>
+            {
+                if(low) Press(Key.LeftCtrl); else Press();
+                Face(yaw,angle);
+            });
+            Press();
+            Face(yaw,32);
+            yield return Frames(45);
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using var film=System.IO.File.Create(System.IO.Path.Combine(Folder,"claw-silent.txt"));
+            void Capture()
+            {
+                Grab(image);
+                var frame=image.EncodeToJPG(92);
+                film.Write(frame,0,frame.Length);
+            }
+            var frames=new List<(Mode mode,GroundStream.Source flow)>();
+            float prior=Time.captureDeltaTime;
+            const float dt=1f/24;
+            Time.captureDeltaTime=dt;
+            foreach(var mode in new[]{Mode.Build,Mode.Scan,Mode.Look,Mode.Build,Mode.Dig})
+            {
+                stage.Mode=mode;
+                for(int i=0;i<(mode==Mode.Dig?92:24);i++)
+                {
+                    bool work=mode==Mode.Dig && game.Tools.MouthOpen && i>=16;
+                    Face(yaw+(work?Mathf.Min(16,(i-16)*.43f):0),32);
+                    Squeeze(!work?null:i<50?MouseButton.Left:i>=58 && i<86?MouseButton.Right:null);
+                    Press();
+                    yield return Frames(1);
+                    var cut=game.Cutter;
+                    var record=cut.Told;
+                    Capture();
+                    frames.Add((mode,new GroundStream.Source { Doing=record.Doing,Brush=cut.Brush,Level=cut.Level,
+                        Stuff=cut.Stuff,Load=record.Load,Outward=cut.Outward }));
+                }
+            }
+            if(!frames.Any(f=>f.flow.Doing==GroundTool.Work.Take) || !frames.Any(f=>f.flow.Doing==GroundTool.Work.Give))
+                throw new InvalidOperationException("The film needs both strokes");
+            UnityEngine.Object.Destroy(stage);
+            Debug.Log($"LOOK claw strokes {string.Join(", ",frames.GroupBy(f=>f.flow.Doing).Select(g=>g.Key+" "+g.Count()))}");
+            game.enabled=false;
+            var feet=Ground(spot);
+            var turn=flat*Quaternion.Euler(0,150,0);
+            using var mate=new CrewSuit(game,1);
+            var hold=typeof(CrewSuit).GetMethod("Hold",Instance);
+            void Pose(float pitch,bool crouch)
+            {
+                mate.Show(feet,turn,pitch,Vector3.zero,false,crouch,dt);
+                hold.Invoke(mate,new object[]{Tool.Builder,false});
+                ((MeshRenderer)typeof(CrewSuit).GetField("palm",Instance).GetValue(mate)).enabled=false;
+            }
+            Pose(0,false);
+            var grip=GameObject.Find("Crew 1").transform.Find("Tool grip");
+            foreach(Transform t in grip) t.localScale=Vector3.zero;
+            var parts=(SuitRig)typeof(CrewSuit).GetField("rig",Instance).GetValue(mate);
+            using var rig=game.Tools.TakeClaw(grip);
+            var motion=new HeldTools.ClawMotion(rig,Mode.Build);
+            using var stream=new GroundStream(game,game.Cutter.Stream);
+            yield return Clearance("mate",rig,parts.Right.Wrist,parts.Spine,Pose);
+            var eye=feet+turn*new Vector3(1.95f,1.46f,.18f);
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(feet+turn*new Vector3(0,1.05f,.28f)-eye));
+            game.eyes.fieldOfView=43;
+            for(int i=0;i<30;i++) { Pose(0,false); yield return Frames(1); }
+            var watch=new System.Diagnostics.Stopwatch();
+            for(int i=0;i<frames.Count;i++)
+            {
+                var (mode,flow)=frames[i];
+                Pose(32*Mathf.Clamp01((i-90)/20f),false);
+                watch.Start();
+                motion.Tick(mode,dt,0);
+                rig.Flow(flow.Doing,flow.Level,dt);
+                rig.Plumb(parts.Spine);
+                watch.Stop();
+                flow.Mouth=rig.Mouth.position;
+                flow.Way=rig.Mouth.forward;
+                flow.Contact=Ground(feet+turn*new Vector3(0,0,2.2f));
+                stream.Tick(flow,null,false,dt);
+                yield return Frames(1);
+                Capture();
+            }
+            Debug.Log($"LOOK claw shift, flow and hose {watch.Elapsed.TotalMilliseconds/frames.Count:F3} ms CPU per frame");
+            UnityEngine.Object.Destroy(image);
+            Time.captureDeltaTime=prior;
+            game.enabled=true;
+        }
+
         [LookView("claw-show")]
         static IEnumerator ClawShow(Vector3 spot,Vector3 light)
         {
@@ -193,7 +340,7 @@ namespace Heliopause
                         theirs=Stand(grip,mode,Vector3.zero,Quaternion.identity);
                     }
                     theirs.Rest(mode);
-                    theirs.Plumb(crew);
+                    theirs.Plumb(((SuitRig)typeof(CrewSuit).GetField("rig",Instance).GetValue(mate)).Spine);
                     yield return Frames(1);
                 }
                 // How far the skin of the hose stays off the bones of the arm.

@@ -205,6 +205,7 @@ namespace Heliopause
                 if(!c.crumb) c.done(new Yield { refusal=reason });
                 return;
             }
+            if(!c.measure) c.wish=GroundLedger.Retain(c.world,c.wish);
             var op=GroundLedger.Shape(c.world,c.wish);
             double x=c.wish.X+c.wish.Run.x*.5, z=c.wish.Z+c.wish.Run.z*.5;
             var field=Read(x,z);
@@ -270,7 +271,7 @@ namespace Heliopause
                 return;
             }
             // A stroke through empty air is not worth a record for ever.
-            if(got.Volume+got.poured<=(c.wish.Fine?.002f:0) || !GroundLedger.Submit(c.world,c.wish))
+            if(got.Volume+got.poured<=(c.wish.Fine?.002f:0) || !GroundLedger.Commit(c.world,c.wish))
             {
                 count.Dispose();
                 current=null;
@@ -386,7 +387,7 @@ namespace Heliopause
                             float pile=GroundField.Pile(p,op,px,py,pz);
                             if(pile>=GroundField.Swell) continue;
                             float ground=field.Evaluate(px,py,pz,c).distance;
-                            if(ground>=0 && GroundField.Pour(pile,ground)<0) tally[(int)Matter.Air]+=unit;
+                            if(ground>=0 && GroundField.Pour(pile,ground,p,op)<0) tally[(int)Matter.Air]+=unit;
                             continue;
                         }
                         var grain=new GroundField.Grain();

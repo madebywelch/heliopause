@@ -126,8 +126,9 @@ namespace Heliopause
         // 21: charge of the host ship’s cells across a crew restart, with or without parked ships.
         // 22: parked ships retain their cabin, stores, printer and garage.
         // 23: guest issue numbers and charges kept by the host.
+        // 24: a multi-tool with its mode and Level setting.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, LatestSchema=GuestCharge, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, LatestSchema=Grips, Sized=5;
         internal const int ParkedLimit=8;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
@@ -161,6 +162,7 @@ namespace Heliopause
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
         public string PlantDamage;
+        public SleepingPair Thimblebacks;
         // Everything that has moved the ground, on every world, in its order, and how deep the hull went
         // through it. Older saves have neither.
         public string Ground;
@@ -466,11 +468,28 @@ namespace Heliopause
             if(schema==CrewShares && Stay.GuestCells?.Length>0) schema=GuestCharge;
             else if(Parked?.Length>0) schema=ParkedShips;
             else if(schema==CrewShares && Cells?.Length>0) schema=CrewCharge;
+            static bool Grip(ItemStack[] slots) => slots!=null && Array.Exists(slots,s=>s.HasGripData);
+            if(Grip(Pack) || Grip(Stores) || Grip(Closet) ||
+                Parked!=null && Array.Exists(Parked,p=>Grip(p?.Stores) || Grip(p?.Closet))) schema=Grips;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
             {
                 if(!ids.Add(s.Id)) return -1;
+                // Ordinary home recovery skips unreadable lockers. A grip must survive intact.
+                if(s.Lockers!=null && Array.Exists(s.Lockers,l=>Grip(l.Slots)))
+                {
+                    if(!Homes.Present || !HomeRecord.Read(s,0,out var home)) return -1;
+                    var seen=new HashSet<int>();
+                    foreach(var locker in s.Lockers)
+                    {
+                        if(!seen.Add(locker.Id) || (uint)locker.Id>ushort.MaxValue) return -1;
+                        if(!Grip(locker.Slots)) continue;
+                        if(!home.Lockers.TryGetValue((ushort)locker.Id,out var store) ||
+                            !ItemStore.Valid(locker.Slots,store.Slots.Length)) return -1;
+                    }
+                    schema=Grips;
+                }
                 byte[] bytes;
                 try { bytes=Convert.FromBase64String(s.Works??""); }
                 catch(FormatException) { return -1; }
@@ -844,9 +863,8 @@ namespace Heliopause
 
         internal static bool ValidPack(JourneyRecord data)
         {
-            if((uint)data.Selected>=SlotCount) return false;
-            if(!Former(data)) return ItemStore.Valid(data.Pack,ItemStore.Pack) &&
-                (!(data.Stores?.Length>0) || ItemStore.Valid(data.Stores,ItemStore.Ship));
+            if((uint)data.Selected>=SlotCount || data.Stores?.Length>0 && !ItemStore.Valid(data.Stores,ItemStore.Ship)) return false;
+            if(!Former(data)) return ItemStore.Valid(data.Pack,ItemStore.Pack);
             if(data.Slots?.Length!=SlotCount || !(data.Reserve is >=0 and <=180)) return false;
             int present=0;
             foreach(var tool in data.Slots)

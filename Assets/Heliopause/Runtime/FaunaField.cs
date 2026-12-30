@@ -692,7 +692,7 @@ namespace Heliopause
 
         void Clear()
         {
-            banks=0; surveyAt=0; lastBankReport=-1; warnings.Clear(); taken.Clear();
+            banks=0; surveyAt=0; lastBankReport=-1; warnings.Clear(); taken.Clear(); missedTips.Clear();
             while(Count>0) Remove(Count-1);
             herd.Reset();
             Detours=Rendered=first=0;

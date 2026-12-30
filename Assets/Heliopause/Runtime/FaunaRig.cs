@@ -215,16 +215,36 @@ namespace Heliopause
             buffer?.SetData(rows,(Slots+first)*size,(Slots+first)*size,(until-first)*size);
         }
 
+        // A sleeper follows its case through late glove and crew adjustments.
+        // Bind the fixed lying pose once, outside the per-frame wildlife batch.
+        internal void Resting(MeshRenderer body,uint id)
+        {
+            body.GetComponent<MeshFilter>().sharedMesh=MeshAt(0);
+            body.sharedMaterial=material;
+            if(posed<=Lying) Rehearse(Lying+1);
+            var props=new MaterialPropertyBlock();
+            if(buffer!=null) props.SetBuffer(Bones,buffer);
+            props.SetFloat(Row,(Slots+Lying)*bones.Length*3);
+            props.SetVector(Coat,Colour(id,0,0));
+            props.SetVector(Life,Vector4.zero);
+            body.SetPropertyBlock(props);
+        }
+
+        static Vector4 Colour(uint id,float lungs,float crest)
+        {
+            uint seed=id*2654435761u;
+            return new Vector4((seed>>16)/65535f,(seed&65535)/65535f,lungs,crest);
+        }
+
         internal void DrawFar(uint id,in Matrix4x4 pose,int stance,float young,float old)
         {
             Open();
             if(gathered==Crowd) return;
             if(posed<Poses) Rehearse(Poses);
             int i=gathered++;
-            uint seed=id*2654435761u;
             crowd[i]=pose;
             crowdRow[i]=(Slots+stance)*bones.Length*3;
-            crowdCoat[i]=new Vector4((seed>>16)/65535f,(seed&65535)/65535f,0,0);
+            crowdCoat[i]=Colour(id,0,0);
             crowdLife[i]=new Vector4(young,old,0,0);
         }
 
@@ -240,8 +260,7 @@ namespace Heliopause
             int i=batch.count++;
             batch.poses[i]=pose;
             batch.row[i]=used*bones.Length*3;
-            uint seed=animal.Id*2654435761u;
-            batch.coat[i]=new Vector4((seed>>16)/65535f,(seed&65535)/65535f,mind.Lungs,mind.Crest);
+            batch.coat[i]=Colour(animal.Id,mind.Lungs,mind.Crest);
             batch.life[i]=new Vector4(mind.Young,mind.Old,mind.Flush,mind.Dead);
             used++;
             swept=Mathf.Max(swept,seconds);

@@ -18,7 +18,7 @@ namespace Heliopause
             int same=0;
             while(same<strokes.Count && same<world.live.Count && strokes[same].Same(world.live[same])) same++;
             Lift(world,same,true);
-            for(int i=same;i<strokes.Count;i++) if(strokes[i].On(planet)) Enter(planet,world,strokes[i],true,true);
+            for(int i=same;i<strokes.Count;i++) if(strokes[i].On(planet)) Enter(planet,world,Retain(planet,strokes[i]),true,true);
         }
 
         internal static int Shown(int planet) => For(planet)?.live.Count??0;

@@ -61,6 +61,7 @@ namespace Heliopause
         // The throat of the mound is as wide as the rump that closes it.
         internal const float Mouth=.52f;
         const float Walk=10,Pivot=1.6f,Dive=2.8f;
+        internal const float SettledAge=Walk+Pivot+3;
         internal double east,north;
         internal uint key;
         internal Vector2 path;
@@ -147,6 +148,31 @@ namespace Heliopause
             open=day+(second?cool:first);
             shut=day+(second?last:hot);
             return now<shut;
+        }
+
+        // The cache starts empty at first light. Count only full trips that
+        // have put a tip down, including the morning before a hot break.
+        internal int Reserve(double now,(double trip,int count) missed)
+        {
+            double day=dawn+length*Math.Floor((now-dawn)/length);
+            int brought=Delivered(day+first,day+hot,now);
+            if(cool<last) brought+=Delivered(day+cool,day+last,now);
+            if(missed.trip>=day+first && missed.trip<=now) brought-=missed.count;
+            int eaten=(int)Math.Floor((now-day-first)*(brood?18:12)/3600);
+            return Max(0,brought-Max(0,eaten));
+        }
+
+        internal bool Interrupted(double trip,double seen,out double morning)
+        {
+            morning=dawn+length*Math.Floor((trip-dawn)/length)+first;
+            return seen<trip+2*Walk+Pivot+.4 && Outing(trip,out double open,out double shut) &&
+                trip>=open+8 && trip<=shut-Walk;
+        }
+
+        int Delivered(double open,double shut,double now)
+        {
+            double end=Departure(Math.Min(now-2*Walk-Pivot-.4,shut-Walk));
+            return Max(0,1+(int)Math.Floor((end-open-8)/interval));
         }
 
         // Whose turn it is on the trip that began at this second.
@@ -274,7 +300,7 @@ namespace Heliopause
             if(under>0) return true;
             a.Direction=forward;
             a.Exposed=along*trail.magnitude>.12f;
-            if(!walking && along==0 && t>2*Walk+Pivot+3)
+            if(!walking && along==0 && a.ActAge>SettledAge)
             {
                 // Look out over the opposite flanks in turn. Leave a quiet
                 // interval between glances for a crouched approach.
@@ -312,6 +338,8 @@ namespace Heliopause
 
         readonly Dictionary<uint,ThimbleNest.Alarm> warnings=new();
         readonly Dictionary<uint,byte> taken=new();
+        // Like kills, departures cancelled by an alarm last for the local survey.
+        readonly Dictionary<uint,(double trip,int count)> missedTips=new();
         readonly FaunaContact[] pairPoses=new FaunaContact[2*BankCapacity];
         internal ReadOnlySpan<FaunaContact> Foragers => pairPoses.AsSpan(0,2*banks);
 
@@ -336,6 +364,11 @@ namespace Heliopause
                 ref var nest=ref nests[k];
                 ref var left=ref pairPoses[2*k];
                 ref var right=ref pairPoses[2*k+1];
+                if(flora.Sleepers.From(seed,nest.key))
+                {
+                    left=right=default;
+                    continue;
+                }
                 double trip=nest.Departure(now);
                 if(warnings.TryGetValue(nest.key,out var alarm) && (!alarm.Covers(trip) || alarm.seen>now+CrewWildlife.Fresh))
                 {
@@ -351,6 +384,9 @@ namespace Heliopause
                         alarm=default;
                     }
                 }
+                if(alarm.caller!=0 && nest.Interrupted(trip,alarm.seen,out double morning) &&
+                    (!missedTips.TryGetValue(nest.key,out var missed) || missed.trip!=trip))
+                    missedTips[nest.key]=(trip,missed.trip>=morning && missed.trip<trip?missed.count+1:1);
                 PosePair(k,now,alarm);
                 if(poseOnly) continue;
                 if(alarm.caller==0)
@@ -417,7 +453,11 @@ namespace Heliopause
                 bool heard=moving && to.sqrMagnitude+above*above<ear*ear;
                 if(!heard)
                 {
-                    float eye=FaunaSight.See(in p,to,step.stir);
+                    // The cradle is moving even after the boots stop.
+                    bool reaching=distance<=1.5f && (cue.Id==1?holding==p.Herd:
+                        cue.Id>=3 && game.Crew?.Get<CrewSleep>()?.Reaching(observers[cue.Id-3].peer,p.Herd)==true);
+                    float eye=FaunaSight.See(in p,to,reaching?1:step.stir);
+                    moving|=reaching;
                     // Within cradle reach even peripheral movement gives away a boot.
                     if(eye<=0 || distance>=ThimbleNest.Reach*step.reach*eye && !(moving && distance<=1.5f)) continue;
                     var watcher=new Animal{pose=p,ground=p.Position.y};

@@ -217,7 +217,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -796,6 +796,9 @@ namespace Heliopause
             else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
             if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && SedgeInHand(out var sod)) Prompt=sod.Name+" in cold sleep     Look at a gap in the grass to set it";
+            if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && Pack.Held==Inventory.Tool.None &&
+                weather.TryGetComponent<FloraField>(out var field) && field.PairInHand)
+                Prompt=$"Two Thimblebacks in cold sleep     {field.Sleepers.tips} sedge tips";
             Uproot(!weatherInput && (k.Held(Act.Use) || k.Held(Act.Click)),dt);
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
@@ -870,7 +873,7 @@ namespace Heliopause
             else if(focus==Use.Sedge && !Build.Active && k.Down(Act.Mount)) CutSedge();
             else if(focus==Use.Home && !Build.Active && k.Down(Act.Mount)) NameHome();
             else if(doorAimed is ShipAir.Control door && !weatherInput && !Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount)) TurnHabit(door);
-            Simulate(k,dt);
+            Simulate(k,dt,focus==Use.Sleep && !weatherInput && (k.Held(Act.Use) || k.Held(Act.Click)));
         }
 
         // Reading the map or writing stands still. Gravity and a moving ramp do not.
@@ -882,7 +885,7 @@ namespace Heliopause
             Fall.Depart();
         }
 
-        void Simulate(Hands k,float dt)
+        void Simulate(Hands k,float dt,bool sleep=false)
         {
             if(Seat==Station.Window && Crew.SeatBusy(windowSeat)) SetStation(Station.Walking);
             // Only machinery runs ahead behind the loading view. The world does not.
@@ -946,6 +949,7 @@ namespace Heliopause
             if(Passing) Pass(calm);
             Marine.Tick(calm);
             Fauna.Tick(calm);
+            Fauna.HoldPair(sleep,calm);
             Home.Tick(calm);
             weather.Crash.FlyStones(calm);
             TickFreight(calm);
@@ -1087,6 +1091,12 @@ namespace Heliopause
                     Prompt=drill;
                 }
                 else if(hit && AimTray(surface)) focus=Use.Tray;
+                else if(Outside && OceanWorld.World==0 && !Pack.Open && Pack.Held==Inventory.Tool.None && !Build.Active &&
+                    Home?.Carried==null && !CraneInHand && Fauna.AimPair(ray,out var sleepHint))
+                {
+                    focus=Use.Sleep;
+                    Prompt=sleepHint;
+                }
                 else if(hit && AimDung(surface)) focus=Use.Dung;
                 else if(hit && AimSedge(surface)) focus=Use.Sedge;
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&

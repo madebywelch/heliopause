@@ -1,3 +1,10 @@
+0272
+- The multi-tool remembers its mode and Level setting when you reload
+- Hold E behind two resting Thimblebacks to put both in cold sleep
+- Bank soil against a home's wall without lifting the floor
+- Both pilots can pour oil into the same tripod drill
+- Soil runs both ways through the claw's window and hose
+
 0271
 - Heated rooms warn why they're cooling and how much time is left
 - Turnstone stands on thicker legs with knee braces and wide shoes

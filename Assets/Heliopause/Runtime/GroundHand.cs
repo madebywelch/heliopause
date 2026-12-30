@@ -146,6 +146,7 @@ namespace Heliopause
 
         Work flowing;
         int flowed=-1;
+        internal Work Flow => flowed==Time.frameCount && !game.InOrbit?flowing:Work.None;
         // For the others. Tick rests while the pilot is lost, and then nothing flows.
         // The level is where the canister is going, because each onlooker smooths it.
         internal CrewHose.Record Told
@@ -155,7 +156,7 @@ namespace Heliopause
                 float level=Mathf.Clamp01(Held/Full);
                 if(FillingOil && dipped==Time.frameCount && !game.InOrbit && !game.Paused)
                     return new CrewHose.Record { Oil=true,At=new Place(World,sip.x,sip.z,sip.y),Outward=game.Rotation*SipUp,Level=level };
-                if(flowing==Work.None || flowed!=Time.frameCount || game.InOrbit) return new CrewHose.Record { Level=level };
+                if(Flow==Work.None) return new CrewHose.Record { Level=level };
                 double top=Planet(aim).y;
                 return new CrewHose.Record { Doing=flowing,At=new Place(World,spotAt.x,spotAt.z,top),Outward=(Vector3)up,Brush=Brush,Level=level,
                     Drop=Mathf.Clamp((float)(top-spotAt.y),0,CrewHose.Record.Block),Load=stream.Load };

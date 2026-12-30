@@ -193,16 +193,32 @@ namespace Heliopause
 
             // Steel wire in rubber, from the coupling to an end in the frame of the grip.
             // It leaves the coupling straight for the length of lead and comes to the end from before.
-            internal void Hose(float lead,Vector3 before,Vector3 end,int turns,int cuts,int sides)
+            internal void Hose(float lead,Vector3 before,Vector3 end,int turns,int cuts,int sides,float travel=0,float pressure=0)
             {
                 Vector3 a=PlugRoot+Plug*30, b=a+Plug*lead;
                 for(int i=0;i<=turns*cuts;i++)
                 {
                     float t=i/(float)(turns*cuts), u=1-t;
                     line.Add(a*(u*u*u)+b*(3*u*u*t)+before*(3*u*t*t)+end*(t*t*t));
-                    girth.Add(i%cuts==0?13:15.4f);
+                    float wave=Max(0,Cos(2*PI*(3*t-travel)));
+                    girth.Add((i%cuts==0?13:15.4f)+3*pressure*wave*wave);
                 }
                 Sweep(Rubber,sides);
+            }
+
+            internal void PackHose(Vector3 slack,Vector3 end,float travel=0,float pressure=0) =>
+                Hose(350,slack*1000,end*1000,44,3,10,travel,pressure);
+
+            // Keep the index buffer and UVs of the original hose.
+            internal void BendHose(Mesh mesh,Vector3 slack,Vector3 end,float travel,float pressure)
+            {
+                PackHose(slack,end,travel,pressure);
+                mesh.SetVertices(vertices);
+                mesh.SetNormals(normals);
+                vertices.Clear();
+                normals.Clear();
+                batch.Clear();
+                faces[Rubber].Clear();
             }
 
             // A plate bent to any shape, the same thickness everywhere. Its outside points

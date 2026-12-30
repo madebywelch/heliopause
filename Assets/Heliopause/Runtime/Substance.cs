@@ -50,6 +50,8 @@ namespace Heliopause
             Row(Tool.Box,"Ore box","Set it down where you dig and the lumps go in. Beside a furnace it empties in one go.","200 kg when full   /   Carried like a case",1,5);
             Row(Tool.Canister,"Oil canister","Aim at the wet centre of an oil seep and hold left click to fill. Carry it back to your ship.","20 L   /   Light oil",1,3);
             Row(Tool.Tripod,"Tripod drill","E on ground to unfold. Fit rods at the head. Stand an ore box under the chute. Aim at the base to fold.","40 × 1 m rods   /   Needs 31 kW and oil",1,18);
+            Row(Tool.Grip,"Multi-tool","Change modes to dig, scan, build or look into the distance.","Four modes",1,
+                Items.Of(Tool.Mover).Kg+Items.Of(Tool.Builder).Kg+Items.Of(Tool.Detector).Kg+Items.Of(Tool.Monocular).Kg);
             Row(Tool.Strap,"Cargo strap","In the Dray, aim at a case or a parked vehicle on the floor and press L. The strap holds it in a crash, and comes back when you undo it.","One for each case or vehicle",10,1.9f);
             Row(Tool.HullPlate,"Hull plate","A replacement steel panel for a torn ship hull.","Reinforced steel",1,4);
             Row(Tool.PaneSkin,"Shed Panewort skin","Leave it in a tray beside a Cellarer mouth. Bring one aluminium to fold the tray.","Dry husk   /   1 g",30,.001f);

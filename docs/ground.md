@@ -6,7 +6,7 @@ Players will dig, tunnel, build up and mine every world. This page records how, 
 
 ## Decision
 
-The planet stays a function of seed and place. Where somebody has dug, and only there, the terrain mesh is left out in 4 m squares and a volume takes its place. The volume is a signed distance: the terrain function with its craters first, then an ordered list of 26 byte strokes that cut or add. It is meshed with dual contouring in 8 m chunks at five cell sizes.
+The planet stays a function of seed and place. Where somebody has dug, and only there, the terrain mesh is left out in 4 m squares and a volume takes its place. The volume is a signed distance: the terrain function with its craters first, then an ordered list of strokes that cut or add. It is meshed with dual contouring in 8 m chunks at five cell sizes.
 
 | | Height edits only | Volume everywhere | **Height field, volume where dug** |
 |---|---|---|---|
@@ -15,7 +15,7 @@ The planet stays a function of seed and place. Where somebody has dug, and only 
 | Untouched planet, stored | 0 | 0 if recomputed. 2.3 PB for each metre of depth at 25 cm if stored | 0 |
 | Untouched ground, running cost | 0 | About 0.2 s of worker time and 400,000 triangles again for every 8 m walked, before colliders (worked out from the chunk times below) | 0. Not one chunk or job exists |
 | Work for one bite | A few hundred heights | 1 to 8 chunks | 1 to 8 chunks |
-| Stored for one change | 4 B for each square metre at 1 m, 256 B at hand scale | 26 B or the voxels | 26 B, 8 B compressed |
+| Stored for one change | 4 B for each square metre at 1 m, 256 B at hand scale | 26 B or the voxels | 26 B, 28 B against a wall |
 | Seam to the old terrain | None needed | None, but the old terrain, its colliders, plants and distance blend must all be replaced | One border, on terrain edges |
 
 Height edits fail the first requirement, a tunnel with a roof. A volume everywhere pays all day for a feature that is used in a few places, and would replace terrain that four teams build on. The hybrid needs one careful border and gives both.
@@ -27,7 +27,7 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 | File | Role |
 |---|---|
 | `GroundLog` | The one order of every change to the ground, by hulls and by tools. Saves it, loads it and hands it on |
-| `GroundChange` | The record of a tool: 26 bytes in integers. Encode, decode, validate |
+| `GroundChange` | The record of a tool: 26 or 28 bytes in integers. Encode, decode, validate |
 | `GroundStroke`, `ImpactField` | The record of a hull and the height field that these add up to |
 | `GroundLedger` | The ordered list of each world, the short list of each 4 m block, and every question about it: `Top`, `Cover`, `Sky`, `Disturbed` |
 | `GroundJudge` | For the owner of the ground: what a stroke frees, where poured earth comes to rest, which loose pieces fall |
@@ -49,7 +49,9 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 
 **The same for everybody.** Everything that is kept follows from the order of the list and from the shape that each stroke comes to rest in: its bounds, the opened squares, the short lists. The clock decides nothing. A guest who gets the whole list in one frame ends up on the same ground, to the last bit, as the host who lived through it.
 
-**The soil hose.** The hand is on one stroke at a time. It grows with every new mesh, some ten to twenty times a second, and stands at the end of the ground's list as a live stroke that no log knows (`GroundLive`). A stroke is written down once the hand has left its line, after 2.4 m, after 1.6 s, or when the button comes up. `GroundJudge` then measures it against the ground without any live stroke, and it becomes one record of the usual 26 bytes. Only dry sand starts moving when the stroke ends. A straight sweep costs a record every 2.4 m. A guest shows himself his own live strokes, asks the host at the same moment, and keeps them until the record comes back. A round cut is sampled thirty times a second whatever the frame rate, and between two samples the hand shows a part of the next bite. So the same sweep takes the same ground at 30 and 120 frames. What is left, 0.85 percent in the last live trial, comes from the moment at which a new mesh can be hit by the sight line.
+**The soil hose.** The hand is on one stroke at a time. It grows with every new mesh, some ten to twenty times a second, and stands at the end of the ground's list as a live stroke that no log knows (`GroundLive`). A stroke is written down once the hand has left its line, after 2.4 m, after 1.6 s, or when the button comes up. `GroundJudge` then measures it against the ground without any live stroke, and it becomes one record. Only dry sand starts moving when the stroke ends. A straight sweep costs a record every 2.4 m. A guest shows himself his own live strokes, asks the host at the same moment, and keeps them until the record comes back. A round cut is sampled thirty times a second whatever the frame rate, and between two samples the hand shows a part of the next bite. So the same sweep takes the same ground at 30 and 120 frames. What is left, 0.85 percent in the last live trial, comes from the moment at which a new mesh can be hit by the sight line.
+
+A round or flat pour wholly outside a solid home wall can lean against it. The host clips the new pile and its rounded join to the nearest qualifying wall before billing. Kind 3 records that plane in place of the spoil byte and two extra bytes. The low 12 bits give the outward bearing in 4096 steps per turn. The high 12 give one plus the distance from the stroke midpoint in 2 cm steps. Guests and saves replay the plane even if the home moves. Old pours keep their original spread.
 
 Three bits in the first byte of a record mark these strokes: `Fine`, and a `GroundForm` of round, passage, ramp or plane for a cut, round, pad or lump for a fill. A fill keeps the width of its crest in the free upper bits of the girth. Older saves have zeros there and read as before. The walls that this tool leaves are bound, so no bank slides after it except in dry sand, and neighbouring strokes melt into each other over 16 cm.
 
@@ -145,8 +147,8 @@ The mesh follows within 0.2 to 0.7 s in that hole, all of it on workers. Random 
 
 | State | Owner | Sent | Cost |
 |---|---|---|---|
-| Ground changes | Host today, region server later. Never a client | Accepted strokes in order, to everybody near | 26 B each. A digger makes two a second, so 52 B/s for each listener, and up to twice that while pieces break loose |
-| A wish to dig or pour | The guest | The same 26 B and the last refusal he knew when he let go of the hose, one at a time | Refused unless the pilot is outside, both ends are within the reach of his hand in three dimensions, girth and length fit the tool, and he stays under 4 strokes a second |
+| Ground changes | Host today, region server later. Never a client | Accepted strokes in order, to everybody near | 26 B each, 28 B against a wall. A digger makes two a second, so 52 B/s for each listener, and up to twice that while pieces break loose |
+| A wish to dig or pour | The guest | 26 B and the last refusal he knew when he let go of the hose, one at a time | Refused unless the pilot is outside, both ends are within the reach of his hand in three dimensions, girth and length fit the tool, and he stays under 4 strokes a second |
 | A guest's hopper | The host | A receipt to that guest: what came out, ore and grade, what he holds, and why if nothing happened | 12 B for each stroke, and the sentence of a refusal |
 | Shape, slump, ore, stains, plants | Nobody. Derived | Nothing | 0 |
 

@@ -42,6 +42,8 @@ namespace Heliopause
         }
 
         readonly Stamp shell;
+        MeshRenderer[] beds;
+        SleepingPair shown;
         readonly Material glass,liner;
         internal static readonly Vector3 HandleCentre=new(0,-.203f,-.115f);
         internal readonly Transform Frame;
@@ -94,7 +96,7 @@ namespace Heliopause
             Frame=shell.Instance(mount);
 
             // Aim into the case from under the upper seal so the pane stays clear.
-            var lamp=new GameObject("Sedge inspection light").AddComponent<Light>();
+            var lamp=new GameObject("Case inspection light").AddComponent<Light>();
             lamp.transform.SetParent(Frame,false);
             lamp.transform.localPosition=new(0,.087f,-.155f);
             lamp.transform.localRotation=Quaternion.Euler(46,0,0);
@@ -103,6 +105,34 @@ namespace Heliopause
             lamp.innerSpotAngle=105;
             lamp.range=.26f;
             lamp.intensity=.055f;
+        }
+
+        internal void Show(SleepingPair pair,FaunaRig rig)
+        {
+            if(shown.From(pair.seed,pair.key)) return;
+            shown=pair;
+            beds??=new MeshRenderer[2];
+            for(int seat=0;seat<2;seat++)
+            {
+                if(!beds[seat])
+                {
+                    var bed=new GameObject("Sleeping Thimbleback",typeof(MeshFilter),typeof(MeshRenderer));
+                    bed.transform.SetParent(Frame,false);
+                    bed.transform.localPosition=new Vector3(0,seat==0?-.046f:.046f,-.025f);
+                    bed.transform.localRotation=Quaternion.LookRotation(seat==0?Vector3.right:Vector3.left,Vector3.back);
+                    bed.transform.localScale=Vector3.one*FaunaModels.Build(FaunaKinds.Thimbleback).Size;
+                    beds[seat]=bed.GetComponent<MeshRenderer>();
+                }
+                beds[seat].enabled=true;
+                rig.Resting(beds[seat],pair.Id(seat));
+            }
+        }
+
+        internal void ClearPair()
+        {
+            if(shown.key==0) return;
+            shown=default;
+            foreach(var bed in beds) bed.enabled=false;
         }
 
         internal void Dispose()
@@ -118,7 +148,7 @@ namespace Heliopause
         readonly Dictionary<int,Change> parked=new();
         readonly Dictionary<int,HeldTools.SedgeModel> caseModels=new();
 
-        internal bool HasCases => parked.Count!=0 || hands.Count!=0;
+        internal bool HasCases => parked.Count!=0 || hands.Count!=0 || Sleepers.key!=0;
         internal Dictionary<int,Change>.ValueCollection ParkedCases => parked.Values;
         internal Dictionary<int,(int,int,int)>.KeyCollection CaseCarriers => hands.Keys;
 
@@ -217,6 +247,7 @@ namespace Heliopause
         internal bool AimCase(Ray ray,float reach,out Change move)
         {
             move=default;
+            if(CaseBusy(Gardener)) return false;
             foreach(var plug in parked.Values)
             {
                 if(!LocateCase(plug,out var pose)) continue;

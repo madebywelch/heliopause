@@ -12,6 +12,8 @@ namespace Heliopause
         {
             nose??=new ClawMotion(TakeClaw(mount),wanted);
             nose.Tick(wanted,game.Paused?0:dt,game.Settings.nature*(game.sounds?game.sounds.Others:1));
+            var cut=game.Cutter;
+            nose.Rig.Flow(nose.Digging?cut.Flow:GroundTool.Work.None,cut.Level,game.Paused?0:dt);
             return nose.Rig;
         }
 

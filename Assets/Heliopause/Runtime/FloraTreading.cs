@@ -332,7 +332,11 @@ namespace Heliopause
 
         internal void Capture(JourneyRecord state)
         {
-            if(game.Crew?.Active!=true || game.Crew.IsHost) state.PlantDamage=CaptureDamage();
+            if(game.Crew?.Active!=true || game.Crew.IsHost)
+            {
+                state.PlantDamage=CaptureDamage();
+                state.Thimblebacks=Sleepers;
+            }
             var records=new List<byte[]>();
             tread.Write(records,FloraTread.Tick(game.EcologyTime),SavedBytes);
             state.Trodden=records.ConvertAll(Convert.ToBase64String).ToArray();
@@ -341,6 +345,7 @@ namespace Heliopause
         internal void Restore(JourneyRecord state)
         {
             RestoreDamage(state.PlantDamage);
+            SetSleepers(state.Thimblebacks.Valid ? state.Thimblebacks : default,0);
             tread.Clear();
             var buffer=new byte[64*1024];
             foreach(var text in state.Trodden??Array.Empty<string>())
