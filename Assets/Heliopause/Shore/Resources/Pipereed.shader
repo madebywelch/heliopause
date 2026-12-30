@@ -15,7 +15,7 @@ Shader "Heliopause/Pipereed"
         #include "../../Shaders/MarineSky.hlsl"
         #include "../ReedSway.hlsl"
         UNITY_INSTANCING_BUFFER_START(ReedDraw)
-            UNITY_DEFINE_INSTANCED_PROP(float4, _ReedLife) // weight of this mesh, how dry
+            UNITY_DEFINE_INSTANCED_PROP(float4, _ReedLife) // weight, dryness, height of cut above root
         UNITY_INSTANCING_BUFFER_END(ReedDraw)
 
         #define STEM 0
@@ -38,7 +38,7 @@ Shader "Heliopause/Pipereed"
         struct Shape
         {
             float3 p, normal, across;
-            float dry;
+            float dry, margin;
         };
 
         // To the eye in the picture, to the lamp in its shadow map.
@@ -105,6 +105,7 @@ Shader "Heliopause/Pipereed"
                 p += o.across*(v.blade.x*half_);
                 o.normal = part==STUB ? o.across : SafeNormalize(cross(t,o.across));
             }
+            o.margin = life.z>0 && part<STUB ? life.z-dot(p-root,up) : 1;
             o.p = p;
             return o;
         }
@@ -171,6 +172,7 @@ Shader "Heliopause/Pipereed"
                 float3 normal : TEXCOORD1;
                 float3 across : TEXCOORD2;
                 float4 uv : TEXCOORD3; // across, along, part, how dry
+                float margin : TEXCOORD4;
                 half4 tint : COLOR;
             };
 
@@ -179,6 +181,7 @@ Shader "Heliopause/Pipereed"
                 UNITY_SETUP_INSTANCE_ID(v);
                 Shape s = Stand(v,0,false);
                 Point o;
+                o.margin = s.margin;
                 o.p = s.p;
                 o.normal = s.normal;
                 o.across = s.across;
@@ -190,6 +193,7 @@ Shader "Heliopause/Pipereed"
 
             half4 Frag(Point i) : SV_Target
             {
+                clip(i.margin);
                 Margin(i.uv);
                 int part = (int)round(i.uv.z);
                 float3 v = GetWorldSpaceNormalizeViewDir(i.p), up = _FloraUp.xyz;
@@ -273,12 +277,13 @@ Shader "Heliopause/Pipereed"
         }
 
         HLSLINCLUDE
-        struct Depth { float4 positionCS : SV_POSITION; float3 p : TEXCOORD0; float3 normal : TEXCOORD1; float3 across : TEXCOORD2; float4 uv : TEXCOORD3; };
+        struct Depth { float4 positionCS : SV_POSITION; float3 p : TEXCOORD0; float3 normal : TEXCOORD1; float3 across : TEXCOORD2; float4 uv : TEXCOORD3; float margin : TEXCOORD4; };
         Depth DepthVert(Reed v)
         {
             UNITY_SETUP_INSTANCE_ID(v);
             Depth o;
             Shape s = Stand(v,0,false);
+            o.margin = s.margin;
             o.p = s.p;
             o.normal = s.normal;
             o.across = s.across;
@@ -288,6 +293,7 @@ Shader "Heliopause/Pipereed"
         }
         half4 DepthFrag(Depth i) : SV_Target 
         {
+            clip(i.margin);
             Margin(i.uv);
             return i.positionCS.z;
         }
@@ -317,6 +323,7 @@ Shader "Heliopause/Pipereed"
                     float3 toLight = _LightDirection;
                 #endif
                 Shape s = Stand(v,toLight,true);
+                o.margin = s.margin;
                 o.p = s.p;
                 o.normal = s.normal;
                 o.across = s.across;
@@ -353,6 +360,7 @@ Shader "Heliopause/Pipereed"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
             half4 Normals(Depth i) : SV_Target
             {
+                clip(i.margin);
                 Margin(i.uv);
                 float3 n = Round(i.normal,i.across,i.uv);
                 bool flat = i.uv.z>.5 && i.uv.z<3.5;

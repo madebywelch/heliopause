@@ -14,6 +14,9 @@ namespace Heliopause
         [LookView("pipereed")]
         static IEnumerator PipereedStills(Vector3 spot,Vector3 light) => PipereedBelt(0);
 
+        [LookView("pipereed-cut")]
+        static IEnumerator PipereedCut(Vector3 spot,Vector3 light) => PipereedBelt(3);
+
         // Back away through both changes of mesh, then stand in a wind.
         [LookView("pipereed-walk")]
         static IEnumerator PipereedWalk(Vector3 spot,Vector3 light) => PipereedBelt(1);
@@ -143,6 +146,31 @@ namespace Heliopause
                 yield return Run(frames);
                 Save("pipereed-"+label);
                 Log($"pipereed {label}: {bed.Triangles} triangles");
+            }
+            if(part==3)
+            {
+                dry=1;
+                var eye=By(sea+1.45f,-.7f,1.15f);
+                var mark=By(sea-.7f,0,.28f);
+                yield return Take("standing",eye,mark,58);
+                bool runner=false;
+                foreach(var c in bed.clumps)
+                {
+                    var delta=c.At-heart;
+                    float side=Vector3.Dot(delta,beside),outwardDistance=Vector3.Dot(delta,outward);
+                    if(outwardDistance<sea-1.65f || Mathf.Abs(side)>1.1f) bed.stand.Add(c);
+                    else
+                    {
+                        bool shoot=!runner && Mathf.Abs(side)<.7f && outwardDistance>sea-1;
+                        runner|=shoot;
+                        bed.stand.Add(new PipereedBed.Clump(c.At,c.Turn,c.Scale*(shoot?.6f:1),c.Form,
+                            shoot?0:Water(x+c.At.x,z+c.At.z)-c.At.y+.05f));
+                    }
+                }
+                yield return Take("cut",eye,mark,58);
+                bed.Dispose();
+                Time.captureDeltaTime=0;
+                yield break;
             }
             if(part==2)
             {

@@ -77,7 +77,7 @@ namespace Heliopause
             rig=bodies;
             frame=new GameObject(ship.Name+" cargo").transform;
             frame.SetParent(parent,false);
-            if(ship==ShipType.Heron && model.Works is HeronModel heron) Controller=new HeronCrane(rig,heron);
+            if(ship==ShipType.Heron && model.Works is HeronModel heron) Controller=new HeronCrane(rig,owner ? heron : null);
             else if(ship.Craned) Controller=new DrayCrane(rig,model);
             if(owner) Park();
             // A ship that is only looked at has hers from CrewShip, also from farther away.
@@ -133,7 +133,18 @@ namespace Heliopause
         void Machine(CourierManifest ledger,int peer,float dt)
         {
             cells?.Tick(peer,dt);
-            if(Controller is HeronCrane frame) frame.Attach(ledger?.Hoisted!=null);
+            if(Controller is HeronCrane frame)
+            {
+                if(!owner && peer==game.Crew.LocalPeer && game.Cargo.left is CranePose parked)
+                    frame.Settle(parked);
+                else if(!(owner && game.Craning) && game.Crew?.Active==true &&
+                    game.Crew.Get<CrewCrane>() is CrewCrane crew && crew.Seen(peer,out var pose) &&
+                    (!Decides || game.FrameBlocked()==null))
+                    frame.Follow(pose,dt,Decides);
+                frame.Attach(ledger?.Hoisted!=null);
+                if(!owner) frame.Empty=game.Crew.Get<CrewCrane>()?.Driver(peer)>=0;
+                return;
+            }
             var crane=Crane;
             if(crane==null) return;
             var job=ledger?.Hoisted;
@@ -185,9 +196,9 @@ namespace Heliopause
                 if(hung && item.Loose) Freeze(item);
                 if(hung && Controller is { } crane)
                 {
-                    // On the hook at once, and swinging with it. The last hand's breadth takes a moment.
+                    // A rigid sling seats immediately, even when the first manifest predates the pose.
                     var on=crane.Case();
-                    if(!item.Hung) item.Slip=Vector3.ClampMagnitude(item.Root.localPosition-on.position,.4f);
+                    if(!item.Hung && crane is DrayCrane) item.Slip=Vector3.ClampMagnitude(item.Root.localPosition-on.position,.4f);
                     item.Hung=true;
                     item.Slip*=Exp(-9*dt);
                     item.Root.SetLocalPositionAndRotation(on.position+item.Slip,on.rotation);

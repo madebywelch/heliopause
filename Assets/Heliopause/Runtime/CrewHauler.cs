@@ -236,11 +236,20 @@ namespace Heliopause
             readonly GroupDetail detail;
             readonly WellMotion wellMotion=new();
 
+            readonly HeronModel.LinesOnDeck lines;
+            readonly ShipCargo hold;
+
             internal ChannelPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
                 detail=new(rig.Works.Plan.levels);
                 var drill=model.GetComponent<TurnstoneModel>();
-                var copies=drill ? new Dictionary<MeshRenderer,MeshRenderer>() : null;
+                var builder=model.Works as HeronModel;
+                if(builder)
+                {
+                    lines=new HeronModel.LinesOnDeck(rig.Works);
+                    hold=new ShipCargo();
+                }
+                var copies=drill || builder ? new Dictionary<MeshRenderer,MeshRenderer>() : null;
                 var known=new Dictionary<MeshRenderer,KestrelModel.Part>();
                 foreach(var part in model.Parts) known.Add(part.Renderer,part);
                 foreach(var shown in model.Works.All)
@@ -261,7 +270,8 @@ namespace Heliopause
                     {
                         var shape=Child(body,shown.Skin.name).gameObject;
                         shape.transform.SetLocalPositionAndRotation(shown.Skin.transform.localPosition,shown.Skin.transform.localRotation);
-                        shape.AddComponent<MeshFilter>().sharedMesh=shown.Skin.GetComponent<MeshFilter>().sharedMesh;
+                        var mesh=shown.Skin.GetComponent<MeshFilter>().sharedMesh;
+                        shape.AddComponent<MeshFilter>().sharedMesh=builder && mesh==builder.LinesMesh ? lines.cables : mesh;
                         renderer=shape.AddComponent<MeshRenderer>();
                         renderer.sharedMaterial=owner.game.damage.Finish(shown.Skin);
                         renderer.shadowCastingMode=shown.Skin.shadowCastingMode;
@@ -276,6 +286,8 @@ namespace Heliopause
             public override void Dispose()
             {
                 wellMotion.Dispose();
+                hold?.Dispose();
+                if(lines!=null) UnityEngine.Object.Destroy(lines.cables);
                 base.Dispose();
             }
 
@@ -284,6 +296,11 @@ namespace Heliopause
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 Inner(peer,frame);
+                if(hold!=null)
+                {
+                    hold.Present(owner.game,owner.root,model,manifest,peer,dt,rig);
+                    lines.Hang();
+                }
                 if(model.Type==ShipType.Turnstone)
                 {
                     var well=owner.game.Crew.Get<CrewWells>()?.See(peer)??default;

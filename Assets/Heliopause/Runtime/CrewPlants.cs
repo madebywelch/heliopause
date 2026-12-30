@@ -14,11 +14,14 @@ namespace Heliopause
         internal struct Change
         {
             // Kind one is already a Wickwood fracture on the wire.
-            internal const int Cushion=4, Sedge=5, Nuts=6, Bloom=7;
+            internal const int Cushion=4, Sedge=5, Nuts=6, Bloom=7, Reed=8;
             internal double dawn;
             internal byte spent;
             internal bool pollinated;
             internal (uint,int,int,int) Crown => (seed,x,z,site);
+            // One wild crown and its runner per surveyed slot. x,z are the
+            // runner's decimetres from the mouth. time is when it was set.
+            internal int cutYear,runnerYear;
             // x,z,site identify the donor forever. The bed stays reserved
             // in cold sleep as a recovery point if a guest leaves.
             internal const int Parked=-3;
@@ -95,7 +98,10 @@ namespace Heliopause
 
             internal bool Valid()
             {
-                if(!(time is >=0 and <=1e10) || (uint)kind>Bloom || kind==Cushion && planet!=2) return false;
+                if(!(time is >=0 and <=1e10) || (uint)kind>Reed || kind==Cushion && planet!=2) return false;
+                if(kind==Reed) return planet==0 && (uint)site<ReedSlots && carrier>=-2 &&
+                    x is >=-400 and <=400 && z is >=-400 and <=400 &&
+                    revision is >=0 and <int.MaxValue && cutYear>=0 && runnerYear>=0;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
                 if(kind==Bloom) return planet==0 && (uint)site<GrassRows*GrassRows &&
@@ -121,12 +127,17 @@ namespace Heliopause
 
             internal bool WithinReach(in CrewFrame vessel,in CrewFrame pilot)
             {
-                if(vessel.World!=0 || vessel.Orbit || vessel.InTransfer || pilot.Lost || !pilot.Outside) return false;
-                var feet=vessel.Rotation*pilot.Feet;
-                double radius=RadiusOf(0);
                 double east,north;
                 if(kind==Nuts) NutPoint(Donor,out east,out north);
                 else SedgePoint(Bed,out east,out north);
+                return Reaches(vessel,pilot,east,north);
+            }
+
+            internal static bool Reaches(in CrewFrame vessel,in CrewFrame pilot,double east,double north)
+            {
+                if(vessel.World!=0 || vessel.Orbit || vessel.InTransfer || pilot.Lost || !pilot.Outside) return false;
+                var feet=vessel.Rotation*pilot.Feet;
+                double radius=RadiusOf(0);
                 double dx=east-vessel.Latitude*radius-feet.x;
                 double dz=Math.IEEERemainder(north-vessel.Longitude*radius-feet.z,2*Math.PI*radius);
                 return dx*dx+dz*dz<36;
@@ -152,6 +163,13 @@ namespace Heliopause
                 writer.Write(x);
                 writer.Write(z);
                 writer.Write(time);
+                if(kind==Reed)
+                {
+                    writer.Write((byte)site);
+                    writer.Write(carrier); writer.Write(revision);
+                    writer.Write(cutYear); writer.Write(runnerYear);
+                    return;
+                }
                 if(kind==1) { writer.Write(mask); return; }
                 if(kind!=0)
                 {
@@ -200,6 +218,12 @@ namespace Heliopause
                         new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),r.ReadSingle(),
                         new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
                         r.ReadSingle(),r.ReadSingle(),r.ReadSingle()){Scale=r.ReadSingle()};
+                else if(c.kind==Reed)
+                {
+                    c.site=r.ReadByte();
+                    c.carrier=r.ReadInt32(); c.revision=r.ReadInt32();
+                    c.cutYear=r.ReadInt32(); c.runnerYear=r.ReadInt32();
+                }
                 else if(c.kind==1) c.mask=r.ReadByte();
                 else
                 {
@@ -449,6 +473,25 @@ namespace Heliopause
             }
         }
 
+        internal void TendReed(Change move,ReedAction action)
+        {
+            if(crew.IsHost)
+            {
+                if(field.AcceptReed(ref move,action,crew.LocalPeer))
+                {
+                    outgoing.Add(move);
+                    if(Harvest(action)) field.GatherReed();
+                }
+                return;
+            }
+            using var bytes=new MemoryStream();
+            using var writer=new BinaryWriter(bytes);
+            writer.Write((byte)0);
+            move.Write(writer);
+            writer.Write((byte)action);
+            Send(bytes.ToArray(),0);
+        }
+
         void Gather(Inventory.Tool item)
         {
             if(game.Pack.Store.Put(item,Bundle,-1,Inventory.BeltSize)<Bundle) game.CrewNotice("Pack full");
@@ -458,6 +501,7 @@ namespace Heliopause
         {
             if(!crew.IsHost) return;
             absent.Remove(peer);
+            field.ReturnRunners(peer,outgoing);
             var lost=new List<Change>();
             foreach(var plug in field.sedges.Values)
                 if(plug.Sealed && (plug.keeper==peer || plug.carrier==peer || plug.carrier==Change.Parked && plug.spot.deck==peer)) lost.Add(plug);
@@ -493,6 +537,7 @@ namespace Heliopause
                 }
                 else if(change.kind==Change.Bloom) field.RecordDrink(change);
                 else if(change.kind==Change.Nuts) field.RememberTake(change);
+                else if(change.kind==Change.Reed) field.reedBeds[change.site]=change;
                 else if(change.kind==Change.Sedge) field.PutSedge(change);
                 else
                 {
@@ -531,6 +576,7 @@ namespace Heliopause
             field.PruneDrinks(BinarySystem.Time);
             snapshot.AddRange(field.drinks.Values);
             snapshot.AddRange(field.takes.Values);
+            snapshot.AddRange(field.reedBeds.Values);
             // Zero cannot be a batch. Follow it with the little-endian count
             // of durable entries. Browse and live events queue behind them.
             Send(new byte[]{0,(byte)snapshot.Count,(byte)(snapshot.Count>>8)},peer);
@@ -598,6 +644,7 @@ namespace Heliopause
                 if(reply is 50 or 100) field.BagNuts(reply);
                 else if(reply==0) Gather(Inventory.Tool.Cuttings);
                 else if(reply==2) Gather(Inventory.Tool.Hay);
+                else if(reply==3) field.GatherReed();
                 else if(reply==1)
                 {
                     if(game.Pack.Store.Put(Inventory.Tool.Compost,1,-1,Inventory.BeltSize)==0) game.CrewNotice("Pack full");
@@ -620,6 +667,16 @@ namespace Heliopause
                 if(reader.BaseStream.Length==26 && reader.ReadByte()==Receipt) return Book(source,reader);
                 reader.BaseStream.Position=1;
                 var move=Change.Read(reader);
+                if(move.kind==Change.Reed)
+                {
+                    if(!move.Valid() || reader.BaseStream.Length-reader.BaseStream.Position!=1) return Verdict.Malformed;
+                    var action=(ReedAction)reader.ReadByte();
+                    if(Vessel(source) is not {} boat || Pilot(source) is not {} gardener ||
+                        !field.AcceptReed(ref move,action,source,boat.Frame,gardener.Frame)) return Verdict.Ignored;
+                    outgoing.Add(move);
+                    if(Harvest(action)) Send(new byte[]{3},source);
+                    return Verdict.Applied;
+                }
                 bool spread=reader.BaseStream.Position<reader.BaseStream.Length;
                 if(spread && reader.ReadByte()!=1) return Verdict.Malformed;
                 if(reader.BaseStream.Position!=reader.BaseStream.Length || !move.Valid() || move.kind!=Change.Sedge) return Verdict.Malformed;
@@ -641,7 +698,7 @@ namespace Heliopause
             {
                 if(reader.ReadByte()!=0) return Verdict.Malformed;
                 int total=reader.ReadUInt16();
-                if(total>2*MaxLogs+MaxSedges+MaxTakes+MaxDrinks) return Verdict.Malformed;
+                if(total>2*MaxLogs+MaxSedges+MaxTakes+MaxDrinks+ReedSlots) return Verdict.Malformed;
                 received=0;
                 replay=new Change[total];
                 if(total==0) ReplaceHistory();
@@ -658,7 +715,7 @@ namespace Heliopause
                 var change=incoming[i];
                 if(replay!=null)
                 {
-                    if(change.kind>1 && change.kind!=Change.Sedge && change.kind!=Change.Nuts && change.kind!=Change.Bloom) return Verdict.Malformed;
+                    if(change.kind>1 && change.kind!=Change.Sedge && change.kind!=Change.Nuts && change.kind!=Change.Bloom && change.kind!=Change.Reed) return Verdict.Malformed;
                     replay[received++]=change;
                     if(received==replay.Length) ReplaceHistory();
                     continue;
@@ -674,6 +731,17 @@ namespace Heliopause
                 {
                     if(!crew.IsHost) field.RememberTake(change);
                     else if(change.WithinReach(vessel.Frame,pilot.Frame)) Pick(change,source);
+                    continue;
+                }
+                if(change.kind==Change.Reed)
+                {
+                    if(crew.IsHost) return Verdict.Malformed;
+                    if(!field.reedBeds.TryGetValue(change.site,out var old) || change.revision>old.revision)
+                    {
+                        if(change.carrier==crew.LocalPeer && old.carrier!=crew.LocalPeer ||
+                            change.carrier==-2 && old.carrier==crew.LocalPeer) field.RunnerNotice(change);
+                        field.reedBeds[change.site]=change;
+                    }
                     continue;
                 }
                 if(change.kind==Change.Sedge)

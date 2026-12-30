@@ -434,6 +434,20 @@ namespace Heliopause
             if(!PipereedPair.Arrived || Math.Abs(east+camera.x-ReedEast)>range ||
                 Math.Abs(north+camera.z-ReedNorth)>range || Abs(height+camera.y)>range ||
                 ReedRoots(out _,out _)==null) return;
+            reeds.stand.Clear();
+            for(int i=0;i<reeds.clumps.Count;i++)
+            {
+                var c=reeds.clumps[i];
+                var bed=Crown(i);
+                reeds.stand.Add(new PipereedBed.Clump(c.At,c.Turn,c.Scale,c.Form,
+                    bed.cutYear==ReedYear?DepthAt(c.At)+.05f:0));
+                if(bed.carrier!=-2) continue;
+                var at=RunnerAt(bed);
+                if(!WetBed(ref at)) continue;
+                float growth=SmoothStep(.25f,1,(float)(BinarySystem.Time-bed.time)/RootSeconds);
+                reeds.stand.Add(new PipereedBed.Clump(at,c.Turn+137,c.Scale*growth,c.Form,
+                    bed.runnerYear==ReedYear?DepthAt(at)+.05f:0));
+            }
             reeds.Draw(camera,game.Rotation*game.eyes.transform.forward,inv,east,north,height,ReedDry);
         }
 
@@ -454,9 +468,9 @@ namespace Heliopause
         internal readonly struct Clump
         {
             internal readonly Vector3 At;
-            internal readonly float Turn,Scale;
+            internal readonly float Turn,Scale,Cut;
             internal readonly int Form;
-            internal Clump(Vector3 at,float turn,float scale,int form) => (At,Turn,Scale,Form)=(at,turn,scale,form);
+            internal Clump(Vector3 at,float turn,float scale,int form,float cut=0) => (At,Turn,Scale,Form,Cut)=(at,turn,scale,form,cut);
         }
 
         // One mesh takes over from the next between .86 and 1.1 of these, in metres.
@@ -464,7 +478,7 @@ namespace Heliopause
         const int Batch=256;
         static readonly int Weight=Shader.PropertyToID("_ReedLife");
 
-        internal readonly List<Clump> clumps=new();
+        internal readonly List<Clump> clumps=new(),stand=new();
         internal int Triangles { get; private set; }
         readonly double east,north;
         readonly Mesh[] meshes=new Mesh[Pipereed.Forms*Pipereed.Details];
@@ -502,7 +516,7 @@ namespace Heliopause
         {
             Triangles=0;
             var shift=new Vector3((float)(east-originEast),-originHeight,(float)(north-originNorth));
-            foreach(var c in clumps)
+            foreach(var c in stand.Count==0?clumps:stand)
             {
                 var p=c.At+shift;
                 var delta=p-eye;
@@ -512,17 +526,17 @@ namespace Heliopause
                 int detail=Detail(d,out float mix,out float whole);
                 var pose=Matrix4x4.TRS(inverse*p,inverse*Quaternion.Euler(0,c.Turn,0),Vector3.one*c.Scale);
                 // The finer mesh carries a positive weight, the coarser a negative one.
-                if(mix<1) Add(c.Form*Pipereed.Details+detail,pose,(1-mix)*whole,dry);
-                if(mix>0) Add(c.Form*Pipereed.Details+detail+1,pose,-mix*whole,dry);
+                if(mix<1) Add(c.Form*Pipereed.Details+detail,pose,(1-mix)*whole,dry,c.Cut);
+                if(mix>0) Add(c.Form*Pipereed.Details+detail+1,pose,-mix*whole,dry,c.Cut);
             }
             for(int i=0;i<meshes.Length;i++) Flush(i);
         }
 
-        void Add(int i,in Matrix4x4 pose,float weight,float dry)
+        void Add(int i,in Matrix4x4 pose,float weight,float dry,float cut)
         {
             int n=counts[i]++;
             poses[i][n]=pose;
-            lives[i][n]=new Vector4(weight,dry,0,0);
+            lives[i][n]=new Vector4(weight,dry,cut,0);
             Triangles+=(int)meshes[i].GetIndexCount(0)/3;
             if(counts[i]==Batch) Flush(i);
         }

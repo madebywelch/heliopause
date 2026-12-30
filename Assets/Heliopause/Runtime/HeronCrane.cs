@@ -13,8 +13,9 @@ namespace Heliopause
         readonly HeronModel model;
         public Transform Deck => deck;
         const float Harness=1.86f, PinTip=.10f, Hang=ShipCargo.Feet, Limit=3;
-        ChannelRig rig => model.Rig;
-        HeronPlan Plan => model.Plan;
+        readonly ChannelRig rig;
+        bool slung;
+        HeronPlan Plan => (HeronPlan)rig.Plan;
         Transform frame => rig.At("Lifting frame");
         Stamp sling;
         Transform straps;
@@ -23,16 +24,50 @@ namespace Heliopause
         int moved=-1;
         public bool Moving => moved==Time.frameCount;
         public bool Out => true;
-        Vector3 Roof => model.Plan.load.roof;
+        Vector3 Roof => Plan.load.roof;
         public CranePose Pose => new()
         {
             At=new(rig[across.name],rig[along.name]), Drop=rig[lines.name], Turn=rig[slew.name]
         };
 
+        bool Valid(in CranePose at) => at.Valid && InReach(Roof+Shift(at)) && at.Drop<=lines.max &&
+            at.Turn>=slew.min && at.Turn<=slew.max && (at.Turn==0 || at.Drop>1) && at.Swing.sqrMagnitude==0;
+
+        bool received;
+        internal void Follow(CranePose target,float dt,bool captain)
+        {
+            var from=Pose;
+            bool initial=!received && !captain;
+            if(from.At.Equals(target.At) && from.Drop==target.Drop && from.Turn==target.Turn)
+            {
+                received=true;
+                return;
+            }
+            if(!Valid(target)) return;
+            received=true;
+            // Catch the next sample without letting a missed packet jump a load
+            // through the terrain. A new spectator starts at the reported pose.
+            if(!initial)
+            {
+                float Next(float a,float b,ChannelPlan.Channel axis) =>
+                    MoveTowards(a,b,axis.speed*Min(dt,.05f)*1.5f);
+                target.At=new(Next(from.At.x,target.At.x,across),Next(from.At.y,target.At.y,along));
+                target.Turn=Next(from.Turn,target.Turn,slew);
+                target.Drop=Next(from.Drop,target.Drop,lines);
+                if(target.Drop<=1 && target.Turn!=0)
+                {
+                    if(from.Drop<=1) target.Turn=0;
+                    else target.Drop=from.Drop;
+                }
+            }
+            if(captain && Obstacle(target,from.Drop-target.Drop,slung)!=null) return;
+            Settle(target);
+            moved=Time.frameCount;
+        }
+
         public void Settle(in CranePose at)
         {
-            if(!at.Valid || !InReach(Roof+Shift(at)) || at.Turn<slew.min || at.Turn>slew.max ||
-                at.Turn!=0 && at.Drop<=1 || at.Swing.sqrMagnitude!=0) return;
+            if(!Valid(at)) return;
             rig[across.name]=at.At.x;
             rig[along.name]=at.At.y;
             rig[slew.name]=at.Turn;
@@ -81,6 +116,7 @@ namespace Heliopause
         internal HeronCrane(ShipRig rig,HeronModel model)
         {
             this.model=model;
+            this.rig=rig.Works;
             Stops();
             deck=rig.Root;
             // The shoe takes the heel of the grip. Rubber cheeks hold it between the
@@ -114,12 +150,13 @@ namespace Heliopause
         // so all four taut lines travel on one casting with the rotating frame.
         internal bool Attach(bool loaded)
         {
-            if(loaded==model.Slung) return true;
+            if(loaded==slung) return true;
             float pins=loaded ? 1 : 0;
             if(!rig.Send("pins",pins,pins)) { Refusal="Pins locked"; return false; }
             if(loaded && !straps) FitSling();
             if(straps) straps.gameObject.SetActive(loaded);
-            model.Slung=loaded;
+            slung=loaded;
+            if(model) model.Slung=loaded;
             Refusal=null;
             return true;
         }
@@ -238,7 +275,7 @@ namespace Heliopause
             Refusal=null;
             if(!float.IsFinite(dt) || dt<=0 || !float.IsFinite(haul.sqrMagnitude) || !float.IsFinite(turn)) return;
             if(haul==Vector3.zero && turn==0) return;
-            if(rig.Working || rig["pins"]!=(model.Slung ? 1 : 0) ||
+            if(rig.Working || rig["pins"]!=(slung ? 1 : 0) ||
                 rig["frame long"]!=neutralLength || rig["frame wide"]!=neutralWidth)
             {
                 Refusal="Frame busy";
@@ -294,7 +331,7 @@ namespace Heliopause
             string Hold(ChannelPlan.Channel c,float value) => rig[c.name]==value ? null : rig.Refusal(c.name,value);
             string lockout=Hold(across,next.At.x) ?? Hold(along,next.At.y) ?? Hold(slew,next.Turn) ?? Hold(lines,next.Drop);
             if(lockout!=null) { Refusal="Check "+lockout; return; }
-            Refusal=Obstacle(next,was.Drop-next.Drop,model.Slung);
+            Refusal=Obstacle(next,was.Drop-next.Drop,slung);
             if(Refusal!=null) return;
             rig[across.name]=next.At.x;
             rig[along.name]=next.At.y;

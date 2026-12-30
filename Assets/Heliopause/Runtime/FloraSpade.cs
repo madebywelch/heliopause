@@ -54,19 +54,26 @@ namespace Heliopause
         }
 
         internal enum BedMark { Lift, Roots, Wilts }
-        (int,int,int) markedBed;
+        double markedEast,markedNorth;
         BedMark bedMark;
         int markedFrame=-1;
         Mesh bedRing;
         readonly Material[] bedLight=new Material[3];
 
         // The tuft or the bed that E is about to change.
-        internal void MarkBed((int,int,int) site,BedMark mark) => (markedBed,bedMark,markedFrame)=(site,mark,Time.frameCount);
+        internal void MarkBed((int,int,int) site,BedMark mark)
+        {
+            SedgePoint(site,out double e,out double n);
+            MarkBed(e,n,mark);
+        }
+
+        void MarkBed(double e,double n,BedMark mark) =>
+            (markedEast,markedNorth,bedMark,markedFrame)=(e,n,mark,Time.frameCount);
 
         void DrawBedMark(Quaternion inv)
         {
             if(markedFrame!=Time.frameCount) return;
-            SedgePoint(markedBed,out double e,out double n);
+            double e=markedEast,n=markedNorth;
             if(!CachedFloor(e,n,out float y,out var normal)) return;
             if(!bedRing) bedRing=BedRing();
             ref var light=ref bedLight[(int)bedMark];

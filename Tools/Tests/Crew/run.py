@@ -784,8 +784,8 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'cases', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'hose', 'seep', 'movement'}:
-        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [cases] [openings] [touch] [ladder] [ladderkeep] [cave] [hose] [seep] [soak] [movement]')
+    if set(wanted) - {'pair', 'wells', *PARTS, *pairs, 'heron', 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'wick', 'cases', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'hose', 'seep', 'movement'}:
+        sys.exit('usage: run.py [pair] [wells] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [heron] [freightkeep] [crowd] [ten] [slings] [parked] [wick] [cases] [openings] [touch] [ladder] [ladderkeep] [cave] [hose] [seep] [soak] [movement]')
     if 'wick' in wanted and not os.environ.get('CREW_SEE'):
         sys.exit('Wickwing drawing needs two windows. Set CREW_SEE')
     # One slot covers the build and the players, so a busy machine cannot
@@ -820,6 +820,9 @@ if __name__ == '__main__':
                         print('PASS Tree damage, plume loss and Panewort pressure after restart, late join, live play and rejoin')
                         continue
                     print(f'PASS Crew world sync, equipment, ship systems, flight, freight, rejoin and host loss, {kind}')
+                elif kind == 'heron':
+                    restart(player, port, run, logs / kind, 'CREW_HERON', 'Heron')
+                    print('PASS Heron crew and restart')
                 elif kind == 'freightkeep':
                     # Cases on the deck, then below Swift and on the crane of the Dray.
                     for hull, rig in (('Dray', False), ('Swift', True), ('Dray', True)):

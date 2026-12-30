@@ -30,12 +30,30 @@ namespace Heliopause
         // Somebody other than this player at the control of that ship.
         internal int Driver(int ship)
         {
+            var captain=Pilot(ship);
+            int driver=-1;
             foreach(var pair in states)
-                if(pair.Key!=crew.LocalPeer && pair.Value.Ship==ship && pair.Value.Driver==pair.Key && Pilot(pair.Key) is { Away:false } p && p.Aboard==ship) return pair.Key;
-            return -1;
+                if(pair.Key!=crew.LocalPeer && pair.Value.Ship==ship && pair.Value.Driver==pair.Key &&
+                    Pilot(pair.Key) is { Away:false } p && p.Aboard==ship && (driver<0 || pair.Key<driver))
+                {
+                    if(captain?.Hull==ShipType.Heron && (p.Frame.Deck!=ship || p.Frame.Outside || p.Frame.Seated ||
+                        captain.Leader!=p.Leader || captain.Aboard!=ship ||
+                        captain.Frame.Lost || captain.Hull.Air.At(p.Frame.Feet)!=ShipAir.Room.Cabin)) continue;
+                    driver=pair.Key;
+                }
+            return driver;
         }
 
         internal bool Holds(int peer) => peer!=crew.LocalPeer && states.TryGetValue(peer,out var state) && state.Driver==peer;
+
+        static bool SameFrame(in CranePose a,in CranePose b) =>
+            a.At.Equals(b.At) && a.Drop==b.Drop && a.Turn==b.Turn;
+
+        // Hook and set-down are owned by the captain. Wait for the captain's
+        // measured stop rather than racing the request ahead of the trolley.
+        internal bool AtStop(int ship,in CranePose pose) =>
+            states.TryGetValue(ship,out var state) && state.Ship==ship &&
+            state.Driver==crew.LocalPeer && SameFrame(state.Pose,pose);
 
         // Her pose, unless this machine is the one that knows it.
         internal bool Seen(int ship,out CranePose pose)
@@ -65,7 +83,7 @@ namespace Heliopause
         {
             if(!publish) return;
             var next=new State { Ship=-1,Driver=-1,Pose=sent.Pose };
-            if(game.Cargo.Crane is DrayCrane crane)
+            if(game.Cargo.Controller is { } crane)
             {
                 if(!crew.Visiting) next=new State { Ship=crew.LocalPeer,Solar=game.Cargo.Solar,Driver=game.Craning ? crew.LocalPeer : Driver(crew.LocalPeer),Pose=crane.Pose };
                 else if(game.Craning) next=new State { Ship=crew.Me.Aboard,Driver=crew.LocalPeer,Pose=crane.Pose };
@@ -78,7 +96,9 @@ namespace Heliopause
                 next.Fits=game.Cargo.Rests;
                 next.Crowded=game.Cargo.Crowded;
             }
-            if(next.Same(sent)) return;
+            // The four-line frame locks on exact stops. The chain's dead band
+            // could strand a remote frame just shy of zero on the last packet.
+            if(next.Same(sent) && (game.Cargo.Controller is not HeronCrane || SameFrame(next.Pose,sent.Pose))) return;
             sent=next;
             using var stream=new MemoryStream(40);
             using var w=new BinaryWriter(stream);

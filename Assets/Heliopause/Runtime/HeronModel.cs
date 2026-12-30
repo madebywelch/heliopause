@@ -121,68 +121,85 @@ namespace Heliopause
         internal bool Parked => !Rig.Working && Rig["lines"]==0 && Rig["jaws"]==0 && Rig["pins"]==(Slung ? 1 : 0) &&
             Rig["trolley across"]==0 && Rig["trolley along"]==0 && Rig["slew"]==0;
 
-        const int Sides=8;
-        Mesh cables;
-        Vector3[] points,normals;
-        float paid=-1;
+        // The end points and triangles are the same for every Heron. The cable
+        // mesh belongs to one frame because two pilots can pay out different lengths.
+        internal sealed class LinesOnDeck
+        {
+            readonly ChannelRig Rig;
+            HeronPlan Plan => (HeronPlan)Rig.Plan;
+            const int Sides=8;
+            internal readonly Mesh cables;
+            readonly Vector3[] points,normals;
+            float paid=-1;
+
+            internal LinesOnDeck(ChannelRig rig)
+            {
+                Rig=rig;
+                cables=new Mesh{name="Heron hoist lines"};
+                cables.MarkDynamic();
+                points=new Vector3[Plan.lines.Length*2*Sides];
+                normals=new Vector3[points.Length];
+                var slide=Rig.At(Plan.lines[0].above);
+                var faces=new int[Plan.lines.Length*Sides*6];
+                int f=0;
+                for(int k=0;k<Plan.lines.Length;k++)
+                {
+                    var line=Plan.lines[k];
+                    if(!slide || Rig.At(line.above)!=slide || Rig.At(line.below) is not Transform block || block.parent!=slide)
+                        throw new System.IO.InvalidDataException("Heron line must run from the trolley to its hoist block");
+                    for(int j=0;j<Sides;j++)
+                    {
+                        int i=2*(k*Sides+j), n=2*(k*Sides+(j+1)%Sides);
+                        faces[f++]=i; faces[f++]=n; faces[f++]=i+1;
+                        faces[f++]=i+1; faces[f++]=n; faces[f++]=n+1;
+                    }
+                }
+                Hang();
+                cables.triangles=faces;
+            }
+
+            // Both ends ride the cross slide. Only the drop changes their separation.
+            internal void Hang()
+            {
+                if(paid==Rig["lines"]) return;
+                paid=Rig["lines"];
+                for(int k=0;k<Plan.lines.Length;k++)
+                {
+                    var line=Plan.lines[k];
+                    var block=Rig.At(line.below);
+                    var a=line.top;
+                    var b=block.localPosition+block.localRotation*line.low;
+                    var axis=(b-a).normalized;
+                    var u=Vector3.Cross(axis,Mathf.Abs(axis.x)>.9f ? Vector3.up : Vector3.right).normalized;
+                    var v=Vector3.Cross(axis,u);
+                    for(int j=0;j<Sides;j++)
+                    {
+                        int i=2*(k*Sides+j);
+                        float angle=j*(2*Mathf.PI/Sides);
+                        var normal=u*Mathf.Cos(angle)+v*Mathf.Sin(angle);
+                        normals[i]=normals[i+1]=normal;
+                        points[i]=a+normal*line.radius;
+                        points[i+1]=b+normal*line.radius;
+                    }
+                }
+                cables.SetVertices(points);
+                cables.SetNormals(normals);
+                cables.RecalculateBounds();
+            }
+        }
+        LinesOnDeck hoist;
+        internal Mesh LinesMesh => hoist.cables;
 
         void Lines()
         {
-            cables=Own(new Mesh{name="Heron hoist lines"});
-            cables.MarkDynamic();
-            points=new Vector3[Plan.lines.Length*2*Sides];
-            normals=new Vector3[points.Length];
+            hoist=new(Rig);
+            var cables=Own(hoist.cables);
             var slide=Rig.At(Plan.lines[0].above);
-            var faces=new int[Plan.lines.Length*Sides*6];
-            int f=0;
-            for(int k=0;k<Plan.lines.Length;k++)
-            {
-                var line=Plan.lines[k];
-                if(!slide || Rig.At(line.above)!=slide || Rig.At(line.below) is not Transform block || block.parent!=slide)
-                    throw new System.IO.InvalidDataException("Heron line must run from the trolley to its hoist block");
-                for(int j=0;j<Sides;j++)
-                {
-                    int i=2*(k*Sides+j), n=2*(k*Sides+(j+1)%Sides);
-                    faces[f++]=i; faces[f++]=n; faces[f++]=i+1;
-                    faces[f++]=i+1; faces[f++]=n; faces[f++]=n+1;
-                }
-            }
-            Hang();
-            cables.triangles=faces;
             var paint=Parts.Finish("Heron rope  /  Gear  /  Satin titanium");
             if(!paint) throw new System.IO.InvalidDataException("Heron has no rope finish");
             var skin=Skin("Hoist lines",slide,cables,paint);
             for(int level=0;level<levels.Length;level++)
                 if(Plan.levels[level].slack<=.05f) Draw(level,"Heron/Lines",slide,skin);
-        }
-
-        // Both ends ride the cross slide. Only the drop changes their separation.
-        void Hang()
-        {
-            if(paid==Rig["lines"]) return;
-            paid=Rig["lines"];
-            for(int k=0;k<Plan.lines.Length;k++)
-            {
-                var line=Plan.lines[k];
-                var block=Rig.At(line.below);
-                var a=line.top;
-                var b=block.localPosition+block.localRotation*line.low;
-                var axis=(b-a).normalized;
-                var u=Vector3.Cross(axis,Mathf.Abs(axis.x)>.9f ? Vector3.up : Vector3.right).normalized;
-                var v=Vector3.Cross(axis,u);
-                for(int j=0;j<Sides;j++)
-                {
-                    int i=2*(k*Sides+j);
-                    float angle=j*(2*Mathf.PI/Sides);
-                    var normal=u*Mathf.Cos(angle)+v*Mathf.Sin(angle);
-                    normals[i]=normals[i+1]=normal;
-                    points[i]=a+normal*line.radius;
-                    points[i+1]=b+normal*line.radius;
-                }
-            }
-            cables.SetVertices(points);
-            cables.SetNormals(normals);
-            cables.RecalculateBounds();
         }
 
         private protected override void Tend()
@@ -195,7 +212,7 @@ namespace Heliopause
         {
             base.LateUpdate();
             Rig.Tick(Time.deltaTime);
-            Hang();
+            hoist.Hang();
             Signals();
         }
     }

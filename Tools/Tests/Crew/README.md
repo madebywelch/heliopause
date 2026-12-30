@@ -9,6 +9,7 @@ python3 Tools/Tests/Crew/run.py crowd        # four players on bad links
 python3 Tools/Tests/Crew/run.py ten          # ten players at once
 python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 100 simulated pilots
 python3 Tools/Tests/Crew/run.py pair matched reverse far
+python3 Tools/Tests/Crew/run.py heron        # restart under load, then hand the Heron crane to the visitor
 python3 Tools/Tests/Crew/run.py freightkeep  # restart both players with freight on the deck of a Dray, below Swift and on the crane
 python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one ship
 python3 Tools/Tests/Crew/run.py openings     # both scan a mat lid and a burrow, and must see the same mats hide from a walk and a run

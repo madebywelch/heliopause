@@ -260,7 +260,7 @@ namespace Heliopause
                 case FreightAction.Hook:
                     if(frame)
                     {
-                        if(this!=game.Manifest || !game.ChangeFrame(job,true)) return false;
+                        if(this!=game.Manifest || !game.ChangeFrame(job,true,peer)) return false;
                         break;
                     }
                     if(Hoisted!=null || game.Cargo.Crane?.Carried!=null || !ShipCargo.Within(stand) || job.Stage!=FreightStage.Secured &&
@@ -308,7 +308,7 @@ namespace Heliopause
                 case FreightAction.SetDown:
                     if(frame && job.Stage==FreightStage.Hoisted)
                     {
-                        if(this!=game.Manifest || !game.ChangeFrame(job,false)) return false;
+                        if(this!=game.Manifest || !game.ChangeFrame(job,false,peer)) return false;
                         break;
                     }
                     if(!carrying || !spot.Valid || spot.Sunk || spot.World!=OceanWorld.World) return false;

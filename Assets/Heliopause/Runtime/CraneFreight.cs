@@ -37,7 +37,7 @@ namespace Heliopause
         bool CranePowered => Crew?.Visiting==true ? Crew.Pilot(Crew.Me.Aboard)?.Frame.Power>0 : Power.Live;
         CrewPilot CraneMate => Crew?.Active==true && Crew.Get<CrewCrane>()?.Driver(CraneShip) is int mate and >=0 ? Crew.Pilot(mate) : null;
         bool InHold => !Outside && (Cargo.Controller is HeronCrane
-            ? !Crew.Active && !Crew.Connecting && ObservedHull.Air.At(transform.position)==ShipAir.Room.Cabin
+            ? !Crew.Connecting && ObservedHull.Air.At(transform.position)==ShipAir.Room.Cabin
             : ObservedHull.Air.At(transform.position)==ShipAir.Room.Cargo);
         bool CraneHands => Freight?.CarriedBy(FreightPeer)==null && Cells.Held==null && Home.Carried==null;
 
@@ -214,9 +214,20 @@ namespace Heliopause
             float.IsFinite(kg) && float.IsFinite(frame) && float.IsFinite(aboard) && float.IsFinite(ship) &&
             kg>0 && kg<=frame && aboard>=0 && aboard+kg<=ship;
 
-        string FrameBlocked()
+        internal string FrameBlocked()
         {
-            if(Crew is { Active:true } or { Connecting:true }) return "Solo lift only";
+            if(Crew is { Connecting:true }) return "Joining crew";
+            if(Crew?.Visiting==true)
+            {
+                var ship=Crew.Pilot(CraneShip);
+                if(ship==null || ship.Aboard!=ship.Peer || ship.Away || ship.Frame.Lost) return "Captain away";
+                if(!CranePowered) return "No power";
+                if(ship.Frame.Engine) return "Stop the engines";
+                if(!FreightLanded || !ship.Frame.Gear || !ship.Frame.Landed ||
+                    (ship.Frame.Rotation*Vector3.up).y<FrameLevel || Crew.Get<CrewDamage>()?.For(ship.Peer)?.LostGear>0)
+                    return "Settle on level ground";
+                return null;
+            }
             if(!Power.Live) return "No power";
             if(EngineOn) return "Stop the engines";
             if(!FreightLanded || !Local.Settled || Jacking || !GearDown || damage.LegsIntact!=Hull.Legs.Length ||
@@ -246,8 +257,8 @@ namespace Heliopause
             if(count!=0) return false;
             // Cases left on land have no colliders.
             float apart=FreightCase.Size.x*FreightCase.Size.x+FreightCase.Size.z*FreightCase.Size.z;
-            for(int i=0;i<Manifest.Capacity;i++)
-                if(Manifest[i] is { OnGround:true } job && job.Spot.Locate(this,out var other) &&
+            for(int i=0;i<(Freight?.Capacity??0);i++)
+                if(Freight[i] is { OnGround:true } job && job.Spot.Locate(this,out var other) &&
                     (at.position-other.position).sqrMagnitude<apart) return false;
             return true;
         }
@@ -258,9 +269,9 @@ namespace Heliopause
             var hook=frame.Case().position;
             float best=CraneReach*CraneReach;
             Shipment found=null;
-            for(int i=0;i<Manifest.Capacity;i++)
+            for(int i=0;i<(Freight?.Capacity??0);i++)
             {
-                var job=Manifest[i];
+                var job=Freight[i];
                 if(job is not { Stage:FreightStage.Ground } || !job.Own || job.Spot.Sunk ||
                     !job.Spot.Locate(this,out var here) || (here.rotation*Vector3.up).y<FrameLevel || !frame.InReach(here.position)) continue;
                 var delta=here.position-hook;
@@ -272,10 +283,11 @@ namespace Heliopause
         }
 
         // Recheck contact when the ledger changes. Never trust a supplied pose.
-        internal bool ChangeFrame(Shipment job,bool take)
+        internal bool ChangeFrame(Shipment job,bool take,int peer)
         {
             var frame=Cargo.Controller as HeronCrane;
-            if(job==null || frame==null || !CraneDriving || FrameBlocked()!=null) return false;
+            if(job==null || frame==null || FrameBlocked()!=null) return false;
+            if(peer==FreightPeer ? !CraneDriving : Craning || CraneMate?.Peer!=peer) return false;
             var grip=frame.Case();
             if(take)
             {
@@ -301,7 +313,7 @@ namespace Heliopause
 
         bool DriveFrame(HeronCrane frame,Hands k,float dt,bool listening)
         {
-            var held=Manifest.Hoisted;
+            var held=Freight?.Hoisted;
             var grip=frame.Case();
             string blocked=FrameBlocked();
             bool loaded=held!=null;
@@ -321,7 +333,7 @@ namespace Heliopause
             bool found=loaded ? fits : under!=null;
             craneMarks=new CraneMarks
             {
-                Loaded=loaded,Powered=Power.Live,Fits=fits,
+                Loaded=loaded,Powered=CranePowered,Fits=fits,
                 Ground=found ? place.position.y-LeftCases.Stoop : Cargo.Ground(frame.Hook),
                 Target=found ? place : null
             };
@@ -331,7 +343,7 @@ namespace Heliopause
             // keep the same stroke for as long as the pilot holds the trigger.
             bool pressed=listening && k.Held(Act.Grab);
             bool ready=listening && k.Context==Ctx.Crane && !Paused && !Lost && blocked==null, grasp=ready && pressed;
-            if(!pressed || !Power.Live)
+            if(!pressed || !CranePowered)
             {
                 craneTo=-1;
                 if(listening && !pressed) craneSpent=false;
@@ -362,11 +374,12 @@ namespace Heliopause
                 }
                 else if(!loaded && to.y>0) go.y=.25f;
                 else if(-to.y>(loaded ? FrameGrip*.7f : .006f)) go.y=-Min(1,-to.y*30);
-                else
+                else if(Crew?.Visiting!=true || Crew.Get<CrewCrane>()?.AtStop(CraneShip,frame.Pose)==true)
                 {
                     craneSpent=true;
                     int slot=(held??under).Slot;
-                    if(Manifest.Act(this,slot,loaded?FreightAction.SetDown:FreightAction.Hook,FreightPeer))
+                    var change=loaded?FreightAction.SetDown:FreightAction.Hook;
+                    if(Crew?.Visiting==true ? Crew.RequestFreight(slot,change) : Manifest.Act(this,slot,change,FreightPeer))
                     {
                         if(sounds) sounds.Cargo(!loaded);
                         if(!loaded) craneTo=0;

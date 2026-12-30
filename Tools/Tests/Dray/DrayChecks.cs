@@ -1287,7 +1287,7 @@ namespace Heliopause
                 Require(store.Write(state),"a flight in the Dray can be saved");
                 var back=new JourneyStore(folder).Latest;
                 Require(back!=null,"and opens again, "+store.Problem);
-                Require(back.Hull==Ship && back.Version==JourneyRecord.Schema && back.Cells.Length>=4 && back.Trike.Present && back.Drover.Present,$"as ship {back.Ship} in version {back.Version}");
+                Require(back.Hull==Ship && back.Version==JourneyRecord.Grips && back.Cells.Length>=4 && back.Trike.Present && back.Drover.Present,$"as ship {back.Ship} in version {back.Version}");
                 Require(back.Vessel.Present && (back.Vessel.Switches&1<<CabinSystems.SwitchIndex("Cab"))==0 && back.Vessel.CellDoor==game.Bay.Door.Open,"with her switches and doors");
                 game.systems.Toggle("Cab");
                 game.RestoreJourney(back);
@@ -1296,6 +1296,7 @@ namespace Heliopause
                 SavedVehicles(folder,store,back);
                 // As the first build with a Dray wrote it.
                 var first=back.Copy();
+                first.Pack=Array.ConvertAll(back.Pack,slot=>slot.Item==Inventory.Tool.Grip ? ItemStack.Of(Inventory.Tool.Mover) : slot);
                 (first.Version,first.Terrain,first.Trike,first.Drover,first.Cells,first.Vessel)=(3,0,default,default,null,default);
                 Require(first.Valid(),"a flight from before her vehicles opens");
                 game.RestoreJourney(first);

@@ -55,7 +55,9 @@ namespace Heliopause
             }
         }
 
-        static bool CanHandle(Shipment job,int peer,FreightAction action) => action switch {
+        bool CanHandle(Shipment job,int peer,FreightAction action) => action switch {
+            FreightAction.Hook when game.ObservedHull==ShipType.Heron => job.Stage==FreightStage.Ground,
+            FreightAction.SetDown when game.ObservedHull==ShipType.Heron && job.Stage==FreightStage.Hoisted => true,
             FreightAction.Release or FreightAction.Lash or FreightAction.Unlash => job.Stage==FreightStage.Secured,
             FreightAction.Hook => job.Stage is FreightStage.Secured or FreightStage.Strapped,
             FreightAction.Unhook => job.Stage==FreightStage.Hoisted,
@@ -72,6 +74,9 @@ namespace Heliopause
         bool Near(in CrewFrame frame,int slot,FreightAction action,int bed,Vector3 stand)
         {
             if(frame.Seated) return false;
+            if(game.Cargo.Controller is HeronCrane && (action==FreightAction.Hook ||
+                action==FreightAction.SetDown && game.Freight?[slot]?.Stage==FreightStage.Hoisted))
+                return !frame.Outside && game.ObservedHull.Air.At(frame.Feet)==ShipAir.Room.Cabin;
             // Whoever has the control of the crane stands somewhere in the hold, and her hook is wherever she is.
             if(action is FreightAction.Hook or FreightAction.Unhook)
                 return !frame.Outside && game.Cargo.Crane!=null && game.ObservedHull.Air.At(frame.Feet)==ShipAir.Room.Cargo;
@@ -139,7 +144,7 @@ namespace Heliopause
             if(r.Handling is FreightAction.HookVehicle or FreightAction.UnhookVehicle)
             {
                 var controls=Get<CrewCrane>();
-                if(game.Craning || controls?.Driver(LocalPeer)!=helper.Peer || !controls.Seen(LocalPeer,out var pose)) return CrewAnswer.Busy;
+                if(game.Cargo.Crane==null || game.Craning || controls?.Driver(LocalPeer)!=helper.Peer || !controls.Seen(LocalPeer,out var pose)) return CrewAnswer.Busy;
                 if(!Near(helper.Frame,0,FreightAction.Hook,0,default)) return CrewAnswer.Reach;
                 // Follow smooths the picture and still trails the driver's hook.
                 game.Cargo.Crane.Settle(pose);
@@ -169,7 +174,7 @@ namespace Heliopause
             if(r.Handling is FreightAction.Sling or FreightAction.Unsling or FreightAction.SlingAll or FreightAction.UnslingAll)
                 return game.Cargo.Slings?.Ask(job,helper.Peer,r.Handling,r.Bed)==true ? CrewAnswer.Done : CrewAnswer.Unfit;
             Perch spot=default;
-            if(r.Handling==FreightAction.SetDown)
+            if(r.Handling==FreightAction.SetDown && job.Stage!=FreightStage.Hoisted)
             {
                 // The guest chooses the chute. Only its owner resolves the actual ground position.
                 if(r.Bed==0) spot=game.Spot(body.Feet,body.Facing);

@@ -21,6 +21,14 @@ Shader "Hidden/Heliopause/Ground Keep"
             float4 _KeepTurn; // Width, height, phases, phase
             float2 _KeepPast; // Size of the last picture
 
+            // Five-tap cubic reconstruction (Microsoft GDK TemporalAntiAliasing).
+            // Pair the middle weights in hardware and omit the four corner taps.
+            #define CUBIC(tex) (tex.SampleLevel(sampler_LinearClamp,mid,0)*centre \
+                + tex.SampleLevel(sampler_LinearClamp,float2(lo.x,mid.y),0)*left.x \
+                + tex.SampleLevel(sampler_LinearClamp,float2(hi.x,mid.y),0)*right.x \
+                + tex.SampleLevel(sampler_LinearClamp,float2(mid.x,lo.y),0)*left.y \
+                + tex.SampleLevel(sampler_LinearClamp,float2(mid.x,hi.y),0)*right.y)
+
             float4 Vert(uint id : SV_VertexID) : SV_POSITION { return GetFullScreenTriangleVertexPosition(id); }
 
             Kept Frag(float4 at : SV_POSITION, out float depth : SV_Depth)
@@ -46,6 +54,35 @@ Shader "Hidden/Heliopause/Ground Keep"
                 if (was<0) return o;
                 // Beside a blade of grass nothing was kept. Blending with it draws a dark rim.
                 if (any(_PastFar.GatherRed(sampler_LinearClamp,uv)<=0)) uv = (floor(pixel)+.5)/_KeepPast;
+                else
+                {
+                    // Keep negative lobes off empty or marked texels too.
+                    float2 stepUV = rcp(_KeepPast);
+                    float4 edge = min(
+                        min(_PastFar.GatherRed(sampler_LinearClamp,uv-float2(stepUV.x,0)),
+                            _PastFar.GatherRed(sampler_LinearClamp,uv+float2(stepUV.x,0))),
+                        min(_PastFar.GatherRed(sampler_LinearClamp,uv-float2(0,stepUV.y)),
+                            _PastFar.GatherRed(sampler_LinearClamp,uv+float2(0,stepUV.y))));
+                    if (all(edge>0))
+                    {
+                        const float slope = .75; // Compensate for repeated filtering between tile refreshes.
+                        float2 f = frac(pixel-.5), g = 1-f;
+                        float2 a = -slope*f*g*g, d = -slope*g*f*f;
+                        float2 c = f*(slope+f*((3-2*slope)+(slope-2)*f));
+                        float2 pair = 1-a-d;
+                        float2 origin = floor(pixel-.5)+.5;
+                        float2 mid = (origin+c/pair)*stepUV;
+                        float2 lo = (origin-1)*stepUV, hi = (origin+2)*stepUV;
+                        float scale = rcp(1-(a.x+d.x)*(a.y+d.y));
+                        float2 left = a*pair.yx*scale, right = d*pair.yx*scale;
+                        float centre = pair.x*pair.y*scale;
+                        o.colour = CUBIC(_PastColour);
+                        o.normal = CUBIC(_PastNormal);
+                        o.wear = CUBIC(_PastWear);
+                        o.light = CUBIC(_PastLight);
+                        return o;
+                    }
+                }
                 o.colour = _PastColour.SampleLevel(sampler_LinearClamp,uv,0);
                 o.normal = _PastNormal.SampleLevel(sampler_LinearClamp,uv,0);
                 o.wear = _PastWear.SampleLevel(sampler_LinearClamp,uv,0);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 using Change=Heliopause.CrewPlants.Change;
+using ReedAction=Heliopause.FloraField.ReedAction;
 using Site=System.ValueTuple<int,int,int>;
 
 namespace Heliopause
@@ -110,7 +111,7 @@ namespace Heliopause
         // outside its streamed turf, but never override an existing move.
         internal bool AcceptSedge(ref Change move,int peer)
         {
-            if(!move.Valid() || move.seed!=Seed(0)) return false;
+            if(!move.Valid() || move.seed!=Seed(0) || move.carrier==peer && HoldingRunner(peer,out _)) return false;
             double now=game.EcologyTime;
             bool known=sedges.TryGetValue(move.Donor,out var old);
             if(known && (old.caseId!=move.caseId || move.carrier!=-2 && old.revision!=move.revision)) return false;
@@ -479,6 +480,8 @@ namespace Heliopause
         const float Digging=.6f;
         Change sedgeMove;
         RaycastHit sedgeHit;
+        ReedAction reedAction;
+        bool liftReed;
 
         bool AimSedge(RaycastHit hit)
         {
@@ -487,6 +490,13 @@ namespace Heliopause
             var point=Rotation*hit.point;
             var field=weather.GetComponent<FloraField>();
             double e=Latitude*Radius+point.x,n=SurfaceAngle*Radius+point.z;
+            if(field.AimReed(e,n,
+                out sedgeMove,out reedAction,out liftReed,out var reedHint))
+            {
+                sedgeHit=hit;
+                Prompt=reedHint;
+                return true;
+            }
             if(field.AimNuts(e,n,out sedgeMove,out string nuts))
             {
                 sedgeHit=hit;
@@ -519,6 +529,7 @@ namespace Heliopause
         // How far the held key has loosened the roots, 0 when nobody digs.
         internal float Uprooting { get; private set; }
         Site uprooted;
+        bool liftingReed;
         float wiltTold=float.NegativeInfinity;
 
         void CutSedge()
@@ -526,6 +537,18 @@ namespace Heliopause
             var field=weather.GetComponent<FloraField>();
             var move=sedgeMove;
             if(move.kind==Change.Nuts) return;
+            if(move.kind==Change.Reed)
+            {
+                var action=reedAction;
+                if(!FloraField.Harvest(action)) return;
+                Tools.Touch.Begin(sedgeHit);
+                Tools.Touch.Then(()=>
+                {
+                    if(Pack.Store.Fits(Inventory.Tool.Cuttings)<FloraField.Bundle) { Notify("Pack full"); return; }
+                    field.TendReed(move,action);
+                });
+                return;
+            }
             bool spread=!field.CanCut(move);
             if(spread && (Pack.Store.Holds(Inventory.Tool.Compost)==0 || !field.CanSpread(move,out _))) return;
             Tools.Touch.Begin(sedgeHit);
@@ -554,10 +577,18 @@ namespace Heliopause
                 });
                 return;
             }
-            if(move.carrier>=0)
+            if(move.kind==Change.Reed && !liftReed)
+            {
+                if(reedAction!=ReedAction.Set) return;
+                Tools.Touch.Begin(sedgeHit);
+                Tools.Touch.Then(()=>weather.GetComponent<FloraField>().TendReed(move,ReedAction.Set));
+                return;
+            }
+            if(move.carrier>=0 || liftReed)
             {
                 // Lifting takes a hold that began on this tuft. A tap only shows the bar.
-                uprooted=move.Bed;
+                uprooted=move.kind==Change.Reed?move.Donor:move.Bed;
+                liftingReed=move.kind==Change.Reed;
                 Uprooting=.001f;
                 Tools.Touch.Begin(sedgeHit);
                 return;
@@ -578,11 +609,14 @@ namespace Heliopause
         void Uproot(bool held,float dt)
         {
             if(Uprooting<=0) return;
-            if(!held || focus!=Use.Sedge || sedgeMove.carrier<0 || sedgeMove.Bed!=uprooted) { Uprooting=0; return; }
+            if(!held || focus!=Use.Sedge || liftingReed!=(sedgeMove.kind==Change.Reed) ||
+                (liftingReed?!liftReed || sedgeMove.Donor!=uprooted:sedgeMove.carrier<0 || sedgeMove.Bed!=uprooted)) { Uprooting=0; return; }
             Uprooting+=dt/Digging;
             if(Uprooting<1) return;
             Uprooting=0;
-            weather.GetComponent<FloraField>().MoveSedge(sedgeMove);
+            var field=weather.GetComponent<FloraField>();
+            if(liftingReed) field.TendReed(sedgeMove,ReedAction.Lift);
+            else field.MoveSedge(sedgeMove);
         }
     }
 }
