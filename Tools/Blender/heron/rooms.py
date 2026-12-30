@@ -93,8 +93,15 @@ def shell(r):
     deck(r); ceiling(r)
     # The wall behind the bench is flat. The printer and the foam hang on its plates, so every joint keeps clear of them
     port = At(k, (-1.676, 0, z), Y)
-    with k.on(tier=2, r=.002): k.span(-1.690, -1.676 - DEEP, 7.46, 10.50, z, 4.66, "trim"); k.span(-1.692, -1.666, 7.46, 10.50, 4.650, 4.668, "trim")
-    panels(port, grid((7.46, 8.15, 9.30, 10.50), (0, .905, 1.685, 2.20)), "cream")
+    # Overhead the lining leans in over it: there the wall ends, at the line where they meet, under a strip that runs on to the frame
+    ys = (7.46, 8.15, 9.30, 10.50); rim = lambda a, b, d: [(y, meet(y, 1.676) - z - d) for y in np.linspace(b, a, 9)]
+    with k.on(tier=2, r=0): port.slab([(ys[0], 0), (ys[-1], 0), *rim(ys[0], ys[-1], 0)], -.014, -DEEP, "trim")
+    panels(port, grid(ys, (0, .905, 1.685)), "cream")
+    for a, b in zip(ys, ys[1:]):
+        a, b, c = a + GAP, b - GAP, 1.685 + GAP
+        with k.on(tier=2, r=.003): port.slab([(a, c), (b, c), *rim(a, b, .006)], -DEEP - .001, 0, "cream")
+        port.bolts([(y, c + .022) for y in (a + .022, b - .022)], 0, .0045, "csteel")
+    capstrip(k, -1, 1.676, ys[0], 10.565, "trim")
     with k.on(tier=1, r=.003): k.span(-1.677, -1.664, 7.46, 10.50, z, z + .12, "trim")
     hoop(k, 10.60, z, TOP, "trim")
     for s in (-1, 1):

@@ -6,6 +6,7 @@ using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static Heliopause.OceanWorld;
+using math=Unity.Mathematics.math;
 
 namespace Heliopause
 {
@@ -855,6 +856,17 @@ namespace Heliopause
             return true;
         }
 
+        static bool OnTubeApproach(in LavaTube tube,double east,double north,float scale)
+        {
+            // Follow the straight first rings out onto the slope. Keep the
+            // outer leaflets of a mature Rainfern off the three metre path.
+            var p=tube.Local(east,tube.floor,north).xz;
+            var way=math.normalize(tube.rings[1].at.xz-tube.rings[0].at.xz);
+            float along=Mathf.Clamp(math.dot(p,way),-11,2);
+            float clearance=1.5f+Mathf.Max(1,1.4f*scale);
+            return math.lengthsq(p-way*along)<clearance*clearance;
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer,int only=-1)
         {
             bool lichen=world==2 && species==2;
@@ -864,6 +876,8 @@ namespace Heliopause
             int n=layer.rows;
             float spacing=layer.side/(float)n;
             double x=i*(double)layer.side,z=j*(double)layer.side;
+            // A 32 m shrub patch fits exactly inside one 640 m lava square.
+            var cave=fern?LavaTubes.Of(world,x,z):null;
             patch.x=i;
             patch.z=j;
             patch.count=0;
@@ -986,6 +1000,7 @@ namespace Heliopause
                     shrub=(byte)(1+lineageSite%Keepnut.Forms);
                     scale=.85f+.27f*Hash01(state);
                 }
+                if(shrub==0 && cave!=null && OnTubeApproach(in cave.tube,e,b,scale)) continue;
                 patch.flowers|=bloom;
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
@@ -1501,7 +1516,7 @@ namespace Heliopause
                     if(patch.refill || patch.disturbed && world==2 && species==1) Grow(patch,i,j,species,layer);
                     else if(patch.disturbed) Reground(patch,layer,species);
                     // Stovecushions are solid and grow anew as a whole patch above.
-                    if(species!=0 && !(world==2 && species==1) && (patch.covering || pouring && Poured(patch,layer))) Cover(patch,layer,species);
+                    if(species!=0 && !(world==2 && species==1) && (patch.covering || (pouring || muddy) && UnderCover(patch,layer))) Cover(patch,layer,species);
                     if(refreshes>0 && patch.count>0 &&
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
                     {

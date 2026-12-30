@@ -180,7 +180,7 @@ namespace Heliopause
             internal bool Silent => level==0;
             internal void Place(Vector3 at) => Source.transform.localPosition=at;
 
-            internal void Tick(Vector3 ear,float dt)
+            internal void Tick(Vector3 ear,float dt,bool start=true)
             {
                 // Out of reach it gives its voice back.
                 bool near=reach<=0 || (Source.transform.position-ear).sqrMagnitude<reach*reach;
@@ -198,7 +198,7 @@ namespace Heliopause
                 Source.volume=level*Yield;
                 Source.pitch=pitch;
                 filter.cutoffFrequency=Mathf.Clamp(Tone,60,22000);
-                if(Source.isPlaying) return;
+                if(Source.isPlaying || !start) return;
                 Source.Play();
             }
 
@@ -211,7 +211,9 @@ namespace Heliopause
         }
 
         static readonly Vector3 Chuck=new(0,1.6f,2.35f);
-        Emitter feed, stone, oil, draw;
+        static readonly Vector3 Hinge=new(0,2.6f,1.5f);
+        Emitter feed, stone, oil, draw, rams;
+        AudioClip strain, upright;
         AudioClip couple, latch;
         RigSound rig;
 
@@ -425,6 +427,10 @@ namespace Heliopause
         void PrepareRig()
         {
             Emitter At(string name) => new(owner,ship,name,"Ship/"+name,Chuck,2,32);
+            rams=new(owner,ship,"Mast rams","Ship/MastRaise",Hinge,4,42);
+            rams.Source.loop=false;
+            strain=Resources.Load<AudioClip>("Ship/MastStrain");
+            upright=Resources.Load<AudioClip>("Ship/MastLock");
             feed=At("RigFeed");
             stone=At("RigStone");
             oil=At("RigOil");
@@ -437,12 +443,39 @@ namespace Heliopause
         {
             if(!rig.Watching) return;
             rig=default;
+            if(rams.Source) rams.Stop();
             if(feed.Source) feed.Stop();
             if(stone.Source) stone.Stop();
             if(oil.Source) oil.Stop();
             if(draw.Source) draw.Stop();
             foreach(var voice in frame)
-                if(voice && (voice.clip==couple || voice.clip==latch)) voice.Stop();
+                if(voice && (voice.clip==couple || voice.clip==latch || voice.clip==strain || voice.clip==upright)) voice.Stop();
+        }
+
+        void Mast(Vector3 ear,float dt)
+        {
+            if(!rig.Raising && !rig.Upright && rams.Silent) return;
+            float path=Exposed(Hinge,out float cutoff);
+            // A boot on the outer skin still conducts in vacuum. Soil beside it does not.
+            var feet=game.transform;
+            if(!game.Exterior && Contact && path<.34f && (!game.Outside ||
+                Physics.Raycast(feet.position+feet.up*.2f,-feet.up,out var hit,.4f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && hit.transform.IsChildOf(ship)))
+            {
+                path=.34f;
+                cutoff=420;
+            }
+            float gain=path*owner.Others*game.Settings.cabin;
+            if(owner.Playing<VesselAudio.Voices && (rig.Strain || rig.Upright))
+            {
+                var clip=rig.Upright ? upright : strain;
+                if(clip) PlayStrike(clip,Hinge,gain*(rig.Upright ? 1 : .72f),1,cutoff);
+            }
+            if(rams.Silent && owner.Playing>=VesselAudio.Voices) return;
+            rams.Wanted=rig.Raising ? gain*.58f : 0;
+            rams.Tone=cutoff;
+            // One recorded stroke. A delayed last snapshot must not restart the pump.
+            rams.Tick(ear,dt,start:rams.Silent);
         }
 
         void Drill(Vector3 ear,float dt)
@@ -453,7 +486,8 @@ namespace Heliopause
             if(!well.Attached) return;
             if(feed==null) PrepareRig(); // First visit aboard another pilot's Turnstone.
             var deck=game.Crew?.Visiting==true ? game.Crew.Deck : game.Model;
-            rig.Tick(well,peer,dt,deck.Works is TurnstoneModel { InStone:true });
+            rig.Tick(well,peer,dt,deck.Works is TurnstoneModel { InStone:true },deck.Rig.Works["tower"]);
+            Mast(ear,dt);
             float gain=owner.Others;
             if(rig.Strike) Strike(rig.Lock?latch:couple,Chuck,.34f*gain,rig.Pitch);
             gain*=game.Settings.cabin;

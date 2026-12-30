@@ -478,6 +478,31 @@ namespace Heliopause
             Vent(OceanWorld.World,world,next);
         }
 
+        // A saved position or a guest's impact can arrive before the observer.
+        // Only these queries wait for the search. Ordinary terrain samples must
+        // never start a search for every distant square they cross.
+        internal static bool PrepareTube(int planet,double east,double north,float reach)
+        {
+            if(!LavaTubes.Grow(planet)) return false;
+            north=Math.IEEERemainder(north,2*Math.PI*RadiusOf(planet));
+            bool opened=false;
+            const int side=LavaSeek.Side;
+            for(int i=Cell(east-reach,side);i<=Cell(east+reach,side);i++)
+            for(int k=Cell(north-reach,side);k<=Cell(north+reach,side);k++)
+            {
+                if(LavaTubes.Of(planet,(i+.5)*side,(k+.5)*side) is not {} cave) continue;
+                var tube=cave.tube;
+                var p=tube.Local(east,0,north).xz;
+                if(any(p<tube.low.xz-reach-Spacing) || any(p>tube.high.xz+reach+Spacing)) continue;
+                var world=Make(planet);
+                if(world.tubes.Contains(cave)) continue;
+                world.tubes.Add(cave);
+                Vent(planet,world,cave);
+                opened=true;
+            }
+            return opened;
+        }
+
         // Every corner of the lattice costs something the first time, and the tube
         // needs a thousand at once. Look at them over many frames before.
         static bool Warm(World world,LavaTubes.Cave cave,int milliseconds)

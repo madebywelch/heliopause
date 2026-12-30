@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using Condition=Heliopause.CellarerRoom.Condition;
+using Fault=Heliopause.CellarerRoom.Fault;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
@@ -73,7 +75,7 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo);
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
         }
@@ -447,6 +449,51 @@ namespace Heliopause
                 Quiet(ledger.Stock(0)==1000000 && ledger.Sites.Count==0,"and all of it comes back");
             }
             Check(true,"twelve orders of building give equal support and rooms, and every kilogram comes back");
+        }
+
+        static void Founders()
+        {
+            var site=new HomeSite { Anchor=Anchor() };
+            foreach(var part in Box(3,1)) site.Parts.Add(part.Key,part.Value);
+            HomeLedger.Settle(site);
+            var gas=site.Air.Rooms[0];
+            var mouth=K(0,0);
+            var tray=K(1,0);
+            (Condition,Fault) Read() => CellarerRoom.Read(site,mouth,tray);
+            Quiet(CellarerRoom.Read(site,mouth,mouth).State==Condition.Unsupported &&
+                  CellarerRoom.Read(site,mouth,K(2,0)).State==Condition.Unsupported,"adjacent Cellarer bed cells required");
+            gas.Exposed=true;
+            gas.Pressure=55;
+            gas.Oxygen=15;
+            gas.Celsius=26;
+            Check(Read()==(Condition.Suffers,Fault.Oxygen),"low oxygen overrides a seal warning and marginal pressure");
+            gas.Oxygen=25;
+            gas.Pressure=60;
+            Quiet(Read()==(Condition.Copes,Fault.Oxygen),"filtered reserve is a percentage");
+            gas.Oxygen=100;
+            Quiet(Read()==(Condition.Copes,Fault.Seal),"open shelter pauses breeding");
+            gas.Exposed=false;
+            gas.Celsius=17;
+            Quiet(Read()==(Condition.Copes,Fault.Temperature),"five cold degrees are tolerable");
+            gas.Celsius=33.1;
+            Quiet(Read()==(Condition.Suffers,Fault.Temperature),"overheated nursery");
+            gas.Celsius=22;
+            Quiet(Read()==(Condition.Fine,Fault.None),"lower edge of the nursery band");
+            gas.Celsius=28;
+            gas.Pressure=105;
+            Quiet(Read()==(Condition.Fine,Fault.None),"upper edge of the nursery band");
+            var wall=K(1,0,2,HomeShape.West);
+            site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
+            HomeLedger.Settle(site);
+            Quiet(Read()==(Condition.Unsupported,Fault.Space),"wall separates the starter from the mouth");
+            site.Parts.Remove(wall);
+            HomeLedger.Settle(site);
+            Check(Read()==(Condition.Fine,Fault.None),"Cellarer pair reads the rejoined room");
+            site.Parts.Clear();
+            foreach(var part in Box(2,2)) site.Parts.Add(part.Key,part.Value);
+            site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
+            HomeLedger.Settle(site);
+            Check(site.Rooms.Count==1 && Read()==(Condition.Unsupported,Fault.Space),"a bed cannot cross a partition in one room");
         }
 
         static void Air()

@@ -15,33 +15,83 @@ namespace Heliopause
         readonly Expedition game;
         readonly AudioSource work, note;
         readonly bool hot;
+        AudioSource feet, oil;
+        Takes setDown;
+        bool standing, flowing;
+        float age;
 
         internal MakerSound(Expedition game,Transform root,bool hot)
         {
             this.game=game;
             this.hot=hot;
-            AudioSource Voice(string name,float near,float far)
-            {
-                var source=new GameObject(name).AddComponent<AudioSource>();
-                source.transform.SetParent(root,false);
-                source.transform.localPosition=new(0,hot?.8f:.3f,.3f);
-                source.playOnAwake=false;
-                source.spatialBlend=1;
-                source.dopplerLevel=0;
-                source.rolloffMode=AudioRolloffMode.Linear;
-                source.minDistance=near;
-                source.maxDistance=far;
-                source.volume=0;
-                return source;
-            }
-            work=Voice(hot?"Furnace":"Printer",.6f,hot?7:5);
+            work=Voice(root,hot?"Furnace":"Printer",.6f,hot?7:5);
             work.loop=true;
-            note=Voice(hot?"Furnace done":"Printer done",1.5f,16);
+            note=Voice(root,hot?"Furnace done":"Printer done",1.5f,16);
+        }
+
+        AudioSource Voice(Transform root,string name,float near,float far)
+        {
+            var source=new GameObject(name).AddComponent<AudioSource>();
+            source.transform.SetParent(root,false);
+            source.transform.localPosition=new(0,hot?.8f:.3f,.3f);
+            source.playOnAwake=false;
+            source.spatialBlend=1;
+            source.dopplerLevel=0;
+            source.rolloffMode=AudioRolloffMode.Linear;
+            source.minDistance=near;
+            source.maxDistance=far;
+            source.volume=0;
+            return source;
+        }
+
+        internal void FitCanister(Vector3 stand,Vector3 mouth)
+        {
+            var root=work.transform.parent;
+            feet=Voice(root,"Canister feet",1,3);
+            feet.transform.localPosition=stand;
+            setDown=new Takes("Ship/CargoSet",3);
+            oil=Voice(root,"Printer oil",1,3);
+            oil.transform.localPosition=mouth;
+            oil.clip=Resources.Load<AudioClip>("Outdoors/CanFill");
+            oil.pitch=.69f; // The wet part of the recording lasts just over six seconds.
+        }
+
+        float Cabin => game ? game.Settings.cabin*(game.sounds ? game.sounds.Others : 1) : 1;
+
+        internal void Pour(in MakerState state,bool busy,float dt)
+        {
+            if(!oil) return;
+            bool present=state.Can!=0;
+            // A first view of an occupied stand is not a landing.
+            if(present && !standing && dt<10 && state.Running && setDown.Next() is {} hit)
+            {
+                feet.volume=.75f*Cabin;
+                feet.clip=hit;
+                feet.Play();
+            }
+            standing=present;
+            bool run=present && busy;
+            if(run && !flowing && oil.clip)
+            {
+                age=0;
+                oil.Play();
+            }
+            flowing=run;
+            if(run)
+            {
+                oil.volume=Cabin*SmoothStep(.64f,.38f,age/1.4f);
+                age+=Min(dt,1);
+            }
+            else if(oil.isPlaying)
+            {
+                oil.volume=MoveTowards(oil.volume,0,dt*6);
+                if(oil.volume==0) oil.Stop();
+            }
         }
 
         internal void Update(float effort,float dt,float voice)
         {
-            float gain=(hot ? .11f : .055f)*effort*(game ? game.Settings.cabin*(game.sounds ? game.sounds.Others : 1) : 1);
+            float gain=(hot ? .11f : .055f)*effort*Cabin*(flowing?.5f:1);
             work.volume=MoveTowards(work.volume,gain,dt*.12f);
             work.pitch=hot ? 1 : Clamp(voice,.9f,1.1f);
             if(work.volume>0)

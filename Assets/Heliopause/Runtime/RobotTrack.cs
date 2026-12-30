@@ -26,7 +26,6 @@ namespace Heliopause
         {
             this.side=side;
             face=Quaternion.Euler(0,side<0?180:0,0);
-            if(places==null) Outline();
             shoes=new Transform[RobotKit.Shoes];
             for(int i=0;i<shoes.Length;i++) shoes[i]=bone();
             idler=bone();
@@ -36,7 +35,7 @@ namespace Heliopause
         }
 
         // The taut belt round all six wheels, sampled evenly by its length.
-        static void Outline()
+        internal static void Outline()
         {
             var points=new List<Vector2>();
             foreach(var w in RobotKit.Wheels)

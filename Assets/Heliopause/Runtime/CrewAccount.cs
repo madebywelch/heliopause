@@ -29,14 +29,75 @@ namespace Heliopause
         public void Clear(string issuer) => tokens.Remove(issuer);
     }
 
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+    // Ad hoc player signatures change on update. Let the same Apple-signed tool
+    // own the login Keychain item across builds. This protects per user, not per app.
+    internal sealed class CrewMacRefreshStore : ICrewRefreshStore
+    {
+        readonly CrewMemoryRefreshStore memory=new();
+
+        static string Item(string issuer) =>
+            "-s com.madebywelch.heliopause.refresh -a "+Convert.ToBase64String(Encoding.UTF8.GetBytes(issuer));
+
+        // security -i accepts one command on stdin (4096 byte line buffer).
+        // Only fixed words and base64 enter the pipe. No shell, secrets in argv or files.
+        static string Run(string command)
+        {
+            if(command.Length>4094) return null;
+            try
+            {
+                using var tool=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/security","-i -q")
+                {
+                    UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true
+                });
+                tool.StandardInput.WriteLine(command);
+                tool.StandardInput.Close();
+                if(!tool.WaitForExit(1000))
+                {
+                    tool.Kill();
+                    return null;
+                }
+                return tool.ExitCode==0?tool.StandardOutput.ReadLine():null;
+            }
+            catch(Exception) { return null; } // A locked or unavailable Keychain leaves this session usable.
+        }
+
+        public string Load(string issuer)
+        {
+            string cached=memory.Load(issuer);
+            if(cached!=null) return cached;
+            string encoded=Run("find-generic-password -w "+Item(issuer));
+            if(string.IsNullOrEmpty(encoded)) return null;
+            try { return Encoding.UTF8.GetString(Convert.FromBase64String(encoded)); }
+            catch(FormatException) { return null; }
+        }
+
+        public void Replace(string issuer,string token)
+        {
+            memory.Replace(issuer,token);
+            Run("add-generic-password -U "+Item(issuer)+" -w "+Convert.ToBase64String(Encoding.UTF8.GetBytes(token)));
+        }
+
+        public void Clear(string issuer)
+        {
+            memory.Clear(issuer);
+            Run("delete-generic-password "+Item(issuer));
+        }
+    }
+#endif
+
     // RFC 8252 sections 7.3 and 8.1. Only the title menu owns this grant.
     internal sealed class CrewAccount
     {
         const string Hint="Sign in through your browser.";
-        static readonly ICrewRefreshStore Memory=new CrewMemoryRefreshStore();
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        static readonly ICrewRefreshStore DefaultStore=new CrewMacRefreshStore();
+#else
+        static readonly ICrewRefreshStore DefaultStore=new CrewMemoryRefreshStore();
+#endif
         readonly ICrewRefreshStore store;
 
-        internal CrewAccount(ICrewRefreshStore store=null) => this.store=store??Memory;
+        internal CrewAccount(ICrewRefreshStore store=null) => this.store=store??DefaultStore;
 
         CancellationTokenSource attempt;
         string access,issuer;

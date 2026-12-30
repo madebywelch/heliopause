@@ -108,6 +108,7 @@ namespace Heliopause
             if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
             if(only.StartsWith("home-habitat")) { yield return Habitats(); yield break; }
             if(only.StartsWith("home-array")) { yield return LargeArray(); yield break; }
+            if(only=="home-bank") { yield return Bank(); yield break; }
             if(only=="home-route-flight") { yield return RouteFlight(); yield break; }
             if(only=="home-robot-frame") { yield return FitFrame(); yield break; }
             if(only=="home-robot-pass") { yield return RobotPassing(); yield break; }

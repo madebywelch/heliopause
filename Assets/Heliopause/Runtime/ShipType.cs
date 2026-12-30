@@ -290,6 +290,8 @@ namespace Heliopause
         internal Pipes Plumbing {get;private set;}
         // Where her printer and the socket for foam are built in, back to the wall.
         internal Pose? Printer {get;private set;}
+        // No roof where the printer's pipes end, so they go into the wall.
+        internal bool PrinterSocket {get;private set;}
         internal Pose? Foam {get;private set;}
         // Has a crane under its roof that people drive.
         internal bool Craned => Machines?.Crane!=null;
@@ -502,7 +504,7 @@ namespace Heliopause
             Deck=Layout.Builder, Entry=new(1,1.8f,9.7f,.8f,1.23f,2.34f),
             Side=new(new(1.83f,3.56f,10.22f),new(2.7f,3.5f,9.7f),new(1.1f,2.49f,9.7f),new(1.98f,2.45f,9.7f),Vector3.right),
             Port=new(new(1.899f,2.95f,8.86f),Quaternion.LookRotation(Vector3.right)),
-            Printer=new(new(-1.677f,3.3505f,10.03f),Quaternion.Euler(0,90,0)),
+            Printer=new(new(-1.677f,3.3505f,10.03f),Quaternion.Euler(0,90,0)), PrinterSocket=true,
             Foam=new(new(-1.667f,3.7f,8.84f),Quaternion.LookRotation(Vector3.right)),
             Air=new(new(35.5f,4,2.6f),ShipAir.HeronDoors,ShipAir.HeronPlan), legs=builderLegs,
             Shoe=new(new(.8f,.8f),.469f,0), Gear=new RoundGear(()=>Heron,.33f,.14f,.24f,14),

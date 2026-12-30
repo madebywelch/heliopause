@@ -128,6 +128,36 @@ namespace Heliopause
             return new Vector3(trade.x, 0, trade.y) * (9 + 9 * Humidity(world));
         }
 
+        // Sample has no instrument height. Use the same 10 m reference as WetChecks
+        // uses for SurfaceWind in bulk transfer. Pass Sample/Forecast.Wind including
+        // gusts and veer. Applying the neutral mean profile to each gust estimates
+        // shelter but does not resolve turbulence between individual stems.
+        internal static Vector3 NearGroundWind(Vector3 surfaceWind, float metres, bool grass)
+        {
+            // Smooth bare soil as in WetChecks, low end of doi:10.1111/pce.12488.
+            const float soil = .001f, reference = 10;
+            if (!(metres > soil)) return Vector3.zero;
+
+            // Stull, Practical Meteorology 17.53. Friction velocity cancels in the ratio.
+            if (!grass) return surfaceWind * (Mathf.Log(metres / soil) / Mathf.Log(reference / soil));
+
+            // FAO Irrigation and Drainage Paper 56, Box 4, short reference grass.
+            const float h = .12f, displacement = 2 * h / 3, roughness = .123f * h;
+            float ratio = Mathf.Log((Mathf.Max(metres, h) - displacement) / roughness)
+                        / Mathf.Log((reference - displacement) / roughness);
+            if (metres < h)
+            {
+                // Campbell & Norman, An Introduction to Environmental Biophysics,
+                // ch. 5, Table 5.2. Use wheat as a dense grass analogue. Match the
+                // exponential to a soil log profile in the bottom tenth.
+                const float baseHeight = .1f * h;
+                ratio *= Mathf.Exp(2.5f * (Mathf.Max(metres, baseHeight) / h - 1));
+                if (metres < baseHeight)
+                    ratio *= Mathf.Log(metres / soil) / Mathf.Log(baseHeight / soil);
+            }
+            return surfaceWind * ratio;
+        }
+
         // The same advected volume is sampled under the ship, at a requested
         // approach point, from orbit and on the destination disc during warp.
         static Vector3 DomainOffset(int world, Vector3 flow, float seconds)

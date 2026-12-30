@@ -1,3 +1,18 @@
+0261
+- The Heron's printer pipes now end in a bolted box on the wall
+- Heron's bench wall ends under a neat strip where the lining curves
+- Resume inside a Vesper lava tube without ending up on the roof
+- Hear the canister land and oil trickle into the ship printer
+- Hear Turnstone's mast strain as it rises and lock upright
+- Placing your first Charger causes less of a hitch
+- Plants no longer poke through the mud at Turnstone's well
+- At liftoff the struts release once, without a second jolt
+- Rainferns leave a clear path into Vesper's lava tubes
+- Turnstone's drill rumbles steadily as it pushes through soil
+- Boots stop leaving wet marks on sand when your suit dries
+- Knotbloom stems now sit in the soil when you carry them in the case
+- Stay signed in to the mega server across Mac updates
+
 0260
 - Leave shed Panewort skins in a tray beside a Cellarer burrow
 - Raise or lower the landing gear at any speed with L or D-pad up

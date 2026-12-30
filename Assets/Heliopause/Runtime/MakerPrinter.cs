@@ -36,9 +36,10 @@ namespace Heliopause
         Vector3 tip;
         protected override float Voice => .92f+.16f*Sin(share*2*PI)*Sin(share*2*PI);
 
-        internal MakerPrinter(Transform root,Pose stand=default) : base(root,new(new(0,.335f,.205f),new(.82f,.67f,.41f)),false)
+        internal MakerPrinter(Transform root,Pose? stand=null) : base(root,new(new(0,.335f,.205f),new(.82f,.67f,.41f)),false)
         {
-            this.stand=stand;
+            this.stand=stand.GetValueOrDefault();
+            if(stand is {} place) sound.FitCanister(place.position,Way[^1]*.001f);
             finishes=new Material[10];
             finishes[Shell]=Surface("Printer enamel",Kind.Paint,Aged.Entry,0xc4bca9,.44f,.5f);
             finishes[Dark]=Surface("Printer casting",Kind.Oxide,Aged.Entry,0x3a4145,.40f,.7f);
@@ -268,6 +269,29 @@ namespace Heliopause
             return c;
         }
 
+        // In the Heron the lining curves in over the pipes before any roof does. A box lies on it at
+        // the same slant and closes over their ends. Measured from the lining in heron/outside.py.
+        internal void IntoWall() => Part(root,"Wall socket",Socket,true);
+        static MakerCasting Socket()
+        {
+            var c=new MakerCasting();
+            var lean=Quaternion.Euler(23,6,0);
+            Vector3 On(float x,float y,float z) => new Vector3(-264,1100,51)+lean*new Vector3(x,y,z);
+            c.Box(Dark,On(0,0,0),208,176,15,12,2,lean);
+            c.Box(Shell,On(0,0,17),168,150,46,16,5,lean,.7f);
+            c.Box(Rubber,On(0,0,41),152,134,5,11,1,lean);
+            c.Box(Shell,On(0,0,46),148,130,7,10,2,lean,.8f);
+            for(int s=-1;s<=1;s+=2) for(int t=-1;t<=1;t+=2)
+            {
+                c.Bolt(Steel,Pit,On(s*61,t*52,49.5f),10,lean);
+                c.Bolt(Steel,Pit,On(s*94,t*62,7.5f),11,lean);
+            }
+            // A gland round each line where it goes in.
+            foreach(var (x,d,mat) in new[]{(-300f,36f,Bronze),(-262,36,Bronze),(-228,27,Rubber)})
+                c.Box(mat,new(x,1020,34),d,d,24,d*.5f,3,MakerCasting.Up,.5f);
+            return c;
+        }
+
         static MakerCasting Sash(float z,float foot)
         {
             var c=new MakerCasting();
@@ -437,6 +461,7 @@ namespace Heliopause
             plate.SetFloat(Heat,Max(work,white));
             plate.SetFloat(Warm,amber);
             plate.SetFloat(Cut,made);
+            sound.Pour(state,busy,dt);
             if(!close) return;
 
             // The head goes round the layer it lays, on the outline of the thing itself.

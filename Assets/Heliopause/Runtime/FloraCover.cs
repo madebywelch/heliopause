@@ -12,7 +12,7 @@ namespace Heliopause
     public sealed partial class FloraField
     {
         const float CoverTime=.45f, CoverLook=.1f;
-        bool pouring,looking;
+        bool pouring,looking,muddy;
         float soilTime,lookTime,soilStep;
 
         void WatchSoil()
@@ -22,16 +22,19 @@ namespace Heliopause
             soilTime=now;
             looking=now-lookTime>=CoverLook || now<lookTime;
             if(looking) lookTime=now;
+            muddy=looking && WellSpoil.HasMud;
             pouring=false;
             if(!looking || GroundLedger.Current is not { live: { Count: >0 } live }) return;
             foreach(var change in live) pouring|=change.Kind==GroundKind.Fill;
         }
 
-        // Whether a heap that a hand is working on reaches this patch.
-        bool Poured(Patch patch,Layer layer)
+        // Whether fresh soil or pressed mud reaches this patch.
+        bool UnderCover(Patch patch,Layer layer)
         {
-            var ground=GroundLedger.Current;
             float half=layer.side*.5f;
+            if(muddy && WellSpoil.Muddy(world,patch.x*(double)layer.side+half,patch.z*(double)layer.side+half,half)) return true;
+            if(!pouring) return false;
+            var ground=GroundLedger.Current;
             for(int id=ground.log.Count;id<ground.ops.Count;id++)
             {
                 var op=ground.ops[id];
@@ -72,7 +75,8 @@ namespace Heliopause
                 {
                     double x=patch.x*(double)layer.side+plant.root.x,z=patch.z*(double)layer.side+plant.root.z;
                     // The floor costs a job. Once covered, the survey is enough.
-                    plant.buried=plant.buried?GroundLedger.Disturbed(x,z):Covered(x,z,plant.ground);
+                    plant.buried=muddy && WellSpoil.Muddy(world,x,z) ||
+                        (plant.buried?GroundLedger.Disturbed(x,z):Covered(x,z,plant.ground));
                 }
                 float cover=Mathf.MoveTowards(plant.cover,plant.buried?1:0,soilStep);
                 if(cover!=plant.cover)

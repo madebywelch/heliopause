@@ -25,7 +25,7 @@ namespace Heliopause
         protected readonly List<Object> owned=new();
         // Seen from anywhere, and only from close by.
         readonly List<Renderer> shell=new(), works=new();
-        readonly MakerSound sound;
+        protected readonly MakerSound sound;
         protected Material[] finishes;
         bool near=true, shown=true, fresh=true;
         // No machine starts or stops at once.

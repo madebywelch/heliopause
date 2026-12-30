@@ -414,7 +414,9 @@ namespace Heliopause
                 if(!MakerPlaces.Of(fitted,out var pose)) return;
                 root=new GameObject("Ship printer").transform;
                 root.SetPositionAndRotation(pose.position,pose.rotation);
-                model=new MakerPrinter(root,MakerPlaces.Canister(fitted));
+                var printer=new MakerPrinter(root,MakerPlaces.Canister(fitted));
+                if(fitted.PrinterSocket) printer.IntoWall();
+                model=printer;
             }
             if(root) model.Show(State,dt);
         }

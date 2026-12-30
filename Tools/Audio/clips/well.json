@@ -1,8 +1,9 @@
 [
   {
     "file": "Resources/Ship/RigFeed.wav",
-    "prompt": "Steady loaded hydraulic ram driving a heavy steel pipe down through greased guide rollers. Tight rasp with a restrained low motor vibration, soft mechanical shudder. Continuous seamless close industrial recording. Dry isolated sound effect. No voices, ambience or music.",
+    "prompt": "Continuous running heavy hydraulic drilling machine under steady load, constant low rough vibrating rumble of the feed rollers pushing a steel shaft through soft earth. Dense muted grinding texture with a gentle gritty rasp. Seamless machinery loop recorded close and dry, no start or stop, no hammering, no voices or music.",
     "seconds": 7.2,
+    "take": 1,
     "loop": true,
     "channels": 1,
     "peakDb": -5,

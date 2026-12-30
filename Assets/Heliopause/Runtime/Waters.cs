@@ -396,7 +396,10 @@ namespace Heliopause
         }
 
         // Water runs off a dipped suit and collects under the boots.
-        internal void Drip(Vector3 sole,float soaked) => Soak(sole,.15f+.05f*soaked,.35f+.6f*soaked);
+        internal void Drip(Vector3 sole,float soaked)
+        {
+            if(soaked>0) Soak(sole,.15f+.05f*soaked,.35f+.6f*soaked);
+        }
 
         // Something that stands where the sea can reach it: a landing leg or
         // a hoof. It cuts what flows past and throws a crown as it comes down.

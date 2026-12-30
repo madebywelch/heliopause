@@ -1062,6 +1062,8 @@ namespace Heliopause
         internal static float Floor(double east,float height,double north,float surface)
         {
             const float deepest=100;
+            if(height>=surface) return surface;
+            if(PrepareTube(OceanWorld.World,east,north,0)) surface=Top(east,north,surface);
             if(height>=surface || !(Gap(east,height,north) is float air && air>0)) return surface;
             for(float y=height;y>height-deepest;y-=math.clamp(air,.05f,.5f))
                 if(Gap(east,y,north) is not float gap || (air=gap)<=0) return y-math.min(0,air);

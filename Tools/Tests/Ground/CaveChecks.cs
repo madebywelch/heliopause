@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Unity.Collections;
+using Unity.Jobs;
+using UnityEngine;
 using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
 using Debug=UnityEngine.Debug;
@@ -132,7 +134,27 @@ namespace Heliopause
                 Check(true,"Every tube is the same to the last bit on one worker, in the other order");
 
                 var narrow=new List<string>();
-                for(int i=0;i<caves.Count;i++) if(caves.IndexOf(caves[i])==i) Walk(i+1,caves[i].tube,narrow);
+                var mouths=new HashSet<(double,double)>();
+                for(int i=0;i<caves.Count;i++)
+                {
+                    var t=caves[i].tube;
+                    if(mouths.Add((t.x,t.z))) Walk(i+1,t,narrow,mouths.Count<=10);
+                }
+                // Several flights share a clearing. Check neighbouring squares
+                // until we have walked ten distinct tubes.
+                for(int ring=1;ring<=6 && mouths.Count<10;ring++)
+                for(int n=0;n<caves.Count && mouths.Count<10;n++)
+                for(int i=-ring;i<=ring && mouths.Count<10;i++)
+                for(int k=-ring;k<=ring && mouths.Count<10;k++)
+                {
+                    if(Math.Max(Math.Abs(i),Math.Abs(k))!=ring) continue;
+                    var t=caves[n].tube;
+                    var cave=LavaTubes.Of(0,t.x+i*LavaSeek.Side,t.z+k*LavaSeek.Side);
+                    if(cave==null || !mouths.Add((cave.tube.x,cave.tube.z))) continue;
+                    Debug.Log($"RELIEF extra tube {Seeds+mouths.Count} at {cave.tube.x},{cave.tube.z}");
+                    Walk(Seeds+mouths.Count,cave.tube,narrow,true);
+                }
+                Check(mouths.Count>=10,"At least ten different tubes");
                 Check(narrow.Count==0,"A pilot fits through every tube "+string.Join("; ",narrow));
                 Crew(caves[0].tube);
                 Old(caves);
@@ -154,11 +176,15 @@ namespace Heliopause
 
         // Floods the floor from the mouth in steps that boots can take, with room
         // for a suit, and asks how far in that leads. Then what is overhead.
-        static void Walk(int seed,in LavaTube tube,List<string> narrow)
+        static void Walk(int seed,in LavaTube tube,List<string> narrow,bool collide,bool tight=false)
         {
-            const float cell=.4f, climb=.5f;
+            // Over a full cell a slope can rise more than a single vertical
+            // step. The controller below distinguishes ramps from ledges.
+            const float cell=.4f, climb=.35f;
+            var clearance=tight?new float3(.28f,.44f,.4f):new float3(.32f,.52f,.47f);
             var t=tube;
             var floors=new Dictionary<(int,int),float>();
+            var previous=new Dictionary<(int,int),(int,int)>();
             var queue=new Queue<(int,int)>();
             float Floor(int i,int k,float from)
             {
@@ -171,28 +197,53 @@ namespace Heliopause
                     if(d<=.02f) break;
                     y-=math.clamp(.7f*d,.02f,.3f);
                 }
-                bool room=math.abs(y-from)<=climb && Gap(new double3(x,y+1,z))>.3f && Gap(new double3(x,y+1.75f,z))>.08f;
-                return room?y:float.NaN;
+                // Leave steering room for the capsule at knees, chest and helmet.
+                if(math.abs(y-from)>climb || Gap(new double3(x,y+.5f,z))<clearance.x ||
+                    Gap(new double3(x,y+1,z))<clearance.y || Gap(new double3(x,y+1.5f,z))<clearance.z) return float.NaN;
+                return y;
             }
-            float start=(float)Along(t,1).y+.2f;
             var first=Along(t,1);
             var begin=((int)math.round((first.x-t.x)/cell),(int)math.round((first.z-t.z)/cell));
-            floors[begin]=Floor(begin.Item1,begin.Item2,start);
-            if(!float.IsNaN(floors[begin])) queue.Enqueue(begin);
+            floors[begin]=Floor(begin.Item1,begin.Item2,(float)first.y);
+            if(float.IsNaN(floors[begin])) throw new InvalidOperationException($"Tube {seed} has no starting floor at {first}");
+            queue.Enqueue(begin);
             var goal=(float2)(Along(t,t.length-4.5f).xz-new double2(t.x,t.z));
             float near=float.MaxValue;
+            var end=begin;
             while(queue.Count>0 && near>1)
             {
                 var (i,k)=queue.Dequeue();
+                end=(i,k);
                 near=math.min(near,math.distance(goal,new float2(i,k)*cell));
                 foreach(var (a,b) in new[]{(1,0),(-1,0),(0,1),(0,-1)})
                 {
                     var at=(i+a,k+b);
                     // Stay inside, the open slope before the mouth has no end.
                     if(floors.ContainsKey(at) || t.Smooth(new float3((i+a)*cell,floors[(i,k)]-t.floor+1,(k+b)*cell))>0) continue;
-                    floors[at]=Floor(i+a,k+b,floors[(i,k)]);
-                    if(!float.IsNaN(floors[at])) queue.Enqueue(at);
+                    // A slab too high from here can still have a low side.
+                    float y=Floor(i+a,k+b,floors[(i,k)]);
+                    if(float.IsNaN(y)) continue;
+                    floors[at]=y;
+                    previous[at]=(i,k);
+                    queue.Enqueue(at);
                 }
+            }
+            // Prefer a clear path before squeezing between slabs.
+            if(near>1 && !tight)
+            {
+                Walk(seed,tube,narrow,collide,true);
+                return;
+            }
+            if(collide && near<=1)
+            {
+                var route=new List<float3>();
+                for(var at=end;;at=previous[at])
+                {
+                    route.Add(new float3(at.Item1*cell,floors[at],at.Item2*cell));
+                    if(at==begin) break;
+                }
+                route.Reverse();
+                Crossing(seed,t,route);
             }
             double hx=tube.x+tube.hole.x, hz=tube.z+tube.hole.z;
             float land=OceanWorld.IntactHeight(0,hx,hz,0);
@@ -202,6 +253,148 @@ namespace Heliopause
             float covered=OceanWorld.IntactHeight(0,bend.x,bend.z,0)-GroundLedger.At(0,GroundLedger.Drawn,(int)Math.Floor(bend.x/8),(int)Math.Floor(bend.z/8)).field.Ask(GroundField.Query.Top,bend.x,bend.z);
             Debug.Log(FormattableString.Invariant($"RELIEF walk {seed} comes within {near:F1} m of the far end over {floors.Count} places, hole {drop:F1} m deep with {sky:F2} sky, turf over the bend moved {covered:F2}"));
             if(near>1 || drop<4 || sky<.05f || math.abs(covered)>.3f) narrow.Add($"seed {seed}");
+        }
+
+        // Restore the ground record before the first streamed frame, as Journey
+        // and CrewStay do. The roof must never become the floor under the boots.
+        static void Crossing(int seed,LavaTube tube,List<float3> route)
+        {
+            GroundLog.Reset();
+            var p=Along(tube,12);
+            float roof=GroundLedger.Land(0,p.x,p.z);
+            string saved=GroundLog.Capture();
+            GroundLog.Restore(saved);
+            float floor=GroundLedger.Floor(p.x,(float)p.y+.5f,p.z,roof);
+            Check(math.abs(floor-p.y)<.2 && roof-floor>2 && GroundLedger.Gap(p.x,floor+1,p.z)>.3f,
+                $"Tube {seed} resumes below the roof before drawing");
+
+            // Start outside the last opened square. Include the intact triangles
+            // there with the same diagonal as OceanWorld.TryLand.
+            var way=math.normalize(tube.rings[1].at.xz-tube.rings[0].at.xz);
+            for(int i=0;i<=40;i++)
+            {
+                var q=-way*(i*.4f);
+                double x=tube.x+q.x,z=tube.z+q.y;
+                float y=GroundLedger.Top(x,z,GroundLedger.Land(0,x,z));
+                route.Insert(0,new float3(q.x,y,q.y));
+                if(!GroundLedger.Open(x,z)) break;
+            }
+            Check(!GroundLedger.Open(tube.x+route[0].x,tube.z+route[0].z),$"Tube {seed} starts on intact terrain");
+            for(int direction=0;direction<2;direction++)
+            {
+                Collide(seed,tube,route);
+                route.Reverse();
+            }
+            GroundLog.Reset();
+            GroundLedger.Release();
+        }
+
+        // Cook the collision triangles with the detail levels seen from each
+        // end. Probe every ten centimetres, including between the flood steps.
+        static void Collide(int seed,LavaTube tube,List<float3> route)
+        {
+            var world=GroundLedger.Current;
+            var centre=(int3)math.floor((new double3(tube.x,0,tube.z)+route[0])/GroundLedger.Chunk);
+            var points=new List<Vector3>();
+            var indices=new List<int>();
+            foreach(var key in world.chunks)
+            {
+                int level=DugGround.Level(key,centre);
+                var job=DugGround.Contour(world,key,level,DugGround.Coarse(key,centre,level),out _);
+                try
+                {
+                    job.Run();
+                    int start=points.Count;
+                    var shift=new float3((float)(job.x-tube.x),0,(float)(job.z-tube.z));
+                    foreach(var v in job.vertices) points.Add(v.position+shift);
+                    foreach(int index in job.indices) indices.Add(start+index);
+                }
+                finally { DugGround.Free(job); }
+            }
+            const int step=OceanWorld.Spacing;
+            for(int i=-5;i<5;i++)
+            for(int k=-5;k<5;k++)
+            {
+                if(GroundLedger.Open(tube.x+i*step,tube.z+k*step)) continue;
+                int a=points.Count;
+                for(int n=0;n<4;n++)
+                {
+                    int x=(i+n%2)*step,z=(k+n/2)*step;
+                    points.Add(new Vector3(x,OceanWorld.IntactHeight(0,tube.x+x,tube.z+z,0),z));
+                }
+                indices.AddRange(new[]{a,a+2,a+1,a+1,a+2,a+3});
+            }
+            var ground=new GameObject("Tube crossing");
+            var mesh=new Mesh { indexFormat=UnityEngine.Rendering.IndexFormat.UInt32 };
+            try
+            {
+                mesh.SetVertices(points);
+                mesh.SetTriangles(indices,0);
+                var body=ground.AddComponent<MeshCollider>();
+                body.cookingOptions=MeshColliderCookingOptions.CookForFasterSimulation|MeshColliderCookingOptions.UseFastMidphase;
+                body.sharedMesh=mesh;
+                for(int i=1;i<route.Count;i++)
+                for(int n=0;n<=4;n++)
+                {
+                    Vector3 at=math.lerp(route[i-1],route[i],n*.25f);
+                    if(!body.Raycast(new Ray(at+Vector3.up*.6f,Vector3.down),out var hit,1.2f))
+                        throw new InvalidOperationException($"Tube {seed} from {route[0]} has no footing at {at}");
+                }
+                Boots(seed,route);
+                Debug.Log($"PASS Tube {seed} from {route[0]} to {route[^1]} over {indices.Count/3} triangles");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(ground);
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        static void Boots(int seed,List<float3> route)
+        {
+            var pilot=new GameObject("Surveyor");
+            try
+            {
+                pilot.transform.position=(Vector3)route[0]+Vector3.up*.12f;
+                // Shipyard's suit and Footing's outside slope limit.
+                var motor=pilot.AddComponent<CharacterController>();
+                motor.center=Vector3.up*.89f;
+                motor.radius=.285f;
+                motor.height=1.76f;
+                motor.skinWidth=.022f;
+                motor.stepOffset=.25f;
+                motor.minMoveDistance=0;
+                motor.slopeLimit=50;
+                Physics.SyncTransforms();
+                for(int i=1;i<route.Count;i++)
+                {
+                    // Jump under the vault and come down on the same floor.
+                    if(i==route.Count/2)
+                    {
+                        float y=pilot.transform.position.y;
+                        motor.stepOffset=0;
+                        for(int tick=0;tick<20;tick++)
+                            if((motor.Move(Vector3.up*.05f)&CollisionFlags.Above)!=0) break;
+                        bool landed=false;
+                        for(int tick=0;tick<30 && !landed;tick++)
+                            landed=(motor.Move(Vector3.down*.05f)&CollisionFlags.Below)!=0;
+                        motor.stepOffset=.25f;
+                        if(!landed || math.abs(pilot.transform.position.y-y)>.15f)
+                            throw new InvalidOperationException($"Tube {seed} missed landing at {pilot.transform.position}");
+                    }
+                    for(int tick=0;tick<60;tick++)
+                    {
+                        var step=(Vector3)route[i]-pilot.transform.position;
+                        if(math.abs(step.y)>.8f)
+                            throw new InvalidOperationException($"Tube {seed} lost footing at {pilot.transform.position} on way to {route[i]}");
+                        step.y=0;
+                        if(step.magnitude<.18f) break;  // Within a boot length
+                        if(tick==59) throw new InvalidOperationException($"Tube {seed} stuck at {pilot.transform.position} on way to {route[i]}");
+                        motor.Move(Vector3.ClampMagnitude(step,.045f)-Vector3.up*.04f);
+                    }
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(pilot); }
         }
 
         // The host digs in and pours. The guest gets the record at once, having
@@ -233,9 +426,16 @@ namespace Heliopause
             ulong host=Digest(tube);
             string record=GroundLog.Capture();
             GroundLog.Restore(record);
+            float bed=GroundLedger.Floor(room.x,(float)room.y,room.z,GroundLedger.Land(0,room.x,room.z));
+            Check(math.abs(room.y-bed-1.2)<.2 && GroundLedger.Gap(room.x,room.y,room.z)>0,"A joining guest stands inside the passage");
             Check(Digest(tube)==host && host!=untouched,"A guest who gets the record stands on the same ground to the last bit");
             for(int i=0;i<600 && GroundLedger.For(0).crowded.Count>0;i++) { GroundLedger.Tend(); System.Threading.Thread.Sleep(5); }
             Check(GroundLedger.For(0).crowded.Count==0 && Gap(held[0])<0 && Gap(held[1])<0 && Gap(beyond)>0,"Thinned lists keep the filled passage and the new way");
+            GroundLog.Reset();
+            double x=tube.x+tube.hole.x,z=tube.z+tube.hole.z;
+            var press=new GroundStroke(GroundStroke.Op.Press,0,x,z,1,2,Vector2.right,0);
+            Check(ImpactField.Lay(0,press)==ImpactField.Laid.Done && GroundLedger.Open(0,x,z) && GroundLedger.Current.tubes.Count==1,
+                "The host sees the fallen roof under a guest ship before drawing it");
             GroundLog.Reset();
             Check(Digest(tube)==untouched,"A new flight finds the tube as it was");
             Debug.Log($"RELIEF crew part {clock.ElapsedMilliseconds} ms");

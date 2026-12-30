@@ -42,6 +42,7 @@ namespace Heliopause
         internal void Begin(in Place at,Vector3 mouth,Color ground)
         {
             if(At(at)) return;
+            pans.Remove(this);
             (hole,chute,cover,here,surveyed)=(at,mouth,ground,true,false);
             Depth=shownHeap=shownPan=retry=0;
             count=0;
@@ -132,21 +133,46 @@ namespace Heliopause
             shownHeap=Depth;
         }
 
+        // A pan outlasts recovery, but only until this rig drills elsewhere or goes away.
+        static readonly System.Collections.Generic.List<WellSpoil> pans=new();
+        internal static bool HasMud => pans.Count>0;
+        float mudWidth;
+
+        static float MudRadius(float x,float z) => Mathf.Sqrt(x*x+z*z)*(1+.16f*Noise(x*.9f,z*.9f,7));
+
+        internal static bool Muddy(int world,double east,double north,float half=0)
+        {
+            foreach(var pan in pans)
+            {
+                if(pan.hole.World!=world) continue;
+                float reach=half+pan.mudWidth*1.2f;
+                float x=(float)(east-pan.hole.East);
+                if(Mathf.Abs(x)>reach) continue;
+                float z=(float)System.Math.IEEERemainder(north-pan.hole.North,2*System.Math.PI*OceanWorld.RadiusOf(world));
+                if(Mathf.Abs(z)>reach) continue;
+                // A patch only needs a bounds test. Check each root against the actual lip.
+                if(half>0 || MudRadius(x,z)<=pan.mudWidth) return true;
+            }
+            return false;
+        }
+
         // The seal is pushed into the ground with 45 kN, and water from the hole comes up beside it.
         void Pan()
         {
             float grown=1-Mathf.Exp(-Depth/2.5f), wide=1.1f+1.1f*grown;
             float High(float x,float z)
             {
-                float r=Mathf.Sqrt(x*x+z*z)*(1+.16f*Noise(x*.9f,z*.9f,7));
+                float r=MudRadius(x,z);
                 float ridge=Mathf.Max(0,1-Mathf.Abs(r-.95f)/.30f);
                 return Grass+grown*(.11f*ridge*(1+.9f*Noise(x*4,z*4,1))+.02f*Noise(x*7,z*7,2))-.05f*Mathf.Clamp01((r-wide+.3f)/.3f);
             }
             Shape(pan,PanRings,default,wide*1.2f,High,(x,z)=>
             {
-                float r=Mathf.Sqrt(x*x+z*z)*(1+.16f*Noise(x*.9f,z*.9f,7));
+                float r=MudRadius(x,z);
                 return new Vector2(wide-r,Mathf.Clamp01(3*(wide-r))*grown);
             });
+            if(shownPan==0) pans.Add(this);
+            mudWidth=wide;
             shownPan=Depth;
         }
 
@@ -291,6 +317,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            pans.Remove(this);
             if(cloud) Object.Destroy(cloud.gameObject);
             foreach(var thing in new Object[]{heap,pan,rock,mud,powder,chips}) if(thing) Object.Destroy(thing);
         }

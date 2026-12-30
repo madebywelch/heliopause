@@ -8,7 +8,8 @@ namespace Heliopause
     {
         WellState last;
         int owner;
-        float age;
+        float age, tower, still;
+        internal bool Raising, Strain, Upright;
         internal bool Strike, Lock;
         internal float Feed, Stone, Oil, Draw, Pitch;
         internal bool Watching => last.Attached;
@@ -17,10 +18,19 @@ namespace Heliopause
 
         static int Seated(in WellState well) => well.Rod+(well.FeedTime>=WellState.Joint?1:0);
 
-        internal void Tick(in WellState well,int peer,float dt,bool stone=false)
+        internal void Tick(in WellState well,int peer,float dt,bool stone=false,float height=0)
         {
             var before=last;
             bool continuous=Same(well,peer) && dt>0 && dt<.6f;
+            // Follow the rendered hinge, including the last frame of travel.
+            // Never replay contacts on joining a crew or snapping to a new pose.
+            float rise=height-tower;
+            bool rising=continuous && rise>0 && rise<.25f && well.Phase==Pump.Sinking;
+            Strain=rising && tower<.5f && height>=.5f;
+            Upright=rising && height==1;
+            still=rising ? 0 : still+dt;
+            Raising=height<1 && (rising || Raising && continuous && rise==0 && still<.55f && well.Phase==Pump.Sinking);
+            tower=height;
             last=well;
             owner=peer;
             Strike=false;

@@ -1,0 +1,5 @@
+[
+  {"file":"Resources/Ship/MastRaise.wav","prompt":"Close dry industrial hydraulic lift. Electric pump engages immediately with a low loaded growl, then two massive hydraulic pistons extending under strain in one long continuous stroke, rich midrange mechanical whir slowly climbing in pitch, easing off at the very end. Isolated machinery, no impacts, no gas, no ambience, no music or voices.","seconds":8,"loop":false,"phrase":true,"channels":1,"peakDb":-5,"loudDb":-27},
+  {"file":"Resources/Ship/MastStrain.wav","prompt":"One short dry creak of a heavy steel lattice bending under tension. Close low metallic groan with rough stick slip friction, then dies away. No impact, no ambience, no voices or music.","decay":0.30,"seconds":1.6,"loop":false,"channels":1,"peakDb":-5,"take":1,"loudDb":-23.5},
+  {"file":"Resources/Ship/MastLock.wav","prompt":"One massive steel locking bolt slams home into a heavy crane frame. Crisp metal clack and deep solid thunk together, brief low resonant decay in the steel. Close, dry, isolated, no other movement, no echo, no voices or music.","seconds":1.3,"loop":false,"channels":1,"peakDb":-4,"loudDb":-25.9}
+]

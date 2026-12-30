@@ -214,9 +214,37 @@ namespace Heliopause
             }
             yield return Still("pasture-gap",source+up*.77f-ahead*.69f,source+up*.035f,up,48);
             var eye=game.eyes.transform;
-            eye.rotation=Quaternion.LookRotation(ahead-up*.26f,up);
-            game.eyes.fieldOfView=62;
-            for(int i=0;i<32;i++) { game.Tools.Tick(1f/30); yield return Frames(1); }
+            // Planting can leave the eyes at kneeling height with the suit facing elsewhere.
+            // Let the walking controller settle both in the same daylight as the case.
+            double jump=0;
+            float best=-1;
+            for(double d=0;d<SolarSystem.DayOf(0);d+=300)
+            {
+                var sun=SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+d);
+                float height=sun.Direction.y*sun.Visibility;
+                if(height>best) (best,jump)=(height,d);
+                if(best>.6f) break;
+            }
+            BinarySystem.Advance(jump);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var daylight=SolarSystem.Observe(game).Direction;
+            var forward=Quaternion.Inverse(game.Feet.Facing(0))*inv*Quaternion.AngleAxis(145,Vector3.up)*daylight;
+            float yaw=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg,pitch=12;
+            game.Feet.Reset();
+            game.eyes.fieldOfView=game.Settings.viewFoot;
+            const float dt=1f/60;
+            for(int i=0;i<60 || ShaderUtil.anythingCompiling;i++)
+            {
+                game.weather.Simulate(game,dt);
+                game.Feet.Face(ref yaw,ref pitch);
+                game.Feet.Walk(Vector3.zero,false,false,false,dt,true);
+                eye.localRotation=game.Feet.Gaze(pitch);
+                field.Refresh(false);
+                game.Tools.Tick(dt);
+                yield return Frames(1);
+            }
+            if(game.Feet.Crouched || daylight.y<=0)
+                throw new InvalidOperationException("Expected a standing carry in daylight");
             if(!Part<Transform>(Part<HeldTools.SedgeModel>(game.Tools,"sedge"),"sod").gameObject.activeInHierarchy)
                 throw new InvalidOperationException("The plug is missing from the glove");
             Save("pasture-carry");

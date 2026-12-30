@@ -75,6 +75,7 @@ namespace Heliopause
                     Face(217,18);
                     yield return Frames(6);
                     if(!Trip) yield return Still("heron-bench",game.eyes.transform.position,new(-1.12f,3.45f,8.39f),Vector3.up,70);
+                    if(!Trip) yield return Still("heron-printer",game.eyes.transform.position,new(-1.6f,4.08f,10.22f),Vector3.up,62);
                 }
                 if(Asked("rig")) yield return Hoist();
                 if(Wanted("heron-light")) yield return Lights();

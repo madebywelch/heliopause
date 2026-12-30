@@ -3661,7 +3661,7 @@ namespace Heliopause
                 yield break;
             }
 
-            if(Only.StartsWith("surf",StringComparison.Ordinal))
+            if(Only=="surf" || Only.StartsWith("surf/",StringComparison.Ordinal))
             {
                 yield return Surf();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");

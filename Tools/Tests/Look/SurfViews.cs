@@ -12,8 +12,6 @@ namespace Heliopause
     {
         static void Judge(bool passed,string label) { Log($"{label}"); Expect(passed,label); }
 
-        static bool Part(string part) { var p=(Only+"/").Split('/')[1]; return p.Length==0 || Array.IndexOf(p.Split('.'),part)>=0; }
-
         static void Sun(double east,double north,float deck,float bearing,float low,float high,float aside)
         {
             double R=OceanWorld.Radius;
@@ -30,6 +28,11 @@ namespace Heliopause
 
         static IEnumerator Surf()
         {
+            var selected=(Only+"/").Split('/')[1].Split('.',StringSplitOptions.RemoveEmptyEntries);
+            bool Part(string part,bool byDefault=true) => selected.Length==0 ? byDefault : Array.IndexOf(selected,part)>=0;
+            bool dead=Part("dead",game.Trike!=null);
+            if(dead && game.Trike==null)
+                throw new InvalidOperationException("surf/dead needs a trike. Set HELIOPAUSE_SHIP=Dray.");
             if(!Beach(out double east,out double north,out float deck,out float bearing,out _)) throw new InvalidOperationException("No beach");
             double R=OceanWorld.Radius;
             Sun(east,north,deck,bearing,.20f,.34f,50);
@@ -52,7 +55,7 @@ namespace Heliopause
             Place(At(-6),yaw);
             for(int i=0;i<2;i++) { yield return Frames(4); yield return Eyes("surf-ready"); while(UnityEditor.ShaderUtil.anythingCompiling) yield return Frames(1); }
             IEnumerator[] parts={Part("flow")?Flow(At,yaw,sea,side):null,Part("crouch")?Crouch(At,yaw,sea,side):null,Part("back")?Back(At,yaw,sea,side):null,
-                Part("rates")?Rates(At,yaw,sea,side):null,Part("drips")?Drips(At,yaw,sea,side):null,Part("fast")?Fast(At,yaw,sea,side):null,Part("dead")?DeadTrike(At,yaw,sea,side):null,
+                Part("rates")?Rates(At,yaw,sea,side):null,Part("drips")?Drips(At,yaw,sea,side):null,Part("fast")?Fast(At,yaw,sea,side):null,dead?DeadTrike(At,yaw,sea,side):null,
                 Part("storm")?Storm(At,yaw,sea,side):null,Only.Contains("cost")?SurfCost(At,yaw):null};
             foreach(var part in parts) if(part!=null) { deadline=UnityEditor.EditorApplication.timeSinceStartup+600; Time.captureDeltaTime=1f/30; Press(); yield return part; }
             deadline=UnityEditor.EditorApplication.timeSinceStartup+600;
@@ -207,13 +210,26 @@ namespace Heliopause
                 yield return Frames((int)(wait*rate)+4);
                 Place(at(-6)-side*3,along);
                 yield return Frames(2);
-                var soaked=Get(Get(Get(game,"Visor"),"Soaked"),"Height");
-                for(int i=0;i<rate*2;i++) { Press(Key.W); yield return null; }
+                float soaked=game.Visor.Soaked.Height;
+                // Stride and stance change how much of the centre line gets wet.
+                // Test the sand under each planted boot after the walk.
+                var prints=new System.Collections.Generic.List<Vector3>();
+                var feet=game.Feet;
+                for(int i=0;i<rate*2;i++)
+                {
+                    int before=feet.Contacts;
+                    Press(Key.W);
+                    yield return null;
+                    if(feet.Contacts==before) continue;
+                    if(!feet.TryLeg(feet.StridePhase<1,out _,out var sole)) throw new InvalidOperationException("No visible boots");
+                    prints.Add(sole);
+                }
                 Press();
                 yield return Frames(2);
-                float wet=0; int spots=0;
-                for(float s=-3;s<3;s+=.1f) { float w=WetAt(at(-6)+side*s,3); if(w>.15f) spots++; wet=Mathf.Max(wet,w); }
-                Judge(spots>20,FormattableString.Invariant($"{wait:F0} s out of the sea at {rate} frames a second, soaked to {soaked:F2} m, {spots} of 60 places on the trail are wet"));
+                int wet=0;
+                foreach(var print in prints) if(WetAt(print,3)>.15f) wet++;
+                bool trail=prints.Count>=2 && Vector3.Distance(prints[0],prints[prints.Count-1])>.5f;
+                Judge(soaked>0 && trail && wet==prints.Count,FormattableString.Invariant($"{wait:F0} s out of the sea at {rate} frames a second, soaked to {soaked:F2} m, {wet} of {prints.Count} boot prints are wet"));
                 yield return Snap($"surf-drips-{rate}-{wait:F0}s",at(-7.5f)+side*2.2f+Up*1.5f,at(-6)-side*.4f,56);
             }
             Time.captureDeltaTime=1f/30;
@@ -233,7 +249,7 @@ namespace Heliopause
                 Press();
                 var body=game.transform.position;
                 yield return Snap($"surf-fast-walk-{rate}",body+side*3+Up*1.7f,body+Up*.6f,54);
-                if(Fleet.Active!=ShipType.Dray) continue;
+                if(game.Trike==null) continue;
                 Call(game.Trike,"RestoreFlood",false);
                 yield return Mount(at(-12),yaw);
                 Face(0,14);
@@ -387,6 +403,7 @@ namespace Heliopause
             Face(yaw+15,14);
             yield return Frames(120);
             yield return Eyes("surf-night-foot");
+            if(game.Trike==null) yield break;
             Call(game.Trike,"RestoreFlood",false);
             yield return Mount(at(-4),yaw);
             Face(0,14);

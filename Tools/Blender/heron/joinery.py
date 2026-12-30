@@ -74,6 +74,29 @@ def curved(k, rows, s, ya, yb, z0, z1, mat, h=.012, n=(6, 26), sink=.004):
     with k.on(tier=2): k.raw(*wind(np.array(tri), np.array(nor)), mat)
 
 
+def meet(y, x):
+    """The height at which the lining, leaning in, comes in front of a flat wall that stands x from the middle."""
+    a, b = 3.6, 4.8
+    for _ in range(30): m = (a + b) / 2; a, b = (m, b) if half(LINING, y, m) > x else (a, m)
+    return a
+
+
+def capstrip(k, s, x, y0, y1, mat, w=.027, h=.008):
+    """The strip over the line where a flat wall runs out under the lining. One leg lies on the wall and takes the screws, the other follows the lining."""
+    n = (24, 12, 8, 4)[k.lod]; loops = []; bolts = []
+    def at(y, d, e):
+        """d along the strip's section, down the wall or up the lining, and e out of it into the room."""
+        z = meet(y, x); g = (meet(y + .01, x) - meet(y - .01, x)) / .02; z += d * hypot(1, g)
+        if d < 0: return V((s * (x - e), y, z))
+        t = (half(LINING, y, z + 1e-3) - half(LINING, y, z - 1e-3)) / 2e-3; m = V((-1, 0, t)).normalized() if d else V((-1, 0, t / 2)).normalized()
+        return V((s * (half(LINING, y, z) + m.x * e), y, z + m.z * e))
+    form = ((-w, -.012), (-w, h - .003), (.003 - w, h), (0, h), (w - .003, h), (w, h - .003), (w, -.006), (0, -.012)) if k.lod < 2 else ((-w, -.012), (-w, h), (0, h), (w, h), (w, -.006), (0, -.012))
+    for y in np.linspace(y0, y1, n + 1): loops.append([at(y, *q) for q in form])
+    with k.on(tier=2, r=0): k.loft(loops, mat)
+    for y in np.linspace(y0 + .03, y1 - .03, max(2, round((y1 - y0) / .3) + 1)): bolts.append(at(y, -w / 2, h))
+    k.bolts(bolts, V((-s, 0, 0)), .0045, "csteel")
+
+
 def brow(z):
     """Where the lining ends at the frame of the front pane."""
     (y0, z0), (y1, z1) = FRONT[:2]; return min(11.24, y0 + (z - z0) * (y1 - y0) / (z1 - z0) - .090)

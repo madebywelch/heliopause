@@ -268,6 +268,7 @@ namespace Heliopause
             GroundStroke? held = slot < Strokes(world) && mark.Replaces(surface.marks[slot]) ? surface.marks[slot] : null;
             List<GroundChange> cuts = null;
             bool floor = false;
+            GroundLedger.PrepareTube(world, stroke.east, stroke.north, stroke.Extent);
             if (GroundLedger.Opened(world, stroke.east, stroke.north, stroke.Extent))
             {
                 float sunk = held == null ? GroundLedger.Sunk(world, stroke, out float least) : least = surface.sunk.GetValueOrDefault(slot);
@@ -379,8 +380,12 @@ namespace Heliopause
             if (!known || !stroke.Opening)
             {
                 surface.sunk.Remove(slot);
-                if (stroke.op == GroundStroke.Op.Press && GroundLedger.Opened(world, stroke.east, stroke.north, stroke.Extent))
-                    surface.sunk.Add(slot, GroundLedger.Sunk(world, stroke, out _));
+                if (stroke.op == GroundStroke.Op.Press)
+                {
+                    GroundLedger.PrepareTube(world, stroke.east, stroke.north, stroke.Extent);
+                    if (GroundLedger.Opened(world, stroke.east, stroke.north, stroke.Extent))
+                        surface.sunk.Add(slot, GroundLedger.Sunk(world, stroke, out _));
+                }
             }
             surface.Put(slot, stroke);
             Version++;

@@ -212,6 +212,7 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         WayIn way;
+        GameObject rehearsal;
         CameraResponse iris;
         HelmetMirror dome;
 
@@ -552,6 +553,8 @@ namespace Heliopause
             Simulate(null,Time.deltaTime);
             if(!held && Seat==Station.Walking && way.Floor is { } floor) StandAtHome(floor.site,floor.feet);
             if(held && turning) eyes.transform.rotation*=Quaternion.Euler(0,90*way.Frames,0);
+            if(turning && way.Frames==2 && TitleView.Covers) rehearsal=RobotKit.Rehearse(eyes.transform);
+            else if(!turning && rehearsal) Destroy(rehearsal);
             // The first outside view can stall on Metal. Draw the glass once under cover.
             // From inside it only casts a shadow, so the colour pass stays cold.
             if(turning && way.Frames==turn && TitleView.Covers && BubbleHelmet.Worn.Count!=0)

@@ -115,6 +115,8 @@ namespace Heliopause
         }
 
         internal Mesh SedgeMesh(int line) => Build(line,0);
+        internal static float PlugSoil(int model) =>
+            model>=KnotFirst && model<FirstKeepnut ? Knotbloom.Soil : 0;
     }
 
     public sealed partial class HeldTools
@@ -150,7 +152,6 @@ namespace Heliopause
                 grain.SetVector("_Soil",loam);
                 earth.SetPropertyBlock(grain);
                 var plant=Child(sod,"Blades");
-                plant.localPosition=Vector3.up*.046f;
                 tuft=plant.gameObject.AddComponent<MeshFilter>();
                 var surface=plant.gameObject.AddComponent<MeshRenderer>();
                 surface.sharedMaterial=field.leaves;
@@ -174,8 +175,11 @@ namespace Heliopause
                 // Gather the blades along the long axis without trimming the saved cut.
                 var bounds=blades.bounds;
                 float scale=Clamp(plug.size,.6f,1.05f)*(.23f+.77f*plug.clipped);
-                tuft.transform.localScale=new Vector3(Min(scale,.087f/Max(.001f,Abs(bounds.center.x)+bounds.extents.x)),
+                var fit=new Vector3(Min(scale,.087f/Max(.001f,Abs(bounds.center.x)+bounds.extents.x)),
                     Min(scale,.252f/Max(.001f,bounds.max.y)),Min(scale,.05f/Max(.001f,Abs(bounds.center.z)+bounds.extents.z)));
+                tuft.transform.localScale=fit;
+                // Keep the mesh soil line on the sod even after a cut shortens the stems.
+                tuft.transform.localPosition=Vector3.up*(.046f-FloraField.PlugSoil(sedgeLine)*fit.y);
             }
 
             internal void Hide()
