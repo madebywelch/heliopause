@@ -1,3 +1,6 @@
+0332
+- Switching to Build takes less time to check the first room preview
+
 0331
 - From orbit, snow on Vesper's ridges forks around exposed rock
 - The first builder robot appears without a long pause

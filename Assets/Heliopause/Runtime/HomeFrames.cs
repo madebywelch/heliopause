@@ -402,7 +402,7 @@ namespace Heliopause
         {
             var a=site.Anchor;
             var now=(site,key,wide,deep,site.Revision,Colour,site==draft?lift:0,a.East,a.North,a.Heading);
-            if(now.Equals(drawnAs) && Time.time<measured) return;
+            if(now==drawnAs && Time.time<measured) return;
             if(now.site!=drawnAs.site || now.Revision!=drawnAs.revision || a.East!=drawnAs.east || a.North!=drawnAs.north || a.Heading!=drawnAs.heading || Time.time>=measured) soil.Clear();
             drawnAs=now;
             measured=Time.time+.5f;

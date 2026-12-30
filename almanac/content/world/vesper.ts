@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0328",
+  changed: "0330",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -68,10 +68,19 @@ export default {
     },
     {
       heading: "Above the trees",
-      body: "As you climb into colder air, trees give way to ferns, then grass. Dark bands of rock cross the snowy slopes where wind strips the snow away. On flat valley floors, look for broad streaks of light and dark snow running with the wind.",
+      body: "As you climb into colder air, trees give way to ferns, then grass.",
       picture: {
         src: "/basin.webp",
         alt: "A band of woodland thins out on the hills above a coastal valley.",
+      },
+    },
+    {
+      // Shore/Regional.hlsl (WindCrust, WindScour, UplandRock).
+      heading: "Snowy valleys",
+      body: "Fly low over a snowy valley. On the flat valley floor, broad streaks of light and dark snow run with the wind. The fine ripples fade from view as you climb. On the slopes, look for dark bands of rock where the wind has stripped the snow away.",
+      picture: {
+        src: "/0330-snow.webp",
+        alt: "Through the windscreen, pale stripes cross the valley floor between patches of bare rock on both slopes.",
       },
     },
     {
