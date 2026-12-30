@@ -110,6 +110,10 @@ namespace Heliopause
             dug.Clear();
             ClearCellars();
             Silence();
+            warnings.Clear();
+            indoorCaller=null;
+            indoor?.Cancel();
+            if(homeSeal) Object.Destroy(homeSeal);
             if(mound) Object.Destroy(mound);
             if(plug) Object.Destroy(plug);
             if(soil) Object.Destroy(soil);

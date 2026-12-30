@@ -3,6 +3,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Kind=Heliopause.HullFinish.Kind;
@@ -433,7 +435,13 @@ namespace Heliopause
             site.Clock(night,0);
             Require(game.ChangeSleep(site,ref cargo)==null && !cargo.Awake && cargo.exposure==30,"sleep keeps exposure");
             Require(game.ChangeSleep(site,ref cargo)==null,"wake the same pair again");
-            site.Clock(epoch,0);
+            if(only!="home-habitat-knocks") site.Clock(epoch,0);
+            else
+            {
+                // Film an established pair after the case exit and digging sequence.
+                cargo.released=null;
+                game.FounderCases[pair.id]=cargo;
+            }
         }
 
         static IEnumerator Habitat()
@@ -444,7 +452,7 @@ namespace Heliopause
             Ledger.Provision(0,50000);
             place(new Vector3(18,0,4),0);
             HomeSite site=null;
-            bool founders=only=="home-habitat-founders";
+            bool founders=only is "home-habitat-founders" or "home-habitat-knocks";
             bool trip=only=="home-habitat-trip";
             bool beds=trip || only=="home-habitat-beds", cost=only=="home-habitat-cost", warm=founders || cost || only=="home-habitat-warm", chill=only=="home-habitat-chill";
             var anchor=Find(4,2,2.2f,to:trip?43:58);
@@ -560,6 +568,11 @@ namespace Heliopause
                 {
                     CheckFounders(site);
                     yield return View(only,site,new Vector3(5.74f,1.54f,1.29f),new Vector3(6,.99f,2.62f),36,false);
+                    if(only=="home-habitat-knocks")
+                    {
+                        var from=World(site,new Vector3(6,1.78f,1.12f));
+                        yield return BedKnocks(site,from,World(site,new Vector3(6,1.06f,3)));
+                    }
                     game.FounderCases.Clear();
                     yield break;
                 }
@@ -888,6 +901,83 @@ namespace Heliopause
             // The same from the walkway, to see the ship round it.
             only+=",home-habitat-hold";
             yield return shot("home-habitat-hold",new Vector3(-.55f,1.62f,-4.6f),new Vector3(1.0f,.55f,-1.6f),62);
+        }
+
+        static IEnumerator BedKnocks(HomeSite site,Vector3 here,Vector3 target)
+        {
+            game.enabled=false;
+            var cargo=game.FounderCases.Values.Single();
+            var room=site.Beds[cargo.fitting].Room;
+            var eye=game.eyes.transform;
+            var priorEye=(eye.position,eye.rotation,game.eyes.fieldOfView);
+            eye.SetPositionAndRotation(here,Quaternion.LookRotation(target-here));
+            game.eyes.fieldOfView=40;
+            T Part<T>(object owner,string field) => (T)owner.GetType().GetField(field,Deep).GetValue(owner);
+            var colonies=game.Fauna.Colonies;
+            float prior=Time.captureDeltaTime,volume=AudioListener.volume;
+            Time.captureDeltaTime=1f/30;
+            using var film=File.Create(Path.Combine(folder,"bed-film.txt"));
+            using var sound=new BinaryWriter(File.Create(Path.Combine(folder,"bed-audio.txt")));
+            using var notes=new StreamWriter(Path.Combine(folder,"bed.txt")) {AutoFlush=true};
+            notes.WriteLine($"{AudioSettings.outputSampleRate} Hz stereo {cargo.first} and {cargo.second} bed {cargo.fitting}/{cargo.tray}");
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            bool recording=AudioRenderer.Start();
+            AudioListener.volume=game.Settings.volume;
+            try
+            {
+                int taps=0;
+                int lastBeat=0;
+                for(int i=0;i<300;i++)
+                {
+                    room.Celsius=i<30?28:i<220?28.1:i<255?26:34;
+                    if(i==255) eye.position=here+eye.right*25;
+                    if(i==265) eye.position=here;
+                    if(i>=289) room.Celsius=26;
+                    if(i is 0 or 30 or 220 or 255 or 265 or 289)
+                    {
+                        var reading=game.InspectFounders(site,cargo,out _);
+                        notes.WriteLine($"{i} {room.Celsius} C {reading.Pair} {reading.Issue}");
+                    }
+                    yield return frames(1);
+                    var audio=Part<CellarerAudio>(colonies,"indoor");
+                    int beat=audio==null?0:Part<int>(audio,"beat");
+                    if(beat!=lastBeat && beat>0)
+                    {
+                        notes.WriteLine($"{i} seat {audio.HeatMouth} {Part<AudioSource>(audio,"voice").clip.name}");
+                        taps++;
+                    }
+                    lastBeat=beat;
+                    if(i is 219 or 254 or 264 or 288 or 299) notes.WriteLine($"{i} taps {taps} warnings {Part<IList>(colonies,"warnings").Count}");
+                    if(recording)
+                    {
+                        int count=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new NativeArray<float>(2*count,Allocator.Temp);
+                        if(count>0 && AudioRenderer.Render(buffer))
+                            foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                    }
+                    if(i>=255) continue;
+                    var source=screen();
+                    var small=RenderTexture.GetTemporary(image.width,image.height,0,RenderTextureFormat.ARGB32);
+                    var active=RenderTexture.active;
+                    if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(source,small,new Vector2(1,-1),Vector2.up);
+                    else Graphics.Blit(source,small);
+                    RenderTexture.active=small;
+                    image.ReadPixels(new Rect(0,0,image.width,image.height),0,0);
+                    RenderTexture.active=active;
+                    RenderTexture.ReleaseTemporary(small);
+                    var jpg=image.EncodeToJPG(92);
+                    film.Write(jpg,0,jpg.Length);
+                }
+            }
+            finally
+            {
+                if(recording) AudioRenderer.Stop();
+                UnityEngine.Object.Destroy(image);
+                (eye.position,eye.rotation,game.eyes.fieldOfView)=priorEye;
+                Time.captureDeltaTime=prior;
+                AudioListener.volume=volume;
+                game.enabled=true;
+            }
         }
     }
 }

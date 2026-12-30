@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using RootSite=System.ValueTuple<int,int,int>;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static UnityEngine.Mathf;
@@ -15,18 +16,19 @@ namespace Heliopause
 
         // The wind clears loose halves in a minute. Trips are ordered by departure.
         // Read only meals so a burial or recovery can never leave a shell here.
-        internal static int Husks(KeepnutCrop crop,double now)
+        internal static int Husks(KeepnutCrop crop,RootSite source,double now)
         {
             var meals=crop.eaten;
             int lo=0,hi=meals.Count;
             while(lo<hi)
             {
                 int mid=(lo+hi)/2;
-                if(meals[mid].when<=now) lo=mid+1;
+                if(meals[mid].when+PocketbillFood.Split<=now) lo=mid+1;
                 else hi=mid;
             }
             int n=0;
-            while(n<Capacity && n<lo && meals[lo-1-n].when>now-60) n++;
+            while(n<Capacity && lo>0 && meals[lo-1].when+PocketbillFood.Split>now-60)
+                if(meals[--lo].source==source) n++;
             return n;
         }
 
@@ -38,12 +40,12 @@ namespace Heliopause
             half=Form(false);
         }
 
-        internal void Draw(Matrix4x4 at,KeepnutCrop crop,double now)
+        internal void Draw(Matrix4x4 at,KeepnutCrop crop,RootSite source,double now)
         {
             var draw=new RenderParams(skin) {layer=Sightlines.Landscape,receiveShadows=true,
                 shadowCastingMode=ShadowCastingMode.On,lightProbeUsage=LightProbeUsage.Off};
             Graphics.RenderMesh(draw,slab,0,at);
-            int n=Husks(crop,now);
+            int n=Husks(crop,source,now);
             for(int i=0;i<n;i++)
             {
                 (float x,float z,float yaw)=i switch {

@@ -46,12 +46,17 @@ namespace Heliopause
                 }
                 if(trip.when>=next)
                     next=LifeScript.Event(hunter,trip.when,out hunt)?hunt.Start+hunt.Length:double.PositiveInfinity;
-                if(hunt.Kind!=LifeEventKind.Hunt || trip.when<hunt.Start) return true;
-                double dx=hunt.East-east,dz=LifeLand.Nearest(hunt.North,north)-north;
-                return dx*dx+dz*dz>40*40;
+                return !Shelter(hunt,trip.when,east,north);
             }
 
             return Reserve(year,mature,gaps,Present);
+        }
+
+        internal static bool Shelter(LifeEvent hunt,double now,double east,double north)
+        {
+            if(hunt.Kind!=LifeEventKind.Hunt || now<hunt.Start || now>=hunt.Start+hunt.Length) return false;
+            double dx=hunt.East-east,dz=LifeLand.Nearest(hunt.North,north)-north;
+            return dx*dx+dz*dz<=40*40;
         }
 
         // Insulated under cover. Stop before a hot exposed crossing.
@@ -62,6 +67,7 @@ namespace Heliopause
         // use whole fast hops, ending in stance even on the last short hop.
         internal const double StoneDistance=.36;
         internal static readonly double Meal=2*Crossing(StoneDistance)+PocketbillMotion.Period;
+        internal static readonly double Split=Crossing(StoneDistance)+1d/6; // first bill contact
         internal const double Handling=4; // dig and tamp, as in PocketbillViews
         internal static double Distance(RootSite a,RootSite b)
         {

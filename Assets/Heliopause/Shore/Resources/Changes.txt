@@ -1,3 +1,6 @@
+0305
+- Your Cellarers dive and knock five times above 28 °C
+
 0304
 - You can move fuel cells on the local crew server
 

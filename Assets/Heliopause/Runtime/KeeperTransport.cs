@@ -139,6 +139,9 @@ namespace Heliopause
             SwitchSound(true);
         }
 
+        static string PairName(FounderCargo pair) =>
+            !string.IsNullOrEmpty(pair.first) && !string.IsNullOrEmpty(pair.second)?$"{pair.first} and {pair.second}":"Cellarers";
+
         internal string FounderLabel()
         {
             if(Board.TagLine is string draft) return draft;
@@ -331,7 +334,7 @@ namespace Heliopause
                     if(!cargo.attended || reading.Pair!=cargo.state || cargo.growing && !growing)
                     {
                         if(reading.Issue!=null)
-                            CrewNotice("Cellarers    "+reading.Issue+(!cargo.attended?"    5 min to repair":"    Ctrl+E for cold sleep"),6);
+                            CrewNotice(PairName(cargo)+"    "+reading.Issue+(!cargo.attended?"    5 min to repair":"    Ctrl+E for cold sleep"),6);
                         else if(cargo.exposure>0) CrewNotice("Cellarers recovering");
                     }
                     cargo.growing=growing;
@@ -423,24 +426,27 @@ namespace Heliopause
 
     public sealed partial class FaunaField
     {
-        internal void DrawFounders(Matrix4x4 frame,FounderCargo cargo,float age)
+        const float CaseDelay=.45f,SeatDelay=.85f,SandDistance=.68f,ExitSpeed=.24f;
+        internal const float BothAtSand=CaseDelay+SeatDelay+SandDistance/ExitSpeed;
+
+        internal void DrawFounders(Matrix4x4 frame,FounderCargo cargo,float age,float cover)
         {
             if(!SystemInfo.supportsInstancing) return;
             models.Look(game.eyes);
             for(int seat=0;seat<2;seat++)
             {
                 float side=seat==0?-1:1;
-                float t=age-.45f-seat*.85f;
+                float t=age-CaseDelay-seat*SeatDelay;
                 // Face out along the two opposing channels. Climb the lip before
                 // walking down to the sand, with one cycle per 20 cm of travel.
-                float x=Mathf.Clamp(t*.24f,0,.68f),z=side*.119f;
+                float x=Mathf.Clamp(t*ExitSpeed,0,SandDistance),z=side*.119f;
                 float ground=HomeSteel.BedRise(side*x,z,true);
                 float y=Mathf.Lerp(.246f,.32f,Mathf.SmoothStep(0,1,x/.18f));
                 y=Mathf.Lerp(y,ground,Mathf.SmoothStep(0,1,(x-.21f)/.31f));
                 float slope=x<.18f?.45f*Mathf.Sin(Mathf.PI*x/.18f):
                     -1.1f*Mathf.Sin(Mathf.PI*Mathf.InverseLerp(.21f,.52f,x));
-                float dig=t-.68f/.24f;
-                bool shelter=cargo.state!=Condition.Fine;
+                float dig=t-SandDistance/ExitSpeed;
+                bool shelter=cover>0 || age>=BothAtSand && cargo.state!=Condition.Fine;
                 var pose=new FaunaContact {
                     Species=FaunaKinds.Cellarer,Herd=cargo.town,Id=cargo.bed.Animal(cargo.town,seat),
                     Position=frame.MultiplyPoint3x4(new Vector3(side*x,y,z)),
@@ -449,7 +455,7 @@ namespace Heliopause
                     Scale=1,FullScale=1,Maturity=1,Vitality=1,Phase=x*(2*Mathf.PI/.20f),
                     Act=shelter?FaunaAct.Lie:t<=0?FaunaAct.Guard:dig<0?FaunaAct.Walk:
                         dig<2.88f?FaunaAct.Dig:seat==0?FaunaAct.Stand:FaunaAct.Guard,
-                    ActAge=shelter?1:Mathf.Max(0,dig)
+                    ActAge=cover>0?cover:shelter?1:Mathf.Max(0,dig)
                 };
                 models.Draw(in pose,true);
                 if(dig>0) Colonies.DugSand(frame,side,Mathf.Min(1,dig/2.88f));
@@ -464,18 +470,28 @@ namespace Heliopause
         Material[] casePaint;
         Material warmSand;
 
-        internal void DugSand(Matrix4x4 frame,float side,float progress)
+        static Vector3 BedMouth(float side)
         {
-            if(!homeRim) homeRim=MouthRim();
+            float x=.84f*side,z=.119f*side;
+            return new Vector3(x,HomeSteel.BedRise(x,z,true)+.004f,z);
+        }
+
+        RenderParams BedSand()
+        {
             if(!warmSand)
             {
                 warmSand=new Material(Resources.Load<Shader>("Burrow")){hideFlags=HideFlags.HideAndDontSave};
                 warmSand.SetFloat("_BurrowHeight",.004f);
                 warmSand.SetVector(SoilId,new Vector4(.55f,.25f,.085f,1));
             }
-            float x=.84f*side,z=.119f*side;
-            var centre=new Vector3(x,HomeSteel.BedRise(x,z,true)+.004f,z);
-            Graphics.RenderMesh(new RenderParams(warmSand){layer=Sightlines.Landscape},homeRim,0,
+            return new RenderParams(warmSand){layer=Sightlines.Landscape};
+        }
+
+        internal void DugSand(Matrix4x4 frame,float side,float progress)
+        {
+            if(!homeRim) homeRim=MouthRim();
+            var centre=BedMouth(side);
+            Graphics.RenderMesh(BedSand(),homeRim,0,
                 frame*Matrix4x4.TRS(centre,Quaternion.identity,Vector3.one*(.72f*Mathf.Sqrt(progress))));
         }
 
@@ -514,6 +530,87 @@ namespace Heliopause
             return true;
         }
 
+        // Local presentation only. A listener entering an already hot room
+        // hears one complete warning, even if the keeper is away.
+        sealed class Warning
+        {
+            internal string id;
+            internal int frame;
+            internal float cover,pulse=1;
+            internal int seat;
+            internal bool called;
+        }
+        readonly List<Warning> warnings=new();
+        readonly Vector3[] pairMouths=new Vector3[2];
+        CellarerAudio indoor;
+        Warning indoorCaller;
+
+        Mesh homeSeal;
+
+        void Seals(Matrix4x4 frame,Warning warning)
+        {
+            if(!homeSeal)
+            {
+                homeSeal=Burrows.Lathe("Bed sand",new[]{0,.045f,.085f,.14f,.17f},
+                    new[]{.05f,.068f,.064f,.027f,-.06f},(r,_)=>new Color(r==0?.4f:0,0,0,1),28,.04f);
+            }
+            var draw=BedSand();
+            for(int i=0;i<2;i++)
+            {
+                float lift=warning.seat==i && warning.pulse<.18f?.024f*Mathf.Sin(Mathf.PI*warning.pulse/.18f):0;
+                float y=Mathf.SmoothStep(-.14f,0,warning.cover/.42f)+lift;
+                Graphics.RenderMesh(draw,homeSeal,0,frame*Matrix4x4.Translate(BedMouth(i==0?-1:1)+Vector3.up*y));
+            }
+        }
+
+        float Shelter(HomeSite site,HomeFitting bed,FounderCargo cargo,Matrix4x4 frame)
+        {
+            var ear=game.eyes.transform.position;
+            if((frame.GetPosition()-ear).sqrMagnitude>16*16 ||
+                !site.Fittings.TryGetValue(cargo.tray,out var pan) || pan.Kind!=HomeKind.SandBed ||
+                !HomeShape.Host(bed,out var mouth) || !HomeShape.Host(pan,out var tray) ||
+                CellarerRoom.Air(site,mouth,tray) is not {} gas || !double.IsFinite(gas.Celsius) || !double.IsFinite(gas.Pressure)) return 0;
+
+            Warning warning=null;
+            foreach(var w in warnings)
+                if(w.id==cargo.bed.id && w.frame>=Time.frameCount-1) { warning=w; break; }
+            bool hot=gas.Celsius>CellarerRoom.Ceiling;
+            if(warning==null)
+            {
+                if(!hot) return 0;
+                warning=new Warning {id=cargo.bed.id};
+                warnings.Add(warning);
+            }
+            float dt=game.Halted?0:Time.deltaTime;
+            warning.pulse+=dt;
+            warning.cover=Mathf.MoveTowards(warning.cover,hot || cargo.state!=Condition.Fine?.42f:0,dt);
+            if(warning.cover>0) Seals(frame,warning);
+            if(!hot)
+            {
+                warning.called=false;
+                if(warning.cover>0) warning.frame=Time.frameCount;
+                if(indoorCaller==warning) { indoor.Cancel(); indoorCaller=null; }
+                return warning.cover;
+            }
+            warning.frame=Time.frameCount;
+            if(warning.cover<.42f || dt<=0 || AudioListener.pause) return warning.cover;
+            indoor??=new CellarerAudio(game.weather.transform);
+            if(!warning.called && indoorCaller==null && indoor.Call(CellarerAudio.Signal.Heat,pairMouths))
+            {
+                indoorCaller=warning;
+                warning.called=true;
+            }
+            if(indoorCaller==warning)
+            {
+                for(int i=0;i<2;i++)
+                    pairMouths[i]=frame.MultiplyPoint3x4(BedMouth(i==0?-1:1));
+                if(indoor.Play(dt,ear,game.Settings.nature,(float)(gas.Pressure/HomeAir.Standard),1,null))
+                    (warning.seat,warning.pulse)=(indoor.HeatMouth,0);
+                if(!indoor.Calling) indoorCaller=null;
+            }
+            return warning.cover;
+        }
+
         internal void DrawHomeCases()
         {
             foreach(var cargo in game.FounderCases.Values)
@@ -526,10 +623,17 @@ namespace Heliopause
                 {
                     float age=cargo.released is double start?(float)(BinarySystem.Time-start):8f;
                     DrawOpenCase(frame);
-                    field.DrawFounders(frame,cargo,age);
+                    float cover=age>=FaunaField.BothAtSand?Shelter(site,f,cargo,frame):0;
+                    field.DrawFounders(frame,cargo,age,cover);
                 }
                 else DrawBed(frame,in cargo);
             }
+            for(int i=warnings.Count-1;i>=0;i--)
+                if(warnings[i].frame!=Time.frameCount)
+                {
+                    if(indoorCaller==warnings[i]) { indoor.Cancel(); indoorCaller=null; }
+                    warnings.RemoveAt(i);
+                }
         }
     }
 }

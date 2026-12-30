@@ -118,12 +118,13 @@ namespace Heliopause
                 var crop=PocketbillFood.Reserve(year,roots,sites,t=>true);
                 var guest=PocketbillFood.Reserve(year,roots.Reverse(),sites.Reverse(),t=>true);
                 var stores=crop.buried.ToArray();
-                double now=crop.eaten[3].when;
-                if(stores.Length==0 || FeedingStone.Husks(crop,crop.eaten[0].when-.01)!=0 ||
-                    FeedingStone.Husks(crop,crop.eaten[2].when)!=3 || FeedingStone.Husks(crop,now)!=4 ||
-                    FeedingStone.Husks(crop,crop.eaten.Last().when+61)!=0 ||
-                    FeedingStone.Husks(guest,now)!=4 || FeedingStone.Husks(crop,now)!=4 ||
-                    !stores.SequenceEqual(crop.buried) || !stores.SequenceEqual(guest.buried))
+                var source=crop.eaten[0].source;
+                double now=crop.eaten[3].when+PocketbillFood.Split;
+                if(stores.Length==0 || FeedingStone.Husks(crop,source,crop.eaten[0].when+PocketbillFood.Split-.01)!=0 ||
+                    FeedingStone.Husks(crop,source,crop.eaten[2].when+PocketbillFood.Split)!=3 || FeedingStone.Husks(crop,source,now)!=4 ||
+                    FeedingStone.Husks(crop,source,crop.eaten.Last().when+61)!=0 ||
+                    FeedingStone.Husks(guest,source,now)!=4 || FeedingStone.Husks(crop,source,now)!=4 ||
+                    FeedingStone.Husks(crop,roots[1],now)!=0 || !stores.SequenceEqual(crop.buried) || !stores.SequenceEqual(guest.buried))
                     throw new System.Exception("Feeding stone replay or winter stores");
                 Debug.Log($"LOOK four split husks, {stores.Length} caches unchanged on replay and guest");
                 using var stone=new FeedingStone(game.weather.Rock);
@@ -138,7 +139,7 @@ namespace Heliopause
                 models.Look(game.eyes);
                 for(int i=0;i<60;i++)
                 {
-                    stone.Draw(Matrix4x4.TRS(at,turn,Vector3.one),crop,now);
+                    stone.Draw(Matrix4x4.TRS(at,turn,Vector3.one),crop,source,now);
                     models.Draw(in a,true,20+i*step);
                     models.Flush();
                     yield return Frames(1);

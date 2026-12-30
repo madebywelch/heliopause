@@ -17,6 +17,12 @@ namespace Heliopause
             return false;
         }
 
+        internal const double Ceiling=28;
+
+        internal static HomeAir.Gas Air(HomeSite site,ushort mouth,ushort tray) =>
+            site.Cells.TryGetValue(mouth,out var room) && site.Cells.TryGetValue(tray,out var other) &&
+            room==other && Joined(site,mouth,tray)?site.Air.At(room):null;
+
         // Resolve both bed cells again after a wall edit. A room id can survive a split.
         internal static (Condition State,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray) =>
             Read(site,mouth,tray,out _);
@@ -24,8 +30,7 @@ namespace Heliopause
         internal static (Condition State,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray,out string issue)
         {
             issue=Space;
-            if(!site.Cells.TryGetValue(mouth,out var room) || !site.Cells.TryGetValue(tray,out var other) ||
-               room!=other || !Joined(site,mouth,tray) || site.Air.At(room) is not HomeAir.Gas gas)
+            if(Air(site,mouth,tray) is not {} gas)
                 return (Condition.Unsupported,Fault.Space);
 
             // A seal warning must never hide a dangerous reading.
@@ -46,7 +51,7 @@ namespace Heliopause
             Band(Fault.Pressure,"Pressure",gas.Pressure,"kPa",60,105,5);
             // Filtered reserve is a percentage of sea-level oxygen, independent of room pressure.
             Band(Fault.Oxygen,"Oxygen",gas.Oxygen*OutsideAir.SeaLevel/100,"kPa",6,22,2);
-            Band(Fault.Temperature,"Room",gas.Celsius,"°C",22,28,5);
+            Band(Fault.Temperature,"Room",gas.Celsius,"°C",22,Ceiling,5);
             issue=problem;
             if(state==Condition.Fine && (gas.Exposed || gas.Venting || gas.ThroughDoor))
             {

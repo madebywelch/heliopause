@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 172">
+  <defs>
+    <g id="nest">
+      <path fill="#879ba1" d="M4 80V53l12-5 5 32zm1-29 6-10 55-3 9 10-6 4z"/>
+      <path fill="#edbd77" d="M20 66q21 7 41 0l-8 15H28z"/>
+      <path stroke="#a66c39" stroke-width="2" fill="none" d="M25 72q16 6 31 0"/>
+    </g>
+  </defs>
+  <use href="#nest"/>
+  <use href="#nest" x="164"/>
+  <path fill="#243940" d="M4 80h36l110 50v12H4zm164 0h36l70 37 40-14v39H168z"/>
+  <g stroke-width="4" fill="none">
+    <path stroke="#92c69e" d="M4 80h36l110 50"/>
+    <path stroke="#ff9177" d="M168 80h36l70 37 40-14"/>
+  </g>
+  <path stroke="#a9bec8" stroke-width="2" d="M40 88v62m110-14v14M40 145h110m54-57v62m110-40v40m-110-5h110"/>
+  <g font-family="sans-serif" font-size="18" text-anchor="middle" fill="#f5f3eb">
+    <text x="77" y="24">Drains</text>
+    <text x="241" y="24">Rises again</text>
+    <text x="95" y="166">1 m</text>
+    <text x="259" y="166">1 m</text>
+  </g>
+</svg>

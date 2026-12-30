@@ -39,6 +39,14 @@ namespace Heliopause
             return true;
         }
 
+        internal bool Calling => mouths!=null;
+
+        internal void Cancel()
+        {
+            mouths=null;
+            voice.Stop();
+        }
+
         internal void Tick(Expedition game,float dt)
         {
             HeatMouth=-1;
@@ -62,7 +70,7 @@ namespace Heliopause
             // Another mouth across the garden answers the alarm. For heat
             // five mouths trade single beats, crossing the ring each time.
             bool heat=signal==Signal.Heat, reply=beat>=phrase;
-            int index=heat?(beat*2%5)*mouths.Count/5:reply?mouths.Count/2:0;
+            int index=heat?(mouths.Count==2?beat%2:(beat*2%5)*mouths.Count/5):reply?mouths.Count/2:0;
             var at=mouths[index];
             float d=Vector3.Distance(ear,at);
             float path=Mathf.SmoothStep(1,0,Mathf.InverseLerp(44,110,d))*Mathf.Lerp(.08f,1,exposure)*Hearing.Level(density);
